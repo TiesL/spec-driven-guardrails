@@ -115,6 +115,39 @@ rp_wait "$RP_RUN"
 refused tokens-na "$RP_RUN" 'n/a|tokens'
 rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
 
+# --- a run's meta is the child's to reach, so resume re-checks it (A69 "Violated when: a child writes into its run directory") ---
+# tamper <run> <key> <value>: rewrite one meta line, as a child with Write could.
+tamper() {
+  python3 -I - "$1/meta" "$2" "$3" <<'PY2'
+import sys
+path, key, val = sys.argv[1], sys.argv[2], sys.argv[3]
+lines = [l for l in open(path).read().split("\n") if l and not l.startswith(key + "=")]
+lines.append(key + "=" + val)
+open(path, "w").write("\n".join(lines) + "\n")
+PY2
+}
+TAMPER_RE='meta|target|tamper|integrity|modified|mismatch|malformed|invalid|role|stage'
+for t in 'repo:1' 'issue:12x' 'issue:' 'issue:1 --web' 'pr'; do
+  mkrun QA claude "issue:$RP_WORK_ITEM"
+  tamper "$RP_RUN" target "$t"
+  refused "meta-target-$(printf '%s' "$t" | tr -c 'A-Za-z0-9\n' _)" "$RP_RUN" "$TAMPER_RE"
+done
+mkrun QA claude "issue:$RP_WORK_ITEM"
+tamper "$RP_RUN" role Developer
+refused meta-role-not-of-stage "$RP_RUN" "$TAMPER_RE"
+rp_env_set "STUB_RESULT=$(rp_report Reviewer "$RP_CLAUDE_MODEL")"
+mkrun Reviewer claude "pr:42"
+tamper "$RP_RUN" role QA
+refused meta-reviewer-run-relabelled "$RP_RUN" "$TAMPER_RE|Reviewer|OR12"
+rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
+# control: an untouched run with target pr:42 and a restored target still resume
+mkrun QA claude "pr:42"
+allowed control-pr-target-resumes "$RP_RUN"
+mkrun QA claude "issue:$RP_WORK_ITEM"
+tamper "$RP_RUN" target 'repo:1'
+tamper "$RP_RUN" target "issue:$RP_WORK_ITEM"
+allowed control-restored-meta-resumes "$RP_RUN"
+
 # a run that is still running, and one that halted
 rp_env_set "STUB_HOLD=$RP/hold-release"
 pre="$(rp_claude_calls)"

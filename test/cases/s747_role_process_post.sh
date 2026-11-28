@@ -160,6 +160,56 @@ rp_run post "$RP_RUN"
 [ "$rp_st" = 0 ] || fail "S747/readback-newline-normalized — a read-back that lacks only the trailing newline must pass, got exit $rp_st: $rp_all"
 rp_env_del GH_READBACK
 
+# --- a run's meta is the child's to reach, so post re-checks it (A69 "Violated when: a child writes into its run directory") ---
+# tamper <run> <key> <value>: rewrite (or, with no value argument, delete) one meta line, as a child with Write could.
+tamper() {
+  python3 -I - "$1/meta" "$2" "${3-}" "$#" <<'PY2'
+import sys
+path, key, val, argc = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+lines = [l for l in open(path).read().split("\n") if l and not l.startswith(key + "=")]
+if argc == 3:
+    lines.append(key + "=" + val)
+open(path, "w").write("\n".join(lines) + "\n")
+PY2
+}
+TAMPER_RE='meta|target|tamper|integrity|modified|mismatch|malformed|invalid|role|stage'
+rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
+for t in 'issue:99999' 'repo:1' 'issue:12x' 'issue:' 'issue:1 --web' 'pr' 'pr:4:2'; do
+  : >"$RP/log/gh.log"
+  mkrun QA claude "issue:$RP_WORK_ITEM"
+  tamper "$RP_RUN" target "$t"
+  nothing "meta-target-$(printf '%s' "$t" | tr -c 'A-Za-z0-9\n' _)" "$RP_RUN" "$TAMPER_RE"
+  [ ! -s "$RP/log/gh.log" ] || fail "S747/meta-target-$(printf '%s' "$t" | tr -c 'A-Za-z0-9\n' _)-nothing-sent-to-gh — gh was called on a tampered target: $(head -n 1 "$RP/log/gh.log" | tr '\t' ' ')"
+done
+# a role that does not belong to the stage, and a stage that does not belong to the role
+mkrun QA claude "issue:$RP_WORK_ITEM"
+tamper "$RP_RUN" role Developer
+nothing meta-role-not-of-stage "$RP_RUN" "$TAMPER_RE"
+rp_env_set "STUB_RESULT=$(rp_report Reviewer "$RP_CLAUDE_MODEL")"
+mkrun Reviewer claude "pr:42"
+tamper "$RP_RUN" role QA
+nothing meta-reviewer-run-relabelled "$RP_RUN" "$TAMPER_RE"
+rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
+# a cleared posted= does not make a posted run postable again
+mkrun QA claude "issue:$RP_WORK_ITEM"
+rp_run post "$RP_RUN"
+[ "$rp_st" = 0 ] || fail "S747/meta-posted-setup — the first post exited $rp_st: $rp_all"
+tamper "$RP_RUN" posted
+nothing meta-posted-cleared "$RP_RUN" "meta|tamper|integrity|modified|already|twice"
+# control: an untouched run aimed at another work item still posts there (launch allows it)
+: >"$RP/log/gh.log"
+mkrun QA claude "issue:99999"
+rp_run post "$RP_RUN"
+[ "$rp_st" = 0 ] || fail "S747/control-other-issue-target-posts — an untampered issue:99999 run must post, got exit $rp_st: $rp_all"
+grep -q "^issue	comment	99999	" <<<"$(grep -E '^(issue|pr)	comment' "$RP/log/gh.log" | tail -n 1)" || fail "S747/control-other-issue-target-posts-there — no 'gh issue comment 99999' call"
+# control: the tamper helper really rewrites meta (a refusal above is not an artefact of a broken helper)
+mkrun QA claude "issue:$RP_WORK_ITEM"
+tamper "$RP_RUN" target 'repo:1'
+grep -qx 'target=repo:1' "$RP_RUN/meta" || fail "S747/control-tamper-rewrites-meta — the tamper helper did not rewrite target"
+tamper "$RP_RUN" target "issue:$RP_WORK_ITEM"
+rp_run post "$RP_RUN"
+[ "$rp_st" = 0 ] || fail "S747/control-restored-meta-posts — a run whose meta is restored must post, got exit $rp_st: $rp_all"
+
 # --- the launcher never commits or pushes ------------------------------------------------------------------------------------
 gw="$(rp_git_witness)"
 [ -z "$gw" ] || fail "S747/no-git-write-calls — the launcher ran a history-writing or pushing git command: $gw"
