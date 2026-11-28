@@ -2875,6 +2875,24 @@ limits. The wrapper runs on macOS `/bin/bash` 3.2 without a `timeout`
 binary and reads JSON with `python3 -I`. A live smoke test through the real
 proxy (AC12) is separate from the offline tests.
 
+`role-process.sh` (A69, issue #716) is the one launcher that runs a pipeline
+role as such a routed process, through `route-child.sh`, with four verbs:
+`launch`, `wait`, `resume` and `post`. It reimplements no routing, starts the
+child detached with the prompt on stdin (no stdin stall), checks the brief with
+the `hooks/agent-dispatch.py` core and fails closed, and keeps each run in an
+untracked local run directory that children never write. `wait` classifies the
+end of a run as `done`, `halt wrapper-exit=<n>` or `failed` (including a lost
+supervisor and, for a Reviewer, a changed working tree or HEAD) and prints the
+Pipeline log fields. `resume` continues a run's own session only within OR12
+and OR13 and refuses a run whose `tokens` is `n/a`. `post` posts the report
+unaltered only when its marker, size and target pass, reads the comment back,
+and is the launcher's only outward action: it never commits or pushes. A Codex
+child gets its issue or PR inputs as files exported by read-only `gh`. One
+permission profile per role and runtime, approved by the maintainer and stated
+item for item in `docs/model-routing.md`, runs Claude children in `dontAsk`
+mode; the docs say it prevents accidents and is not a security boundary. The
+Module changes no session text.
+
 ## Non-functional characteristics
 
 ### Security

@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# S746 — `resume` continues a run's own session only inside OR12 and OR13, and refuses everything else with the reason (#716; AC5)
+# Covers: F75
+#
+# Seam: `role-process.sh resume <run> <prompt-file>` on runs made by `launch`
+# with stub children whose reported size is set through the stub's usage and
+# tool counts. Limits are tested at the boundary (100k tokens and 60 tool uses
+# are allowed, one more is not). A refusal is exit 1 with a reason, no child
+# started and no new run directory. Red on this head: role-process.sh does not
+# exist.
+
+# shellcheck disable=SC2154,SC2034
+set -uo pipefail
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+# shellcheck source=../fixtures/route-child-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/route-child-helpers.sh"
+# shellcheck source=../fixtures/agent-dispatch-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/agent-dispatch-helpers.sh"
+# shellcheck source=../fixtures/role-process-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/role-process-helpers.sh"
+
+sandbox_create
+trap 'rp_cleanup; sandbox_destroy' EXIT
+rp_init
+
+RESUMED_RUN=""
+printf 'Please continue: add the missing case.\n' >"$RP/prompts/cont.md"
+rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
+
+# mkrun <role> <runtime> <target> : launch and wait for the exit sentinel.
+mkrun() {
+  rp_launch "$1" "$2" "$3"
+  rp_until 20 test -e "$RP_RUN/exit"
+}
+
+# refused <name> <run> <regex> : resume must refuse with a reason matching the regex.
+refused() {
+  local name="$1" run="$2" re="$3" calls dirs
+  calls="$(( $(rp_claude_calls) + $(rp_codex_calls) ))"
+  dirs="$(rp_run_dirs)"
+  rp_run resume "$run" "$RP/prompts/cont.md"
+  [ "$rp_st" = 1 ] || fail "S746/$name-exit — resume must be refused with exit 1, got $rp_st ($rp_all)"
+  grep -qiE -- "$re" <<<"$rp_all" || fail "S746/$name-reason — the refusal does not name the reason /$re/: $rp_all"
+  grep -q '^run=' <<<"$rp_out" && fail "S746/$name-no-run-line — a refused resume printed a run= line"
+  [ "$(( $(rp_claude_calls) + $(rp_codex_calls) ))" = "$calls" ] || fail "S746/$name-nothing-started — a child started on a refused resume"
+  [ "$(rp_run_dirs)" = "$dirs" ] || fail "S746/$name-no-new-run-dir — a refused resume made a run directory"
+}
+
+# allowed <name> <run> : resume starts a new routed process on the run's own session.
+allowed() {
+  local name="$1" run="$2" n new
+  RESUMED_RUN=""
+  n="$(rp_claude_calls)"
+  rp_run resume "$run" "$RP/prompts/cont.md"
+  [ "$rp_st" = 0 ] || { fail "S746/$name-exit — resume exited $rp_st: $rp_all"; return; }
+  new="$(printf '%s\n' "$rp_out" | sed -n 's/^run=//p' | head -n 1)"
+  [ -d "$new" ] && [ "$new" != "$run" ] || fail "S746/$name-new-run — no new run directory: '$new'"
+  rp_until 10 rp_have_claude_call "$((n + 1))" || { fail "S746/$name-child-started — no new child started"; return; }
+  a="$RP/stub/claude.$((n + 1)).argv"
+  grep -qx -- '--resume' "$a" && grep -qx -- "$RP_SESSION" "$a" || fail "S746/$name-resumes-own-session — the child was not started with --resume <the run's session>"
+  for bad in --continue --fork-session --last fork; do
+    grep -qx -- "$bad" "$a" && fail "S746/$name-never-$bad — resume passed $bad"
+  done
+  cmp -s "$RP/stub/claude.$((n + 1)).stdin" "$RP/prompts/cont.md" || fail "S746/$name-stdin-is-the-prompt-file — the resumed child's stdin is not the continuation prompt"
+  RESUMED_RUN="$new"
+}
+
+# --- allowed: a non-Reviewer run inside both limits ------------------------------------------------
+mkrun QA claude "issue:$RP_WORK_ITEM"
+base_run="$RP_RUN"
+allowed within-limits "$base_run"
+rp_until 20 test -e "$RESUMED_RUN/exit"
+rp_wait "$RESUMED_RUN"
+[ "$rp_l1" = "done" ] || fail "S746/resumed-run-done — the resumed run is '$rp_l1'"
+[ "$(rp_field "$rp_l2" continued)" = yes ] || fail "S746/resumed-run-continued-yes — line 2 has no continued=yes: '$rp_l2'"
+[ "$(rp_field "$rp_l2" rule)" = OR13 ] || fail "S746/resumed-run-rule — line 2 has no rule=OR13: '$rp_l2'"
+
+# boundaries that are still allowed: exactly 100k tokens, exactly 60 tool uses
+rp_env_set "STUB_USAGE=10,99990,0,0"
+mkrun QA claude "issue:$RP_WORK_ITEM"
+allowed exactly-100k-tokens "$RP_RUN"
+rp_env_del STUB_USAGE
+rp_env_set "STUB_TOOLS=60"
+mkrun QA claude "issue:$RP_WORK_ITEM"
+allowed exactly-60-tool-uses "$RP_RUN"
+rp_env_del STUB_TOOLS
+
+# --- refused ------------------------------------------------------------------------------------------------------
+rp_env_set "STUB_USAGE=10,99991,0,0"
+mkrun QA claude "issue:$RP_WORK_ITEM"
+refused over-100k-tokens "$RP_RUN" '100k|token|OR13'
+rp_env_del STUB_USAGE
+rp_env_set "STUB_TOOLS=61"
+mkrun QA claude "issue:$RP_WORK_ITEM"
+refused over-60-tool-uses "$RP_RUN" '60|tool|OR13'
+rp_env_del STUB_TOOLS
+
+rp_env_set "STUB_RESULT=$(rp_report Reviewer "$RP_CLAUDE_MODEL")"
+mkrun Reviewer claude "pr:42"
+refused reviewer "$RP_RUN" 'Reviewer|OR12'
+rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
+
+# another work item: the same run, resumed from a branch of issue 999
+git -C "$RP_PROJ" checkout -q -b wip/999-other
+refused other-work-item "$base_run" 'work item|OR13|issue|branch'
+git -C "$RP_PROJ" checkout -q "wip/$RP_WORK_ITEM-fixture"
+
+# tokens=n/a: a Codex run reports no per-call figure, so it stays fresh
+rp_env_set "STUB_RESULT=$(rp_report Developer "$RP_CODEX_MODEL")"
+mkrun Developer codex "issue:$RP_WORK_ITEM"
+rp_wait "$RP_RUN"
+[ "$(rp_field "$rp_l2" tokens)" = "n/a" ] || fail "S746/codex-run-tokens-na — the Codex run does not report tokens=n/a: '$rp_l2'"
+refused tokens-na "$RP_RUN" 'n/a|tokens'
+rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
+
+# a run that is still running, and one that halted
+rp_env_set "STUB_HOLD=$RP/hold-release"
+pre="$(rp_claude_calls)"
+rp_launch QA claude "issue:$RP_WORK_ITEM"
+rp_until 10 rp_have_claude_call "$((pre + 1))"
+refused still-running "$RP_RUN" 'running|still'
+: >"$RP/hold-release"
+rp_until 20 test -e "$RP_RUN/exit"
+rp_env_del STUB_HOLD
+rp_fake_route_child
+rp_env_set "FAKE_RC_EXIT=3"
+rp_launch QA claude "issue:$RP_WORK_ITEM"
+rp_until 20 test -e "$RP_RUN/exit"
+refused halted-run "$RP_RUN" 'halt'
+
+test_done

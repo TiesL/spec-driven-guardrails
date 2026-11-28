@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# S752 — The docs state what the Module does and does not do, item for item, and the launch example runs as written (#716; AC11, AC7 docs half, AC2 example)
+# Covers: F75
+#
+# Seam: docs/model-routing.md read through test/fixtures/role-process-docs.py
+# (one sentence must hold all terms of a statement, S709's rule), the rows
+# between `process-profiles` markers compared with the profile file, and the
+# first fenced `role-process.sh launch` command run against the stub child.
+# Deletion controls: a synthetic baseline page passes every statement, and
+# deleting each statement paragraph in turn must report exactly that statement;
+# a profile block with a row dropped must not match. A61's single-definition
+# strings are guarded by S700 and S709 unchanged. Red on this head: the docs
+# have none of these statements.
+
+# shellcheck disable=SC2154,SC2034
+set -uo pipefail
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+# shellcheck source=../fixtures/route-child-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/route-child-helpers.sh"
+# shellcheck source=../fixtures/agent-dispatch-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/agent-dispatch-helpers.sh"
+# shellcheck source=../fixtures/role-process-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/role-process-helpers.sh"
+
+sandbox_create
+trap 'rp_cleanup; sandbox_destroy' EXIT
+rp_init
+
+DOCS="$TEST_REPO_ROOT/docs/model-routing.md"
+DF="$TEST_REPO_ROOT/test/fixtures/role-process-docs.py"
+BASE="$TEST_REPO_ROOT/test/fixtures/role-process-docs-baseline.md"
+TSV="$TEST_REPO_ROOT/skills/role-contracts/process-profiles.tsv"
+[ -f "$DOCS" ] || { fail "S752/docs-exist — docs/model-routing.md does not exist"; test_done; }
+
+# --- the statements ------------------------------------------------------------------------------------------------------------
+miss="$(python3 -I "$DF" missing "$DOCS")"
+for label in $miss; do
+  fail "S752/statement-$label — no sentence of docs/model-routing.md makes the '$label' statement"
+done
+grep -q 'model_provider="openai"' "$DOCS" || fail "S752/codex-direct-flag — the docs never write model_provider=\"openai\""
+
+# preserved: the old sections stay
+grep -qx '## Who is routed' "$DOCS" || fail "S752/keeps-who-is-routed — the 'Who is routed' section is gone"
+grep -qx '## Hand-off to #640 and #513' "$DOCS" || fail "S752/keeps-hand-off — the 'Hand-off' section is gone"
+grep -q 'route-child.sh" claude -- claude -p' "$DOCS" || fail "S752/keeps-raw-wrapper-example — the raw wrapper example is gone"
+
+# --- deletion controls on the synthetic baseline ---------------------------------------------------------------------------------
+[ -z "$(python3 -I "$DF" missing "$BASE")" ] || fail "S752/control-baseline-passes — the synthetic baseline fails its own checker: $(python3 -I "$DF" missing "$BASE" | tr '\n' ' ')"
+labels="verbs run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-probe-dependent not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write"
+k=0
+for label in $labels; do
+  k=$((k + 1))
+  python3 -I - "$BASE" "$RP/mutant.md" "$k" <<'PY'
+import sys
+paras = open(sys.argv[1], encoding="utf-8").read().split("\n\n")
+k = int(sys.argv[3]) + 1          # paragraph 0 is the title, 1 the intro
+del paras[k]
+open(sys.argv[2], "w", encoding="utf-8").write("\n\n".join(paras))
+PY
+  python3 -I "$DF" missing "$RP/mutant.md" | grep -qx "$label" || fail "S752/control-delete-$label — deleting the '$label' paragraph is not reported"
+done
+
+# --- the profile block against the profile file -------------------------------------------------------------------------------
+data_rows() { grep -v '^#' "$1" | grep -v '^[[:space:]]*$' | grep -v '^role	'; }
+blk="$(python3 -I "$DF" block "$DOCS")"
+if [ -f "$TSV" ] && [ -n "$blk" ]; then
+  [ "$blk" = "$(data_rows "$TSV")" ] || fail "S752/block-equals-profile — the rows between the process-profiles markers differ from process-profiles.tsv"
+else
+  fail "S752/block-equals-profile — the docs have no process-profiles block, or the profile file is missing"
+fi
+python3 -I "$TEST_REPO_ROOT/test/fixtures/role-process-profile.py" expected >"$RP/exp.tsv"
+{ echo '<!-- BEGIN process-profiles -->'; echo '```'; cat "$RP/exp.tsv"; echo '```'; echo '<!-- END process-profiles -->'; } >"$RP/block-ok.md"
+[ "$(python3 -I "$DF" block "$RP/block-ok.md")" = "$(data_rows "$RP/exp.tsv")" ] || fail "S752/control-block-reader — the block reader does not return the rows of a correct block"
+{ echo '<!-- BEGIN process-profiles -->'; echo '```'; sed 1d "$RP/exp.tsv"; echo '```'; echo '<!-- END process-profiles -->'; } >"$RP/block-short.md"
+[ "$(python3 -I "$DF" block "$RP/block-short.md")" != "$(data_rows "$RP/exp.tsv")" ] || fail "S752/control-block-short-detected — a block with a dropped row compares equal"
+[ "$(grep -c 'BEGIN process-profiles' "$DOCS")" = 1 ] && [ "$(grep -c 'END process-profiles' "$DOCS")" = 1 ] || fail "S752/block-markers-once — the docs do not hold exactly one BEGIN and one END process-profiles marker"
+
+# --- the launch example runs as written (stdin from the file, no warning) ---------------------------------------------------------
+ex="$(python3 -I "$DF" example "$DOCS")"
+if [ -z "$ex" ]; then
+  fail "S752/launch-example-exists — no fenced command with 'role-process.sh ... launch' in the docs"
+else
+  prompt="$(rp_prompt QA)"
+  cmd="$(python3 -I - "$ex" "$prompt" "$RP_CLAUDE_MODEL" "issue:$RP_WORK_ITEM" <<'PY'
+import re, sys
+ex, prompt, model, target = sys.argv[1:5]
+ex = re.sub(r"--runtime\s+\S+", "--runtime claude", ex)
+ex = re.sub(r"--model\s+\S+", "--model " + model, ex)
+ex = re.sub(r"--target\s+\S+", "--target " + target, ex)
+ex = re.sub(r"\s+--route-off\s+('[^']*'|\"[^\"]*\"|\S+)", "", ex)
+ex = re.sub(r"\S+\s*$", "'" + prompt + "'", ex)
+print(ex)
+PY
+)"
+  rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
+  (cd "$RP_PROJ" && env -i "${RP_ENV[@]}" /bin/bash -c "$cmd") >"$RP/out" 2>"$RP/err"
+  st=$?
+  [ "$st" = 0 ] || fail "S752/launch-example-runs — the example exited $st as written: $(cat "$RP/err")"
+  run="$(sed -n 's/^run=//p' "$RP/out" | head -n 1)"
+  [ -d "$run" ] || fail "S752/launch-example-run-dir — the example printed no run directory"
+  rp_until 10 rp_have_claude_call 1 || fail "S752/launch-example-starts-child — the example started no child"
+  cmp -s "$RP/stub/claude.1.stdin" "$prompt" || fail "S752/launch-example-stdin — the example's child did not read the prompt file on stdin"
+  rp_until 20 test -e "$run/exit"
+  grep -q 'no stdin data received' "$run/stderr.log" 2>/dev/null && fail "S752/launch-example-no-stdin-warning — the child's log has the stdin warning"
+  [ -f "$run/stderr.log" ] || fail "S752/launch-example-stderr-log — no stderr.log to read"
+fi
+
+test_done
