@@ -12788,3 +12788,91 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   or posted after its tree or HEAD changed; `resume` continues a run of another
   work item or one over or without a reported size; the Module commits, pushes
   or edits an issue; any session output changes.
+
+#### A69 addendum 1 — integrity of the run's target, role and posted state (#716, PR #770 finding `post-trusts-unvalidated-meta`)
+
+- **Problem.** `post` and `resume` act on `meta` values (`target`, `role`,
+  `stage`) that a Claude writing child can rewrite with its unscoped `Edit` or
+  `Write` allow (#716 D4, D5), since the run directory sits in the clone's git
+  directory. A format re-check catches `repo:1` or `issue:12x`, but not a
+  retarget to another valid issue, a consistent role relabel, or a cleared
+  `posted=` line.
+
+- **Options weighed.** (1) A copy outside the clone: no path the user can write
+  is out of reach of an unscoped `Write` or of a script run through
+  `bash test/*` (D6), so it adds a second store without adding integrity.
+  (2) A keyed digest: the launcher and the child run as the same user, so the
+  child can read any key the launcher can; it adds key handling for nothing.
+  (3) A record the orchestrator passes back (`post <run> --target ...`): sound,
+  but it widens both verbs' Interface and covers only the fields passed.
+  (4) Accept under D6 with a format check: leaves the retarget, the realistic
+  injection case, open. Chosen: a variant of (3) that needs no new argument,
+  below.
+
+- **Decision: the run's name binds its launch fields.** The orchestrator
+  already holds the run path that `launch` and `resume` print, and passes it
+  back verbatim. That string is outside every child's reach.
+  - `launch` and `resume` write all launch-time `meta` lines before the
+    supervisor starts, so before any child exists. They then rename the
+    claimed directory to `<seq>-<stage>-<d>`. `<d>` is the first 16 hex digits
+    of the SHA-256 of the bound fields. The printed `run=` path is the renamed
+    one. `claim_run` still reads `<seq>` as the part before the first `-`.
+  - Bound fields, in this order, as `key=value` lines with the value that
+    `meta_get` returns: runtime, role, stage, model, target, issue, session,
+    route, route_off, resumes, top. Using `meta_get` binds exactly what the
+    verbs read, so a prepended duplicate key cannot shadow a bound value.
+  - `post` and `resume` recompute `<d>` first and refuse on a mismatch
+    with one line naming `meta` ("meta does not match the run's name; nothing
+    posted"). No `gh` call, no new run directory. This replaces a separate
+    format or role-to-stage re-check: every bound value was validated at
+    launch, so a value that still matches the digest is still valid.
+  - Unbound lines appended later (supervisor, started) are runtime notes; a
+    changed `supervisor` pid can at most change how `classify` reads the
+    state, and `post` still requires a well-formed report.
+  - `resume` verifies the old run before it copies role, stage, model and
+    target into the new one, so the binding carries along the resume chain.
+
+- **Decision: the posted state is a directory.** `post` claims the post with
+  `mkdir "<run>/posted"` (atomic) before the `gh` comment call and refuses if it
+  exists ("already posted; nothing posted twice"). It removes the directory
+  only if the `gh` comment call itself fails. The URL goes into
+  `<run>/posted/url`; the `posted=` line in `meta` is dropped. `Edit` and
+  `Write` change or create files only; they cannot remove a directory, and no
+  allowed Bash item removes or renames one (`git rm` and `git mv` touch only
+  tracked paths). The `mkdir` also closes the race of two concurrent `post`
+  calls.
+
+- **Residual risk, stated plainly.** Target, role and stage: a child that runs
+  code (a script written to `test/` and run through the allowed `bash test/*`,
+  D6) can rename or recreate directories, but it cannot make the path the
+  orchestrator holds point at different launch fields without a 64-bit second
+  preimage of SHA-256. So a retarget or relabel is refused even then. Posted
+  state: such a child can `rmdir <run>/posted`, and an orchestrator that then
+  calls `post` again on the same run makes a second, visible comment. Under D6
+  that stays accepted: the profile prevents accidents, it is not a security
+  boundary. The report text itself (`report.md`) is the child's output by
+  design and is not covered.
+
+- **Allowlist and D6.** No profile item changes (D4 holds). D6 is unchanged and
+  the docs keep saying the profile is not a security boundary. This addendum
+  changes the run directory's name and the posted marker, not what a child may
+  do. The docs' "children never write there" is corrected to: children can
+  write there; the launcher detects a changed bound field and refuses.
+  A69's "Violated when" clause "a child writes into its run directory" reads,
+  from here on: "`post` or `resume` acts on a run whose bound `meta`
+  fields differ from the digest in its name, or `post` posts a run whose
+  `posted` directory exists".
+
+- **AC consistency.** None contradicted. AC5 and AC6 gain one refusal reason
+  each (tampered `meta`); "posts nothing and names the reason" already covers
+  it.
+
+- **Tests.** QA's S746 and S747 assertions stay as written, including
+  `meta-target-issue_99999` and `meta-posted-cleared`: the first fails the
+  digest, the second meets the `posted` directory and matches `already`. The
+  restored-meta controls stay green, since restoring the bound values restores
+  the digest. No scenario change. S743's run-location pattern
+  (`sdg-runs/<issue>/*`) still holds.
+
+- **Effort.** S (Developer): one digest helper, a rename in `launch` and
+  `resume`, a check in two verbs, `mkdir` in `post`; docs S.
