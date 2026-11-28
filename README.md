@@ -132,14 +132,34 @@ Stated up front rather than discovered later:
 
 ## Getting started
 
-Prerequisites: `git`, and the GitHub CLI (`gh`) installed and authenticated
-(`gh auth login`) — scripts call `gh` directly and fail partway through, not up front, if it
-isn't.
+### Prerequisites
+
+Install these before using SDG. Scripts call `gh`, `python3` and `curl` directly and fail
+partway through, not up front, if one is missing or `gh` is not authenticated.
+
+| Tool | Required | Check | Install (macOS) |
+|---|---|---|---|
+| `git` | yes | `git --version` | `xcode-select --install` or `brew install git` |
+| `gh` | yes, authenticated | `gh --version && gh auth status` | `brew install gh`, then `gh auth login` |
+| `python3` | yes | `python3 --version` | `xcode-select --install` or `brew install python` |
+| `curl` | yes | `curl --version` | ships with macOS |
+| Caveman CLI | optional, only for `route-child.sh` / `process-model-routing` | `caveman --version`; proxy: `curl -s -o /dev/null http://127.0.0.1:8787/ && echo up` | install per the Caveman project; tested version 4.1.0 |
+
+On Linux, install the same tools with your distribution's package manager.
+
+SDG documents no minimum versions. Known working: git 2.54.0, gh 2.96.0, python3 3.9.6.
+Caveman tested: 4.1.0 (`bin-v4.1.0`).
 
 The Caveman CLI is optional. It is needed only for `route-child.sh` and the
 `process-model-routing` opt-in (routing is opt-in per project); without it nothing
-else in the workflow changes. The installed and tested version is 4.1.0
-(`bin-v4.1.0`); see [`docs/model-routing.md`](docs/model-routing.md).
+else in the workflow changes. See [`docs/model-routing.md`](docs/model-routing.md). SDG does
+not document where to get Caveman, so no install command is given here. Two side effects of
+its installer to know about (#707):
+
+- It may add `env.ANTHROPIC_BASE_URL` to `~/.claude/settings.json`, which breaks Remote
+  Control. Remove that entry.
+- It sets `model_provider = "caveman"` in `~/.codex/config.toml`, so all Codex traffic then
+  depends on the proxy.
 
 **Pin a specific release** (recommended unless you want to follow `main` as it changes):
 
@@ -381,7 +401,7 @@ The gates assume this repo's conventions (`model-record` markers, the `pre-merge
 marker, `Covers:` links), so a project that did not adopt the related entries sees
 `not-evidenced` rows. That is a correct report, not an error.
 
-Prerequisites: the GitHub CLI (`gh`) installed and authenticated, `SPEC_DRIVEN_GUARDRAILS_DIR`
+Prerequisites: those in [Prerequisites](#prerequisites), `SPEC_DRIVEN_GUARDRAILS_DIR`
 set to the clone (as for `adopt.sh`), and, if you want `role-label-staleness.sh` to say
 anything, the five `role:<name>` labels created once in the project's own repo. The
 `role-contracts` skill has the command to create the labels. In a checkout with several git
