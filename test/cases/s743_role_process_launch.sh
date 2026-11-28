@@ -42,7 +42,7 @@ case "$RP_RUN" in
   *-Test | *-Test/) ;;
   *) fail "S743/claude-run-stage — run dir name does not end in the stage Test: '$RP_RUN'" ;;
 esac
-printf '%s\n' "$RP_SESSION" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
+grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' <<<"$RP_SESSION" \
   || fail "S743/claude-session-line — no session=<uuid> line for a Claude launch: '$RP_SESSION'"
 rp_until 10 rp_have_claude_call 1 || fail "S743/claude-child-started — the stub claude never started"
 [ ! -e "$RP_RUN/exit" ] || fail "S743/launch-returned-without-waiting — exit exists while the child is held"
@@ -83,7 +83,7 @@ rp_env_del STUB_HOLD
 rp_env_set "STUB_RESULT=$(rp_report Developer "$RP_CODEX_MODEL")"
 rp_launch Developer codex "issue:$RP_WORK_ITEM"
 [ "$rp_st" = 0 ] || fail "S743/codex-launch-exit — launch exited $rp_st: $rp_err"
-printf '%s\n' "$rp_out" | grep -q '^session=' && fail "S743/codex-no-session-line — a Codex launch printed a session id it did not assign"
+grep -q '^session=' <<<"$rp_out" && fail "S743/codex-no-session-line — a Codex launch printed a session id it did not assign"
 [ -d "$RP_RUN" ] || fail "S743/codex-run-dir — run= names no directory: '$RP_RUN'"
 rp_until 10 rp_have_codex_call 1 || fail "S743/codex-child-started — the stub codex never started"
 a="$RP/stub/codex.1.argv"

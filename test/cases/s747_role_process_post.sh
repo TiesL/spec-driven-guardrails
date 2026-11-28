@@ -38,7 +38,7 @@ nothing() {
   [ "$rp_st" = 1 ] || fail "S747/$name-exit — post must refuse with exit 1, got $rp_st ($rp_all)"
   grep -qiE -- "$re" <<<"$rp_all" || fail "S747/$name-reason — the refusal does not name the reason /$re/: $rp_all"
   [ "$(posted_count)" = "$before" ] || fail "S747/$name-posts-nothing — a comment was posted"
-  tail -n +"$((loglines + 1))" "$RP/log/gh.log" | grep -qE '^(issue|pr)	comment' && fail "S747/$name-no-comment-call — gh was asked to comment"
+  grep -qE '^(issue|pr)	comment' <<<"$(tail -n +"$((loglines + 1))" "$RP/log/gh.log")" && fail "S747/$name-no-comment-call — gh was asked to comment"
 }
 
 head_start="$(git -C "$RP_PROJ" rev-parse HEAD)"
@@ -61,9 +61,9 @@ grep -q "$(sha_of "$run_ok/report.md")" <<<"$rp_out" || fail "S747/post-prints-s
 cid="$(sed -n '1p' "$RP/state/comments.log" | cut -f3)"
 [ -n "$cid" ] && cmp -s "$RP/state/comment-$cid.body" "$run_ok/report.md" || fail "S747/posted-byte-for-byte — the comment body is not report.md byte for byte"
 grep -q "^issue	comment	$RP_WORK_ITEM	" <<<"$(grep -m1 'comment' "$RP/log/gh.log")" || fail "S747/posts-to-the-launch-target — no 'gh issue comment $RP_WORK_ITEM' call: $(grep 'comment' "$RP/log/gh.log" | head -n 1)"
-grep -m1 'comment' "$RP/log/gh.log" | grep -q -- '--body-file' || fail "S747/posts-with-body-file — the comment call has no --body-file"
-grep -m1 'comment' "$RP/log/gh.log" | grep -q -- 'report.md' || fail "S747/posts-the-run-report — --body-file does not name report.md"
-grep -E '^api	' "$RP/log/gh.log" | grep -q "comments/$cid" || fail "S747/reads-the-comment-back — no gh api GET of comments/$cid"
+grep -q -- '--body-file' <<<"$(grep -m1 'comment' "$RP/log/gh.log")" || fail "S747/posts-with-body-file — the comment call has no --body-file"
+grep -q -- 'report.md' <<<"$(grep -m1 'comment' "$RP/log/gh.log")" || fail "S747/posts-the-run-report — --body-file does not name report.md"
+grep -q "comments/$cid" <<<"$(grep -E '^api	' "$RP/log/gh.log")" || fail "S747/reads-the-comment-back — no gh api GET of comments/$cid"
 w="$(rp_gh_witness 1)"
 [ -z "$w" ] || fail "S747/gh-only-comment-and-get — gh calls beyond the comment verb and a GET read-back: $w"
 # the report equals the child's result (the supervisor only extracts it)

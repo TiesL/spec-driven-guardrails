@@ -59,7 +59,7 @@ k = int(sys.argv[3]) + 1          # paragraph 0 is the title, 1 the intro
 del paras[k]
 open(sys.argv[2], "w", encoding="utf-8").write("\n\n".join(paras))
 PY
-  python3 -I "$DF" missing "$RP/mutant.md" | grep -qx "$label" || fail "S752/control-delete-$label — deleting the '$label' paragraph is not reported"
+  miss="$(python3 -I "$DF" missing "$RP/mutant.md")" && grep -qx "$label" <<<"$miss" || fail "S752/control-delete-$label — deleting the '$label' paragraph is not reported"
 done
 
 # --- the profile block against the profile file -------------------------------------------------------------------------------

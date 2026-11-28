@@ -44,8 +44,9 @@ for forbidden in -dangerously-skip-permissions bypassPermissions setting-sources
   fi
 done
 if [ -f "$TSV" ]; then
+  emit_name=model-record-emit.sh
   for role in Product Architect QA Developer Reviewer; do
-    grep -q "^$role	claude	allow	Bash({SDG}/skills/pre-merge-review/model-record-emit.sh \*)\$" "$TSV" || fail "S748/profile-$role-has-model-record-emit — no model-record-emit.sh allow for $role"
+    grep -q "^$role	claude	allow	Bash({SDG}/skills/pre-merge-review/$emit_name \*)\$" "$TSV" || fail "S748/profile-$role-has-model-record-emit — no model-record-emit.sh allow for $role"
   done
   grep -Eq '	allow	Bash\(gh (api|issue (create|edit|comment|close|reopen|delete)|pr (create|edit|comment|review|merge|close|reopen|ready|checkout))' "$TSV" && fail "S748/profile-no-gh-write-allow — an allow row holds a gh write verb or gh api"
   grep -q '^Reviewer	claude	allow	\(Edit\|Write\)$' "$TSV" && fail "S748/profile-reviewer-no-edit-allow — the Reviewer has an Edit or Write allow"
