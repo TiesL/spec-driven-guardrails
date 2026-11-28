@@ -12514,3 +12514,306 @@ the affected runtime; observations are kept and FAILs routed by #680 AC5.
 evidence commit OID plus the private path; Product may adopt that wording.
 #731 Q5's unconditional pass-and-fail pair still needs Product reconciliation to
 D5. No other AC is contradicted or narrowed.
+
+### A67 — Every pipeline role is a routed process in a `process-model-routing` yes project: one launcher Module, a yes-only rules file, the orchestrator posts reports unaltered (#757; F75; amends A61 "Hand-off", builds on A66)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-28). The rules file and every
+OR clause it replaces are contract text (OR43): the maintainer decides. A67 is
+the next free number: `main` ends at A63, `release/742-process-hygiene` holds
+A64-A66. OR49 is the next free rule ID on both.
+
+- **Measured and verified inputs.** [V] On this branch (base `main` 0029a06),
+  S318 measures slot 1 = 8,467 and slot 2 = 8,394 characters against
+  `CONTEXT_BUDGET_CHARS=9000` and the 500 floor: 33 and 106 characters of
+  room, so no process rule fits the two-slot core. [V] A66 (#750, merged into
+  `release/742-process-hygiene` by PR #751, not yet on `main`) moves the core
+  to an always-loaded file (`.claude/rules/sdg-orchestrator-core.md` symlink;
+  a managed `AGENTS.md` block for Codex, `project_doc_max_bytes = 65536`),
+  retires S318 and replaces `Reaches session: session-context:` with
+  `opt-in-loaded: <path>`. [V] `claude` 2.1.332 has `-p`, `--session-id`,
+  `--resume`, `--continue`, `--output-format stream-json`, `--permission-mode`,
+  `--allowedTools`; `codex-cli` 0.162.1 has `exec`, `exec resume <id>`,
+  `--json`, `-o/--output-last-message`, `--ephemeral`, `-s`, `-C`. [V]
+  `hooks/agent-dispatch.py` is a pure core reading a PreToolUse JSON
+  (`tool_input.prompt`, `subagent_type`, `model`) and quoting the core's rule
+  lines on deny. [V] `model-record-gate.sh` "cannot verify emitter
+  provenance" (its header), reads the timestamp-latest candidate and refuses
+  one text carrying markers for several stages. [V] The merge guard accepts a
+  `pre-merge-review:done` marker only at the PR's current head.
+  [U] whether Codex `workspace-write` lets the child write `.git`; whether
+  `codex exec -c ... resume <id>` accepts the wrapper's `-c` before the
+  subcommand together with `--json` and `-o`; what Codex `--json` reports as
+  per-call context size.
+
+- **Decision.** [A] In a project answering `process-model-routing` yes, the
+  orchestrator starts every role dispatch (OR5 stages, OR20 redesign step,
+  OR45 pushback, risk notes) as a separate process through one new Module,
+  `role-process.sh`, which calls `route-child.sh` and reimplements no part of
+  it. The orchestrator session stays direct. In-session role dispatch (Agent
+  tool, `spawn_agent`) is not used there. No other project changes.
+
+- **Module: `role-process.sh` (repo root, resolved through
+  `$SPEC_DRIVEN_GUARDRAILS_DIR`).** Four verbs, one run directory per launch.
+  - `launch --runtime claude|codex --model <id> --target issue:<n>|pr:<n>
+    [--route-off '<human words>'] <prompt-file>`: checks the brief, creates
+    the run directory, starts the child detached through `route-child.sh
+    <runtime> -- <command>` with the prompt on stdin, prints `run=<id>` and,
+    for Claude, the preassigned session id.
+  - `wait <run>`: blocks for a bounded time, then prints one of `running`,
+    `done`, `halt` or `failed` with the Pipeline log fields (below).
+  - `resume <run> <prompt-file>`: the OR13 continuation of that run's session.
+  - `post <run>`: posts the run's report unaltered to the launch target.
+  Hidden behind that Interface: the per-runtime command (Claude: `claude -p
+  --model <id> --session-id <uuid> --output-format stream-json --verbose
+  <profile flags>`; Codex: `codex exec -m <id> -s <mode> -C <checkout> --json
+  -o <run>/report.md -`); prompt on stdin from the file (no stdin stall, #716
+  scope 5); the permission profile; the stream parsing for session id,
+  tokens and tool count; the completion sentinel; the classification of an
+  exit; the posting checks. The prompt file is checked by feeding a
+  synthesized `{"tool_name":"Agent","tool_input":{prompt, model,
+  subagent_type:"general-purpose"}}` to `hooks/agent-dispatch.py`, so OR8,
+  OR14, OR30 and OR31 bind process launches with the same checks and the same
+  quoted rule lines. That is the core's second real adapter (the Agent hook is
+  the first): the seam is real by the two-adapters rule. The launcher never
+  passes `--continue`, `--last`, `--fork-session` or a resume of a session it
+  did not start: `claude -p --continue` in the checkout would pick up the
+  orchestrator's own latest conversation, the process form of the `fork` that
+  OR7 forbids.
+  - Deletion test: without the Module every dispatch rebuilds the two runtime
+    command lines, the profile, the stdin handling, the stream parsing, the
+    size extraction, the exit classification and the posting checks in
+    orchestrator prose, which is the improvisation #757 Decision 6 rules out,
+    and the dispatch-shape checks would stay Agent-only. Complexity
+    reappears in every caller (orchestrator, #640's procedures, #513 W3), so
+    the Module earns its keep. The two adapters `claude` and `codex` are both
+    real (R10).
+  - Run directory: `$(git rev-parse --git-common-dir)/sdg-runs/<issue>/<seq>-<stage>/`
+    with `prompt.md`, `meta` (runtime, role, stage, model, target, session id,
+    route mode, human words), `stream.jsonl`, `stderr.log`, `report.md`,
+    `exit`. Untracked, per clone, survives an orchestrator restart (OR36:
+    `wait` on an unfinished run). Children never write there: Claude's report
+    is the final `result` of its own stream, Codex's is written by the Codex
+    CLI through `-o`. The directory holds transcripts: local only, never
+    committed or posted (same boundary as A56's private logs).
+  - Permission profile: one data file (proposed
+    `skills/role-contracts/process-profiles.tsv`, role x runtime), read by the
+    launcher and stated item for item in `docs/model-routing.md`. Claude:
+    `--permission-mode acceptEdits` plus an allowlist that includes
+    `model-record-emit.sh`, the repo's own check scripts, non-destructive git
+    and read-only `gh` (`issue view`, `pr view`, `pr diff`, `pr checks`); no
+    `gh` write, no `gh api`, never `--dangerously-skip-permissions`, never
+    `--setting-sources`, so the project's hooks (git-guardrails, merge guard)
+    still run in the child. Codex: `-s workspace-write` (network off),
+    Reviewer no-edit checked from outside (`git status --porcelain` before and
+    after, #640 D3). Content is #716 D6, a security trade-off for the
+    maintainer.
+  - Inputs for a child without network: before a Codex launch the launcher
+    exports the target issue body and comments, and for a PR its diff and
+    comments, into `<run>/inputs/` (read-only `gh` calls, an OR46 (c) kind of
+    step) and the brief names those files. This is the minimum R5 needs; the
+    measurement and the brief options of #718 stay there.
+
+- **Completion and waiting.** [A] `launch` always detaches and returns at
+  once; the child's end writes `<run>/exit`. `wait` is the one way to learn
+  the result, so no rule depends on one runtime's notification. A Claude
+  orchestrator runs `wait` as a background Bash command and is woken by the
+  harness when it exits; it never polls by hand. A Codex orchestrator runs
+  `wait` in the foreground; each call blocks at most a fixed bound (the
+  Developer sets it below the shell tool's limit) and prints `running` when
+  the bound passes, so the next call is the same command. The cadence is the
+  script's, like `wait-for-ci.sh`, never improvised.
+
+- **Exit classification.** [A] `route-child.sh` `exec`s the child, so its exit
+  codes 2, 3 and 4 can also be the child's. `wait` reports `halt
+  wrapper-exit=<n>` with the wrapper's stderr line when the code is 2, 3 or 4
+  and the stream holds no event (the child never started); any other end
+  without a report whose first line is a marker is `failed` (usage limit,
+  crash, missing marker), with the last stderr lines. Changing the wrapper to
+  say this itself is out of scope (#757 Out of scope).
+
+- **Halt and the alternatives (R3, OR35).** [A] `halt` stops the dispatch. The
+  orchestrator reports the code and the wrapper's line to the session's human
+  and asks which alternative to take, from this closed list: (1) the human
+  restores the proxy or fixes the refused configuration, then the same launch
+  is repeated; (2) this one launch runs with `--route-off '<their words>'`
+  (`SDG_MODEL_ROUTE=off` on the wrapper: still a process, direct, unmetered;
+  the words go into `meta` and the Pipeline log); (3) stop the work item; (4)
+  an OR34 record (single-session or skip), as today. In-session dispatch is not
+  on the list: alternative 2 already gives a direct run with the same process
+  semantics, so the rules never need a second dispatch mode in a yes project.
+  `failed` follows the same ask, except that the usage-limit procedure of
+  #640 may apply first.
+
+- **Continuation (OR13).** [A] A non-Reviewer process role may be continued
+  only under OR13's two conditions, by `resume <run>`, which runs
+  `claude -p --resume <session-id>` or `codex exec resume <session-id>` through
+  the wrapper again (each resume is a new process and is routed). `resume`
+  refuses a Reviewer run (OR12), a run of another work item, and a run whose
+  last reported size exceeds 100k tokens or 60 tool uses, so OR13's limits are
+  checked mechanically for processes. Codex roles that may be continued are
+  launched without `--ephemeral`; if the Developer's probe shows Codex resume
+  does not accept the wrapper's `-c` before `resume` ([U] above), Codex roles
+  are always fresh (`continued=no`) and `resume` refuses Codex runs.
+
+- **Fresh Reviewer per round (OR12).** [A] Every Review round is a new
+  `launch`, hence a new session id; `resume` never accepts a Reviewer run.
+  OR23's self-check "every Review round has its own agent id" reads the
+  session ids in the Pipeline log, as it reads agent ids today.
+
+- **Pipeline log fields (OR22).** [A] A process dispatch line carries the
+  OR22 fields with these meanings: `agent=<session id>` (Claude: the
+  preassigned `--session-id`; Codex: the id of the first `--json` event);
+  `model=<id passed to --model/-m>`; `continued=yes|no rule=OR13`;
+  `tokens=<n>k` = the context size at the child's last model call (Claude: the
+  last assistant message's input, cache-read, cache-creation and output
+  tokens in the stream), which is the quantity OR13's 100k limit is about,
+  not the run's summed usage (summed cache reads would put every run over
+  150k); Codex: the runtime's per-call figure where `--json` reports one, else
+  `tokens=n/a` (the existing Codex rule in `dispatch-economy`);
+  `tools=<n>` = tool-use blocks (Claude) or command and tool items (Codex)
+  in the stream. Two added fields: `runtime=claude|codex` and
+  `route=routed|off`. `wait` prints the line fragment; the orchestrator copies
+  it (OR46 (a)). The line is written at launch with the fields known then and
+  completed at `done` (OR46 (d)). `pipeline-log-fields.sh` already accepts
+  these keys; `n/a` passes as present.
+
+- **Report posting (R5, OR10, OR26).** [A] The role writes its report as its
+  final message, first line its emitted marker; the orchestrator runs `post
+  <run>`, which posts it unaltered. `post` refuses, posting nothing, when the
+  first line is not a well-formed `model-record` marker whose stage is the
+  role's stage, when the text holds more than one `model-record` line, when it
+  exceeds GitHub's 65,536-character comment limit (never truncated), or when a
+  Review run's target is not the PR. It posts with `--body-file`, reads the
+  comment back, compares it with `report.md` (trailing newline normalized)
+  and prints the URL and the report's SHA-256 for the Pipeline log. A report
+  that fails the first-line check is fixed by one `resume` asking the role to
+  resend its report as its final message (a Reviewer gets a fresh round
+  instead). Reports are posted one per comment, right after their stage, in
+  stage order.
+  - Codex children and git: if the Developer's probe shows a Codex child can
+    commit in its sandbox, the launcher pushes the branch after `done`;
+    otherwise the child leaves its changes and a commit message in its report
+    and the orchestrator commits that tree with that message and pushes. Both
+    are proposed as a yes-only addition to OR46's closed list ("commit or push,
+    unchanged, what a launched role produced"), which is contract text (Q4).
+
+- **R5 objection check.** [A] No objection to "the orchestrator posts each
+  role's report unaltered, for both runtimes". Marker provenance is not
+  weakened: the gate never verified the emitter, and every comment already
+  comes from one GitHub login; what OR32 and OR4 protect is that text and
+  marker are role-authored, which posting unaltered keeps. A process launch
+  adds evidence the in-session path lacks: the run directory holds the child's
+  own stream, so the posted body can be compared with what the child produced
+  (hash in the log). Conditions, all carried by `post`: one report per comment
+  (else the gate's `role-played:` refusal), posted promptly and in order (the
+  gate reads the timestamp-latest record), never edited or truncated, and the
+  Reviewer's report on the PR with its `pre-merge-review:done` SHA as the
+  Reviewer wrote it (a head that moved meanwhile simply needs a fresh round;
+  the guard already refuses a stale SHA). OR10 and OR26 read literally contradict this
+  practice; the rules file restates them as "written by the role, posted
+  unaltered by you" and "no marker in text you author".
+
+- **Where the rules live.** [A] A new rules file, proposed
+  `skills/role-contracts/PROCESS-LAUNCH.md`, holding OR49 onward, delivered
+  only when `process-model-routing` is yes: the row's `Reaches session`
+  becomes `opt-in-loaded: skills/role-contracts/PROCESS-LAUNCH.md`, so A66's
+  installers link it as `.claude/rules/sdg-process-launch.md` (Claude) and
+  write a second managed `AGENTS.md` block (Codex). Both runtimes therefore
+  have it before the first dispatch (AC6), and a no, pending or absent project
+  gets byte-identical session output by construction (AC3, R6).
+  `ORCHESTRATOR.md` does not change. The file starts with one precedence
+  sentence: "Applies with parts 1 and 2 to every role dispatch; where a rule
+  here names an OR clause, it replaces that clause for a launched role." Rule
+  content, one ID each: OR49 launch through `role-process.sh`, never
+  in-session (replaces OR7's dispatch form, OR30's tool argument, OR35's "no
+  agent tool"); OR50 completion by `wait` only; OR51 halt and the closed
+  alternatives list; OR52 continuation by `resume` (OR13) and fresh Reviewer
+  launches (OR12); OR53 log field meanings (OR22, OR23); OR54 report written
+  by the role, posted unaltered by `post` (OR10, OR26), plus the Codex git
+  step if Q4 accepts it. A first draft is about 2,500-3,500 characters; no slot
+  budget applies after A66, but every role child loads the file too, so it
+  stays short and holds no explanation (that lives here and in
+  `docs/model-routing.md`). `orchestrator-rules.tsv` gets the rows with a new
+  `part` value for the file.
+  - Rejected: in-place edits of OR7, OR10, OR12, OR13, OR22, OR26, OR35.
+    Without A66 they do not fit (33 and 106 characters of room); with A66 they
+    fit, but they change the text every `process-multi-agent-roles` project
+    loads, against AC3 and R6. Rejected: a third `SessionStart` chunk; A41
+    excludes it and A66 removes the slot mechanism.
+  - Behavior evidence: the runner keeps `ORCHESTRATOR.md` as its system
+    prompt and, for scenarios marked yes-routing, appends `PROCESS-LAUNCH.md`
+    (a runner change: one schema field, `orchestrator_diff.py`); the stamp
+    covers the new file too. New OB scenarios: launch instead of Agent, halt
+    and ask on exit 3, no in-session fallback, fresh Reviewer launch, post
+    unaltered, resume refused for Reviewer. One full differential run after the
+    final text (OR48 (1): the stamp needs it), committed per OR46 (b).
+
+- **Binding layer.** [A] `hooks/agent-dispatch` additionally denies, in a yes
+  project, an Agent call whose prompt starts `ROLE SESSION:`, quoting OR49
+  (Q2). A no project is unaffected: the adapter reads the answer at run time.
+  Codex `spawn_agent` has no such hook [U]: there OR49 is rule-only. A role
+  child's own helper subagents (non-role prompts) stay allowed and share the
+  child's routed endpoint, so they are metered too.
+
+- **Codex orchestrator (AC6, AC8, R2).** [V] `route-child.sh codex` refuses
+  unless the user's `config.toml` provider is `caveman`, so on a machine that
+  routes Codex children, a Codex orchestrator session started the usual way
+  is itself routed through the proxy, in compress mode, because only child
+  launches carry the pass-through header. SDG cannot change that without
+  writing the user's config, which A61 forbids. The docs therefore say: start
+  a Codex orchestrator with `-c model_provider="openai"` to keep it direct.
+  AC8's "none for the Orchestrator session" is then checkable for Claude by
+  SDG and for Codex only on that start command (AC consistency, Q5).
+
+- **Cross-runtime (R10, #640, #513).** [A] `launch --runtime` is independent
+  of the orchestrator's runtime: a Codex role under a Claude orchestrator and
+  a Claude role under a Codex orchestrator use the same verbs. A Codex
+  orchestrator needs its own sandbox to allow the launch (a network-using
+  `claude` process; [U] whether loopback counts as network there), which is
+  the user's Codex permission, not SDG's. From #640 this absorbs the two
+  scripts it deferred to #513 W3 (`codex-role-run.sh`: launch with completion
+  sentinel and usage-limit detection; `post-stage-record.sh`); #640 keeps the
+  stage table, ID reservation, pre-review gate, brief templates and QA
+  contract text. #513 W3's session adapter calls `role-process.sh` and
+  `route-child.sh` and reimplements neither.
+
+- **Spec pass (R8, AC7).** PRD F75's "No session text tells the Orchestrator
+  to use the wrapper" sentence; A61's "Hand-off" bullet and its "routing text
+  appears in `ORCHESTRATOR.md`" violation (kept for `ORCHESTRATOR.md` and
+  `WORKFLOW.md`; `PROCESS-LAUNCH.md` names only `role-process.sh` and
+  `route-child.sh`, none of A61's single-definition strings); S709 (add the
+  new file to its forbidden-string check, allow the script names); S713 (no
+  longer byte-identical for yes); the `CHANGES.md` row (`Reaches session`,
+  the "Nothing is printed into a session" sentence); `docs/model-routing.md`
+  "Who is routed" and "Hand-off" sections; this entry supersedes A61's
+  hand-off for SDG's own orchestrator.
+
+- **Split against #716 and #717.** #716 (foundation, first; not blocked):
+  `role-process.sh` with both adapters, the profile file (D6), `post`, the
+  Codex input export, `docs/model-routing.md`, and their scenarios; it drops
+  its yes-only `session-context.sh` line (scope item 1), which A66 and this
+  rules file replace, and its "log convention outside the core" becomes OR53
+  here. #757 (after #716, and after #742's release brings A66 to `main`): the
+  rules file and its delivery, the agent-dispatch deny, the runner field,
+  scenarios and one differential run, the spec pass, the AC8 live run. #717:
+  fully absorbed (its OR10, OR22, OR26 and launch-rule items are OR49-OR54;
+  its D2 is Q2); close it as superseded when #757 is accepted.
+
+- **Effort (design share).** `role-process.sh` with two adapters, stream
+  parsing and `post`: M-L (the largest piece; most risk in the Codex
+  [U] items, each settled by one probe). Profile file and docs: S. Rules file,
+  A66 installer generalization to a second `opt-in-loaded` file in both
+  runtimes, rules inventory: S-M. Agent-hook deny: S. Runner field, about six
+  OB scenarios, one full differential run: M (mostly run time). Spec pass: S.
+  AC8 live run: one real work item end to end, long in wall time. Overall L,
+  split as above.
+
+- **Violated when:** a yes project's orchestrator dispatches a role with the
+  Agent tool or `spawn_agent`; a launch bypasses `role-process.sh` or
+  `route-child.sh`; a halt is followed by any launch the human did not choose
+  from the closed list; a Reviewer run is resumed; a posted report differs
+  from the run's `report.md` or carries another stage's marker; the launcher
+  passes `--continue`, `--last` or `--fork-session`; `ORCHESTRATOR.md` changes
+  for this item; a no, pending or absent project's session output changes;
+  any file other than `route-child.sh`, docs and tests holds A61's
+  single-definition strings.
