@@ -80,7 +80,7 @@ for n in $(printf '%s' "$issues" | jq -r '.[] | select(.pull_request==null) | .n
     printf '%s' "$comments" | jq -c '.[]' > "$box/comments"
     while IFS= read -r comment; do
       cbody="$(printf '%s' "$comment" | jq -r '.body')"
-      clive="$(live_text "$cbody" | awk '/^(    |\t)/ {print ""; next} {print}')" || { uncheck "$prefix/$n live comment"; continue; }
+      clive="$(live_text "$cbody" | awk '/^(    |\t)/ {print ""; next} {print}')" || { uncheck "$prefix/$n live comment"; continue 2; }
       jq --arg text "$clive" '. + [$text]' "$box/notes" > "$box/next" && mv "$box/next" "$box/notes" || exit 1
     done < "$box/comments"
   else uncheck "$prefix/$n comments"; continue; fi
