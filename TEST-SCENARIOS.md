@@ -13116,3 +13116,233 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
 - Red-before-green at `06cf591`: the script does not exist. A probe of the
   current tree with the same matcher finds no copy, so the clean case is
   expected green once the script lands
+
+### S736 — `role-resources.sh` reads the ownership record from the Pipeline log, reports an unrecorded resource and never calls it due, and keeps its exit codes (#726 AC1, AC2, AC6; A68)
+**Covers:** F78
+- Given: fixture git world (real git, bare origin, a main checkout as working
+  directory, a scan directory of clones, a worktree); a fake `gh` on PATH
+  serving the issue comments in two pages (the log comment on page 2, a decoy
+  comment with a `resource:` line on page 1), PR and issue reads, and
+  refusing every write; a clone with a `resource:` line, a clone and a
+  worktree without one, a clone named only in a non-log comment
+- When: `./role-resources.sh --session <id> [--scan <dir>]... <issue>...` runs
+  from the main checkout; also with no arguments, no `--session`, no issue,
+  a non-numeric issue, an unknown flag, `--scan` without a directory, from a
+  directory that is no git checkout, with `gh` failing and with `gh` absent
+- Then: the recorded clone is `due <path> item=#726` and the run ends
+  `result=complete`; the three unrecorded resources are
+  `unrecorded <path>` and never `due`; the main checkout gets no line; no
+  resource was removed. Exit 0 whenever it ran (also when it keeps and when
+  `result=incomplete`), 2 for each usage error with a usage line and no
+  verdict, 1 for a non-checkout working directory (QA proposal: A68 names
+  exit 1 "internal error" without a trigger). `gh` failing or absent: exit 0,
+  `result=incomplete`, no `due` line
+- Falsifier: a record read from page 1 only; a `resource:` line in another
+  comment counting as a record; an unrecorded resource printed `due`; exit
+  0 on a usage error; exit 0 outside a checkout; `result=complete` or a
+  `due` line when `gh` failed
+- Test seam: stdout, stderr and exit status of the script run against the
+  fixture world; the fake `gh` serves `gh api repos/{owner}/{repo}/…` (issue
+  comments, issue, pulls, paginated, `--jq` through `jq`), `gh pr
+  list|view` and `gh issue|repo view`; a read it does not serve is logged in
+  `unsupported.jsonl` and fails the case naming it
+- Case file: `test/cases/s736_resource_record_and_exit_codes.sh` (QA-owned;
+  helpers `test/fixtures/role-resources-726.sh`,
+  `role-resources-726-gh.py`, `-lsof.sh`, `-git.sh`)
+- Red-before-green at `062466c`: `role-resources.sh` does not exist; first
+  failing line 1 "role-resources.sh is missing or not executable"; every
+  verdict, `result=` and exit-code assertion fails with exit 127
+- Reference run: a throwaway reading of A68 (not delivered) turns S736-S740
+  green, which proves the fixtures can go green
+
+### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
+**Covers:** F78
+- Given: clones and worktrees of the fixture origin, all of item #726 whose
+  PR merged into the release branch (so the due event holds): clean clone,
+  modified tracked file, untracked file, dirty and clean worktree; a commit
+  on no remote tip, an unpushed commit on a branch that is not checked out, a
+  commit pushed to `wip/…`, a commit pushed to an `archive/…` branch, a
+  commit pushed and then deleted from origin; a stash with no
+  `resource-disposition:` line, a stash whose SHA has one; `kind=stash`
+  records with and without a disposition
+- When: the reporter runs
+- Then: clean clone, clean worktree, pushed, archived and disposed-stash
+  resources are `due`; the dirty ones carry `dirty`; the unpushed ones
+  `local-commits` (including the commit that survives only on a deleted
+  remote ref); the open stash carries `stash`; the `kind=stash` record is
+  `keep` without and `due` with a disposition; no stash is dropped; every git
+  command the script ran is on a read-only list (no `fetch`, `push`,
+  `commit`, `reset`, `clean`, `stash drop`, `worktree remove`)
+- Falsifier: a dirty or unpushed resource printed `due`; a pushed or
+  archived commit reported as `local-commits`; a disposed stash still
+  `keep`; a `git fetch` hiding a deleted remote ref; any git write
+- Test seam: verdict lines of the script; a `git` shim on PATH logs every
+  invocation (denylist checked, with planted controls in S740)
+- Case file: `test/cases/s737_resource_git_checks.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; all 19 failures are the missing script
+
+### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9)
+**Covers:** F78
+- Given: fixture world as S737 plus open PRs (one whose head is a local
+  branch of a clone, one `fix/<issue>-*` for the item, one closed on a local
+  branch, none); a fake `lsof` on PATH that lists every process working
+  directory (one below a clone, one below a sibling clone whose path shares
+  the first clone's string prefix, one below a scratch directory), fails, or is
+  absent from PATH; a clone with `.git/index.lock`; a clone recorded by a
+  foreign session whose agent return is not logged; a scratch directory with
+  and without a process; a clone whose `.git/HEAD` is garbage; a fake `gh`
+  failing only on PR reads; the origin moved away
+- When: the reporter runs for each setup
+- Then: open-pr positives are `keep … open-pr`, the closed-PR and no-PR
+  clones are `due`; the clone with a process below it, the locked clone, the
+  foreign-owner clone (reason names `owner-unverified`) and the scratch
+  directory with a process are `keep … active`; the clone whose path is only
+  a string prefix of a working directory, the clone with no evidence and the
+  quiet scratch directory are `due`; lsof absent or failing, PR reads
+  failing, an unreadable clone and an unreachable origin each give
+  `keep … unverifiable…` for the affected resources, `result=incomplete`, exit 0
+  and no `due` line (one unreadable clone does not hide a verified one)
+- Falsifier: prefix string matching on cwd; a modification-time window; a
+  foreign owner treated as inactive; an unreadable source treated as "no
+  evidence"; `due` or `result=complete` when a check could not run
+- Test seam: verdict lines; the fake `lsof` records its arguments (the call
+  must be `-a -d cwd`)
+- Case file: `test/cases/s738_resource_pr_active_unverifiable.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; 39 failures, all the missing script
+
+### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68)
+**Covers:** F78
+- Given: fixture world; items whose PR merged into the release branch, merged
+  into `main`, is open, or is absent with the issue open; an epic whose
+  child merged into the release branch while the release PR is open, and a
+  second epic whose release PR merged into `main`; closed-unmerged items
+  with no disposition, an `archive:` disposition, a `patch:` disposition,
+  `discard` without and with `decision=<URL>`; an issue closed with no PR; a
+  dirty clone that has an archive disposition
+- When: the reporter runs with all issues
+- Then: merged items are `due` (also the child of the open release); the
+  open and PR-less items are `keep … not-due`; the `scope=release`
+  resource is `not-due` while the release PR is open and `due` once it merged
+  into `main`; closed-unmerged without a disposition, `discard` without
+  a URL and the closed issue with no PR are `keep … closed-unmerged`;
+  archive, patch and discard-with-URL are `due`; the dirty clone stays
+  `keep … dirty` despite its disposition; every verdict line names
+  `item=#<n>`; no due resource was removed
+- Falsifier: a release resource due at a child's merge; a closed-unmerged
+  resource due without a disposition; discard accepted without the URL; a
+  disposition waiving the AC2 checks
+- Test seam: verdict lines against PR and issue states served by the fake `gh`
+- Case file: `test/cases/s739_resource_due_events.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; 17 failures, all the missing script
+
+### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68)
+**Covers:** F78
+- Given: a bundle in the fixture world: merged clean clone, merged clone that
+  is dirty and has an unpushed commit, closed-unmerged clone, open-item clone,
+  clone with a stash, scratch directory, two unrecorded clones in two
+  `--scan` directories, one unrecorded worktree; a recording fake `gh` that
+  refuses every write (exit 97, witness file); a `git` shim logging every
+  call; a fake `lsof`
+- When: the reporter runs with both `--scan` directories; before that, the
+  controls: the fake `gh` is sent an API POST, `gh pr close`, `gh issue
+  comment` and a field write, and the git denylist is run on planted `fetch`,
+  `push`, `stash drop`, `worktree remove`, `branch -D`, `update-ref -d`,
+  `reset --hard`, `clean`, `checkout -b`, `gc`, `config` calls; after that,
+  a copy of the script with an injected `gh issue comment`, `git fetch` and
+  `git update-ref` runs against the same world
+- Then: each line the leftover report promises appears (due merged, kept with
+  its reasons, `closed-unmerged`, `not-due`, `unrecorded` per resource and
+  per scan directory); the snapshot of every resource (refs, stash list,
+  status, worktree list, git-directory file names, file checksums) and of
+  origin's refs is identical before and after; no resource was removed; the
+  witness file is empty and the git call log has no write, no `fetch` and no
+  force flag, but does have `ls-remote`; the controls fire (witness exit 97,
+  denylist hit, injected copy flagged by all three witnesses)
+- Falsifier: any ref, stash, tree or file change; a gh write; a `fetch`; a
+  removal; a witness that cannot fail
+- Test seam: before/after snapshot, witness file, git call log
+- Case file: `test/cases/s740_resource_report_only.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1 (exit 127); 16 failures. The witness controls against the fake
+  `gh` and the git denylist are green on this head by design (they test the
+  fixture, not the script)
+
+### S741 — The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the added text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68)
+**Covers:** F78
+- Given: the committed tree; sandbox copies with one obligation or pointer
+  word removed
+- When: the text assertions run
+- Then: `skills/role-contracts/SKILL.md` has `### Temporary role resources`
+  inside "Running the pipeline" (before `## Product`) naming the record line
+  fields (`resource: kind=`, `path=`, `session=`, `item=#`, `scope=`, `base=`,
+  `head=`, `created=`), the follow-up lines (`resource-kept:`,
+  `resource-removed:`, `resource-disposition:`, `decision=`), `role-resources.sh`
+  with `--session` and `--scan`, the checks and reasons (`no-record`, `dirty`,
+  `local-commits`, `open-pr`, `unverifiable`, `owner-unverified`,
+  `modification-time`), the removal commands without force (`git worktree
+  remove`, `rm -r`, `git stash drop`, `--force`), `unrecorded`, `discard`, the
+  WIP-ref order, the orchestrator as remover and the closed-without-merge
+  case; the Shared section holds, exactly once and directly after "No
+  worktree-per-role.", the sentence "A role that creates a clone, worktree,
+  scratch directory or stash names it in its stage report (path or stash SHA,
+  base ref, head SHA); it never removes one — removal is the orchestrator's
+  (see Running the pipeline, Temporary role resources)."; step 6 of
+  `policy/WORKFLOW.md`, `WORKFLOW.md`, `AGENTS.md` and
+  `adapters/codex/AGENTS.md` each carry "Before deleting the WIP ref, run the
+  temporary-resource check of the `role-contracts` skill (Temporary role
+  resources)." and still carry the #706 wording and the WIP deletion command,
+  and the three copies' step 6 equals the source's; "Merging the release
+  branch into `main`" in `skills/release-branch-workflow/SKILL.md` carries
+  "After the merge, release-scope temporary resources become due
+  (role-contracts, Temporary role resources)."; the lines added against
+  `062466c` in the three edited files contain none of `worktree add`,
+  `checkout -b`, `switch -c`, `branch -D`, `push --force`, `reset --hard`,
+  `clean -f`, `rm -rf` (skipped with a note when that commit is absent in a
+  shallow clone)
+- Falsifier: a missing subsection, token, sentence or pointer; a generated
+  copy not regenerated; the old sentence or the WIP deletion command lost;
+  a planted `worktree add` line passing the pattern; a removed obligation not
+  reported (each is a sandbox deletion control run only when the section
+  exists)
+- Test seam: text of the files, whitespace-normalized
+- Case file: `test/cases/s741_resource_rule_text.sh` (QA-owned)
+- Red-before-green at `062466c`: no subsection; first failing line 1 "has no
+  '### Temporary role resources' subsection"; 8 failures. The added-text
+  guard of the last assertion is green on this head (empty diff) and has a
+  planted-line control
+
+### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
+**Covers:** F78
+- Given: the committed tree; a sandbox copy with one byte appended to
+  `ORCHESTRATOR.md` and one with an edited rule id; Pipeline log bodies with
+  a dispatch line plus `resource:`, `resource-kept:`, `resource-removed:` and
+  `resource-disposition:` lines, a dispatch line missing fields, and a
+  `resource:` line carrying `model=`
+- When: the comparisons and `pipeline-log-fields.sh 726` run with a fake `gh`
+- Then: `skills/role-contracts/ORCHESTRATOR.md` is 16509 bytes with SHA-256
+  `d58f7f647ec76f85b4749e7ae600547b3f9dd14505d5f97c55c6c6b96beb2474`, does not
+  mention `role-resources`, and the two copies fail the same comparison;
+  `session-context.sh`, `check`, `settings/session-hooks.json`, `hooks/`,
+  `adapters/` and `.github/workflows` do not name `role-resources`;
+  `role-resources.sh` exists and is executable; `pipeline-log-fields.sh`
+  exits 0 and reports no missing field for the resource lines; the control
+  (a dispatch line without `continued=`) is reported; a `resource:` line
+  with `model=` is read as a dispatch line, so the documented record format
+  has no `model=`
+- Falsifier: a changed core byte; a hook, check or session-start run
+  invoking the reporter (D4); a record line read as a dispatch line
+- Test seam: byte count and SHA-256 of the file, grep over the wiring files,
+  stdout of `pipeline-log-fields.sh`
+- Case file: `test/cases/s742_resource_core_unchanged_log_fields.sh` (QA-owned)
+- Red-before-green at `062466c`: first failing line 1 (`role-resources.sh`
+  missing), second line the missing subsection. The `ORCHESTRATOR.md`
+  byte comparison, its deletion controls, the wiring grep and the
+  `pipeline-log-fields.sh` controls are green on this head and must stay
+  green
+- OB scenarios: none added. `ORCHESTRATOR.md` is unchanged, so no corpus
+  behavior of the orchestrator changes; the removal order and the
+  report-on-request rule live in `role-contracts` text and a script, tested
+  above. Behavior over the opt-in core stays with S732-S735

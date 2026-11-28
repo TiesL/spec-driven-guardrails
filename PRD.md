@@ -3097,6 +3097,62 @@ boundaries. Fixtures do not prove server success. QA owns scenarios;
 Architect/QA/Developer artifacts still describing broader scope require
 owning-role updates before fresh Review.
 
+### F78 — Temporary role resources: recorded, checked, removed safely (issue #726; epic #742)
+
+**Serves:** #726 AC1–AC7, with maintainer decisions D1–D11 (2026-11-28).
+Temporary role resources are clones, worktrees, scratch directories and
+stashes that a role session or the orchestrator creates to do the work. Their
+lifecycle is written down so they stop piling up. Shared work-item refs (the
+`wip/<issue>-<slug>` branch and the PR branch) keep their F76 lifecycle. This
+section adds no branch, worktree or clone per role or stage, and no new
+authority for dispatched roles. It does not change "one working branch per
+work item" or "no worktree-per-role". It does not clean up today's leftovers
+(#722, #723) and does not automate removal (#519).
+
+**Record (AC1).** A role that creates a temporary resource names it in its
+stage report (path or stash SHA, base ref, head SHA). It never removes one.
+Only the orchestrator writes the Pipeline log line, with the resource, the
+creating session, the work item, the base ref, the head SHA and the creation
+time. A resource without such a line is unowned: it is reported and is never
+removed by this rule.
+
+**Removal (AC2, D1, D2, D9).** Only the orchestrator removes a resource, and
+only when every check passes: an ownership record, no uncommitted change, no
+unpushed commit absent from every PR or kept ref, no open PR, no unrecorded
+stash entry, and no active-session evidence. Active-session evidence means
+positive observations only (a process in the resource, a lock file). No
+modification-time window is used. A resource owned by a foreign session whose
+liveness cannot be read is kept until the maintainer's logged word. If any
+check cannot run or is unclear, the resource is kept and listed with the
+reason. No force flag and no destructive git operation is used (A2). One
+read-only reporter performs the checks (D8); it writes nothing and fetches
+nothing.
+
+**Closed without merge (AC3, D3, D10).** A PR closed unmerged is not proof
+that work is safe to delete. Removal needs the checks above and a recorded
+disposition: archive ref, patch, or discard. Discard needs the maintainer's
+explicit word. A stash may be dropped by its verified SHA after a patch or
+archive disposition.
+
+**Timing (AC5, D5).** When a child's PR merges into a release branch, that
+child's temporary resources are due, subject to the checks, and are handled
+before the remote WIP ref is deleted under F76. A kept resource does not
+delay that deletion. Resources serving the release as a whole (holistic QA
+and Review clones, the release-head clone) become due only after the release
+PR merges into `main`.
+
+**Report (AC6, D4).** On request, for example after a finished bundle, the
+orchestrator lists resources whose work item is merged or closed and
+resources without a record, with the reason each is kept or due. The report
+is read-only and advisory, in the pattern of F77. There is no session-start
+run, hook, merge gate or change to the always-loaded core; a session-start
+report waits until its cost is measured.
+
+**Limits (AC4, AC7).** The rule text lives with the orchestrator's pipeline
+duties, with short pointers in the wrap-up and release-merge steps. Existing
+contracts (A11, F76, role write scopes, A2) keep their meaning. QA owns the
+scenarios and their ids.
+
 ## Non-functional characteristics
 
 ### Security
