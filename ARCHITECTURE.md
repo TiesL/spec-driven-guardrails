@@ -13814,6 +13814,79 @@ Both fail at `a63b9de`, where the epic is skipped and the result is
 `rest()` deletion and the comment-failure `continue 2`. No
 core, README-rule or scenario change, so no new behavior run or stamp is
 required for this addendum.
+
+#### A65 addendum 8 — PR-scoped proofs leave the standing suite (s731-permanent-pin-blocks-later-edits, #747)
+
+Planning, 2026-11-28, input head `a942da8`. Supersedes addendum 3's
+"exact release-base restoration checks" and "Keep D4 protection checks"
+for S731, and addendum 7's QA item that repinned S731 to `c3ef74e`.
+Everything else in addenda 3 and 7 stands.
+
+**Problem.** Rounds 3 and 4 hit the same oracle twice. "The reverted
+files equal the release base" is a fact about this PR's diff. As a
+standing test it either follows a moving ref (round 3) or freezes 12
+often-edited files to one commit forever (round 4). Either way, a later
+legitimate edit to `CHANGES.md`, `WORKFLOW.md`, `AGENTS.md`, write-spec
+or a template fails S731 on main.
+
+**Rule.** A property that only says "this PR did not change X" is
+proved once, at Review, and recorded as evidence. The standing suite
+keeps only properties that must stay true after later PRs.
+
+**PR-scoped (Review evidence, no standing test).** Review records, at
+the reviewed head, an empty
+`git diff --exit-code c3ef74e HEAD -- <the 12 restored paths>` and the
+two-pair word diff of `ORCHESTRATOR.md` against `c3ef74e`. Rounds 3 and
+4 already verified both by hand. Delete from S731:
+- the `restored` loop (`release-base/*`) and the `base` pin assert;
+- `D4-base-reachable/HEAD`, `D4-exact-pair`, the `changes` key-set and
+  literal-allowance asserts, `reconstructed == expected`, and the
+  `D4-exact/<path>` loop;
+- `current_706 == preserved_706`.
+
+**Durable (standing S731).**
+- The README subsection and its obligations (existing `ROWS[731]`).
+- New: write-spec and the four issue templates carry no backlog rule.
+  None of `skills/write-spec/SKILL.md`, `templates/ISSUE_TEMPLATE/{epic,work-item}.md`
+  or `.github/ISSUE_TEMPLATE/{epic,work-item}.md` matches
+  `Backlog rank|Horizon|backlog-drift|mirror settled|maintenance rule`
+  (case-insensitive). Each is absent at HEAD and present in the withdrawn
+  text at `dab2b42`.
+- OR46/OR4 inventory and OB92–OB95/OB97 outcomes, OB96 retired.
+
+**Substitution bases.** `backlog-724-substitutions.json` and the
+`wip-706` table freeze the core, `orchestrator-rules.tsv` and
+`orchestrator-scenarios.md` permanently too. For these paths that is the
+repository's existing freeze-allowance protocol (S627, S725, S317): a
+later core edit must add its own literal pairs. That is intended, so it
+is not this defect. S731's copies, however, are a second freeze on
+`c3ef74e` with no extension point. A later sanctioned pair added through
+the S725 table would still fail S731. Deleting them leaves S725/S317 as
+the only owners. They already cover the #724 pairs through the fold,
+with omission, wrong-pair and extra-byte controls. The JSON keeps `base`
+and `base_provenance` as provenance. No live check reads `base` after
+this.
+
+**Lows.**
+
+| Finding | Class |
+|---|---|
+| parent-fault-unread-check-vacuous | Test, trivial: target the parent fault at #10, which #20 names as its Epic |
+| parent-url-selected-unused | Code, trivial: drop `url` from the parent query; addendum 7's query text loses `url` |
+| s731-asserts-vanish-under-optimize | Test, trivial: the listed asserts are deleted above; turn the remaining `obligation()` asserts into `check()` |
+
+**Falsifying check.** On a clone of the new head, append a line to
+`CHANGES.md` and run `./test/run.sh s731`. It must pass (it fails at
+`a942da8`). Then add `Follow the backlog maintenance rule.` to
+`templates/ISSUE_TEMPLATE/epic.md`. S731 must fail on that path.
+
+**QA handoff (red first).** Add the absence check (red under the
+template mutant above). Delete the S731 checks listed above. Move the
+S729 parent faults to #10, then confirm the "skip every issue naming the
+faulted epic" mutant goes red. Convert the `obligation()` asserts. Update
+the S731 line in `TEST-SCENARIOS.md`. Developer: remove `url` from the
+query only. No core, README or scenario change, so no behavior run or
+stamp is needed. Review: record the PR-scoped evidence line.
 ### A56 addendum 9 (Architect, Planning, 2026-11-27, redesigned under D6): two repositories, one secret scan, a closed public result (#731; resumes #680 only after reconciliation)
 
 **Authority and scope.** #731 D1-D6. D6 (maintainer, 2026-11-27) asks for a
