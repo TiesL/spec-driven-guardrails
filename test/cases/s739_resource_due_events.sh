@@ -59,7 +59,7 @@ expect_keep "$j" closed-unmerged "S739 discard without the maintainer-words URL 
 expect_due "$k" "S739 discard with the maintainer-words URL is a disposition (D3)"
 expect_keep "$l" closed-unmerged "S739 issue closed with no PR: closed-unmerged until a disposition"
 expect_due "$m" "S739 patch disposition with a URL is a disposition"
-printf '%s\n' "$out" | grep -E '^(due|keep) ' | grep -vq 'item=#' && fail "S739 — a verdict line lacks item=#<n>"
+sel="$(grep -E '^(due|keep) ' <<< "$out")"; [ -n "$sel" ] && grep -vq 'item=#' <<< "$sel" && fail "S739 — a verdict line lacks item=#<n>"
 
 # A disposition never overrides the other checks: a dirty clone with an archive disposition stays kept
 rr_issue 813 closed; rr_pr 42 closed no feature/813-x "$REL"; mk 813 item disposed-but-dirty; n="$p"

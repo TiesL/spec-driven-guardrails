@@ -65,6 +65,6 @@ case "$out" in *"missing"*) ;; *) fail "S742 control — a resource line with mo
 # the record format in the role-contracts text carries no model=
 sub="$(awk '/^### Temporary role resources[[:space:]]*$/{f=1;next} f && /^#{1,3} /{exit} f' "$R/skills/role-contracts/SKILL.md")"
 [ -n "$sub" ] || fail "S742 — no 'Temporary role resources' subsection to read the record format from"
-printf '%s\n' "$sub" | grep -E '^resource: ' | grep -q 'model=' && fail "S742 — the documented resource: line carries model="
+grep -q 'model=' <<< "$(grep -E '^resource: ' <<< "$sub")" && fail "S742 — the documented resource: line carries model="
 
 test_done

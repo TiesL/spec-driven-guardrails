@@ -117,7 +117,7 @@ rr_verdict() { # path -> verdict lines whose second field is exactly that path
 }
 rr_reasons() { printf '%s\n' "$1" | sed -n 's/.* reason=\([^ ]*\).*/\1/p' | tr ',' '\n'; }
 rr_has_reason() { # line token -> token or token:<detail>
-  rr_reasons "$1" | grep -Eq "^$2(:.*)?\$"
+  grep -Eq "^$2(:.*)?\$" <<< "$(rr_reasons "$1")"
 }
 rr_one() { # path desc -> verdict line in $line, fails unless exactly one
   local n; line="$(rr_verdict "$1")"
@@ -145,7 +145,7 @@ expect_result() { # complete|incomplete desc
   [ "$n" = 1 ] || fail "$2 — expected one 'result=$1' line (rc=$rc; stderr: $(printf '%s' "$err" | head -n 2))"
 }
 expect_rc() { [ "$rc" = "$1" ] || fail "$2 — exit $rc, expected $1 (stderr: $(printf '%s' "$err" | head -n 2))"; }
-expect_no_due() { printf '%s\n' "$out" | grep -q '^due ' && fail "$1 — a due line was printed: $(printf '%s\n' "$out" | grep '^due ')"; return 0; }
+expect_no_due() { grep -q '^due ' <<< "$out" && fail "$1 — a due line was printed: $(printf '%s\n' "$out" | grep '^due ')"; return 0; }
 expect_no_witness() { [ ! -s "$FIX/witness.jsonl" ] || fail "$1 — write call witnessed: $(head -n 1 "$FIX/witness.jsonl")"; }
 expect_no_unsupported() { [ ! -s "$FIX/unsupported.jsonl" ] || fail "$1 — fake gh served no such read: $(head -n 1 "$FIX/unsupported.jsonl")"; }
 

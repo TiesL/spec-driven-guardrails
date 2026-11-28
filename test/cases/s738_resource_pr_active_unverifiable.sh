@@ -60,7 +60,7 @@ expect_keep "$cwd_hit" active "S738 active positive: process working directory b
 expect_due "$cwd_prefix" "S738 active negative: a working directory under a sibling that shares the path prefix is not evidence"
 expect_keep "$locked" active "S738 active positive: index.lock under the git directory"
 expect_keep "$foreign" active "S738 active positive: owner session is not the current one and no return of its agent is logged (D9)"
-rr_reasons "$line" | grep -q 'owner-unverified' || printf '%s' "$line" | grep -q 'owner-unverified' || fail "S738 — foreign owner keep names no owner-unverified reason: $line"
+grep -q 'owner-unverified' <<< "$(rr_reasons "$line")" || grep -q 'owner-unverified' <<< "$line" || fail "S738 — foreign owner keep names no owner-unverified reason: $line"
 expect_due "$quiet" "S738 active negative: no process, no lock, owner is the current session"
 expect_keep "$scratch_hit" active "S738 active positive: lsof cwd inside a scratch directory"
 expect_due "$scratch_quiet" "S738 active negative: scratch directory with no evidence"

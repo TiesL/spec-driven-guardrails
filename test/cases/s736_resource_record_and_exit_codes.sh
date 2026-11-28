@@ -22,7 +22,7 @@ rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
 expect_rc 0 "S736 a normal run is advisory (exit 0)"
 expect_result complete "S736 a readable world is complete"
 expect_due "$rec" "S736 the recorded clone (record on page 2 of a paginated log) is read"
-printf '%s' "$line" | grep -q 'item=#726' || fail "S736 — verdict line lacks item=#726: $line"
+grep -q 'item=#726' <<< "$line" || fail "S736 — verdict line lacks item=#726: $line"
 expect_unrecorded "$unrec" "S736 a clone without a resource: line is unrecorded"
 expect_unrecorded "$wt" "S736 a worktree without a resource: line is unrecorded"
 expect_unrecorded "$decoy" "S736 a resource: line in a comment that is not the Pipeline log is no record"
@@ -38,8 +38,8 @@ check_usage() { # desc args...
   local d="$1"; shift
   rr_run "$@"
   expect_rc 2 "S736 usage error: $d"
-  printf '%s\n' "$out" | grep -Eq '^(due|keep|unrecorded) ' && fail "S736 usage error: $d printed a verdict"
-  printf '%s' "$err" | grep -qi 'usage' || fail "S736 usage error: $d — stderr has no usage line"
+  grep -Eq '^(due|keep|unrecorded) ' <<< "$out" && fail "S736 usage error: $d printed a verdict"
+  grep -qi 'usage' <<< "$err" || fail "S736 usage error: $d — stderr has no usage line"
 }
 check_usage "no arguments"
 check_usage "no --session" 726
@@ -52,7 +52,7 @@ check_usage "--scan without a directory" --session "$RR_SESSION" 726 --scan
 mkdir -p "$W/not-a-repo"
 rr_run --cwd "$W/not-a-repo" --session "$RR_SESSION" 726
 expect_rc 1 "S736 internal error: not run inside a git checkout"
-printf '%s\n' "$out" | grep -q '^due ' && fail "S736 internal error printed a due line"
+grep -q '^due ' <<< "$out" && fail "S736 internal error printed a due line"
 
 # --- exit 0 stays advisory when it keeps and when it is incomplete -------------------
 RR_FAILURE=all; rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
