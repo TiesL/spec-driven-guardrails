@@ -1,0 +1,584 @@
+#!/usr/bin/env bash
+# role-process.sh — the one launcher Module that runs a pipeline role as a
+# routed, detached process (#716, A69; docs/model-routing.md).
+#
+# Usage:
+#   "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" launch --runtime claude|codex
+#       --model <id> --target issue:<n>|pr:<n> [--route-off '<human words>'] <prompt-file>
+#   "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" wait <run>
+#   "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" resume <run> <prompt-file>
+#   "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" post <run>
+#
+# Exit 0 when the verb did its job or reported a state, 1 when it refused (one
+# line naming the reason; nothing started or posted), 2 for usage.
+#
+# Every child starts through route-child.sh (the routing lives there only),
+# with its prompt on stdin from the run directory's prompt.md, under the
+# permission profile of skills/role-contracts/process-profiles.tsv. The run
+# directory is <git-common-dir>/sdg-runs/<issue>/<seq>-<stage>/: inside the git
+# directory, so untracked and local only. Only the detached supervisor
+# (`role-process.sh _supervise <run>`) and, for Codex, the CLI's own -o file
+# write into it. `post` is the only outward action; the launcher never commits
+# or pushes.
+#
+# Test seam: SDG_RUN_WAIT_SECONDS replaces the wait bound (WAIT_BOUND).
+#
+# Bash 3.2-compatible: no declare -A, no mapfile, no ${var,,}. JSON is read and
+# written with python3 -I.
+
+set -uo pipefail
+
+self="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)/$(basename -- "${BASH_SOURCE[0]}")"
+SDG="${SPEC_DRIVEN_GUARDRAILS_DIR:-$(dirname "$self")}"
+SDG="${SDG%/}"
+
+# shellcheck source=lib/model-record.sh
+. "$SDG/lib/model-record.sh" || { echo "role-process: cannot read $SDG/lib/model-record.sh" >&2; exit 1; }
+# shellcheck source=lib/changes.sh
+. "$SDG/lib/changes.sh" || { echo "role-process: cannot read $SDG/lib/changes.sh" >&2; exit 1; }
+
+ROUTE_CHILD="$SDG/route-child.sh"
+DISPATCH_CORE="$SDG/hooks/agent-dispatch.py"
+ORCH_RULES="$SDG/skills/role-contracts/ORCHESTRATOR.md"
+RULE_INVENTORY="$SDG/skills/role-contracts/orchestrator-rules.tsv"
+PROFILES="$SDG/skills/role-contracts/process-profiles.tsv"
+
+# The wait bound in seconds: under the default shell-tool time limit of a
+# Claude Code Bash call (120 s), so one `wait` never outlives the call.
+WAIT_BOUND=90
+# OR13 continuation limits: a run over either is never resumed.
+MAX_TOKENS=100000
+MAX_TOOLS=60
+# Probe P2/P3 (#716 D3): no recorded result shows `codex exec resume` routed
+# and sandboxed, so a Codex run is never resumed. Set to yes only from a
+# recorded passing probe.
+CODEX_RESUME_PROBED=no
+# GitHub's comment limit, in characters; a longer report is refused, never cut.
+MAX_COMMENT_CHARS=65536
+
+usage() {
+  sed -n '4,10p' "$self" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+refuse() { # <message>: one line, exit 1
+  printf 'role-process: %s\n' "$1" >&2
+  exit 1
+}
+
+# --- small readers -----------------------------------------------------------
+
+meta_get() { # <run> <key>: the first value of key in meta (empty if none)
+  sed -n "s/^$2=//p" "$1/meta" 2>/dev/null | head -n 1
+}
+
+one_line() { printf '%s' "$1" | tr '\n\t\r' '   '; }
+
+git_top() { # physical git top level of the current directory
+  local t
+  t="$(git rev-parse --show-toplevel 2>/dev/null)" && [ -n "$t" ] || return 1
+  (cd -P "$t" 2>/dev/null && pwd -P)
+}
+
+git_common_dir() {
+  local c
+  c="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -n "$c" ] || return 1
+  (cd -P "$c" 2>/dev/null && pwd -P)
+}
+
+branch_issue() { # the issue number of the current branch (<type>/<n>-<slug>)
+  local b rest n
+  b="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" || return 1
+  case "$b" in */*) ;; *) return 1 ;; esac
+  rest="${b#*/}"
+  n="${rest%%-*}"
+  [ "$n" != "$rest" ] || return 1
+  case "$n" in '' | *[!0-9]*) return 1 ;; esac
+  printf '%s\n' "$n"
+}
+
+tree_state() { # HEAD and the porcelain status of the current directory's tree
+  git rev-parse HEAD 2>/dev/null || echo "no-HEAD"
+  git status --porcelain=v1 --untracked-files=all 2>/dev/null
+}
+
+sha256_of() {
+  python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"
+}
+
+# profile_args <role> <runtime>: the child flags, one argument per line, built
+# only from the profile file. Fails when the role has no rows (or Claude has
+# not exactly one mode row).
+profile_args() {
+  local role="$1" runtime="$2" r rt kind item modes=0 rows=0 w
+  [ -f "$PROFILES" ] || return 1
+  while IFS=$'\t' read -r r rt kind item || [ -n "$r" ]; do
+    case "$r" in '' | '#'* | role) continue ;; esac
+    [ "$r" = "$role" ] && [ "$rt" = "$runtime" ] || continue
+    item="${item//\{SDG\}/$SDG}"
+    rows=$((rows + 1))
+    case "$runtime:$kind" in
+      claude:mode) modes=$((modes + 1)); printf '%s\n%s\n' --permission-mode "$item" ;;
+      claude:allow) printf '%s\n%s\n' --allowedTools "$item" ;;
+      claude:deny) printf '%s\n%s\n' --disallowedTools "$item" ;;
+      codex:flag)
+        set -f
+        # shellcheck disable=SC2086
+        for w in $item; do printf '%s\n' "$w"; done
+        set +f
+        ;;
+      *) return 1 ;;
+    esac
+  done <"$PROFILES"
+  [ "$rows" -gt 0 ] || return 1
+  [ "$runtime" != claude ] || [ "$modes" = 1 ]
+}
+
+# stream_stats <runtime> <stream>: "agent<TAB>tokens<TAB>tools"; tokens is the
+# raw context size at the last model call, n/a when unknown.
+stream_stats() {
+  python3 -I - "$1" "$2" <<'PY'
+import json, sys
+runtime, path = sys.argv[1], sys.argv[2]
+agent, tokens, tools = "n/a", "n/a", 0
+try:
+    lines = open(path, encoding="utf-8", errors="replace").read().split("\n")
+except OSError:
+    lines = []
+for line in lines:
+    try:
+        ev = json.loads(line)
+    except ValueError:
+        continue
+    if not isinstance(ev, dict):
+        continue
+    if runtime == "claude":
+        if ev.get("type") != "assistant":
+            continue
+        msg = ev.get("message") or {}
+        for block in msg.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                tools += 1
+        u = msg.get("usage")
+        if isinstance(u, dict):
+            tokens = sum(int(u.get(k) or 0) for k in (
+                "input_tokens", "cache_read_input_tokens",
+                "cache_creation_input_tokens", "output_tokens"))
+    else:
+        if agent == "n/a":
+            for k in ("thread_id", "session_id"):
+                if isinstance(ev.get(k), str) and ev[k]:
+                    agent = ev[k]
+                    break
+        item = ev.get("item")
+        if ev.get("type") == "item.completed" and isinstance(item, dict):
+            t = str(item.get("type", ""))
+            if t in ("command_execution", "file_change") or t.endswith("tool_call"):
+                tools += 1
+print("%s\t%s\t%s" % (agent, tokens, tools))
+PY
+}
+
+# marker_line_ok <file> <stage>: line 1 is one well-formed model-record row
+# for that stage.
+marker_line_ok() {
+  local first rows cls st
+  first="$(head -n 1 "$1" 2>/dev/null)" || return 1
+  rows="$(rec_scan model-record "$first")" || return 1
+  [ -n "$rows" ] && [ "$(printf '%s\n' "$rows" | wc -l | tr -d ' ')" = 1 ] || return 1
+  cls="$(printf '%s' "$rows" | cut -f2)"
+  st="$(printf '%s' "$rows" | cut -f3)"
+  [ "$cls" = ok ] && [ "$st" = "$2" ]
+}
+
+supervisor_alive() { # <pid>
+  [ -n "$1" ] || return 1
+  ps -p "$1" -o command= 2>/dev/null | grep -q -- '_supervise'
+}
+
+# classify <run>: sets STATE (line 1) and EVIDENCE (lines after the fields).
+classify() {
+  local run="$1" rc pid stage
+  EVIDENCE=""
+  if [ ! -e "$run/exit" ]; then
+    pid="$(meta_get "$run" supervisor)"
+    if supervisor_alive "$pid"; then
+      STATE=running
+      return
+    fi
+    if [ ! -e "$run/exit" ]; then
+      STATE="failed reason=supervisor-gone"
+      EVIDENCE="$(tail -n 5 "$run/stderr.log" 2>/dev/null)"
+      return
+    fi
+  fi
+  rc="$(head -n 1 "$run/exit")"
+  stage="$(meta_get "$run" stage)"
+  case "$rc" in
+    2 | 3 | 4)
+      if [ ! -s "$run/stream.jsonl" ]; then
+        STATE="halt wrapper-exit=$rc"
+        EVIDENCE="$(head -n 1 "$run/stderr.log" 2>/dev/null)"
+        return
+      fi
+      ;;
+  esac
+  EVIDENCE="$(tail -n 5 "$run/stderr.log" 2>/dev/null)"
+  if [ "$rc" != 0 ]; then
+    STATE="failed reason=exit"
+    return
+  fi
+  if [ ! -s "$run/report.md" ]; then
+    STATE="failed reason=no-report"
+    return
+  fi
+  if ! marker_line_ok "$run/report.md" "$stage"; then
+    STATE="failed reason=marker"
+    return
+  fi
+  if [ "$(meta_get "$run" role)" = Reviewer ] && ! cmp -s "$run/tree-before" "$run/tree-after"; then
+    STATE="failed reason=tree-changed"
+    EVIDENCE="HEAD before=$(head -n 1 "$run/tree-before" 2>/dev/null) after=$(head -n 1 "$run/tree-after" 2>/dev/null)
+$(diff <(tail -n +2 "$run/tree-before" 2>/dev/null) <(tail -n +2 "$run/tree-after" 2>/dev/null) | sed -n 's/^[<>] /changed: /p')"
+    return
+  fi
+  STATE="done"
+}
+
+# fields <run>: the Pipeline log fields (line 2 of `wait`); sets TOKENS_RAW and
+# TOOLS_N for resume.
+fields() {
+  local run="$1" runtime stats agent tokens tools continued=no
+  runtime="$(meta_get "$run" runtime)"
+  stats="$(stream_stats "$runtime" "$run/stream.jsonl")"
+  agent="$(printf '%s' "$stats" | cut -f1)"
+  TOKENS_RAW=n/a
+  TOOLS_N=n/a
+  if [ -e "$run/exit" ]; then
+    TOOLS_N="$(printf '%s' "$stats" | cut -f3)"
+    [ "$runtime" = claude ] && TOKENS_RAW="$(printf '%s' "$stats" | cut -f2)"
+  fi
+  [ "$runtime" = claude ] && agent="$(meta_get "$run" session)"
+  [ -n "$agent" ] || agent=n/a
+  tokens=n/a
+  [ "$TOKENS_RAW" = n/a ] || tokens="$(( (TOKENS_RAW + 999) / 1000 ))k"
+  tools="$TOOLS_N"
+  [ -z "$(meta_get "$run" resumes)" ] || continued=yes
+  printf 'agent=%s model=%s continued=%s rule=OR13 tokens=%s tools=%s runtime=%s route=%s\n' \
+    "$agent" "$(meta_get "$run" model)" "$continued" "$tokens" "$tools" "$runtime" "$(meta_get "$run" route)"
+}
+
+# --- run directory and the supervisor ----------------------------------------
+
+# claim_run <common-dir> <issue> <stage>: creates the next <seq>-<stage>
+# directory with mkdir (atomic) and prints its path.
+claim_run() {
+  local base="$1/sdg-runs/$2" n=0 d s
+  mkdir -p "$base" || return 1
+  for d in "$base"/*-*; do
+    [ -d "$d" ] || continue
+    s="$(basename "$d")"
+    s="${s%%-*}"
+    case "$s" in '' | *[!0-9]*) continue ;; esac
+    [ "$s" -le "$n" ] || n="$s"
+  done
+  n=$((n + 1))
+  while ! mkdir "$base/$n-$3" 2>/dev/null; do
+    n=$((n + 1))
+    [ "$n" -lt 100000 ] || return 1
+  done
+  printf '%s\n' "$base/$n-$3"
+}
+
+route_of() { # <top> <route-off words>
+  if [ -z "$2" ] && answered_yes "$1" process-model-routing; then echo routed; else echo off; fi
+}
+
+start_supervisor() { # <run>: detached, stdin from /dev/null, output to the run
+  nohup "$self" _supervise "$1" </dev/null >"$1/supervisor.log" 2>&1 &
+  printf 'supervisor=%s\nstarted=%s\n' "$!" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$1/meta"
+}
+
+cmd_supervise() {
+  local run="$1" top runtime role model session resumes rc args=() a
+  [ -d "$run" ] || exit 2
+  top="$(meta_get "$run" top)"
+  runtime="$(meta_get "$run" runtime)"
+  role="$(meta_get "$run" role)"
+  model="$(meta_get "$run" model)"
+  session="$(meta_get "$run" session)"
+  resumes="$(meta_get "$run" resumes)"
+  cd -P "$top" || { echo 1 >"$run/exit.tmp"; mv -f "$run/exit.tmp" "$run/exit"; exit 1; }
+  while IFS= read -r a; do args+=("$a"); done < <(profile_args "$role" "$runtime")
+  unset SDG_MODEL_ROUTE
+  [ -z "$(meta_get "$run" route_off)" ] || export SDG_MODEL_ROUTE=off
+  if [ "$runtime" = claude ]; then
+    if [ -n "$resumes" ]; then
+      set -- claude -p --resume "$session" --model "$model" --output-format stream-json --verbose
+    else
+      set -- claude -p --model "$model" --session-id "$session" --output-format stream-json --verbose
+    fi
+    "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
+    rc=$?
+  elif [ -n "$resumes" ]; then
+    # `codex exec resume` has no -s and no -C: the sandbox goes in as config,
+    # the working directory is the top level (cd above).
+    local sandbox=""
+    set -- ${args[@]+"${args[@]}"}
+    while [ "$#" -gt 0 ]; do
+      [ "$1" = -s ] && [ "$#" -ge 2 ] && sandbox="$2"
+      shift
+    done
+    "$ROUTE_CHILD" codex -- codex exec resume "$session" -m "$model" -c "sandbox_mode=\"$sandbox\"" \
+      --json -o "$run/report.md" - <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
+    rc=$?
+  else
+    "$ROUTE_CHILD" codex -- codex exec -m "$model" ${args[@]+"${args[@]}"} -C "$top" --json -o "$run/report.md" - \
+      <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
+    rc=$?
+  fi
+  tree_state >"$run/tree-after"
+  if [ "$runtime" = claude ]; then
+    python3 -I - "$run/stream.jsonl" "$run/report.md" <<'PY'
+import json, sys
+text = None
+for line in open(sys.argv[1], encoding="utf-8", errors="replace").read().split("\n"):
+    try:
+        ev = json.loads(line)
+    except ValueError:
+        continue
+    if isinstance(ev, dict) and ev.get("type") == "result" and isinstance(ev.get("result"), str):
+        text = ev["result"]
+if text is not None:
+    with open(sys.argv[2], "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+PY
+  fi
+  printf '%s\n' "$rc" >"$run/exit.tmp"
+  mv -f "$run/exit.tmp" "$run/exit"
+}
+
+# --- verbs -------------------------------------------------------------------
+
+# brief_check <prompt-file> <model>: the agent-dispatch core on a synthesized
+# Agent call, failing closed: a deny, a note or a usage line is a refusal.
+brief_check() {
+  local err st
+  err="$(mktemp "${TMPDIR:-/tmp}/role-process.XXXXXX")" || refuse "cannot create a temporary file"
+  python3 -I -c '
+import json, sys
+prompt = open(sys.argv[1], encoding="utf-8").read()
+print(json.dumps({"tool_name": "Agent", "tool_input": {
+    "prompt": prompt, "model": sys.argv[2], "subagent_type": "general-purpose"}}))
+' "$1" "$2" 2>"$err" | python3 -I "$DISPATCH_CORE" "$ORCH_RULES" "$RULE_INVENTORY" >/dev/null 2>>"$err"
+  st=("${PIPESTATUS[@]}")
+  if [ "${st[0]}" != 0 ] || [ "${st[1]}" != 0 ] || [ -s "$err" ]; then
+    cat "$err" >&2
+    rm -f "$err"
+    if [ "${st[0]}" != 0 ]; then refuse "the prompt file is not readable UTF-8 text; nothing started"; fi
+    refuse "the brief does not pass the dispatch check (hooks/agent-dispatch.py); nothing started"
+  fi
+  rm -f "$err"
+}
+
+cmd_launch() {
+  local runtime="" model="" have_model=0 target="" route_off="" have_off=0 prompt=""
+  local top common issue role stage run tnum tkind session="" route f
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --runtime) [ "$#" -ge 2 ] || usage; runtime="$2"; shift 2 ;;
+      --model) [ "$#" -ge 2 ] || usage; model="$2"; have_model=1; shift 2 ;;
+      --target) [ "$#" -ge 2 ] || usage; target="$2"; shift 2 ;;
+      --route-off) [ "$#" -ge 2 ] || usage; route_off="$2"; have_off=1; shift 2 ;;
+      -*) usage ;;
+      *) [ -z "$prompt" ] || usage; prompt="$1"; shift ;;
+    esac
+  done
+  case "$runtime" in claude | codex) ;; *) usage ;; esac
+  [ "$have_model" = 1 ] || usage
+  case "$target" in issue:[0-9]* | pr:[0-9]*) ;; *) usage ;; esac
+  tkind="${target%%:*}"
+  tnum="${target#*:}"
+  case "$tnum" in *[!0-9]*) usage ;; esac
+  [ -n "$prompt" ] && [ -f "$prompt" ] && [ -r "$prompt" ] || usage
+  if [ "$have_off" = 1 ]; then
+    case "$route_off" in *[![:space:]]*) ;; *) usage ;; esac
+  fi
+
+  top="$(git_top)" || refuse "not inside a git repository"
+  common="$(git_common_dir)" || refuse "no git directory found"
+  issue="$(branch_issue)" || refuse "the current branch names no work item (<type>/<n>-<slug>); nothing started"
+
+  brief_check "$prompt" "$model"
+  [ -n "$model" ] || refuse "an empty --model is not a model; nothing started"
+  role="$(head -n 1 "$prompt" | sed -n 's/^ROLE SESSION:[[:space:]]*\([A-Za-z]*\).*/\1/p')"
+  [ -n "$role" ] || refuse "the brief has no 'ROLE SESSION: <Role>' first line, and a launch is always a role dispatch; nothing started"
+  stage="$(role_stage "$role" 2>/dev/null)" || refuse "unknown role '$role' in the brief; nothing started"
+  profile_args "$role" "$runtime" >/dev/null || refuse "no permission profile for $role on $runtime in $PROFILES; nothing started"
+
+  run="$(claim_run "$common" "$issue" "$stage")" || refuse "cannot create the run directory under $common/sdg-runs/$issue"
+  cp "$prompt" "$run/prompt.md" || { rm -rf "$run"; refuse "cannot copy the prompt file"; }
+  (cd "$top" && tree_state) >"$run/tree-before"
+
+  if [ "$runtime" = codex ]; then
+    mkdir -p "$run/inputs"
+    local nums="$issue"
+    [ "$tkind" = issue ] && [ "$tnum" != "$issue" ] && nums="$nums $tnum"
+    for f in $nums; do
+      gh issue view "$f" --json number,title,body,comments >"$run/inputs/issue-$f.json" 2>"$run/inputs.err" \
+        || { cat "$run/inputs.err" >&2; rm -rf "$run"; refuse "Codex input export failed: gh issue view $f; nothing started"; }
+    done
+    if [ "$tkind" = pr ]; then
+      gh pr view "$tnum" --json number,title,body,headRefOid,comments,reviews >"$run/inputs/pr-$tnum.json" 2>"$run/inputs.err" \
+        || { cat "$run/inputs.err" >&2; rm -rf "$run"; refuse "Codex input export failed: gh pr view $tnum; nothing started"; }
+      gh pr diff "$tnum" >"$run/inputs/pr-$tnum.diff" 2>"$run/inputs.err" \
+        || { cat "$run/inputs.err" >&2; rm -rf "$run"; refuse "Codex input export failed: gh pr diff $tnum; nothing started"; }
+    fi
+    rm -f "$run/inputs.err"
+    {
+      printf '\n\n## Inputs (exported by the launcher)\n\n'
+      printf 'This run has no network. Read the work item from these read-only files:\n\n'
+      for f in "$run"/inputs/*; do printf -- '- %s\n' "$f"; done
+    } >>"$run/prompt.md"
+  else
+    session="$(python3 -I -c 'import uuid;print(uuid.uuid4())')" || { rm -rf "$run"; refuse "cannot create a session id"; }
+  fi
+
+  route="$(route_of "$top" "$route_off")"
+  {
+    printf 'runtime=%s\nrole=%s\nstage=%s\nmodel=%s\ntarget=%s\nissue=%s\n' \
+      "$runtime" "$role" "$stage" "$(one_line "$model")" "$target" "$issue"
+    printf 'session=%s\nroute=%s\nroute_off=%s\nresumes=\ntop=%s\n' "$session" "$route" "$(one_line "$route_off")" "$top"
+  } >"$run/meta"
+  start_supervisor "$run"
+  printf 'run=%s\n' "$run"
+  [ -z "$session" ] || printf 'session=%s\n' "$session"
+}
+
+run_arg() { # <run>: the run directory or a refusal
+  [ -d "$1" ] && [ -f "$1/meta" ] || refuse "no run directory at '$1'"
+  (cd "$1" && pwd -P)
+}
+
+cmd_wait() {
+  [ "$#" = 1 ] || usage
+  local run bound n=0
+  run="$(run_arg "$1")" || exit 1
+  bound="${SDG_RUN_WAIT_SECONDS:-$WAIT_BOUND}"
+  case "$bound" in '' | *[!0-9]*) bound="$WAIT_BOUND" ;; esac
+  while :; do
+    classify "$run"
+    [ "$STATE" = running ] || break
+    [ "$n" -lt "$((bound * 5))" ] || break
+    sleep 0.2
+    n=$((n + 1))
+  done
+  printf '%s\n' "$STATE"
+  fields "$run"
+  [ -z "$EVIDENCE" ] || printf '%s\n' "$EVIDENCE"
+}
+
+cmd_resume() {
+  [ "$#" = 2 ] || usage
+  local run prompt issue new top common runtime session
+  run="$(run_arg "$1")" || exit 1
+  prompt="$2"
+  [ -f "$prompt" ] && [ -r "$prompt" ] || usage
+  [ "$(meta_get "$run" role)" != Reviewer ] || refuse "a Reviewer run is never continued (OR12); start a fresh Reviewer"
+  issue="$(branch_issue)" || refuse "the current branch names no work item; a run is never continued across work items (OR13)"
+  [ "$issue" = "$(meta_get "$run" issue)" ] \
+    || refuse "the run belongs to work item #$(meta_get "$run" issue), the current branch to #$issue; never continued across work items (OR13)"
+  classify "$run"
+  case "$STATE" in
+    running) refuse "the run is still running; wait for it first" ;;
+    halt*) refuse "the run ended in '$STATE': a halt to report, not a run to continue" ;;
+  esac
+  fields "$run" >/dev/null
+  [ "$TOKENS_RAW" != n/a ] && [ "$TOOLS_N" != n/a ] \
+    || refuse "the run reports tokens=n/a, so OR13's size limit cannot be shown; start a fresh run"
+  [ "$TOKENS_RAW" -le "$MAX_TOKENS" ] || refuse "the run is over 100k tokens ($TOKENS_RAW); OR13 says start fresh"
+  [ "$TOOLS_N" -le "$MAX_TOOLS" ] || refuse "the run is over 60 tool uses ($TOOLS_N); OR13 says start fresh"
+  runtime="$(meta_get "$run" runtime)"
+  [ "$runtime" != codex ] || [ "$CODEX_RESUME_PROBED" = yes ] \
+    || refuse "Codex runs stay fresh: no recorded probe shows a routed, sandboxed Codex resume (#716 D3)"
+  session="$(meta_get "$run" session)"
+  if [ "$runtime" = codex ]; then
+    session="$(stream_stats codex "$run/stream.jsonl" | cut -f1)"
+    [ "$session" != n/a ] || refuse "the Codex run's stream names no session id"
+  fi
+  top="$(git_top)" || refuse "not inside a git repository"
+  common="$(git_common_dir)" || refuse "no git directory found"
+  new="$(claim_run "$common" "$issue" "$(meta_get "$run" stage)")" || refuse "cannot create the run directory"
+  cp "$prompt" "$new/prompt.md" || { rm -rf "$new"; refuse "cannot copy the prompt file"; }
+  (cd "$top" && tree_state) >"$new/tree-before"
+  {
+    printf 'runtime=%s\nrole=%s\nstage=%s\nmodel=%s\ntarget=%s\nissue=%s\n' "$runtime" \
+      "$(meta_get "$run" role)" "$(meta_get "$run" stage)" "$(meta_get "$run" model)" "$(meta_get "$run" target)" "$issue"
+    printf 'session=%s\nroute=%s\nroute_off=\nresumes=%s\ntop=%s\n' "$session" "$(route_of "$top" "")" "$run" "$top"
+  } >"$new/meta"
+  start_supervisor "$new"
+  printf 'run=%s\n' "$new"
+}
+
+cmd_post() {
+  [ "$#" = 1 ] || usage
+  local run report stage target tkind tnum text rows chars out url cid back sha_r sha_b
+  run="$(run_arg "$1")" || exit 1
+  report="$run/report.md"
+  classify "$run"
+  [ "$STATE" = "done" ] || refuse "the run is '$STATE', not done; nothing posted"
+  [ -z "$(meta_get "$run" posted)" ] || refuse "the run was already posted ($(meta_get "$run" posted)); nothing posted twice"
+  stage="$(meta_get "$run" stage)"
+  marker_line_ok "$report" "$stage" || refuse "the first line is not one well-formed model-record marker for stage $stage; nothing posted"
+  text="$(cat "$report")"
+  rows="$(rec_scan model-record "$text")" || refuse "cannot read the report's model-record lines; nothing posted"
+  [ "$(printf '%s\n' "$rows" | grep -c .)" = 1 ] \
+    || refuse "the report holds a second model-record line (only one is allowed); nothing posted"
+  chars="$(python3 -I -c 'import sys;print(len(open(sys.argv[1],encoding="utf-8").read()))' "$report")" \
+    || refuse "the report is not UTF-8 text; nothing posted"
+  [ "$chars" -le "$MAX_COMMENT_CHARS" ] \
+    || refuse "the report is $chars characters, over GitHub's limit of $MAX_COMMENT_CHARS; it is never cut; nothing posted"
+  target="$(meta_get "$run" target)"
+  tkind="${target%%:*}"
+  tnum="${target#*:}"
+  [ "$stage" != Review ] || [ "$tkind" = pr ] || refuse "a Review run posts only to its PR, and this one targets $target; nothing posted"
+
+  out="$(gh "$tkind" comment "$tnum" --body-file "$report")" || refuse "gh $tkind comment $tnum failed; nothing posted"
+  url="$(printf '%s\n' "$out" | grep -Eo 'https://[^[:space:]]*issuecomment-[0-9]+' | tail -n 1)"
+  printf 'posted=%s\n' "${url:-unknown}" >>"$run/meta"
+  sha_r="$(sha256_of "$report")"
+  cid="${url##*issuecomment-}"
+  [ -n "$url" ] && [ -n "$cid" ] || refuse "posted, but gh printed no comment URL to read back: $out"
+  back="$(mktemp "${TMPDIR:-/tmp}/role-process.XXXXXX")" || refuse "cannot create a temporary file"
+  if ! gh api "repos/{owner}/{repo}/issues/comments/$cid" | python3 -I -c '
+import json, sys
+sys.stdout.write(json.load(sys.stdin)["body"])
+' >"$back"; then
+    rm -f "$back"
+    refuse "posted $url, but the read-back failed; report sha256=$sha_r"
+  fi
+  if ! python3 -I -c '
+import sys
+a = open(sys.argv[1], "rb").read().rstrip(b"\n")
+b = open(sys.argv[2], "rb").read().rstrip(b"\n")
+sys.exit(0 if a == b else 1)
+' "$report" "$back"; then
+    sha_b="$(sha256_of "$back")"
+    rm -f "$back"
+    printf 'url=%s\nreport sha256=%s\nposted sha256=%s\n' "$url" "$sha_r" "$sha_b"
+    refuse "the posted comment differs from report.md; nothing was edited or deleted"
+  fi
+  rm -f "$back"
+  printf 'url=%s\nsha256=%s\n' "$url" "$sha_r"
+}
+
+verb="${1-}"
+[ "$#" -gt 0 ] && shift
+case "$verb" in
+  launch) cmd_launch "$@" ;;
+  wait) cmd_wait "$@" ;;
+  resume) cmd_resume "$@" ;;
+  post) cmd_post "$@" ;;
+  _supervise) [ "$#" = 1 ] || usage; cmd_supervise "$1" ;;
+  *) usage ;;
+esac
