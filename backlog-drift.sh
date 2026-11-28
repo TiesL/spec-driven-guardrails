@@ -41,7 +41,7 @@ uncheck() {
   esac
 }
 rest() {
-  local endpoint="$1" list="$2" rc=0 status
+  local endpoint="$1" list="$2" rc=0
   if [ "$list" = yes ]; then
     gh api --method GET "$endpoint" --paginate --slurp > "$box/raw" 2>/dev/null || rc=$?
     if [ "$rc" -ne 0 ] || ! jq -e 'type=="array" and length>0 and all(.[]; type=="array")' "$box/raw" >/dev/null 2>&1; then
@@ -49,19 +49,7 @@ rest() {
     fi
     jq 'add // []' "$box/raw"
   else
-    if [[ "$endpoint" = */parent ]]; then
-      # Successful empty 204 is supported; every non-success is reported/skipped.
-      gh api --method GET "$endpoint" --include > "$box/http" 2>/dev/null || rc=$?
-      sed 's/\r$//' "$box/http" > "$box/response"
-      status="$(awk 'NR==1 && /^HTTP\/[0-9.]+ / {print $2}' "$box/response")"
-      awk 'body {print} /^$/ {body=1}' "$box/response" > "$box/raw"
-      if [ "$rc" -eq 0 ] && [ "$status" = 204 ] && [ ! -s "$box/raw" ]; then
-        printf 'null'; return
-      fi
-      [ "$status" = 200 ] || rc=1
-    else
-      gh api --method GET "$endpoint" > "$box/raw" 2>/dev/null || rc=$?
-    fi
+    gh api --method GET "$endpoint" > "$box/raw" 2>/dev/null || rc=$?
     if [ "$rc" -ne 0 ] || ! jq -e 'type=="object" or type=="null"' "$box/raw" >/dev/null 2>&1; then
       uncheck "gh REST $endpoint"; return 1
     fi
@@ -96,9 +84,16 @@ for n in $(printf '%s' "$issues" | jq -r '.[] | select(.pull_request==null) | .n
       jq --arg text "$clive" '. + [$text]' "$box/notes" > "$box/next" && mv "$box/next" "$box/notes" || exit 1
     done < "$box/comments"
   else uncheck "$prefix/$n comments"; continue; fi
-  parent="$(rest "$prefix/$n/parent" no)" || continue
-  if ! printf '%s' "$parent" | jq -e '.==null or (type=="object" and (.number|type=="number") and (.id|type=="number") and (.node_id|type=="string"))' >/dev/null; then
-    uncheck "$prefix/$n parent object"; continue
+  # GraphQL answers "no parent" as a successful parent:null (REST /parent 404s).
+  # Own success test: errors, a foreign repository or any other shape skip the issue.
+  if ! gh api graphql -f "query=query { repository(owner: \"${repo%%/*}\", name: \"${repo#*/}\") { issue(number: $n) { number parent { id databaseId number url repository { nameWithOwner } } } } }" > "$box/parent" 2>/dev/null ||
+     ! parent="$(jq -c --argjson n "$n" --arg r "$repo" '
+       select(type=="object" and .errors==null and (.data.repository.issue|type=="object") and .data.repository.issue.number==$n) |
+       .data.repository.issue.parent |
+       if .==null then null
+       elif type=="object" and (.id|type=="string") and (.databaseId|type=="number") and (.number|type=="number") and .repository.nameWithOwner==$r
+       then {number, id: .databaseId, node_id: .id} else error("parent shape") end' "$box/parent" 2>/dev/null)" || [ -z "$parent" ]; then
+    uncheck "$prefix/$n parent (GraphQL issue.parent)"; continue
   fi
   for relation in sub_issues dependencies/blocked_by dependencies/blocking; do
     value="$(rest "$prefix/$n/$relation?per_page=100" yes)" || continue 2
