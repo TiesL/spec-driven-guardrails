@@ -499,8 +499,12 @@ def catalogue(text):
     check(grant_source('[human grant words](https://example.invalid/grant)'),
           'S548/Abbreviated durable grant source remains supported')
     controlled_oracle(text, historical_example, 'S548/#609 historical status', [
-        ('eligible-example', lambda value: value +
-            '\n\nTiesL/spec-driven-guardrails#609 is an eligible example record.')])
+        # Insert at the end of the Standing section itself, not the file end: a
+        # later ### subsection (#726 Temporary role resources) must not move it.
+        ('eligible-example', lambda value: re.sub(
+            STANDING_SECTION, lambda m: m.group(0).rstrip('\n') +
+            '\n\nTiesL/spec-driven-guardrails#609 is an eligible example record.\n',
+            value, count=1, flags=re.M | re.I))])
     for name in ['Abbreviated', 'test-only']:
         selected = [line for line in rows if name.lower() in line.lower()]
         check(len(selected) == 1, 'S548/catalogue row ' + name)
