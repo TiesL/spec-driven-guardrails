@@ -310,7 +310,7 @@ repo, need `gh`, and never write. In a checkout with several git remotes, run
 
 A temporary role resource is a clone, a worktree, a scratch directory or a stash that a role or the
 orchestrator creates. Shared work-item refs (`wip/<issue>-<slug>`, the PR branch) keep their own
-lifecycle in `policy/WORKFLOW.md` Wrapping up step 6. This subsection adds no branch and no
+lifecycle in the workflow policy, Wrapping up step 6. This subsection adds no branch and no
 resource per role or stage. Only the orchestrator removes a temporary role resource, report first;
 a dispatched role never does.
 
@@ -322,8 +322,9 @@ resource: kind=<clone|worktree|scratch|stash> path=<absolute path | stash commit
 ```
 
 `scope=release` marks a resource serving the release as a whole (holistic QA or Review clone,
-release-head clone); `item=` then names the epic. The line has no `model=`, so
-`pipeline-log-fields.sh` does not read it as a dispatch line. Follow-up lines in the same comment:
+release-head clone); `item=` then names the epic. The line has no `model=`, so the
+`pipeline-log-fields.sh` field check (in the guardrails clone, `$SPEC_DRIVEN_GUARDRAILS_DIR`) does
+not read it as a dispatch line. Follow-up lines in the same comment:
 `resource-kept: path=<…> reason=<reporter reasons>`,
 `resource-removed: path=<…> head=<SHA> report=<reporter line>` and
 `resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`.
@@ -335,8 +336,8 @@ release-head clone); `item=` then names the epic. The line has no `model=`, so
 issue closed with no PR: the resource is kept (`closed-unmerged`) until a `resource-disposition:`
 line exists. A disposition never waives the checks below. Anything else is `not-due`.
 
-**Checks.** Run `./role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
-from the main checkout. It is read-only: no fetch, no ref update, no removal, no log write. It
+**Checks.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
+from the main checkout (the script lives in the guardrails clone). It is read-only: no fetch, no ref update, no removal, no log write. It
 prints one line per resource, `due <path> item=#n`, `keep <path> item=#n reason=<r1,r2,…>` or
 `unrecorded <path>`, then `result=complete|incomplete`. It exits 0 (advisory), 2 on a usage error,
 1 on an internal error. Any failed or unreadable check adds a reason and keeps the resource:
