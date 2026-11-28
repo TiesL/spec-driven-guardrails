@@ -4,10 +4,8 @@ Read only the owning delivery surfaces; PRD/A65 are not oracle substitutes.
 These checks establish instruction presence, not live API/model obedience.
 """
 from pathlib import Path
-import json
 import re
 import runpy
-import subprocess
 import sys
 
 ROOT = Path(sys.argv[1])
@@ -113,51 +111,15 @@ for label, pattern, witness in ROWS[GROUP]:
     obligation(label, maintenance, pattern, witness)
 
 if GROUP == 731:
-    amendments = json.loads((ROOT / 'test/fixtures/backlog-724-substitutions.json').read_text())
-    assert amendments['base'] == 'c3ef74ed2dde48fc05dc39a5a7cd9d8e9cebf032'
-    # These files must exactly regain the pinned #724 base (an ancestor of the
-    # release branch); a moving or deleted release ref is no oracle.
-    base = amendments['base']
-    restored = (
-        'skills/write-spec/SKILL.md',
-        'templates/ISSUE_TEMPLATE/epic.md', 'templates/ISSUE_TEMPLATE/work-item.md',
-        '.github/ISSUE_TEMPLATE/epic.md', '.github/ISSUE_TEMPLATE/work-item.md',
-        'CHANGES.md', 'test/fixtures/baseline/CHANGES.md.snapshot',
-        'test/cases/s336_changes_advance_merge_approval.sh',
-        'policy/WORKFLOW.md', 'adapters/codex/AGENTS.md', 'WORKFLOW.md', 'AGENTS.md')
-    for path in restored:
-        expected = subprocess.check_output(['git', '-C', str(ROOT), 'show', base + ':' + path])
-        check('release-base/' + path, (ROOT / path).read_bytes() == expected, 'not restored byte-for-byte to ' + base)
-
-    a = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
-    path = 'skills/role-contracts/ORCHESTRATOR.md'
-    # The #724 base must survive the squash of PR #747 (the #706/97a3a61 defect
-    # fixed in #750): an ancestor of HEAD, never a WIP-only commit such as 626c753.
-    reachable = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', base, 'HEAD'],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-    check('D4-base-reachable/HEAD', reachable, base + ' is not an ancestor of HEAD (unreachable after squash)')
-    before = subprocess.check_output(['git', '-C', str(ROOT), 'show', amendments['base'] + ':' + path])
-    old = b'(d) set label, edit Pipeline log;'
-    new = b'(d) labels/log; mirror decided metadata;'
-    old2 = b'Failed promotion/moved head blocks Review.'
-    new2 = b'Failed promotion/moved head blocks Review; head moved at Review start: stop.'
-    assert before.count(old) == 1 and before.count(old2) == 1
-    expected = before.replace(old, new, 1).replace(old2, new2, 1)
-    actual = (ROOT / path).read_bytes()
-    check('D4-exact-pair', actual == expected, 'only the sanctioned OR46(d) and OR46 moved-head pairs may change the base core')
-    assert amendments['changes'][path] == [[old.decode(), new.decode()], [old2.decode(), new2.decode()]], 'D4 literal allowance widened'
-    assert set(amendments['changes']) == {path, 'skills/role-contracts/orchestrator-rules.tsv', 'test/behavior/orchestrator-scenarios.md'}
-    # #706's source pairs stay as at the #724 base; its base pin and provenance
-    # may be repinned (#750 moved 97a3a61 to 255040e).
-    preserved_706 = json.loads(subprocess.check_output(['git', '-C', str(ROOT), 'show', amendments['base'] + ':test/fixtures/wip-706-substitutions.json']))['changes']
-    current_706 = json.loads((ROOT / 'test/fixtures/wip-706-substitutions.json').read_text())['changes']
-    assert current_706 == preserved_706, '#706 source pairs changed'
-    # Mutant runs against the exact-pair checker live in S317 and S725; the
-    # former tautological mutant != expected loop is removed.
-    old_table = json.loads((ROOT / 'test/fixtures/wip-706-substitutions.json').read_text())
-    historical = subprocess.check_output(['git', '-C', str(ROOT), 'show', old_table['base'] + ':' + path])
-    reconstructed = a['controls'](path, historical)
-    assert reconstructed == expected, 'freeze allowance did not reconstruct exact D4 pair'
+    # Durable: the local backlog rule lives only in SDG's README (D7). The
+    # "equals c3ef74e" restoration and the D4 exact pairs are PR-scoped
+    # (A65 addendum 8): Review evidence and S725/S317, not this standing test.
+    rule = re.compile(r'Backlog rank|Horizon|backlog-drift|mirror settled|maintenance rule', re.I)
+    for path in ('skills/write-spec/SKILL.md',
+                 'templates/ISSUE_TEMPLATE/epic.md', 'templates/ISSUE_TEMPLATE/work-item.md',
+                 '.github/ISSUE_TEMPLATE/epic.md', '.github/ISSUE_TEMPLATE/work-item.md'):
+        hit = rule.search((ROOT / path).read_text())
+        check('no-backlog-rule/' + path, not hit, 'backlog rule text belongs only in README: ' + (hit[0] if hit else ''))
     # Inventory is Developer-owned; QA tests its reciprocal OB edges here.
     rows = {c[0]: c for line in (ROOT / 'skills/role-contracts/orchestrator-rules.tsv').read_text().splitlines() if len(c := line.split('\t')) == 5}
     for n in (92, 93, 94, 95, 97):
@@ -174,11 +136,6 @@ if GROUP == 731:
         check(ident + '/retained', ident in intended and ident in by_id, 'missing intended behavior')
         if ident in by_id:
             check(ident + '/outcome', by_id[ident]['then_fields']['next_action'] == action and by_id[ident]['then_fields']['next_role'] == role, 'retained behavior outcome changed')
-    for path in ('skills/role-contracts/orchestrator-rules.tsv', 'test/behavior/orchestrator-scenarios.md'):
-        historical = subprocess.check_output(['git', '-C', str(ROOT), 'show', old_table['base'] + ':' + path])
-        expected = a['controls'](path, historical)
-        check('D4-exact/' + path, (ROOT / path).read_bytes() == expected,
-              'only historical #706 pairs plus narrowed #724 pairs are allowed')
 
 for error in errors:
     print('FAIL: ' + error)
