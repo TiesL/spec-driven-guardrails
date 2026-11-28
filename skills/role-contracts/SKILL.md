@@ -306,6 +306,77 @@ directory, as `"$SPEC_DRIVEN_GUARDRAILS_DIR/<script>" <number>`. They address yo
 repo, need `gh`, and never write. In a checkout with several git remotes, run
 `gh repo set-default` first, or they may report on a different repo.
 
+### Temporary role resources
+
+A temporary role resource is a clone, a worktree, a scratch directory or a stash that a role or the
+orchestrator creates. Shared work-item refs (`wip/<issue>-<slug>`, the PR branch) keep their own
+lifecycle in `policy/WORKFLOW.md` Wrapping up step 6. This subsection adds no branch and no
+resource per role or stage. Only the orchestrator removes a temporary role resource, report first;
+a dispatched role never does.
+
+**Ownership record.** When the orchestrator creates a resource at dispatch, or copies the entry from
+a role's stage report, it writes one line in the work item's Pipeline log comment (OR22):
+
+```
+resource: kind=<clone|worktree|scratch|stash> path=<absolute path | stash commit SHA> session=<creating session id> [agent=<agent id>] item=#<n> scope=<item|release> base=<ref> head=<40-hex SHA> created=<YYYY-MM-DDThh:mm:ssZ>
+```
+
+`scope=release` marks a resource serving the release as a whole (holistic QA or Review clone,
+release-head clone); `item=` then names the epic. The line has no `model=`, so
+`pipeline-log-fields.sh` does not read it as a dispatch line. Follow-up lines in the same comment:
+`resource-kept: path=<…> reason=<reporter reasons>`,
+`resource-removed: path=<…> head=<SHA> report=<reporter line>` and
+`resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`.
+`discard` requires the URL of the maintainer's explicit words. A resource found but not named by a
+`resource:` line of the read issues is `unrecorded`: reported, never removed by this rule.
+
+**Due events.** `scope=item`: the item's PR merged into its base (the release branch or `main`).
+`scope=release`: the release PR merged into `main`, not before. Work closed without a merge, or an
+issue closed with no PR: the resource is kept (`closed-unmerged`) until a `resource-disposition:`
+line exists. A disposition never waives the checks below. Anything else is `not-due`.
+
+**Checks.** Run `./role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
+from the main checkout. It is read-only: no fetch, no ref update, no removal, no log write. It
+prints one line per resource, `due <path> item=#n`, `keep <path> item=#n reason=<r1,r2,…>` or
+`unrecorded <path>`, then `result=complete|incomplete`. It exits 0 (advisory), 2 on a usage error,
+1 on an internal error. Any failed or unreadable check adds a reason and keeps the resource:
+
+1. `no-record`: no `resource:` line.
+2. `dirty`: `git status --porcelain` is not empty.
+3. `local-commits`: a local commit is on no `git ls-remote origin` tip (heads and `archive/` refs)
+   that exists locally. The reporter does not fetch, so a tip absent locally excludes nothing.
+4. `open-pr`: an open PR whose head is a local branch of the resource or `feature|fix/<issue>-*`.
+5. `stash`: a stash entry whose SHA has no `resource-disposition:` line (a stash may be dropped by
+   its verified SHA after a patch or archive disposition).
+6. `active`: active-session evidence. A process whose working directory is at or under the path
+   (`lsof -a -d cwd`); an `index.lock`, `HEAD.lock` or other `*.lock` under the git directory; or a
+   `session=` that is not the current session while no dispatch line shows the recorded `agent=`
+   returned (`owner-unverified`). An unreadable source counts as in use. There is no
+   modification-time window: it would guess at inactivity, and absence of evidence is not proof.
+   Removing a foreign session's resource needs the maintainer's word that the session ended,
+   logged as an OR44-style line.
+7. `unverifiable:<check>`: gh, the network, git or lsof failed or is absent.
+
+Scratch directories get checks 1, 6 and 7 and the due event; stashes get 1, 5 and 7.
+
+**Removal.** Only for a `due` line, and only after re-running the reporter for that issue
+immediately before removing:
+
+- worktree: `git worktree remove <path>`, never `--force`; git refuses a dirty tree;
+- clone or scratch directory: `rm -r <path>`, no `-f`;
+- stash: `git stash drop stash@{k}` only after confirming its SHA equals the recorded one.
+
+Then write `resource-removed:`. For each `keep`, write `resource-kept:` with the reasons.
+
+**Order at a child's merge.** (1) The reporter and the removals for that item's `scope=item`
+resources; (2) the unchanged WIP ref deletion of Wrapping up step 6. Running first lets check 3 see
+the clone's commits on `origin/wip/...`. The WIP ref deletion does not wait on a kept resource: a
+kept clone still holds its commits.
+
+**Leftover report.** On request, for example after a finished bundle, run the reporter with the
+bundle's issues and its scratchpad parent as `--scan`. It is not a hook, check or session-start
+step.
+
 ---
 
 ## Product
@@ -713,7 +784,7 @@ preference, a trade-off, a judgment call only that person can make) goes to them
 open decisions get batched in one round rather than trickled out one at a time.
 
 **Commit and push per logical step on the work item's shared WIP branch, without asking** (A11).
-One shared working branch per work item, `wip/<issue>-<slug>`, not per role: checkpoint logical steps to its same-named remote. The PR branch is `feature/<issue>-<slug>` or `fix/<issue>-<slug>`; never check it out for work or attach a PR (including a draft) to WIP. The Developer promotes completed D6-green segments; the orchestrator promotes existing already-green commits before Review. Use explicit fast-forward SHA pushes; partial or failing work only checkpoints. D6 requires a clean exact committed head, `./check --no-tests`, every affected case named in the brief, and current OR48(1) behavior evidence. Record the full SHA, exact commands and results. No worktree-per-role. Never merge into
+One shared working branch per work item, `wip/<issue>-<slug>`, not per role: checkpoint logical steps to its same-named remote. The PR branch is `feature/<issue>-<slug>` or `fix/<issue>-<slug>`; never check it out for work or attach a PR (including a draft) to WIP. The Developer promotes completed D6-green segments; the orchestrator promotes existing already-green commits before Review. Use explicit fast-forward SHA pushes; partial or failing work only checkpoints. D6 requires a clean exact committed head, `./check --no-tests`, every affected case named in the brief, and current OR48(1) behavior evidence. Record the full SHA, exact commands and results. No worktree-per-role. A role that creates a clone, worktree, scratch directory or stash names it in its stage report (path or stash SHA, base ref, head SHA); it never removes one — removal is the orchestrator's (see Running the pipeline, Temporary role resources). Never merge into
 `main`, release, force-push, or run a destructive git operation — that stays human-only (A2).
 Merging a work-item PR into a release branch follows the `release-branch-workflow` skill; in
 the five-role pipeline the orchestrating session does that, never a dispatched role.
