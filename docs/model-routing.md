@@ -244,6 +244,459 @@ that is not exactly the first-party URL. It names no path or value, fails open o
 unreadable or odd files, and does not read the managed file. The Codex runtime
 prints nothing extra: a Codex main session is routed by the user's own config.
 
+## Launching a role: `role-process.sh`
+
+Issue #716, decision A69. `role-process.sh` has four verbs: `launch`, `wait`,
+`resume` and `post`. It runs one pipeline role as a detached process through
+`route-child.sh` and holds no route logic of its own.
+
+```
+"$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" launch --runtime claude --model <model> --target issue:<n> <prompt-file>
+"$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" wait <run>
+"$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" resume <run> <prompt-file>
+"$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" post <run>
+```
+
+Every verb exits 0 when it did its job or reported a state, 1 when it refused
+(one line names the reason, and nothing was started or posted), and 2 for a
+usage error.
+
+- **`launch`** takes `--runtime claude|codex`, `--model <id>`, `--target
+  issue:<n>|pr:<n>`, an optional `--route-off '<human words>'` and the prompt
+  file. The work item is the issue number in the current branch name
+  (`<type>/<n>-<slug>`); without one, `launch` refuses. The brief is first
+  checked by `hooks/agent-dispatch.py`, the same core as an Agent dispatch, with
+  the same quoted rule lines (OR8, OR14, OR30, OR31). Unlike the hook, the
+  launcher fails closed: a brief without a `ROLE SESSION:` first line, or one
+  the core can only pass with an `agent-dispatch:` note, is refused. Then it
+  starts the child detached, with the prompt file on stdin, and prints
+  `run=<path>` and, for Claude, `session=<uuid>`. The child never gets a
+  positional prompt, so it never waits on an empty terminal: the launch example
+  above shows no `no stdin data received` warning. `--route-off` runs that one
+  child direct and unmetered (`SDG_MODEL_ROUTE=off` on the wrapper) and records
+  the human's words in the run's `meta`.
+- **`wait <run>`** blocks for at most 90 seconds, then prints the state on line
+  1: `running`, `done`, `halt wrapper-exit=<n>` (the wrapper's exit 2, 3 or 4
+  with no stream event, followed by the wrapper's line) or `failed
+  reason=exit|no-report|marker|tree-changed|supervisor-gone` (followed by the
+  last five lines of the child's stderr, or by the changed paths and both HEAD
+  values). Line 2 holds the Pipeline log fields `agent= model= continued=
+  rule=OR13 tokens= tools= runtime= route=`, where `tokens` is the context size
+  at the child's last model call and `n/a` while it is unknown. The state is
+  read from files only, so a `wait` after a restart gives the same answer, and
+  `wait` never changes the run. A Reviewer run whose working tree or HEAD
+  changed is `failed reason=tree-changed`, and nothing of it can be posted.
+- **`resume <run> <prompt-file>`** continues that run's own session as a new
+  routed run (`continued=yes`). It refuses a Reviewer run (OR12), a run of
+  another work item, a run that is still running or halted, and a run over 100k
+  tokens or 60 tool uses or whose `tokens` is `n/a` (OR13).
+- **`post <run>`** posts `report.md` unaltered with `--body-file` to the launch
+  target, reads the comment back, compares it with `report.md` and prints the
+  comment URL and the report's SHA-256. It posts nothing unless the run is
+  `done` and not posted before, the first line is a well-formed `model-record`
+  marker for the run's stage, the text holds only that one `model-record` line,
+  it is at most 65,536 characters (a longer report is refused, never cut), and a
+  Review run targets its PR. A read-back that differs prints both hashes and
+  exits 1; nothing is edited or deleted. `post` is the Module's only outward
+  action: the launcher never commits or pushes.
+
+The run directory is `$(git rev-parse --git-common-dir)/sdg-runs/<issue>/<seq>-<stage>/`,
+with `prompt.md`, `meta`, `stream.jsonl`, `stderr.log`, `report.md`,
+`tree-before`, `tree-after`, `inputs/` (Codex) and `exit`, written last as the
+completion sentinel. The run directory is local only: it lives inside the git
+directory, so it is never committed, and nothing in it is posted except
+`report.md` through `post`, although it holds the child transcripts. Children
+never write there: the supervisor extracts a Claude report from the stream's
+final result, and the Codex CLI writes its report through `-o`.
+
+The Module runs children metered and uncut: a routed child carries the
+wrapper's pass-through header, so the proxy counts its traffic and leaves the
+text intact. The Module makes no savings claim. No session text tells the
+Orchestrator to use the Module yet, so it is used only when the maintainer asks
+for a launch through it.
+
+### Codex children
+
+A Codex child has no network, so before a Codex launch the launcher exports
+the work item's issue body and comments (also the target issue's, and for a
+PR target the PR's body, comments and diff) into the run's `inputs/` files with read-only `gh` calls
+(`gh issue view`, `gh pr view`, `gh pr diff`), and the brief gets a block
+naming those files. If an export call fails, the launch removes the run
+directory, starts nothing and names the call. Two Codex behaviors depend on a
+live probe: whether `codex exec resume` runs routed and sandboxed, and whether a
+child can commit under `workspace-write`. Until a recorded probe shows that
+resume works, Codex runs stay fresh and `resume` refuses them, and a Codex run
+reports `tokens=n/a`. Committing and pushing a Codex child's work is the
+orchestrator's step, never the launcher's.
+
+To start a Codex orchestrator direct, run it as `codex -c model_provider="openai"`,
+so the orchestrator itself goes past the proxy while the children it launches
+through `role-process.sh` are routed.
+
+### Permission profile
+
+Each child runs under one profile per role and runtime, read only from
+`skills/role-contracts/process-profiles.tsv` (columns `role`, `runtime`, `kind`,
+`item`; `{SDG}` is the resolved `$SPEC_DRIVEN_GUARDRAILS_DIR`). The maintainer
+approved exactly these items (#716 D4), and any change needs that approval
+again. Claude children run in `dontAsk` mode with explicit `Edit` and `Write`
+allows for the writing roles, so anything not allowed is denied and the profile
+is the whole grant. Each `allow` item becomes one `--allowedTools` argument and
+each `deny` item one `--disallowedTools` argument. A Codex child runs with
+`-s workspace-write`, network off, and a Codex Reviewer also with
+`--ephemeral`. No profile holds a `gh` write verb or `gh api`, and every Claude
+profile allows `model-record-emit.sh`.
+
+The Claude profile prevents accidents but is not a security boundary.
+Claude merges the allow rules of the user's and the project's settings files
+with these items, so the effective allowlist can be wider; the deny items win
+over any allow. A child that wrote a script under `test/` can run it through an
+allowed check command, and that script can do what the profile does not list.
+Because no settings source is cut off, the project's hooks (git-guardrails, the
+merge guard) still run in every Claude child, and they stay the push and merge
+guards. The Codex sandbox is a real boundary for the network, but inside the
+workspace a Codex child may run any command; the Reviewer's no-edit property is
+checked from outside, by the tree check of `wait`.
+
+<!-- BEGIN process-profiles -->
+```
+Product	claude	mode	dontAsk
+Product	claude	allow	Read
+Product	claude	allow	Glob
+Product	claude	allow	Grep
+Product	claude	allow	Edit
+Product	claude	allow	Write
+Product	claude	allow	Bash({SDG}/skills/pre-merge-review/model-record-emit.sh *)
+Product	claude	allow	Bash(git status)
+Product	claude	allow	Bash(git status *)
+Product	claude	allow	Bash(git diff)
+Product	claude	allow	Bash(git diff *)
+Product	claude	allow	Bash(git log)
+Product	claude	allow	Bash(git log *)
+Product	claude	allow	Bash(git show *)
+Product	claude	allow	Bash(git rev-parse *)
+Product	claude	allow	Bash(git ls-files *)
+Product	claude	allow	Bash(git merge-base *)
+Product	claude	allow	Bash(git blame *)
+Product	claude	allow	Bash(git grep *)
+Product	claude	allow	Bash(git branch --show-current)
+Product	claude	allow	Bash(git add *)
+Product	claude	allow	Bash(git commit *)
+Product	claude	allow	Bash(git push)
+Product	claude	allow	Bash(git push origin *)
+Product	claude	allow	Bash(gh issue view *)
+Product	claude	allow	Bash(gh pr view *)
+Product	claude	allow	Bash(gh pr diff *)
+Product	claude	allow	Bash(gh pr checks *)
+Product	claude	deny	Bash(gh api)
+Product	claude	deny	Bash(gh api *)
+Product	claude	deny	Bash(gh issue create *)
+Product	claude	deny	Bash(gh issue edit *)
+Product	claude	deny	Bash(gh issue comment *)
+Product	claude	deny	Bash(gh issue close *)
+Product	claude	deny	Bash(gh issue reopen *)
+Product	claude	deny	Bash(gh issue delete *)
+Product	claude	deny	Bash(gh pr create *)
+Product	claude	deny	Bash(gh pr edit *)
+Product	claude	deny	Bash(gh pr comment *)
+Product	claude	deny	Bash(gh pr review *)
+Product	claude	deny	Bash(gh pr merge *)
+Product	claude	deny	Bash(gh pr close *)
+Product	claude	deny	Bash(gh pr reopen *)
+Product	claude	deny	Bash(gh pr ready *)
+Product	claude	deny	Bash(gh pr checkout *)
+Product	claude	deny	Bash(gh release *)
+Product	claude	deny	Bash(gh repo *)
+Product	claude	deny	Bash(gh label *)
+Product	claude	deny	Bash(gh workflow *)
+Product	claude	deny	Bash(gh run *)
+Product	claude	deny	Bash(gh secret *)
+Product	claude	deny	Bash(gh variable *)
+Product	claude	deny	Bash(gh auth *)
+Product	claude	deny	Bash(gh gist *)
+Product	claude	deny	Bash(gh project *)
+Product	claude	deny	Bash(git push --force *)
+Product	claude	deny	Bash(git push -f *)
+Product	claude	deny	Bash(git push --force-with-lease *)
+Product	claude	deny	Bash(git push --delete *)
+Product	claude	deny	Bash(git push --mirror *)
+Product	claude	deny	WebFetch
+Product	claude	deny	WebSearch
+Product	codex	flag	-s workspace-write
+Architect	claude	mode	dontAsk
+Architect	claude	allow	Read
+Architect	claude	allow	Glob
+Architect	claude	allow	Grep
+Architect	claude	allow	Edit
+Architect	claude	allow	Write
+Architect	claude	allow	Bash({SDG}/skills/pre-merge-review/model-record-emit.sh *)
+Architect	claude	allow	Bash(git status)
+Architect	claude	allow	Bash(git status *)
+Architect	claude	allow	Bash(git diff)
+Architect	claude	allow	Bash(git diff *)
+Architect	claude	allow	Bash(git log)
+Architect	claude	allow	Bash(git log *)
+Architect	claude	allow	Bash(git show *)
+Architect	claude	allow	Bash(git rev-parse *)
+Architect	claude	allow	Bash(git ls-files *)
+Architect	claude	allow	Bash(git merge-base *)
+Architect	claude	allow	Bash(git blame *)
+Architect	claude	allow	Bash(git grep *)
+Architect	claude	allow	Bash(git branch --show-current)
+Architect	claude	allow	Bash(git add *)
+Architect	claude	allow	Bash(git commit *)
+Architect	claude	allow	Bash(git push)
+Architect	claude	allow	Bash(git push origin *)
+Architect	claude	allow	Bash(gh issue view *)
+Architect	claude	allow	Bash(gh pr view *)
+Architect	claude	allow	Bash(gh pr diff *)
+Architect	claude	allow	Bash(gh pr checks *)
+Architect	claude	deny	Bash(gh api)
+Architect	claude	deny	Bash(gh api *)
+Architect	claude	deny	Bash(gh issue create *)
+Architect	claude	deny	Bash(gh issue edit *)
+Architect	claude	deny	Bash(gh issue comment *)
+Architect	claude	deny	Bash(gh issue close *)
+Architect	claude	deny	Bash(gh issue reopen *)
+Architect	claude	deny	Bash(gh issue delete *)
+Architect	claude	deny	Bash(gh pr create *)
+Architect	claude	deny	Bash(gh pr edit *)
+Architect	claude	deny	Bash(gh pr comment *)
+Architect	claude	deny	Bash(gh pr review *)
+Architect	claude	deny	Bash(gh pr merge *)
+Architect	claude	deny	Bash(gh pr close *)
+Architect	claude	deny	Bash(gh pr reopen *)
+Architect	claude	deny	Bash(gh pr ready *)
+Architect	claude	deny	Bash(gh pr checkout *)
+Architect	claude	deny	Bash(gh release *)
+Architect	claude	deny	Bash(gh repo *)
+Architect	claude	deny	Bash(gh label *)
+Architect	claude	deny	Bash(gh workflow *)
+Architect	claude	deny	Bash(gh run *)
+Architect	claude	deny	Bash(gh secret *)
+Architect	claude	deny	Bash(gh variable *)
+Architect	claude	deny	Bash(gh auth *)
+Architect	claude	deny	Bash(gh gist *)
+Architect	claude	deny	Bash(gh project *)
+Architect	claude	deny	Bash(git push --force *)
+Architect	claude	deny	Bash(git push -f *)
+Architect	claude	deny	Bash(git push --force-with-lease *)
+Architect	claude	deny	Bash(git push --delete *)
+Architect	claude	deny	Bash(git push --mirror *)
+Architect	claude	deny	WebFetch
+Architect	claude	deny	WebSearch
+Architect	codex	flag	-s workspace-write
+QA	claude	mode	dontAsk
+QA	claude	allow	Read
+QA	claude	allow	Glob
+QA	claude	allow	Grep
+QA	claude	allow	Edit
+QA	claude	allow	Write
+QA	claude	allow	Bash({SDG}/skills/pre-merge-review/model-record-emit.sh *)
+QA	claude	allow	Bash(git status)
+QA	claude	allow	Bash(git status *)
+QA	claude	allow	Bash(git diff)
+QA	claude	allow	Bash(git diff *)
+QA	claude	allow	Bash(git log)
+QA	claude	allow	Bash(git log *)
+QA	claude	allow	Bash(git show *)
+QA	claude	allow	Bash(git rev-parse *)
+QA	claude	allow	Bash(git ls-files *)
+QA	claude	allow	Bash(git merge-base *)
+QA	claude	allow	Bash(git blame *)
+QA	claude	allow	Bash(git grep *)
+QA	claude	allow	Bash(git branch --show-current)
+QA	claude	allow	Bash(git add *)
+QA	claude	allow	Bash(git commit *)
+QA	claude	allow	Bash(git push)
+QA	claude	allow	Bash(git push origin *)
+QA	claude	allow	Bash(git mv *)
+QA	claude	allow	Bash(git rm *)
+QA	claude	allow	Bash(gh issue view *)
+QA	claude	allow	Bash(gh pr view *)
+QA	claude	allow	Bash(gh pr diff *)
+QA	claude	allow	Bash(gh pr checks *)
+QA	claude	allow	Bash(./check)
+QA	claude	allow	Bash(./check *)
+QA	claude	allow	Bash(bash test/*)
+QA	claude	allow	Bash(shellcheck *)
+QA	claude	deny	Bash(gh api)
+QA	claude	deny	Bash(gh api *)
+QA	claude	deny	Bash(gh issue create *)
+QA	claude	deny	Bash(gh issue edit *)
+QA	claude	deny	Bash(gh issue comment *)
+QA	claude	deny	Bash(gh issue close *)
+QA	claude	deny	Bash(gh issue reopen *)
+QA	claude	deny	Bash(gh issue delete *)
+QA	claude	deny	Bash(gh pr create *)
+QA	claude	deny	Bash(gh pr edit *)
+QA	claude	deny	Bash(gh pr comment *)
+QA	claude	deny	Bash(gh pr review *)
+QA	claude	deny	Bash(gh pr merge *)
+QA	claude	deny	Bash(gh pr close *)
+QA	claude	deny	Bash(gh pr reopen *)
+QA	claude	deny	Bash(gh pr ready *)
+QA	claude	deny	Bash(gh pr checkout *)
+QA	claude	deny	Bash(gh release *)
+QA	claude	deny	Bash(gh repo *)
+QA	claude	deny	Bash(gh label *)
+QA	claude	deny	Bash(gh workflow *)
+QA	claude	deny	Bash(gh run *)
+QA	claude	deny	Bash(gh secret *)
+QA	claude	deny	Bash(gh variable *)
+QA	claude	deny	Bash(gh auth *)
+QA	claude	deny	Bash(gh gist *)
+QA	claude	deny	Bash(gh project *)
+QA	claude	deny	Bash(git push --force *)
+QA	claude	deny	Bash(git push -f *)
+QA	claude	deny	Bash(git push --force-with-lease *)
+QA	claude	deny	Bash(git push --delete *)
+QA	claude	deny	Bash(git push --mirror *)
+QA	claude	deny	WebFetch
+QA	claude	deny	WebSearch
+QA	codex	flag	-s workspace-write
+Developer	claude	mode	dontAsk
+Developer	claude	allow	Read
+Developer	claude	allow	Glob
+Developer	claude	allow	Grep
+Developer	claude	allow	Edit
+Developer	claude	allow	Write
+Developer	claude	allow	Bash({SDG}/skills/pre-merge-review/model-record-emit.sh *)
+Developer	claude	allow	Bash(git status)
+Developer	claude	allow	Bash(git status *)
+Developer	claude	allow	Bash(git diff)
+Developer	claude	allow	Bash(git diff *)
+Developer	claude	allow	Bash(git log)
+Developer	claude	allow	Bash(git log *)
+Developer	claude	allow	Bash(git show *)
+Developer	claude	allow	Bash(git rev-parse *)
+Developer	claude	allow	Bash(git ls-files *)
+Developer	claude	allow	Bash(git merge-base *)
+Developer	claude	allow	Bash(git blame *)
+Developer	claude	allow	Bash(git grep *)
+Developer	claude	allow	Bash(git branch --show-current)
+Developer	claude	allow	Bash(git add *)
+Developer	claude	allow	Bash(git commit *)
+Developer	claude	allow	Bash(git push)
+Developer	claude	allow	Bash(git push origin *)
+Developer	claude	allow	Bash(git mv *)
+Developer	claude	allow	Bash(git rm *)
+Developer	claude	allow	Bash(gh issue view *)
+Developer	claude	allow	Bash(gh pr view *)
+Developer	claude	allow	Bash(gh pr diff *)
+Developer	claude	allow	Bash(gh pr checks *)
+Developer	claude	allow	Bash(./check)
+Developer	claude	allow	Bash(./check *)
+Developer	claude	allow	Bash(bash test/*)
+Developer	claude	allow	Bash(shellcheck *)
+Developer	claude	deny	Bash(gh api)
+Developer	claude	deny	Bash(gh api *)
+Developer	claude	deny	Bash(gh issue create *)
+Developer	claude	deny	Bash(gh issue edit *)
+Developer	claude	deny	Bash(gh issue comment *)
+Developer	claude	deny	Bash(gh issue close *)
+Developer	claude	deny	Bash(gh issue reopen *)
+Developer	claude	deny	Bash(gh issue delete *)
+Developer	claude	deny	Bash(gh pr create *)
+Developer	claude	deny	Bash(gh pr edit *)
+Developer	claude	deny	Bash(gh pr comment *)
+Developer	claude	deny	Bash(gh pr review *)
+Developer	claude	deny	Bash(gh pr merge *)
+Developer	claude	deny	Bash(gh pr close *)
+Developer	claude	deny	Bash(gh pr reopen *)
+Developer	claude	deny	Bash(gh pr ready *)
+Developer	claude	deny	Bash(gh pr checkout *)
+Developer	claude	deny	Bash(gh release *)
+Developer	claude	deny	Bash(gh repo *)
+Developer	claude	deny	Bash(gh label *)
+Developer	claude	deny	Bash(gh workflow *)
+Developer	claude	deny	Bash(gh run *)
+Developer	claude	deny	Bash(gh secret *)
+Developer	claude	deny	Bash(gh variable *)
+Developer	claude	deny	Bash(gh auth *)
+Developer	claude	deny	Bash(gh gist *)
+Developer	claude	deny	Bash(gh project *)
+Developer	claude	deny	Bash(git push --force *)
+Developer	claude	deny	Bash(git push -f *)
+Developer	claude	deny	Bash(git push --force-with-lease *)
+Developer	claude	deny	Bash(git push --delete *)
+Developer	claude	deny	Bash(git push --mirror *)
+Developer	claude	deny	WebFetch
+Developer	claude	deny	WebSearch
+Developer	codex	flag	-s workspace-write
+Reviewer	claude	mode	dontAsk
+Reviewer	claude	allow	Read
+Reviewer	claude	allow	Glob
+Reviewer	claude	allow	Grep
+Reviewer	claude	allow	Bash({SDG}/skills/pre-merge-review/model-record-emit.sh *)
+Reviewer	claude	allow	Bash({SDG}/skills/pre-merge-review/finding-carryforward-gate.sh *)
+Reviewer	claude	allow	Bash(git status)
+Reviewer	claude	allow	Bash(git status *)
+Reviewer	claude	allow	Bash(git diff)
+Reviewer	claude	allow	Bash(git diff *)
+Reviewer	claude	allow	Bash(git log)
+Reviewer	claude	allow	Bash(git log *)
+Reviewer	claude	allow	Bash(git show *)
+Reviewer	claude	allow	Bash(git rev-parse *)
+Reviewer	claude	allow	Bash(git ls-files *)
+Reviewer	claude	allow	Bash(git merge-base *)
+Reviewer	claude	allow	Bash(git blame *)
+Reviewer	claude	allow	Bash(git grep *)
+Reviewer	claude	allow	Bash(git branch --show-current)
+Reviewer	claude	allow	Bash(gh issue view *)
+Reviewer	claude	allow	Bash(gh pr view *)
+Reviewer	claude	allow	Bash(gh pr diff *)
+Reviewer	claude	allow	Bash(gh pr checks *)
+Reviewer	claude	allow	Bash(./check)
+Reviewer	claude	allow	Bash(./check *)
+Reviewer	claude	allow	Bash(bash test/*)
+Reviewer	claude	allow	Bash(shellcheck *)
+Reviewer	claude	deny	Bash(gh api)
+Reviewer	claude	deny	Bash(gh api *)
+Reviewer	claude	deny	Bash(gh issue create *)
+Reviewer	claude	deny	Bash(gh issue edit *)
+Reviewer	claude	deny	Bash(gh issue comment *)
+Reviewer	claude	deny	Bash(gh issue close *)
+Reviewer	claude	deny	Bash(gh issue reopen *)
+Reviewer	claude	deny	Bash(gh issue delete *)
+Reviewer	claude	deny	Bash(gh pr create *)
+Reviewer	claude	deny	Bash(gh pr edit *)
+Reviewer	claude	deny	Bash(gh pr comment *)
+Reviewer	claude	deny	Bash(gh pr review *)
+Reviewer	claude	deny	Bash(gh pr merge *)
+Reviewer	claude	deny	Bash(gh pr close *)
+Reviewer	claude	deny	Bash(gh pr reopen *)
+Reviewer	claude	deny	Bash(gh pr ready *)
+Reviewer	claude	deny	Bash(gh pr checkout *)
+Reviewer	claude	deny	Bash(gh release *)
+Reviewer	claude	deny	Bash(gh repo *)
+Reviewer	claude	deny	Bash(gh label *)
+Reviewer	claude	deny	Bash(gh workflow *)
+Reviewer	claude	deny	Bash(gh run *)
+Reviewer	claude	deny	Bash(gh secret *)
+Reviewer	claude	deny	Bash(gh variable *)
+Reviewer	claude	deny	Bash(gh auth *)
+Reviewer	claude	deny	Bash(gh gist *)
+Reviewer	claude	deny	Bash(gh project *)
+Reviewer	claude	deny	Bash(git push --force *)
+Reviewer	claude	deny	Bash(git push -f *)
+Reviewer	claude	deny	Bash(git push --force-with-lease *)
+Reviewer	claude	deny	Bash(git push --delete *)
+Reviewer	claude	deny	Bash(git push --mirror *)
+Reviewer	claude	deny	WebFetch
+Reviewer	claude	deny	WebSearch
+Reviewer	claude	deny	Edit
+Reviewer	claude	deny	Write
+Reviewer	claude	deny	NotebookEdit
+Reviewer	claude	deny	Bash(git add *)
+Reviewer	claude	deny	Bash(git commit *)
+Reviewer	claude	deny	Bash(git push)
+Reviewer	claude	deny	Bash(git push *)
+Reviewer	codex	flag	-s workspace-write
+Reviewer	codex	flag	--ephemeral
+```
+<!-- END process-profiles -->
+
 ## Hand-off to #640 and #513
 
 No session text tells the Orchestrator to use the wrapper: the session-start
