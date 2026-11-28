@@ -56,6 +56,7 @@ for arg in args[1:]:
     elif not arg.startswith('-') and endpoint is None:
         endpoint = arg.lstrip('/')
 graphql = endpoint == 'graphql'
+parent_query = None
 query = fields.get('query', '')
 with (folder / 'requests.jsonl').open('a') as stream:
     stream.write(json.dumps({'argv': args, 'endpoint': endpoint, 'method': method, 'fields': fields}) + '\n')
@@ -65,7 +66,10 @@ if graphql:
         refuse('graphql-write')
     if not re.search(r'\bquery\b|^\s*\{', query):
         refuse('unrecognized-graphql-query')
-    if not re.search(r'\bprojectV2\s*\(|\bnode\s*\(', query):
+    parent_query = re.search(r'\brepository\s*\(', query)
+    if parent_query and not re.search(r'\brepository\s*\(\s*owner\s*:\s*"TiesL"\s*,\s*name\s*:\s*"spec-driven-guardrails"\s*\)', query):
+        refuse('unexpected-graphql-repository')
+    if not parent_query and not re.search(r'\bprojectV2\s*\(|\bnode\s*\(', query):
         refuse('unexpected-graphql-resource')
 elif method not in ('', 'GET', 'HEAD') or (fields and method != 'GET'):
     refuse('rest-write')
@@ -77,12 +81,7 @@ if mode == 'network':
     sys.exit(1)
 
 
-def emit(value, status=200):
-    if '--include' in args or '-i' in args:
-        print('HTTP/2 ' + str(status) + '\n')
-    # Synthetic successful empty-parent control; no live 204 claim.
-    if status == 204:
-        return
+def emit(value):
     jq = option('--jq', '-q')
     if jq:
         done = subprocess.run(['jq', '-r', jq], input=json.dumps(value), text=True,
@@ -93,11 +92,45 @@ def emit(value, status=200):
         print(json.dumps(value))
 
 
+ISSUE_PARENT = re.compile(r'\bissue\s*\(\s*number\s*:\s*(\d+)\s*\)')
+if graphql and parent_query:
+    # Issue-parent read (A65 addendum 7). Live shape provenance:
+    # gh-capture-724-sanitized/11 (top-level parent:null; child parent object
+    # with repository.nameWithOwner). Faults touch issue 20 only.
+    match = ISSUE_PARENT.search(query)
+    if not match or len(ISSUE_PARENT.findall(query)) != 1:
+        refuse('unexpected-graphql-issue-query')
+    n = int(match[1])
+    if mode == 'parent-exit-1' and n == 20:
+        print('gh: SERVER_DIAGNOSTIC_724 token=SECRET_724', file=sys.stderr)
+        sys.exit(1)
+    obj = config['rest'].get('repos/TiesL/spec-driven-guardrails/issues/' + str(n))
+    found = isinstance(obj, dict) and str(n) in config['parents']
+    issue = {'id': obj['node_id'], 'databaseId': obj['id'], 'number': n, 'url': obj['html_url'],
+             'parent': config['parents'][str(n)]} if found else None
+    if mode == 'parent-foreign' and n == 20:
+        issue['parent'] = dict(issue['parent'], repository={'nameWithOwner': 'Fixture/foreign-724'})
+    response = {'data': {'repository': {'issue': issue}}}
+    if not found:
+        response['errors'] = [{'type': 'NOT_FOUND', 'message': 'SERVER_DIAGNOSTIC_724'}]
+    if mode == 'parent-graphql-errors' and n == 20:
+        # Exit 0 and data shaped like absence: reading errors as null is unsound.
+        issue['parent'] = None
+        response['errors'] = [{'message': 'SERVER_DIAGNOSTIC_724 token=SECRET_724'}]
+    emit(response)
+    sys.exit(0)
+
 if graphql:
     if mode == 'board-denied':
         print('permission denied: token=SECRET_724', file=sys.stderr)
         sys.exit(1)
     if mode == 'graphql-page-two-failure' and 'items-next' in json.dumps(fields):
+        sys.exit(1)
+    # Nested fieldValues faults: an item's own page 1 or page 2 fails.
+    if mode == 'values-page-one-failure' and re.search(r'\bnode\s*\(\s*id\s*:\s*"ITEM_20"', query) \
+            and 'values-ITEM_20' not in json.dumps(fields) + query:
+        sys.exit(1)
+    if mode == 'values-page-two-failure' and 'values-ITEM_20' in json.dumps(fields) + query:
         sys.exit(1)
     project = config['project']
     # Connections deliberately have distinct cursors. A client must finish
@@ -156,17 +189,12 @@ if endpoint is None:
     refuse('missing-endpoint')
 repo = 'TiesL/spec-driven-guardrails'
 endpoint, _, parameters = endpoint.partition('?')
+# No REST /parent fixture exists: live it answers a top-level issue 404
+# (gh-capture-724-sanitized/09), so the reporter must not call it at all.
 if endpoint not in config['rest']:
     refuse('unexpected-endpoint')
 if mode == 'rest-denied' and endpoint == 'repos/' + repo + '/issues/20/dependencies/blocked_by':
     print('403 SERVER_DIAGNOSTIC_724 token=SECRET_724', file=sys.stderr)
-    sys.exit(1)
-# Live failure shape provenance: gh-capture-724-sanitized/09.txt and 09.body
-# (only exit/status/message retained; issue 20 is a synthetic target).
-if mode == 'parent-404' and endpoint == 'repos/' + repo + '/issues/20/parent':
-    if '--include' in args or '-i' in args:
-        print('HTTP/2.0 404 Not Found\n')
-    print('gh: No parent issue found (HTTP 404)', file=sys.stderr)
     sys.exit(1)
 if mode == 'comments-denied' and endpoint == 'repos/' + repo + '/issues/20/comments':
     sys.exit(1)
@@ -192,4 +220,4 @@ if isinstance(value, dict) and '_pages' in value:
             sys.exit(1)
         emit(page)
 else:
-    emit(value, 204 if value is None else 200)
+    emit(value)

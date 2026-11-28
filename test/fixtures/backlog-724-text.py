@@ -113,8 +113,11 @@ for label, pattern, witness in ROWS[GROUP]:
     obligation(label, maintenance, pattern, witness)
 
 if GROUP == 731:
-    # These files must exactly regain the release base; no adopter payload.
-    base = 'origin/release/742-process-hygiene'
+    amendments = json.loads((ROOT / 'test/fixtures/backlog-724-substitutions.json').read_text())
+    assert amendments['base'] == 'c3ef74ed2dde48fc05dc39a5a7cd9d8e9cebf032'
+    # These files must exactly regain the pinned #724 base (an ancestor of the
+    # release branch); a moving or deleted release ref is no oracle.
+    base = amendments['base']
     restored = (
         'skills/write-spec/SKILL.md',
         'templates/ISSUE_TEMPLATE/epic.md', 'templates/ISSUE_TEMPLATE/work-item.md',
@@ -124,22 +127,15 @@ if GROUP == 731:
         'policy/WORKFLOW.md', 'adapters/codex/AGENTS.md', 'WORKFLOW.md', 'AGENTS.md')
     for path in restored:
         expected = subprocess.check_output(['git', '-C', str(ROOT), 'show', base + ':' + path])
-        actual = (ROOT / path).read_bytes()
-        accepts = lambda data: data == expected
-        assert accepts(expected) and not accepts(expected + b'\n'), 'restoration control'
-        check('release-base/' + path, accepts(actual), 'not restored byte-for-byte to ' + base)
+        check('release-base/' + path, (ROOT / path).read_bytes() == expected, 'not restored byte-for-byte to ' + base)
 
     a = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
     path = 'skills/role-contracts/ORCHESTRATOR.md'
-    amendments = json.loads((ROOT / 'test/fixtures/backlog-724-substitutions.json').read_text())
-    assert amendments['base'] == 'c3ef74ed2dde48fc05dc39a5a7cd9d8e9cebf032'
-    # The #724 base must survive the squash of PR #747 into the release branch
-    # (the #706/97a3a61 defect fixed in #750): an ancestor of both HEAD and the
-    # release branch, never a WIP-only commit such as 626c753.
-    for ref in ('HEAD', base):
-        reachable = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', amendments['base'], ref],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-        check('D4-base-reachable/' + ref, reachable, amendments['base'] + ' is not an ancestor of ' + ref + ' (unreachable after squash)')
+    # The #724 base must survive the squash of PR #747 (the #706/97a3a61 defect
+    # fixed in #750): an ancestor of HEAD, never a WIP-only commit such as 626c753.
+    reachable = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', base, 'HEAD'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    check('D4-base-reachable/HEAD', reachable, base + ' is not an ancestor of HEAD (unreachable after squash)')
     before = subprocess.check_output(['git', '-C', str(ROOT), 'show', amendments['base'] + ':' + path])
     old = b'(d) set label, edit Pipeline log;'
     new = b'(d) labels/log; mirror decided metadata;'
@@ -155,13 +151,9 @@ if GROUP == 731:
     # may be repinned (#750 moved 97a3a61 to 255040e).
     preserved_706 = json.loads(subprocess.check_output(['git', '-C', str(ROOT), 'show', amendments['base'] + ':test/fixtures/wip-706-substitutions.json']))['changes']
     current_706 = json.loads((ROOT / 'test/fixtures/wip-706-substitutions.json').read_text())['changes']
-    widened = json.loads(json.dumps(preserved_706)); widened[path][0][1] += ' '
-    assert widened != preserved_706 and {k: v for k, v in preserved_706.items() if k != path} != preserved_706, '#706 pair control'
     assert current_706 == preserved_706, '#706 source pairs changed'
-    for label, mutant in [('omitted', before), ('extra-byte', expected+b'\n'), ('undecided', expected.replace(b'mirror decided metadata', b'mirror any metadata')),
-                          ('repair', expected.replace(b'never repair', b'repair')), ('old-line', before.replace(old, new, 1)),
-                          ('variant', expected.replace(b'start: stop.', b'start: stop')), ('unscoped', expected.replace(b'; head moved at Review start: stop', b'; head moved: stop'))]:
-        assert mutant != expected, 'D4 control survived: ' + label
+    # Mutant runs against the exact-pair checker live in S317 and S725; the
+    # former tautological mutant != expected loop is removed.
     old_table = json.loads((ROOT / 'test/fixtures/wip-706-substitutions.json').read_text())
     historical = subprocess.check_output(['git', '-C', str(ROOT), 'show', old_table['base'] + ':' + path])
     reconstructed = a['controls'](path, historical)

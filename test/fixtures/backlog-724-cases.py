@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -39,7 +40,6 @@ def snapshot():
         n = obj['number']; base = PREFIX + '/' + str(n)
         rest[base] = obj
         rest[base + '/comments'] = {'_pages': [[], []]}
-        rest[base + '/parent'] = {20: issues[0], 30: issues[3]}.get(n)
         rest[base + '/sub_issues'] = {'_pages': [[i for i in issues if {20: 10, 30: 40}.get(i['number']) == n], []]}
         rest[base + '/dependencies/blocked_by'] = {'_pages': [[issues[2]] if n == 20 else [], []]}
         rest[base + '/dependencies/blocking'] = {'_pages': [[issues[1]] if n == 30 else [], []]}
@@ -55,9 +55,43 @@ def snapshot():
                           {'__typename': 'ProjectV2ItemFieldSingleSelectValue', 'name': 'Done' if i['state'] == 'closed' else 'Backlog', 'optionId': '4' if i['state'] == 'closed' else '0', 'field': fields[0]},
                           {'__typename': 'ProjectV2ItemFieldSingleSelectValue', 'name': 'Next', 'optionId': 'Next', 'field': fields[1]}],
                           [{'__typename': 'ProjectV2ItemFieldNumberValue', 'number': 4, 'field': fields[2]}]]}})
-    result = {'rest': rest, 'project': {'id': 'PROJECT_1', 'number': 1, 'title': 'Fixture backlog', 'url': 'https://github.com/orgs/TiesL/projects/1',
+    # GraphQL issue.parent shapes from gh-capture-724-sanitized/11: null for a
+    # top-level issue, else an object naming its repository.
+    parents = {str(n): (parent_object(issues[[10, 20, 30, 40].index(p)]) if p else None)
+               for n, p in ((10, None), (20, 10), (30, 40), (40, None))}
+    result = {'rest': rest, 'parents': parents, 'project': {'id': 'PROJECT_1', 'number': 1, 'title': 'Fixture backlog', 'url': 'https://github.com/orgs/TiesL/projects/1',
                                     'fields': {'_pages': [fields[:2], fields[2:]]}, 'items': {'_pages': [items[:2], items[2:]]}}}
     return result
+
+
+def parent_object(obj):
+    return {'id': obj['node_id'], 'databaseId': obj['id'], 'number': obj['number'],
+            'url': obj['html_url'], 'repository': {'nameWithOwner': REPO}}
+
+
+def parent_read(call, n):
+    # The reporter's GraphQL issue-parent read for issue n (A65 addendum 7).
+    return 'graphql' in call and re.search(r'\bissue\s*\(\s*number\s*:\s*' + str(n) + r'\s*\)', json.dumps(call)) is not None
+
+
+def touches(call, n):
+    return any(re.search(re.escape(PREFIX + '/' + str(n)) + r'(?:[/?]|$)', x) for x in call) or parent_read(call, n)
+
+
+def awk_shim():
+    # PATH shim: live_text's awk (-v mode=live) fails on a body carrying the
+    # marker; every other awk call runs the real awk unchanged.
+    shim = BOX / 'awkshim'
+    shim.mkdir(exist_ok=True)
+    (shim / 'awk').write_text('#!/usr/bin/env bash\n'
+                              'if [ "${1:-}" = -v ] && [ "${2:-}" = mode=live ]; then\n'
+                              '  input="$(cat; printf x)"; input="${input%x}"\n'
+                              '  case "$input" in *LIVE_TEXT_FAIL_724*) exit 2;; esac\n'
+                              '  printf %s "$input" | ' + json.dumps(shutil.which('awk')) + ' "$@"; exit\n'
+                              'fi\n'
+                              'exec ' + json.dumps(shutil.which('awk')) + ' "$@"\n')
+    (shim / 'awk').chmod(0o755)
+    return str(shim)
 
 
 def body(config, n, value):
@@ -84,7 +118,7 @@ def check(label, condition, detail):
         errors.append(f'S{GROUP}/{label} at {Path(caller.f_code.co_filename).name}:{caller.f_lineno}: {detail}')
 
 
-def run(label, config, expected, tokens=(), nogh=False, cwd=None):
+def run(label, config, expected, tokens=(), nogh=False, cwd=None, path_prefix=None):
     before = len(errors)
     (BOX / 'snapshot.json').write_text(json.dumps(config))
     for name in ('calls.jsonl', 'requests.jsonl', 'witness.jsonl'):
@@ -93,6 +127,8 @@ def run(label, config, expected, tokens=(), nogh=False, cwd=None):
     env = dict(os.environ)
     if nogh:
         env['PATH'] = env['BACKLOG_724_NOGH']
+    if path_prefix:
+        env['PATH'] = path_prefix + os.pathsep + env['PATH']
     try:
         p = subprocess.run(argv, cwd=cwd or ROOT, env=env, capture_output=True, text=True, timeout=15)
         output, code = p.stdout, p.returncode
@@ -119,8 +155,9 @@ def run(label, config, expected, tokens=(), nogh=False, cwd=None):
 
 
 if GROUP == 726:
+    c = snapshot(); c['parents']['20'] = None
+    run('wrong-parent', c, 'drift', (URL + '20', 'parent'))
     for name, suffix, value, tokens in [
-        ('wrong-parent', '/parent', None, ('20', 'parent')),
         ('removed-blocker', '/dependencies/blocked_by', {'_pages': [[], []]}, ('20', '30')),
         ('extra-blocker', '/dependencies/blocked_by', {'_pages': [[snapshot()['rest'][PREFIX + '/10']], []]}, ('20', '10')),
     ]:
@@ -165,6 +202,23 @@ elif GROUP == 727:
     c = snapshot(); field(c, 20, 'Horizon', None)
     c['rest'][PREFIX + '/20/comments'] = {'_pages': [[], [{'id': 100, 'html_url': URL + '20#issuecomment-100', 'body': '## Board decisions\n| Field | Reason | Proposed value | Disposition | Decision/reference |\n| Horizon | Maintainer deciding | Soon | awaiting-maintainer | ' + URL + '20#issuecomment-100 |'}], []]}
     run('comment-page-two-exception', c, 'clean', ('Horizon', 'awaiting-maintainer'))
+    # comment-live-text-failure-does-not-skip-issue (A65 addendum 7): the only
+    # Horizon exception sits in a comment whose live text fails to read.
+    shim = awk_shim()
+    c['rest'][PREFIX + '/20/comments']['_pages'][1][0]['body'] += '\nLIVE_TEXT_FAIL_724\n'
+    probe = subprocess.run([shim + '/awk', '-v', 'mode=live', '{print}'], input='x LIVE_TEXT_FAIL_724\n', capture_output=True, text=True)
+    passthrough = subprocess.run([shim + '/awk', '-v', 'mode=live', '{print}'], input='plain\n', capture_output=True, text=True)
+    check('live-text-shim-control', probe.returncode != 0 and passthrough.returncode == 0 and passthrough.stdout == 'plain\n',
+          'awk shim must fail only the marked live_text read')
+    clean_control = snapshot(); field(clean_control, 20, 'Horizon', None)
+    clean_control['rest'][PREFIX + '/20/comments'] = json.loads(json.dumps(c['rest'][PREFIX + '/20/comments']))
+    clean_control['rest'][PREFIX + '/20/comments']['_pages'][1][0]['body'] = clean_control['rest'][PREFIX + '/20/comments']['_pages'][1][0]['body'].replace('LIVE_TEXT_FAIL_724', 'live text marker absent')
+    run('comment-live-text-shim-passthrough-control', clean_control, 'clean', ('Horizon', 'awaiting-maintainer'), path_prefix=shim)
+    out, _ = run('comment-live-text-failure-skips-issue', c, 'incomplete', (URL + '20', 'comment'), path_prefix=shim)
+    check('comment-live-text-failure/no-observed-null', not any(line.startswith(URL + '20 ') and 'observed=' in line for line in out.splitlines()),
+          'a failed comment read must skip the issue, not report its unread exception as missing: ' + out)
+    check('comment-live-text-failure/issue-skipped', 'Counts: issues=3 ' in out,
+          'issue 20 must be skipped entirely (issues 10, 30, 40 recorded): ' + out)
     c = snapshot(); field(c, 20, 'Horizon', None); body(c, 20, c['rest'][PREFIX + '/20']['body'] + '\npriority TBD\n')
     run('generic-note-insufficient', c, 'drift', (URL + '20', 'Horizon'))
     for label, reason, proposal, reference in [('missing-reason', '', 'Soon', URL + '20#issuecomment-100'), ('missing-reference', 'Maintainer deciding', 'Soon', ''), ('missing-proposal', 'Maintainer deciding', '', URL + '20#issuecomment-100')]:
@@ -187,6 +241,29 @@ elif GROUP == 728:
     check('project-pagination', any('graphql' in a and 'items-next' in json.dumps(a) for a in calls), 'second project items page was never requested')
     check('field-pagination', any('graphql' in a and 'fields-next' in json.dumps(a) for a in calls), 'second project fields page was never requested')
     check('nested-pagination', any('graphql' in a and 'values-ITEM_' in json.dumps(a) for a in calls), 'nested fieldValues page two was never requested')
+    # no-parent-absence-unreachable-live: top-level epics 10 and 40 answer the
+    # GraphQL parent read with capture 11's parent:null and are fully checked.
+    for n in (10, 20, 30, 40):
+        check('graphql-parent-read-' + str(n), any(parent_read(a, n) and 'parent' in json.dumps(a) for a in calls),
+              'issue parent must be read through GraphQL issue.parent')
+    check('no-rest-parent', not any(re.search(r'/parent(?:[?]|$)', x) for a in calls for x in a),
+          'REST /parent answers a top-level issue 404 live (capture 09); it must not be called')
+    p = subprocess.run(['gh', 'api', 'graphql', '-f', 'query=query { repository(owner:"TiesL",name:"spec-driven-guardrails") { issue(number:10) { number parent { id databaseId number url repository { nameWithOwner } } } } }'],
+                       capture_output=True, text=True)
+    check('capture-11-null-shape-control', p.returncode == 0 and json.loads(p.stdout)['data']['repository']['issue']['parent'] is None and 'errors' not in json.loads(p.stdout),
+          'fake must answer a top-level parent read with a successful parent:null')
+    (BOX / 'witness.jsonl').write_text('')
+    p = subprocess.run(['gh', 'api', '--method', 'GET', PREFIX + '/10/parent'], capture_output=True, text=True)
+    check('rest-parent-refused-control', p.returncode == 97 and bool((BOX / 'witness.jsonl').read_text()), 'fake must refuse REST /parent')
+    c = snapshot(); c['rest'][PREFIX + '/10']['labels'] = [{'name': 'enhancement'}, {'name': 'status:backlog'}]
+    out, _ = run('top-level-epic-label-removed', c, 'incomplete', (URL + '10',))
+    check('top-level-epic-label-removed/drift-line', any(line.startswith(URL + '10 ') and 'observed=' in line for line in out.splitlines()),
+          'the checked top-level epic must yield a drift line when its epic label is removed: ' + out)
+    c = snapshot(); c['rest'][PREFIX + '/10']['labels'] = [{'name': 'epic'}, {'name': 'status:backlog'}]
+    run('top-level-epic-type-label-removed', c, 'drift', (URL + '10 type labels',))
+    for name, key, value in (('databaseId', 'databaseId', 9011), ('node-id', 'id', 'ISSUE_11')):
+        c = snapshot(); c['parents']['20'][key] = value
+        run('child-parent-' + name + '-round-trip', c, 'drift', (URL + '20 native parent',))
     c = snapshot(); c['project']['items']['_pages'][1] = [i for i in c['project']['items']['_pages'][1] if i['content']['number'] != 30]
     run('missing-closed-membership-page-two', c, 'drift', (URL + '30', 'membership'))
     for typename, value in [('Text', {'text': 'Fixture title'}), ('Date', {'date': '2026-11-27'}),
@@ -234,26 +311,51 @@ elif GROUP == 729:
     # Every shape is independent; no certainty taxonomy or fallback probe.
     for failure, operation in [
         ('network', 'gh'), ('rest-denied', 'blocked_by'),
-        ('parent-404', 'parent'), ('board-denied', 'project'),
+        ('parent-graphql-errors', 'parent'), ('parent-exit-1', 'parent'), ('parent-foreign', 'parent'),
+        ('values-page-one-failure', 'fieldValues'), ('values-page-two-failure', 'fieldValues'),
+        ('board-denied', 'project'),
         ('graphql-errors', 'project'), ('graphql-page-two-failure', 'project'),
         ('malformed-json', 'issues'), ('missing-issue-fields', '20'),
         ('page-two-failure', 'issues'), ('cursor-cycle', 'items'),
         ('cursor-truncated', 'items'), ('missing-page-info', 'items'),
         ('missing-project-field', 'Horizon'), ('comments-denied', 'comments')]:
         c = snapshot(); c['failure'] = failure
-        out, _ = run(failure, c, 'incomplete', (operation,))
+        out, calls = run(failure, c, 'incomplete', (operation,))
         # Independent transport control: prove faults are reachable even while
         # the current reporter still stops at the new fixed-scope boundary.
         probes = {
             'network': (PREFIX + '?state=all', []),
             'rest-denied': (PREFIX + '/20/dependencies/blocked_by', ['--paginate', '--slurp']),
-            'parent-404': (PREFIX + '/20/parent', ['--include']),
             'comments-denied': (PREFIX + '/20/comments', ['--paginate', '--slurp']),
             'malformed-json': (PREFIX, ['--paginate', '--slurp']),
             'missing-issue-fields': (PREFIX + '/20', []),
             'page-two-failure': (PREFIX, ['--paginate', '--slurp']),
         }
-        if failure in probes:
+        parent_probe = 'query=query { repository(owner:"TiesL",name:"spec-driven-guardrails") { issue(number:20) { number parent { id databaseId number url repository { nameWithOwner } } } } }'
+        values_probe = 'query=query { node(id: "ITEM_20") { ... on ProjectV2Item { fieldValues(first: 100%s) { pageInfo { hasNextPage endCursor } } } } }'
+        if failure.startswith('parent-'):
+            p = subprocess.run(['gh', 'api', 'graphql', '-f', parent_probe], capture_output=True, text=True)
+            data = json.loads(p.stdout) if p.returncode == 0 else {}
+            parent = ((data.get('data') or {}).get('repository') or {}).get('issue', {}).get('parent', 'absent')
+            if failure == 'parent-graphql-errors':
+                injected = p.returncode == 0 and bool(data.get('errors')) and parent is None
+            elif failure == 'parent-exit-1':
+                injected = p.returncode != 0
+            else:
+                injected = p.returncode == 0 and isinstance(parent, dict) and parent['repository']['nameWithOwner'] != REPO
+            check(failure + '/fault-control', injected, 'GraphQL parent fault injection was not reachable')
+            check(failure + '/no-invented-parent-unread', 'referenced parent' not in out,
+                  'one failed parent read must not leave other issues with an unread parent: ' + out)
+        elif failure.startswith('values-'):
+            first = subprocess.run(['gh', 'api', 'graphql', '-f', values_probe % ''], capture_output=True, text=True)
+            second = subprocess.run(['gh', 'api', 'graphql', '-f', values_probe % ', after: "values-ITEM_20"'], capture_output=True, text=True)
+            injected = (first.returncode != 0) if failure == 'values-page-one-failure' else (first.returncode == 0 and second.returncode != 0)
+            check(failure + '/fault-control', injected, 'nested fieldValues fault injection was not reachable')
+            check(failure + '/no-observed-null', 'observed=null' not in out, 'unread values must not become missing rank/Horizon/Status: ' + out)
+            if failure == 'values-page-two-failure':
+                check(failure + '/page-two-requested', any('graphql' in a and 'values-ITEM_20' in json.dumps(a) for a in calls),
+                      'the reporter must reach ITEM_20 fieldValues page two')
+        elif failure in probes:
             endpoint, flags = probes[failure]
             p = subprocess.run(['gh', 'api', '--method', 'GET', endpoint, *flags],
                                capture_output=True, text=True)
@@ -284,7 +386,7 @@ elif GROUP == 729:
         check(failure + '/no-invented-finding', not any('observed=' in line for line in out.splitlines()),
               'a consistent snapshot plus failed reads must not invent drift: ' + out)
         if failure not in ('network', 'malformed-json'):
-            affected = (20,) if failure in ('rest-denied', 'parent-404', 'missing-issue-fields', 'comments-denied') else (10, 20, 30, 40)
+            affected = (20,) if failure in ('rest-denied', 'parent-graphql-errors', 'parent-exit-1', 'parent-foreign', 'missing-issue-fields', 'comments-denied') else (10, 20, 30, 40)
             # A failed global inventory can only enumerate already-known URLs.
             if failure != 'page-two-failure':
                 for n in affected:
@@ -296,7 +398,7 @@ elif GROUP == 729:
                   'failed global inventory must not claim the unknown remainder was enumerated')
     print('CONTROL: independent REST/GraphQL failure injections exercised')
     run('no-gh', snapshot(), 'incomplete', ('gh',), nogh=True)
-    for failure in ('rest-denied', 'parent-404', 'missing-issue-fields', 'comments-denied'):
+    for failure in ('rest-denied', 'parent-graphql-errors', 'parent-exit-1', 'parent-foreign', 'missing-issue-fields', 'comments-denied'):
         c = snapshot(); c['failure'] = failure
         # Successful reads would expose these deliberate issue-20 mismatches;
         # failure means skip all remaining checks for 20, not partial findings.
@@ -314,14 +416,14 @@ elif GROUP == 729:
             check(failure + '/retain-or-continue-' + str(n),
                   any(URL + str(n) + ' ' in line for line in finding_lines),
                   'retain prior findings and continue unaffected issues: ' + out)
-        operation = {'rest-denied': 'dependencies/blocked_by', 'parent-404': 'parent',
-                     'missing-issue-fields': '', 'comments-denied': 'comments'}[failure]
-        endpoints = [a for a in calls if any(PREFIX + '/20' in x for x in a)]
+        operation = {'rest-denied': 'dependencies/blocked_by', 'missing-issue-fields': '', 'comments-denied': 'comments'}.get(failure)
+        endpoints = [a for a in calls if touches(a, 20)]
         failed_index = next((i for i, a in enumerate(endpoints)
-                             if any(re.search(re.escape(PREFIX + '/20' + ('/' + operation if operation else '')) + r'(?:\?|$)', x) for x in a)), None)
+                             if (parent_read(a, 20) if operation is None else
+                                 any(re.search(re.escape(PREFIX + '/20' + ('/' + operation if operation else '')) + r'(?:\?|$)', x) for x in a))), None)
         check(failure + '/stop-dependent-reads', failed_index is not None and failed_index == len(endpoints)-1,
               'remaining issue reads must stop at the failed operation: ' + json.dumps(endpoints))
-    for failure in ('board-denied', 'graphql-page-two-failure'):
+    for failure in ('board-denied', 'graphql-page-two-failure', 'values-page-one-failure', 'values-page-two-failure'):
         c = snapshot(); c['failure'] = failure
         c['rest'][PREFIX + '/10/sub_issues'] = {'_pages': [[], []]}
         out, _ = run('prior-finding-survives-' + failure, c, 'incomplete',
