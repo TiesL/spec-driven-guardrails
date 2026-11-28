@@ -143,11 +143,12 @@ partway through, not up front, if one is missing or `gh` is not authenticated.
 | `gh` | yes, authenticated | `gh --version && gh auth status` | `brew install gh`, then `gh auth login` |
 | `python3` | yes | `python3 --version` | `xcode-select --install` or `brew install python` |
 | `curl` | yes | `curl --version` | ships with macOS |
+| `gitleaks` | recommended; without it `pre-push` skips the secret scan (CI still scans) | `gitleaks version` | `brew install gitleaks` |
 | Caveman CLI | optional, only for `route-child.sh` / `process-model-routing` | `caveman --version`; proxy: `curl -s -o /dev/null http://127.0.0.1:8787/ && echo up` | install per the Caveman project; tested version 4.1.0 |
 
 On Linux, install the same tools with your distribution's package manager.
 
-SDG documents no minimum versions. Known working: git 2.54.0, gh 2.96.0, python3 3.9.6.
+SDG documents no minimum versions. Known working: git 2.54.0, gh 2.96.0, python3 3.9.6, gitleaks 8.30.1.
 Caveman tested: 4.1.0 (`bin-v4.1.0`).
 
 The Caveman CLI is optional. It is needed only for `route-child.sh` and the
