@@ -14347,3 +14347,190 @@ D5. No other AC is contradicted or narrowed.
     but the value cannot be read, `status` still fails closed. Its
     over-limit line then says to write `project_doc_max_bytes` as a plain
     top-level integer, which the project can do.
+
+### A68 — Temporary role resources: an ownership line at creation, one read-only reporter for the AC2 checks, removal by the orchestrator only (#726; epic #742; proposed F78)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-28). Supplied release head
+`2d96b4ae017d64c64f8bb80e19d94f4c3ccbb1d6` (includes #706/A64, #724/A65,
+#750/A66). PR base `release/742-process-hygiene`. A67 is reserved by #757 on
+another branch; this entry is A68. F78 and S736–S742 are Product's
+proposals, not defined coverage. Maintainer decisions D1–D6 on #726 are
+binding. All rule text named below is contract text (OR43): the maintainer
+accepts its exact wording.
+
+#### Scope: two kinds of resource, unchanged branch rule
+
+Shared work-item refs (`wip/<issue>-<slug>`, the `feature/`/`fix/` PR
+branch) keep their A64/F76 lifecycle: `policy/WORKFLOW.md` Wrapping up step 6.
+This entry governs only *temporary role resources*: a clone, a worktree, a
+scratch directory, a stash. "One shared working branch per work item" and
+"No worktree-per-role" stay as written (A11). Nothing here creates a branch
+or authorizes a resource per role or stage.
+
+#### Where the rule lives (one owner, two pointers, zero core bytes)
+
+- **Owner:** a new subsection "Temporary role resources" in
+  `skills/role-contracts/SKILL.md`, at the end of "Running the pipeline"
+  (read by the orchestrator, not by every role). It holds the record
+  format, the due events, the checks, the removal commands and the
+  dispositions below.
+- **Shared, one sentence** after "No worktree-per-role.": "A role that
+  creates a clone, worktree, scratch directory or stash names it in its
+  stage report (path or stash SHA, base ref, head SHA); it never removes
+  one — removal is the orchestrator's (see Running the pipeline, Temporary
+  role resources)." This gives roles no new write or git authority (AC7):
+  the report is already in every role's scope.
+- **Pointer 1:** append to `policy/WORKFLOW.md` Wrapping up step 6:
+  "Before deleting the WIP ref, run the temporary-resource check of the
+  `role-contracts` skill (Temporary role resources)." Regenerate
+  `WORKFLOW.md`, `AGENTS.md` and adapters with
+  `./generate-workflow-adapters.sh`.
+- **Pointer 2:** append to `skills/release-branch-workflow/SKILL.md`,
+  "Merging the release branch into `main`": "After the merge, release-scope
+  temporary resources become due (role-contracts, Temporary role
+  resources)."
+- **`ORCHESTRATOR.md`: no change, 0 bytes** (A66 core file, 16,509 bytes at
+  this head). Writing resource lines is OR46(d) "labels/log". Removal is
+  post-merge housekeeping on the same footing as A64's WIP-ref deletion,
+  which lives in Wrapping up step 6, not in OR46. D4 excludes a core change
+  for the report.
+
+#### Ownership record (Pipeline log, OR22 comment)
+
+One line per resource, written by the orchestrator when it creates the
+resource at dispatch, or when it copies a role's report entry:
+
+```
+resource: kind=<clone|worktree|scratch|stash> path=<absolute path | stash commit SHA> session=<creating session id> [agent=<agent id>] item=#<n> scope=<item|release> base=<ref> head=<40-hex SHA> created=<YYYY-MM-DDThh:mm:ssZ>
+```
+
+- `scope=release` marks a resource serving the release as a whole (holistic
+  QA/Review clone, release-head clone); `item=` then names the epic.
+- The line has no `model=`, so `pipeline-log-fields.sh` does not read it as a
+  dispatch line. QA keeps a control for that.
+- Follow-up lines, same comment:
+  `resource-kept: path=<…> reason=<reporter reasons>`,
+  `resource-removed: path=<…> head=<SHA> report=<reporter line>`,
+  `resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`
+  (`discard` requires the URL of the maintainer's explicit words, D3).
+- A resource found but not named by a `resource:` line of the read issues is
+  `unrecorded`: reported, never removed by this rule.
+
+#### The AC2 checks: one read-only reporter
+
+Prose alone cannot be falsified by a test; seven checks over git, gh and
+processes are mechanical. Add one root script, `role-resources.sh`, in the
+pattern of `backlog-drift.sh` (A65) and `pipeline-log-fields.sh`:
+
+`./role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
+
+- **Reads:** the Pipeline log of each named issue (gh REST, paginated);
+  `git worktree list --porcelain` of the current checkout; each immediate
+  subdirectory of each `--scan` directory that is a git repository whose
+  `origin` URL equals this checkout's; item and PR state via gh.
+- **Writes nothing.** No `git fetch`, no ref update, no removal, no log
+  write. It is not a check, hook or CI step.
+- **Per resource it prints one line:** `due <path> item=#n` or
+  `keep <path> item=#n reason=<r1,r2,…>` or `unrecorded <path>`, then
+  `result=complete|incomplete`. Exit 0 (advisory), 2 usage, 1 internal.
+- **Due event (AC5, D5):** `scope=item`: the item's PR merged into its base
+  (release branch or `main`). `scope=release`: the release PR merged into
+  `main`. Issue closed with the PR closed unmerged, or no PR: `keep
+  reason=closed-unmerged` until a `resource-disposition:` line exists (AC3).
+  Not yet due: `keep reason=not-due`.
+- **Checks; any failure or unreadable answer adds a reason and keeps:**
+  1. `no-record`: no `resource:` line.
+  2. `dirty`: `git -C <path> status --porcelain` non-empty.
+  3. `local-commits`: `git rev-list HEAD --branches --not <tips>` non-empty,
+     where `<tips>` are the `git ls-remote origin` SHAs (heads and the
+     `archive/` refs) that exist locally. No fetch: a tip absent locally
+     excludes nothing, so the answer errs toward keep.
+  4. `open-pr`: an open PR whose head is a local branch of the resource or
+     `feature|fix/<issue>-*`.
+  5. `stash`: a `git stash list` entry whose SHA has no
+     `resource-disposition:` line.
+  6. `active`: active-session evidence, below.
+  7. `unverifiable:<check>`: gh, network, git or lsof failed or is absent.
+- Scratch directories (no git) get checks 1, 6, 7 and the due event; stashes
+  get 1, 5 (own disposition required), 7.
+
+**Active-session evidence, without guessing.** Each source is a positive
+observation; an unreadable source counts as in use:
+
+- **Process:** `lsof -a -d cwd -Fn` (macOS and Linux) lists a working
+  directory at or under the path.
+- **Lock:** an `index.lock`, `HEAD.lock` or `*.lock` under the resource's
+  git directory.
+- **Owner:** the `session=` is not `--session`, and no dispatch line shows
+  the recorded `agent=` returned: `active reason=owner-unverified`. The
+  reporter cannot tell whether a foreign session still runs, so it keeps.
+  Removal then needs the maintainer's word that the session ended,
+  recorded as an OR44-style log line.
+- **Launcher run (only after #757/A67 merges):** a run directory under
+  `$(git rev-parse --git-common-dir)/sdg-runs/` whose `meta` target is the
+  path and that has no `exit` file.
+- Rejected: a modification-time window. It is a guess about inactivity,
+  which the body's own definition rules out ("absence of the evidence is not
+  proof").
+
+#### Removal (D1, D2): orchestrator commands, no force
+
+Only for a `due` line, re-run for that issue immediately before removing:
+
+- worktree: `git worktree remove <path>` (never `--force`; git refuses a
+  dirty tree);
+- clone or scratch directory: `rm -r <path>` (no `-f`);
+- stash: `git stash drop stash@{k}` only after confirming its SHA equals the
+  recorded one.
+
+Then write `resource-removed:`. For each `keep`, write `resource-kept:` with
+the reasons. Dispatched roles never run these commands.
+
+#### Interaction with #706 AC6 (sequence, not a new condition)
+
+At a child's merge, the order is: (1) reporter and removals for that
+item's `scope=item` resources; (2) the unchanged A64 WIP-ref deletion. Running
+first lets check 3 see the clone's commits on `origin/wip/...`. The WIP
+deletion does not wait on a kept resource: a kept clone still holds its
+commits, so nothing is lost. A64's own checks and wording are unchanged.
+
+#### Leftover report (AC6, D4)
+
+The same reporter, on request: after a finished bundle, the orchestrator
+runs it with the bundle's issues and its scratchpad parent as `--scan`.
+No session-start hook, no core text. A session-start run waits for a
+measured cost (D4).
+
+#### Seams QA can test
+
+- **git fixture repos** (real git, temp dirs, a bare origin): dirty tree,
+  local-only commit, commit only on a deleted remote ref, archive ref,
+  stash with and without disposition, lock file, worktree vs clone.
+- **gh on PATH** (recording fake, as for `backlog-drift.sh`): merged into
+  release vs main, closed unmerged, open PR, failed read, paginated log,
+  read-only witness (no mutation call).
+- **lsof on PATH** (fake): cwd under path, absent `lsof`, failing `lsof`.
+- **Text controls:** the owner subsection, the Shared sentence, both pointers
+  and their generated copies; no core byte change; a `resource:` line does
+  not trip `pipeline-log-fields.sh`. Deleting any one check from the script
+  or one obligation from the text fails its own assertion.
+
+#### AC consistency
+
+- AC1: narrowed. "The creator and the Orchestrator record": a role creator
+  records in its stage report; only the orchestrator writes the log line.
+  Roles have no log write.
+- AC2: none contradicted. The body definition of active-session evidence is
+  narrowed: no modification-time window; "owner still running" is read as
+  "owner-unverified keeps".
+- AC5: adds an order (resources before the WIP ref); #706 AC6 meaning is
+  unchanged.
+- AC6: its Given "a session start" conflicts with D4. Recommend Product
+  rewords it to "on request, for example after a finished bundle".
+- AC3, AC4, AC7: none.
+
+#### Effort
+
+Product: small (F78, AC6 wording). QA: medium (7 scenarios, fixtures above).
+Developer: medium (one bash 3.2 script, about 300 lines, 7–9 test cases,
+four text edits, adapter regeneration). Reviewer: medium.
