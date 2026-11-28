@@ -193,7 +193,7 @@ marker_line_ok() {
 
 supervisor_alive() { # <pid>
   [ -n "$1" ] || return 1
-  ps -p "$1" -o command= 2>/dev/null | grep -q -- '_supervise'
+  grep -q -- '_supervise' <<< "$(ps -p "$1" -o command= 2>/dev/null)"
 }
 
 # classify <run>: sets STATE (line 1) and EVIDENCE (lines after the fields).
