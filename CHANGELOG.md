@@ -41,8 +41,14 @@ point.
   removal only after safety checks, kept when safety cannot be verified) and the
   on-request, read-only report `role-resources.sh` (PR #768). It reaches adopted
   projects through the symlinked checkout; no adopter action is needed.
-- #779: `role-resources.sh` now reads only Pipeline log comments written by the
-  authenticated gh account (`gh api user`); no adopter action.
+- #779: `role-resources.sh` now reads records, follow-up lines and dispatch lines
+  only from Pipeline log comments written by the authenticated gh account
+  (`gh api user`). A record posted by any other account no longer counts. If
+  the login cannot be read (the `gh api user` call fails, or `gh` is missing)
+  or contains a character outside `A-Za-z0-9-` (for example the underscore in
+  a GitHub Enterprise managed-user login), the report prints `result=incomplete`
+  on every run. That is intended: it fails closed and removes nothing. No
+  adopter action.
 - #724: Keep issue and board metadata current, with an on-request, read-only
   backlog drift report, for this repository and its Project 1 only (PR #747).
   OR46(d) now also allows mirroring decided metadata, which opted-in adopters

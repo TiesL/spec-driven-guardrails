@@ -16,7 +16,10 @@ TABLE = json.loads(Path(__file__).with_suffix('.json').read_text())['changes']
 # own literal JSON; no broader than the Temporary role resources text).
 AMENDMENTS_724 = json.loads(Path(__file__).with_name('backlog-724-substitutions.json').read_text())['changes']
 AMENDMENTS_726 = json.loads(Path(__file__).with_name('backlog-726-substitutions.json').read_text())['changes']
-for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items()]:
+# #782 sanctions the D2 sentence (records, follow-up lines, dispatch lines read
+# only from the authenticated account's comments), one literal pair, same file.
+AMENDMENTS_782 = json.loads(Path(__file__).with_name('backlog-782-substitutions.json').read_text())['changes']
+for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items()]:
     for old, new in amendments:
         owners = [i for i, pair in enumerate(TABLE.get(path, [])) if old in pair[1]]
         if owners:

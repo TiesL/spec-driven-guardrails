@@ -87,9 +87,11 @@ EOF3
   case "$body" in *"closed"*"merg"*) ;; *) fail "S741 — subsection does not cover work closed without merge (AC3)" ;; esac
 fi
 
-# --- 1b. the record author (A68 Addendum 1, #779): pinned by meaning, not by one wording -----------
-# A sentence of the subsection says records are read only from Pipeline log comments by the
-# authenticated gh account (gh api user); that sentence or the next says any other comment counts for nothing.
+# --- 1b. the line author (A68 Addendum 1, #779, widened by D2 #782): pinned by meaning, not by one wording ---
+# A sentence of the subsection says records, follow-up lines and dispatch lines are read only from Pipeline
+# log comments by the authenticated gh account (gh api user); that sentence or the next says any other
+# comment counts for nothing. The scope (records, follow-up, dispatch) sits in the sentence or the one before it
+# (the D2 text has a colon after "dispatch"); a clause that names only records is the narrow #779 text and fails.
 author_clause() { # file -> exit 0 when the subsection carries the clause
   section "$1" | norm | python3 -I -c '
 import re, sys
@@ -97,6 +99,9 @@ text = sys.stdin.read()
 sents = re.split(r"(?<=[.!?:;])\s+", text)
 def ok(i):
     s = sents[i].lower()
+    scope = " ".join(sents[max(0, i - 1):i + 1]).lower()
+    if not (re.search(r"\brecords?\b", scope) and "follow-up" in scope and "dispatch" in scope):
+        return False
     if not ("only" in s and "pipeline log" in s and "authenticated" in s and re.search(r"\bgh\b", s)):
         return False
     tail = " ".join(sents[i:i + 2]).lower()
@@ -105,9 +110,9 @@ def ok(i):
 sys.exit(0 if any(ok(i) for i in range(len(sents))) else 1)'
 }
 if [ -n "$(section "$SKILL")" ]; then
-  author_clause "$SKILL" || fail "S741 — the subsection does not say records are read only from Pipeline log comments by the authenticated gh account (any other comment counts for nothing)"
-  # deletion controls: dropping the account or the exclusion is detected
-  for w in authenticated 'only'; do
+  author_clause "$SKILL" || fail "S741 — the subsection does not say records, follow-up lines and dispatch lines are read only from Pipeline log comments by the authenticated gh account (any other comment counts for nothing)"
+  # deletion controls: dropping the account, the exclusion or any of the three line kinds is detected
+  for w in authenticated 'only' follow-up dispatch; do
     python3 -I - "$SKILL" "$SANDBOX/skill-author.md" "$w" <<'PY2'
 import re, sys
 src, dst, w = sys.argv[1:4]
@@ -119,9 +124,11 @@ open(dst, 'w').write(t[:i] + re.sub(r'\s+', ' ', t[i:end]).replace(w, 'zz') + t[
 PY2
     author_clause "$SANDBOX/skill-author.md" && fail "S741 deletion control — removing [$w] from the subsection was not detected by the author clause"
   done
-  # planted clause on a stripped section: the check can pass
-  { echo '### Temporary role resources'; echo 'The orchestrator reads records only from Pipeline log comments by the authenticated gh account (gh api user). Any other comment counts for nothing.'; } > "$SANDBOX/skill-plant.md"
-  author_clause "$SANDBOX/skill-plant.md" || fail "S741 control — a planted author clause was not accepted"
+  # planted clauses on a stripped section: the widened D2 text passes, the narrow #779 text fails
+  { echo '### Temporary role resources'; echo 'Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing.'; } > "$SANDBOX/skill-plant.md"
+  author_clause "$SANDBOX/skill-plant.md" || fail "S741 control — a planted widened author clause was not accepted"
+  { echo '### Temporary role resources'; echo 'Records are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing.'; } > "$SANDBOX/skill-narrow.md"
+  author_clause "$SANDBOX/skill-narrow.md" && fail "S741 control — the narrow records-only clause was accepted"
 fi
 
 # --- 2. the Shared sentence after "No worktree-per-role." -------------------------------------
