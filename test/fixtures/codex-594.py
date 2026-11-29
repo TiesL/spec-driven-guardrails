@@ -20,7 +20,10 @@ SCENARIO = int(sys.argv[2])
 TMP = Path(os.environ['SANDBOX']).resolve()
 FILES = ('hooks/git-guardrails', 'hooks/read-command.py', 'hooks/rules.sh',
          'lib/markdown.sh', 'lib/changes.sh', 'lib/model-record.sh', 'lib/model-record-epic.py',
-         'skills/pre-merge-review/model-record-gate.sh')
+         'skills/pre-merge-review/model-record-gate.sh',
+         # A71 addendum 1 D3 (#767): the link-2 step of the bundled guard.
+         'skills/pre-merge-review/scenario-gate.sh', 'lib/link2.py')
+LINK2_FILES = ('skills/pre-merge-review/scenario-gate.sh', 'lib/link2.py')
 OLD_REV = '1' * 40
 NEW_REV = '2' * 40
 
@@ -113,7 +116,7 @@ def list_files():
     require(len(candidates) == 1, 'multiple candidate guard bundle lists')
     path, names = candidates[0]
     require(len(names) == len(set(names)) and set(names) == set(FILES),
-            f'bundle list must contain exactly the eight accepted paths: {names}')
+            f'bundle list must contain exactly the ten accepted paths: {names}')
     return names
 
 
@@ -217,6 +220,36 @@ def epic_release_fixture():
         result = run('bash', gate, '648', cwd=project, env=env)
         return result.stdout + result.stderr
     return run_gate
+
+
+def link2_fixture():
+    """#767 link-2 arm (S407, A71 addendum 1 D3): the fake gh from
+    test/fixtures/link2-helpers.sh (built by the case file, passed as
+    LINK2_FAKEBIN), a yes project (LINK2_PROJECT) and PR 12, whose head adds
+    S9, a heading its base lacks. No network."""
+    state = Path(os.environ['FAKE_LINK2'])
+    project = Path(os.environ['LINK2_PROJECT'])
+    head = os.environ['LINK2_HEAD_SHA']
+    env = dict(ENV, FAKE_LINK2=str(state),
+               PATH=os.environ['LINK2_FAKEBIN'] + os.pathsep + os.environ['PATH'])
+    def invoke(guard, covered=False):
+        for old in state.iterdir():
+            old.unlink()
+        (state / 'calls.log').write_text('')
+        (state / 'pr-12.json').write_text(json.dumps(
+            {'number': 12, 'head': {'sha': head}, 'base': {'ref': 'main'}}))
+        (state / 'ts-main.md').write_text('### S1 \u2014 one\n\n### S2 \u2014 two\n')
+        (state / ('ts-' + head + '.md')).write_text(
+            '### S1 \u2014 one\n\n### S2 \u2014 two\n\n### S9 \u2014 added by the PR\n')
+        issues = [{'number': 1, 'body': '**Covers:** S1, S2'}]
+        if covered:
+            issues.append({'number': 767, 'body': '## Related\n**Covers:** F13, S9'})
+        (state / 'issues.json').write_text(json.dumps(issues))
+        payload = json.dumps(dict(tool_name='Bash', cwd=str(project),
+                                  tool_input=dict(command='gh pr merge 12')))
+        result = run(guard, '--merge-only', cwd=project, env=env, input=payload)
+        return result.returncode, result.stdout, result.stderr
+    return invoke
 
 
 def parity(target, invoke, installed=False):
@@ -1272,8 +1305,26 @@ elif SCENARIO in (406, 407):
         full = epic_arm(gate)
         require('role-played' in full and '#609' in full and 'Test' in full,
                 f'epic release control did not block with the complete bundle: {full!r}')
+        # Link-2 arm (#767): the gate and lib/link2.py act only in a yes
+        # project, so their ablation is observed on the link-2 fixture.
+        link2 = link2_fixture()
+        guard = built / 'hooks/git-guardrails'
+        full = link2(guard)
+        require(full[0] == 2 and 'S9' in full[1] + full[2],
+                f'link-2 control: the complete bundle did not refuse the PR-added S9: {full!r}')
+        covered = link2(guard, covered=True)
+        require(covered[0] == 0, f'link-2 control: a covered S9 still refused: {covered!r}')
         for name in names:
             if name == 'hooks/rules.sh': continue  # sourced but unused by merge-only
+            if name in LINK2_FILES:
+                target = built / name; saved = target.read_bytes(); mode = target.stat().st_mode
+                target.unlink()
+                try:
+                    actual = link2(guard)
+                    require(actual[0] == 0, f'{name}: ablation left the link-2 refusal unchanged: {actual!r}')
+                finally:
+                    target.write_bytes(saved); target.chmod(mode)
+                continue
             target = built / name; saved = target.read_bytes(); mode = target.stat().st_mode
             target.unlink()
             try:
@@ -1346,6 +1397,10 @@ elif SCENARIO == 410:
     require('.codex/sdg-guard' in text, 'baseline omits installed .codex/sdg-guard bundle')
     for name in FILES:
         require(name in text, f'baseline warning omits {name}')
+    require(re.search(r'\bten files\b', text), 'baseline does not say the bundle has ten files')
+    require(not re.search(r'\beight files\b', text), 'baseline still says the bundle has eight files')
+    require(re.search(r'traceability-link-2[\s\S]{0,200}needs `lib/link2\.py`', text),
+            'baseline does not state that the bundled gate needs lib/link2.py for traceability-link-2 yes')
     for token in ('merge hook optional and off', '[A]', 'quality-review-before-merge',
                   'WORKFLOW-ADOPTION.md', 'PATH', 'CLAUDE_WORKFLOW_GUARDRAILS_OFF',
                   'CLAUDE_WORKFLOW_MERGE_GUARD_OFF'):

@@ -6,3 +6,5 @@ lib/changes.sh
 lib/model-record.sh
 lib/model-record-epic.py
 skills/pre-merge-review/model-record-gate.sh
+skills/pre-merge-review/scenario-gate.sh
+lib/link2.py

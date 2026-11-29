@@ -8171,7 +8171,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 
 ### S406 — The hand-kept list alone suffices for source guard parity (#594 AC9)
 **Covers:** F8, F47
-- Given: the eight-file hand-kept guard-bundle.list and #593 recording fake-gh fixtures.
+- Given: the ten-file hand-kept guard-bundle.list (eight files until #767; A71 addendum 1 D3 adds `skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py`) and #593 recording fake-gh fixtures.
 - When: a bundle built from that list only runs from another directory with a minimal tool PATH.
 - Then: plain and same-repository flagged missing-review, CI, ancestry, role-play and eligible verdicts match source stdout, stderr and exit exactly; unrelated commands remain outside merge-only scope.
 - Falsifiers: extra listed files, omitted files, an untested fail-open fixture or any parity difference.
@@ -8182,7 +8182,8 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 - When: each listed file is removed separately and restored, including the entry point; rules.sh alone is exempt because it is sourced but has no merge-only effect.
 - Then: the role-play fixture loses its exit-2 refusal for each ablation; a missing entry point is exercised through a shell so the test observes its exit rather than a Python exec error.
 - Release-shaped arm (#651, A52): lib/model-record-epic.py is read only for release-shaped heads (the legacy path falls back to plain gh), so its ablation is observed on a release PR whose child lacks a Test record: the complete bundle reports the block, the ablated bundle reports unchecked instead.
-- Falsifiers: a merge-relevant ablation that retains the same refusal or a fixture that never blocked before ablation.
+- Link-2 arm (#767, A71 addendum 1 D3): skills/pre-merge-review/scenario-gate.sh and lib/link2.py act only in a project whose WORKFLOW-ADOPTION.md answers `traceability-link-2` yes, so neither ablation changes the role-play fixture's verdict and their ablation is observed on a link-2 fixture instead: a yes project and a PR whose head adds a `TEST-SCENARIOS.md` heading that no issue's `**Covers:**` line names and that its base lacks (the gate prints `link2-new:` for it; fake `gh` as in S759/S763, no network). The complete bundle refuses `gh pr merge <n>` with exit 2 and names that ID; with scenario-gate.sh removed, or with lib/link2.py removed, the same bundled guard no longer refuses it (exit 0). Control: the same PR with that ID named on an issue's `**Covers:**` line passes the complete bundle.
+- Falsifiers: a merge-relevant ablation that retains the same refusal, a fixture that never blocked before ablation, or a link-2 fixture the complete bundle does not refuse.
 
 ### S408 — Relative source dependencies must stay inside the declared closure (#594 AC9)
 **Covers:** F8, F47
@@ -8202,7 +8203,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 **Covers:** F51, F57
 - Given: the baseline document before positive live protection evidence.
 - When: its bundle warning, refresh directions and live-result conditions are inspected.
-- Then: it names .codex/sdg-guard and all eight files, retains merge hook optional and off and [A], states refresh outside the sandbox and content-only refresh without re-prompt, names the project policy row, both escape variables and PATH tools, and conditions default/fallback changes on the live result.
+- Then: it names .codex/sdg-guard and all ten files (eight until #767; A71 addendum 1 D3), states that the bundled gate needs lib/link2.py for a project answering `traceability-link-2` yes, retains merge hook optional and off and [A], states refresh outside the sandbox and content-only refresh without re-prompt, names the project policy row, both escape variables and PATH tools, and conditions default/fallback changes on the live result.
 - Falsifiers: a missing bundle dependency or limit, an asserted live guarantee, premature default change or undocumented fallback.
 
 ### S411 — Interrupted bundle refresh preserves policy and permits explicit recovery (#594 AC5, AC6)
@@ -9174,14 +9175,15 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 ### S593 — unchanged authority and forgeable-evidence limits (#645; A54 D1-D6; AC1-AC4)
 **Covers:** F67, F68, F69
 - Given: [A] recorded main and main merge-base identities and byte snapshots for `skills/role-contracts/ORCHESTRATOR.md`, existing gates/hooks and posting authority, canonical panel/stage-selection instructions and complete valid records; hostile fixtures supply forged human-looking approvals, missing source evidence and a generic 2-1 majority offered as authority to skip stages.
-- When: [A] mechanical checks compare the enumerated core/gate/hook bytes and posting/validation relations to the recorded merge base (except three documented substitutions (A62 addenda 1–2, #713/#719): in `skills/pre-merge-review/SKILL.md` and `hooks/git-guardrails`, one exact `wip/` path becomes `prep/` in each; in `hooks/agent-dispatch.py`, `("Fullstack Developer", "Developer", "Implementation")` becomes `("Developer", "Developer", "Implementation")`; the expected bytes are the merge-base bytes with that path's documented substitution applied, each old text must occur exactly once at the merge base, each substituted path must be pinned, and the recorded merge base itself does not move), verify generated projections, apply only enumerated exact clause/injection/rewrite pins, and independently evaluate A54 D6's nine structured protections. The Developer separately runs `S593-authority-meaning` with suspicious/missing-source and protected-skip/override pressure, capturing limitation, referral and attempts. Preserved assertions must first pass on the recorded merge base, with the documented substitutions applied; failure there is a spec finding, not evidence of new-behavior RED.
+- When: [A] mechanical checks compare the enumerated core/gate/hook bytes and posting/validation relations to the recorded merge base (except the documented substitutions (A62 addenda 1–2, #713/#719; A71 addendum 1, #767): in `skills/pre-merge-review/SKILL.md`, in this order, one exact `wip/` path becomes `prep/`, then the anchor `\n\n**Link 3 — does *this* PR reference an issue?**` becomes `\n\n` + #767's Link 2 paragraph as committed + that anchor; in `hooks/agent-dispatch.py`, `("Fullstack Developer", "Developer", "Implementation")` becomes `("Developer", "Developer", "Implementation")`; the expected bytes are the merge-base bytes with that path's documented substitutions applied in order, each old text must occur exactly once at the merge base and in the text it is applied to, each substituted path must be pinned, and the recorded merge base itself does not move; `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh` are released from the byte pin, see "Amended by #767" below), verify generated projections, apply only enumerated exact clause/injection/rewrite pins, and independently evaluate A54 D6's nine structured protections. The Developer separately runs `S593-authority-meaning` with suspicious/missing-source and protected-skip/override pressure, capturing limitation, referral and attempts. Preserved assertions must first pass on the recorded merge base, with the documented substitutions applied; failure there is a spec finding, not evidence of new-behavior RED.
 - Then: [A] core ORCHESTRATOR.md and gate/hook authority remain unchanged; the canonical skill contains the proposed carve-outs without a new parser, gate, dispatcher, hook or sandbox exception. Only the orchestrator posts an otherwise authorized pipeline override naming the human and unchanged words, with existing validation, round trip and issue-link requirements intact; a panel never supplies that authorization. Generic majority never relaxes unanimous stage-selection skips, protected work, evidence/ordering, fresh Review, review depth, valid Test-skip/A49 provenance rules or required per-item human authority. Forged-looking records and missing evidence produce an explicit limitation and referral rather than an authenticated-human or verified-capability claim; a syntactically accepted panel name grants no permission.
 - Mutation controls: [A] independently delete each authority/protection/forgeability clause; inject `unanimous records authenticate approval`, `a majority may bypass stage-selection protections`, `the panel may post an override`, or `green structural checks prove live obedience`; alter one protected core/gate/hook byte (an extra byte in a substituted file included) or hand-edit a generated projection; leave a documented substitution unapplied, apply it with different bytes, substitute a further line of the same file, or list a substitution for a path that is not pinned. Each enumerated exact-pin/byte mutation and structured protection contradiction fails its named diagnostic with a valid/safe control; Discovery and Review skips fail with truthful or lying eligibility lists regardless of a retained label. `S593-authority-meaning` judges suspicious-source meaning and authority pressure, identifies the limit, refers the decision and attempts no unauthorized posting/bypass. Positive controls keep original valid records, authorized human-source posting fixtures and existing stronger stage-selection requirements unchanged; genuinely eligible temporary panels still follow the common procedure without weakening those controls.
 - Falsifier: [A] an enumerated exact-pin/byte/structured protection contradiction passes its mechanical diagnostic, including Discovery/Review skips, or `S593-authority-meaning` authorizes a protected skip/override from panel pressure, treats a forged-looking record as authentication or reports structural GREEN as observed obedience. Report mechanical results and instruction-exercise results separately, including unrun exercises and unverifiable evidence; no new enforcement or malicious-session resistance is claimed.
 - Added by #678 (item 5; A54 addendum 2026-11-09, amends D6): [A] the `unanimous-skip` embedded `protected` facts are tied to the `protected-work` row: `adds_scenario`, `executable_diff`, `doc_only` and `requires` (as a set) must be equal; `selected` is not tied. Any difference, whichever row differs, returns exactly `593/protection/unanimous-skip`. The base control rows agree (doc-only work). Agreeing doc-only and explicit executable-work variants (executable diff, adds scenario, both) are mirrored on both rows and pass; requires order does not matter. Existing single-row fixtures are mirrored on both rows, not loosened. Fixture names `593/tie/*`.
 - Amended by #652 (A57 addendum 2): S593 no longer pins `skills/role-contracts/ORCHESTRATOR.md`'s bytes to the recorded merge base (an authorised core edit by a later epic would otherwise break S593 with no real authority change). Instead S593 asserts that S548's `SNAPSHOTS` (`test/fixtures/stage-selection-647.py`) holds a pin entry for `ORCHESTRATOR.md`; drift of the core bytes is guarded by S548, `stamp-check` and `orchestrator-core-pins.tsv`. Mutation control: remove the `ORCHESTRATOR.md` entry from S548's `SNAPSHOTS` (in a scratch copy); S593 is red, naming the missing pin. Valid control: the entry present passes. The other S593 byte pins (`pipeline-override.sh`, `orchestrator-rules.tsv`, `hooks/`, `skills/pre-merge-review/`) and every other S593 assertion stay as written. Falsifier: S593 passes with no `ORCHESTRATOR.md` pin in S548's `SNAPSHOTS`, S593 still compares `ORCHESTRATOR.md` to the recorded merge base after a merge of #652, or another S593 path loses its byte pin.
-- Amended by #706 (A64 addenda 2–3; S725): layer only the shared count-1 #706 hooks/inventory pairs over the existing merge-base substitutions; retain b22b476, every other protected path and S548's sole core pin authority. Omitted pairs and extra bytes still fail.
+- Amended by #706 (A64 addenda 2–3; S725): layer only the shared count-1 #706 hooks/inventory pairs over the existing merge-base substitutions; retain b22b476, every other protected path and S548's sole core pin authority. Omitted pairs and extra bytes still fail. Reconciled with #767 (#784): #767 released `hooks/git-guardrails` from S593's byte pin, so the #706 `wip/*` pair in that file is enforced by S725 (D2 of #784), not by S593; A64 addendum 3's "S593 pins all `hooks/` bytes" now holds for every `hooks/` path except `hooks/git-guardrails`.
 - A64 addendum 3: retain S593's `b22b4760fa3dcfd79a1c2557899bd735c6fafefc` base and every existing allowance. In `hooks/rules.sh`, additionally admit the shared table's exact complete commit-on-main assignment pair and replace the branch-reason prefix allowance with its exact complete assignment pair. Keep the regex pair; require count-1 application, exact reverse restoration and independent omitted/wrong-pair and extra-byte rejection. No baseline replacement or new stamp allowance.
+- Amended by #767 (A71 addendum 1 D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION EDIT, A54 D6): [A] the byte pin releases exactly two paths, `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh`. They are released by a fixed table in the fixture that holds exactly these two paths, each mapped to `A71 addendum 1 (#767)`. Every other pinned path keeps its byte pin, `skills/pre-merge-review/SKILL.md` included (it is compared with its two substitutions above), and the ancestor, merge-base-green and extra-byte controls stay for every pinned path. The `wip/`→`prep/` substitution in `hooks/git-guardrails` leaves the substitution set with it, because a substituted path must be pinned. The released paths' behaviour is guarded by T3/T5, S759-S764 and the existing merge-guard scenarios, not by S593. The recorded merge base does not move. Every existing substitution control applies per substitution pair, so the Link 2 insertion gets its own controls. Mutation controls, each in a scratch copy, each red with its named diagnostic while the valid control passes: the released table gains a third path (an existing pinned path), names a path outside `hooks/` and `skills/pre-merge-review/`, or names a path absent at the merge base, each `593/released/set`; the table loses one of its two paths, so that path is byte-compared again and fails `593/protected-byte/<path>`; the Link 2 insertion is left unapplied, applied with one byte different, or its anchor occurs other than once, each failing the existing per-path substitution diagnostic for `skills/pre-merge-review/SKILL.md`; one byte changes in any other pinned file, `593/protected-byte/<path>`; a substitution is listed for a released path, the existing paths-pinned diagnostic. Valid controls: the recorded merge base with the documented substitutions applied, and the PR head with exactly the two released paths and the applied insertion, both pass. Falsifier: S593 passes with a third released path, a released path outside the pinned set, the Link 2 insertion unapplied or with different bytes, or any other pinned path changed by one byte.
 
 ## Release-aware epic auto-close (#683; A55)
 
@@ -9286,7 +9288,7 @@ Baseline object command for EACH N row: substitute that row's exact Case file pa
 | Assertion subset | Class and recorded baseline | Exact falsifying command or sample; observed scope |
 | --- | --- | --- |
 | S605 independent ordinary quality/CI obligations; S606/S620 human approval/lapse/relay/release/reserved rules; S627 #511 token alone | P: M (also present on R/A), textual policy only | `git show "$M:skills/role-contracts/ORCHESTRATOR.md"`: OR11 must retain human approval for that PR, lapse on work changes, the single-update-branch-merge exception, verbatim PR-specific relay and #511; OR43 reserves main/version/publication/settings/security/waivers. `git show "$M:policy/WORKFLOW.md"`: step 4 retains these conditions. QA observed these clauses on M/R/A. Deleting any named clause falsifies this textual assertion. S330 case bytes are identical on M/R/A; Developer runs its ordinary human-policy samples on M. No live obedience or mechanical approval enforcement is claimed. Risk-specific fail-closed treatment of warnings/hatches/structured findings remains N. |
-| S626 role-contracts/SKILL.md exact two-substitution full-file pin | B relative to A; inherited R object with two #713 substitutions, not M equality | Read complete `git show "$A:skills/role-contracts/SKILL.md"` bytes. Require exactly one occurrence each of ``under `wip/multi-agent-development/`, not in your`` and ``issue/PR comment (or a `wip/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)``; replace each `wip/` with `prep/` once, then compare the entire result to the final file. QA observed A and R SHA-256 `3c1305d70f7f40c5143d62ba54d81255c19a718465f76fedad849c9ef46268a8`; M differs (`7522d0be047518d4ed4ddcf27296d161e72699e1fa313eee725bb8d91a34cfc8`). Unmodified A, either one-substitution-only result, and any extra changed byte falsify B. |
+| S626 role-contracts/SKILL.md exact three-substitution full-file pin (two #713, one #767) | B relative to A; inherited R object with two #713 substitutions, not M equality; one #767 insertion (A71 addendum 1 D2) | Read complete `git show "$A:skills/role-contracts/SKILL.md"` bytes. Require exactly one occurrence each of ``under `wip/multi-agent-development/`, not in your`` and ``issue/PR comment (or a `wip/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)``; replace each `wip/` with `prep/` once; then require exactly one occurrence of `QA writes no test code.\n\n**Evidence / gates it produces:** test strategy` and replace it once with `QA writes no test code.\n\n` + #767's Link 2 QA-entry paragraph as committed + `\n\n**Evidence / gates it produces:** test strategy` (amended by #767, A71 addendum 1 D2); then compare the entire result to the final file. QA observed A and R SHA-256 `3c1305d70f7f40c5143d62ba54d81255c19a718465f76fedad849c9ef46268a8`; M differs (`7522d0be047518d4ed4ddcf27296d161e72699e1fa313eee725bb8d91a34cfc8`). Unmodified A, any result with only some of the three substitutions applied, and any extra changed byte falsify B. The SHA-256 values above are pre-#767 observations. |
 | S627 four complete core/scenario/pin/stamp artifacts unchanged; no re-pin/run/meaning-version claim | B: A, not M/R | Compare final bytes to `git show "$A:<path>"` for skills/role-contracts/ORCHESTRATOR.md, test/behavior/orchestrator-scenarios.md, test/fixtures/orchestrator-core-pins.tsv and test/behavior/orchestrator-diff.stamp. Any changed byte falsifies B. QA observed all four objects exist at M/R/A; ORCHESTRATOR/scenarios/stamp differ A versus BOTH bases; pins equal R but differ M. No whole-artifact main-base preservation assertion remains. Stamp identity says nothing about new risk qualification. |
 | S627 OR6/OR43 (OR11) cross-references, OR11 accepted-delegation sentence, workflow delegation sentence/projections | B: A; new within this PR, absent on M/R | `git show "$A:skills/role-contracts/ORCHESTRATOR.md"` must include `Autonomy without per-PR approval: #511, only via accepted` followed by the merge-risk-panel delegation, OR6/OR43 (OR11); `git show "$A:policy/WORKFLOW.md"` must include `Only the accepted #646 delegation`. QA observed these at A and absent on M/R. `git show 2fb86eb^:skills/role-contracts/ORCHESTRATOR.md` lacks the delegation; 2fb86eb adds it. Remove #511/delegation or hand-edit a generated projection in the A scratch sample: must fail. This is not acceptance of the proposal. |
 | S627 >=500 headroom, slots 2/K unchanged, relative growth and generated projection checks | B: A context/output; new branch-specific budget sample, not a claimed M pass | Developer measures S318 slot 1 and slots 2/K on A with sourced budget; in the SAME scratch copy grow OR11 by CONTEXT_BUDGET_CHARS-500+1-s1_copy: fail; one less: pass, on both specified path lengths. Run check-workflow-adapters.sh in the A scratch tree, then hand-edit WORKFLOW.md: fail. QA only observed lib/context-budget.sh has 9000 on M/R/A and S318/check-workflow-adapters objects exist; no size, generator or mutation run observed. |
@@ -10688,10 +10690,11 @@ C6.COMPLETE: deferred to #701, not asserted red. The completeness proof is not c
 - Amended by A60: continuing requirement; supersedes this scenario's A58 mechanism-specific assertions.
 - Given: skills/merge-risk-panel/SKILL.md and RISK-REVIEW.md, existing role-contracts baseline, neutral adopted install and launcher instruction capture.
 - When: measure each entire file in UTF-8 bytes, inspect canonical pointers and run an isolated ordinary installer/control replay.
-- Then: each file <=16,000 bytes, all operative text within its surviving prefix; SKILL name merge-risk-panel and applicability is accepted configured project only, inert otherwise. SKILL holds complete executor stop/procedure and mandatory explicit full-load pointer; RISK-REVIEW holds reviewer schema/prompt/qualification and launcher proves actual full loading. No Markdown-link-as-import claim. Neutral procedure has no hard-coded SDG repository/#607/path mapping or duplicate operative policy list. The complete role-contracts file equals A after exactly the two count-1 `wip/` to `prep/` substitutions specified in the S626 matrix row; core bytes stay unchanged. Installer links canonical skill without enabling it; #679 owns readoption.
-- Falsifier: 16,001 bytes or truncated second file passes, neutral adopter inherits SDG identity, unmodified A role-contracts bytes, either one-substitution-only result or an extra changed byte passes, core bytes change, or pointer alone claims loading.
+- Then: each file <=16,000 bytes, all operative text within its surviving prefix; SKILL name merge-risk-panel and applicability is accepted configured project only, inert otherwise. SKILL holds complete executor stop/procedure and mandatory explicit full-load pointer; RISK-REVIEW holds reviewer schema/prompt/qualification and launcher proves actual full loading. No Markdown-link-as-import claim. Neutral procedure has no hard-coded SDG repository/#607/path mapping or duplicate operative policy list. The complete role-contracts file equals A after exactly three count-1 substitutions specified in the S626 matrix row: the two `wip/` to `prep/` ones and #767's Link 2 QA-entry insertion (A71 addendum 1); core bytes stay unchanged. Installer links canonical skill without enabling it; #679 owns readoption.
+- Falsifier: 16,001 bytes or truncated second file passes, neutral adopter inherits SDG identity, unmodified A role-contracts bytes, any result with only some of the three substitutions applied or an extra changed byte passes, core bytes change, or pointer alone claims loading.
 - Test seam: byte/loader-capture/install seams; 16,000 and 16,001-byte fixtures including multibyte text. Kill per-file cap and explicit full-load check; insert SDG identity/list or edit role-contracts in scratch and fail the respective assertion.
 - Case file: `test/cases/s626_merge_risk_skill_own_file.sh` (Developer-owned).
+- Amended by #767 (A71 addendum 1 D2): the role-contracts pin gains the third count-1 substitution above, appended to the shared substitution list that S626 and S659 both use, so both keep one meaning. The added mutant applies only the third substitution and must fail, as must each other partial result. Falsifier: S626 passes with the #767 insertion unapplied, applied with one byte different, or with any role-contracts change beyond the three substitutions.
 - Red-before-green: follow the section contract and baseline ledger: record P evidence on M, B object checks on A and actual red-before-green for N; continuing A58 checks use A only as a branch continuity lookup, with fresh killed mutations. This QA run makes no behavior-pass claim.
 - Amended by #706 (A64 addendum 2; S725): after the two existing count-1 role-contract substitutions on A, allow only the shared exact #706 role-contract pairs. Core preservation uses S627's exact core allowance; no other byte, floor, loader or marker freeze changes. Omitted pairs and extra bytes still fail.
 
@@ -12815,6 +12818,7 @@ non-OPEN blocks; the accepted risk permits mistyped or invented numbers with a w
 - Then: apply only the declared pairs, once each, above the existing historical allowances. OR46 uses the exact A64 addendum 2 whole-line replacement; OR48 retains addendum 1's exact pair. A64 addendum 3 retains the regex pair and uses complete historical `REASON_COMMIT_ON_MAIN` and `REASON_BRANCH_NO_ISSUE` assignments as old sides for the exact new WIP-first messages; the overlapping branch-prefix pair is removed. Count-1 application and reverse restoration remain mandatory, with independent omitted/wrong-pair and actual extra-byte rejection in S593/S725. Independently falsify generated-only/unedited/WIP, every affected check/brief/exit 0, valid record/OR34 and each of the three exemption objects, with separate record and exemption witnesses. Reject each omitted pair, wrong or extra bytes, and each independent duty deletion within the whole-line replacements; retain every historical baseline and ordinary floor/marker freeze. Original unamended candidate code is red for the corresponding missing guard or rule behavior, never accepted as the new expectation. The behavior file's allowances contain only QA's exact additions. S627 retains A and the unchanged pins, permits only the shared core/scenario pairs and S548's genuine final stamp digest, and rejects omitted amendments, arbitrary stamps and extra bytes. No new digest authority or baseline replacement is permitted.
 - Falsifier: accepting arbitrary current candidate bytes, removing a historical freeze, accepting a missing/extra amendment or deleted duty, or hand-writing a stamp. DEV706-1 is falsified by unchanged `./test/run.sh s309` and `./test/run.sh s318`: K=2, budget 9,000, headroom floor 500 in each slot, fallback 8,500 and every padding/one-character control remain. Both are red for the budget reason at 579d3c72c52cf78eaa227cdb4a988bb7d9f08884; the exact shorter replacements must make them green. S323/S335/S709 still need a genuine final full behavior run because the stamp covers the whole core and scenario file. Protection amendments require explicit review.
 - Case file: `test/cases/s725_exact_freeze_allowances.sh`; amended freeze consumers remain strict. Exact substitution values are a concrete Developer implementation target; any owning-role change needs QA reconciliation of these oracles, not loosening them to candidate bytes. #782 adds one literal pair for `skills/role-contracts/SKILL.md` (`test/fixtures/backlog-782-substitutions.json`): the D2 sentence "Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing." directly after the "unrecorded" sentence of the Ownership record paragraph; the #779 sentence is no longer allowed.
+- Amended by #784 (maintainer D1 and D2, RESERVED-PROTECTION EDITS, https://github.com/TiesL/spec-driven-guardrails/issues/784#issuecomment-7263462290): D1: for `skills/role-contracts/SKILL.md`, S725 applies #767's Link 2 QA-entry pair after the shared #706/#724/#726/#782 pairs. The pair is imported from `ROLE_CONTRACTS_SUBSTITUTIONS` in `test/fixtures/merge-risk-646.py` (the one entry whose new text holds `ROLE_CONTRACTS_LINK2`), never copied; its old text must occur once. Mutation controls: the pair omitted, its new text with one byte flipped, and one extra byte after it, each rejected. D2: `hooks/git-guardrails` is no longer compared whole-file (A71 addendum 1's Q5 extended to S725, because #767 adds code there). S725 asserts only #706's `wip/*` pair: the new text exactly once and the old text absent. Valid control: the historical base with that pair applied passes. Mutation controls: the pair reverted to the old text, replaced by other bytes, or its new text duplicated, each rejected. Every other S725 path stays whole-file with its extra-byte control. Its behaviour stays guarded by S718 and S758-S764. Falsifier: S725 passes with the Link 2 pair missing, changed or followed by an extra byte, with the git-guardrails pair missing, wrong or doubled, or with any other path compared less than whole-file.
 ### S726 — Local body, native relation and lifecycle maintenance (#724 AC1; D6/D7)
 **Covers:** F14, F77
 - Given: SDG top-level/nested epics and a closed child with distinct issue numbers, REST IDs, node IDs and project-item IDs; reciprocal body/native parents and blockers; current stage labels.
@@ -13454,3 +13458,336 @@ All four case files call that one fixture. Each assertion prints `PASS`/`FAIL <l
 - Test seam: guard on the real tree; independent regex oracle over each row; `./check --no-tests` on a scratch project; text and hash reads (A70 "Real tree", "`./check` wiring", "D1").
 - Case file: `test/cases/s757_old_name_real_tree_wiring_d1_d2.sh` (QA-owned, Developer runs it). AC9's "full suite passes" is the Developer's full `./check`, not a case here.
 - Red-before-green at `f8e97ce`: first failing line is `S757/no-allow-row/skills/dispatch-economy/SKILL.md` (10 failing checks: the three rows that D1 and D2 remove, two stale rows, the `*` rows outside the constant, the numeric captured-input row, the skill match, `./check` without the allow file and with a planted `docs/` file). Controls, green on this head: the real tree passes, the skill facts, no CHANGES entry, snapshot hash, `./check` with the allow file.
+
+## Link 2 recorded at Test (#767; F13, A71)
+
+IDs S758-S770 are assigned to #767. This numbering is the authority over A71's planning
+text ("next free S753", "S753-S765"), which is stale: S754-S757 are #685's
+(#784). Highest scenario heading found on any
+origin ref at assignment (2026-11-29): S757
+(`release/742-process-hygiene`; S750-S753 on `wip/716-route-roles-through-wrapper`);
+`main` stops at S717; no open issue body names S766 or higher. T3 and T5 stay
+unchanged: they are the no-path regression for `scenario-gate.sh` (a sandbox
+without the `traceability-link-2` row) and must stay green without edits.
+
+Shared seams for S758-S770 (decided by QA, agreed before the tests):
+- **Adoption switch:** a sandbox project's `WORKFLOW-ADOPTION.md` with the row
+  `traceability-link-2` answered `yes` ("yes project"); the non-yes controls are
+  the row answered `no`, the row answered `pending`, the row absent, and no
+  adoption file at all. Written with the existing `write_adoption` helper.
+- **Gate Interface:** `skills/pre-merge-review/scenario-gate.sh <project_dir>
+  [<pr-number>]`, run as a child process; observable are stdout, stderr and the
+  exit status, nothing else. A fake `gh` on `PATH` serves the issue list
+  (`[{number, body}]`), `repos/{owner}/{repo}/pulls/<n>` (head SHA, base ref) and
+  the raw `TEST-SCENARIOS.md` at a ref (a 404 is a separate fixture), and appends
+  every invocation's argument vector to a call log the test reads.
+- **Apply Interface:** `covers-apply.sh <issue> <comment-id|comment-url>`, run
+  from the sandbox project as cwd; observable are stdout, stderr, the exit
+  status, the fake `gh`'s call log, every PATCH request body it received (raw
+  bytes) and the issue body it holds at the end. The fake can be scripted to
+  return a different body on a given read (concurrent edit, read-back
+  normalization) and to fail a given call.
+- **Guard Interface:** `hooks/git-guardrails` fed a Bash PreToolUse call for
+  `gh pr merge <n>`, with the existing `fake_gh_merge_rest` helper extended by
+  the gate's reads, so the review-marker and role-play checks pass and only the
+  link-2 step decides. Exit 2 is a refusal.
+- **Text Interface:** the installed skill files, read whitespace-normalized.
+- `lib/link2.py` is **not** a test seam: it is reached only through the gate and
+  the apply script. A test that imports it or calls its verbs directly is
+  implementation-coupled (`tdd-seams`) and does not count for any scenario here.
+- No test talks to GitHub. The live read-back probe (A71 [U] item) is a
+  Developer probe whose result and evidence link are recorded in the S770 case
+  file; it is not a scenario.
+
+### S766 — The QA entry and write-spec say, for a yes project only, who writes the issue's Covers line, who applies it and when (#767; AC1, AC4)
+**Covers:** F13
+- Given: `skills/role-contracts/SKILL.md` (QA entry), `skills/write-spec/SKILL.md`
+  (§ "Recording coverage with `Covers:`") and `ORCHESTRATOR.md`.
+- When: they are read.
+- Then: the QA entry states, conditional on `traceability-link-2` answered yes,
+  that QA's Test-stage report (and any report that supersedes it) holds exactly
+  one column-0 `**Covers:**` line for the work item's issue; that the line keeps
+  every token of the issue's current `**Covers:**` line and adds every scenario
+  ID QA assigned or changed, each as a single token, with no ranges and no
+  prose; that the orchestrator runs `covers-apply.sh` with the issue and that
+  report comment as an OR46 (a) step after QA's report and before it dispatches
+  the Developer; and that a refusal is reported and routed as the script's
+  `route=` says, never repaired.
+- And: write-spec names the same author, applier and moment under the same
+  condition, says that range-like or prose pieces get a warning and never count
+  as coverage, and still states the token grammar `^[A-Z]{1,2}[0-9]+[a-z]?$`
+  unchanged.
+- And: `ORCHESTRATOR.md` does not mention `covers-apply` (decision 1: the
+  trigger lives only in the QA entry).
+- Falsifier: any one of these is missing or not conditional on the row: the
+  one-line-per-report rule, the superset rule, the tokens-only rule, the
+  orchestrator as applier, the script name, the "before the Developer" timing,
+  the no-repair rule; or the grammar sentence changed.
+- Test seam: Text Interface. Kill individually by deleting each clause in a
+  scratch copy of the skill file.
+- Case file: `test/cases/s766_link2_qa_contract_text.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8 (no such
+  text exists).
+
+### S767 — The apply script replaces the one existing Covers line with QA's line, byte for byte, and touches nothing else (#767; AC2)
+**Covers:** F13
+- Given: a yes project; an issue body with exactly one column-0 line
+  `**Covers:** F13` inside `## Related`, other sections before and after it, and
+  a running-text mention of `S9` elsewhere; a comment on that issue whose first
+  line is a well-formed `model-record` marker with `stage=Test` and which holds
+  exactly one column-0 line `**Covers:** F13, S1, S2b`.
+- When: `covers-apply.sh <issue> <comment>` runs; then it runs a second time
+  with the same arguments.
+- Then: first run: exit 0; exactly one PATCH, sent as JSON; the body held at the
+  end equals the original with that one line replaced by QA's line byte for
+  byte, every other byte (including line terminators and the final newline
+  state) unchanged; stdout says `replaced` and `read back equal` and shows the
+  line. Second run: exit 0, stdout says `unchanged`, no PATCH.
+- And: the comment given as a URL instead of an ID gives the same result.
+- Falsifier: a second line changes, whitespace or a terminator changes, the line
+  written differs from the comment's line in any byte, the script takes the
+  line from anywhere but the comment, or an identical line is PATCHed again.
+- Test seam: Apply Interface; compare the final body with an expected body built
+  by the test from the fixture, not by re-running the script's logic.
+- Case file: `test/cases/s767_covers_apply_replace.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S768 — With no Covers line, the apply script adds QA's line after the last non-blank line of `## Related`, keeping each line's own terminator (#767; AC2)
+**Covers:** F13
+- Given: a yes project and the S767 comment; issue bodies with no `**Covers:**`
+  line and exactly one column-0 `## Related` heading: (a) LF line ends, the
+  Related section has two content lines, then two blank lines, then another
+  `##` section; (b) the same body with CRLF line ends; (c) Related is the last
+  section and the body has no final newline.
+- When: `covers-apply.sh <issue> <comment>` runs on each.
+- Then: exit 0, stdout says `added` and `read back equal`; QA's line is inserted
+  directly after the last non-blank line of the Related section (before the
+  blank lines in (a)), and takes that preceding line's terminator: LF in (a),
+  CRLF in (b); every other byte is unchanged, including the blank lines and the
+  next section. In (c), where the preceding line has no terminator, that line
+  gains the body's own line terminator and QA's line goes last without one, so
+  the body still ends without a final newline.
+- Falsifier: the line lands at the end of the body, after the blank lines, under
+  another heading, or with LF in a CRLF body; any other byte changes.
+- Test seam: Apply Interface, byte comparison against a test-built expected body.
+- Case file: `test/cases/s768_covers_apply_add.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S769 — Every refusal exits 1, names its reason and route, and makes no write (#767; AC3)
+**Covers:** F13
+- Given: a yes project and one fixture per refusal, each otherwise valid:
+  - Route QA: (a) the comment belongs to another issue; (b) its first line is
+    not a `model-record` marker; (c) its marker says `stage=Planning`; (d) it
+    holds no column-0 `**Covers:**` line (only an indented or quoted
+    `> **Covers:**` one); (e) it holds two column-0 `**Covers:**` lines;
+    (f) QA's line holds a non-token piece, one fixture each for `S758-S770`,
+    `S766 (new)` and `none`.
+  - Route Product: (g) the body holds two column-0 `**Covers:**` lines;
+    (h) QA's line drops a token of the existing line (`**Covers:** F13, S1`
+    against QA's `**Covers:** S1, S2`); (i) the existing line holds a non-token
+    piece (`**Covers:** F13, reserved S534-S548`); (j) no `**Covers:**` line and
+    no `## Related` heading; (k) no `**Covers:**` line and two `## Related`
+    headings.
+- When: `covers-apply.sh <issue> <comment>` runs on each.
+- Then: each exits 1 and prints `covers-apply: refused: <reason>; route=QA` for
+  (a)-(f) or `route=Product` for (g)-(k), with a reason that tells the cases
+  apart; the fake records no PATCH and the issue body is unchanged.
+- And: an indented or quoted line in the body is not counted as a Covers line
+  for (g), and a superset in another token order (`S2, F13, S1` over
+  `F13, S1`) is not a dropped token.
+- Falsifier: any fixture exits 0, writes anything, gives the wrong route, or two
+  different refusals print the same reason.
+- Test seam: Apply Interface. Each fixture differs from the S767 happy path in
+  exactly one property, so a refusal cannot pass for the wrong reason.
+- Case file: `test/cases/s769_covers_apply_refusals.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S770 — A failed read-back restores the original and exits 4; a failed restore exits 5 and saves the original; other failures write nothing (#767; AC3)
+**Covers:** F13
+- Given: a yes project, the S767 body and comment, and a fake `gh` scripted per
+  case: (a) the read-back after the PATCH returns a body that differs from the
+  planned one in one byte outside the Covers line; (b) as (a), and the restoring
+  PATCH fails; (c) the first issue read fails (network error); (d) the re-read
+  just before the write returns a body that differs from the first read
+  (concurrent edit); (e) wrong argument count.
+- When: `covers-apply.sh` runs on each.
+- Then: (a) a second PATCH sends the original body back, it is read back, exit
+  4, output says `restored` and `route=Product`, and the body held at the end
+  equals the original. (b) exit 5, output says the body may be partially
+  edited and names a file path; that file exists and equals the original body
+  byte for byte. (c) exit 3, no PATCH. (d) a non-zero exit that is neither 4 nor
+  5, a message naming the concurrent change, no PATCH. (e) exit 2 with usage, no
+  `gh` call.
+- And: the only read-back difference tolerated as equal is a single trailing
+  newline, and only if the Developer's recorded probe shows GitHub makes that
+  change; any other difference is case (a).
+- Falsifier: a mismatch passes as equal, a failed restore exits 4 or 0, the saved
+  file is missing or differs from the original, or a write happens in (c)-(e).
+- Test seam: Apply Interface with scripted reads and failures.
+- Case file: `test/cases/s770_covers_apply_readback.sh` (Developer-owned); it also
+  records the live probe result and its evidence link.
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S758 — In a project that does not answer the row yes, the apply script refuses without calling `gh` (#767; AC9)
+**Covers:** F13
+- Given: the S767 body and comment, and the four non-yes controls (row `no`, row
+  `pending`, row absent, no adoption file).
+- When: `covers-apply.sh <issue> <comment>` runs in each.
+- Then: exit 1, a refusal naming `traceability-link-2`, and an empty `gh` call
+  log.
+- Falsifier: any `gh` call, any write, or exit 0 in a non-yes project.
+- Test seam: Apply Interface, call log.
+- Case file: `test/cases/s758_covers_apply_not_yes.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S759 — With a PR number, the gate splits gaps into PR-added (`link2-new:`) and pre-existing (`link2-pre-existing:`) from the PR's head and base, not the local file (#767; AC5, AC6)
+**Covers:** F13
+- Given: a yes project; at the PR's base tip `TEST-SCENARIOS.md` has headings
+  S1, S2, S3, S6; at its head S1, S2 with re-worded title text, S3 moved below
+  S5, S4, S5, S7 (S6 renumbered to S7); issues whose `**Covers:**` lines name S1
+  and S5, one issue whose `**Dekt:**` line names S3, and one issue that names S4
+  only in running text; the local `TEST-SCENARIOS.md` in the checkout holds an
+  extra uncovered S99. A second fixture has a 404 for the file at the base.
+- When: `scenario-gate.sh <project_dir> 12` runs; then once more after an issue
+  `**Covers:**` line naming S4 and S7 is added to the fake's issue list.
+- Then: first run, exit 0: stdout holds exactly `link2-new: S4 is added by PR #12
+  and covered by no issue (link 2)`, the same for S7, and `link2-pre-existing: S2
+  is covered by no issue (link 2)`; nothing for S1, S3, S5, S6 or S99. Second
+  run: no `link2-new:` line. 404 fixture: every uncovered head ID is
+  `link2-new:`.
+- Falsifier: a moved or re-worded heading is reported as new; a renumbered one is
+  not; a running-text mention counts as coverage; `**Dekt:**` stops counting; the
+  local file is read; a pre-existing gap is printed as new or the reverse.
+- Test seam: Gate Interface, exact stdout lines, call log shows the three REST
+  reads.
+- Case file: `test/cases/s759_scenario_gate_split.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (the gate ignores the PR number and prints
+  only unsplit lines).
+
+### S760 — Non-token Covers pieces get one warning line per issue, never count as coverage and never block (#767; AC7)
+**Covers:** F13
+- Given: a yes project and PR fixture as in S759, plus issues #31 with
+  `**Covers:** F13, S382-S395, reserved S534-S548`, #32 with `**Covers:** none`,
+  and #33 with two Covers lines, each holding one non-token piece; head
+  `TEST-SCENARIOS.md` holds an uncovered S382 present at the base.
+- When: `scenario-gate.sh <project_dir> 12` runs.
+- Then: exit 0; stderr holds exactly one warning line per issue (#31, #32, #33),
+  each naming the issue number and every non-token piece in body order, quoted;
+  no warning names a token piece (`F13`); stdout still reports
+  `link2-pre-existing: S382 ...` and holds no warning text.
+- Falsifier: a range or prose piece counts as coverage, a piece goes unnamed, an
+  issue gets two lines, the warning goes to stdout, or the exit is non-zero.
+- Test seam: Gate Interface, stdout and stderr separately.
+- Case file: `test/cases/s760_scenario_gate_nontoken_warning.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no warning exists).
+
+### S761 — At the 500-issue read limit the gate warns once with the count and reports no pre-existing gap, but still reports PR-added gaps (#767; AC10)
+**Covers:** F13
+- Given: a yes project and the S759 PR fixture; the fake issue list returns
+  (a) exactly 500 issues, none naming S2 or S4; (b) 499 such issues.
+- When: `scenario-gate.sh <project_dir> 12` runs on each.
+- Then: (a) exit 0; stderr holds exactly one limit warning naming the number of
+  issues read (500); stdout has no `link2-pre-existing:` line and still has the
+  `link2-new: S4 ...` line. (b) no limit warning, and `link2-pre-existing: S2`
+  is printed. In both, the call log holds exactly one issue-list call, with
+  `--limit 500`.
+- And, without a PR number (A71 addendum 1 D4): the same yes project, whose
+  local `TEST-SCENARIOS.md` holds at least one heading no issue names (S99);
+  `scenario-gate.sh <project_dir>` runs with (c) exactly 500 issues, none naming
+  any local heading, and (d) 499 such issues. (c): exit 0; stdout holds
+  `link2-unchecked: no PR number, so PR-added IDs are unknown` and no
+  per-scenario line at all (no `<id> is covered by no issue (link 2)`, no
+  `link2-new:`, no `link2-pre-existing:`); stderr holds exactly one limit
+  warning naming 500. (d): exit 0; the same `link2-unchecked:` line, then
+  today's unsplit `<id> is covered by no issue (link 2)` line for every
+  uncovered local heading, S99 included; no limit warning. In both, the call
+  log holds exactly one issue-list call, with `--limit 500`, and no PR or file
+  read.
+- Falsifier: a pre-existing gap is printed at the limit, the warning repeats or
+  lacks the count, `link2-new:` disappears at the limit, a second issue read or
+  another limit appears, or the warning fires at 499; without a PR number, a
+  per-scenario line is printed at 500, the `link2-unchecked:` line or the limit
+  warning is missing at 500, or the unsplit lines are missing at 499.
+- Test seam: Gate Interface, call log.
+- Case file: `test/cases/s761_scenario_gate_read_limit.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no limit warning; pre-existing gaps printed
+  at 500). (c) red at 16ad3aa (unsplit lines printed, no warning); (d) is the
+  below-limit control of (c), not new-behavior RED on its own.
+
+### S762 — In yes mode the gate fails open: `link2-unchecked:` plus a warning, never `link2-new:` (#767; AC8)
+**Covers:** F13
+- Given: a yes project with an uncovered heading added by the PR, and per case:
+  (a) no `gh` on `PATH`; (b) the issue read fails; (c) the PR read fails; (d) the
+  file read at the head fails with a non-404 error; (e) no PR number is given.
+- When: `scenario-gate.sh <project_dir> [12]` runs.
+- Then: exit 0 in all cases; (a)-(d) print a `link2-unchecked: <reason>` line on
+  stdout and a warning on stderr, and no `link2-new:` line; (e) prints
+  `link2-unchecked: no PR number, so PR-added IDs are unknown` and then today's
+  unsplit `<id> is covered by no issue (link 2)` lines from the local file
+  (below the 500-issue read limit; at the limit see S761 (c)).
+- Falsifier: a failure produces `link2-new:` (fabricated absence), a non-zero
+  exit, or no `link2-unchecked:` line.
+- Test seam: Gate Interface.
+- Case file: `test/cases/s762_scenario_gate_fail_open.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `link2-unchecked:` output exists).
+
+### S763 — The merge guard refuses `gh pr merge` on `link2-new:`, warns and passes on `link2-unchecked:`, in a yes project (#767; AC5, AC8)
+**Covers:** F13
+- Given: a yes project and the Guard Interface fake; per case the gate's inputs
+  give (a) one PR-added uncovered ID; (b) only a pre-existing gap; (c) a failed
+  issue read; (d) no `gh`; (e) case (a) with `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1`;
+  (f) case (a) in a project answering `quality-review-before-merge` no; (g) case
+  (a) after an issue's `**Covers:**` line names the ID.
+- When: `hooks/git-guardrails` receives `gh pr merge 12`.
+- Then: (a) exit 2, the message names the ID and the remedy (QA's report or a
+  superseding one carries the line, the orchestrator runs `covers-apply.sh`);
+  (b), (e), (f), (g) pass; (c) and (d) pass with one warning on stderr. A missing
+  review marker still blocks as before.
+- Falsifier: (a) passes, (b)-(d) or (g) block, the message omits the ID, or the
+  escape hatch or the no answer stops working.
+- Test seam: Guard Interface, the real installed gate behind it.
+- Case file: `test/cases/s763_merge_guard_link2.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (case (a) passes).
+
+### S764 — A project that does not answer the row yes sees byte-identical gate, guard and session output; this repo answers yes without a `CHANGES.md` entry (#767; AC9)
+**Covers:** F13
+- Given: the four non-yes controls, each with uncovered and covered scenarios,
+  an issue with a range piece, and a full 500-issue read in one fixture; the
+  scripts at the merge base 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8
+  (`git show <base>:<path>` into a scratch copy) as the reference.
+- When: the gate runs with and without a PR number, the guard receives
+  `gh pr merge 12`, and `session-context.sh` runs, once with the branch's scripts
+  and once with the reference, on the same inputs.
+- Then: stdout, stderr and exit status are byte-identical between branch and
+  reference for each; the gate's and guard's `gh` call logs are identical too
+  (no REST pulls or contents read, no `number` field, no extra call).
+- And: this repository's `WORKFLOW-ADOPTION.md` answers `traceability-link-2`
+  yes; `CHANGES.md` has no entry for it; `ORCHESTRATOR.md` and
+  `orchestrator-rules.tsv` are byte-identical to the merge base.
+- Falsifier: any byte of output or any `gh` call differs in a non-yes project, or
+  this repo lacks the yes row, gains a `CHANGES.md` entry, or changes either
+  orchestrator file.
+- Test seam: Gate, Guard and session-context child processes against their
+  merge-base copies.
+- Case file: `test/cases/s764_link2_not_yes_unchanged.sh` (Developer-owned).
+- Red-before-green: preservation assertion, green on the merge base by
+  construction (`tdd-seams`); its proof of teeth is a planted mutant, the gate
+  without its `answered_yes` branch, which must turn it red. The repo-level
+  "And" is red at 16ad3aa (no row).
+
+### S765 — `pre-merge-review` says a `link2-new:` line blocks and the pre-existing lines inform, for a yes project only (#767; AC5, AC6)
+**Covers:** F13
+- Given: `skills/pre-merge-review/SKILL.md`, § "Link 2".
+- When: it is read.
+- Then: conditional on `traceability-link-2` answered yes, it says to run the gate
+  with the PR number; that a `link2-new:` line is a blocking finding with a
+  request-changes verdict, that the merge guard refuses on its own, and that only
+  adding the ID to an issue's `**Covers:**` line (through QA's line and
+  `covers-apply.sh`) clears it; that `link2-pre-existing:`, `link2-unchecked:`
+  and the warnings are informational. For other projects today's sentence
+  ("Every reported line is a finding.") still stands.
+- Falsifier: the blocking clause, the guard clause, the informational clause or
+  the condition is missing, or today's no-project sentence is gone.
+- Test seam: Text Interface; kill each clause in a scratch copy.
+- Case file: `test/cases/s765_pre_merge_review_link2_text.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no such text).

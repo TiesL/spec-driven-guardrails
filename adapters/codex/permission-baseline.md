@@ -247,16 +247,20 @@ Source: the accepted Architect recommendation on #594, building on #590.
   The hook matches every Bash call; `--merge-only` is decided inside the program.
   Trust therefore authorizes execution of this code, beyond the merge policy itself.
 - `adopt.sh --runtime codex --hooks` installs a self-contained copy in the real directory
-  `<project>/.codex/sdg-guard/`. Its eight files are `hooks/git-guardrails`,
+  `<project>/.codex/sdg-guard/`. Its ten files are `hooks/git-guardrails`,
   `hooks/read-command.py`, `hooks/rules.sh`, `lib/markdown.sh`, `lib/changes.sh`,
-  `lib/model-record.sh`, `lib/model-record-epic.py` and
-  `skills/pre-merge-review/model-record-gate.sh`, keeping
+  `lib/model-record.sh`, `lib/model-record-epic.py`,
+  `skills/pre-merge-review/model-record-gate.sh`,
+  `skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py`, keeping
   sibling `hooks/`, `lib/` and `skills/pre-merge-review/` directories. `MANIFEST`
   records source revision, sha256 and mode; installation provenance owns its digest.
   The copy runs independently of `.guardrails/source`. Source edits reach the hook
   only after a reviewed merge and explicit refresh by TiesL outside the sandbox.
   The bundled gate calls `lib/model-record-epic.py` for epic release PR inheritance;
   without that helper, the installed guard reports `role-play-unchecked` there.
+  In a project whose `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes, the
+  bundled guard's link-2 step runs the bundled `scenario-gate.sh`, which needs `lib/link2.py`;
+  without either file that step is skipped with no warning (#767). Other projects are unchanged.
 - [A] Codex protects `.codex` and its contents inside writable roots. Offline tests
   establish installation and guard parity, never this protection. Adoption refuses
   symlinked `.codex`, `sdg-guard` and any inner symlink before writes. An unrecorded

@@ -504,6 +504,16 @@ prior reports. On resume select the applicable artifact from durable records;
 missing, unreadable, truncated or unusable evidence leaves handoff unresolved.
 Apply `write-spec`'s historical-claim checks and evidence; QA writes no test code.
 
+**Link 2 (only when this project's `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes).**
+QA's Test-stage report, and every report that supersedes it, holds exactly one column-0
+`**Covers:**` line for the work item's issue. That line keeps every token of the issue's current
+`**Covers:**` line and adds every scenario ID QA assigned or changed, each as a single token, with
+no ranges and no prose (the `write-spec` grammar). After each such report, the orchestrator runs
+`$SPEC_DRIVEN_GUARDRAILS_DIR/covers-apply.sh <issue> <qa-report-comment>` from the project's
+checkout as an OR46 (a) step, before it dispatches the Developer. A refusal is reported and routed
+as the script's `route=` says, never repaired; exit 6 (the body changed between its reads) is
+rerun. In any other project this paragraph does not apply.
+
 **Evidence / gates it produces:** test strategy, test scenarios/seams, an assessment of test
 results against those scenarios (not the raw results themselves — those come from CI/
 Developer, see Responsibilities above), QA assessment.

@@ -464,6 +464,7 @@ print("STALE")
   check_ci_guard "$target"
   check_stray_closes_guard "$target"
   check_role_play_guard "$target"
+  check_link2_guard "$target"
 }
 
 # #516 (A43, F8 extended): refuse a PR whose base tip is not an ancestor of
@@ -639,6 +640,64 @@ $(printf '%s\n' "$findings" "$context" | sed 's/^/       /')
        (or scope=\"skip=<Stage>\"; see the role-contracts skill's
        ORCHESTRATOR.md). Is this deliberate, use the explicit escape hatch —
        and report which check is being skipped:
+
+         CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 <command>"
+}
+
+# #767 (A71, F13): in a project answering traceability-link-2 yes, refuse a
+# PR that adds a scenario heading no issue's **Covers:** line names. One
+# owner for the rule: the installed scenario-gate.sh decides, run with the
+# PR number; this step only reads its `link2-new: ` prefix and relays
+# `link2-unchecked: ` lines as a warning (the role-played pattern above).
+# answered_yes comes first, so a project that did not answer yes makes no
+# extra call. Fails open on everything uncertain: no lib or gate in this
+# clone, an unresolvable PR, no gh or network (the gate then prints
+# link2-unchecked and no link2-new). Part of the same gate: the `no` on
+# quality-review-before-merge and the escape hatch turn it off too.
+# $1 is the same optional target (number/url/branch) as the other checks.
+check_link2_guard() {
+  local target="$1"
+  local lib="$own_dir/../lib/changes.sh"
+  local gate="$own_dir/../skills/pre-merge-review/scenario-gate.sh"
+  [ -r "$lib" ] && [ -x "$gate" ] || return 0
+
+  local project_root
+  project_root="$(git -C "$workdir" rev-parse --show-toplevel 2>/dev/null)"
+  [ -n "$project_root" ] || project_root="$workdir"
+  # shellcheck source=../lib/changes.sh
+  . "$lib"
+  answered_yes "$project_root" traceability-link-2 || return 0
+
+  local number
+  if ! number="$(resolve_stray_closes_pr_number "$target")"; then
+    echo "warning: merge-guard couldn't determine the PR number and skips the link-2 check." >&2
+    return 0
+  fi
+
+  local output findings warnings
+  output="$("$gate" "$project_root" "$number" 2>/dev/null)"
+  warnings="$(LC_ALL=C grep '^link2-unchecked: ' <<<"$output")"
+  if [ -n "$warnings" ]; then
+    printf 'warning: merge-guard link-2 check was unchecked:\n%s\n' "$warnings" >&2
+  fi
+  findings="$(LC_ALL=C grep '^link2-new: ' <<<"$output")"
+  [ -n "$findings" ] || return 0
+
+  block "gh pr merge on a scenario no issue covers (link 2)" \
+"this project answers traceability-link-2 yes, and scenario-gate.sh
+       finds scenario headings this PR adds that no issue's **Covers:**
+       line names:
+
+$(printf '%s\n' "$findings" | sed 's/^/       /')
+
+       Only adding each ID to an issue's **Covers:** line clears this: QA's
+       Test report (or a report that supersedes it) carries the work item's
+       whole **Covers:** line, and the orchestrator applies it with
+
+         \$SPEC_DRIVEN_GUARDRAILS_DIR/covers-apply.sh <issue> <qa-report-comment>
+
+       Is this deliberate, use the explicit escape hatch — and report which
+       check is being skipped:
 
          CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 <command>"
 }
