@@ -14577,6 +14577,14 @@ The re-run before removal does not help: it reads the same forged comment.
   This is correct, because such a token never wrote the log. Check the
   login against that character set before it goes into the `--jq` filter.
   `gh --jq` has no `--arg`.
+- Charset (maintainer decision D4, https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7261736375):
+  the set stays `[A-Za-z0-9-]`. Two kinds of account therefore get
+  `result=incomplete` on every run, which is safe (nothing is removed) and
+  documented here and in the CHANGELOG #779 entry: logins with an underscore
+  (GitHub Enterprise managed users), and accounts whose `gh api user` call
+  fails (for example some App or integration tokens). The reporter never
+  reads a record for such an account. The remedy is to widen the set in a
+  later change; D4 chose not to.
 - A record written under another maintainer's account (a second person
   running the pipeline) becomes invisible to this account. Its resource is
   then `unrecorded` or not reported. Neither outcome removes anything.
@@ -14620,15 +14628,17 @@ text.**
 `pipeline-log-fields.sh` is unchanged. It reports fields, deletes nothing, and
 is out of scope.
 
-**Maintainer question.**
+**Maintainer decision (was question Q1).**
 
-- Q1. Accept the residual that write-access collaborators and holders of
-  the maintainer's gh token are trusted with what the Pipeline log tells the
-  reporter? **Recommendation: yes.** On this project the only write-access
-  account is the maintainer's. Closing it would need GraphQL
+- Q1 is answered: D3, "Accept" (https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7261736375;
+  question at https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7260033327).
+  The trust assumption is accepted by the maintainer: write-access
+  collaborators and holders of the maintainer's gh token stay trusted with
+  what the Pipeline log tells the reporter. On this project the only
+  write-access account is the maintainer's. Closing it would need GraphQL
   `userContentEdits` (editor history) on every read, which costs more than
-  the threat it addresses. Revisit when an adopter project with more than
-  one writer runs the five-role pipeline.
+  the threat it addresses. **Revisit when an adopted project has more than
+  one writer.**
 
 **What QA pins (fixtures and cases are QA's):**
 
@@ -14654,17 +14664,28 @@ is out of scope.
   `result=incomplete`, no `due` line, no `unrecorded` line.
 - **Read-only witness:** `gh api user` is allowed as a GET, and every write
   is still refused.
+- **Freeze allowance (D2):** the freeze allowance in
+  `test/fixtures/merge-risk-646.py` (`role_contracts_expected`) and in s725
+  must sanction exactly the D2 sentence above, no looser substitution, so
+  s626, s659 and s725 stay byte-pinned.
+- **S741 pins the widened scope:** the D2 sentence names records, follow-up
+  lines and dispatch lines, and S741 asserts that scope, not only
+  "the author filter".
 
 **What the Developer changes:**
 
 - `role-resources.sh` step 1: read the login and validate it as above.
   On failure, take the `log_failed=1` path. Otherwise filter
   `select(.user.login == "<login>") | .body | select(startswith("Pipeline log"))`.
-- `skills/role-contracts/SKILL.md` "Temporary role resources": one clause
-  saying that records are read only from Pipeline log comments by the
-  authenticated gh account (`gh api user`), and that any other comment
-  counts for nothing. This is contract text (OR43): the maintainer accepts
-  the exact wording.
+- `skills/role-contracts/SKILL.md` "Temporary role resources": one sentence,
+  the maintainer's D2 text (https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7261736375), byte for byte: "Records, follow-up lines
+  and dispatch: lines are read only from Pipeline log comments by the
+  authenticated gh account (`gh api user`); any other comment counts for
+  nothing." This is contract text (OR43). The sentence names records,
+  follow-up lines and dispatch lines, so the filter covers every one of them:
+  `resource:`, `resource-disposition:`, `resource-removed:` and `dispatch:`
+  all come only from kept comments, with no line kind read from an
+  unfiltered comment.
 - Add a CHANGELOG Unreleased line. No adopter action is needed.
 
 **Scenarios affected (QA-owned edits):**
