@@ -275,6 +275,18 @@ usage error.
   above shows no `no stdin data received` warning. `--route-off` runs that one
   child direct and unmetered (`SDG_MODEL_ROUTE=off` on the wrapper) and records
   the human's words in the run's `meta`.
+  After the brief check, `launch` appends one fixed block, "Your model-record
+  command (added by the launcher)", to the run's `prompt.md`: after the brief,
+  and for Codex before the inputs block. It gives the role one command,
+  `<path> --role <Role> --stage <Stage>`, taken from the role's `claude`
+  `allow` row that ends in `/model-record-emit.sh *)` (with `{SDG}` resolved),
+  so the form the role runs always matches its permission profile. The role
+  adds `--model <id>` (a Reviewer also `--floor-basis`). Both runtimes get the
+  same command. `launch` refuses, starting nothing, when the role has not
+  exactly one such row ("no marker-command row"), or when the resolved path
+  holds a character outside `A-Za-z0-9._/+-` ("the guardrails path needs
+  quoting"), because a quoted path would never match the row. The block is not
+  a bound launch field, and `prompt.md` is never read by `post` or `resume`.
 - **`wait <run>`** blocks for at most 90 seconds, then prints the state on line
   1: `running`, `done`, `halt wrapper-exit=<n>` (the wrapper's exit 2, 3 or 4
   with no stream event, followed by the wrapper's line) or `failed
@@ -289,7 +301,9 @@ usage error.
 - **`resume <run> <prompt-file>`** continues that run's own session as a new
   routed run (`continued=yes`). It refuses a Reviewer run (OR12), a run of
   another work item, a run that is still running or halted, and a run over 100k
-  tokens or 60 tool uses or whose `tokens` is `n/a` (OR13).
+  tokens or 60 tool uses or whose `tokens` is `n/a` (OR13). It appends the same block to
+  the continuation's `prompt.md`, with role and stage read from the old run, and
+  makes the same two refusals.
 - **`post <run>`** posts `report.md` unaltered with `--body-file` to the launch
   target, reads the comment back, compares it with `report.md` and prints the
   comment URL and the report's SHA-256. It posts nothing unless the run is
