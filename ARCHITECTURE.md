@@ -14535,6 +14535,157 @@ Product: small (F78, AC6 wording). QA: medium (7 scenarios, fixtures above).
 Developer: medium (one bash 3.2 script, about 300 lines, 7–9 test cases,
 four text edits, adapter regeneration). Reviewer: medium.
 
+#### Addendum 1 (#779): the reporter reads only Pipeline-log comments by the authenticated gh account
+
+Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head
+`42ffd8f` (release PR #775, epic #742). Finding
+`resource-record-unauthenticated-rm` (Review round 1 of #775, lens 1;
+class `design`, severity medium, CONFIRMED with a stub `gh`): **accepted as
+a design defect, open until this addendum's QA and Developer steps land.**
+It closes the deferred #769 low `pipeline-log-author-unfiltered` as well.
+
+**Defect.** Step 1 of `role-resources.sh` takes `resource:`,
+`resource-disposition:`, `resource-removed:` and `dispatch:` lines from every
+issue comment whose body starts with "Pipeline log", from any author. A
+forged comment can therefore name any directory as a `kind=scratch`
+resource of the current session or of a "returned" agent, and the reporter
+prints `due <path>`. The contract then turns that line into `rm -r <path>`.
+The re-run before removal does not help: it reads the same forged comment.
+
+**Decision: option (a) only — filter on the authenticated gh account.**
+
+- The reporter reads the login once, `gh api user --jq .login`, before the
+  log reads. It keeps a comment only if `.user.login` equals that login
+  **and** the body starts with "Pipeline log". All four line kinds come only
+  from the kept comments.
+- Why this identity: OR22 makes the orchestrator the only writer of the
+  Pipeline log, and it writes as the maintainer's gh account, the same
+  account `gh` uses when the orchestrator runs the reporter. Codex and Claude
+  roles never post (A4 scope, OR22). So the writer and the reader are one
+  account by construction, and no list of trusted logins is configured.
+- Rejected: the repository owner login (the A60 F4 precedent). An adopter's
+  repo can be owned by an organisation, which never comments, so every
+  record would vanish.
+- Rejected: `author_association` OWNER, MEMBER or COLLABORATOR. It trusts
+  more accounts than ever write the log. COLLABORATOR also covers
+  read-only collaborators on a private repo.
+- Fail closed (unverifiable means keep): if `gh api user` fails, returns
+  nothing, or returns a login outside `[A-Za-z0-9-]`, the reporter treats
+  every Pipeline log as unreadable. That is the existing `log_failed` path:
+  a `note`, no `resource:` lines, so no `due` line, no `unrecorded` pass,
+  and `result=incomplete`. A GitHub App or `[bot]` token fails here too.
+  This is correct, because such a token never wrote the log. Check the
+  login against that character set before it goes into the `--jq` filter.
+  `gh --jq` has no `--arg`.
+- A record written under another maintainer's account (a second person
+  running the pipeline) becomes invisible to this account. Its resource is
+  then `unrecorded` or not reported. Neither outcome removes anything.
+- Read-only stays intact: `gh api user` is a GET. Nothing else in A68
+  changes: the checks, the due events, the removal commands and the
+  dispositions all stay as they are.
+
+**Not chosen: (b) a known root or kind check, and (c) more removal-time
+text.**
+
+- (b) A known root has no owner today. Scratchpad parents vary per
+  session, and `--scan` is a report hint, not a recorded root. A root check
+  would need a new flag or config value, and the falsifying check does not
+  need it. A kind check (for example, a `kind=clone` path whose `origin`
+  differs from this checkout's) defends against the orchestrator's own
+  mistakes, not against a forger. That is a separate hardening, not this
+  finding.
+- (c) The contract already re-runs the reporter immediately before removal.
+  With (a), that re-run reads only trusted lines, so another removal-time
+  sentence adds nothing to close the finding.
+
+**Security boundary or trust assumption? Both, split by who acts.**
+
+- **Security boundary:** against anyone who can comment on the issue but
+  has no write access to the repository and no control of the maintainer's
+  gh account. GitHub sets `.user.login`, and a commenter cannot choose it.
+  After this fix, such a commenter cannot make the reporter print `due`.
+- **Trust assumption:** for anyone who holds the maintainer's gh token, and
+  for any account with write access to the repository. GitHub lets
+  write-access users edit other people's comments, and the REST
+  `.user.login` still names the original author. As in A60 F4, the author
+  check proves the account, not the person. A role-reported path that the
+  orchestrator copies into the log is also trusted: the orchestrator is the
+  party that runs `rm -r`, so it checks the path itself. Record this residual
+  as accepted (Q1 below), not as closed.
+
+**#769 `pipeline-log-author-unfiltered`: closed by this addendum.** A forged
+`resource-disposition: … discard` line (which turns `closed-unmerged` into
+`due`) and a forged `dispatch: … agent=` line (which clears
+`owner-unverified`) both come from the same filtered read.
+`pipeline-log-fields.sh` is unchanged. It reports fields, deletes nothing, and
+is out of scope.
+
+**Maintainer question.**
+
+- Q1. Accept the residual that write-access collaborators and holders of
+  the maintainer's gh token are trusted with what the Pipeline log tells the
+  reporter? **Recommendation: yes.** On this project the only write-access
+  account is the maintainer's. Closing it would need GraphQL
+  `userContentEdits` (editor history) on every read, which costs more than
+  the threat it addresses. Revisit when an adopter project with more than
+  one writer runs the five-role pipeline.
+
+**What QA pins (fixtures and cases are QA's):**
+
+- The fake `gh` (`test/fixtures/role-resources-726-gh.py`) serves `user`,
+  and every served comment carries `user.login`. Today it serves neither,
+  so `gh api user` would land in `unsupported.jsonl` and fail S736–S740 for
+  the wrong reason.
+- **Red forged-comment control:** a second comment, authored by another
+  login, that starts with "Pipeline log" and carries
+  `resource: kind=scratch path=<fixture dir> session=<current> … item=#N`
+  plus a `dispatch: … agent=a1` line, with PR #N merged. Then: no `due` line
+  for that path, the directory still exists, and the result has no
+  `due …/victim`. Red at `42ffd8f`: the reporter prints `due` (the
+  finding's reproduction).
+- **Green counterpart:** the byte-identical comment authored by the
+  `gh api user` login yields `due <path> item=#N`. This proves the filter is
+  the only difference.
+- **Same-filter controls:** a foreign-author `resource-disposition: …
+  discard` line leaves `keep … reason=closed-unmerged`. A foreign-author
+  `dispatch:` line leaves `active:owner-unverified`.
+- **Fail-closed control:** `gh api user` fails, prints an empty login, or
+  prints a login with a character outside `[A-Za-z0-9-]`. Then: exit 0,
+  `result=incomplete`, no `due` line, no `unrecorded` line.
+- **Read-only witness:** `gh api user` is allowed as a GET, and every write
+  is still refused.
+
+**What the Developer changes:**
+
+- `role-resources.sh` step 1: read the login and validate it as above.
+  On failure, take the `log_failed=1` path. Otherwise filter
+  `select(.user.login == "<login>") | .body | select(startswith("Pipeline log"))`.
+- `skills/role-contracts/SKILL.md` "Temporary role resources": one clause
+  saying that records are read only from Pipeline log comments by the
+  authenticated gh account (`gh api user`), and that any other comment
+  counts for nothing. This is contract text (OR43): the maintainer accepts
+  the exact wording.
+- Add a CHANGELOG Unreleased line. No adopter action is needed.
+
+**Scenarios affected (QA-owned edits):**
+
+- S736: the author filter, the forged and green controls, and the failure
+  of `gh api user`.
+- S738: a foreign `dispatch:` line.
+- S739: a foreign `discard` disposition.
+- S740: the read-only witness allows `user`.
+- S741: the subsection text names the author filter.
+- S737 and S742: unaffected. The fake-`gh` fixture change only has to
+  keep them green.
+
+**AC consistency:** #726 AC1 is narrowed. A record counts only if the
+authenticated account wrote it, which is consistent with "only the
+orchestrator writes the log line". No other AC is affected.
+
+**Effort:** QA small to medium (fixture fields, about five controls).
+Developer small (about 10 script lines, one contract clause). Reviewer
+small.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base

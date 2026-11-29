@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S738 — role-resources.sh open-pr, active-session evidence (lsof cwd, lock, foreign owner) and unverifiable checks: positive and negative cases; a check that cannot run keeps and makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9)
+# S738 — role-resources.sh open-pr, active-session evidence (lsof cwd, lock, foreign owner) and unverifiable checks: positive and negative cases; a check that cannot run keeps and makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9; A68 Addendum 1 #779)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -100,5 +100,18 @@ mv "$ORIGIN" "$W/origin.gone"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 821
 mv "$W/origin.gone" "$ORIGIN"
 check_incomplete "origin unreachable" unverifiable "$quiet" "$cwd_prefix"
+
+# --- owner evidence only from the authenticated account's dispatch: line (A68 Addendum 1, #779) ----
+rr_issue 822 open; rr_pr 22 closed yes feature/822-x release/742-process-hygiene
+forged_ret="$(rr_clone forged-return)"; rr_record 822 clone "$forged_ret" item S-other a-88
+rr_forge 822 "dispatch: role=Developer agent=a-88 continued=no"
+real_ret="$(rr_clone real-return)"; rr_record 822 clone "$real_ret" item S-other a-89
+rr_log 822 "dispatch: role=Developer agent=a-89 continued=no"
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 822
+expect_result complete "S738 forged dispatch: world readable"
+expect_keep "$forged_ret" active "S738 a dispatch: line by a foreign login does not verify the owner"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 — forged dispatch: no owner-unverified reason: $line"
+expect_due "$real_ret" "S738 green counterpart: the same dispatch: line from the gh api user login verifies the owner"
 
 test_done

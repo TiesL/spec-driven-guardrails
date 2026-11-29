@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S739 — role-resources.sh due events: item PR merged (scope=item), release PR merged into main (scope=release, D5), closed unmerged needs a recorded disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68)
+# S739 — role-resources.sh due events: item PR merged (scope=item), release PR merged into main (scope=release, D5), closed unmerged needs a recorded disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -67,6 +67,17 @@ echo x >> "$n/f"
 rr_log 813 "resource-disposition: path=$n disposition=archive:archive/813-x decision=$URL"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 813
 expect_keep "$n" dirty "S739 a disposition does not waive the AC2 checks (dirty)"
+
+# A disposition counts only from the authenticated account's Pipeline log (A68 Addendum 1, #779)
+rr_issue 814 closed; rr_pr 43 closed no feature/814-x "$REL"; mk 814 item forged-discard; o="$p"
+rr_forge 814 "resource-disposition: path=$o disposition=discard decision=$URL"
+rr_issue 815 closed; rr_pr 44 closed no feature/815-x "$REL"; mk 815 item real-discard; q="$p"
+rr_log 815 "resource-disposition: path=$q disposition=discard decision=$URL"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 814 815
+expect_result complete "S739 forged disposition: world readable"
+expect_keep "$o" closed-unmerged "S739 a discard disposition by a foreign login is no disposition"
+expect_due "$q" "S739 green counterpart: the same discard disposition from the gh api user login is one"
+[ -d "$o" ] || fail "S739 — the reporter removed the forged-disposition clone"
 
 # Due is not enough to remove: the reporter removes nothing
 for q in "$a" "$b" "$g" "$i" "$k"; do [ -d "$q" ] || fail "S739 — the reporter removed a due resource: $q"; done

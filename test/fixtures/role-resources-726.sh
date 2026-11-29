@@ -27,6 +27,7 @@ rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   : > "$FIX/calls.jsonl"; : > "$FIX/witness.jsonl"; : > "$FIX/unsupported.jsonl"
   : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"
   RR_PRS=""; RR_ISSUES=""; RR_FAILURE=""
+  RR_LOGIN="orch-maintainer"; RR_USER_FAIL=""; RR_FOREIGN_LOGIN="mallory"  # gh api user: login, failure (A68 Addendum 1)
   rr_clone_dirs=""
 }
 
@@ -48,6 +49,10 @@ rr_record() { # issue kind path scope [owner-session] [agent] -> one resource: l
 
 rr_log() { printf '%s\n' "$2" >> "$FIX/lines.$1"; RR_ISSUES="$RR_ISSUES $1"; }
 
+rr_forge() { # issue line -> the line in a second "Pipeline log" comment by a foreign login (not the gh api user login)
+  printf '%s\n' "$2" >> "$FIX/foreign.$1"; RR_ISSUES="$RR_ISSUES $1"
+}
+
 rr_pr() { # number state(open|closed) merged(yes|no) head base
   RR_PRS="$RR_PRS$1|$2|$3|$4|$5
 "
@@ -55,7 +60,8 @@ rr_pr() { # number state(open|closed) merged(yes|no) head base
 rr_issue() { RR_ISSUES="$RR_ISSUES $1"; printf '%s %s\n' "$1" "$2" >> "$FIX/issue-states"; } # issue open|closed
 
 rr_world() { # (re)writes world.json from the collected lines, PRs and issue states
-  RR_PRS_DATA="$RR_PRS" RR_FAILURE_DATA="$RR_FAILURE" python3 -I - "$FIX" <<'PY'
+  RR_PRS_DATA="$RR_PRS" RR_FAILURE_DATA="$RR_FAILURE" RR_LOGIN_DATA="$RR_LOGIN" RR_USER_FAIL_DATA="$RR_USER_FAIL" \
+    RR_FOREIGN_DATA="$RR_FOREIGN_LOGIN" python3 -I - "$FIX" <<'PY'
 import json, os, sys
 from pathlib import Path
 fix = Path(sys.argv[1])
@@ -67,6 +73,10 @@ for f in sorted(fix.glob('lines.*')):
              'resource: kind=clone path=%s/scratch/decoy-comment session=S-current item=#%s scope=item '
              'base=main head=%s created=2026-11-28T10:00:00Z\n' % (os.environ.get('RR_W', ''), n, '0' * 40))
     pages[n] = [[{'id': 1, 'body': decoy}], [{'id': 2, 'body': log}]]
+for f in sorted(fix.glob('foreign.*')):
+    n = f.name.split('.', 1)[1]
+    pages.setdefault(n, [[], []])[-1].append(
+        {'id': 3, 'login': os.environ['RR_FOREIGN_DATA'], 'body': 'Pipeline log\n\n' + f.read_text()})
 state = fix / 'issue-states'
 if state.exists():
     for line in state.read_text().split('\n'):
@@ -80,7 +90,8 @@ for line in os.environ['RR_PRS_DATA'].split('\n'):
         prs.append({'number': int(num), 'state': st, 'merged': merged == 'yes', 'head': head, 'base': base})
 (fix / 'world.json').write_text(json.dumps({
     'repo': 'Fixture/repo-726', 'pages': pages, 'issues': issues, 'prs': prs,
-    'failure': os.environ.get('RR_FAILURE_DATA', '')}))
+    'failure': os.environ.get('RR_FAILURE_DATA', ''),
+    'login': os.environ.get('RR_LOGIN_DATA', ''), 'user_failure': bool(os.environ.get('RR_USER_FAIL_DATA'))}))
 PY
 }
 

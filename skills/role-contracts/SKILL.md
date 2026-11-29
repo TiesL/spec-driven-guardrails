@@ -330,6 +330,8 @@ not read it as a dispatch line. Follow-up lines in the same comment:
 `resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`.
 `discard` requires the URL of the maintainer's explicit words. A resource found but not named by a
 `resource:` line of the read issues is `unrecorded`: reported, never removed by this rule.
+Records are read only from Pipeline log comments by the authenticated gh account (`gh api user`);
+any other comment counts for nothing.
 
 **Due events.** `scope=item`: the item's PR merged into its base (the release branch or `main`).
 `scope=release`: the release PR merged into `main`, not before. Work closed without a merge, or an

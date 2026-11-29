@@ -15,8 +15,15 @@ point.
 
 - #706: Checkpoint work on a shared `wip/<issue>-<slug>` branch and publish only
   exact heads with recorded passing D6 checks to the PR branch by fast-forward
-  SHA push. Document Review identity, base-merge recovery and safe WIP cleanup;
-  extend issue-first branch guards to `wip/*`. Checkpoint hooks stay unchanged.
+  SHA push. Document Review identity, base-merge recovery and safe WIP cleanup.
+  `WORKFLOW.md` now makes `wip/<issue>-<slug>` the working branch and
+  `feature/` or `fix/` the publication-only PR branch. The `git-guardrails` and
+  `pre-commit` hooks apply the issue-number rule to `wip/*`, and the main-branch
+  refusal and the session-start message on `main` now say to branch `wip/…`.
+  Checkpoint hooks stay unchanged. Opted-in adopters also get new OR46(e) and
+  OR48 text through the core file. Adopted projects receive all of this through
+  the symlinked checkout; no adopter action, no meaning bump, no `CHANGES.md`
+  entry (A64 D4). New work uses `wip/`.
 - #750: Deliver the orchestrator core as an opt-in always-loaded file, not the
   size-capped `SessionStart` hook, so no rule is cut to fit a size limit
   (PR #751). Claude Code gets the symlink
@@ -27,12 +34,15 @@ point.
   longer prints the core, so until then the project loads no core rules and
   the hook prints only a warning. Claude Code may ask once to approve the
   external import. A yes-to-no change keeps loading the core until `adopt.sh`
-  runs again. Rule text and the meaning version (v4) are unchanged.
+  runs again. #750 changes no rule text and no meaning version (v4); #706 and
+  #724 change OR46 and OR48 text in this release.
 - #726: Add the temporary-role-resource rule to `role-contracts` (clones,
   worktrees, scratch directories, stashes: ownership record in the Pipeline log,
   removal only after safety checks, kept when safety cannot be verified) and the
   on-request, read-only report `role-resources.sh` (PR #768). It reaches adopted
   projects through the symlinked checkout; no adopter action is needed.
+- #779: `role-resources.sh` now reads only Pipeline log comments written by the
+  authenticated gh account (`gh api user`); no adopter action.
 - #724: Keep issue and board metadata current, with an on-request, read-only
   backlog drift report, for this repository and its Project 1 only (PR #747).
   OR46(d) now also allows mirroring decided metadata, which opted-in adopters
