@@ -12674,3 +12674,318 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 - When: PRD.md's Technical debt table is inspected.
 - Then: the #646 row names the oracle size and addendum sprawl, explains why they remain for this release, and triggers a split by scenario family and archive when #646 activates or the oracle changes.
 - Case file: `test/cases/s717_review_findings_734.sh`. Green at 9674d248; red at 832f7e2.
+
+## Link 2 recorded at Test (#767; F13, A71)
+
+IDs S753-S765 are assigned to #767. Highest scenario heading found on any
+origin ref at assignment (2026-11-29): S752
+(`feature/716-route-roles-through-wrapper`, `wip/716-route-roles-through-wrapper`);
+`main` stops at S717; no open issue body names S753 or higher. T3 and T5 stay
+unchanged: they are the no-path regression for `scenario-gate.sh` (a sandbox
+without the `traceability-link-2` row) and must stay green without edits.
+
+Shared seams for S753-S765 (decided by QA, agreed before the tests):
+- **Adoption switch:** a sandbox project's `WORKFLOW-ADOPTION.md` with the row
+  `traceability-link-2` answered `yes` ("yes project"); the non-yes controls are
+  the row answered `no`, the row answered `pending`, the row absent, and no
+  adoption file at all. Written with the existing `write_adoption` helper.
+- **Gate Interface:** `skills/pre-merge-review/scenario-gate.sh <project_dir>
+  [<pr-number>]`, run as a child process; observable are stdout, stderr and the
+  exit status, nothing else. A fake `gh` on `PATH` serves the issue list
+  (`[{number, body}]`), `repos/{owner}/{repo}/pulls/<n>` (head SHA, base ref) and
+  the raw `TEST-SCENARIOS.md` at a ref (a 404 is a separate fixture), and appends
+  every invocation's argument vector to a call log the test reads.
+- **Apply Interface:** `covers-apply.sh <issue> <comment-id|comment-url>`, run
+  from the sandbox project as cwd; observable are stdout, stderr, the exit
+  status, the fake `gh`'s call log, every PATCH request body it received (raw
+  bytes) and the issue body it holds at the end. The fake can be scripted to
+  return a different body on a given read (concurrent edit, read-back
+  normalization) and to fail a given call.
+- **Guard Interface:** `hooks/git-guardrails` fed a Bash PreToolUse call for
+  `gh pr merge <n>`, with the existing `fake_gh_merge_rest` helper extended by
+  the gate's reads, so the review-marker and role-play checks pass and only the
+  link-2 step decides. Exit 2 is a refusal.
+- **Text Interface:** the installed skill files, read whitespace-normalized.
+- `lib/link2.py` is **not** a test seam: it is reached only through the gate and
+  the apply script. A test that imports it or calls its verbs directly is
+  implementation-coupled (`tdd-seams`) and does not count for any scenario here.
+- No test talks to GitHub. The live read-back probe (A71 [U] item) is a
+  Developer probe whose result and evidence link are recorded in the S757 case
+  file; it is not a scenario.
+
+### S753 — The QA entry and write-spec say, for a yes project only, who writes the issue's Covers line, who applies it and when (#767; AC1, AC4)
+**Covers:** F13
+- Given: `skills/role-contracts/SKILL.md` (QA entry), `skills/write-spec/SKILL.md`
+  (§ "Recording coverage with `Covers:`") and `ORCHESTRATOR.md`.
+- When: they are read.
+- Then: the QA entry states, conditional on `traceability-link-2` answered yes,
+  that QA's Test-stage report (and any report that supersedes it) holds exactly
+  one column-0 `**Covers:**` line for the work item's issue; that the line keeps
+  every token of the issue's current `**Covers:**` line and adds every scenario
+  ID QA assigned or changed, each as a single token, with no ranges and no
+  prose; that the orchestrator runs `covers-apply.sh` with the issue and that
+  report comment as an OR46 (a) step after QA's report and before it dispatches
+  the Developer; and that a refusal is reported and routed as the script's
+  `route=` says, never repaired.
+- And: write-spec names the same author, applier and moment under the same
+  condition, says that range-like or prose pieces get a warning and never count
+  as coverage, and still states the token grammar `^[A-Z]{1,2}[0-9]+[a-z]?$`
+  unchanged.
+- And: `ORCHESTRATOR.md` does not mention `covers-apply` (decision 1: the
+  trigger lives only in the QA entry).
+- Falsifier: any one of these is missing or not conditional on the row: the
+  one-line-per-report rule, the superset rule, the tokens-only rule, the
+  orchestrator as applier, the script name, the "before the Developer" timing,
+  the no-repair rule; or the grammar sentence changed.
+- Test seam: Text Interface. Kill individually by deleting each clause in a
+  scratch copy of the skill file.
+- Case file: `test/cases/s753_link2_qa_contract_text.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8 (no such
+  text exists).
+
+### S754 — The apply script replaces the one existing Covers line with QA's line, byte for byte, and touches nothing else (#767; AC2)
+**Covers:** F13
+- Given: a yes project; an issue body with exactly one column-0 line
+  `**Covers:** F13` inside `## Related`, other sections before and after it, and
+  a running-text mention of `S9` elsewhere; a comment on that issue whose first
+  line is a well-formed `model-record` marker with `stage=Test` and which holds
+  exactly one column-0 line `**Covers:** F13, S1, S2b`.
+- When: `covers-apply.sh <issue> <comment>` runs; then it runs a second time
+  with the same arguments.
+- Then: first run: exit 0; exactly one PATCH, sent as JSON; the body held at the
+  end equals the original with that one line replaced by QA's line byte for
+  byte, every other byte (including line terminators and the final newline
+  state) unchanged; stdout says `replaced` and `read back equal` and shows the
+  line. Second run: exit 0, stdout says `unchanged`, no PATCH.
+- And: the comment given as a URL instead of an ID gives the same result.
+- Falsifier: a second line changes, whitespace or a terminator changes, the line
+  written differs from the comment's line in any byte, the script takes the
+  line from anywhere but the comment, or an identical line is PATCHed again.
+- Test seam: Apply Interface; compare the final body with an expected body built
+  by the test from the fixture, not by re-running the script's logic.
+- Case file: `test/cases/s754_covers_apply_replace.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S755 — With no Covers line, the apply script adds QA's line after the last non-blank line of `## Related`, keeping each line's own terminator (#767; AC2)
+**Covers:** F13
+- Given: a yes project and the S754 comment; issue bodies with no `**Covers:**`
+  line and exactly one column-0 `## Related` heading: (a) LF line ends, the
+  Related section has two content lines, then two blank lines, then another
+  `##` section; (b) the same body with CRLF line ends; (c) Related is the last
+  section and the body has no final newline.
+- When: `covers-apply.sh <issue> <comment>` runs on each.
+- Then: exit 0, stdout says `added` and `read back equal`; QA's line is inserted
+  directly after the last non-blank line of the Related section (before the
+  blank lines in (a)), and takes that preceding line's terminator: LF in (a),
+  CRLF in (b); every other byte is unchanged, including the blank lines and the
+  next section. In (c), where the preceding line has no terminator, that line
+  gains the body's own line terminator and QA's line goes last without one, so
+  the body still ends without a final newline.
+- Falsifier: the line lands at the end of the body, after the blank lines, under
+  another heading, or with LF in a CRLF body; any other byte changes.
+- Test seam: Apply Interface, byte comparison against a test-built expected body.
+- Case file: `test/cases/s755_covers_apply_add.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S756 — Every refusal exits 1, names its reason and route, and makes no write (#767; AC3)
+**Covers:** F13
+- Given: a yes project and one fixture per refusal, each otherwise valid:
+  - Route QA: (a) the comment belongs to another issue; (b) its first line is
+    not a `model-record` marker; (c) its marker says `stage=Planning`; (d) it
+    holds no column-0 `**Covers:**` line (only an indented or quoted
+    `> **Covers:**` one); (e) it holds two column-0 `**Covers:**` lines;
+    (f) QA's line holds a non-token piece, one fixture each for `S753-S765`,
+    `S753 (new)` and `none`.
+  - Route Product: (g) the body holds two column-0 `**Covers:**` lines;
+    (h) QA's line drops a token of the existing line (`**Covers:** F13, S1`
+    against QA's `**Covers:** S1, S2`); (i) the existing line holds a non-token
+    piece (`**Covers:** F13, reserved S534-S548`); (j) no `**Covers:**` line and
+    no `## Related` heading; (k) no `**Covers:**` line and two `## Related`
+    headings.
+- When: `covers-apply.sh <issue> <comment>` runs on each.
+- Then: each exits 1 and prints `covers-apply: refused: <reason>; route=QA` for
+  (a)-(f) or `route=Product` for (g)-(k), with a reason that tells the cases
+  apart; the fake records no PATCH and the issue body is unchanged.
+- And: an indented or quoted line in the body is not counted as a Covers line
+  for (g), and a superset in another token order (`S2, F13, S1` over
+  `F13, S1`) is not a dropped token.
+- Falsifier: any fixture exits 0, writes anything, gives the wrong route, or two
+  different refusals print the same reason.
+- Test seam: Apply Interface. Each fixture differs from the S754 happy path in
+  exactly one property, so a refusal cannot pass for the wrong reason.
+- Case file: `test/cases/s756_covers_apply_refusals.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S757 — A failed read-back restores the original and exits 4; a failed restore exits 5 and saves the original; other failures write nothing (#767; AC3)
+**Covers:** F13
+- Given: a yes project, the S754 body and comment, and a fake `gh` scripted per
+  case: (a) the read-back after the PATCH returns a body that differs from the
+  planned one in one byte outside the Covers line; (b) as (a), and the restoring
+  PATCH fails; (c) the first issue read fails (network error); (d) the re-read
+  just before the write returns a body that differs from the first read
+  (concurrent edit); (e) wrong argument count.
+- When: `covers-apply.sh` runs on each.
+- Then: (a) a second PATCH sends the original body back, it is read back, exit
+  4, output says `restored` and `route=Product`, and the body held at the end
+  equals the original. (b) exit 5, output says the body may be partially
+  edited and names a file path; that file exists and equals the original body
+  byte for byte. (c) exit 3, no PATCH. (d) a non-zero exit that is neither 4 nor
+  5, a message naming the concurrent change, no PATCH. (e) exit 2 with usage, no
+  `gh` call.
+- And: the only read-back difference tolerated as equal is a single trailing
+  newline, and only if the Developer's recorded probe shows GitHub makes that
+  change; any other difference is case (a).
+- Falsifier: a mismatch passes as equal, a failed restore exits 4 or 0, the saved
+  file is missing or differs from the original, or a write happens in (c)-(e).
+- Test seam: Apply Interface with scripted reads and failures.
+- Case file: `test/cases/s757_covers_apply_readback.sh` (Developer-owned); it also
+  records the live probe result and its evidence link.
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S758 — In a project that does not answer the row yes, the apply script refuses without calling `gh` (#767; AC9)
+**Covers:** F13
+- Given: the S754 body and comment, and the four non-yes controls (row `no`, row
+  `pending`, row absent, no adoption file).
+- When: `covers-apply.sh <issue> <comment>` runs in each.
+- Then: exit 1, a refusal naming `traceability-link-2`, and an empty `gh` call
+  log.
+- Falsifier: any `gh` call, any write, or exit 0 in a non-yes project.
+- Test seam: Apply Interface, call log.
+- Case file: `test/cases/s758_covers_apply_not_yes.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S759 — With a PR number, the gate splits gaps into PR-added (`link2-new:`) and pre-existing (`link2-pre-existing:`) from the PR's head and base, not the local file (#767; AC5, AC6)
+**Covers:** F13
+- Given: a yes project; at the PR's base tip `TEST-SCENARIOS.md` has headings
+  S1, S2, S3, S6; at its head S1, S2 with re-worded title text, S3 moved below
+  S5, S4, S5, S7 (S6 renumbered to S7); issues whose `**Covers:**` lines name S1
+  and S5, one issue whose `**Dekt:**` line names S3, and one issue that names S4
+  only in running text; the local `TEST-SCENARIOS.md` in the checkout holds an
+  extra uncovered S99. A second fixture has a 404 for the file at the base.
+- When: `scenario-gate.sh <project_dir> 12` runs; then once more after an issue
+  `**Covers:**` line naming S4 and S7 is added to the fake's issue list.
+- Then: first run, exit 0: stdout holds exactly `link2-new: S4 is added by PR #12
+  and covered by no issue (link 2)`, the same for S7, and `link2-pre-existing: S2
+  is covered by no issue (link 2)`; nothing for S1, S3, S5, S6 or S99. Second
+  run: no `link2-new:` line. 404 fixture: every uncovered head ID is
+  `link2-new:`.
+- Falsifier: a moved or re-worded heading is reported as new; a renumbered one is
+  not; a running-text mention counts as coverage; `**Dekt:**` stops counting; the
+  local file is read; a pre-existing gap is printed as new or the reverse.
+- Test seam: Gate Interface, exact stdout lines, call log shows the three REST
+  reads.
+- Case file: `test/cases/s759_scenario_gate_split.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (the gate ignores the PR number and prints
+  only unsplit lines).
+
+### S760 — Non-token Covers pieces get one warning line per issue, never count as coverage and never block (#767; AC7)
+**Covers:** F13
+- Given: a yes project and PR fixture as in S759, plus issues #31 with
+  `**Covers:** F13, S382-S395, reserved S534-S548`, #32 with `**Covers:** none`,
+  and #33 with two Covers lines, each holding one non-token piece; head
+  `TEST-SCENARIOS.md` holds an uncovered S382 present at the base.
+- When: `scenario-gate.sh <project_dir> 12` runs.
+- Then: exit 0; stderr holds exactly one warning line per issue (#31, #32, #33),
+  each naming the issue number and every non-token piece in body order, quoted;
+  no warning names a token piece (`F13`); stdout still reports
+  `link2-pre-existing: S382 ...` and holds no warning text.
+- Falsifier: a range or prose piece counts as coverage, a piece goes unnamed, an
+  issue gets two lines, the warning goes to stdout, or the exit is non-zero.
+- Test seam: Gate Interface, stdout and stderr separately.
+- Case file: `test/cases/s760_scenario_gate_nontoken_warning.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no warning exists).
+
+### S761 — At the 500-issue read limit the gate warns once with the count and reports no pre-existing gap, but still reports PR-added gaps (#767; AC10)
+**Covers:** F13
+- Given: a yes project and the S759 PR fixture; the fake issue list returns
+  (a) exactly 500 issues, none naming S2 or S4; (b) 499 such issues.
+- When: `scenario-gate.sh <project_dir> 12` runs on each.
+- Then: (a) exit 0; stderr holds exactly one limit warning naming the number of
+  issues read (500); stdout has no `link2-pre-existing:` line and still has the
+  `link2-new: S4 ...` line. (b) no limit warning, and `link2-pre-existing: S2`
+  is printed. In both, the call log holds exactly one issue-list call, with
+  `--limit 500`.
+- Falsifier: a pre-existing gap is printed at the limit, the warning repeats or
+  lacks the count, `link2-new:` disappears at the limit, a second issue read or
+  another limit appears, or the warning fires at 499.
+- Test seam: Gate Interface, call log.
+- Case file: `test/cases/s761_scenario_gate_read_limit.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no limit warning; pre-existing gaps printed
+  at 500).
+
+### S762 — In yes mode the gate fails open: `link2-unchecked:` plus a warning, never `link2-new:` (#767; AC8)
+**Covers:** F13
+- Given: a yes project with an uncovered heading added by the PR, and per case:
+  (a) no `gh` on `PATH`; (b) the issue read fails; (c) the PR read fails; (d) the
+  file read at the head fails with a non-404 error; (e) no PR number is given.
+- When: `scenario-gate.sh <project_dir> [12]` runs.
+- Then: exit 0 in all cases; (a)-(d) print a `link2-unchecked: <reason>` line on
+  stdout and a warning on stderr, and no `link2-new:` line; (e) prints
+  `link2-unchecked: no PR number, so PR-added IDs are unknown` and then today's
+  unsplit `<id> is covered by no issue (link 2)` lines from the local file.
+- Falsifier: a failure produces `link2-new:` (fabricated absence), a non-zero
+  exit, or no `link2-unchecked:` line.
+- Test seam: Gate Interface.
+- Case file: `test/cases/s762_scenario_gate_fail_open.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `link2-unchecked:` output exists).
+
+### S763 — The merge guard refuses `gh pr merge` on `link2-new:`, warns and passes on `link2-unchecked:`, in a yes project (#767; AC5, AC8)
+**Covers:** F13
+- Given: a yes project and the Guard Interface fake; per case the gate's inputs
+  give (a) one PR-added uncovered ID; (b) only a pre-existing gap; (c) a failed
+  issue read; (d) no `gh`; (e) case (a) with `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1`;
+  (f) case (a) in a project answering `quality-review-before-merge` no; (g) case
+  (a) after an issue's `**Covers:**` line names the ID.
+- When: `hooks/git-guardrails` receives `gh pr merge 12`.
+- Then: (a) exit 2, the message names the ID and the remedy (QA's report or a
+  superseding one carries the line, the orchestrator runs `covers-apply.sh`);
+  (b), (e), (f), (g) pass; (c) and (d) pass with one warning on stderr. A missing
+  review marker still blocks as before.
+- Falsifier: (a) passes, (b)-(d) or (g) block, the message omits the ID, or the
+  escape hatch or the no answer stops working.
+- Test seam: Guard Interface, the real installed gate behind it.
+- Case file: `test/cases/s763_merge_guard_link2.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (case (a) passes).
+
+### S764 — A project that does not answer the row yes sees byte-identical gate, guard and session output; this repo answers yes without a `CHANGES.md` entry (#767; AC9)
+**Covers:** F13
+- Given: the four non-yes controls, each with uncovered and covered scenarios,
+  an issue with a range piece, and a full 500-issue read in one fixture; the
+  scripts at the merge base 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8
+  (`git show <base>:<path>` into a scratch copy) as the reference.
+- When: the gate runs with and without a PR number, the guard receives
+  `gh pr merge 12`, and `session-context.sh` runs, once with the branch's scripts
+  and once with the reference, on the same inputs.
+- Then: stdout, stderr and exit status are byte-identical between branch and
+  reference for each; the gate's and guard's `gh` call logs are identical too
+  (no REST pulls or contents read, no `number` field, no extra call).
+- And: this repository's `WORKFLOW-ADOPTION.md` answers `traceability-link-2`
+  yes; `CHANGES.md` has no entry for it; `ORCHESTRATOR.md` and
+  `orchestrator-rules.tsv` are byte-identical to the merge base.
+- Falsifier: any byte of output or any `gh` call differs in a non-yes project, or
+  this repo lacks the yes row, gains a `CHANGES.md` entry, or changes either
+  orchestrator file.
+- Test seam: Gate, Guard and session-context child processes against their
+  merge-base copies.
+- Case file: `test/cases/s764_link2_not_yes_unchanged.sh` (Developer-owned).
+- Red-before-green: preservation assertion, green on the merge base by
+  construction (`tdd-seams`); its proof of teeth is a planted mutant, the gate
+  without its `answered_yes` branch, which must turn it red. The repo-level
+  "And" is red at 16ad3aa (no row).
+
+### S765 — `pre-merge-review` says a `link2-new:` line blocks and the pre-existing lines inform, for a yes project only (#767; AC5, AC6)
+**Covers:** F13
+- Given: `skills/pre-merge-review/SKILL.md`, § "Link 2".
+- When: it is read.
+- Then: conditional on `traceability-link-2` answered yes, it says to run the gate
+  with the PR number; that a `link2-new:` line is a blocking finding with a
+  request-changes verdict, that the merge guard refuses on its own, and that only
+  adding the ID to an issue's `**Covers:**` line (through QA's line and
+  `covers-apply.sh`) clears it; that `link2-pre-existing:`, `link2-unchecked:`
+  and the warnings are informational. For other projects today's sentence
+  ("Every reported line is a finding.") still stands.
+- Falsifier: the blocking clause, the guard clause, the informational clause or
+  the condition is missing, or today's no-project sentence is gone.
+- Test seam: Text Interface; kill each clause in a scratch copy.
+- Case file: `test/cases/s765_pre_merge_review_link2_text.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no such text).
