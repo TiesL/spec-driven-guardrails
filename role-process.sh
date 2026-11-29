@@ -15,10 +15,11 @@
 # Every child starts through route-child.sh (the routing lives there only),
 # with its prompt on stdin from the run directory's prompt.md, under the
 # permission profile of skills/role-contracts/process-profiles.tsv. The run
-# directory is <git-common-dir>/sdg-runs/<issue>/<seq>-<stage>/: inside the git
-# directory, so untracked and local only. Only the detached supervisor
+# directory is <git-common-dir>/sdg-runs/<issue>/<seq>-<stage>-<digest>/: inside the git
+# directory, so untracked and local only. The detached supervisor
 # (`role-process.sh _supervise <run>`) and, for Codex, the CLI's own -o file
-# write into it. `post` is the only outward action; the launcher never commits
+# write into it; a child could too, so the digest in the name (of the launch
+# fields in meta) is checked by `post` and `resume`. `post` is the only outward action; the launcher never commits
 # or pushes.
 #
 # Test seam: SDG_RUN_WAIT_SECONDS replaces the wait bound (WAIT_BOUND).
@@ -73,6 +74,31 @@ meta_get() { # <run> <key>: the first value of key in meta (empty if none)
 }
 
 one_line() { printf '%s' "$1" | tr '\n\t\r' '   '; }
+
+# run_digest <run>: the first 16 hex digits of the SHA-256 of the run's bound
+# launch fields, each as meta_get reads it (A69 addendum 1). The run directory's
+# name ends in this digest; `post` and `resume` recompute it.
+run_digest() {
+  local k
+  for k in runtime role stage model target issue session route route_off resumes top; do
+    printf '%s=%s\n' "$k" "$(meta_get "$1" "$k")"
+  done | python3 -I -c 'import hashlib,sys;print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:16])'
+}
+
+# seal_run <run>: renames the claimed directory to <seq>-<stage>-<digest>
+# and prints the new path. Call after the launch-time meta is complete and before
+# any child starts.
+seal_run() {
+  local d
+  d="$(run_digest "$1")" && [ -n "$d" ] || return 1
+  mv "$1" "$1-$d" || return 1
+  printf '%s\n' "$1-$d"
+}
+
+# verify_run <run> <message>: refuses unless meta still matches the run's name.
+verify_run() {
+  [ "${1##*-}" = "$(run_digest "$1")" ] || refuse "meta does not match the run's name; $2"
+}
 
 git_top() { # physical git top level of the current directory
   local t
@@ -435,11 +461,6 @@ cmd_launch() {
         || { cat "$run/inputs.err" >&2; rm -rf "$run"; refuse "Codex input export failed: gh pr diff $tnum; nothing started"; }
     fi
     rm -f "$run/inputs.err"
-    {
-      printf '\n\n## Inputs (exported by the launcher)\n\n'
-      printf 'This run has no network. Read the work item from these read-only files:\n\n'
-      for f in "$run"/inputs/*; do printf -- '- %s\n' "$f"; done
-    } >>"$run/prompt.md"
   else
     session="$(python3 -I -c 'import uuid;print(uuid.uuid4())')" || { rm -rf "$run"; refuse "cannot create a session id"; }
   fi
@@ -450,6 +471,14 @@ cmd_launch() {
       "$runtime" "$role" "$stage" "$(one_line "$model")" "$target" "$issue"
     printf 'session=%s\nroute=%s\nroute_off=%s\nresumes=\ntop=%s\n' "$session" "$route" "$(one_line "$route_off")" "$top"
   } >"$run/meta"
+  run="$(seal_run "$run")" || refuse "cannot seal the run directory"
+  if [ "$runtime" = codex ]; then # after the rename, so the paths named are the final ones
+    {
+      printf '\n\n## Inputs (exported by the launcher)\n\n'
+      printf 'This run has no network. Read the work item from these read-only files:\n\n'
+      for f in "$run"/inputs/*; do printf -- '- %s\n' "$f"; done
+    } >>"$run/prompt.md"
+  fi
   start_supervisor "$run"
   printf 'run=%s\n' "$run"
   [ -z "$session" ] || printf 'session=%s\n' "$session"
@@ -484,6 +513,7 @@ cmd_resume() {
   run="$(run_arg "$1")" || exit 1
   prompt="$2"
   [ -f "$prompt" ] && [ -r "$prompt" ] || usage
+  verify_run "$run" "nothing started"
   [ "$(meta_get "$run" role)" != Reviewer ] || refuse "a Reviewer run is never continued (OR12); start a fresh Reviewer"
   issue="$(branch_issue)" || refuse "the current branch names no work item; a run is never continued across work items (OR13)"
   [ "$issue" = "$(meta_get "$run" issue)" ] \
@@ -516,6 +546,7 @@ cmd_resume() {
       "$(meta_get "$run" role)" "$(meta_get "$run" stage)" "$(meta_get "$run" model)" "$(meta_get "$run" target)" "$issue"
     printf 'session=%s\nroute=%s\nroute_off=\nresumes=%s\ntop=%s\n' "$session" "$(route_of "$top" "")" "$run" "$top"
   } >"$new/meta"
+  new="$(seal_run "$new")" || refuse "cannot seal the run directory"
   start_supervisor "$new"
   printf 'run=%s\n' "$new"
 }
@@ -525,9 +556,9 @@ cmd_post() {
   local run report stage target tkind tnum text rows chars out url cid back sha_r sha_b
   run="$(run_arg "$1")" || exit 1
   report="$run/report.md"
+  verify_run "$run" "nothing posted"
   classify "$run"
   [ "$STATE" = "done" ] || refuse "the run is '$STATE', not done; nothing posted"
-  [ -z "$(meta_get "$run" posted)" ] || refuse "the run was already posted ($(meta_get "$run" posted)); nothing posted twice"
   stage="$(meta_get "$run" stage)"
   marker_line_ok "$report" "$stage" || refuse "the first line is not one well-formed model-record marker for stage $stage; nothing posted"
   text="$(cat "$report")"
@@ -543,9 +574,13 @@ cmd_post() {
   tnum="${target#*:}"
   [ "$stage" != Review ] || [ "$tkind" = pr ] || refuse "a Review run posts only to its PR, and this one targets $target; nothing posted"
 
-  out="$(gh "$tkind" comment "$tnum" --body-file "$report")" || refuse "gh $tkind comment $tnum failed; nothing posted"
+  # The posted state is a directory: Edit and Write cannot remove one, and the
+  # mkdir is atomic, so two concurrent posts cannot both comment.
+  mkdir "$run/posted" 2>/dev/null || refuse "the run was already posted; nothing posted twice"
+  out="$(gh "$tkind" comment "$tnum" --body-file "$report")" \
+    || { rmdir "$run/posted" 2>/dev/null; refuse "gh $tkind comment $tnum failed; nothing posted"; }
   url="$(printf '%s\n' "$out" | grep -Eo 'https://[^[:space:]]*issuecomment-[0-9]+' | tail -n 1)"
-  printf 'posted=%s\n' "${url:-unknown}" >>"$run/meta"
+  printf '%s\n' "${url:-unknown}" >"$run/posted/url"
   sha_r="$(sha256_of "$report")"
   cid="${url##*issuecomment-}"
   [ -n "$url" ] && [ -n "$cid" ] || refuse "posted, but gh printed no comment URL to read back: $out"

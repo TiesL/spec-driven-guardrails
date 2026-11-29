@@ -300,14 +300,27 @@ usage error.
   exits 1; nothing is edited or deleted. `post` is the Module's only outward
   action: the launcher never commits or pushes.
 
-The run directory is `$(git rev-parse --git-common-dir)/sdg-runs/<issue>/<seq>-<stage>/`,
+The run directory is `$(git rev-parse --git-common-dir)/sdg-runs/<issue>/<seq>-<stage>-<digest>/`,
 with `prompt.md`, `meta`, `stream.jsonl`, `stderr.log`, `report.md`,
-`tree-before`, `tree-after`, `inputs/` (Codex) and `exit`, written last as the
-completion sentinel. The run directory is local only: it lives inside the git
-directory, so it is never committed, and nothing in it is posted except
-`report.md` through `post`, although it holds the child transcripts. Children
-never write there: the supervisor extracts a Claude report from the stream's
-final result, and the Codex CLI writes its report through `-o`.
+`tree-before`, `tree-after`, `inputs/` (Codex), `posted/` (once posted) and
+`exit`, written last as the completion sentinel. The run directory is local
+only: it lives inside the git directory, so it is never committed, and nothing
+in it is posted except `report.md` through `post`, although it holds the child
+transcripts. The supervisor extracts a Claude report from the stream's final
+result, and the Codex CLI writes its report through `-o`. Children can write
+there too: Claude writing roles hold unscoped `Edit` and `Write`, and QA and
+Developer also `bash test/*`. So the launcher detects a change instead of
+assuming none. `<digest>` is the first 16 hex digits of the SHA-256 of the
+launch fields in `meta` (runtime, role, stage, model, target, issue, session,
+route, route_off, resumes, top). `launch` and `resume` write them before any
+child starts and print the run path with the digest in it. `post` and `resume`
+recompute the digest and refuse, naming `meta`, when it differs from the
+path they were given, so a retargeted or relabelled `meta` is refused without a
+`gh` call. `post` claims the run with `mkdir posted` before it comments, so a
+second `post` refuses and two concurrent ones cannot both comment; a child that
+runs a script can still remove that directory, which the permission profile
+(accident prevention, not a security boundary) does not stop. The text of
+`report.md` is the child's output and is not covered.
 
 The Module runs children metered and uncut: a routed child carries the
 wrapper's pass-through header, so the proxy counts its traffic and leaves the
