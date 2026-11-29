@@ -12685,18 +12685,26 @@ flowchart LR
   - Writes: one line replaced in place, or, with none, inserted after the last
     non-blank line of the `## Related` section; every other byte kept, each
     line's own terminator kept (CRLF or LF; an inserted line takes its
-    predecessor's). If the line already equals QA's: `unchanged`, no write.
+    predecessor's). If the predecessor has no terminator (the body has no
+    final newline), it gains the body's own line terminator (CRLF if the body
+    uses CRLF, else LF) and the inserted line goes last without one, so the
+    body still ends without a final newline. If the line already equals
+    QA's: `unchanged`, no write.
     The new body goes as JSON through `gh api -X PATCH ... --input`, so no
     form encoding touches it. Just before writing, the body is read again and
     must equal the first read (narrows the concurrent-edit window; issues
-    have no conditional PATCH).
+    have no conditional PATCH). If it differs, nothing is written and the
+    script exits 6 with `covers-apply: refused: issue body changed since it
+    was read; nothing written; rerun`. A distinct code, because the caller's
+    answer differs: exit 3 (`gh` failed) and exit 1 (a refusal routed to a
+    role) do not apply; the orchestrator just reruns.
   - Read-back: the body is read again and must equal the planned body (a
     single trailing-newline difference tolerated only if the [U] probe shows
     GitHub makes it). On mismatch it PATCHes the original back, reads back
     again, exits 4 (`restored`, route Product); if the restore fails it exits
     5, prints that the body may be partially edited and the path of the saved
     original (`mktemp`), for the human. Exit 3: `gh`/network failed before
-    any write. Exit 2: usage. Exit 0: `covers-apply: #<n> **Covers:**
+    any write. Exit 6: body changed between the two pre-write reads. Exit 2: usage. Exit 0: `covers-apply: #<n> **Covers:**
     replaced|added|unchanged; read back equal` plus the line.
   - Deletion test: without it the orchestrator would hand-edit an issue body,
     which OR46 forbids, or QA would need `gh` write, which D1 rules out. One
