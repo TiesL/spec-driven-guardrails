@@ -1191,11 +1191,44 @@ mutate(675,'qualification','qualification-source-missing')
 
 
 # Structural observations are explicitly separate from actual model/runtime runs.
+ROLE_CONTRACTS_LINK2=(
+    b"**Link 2 (only when this project's `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes).**\n"
+    b"QA's Test-stage report, and every report that supersedes it, holds exactly one column-0\n"
+    b"`**Covers:**` line for the work item's issue. That line keeps every token of the issue's current\n"
+    b'`**Covers:**` line and adds every scenario ID QA assigned or changed, each as a single token, with\n'
+    b'no ranges and no prose (the `write-spec` grammar). After each such report, the orchestrator runs\n'
+    b"`$SPEC_DRIVEN_GUARDRAILS_DIR/covers-apply.sh <issue> <qa-report-comment>` from the project's\n"
+    b'checkout as an OR46 (a) step, before it dispatches the Developer. A refusal is reported and routed\n'
+    b"as the script's `route=` says, never repaired; exit 6 (the body changed between its reads) is\n"
+    b'rerun. In any other project this paragraph does not apply.'
+    )
 ROLE_CONTRACTS_SUBSTITUTIONS=(
     (b'under `wip/multi-agent-development/`, not in your',
      b'under `prep/multi-agent-development/`, not in your'),
     (b'issue/PR comment (or a `wip/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)',
-     b'issue/PR comment (or a `prep/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)'))
+     b'issue/PR comment (or a `prep/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)'),
+    # A71 addendum 1 D2 (#767): the QA-entry Link 2 paragraph, as committed.
+    (b'QA writes no test code.\n\n**Evidence / gates it produces:** test strategy',
+     b'QA writes no test code.\n\n'+ROLE_CONTRACTS_LINK2+b'\n\n**Evidence / gates it produces:** test strategy'))
+
+
+def role_contracts_partial(skip=None,wrong=None):
+    """The expected bytes with substitution `skip` reverted, or `wrong` applied
+    with one byte flipped in its new text: each must fail the B constraint."""
+    data=role_contracts_expected()
+    for index,(old,new) in enumerate(ROLE_CONTRACTS_SUBSTITUTIONS,1):
+        check(data.count(new)==1,'role-contracts partial mutant source count')
+        if index==skip: data=data.replace(new,old,1)
+        if index==wrong:
+            pos=len(new)//2
+            data=data.replace(new,new[:pos]+bytes([new[pos]^1])+new[pos+1:],1)
+    return data
+
+
+def role_contracts_partials():
+    n=len(ROLE_CONTRACTS_SUBSTITUTIONS)
+    return ([('all-but-substitution-'+str(i),role_contracts_partial(skip=i)) for i in range(1,n+1)]
+            +[('substitution-'+str(i)+'-wrong',role_contracts_partial(wrong=i)) for i in range(1,n+1)])
 
 
 def role_contracts_expected():
@@ -1224,6 +1257,7 @@ def role_contracts_mutants(scenario):
         check(original.count(old)==1,'role-contracts one-substitution mutant source count')
         variants.append(('substitution-'+str(index)+'-only',original.replace(old,new,1)))
     variants.append(('extra-byte',expected+b'!'))
+    variants+=role_contracts_partials()
     for name,data in variants:
         check(data!=expected,'role-contracts mutant must differ: '+name)
         try: role_contracts_assert(data,scenario)
@@ -1258,6 +1292,7 @@ def role_contracts_wiring_mutant(scenario):
         for index,(old,new) in enumerate(ROLE_CONTRACTS_SUBSTITUTIONS,1):
             check(original.count(old)==1,'S'+scenario+'/role-contracts scratch substitution source')
             variants.append(('substitution-'+str(index)+'-only',original.replace(old,new,1)))
+        variants+=role_contracts_partials()
         for name,data in variants:
             check(data!=expected,'S'+scenario+'/role-contracts scratch mutant differs '+name)
             role_path.write_bytes(data)
