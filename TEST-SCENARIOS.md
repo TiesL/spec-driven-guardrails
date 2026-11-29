@@ -12814,7 +12814,7 @@ non-OPEN blocks; the accepted risk permits mistyped or invented numbers with a w
 - When: S593 reconstructs hooks/inventory, S626/S659 reconstruct role contracts, S548 checks its core snapshot, S627 checks its four protected A artifacts, and S709 compares core/scenario/inventory bytes.
 - Then: apply only the declared pairs, once each, above the existing historical allowances. OR46 uses the exact A64 addendum 2 whole-line replacement; OR48 retains addendum 1's exact pair. A64 addendum 3 retains the regex pair and uses complete historical `REASON_COMMIT_ON_MAIN` and `REASON_BRANCH_NO_ISSUE` assignments as old sides for the exact new WIP-first messages; the overlapping branch-prefix pair is removed. Count-1 application and reverse restoration remain mandatory, with independent omitted/wrong-pair and actual extra-byte rejection in S593/S725. Independently falsify generated-only/unedited/WIP, every affected check/brief/exit 0, valid record/OR34 and each of the three exemption objects, with separate record and exemption witnesses. Reject each omitted pair, wrong or extra bytes, and each independent duty deletion within the whole-line replacements; retain every historical baseline and ordinary floor/marker freeze. Original unamended candidate code is red for the corresponding missing guard or rule behavior, never accepted as the new expectation. The behavior file's allowances contain only QA's exact additions. S627 retains A and the unchanged pins, permits only the shared core/scenario pairs and S548's genuine final stamp digest, and rejects omitted amendments, arbitrary stamps and extra bytes. No new digest authority or baseline replacement is permitted.
 - Falsifier: accepting arbitrary current candidate bytes, removing a historical freeze, accepting a missing/extra amendment or deleted duty, or hand-writing a stamp. DEV706-1 is falsified by unchanged `./test/run.sh s309` and `./test/run.sh s318`: K=2, budget 9,000, headroom floor 500 in each slot, fallback 8,500 and every padding/one-character control remain. Both are red for the budget reason at 579d3c72c52cf78eaa227cdb4a988bb7d9f08884; the exact shorter replacements must make them green. S323/S335/S709 still need a genuine final full behavior run because the stamp covers the whole core and scenario file. Protection amendments require explicit review.
-- Case file: `test/cases/s725_exact_freeze_allowances.sh`; amended freeze consumers remain strict. Exact substitution values are a concrete Developer implementation target; any owning-role change needs QA reconciliation of these oracles, not loosening them to candidate bytes.
+- Case file: `test/cases/s725_exact_freeze_allowances.sh`; amended freeze consumers remain strict. Exact substitution values are a concrete Developer implementation target; any owning-role change needs QA reconciliation of these oracles, not loosening them to candidate bytes. #782 adds one literal pair for `skills/role-contracts/SKILL.md` (`test/fixtures/backlog-782-substitutions.json`): the D2 sentence "Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing." directly after the "unrecorded" sentence of the Ownership record paragraph; the #779 sentence is no longer allowed.
 ### S726 — Local body, native relation and lifecycle maintenance (#724 AC1; D6/D7)
 **Covers:** F14, F77
 - Given: SDG top-level/nested epics and a closed child with distinct issue numbers, REST IDs, node IDs and project-item IDs; reciprocal body/native parents and blockers; current stage labels.
@@ -13345,11 +13345,14 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   `checkout -b`, `switch -c`, `branch -D`, `push --force`, `reset --hard`,
   `clean -f`, `rm -rf` (skipped with a note when that commit is absent in a
   shallow clone)
-- Also (A68 Addendum 1, #779): a sentence of the subsection says, in any
-  wording, that records are read only from Pipeline log comments by the
-  authenticated `gh` account (`gh api user`), and that sentence or the next
-  says any other comment counts for nothing; removing "authenticated" or
-  "only" is detected, and a planted clause passes
+- Also (A68 Addendum 1, #779, widened by D2 #782): a sentence of the
+  subsection says, in any wording, that records, follow-up lines and dispatch
+  lines are read only from Pipeline log comments by the authenticated `gh`
+  account (`gh api user`), the three line kinds named in that sentence or the
+  one before it, and that sentence or the next says any other comment counts
+  for nothing; removing "authenticated", "only", "follow-up" or "dispatch" is
+  detected, a planted widened clause passes, and the narrow #779 clause that
+  names records only is refused
 - Falsifier: a missing author clause; a missing subsection, token, sentence or pointer; a generated
   copy not regenerated; the old sentence or the WIP deletion command lost;
   a planted `worktree add` line passing the pattern; a removed obligation not
@@ -13364,6 +13367,10 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
 - Red-before-green for the author clause at `1a48cd4`: "S741 — the subsection
   does not say records are read only from Pipeline log comments by the
   authenticated gh account (any other comment counts for nothing)"
+- Red-before-green for the widened scope at `efa4a13`: "S741 — the subsection
+  does not say records, follow-up lines and dispatch lines are read only from
+  Pipeline log comments by the authenticated gh account (any other comment
+  counts for nothing)" (the #779 sentence names records only)
 
 ### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
 **Covers:** F78
