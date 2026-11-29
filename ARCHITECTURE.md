@@ -14565,7 +14565,7 @@ between modules (one adapter each, so the two-adapters rule says no interface).
    (`\r?\n`) followed by optional indentation and any run of comment or quote prefixes
    (`#`, `//`, `--`, `;`, `>`, `*`, `|`, `"`, `'`, backtick, each with optional
    spaces). Same-line punctuation, a blank line, or a different word between them does
-   not match, so `a, b` lists, `Fullstack, Developer`, and a first word ending a
+   not match, so `a, b` lists, a comma between the words, and a first word ending a
    paragraph stay clean. Measured on this head: counts are identical to the old pattern
    in every file (no new hits from case or prefixes), so no allow-row number changes and
    the negative fixtures still pass. Joining hyphenated or unspaced forms is a non-goal
