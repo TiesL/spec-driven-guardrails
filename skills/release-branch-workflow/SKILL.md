@@ -149,6 +149,8 @@ above is clean and CI is green:
   merge into `release/*` continues without a reminder. Complete durable
   reporting before the merge; context reset stays human.
 
+After the merge, release-scope temporary resources become due (role-contracts, Temporary role resources).
+
 ## GitHub won't auto-close issues for you here
 
 GitHub's own auto-close-on-merge (the "Closes #N" behavior) only fires for a PR

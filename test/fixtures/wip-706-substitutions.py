@@ -12,8 +12,11 @@ TABLE = json.loads(Path(__file__).with_suffix('.json').read_text())['changes']
 # learned from candidate bytes. Fold dependent pairs into the earlier literal
 # replacement so existing per-pair omission controls still remove a whole pair.
 # The two JSON tables retain both historical and sanctioned source bytes.
+# #726 extends them the same way for skills/role-contracts/SKILL.md only (its
+# own literal JSON; no broader than the Temporary role resources text).
 AMENDMENTS_724 = json.loads(Path(__file__).with_name('backlog-724-substitutions.json').read_text())['changes']
-for path, amendments in AMENDMENTS_724.items():
+AMENDMENTS_726 = json.loads(Path(__file__).with_name('backlog-726-substitutions.json').read_text())['changes']
+for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items()]:
     for old, new in amendments:
         owners = [i for i, pair in enumerate(TABLE.get(path, [])) if old in pair[1]]
         if owners:
