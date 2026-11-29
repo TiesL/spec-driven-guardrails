@@ -5,6 +5,7 @@
 # Link-2 arm (#767, A71 addendum 1 D3): the fake gh, state directory and yes
 # project come from test/fixtures/link2-helpers.sh, passed to the fixture.
 set -uo pipefail
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 # shellcheck source=../fixtures/pipeline-371-helpers.sh disable=SC1091
