@@ -43,9 +43,15 @@ log_failed=0
 if [ "$have_gh" = 0 ]; then
   note 'gh is unavailable; Pipeline logs unread'; log_failed=1
 else
+  login="$(gh api user --jq .login 2>/dev/null)" || login=''
+  case "$login" in
+    ''|*[!A-Za-z0-9-]*) note 'authenticated gh login unreadable or invalid; Pipeline logs unread'; log_failed=1; login='' ;;
+  esac
+fi
+if [ "$have_gh" = 1 ] && [ -n "$login" ]; then
   for n in $issues; do
     if ! gh api "repos/{owner}/{repo}/issues/$n/comments" --paginate \
-        --jq '.[] | .body | select(startswith("Pipeline log"))' > "$box/log.$n" 2>/dev/null; then
+        --jq ".[] | select(.user.login == \"$login\") | .body | select(startswith(\"Pipeline log\"))" > "$box/log.$n" 2>/dev/null; then
       note "Pipeline log of #$n unreadable"; log_failed=1; continue
     fi
     grep '^resource: ' "$box/log.$n" >> "$box/res"
