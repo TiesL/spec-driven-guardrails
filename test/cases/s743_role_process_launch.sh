@@ -46,8 +46,10 @@ rp_until 10 rp_have_claude_call 1 || fail "S743/claude-child-started — the stu
 [ ! -e "$RP_RUN/exit" ] || fail "S743/launch-returned-without-waiting — exit exists while the child is held"
 [ -f "$RP_RUN/prompt.md" ] || fail "S743/prompt-md — no prompt.md in the run dir"
 [ -f "$RP_RUN/meta" ] || fail "S743/meta — no meta in the run dir"
-cmp -s "$RP_RUN/prompt.md" "$RP_PROMPT" || fail "S743/prompt-md-is-the-brief — prompt.md differs from the prompt file (a Claude launch adds nothing)"
-cmp -s "$RP/stub/claude.1.stdin" "$RP_PROMPT" || fail "S743/claude-stdin-is-the-prompt-file — the child's stdin is not the prompt file's bytes"
+d="$(rp_stdin_eq QA "$RP_PROMPT" "$RP_RUN/prompt.md" S743/prompt-md-is-the-brief-then-block)"
+[ -z "$d" ] || fail "$d (prompt.md is the brief then the launcher's marker block, D11)"
+d="$(rp_stdin_eq QA "$RP_PROMPT" "$RP/stub/claude.1.stdin" S743/claude-stdin-is-the-brief-then-block)"
+[ -z "$d" ] || fail "$d (the child's stdin is the brief then the launcher's marker block, D11)"
 a="$RP/stub/claude.1.argv"
 [ -f "$a" ] || a=/dev/null
 if [ -f "$RP/log/route-child.1.argv" ]; then
@@ -93,7 +95,8 @@ else
   fail "S743/codex-through-wrapper — route-child.sh was never called"
 fi
 [ "$(tail -n 1 "$a" 2>/dev/null)" = "-" ] || fail "S743/codex-prompt-from-stdin — the last Codex argument is not '-'"
-head -c "$(wc -c <"$RP_PROMPT")" "$RP/stub/codex.1.stdin" 2>/dev/null | cmp -s - "$RP_PROMPT" || fail "S743/codex-stdin-starts-with-the-prompt — the Codex stdin does not begin with the prompt file"
+d="$(rp_stdin_eq Developer "$RP_PROMPT" "$RP/stub/codex.1.stdin" S743/codex-stdin-starts-with-the-brief-then-block codex)"
+[ -z "$d" ] || fail "$d (the Codex stdin begins with the brief then the marker block, then the inputs block)"
 grep -qx -- '--json' "$a" || fail "S743/codex-json — no --json"
 grep -qx -- '-o' "$a" || fail "S743/codex-output-file — no -o <report>"
 grep -qx -- "$RP_CODEX_MODEL" "$a" || fail "S743/codex-model — the model id is not passed"

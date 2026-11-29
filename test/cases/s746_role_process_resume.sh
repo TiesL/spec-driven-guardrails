@@ -50,7 +50,7 @@ refused() {
 
 # allowed <name> <run> : resume starts a new routed process on the run's own session.
 allowed() {
-  local name="$1" run="$2" n new
+  local name="$1" run="$2" n new d a
   RESUMED_RUN=""
   n="$(rp_claude_calls)"
   rp_run resume "$run" "$RP/prompts/cont.md"
@@ -63,7 +63,8 @@ allowed() {
   for bad in --continue --fork-session --last fork; do
     grep -qx -- "$bad" "$a" && fail "S746/$name-never-$bad — resume passed $bad"
   done
-  cmp -s "$RP/stub/claude.$((n + 1)).stdin" "$RP/prompts/cont.md" || fail "S746/$name-stdin-is-the-prompt-file — the resumed child's stdin is not the continuation prompt"
+  d="$(rp_stdin_eq "$(sed -n 's/^role=//p' "$run/meta" | head -n 1)" "$RP/prompts/cont.md" "$RP/stub/claude.$((n + 1)).stdin" "S746/$name-stdin-is-the-continuation-then-block")"
+  [ -z "$d" ] || fail "$d (the resumed child's stdin is the continuation prompt then the marker block, D11)"
   RESUMED_RUN="$new"
 }
 

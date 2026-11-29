@@ -469,3 +469,84 @@ rp_sha256() { python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.ar
 
 # rp_real <path>: the physical path (macOS /var is a link to /private/var).
 rp_real() { python3 -I -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$1"; }
+
+# --- the launcher's marker-command block (A69 addendum 2, D10 fix (a), D11) ------------
+# What the child's stdin ends the brief with. Built here from the profile file
+# and the addendum's fixed text, never from role-process.sh.
+
+# rp_role_stage <role>: the stage of a role (the values `meta` binds).
+rp_role_stage() {
+  case "$1" in
+    Product) printf Discovery ;; Architect) printf Planning ;; QA) printf Test ;;
+    Developer) printf Implementation ;; Reviewer) printf Review ;;
+  esac
+}
+
+# rp_emit_cmd <role> [sdg-path] [profile-file]: the command the block holds:
+# the role's claude allow row ending in /model-record-emit.sh *), {SDG}
+# resolved, Bash( and the trailing " *)" removed, then --role/--stage.
+rp_emit_cmd() {
+  local role="$1" sdg="${2:-$RP_SDG}" prof="${3:-$RP_SDG/skills/role-contracts/process-profiles.tsv}" r rt kind item
+  while IFS=$'\t' read -r r rt kind item || [ -n "$r" ]; do
+    [ "$r" = "$role" ] && [ "$rt" = claude ] && [ "$kind" = allow ] || continue
+    case "$item" in
+      *'/model-record-emit.sh *)')
+        item="${item//\{SDG\}/$sdg}"
+        item="${item#Bash(}"
+        item="${item% \*)}"
+        printf '%s --role %s --stage %s' "$item" "$role" "$(rp_role_stage "$role")"
+        return 0
+        ;;
+    esac
+  done <"$prof"
+  return 1
+}
+
+# rp_marker_block <role>: the block of addendum 2, byte for byte (it starts
+# with an empty line and ends with a newline). The Reviewer's paragraph also
+# names --floor-basis; its line wrapping is the Developer's, so the Reviewer's
+# block is compared with whitespace collapsed (rp_block_eq).
+rp_marker_block() {
+  local role="$1" c add
+  c="$(rp_emit_cmd "$role")" || return 1
+  add='`--model <your exact model id>`. Any other form is refused by your'
+  [ "$role" != Reviewer ] || add='`--model <your exact model id>` and `--floor-basis '"'"'<one sentence>'"'"'`. Any other form is refused by your'
+  printf '\n## Your model-record command (added by the launcher)\n\n'
+  printf 'Run exactly this as one command, starting with this absolute path: no `cd`\n'
+  printf 'before it, no `bash` in front, no relative path. Add only\n'
+  printf '%s\n' "$add"
+  printf 'permission profile. If the brief shows another form, use this one.\n\n'
+  printf '    %s\n\nPaste its output unchanged as your report'"'"'s first line.\n' "$c"
+}
+
+# rp_expect_stdin <brief-file> <role> <out-file>: brief, then the block.
+rp_expect_stdin() {
+  { cat "$1"; rp_marker_block "$2"; } >"$3"
+}
+
+# rp_collapse <file>: whitespace runs squeezed to one space.
+rp_collapse() { tr -s '[:space:]' ' ' <"$1"; }
+
+# rp_stdin_eq <role> <brief> <stdin-file> <tag> [codex]: prints nothing when the
+# file is the brief then the block (Reviewer: whitespace-collapsed), else one
+# line. With "codex" the file may go on with the launcher's inputs block, which
+# must come after the marker block (the part before its header is compared).
+rp_stdin_eq() {
+  local role="$1" brief="$2" got="$3" tag="$4" mode="${5:-}" want="$RP/expect.$$.$RANDOM" part="$RP/part.$$.$RANDOM"
+  rp_expect_stdin "$brief" "$role" "$want"
+  if [ ! -f "$got" ]; then echo "$tag: no stdin recorded"; rm -f "$want"; return 0; fi
+  if [ "$mode" = codex ]; then
+    awk '/^## Inputs \(exported by the launcher\)$/ { exit } { print }' "$got" >"$part"
+    grep -q '^## Inputs (exported by the launcher)$' "$got" || echo "$tag: the Codex stdin has no inputs block"
+  else
+    cp "$got" "$part"
+  fi
+  if [ "$role" = Reviewer ]; then
+    [ "$(rp_collapse "$want")" = "$(rp_collapse "$part")" ] || echo "$tag: stdin is not the brief then the marker block (whitespace collapsed)"
+  elif [ "$mode" = codex ]; then
+    head -c "$(wc -c <"$want")" "$part" | cmp -s - "$want" || echo "$tag: stdin does not begin with the brief then the marker block, byte for byte"
+  else
+    cmp -s "$want" "$part" || echo "$tag: stdin is not the brief then the marker block, byte for byte"
+  fi
+  rm -f "$want" "$part"
+}
