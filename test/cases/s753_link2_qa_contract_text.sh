@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S753 — The QA entry and write-spec say, for a yes project only, who writes the issue's Covers line, who applies it and when
+# S766 — The QA entry and write-spec say, for a yes project only, who writes the issue's Covers line, who applies it and when
 # Covers: F13
 #
 # #767, AC1, AC4, A71 "Text changes". Seam: the installed skill files, read
@@ -70,7 +70,7 @@ check() {
 }
 
 missing="$(check "$rc" "$ws" "$orch")"
-[ -z "$missing" ] || fail "S753 — missing or unconditional:
+[ -z "$missing" ] || fail "S766 — missing or unconditional:
 $missing"
 
 # Teeth: kill each clause in a scratch copy.
@@ -88,18 +88,18 @@ sys.exit(0 if n else 1)' "$1" "$2" "$3"
 }
 if [ -z "$missing" ]; then
   for c in "${qa_clauses[@]}"; do
-    kill_one "$rc" "$c" "$SANDBOX/rc.md" || { fail "S753 — could not kill: $c"; continue; }
-    [ -n "$(check "$SANDBOX/rc.md" "$ws" "$orch")" ] || fail "S753 — killing a QA clause went unnoticed: $c"
+    kill_one "$rc" "$c" "$SANDBOX/rc.md" || { fail "S766 — could not kill: $c"; continue; }
+    [ -n "$(check "$SANDBOX/rc.md" "$ws" "$orch")" ] || fail "S766 — killing a QA clause went unnoticed: $c"
   done
   for c in "${ws_clauses[@]}" "$grammar"; do
-    kill_one "$ws" "$c" "$SANDBOX/ws.md" || { fail "S753 — could not kill: $c"; continue; }
-    [ -n "$(check "$rc" "$SANDBOX/ws.md" "$orch")" ] || fail "S753 — killing a write-spec clause went unnoticed: $c"
+    kill_one "$ws" "$c" "$SANDBOX/ws.md" || { fail "S766 — could not kill: $c"; continue; }
+    [ -n "$(check "$rc" "$SANDBOX/ws.md" "$orch")" ] || fail "S766 — killing a write-spec clause went unnoticed: $c"
   done
   # The condition itself: the lead without the row name.
   sed 's/answers `traceability-link-2` yes)/answers yes)/' "$rc" > "$SANDBOX/rc.md"
-  [ -n "$(check "$SANDBOX/rc.md" "$ws" "$orch")" ] || fail "S753 — dropping the QA condition went unnoticed"
+  [ -n "$(check "$SANDBOX/rc.md" "$ws" "$orch")" ] || fail "S766 — dropping the QA condition went unnoticed"
   { cat "$orch"; echo 'run covers-apply.sh'; } > "$SANDBOX/orch.md"
-  [ -n "$(check "$rc" "$ws" "$SANDBOX/orch.md")" ] || fail "S753 — covers-apply in ORCHESTRATOR.md went unnoticed"
+  [ -n "$(check "$rc" "$ws" "$SANDBOX/orch.md")" ] || fail "S766 — covers-apply in ORCHESTRATOR.md went unnoticed"
 fi
 
 test_done

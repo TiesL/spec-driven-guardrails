@@ -12680,14 +12680,14 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 
 ## Link 2 recorded at Test (#767; F13, A71)
 
-IDs S753-S765 are assigned to #767. Highest scenario heading found on any
-origin ref at assignment (2026-11-29): S752
-(`feature/716-route-roles-through-wrapper`, `wip/716-route-roles-through-wrapper`);
-`main` stops at S717; no open issue body names S753 or higher. T3 and T5 stay
+IDs S758-S770 are assigned to #767. Highest scenario heading found on any
+origin ref at assignment (2026-11-29): S757
+(`release/742-process-hygiene`; S750-S753 on `wip/716-route-roles-through-wrapper`);
+`main` stops at S717; no open issue body names S766 or higher. T3 and T5 stay
 unchanged: they are the no-path regression for `scenario-gate.sh` (a sandbox
 without the `traceability-link-2` row) and must stay green without edits.
 
-Shared seams for S753-S765 (decided by QA, agreed before the tests):
+Shared seams for S758-S770 (decided by QA, agreed before the tests):
 - **Adoption switch:** a sandbox project's `WORKFLOW-ADOPTION.md` with the row
   `traceability-link-2` answered `yes` ("yes project"); the non-yes controls are
   the row answered `no`, the row answered `pending`, the row absent, and no
@@ -12713,10 +12713,10 @@ Shared seams for S753-S765 (decided by QA, agreed before the tests):
   the apply script. A test that imports it or calls its verbs directly is
   implementation-coupled (`tdd-seams`) and does not count for any scenario here.
 - No test talks to GitHub. The live read-back probe (A71 [U] item) is a
-  Developer probe whose result and evidence link are recorded in the S757 case
+  Developer probe whose result and evidence link are recorded in the S770 case
   file; it is not a scenario.
 
-### S753 — The QA entry and write-spec say, for a yes project only, who writes the issue's Covers line, who applies it and when (#767; AC1, AC4)
+### S766 — The QA entry and write-spec say, for a yes project only, who writes the issue's Covers line, who applies it and when (#767; AC1, AC4)
 **Covers:** F13
 - Given: `skills/role-contracts/SKILL.md` (QA entry), `skills/write-spec/SKILL.md`
   (§ "Recording coverage with `Covers:`") and `ORCHESTRATOR.md`.
@@ -12746,7 +12746,7 @@ Shared seams for S753-S765 (decided by QA, agreed before the tests):
 - Red-before-green: red at 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8 (no such
   text exists).
 
-### S754 — The apply script replaces the one existing Covers line with QA's line, byte for byte, and touches nothing else (#767; AC2)
+### S767 — The apply script replaces the one existing Covers line with QA's line, byte for byte, and touches nothing else (#767; AC2)
 **Covers:** F13
 - Given: a yes project; an issue body with exactly one column-0 line
   `**Covers:** F13` inside `## Related`, other sections before and after it, and
@@ -12769,9 +12769,9 @@ Shared seams for S753-S765 (decided by QA, agreed before the tests):
 - Case file: `test/cases/s754_covers_apply_replace.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
 
-### S755 — With no Covers line, the apply script adds QA's line after the last non-blank line of `## Related`, keeping each line's own terminator (#767; AC2)
+### S768 — With no Covers line, the apply script adds QA's line after the last non-blank line of `## Related`, keeping each line's own terminator (#767; AC2)
 **Covers:** F13
-- Given: a yes project and the S754 comment; issue bodies with no `**Covers:**`
+- Given: a yes project and the S767 comment; issue bodies with no `**Covers:**`
   line and exactly one column-0 `## Related` heading: (a) LF line ends, the
   Related section has two content lines, then two blank lines, then another
   `##` section; (b) the same body with CRLF line ends; (c) Related is the last
@@ -12790,15 +12790,15 @@ Shared seams for S753-S765 (decided by QA, agreed before the tests):
 - Case file: `test/cases/s755_covers_apply_add.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
 
-### S756 — Every refusal exits 1, names its reason and route, and makes no write (#767; AC3)
+### S769 — Every refusal exits 1, names its reason and route, and makes no write (#767; AC3)
 **Covers:** F13
 - Given: a yes project and one fixture per refusal, each otherwise valid:
   - Route QA: (a) the comment belongs to another issue; (b) its first line is
     not a `model-record` marker; (c) its marker says `stage=Planning`; (d) it
     holds no column-0 `**Covers:**` line (only an indented or quoted
     `> **Covers:**` one); (e) it holds two column-0 `**Covers:**` lines;
-    (f) QA's line holds a non-token piece, one fixture each for `S753-S765`,
-    `S753 (new)` and `none`.
+    (f) QA's line holds a non-token piece, one fixture each for `S758-S770`,
+    `S766 (new)` and `none`.
   - Route Product: (g) the body holds two column-0 `**Covers:**` lines;
     (h) QA's line drops a token of the existing line (`**Covers:** F13, S1`
     against QA's `**Covers:** S1, S2`); (i) the existing line holds a non-token
@@ -12814,14 +12814,14 @@ Shared seams for S753-S765 (decided by QA, agreed before the tests):
   `F13, S1`) is not a dropped token.
 - Falsifier: any fixture exits 0, writes anything, gives the wrong route, or two
   different refusals print the same reason.
-- Test seam: Apply Interface. Each fixture differs from the S754 happy path in
+- Test seam: Apply Interface. Each fixture differs from the S767 happy path in
   exactly one property, so a refusal cannot pass for the wrong reason.
 - Case file: `test/cases/s756_covers_apply_refusals.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
 
-### S757 — A failed read-back restores the original and exits 4; a failed restore exits 5 and saves the original; other failures write nothing (#767; AC3)
+### S770 — A failed read-back restores the original and exits 4; a failed restore exits 5 and saves the original; other failures write nothing (#767; AC3)
 **Covers:** F13
-- Given: a yes project, the S754 body and comment, and a fake `gh` scripted per
+- Given: a yes project, the S767 body and comment, and a fake `gh` scripted per
   case: (a) the read-back after the PATCH returns a body that differs from the
   planned one in one byte outside the Covers line; (b) as (a), and the restoring
   PATCH fails; (c) the first issue read fails (network error); (d) the re-read
@@ -12847,7 +12847,7 @@ Shared seams for S753-S765 (decided by QA, agreed before the tests):
 
 ### S758 — In a project that does not answer the row yes, the apply script refuses without calling `gh` (#767; AC9)
 **Covers:** F13
-- Given: the S754 body and comment, and the four non-yes controls (row `no`, row
+- Given: the S767 body and comment, and the four non-yes controls (row `no`, row
   `pending`, row absent, no adoption file).
 - When: `covers-apply.sh <issue> <comment>` runs in each.
 - Then: exit 1, a refusal naming `traceability-link-2`, and an empty `gh` call

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S755 — With no Covers line, the apply script adds QA's line after the last non-blank line of `## Related`, keeping each line's own terminator
+# S768 — With no Covers line, the apply script adds QA's line after the last non-blank line of `## Related`, keeping each line's own terminator
 # Covers: F13
 #
 # #767, AC2, A71 Module 4. Seam: covers-apply.sh (Apply Interface), byte
@@ -15,7 +15,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/link2-helpers.sh"
 
 script="$TEST_REPO_ROOT/covers-apply.sh"
-[ -x "$script" ] || { fail "S755 — covers-apply.sh is missing or not executable"; test_done; }
+[ -x "$script" ] || { fail "S768 — covers-apply.sh is missing or not executable"; test_done; }
 
 sandbox_create
 trap sandbox_destroy EXIT
@@ -32,11 +32,11 @@ check_add() { # label body-printf expected-printf
   link2_comment 555 767 "$SANDBOX/comment.md"
   out="$(cd "$project" && PATH="$fakebin:$PATH" "$script" 767 555 2>&1)"
   status=$?
-  [ "$status" -eq 0 ] || fail "S755/$1 — exit $status, expected 0: $out"
-  assert_contains "S755/$1 — stdout says added" "added" "$out"
-  assert_contains "S755/$1 — stdout says read back equal" "read back equal" "$out"
+  [ "$status" -eq 0 ] || fail "S768/$1 — exit $status, expected 0: $out"
+  assert_contains "S768/$1 — stdout says added" "added" "$out"
+  assert_contains "S768/$1 — stdout says read back equal" "read back equal" "$out"
   cmp -s "$FAKE_LINK2/issue-767.body" "$SANDBOX/expected" \
-    || fail "S755/$1 — the body is not the original with QA's line inserted in place: $(od -c "$FAKE_LINK2/issue-767.body" | head -20)"
+    || fail "S768/$1 — the body is not the original with QA's line inserted in place: $(od -c "$FAKE_LINK2/issue-767.body" | head -20)"
 }
 
 # (a) LF: two content lines, two blank lines, then another section.

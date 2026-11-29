@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test/fixtures/link2-helpers.sh — shared fixture helpers for the #767
-# scenarios (S753-S765, A71). Source after test/lib.sh and
+# scenarios (S758-S770, A71). Source after test/lib.sh and
 # test/fixtures/pipeline-371-helpers.sh. Not a test case.
 #
 # Bash 3.2-compatible: no declare -A, no mapfile, no ${var,,}.
@@ -212,7 +212,7 @@ link2_patches() {
 }
 
 # link2_qa_comment <file> [<covers-line>]: a QA Test report body, marker on
-# line 1, one column-0 Covers line (default the S754 line).
+# line 1, one column-0 Covers line (default the S767 line).
 link2_qa_comment() {
   printf '%s\n## QA report: Test\n\nSome text naming S9 in passing.\n\n%s\n' \
     '<!-- model-record: stage=Test model="claude-opus-5-5" -->' \
