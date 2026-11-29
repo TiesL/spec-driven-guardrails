@@ -12742,7 +12742,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
   the no-repair rule; or the grammar sentence changed.
 - Test seam: Text Interface. Kill individually by deleting each clause in a
   scratch copy of the skill file.
-- Case file: `test/cases/s753_link2_qa_contract_text.sh` (Developer-owned).
+- Case file: `test/cases/s766_link2_qa_contract_text.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8 (no such
   text exists).
 
@@ -12766,7 +12766,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
   line from anywhere but the comment, or an identical line is PATCHed again.
 - Test seam: Apply Interface; compare the final body with an expected body built
   by the test from the fixture, not by re-running the script's logic.
-- Case file: `test/cases/s754_covers_apply_replace.sh` (Developer-owned).
+- Case file: `test/cases/s767_covers_apply_replace.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
 
 ### S768 — With no Covers line, the apply script adds QA's line after the last non-blank line of `## Related`, keeping each line's own terminator (#767; AC2)
@@ -12787,7 +12787,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
 - Falsifier: the line lands at the end of the body, after the blank lines, under
   another heading, or with LF in a CRLF body; any other byte changes.
 - Test seam: Apply Interface, byte comparison against a test-built expected body.
-- Case file: `test/cases/s755_covers_apply_add.sh` (Developer-owned).
+- Case file: `test/cases/s768_covers_apply_add.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
 
 ### S769 — Every refusal exits 1, names its reason and route, and makes no write (#767; AC3)
@@ -12816,7 +12816,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
   different refusals print the same reason.
 - Test seam: Apply Interface. Each fixture differs from the S767 happy path in
   exactly one property, so a refusal cannot pass for the wrong reason.
-- Case file: `test/cases/s756_covers_apply_refusals.sh` (Developer-owned).
+- Case file: `test/cases/s769_covers_apply_refusals.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
 
 ### S770 — A failed read-back restores the original and exits 4; a failed restore exits 5 and saves the original; other failures write nothing (#767; AC3)
@@ -12841,7 +12841,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
 - Falsifier: a mismatch passes as equal, a failed restore exits 4 or 0, the saved
   file is missing or differs from the original, or a write happens in (c)-(e).
 - Test seam: Apply Interface with scripted reads and failures.
-- Case file: `test/cases/s757_covers_apply_readback.sh` (Developer-owned); it also
+- Case file: `test/cases/s770_covers_apply_readback.sh` (Developer-owned); it also
   records the live probe result and its evidence link.
 - Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
 
