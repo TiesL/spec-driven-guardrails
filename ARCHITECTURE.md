@@ -14534,3 +14534,114 @@ measured cost (D4).
 Product: small (F78, AC6 wording). QA: medium (7 scenarios, fixtures above).
 Developer: medium (one bash 3.2 script, about 300 lines, 7–9 test cases,
 four text edits, adapter regeneration). Reviewer: medium.
+
+### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
+`release/742-process-hygiene`. A67 (#757) and A69 (#716) are reserved on other branches;
+this entry is A70. Scope is AC5-AC9 of the remainder plus decision D1. No hook, contract or
+role-text change. This entry says "the retired name" and never spells it, so the allow-list
+count for this file stays at 10.
+
+#### Design: one Module, `test/fixtures/old-role-name-guard.py`
+
+Interface stays `guard.py [root]`: exit 0 and `old role name: bounded`, or exit 1 with one
+stderr line naming every offending file. Three changes inside it; no new files, no new seam
+between modules (one adapter each, so the two-adapters rule says no interface).
+
+1. **File set (AC5).** Replace the directory list with
+   `git ls-files -z --cached --others --exclude-standard`, run only when
+   `git -C root rev-parse --show-toplevel` equals `root`; otherwise walk `root`, skipping
+   `.git`. The walk is required: S714 and the AC6/AC7 plants use scratch roots that are
+   not repositories. Why untracked-but-not-ignored files are included: a new file is
+   caught before its first commit; tracked is a subset. Skipped: the guard itself (by
+   repository-relative path, not `__file__`, so a scratch root works), anything that is
+   not a regular file (deleted index entries, symlinks, so a link cannot count a target
+   twice or leave the root), and binary files (a NUL byte or invalid UTF-8). Today all 945
+   tracked files are text; nothing is skipped silently except the guard. Nothing else is
+   excluded: `prep/**` is scanned and bounded by its allow row, not skipped.
+2. **Matching (AC7).** One compiled pattern over the whole file text, case-insensitive:
+   the two words joined by either spaces/tabs/NBSP on one line, or a line break
+   (`\r?\n`) followed by optional indentation and any run of comment or quote prefixes
+   (`#`, `//`, `--`, `;`, `>`, `*`, `|`, `"`, `'`, backtick, each with optional
+   spaces). Same-line punctuation, a blank line, or a different word between them does
+   not match, so `a, b` lists, a comma between the words, and a first word ending a
+   paragraph stay clean. Measured on this head: counts are identical to the old pattern
+   in every file (no new hits from case or prefixes), so no allow-row number changes and
+   the negative fixtures still pass. Joining hyphenated or unspaced forms is a non-goal
+   (not the name).
+3. **Allow-list (AC8).** Parse strictly: two tab-separated fields, a non-negative integer
+   or `*`, no duplicate path; a bad row fails naming the line. A path without a row has
+   maximum 0 (D1: `skills/dispatch-economy/SKILL.md` has no row). `*` is accepted only for
+   `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**`, a constant in the
+   guard, so a new wildcard needs a visible guard edit. `prep/**` is the only glob
+   (prefix match). **Stale row:** a row whose path is absent, or (for `prep/**`) matches no
+   file, or whose file has 0 occurrences, fails: `allow row stale: path`. A numeric row is a
+   maximum (count ≤ max), as AC8 says. The missing-allow-file case moves into the
+   guard (exit 1, named) and `./check` runs the guard when the guard exists, not when the
+   allow file exists (`check` line 164); deleting the allow file no longer disables it.
+
+**Allow-list edit.** Remove the `skills/dispatch-economy/SKILL.md` row (D1).
+**Also remove `CHANGES.md` and `test/fixtures/baseline/CHANGES.md.snapshot`: both hold 0
+occurrences today (`git grep -ic` = 0), so under the stale rule they would fail.** Make
+`test/fixtures/agent-dispatch/agent-pretooluse-2.1.301.json` numeric (3, a captured input
+that cannot grow). Keep `*` for the three rows above. All other numeric rows are
+unchanged.
+
+**D1 reword.** Line 15 of `skills/dispatch-economy/SKILL.md`: "one <retired name> agent"
+becomes "one Developer agent"; every figure and `#499` stay. The sentence is read by no
+case: s320 reads the fenced extraction block and the words `local` and `advisory`; s321
+reads frontmatter, `threshold`, `worked`, `#500`, the extraction tag, `/clear` and a
+must/never/always obligation scan (the new line has none); s343 reads the six lines after
+`## Transcript extraction command`; s317 and r2_pending name the skill only. Developer
+still runs s317, s320, s321, s343 and r2_pending. Line 35 already says "the #499
+Developer".
+
+**Adoption effect (AC9): none.** The adoption-registry rule asks for a `CHANGES.md` entry
+only when a project must make its own choice. The skill is already adopted and symlinked,
+and the edit changes an anecdote, not what the skill asks anyone to do; the guard is
+repository-internal (not copied by `adopt.sh`). No entry, no meaning-version bump. A skill
+text edit counts as an adoption effect only if it changes a "Yes means" clause.
+
+#### Seams for QA
+
+- **Guard CLI on a scratch root** (exit code, stderr text): plants for AC6 (a root
+  script, a `test/cases/` file other than s312, `WORKFLOW-ADOPTION.md`/`docs/`), AC7
+  (plain indent wrap; `# ` and `> ` prefixed wrap; a different case) and the negatives
+  (comma list, blank-line gap, a different second word). Run each in both modes: a plain
+  directory (walk) and after `git init && git add` (ls-files); also an untracked planted
+  file in a git root.
+- **Allow-file parsing and stale rows:** a row for a file with 0 hits, a missing file, a
+  duplicate, a bad number, `*` on an unlisted path, no row for a file holding one hit.
+- **Real tree:** the guard passes on the clean repository (the false-positive proof).
+- **`./check` wiring:** with the guard present and the allow file removed, `./check`
+  fails.
+- **D1:** the skill text holds no match; s320/s321/s343 pass.
+- QA scenario text must not spell the retired name (build plants by concatenation as
+  S714 does), or the `TEST-SCENARIOS.md` maximum of 9 breaks.
+
+#### AC consistency
+
+- **AC5:** narrowed by two clauses, harmless: symlinks are skipped, and untracked
+  non-ignored files are also scanned (superset). Proposed wording: "every tracked text
+  file (and untracked non-ignored ones)". No other difference.
+- **AC8:** the issue body lists `CHANGES.md` and the baseline snapshot as `*` history that
+  stays. Both hold 0 occurrences, so the AC8 stale-row clause forces their removal. Proposed
+  difference: the body's allow-list fact drops those two rows. AC8 allows `*` for the
+  history files; this design makes the captured JSON numeric (3), which is stricter,
+  not contradictory.
+- **AC6, AC7, AC9:** none. AC1-AC4: untouched.
+
+#### Maintainer decisions
+
+1. Accept dropping the `CHANGES.md` and snapshot rows (stale, 0 occurrences): recommended;
+   the alternative is to weaken the stale rule, which defeats AC8.
+2. OR43: no new contract-text change beyond D1. `skills/` is a reserved path, so the
+   D1 reword is reviewed at the release merge; the guard, its allow file and `check`
+   are not contract text.
+
+#### Effort
+
+Product: none further. QA: small-medium (about 12 scenarios, one fixture). Developer:
+small (about 70 changed lines in one file, a three-line `check` change, one skill line,
+three allow-list row edits). Reviewer: small.

@@ -12,7 +12,7 @@ are, the command that measures an agent, and an example.
 
 ## Why (the case that produced them)
 
-On #499 one Fullstack Developer agent ran 269 turns: 54.5M cache-read tokens,
+On #499 one Developer agent ran 269 turns: 54.5M cache-read tokens,
 5.0M cache-write tokens, a final context near 300k. It was continued three
 times for a script run and a commit. Each continuation re-read the whole
 context, and after each usage-limit pause the context had to be written again.
