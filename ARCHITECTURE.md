@@ -12876,3 +12876,119 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
 
 - **Effort.** S (Developer): one digest helper, a rename in `launch` and
   `resume`, a check in two verbs, `mkdir` in `post`; docs S.
+
+#### A69 addendum 2 — the launcher hands the role its exact marker command (#716 D10, fix (a))
+
+- **Problem (observed, #685).** A Product child launched with the C3 allow row
+  `Bash({SDG}/skills/pre-merge-review/model-record-emit.sh *)` called the script
+  as `cd <clone>; skills/pre-merge-review/model-record-emit.sh ...` and as
+  `bash c685/skills/...`. Under `dontAsk` both were denied, so its report had
+  no `model-record` line. The brief writer chose a form (OR32 allows a
+  relative fallback); the profile accepts one form only. Nothing ties the two.
+
+- **Decision: one command, derived from the profile row, appended by the
+  launcher.** The command the role is given is computed from the same row the
+  `--allowedTools` argument is built from, so profile and brief cannot drift.
+  The allowlist stays byte-identical (#716 D4).
+  - New helper `emit_command <role> <stage>`: take the role's `claude` `allow`
+    row whose item ends in `/model-record-emit.sh *)`; replace `{SDG}` exactly
+    as `profile_args` does; strip the leading `Bash(` and the trailing ` *)`;
+    print `<path> --role <Role> --stage <Stage>`, with `<Role>` and `<Stage>`
+    from `role_stage` (the values the run's `meta` binds). Not exactly one such
+    row: `launch` refuses ("no marker-command row for <role> in <profile>;
+    nothing started").
+  - The path must need no shell quoting: if the resolved path holds a character
+    outside `A-Za-z0-9._/+-`, `launch` refuses ("the guardrails path needs
+    quoting, so no command can match the profile row; nothing started").
+    A quoted or split path would never match the row's prefix.
+  - Both runtimes get the same command. Codex has no allow rows (its sandbox
+    lets any command run), but the one form keeps the brief identical across
+    runtimes and keeps the Codex child from guessing a path either.
+  - `--model` is not filled: the role adds its own exact model id, as the
+    Shared contract says, and the Reviewer adds `--floor-basis`.
+
+- **Channel: appended to `prompt.md`, on stdin.** No separate channel.
+  Stdin is the only input both runtimes share. A system-prompt flag is not in
+  the verified flag lists, has no Codex twin, and would be a new profile item.
+  `launch` appends one fixed block after `seal_run`, before the Codex inputs
+  block, so the order is: brief, marker block, then (Codex) inputs block. The
+  role sees exactly this, with `<C>` the helper's output:
+
+  ```text
+
+  ## Your model-record command (added by the launcher)
+
+  Run exactly this as one command, starting with this absolute path: no `cd`
+  before it, no `bash` in front, no relative path. Add only
+  `--model <your exact model id>`. Any other form is refused by your
+  permission profile. If the brief shows another form, use this one.
+
+      <C>
+
+  Paste its output unchanged as your report's first line.
+  ```
+
+  For a Reviewer, "Add only" reads "Add only `--model <your exact model id>`
+  and `--floor-basis '<one sentence>'`". `resume` appends the same block to
+  its continuation `prompt.md`, with role and stage read from the old run after
+  `verify_run`, since a resumed run writes a new `report.md` whose line 1 is
+  checked too.
+
+- **Digest and stored brief (addendum 1).** `prompt.md` stays "the text sent",
+  so it holds the brief plus the block; the orchestrator's prompt file is never
+  changed. The block is not a bound field and the digest is unchanged: the
+  block is a function of `role`, `stage` (both bound) and the launcher's own
+  `$SDG`, and it is consumed once, when the supervisor starts the child. `post`
+  and `resume` never read `prompt.md`.
+
+- **Brief check.** `brief_check` runs on the orchestrator's file, before the
+  block exists, so the block cannot make a failing brief pass: a brief with no
+  emit command, or with a wrong `--role` or `--stage`, is still refused (S744
+  unchanged). A69's sentence that the inputs block "holds no marker command"
+  stays true of that block; the marker block holds one by design, added after
+  the check. `resume` still runs no brief check.
+
+- **What the brief writer still writes.** Everything as today. It still writes
+  an emit command with `--role` and `--stage` (OR31, OR32), since the core
+  requires one and the same brief serves an Agent dispatch. Its path form no
+  longer matters for a launched role: the block names the form that works.
+
+- **Falsifying check.** (1) A child that runs `<C> --model <id>` is not
+  refused: on stubs, `<C> --model x` starts with the prefix of exactly one
+  `--allowedTools` argument (`Bash(<P> *)`, prefix `<P> `) of the child's argv.
+  Live, as OR46 (a) probe P8: one Claude launch whose brief carries the
+  relative `cd` form yields a report whose line 1 is an `ok` marker, with no
+  "requires approval" for the script in `stream.jsonl`. (2) The D4 rows are
+  byte-identical: `git diff 78e795f -- skills/role-contracts/process-profiles.tsv`
+  is empty, and the `docs/model-routing.md` profile block equals its 78e795f
+  text.
+
+- **Seams for QA (stubs).** New scenario S753 (next free on every branch;
+  re-check at merge, OR41): the stub's stdin, for Claude and Codex, launch and
+  resume, all five roles, is the brief followed by the block, byte for byte,
+  with `<C>` built from the profile row and `meta`'s role and stage; the brief
+  file is unchanged; the Codex inputs block follows the marker block; a profile
+  copy with no or two emit rows, and `SPEC_DRIVEN_GUARDRAILS_DIR` with a space,
+  refuse and start nothing; point (2) above. S743 ("byte for byte for Claude
+  (`prompt.md` equals the brief)") and S746 (resumed stdin equals the
+  continuation prompt) change to "the brief, then the marker block"; their
+  case lines `S743/prompt-md-is-the-brief`, `S743/claude-stdin-is-the-prompt-file`
+  and `S746/<name>-stdin-is-the-prompt-file` change with them.
+
+- **AC consistency.** None contradicted. AC2 and AC8 hold (stdin from a
+  file; the inputs block is unchanged). AC3 holds: the check sees the
+  orchestrator's brief. AC7 holds: no profile item changes. AC11 gains one docs
+  item: the marker block and the two new refusals.
+
+- **Contract text (OR43).** None required. The Shared section's "the
+  `model-record-emit.sh` command in your dispatch prompt" stays true: the block
+  is in the prompt and says it takes precedence.
+
+- **Violated when:** a launched or resumed role's stdin lacks the block, or the
+  block's command differs from the profile row with `{SDG}` resolved plus
+  `--role`/`--stage` from `meta`; the block reaches `brief_check`; the profile
+  file or its docs block changes for this fix.
+
+- **Effort.** Developer S (one helper, two appends, two refusals; docs S).
+  QA S (S753, two scenario edits). Orchestrator S (probe P8, wall time).
+  Review S. Product none.
