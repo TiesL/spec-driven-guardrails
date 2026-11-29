@@ -65,3 +65,14 @@ requirement applies to **all** functionality in the PRD, even items
 unrelated to that piece of work. If you fill in the field for the first
 time in a project with an existing backlog, do so in a PR that also
 addresses that backlog or deliberately records it as debt.
+
+**Link 2, recorded at Test (only when this project's `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes).**
+Link 2 is an issue's `**Covers:**` line naming each scenario that work item
+specifies. QA writes the issue's whole `**Covers:**` line in its Test report
+(one column-0 line: the issue's current tokens plus every scenario ID QA
+assigned or changed), and the orchestrator applies it unchanged with
+`covers-apply.sh`, after QA's report and before Implementation (the QA entry
+in `role-contracts`). Range-like or prose pieces get a warning from
+`scenario-gate.sh` and never count as coverage; the grammar above is
+unchanged. A PR that adds a scenario no issue names is a blocking finding at
+review and at the merge guard (`pre-merge-review`).

@@ -12514,3 +12514,515 @@ the affected runtime; observations are kept and FAILs routed by #680 AC5.
 evidence commit OID plus the private path; Product may adopt that wording.
 #731 Q5's unconditional pass-and-fail pair still needs Product reconciliation to
 D5. No other AC is contradicted or narrowed.
+
+### A71 — Link 2 recorded at Test: QA writes the `**Covers:**` line, `covers-apply.sh` applies it, the gate blocks only what the PR adds, all behind `traceability-link-2` (#767; F13)
+
+Status: Architect, Planning, 2026-11-29. Evidence base: `origin/main` =
+merge base = 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8; no PR exists yet. A71
+is the next free number: `main` ends at A63; A64-A66 are on
+`feature/724-keep-backlog-board-current` and `release/742-process-hygiene`,
+A67 on `feature/757-launch-roles-as-processes`, A68 on
+`release/742-process-hygiene` and `wip/726-role-clone-lifecycle`, A69 on
+`feature/716-route-roles-through-wrapper`, A70 on `wip/685-developer-only`
+(heading grep over every remote branch, 2026-11-29).
+
+- **Measured and verified inputs.** Each item names the check that falsifies it.
+  - [V] `skills/pre-merge-review/scenario-gate.sh .` on 16ad3aa prints 0 lines
+    (run 2026-11-29). It takes only `<project_dir>`, reads the local
+    `TEST-SCENARIOS.md`, reads issues once with `gh issue list --state all
+    --limit 500 --json body`, prints `<id> is covered by no issue (link 2)`
+    and exits 0 (read the script).
+  - [V] The repo has 468 issues (`gh issue list --state all --limit 500
+    --json number` length, 2026-11-29): 32 below the read limit.
+  - [V] Of the bodies read, 117 issues hold 229 comma pieces on a column-0
+    `**Covers:**`/`**Dekt:**` line that do not match
+    `^[A-Z]{1,2}[0-9]+[a-z]?$` (examples: `none`, `S736–S742 (proposed
+    reservation; QA takes final numbers)`, `S261-S263`); 30 of those issues
+    hold an ID-shaped piece. 12 issues hold more than one such line (#51, #369,
+    #371, #378, #392, #402, #507, #590, #599, #640, #647, #651). Counted with
+    a Python pass over the same JSON read, 2026-11-29.
+  - [V] `answered_yes` (`lib/changes.sh`) reads only `WORKFLOW-ADOPTION.md`'s
+    Answer column; it needs no `CHANGES.md` entry. Its callers already include
+    two gates (`model-record-gate.sh`, `route-child.sh`) and the merge guard.
+  - [V] `session-context.sh` prints a yes-only file only for a `CHANGES.md`
+    entry whose `**Reaches session:**` field declares it
+    (`reaches_session_values "$changes"`). With no `CHANGES.md` entry (D4,
+    Q1, AC9), that channel cannot carry a yes-only rule for this row.
+  - [V] `check_role_play_guard` (`hooks/git-guardrails`) is the pattern to
+    copy: `answered_yes` first, PR number via
+    `resolve_stray_closes_pr_number`, run the gate, relay its `*-unchecked:`
+    lines as a warning, block on its finding prefix. It runs inside
+    `check_merge_guard`, so the `quality-review-before-merge` no answer and
+    `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1` turn it off too.
+  - [V] OR46 (a) reads "run one named repo script or command, report its
+    output". `pipeline-override.sh` is already an orchestrator-run repo
+    script that writes to an issue (OR34).
+  - [V] The highest rule ID is OR48 on every branch's
+    `orchestrator-rules.tsv`; A67 reserves OR49-OR54. The highest scenario ID
+    is S717 on `main` and S752 on `feature/716-route-roles-through-wrapper`;
+    open issues reserve S722 (#745), S729 (#755), S735-S742 (#716, #726/#769).
+  - [U] Whether GitHub stores an issue body sent with CRLF line ends, or
+    without a trailing newline, byte-unchanged on read-back (Product's round-2
+    report saw a trailing-newline difference). The Developer's first probe
+    settles it on a scratch issue.
+
+- **Decision.** [A] One adoption row, `traceability-link-2`, gates every new
+  behaviour. A project that does not answer it yes runs today's code paths,
+  unchanged. In a yes project: QA's Test report carries the issue's whole
+  `**Covers:**` line; `covers-apply.sh` writes that line into the issue,
+  mechanically or not at all; `scenario-gate.sh` splits its gaps into
+  PR-added (blocking) and pre-existing (informational), warns on non-token
+  pieces and on a full read; the merge guard refuses `gh pr merge` on a
+  PR-added gap. No `CHANGES.md` entry, no change to `ORCHESTRATOR.md`,
+  `orchestrator-rules.tsv`, `session-context.sh` or the token grammar.
+
+```mermaid
+flowchart LR
+  QA["QA Test report<br/>(one column-0 **Covers:** line)"] -->|comment id| AP["covers-apply.sh &lt;issue&gt; &lt;comment&gt;<br/>OR46 (a), orchestrator"]
+  AP -->|refuse: route=Product/QA| R[owning role]
+  AP -->|PATCH + read back| ISS[(issue body)]
+  ISS --> G["scenario-gate.sh &lt;dir&gt; &lt;pr&gt;"]
+  PR[(PR head / base TEST-SCENARIOS.md)] --> G
+  G -->|link2-new: / link2-pre-existing:| REV[Reviewer verdict]
+  G -->|link2-new: / link2-unchecked:| MG[merge guard]
+  ROW{{"traceability-link-2 yes?"}} -.-> AP & G & MG
+```
+
+- **Module 1: the adoption row.** Name `traceability-link-2` (OR41: the
+  existing line is `traceability-link-1` for F13's link 1; the next number on
+  that line is 2; `ci-link-3-hard-block` sits on the `ci-` line). One row in
+  this repo's `WORKFLOW-ADOPTION.md`, answer `yes`, dated, Notes stating that
+  it is self-adopted in the PR that builds it and has no `CHANGES.md` entry by
+  D4/Q1. Its only reader is `answered_yes`, called by the three Modules below;
+  QA and the orchestrator read the row through the conditional skill text.
+  Interface: the row id string. When the row is later offered to adopters, a
+  `CHANGES.md` entry with that id is all that is added (that change's own
+  decision).
+
+- **Module 2: `lib/link2.py`, the pure core (new).** Two verbs, no network, no
+  git, inputs as files, output on stdout:
+  - `classify --issues <json> --head <file> --base <file>|--no-base --limit <n>
+    [--pr <n>]`: from the issue read (`[{number, body}]`) and the two
+    `TEST-SCENARIOS.md` texts, prints the gate's yes-mode lines (Module 3).
+  - `plan --body <file> --comment <file> --issue <n>`: decides the apply step
+    (Module 4) and prints either `refuse <route> <reason>` or `write
+    <replaced|added|unchanged>` plus the new body on a file it is given.
+  It owns, once: what a Covers line is (column 0, `**Covers:**`, and for the
+  gate also `**Dekt:**`, CR stripped, same as the gate and
+  `check-traceability.sh` today), how a line splits into pieces (comma,
+  trimmed), the token grammar (the same literal regex), and the heading-ID
+  regex (same as the gate's). Two callers, the gate and the apply script, so
+  the shared parsing has real Leverage; Locality: a grammar question has one
+  answer file. Deletion test: without it the gate and the apply script would
+  each carry a Covers-line parser and they could disagree on which line
+  counts, which is exactly the failure mode the apply script must not have
+  (it must write the line the gate reads). The no-path bash pipeline in
+  `scenario-gate.sh` stays as it is and does not call this Module (AC9 by
+  construction); that duplication is accepted and bounded to the no-path.
+
+- **Module 3: `scenario-gate.sh` (changed).** Interface:
+  `scenario-gate.sh <project_dir> [<pr-number>]`, findings on stdout, warnings
+  on stderr, exit 0 always (as `model-record-gate.sh`).
+  - Not yes (`answered_yes <project_dir> traceability-link-2` false, or the
+    lib is unreadable): today's code, unchanged; a second argument is ignored.
+    Output byte-identical with or without it.
+  - Yes, read: one issue read, `gh issue list --state all --limit 500 --json
+    number,body` (same call and limit, one more field). With a PR number: one
+    REST read `repos/{owner}/{repo}/pulls/<n>` (head SHA, base ref), then the
+    raw `TEST-SCENARIOS.md` at the head SHA and at the base ref's current tip
+    (`contents/TEST-SCENARIOS.md?ref=...`, raw media type; a 404 at base means
+    no base IDs). PR-added IDs = heading IDs at head minus heading IDs at the
+    base tip: what the merge would add to the base. A moved or re-worded
+    heading is not added; a renumbered one is. The local file is not read in
+    yes mode with a PR number, so the Reviewer (in the PR checkout) and the
+    merge guard (in any checkout) get the same answer.
+  - Yes, findings: `link2-new: <id> is added by PR #<n> and covered by no
+    issue (link 2)` (blocks); `link2-pre-existing: <id> is covered by no issue
+    (link 2)` (informational). A covered ID prints nothing.
+  - "Cannot judge" (AC10): when the read returns `>= 500` issues, issues older
+    than the read may name any uncovered ID, and no read the gate makes can
+    tell which. So at the limit every uncovered pre-existing ID is one the
+    gate cannot judge: none is printed, and one stderr warning says
+    `warning: scenario-gate read 500 issues (its limit); older issues are
+    unread, so pre-existing link-2 gaps are not reported`, with the count
+    read. `link2-new:` lines still print. Rejected: deciding per ID from the
+    commit that added the heading (its `#N` against the oldest issue read):
+    a heuristic over squash subjects that #766 showed ambiguous (S460-S469),
+    and checkout-dependent in the merge guard. Consequence, stated not asked:
+    this repo reaches 500 issues in about 32 issues, after which only
+    PR-added gaps are reported here; that is Q4's accepted trade.
+  - Non-token pieces (AC7): one stderr warning line per issue,
+    `warning: scenario-gate: #<n> **Covers:** pieces that are not tokens count
+    as no coverage: "<piece>"; "<piece>"`, every piece named, in body order.
+    One line per issue rather than per piece halves the volume (117 lines
+    instead of 229 on today's read) and still names issue and piece. No piece
+    is counted as coverage; nothing blocks on it.
+  - Fail-open (AC8): no `gh`, a failed issue read or a failed PR read prints
+    `link2-unchecked: <reason>` on stdout plus a stderr warning, and no
+    `link2-new:` line. Without a PR number in yes mode the gate prints
+    `link2-unchecked: no PR number, so PR-added IDs are unknown` and then
+    today's unsplit lines from the local file (non-blocking).
+  - Bash 3.2, no `eval`, own directory resolved with `pwd -P` (as
+    `model-record-gate.sh`), `lib/changes.sh` and `lib/link2.py` relative to
+    it; JSON handled in `python3 -I`.
+
+- **Module 4: `covers-apply.sh <issue> <qa-report-comment-id|url>` (new, repo
+  root, resolved through `$SPEC_DRIVEN_GUARDRAILS_DIR`, run from the
+  project's checkout like `pipeline-override.sh`).** The orchestrator passes
+  the QA report's comment, never a retyped line: "unchanged" holds by
+  construction, and the same call works whether QA posted the comment
+  (in-session today) or A67's `post` did.
+  - Refuses (exit 1, no write, prints `covers-apply: refused: <reason>;
+    route=<Product|QA>`): project not yes (no `gh` call at all); the comment
+    is not on that issue, its first line is not a well-formed `model-record`
+    marker with `stage=Test` (parsed by `lib/model-record.sh`, no new regex),
+    or it holds zero or several column-0 `**Covers:**` lines (route QA); a
+    piece of QA's line is not a token (QA); the body holds several column-0
+    `**Covers:**` lines (Product); QA's tokens are not a superset of the
+    existing line's (Product); the existing line holds a non-token piece
+    (Product, Q2); there is no line and not exactly one column-0 `## Related`
+    heading (Product, Q2).
+  - Writes: one line replaced in place, or, with none, inserted after the last
+    non-blank line of the `## Related` section; every other byte kept, each
+    line's own terminator kept (CRLF or LF; an inserted line takes its
+    predecessor's). If the predecessor has no terminator (the body has no
+    final newline), it gains the body's own line terminator (CRLF if the body
+    uses CRLF, else LF) and the inserted line goes last without one, so the
+    body still ends without a final newline. If the line already equals
+    QA's: `unchanged`, no write.
+    The new body goes as JSON through `gh api -X PATCH ... --input`, so no
+    form encoding touches it. Just before writing, the body is read again and
+    must equal the first read (narrows the concurrent-edit window; issues
+    have no conditional PATCH). If it differs, nothing is written and the
+    script exits 6 with `covers-apply: refused: issue body changed since it
+    was read; nothing written; rerun`. A distinct code, because the caller's
+    answer differs: exit 3 (`gh` failed) and exit 1 (a refusal routed to a
+    role) do not apply; the orchestrator just reruns.
+  - Read-back: the body is read again and must equal the planned body (a
+    single trailing-newline difference tolerated only if the [U] probe shows
+    GitHub makes it). On mismatch it PATCHes the original back, reads back
+    again, exits 4 (`restored`, route Product); if the restore fails it exits
+    5, prints that the body may be partially edited and the path of the saved
+    original (`mktemp`), for the human. Exit 3: `gh`/network failed before
+    any write. Exit 6: body changed between the two pre-write reads. Exit 2: usage. Exit 0: `covers-apply: #<n> **Covers:**
+    replaced|added|unchanged; read back equal` plus the line.
+  - Deletion test: without it the orchestrator would hand-edit an issue body,
+    which OR46 forbids, or QA would need `gh` write, which D1 rules out. One
+    caller, so no Seam is introduced; `gh` is the external dependency, faked
+    on `PATH` in tests as every gate test does (the real seam: real `gh` and
+    the fake).
+
+- **Module 5: merge guard, `check_link2_guard` (changed `hooks/git-guardrails`).**
+  Called after `check_role_play_guard` inside `check_merge_guard`.
+  `answered_yes "$project_root" traceability-link-2 || return 0` first, so a
+  no project makes no extra call. Runs `scenario-gate.sh "$project_root"
+  <pr>`, relays `link2-unchecked:` lines as one warning, blocks on any
+  `link2-new:` line with a message naming the IDs and the fix: QA's
+  (superseding) report carries the line, the orchestrator runs
+  `covers-apply.sh`. It owns no rule: the gate decides, the guard reads a
+  prefix (the `role-played:` pattern). Cost: one issue read (about 3.7 s
+  measured) and three REST reads per `gh pr merge`; the Bash PreToolUse hook
+  has no timeout set.
+
+- **Where the OR46 addition lives, and #716/#757.** [A] The apply step is an
+  OR46 (a) step as worded today ("run one named repo script"); its trigger
+  and timing are stated once, yes-only, in `role-contracts`' QA entry (the
+  "Before Implementation" paragraph), which the orchestrator reads when it
+  quotes QA's contract (OR9): after each QA report that carries a
+  `**Covers:**` line, run `covers-apply.sh`, and only then dispatch the
+  Developer; a refusal is reported and routed as the script's `route=` says,
+  never repaired (OR46's failing-command rule). `ORCHESTRATOR.md` and the
+  inventory stay byte-identical, so AC9 holds for session rules by
+  construction and #724's pending OR46 rewording (A65 addenda 5-6) does not
+  conflict. Rejected: a new OR55 in `ORCHESTRATOR.md` (changes every
+  `process-multi-agent-roles` project's session text, against AC9; slot 1
+  had 33 characters of room per A67); a yes-only rules file (its only
+  delivery channel is a `CHANGES.md` `Reaches session` field, which D4/Q1
+  exclude, or a second declaration source in `session-context.sh`, a
+  Locality loss). This is contract text: Q1. The mechanical backstop is
+  Module 5: a forgotten apply step cannot merge.
+  - [A] The apply step stands alone now; nothing waits for #716/#757.
+    `covers-apply.sh` reads the posted comment, so A67's `post` needs no hook:
+    `post` keeps its single job (post unaltered, read back) and the
+    orchestrator runs the apply step after it, as in-session. #757's
+    `PROCESS-LAUNCH.md` may add one cross-reference; it does not depend on it.
+
+- **Text changes (AC4).** All conditional on the row, so adopters on symlinks
+  read the condition and do nothing: `role-contracts` QA entry (the line,
+  superset of the issue's current tokens plus every ID assigned or changed,
+  tokens only, column 0, one per report; the orchestrator step above);
+  `write-spec` § "Recording coverage" (who writes the issue's line, who
+  applies it and when; ranges and prose are warned and never coverage; the
+  grammar unchanged); `pre-merge-review` § "Link 2" (run with the PR number;
+  `link2-new:` is a blocking finding, request-changes, and the guard refuses
+  on its own; `link2-pre-existing:` and the warnings are informational; in a
+  no project today's sentence stands). A blocking `link2-new:` is class
+  `test` (QA writes the missing line), routed by OR17 as today.
+
+- **Bootstrap.** #767's own PR adds S753 onward, and once the branch answers
+  the row yes the guard checks that PR too. After Implementation the
+  orchestrator runs the branch's `covers-apply.sh` on #767 with QA's report
+  (an OR46 (a) step), before Review.
+
+- **AC consistency.**
+  - AC1: consistent. The design fixes the form (column 0, exactly one line per
+    report) and makes the line a superset of the issue's current tokens (Q3).
+  - AC2: consistent. The script reads the line from QA's comment rather than
+    taking it as an argument; "added under `## Related`" is defined as after
+    the section's last non-blank line.
+  - AC3: narrowed by additions, pending Product/maintainer (Q2): three more
+    refusals (existing line with a non-token piece; no or several `## Related`
+    headings when adding; QA comment not on the issue, without a Test marker,
+    or with zero or several lines). "Leaves no partial edit" holds except when
+    the restoring write itself fails, which exits 5 with the original saved.
+  - AC4: consistent; the "rules file the Architect picks" is `role-contracts`'
+    QA entry, and the step is OR46 (a) (Q1).
+  - AC5: consistent. Clarification for Product: the merge guard's existing
+    escape hatch (`CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1`) and a
+    `quality-review-before-merge` no also pass it, as for `role-played:`;
+    "only adding the ID clears it" is otherwise exact. "Adds a scenario
+    heading" = an ID at the PR head absent at the base tip.
+  - AC6: consistent; below the limit pre-existing gaps print as
+    `link2-pre-existing:`, at the limit AC10 applies.
+  - AC7: consistent; one warning line per issue names every piece.
+  - AC8: consistent; `link2-unchecked:` plus warning, no block.
+  - AC9: consistent. Gate, guard and session output byte-identical by the
+    `answered_yes` branch and an untouched `ORCHESTRATOR.md`. Skill files
+    adopters see through symlinks gain conditional sentences: their text
+    bytes change, their behaviour does not; AC9 names gate, guard and session
+    rules, which do not change.
+  - AC10: consistent; "cannot judge" = every uncovered pre-existing ID once
+    the read is full (reasoned above).
+
+- **Maintainer questions (OR43).**
+  1. Contract text: accept the apply step as an OR46 (a) step whose trigger
+     and timing live yes-only in `role-contracts`' QA entry, with
+     `ORCHESTRATOR.md` unchanged and no new OR ID now? Recommendation: yes;
+     give it a rule ID (OR55 or the next free) when the row gets its
+     `CHANGES.md` entry and a yes-only delivery channel.
+  2. Departure from AC3: add the three refusals above (all route Product
+     except a malformed QA comment, which routes QA)? Recommendation: yes;
+     the existing-prose refusal keeps the script from deleting Product's
+     words, and pushes Discovery towards token-only Covers lines (D3).
+  3. Spec content beyond scope: PRD F13 decision d says link 2 is a
+     `pre-merge-review` gate; in a yes project it now also blocks at the
+     merge guard. Add a short F13 paragraph (Product) in #767?
+     Recommendation: yes, before Test.
+  4. AC7 volume: about 117 warning lines per gate run on today's issues. Keep
+     it (no historic edits), or have Product tokenise the prose Covers lines
+     of the 30 issues with ID-shaped pieces in a separate issue?
+     Recommendation: keep it now, file the follow-up.
+
+- **Handoff, QA.** Next free scenario ID S753 (S718-S752 are used or reserved
+  on open branches and issues). Proposed, `Covers: F13`, QA assigns final:
+  S753 QA report's Covers line and the conditional QA/write-spec text (AC1,
+  AC4); S754 apply replaces the one line byte for byte (AC2); S755 apply adds
+  under `## Related`, CRLF kept (AC2); S756 every refusal, with route, and no
+  PATCH recorded by the fake `gh` (AC3); S757 read-back mismatch restores,
+  exit 4, and failed restore exits 5 (AC3); S758 apply refuses in a non-yes
+  project with no `gh` call (AC9); S759 gate split: added-uncovered
+  `link2-new:`, pre-existing `link2-pre-existing:`, moved heading not new
+  (AC5, AC6); S760 non-token warning per issue, not coverage, exit 0 (AC7);
+  S761 500-issue read: one warning with the count, no pre-existing line,
+  `link2-new:` still printed (AC10); S762 yes-mode fail-open on no `gh`,
+  failed issue read, failed PR read, no PR number (AC8); S763 guard refuses
+  on `link2-new:`, warns and passes on `link2-unchecked:` (AC5, AC8); S764
+  non-yes project: gate output with and without a PR number equal to today's,
+  guard makes no extra `gh` call, `session-context.sh` output unchanged (AC9);
+  S765 `pre-merge-review` text: `link2-new:` blocks, pre-existing informs
+  (AC5, AC6). T3 and T5 stay unchanged as the no-path regression.
+
+- **Handoff, Developer.** New: `lib/link2.py`, `covers-apply.sh`. Changed:
+  `skills/pre-merge-review/scenario-gate.sh`, `hooks/git-guardrails`,
+  `WORKFLOW-ADOPTION.md` (one row), `skills/role-contracts/SKILL.md` (QA
+  entry), `skills/write-spec/SKILL.md`, `skills/pre-merge-review/SKILL.md`.
+  Not touched: `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `CHANGES.md`,
+  `session-context.sh`, `templates/check-traceability.sh`, the grammar. First
+  probe: the [U] read-back normalization on a scratch issue, closed after.
+- **Checks (OR48).** `bash -n` and `shellcheck` on the three changed or new
+  shell files; `python3 -I -m py_compile lib/link2.py`; `./test/run.sh
+  <fragment>` for every test case or fixture that names a changed file
+  (`grep -l` each changed path over `test/cases` and `test/fixtures`: today
+  that includes t3_t5, s132, s183-s186, s260-s263, s337, the role-contracts
+  text pins such as s158-s160, s203, s207, s238, s378, s465-s479, the
+  pre-merge-review text pins such as s28, s140, s162, s185, s193, s206, and
+  write-spec's s70), plus S753-S765; `./check-traceability.sh` for the new
+  scenarios; pre-commit hooks on each commit; full `./check` once before the
+  PR opens. No differential behaviour run: `ORCHESTRATOR.md` is unchanged.
+
+- **Effort (design share).** `lib/link2.py`: S-M. Gate yes-path: M.
+  `covers-apply.sh` with read-back and restore: M (most risk in the [U]
+  normalization). Guard check: S. Row and conditional texts: S. Overall M.
+
+- **Violated when:** a non-yes project's gate, guard or session output
+  changes; `covers-apply.sh` writes anything but the one `**Covers:**` line,
+  writes without a read-back, or takes the line from anywhere but QA's
+  comment; the guard decides link 2 itself instead of reading `link2-new:`;
+  the gate counts a non-token piece as coverage, reads more than 500 issues,
+  or prints a pre-existing gap after a full read; `ORCHESTRATOR.md` or
+  `CHANGES.md` changes for this item.
+
+#### A71 addendum 1 (Architect, Planning, 2026-11-29): #767 against four preservation pins, and the Codex guard bundle — RESERVED-PROTECTION EDIT
+
+Loop-back from Implementation (Developer report on #767, comment 7258352088;
+finding class `design`, confirmed here: A71 named files to change without
+deciding how four existing pins accommodate them, nor whether the Codex guard
+bundle carries the link-2 step, so a correct code change could not pass).
+Evidence base: branch head `01999ee`; the four scenarios pass at `31e77f1` and
+fail at `01999ee`. Reviewer and maintainer attention: S593's byte pin on
+`hooks/` and `skills/pre-merge-review/` is a protection A54 D6 reserves to the
+maintainer (A62 addendum 1); this addendum changes its expectations (Q5
+below). Tags: [V] verified, [A] Architect decision. A71's text above is not
+edited.
+
+- **Measured.** [V] `git diff b22b476 31e77f1` over S593's pinned paths
+  changes only the three documented substitution lines; #767 is the first
+  substantive change to them since #645. #767's diff to pinned files:
+  `skills/pre-merge-review/SKILL.md` and `skills/role-contracts/SKILL.md` each
+  get one contiguous prose insertion (11 and 10 lines); `hooks/git-guardrails`
+  gets two code hunks (one call line, a 58-line function);
+  `skills/pre-merge-review/scenario-gate.sh` two (header comment, a 108-line
+  block). No new file lands under `hooks/` or `skills/pre-merge-review/`.
+  Anchors, each occurring exactly once: in `b22b476`'s
+  `skills/pre-merge-review/SKILL.md`, `"\n\n**Link 3 — does *this* PR
+  reference an issue?**"`; in `51178851`'s `skills/role-contracts/SKILL.md`,
+  `"QA writes no test code.\n\n**Evidence / gates it produces:** test
+  strategy"`. The bundled `hooks/git-guardrails` resolves the gate as
+  `$own_dir/../skills/pre-merge-review/scenario-gate.sh` and the gate resolves
+  `$own_dir/../../lib/link2.py` and `lib/changes.sh` (already bundled); the
+  bundle keeps sibling directories, so both paths resolve inside it. S407
+  ablates every listed file except `hooks/rules.sh` and requires the refusing
+  verdict to change.
+
+- **Intent of each pin.** [A] S593's hook and gate byte pin was #645's scope
+  guard ("the panel adds no gate, hook or parser"), a claim about a finished
+  diff (A57 addendum 2, reason 3). S626/S659's role-contracts pin is #646's
+  guard that merge-risk policy lives in its own skill and the role contracts
+  gain no copy of it. Neither intent covers #767, which is a later, separately
+  designed and reviewed change. Both pins stay; each gets an exact allowance
+  for #767, and nothing else moves (no baseline commit moves: a branch commit
+  is lost in the squash, A62 addendum 1 option 2).
+
+- **D1, S593: prose by exact insertion, code released by path.** [A]
+  - `skills/pre-merge-review/SKILL.md`: stays byte-pinned. Its expected bytes
+    become `b22b476` with two count-1 substitutions in order: the existing
+    `wip/`→`prep/` one, then the anchor above replaced by `"\n\n"` + #767's
+    Link 2 paragraph (as committed) + the anchor. `SUBSTITUTIONS` holds a
+    tuple of pairs per path; every existing control applies per pair (count 1
+    at the merge base, unapplied, wrong bytes, a further line).
+  - `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh`:
+    leave S593's byte pin, by a fixed `RELEASED` table in the fixture mapping
+    exactly these two paths to `A71 addendum 1 (#767)`. Reason: encoding about
+    170 lines of code as substitution literals copies the implementation into
+    the oracle (implementation-coupled, `tdd-seams`), and every Review fix in
+    #767 or later would have to re-copy it. Their behaviour is guarded where
+    it is specified: T3/T5 and S764 (non-yes gate and guard output
+    byte-identical, no extra `gh` call), S759-S763, and the existing
+    merge-guard scenarios. The `git-guardrails` `wip/`→`prep/` substitution
+    leaves `SUBSTITUTIONS` with it (a substituted path must be pinned).
+  - Controls added: `RELEASED` must equal exactly that two-path set (a third
+    entry, or a released path that is outside `hooks/`/`skills/pre-merge-review/`
+    or absent, fails `593/released/set`); a changed byte in any other pinned
+    file still fails `593/protected-byte/<path>`; the existing ancestor,
+    merge-base-green and extra-byte controls stay for every pinned path.
+  - Rejected: release of all of `hooks/` and `skills/pre-merge-review/`
+    (beyond #767's need; the next change re-asks the question with its own
+    evidence); a digest re-pin per path (a second copy that each fix commit
+    must bump); substitutions for the two code files (above).
+
+- **D2, S626 and S659: one more count-1 substitution.** [A] Append to
+  `ROLE_CONTRACTS_SUBSTITUTIONS` (`test/fixtures/merge-risk-646.py`) the pair
+  (anchor above, `"QA writes no test code.\n\n"` + #767's Link 2 QA-entry
+  paragraph as committed + `"\n\n**Evidence / gates it produces:** test
+  strategy"`). The shared helper already serves both scenarios (A62
+  addendum 3), so S626 and S659 keep one meaning; the existing loops yield
+  the `substitution-3-only` mutant. A71 is the sanctioning decision; any later
+  wording change to that paragraph updates this one literal in the same
+  commit.
+
+- **D3, Codex guard bundle: carry the link-2 step.** [A] Add
+  `skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py` to
+  `adapters/codex/guard-bundle.list` (ten files), as #651 (A52) did for
+  `lib/model-record-epic.py`. Without them a trusted bundled hook in a yes
+  project silently skips link 2 (`[ -x "$gate" ] || return 0`, no warning),
+  so Codex sessions would merge a PR-added uncovered scenario that a Claude
+  session refuses, and S408's closure claim would be false. Runtime
+  consequences, stated, not asked: in a non-yes project the bundled guard is
+  unchanged (`answered_yes` first, AC9); an installed bundle stays at its old
+  revision (status `stale`) until TiesL refreshes it with `--hooks` outside the
+  sandbox, as for every source change; a content-only refresh does not
+  re-prompt hook trust, so existing trust extends to the two files, the
+  property #594 documented and #651 already used; the merge hook stays
+  optional and off by default.
+
+- **D4, open point 3: hiding unsplit lines at a full read without a PR number
+  is intended.** [A] Without a PR number every uncovered ID is unsplit, so
+  none can be shown to be PR-added; at a full read (`>= 500` issues) each may
+  be named by an unread older issue, which is exactly A71's "cannot judge"
+  (AC10). Printing them would print pre-existing gaps after a full read,
+  which A71's "Violated when" forbids. So in yes mode without a PR number, at
+  a full read the gate prints `link2-unchecked: no PR number, so PR-added IDs
+  are unknown`, the single limit warning on stderr, and no per-scenario line;
+  below the limit it prints today's unsplit lines. Non-blocking either way
+  (the guard always passes a PR number or skips). This is designed behaviour
+  without a scenario, so it goes to QA, not the Developer.
+
+- **AC consistency.** None of D1-D4 contradicts or narrows an AC. D3 keeps
+  AC9 (non-yes unchanged) and extends AC5's guard to Codex sessions; D4 is
+  AC8 plus AC10.
+
+- **Handoff, QA (scenario text).**
+  - S593: replace "three documented substitutions (A62 addenda 1–2,
+    #713/#719)" with the D1 set: substitutions in
+    `skills/pre-merge-review/SKILL.md` (the `wip/` path, then #767's Link 2
+    paragraph inserted before the Link 3 heading) and `hooks/agent-dispatch.py`
+    (the role row); add an "Amended by #767 (A71 addendum 1)" line: the byte
+    pin no longer covers `hooks/git-guardrails` and
+    `skills/pre-merge-review/scenario-gate.sh`, released by a fixed two-path
+    list; every other pinned path keeps its pin. Mutation controls: a third
+    released path, a released path outside the pinned set, the Link 2
+    insertion unapplied or with different bytes, a changed byte in any other
+    pinned file. Falsifier: S593 passes with a third released path, or with
+    any other pinned path changed.
+  - S626: Then and Falsifier read "equals A after exactly three count-1
+    substitutions: the two `wip/` to `prep/` ones and #767's Link 2 QA-entry
+    insertion (A71 addendum 1)"; any partial-substitution result fails.
+    S659's text names no role-contracts pin (grep), so it stays as is.
+  - S407: add a link-2 arm, as #651's release-shaped arm: in a project
+    answering `traceability-link-2` yes, a PR that adds an uncovered heading
+    is refused by the complete bundle; ablating `scenario-gate.sh` or
+    `lib/link2.py` lets it pass (neither changes the role-play fixture's
+    verdict).
+  - S410: "all eight files" becomes "all ten files".
+  - S761 (or a new ID): a yes-mode run without a PR number at a full read
+    prints `link2-unchecked:` and the limit warning and no per-scenario line;
+    the same run below the limit prints the unsplit lines (D4).
+  - After the text, a superseding QA report carries #767's whole
+    `**Covers:**` line if any ID is added.
+
+- **Handoff, Developer (test code and bundle).** After QA's text:
+  `test/fixtures/temporary-panel-645.py` `preservation_checks()` (tuple of
+  pairs per path, the Link 2 pair, `RELEASED` with its controls, the
+  `git-guardrails` pair removed); `test/fixtures/merge-risk-646.py`
+  (`ROLE_CONTRACTS_SUBSTITUTIONS` third pair); `adapters/codex/guard-bundle.list`
+  (two lines); `adapters/codex/permission-baseline.md` (ten files, both named,
+  one sentence that the bundled gate needs `lib/link2.py` for yes mode);
+  `test/fixtures/codex-594.py` (`FILES`, the "eight accepted paths" message,
+  the S407 link-2 arm, reusing `test/fixtures/link2-helpers.sh`); the D4
+  case. Checks: `bash test/cases/s593_temporary_panel.sh`, S626, S659,
+  S405-S410, S753-S765, then the full `./check` in a clean clone.
+
+- **Violated when** (added to A71): S593 releases a path other than the two
+  above, or accepts a changed byte in any still-pinned file; S626/S659 accept
+  any role-contracts change beyond the three substitutions; the bundle list
+  lacks `scenario-gate.sh` or `lib/link2.py` while the guard calls the gate;
+  the gate prints a per-scenario line after a full read in yes mode without a
+  PR number.
+
+- **Maintainer question (OR43, reserved protection).** Q5: accept D1, the
+  release of `hooks/git-guardrails` and `scenario-gate.sh` from S593's #645
+  byte pin (prose files keep exact insertions)? Recommendation: yes. The
+  alternative keeps every file pinned by copying about 170 lines of code into
+  the fixture, re-copied at each fix. If declined, the Developer encodes the
+  two code diffs as substitution pairs instead and QA's S593 line names them;
+  D2-D4 are unaffected.
