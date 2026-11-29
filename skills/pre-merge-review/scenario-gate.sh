@@ -3,7 +3,23 @@
 # a gate in pre-merge-review (W20, F13 decision d).
 #
 # Usage:
-#   scenario-gate.sh <project_dir>
+#   scenario-gate.sh <project_dir> [<pr-number>]
+#
+# #767 (A71): in a project whose WORKFLOW-ADOPTION.md answers
+# traceability-link-2 yes, the gate runs link2_gate below instead (yes
+# mode); everywhere else the code after it runs unchanged and a second
+# argument is ignored. Yes mode, with a PR number: one issue read (the
+# same call and limit, plus `number`), one REST read of the PR, and the raw
+# TEST-SCENARIOS.md at the PR head and at the base ref's tip; the local
+# file is not read. lib/link2.py classifies:
+#   "link2-new: <id> is added by PR #<n> and covered by no issue (link 2)"
+#     (blocks: the Reviewer's verdict and the merge guard)
+#   "link2-pre-existing: <id> is covered by no issue (link 2)"
+#     (informational; none is printed after a full 500-issue read)
+# Fail-open: no gh, or a failed read, prints "link2-unchecked: <reason>"
+# plus a warning, never link2-new. Without a PR number: a
+# link2-unchecked line, then the unsplit lines from the local file.
+# Warnings (non-token Covers pieces, a full read) go to stderr. Exit 0.
 #
 # For every scenario ID from <project_dir>/TEST-SCENARIOS.md: is it named
 # in the **Covers:** field of at least one issue (open or closed)? Only
@@ -30,6 +46,113 @@ set -uo pipefail
 
 project_dir="${1:?usage: scenario-gate.sh <project_dir>}"
 scenarios="$project_dir/TEST-SCENARIOS.md"
+
+own_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+link2_lib="$own_dir/../../lib/link2.py"
+
+# Yes mode only with both libs readable and python3 present; otherwise
+# today's code below.
+link2_active() {
+  [ -r "$own_dir/../../lib/changes.sh" ] && [ -r "$link2_lib" ] || return 1
+  command -v python3 >/dev/null 2>&1 || return 1
+  # shellcheck source=lib/changes.sh
+  . "$own_dir/../../lib/changes.sh" || return 1
+  answered_yes "$project_dir" traceability-link-2
+}
+
+link2_unchecked() { # <reason>
+  echo "link2-unchecked: $1"
+  echo "warning: scenario-gate couldn't check link 2 ($1) and is skipping it." >&2
+}
+
+# link2_fetch_file <ref> <outfile>: raw TEST-SCENARIOS.md at <ref>. Exit 0
+# read, 4 for an HTTP 404 (no such file at that ref), 1 for any other failure.
+link2_fetch_file() {
+  local err rc
+  err="$(cd "$project_dir" && gh api -H 'Accept: application/vnd.github.raw' \
+    "repos/{owner}/{repo}/contents/TEST-SCENARIOS.md?ref=$1" 2>&1 >"$2")"
+  rc=$?
+  [ "$rc" -eq 0 ] && return 0
+  case "$err" in *"HTTP 404"*) return 4 ;; esac
+  return 1
+}
+
+link2_gate() { # [<pr-number>]
+  local pr="$1" tmp issues head base status pull refs head_sha base_ref
+  if ! command -v gh >/dev/null 2>&1; then
+    link2_unchecked "gh not found"
+    return 0
+  fi
+  case "$pr" in
+    '') ;;
+    *[!0-9]*) link2_unchecked "PR number '$pr' is not a number"; return 0 ;;
+  esac
+  tmp="$(mktemp -d)" || { link2_unchecked "no temporary directory"; return 0; }
+  trap 'rm -rf "$tmp"' EXIT
+  issues="$tmp/issues.json"
+  head="$tmp/head.md"
+  base="$tmp/base.md"
+
+  if [ -z "$pr" ]; then
+    echo "link2-unchecked: no PR number, so PR-added IDs are unknown"
+    [ -f "$scenarios" ] || return 0
+  fi
+  if ! (cd "$project_dir" && gh issue list --state all --limit 500 --json number,body) >"$issues" 2>"$tmp/err"; then
+    link2_unchecked "the issue read failed"
+    cat "$tmp/err" >&2
+    return 0
+  fi
+  if [ -z "$pr" ]; then
+    python3 -I "$link2_lib" classify --issues "$issues" --head "$scenarios" --no-base --limit 500 \
+      || link2_unchecked "lib/link2.py could not classify"
+    return 0
+  fi
+
+  if ! pull="$(cd "$project_dir" && gh api "repos/{owner}/{repo}/pulls/$pr" 2>"$tmp/err")"; then
+    link2_unchecked "the read of PR #$pr failed"
+    cat "$tmp/err" >&2
+    return 0
+  fi
+  refs="$(printf '%s' "$pull" | python3 -I -c '
+import json, sys
+p = json.load(sys.stdin)
+print(p["head"]["sha"] + "\t" + p["base"]["ref"])' 2>/dev/null)"
+  head_sha="${refs%%$'\t'*}"
+  base_ref="${refs#*$'\t'}"
+  if [ -z "$refs" ] || [ -z "$head_sha" ] || [ -z "$base_ref" ] || [ "$head_sha" = "$refs" ]; then
+    link2_unchecked "PR #$pr's head SHA or base ref could not be read"
+    return 0
+  fi
+
+  link2_fetch_file "$head_sha" "$head"
+  status=$?
+  case "$status" in
+    0) ;;
+    4) : >"$head" ;;
+    *) link2_unchecked "TEST-SCENARIOS.md at PR #$pr's head could not be read"; return 0 ;;
+  esac
+  local base_arg="--base"
+  link2_fetch_file "$base_ref" "$base"
+  status=$?
+  case "$status" in
+    0) ;;
+    4) base_arg="--no-base" ;;
+    *) link2_unchecked "TEST-SCENARIOS.md at the base $base_ref could not be read"; return 0 ;;
+  esac
+  if [ "$base_arg" = "--base" ]; then
+    python3 -I "$link2_lib" classify --issues "$issues" --head "$head" --base "$base" --limit 500 --pr "$pr" \
+      || link2_unchecked "lib/link2.py could not classify"
+  else
+    python3 -I "$link2_lib" classify --issues "$issues" --head "$head" --no-base --limit 500 --pr "$pr" \
+      || link2_unchecked "lib/link2.py could not classify"
+  fi
+  return 0
+}
+
+if link2_active; then
+  link2_gate "${2:-}"
+  exit 0
+fi
 
 [ -f "$scenarios" ] || exit 0
 
