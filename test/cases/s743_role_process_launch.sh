@@ -38,10 +38,8 @@ case "$(rp_real "$RP_RUN")" in
   "$(rp_real "$RP_PROJ")"/.git/sdg-runs/"$RP_WORK_ITEM"/*) ;;
   *) fail "S743/claude-run-location — run dir is not under <git-common-dir>/sdg-runs/<issue>/: '$RP_RUN'" ;;
 esac
-case "$RP_RUN" in
-  *-Test | *-Test/) ;;
-  *) fail "S743/claude-run-stage — run dir name does not end in the stage Test: '$RP_RUN'" ;;
-esac
+grep -Eq '^[0-9]+-Test-[0-9a-f]{16}$' <<<"$(basename "$RP_RUN")" \
+  || fail "S743/claude-run-stage — run dir name is not <seq>-Test-<16 hex digits>: '$RP_RUN'"
 grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' <<<"$RP_SESSION" \
   || fail "S743/claude-session-line — no session=<uuid> line for a Claude launch: '$RP_SESSION'"
 rp_until 10 rp_have_claude_call 1 || fail "S743/claude-child-started — the stub claude never started"

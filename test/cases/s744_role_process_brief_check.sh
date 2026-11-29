@@ -110,7 +110,8 @@ for role in Product Architect QA Developer Reviewer; do
   case "$role" in
     Product) st=Discovery ;; Architect) st=Planning ;; QA) st=Test ;; Developer) st=Implementation ;; Reviewer) st=Review ;;
   esac
-  case "$RP_RUN" in *-"$st" | *-"$st"/) ;; *) fail "S744/conforming-$role-stage — run dir does not end in $st: '$RP_RUN'" ;; esac
+  grep -Eq "^[0-9]+-$st-[0-9a-f]{16}$" <<<"$(basename "$RP_RUN")" \
+    || fail "S744/conforming-$role-stage — run dir name is not <seq>-$st-<16 hex digits>: '$RP_RUN'"
 done
 
 # the launcher reuses the core
