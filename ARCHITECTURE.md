@@ -12720,7 +12720,7 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   `--dangerously-skip-permissions`, `--permission-mode bypassPermissions`,
   `--setting-sources`, `--settings`, `--bare`, `--restricted`, `--add-dir`,
   `--mcp-config`, `--continue`, `--fork-session`; Codex
-  `--dangerously-bypass-approvals-and-sandbox`,
+  never `--dangerously-bypass-approvals-and-sandbox`,
   `--dangerously-bypass-hook-trust`, `-s danger-full-access`, `--add-dir`,
   `--worktree`, `--ignore-rules`, `--ignore-user-config`, `--last`, `fork`.
   Because no settings source is cut off, the project's hooks (git-guardrails,
