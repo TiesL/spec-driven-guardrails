@@ -592,6 +592,12 @@ the current PR, so it's just as retrofit-free as the gate.
 That eliminates the retrofit problem: an audit over 27 issueless PRs would
 fail forever; a gate applies from the next merge onward.
 
+In a project that answers the `traceability-link-2` adoption row yes (#767),
+link 2 also blocks at the merge guard, not only in `pre-merge-review`: a
+scenario the PR under review adds that no issue's `**Covers:**` names is
+refused, while gaps that already existed stay informational. Other projects
+are unchanged.
+
 ### F14 — Blocking edges in the issue templates
 
 `**Blocked by:** #` / `**Blocks:** #` in `work-item.md` and `epic.md`.
