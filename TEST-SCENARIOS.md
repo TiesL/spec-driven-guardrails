@@ -13774,6 +13774,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
   construction (`tdd-seams`); its proof of teeth is a planted mutant, the gate
   without its `answered_yes` branch, which must turn it red. The repo-level
   "And" is red at 16ad3aa (no row).
+- Amended by #784 (D3, https://github.com/TiesL/spec-driven-guardrails/issues/784#issuecomment-7264141782; RESERVED-PROTECTION EDIT): the "And" clause's byte-identity for `skills/role-contracts/ORCHESTRATOR.md` and `skills/role-contracts/orchestrator-rules.tsv` now compares each file with `git show 16ad3aa:<path>` after the shared WIP706 table pairs (#706/#724) are applied, using the fixture's `controls` (the pairs are never copied). Controls: the valid control (base plus all pairs) passes; an omitted-pair mutant and a one-extra-byte mutant are each rejected. Every other S764 path keeps its raw comparison. Falsifier: S764 passes with either file differing by one byte from 16ad3aa plus the shared pairs, with a sanctioned pair omitted, or with an extra byte after the expected bytes.
 
 ### S765 — `pre-merge-review` says a `link2-new:` line blocks and the pre-existing lines inform, for a yes project only (#767; AC5, AC6)
 **Covers:** F13
