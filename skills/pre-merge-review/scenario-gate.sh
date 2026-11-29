@@ -78,7 +78,7 @@ link2_fetch_file() {
 }
 
 link2_gate() { # [<pr-number>]
-  local pr="$1" tmp issues head base status pull refs head_sha base_ref
+  local pr="$1" issues head base status pull refs head_sha base_ref
   if ! command -v gh >/dev/null 2>&1; then
     link2_unchecked "gh not found"
     return 0
@@ -87,8 +87,9 @@ link2_gate() { # [<pr-number>]
     '') ;;
     *[!0-9]*) link2_unchecked "PR number '$pr' is not a number"; return 0 ;;
   esac
+  # Global, not local: the EXIT trap runs after this function returns.
   tmp="$(mktemp -d)" || { link2_unchecked "no temporary directory"; return 0; }
-  trap 'rm -rf "$tmp"' EXIT
+  trap 'rm -rf "${tmp:-}"' EXIT
   issues="$tmp/issues.json"
   head="$tmp/head.md"
   base="$tmp/base.md"

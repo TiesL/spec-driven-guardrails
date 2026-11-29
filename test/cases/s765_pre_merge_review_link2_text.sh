@@ -62,7 +62,9 @@ if [ -z "$missing" ]; then
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 pat = r"\s+".join(re.escape(w) for w in sys.argv[2].split(" "))
-new, n = re.subn(pat, "", text, count=1)
+start = text.index("**Link 2 — ")  # kill inside § Link 2 only
+tail, n = re.subn(pat, "", text[start:], count=1)
+new = text[:start] + tail
 open(sys.argv[3], "w", encoding="utf-8").write(new)
 sys.exit(0 if n else 1)' "$pmr" "$c" "$SANDBOX/p.md" || { fail "S765 — could not kill: $c"; continue; }
     [ -n "$(check "$SANDBOX/p.md")" ] || fail "S765 — killing a clause went unnoticed: $c"
