@@ -160,6 +160,44 @@ profile_args() {
   [ "$runtime" != claude ] || [ "$modes" = 1 ]
 }
 
+# emit_command <role>: the command a role runs for its model-record line,
+# from the role's claude allow row ending in /model-record-emit.sh *) (A69
+# addendum 2): the row's path, then --role and --stage. Refuses (exit 1) when
+# there is not exactly one such row, or when the path needs shell quoting.
+emit_command() {
+  local role="$1" r rt kind item path="" rows=0 stage
+  stage="$(role_stage "$role" 2>/dev/null)" || return 1
+  while IFS=$'\t' read -r r rt kind item || [ -n "$r" ]; do
+    [ "$r" = "$role" ] && [ "$rt" = claude ] && [ "$kind" = allow ] || continue
+    case "$item" in
+      *'/model-record-emit.sh *)')
+        rows=$((rows + 1))
+        item="${item//\{SDG\}/$SDG}"
+        item="${item#Bash(}"
+        path="${item% \*)}"
+        ;;
+    esac
+  done <"$PROFILES"
+  [ "$rows" = 1 ] || refuse "no marker-command row for $role in $PROFILES; nothing started"
+  case "$path" in
+    *[!A-Za-z0-9._/+-]*) refuse "the guardrails path needs quoting, so no command can match the profile row; nothing started" ;;
+  esac
+  printf '%s --role %s --stage %s\n' "$path" "$role" "$stage"
+}
+
+# marker_block <role> <command>: the block appended to prompt.md after the
+# brief (A69 addendum 2).
+marker_block() {
+  local add='`--model <your exact model id>`. Any other form is refused by your'
+  [ "$1" != Reviewer ] || add='`--model <your exact model id>` and `--floor-basis '"'"'<one sentence>'"'"'`. Any other form is refused by your'
+  printf '\n## Your model-record command (added by the launcher)\n\n'
+  printf 'Run exactly this as one command, starting with this absolute path: no `cd`\n'
+  printf 'before it, no `bash` in front, no relative path. Add only\n'
+  printf '%s\n' "$add"
+  printf 'permission profile. If the brief shows another form, use this one.\n\n'
+  printf '    %s\n\nPaste its output unchanged as your report'"'"'s first line.\n' "$2"
+}
+
 # stream_stats <runtime> <stream>: "agent<TAB>tokens<TAB>tools"; tokens is the
 # raw context size at the last model call, n/a when unknown.
 stream_stats() {
@@ -409,7 +447,7 @@ print(json.dumps({"tool_name": "Agent", "tool_input": {
 
 cmd_launch() {
   local runtime="" model="" have_model=0 target="" route_off="" have_off=0 prompt=""
-  local top common issue role stage run tnum tkind session="" route f
+  local top common issue role stage run tnum tkind session="" route f cmd
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --runtime) [ "$#" -ge 2 ] || usage; runtime="$2"; shift 2 ;;
@@ -441,6 +479,7 @@ cmd_launch() {
   [ -n "$role" ] || refuse "the brief has no 'ROLE SESSION: <Role>' first line, and a launch is always a role dispatch; nothing started"
   stage="$(role_stage "$role" 2>/dev/null)" || refuse "unknown role '$role' in the brief; nothing started"
   profile_args "$role" "$runtime" >/dev/null || refuse "no permission profile for $role on $runtime in $PROFILES; nothing started"
+  cmd="$(emit_command "$role")" || exit 1
 
   run="$(claim_run "$common" "$issue" "$stage")" || refuse "cannot create the run directory under $common/sdg-runs/$issue"
   cp "$prompt" "$run/prompt.md" || { rm -rf "$run"; refuse "cannot copy the prompt file"; }
@@ -472,6 +511,7 @@ cmd_launch() {
     printf 'session=%s\nroute=%s\nroute_off=%s\nresumes=\ntop=%s\n' "$session" "$route" "$(one_line "$route_off")" "$top"
   } >"$run/meta"
   run="$(seal_run "$run")" || refuse "cannot seal the run directory"
+  marker_block "$role" "$cmd" >>"$run/prompt.md"
   if [ "$runtime" = codex ]; then # after the rename, so the paths named are the final ones
     {
       printf '\n\n## Inputs (exported by the launcher)\n\n'
@@ -509,7 +549,7 @@ cmd_wait() {
 
 cmd_resume() {
   [ "$#" = 2 ] || usage
-  local run prompt issue new top common runtime session
+  local run prompt issue new top common runtime session cmd
   run="$(run_arg "$1")" || exit 1
   prompt="$2"
   [ -f "$prompt" ] && [ -r "$prompt" ] || usage
@@ -538,6 +578,7 @@ cmd_resume() {
   fi
   top="$(git_top)" || refuse "not inside a git repository"
   common="$(git_common_dir)" || refuse "no git directory found"
+  cmd="$(emit_command "$(meta_get "$run" role)")" || exit 1
   new="$(claim_run "$common" "$issue" "$(meta_get "$run" stage)")" || refuse "cannot create the run directory"
   cp "$prompt" "$new/prompt.md" || { rm -rf "$new"; refuse "cannot copy the prompt file"; }
   (cd "$top" && tree_state) >"$new/tree-before"
@@ -547,6 +588,7 @@ cmd_resume() {
     printf 'session=%s\nroute=%s\nroute_off=\nresumes=%s\ntop=%s\n' "$session" "$(route_of "$top" "")" "$run" "$top"
   } >"$new/meta"
   new="$(seal_run "$new")" || refuse "cannot seal the run directory"
+  marker_block "$(meta_get "$run" role)" "$cmd" >>"$new/prompt.md"
   start_supervisor "$new"
   printf 'run=%s\n' "$new"
 }
