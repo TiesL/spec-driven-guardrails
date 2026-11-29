@@ -12861,3 +12861,168 @@ flowchart LR
   the gate counts a non-token piece as coverage, reads more than 500 issues,
   or prints a pre-existing gap after a full read; `ORCHESTRATOR.md` or
   `CHANGES.md` changes for this item.
+
+#### A71 addendum 1 (Architect, Planning, 2026-11-29): #767 against four preservation pins, and the Codex guard bundle — RESERVED-PROTECTION EDIT
+
+Loop-back from Implementation (Developer report on #767, comment 7258352088;
+finding class `design`, confirmed here: A71 named files to change without
+deciding how four existing pins accommodate them, nor whether the Codex guard
+bundle carries the link-2 step, so a correct code change could not pass).
+Evidence base: branch head `01999ee`; the four scenarios pass at `31e77f1` and
+fail at `01999ee`. Reviewer and maintainer attention: S593's byte pin on
+`hooks/` and `skills/pre-merge-review/` is a protection A54 D6 reserves to the
+maintainer (A62 addendum 1); this addendum changes its expectations (Q5
+below). Tags: [V] verified, [A] Architect decision. A71's text above is not
+edited.
+
+- **Measured.** [V] `git diff b22b476 31e77f1` over S593's pinned paths
+  changes only the three documented substitution lines; #767 is the first
+  substantive change to them since #645. #767's diff to pinned files:
+  `skills/pre-merge-review/SKILL.md` and `skills/role-contracts/SKILL.md` each
+  get one contiguous prose insertion (11 and 10 lines); `hooks/git-guardrails`
+  gets two code hunks (one call line, a 58-line function);
+  `skills/pre-merge-review/scenario-gate.sh` two (header comment, a 108-line
+  block). No new file lands under `hooks/` or `skills/pre-merge-review/`.
+  Anchors, each occurring exactly once: in `b22b476`'s
+  `skills/pre-merge-review/SKILL.md`, `"\n\n**Link 3 — does *this* PR
+  reference an issue?**"`; in `51178851`'s `skills/role-contracts/SKILL.md`,
+  `"QA writes no test code.\n\n**Evidence / gates it produces:** test
+  strategy"`. The bundled `hooks/git-guardrails` resolves the gate as
+  `$own_dir/../skills/pre-merge-review/scenario-gate.sh` and the gate resolves
+  `$own_dir/../../lib/link2.py` and `lib/changes.sh` (already bundled); the
+  bundle keeps sibling directories, so both paths resolve inside it. S407
+  ablates every listed file except `hooks/rules.sh` and requires the refusing
+  verdict to change.
+
+- **Intent of each pin.** [A] S593's hook and gate byte pin was #645's scope
+  guard ("the panel adds no gate, hook or parser"), a claim about a finished
+  diff (A57 addendum 2, reason 3). S626/S659's role-contracts pin is #646's
+  guard that merge-risk policy lives in its own skill and the role contracts
+  gain no copy of it. Neither intent covers #767, which is a later, separately
+  designed and reviewed change. Both pins stay; each gets an exact allowance
+  for #767, and nothing else moves (no baseline commit moves: a branch commit
+  is lost in the squash, A62 addendum 1 option 2).
+
+- **D1, S593: prose by exact insertion, code released by path.** [A]
+  - `skills/pre-merge-review/SKILL.md`: stays byte-pinned. Its expected bytes
+    become `b22b476` with two count-1 substitutions in order: the existing
+    `wip/`→`prep/` one, then the anchor above replaced by `"\n\n"` + #767's
+    Link 2 paragraph (as committed) + the anchor. `SUBSTITUTIONS` holds a
+    tuple of pairs per path; every existing control applies per pair (count 1
+    at the merge base, unapplied, wrong bytes, a further line).
+  - `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh`:
+    leave S593's byte pin, by a fixed `RELEASED` table in the fixture mapping
+    exactly these two paths to `A71 addendum 1 (#767)`. Reason: encoding about
+    170 lines of code as substitution literals copies the implementation into
+    the oracle (implementation-coupled, `tdd-seams`), and every Review fix in
+    #767 or later would have to re-copy it. Their behaviour is guarded where
+    it is specified: T3/T5 and S764 (non-yes gate and guard output
+    byte-identical, no extra `gh` call), S759-S763, and the existing
+    merge-guard scenarios. The `git-guardrails` `wip/`→`prep/` substitution
+    leaves `SUBSTITUTIONS` with it (a substituted path must be pinned).
+  - Controls added: `RELEASED` must equal exactly that two-path set (a third
+    entry, or a released path that is outside `hooks/`/`skills/pre-merge-review/`
+    or absent, fails `593/released/set`); a changed byte in any other pinned
+    file still fails `593/protected-byte/<path>`; the existing ancestor,
+    merge-base-green and extra-byte controls stay for every pinned path.
+  - Rejected: release of all of `hooks/` and `skills/pre-merge-review/`
+    (beyond #767's need; the next change re-asks the question with its own
+    evidence); a digest re-pin per path (a second copy that each fix commit
+    must bump); substitutions for the two code files (above).
+
+- **D2, S626 and S659: one more count-1 substitution.** [A] Append to
+  `ROLE_CONTRACTS_SUBSTITUTIONS` (`test/fixtures/merge-risk-646.py`) the pair
+  (anchor above, `"QA writes no test code.\n\n"` + #767's Link 2 QA-entry
+  paragraph as committed + `"\n\n**Evidence / gates it produces:** test
+  strategy"`). The shared helper already serves both scenarios (A62
+  addendum 3), so S626 and S659 keep one meaning; the existing loops yield
+  the `substitution-3-only` mutant. A71 is the sanctioning decision; any later
+  wording change to that paragraph updates this one literal in the same
+  commit.
+
+- **D3, Codex guard bundle: carry the link-2 step.** [A] Add
+  `skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py` to
+  `adapters/codex/guard-bundle.list` (ten files), as #651 (A52) did for
+  `lib/model-record-epic.py`. Without them a trusted bundled hook in a yes
+  project silently skips link 2 (`[ -x "$gate" ] || return 0`, no warning),
+  so Codex sessions would merge a PR-added uncovered scenario that a Claude
+  session refuses, and S408's closure claim would be false. Runtime
+  consequences, stated, not asked: in a non-yes project the bundled guard is
+  unchanged (`answered_yes` first, AC9); an installed bundle stays at its old
+  revision (status `stale`) until TiesL refreshes it with `--hooks` outside the
+  sandbox, as for every source change; a content-only refresh does not
+  re-prompt hook trust, so existing trust extends to the two files, the
+  property #594 documented and #651 already used; the merge hook stays
+  optional and off by default.
+
+- **D4, open point 3: hiding unsplit lines at a full read without a PR number
+  is intended.** [A] Without a PR number every uncovered ID is unsplit, so
+  none can be shown to be PR-added; at a full read (`>= 500` issues) each may
+  be named by an unread older issue, which is exactly A71's "cannot judge"
+  (AC10). Printing them would print pre-existing gaps after a full read,
+  which A71's "Violated when" forbids. So in yes mode without a PR number, at
+  a full read the gate prints `link2-unchecked: no PR number, so PR-added IDs
+  are unknown`, the single limit warning on stderr, and no per-scenario line;
+  below the limit it prints today's unsplit lines. Non-blocking either way
+  (the guard always passes a PR number or skips). This is designed behaviour
+  without a scenario, so it goes to QA, not the Developer.
+
+- **AC consistency.** None of D1-D4 contradicts or narrows an AC. D3 keeps
+  AC9 (non-yes unchanged) and extends AC5's guard to Codex sessions; D4 is
+  AC8 plus AC10.
+
+- **Handoff, QA (scenario text).**
+  - S593: replace "three documented substitutions (A62 addenda 1–2,
+    #713/#719)" with the D1 set: substitutions in
+    `skills/pre-merge-review/SKILL.md` (the `wip/` path, then #767's Link 2
+    paragraph inserted before the Link 3 heading) and `hooks/agent-dispatch.py`
+    (the role row); add an "Amended by #767 (A71 addendum 1)" line: the byte
+    pin no longer covers `hooks/git-guardrails` and
+    `skills/pre-merge-review/scenario-gate.sh`, released by a fixed two-path
+    list; every other pinned path keeps its pin. Mutation controls: a third
+    released path, a released path outside the pinned set, the Link 2
+    insertion unapplied or with different bytes, a changed byte in any other
+    pinned file. Falsifier: S593 passes with a third released path, or with
+    any other pinned path changed.
+  - S626: Then and Falsifier read "equals A after exactly three count-1
+    substitutions: the two `wip/` to `prep/` ones and #767's Link 2 QA-entry
+    insertion (A71 addendum 1)"; any partial-substitution result fails.
+    S659's text names no role-contracts pin (grep), so it stays as is.
+  - S407: add a link-2 arm, as #651's release-shaped arm: in a project
+    answering `traceability-link-2` yes, a PR that adds an uncovered heading
+    is refused by the complete bundle; ablating `scenario-gate.sh` or
+    `lib/link2.py` lets it pass (neither changes the role-play fixture's
+    verdict).
+  - S410: "all eight files" becomes "all ten files".
+  - S761 (or a new ID): a yes-mode run without a PR number at a full read
+    prints `link2-unchecked:` and the limit warning and no per-scenario line;
+    the same run below the limit prints the unsplit lines (D4).
+  - After the text, a superseding QA report carries #767's whole
+    `**Covers:**` line if any ID is added.
+
+- **Handoff, Developer (test code and bundle).** After QA's text:
+  `test/fixtures/temporary-panel-645.py` `preservation_checks()` (tuple of
+  pairs per path, the Link 2 pair, `RELEASED` with its controls, the
+  `git-guardrails` pair removed); `test/fixtures/merge-risk-646.py`
+  (`ROLE_CONTRACTS_SUBSTITUTIONS` third pair); `adapters/codex/guard-bundle.list`
+  (two lines); `adapters/codex/permission-baseline.md` (ten files, both named,
+  one sentence that the bundled gate needs `lib/link2.py` for yes mode);
+  `test/fixtures/codex-594.py` (`FILES`, the "eight accepted paths" message,
+  the S407 link-2 arm, reusing `test/fixtures/link2-helpers.sh`); the D4
+  case. Checks: `bash test/cases/s593_temporary_panel.sh`, S626, S659,
+  S405-S410, S753-S765, then the full `./check` in a clean clone.
+
+- **Violated when** (added to A71): S593 releases a path other than the two
+  above, or accepts a changed byte in any still-pinned file; S626/S659 accept
+  any role-contracts change beyond the three substitutions; the bundle list
+  lacks `scenario-gate.sh` or `lib/link2.py` while the guard calls the gate;
+  the gate prints a per-scenario line after a full read in yes mode without a
+  PR number.
+
+- **Maintainer question (OR43, reserved protection).** Q5: accept D1, the
+  release of `hooks/git-guardrails` and `scenario-gate.sh` from S593's #645
+  byte pin (prose files keep exact insertions)? Recommendation: yes. The
+  alternative keeps every file pinned by copying about 170 lines of code into
+  the fixture, re-copied at each fix. If declined, the Developer encodes the
+  two code diffs as substitution pairs instead and QA's S593 line names them;
+  D2-D4 are unaffected.
