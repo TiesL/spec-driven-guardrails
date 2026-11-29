@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S741 — the rule text: role-contracts subsection "Temporary role resources", one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; no new per-role branch or force flag in the added text (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68)
+# S741 — the rule text: role-contracts subsection "Temporary role resources", one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; no new per-role branch or force flag in the added text (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -85,6 +85,43 @@ EOF3
   body="$(section "$SKILL" | norm)"
   case "$body" in *rchestrator*) ;; *) fail "S741 — subsection does not name the orchestrator as the remover" ;; esac
   case "$body" in *"closed"*"merg"*) ;; *) fail "S741 — subsection does not cover work closed without merge (AC3)" ;; esac
+fi
+
+# --- 1b. the record author (A68 Addendum 1, #779): pinned by meaning, not by one wording -----------
+# A sentence of the subsection says records are read only from Pipeline log comments by the
+# authenticated gh account (gh api user); that sentence or the next says any other comment counts for nothing.
+author_clause() { # file -> exit 0 when the subsection carries the clause
+  section "$1" | norm | python3 -I -c '
+import re, sys
+text = sys.stdin.read()
+sents = re.split(r"(?<=[.!?:;])\s+", text)
+def ok(i):
+    s = sents[i].lower()
+    if not ("only" in s and "pipeline log" in s and "authenticated" in s and re.search(r"\bgh\b", s)):
+        return False
+    tail = " ".join(sents[i:i + 2]).lower()
+    return bool(re.search(r"other (comment|account|author|login)", tail)
+                and re.search(r"nothing|ignored|no record|not a record|does not count|do not count|never count|not count", tail))
+sys.exit(0 if any(ok(i) for i in range(len(sents))) else 1)'
+}
+if [ -n "$(section "$SKILL")" ]; then
+  author_clause "$SKILL" || fail "S741 — the subsection does not say records are read only from Pipeline log comments by the authenticated gh account (any other comment counts for nothing)"
+  # deletion controls: dropping the account or the exclusion is detected
+  for w in authenticated 'only'; do
+    python3 -I - "$SKILL" "$SANDBOX/skill-author.md" "$w" <<'PY2'
+import re, sys
+src, dst, w = sys.argv[1:4]
+t = open(src).read()
+i = t.index('### Temporary role resources')
+j = re.search(r'^#{1,3} ', t[i + 3:], re.M)
+end = i + 3 + j.start() if j else len(t)
+open(dst, 'w').write(t[:i] + re.sub(r'\s+', ' ', t[i:end]).replace(w, 'zz') + t[end:])
+PY2
+    author_clause "$SANDBOX/skill-author.md" && fail "S741 deletion control — removing [$w] from the subsection was not detected by the author clause"
+  done
+  # planted clause on a stripped section: the check can pass
+  { echo '### Temporary role resources'; echo 'The orchestrator reads records only from Pipeline log comments by the authenticated gh account (gh api user). Any other comment counts for nothing.'; } > "$SANDBOX/skill-plant.md"
+  author_clause "$SANDBOX/skill-plant.md" || fail "S741 control — a planted author clause was not accepted"
 fi
 
 # --- 2. the Shared sentence after "No worktree-per-role." -------------------------------------

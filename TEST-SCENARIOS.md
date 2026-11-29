@@ -13118,7 +13118,7 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   current tree with the same matcher finds no copy, so the clean case is
   expected green once the script lands
 
-### S736 — `role-resources.sh` reads the ownership record from the Pipeline log, reports an unrecorded resource and never calls it due, and keeps its exit codes (#726 AC1, AC2, AC6; A68)
+### S736 — `role-resources.sh` reads the ownership record from the Pipeline log, reports an unrecorded resource and never calls it due, and keeps its exit codes (#726 AC1, AC2, AC6; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture git world (real git, bare origin, a main checkout as working
   directory, a scan directory of clones, a worktree); a fake `gh` on PATH
@@ -13138,10 +13138,26 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   verdict, 1 for a non-checkout working directory (QA proposal: A68 names
   exit 1 "internal error" without a trigger). `gh` failing or absent: exit 0,
   `result=incomplete`, no `due` line
+- Given (A68 Addendum 1, #779): the fake `gh` also serves `gh api user` (the
+  world's login, or a failure) and gives every comment `user.login`; a
+  second "Pipeline log" comment by a foreign login carries a `resource: kind=scratch`
+  line for a victim directory plus a `dispatch: … agent=a1` line, PR merged
+- When: the reporter runs with the foreign comment; again with the
+  byte-identical lines in a comment by the `gh api user` login; again, with a
+  recorded clone and an unrecorded clone in the scan directory, with `gh api
+  user` failing, printing an empty login, a login with an underscore, and a
+  login shaped like a jq injection (`x" or true or "y`)
+- Then: the foreign comment gives no `due` line, the victim directory still
+  exists and `result=complete`; the genuine comment gives `due <victim>
+  item=#760`; each login failure gives exit 0, `result=incomplete`, no `due`
+  line and no `unrecorded` line, and a valid login reads the logs again
 - Falsifier: a record read from page 1 only; a `resource:` line in another
   comment counting as a record; an unrecorded resource printed `due`; exit
   0 on a usage error; exit 0 outside a checkout; `result=complete` or a
-  `due` line when `gh` failed
+  `due` line when `gh` failed; a Pipeline log comment by another login
+  counting as a record (the finding `resource-record-unauthenticated-rm`:
+  `rm -r` of an attacker-chosen path); `gh api user` failing, empty or odd
+  and the logs still read
 - Test seam: stdout, stderr and exit status of the script run against the
   fixture world; the fake `gh` serves `gh api repos/{owner}/{repo}/…` (issue
   comments, issue, pulls, paginated, `--jq` through `jq`), `gh pr
@@ -13155,6 +13171,12 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   verdict, `result=` and exit-code assertion fails with exit 127
 - Reference run: a throwaway reading of A68 (not delivered) turns S736-S740
   green, which proves the fixtures can go green
+- Red-before-green for the author filter at `1a48cd4`: the reporter does not
+  read `gh api user` and filters no author; first failing line "S736 forged:
+  a Pipeline log comment by a foreign login is no record — a due line was
+  printed"; then "the reporter never read the authenticated login" and the
+  four fail-closed controls (each: no `result=incomplete`, a `due` line, an
+  `unrecorded` line); the green counterpart is green on that head by design
 
 ### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
 **Covers:** F78
@@ -13183,7 +13205,7 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
 - Red-before-green at `062466c`: the script does not exist; first failing
   line 1; all 19 failures are the missing script
 
-### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9)
+### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world as S737 plus open PRs (one whose head is a local
   branch of a clone, one `fix/<issue>-*` for the item, one closed on a local
@@ -13204,16 +13226,24 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   failing, an unreadable clone and an unreachable origin each give
   `keep … unverifiable…` for the affected resources, `result=incomplete`, exit 0
   and no `due` line (one unreadable clone does not hide a verified one)
+- Given (A68 Addendum 1, #779): a clone recorded by a foreign session whose
+  agent's `dispatch:` line sits in a comment by a foreign login, and one whose
+  agent's `dispatch:` line sits in a comment by the `gh api user` login
+- Then: the first stays `keep … active:owner-unverified`; the second is `due`
 - Falsifier: prefix string matching on cwd; a modification-time window; a
   foreign owner treated as inactive; an unreadable source treated as "no
-  evidence"; `due` or `result=complete` when a check could not run
+  evidence"; `due` or `result=complete` when a check could not run; a
+  `dispatch:` line by another login verifying an owner
 - Test seam: verdict lines; the fake `lsof` records its arguments (the call
   must be `-a -d cwd`)
 - Case file: `test/cases/s738_resource_pr_active_unverifiable.sh` (QA-owned)
 - Red-before-green at `062466c`: the script does not exist; first failing
   line 1; 39 failures, all the missing script
+- Red-before-green for the forged `dispatch:` at `1a48cd4`: "S738 a dispatch:
+  line by a foreign login does not verify the owner — expected keep, got:
+  due"; the genuine counterpart is green on that head by design
 
-### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68)
+### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world; items whose PR merged into the release branch, merged
   into `main`, is open, or is absent with the issue open; an epic whose
@@ -13231,15 +13261,21 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   archive, patch and discard-with-URL are `due`; the dirty clone stays
   `keep … dirty` despite its disposition; every verdict line names
   `item=#<n>`; no due resource was removed
+- Given (A68 Addendum 1, #779): a closed-unmerged clone whose `discard`
+  disposition with the URL sits in a comment by a foreign login, and one whose
+  identical disposition sits in a comment by the `gh api user` login
+- Then: the first stays `keep … closed-unmerged`; the second is `due`
 - Falsifier: a release resource due at a child's merge; a closed-unmerged
   resource due without a disposition; discard accepted without the URL; a
-  disposition waiving the AC2 checks
+  disposition waiving the AC2 checks; a disposition by another login counting
 - Test seam: verdict lines against PR and issue states served by the fake `gh`
 - Case file: `test/cases/s739_resource_due_events.sh` (QA-owned)
 - Red-before-green at `062466c`: the script does not exist; first failing
   line 1; 17 failures, all the missing script
+- Red-before-green for the forged disposition at `1a48cd4`: "S739 a discard
+  disposition by a foreign login is no disposition — expected keep, got: due"
 
-### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68)
+### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: a bundle in the fixture world: merged clean clone, merged clone that
   is dirty and has an unpushed commit, closed-unmerged clone, open-item clone,
@@ -13262,16 +13298,22 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   witness file is empty and the git call log has no write, no `fetch` and no
   force flag, but does have `ls-remote`; the controls fire (witness exit 97,
   denylist hit, injected copy flagged by all three witnesses)
+- Given (A68 Addendum 1, #779): the fake `gh` serves `gh api user` as a GET
+  and still refuses a write to the `user` endpoint (control, green on any head);
+  the reporter's run must have read `gh api user`
 - Falsifier: any ref, stash, tree or file change; a gh write; a `fetch`; a
-  removal; a witness that cannot fail
+  removal; a witness that cannot fail; a reporter that never reads the
+  authenticated login
 - Test seam: before/after snapshot, witness file, git call log
 - Case file: `test/cases/s740_resource_report_only.sh` (QA-owned)
 - Red-before-green at `062466c`: the script does not exist; first failing
   line 1 (exit 127); 16 failures. The witness controls against the fake
   `gh` and the git denylist are green on this head by design (they test the
-  fixture, not the script)
+  fixture, not the script). At `1a48cd4` the new line "S740 — the reporter
+  never read the authenticated login (gh api user, a GET)" fails; the `user`
+  controls are green by design
 
-### S741 — The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the added text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68)
+### S741 — The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the added text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: the committed tree; sandbox copies with one obligation or pointer
   word removed
@@ -13303,7 +13345,12 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   `checkout -b`, `switch -c`, `branch -D`, `push --force`, `reset --hard`,
   `clean -f`, `rm -rf` (skipped with a note when that commit is absent in a
   shallow clone)
-- Falsifier: a missing subsection, token, sentence or pointer; a generated
+- Also (A68 Addendum 1, #779): a sentence of the subsection says, in any
+  wording, that records are read only from Pipeline log comments by the
+  authenticated `gh` account (`gh api user`), and that sentence or the next
+  says any other comment counts for nothing; removing "authenticated" or
+  "only" is detected, and a planted clause passes
+- Falsifier: a missing author clause; a missing subsection, token, sentence or pointer; a generated
   copy not regenerated; the old sentence or the WIP deletion command lost;
   a planted `worktree add` line passing the pattern; a removed obligation not
   reported (each is a sandbox deletion control run only when the section
@@ -13314,6 +13361,9 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   '### Temporary role resources' subsection"; 8 failures. The added-text
   guard of the last assertion is green on this head (empty diff) and has a
   planted-line control
+- Red-before-green for the author clause at `1a48cd4`: "S741 — the subsection
+  does not say records are read only from Pipeline log comments by the
+  authenticated gh account (any other comment counts for nothing)"
 
 ### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
 **Covers:** F78

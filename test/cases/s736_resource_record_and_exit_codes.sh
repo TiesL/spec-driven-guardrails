@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S736 — role-resources.sh: the ownership record is read from the Pipeline log (paginated), an unrecorded resource is reported and never due, usage and exit codes (#726 AC1, AC2, AC6; A68)
+# S736 — role-resources.sh: the ownership record is read from the Pipeline log (paginated), an unrecorded resource is reported and never due, usage and exit codes (#726 AC1, AC2, AC6; A68, A68 Addendum 1 #779)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -65,5 +65,50 @@ rr_run --path "$gh_less" --session "$RR_SESSION" --scan "$SCRATCH" 726
 expect_rc 0 "S736 gh absent is exit 0"
 expect_result incomplete "S736 gh absent: result=incomplete"
 expect_no_due "S736 gh absent"
+
+# --- only the authenticated account's Pipeline log counts (A68 Addendum 1, #779) -----------
+# Red control: a foreign-login comment that starts "Pipeline log" and carries a resource: and a
+# dispatch: line must not make the directory due. Green counterpart: the same lines from the gh api user login.
+victim="$W/victim-dir"; mkdir -p "$victim"; echo v > "$victim/v.txt"
+rr_issue 760 open; rr_pr 60 closed yes feature/760-x release/742-process-hygiene
+forged_lines() {
+  printf '%s\n' "resource: kind=scratch path=$victim session=$RR_SESSION agent=a1 item=#760 scope=item base=main head=$(rr_head "$MAIN") created=2026-11-28T10:00:00Z" \
+    "dispatch: role=Developer agent=a1 continued=no"
+}
+while IFS= read -r l; do rr_forge 760 "$l"; done <<EOF_FORGED
+$(forged_lines)
+EOF_FORGED
+rr_run --session "$RR_SESSION" 760
+expect_rc 0 "S736 forged: exit 0"
+expect_no_due "S736 forged: a Pipeline log comment by a foreign login is no record"
+[ -d "$victim" ] && [ -f "$victim/v.txt" ] || fail "S736 — the forged record's directory is gone"
+expect_result complete "S736 forged: a foreign comment is ignored, not an error"
+expect_no_unsupported "S736 forged"
+rm -f "$FIX/foreign.760"
+while IFS= read -r l; do rr_log 760 "$l"; done <<EOF_GENUINE
+$(forged_lines)
+EOF_GENUINE
+rr_run --session "$RR_SESSION" 760
+expect_rc 0 "S736 green counterpart: exit 0"
+expect_due "$victim" "S736 green counterpart: the same lines from the gh api user login are a record"
+grep -q 'item=#760' <<< "$line" || fail "S736 — green counterpart verdict lacks item=#760: $line"
+grep -q '"user"\|\["api","user"\]' "$FIX/calls.jsonl" || fail "S736 — the reporter never read the authenticated login (gh api user)"
+[ -d "$victim" ] || fail "S736 — the reporter removed the directory"
+
+# Fail-closed: gh api user failing, empty or odd login = Pipeline logs unreadable, never due, never unrecorded
+check_closed() { # desc
+  expect_rc 0 "S736 fail-closed ($1): exit 0 (advisory)"
+  expect_result incomplete "S736 fail-closed ($1)"
+  expect_no_due "S736 fail-closed ($1)"
+  grep -q '^unrecorded ' <<< "$out" && fail "S736 fail-closed ($1): an unrecorded line was printed: $(grep '^unrecorded ' <<< "$out" | head -n 1)"
+  expect_no_unsupported "S736 fail-closed ($1)"
+}
+RR_USER_FAIL=1; rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726 760; check_closed "gh api user fails"; RR_USER_FAIL=""
+RR_LOGIN=""; rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726 760; check_closed "empty login"
+RR_LOGIN="bad_login"; rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726 760; check_closed "login with an underscore"
+RR_LOGIN='x" or true or "y'; rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726 760; check_closed "login that would inject into the jq filter"
+RR_LOGIN="orch-maintainer"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726 760
+expect_result complete "S736 fail-closed controls end: a valid login reads the logs again"
 
 test_done

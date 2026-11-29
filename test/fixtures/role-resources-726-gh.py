@@ -6,6 +6,10 @@ unsupported.jsonl and exits 1, so the Developer sees which read to change.
 World: $RR726_FIXTURE/world.json
   repo, pages {issue: [[comment...], ...]}, issues {n: {state}}, prs [...],
   failure: "" | "all" | "pulls" | "issues"
+  login: what `gh api user` reports as the authenticated account ("" = empty)
+  user_failure: true makes `gh api user` exit 1
+Every comment carries user.login (A68 Addendum 1, #779): the comment's own
+"login", defaulting to the world's login.
 """
 import json
 import os
@@ -130,6 +134,12 @@ if cmd == 'api':
         if arg in ('-f', '-F', '--field', '--raw-field') and i + 1 < len(args):
             k, _, v = args[i + 1].partition('=')
             params[k] = v
+    if path == 'user':
+        if world.get('user_failure'):
+            print('fake gh: user read failed', file=sys.stderr)
+            sys.exit(1)
+        emit({'login': world.get('login', 'orch-maintainer')}, jq)
+        sys.exit(0)
     path = path.replace('{owner}/{repo}', repo)
     prefix = 'repos/' + repo + '/'
     if not path.startswith(prefix):
@@ -138,6 +148,8 @@ if cmd == 'api':
     m = re.fullmatch(r'issues/(\d+)/comments', rest)
     if m:
         pages = world['pages'].get(m[1], [[]])
+        pages = [[dict(c, user={'login': c.get('login', world.get('login', 'orch-maintainer'))})
+                  for c in page] for page in pages]
         if '--paginate' not in args:
             emit(pages[0], jq)
         elif '--slurp' in args:

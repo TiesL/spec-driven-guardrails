@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S740 — role-resources.sh is read-only and the leftover report lists merged, closed and unrecorded resources without removing any; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68)
+# S740 — role-resources.sh is read-only and the leftover report lists merged, closed and unrecorded resources without removing any; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -26,6 +26,13 @@ done
 rr_world
 PATH="$RR_PATH" gh api --method GET repos/Fixture/repo-726/issues/1/comments >/dev/null 2>&1 || true
 [ ! -s "$FIX/witness.jsonl" ] || fail "S740 control — fake gh witnessed a GET as a write"
+PATH="$RR_PATH" gh api user --jq .login > "$W/login.txt" 2>/dev/null || fail "S740 control — fake gh refused gh api user (a GET)"
+[ "$(cat "$W/login.txt")" = "$RR_LOGIN" ] || fail "S740 control — gh api user did not print the world's login: $(cat "$W/login.txt")"
+[ ! -s "$FIX/witness.jsonl" ] || fail "S740 control — fake gh witnessed gh api user as a write"
+[ ! -s "$FIX/unsupported.jsonl" ] || fail "S740 control — fake gh does not serve gh api user: $(head -n 1 "$FIX/unsupported.jsonl")"
+PATH="$RR_PATH" gh api -X POST user -f name=x >/dev/null 2>&1; c_rc=$?
+{ [ "$c_rc" = 97 ] && [ -s "$FIX/witness.jsonl" ]; } || fail "S740 control — fake gh did not witness a write to the user endpoint (rc=$c_rc)"
+: > "$FIX/witness.jsonl"
 printf 'status --porcelain\nrev-list HEAD --branches\nls-remote origin\nworktree list --porcelain\nstash list\n-C /x remote get-url origin\nconfig --get remote.origin.url\n' > "$W/ok-git.txt"
 [ -z "$(rr_git_write_calls "$W/ok-git.txt")" ] || fail "S740 control — git denylist flagged a read: $(rr_git_write_calls "$W/ok-git.txt")"
 for bad in "fetch origin" "-C /x push origin x" "stash drop stash@{0}" "worktree remove /x" "branch -D x" "update-ref -d refs/heads/x" "reset --hard" "clean -fd" "checkout -b x" "gc" "config user.name x"; do
@@ -80,6 +87,7 @@ done
 # witnesses: no gh write, no git write or fetch; reads did happen
 expect_no_witness "S740"
 [ -s "$FIX/calls.jsonl" ] || fail "S740 — the reporter made no gh read (the Pipeline log must be read through gh)"
+grep -q '"api", "user"' "$FIX/calls.jsonl" || fail "S740 — the reporter never read the authenticated login (gh api user, a GET)"
 [ -s "$FIX/git-calls.txt" ] || fail "S740 — the reporter ran no git command"
 bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
 [ -z "$bad" ] || fail "S740 — git write or fetch call: $(printf '%s' "$bad" | head -n 3 | tr '\n' '|')"
