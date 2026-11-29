@@ -17,6 +17,31 @@ point.
   exact heads with recorded passing D6 checks to the PR branch by fast-forward
   SHA push. Document Review identity, base-merge recovery and safe WIP cleanup;
   extend issue-first branch guards to `wip/*`. Checkpoint hooks stay unchanged.
+- #750: Deliver the orchestrator core as an opt-in always-loaded file, not the
+  size-capped `SessionStart` hook, so no rule is cut to fit a size limit
+  (PR #751). Claude Code gets the symlink
+  `.claude/rules/sdg-orchestrator-core.md` to `ORCHESTRATOR.md`; Codex gets an
+  orchestrator-core block in `AGENTS.md` and `project_doc_max_bytes = 65536` in
+  `.codex/config.toml`. Only projects answering `process-multi-agent-roles` yes
+  get it. **Existing opted-in adopters must re-run `adopt.sh`:** the hook no
+  longer prints the core, so until then the project loads no core rules and
+  the hook prints only a warning. Claude Code may ask once to approve the
+  external import. A yes-to-no change keeps loading the core until `adopt.sh`
+  runs again. Rule text and the meaning version (v4) are unchanged.
+- #726: Add the temporary-role-resource rule to `role-contracts` (clones,
+  worktrees, scratch directories, stashes: ownership record in the Pipeline log,
+  removal only after safety checks, kept when safety cannot be verified) and the
+  on-request, read-only report `role-resources.sh` (PR #768). It reaches adopted
+  projects through the symlinked checkout; no adopter action is needed.
+- #724: Keep issue and board metadata current, with an on-request, read-only
+  backlog drift report, for this repository and its Project 1 only (PR #747).
+  OR46(d) now also allows mirroring decided metadata, which opted-in adopters
+  load through the core file. No meaning bump, no adopter action: the
+  adopter-facing `write-spec` and template changes were withdrawn (D7).
+- #685: Old-role-name guard now scans the whole tree and wrapped text against a
+  checked allow-list; the `dispatch-economy` anecdote no longer names the old
+  role (PR #773). Checks and wording only: no meaning bump, no `CHANGES.md` entry,
+  no adopter action.
 
 ## v0.8.0 — Temporary-decision panel: Product, Architect and the orchestrator settle a question on record while the maintainer is away, pending the maintainer's decision; the merge-risk panel for autonomous merges into main ships inert. (2026-11-25)
 
