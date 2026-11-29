@@ -12717,6 +12717,7 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 - Then: every live occurrence says Developer, the contract heading is `## Developer`, and both consumers select it. Exact negative prefix and `--role` inputs, the historical #499 run, version history and merge-base substitution oracles remain deliberate exceptions. A new live old-name occurrence fails by file name.
 - Review loop-back: in three separate scratch copies, append one retired role-name occurrence to root `PRD.md`, `test/behavior/orchestrator-scenarios.md`, and `ARCHITECTURE.md` respectively. Each `python3 -I test/fixtures/old-role-name-guard.py <scratch-root>` invocation exits 1 and names the edited file. The architecture case catches slack in its allow-list pin; the other two catch missing scan roots.
 - Case file: `test/cases/s714_review_findings_734.sh`. Red on the old skill heading/current live text.
+- Extended by #685 (A70): S754-S757 test the guard's whole-tree scan, wrapped and re-cased matching, allow-file checks and `./check` wiring.
 
 ### S715 — Spec and verifier citations resolve to durable evidence (#734 AC3)
 **Covers:** F71, F72
@@ -13346,3 +13347,53 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   behavior of the orchestrator changes; the removal order and the
   report-on-request rule live in `role-contracts` text and a script, tested
   above. Behavior over the opt-in core stays with S732-S735
+
+## #685 — the retired-role-name guard covers the whole repository (epic #742; A70; D1, D2)
+
+QA seams: the guard CLI (`python3 -I test/fixtures/old-role-name-guard.py <root>`: exit code,
+stdout, stderr) on scratch roots, in walk mode (a plain directory) and git mode
+(`git init` + `git add`, plus untracked and ignored files); the allow file as scratch input;
+the real tree; `./check --no-tests` on a scratch project. No network, no model. The scenarios
+and fixture never spell the retired name: `test/fixtures/old-role-name-685.py` builds it from
+two halves, so the `TEST-SCENARIOS.md` maximum of 9 and every other row stay as they are.
+All four case files call that one fixture. Each assertion prints `PASS`/`FAIL <label>`.
+
+### S754 — The guard scans every text file, tracked or untracked and not ignored, in walk and git mode, and names the planted file (#685 AC5, AC6; A70 seam 1)
+**Covers:** F38
+- Given: scratch roots, once as a plain directory and once as a git repository (`git add`ed), each with one planted occurrence of the retired name in one file of a previously unscanned class: root scripts (`check-plant.sh`, `check-commit`, `generate-prd-block`), `test/cases/` files other than s312 (`s1_plant.sh`, `s700_other.sh`), `WORKFLOW-ADOPTION.md`, `docs/note.md`, `CHANGES-ARCHIEF.md`, `CONTEXT.md`, `USER-CLAUDE.md`, `nfr/`, `settings/`, `.github/workflows/`, top-level `test/` scripts, a new directory, and a path with a space; one root with all three AC6 plants at once; a clean root; in git mode an untracked plant, an ignored plant (listed in `.gitignore`), and a tracked file deleted from disk; in both modes a scratch copy of the guard at `test/fixtures/old-role-name-guard.py` holding the name, a file with the guard's basename in `docs/`, a NUL-byte file and an invalid-UTF-8 file holding the name, a symlink to a counted file, and a symlink to a file outside the root; in walk mode a `.git/` directory holding the name.
+- When: the guard runs on each root.
+- Then: each planted root exits 1 and stderr names that file (all three, together); the clean root exits 0 with `old role name: bounded`; the untracked plant is named; the ignored plant, the deleted entry, the guard's own path, the NUL-byte and invalid-UTF-8 files, both symlinks and `.git/` do not count; the file with the guard's basename elsewhere is named (the guard skips only itself, by repository-relative path); a symlink never counts a target twice or leaves the root; no run prints a Python traceback.
+- Falsifier: a directory list instead of the repository file set; the guard skipped by `__file__` or by basename; a binary or symlinked file counted; an ignored file scanned; an untracked file ignored.
+- Test seam: guard exit code and stderr on scratch roots (A70 "Guard CLI on a scratch root").
+- Case file: `test/cases/s754_old_name_guard_scans_whole_tree.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is the first plant, `S754/plant/walk: exit 1 naming check-plant.sh (exit=0)` (48 failing checks: every unscanned class in both modes, the untracked and ignored cases, the guard-path, NUL-byte and both symlink cases, which the directory-list guard counts). Control, green on this head: clean root, invalid UTF-8, deleted entry, `.git/`.
+
+### S755 — The guard matches wrapped, prefixed and re-cased text, and leaves comma, blank-line and other-word text clean (#685 AC7; A70 seam 2)
+**Covers:** F38
+- Given: a scratch `PRD.md` (a file the old guard already scans, so a pass cannot come from missing coverage), in both modes, holding one of: the name on one line (one space, two spaces, tab, no-break space); wrapped over two lines with plain indentation, column 0, CRLF, or trailing spaces; wrapped with each A70 line prefix (`#`, `//`, `--`, `;`, `>`, `*`, `|`, `"`, `'`, backtick), each with and without a space after it, behind indentation, and as a run (`# > `); in lower, upper and mixed case, alone and wrapped; and the non-matches: the two words joined by a comma, a comma and a line break, a blank line (also followed by a prefix), a line of only a prefix, another word between them (same line, next line, after a prefix), a full stop and line break, a comma list of roles, and a colon. Plus a file with one wrapped and one upper-case occurrence against rows of 2 and 1.
+- When: the guard runs on each root with an allow file that has no row for `PRD.md`.
+- Then: each match root exits 1 and stderr names `PRD.md`; each non-match root exits 0 with `old role name: bounded`; two occurrences of different shapes count as 2 (a row of 2 passes, a row of 1 fails naming the file).
+- Falsifier: `\s+` alone (prefixes unmatched); a case-sensitive pattern; a pattern that bridges a blank line, a comma or another word; a wrapped match counted as 0 or 2.
+- Test seam: guard exit code and stderr on scratch roots (A70 "Guard CLI on a scratch root").
+- Case file: `test/cases/s755_old_name_guard_wrapped_recased.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is `S755/match/wrap-prefix-run/walk: exit 1 naming PRD.md (exit=0)` (64 failing checks: every prefixed wrap, every case variant, the blank-line non-match, which `\s+` bridges, and the count-of-1 row). Controls, green on this head: same-line, plain-indent, column-0, CRLF and trailing-space wraps, and the comma, other-word, full-stop and colon non-matches.
+
+### S756 — The guard checks its own allow file: stale, missing, duplicate and bad rows, a star outside the A70 constant, a hit with no row (#685 AC8; A70 seam 3)
+**Covers:** F38
+- Given: scratch roots (both modes) with a scratch allow file: a row for a file with 0 hits (maximum 1, and 0); a row for a file that does not exist; `prep/**` with no `prep/` file, and with one holding the name; a `*` row for a file with 0 hits; duplicate rows for one path (equal and differing maxima); rows with a bad number (word, `-1`, `1.5`, empty, `**`), an extra field, no tab, and spaces instead of a tab; `*` for `skills/a.md`, `README.md`, `ARCHITECTURE.md` and `skills/dispatch-economy/SKILL.md`, each holding a hit; `*` for `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**`, each holding a hit; a file with a hit and no row (and `PRD.md` with no row); a numeric maximum above, equal to and below the count; comments and blank lines; two offenders; one stale row and one over-maximum file together; the allow file absent.
+- When: the guard runs on each root.
+- Then: a stale row exits 1 with `allow row stale` and the path; a duplicate, a bad row and a `*` outside `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**` exit 1 and stderr names the path; the three `*` rows with a hit, a maximum at or above the count, and comments and blank lines exit 0; an over-maximum count or a hit with no row exits 1 naming the file; every offender is named in one run; a missing allow file exits 1 naming `old-role-name-allow.tsv`; no run prints a Python traceback.
+- Falsifier: a row never checked against the tree; last duplicate wins; an int() crash instead of a named failure; `*` accepted anywhere; a deleted allow file disabling the guard.
+- Test seam: guard exit code and stderr on scratch roots with a scratch allow file (A70 "Allow-file parsing and stale rows").
+- Case file: `test/cases/s756_old_name_allow_list_checked.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is `S756/stale-row-zero-hits/walk: exit 1 naming skills/clean.md (exit=0)` (39 failing checks: every stale, duplicate, star, bad-row (a traceback, no named path) and missing-allow-file (a traceback) case, plus the multi-offender checks). Controls, green on this head: the permitted `*` rows with a hit, numeric maximum at or above the count, a hit with no row in `PRD.md`, comments and blank lines.
+
+### S757 — The real tree passes; `./check` fails without the allow file; the dispatch-economy skill is reworded; no CHANGES row or snapshot change (#685 AC8, AC9; D1, D2; A70 seams 4-6)
+**Covers:** F38
+- Given: the committed tree; `test/fixtures/old-role-name-allow.tsv`; `skills/dispatch-economy/SKILL.md`; `CHANGES.md` and `test/fixtures/baseline/CHANGES.md.snapshot`; a scratch project holding only `check`'s inputs (the guard, `settings/session-hooks.json`, an allow file with a header) run by `./check --no-tests <scratch>` (static checks, no suite), then with the allow file removed, then with a planted occurrence in `docs/n.md`.
+- When: the guard runs on the real tree; an independent oracle (the A70 pattern, case-insensitive, built from two halves) counts each allow row's file; the skill's text and the `## Why` paragraph are read; `CHANGES.md` and the snapshot are read and hashed.
+- Then: the guard exits 0 with `old role name: bounded`; the allow file has no row for `skills/dispatch-economy/SKILL.md` (D1), `CHANGES.md` or the snapshot (D2); every row's file has at least 1 occurrence (no stale row) and, for a numeric row, no more than the maximum; `*` rows are only `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**` (A70), and the captured `agent-pretooluse-2.1.301.json` row is numeric (A70); the skill has no match (any case, wrapped) and its `## Why` paragraph still says `On #499 one `, ` agent ran 269 turns: 54.5M cache-read tokens, 5.0M cache-write tokens, a final context near 300k. It was continued three times for a script run and a commit.` after whitespace normalization (D1: facts unchanged); `./check --no-tests` passes on the scratch project with the allow file, fails (non-zero, naming `old-role-name`) without it, and fails naming `docs/n.md` for the planted occurrence; `CHANGES.md` mentions neither #685 nor the guard, and the snapshot hash is `a7465dd554d592e98dc14c706491f55815da35124013730e9686ffcb7dd95527` (AC9: no CHANGES entry; D2).
+- Falsifier: a surviving `*` or stale row; the skill still matching; a figure changed in the reworded sentence; `./check` gated on the allow file; a new CHANGES entry.
+- Test seam: guard on the real tree; independent regex oracle over each row; `./check --no-tests` on a scratch project; text and hash reads (A70 "Real tree", "`./check` wiring", "D1").
+- Case file: `test/cases/s757_old_name_real_tree_wiring_d1_d2.sh` (QA-owned, Developer runs it). AC9's "full suite passes" is the Developer's full `./check`, not a case here.
+- Red-before-green at `f8e97ce`: first failing line is `S757/no-allow-row/skills/dispatch-economy/SKILL.md` (10 failing checks: the three rows that D1 and D2 remove, two stale rows, the `*` rows outside the constant, the numeric captured-input row, the skill match, `./check` without the allow file and with a planted `docs/` file). Controls, green on this head: the real tree passes, the skill facts, no CHANGES entry, snapshot hash, `./check` with the allow file.
