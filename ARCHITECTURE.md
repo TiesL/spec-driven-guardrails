@@ -15044,6 +15044,173 @@ Other ACs: none.
 **Effort:** QA medium (about 13 controls, three fake modes). Developer
 small to medium (about 40 script lines). Reviewer small.
 
+#### Addendum 2, amendment 2 (#787): every compared path is exact (OR20 redesign step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `d8e5884`
+(PR #790 into `release/742-process-hygiene`). Source: Review round 2 of
+PR #790, findings `newline-worktree-path-bypasses-protection` and
+`worktree-parser-partial-failure-accepted` (medium),
+`relative-root-canonicalised-through-cdpath` and
+`clone-record-names-subdirectory-of-other-repo` (low). Two consecutive
+rounds left medium or high findings open, so OR20 requires this step
+before a further fix. Addendum 2 and amendment 1 stand; C1–C3 stand.
+The Module and its Interface do not change. No new reason token.
+
+**OR20 judgment: design change.** Both rounds found the same class.
+A path the reporter compares (containment, roots, `seen`, `cwd_under`)
+came out of tool output through a text step that can lose or split it:
+a line-oriented parse of output that may hold a newline, a pipeline
+whose middle status is not read, or `cd` printing a `CDPATH` hit.
+Amendment 1 fixed helpers one by one, and round 2 found two more
+instances. Patching only those two leaves the class open, so this
+amendment states one invariant instead.
+
+**Invariant E — every compared path is exact.** A path value that the
+validity, containment or a check outcome depends on meets all three
+rules. If one fails, the source counts as unreadable, under C2 (reject or
+keep, with a `note` or `unverifiable:` reason, so `result=incomplete`).
+
+- **E1 — no text splitter on tool output that holds paths.** The worktree
+  list is read with `git worktree list --porcelain -z` into a file, and
+  the exit status is checked. It is parsed only with bash builtins
+  (`while IFS= read -r -d '' f`): a `worktree <path>` field gives an
+  entry, and other fields are skipped. No `sed`, `awk` or command
+  substitution runs between git and the entry. `-z` exists since git
+  2.36. On an older git the option fails, which is a failed list read
+  (C1), so the reporter fails closed with its note. SDG documents no
+  minimum git version, and none is added; the note says why.
+- **E2 — no control character in a path value.** A value that contains a
+  byte in `[[:cntrl:]]` (with `LC_ALL=C`: 0x01–0x1f, 0x7f) is not exact.
+  This applies to these values:
+  - a worktree entry or its canonical form: the list is unusable, and
+    every clone, scratch and worktree record is rejected (C1);
+  - the canonical record path from `path_ok`: the record is rejected
+    (`invalid path`);
+  - the canonical checkout top: exit 1, as for a top that cannot be
+    canonicalised;
+  - a canonical root (`TMPDIR`, `--scan`): the root is dropped, with a
+    `note`;
+  - the canonical `$HOME`: as for an unusable `HOME` (C2).
+  Non-ASCII bytes stay allowed, because home and scan directories often
+  hold them. Every value kept is then exact as one line in the reporter's
+  one-per-line files.
+- **E3 — every reader's whole status is read.** A command whose output
+  the reporter uses is run to a file or a variable, and its exit status
+  is checked; under `pipefail` no pipeline step's status is dropped.
+  "Nothing found" and "could not tell" stay distinct statuses (C2).
+  `unset CDPATH` runs next to `export LC_ALL=C`, so `cd -P` in `norm`
+  prints nothing and cannot pick another directory.
+
+**Instances closed.**
+
+- `newline-worktree-path-bypasses-protection` (medium): in. E1 reads
+  the entry whole. E2 then makes the list unusable. Separately, E2
+  rejects the record, because its canonical path holds the newline.
+  Either rule alone stops the `due` line. Both are kept, because a record
+  path that resolves into a newline-bearing directory also defeats
+  `cwd_under` and `seen` when no worktree is involved.
+- `worktree-parser-partial-failure-accepted` (medium): in. E1 removes
+  the `sed` step, so no parser can fail part-way. The `git` status was
+  already checked, and stays checked.
+- `relative-root-canonicalised-through-cdpath` (low): in. It is an
+  instance of the class (canonicalisation output taken as a path). E3's
+  `unset CDPATH` fixes the cause. E2 alone would already drop the
+  two-line root.
+- Further instances in the class, found by audit at `d8e5884`, in:
+  - The four `grep` extractions of a log (lines 71–74): exit status 2
+    or higher is an unreadable log (`note`, `log_failed=1`). Exit 1 (no
+    match) is normal. Today a failure can silently drop records while
+    the run says `result=complete`.
+  - `for-each-ref` in the `open-pr` check (line 320): a failure is
+    `unverifiable:git`, not "no branches". This closes the residual of
+    Addendum 2, because the fake-`git` seam amendment 1 added for
+    `worktree list` makes it testable now.
+  - Checked and not changed: `kv` (empty fails a required field, or
+    leaves `agent` absent, which keeps), `cat-file` per tip (a missing
+    tip widens `rev-list`, which keeps), and the `lsof` `sed`
+    (already checked). `report_unrecorded` and the `--scan` origin
+    probe only print, and stay exempt (C2).
+- `clone-record-names-subdirectory-of-other-repo` (low): **out**. It is
+  a different class: the path is read exactly, but names something other
+  than its kind claims. It is the trust assumption A68 Q1 and D3 accept
+  for paths under a root. Closing it needs a contract word ("a clone is
+  a repository root"), which is an OR43 change to D5. That is
+  disproportionate for a low finding at this step. The orchestrator
+  files a follow-up issue that carries the reviewer's probe and the
+  `--show-toplevel` check.
+
+**Contract text.** None. E1–E3 add no rule a record writer must follow.
+They make the reporter reject or keep in more cases, and D5 already
+promises that an invalid record is "listed with the reason as
+`result=incomplete`, never as removable". D1 as amended by D5 stays.
+
+**What QA pins (red at `d8e5884`, green after; fixtures are QA's).**
+Defaults as in amendment 1: `kind=scratch`, PR merged, current session,
+`lsof` `other`, `$MAIN` and `$W/wts/*` under `TMPDIR=$W`. Red means a
+`due` line for the path and `result=complete`. Green means the record
+is rejected, no stdout line names the path, and the run ends
+`result=incomplete`.
+
+- E1/E2, newline worktree (the lens reproduction): a dirty linked
+  worktree at `$W/wts/odd<LF>name/wt`, and `$W/safe-parent` a symlink to
+  `$W/wts/odd<LF>name`. Record `path=$W/safe-parent/wt`. Red: `due`.
+  Green: rejected, and stderr names the worktree list. Control: with that
+  worktree removed (`git worktree remove --force`), `$W/ok-scratch`
+  is `due` again.
+- E2, record only: `$W/l2` is a symlink to `$W/a<LF>b`, which is not a
+  worktree. Record `path=$W/l2/sub`. The fake `lsof` prints a cwd at
+  `$W/a<LF>b/sub` (two `n` lines). Red: `due`. Green: rejected
+  (`invalid path`).
+- E1, partial parser (the lens reproduction): a fake `sed` first on
+  PATH that, for the program `s/^worktree //p`, prints the first entry
+  and exits 2, and runs the real `sed` otherwise. A dirty linked
+  worktree recorded as scratch. Red: `due`. Green: rejected
+  (containment). Pair, green before and after: a fake `git` whose
+  `worktree list` prints only the main entry and exits 1. The record is
+  rejected, and the note names the list.
+- E3, `CDPATH` (the primary reproduction): directories `$C/foo` and
+  `$R/foo`, run from `$R` with `CDPATH=$C` exported, `--scan foo`,
+  `TMPDIR=$W/tmproot`. Record `path=$C/foo/x`. Red: `due`. Green:
+  rejected (outside roots). Control: `path=$R/foo/x` is `due`.
+- E3, log extraction: a fake `grep` that, for `^resource: `, prints
+  the first matching line and exits 2. Two valid records. Red:
+  `result=complete` with one `due`. Green: the note names the log, and
+  `result=incomplete`.
+- E3, `for-each-ref`: a fake `git` whose `for-each-ref` exits 1 with no
+  output. A clean clone on branch `wip/5-x`, with an open PR whose head
+  is `wip/5-x` and an item pattern that does not match it. Red: `due`.
+  Green: `keep … unverifiable:git`.
+- Every amendment 1 control stays green.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `unset CDPATH` next to `export LC_ALL=C` (E3).
+  - Step 3b: `git -C "$top" worktree list --porcelain -z` to
+    `$box/wl`, status checked; builtin `read -d ''` loop instead of
+    `sed` (E1). Each entry and its canonical form pass the control
+    check, or the list is unusable (E2).
+  - One small predicate, for example `exact() { case "$1" in
+    *[[:cntrl:]]*) return 1 ;; esac; }`, used in `path_ok` after
+    `norm`, in `canon_dir`, at `top_n`, and in the list loop (E2).
+  - The `grep` extractions: status 2 or higher is `note` and
+    `log_failed=1` (E3).
+  - `for-each-ref` into a variable with status; failure adds
+    `unverifiable:git` and skips `open_pr_for` (E3).
+  - Header comment: state invariant E in one line. Bash 3.2, read-only.
+- No contract, PRD or `ORCHESTRATOR.md` text. The CHANGELOG #787 entry
+  gains one clause: "paths from tool output are read exactly
+  (NUL-delimited worktree list, no control characters)".
+
+**Scenarios affected:** S736 (E2 record, `CDPATH`), S737 (E1 newline
+and partial parser, list fake), S738 (`for-each-ref`), S739 (log `grep`
+extraction). No new scenario id.
+
+**AC consistency:** AC6 and AC7 are widened by E1–E3. Other ACs: none.
+
+**Effort:** QA medium (six controls, three fakes: `sed`, `grep`,
+`git`). Developer small (about 25 script lines). Reviewer small.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
