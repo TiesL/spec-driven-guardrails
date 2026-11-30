@@ -727,13 +727,13 @@ then has nothing to push. Two additions close that gap on both sides:
   (exit 0, nothing on stderr).
 - **Push as soon as something is committed** (W25). A `PostToolUse` hook
   pushes the current branch after a successful `git commit`. It's the same
-  action `SessionEnd` already does, just earlier and more often — no new
-  branch names, no mutation nobody asked for. `WORKFLOW.md` already
-  prescribes "push regularly"; this makes that mechanical instead of
+  action `SessionEnd` already does, just earlier and more often. Under F76, the checked-out branch is the shared
+  WIP branch, so these pushes checkpoint work without advancing the PR ref.
+  `WORKFLOW.md` already prescribes "push regularly"; this makes that mechanical instead of
   something that has to be remembered. Without network or `origin`, it
   reports that and doesn't hold anything up.
 
-### F19 — Issue-first branching (issue #212)
+### F19 — Issue-first branching (issues #212, #706)
 
 Link 3 (`check-pr-issue-link.sh`, W19b) already hard-blocks a PR that
 references no issue — but only at PR time, which is after the branch,
@@ -744,24 +744,31 @@ already named for destructive commands applies here too: catching a
 problem late doesn't stop the work that happened before it.
 
 **Decision:** the branch name itself carries the issue number —
-`feature/<issue-number>-<short-desc>` / `fix/<issue-number>-<short-desc>`,
-replacing the previous `feature/<short-desc>` convention. Requiring the
-number forces the issue to exist before the branch can even be named;
-there's no way to "forget" it the way a free-text branch name allows.
+`feature/<issue-number>-<short-desc>` / `fix/<issue-number>-<short-desc>` /
+`wip/<issue-number>-<short-desc>` (#706 D7). The first two replaced the
+previous `feature/<short-desc>` convention; F76 adds the WIP checkpoint
+branch. Creating an issue first remains required. The numbered name makes
+that link explicit, but mechanical enforcement does not guarantee existence:
+D8 accepts the failed-lookup risk described below.
 
 Enforcement follows F17's three-layer shape, adapted to what's actually
 checkable at each layer (branch names don't survive a squash-merge, so
 CI can't be the third layer here the way it is for F17):
 
 - **`hooks/git-guardrails` (PreToolUse)** blocks `git checkout -b`/
-  `git switch -c` for a `feature/`/`fix/` branch whose name doesn't match
-  `^(feature|fix)/[0-9]+-[a-z0-9-]+$`. When it does match, one `gh issue
-  view <n> --json state` call (fail-open: no `gh`/no network → warn and
-  allow, exactly the merge guard's `check_merge_guard`/`check_ci_guard`
-  pattern from F8) blocks branch creation against a closed or
-  nonexistent issue.
+  `git switch -c` for a `feature/`/`fix/`/`wip/` branch whose name doesn't match
+  `^(feature|fix|wip)/[0-9]+-[a-z0-9-]+$`. When it does match, one `gh issue
+  view <n> --json state` call permits OPEN and blocks a successfully
+  observed non-OPEN state. A failed, empty or unavailable lookup warns and
+  allows, including a nonexistent issue that produces such a failure.
+  [maintainer decision D8](https://github.com/TiesL/spec-driven-guardrails/issues/706#issuecomment-7186930378) accepts option A
+  and its risk from [panel-706-d1](https://github.com/TiesL/spec-driven-guardrails/issues/706#issuecomment-7186787989): a mistyped or
+  invented issue number can pass with a warning whenever lookup fails.
+  This is the fail-open pattern from F8; no verified-absence classification
+  is required. D7 applies the same checks to feature, fix and wip.
+  QA reconciles S97/S97b/S99 to this resolved boundary.
 - **The native `pre-commit` hook** re-checks the same pattern, syntax
-  only, on every commit on a non-main branch — no network call, so this
+  only, on commits on `feature/*`, `fix/*` and `wip/*` — no network call, so this
   hook keeps its existing offline character, and it's the layer that
   covers branch/commit activity outside Claude Code (plain terminal, an
   IDE), the same coverage argument as F17.
@@ -776,10 +783,23 @@ one-source-of-truth arrangement F17 already established for
 `MAIN_BRANCH`. Same escape hatch as every guard here:
 `CLAUDE_WORKFLOW_GUARDRAILS_OFF=1`.
 
-Not retroactive: only *creation* of a new branch is judged, so branches
-that already exist (on another machine, from before this change) are
-never blocked mid-work — the same "when in doubt, allow" ground rule
-`git-guardrails` follows throughout.
+Plain checkout/switch of an existing branch does not invoke creation-time
+validation. Native commit-time syntax checks still apply, including to a
+pre-existing malformed WIP branch after D7. Release and unrelated branch
+families remain outside issue-first validation; main's separate protections
+and the native unborn-HEAD exception remain. F76 does not add a green-push
+check to either hook.
+
+Preservation evidence is source lookup, not a test-pass claim: at supplied
+main `255040eb0802798a2f81ff408be4008826873b61`, `hooks/rules.sh`,
+`check_branch_creation` in `hooks/git-guardrails` and `hooks/pre-commit`
+select feature/fix only. The lookup warns/allows on nonzero or empty output.
+QA must run `./test/run.sh s96_s101` and `./test/run.sh s12_` on the actual
+PR/main merge base and candidate, recording both SHAs. Expect preserved
+feature/fix results, plain checkout/switch and unrelated-branch allowances,
+main protection and escape-hatch behavior; add both creation forms and
+native coverage for WIP separately. Reconcile the nonexistent-issue row to
+D8's failed-lookup warn/allow boundary; no preservation pass is claimed.
 
 ### F20 — Epic auto-close (issues #219, #683)
 
@@ -1432,10 +1452,9 @@ cover the loaded text and hooks that are supposed to cause that
 behaviour, not the behaviour. The merge-time block in AC9 is mechanical:
 the merge guard refuses `gh pr merge` on the gate's `role-played:`
 finding in an opted-in project (S183, S186); S185 checks the review
-procedure says the same. Delivery depends on two platform facts, probed
-once (Claude Code 2.1.287, headless): `SessionStart` output reaches the
-top-level session but not a freshly dispatched subagent, and the hook
-fires again on resume and after compaction.
+procedure says the same. Delivery of the core is stated in #750 below; the original probe (Claude
+Code 2.1.287, headless) found `SessionStart` output reaches the top-level
+session but not a freshly dispatched subagent.
 
 Record-v2 acceptance (#427 AC2, AC4-AC6, AC8; A31a, A34a): role-play
 uses the same live strict records as F27. Quoted records supply no stages
@@ -1485,15 +1504,31 @@ of inline-only records and `<`/`>` overrides. `quality-review-before-merge`
 stays at v4 with its grammar text amended; `process-model-choice` stays
 at v2. This repo's adoption and the A18 override documentation must follow.
 
-Fitting the hook cap (#499, A41): Claude Code keeps at most 10,000
-characters of one hook's output in context, so each session-start hook
-output stays within `CONTEXT_BUDGET_CHARS` (9,000 characters, from
-`lib/context-budget.sh`) in its worst case, and `./check` enforces it.
-`ORCHESTRATOR.md` is a condensed core of rules with stable IDs `OR<n>`, in
-two self-standing parts (fundamentals, procedure), each printed by its own
-`session-context.sh --slot <n>` command, so both load at startup and after
-compaction; the inventory `orchestrator-rules.tsv` proves no rule is
-dropped. Judgment rules are covered by Given/When/Then behavior scenarios
+Core delivery (#750, A66; supersedes the hook delivery of #499, A41):
+`ORCHESTRATOR.md` is a condensed core of rules with stable IDs `OR<n>`. It
+reaches the session as always-loaded instructions in both runtimes, only in a
+project that answered `process-multi-agent-roles` yes: `adopt.sh` symlinks
+`.claude/rules/sdg-orchestrator-core.md` to the clone's `ORCHESTRATOR.md`
+(Claude) and installs a status-checked block in the project's `AGENTS.md`
+chain, with a managed `project_doc_max_bytes = 65536` in the project
+`.codex/config.toml` (Codex). Never `~/.claude/CLAUDE.md` or `~/.codex/`. The
+`SessionStart` hook no longer carries any rule text and there is no second
+copy: it prints one warning line when an opted-in project's core link is
+missing or stale, or a non-opted-in project still has it. After a yes turns
+into a no without an `adopt.sh` re-run the core keeps loading, with that
+warning, until the re-run; enforcement stops at once. Always-loaded text is
+followed on a best-effort basis; the binding layer is the script checks and
+hooks, and a rule that needs one to work for Codex is enforced by that same
+check or hook for Claude too. The `Agent`-dispatch hook, the merge guard and
+the model-record gate stay as they are. The repo holds one copy of each rule's
+text; a `./check` assertion keeps hooks and gate scripts from containing rule
+text, quoting by `OR<n>` instead. `CONTEXT_BUDGET_CHARS` (9,000 characters)
+still bounds what hooks print but no longer measures rule text; the only size
+limit on the core is Codex's `project_doc_max_bytes`, guarded by the adoption
+`status` check (`instructions-over-limit`), not by cutting text. The
+inventory `orchestrator-rules.tsv` proves no rule is dropped. The *Yes means*
+delivery sentence is rewritten without a meaning-version bump: obligations
+are unchanged. Judgment rules are covered by Given/When/Then behavior scenarios
 run as an on-demand differential test of old against new text, and a
 committed stamp of that run is compared by `./check`. A `PreToolUse` hook on
 the `Agent` tool (`hooks/agent-dispatch`) denies a role dispatch whose
@@ -2087,7 +2122,10 @@ alternative. Empty diffs are explicit. A local working tree alone is insufficien
 After the Developer returns, the orchestrator performs a read-only OR46(c)
 comparison of the whole committed scenario file byte for byte against the
 reconstructed QA file and logs the command, artifact link, compared identities
-and result. If the branch merged `main` after handoff, QA's unified diff must
+and result. Under F76, promotion precedes this comparison and every Review
+round. The compared commit, OR15 Review brief and Pipeline log all name the
+confirmed remote PR head SHA; a WIP-only head cannot supply that identity.
+If the branch merged `main` after handoff, QA's unified diff must
 be re-applied to the new base before comparing the whole file; an apply failure
 leaves the handoff unresolved. Every difference must match a disclosed finding
 and its resolution through the owning role; disclosure alone does not authorize
@@ -2188,8 +2226,9 @@ and the Developer's append-only scope for new scenario entries and text;
 
 Both the completed panel record and applicable waiver posting must precede
 both the first work-item commit and PR opening. This includes spec-only,
-test-only, empty and later-squashed commits across sessions; inherited base
-or release commits do not start that deadline. The Pipeline log retains the
+test-only, empty and later-squashed commits across sessions, including the
+first commit present only on the F76 WIP branch. Inherited base or release
+commits do not start that deadline. The Pipeline log retains the
 initial base SHA, first work-item commit identity (or `none yet`), record
 identities and creation times, and PR identity and creation time when known.
 Unknown ordering or equal times leave timeliness unresolved. A late record
@@ -2880,6 +2919,246 @@ runner refuses an inherited non-first-party `ANTHROPIC_BASE_URL`. A note in
 limits. The wrapper runs on macOS `/bin/bash` 3.2 without a `timeout`
 binary and reads JSON with `python3 -I`. A live smoke test through the real
 proxy (AC12) is separate from the offline tests.
+
+### F76 — Checkpoint WIP and promote a validated PR head (issue #706; epic #742)
+
+**Serves:** #706 AC1–AC7; F19 covers AC8–AC11. A64 defines the design.
+D1–D7 remain settled. This rule keeps partial and red-first work recoverable
+across computers while reducing PR CI runs that cannot yet provide useful
+feedback. The unit of validation is the promoted head; earlier red commits
+may remain in its history.
+
+All roles share one working branch, `wip/<issue>-<slug>`, and commit and push
+logical steps to its same-named remote branch. The publication branch is
+`feature/<issue>-<slug>` or `fix/<issue>-<slug>` with the same issue and slug.
+Never attach a PR to WIP, including a draft. Draft PR branches follow the
+same promotion rule as other PR branches. State this common rule in
+`policy/WORKFLOW.md` and its generated workflow/runtime instructions;
+Shared A11 and the Developer scope must agree on checkpoint and promotion
+targets. F62's first-commit deadline includes WIP-only commits.
+
+Never check out the PR branch for work, including through `gh pr checkout`:
+that lets automatic checkpoint pushes advance the PR head prematurely.
+Resume WIP on another computer and merge the remote PR branch into it when
+that head has moved. Update the PR ref only by explicit fast-forward SHA
+push, for example `git push origin <full-sha>:refs/heads/feature/<issue>-<slug>`.
+Never force-push. Open the PR at the first promotion, before Review.
+
+**Promotion condition (D6).** On the exact committed head with a clean
+working tree, `./check --no-tests` and every affected
+`./test/run.sh <fragment>` named by the Developer brief must exit 0, and
+any behavior run required by OR48(1) must be current for that commit.
+Commit generated artifacts before final validation. Record the full SHA,
+exact commands and results in the promotion's Pipeline log line, or a PR
+comment without an orchestrator. A later commit needs evidence for its own
+SHA. Keep OR48(2)'s limit of at most one full `./check` before PR opening;
+projects with a fast check may run it fully every time. WIP commits retain
+their commit-time checks; a doc-only checkpoint still needs D6 to promote.
+These checks do not guarantee platform-specific, unaffected-case or PR
+merge-result CI success.
+
+The Developer promotes at the end of a completed segment that meets D6.
+A partial or failing segment only checkpoints. Immediately before every
+Review round, the orchestrator promotes existing already-green commits as
+an OR46 no-agent step. It may run checks and report failures; repairs still
+require owning-role dispatch. Confirm the remote PR head equals the
+promoted SHA before the applicable F60 QA comparison, Review brief and
+Pipeline log name that same head. Failed promotion, a moved head or an
+unresolved comparison prevents Review. Preserve the valid skip=Test
+exemption and its not-applicable log; promotion grants no provenance waiver.
+
+A PR base merge can make the next promotion non-fast-forward. Merge the
+remote PR head into WIP, resolve through the owning role, validate the new
+head under D6 and retry without force. After confirmed PR merge and durable
+reporting, the orchestrator (or working session without a pipeline) deletes
+the remote WIP ref explicitly; deleting the PR branch does not delete WIP.
+First verify it has no later work or active user. Retain and reconcile a
+moved or active ref; squash-merge ancestry alone is not a safe deletion test.
+Finish on the integration branch after preserving work so SessionEnd does
+not recreate WIP. Dispatched roles gain no merge/destructive-git authority.
+Broader clone/worktree cleanup belongs to #726.
+
+This is a documented promotion rule (D3), with no new blocking green-push
+guard or advisory nudge. F18's push hook and SessionEnd configuration stay
+unchanged; Codex without runtime hooks checkpoints explicitly. D4 retains
+no meaning-version bump; A64 uses existing instruction delivery with no
+new CHANGES.md entry, default or adoption switch. D5 keeps CI trigger and
+concurrency changes outside this item.
+
+**Verification and limits.** Supplied main is
+`255040eb0802798a2f81ff408be4008826873b61`; no future PR/main merge-base
+identity or preservation pass is claimed. Concrete lookup in
+`hooks/push-after-commit` shows current-branch pushes, and
+`settings/session-hooks.json` shows SessionEnd pushing `origin HEAD` off
+main. On the actual merge base and candidate, QA runs the S56/S57/S86/S91
+cases (each `./test/run.sh s<number>_` must exit 0) and adds local bare-origin
+WIP/PR ref-isolation checks: both checkpoint mechanisms advance only WIP;
+explicit SHA promotion advances only PR. Verify reconciliation after a base
+merge and safe post-merge deletion. Text and behavior checks must reject
+missing D6 evidence, partial-work promotion and WIP-only/mismatched Review
+heads, and preserve OR48 limits and F60 provenance. Configured-hook tests
+and loaded-text checks do not prove live runtime activation or obedience.
+QA owns new scenario IDs and Covers fields.
+
+AC7 is post-epic observation, never a merge gate. Compare failed-run share
+with the supplied #696 count (123/180 failed runs; 16/90 fully green heads),
+separating failures D6 would have caught. That evidence may trigger a
+separate advisory-nudge item: network-free, adoption-gated, visible to the
+agent, never a refusal or open-PR lookup. Reconsider concurrency separately.
+No such follow-up is implemented here.
+
+### F77 — Keep SDG's backlog current and report drift on request (issue #724; epic #742)
+
+**Serves:** #724 AC1–AC6, narrowed by maintainer D6/D7 on 2026-11-27.
+The first version serves only `TiesL/spec-driven-guardrails` and TiesL's
+Project 1. Its maintenance rule and `backlog-drift.sh` are SDG-internal.
+Put the rule in this repository's own workflow documentation, not the
+adopter-facing `write-spec` skill. Issue templates retain their base text;
+F14 retains its base meaning. This local rule supplements that baseline
+for SDG only. No `process-issue-tracking` meaning-version change is made.
+
+**Decisions.** D1 retains issue-body authority for relations, native mirrors
+and board authority for ordering. D2 retains on-request reporting. D3
+retains field-specific durable exceptions for empty rank/Horizon. D4 retains
+the narrowly authorized OR46(d) wording for mirroring already-decided
+metadata, with the required whole-file behavior evidence and current stamp;
+Architect states whether it remains necessary under D7. D5 (meaning v2
+and its release-notice approval requirement) is withdrawn. D6 limits the
+repository/board and requires reporting every non-success gh response to
+the human for the affected issue, without classifying ambiguous answers.
+D7 limits delivery to SDG's own workflow; it does not revoke D4.
+
+**Outcome and maintenance (AC1).** Keep this repository's issue records,
+native relations, labels and Project 1 aligned at creation, relationship
+or stage changes, confirmed reprioritization and closure. Work items name
+their epic; epics list children, nested epics name their parent and
+top-level epics have none. Maintain realized Covers, explicit dependency
+sets (`none` when empty), reciprocal parent/child and Blocked by/Blocks
+records, and removal of obsolete edges at both ends and in native mirrors.
+Examples are not declarations. Contradictory or missing declarations need
+owner reconciliation before mirroring. Product owns authored body changes;
+the orchestrator publishes owner-produced content unchanged and mirrors
+settled metadata only. This grants no prioritization, repair or
+project-configuration authority.
+
+Use SDG's type/status/active-role labels and Project 1 lifecycle mapping;
+inactive items need no invented active role. Verify automatic membership
+before adding a confirmed missing item. Derived parent/progress/PR-link
+fields follow actual relations and PR linkage. Read before applying settled
+changes and read back afterward. Record completed, failed and unchecked
+operations and desired state in the Pipeline log or durable issue note.
+A partly completed sequence remains pending reconciliation.
+
+**Ordering (AC2).** Project 1 Backlog rank and Horizon own order. Apply only
+confirmed maintainer decisions and #721's child inheritance, epic-order and
+parking rules. Each empty field independently needs a durable issue-body
+or comment record naming field, reason, proposed value (or undecided),
+awaiting-maintainer or parked disposition, and decision/reference. Keep
+proposals unapplied; cite the parent/decision for inheritance and the
+parking decision for parking. Generic TBD and a note for the other field
+are insufficient. Surface valid exceptions in the report.
+
+**Report and failures (AC3–AC4).** On request, `backlog-drift.sh` reads this
+repository's open and closed issues, comments, native relations and
+Project 1, including applicable pagination. Report missing membership,
+body/native or inverse-edge disagreement, removed edges still present,
+missing rank/Horizon without AC2 evidence, label/lifecycle disagreement
+and closed items not Done. Include issue links, observed/expected values
+and exception references. A complete consistent snapshot reports no drift.
+
+For any non-success gh response, inform the human in the AI session of
+the failed operation and affected issue(s), retaining already-established
+findings. Do not classify an ambiguous response as absence, drift or
+success; do not build an ambiguity taxonomy. If an operation covers several
+issues, identify those whose checks could not complete. Incomplete reads,
+pagination or required data cannot establish a clean snapshot or authorize
+writes. Missing gh/network is likewise reported as inability to check.
+Do not expose credentials or arbitrary server stderr. Successful write
+requests require read-back before claiming synchronization; report partial
+maintenance for human reconciliation without guessing repair or rollback.
+
+The report is read-only, advisory and on request: no automatic repair,
+session-start invocation, CI/merge gate or duplicate synchronization engine.
+No other repository/board, board-less adopter mode, cross-repository edge
+alignment or multiple-project identity/collision handling is delivered.
+
+**Closure and delivery (AC5–AC6).** Reuse SDG's enabled membership/closure
+workflows first, then verify issue CLOSED, actual PR linkage, membership
+and Project 1 Done. A release-child PR merge alone does not close its issue:
+record completion/PR link, explicitly close the child under the release
+workflow, and verify CLOSED/Done. Keep the epic's release-closure rules.
+Do not add duplicate automation or change project settings. Reconcile A65,
+local workflow instructions and their generated equivalents with D6/D7;
+remove #724's adopter write-spec/template changes and meaning-v2 notice.
+Architect owns the local rule location and any still-needed D4 design.
+
+**Evidence and limits.** The supplied 2026-11-26 capture reports enabled
+Project 1 workflows, no missing open issues and successful parent/blocker
+creation. It is historical evidence, not proof of current synchronization,
+removals or release-child closure. This offline specification makes no live
+verification claim. QA must reconcile S726–S731 to the narrowed ACs, testing
+local relations/order/closure, field-specific exceptions, non-success
+human reporting, incomplete reads and partial maintenance, plus delivery
+boundaries. Fixtures do not prove server success. QA owns scenarios;
+Architect/QA/Developer artifacts still describing broader scope require
+owning-role updates before fresh Review.
+
+### F78 — Temporary role resources: recorded, checked, removed safely (issue #726; epic #742)
+
+**Serves:** #726 AC1–AC7, with maintainer decisions D1–D11 (2026-11-28).
+Temporary role resources are clones, worktrees, scratch directories and
+stashes that a role session or the orchestrator creates to do the work. Their
+lifecycle is written down so they stop piling up. Shared work-item refs (the
+`wip/<issue>-<slug>` branch and the PR branch) keep their F76 lifecycle. This
+section adds no branch, worktree or clone per role or stage, and no new
+authority for dispatched roles. It does not change "one working branch per
+work item" or "no worktree-per-role". It does not clean up today's leftovers
+(#722, #723) and does not automate removal (#519).
+
+**Record (AC1).** A role that creates a temporary resource names it in its
+stage report (path or stash SHA, base ref, head SHA). It never removes one.
+Only the orchestrator writes the Pipeline log line, with the resource, the
+creating session, the work item, the base ref, the head SHA and the creation
+time. A resource without such a line is unowned: it is reported and is never
+removed by this rule.
+
+**Removal (AC2, D1, D2, D9).** Only the orchestrator removes a resource, and
+only when every check passes: an ownership record, no uncommitted change, no
+unpushed commit absent from every PR or kept ref, no open PR, no unrecorded
+stash entry, and no active-session evidence. Active-session evidence means
+positive observations only (a process in the resource, a lock file). No
+modification-time window is used. A resource owned by a foreign session whose
+liveness cannot be read is kept until the maintainer's logged word. If any
+check cannot run or is unclear, the resource is kept and listed with the
+reason. A record whose path or work item does not validate is treated the same
+way: kept and listed with the reason, never reported as removable. No force flag and no destructive git operation is used (A2). One
+read-only reporter performs the checks (D8); it writes nothing and fetches
+nothing.
+
+**Closed without merge (AC3, D3, D10).** A PR closed unmerged is not proof
+that work is safe to delete. Removal needs the checks above and a recorded
+disposition: archive ref, patch, or discard. Discard needs the maintainer's
+explicit word. A stash may be dropped by its verified SHA after a patch or
+archive disposition.
+
+**Timing (AC5, D5).** When a child's PR merges into a release branch, that
+child's temporary resources are due, subject to the checks, and are handled
+before the remote WIP ref is deleted under F76. A kept resource does not
+delay that deletion. Resources serving the release as a whole (holistic QA
+and Review clones, the release-head clone) become due only after the release
+PR merges into `main`.
+
+**Report (AC6, D4).** On request, for example after a finished bundle, the
+orchestrator lists resources whose work item is merged or closed and
+resources without a record, with the reason each is kept or due. The report
+is read-only and advisory, in the pattern of F77. There is no session-start
+run, hook, merge gate or change to the always-loaded core; a session-start
+report waits until its cost is measured.
+
+**Limits (AC4, AC7).** The rule text lives with the orchestrator's pipeline
+duties, with short pointers in the wrap-up and release-merge steps. Existing
+contracts (A11, F76, role write scopes, A2) keep their meaning. QA owns the
+scenarios and their ids.
 
 ## Non-functional characteristics
 

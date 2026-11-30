@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# templates/wait-for-ci.sh — Enforces a CI-polling cadence as a script
-# instead of a prose instruction an agent could improvise around (issues
-# #265, #562). The cadence follows this project's real CI: a short fixed
-# interval produces a dozen-plus premature "still pending" checks before
-# CI ever finishes (issue #215), and a fixed long one goes stale when CI
-# gets slower or faster.
+# wait-for-ci.sh — Enforces a CI-polling cadence as a script instead of a
+# prose instruction an agent could improvise around
+# (TiesL/spec-driven-guardrails#265, TiesL/spec-driven-guardrails#562). The
+# cadence follows this project's real CI: a short fixed interval produces a
+# dozen-plus premature "still pending" checks before CI ever finishes
+# (TiesL/spec-driven-guardrails#215), and a fixed long one goes stale when
+# CI gets slower or faster.
 #
 # Usage:
 #   ./wait-for-ci.sh <pr-number>
@@ -143,7 +144,7 @@ is_passing() {
 # pass for the pending-loop and a second --json name,state pass afterward
 # just to print names: two queries invite exactly the drift a single
 # source of truth avoids, and cost an avoidable extra network round trip
-# each time. Found during PR #279's pre-merge-review.
+# each time. Found during TiesL/spec-driven-guardrails#279's review.
 while true; do
   detail="$(gh pr checks "$pr_number" --json name,state --jq '.[] | "\(.name)\t\(.state)"' 2>&1)"
   status=$?
@@ -171,7 +172,8 @@ done
 # nothing to have passed. Reported as inconclusive, not silent success:
 # the whole point of this script is answering whether it's safe to ask
 # for merge confirmation, and "no checks ran" doesn't answer that. Found
-# during PR #279's pre-merge-review (untested edge case in round 1).
+# during TiesL/spec-driven-guardrails#279's review (untested edge case in
+# round 1).
 if [ -z "$detail" ]; then
   echo "wait-for-ci: PR #$pr_number has no checks at all — nothing to wait for or confirm." >&2
   exit 1

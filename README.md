@@ -8,10 +8,11 @@ Not an agent framework — shared conventions and scripts with Claude Code and C
 
 ## Releases and their themes
 
-A tag is a human reference point: an adopted project follows `main` or pins a tag (see "Getting started"), and `CHANGELOG.md` holds the detail per release. To see how the repo itself is built, read [How this repo builds itself](#how-this-repo-builds-itself). A release-prep change adds one row at the top of this table; the newest row's date and theme must match its CHANGELOG heading.
+A tag is a human reference point: an adopted project follows `main` or pins a tag (see "Getting started"), and `CHANGELOG.md` holds the detail per release. To see how the repo itself is built, read [How this repo builds itself](#how-this-repo-builds-itself). A new release's row goes at the top of this table and may say `unreleased` until release prep dates it; the newest dated row's date and theme must match its CHANGELOG heading.
 
 | Tag | Date | Theme |
 |---|---|---|
+| `v0.9.0` | unreleased | Process hygiene: quiet CI, current backlog and safe workspace lifecycle. Work is checkpointed on a `wip/<issue>-<slug>` branch and only checked heads are promoted to the PR branch; the orchestrator core loads as an always-loaded file; temporary role resources are recorded and removed only after safety checks; backlog drift gets a read-only report; the old-role-name guard scans the whole tree. |
 | `v0.8.0` | 2026-11-25 | Temporary-decision panel: Product, Architect and the orchestrator settle a question on record while the maintainer is away, pending the maintainer's decision; the merge-risk panel for autonomous merges into main ships inert. |
 | `v0.7.0` | 2026-11-19 | Routed children: Claude and Codex runs launched as separate processes go through the Caveman proxy: opt-in per project, metered, text uncut, and fail-closed. The Orchestrator session stays direct for remote-control. |
 | `v0.6.0` | 2026-11-04 | Stage-selection panel: choose which pipeline stages an item needs, within your standing waivers; epic release PRs pass the merge gate from their children's records. |
@@ -24,12 +25,21 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 | `v0.1.0` | 2026-09-29 | Dogfooding, traceability, CI. The repo adopts its own workflow, requirements are traced through to code, and CI enforces it. |
 | `from-md-to-mechanism` | 2026-09-06 | From Markdown to mechanism. Conventions move out of `.md` files into hooks, scripts, check and skills. |
 
-## The problem, and the shape of the fix
+## Who it's for, the problem, and the fix
 
-Two things go wrong once an AI agent works on a project long enough to matter: it forgets
-what was decided and why, and it merges things nobody reviewed. `PRD.md` plus
-`TEST-SCENARIOS.md` fix the first — nothing is "decided" until it's a spec entry a test
-scenario traces back to. Claude’s Bash merge guard blocks `gh pr merge` without a review marker pinned to the current commit and green CI, subject to its documented fail-open limits. Codex follows the same review agreements through instructions and shared artifact checks; its adapter defaults to no runtime shell interception, with explicit opt-in Bash merge interception available. The temporary-decision panel records bounded Product, Architect and orchestrator decisions pending the maintainer. The stage-selection panel selects pipeline stages within standing human waivers. The merge-risk panel for autonomous `main` merges is a proposal, inert by default and pending maintainer acceptance; `main` merges still require the maintainer's approval.
+Solo developers using an AI coding agent who want its decisions traceable and its merges
+reviewed, without hand-writing that discipline into every new project. Also useful, without
+adopting anything, to a BA/PO/PM who wants the UAT trail described in
+[How work actually moves](#how-work-actually-moves). Not a replacement for a team's existing
+review process, and not a team tool as shipped — it was built for the author's own solo
+projects (see `USER-CLAUDE.md`). A Claude Code plugin conversion aimed at non-engineer
+adoption is in progress (epic #282, `prep/claude-code-plugin/`) but not shipped.
+
+**The problem.** Two things go wrong once an AI agent works on a project long enough to
+matter: it forgets what was decided and why, and it merges things nobody reviewed.
+
+**The fix.** `PRD.md` plus `TEST-SCENARIOS.md` fix the first — nothing is "decided" until it's
+a spec entry a test scenario traces back to. Claude’s Bash merge guard blocks `gh pr merge` without a review marker pinned to the current commit and green CI, subject to its documented fail-open limits. Codex follows the same review agreements through instructions and shared artifact checks; its adapter defaults to no runtime shell interception, with explicit opt-in Bash merge interception available. The temporary-decision panel records bounded Product, Architect and orchestrator decisions pending the maintainer. The stage-selection panel selects pipeline stages within standing human waivers. The merge-risk panel for autonomous `main` merges is a proposal, inert by default and pending maintainer acceptance; `main` merges still require the maintainer's approval.
 
 ## How work actually moves
 
@@ -39,11 +49,11 @@ flowchart TD
     B --> B2["Human: review and approve the scenario"]
     B2 --> C["Agent: file a GitHub issue\n(epic or work item), **Covers:** scenario ID"]
     C --> C2["Human: review and approve the issue"]
-    C2 --> D["Agent: create a short-lived branch\nfeature/<issue#>-... or fix/<issue#>-..."]
+    C2 --> D["Agent: create the working branch\nwip/#lt;issue#gt;-#lt;slug#gt;, cut from main\n(or from the epic's release branch)"]
     D --> E["Agent: write a failing test first\n(TDD, red-before-green)"]
     E --> F["Agent: implement until the test is green"]
-    F --> G["Agent: commit + push to the branch"]
-    G --> H["Agent: open a PR\nbody includes 'Closes #issue'"]
+    F --> G["Agent: commit, checkpoint push\nto the wip branch"]
+    G --> H["Agent: promote a checked head and open a PR\nfrom feature/#lt;issue#gt;-#lt;slug#gt; or fix/#lt;issue#gt;-#lt;slug#gt;\nbody includes 'Closes #issue'"]
     H --> I["CI: run `check`\n(same command as local)"]
     H --> J["Different agent instance:\nrun pre-merge-review skill\nin parallel with CI, not gated on it"]
     I -->|red| E
@@ -52,7 +62,9 @@ flowchart TD
     I -->|green| M
     J2 --> M["Merge guard: marker SHA == PR head SHA,\nand CI green?"]
     M -->|either missing or stale| N["Merge blocked\n(a later push invalidates a stale marker)"]
-    M -->|both hold| K["Human: own review of the PR"]
+    M -->|"both hold, PR targets main"| K["Human: own review of the PR"]
+    M -->|"both hold, PR targets a release branch (optional)"| R["Optional tier: merge into release/#lt;epic#gt;-#lt;slug#gt;\non clean review + green CI, no human confirm"]
+    R -->|"epic ready: holistic review,\nrelease PR to main"| K
     K --> L["Human: confirm merge, explicitly"]
     L --> O["Merge to main\n+ clean up branch"]
     O --> P["Optional: tag a release\n(CHANGELOG.md)"]
@@ -70,41 +82,53 @@ chain read backward: given a PR, a business analyst, product owner, or product m
 trace it to the issue it closes, the scenario that issue covers, and the requirement that
 scenario tests — a UAT trail, without reading code.
 
-For an epic, a work-item PR can instead target a `release/<epic-number>-<slug>` branch; a holistic review precedes the release branch's merge into `main`. The diagram shows the ordinary main-bound path; the [release branch tier](#a-release-branch-between-work-items-and-main) supplies the other path. Separate-process model children may use optional `route-child.sh` routing through Caveman; `SDG_MODEL_ROUTE=off` disables routing for a run. See [model routing](docs/model-routing.md).
+Work is checkpointed on the shared `wip/<issue>-<slug>` branch; the `feature/<issue>-<slug>`
+or `fix/<issue>-<slug>` branch only publishes the PR and receives promoted, checked heads by
+fast-forward push (#706, see `WORKFLOW.md`). Separate-process model children may use optional
+`route-child.sh` routing through Caveman; `SDG_MODEL_ROUTE=off` disables routing for a run.
+See [model routing](docs/model-routing.md). Each stage is backed by a concrete practice and
+mechanism, listed in [Practices per stage](#practices-per-stage) under Reference.
 
-Each stage of that diagram is backed by a concrete practice:
+**The optional release branch.** For an epic spanning several work items, this repo and every
+adopted project can add a middle tier: a **release branch** (`release/<epic-number>-<slug>`,
+forked from `main`). Each work item's PR targets the release branch, which merges into `main`
+in one step once the whole epic is ready. The two merges are confirmed differently, on
+purpose: a work item merges into the release branch on the executing session's own judgment
+once review is clean and CI is green; the release branch merges into `main` only on the
+maintainer's explicit confirmation under the shipped configuration, however many work items
+merged cleanly underneath it. Individual work items land quickly, while the one decision that
+matters — is this epic ready to ship? — stays a single, deliberate act. When to open one, who
+may merge what into it, membership including late-added children, the mandatory holistic
+review before it can go to the maintainer, and the version-bump proposal that merge carries
+are in the `release-branch-workflow` skill.
 
-| Stage | Practice | Mechanism |
-|---|---|---|
-| Discovery | Structured requirement interviews | `grilling` skill — open questions as a design tree, numbered rounds, a recommended answer per question, stops only when the frontier is empty |
-| Spec | Specification-Driven Development | `PRD.md`, broken into epic/work-item issues before code; the `write-spec` skill's `Covers:` token keeps a scenario linked to the requirement it tests |
-| Design | Architecture Decision Records | `ARCHITECTURE.md` — decisions, alternatives, revisit trigger |
-| Design | Non-functional requirements | `nfr/` register — fifteen non-functional questions, one file per attribute, the source for every adopted `PRD.md` |
-| Design | Deep-module design | `codebase-design` skill — a shared vocabulary (Module, Interface, Seam, Depth, Leverage, Locality) plus two concrete tests (the deletion test, the two-adapters rule) for whether a decomposition is actually deep |
-| Build | Test-first, red-before-green | `tdd-seams` skill |
-| Build | Trunk-based branching (GitHub Flow) | short-lived `feature/`/`fix/` branches off `main`, issue number required in the name |
-| Test | Automated testing | unit tests, `TEST-SCENARIOS.md`'s Given/When/Then, frozen-baseline regressions |
-| CI | Continuous Integration | `check` — identical locally and in CI, blocks a red merge; the full gate; `pre-commit` runs only the project's declared, static `check-commit` (opt-in, 30 s budget, never the tests) |
-| CI | Secret scanning | `gitleaks` in `pre-push` (blocking), with a CI backstop so a bypassed hook still gets caught |
-| Review | Mandatory quality review | `pre-merge-review` skill, enforced by the merge guard |
-| Review | Capability/cost-aware model selection | `model-choice` skill — which model fits each pipeline stage, with a machine-readable `model-record` marker per stage |
-| Merge | Requirements traceability | PRD → scenario → issue → PR: `check-traceability.sh` checks the first link offline; CI's `check-pr-issue-link.sh` refuses a PR that names no issue; `pre-merge-review` judges whether the links are the right ones |
-| Maintain | Technical debt tracking | `PRD.md`'s debt table — accepted, why, and the trigger to fix it |
-| Maintain | Named refactoring triggers | `refactoring-triggers` skill |
-| Maintain | Disciplined bug diagnosis | reproduce → hypothesize → regression test → fix; `diagnose-bug` skill |
-| Maintain | Verifiable adoption, not self-asserted | `adoption-registry` skill — a project's `WORKFLOW-ADOPTION.md` answers are checked mechanically where possible; a pending row blocks, and an unsubstantiated "yes" gets flagged |
-| Deploy | *Not* continuous | `deploy` stays manual and guarded — a deliberate choice, not a gap |
+**Five roles instead of one session.** In an opted-in project (this repo since v0.2.0, epic
+#295), five separately dispatched agent roles carry a change instead of one session doing
+everything: **Product** (are we building the right thing?), **Architect** (are we building it
+the right way?), **QA** (how will we know it works?), **Developer** (builds it, tests
+included), and **Reviewer** (independent final gate). Each role gets a quotable contract —
+responsibilities, what it may write, and Reviewer's security triggers — in the installed
+`role-contracts` skill. When roles disagree, the conflict escalates to a human instead of
+being settled by whichever role spoke last.
 
-## Who it's for
+An orchestrating Claude Code or Codex session with available fresh-role dispatch does the dispatching, so the "not an agent framework" line at the top still holds: this repo supplies contracts, run rules and evidence, not orchestrator software. Once the opted-in workflow is authorized, the orchestrator continues ordinary handoffs and finding routes without new confirmations; canonical `skills/role-contracts/ORCHESTRATOR.md` owns this rule and durable-artifact resume. Genuine human decisions/overrides, unavailable required fresh dispatch and confirmation before main merge remain stops. The stage-selection panel selects stages inside standing human class decisions; the temporary-decision panel records bounded decisions with independent model-floor evidence and issue-home disclosure. The merge-risk panel in `skills/merge-risk-panel/` and `policy/merge-autonomy.json` is a disabled, unaccepted proposal; `merge-risk-evidence.sh` is read-only, and it cannot approve a real merge before #701 and #682. The current `Developer` role uses the exact `ROLE SESSION: Developer` dispatch prefix. Model selection follows `skills/model-choice/`, with the tracked score source at `policy/MODEL-SCORES-2026-11-11.md`. Adopting the pipeline is covered in [Opt-in practices](#opt-in-practices).
 
-Solo developers using an AI coding agent who want its decisions traceable and its merges
-reviewed, without hand-writing that discipline into every new project. Also useful, without
-adopting anything, to a BA/PO/PM who wants the UAT trail described above.
+**Completion and the next conversation (#500).** Every successful merge into `main`, release
+heads included, prints a reminder and the session continues; the reminder notes that a release
+being tagged is tagged first. Merges into a release branch, tag commands and tag publication
+give no reminder. Claude gets it from a synchronous Bash PostToolUse completion hook via the
+existing settings symlink, covering the canonical `gh pr merge <n> --squash --delete-branch`,
+an omitted target (a surviving branch, or recovered from the checkout reflog after branch
+deletion, including gh's post-checkout fast-forward pull), output redirections and line
+continuation; pipes, input redirections, wrappers, compound shell programs and a lost branch
+fail open (no reminder). Codex uses instruction following; its optional --hooks merge guard
+gives no completion reminder or reset. Rerun `adopt.sh --runtime codex <project>` and start a
+fresh session to load the updated managed block. No new adoption question or opt-out.
 
-Not a replacement for a team's existing review process, and not a team tool as shipped — it
-was built for the author's own solo projects (see `USER-CLAUDE.md`). A Claude Code plugin
-conversion aimed at non-engineer adoption is in progress (epic #282, `prep/claude-code-plugin/`)
-but not shipped.
+Reset is the maintainer's action: Claude `/clear`, Codex CLI `/clear` or `/new`, Codex desktop
+New chat (`Cmd+N` on macOS, `Ctrl+N` on Windows/Linux); a terminal clear is insufficient.
+Script/adoption tests do not prove live reminder display or context reset; exact observations
+and gaps are in [completion runtime evidence](docs/completion-runtime-evidence.md).
 
 ## What it costs, and where it doesn't hold
 
@@ -196,7 +220,7 @@ branch once (permanent), or just re-run `adopt.sh` (idempotent, no risk either w
 records its answer to each entry in this repo's `CHANGES.md`; a `SessionStart` hook reports
 what's still open. See the `adoption-registry` skill for the full mechanism.
 
-## Codex CLI and desktop setup
+### Codex CLI and desktop setup
 
 Clone/pin this workflow checkout on each machine as above, set
 `SPEC_DRIVEN_GUARDRAILS_DIR` to that machine's local checkout and run:
@@ -208,39 +232,291 @@ Clone/pin this workflow checkout on each machine as above, set
 
 Omitting runtime means Claude; omitting project means the current directory.
 `install.sh [tag]` only selects this checkout's version and never adopts a project.
-Repeat adoption repairs/updates local installation after checkout, version or
-machine changes. Status is read-only and compares managed bytes/link provenance:
-0 is structurally current, 1 is incomplete/stale/conflicting and 2 is invalid or
-unreadable input. Adoption exits 0 installed, 1 conflict/operational failure and
-2 invalid arguments. Neither success establishes actual instruction loading.
+Repeat adoption repairs/updates local installation after checkout, version or machine
+changes. Status is read-only and compares managed bytes/link provenance: 0 is structurally
+current, 1 is incomplete/stale/conflicting and 2 is invalid or unreadable input. Adoption
+exits 0 installed, 1 conflict/operational failure and 2 invalid arguments. Neither success
+establishes actual instruction loading.
 
-Codex owns one marked block in root AGENTS.md; surrounding project bytes survive.
-Individual `.agents/skills/<name>` links preserve project skills. Ignored local
-`.guardrails/source` and `installation.json` record exact owned targets, not
-adoption decisions. Only exact managed children are ignored. No machine-specific
-path enters the committed block. AGENTS.override.md, AGENTS symlinks, malformed
-markers/provenance, project files in managed skill paths, foreign/broken
-unrecorded links and tracked absolute managed links conflict before project/index
-writes. Resolve the named conflict explicitly and rerun; the installer never
-silently edits the Codex index. Unexpected write failures report incomplete
-installation; transactional rollback is not promised. Claude's existing
+Codex owns one marked block in root AGENTS.md (surrounding project bytes survive) and
+individual `.agents/skills/<name>` links (project skills are preserved). Ignored local
+`.guardrails/source` and `installation.json` record exact owned targets, not adoption
+decisions; only exact managed children are ignored, and no machine-specific path enters the
+committed block. AGENTS.override.md, AGENTS symlinks, malformed markers/provenance, project
+files in managed skill paths, foreign/broken unrecorded links and tracked absolute managed
+links conflict before project/index writes: resolve the named conflict explicitly and rerun.
+The installer never silently edits the Codex index. Unexpected write failures report
+incomplete installation; transactional rollback is not promised. Claude's existing
 CLAUDE/settings/skills paths and legacy backup handling remain separate.
 
-Open a fresh CLI/desktop session after adoption/update and verify actual loading.
-Run and read `.guardrails/source/session-context.sh --runtime codex .` and each
-invoked `.agents/skills/<name>/SKILL.md` before dependent work. The same canonical
-grilling/role-contracts bodies serve both surfaces; no plugin publication is
-required. For shared scripts, resolve the local `.guardrails/source` checkout into
+Open a fresh CLI/desktop session after adoption/update and verify actual loading: run and read
+`.guardrails/source/session-context.sh --runtime codex .` and each invoked
+`.agents/skills/<name>/SKILL.md` before dependent work. The same canonical
+grilling/role-contracts bodies serve both surfaces; no plugin publication is required. For
+shared scripts, resolve the local `.guardrails/source` checkout into
 `SPEC_DRIVEN_GUARDRAILS_DIR` for the session. Claude-only skill path examples map to
 `.agents/skills` in Codex; runtime frontmatter is not an enforcement guarantee.
-
 [Official instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
-documents override/deeper precedence and the default 32 KiB combined instruction
-budget. [Official skill discovery](https://learn.chatgpt.com/docs/build-skills)
-documents `.agents/skills`, symlink support and reading skill bodies on invocation
-(consulted 2026-10-13). Parent/deeper instructions, instruction budget, unsupported
-versions or withheld trust may suppress guidance; report that before relying on
-it. Default adoption preserves all Codex config/trust/permissions/hooks/plugin state.
+documents override/deeper precedence and the default 32 KiB combined instruction budget;
+[official skill discovery](https://learn.chatgpt.com/docs/build-skills) documents
+`.agents/skills`, symlink support and reading skill bodies on invocation (consulted
+2026-10-13). Parent/deeper instructions, instruction budget, unsupported versions or withheld
+trust may suppress guidance; report that before relying on it.
+
+Default adoption preserves all Codex config/trust/permissions/hooks/plugin state, and, without
+opt-in, status reports `runtime-hooks: not-installed; runtime shell interception unavailable`. Bash merge
+interception is an explicit opt-in, `adopt.sh --runtime codex --hooks [project]`; what it
+installs, its status output and its limits are in [Codex merge hook](#codex-merge-hook) under
+Reference. Use the required `merge-preflight.sh` before merging, including when interception
+is unavailable. Real CLI, desktop, Claude and second-machine observations remain outstanding
+in [the runtime dry-run matrix](docs/codex-dry-runs.md). Structural tests supplement those
+observations and never certify live continuation or behavioral compliance.
+
+How each mechanism works in Claude Code and in Codex: see the
+[mechanism table](#claude-code-and-codex-mechanisms) in Reference.
+
+### Opt-in practices
+
+Two practices from [How work actually moves](#how-work-actually-moves) are opt-ins an adopted
+project is asked about: the five-role pipeline (the `process-multi-agent-roles` question) and
+the release-branch tier (the `release-branch-workflow` question; its answer goes in
+`WORKFLOW-ADOPTION.md`, and the project gets the `release-branch-workflow` skill installed).
+
+**Adopting the five-role pipeline.** `adopt.sh` symlinks the `role-contracts` skill into every
+adopted project like any other skill. Whether the project actually follows the pipeline is the
+opt-in `process-multi-agent-roles` question in `CHANGES.md` (default: `question`, no general
+preference). Existing adopters answer the meaning v4 readoption question for the temporary-decision duties and conditional merge-risk route; answering yes grants no merge authority. `pending-changes.sh` raises it, and the `adoption-registry` skill handles the answer.
+The skill is self-contained: it names the `role:<name>` labels and the `model-record` markers,
+and points at canonical installed skills. Built-in Claude Code review capabilities (`security-review`, `code-review`) remain runtime-dependent; unavailable required dispatch/capability is handled through the shared stop/override contract.
+
+**Claude: automatic from the first work item.** Once the row says yes, `adopt.sh` links
+`.claude/rules/sdg-orchestrator-core.md` to the skill's `ORCHESTRATOR.md`, which Claude Code
+loads into every session of that project (Codex gets the same bytes as an `AGENTS.md` block):
+what counts as a work item, the stage order with labels and markers, dispatching each role as
+a fresh agent (never a fork), the human override record, what to do when dispatch isn't
+available, and how to resume. So a session that gets a work-item request starts the pipeline
+without being asked. A `no` or unanswered row installs nothing. This repo answers its own row
+yes, with no special case. The `SessionStart` hook's `session-context.sh` warns when that link
+doesn't match the answer, and when the project's `CLAUDE.md` is no longer the link to
+`WORKFLOW.md`. Before merge, `model-record-gate.sh` flags a run where one session played every
+role (several stages' markers in one text, or a stage missing), and the merge guard refuses
+`gh pr merge` on it unless the human recorded a `pipeline-override`. Without `gh` or network,
+both let the merge through.
+
+What is mechanical and what isn't: the hook delivering the rules, the gate's finding and the
+merge guard's refusal are tested. Whether a live session then *follows* the rules (starts the
+pipeline unprompted, leaves a question alone, never nests a pipeline inside a role session,
+stops and asks when it can't dispatch, resumes at the right stage) is model behaviour; only a
+human dry run checks it, ideally followed by `model-record-gate.sh` on the dry run's PR.
+Checked once on Claude Code 2.1.287 in headless mode (#371): `SessionStart` output reaches the
+top-level session but not a freshly dispatched subagent, and the hook fires again on resume
+and after compaction. A session that deliberately forges five separate stage comments is not
+detected.
+
+Three read-only scripts provide the evidence:
+
+- **`compliance-evidence.sh`** — renders an evidence table for a PR from what already exists
+  (model-record markers, review markers, CI, PR↔issue links).
+- **`role-label-staleness.sh`** — flags an issue's `role:<name>` label once it's fallen behind
+  the pipeline stage its own evidence shows.
+- **`classify-review-depth.sh`** — classifies a PR as needing a `quick` or `thorough` review,
+  reusing Reviewer's own security-trigger categories rather than inventing a second taxonomy.
+
+What an adopted project **gets**: the `role-contracts` skill, the opt-in question, the
+session-start rules and the merge-time check once it answers yes, and permission to run the
+three evidence scripts against its own repo. What it does **not** get: orchestrator software
+(the orchestrating session follows canonical `ORCHESTRATOR.md`; Codex reads it from the `AGENTS.md` core block)
+and any installed copy of the evidence scripts (`compliance-evidence.sh` and the other two). They are not installed into
+the project and not wired into its `check` or CI, and they are read-only. Run them by path from
+the guardrails clone, with the adopted
+project's checkout as the working directory, so they address that project's repo:
+
+```bash
+"$SPEC_DRIVEN_GUARDRAILS_DIR/compliance-evidence.sh" <pr-number>
+"$SPEC_DRIVEN_GUARDRAILS_DIR/role-label-staleness.sh" <issue-number>
+"$SPEC_DRIVEN_GUARDRAILS_DIR/classify-review-depth.sh" <pr-number>
+```
+
+The gates assume this repo's conventions (`model-record` markers, the `pre-merge-review`
+marker, `Covers:` links), so a project that did not adopt the related entries sees
+`not-evidenced` rows. That is a correct report, not an error.
+
+Prerequisites: those in [Prerequisites](#prerequisites), `SPEC_DRIVEN_GUARDRAILS_DIR`
+set to the clone (as for `adopt.sh`), and, if you want `role-label-staleness.sh` to say
+anything, the five `role:<name>` labels created once in the project's own repo. The
+`role-contracts` skill has the command to create the labels. In a checkout with several git
+remotes (for example a fork plus `upstream`), run `gh repo set-default` first, or the scripts
+may report on a different repo than you expect.
+
+## How this repo builds itself
+
+This repository builds itself with the workflow it ships. By default an adopted project gets
+one agent session carrying a change through every stage of the diagram, with a human at the
+approval points; this repo follows that workflow too and adds both opt-in practices on top:
+the five roles and, for epics, the optional release branch.
+
+Which release the five-role pipeline would land in was deliberately left as an open question
+in the design, not to be answered until the pipeline had run end-to-end on a real work item.
+That run happened on 2026-09-30 (#328, all five roles, with genuine findings caught and fixed
+at every stage) and settled it: v0.2.0. The full design record lives in
+`prep/multi-agent-development/`.
+
+`release/295-multi-agent-workflow-v1` (→ v0.2.0) ran the release branch tier as an informal
+precedent (issue #309) before the mechanism itself had a name or a skill. Epic #370 formalized
+it into what "How work actually moves" describes — and ran on its own release branch,
+`release/370-release-branch-workflow`, dogfooding the mechanism it specifies.
+
+### Keeping this repository's backlog current
+
+This recipe applies to TiesL/spec-driven-guardrails and TiesL Project 1.
+Maintain the backlog at creation, relation or stage changes, reprioritization
+and closure. Issue-body fields are the source of truth for scope and relations;
+native relations mirror settled body declarations. Board Backlog rank and
+Horizon are authoritative for ordering, subject to confirmed maintainer decisions.
+
+Product authors reconciled bodies and reciprocal declarations. The orchestrator
+publishes Product's bodies unchanged, using a temporary body file and
+`gh issue create/edit --body-file`, and mirrors only settled metadata under
+OR46(d). Contradictions return to the owner; an undecided priority returns to
+Product for a proposal and the maintainer for confirmation.
+
+- Work items declare `**Epic:** #N`; nested epics name their parent, while
+  top-level epics have no parent. Keep each epic's `## Work items` list reciprocal.
+  Record realized `**Covers:**` identifiers, rather than proposed coverage.
+- Write `**Blocked by:** none` and `**Blocks:** none` for empty dependency sets.
+  Keep both dependency ends consistent, including inverse `Blocks` declarations.
+  Remove obsolete edges and old parent links when relations change; reconcile
+  the old and new epic child lists before mirroring native relations.
+- Maintain type/status/active-role labels using the existing issue-label rules.
+  Inactive items need no invented active role. Closed issues shed active
+  status/role labels.
+- Read current bodies, labels, native relations and project data before applying
+  settled changes, then read back and verify each result. Use REST numeric IDs
+  for native operations, distinct from issue numbers, node IDs and project-item
+  IDs; read the actual identifiers required by each operation. Confirm automatic
+  membership before attempting a manual add to Project 1.
+
+Apply only confirmed rank and Horizon values. Retain epic ordering; child rank
+follows inheritance from its epic when that is the decided order. Proposals
+remain unapplied until confirmed. Each empty field needs a durable note naming
+its reason, proposed value (or explicitly undecided value), disposition
+`awaiting-maintainer` or `parked`, and a decision/reference URL. Parked fields
+cite a documented decision reference. Explain inheritance explicitly in the
+child's note. One documented field cannot excuse the other missing field:
+Backlog rank and Horizon each need their own record. Use this table in the body
+or a linked issue comment:
+
+| Field | Reason | Proposed value | Disposition | Decision/reference |
+| --- | --- | --- | --- | --- |
+| Backlog rank | Reason for leaving this field empty, including inheritance | Value or undecided | awaiting-maintainer or parked | Decision URL |
+| Horizon | Reason for leaving this field empty | Value or undecided | awaiting-maintainer or parked | Decision URL |
+
+Project 1's lifecycle follows this mapping:
+
+| Issue lifecycle | Project 1 Status |
+| --- | --- |
+| Backlog | Backlog |
+| Active Discovery / Planning / Test / Implementation | In progress |
+| Review | In review |
+| Verified CLOSED | Done |
+
+Ready requires an explicit maintainer decision. Blocked work retains its stage
+Status and a visible blocked reason. Indeterminate lifecycle cannot establish
+agreement; obtain the owner's decision before claiming consistency.
+
+Use existing enabled workflows first before manual corrections. Verify actual
+PR linkage (including the closing reference in the PR body), issue membership,
+and freshly read issue state and board Status. A release child's PR merge alone
+is insufficient for closure: record completion and the PR link, explicitly close
+the child under the release-branch workflow, then verify CLOSED and board Done.
+Keep the epic closure rules: all work items complete or accounted for, epic
+acceptance criteria verified, required completion review recorded and owner
+confirmation obtained. Do not add duplicate automation or change project settings.
+
+Run `./backlog-drift.sh` on request for a read-only snapshot of this repository
+and Project 1, from any directory. It reports linked observed and expected values
+with evidence URLs, and aggregate clean, drift or incomplete results; it performs
+no repairs. Any non-success gh response is reported to the human with a safe
+operation description, affected issue URLs and checks left incomplete. Skip the
+affected issue's remaining checks. A failed or partial read establishes neither
+absence nor drift nor clean; retain prior findings and continue unaffected issues.
+A failed global inventory leaves its unknown remainder explicitly unenumerated.
+
+For maintenance failures, record desired state and log completed, failed and
+unattempted operations in the Pipeline log or a durable issue note. Stop dependent
+writes and report the failure to the human. Never call a partial sequence
+synchronized or complete without read-back. Never guess a repair or rollback
+state, retry blindly, or expose credentials or raw server stderr.
+
+## Reference
+
+<details>
+<summary>Where everything lives (expand if you need it — most people don't)</summary>
+
+**What adoption installs into a project** — symlinked, so it stays current:
+
+| File | Purpose |
+|---|---|
+| `WORKFLOW.md` | The workflow text (branch/PR/session steps, spec process) plus a routing table to every skill. Symlinked as `CLAUDE.md`. |
+| `settings/session-hooks.json` | `SessionStart`/`SessionEnd` hooks, `attribution.commit`. Symlinked as `.claude/settings.json`. |
+| `hooks/` | `git-guardrails` (the `PreToolUse` guard against destructive git commands, plus the merge guard; fails open on a broken environment), `push-after-commit`, and the native git hooks `pre-commit`/`pre-push`/`commit-msg`, which cover commits and pushes made outside Claude Code. |
+| `skills/` | Canonical shared skills — see `WORKFLOW.md`'s routing table for the current list. Symlinked into `.claude/skills/`. |
+| `USER-CLAUDE.md` | Trigger for the per-machine adoption prompt. Symlinked as `~/.claude/CLAUDE.md`. |
+
+**What adoption scaffolds into a project** — copied once, never overwritten once filled in:
+
+| File | Purpose |
+|---|---|
+| `templates/PRD.md`, `templates/TEST-SCENARIOS.md`, `templates/ARCHITECTURE.md` | Spec scaffolds (`write-spec` skill). |
+| `templates/check-traceability.sh` | Link 1 of the traceability chain: every requirement has a scenario, every `Covers:` reference resolves. Offline. |
+| `templates/ci.yml` | Generic GitHub Actions CI that runs the project's own `check` (`check-convention` skill), plus a secret scan; npm setup only if a `package.json` exists. Scaffolded only once the project has an executable `check`. |
+| `templates/check-pr-issue-link.sh`, `templates/check-main-via-pr.sh`, `templates/wait-for-ci.sh` | Scaffolded alongside `ci.yml`: fail a PR that names no issue; detect a commit on `main` that didn't come through a PR; wait for CI at a cadence derived from recent successful runs instead of polling by hand. |
+| `templates/CONTEXT.md` | Optional project-jargon glossary, only if the project opts in. |
+| `templates/ISSUE_TEMPLATE/` | GitHub issue templates — the exception: refreshed on every `adopt.sh` run (GitHub renders them server-side, so they can't be symlinked). |
+
+**The machinery behind adoption:**
+
+| File | Purpose |
+|---|---|
+| `adopt.sh` / `install.sh` | Create/refresh a project's local symlinks and scaffolds; pin a clone to a tagged release. |
+| `CHANGES.md` / `CHANGES-ARCHIEF.md` | Adoptable workflow changes as closed yes/no questions, and their retired predecessors. |
+| `nfr/` | Non-functional requirement registry — one file per attribute, source for `CHANGES.md`'s `spec-*` rows and every adopted `PRD.md`. |
+| `lib/` | Shared bash: `changes.sh` (parser/predicates), `nfr.sh` (registry reader). |
+| `pending-changes.sh` | What from `CHANGES.md`/`nfr/` still needs an answer in a given project. |
+| `route-child.sh` | Optional separate-process child routing through Caveman; see `docs/model-routing.md`. |
+| `session-context.sh` | At session start: prints no rule text; warns when the project's `CLAUDE.md` link is gone or its orchestrator-core link doesn't match its answer (Codex: the adoption status warning). |
+
+**This repo's own internals** — not installed anywhere else:
+
+| File | Purpose |
+|---|---|
+| `check` | This repo's own CI entrypoint — syntax, JSON, NFR drift, PR linkbacks, shellcheck, tests. |
+| `check-traceability.sh`, `wait-for-ci.sh` | This repo's own copies of the templates above. |
+| `check-no-dutch.sh`, `check-no-quote-break.sh`, `check-no-sigpipe-race.sh`, `check-scenario-file-sync.sh` | Hygiene checks run from `check`, each guarding against a specific defect that happened here once. |
+| `find-shared-vocabulary.sh`, `generate-prd-block` | Generators: shared-vocabulary candidates across adopted projects; the NFR block in `templates/PRD.md` from `nfr/`. |
+| `epic-auto-close.sh` | Closes an epic from CI once every issue naming it is closed. |
+| `pipeline-override.sh` | Posts human waiver records (OR34). From the project checkout run `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh`; first read Running the pipeline in the installed `role-contracts` skill, including Stage-selection panel and Standing human class decisions. |
+| `merge-risk-evidence.sh`, `policy/merge-autonomy.json`, `policy/MODEL-SCORES-2026-11-11.md` | Read-only merge-risk evidence, disabled proposal configuration and tracked model-score source. |
+| `compliance-evidence.sh`, `role-label-staleness.sh`, `classify-review-depth.sh` | The multi-agent evidence scripts described in [Opt-in practices](#opt-in-practices). |
+| `ARCHITECTURE.md`, `PRD.md`, `TEST-SCENARIOS.md`, `CONTEXT.md`, `WORKFLOW-ADOPTION.md`, `CHANGELOG.md` | This repo's own filled-in copies — it adopts the workflow it defines. |
+| `test/` | This repo's own test suite (`run.sh`, `lib.sh`, `cases/`, `fixtures/`). |
+| `prep/<slug>/` | Thinking done before a decision, for a new product or release (a "co-thinking session": Orchestrator + Product + Architect only). Directional until explicitly accepted, then promoted into a real epic; kept afterward as a record. Examples: `prep/multi-agent-development/` (epics #65/#295, released as v0.2.0) and `prep/claude-code-plugin/` (epic #282). |
+
+</details>
+
+### Claude Code and Codex mechanisms
+
+| Mechanism | Claude Code | Codex CLI/desktop | Shared coverage/limits |
+| --- | --- | --- | --- |
+| Session context/fetch | SessionStart configured hook | Explicit reads/fetch instructions | Network/read failures remain visible; installation is not loading |
+| Destructive Git/issue-first/merge | Bash PreToolUse configured guard | Instructions/manual checks; optional Bash merge hook via --hooks | Non-Bash/indirect paths and Claude fail-open limits remain |
+| Commit/session push | PostToolUse/SessionEnd configured hooks | Explicit push instructions | Branch exceptions/post-action failures remain |
+| Native Git hooks | pre-commit/commit-msg/pre-push | Same hooks | Foreign hooks/hooksPath/--no-verify/dependencies/escape hatches; do not intercept gh pr merge |
+| Evidence/check/CI | Existing public commands | Same commands and parsers | Artifacts only; cannot prove identity, authorship, freshness or obedience |
+| Five-role dispatch | Available fresh session tool | Runtime-dependent fresh session tool | Unavailable required dispatch stops for existing human override; no role collapse |
+
+### Codex merge hook
+
 Explicit `adopt.sh --runtime codex --hooks [project]` owns one dedicated Bash
 PreToolUse definition in project `.codex/hooks.json`, recorded in local installation
 provenance. It preserves unrelated JSON hooks, config.toml (including inline hooks),
@@ -279,31 +555,15 @@ Bundle protection remains [A] pending live proof; the baseline keeps the merge
 hook optional and off. See [the permission baseline](adapters/codex/permission-baseline.md)
 for the live follow-up and policy, environment and PATH limits.
 
-| Mechanism | Claude Code | Codex CLI/desktop | Shared coverage/limits |
-| --- | --- | --- | --- |
-| Session context/fetch | SessionStart configured hook | Explicit reads/fetch instructions | Network/read failures remain visible; installation is not loading |
-| Destructive Git/issue-first/merge | Bash PreToolUse configured guard | Instructions/manual checks; optional Bash merge hook via --hooks | Non-Bash/indirect paths and Claude fail-open limits remain |
-| Commit/session push | PostToolUse/SessionEnd configured hooks | Explicit push instructions | Branch exceptions/post-action failures remain |
-| Native Git hooks | pre-commit/commit-msg/pre-push | Same hooks | Foreign hooks/hooksPath/--no-verify/dependencies/escape hatches; do not intercept gh pr merge |
-| Evidence/check/CI | Existing public commands | Same commands and parsers | Artifacts only; cannot prove identity, authorship, freshness or obedience |
-| Five-role dispatch | Available fresh session tool | Runtime-dependent fresh session tool | Unavailable required dispatch stops for existing human override; no role collapse |
-
-Without opt-in, Codex status reports `runtime-hooks: not-installed; runtime shell interception unavailable`.
-With an exact managed definition and reachable guard it reports `runtime-hooks: installed`,
+With an exact managed definition and reachable guard, status reports `runtime-hooks: installed`,
 `scope: Bash merge interception` and `activation: unverified`. Bundle status distinguishes
 current, stale (warning), corrupt (conflict) and absent, with exits 0 current,
 1 stale/conflict/recovery pending, 2 invalid/unreadable. This is structural inventory, not proof of activation.
 Trust withheld, exact-hook review pending, hooks disabled, unsupported versions or
-administrator suppression can leave interception unavailable. Use the required
-`merge-preflight.sh` before merging, including when interception is unavailable.
-A47 records real Bash PreToolUse callbacks and exit-2 stderr refusal / silent exit-0
+administrator suppression can leave interception unavailable; `merge-preflight.sh` stays
+required. A47 records real Bash PreToolUse callbacks and exit-2 stderr refusal / silent exit-0
 allow in the observed direct session. The maintainer called it CLI while metadata
 says Codex Desktop/vscode; separate desktop behavior remains unverified.
-Once the opted-in workflow is authorized, its orchestrator continues ordinary
-handoffs and finding routes without new confirmations. Canonical
-`skills/role-contracts/ORCHESTRATOR.md` owns this rule and durable-artifact resume.
-Genuine human decisions/overrides, unavailable required fresh dispatch and
-confirmation before main merge remain stops.
 
 Policy is owned by `policy/WORKFLOW.md`, mappings by `adapters/*/INSTRUCTIONS.md`
 and skill bodies by `skills/`. Run `./generate-workflow-adapters.sh` after changing
@@ -312,200 +572,25 @@ writes and is included in static `./check` and CI. It names missing/drifting
 sources/outputs; it cannot detect contradictory adapter prose. Claude's workflow
 link follows regeneration live; Codex's copied block stays stale until readoption.
 
-Real CLI, desktop, Claude and second-machine observations remain outstanding in
-[the runtime dry-run matrix](docs/codex-dry-runs.md). Structural tests supplement
-those observations and never certify live continuation or behavioral compliance.
+### Practices per stage
 
-## How this repo builds itself
-
-Everything above is what an adopted project gets: one agent session carrying a change through
-every stage of the diagram, with a human at the approval points. This repo follows that
-workflow too, and adds two practices on top. Both are opt-ins an adopted project is asked
-about as well: the five-role pipeline (see "Adopting it" below) and the release-branch tier
-(see "A release branch between work items and `main`" below).
-
-### Five roles instead of one session
-
-Since v0.2.0 (epic #295), a change to this repo is carried by five separately dispatched
-agent roles rather than one session doing everything: **Product** (are we building the right
-thing?), **Architect** (are we building it the right way?), **QA** (how will we know it
-works?), **Developer** (builds it, tests included), and **Reviewer** (independent
-final gate). Each role gets a quotable contract — responsibilities, what it may write, and
-Reviewer's security triggers — in the installed `role-contracts` skill.
-When roles disagree, the conflict escalates to a human instead of being settled by whichever role
-spoke last.
-
-The dispatching itself is done by an orchestrating Claude Code or Codex session with available fresh-role dispatch, so the "not an agent
-framework" line at the top still holds: this repo supplies contracts, run rules and evidence,
-not orchestrator software. The stage-selection panel selects stages inside standing human class decisions; the temporary-decision panel records bounded decisions with independent model-floor evidence and issue-home disclosure. The merge-risk panel in `skills/merge-risk-panel/` and `policy/merge-autonomy.json` is a disabled, unaccepted proposal; `merge-risk-evidence.sh` is read-only, and it cannot approve a real merge before #701 and #682. The current `Developer` role uses the exact `ROLE SESSION: Developer` dispatch prefix. Model selection follows `skills/model-choice/`, with the tracked score source at `policy/MODEL-SCORES-2026-11-11.md`; separate-process children can optionally use `route-child.sh` as described in `docs/model-routing.md`.
-
-Three read-only scripts provide the evidence:
-
-- **`compliance-evidence.sh`** — renders an evidence table for a PR from what already exists
-  (model-record markers, review markers, CI, PR↔issue links).
-- **`role-label-staleness.sh`** — flags an issue's `role:<name>` label once it's fallen behind
-  the pipeline stage its own evidence shows.
-- **`classify-review-depth.sh`** — classifies a PR as needing a `quick` or `thorough` review,
-  reusing Reviewer's own security-trigger categories rather than inventing a second taxonomy.
-
-Which release this would land in was deliberately left as an open question in the design,
-not to be answered until the pipeline had run end-to-end on a real work item. That run
-happened on 2026-09-30 (#328, all five roles, with genuine findings caught and fixed at every
-stage) and settled it: v0.2.0. The full design record lives in
-`prep/multi-agent-development/`.
-
-**Adopting it.** `adopt.sh` symlinks the `role-contracts` skill into every adopted project
-like any other skill. Whether the project actually follows the pipeline is the opt-in
-`process-multi-agent-roles` question in `CHANGES.md` (default: `question`, no general
-preference). Existing adopters answer the meaning v4 readoption question for the temporary-decision duties and conditional merge-risk route; answering yes grants no merge authority. `pending-changes.sh` raises it, and the `adoption-registry` skill handles the answer.
-The skill is self-contained: it names the `role:<name>` labels and the `model-record` markers,
-and points at canonical installed skills. Built-in Claude Code review capabilities (`security-review`, `code-review`) remain runtime-dependent; unavailable required dispatch/capability is handled through the shared stop/override contract.
-
-**Claude: automatic from the first work item.** Once the row says yes, the `SessionStart` hook runs
-`session-context.sh`, which prints the skill's `ORCHESTRATOR.md` into every session of that
-project: what counts as a work item, the stage order with labels and markers, dispatching each
-role as a fresh agent (never a fork), the human override record, what to do when dispatch
-isn't available, and how to resume. So a session that gets a work-item request starts the
-pipeline without being asked. A `no` or unanswered row prints nothing. This repo answers its
-own row yes, with no special case. `session-context.sh` also warns when the project's
-`CLAUDE.md` is no longer the link to `WORKFLOW.md`. Before merge, `model-record-gate.sh` flags a
-run where one session played every role (several stages' markers in one text, or a stage
-missing), and the merge guard refuses `gh pr merge` on it unless the human recorded a
-`pipeline-override`. Without `gh` or network, both let the merge through.
-
-What is mechanical and what isn't: the hook delivering the rules, the gate's finding and the
-merge guard's refusal are tested. Whether a live session then *follows* the rules (starts the
-pipeline unprompted, leaves a question alone, never nests a pipeline inside a role session,
-stops and asks when it can't dispatch, resumes at the right stage) is model behaviour; only a
-human dry run checks it, ideally followed by `model-record-gate.sh` on the dry run's PR. Checked
-once on Claude Code 2.1.287 in headless mode (#371): `SessionStart` output reaches the
-top-level session but not a freshly dispatched subagent, and the hook fires again on resume
-and after compaction. A session that deliberately forges five separate stage comments is not
-detected.
-
-What an adopted project **gets**: the `role-contracts` skill, the opt-in question, the
-session-start rules and the merge-time check once it answers yes, and permission to run the
-three evidence scripts against its own repo. What it does **not** get: orchestrator software
-(the orchestrating session follows canonical `ORCHESTRATOR.md`; Codex explicitly reads session-context)
-and any installed copy of the evidence scripts (`compliance-evidence.sh` and the other two). They are not installed into
-the project and not wired into its `check` or CI, and they are read-only. Run them by path from
-the guardrails clone, with the adopted
-project's checkout as the working directory, so they address that project's repo:
-
-```bash
-"$SPEC_DRIVEN_GUARDRAILS_DIR/compliance-evidence.sh" <pr-number>
-"$SPEC_DRIVEN_GUARDRAILS_DIR/role-label-staleness.sh" <issue-number>
-"$SPEC_DRIVEN_GUARDRAILS_DIR/classify-review-depth.sh" <pr-number>
-```
-
-The gates assume this repo's conventions (`model-record` markers, the `pre-merge-review`
-marker, `Covers:` links), so a project that did not adopt the related entries sees
-`not-evidenced` rows. That is a correct report, not an error.
-
-Prerequisites: those in [Prerequisites](#prerequisites), `SPEC_DRIVEN_GUARDRAILS_DIR`
-set to the clone (as for `adopt.sh`), and, if you want `role-label-staleness.sh` to say
-anything, the five `role:<name>` labels created once in the project's own repo. The
-`role-contracts` skill has the command to create the labels. In a checkout with several git
-remotes (for example a fork plus `upstream`), run `gh repo set-default` first, or the scripts
-may report on a different repo than you expect.
-
-### A release branch between work items and `main`
-
-In the diagram, a feature/fix branch merges straight into `main`. For an epic spanning several
-work items, this repo and every adopted project can add an optional middle tier: a **release
-branch** (`release/<epic-number>-<slug>`, forked from `main`). Each work item's branch targets the release branch, and the release branch
-merges into `main` in one step once the whole epic is ready.
-
-The full mechanism — when to open one, who may merge what into it, membership including late-added children,
-the mandatory holistic review before the release branch can go to the maintainer, and the
-version-bump proposal that merge carries — lives in the `release-branch-workflow` skill, not
-repeated here. In short: the two merges are confirmed differently, on purpose. A work item
-merges into the release branch on the executing session's own judgment once review is clean
-and CI is green; the release branch merges into `main` only on the maintainer's explicit
-confirmation under the shipped configuration, however many work items merged cleanly
-underneath it. Individual work items land quickly, while the one decision that matters — is
-this epic ready to ship? — stays a single, deliberate act. An adopted project is asked about
-this tier (the `release-branch-workflow` question; its answer goes in `WORKFLOW-ADOPTION.md`)
-and gets the `release-branch-workflow` skill installed.
-
-`release/295-multi-agent-workflow-v1` (→ v0.2.0) ran this as an informal precedent (issue
-#309) before the mechanism itself had a name or a skill. Epic #370 formalized it into what's
-described above — and ran on its own release branch, `release/370-release-branch-workflow`,
-dogfooding the mechanism it specifies.
-
-## Reference
-
-<details>
-<summary>Where everything lives (expand if you need it — most people don't)</summary>
-
-**What adoption installs into a project** — symlinked, so it stays current:
-
-| File | Purpose |
-|---|---|
-| `WORKFLOW.md` | The workflow text (branch/PR/session steps, spec process) plus a routing table to every skill. Symlinked as `CLAUDE.md`. |
-| `settings/session-hooks.json` | `SessionStart`/`SessionEnd` hooks, `attribution.commit`. Symlinked as `.claude/settings.json`. |
-| `hooks/` | `git-guardrails` (the `PreToolUse` guard against destructive git commands, plus the merge guard; fails open on a broken environment), `push-after-commit`, and the native git hooks `pre-commit`/`pre-push`/`commit-msg`, which cover commits and pushes made outside Claude Code. |
-| `skills/` | Canonical shared skills — see `WORKFLOW.md`'s routing table for the current list. Symlinked into `.claude/skills/`. |
-| `USER-CLAUDE.md` | Trigger for the per-machine adoption prompt. Symlinked as `~/.claude/CLAUDE.md`. |
-
-**What adoption scaffolds into a project** — copied once, never overwritten once filled in:
-
-| File | Purpose |
-|---|---|
-| `templates/PRD.md`, `templates/TEST-SCENARIOS.md`, `templates/ARCHITECTURE.md` | Spec scaffolds (`write-spec` skill). |
-| `templates/check-traceability.sh` | Link 1 of the traceability chain: every requirement has a scenario, every `Covers:` reference resolves. Offline. |
-| `templates/ci.yml` | Generic GitHub Actions CI that runs the project's own `check` (`check-convention` skill), plus a secret scan; npm setup only if a `package.json` exists. Scaffolded only once the project has an executable `check`. |
-| `templates/check-pr-issue-link.sh`, `templates/check-main-via-pr.sh`, `templates/wait-for-ci.sh` | Scaffolded alongside `ci.yml`: fail a PR that names no issue; detect a commit on `main` that didn't come through a PR; wait for CI at a cadence derived from recent successful runs instead of polling by hand. |
-| `templates/CONTEXT.md` | Optional project-jargon glossary, only if the project opts in. |
-| `templates/ISSUE_TEMPLATE/` | GitHub issue templates — the exception: refreshed on every `adopt.sh` run (GitHub renders them server-side, so they can't be symlinked). |
-
-**The machinery behind adoption:**
-
-| File | Purpose |
-|---|---|
-| `adopt.sh` / `install.sh` | Create/refresh a project's local symlinks and scaffolds; pin a clone to a tagged release. |
-| `CHANGES.md` / `CHANGES-ARCHIEF.md` | Adoptable workflow changes as closed yes/no questions, and their retired predecessors. |
-| `nfr/` | Non-functional requirement registry — one file per attribute, source for `CHANGES.md`'s `spec-*` rows and every adopted `PRD.md`. |
-| `lib/` | Shared bash: `changes.sh` (parser/predicates), `nfr.sh` (registry reader). |
-| `pending-changes.sh` | What from `CHANGES.md`/`nfr/` still needs an answer in a given project. |
-| `route-child.sh` | Optional separate-process child routing through Caveman; see `docs/model-routing.md`. |
-| `session-context.sh` | At session start: prints the session-context files (today `ORCHESTRATOR.md`) of entries a project answered yes, and warns when its `CLAUDE.md` link is gone. |
-
-**This repo's own internals** — not installed anywhere else:
-
-| File | Purpose |
-|---|---|
-| `check` | This repo's own CI entrypoint — syntax, JSON, NFR drift, PR linkbacks, shellcheck, tests. |
-| `check-traceability.sh`, `wait-for-ci.sh` | This repo's own copies of the templates above. |
-| `check-no-dutch.sh`, `check-no-quote-break.sh`, `check-no-sigpipe-race.sh`, `check-scenario-file-sync.sh` | Hygiene checks run from `check`, each guarding against a specific defect that happened here once. |
-| `find-shared-vocabulary.sh`, `generate-prd-block` | Generators: shared-vocabulary candidates across adopted projects; the NFR block in `templates/PRD.md` from `nfr/`. |
-| `epic-auto-close.sh` | Closes an epic from CI once every issue naming it is closed. |
-| `pipeline-override.sh` | Posts human waiver records (OR34). From the project checkout run `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh`; first read Running the pipeline in the installed `role-contracts` skill, including Stage-selection panel and Standing human class decisions. |
-| `merge-risk-evidence.sh`, `policy/merge-autonomy.json`, `policy/MODEL-SCORES-2026-11-11.md` | Read-only merge-risk evidence, disabled proposal configuration and tracked model-score source. |
-| `compliance-evidence.sh`, `role-label-staleness.sh`, `classify-review-depth.sh` | The multi-agent evidence scripts described in [How this repo builds itself](#how-this-repo-builds-itself). |
-| `ARCHITECTURE.md`, `PRD.md`, `TEST-SCENARIOS.md`, `CONTEXT.md`, `WORKFLOW-ADOPTION.md`, `CHANGELOG.md` | This repo's own filled-in copies — it adopts the workflow it defines. |
-| `test/` | This repo's own test suite (`run.sh`, `lib.sh`, `cases/`, `fixtures/`). |
-| `prep/<slug>/` | Thinking done before a decision, for a new product or release (a "co-thinking session": Orchestrator + Product + Architect only). Directional until explicitly accepted, then promoted into a real epic; kept afterward as a record. Examples: `prep/multi-agent-development/` (epics #65/#295, released as v0.2.0) and `prep/claude-code-plugin/` (epic #282). |
-
-</details>
-
-### Completion and the next conversation (#500)
-
-Every successful merge into `main` prints a reminder and the session continues,
-release heads included; the reminder notes that a release being tagged is tagged first. Tag
-commands and publication are not detected and give no reminder; merges
-into a release branch continue. The Claude hook covers the canonical
-`gh pr merge <n> --squash --delete-branch`, an omitted target with a surviving
-branch or recovered from the checkout reflog (including gh's post-checkout fast-forward pull) after branch deletion, output
-redirections and line continuation. Pipes, input redirections, wrappers,
-compound shell programs and a lost branch fail open (no reminder). Claude receives a
-synchronous Bash PostToolUse completion hook via the existing settings symlink.
-Codex completion uses instruction following; its optional --hooks merge guard
-does not give the completion reminder or reset. Rerun
-`adopt.sh --runtime codex <project>` and start a fresh session to load the updated
-managed block. No new adoption question or opt-out is introduced.
-
-Reset is the maintainer's action: Claude `/clear`, Codex CLI `/clear` or `/new`,
-Codex desktop New chat (`Cmd+N` on macOS, `Ctrl+N` on Windows/Linux). A terminal
-clear is insufficient. Script/adoption tests do not prove live reminder display or
-context reset. Exact observations and gaps are in [completion runtime evidence](docs/completion-runtime-evidence.md).
+| Stage | Practice | Mechanism |
+|---|---|---|
+| Discovery | Structured requirement interviews | `grilling` skill — open questions as a design tree, numbered rounds, a recommended answer per question, stops only when the frontier is empty |
+| Spec | Specification-Driven Development | `PRD.md`, broken into epic/work-item issues before code; the `write-spec` skill's `Covers:` token keeps a scenario linked to the requirement it tests |
+| Design | Architecture Decision Records | `ARCHITECTURE.md` — decisions, alternatives, revisit trigger |
+| Design | Non-functional requirements | `nfr/` register — fifteen non-functional questions, one file per attribute, the source for every adopted `PRD.md` |
+| Design | Deep-module design | `codebase-design` skill — a shared vocabulary (Module, Interface, Seam, Depth, Leverage, Locality) plus two concrete tests (the deletion test, the two-adapters rule) for whether a decomposition is actually deep |
+| Build | Test-first, red-before-green | `tdd-seams` skill |
+| Build | Trunk-based branching (GitHub Flow) | short-lived work on `wip/<issue>-<slug>`, cut from `main` (or the epic's release branch); `feature/<issue>-<slug>` or `fix/<issue>-<slug>` is the PR branch and receives promoted, checked heads; issue number required in the name |
+| Test | Automated testing | unit tests, `TEST-SCENARIOS.md`'s Given/When/Then, frozen-baseline regressions |
+| CI | Continuous Integration | `check` — identical locally and in CI, blocks a red merge; the full gate; `pre-commit` runs only the project's declared, static `check-commit` (opt-in, 30 s budget, never the tests) |
+| CI | Secret scanning | `gitleaks` in `pre-push` (blocking), with a CI backstop so a bypassed hook still gets caught |
+| Review | Mandatory quality review | `pre-merge-review` skill, enforced by the merge guard |
+| Review | Capability/cost-aware model selection | `model-choice` skill — which model fits each pipeline stage, with a machine-readable `model-record` marker per stage |
+| Merge | Requirements traceability | PRD → scenario → issue → PR: `check-traceability.sh` checks the first link offline; CI's `check-pr-issue-link.sh` refuses a PR that names no issue; `pre-merge-review` judges whether the links are the right ones |
+| Maintain | Technical debt tracking | `PRD.md`'s debt table — accepted, why, and the trigger to fix it |
+| Maintain | Named refactoring triggers | `refactoring-triggers` skill |
+| Maintain | Disciplined bug diagnosis | reproduce → hypothesize → regression test → fix; `diagnose-bug` skill |
+| Maintain | Verifiable adoption, not self-asserted | `adoption-registry` skill — a project's `WORKFLOW-ADOPTION.md` answers are checked mechanically where possible; a pending row blocks, and an unsubstantiated "yes" gets flagged |
+| Deploy | *Not* continuous | `deploy` stays manual and guarded — a deliberate choice, not a gap |

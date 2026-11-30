@@ -57,7 +57,7 @@ the dispatching prompt's own job to state.
 ## Running the pipeline
 
 Every role takes part in every change: there is no phase skipping in v1 (A3) other than the human override of `ORCHESTRATOR.md` OR34. Roles work
-sequentially on one shared branch per work item. The run rules live in one file,
+sequentially on one shared WIP branch per work item. The run rules live in one file,
 [`ORCHESTRATOR.md`](ORCHESTRATOR.md), next to this one: what is a work item, the stage order
 with each stage's label and `model-record` `stage=` value, fresh dispatch (a fresh Reviewer for every Review round), the
 loop-back route for a finding by its class, the human override record, what to do when dispatch isn't available, and how to resume. In a
@@ -247,7 +247,8 @@ there is no new gate, parser, hook or script check. A reference does not prove l
 loading, applicability, human authorship or obedience.
 
 Both the completed panel decision and waiver posting must precede both the first
-work-item commit and PR creation. Count spec-only, test-only, empty and later-squashed
+work-item commit and PR creation. Commits on WIP are work-item commits for the first-commit deadline.
+Count spec-only, test-only, empty and later-squashed
 commits across sessions; inherited base/release commits are excluded. In the Pipeline
 log retain the initial base SHA, first work-item commit identity (or `none yet`),
 decision/waiver comment identities and creation times, and PR identity/creation time
@@ -304,6 +305,88 @@ guardrails clone (`$SPEC_DRIVEN_GUARDRAILS_DIR`), with your project's checkout a
 directory, as `"$SPEC_DRIVEN_GUARDRAILS_DIR/<script>" <number>`. They address your project's
 repo, need `gh`, and never write. In a checkout with several git remotes, run
 `gh repo set-default` first, or they may report on a different repo.
+
+### Temporary role resources
+
+A temporary role resource is a clone, a worktree, a scratch directory or a stash that a role or the
+orchestrator creates. Shared work-item refs (`wip/<issue>-<slug>`, the PR branch) keep their own
+lifecycle in the workflow policy, Wrapping up step 6. This subsection adds no branch and no
+resource per role or stage. Only the orchestrator removes a temporary role resource, report first;
+a dispatched role never does.
+
+**Ownership record.** When the orchestrator creates a resource at dispatch, or copies the entry from
+a role's stage report, it writes one line in the work item's Pipeline log comment (OR22):
+
+```
+resource: kind=<clone|worktree|scratch|stash> path=<absolute path | stash commit SHA> session=<creating session id> [agent=<agent id>] item=#<n> scope=<item|release> base=<ref> head=<40-hex SHA> created=<YYYY-MM-DDThh:mm:ssZ>
+```
+
+`scope=release` marks a resource serving the release as a whole (holistic QA or Review clone,
+release-head clone); `item=` then names the epic. The line has no `model=`, so the
+`pipeline-log-fields.sh` field check (in the guardrails clone, `$SPEC_DRIVEN_GUARDRAILS_DIR`) does
+not read it as a dispatch line. Follow-up lines in the same comment:
+`resource-kept: path=<…> reason=<reporter reasons>`,
+`resource-removed: path=<…> head=<SHA> report=<reporter line>` and
+`resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`.
+`discard` requires the URL of the maintainer's explicit words. A resource found but not named by a
+`resource:` line of the read issues is `unrecorded`: reported, never removed by this rule.
+Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the
+authenticated gh account (`gh api user`); any other comment counts for nothing.
+Every field is one `key=value` word with no space. The reporter rejects a record that does not
+validate and lists it with the reason as `result=incomplete`, never as removable: `path=` is
+absolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the home
+directory or an ancestor of it (a path under it may be); a clone or scratch directory lies under the
+temporary directory or a `--scan` directory and is not, does not contain and does not lie inside the
+checkout or any of its worktrees; a worktree is a linked worktree of this checkout, not the main one
+and not the current one; a stash is a 40-hex SHA; `item=` is `#` and digits; `agent=` is in
+`A-Za-z0-9._-`. A follow-up line that does not validate counts for nothing.
+
+**Due events.** `scope=item`: the item's PR merged into its base (the release branch or `main`).
+`scope=release`: the release PR merged into `main`, not before. Work closed without a merge, or an
+issue closed with no PR: the resource is kept (`closed-unmerged`) until a `resource-disposition:`
+line exists. A disposition never waives the checks below. Anything else is `not-due`.
+
+**Checks.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
+from the main checkout (the script lives in the guardrails clone). It is read-only: no fetch, no ref update, no removal, no log write. It
+prints one line per resource, `due <path> item=#n`, `keep <path> item=#n reason=<r1,r2,…>` or
+`unrecorded <path>`, then `result=complete|incomplete`. It exits 0 (advisory), 2 on a usage error,
+1 on an internal error. Any failed or unreadable check adds a reason and keeps the resource:
+
+1. `no-record`: no `resource:` line.
+2. `dirty`: `git status --porcelain` is not empty.
+3. `local-commits`: a local commit is on no `git ls-remote origin` tip (heads and `archive/` refs)
+   that exists locally. The reporter does not fetch, so a tip absent locally excludes nothing.
+4. `open-pr`: an open PR whose head is a local branch of the resource or `feature|fix/<issue>-*`.
+5. `stash`: a stash entry whose SHA has no `resource-disposition:` line (a stash may be dropped by
+   its verified SHA after a patch or archive disposition).
+6. `active`: active-session evidence. A process whose working directory is at or under the path
+   (`lsof -a -d cwd`); an `index.lock`, `HEAD.lock` or other `*.lock` under the git directory; or a
+   `session=` that is not the current session while no dispatch line for the recorded `agent=` carries the reported size
+   (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`). An unreadable source counts as in use. There is no
+   modification-time window: it would guess at inactivity, and absence of evidence is not proof.
+   Removing a foreign session's resource needs the maintainer's word that the session ended,
+   logged as an OR44-style line.
+7. `unverifiable:<check>`: gh, the network, git or lsof failed or is absent.
+
+Scratch directories get checks 1, 6 and 7 and the due event; stashes get 1, 5 and 7.
+
+**Removal.** Only for a `due` line, and only after re-running the reporter for that issue
+immediately before removing:
+
+- worktree: `git worktree remove <path>`, never `--force`; git refuses a dirty tree;
+- clone or scratch directory: `rm -r <path>`, no `-f`;
+- stash: `git stash drop stash@{k}` only after confirming its SHA equals the recorded one.
+
+Then write `resource-removed:`. For each `keep`, write `resource-kept:` with the reasons.
+
+**Order at a child's merge.** (1) The reporter and the removals for that item's `scope=item`
+resources; (2) the unchanged WIP ref deletion of Wrapping up step 6. Running first lets check 3 see
+the clone's commits on `origin/wip/...`. The WIP ref deletion does not wait on a kept resource: a
+kept clone still holds its commits.
+
+**Leftover report.** On request, for example after a finished bundle, run the reporter with the
+bundle's issues and its scratchpad parent as `--scan`. It is not a hook, check or session-start
+step.
 
 ---
 
@@ -464,8 +547,8 @@ to avoid touching an existing one. Internal seams — private to your own implem
 by your own tests — are yours to add freely; the external seam is Architect's call.
 
 **Write/action scope (A4):** application code, test code, and docs within Architect's
-decomposition, on the work item's shared branch, and the pull request itself — opens/updates
-it as the vehicle for the other three; never introduces a new *external* seam Architect didn't
+decomposition, on the work item's shared WIP branch, and the pull request itself — opens/updates
+it as the vehicle for the other three. The Developer promotes a completed segment only after D6 passes; partial or failing segments only checkpoint; never introduces a new *external* seam Architect didn't
 decide (internal seams stay its own call, as above). Developer-authored docs edits
 exclude `PRD.md`, `ARCHITECTURE.md` and `TEST-SCENARIOS.md`. Committing owner-authored
 text with implementing tests does not transfer authorship or permission to rewrite it.
@@ -562,7 +645,7 @@ Perform this OR46(c) comparison only before starting a Review round. An approved
 Review with passing checks needs no merge-time repeat.
 
 OR46(c) inputs: repository identity (`owner/repo`), selected QA report comment ID,
-full Developer head SHA and applicable base SHA. Select the report from durable
+full promoted PR head SHA (Developer head) and applicable base SHA. Confirm the remote PR head equals the promoted SHA; comparison, Review brief and Pipeline log use that same head. WIP-only or mismatched heads cannot start Review. Select the report from durable
 handoff records, including supersession links; never infer it from the local tree.
 Use `git show <base>:TEST-SCENARIOS.md`, reconstruct outside the repository with
 `git apply`, and verify both hashes before comparing the whole committed file.
@@ -721,8 +804,8 @@ or a dispatched sub-agent, never asked of the decision-maker. Only a genuine dec
 preference, a trade-off, a judgment call only that person can make) goes to them, and several
 open decisions get batched in one round rather than trickled out one at a time.
 
-**Commit and push per logical step on the work item's shared branch, without asking** (A11).
-One branch per work item, not per role: roles already work sequentially on the same branch, no worktree-per-role. Never merge into
+**Commit and push per logical step on the work item's shared WIP branch, without asking** (A11).
+One shared working branch per work item, `wip/<issue>-<slug>`, not per role: checkpoint logical steps to its same-named remote. The PR branch is `feature/<issue>-<slug>` or `fix/<issue>-<slug>`; never check it out for work or attach a PR (including a draft) to WIP. The Developer promotes completed D6-green segments; the orchestrator promotes existing already-green commits before Review. Use explicit fast-forward SHA pushes; partial or failing work only checkpoints. D6 requires a clean exact committed head, `./check --no-tests`, every affected case named in the brief, and current OR48(1) behavior evidence. Record the full SHA, exact commands and results. No worktree-per-role. A role that creates a clone, worktree, scratch directory or stash names it in its stage report (path or stash SHA, base ref, head SHA); it never removes one — removal is the orchestrator's (see Running the pipeline, Temporary role resources). Never merge into
 `main`, release, force-push, or run a destructive git operation — that stays human-only (A2).
 Merging a work-item PR into a release branch follows the `release-branch-workflow` skill; in
 the five-role pipeline the orchestrating session does that, never a dispatched role.

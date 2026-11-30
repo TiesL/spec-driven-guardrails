@@ -12262,6 +12262,1631 @@ Red-before-green: `bash test/cases/s626_merge_risk_skill_own_file.sh`,
 - **Scope.** Relative to local `origin/main` at `4dd1325`, #646 is the new role-contract obligation. #681 clarifies the reserved contract-text class within #645's panel; #678 adjusts its fixture and wording; #652/#676 condense the core without a new duty; #685 Part A changes the role's displayed name, not its scope; #707 uses its own `process-model-routing` row. The main-side #645 procedure belongs in this same bump. The sync, route documentation and tracked `wip/` to `prep/` move do not add a second adoption obligation. No other `CHANGES.md` meaning version moves. This does not accept or enable #646.
 - **Handoff.** QA updates the v3/current-state assertions in S239, S265, S314, S336 and S588, including S336's explicit v3-to-v4 allowance against the main merge base, and adds fixture coverage for implicit v1, v2, v3 and v4 answers of both signs. S90 still requires a byte-identical snapshot. Developer updates the single entry, snapshot, current-state scenario/architecture wording, changelog and, only after TiesL's attributable AC3 words, this repository's adoption row. Historical #663 claims stay historical. No AC is contradicted or narrowed; AC3 remains a human decision.
 
+### A64 — Checkpoint on one WIP branch; promote an exact green head to the PR branch (#706; F18, F19, F38, F60; new F76)
+
+Planning, 2026-11-26. Baseline: `255040eb0802798a2f81ff408be4008826873b61`.
+This implements settled D1–D7, after #713 moved tracked reports to `prep/`.
+Reserve F76 for the promotion rule; Product owns its PRD entry. QA assigns
+new scenario IDs. The work-item PR targets `release/742-process-hygiene`.
+This role session stays on the supplied shared branch
+`feature/706-push-wip-to-non-pr-branch`; it does not rename or publish it.
+
+**PR structure.** One PR, with two independently reviewable implementation
+segments: (1) the F19 guard extension and its tests; (2) the promotion rule,
+generated instructions and its tests. Guard first makes naming support
+explicit before instructions depend on it. One release-targeted PR keeps
+the accepted branch shape, role permissions and lifecycle coherent, with
+one final exact-head Review and CI result. Two PRs would add a partial
+delivery and duplicate evidence without isolating live hook sources: the
+source checkout, not the PR count or base branch, determines hook effects.
+Maintainer decision D8 (2026-11-26) resolves AC9 as recorded below;
+the one-PR/two-segment structure remains.
+
+#### Branch and promotion Interface
+
+- One shared working branch per issue: `wip/<issue>-<slug>`. All roles
+  commit logical steps there and checkpoint to `origin/wip/<issue>-<slug>`.
+  This is one WIP branch plus a publication ref, not a branch per role.
+  A WIP branch has no PR, including a draft PR. Red-first and partial
+  commits remain recoverable without making them CI heads in this repo.
+- The PR ref is `feature/<issue>-<slug>` or `fix/<issue>-<slug>`, with the
+  same issue/slug. It receives an explicit fast-forward push:
+  `git push origin <full-sha>:refs/heads/feature/<issue>-<slug>` (or `fix/`).
+  Never force-push. Earlier red commits may be ancestors of a promoted
+  head; only that head must satisfy D6. Open the PR on the first promotion.
+- Never check out the PR branch for work, including via `gh pr checkout`.
+  On another computer, resume the WIP branch and its same-named remote.
+  Fetch and merge `origin/feature/<issue>-<slug>` (or `fix/`) into WIP
+  before continuing if the PR head has moved. After a PR base update,
+  integrate that PR head into WIP, resolve through the owning role and
+  rerun D6. A rejected non-fast-forward push is a reconciliation signal.
+- D6 is checked on the exact committed head with a clean working tree:
+  `./check --no-tests`, every affected `./test/run.sh <fragment>` named in
+  the Developer brief, and any current OR48(1) behavior evidence required
+  by a stamp or gate. Record the full SHA, exact commands and results in
+  the promotion's Pipeline log line, or a PR comment without an
+  orchestrator. Generated artifacts must be committed before validating
+  the final SHA. A later commit needs evidence for that new SHA.
+- Keep OR48's distinction between committing and promoting. Doc-only WIP
+  commits need their pre-commit hooks; promotion still needs D6. Full
+  `./check` runs at most once before PR opening under OR48(2), not for
+  every checkpoint. General workflow text also permits fast-check
+  projects to use their full check for promotion, per D6. This does not
+  predict macOS, unaffected cases or the PR merge result; CI covers them.
+- Developer promotes a completed, green segment. Partial segments only
+  checkpoint. Before every Review round the orchestrator promotes an
+  existing already-green head as a new OR46 no-agent step. It may run
+  checks and report failure; it must dispatch repairs, not author them.
+  Confirm the remote PR head equals the promoted SHA. Then compare the
+  applicable QA artifact against that PR head and use the same SHA in
+  the comparison log, OR15 Review brief and Pipeline log. Failed
+  promotion, a moved remote head or an unresolved comparison blocks Review.
+  Preserve A49's ordinary/skip=Test provenance rules. Review markers and
+  CI remain pinned to the PR head; their implementation does not change.
+- After confirmed PR merge and durable reporting, explicitly delete
+  `origin/wip/<issue>-<slug>`; `gh pr merge --delete-branch` handles only
+  the PR branch. The orchestrator owns cleanup in a role pipeline, the
+  working session otherwise. Check that the WIP ref has no later work
+  and no active user before deletion; do not infer that a squash merge
+  makes the WIP tip an ancestor of the base. If it moved, retain and
+  reconcile it. Do not have SessionEnd recreate a just-deleted WIP ref:
+  finish on the integration branch after preserving work. Broader local
+  clone/worktree cleanup belongs to #726. Dispatched roles gain no merge
+  or destructive-git authority from this procedure.
+
+#### Guard Module and existing Seams
+
+Keep the existing issue-first Module. Its Interfaces are PreToolUse JSON
+and the native pre-commit invocation. Its internal data Seam is
+`hooks/rules.sh`; its two real input adapters remain distinct. Deleting
+that shared data would spread the pattern/reason across both callers.
+Retaining it gives Leverage and Locality without a new shallow helper or
+promotion-state Module. The guard's Depth already covers parsing, syntax,
+lookup and diagnostics behind those existing Interfaces.
+
+Set `BRANCH_ISSUE_PATTERN` to
+`^(feature|fix|wip)/[0-9]+-[a-z0-9-]+$`. Add `wip/*` to the selectors in
+`check_branch_creation` in `hooks/git-guardrails` and in the native
+`hooks/pre-commit` naming check. Update their comments and the shared
+`REASON_BRANCH_NO_ISSUE` to include WIP. Preserve the exact regex semantics;
+do not add a stricter slug rule or an issue lookup to native pre-commit.
+The native hook remains syntax-only, offline and subject to its existing
+unborn-HEAD exception. Existing malformed WIP branches can be checked out,
+but their later commits will fail syntax. This is D7's intended effect.
+
+Use the existing creation parser for both `checkout -b` and `switch -c`.
+Successfully observed OPEN permits creation; any successfully observed
+non-OPEN state blocks.
+Keep other branch families, plain checkout/switch, main protection,
+unverifiable lookup warnings and the existing escape hatch unchanged,
+per D8 below. Existing-branch
+pushes and explicit SHA promotion do not enter branch-creation validation.
+PR creation still uses `check-pr-issue-link.sh`. No green-push guard,
+promotion marker, network lookup per commit or push-hook change is added.
+
+**AC9/S97 resolution — D8, maintainer, 2026-11-26.** Accepted panel
+option A: retain fail-open (warn/allow) for any failed, empty or unavailable
+lookup, including a nonexistent issue producing such a failure. Block a
+successfully observed non-OPEN state. No guard code change or new lookup
+classification is required. Product/QA reconcile AC9/S97 with S97b/S99
+under D8; this architecture records the decision without editing their
+oracle. Nonzero status or unstable stderr never establishes verified
+absence. No new public Seam, native lookup or permission is added.
+
+#### Text placement and adoption
+
+`policy/WORKFLOW.md` owns the general rule in During the work. Reconcile
+Branch strategy, startup/resume and wrap-up too, so they no longer direct
+ordinary work onto a checked-out PR branch. Explain draft PRs, the checkout
+bypass, exact-head checks/logging, base-update recovery and remote WIP
+cleanup there for sessions without roles. Generate `WORKFLOW.md`,
+`adapters/codex/AGENTS.md` and the root `AGENTS.md` managed block with
+`generate-workflow-adapters.sh`; never hand-edit these copies. Adopted
+`CLAUDE.md` links consume `WORKFLOW.md`; this clone has no such link to edit.
+Runtime adapter source files need no content change for this shared rule.
+
+`skills/role-contracts/SKILL.md` owns Shared A11's WIP target, Developer's
+promotion permission/condition, and the explicit statement that the first
+WIP commit counts for the Stage-selection deadline. WIP history does not
+reset that deadline. `ORCHESTRATOR.md` owns the OR46 promotion step and
+promotion-before-comparison ordering, alongside OR15's PR-head brief.
+Keep OR48's commit/run-scope limits and identify promotion validation
+separately. Update `orchestrator-rules.tsv` coverage for affected/new
+scenarios; do not renumber existing OR IDs. Keep the injected core within
+the existing context budget.
+
+**CHANGES.md stance (D4).** Leave it unchanged: no meaning-version bump,
+new entry, new default or new adoption switch. The older default-question
+recommendation is not an accepted offer. The common workflow arrives by
+the existing generated-instruction delivery; role details follow existing
+`process-multi-agent-roles` adoption, currently meaning v4. D7's guards
+affect consumers linked to their source independently of text adoption.
+Copied Codex bundles have their separate explicit refresh lifecycle.
+This design neither claims live loading nor grants a refresh. A separately
+offered adoption choice would require a new maintainer content decision;
+it is not a prerequisite invented for #706. A release note in
+`CHANGELOG.md` may explain the operational effect without changing D4.
+
+D3 and D5 remain deferred: no CI trigger/concurrency edits or advisory
+nudge here. AC7 is post-epic observation, not a merge gate. Record failed
+PR-head share against #696's 123/180 failures and 16/90 fully-green heads,
+and distinguish failures D6 would have caught. Only that evidence may
+trigger the separate advisory-nudge/concurrency discussion under D3/D5.
+
+#### Hook-source isolation before merge
+
+The disposable clone's native pre-commit/commit-msg/pre-push links resolve
+to `/Users/ties/Documents/ClaudeCodeZandbak/spec-driven-guardrails/hooks/`.
+At inspection that checkout is on `main` at `255040e`; this clone is a
+separate source tree. Claude's configured hook commands derive their
+source from the adopted project's settings symlink. A release branch is
+not isolation if consumers link into the checkout being edited.
+
+Developer edits only the disposable candidate clone. Do not edit the
+operator checkout, retarget live links/settings, install adoption there,
+refresh a Codex bundle or disable guards. QA uses temporary projects and
+local bare remotes. Invoke the candidate `hooks/git-guardrails` explicitly
+with JSON and deterministic gh stubs. For native checks, install fixture
+symlinks to the candidate `hooks/pre-commit` and adjacent `rules.sh` using
+the existing test adoption helper; executing pre-commit as an ordinary file
+would exercise its missing-symlink fail-open path, not naming protection.
+Run checkpoint hooks/configuration against fixture projects only.
+Record fixture targets and candidate SHA, and recheck live source targets
+before implementation. If any live consumer resolves into the candidate,
+stop edits there and obtain an isolated checkout through the orchestrator.
+These tests establish configured behavior, not live runtime activation.
+
+#### QA Seams and falsifying checks
+
+QA owns scenario/test authoring. Extend existing cases where they already
+cross the Interface; add focused local-ref and text/behavior cases where
+coverage is missing. Keep preservation and intended-change evidence apart.
+
+| Seam / scenarios | Required falsifier |
+| --- | --- |
+| PreToolUse creation, S96–S99 in `test/cases/s96_s101_issue_first_branching.sh` | Both creation forms reject malformed WIP with exit 2 and issue-first reason; valid OPEN WIP passes; observed non-OPEN blocks. Include malformed slug/case/slash controls. Missing gh and failed/unavailable/empty lookup warn/allow, including nonexistent-issue lookup failures under D8. Removing WIP from either selector or regex must fail a new assertion. |
+| Native syntax, S100 | A real fixture commit on malformed WIP fails with `REASON_BRANCH_NO_ISSUE`; numbered WIP passes without gh. Test the existing escape hatch only inside the fixture. Removal of the native WIP selector must be caught independently of PreToolUse. |
+| Preservation, S101 and AC11 | Matrix feature/fix syntax and OPEN/CLOSED/unverified results for both creation forms; plain checkout and switch remain allowed. Release and unrelated scratch creation remain outside F19. Preserve unborn-HEAD/native main behavior and S12 main-push refusal. Do not call existing limited S101 coverage a complete matrix. |
+| Checkpointing, S56/S57/S86/S91 plus new WIP/PR-ref isolation case | With distinct local bare-origin WIP and PR refs, real PostToolUse and configured SessionEnd each advance only WIP, including from unrelated cwd. Compare both full ref SHAs after each operation. Explicit SHA fast-forward then advances only PR; guard allows commit, checkpoint and promotion commands. S57 negative/no-origin/diverged controls and S91 timeout/visibility remain. |
+| Promotion lifecycle, new F76 scenarios | Local bare-origin simulation rejects non-fast-forward promotion after a base merge; merging PR into WIP and revalidating permits it without force. Partial/red work does not promote under the documented rule. Confirmed merge cleanup deletes only the intended remote WIP ref; moved/active WIP is retained. Omitted reconciliation/cleanup instructions must fail text controls. |
+| Loaded rule text, new F76 plus F38/F60 | Delete one obligation at a time: WIP checkpoint target, no draft WIP PR, PR-checkout bypass, clean exact-head D6, SHA/command log, Developer/orchestrator ownership, first-WIP-commit deadline, promotion before QA comparison/Review, PR-head identity or cleanup. Each deletion fails its own assertion. Check source policy, generated copies and role text, including stale contradictory instructions. |
+| OR inventory/provenance, S311/S317/S322/S466 | Core and inventory agree; OR46's new step pushes existing green commits only. Comparison/log/brief all use promoted PR head. WIP-only head, absent promotion, missing QA artifact or mismatched comparison cannot start Review. Preserve valid Test-skip and ordinary provenance distinctions. Update `orchestrator-core.py` and `oracle-contract-pins.py` only for owned changed assertions. |
+| Behavior, OB55–OB58, OB60–OB62, OB75–OB81 and new promotion cases | Already-green promotion is direct; a failing check still routes repair, never authoring by orchestrator or skipping a stage. Doc-only commit remains hooks-only; promotion requires D6. Add divergent WIP/PR, moved head and WIP-deadline cases. Change Given/Intended changes only where D1–D7 require it; preserve unrelated Then outcomes. |
+| Generation, budgets, stamp and historical pins | Generation/drift checks reject stale copies; S309/S310/S318 keep context budgets. Final OR/scenario edits require a real runner-produced `orchestrator-diff.stamp`; S323/S335 and other stamp consumers reject stale evidence. S593, S626/S659 and S709 currently freeze changed contract/core bytes: QA must reconcile exact sanctioned #706 substitutions, retain historical baselines and reject omitted/extra changes. Do not remove freezes, skip checks or repin to arbitrary candidate bytes. |
+
+Run existing S56/S57/S86/S91, S96–S101 and S12 preservation cases on the
+actual PR/main merge base and candidate; record both SHAs and commands.
+The supplied starting SHA alone is not a future merge-base claim. WIP
+guard assertions should be red on that base for D7, separately from
+preservation. Behavior stamps hash the whole core/scenario files, so their
+current gates require a full real behavior run after final edits under
+OR48(1), naming the gate, rather than a fabricated or hand-edited stamp.
+This offline Planning session runs no model behavior test. S219 remains
+preservation coverage for unchanged macOS CI; no workflow fixture is relaxed.
+
+#### File scope and ownership
+
+- Developer, guard segment: `hooks/rules.sh`, `hooks/git-guardrails`,
+  `hooks/pre-commit`, and QA-specified executable cases under `test/cases/`
+  and supporting fixtures. Keep parser and push/merge enforcement outside
+  the named F19 change unchanged unless owning-role resolution requires it.
+- Developer, rule segment: `policy/WORKFLOW.md`;
+  `skills/role-contracts/SKILL.md`, `ORCHESTRATOR.md`,
+  `orchestrator-rules.tsv`; generated `WORKFLOW.md`,
+  `adapters/codex/AGENTS.md`, root `AGENTS.md`; `CHANGELOG.md`;
+  affected/new executable cases and fixture pins. Include
+  `test/fixtures/orchestrator-core.py`, `oracle-contract-pins.py`,
+  `temporary-panel-645.py`, `merge-risk-646.py` and
+  `test/cases/s709_route_docs.sh` only for QA-owned sanctioned adjustments.
+  The behavior scenario file and runner-generated stamp are required
+  evidence artifacts; commit their owner-authored/generated output intact.
+- Product owns `PRD.md` (F76 and F19 reconciliation). Architect owns this
+  entry. QA owns `TEST-SCENARIOS.md` and test/behavior oracle text. Developer
+  may commit their supplied text, not rewrite it. Any newly exposed
+  spec/test conflict follows the owning-role route before affected edits.
+- Maintainer-reserved contract-text paths include `policy/`, `hooks/`,
+  `skills/`, `adapters/`, generated `AGENTS.md`/`WORKFLOW.md`, and any
+  `CHANGES.md` change. D1–D7 settle the named substance; this plan grants
+  no panel authority for extra content or weakened reserved protections.
+  Review the historical-pin reconciliation explicitly as a protection edit.
+- Excluded: `CHANGES.md` and adoption answers; `.github/workflows/*.yml`,
+  `templates/ci.yml`, `hooks/push-after-commit`,
+  `settings/session-hooks.json`, live configuration/links, copied Codex
+  bundles and broad cleanup automation. No version bump or tag here.
+
+**AC consistency.** AC1–AC6 and AC8–AC11 map to the Seams above; AC7
+remains observational. D8 resolves AC9's former nonexistent-issue conflict
+in favor of fail-open on failed, empty or unavailable lookup. Product/QA
+own its spec/scenario reconciliation. No further AC narrowing is proposed;
+D1–D7 are not reopened.
+
+**Violated when:** a checkpoint advances a PR ref; promotion lacks current
+clean exact-head D6 evidence; comparison/Review names a WIP-only SHA; a
+non-fast-forward is forced; WIP naming escapes either guard adapter;
+unverified lookup is silently treated as verified absence; live operator
+guards are edited to test the candidate; contract pins or behavior stamps
+are weakened to accept it; or delivery adds a meaning bump/new offer
+without a separate maintainer decision.
+
+#### A64 addendum 1 — Resolve DEV706-1 within existing headroom (2026-11-26)
+
+**Decision and alternatives.** The sanctioned pairs at `7d36e1a` cause the
+confirmed design finding DEV706-1: S309/S318 report slots 9,018/8,596
+characters, versus baseline 8,467/8,394. Retain budget 9,000, headroom floor
+500, K=2, the one-character control and fallback trigger 8,500. Replace
+only the complete OR46 and OR48 lines as specified below; no other core
+sentence, rule ID, tier, part marker or inventory part changes.
+
+Shorter wording wins: it removes examples and repeated phrasing, keeping
+every obligation injected. Moving detail to `SKILL.md` or policy is
+rejected here: A57 records A41's human decision that every rule stays
+injected and no obligation moves to a voluntary read. No short pointer
+can silently amend that decision. Moving OR47/OR48 to part 1 alone worsens
+its existing overflow and does not reduce total size. A third part or
+higher budget would require a maintainer redesign/decision; neither is
+needed. The existing rule Module and Interface retain their Depth and
+Locality; no new helper, loading Seam or permission is introduced.
+
+**Exact core replacements.** Each fenced line is one complete source line,
+including its `- OR<n>` prefix; retain the existing trailing newline.
+Replace the current OR46 line in part 1 with:
+
+~~~text
+- OR46 Closed no-agent list; do yourself, never dispatch: (a) run one named repo command, report output; (b) commit/push command-generated, never hand-edited files on work-item WIP branch; (c) read-only git/`gh` and QA comparison; (d) set label, edit Pipeline log; (e) promote existing D6-green commits to PR branch by explicit fast-forward SHA push, never force. D6: clean exact committed head; `./check --no-tests` and every affected `./test/run.sh <fragment>` in brief exit 0; OR48(1) behavior evidence current for that commit; log full SHA, exact commands/results. Partial/failing work only checkpoints. Confirm remote PR head equals promoted SHA before comparison; comparison/Review brief/Pipeline log use that head. Failed promotion/moved head blocks Review. All else: dispatch owner, including hand edits/repairs. Report failed commands, never repair. Valid skip=Test (OR34) only: no QA artifact/comparison/Reviewer approval block; log `QA provenance: result=not-applicable; skip=<record URL>; head=<SHA>`; no open finding. Single-session never exempts. OR19 and the A49 conflict stop still apply. Otherwise before each Review compare applicable QA artifact to that head; log invocation/identities/hashes/result. Missing reference/unusable evidence: block Review, dispatch QA. Any diff: block Review, disclose each hunk as finding, follow OR17. Owner-resolved unauthorized scenario diff: dispatch QA for new artifact explicitly superseding prior. Review requires logged match and no open finding. Each command/result: one Pipeline log line (detail: `dispatch-economy`).
+~~~
+
+Replace the current OR48 line in part 2 with:
+
+~~~text
+- OR48 Run scope. (1) Behavior-test run after change: affected scenarios only, unless stamp or gate needs full run; then log names that stamp or gate. (2) Pre-commit checks on work-item branch: only those changed files affect; doc-only = pre-commit hooks only. Full `./check` at most once before PR opens, never per commit (CI runs it). Brief names required checks, never defaults to full suite. Checkpoint checks, including doc-only, never replace D6 for promotion (OR46).
+~~~
+
+**Preservation mapping.** OR46 retains the closed (a)-(e) no-agent list,
+generated-only/non-hand-edited WIP files, read-only comparison, labels/log,
+existing-green explicit fast-forward promotion and no force. Its D6
+definition retains exact clean committed identity, both check commands,
+brief-scoped affected cases, current behavior evidence and SHA/commands/
+results. Partial/failing checkpoints, remote equality before comparison,
+same-head Review/log and failed/moved-head stops remain explicit. All
+other work, including repairs and hand edits, routes to its owner; failed
+commands are reported and never repaired by the orchestrator.
+
+The valid Test-waiver exemption, exact provenance log, no-open-finding
+condition, single-session exclusion and OR19/A49 conflict stop remain.
+Ordinary Review still requires comparison each round, invocation/
+identities/hashes/result logging, missing/unusable-evidence QA dispatch,
+per-hunk findings and OR17 on differences, and QA dispatch for an
+explicitly superseding artifact after owner resolution. Only logged
+matching comparison and no open finding permit ordinary Review.
+`otherwise` scopes those comparison requirements to the non-waived path.
+The command/result Pipeline log obligation and existing detail pointer
+remain. OR48 retains both run-scope clauses, stamp/gate exception with
+logged reason, doc-only hooks, full-check frequency and brief limits.
+Its last sentence references D6's definition still injected in OR46;
+no obligation is moved outside the two parts.
+
+**Size targets, not promotion evidence.** These replacements are ASCII.
+OR46: 2,103 -> 1,576 bytes/code points, delta -527. OR48:
+620 -> 473, delta -147. Applying those deltas to the supplied long-path,
+all-adoptions measurements gives:
+
+| Injected slot | Characters | UTF-8 bytes | Character headroom |
+| --- | ---: | ---: | ---: |
+| 1 | 8,491 | 8,491 | 509 |
+| 2 | 8,449 | 8,453 | 551 |
+
+Part 2 has four pre-existing extra UTF-8 bytes; S309/S318 budget code
+points, not bytes. Slot 1's warning is ASCII in this fixture. Even adding
+one character to the larger slot at the same path leaves 508 headroom.
+These are in-memory delta estimates against supplied logs, not executed
+candidate tests; path-dependent warning lengths must be remeasured by QA.
+OR47 and OR48 stay together in part 2, below 8,500. Do not adjust budget,
+floor, fallback or negative controls to match a candidate.
+
+**QA handoff.** Replace the two old OR46 partial substitutions in
+`test/fixtures/wip-706-substitutions.json` with one exact whole-line
+baseline-to-new pair; replace the OR48 partial pair with its whole-line
+pair. Old lines come from the existing historical base
+`97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581`; leave that base and all
+other pairs unchanged. Keep unique occurrence, reverse restoration,
+omitted-pair and extra-byte rejection. Add independent single-obligation
+deletions inside each whole-line replacement: a whole-line omission
+alone does not test each preserved duty.
+
+Reconcile S720-S725 and S548/S593/S626/S659/S709 only to these sanctioned
+bytes. Adjust affected wording assertions in S317,
+`orchestrator-core.py`, `oracle-contract-pins.py` and
+`wip-promotion-706.py` to the preservation mapping, retaining independent
+positive witnesses and mutants (including a comparison after failed
+promotion, a moved head, a missing superseding artifact, and invalid
+Test-waiver provenance). No arbitrary candidate repin, historical-base
+replacement, freeze removal or broad regex allowance. OR15, OR19, OR47,
+other core bytes, inventory parts and unrelated protections stay frozen.
+Preserve OB84-OB91 outcomes and existing waiver/comparison behavior;
+change wording only if necessary for the same obligations.
+
+**Developer/orchestrator handoff.** Developer applies QA's two literal
+core pairs and owned test adjustments, not improvised alternatives.
+Run affected cases plus S309/S318 and preservation consumers; record both
+actual slot sizes/headrooms. The full real behavior run remains required
+after final core/scenario bytes because the stamp covers both whole
+files. The orchestrator commits the genuine generated stamp; QA sanctions
+only that genuine stamp's exact digest in S548's allowance. Then perform
+D6 on the final clean committed head. Planning's arithmetic does not
+close the finding by itself: S309/S318 must pass with all protections,
+followed by the QA -> Developer -> fresh Reviewer route.
+
+**AC consistency and maintainer questions.** No additional AC narrowing,
+waiver, budget decision or maintainer question. AC9 follows D8 above;
+Product/QA own reconciliation of its earlier pending text and scenarios.
+AC7 remains post-epic observation. D1-D7 remain settled.
+
+#### A64 addendum 2 — Restore the valid Test record and adopter-neutral checks (2026-11-26)
+
+**Decision.** Resolve FIND706-S469 and FIND706-S162 at supplied head
+`3adfef9`; FIND706-S627 follows the QA route below. This supersedes only
+addendum 1's OR46 replacement and the repo-specific affected-check wording
+in shared workflow policy. Keep its OR48 line, all other core bytes,
+rule IDs, parts, inventory and behavior outcomes. No AC is narrowed or
+contradicted; in this repository, affected checks still include every
+`./test/run.sh <fragment>` named in the Developer brief. This is wording
+preservation, not permission to omit those commands or to weaken D6.
+
+**Exact OR46 whole line.** Retain the trailing LF:
+
+~~~text
+- OR46 Closed no-agent list; do yourself, never dispatch: (a) run one named repo command, report output; (b) commit/push unedited command-generated files on work-item WIP branch; (c) read-only git/`gh` and QA comparison; (d) set label, edit Pipeline log; (e) promote existing D6-green commits to PR branch by explicit fast-forward SHA push, never force. D6: clean exact committed head; `./check --no-tests` and every affected check in brief exit 0; OR48(1) behavior evidence current for that commit; log full SHA, exact commands/results. Partial/failing work only checkpoints. Confirm remote PR head equals promoted SHA before comparison; comparison/Review brief/Pipeline log use that head. Failed promotion/moved head blocks Review. All else: dispatch owner, including hand edits/repairs. Report failed commands, never repair. Only a valid skip=Test record (OR34) grants this exception. No QA artifact/comparison/Reviewer approval block; log `QA provenance: result=not-applicable; skip=<record URL>; head=<SHA>`; no open finding. Single-session never exempts. OR19 and the A49 conflict stop still apply. Otherwise before each Review compare applicable QA artifact to that head; log invocation/identities/hashes/result. Missing reference/unusable evidence: block Review, dispatch QA. Any diff: block Review, disclose each hunk as finding, follow OR17. Owner-resolved unauthorized scenario diff: dispatch QA for new artifact explicitly superseding prior. Review requires logged match and no open finding. Each command/result: one Pipeline log line (detail: `dispatch-economy`).
+~~~
+
+The restored sentence is exactly S469's required clause. Its following
+exemption retains the QA artifact/comparison/Reviewer approval block,
+record/head provenance log and no-open-finding condition. `Otherwise`
+continues to scope ordinary per-Review comparison requirements; single-session
+never exempts and OR19/A49 still apply. The only other changes are
+`command-generated, never hand-edited` -> `unedited command-generated`
+and the runner-specific affected-case phrase -> `every affected check in
+brief`. Unedited command output excludes hand edits; the broader check
+word retains every named affected case. All five no-agent actions,
+owner dispatch/repair limits, clean exact-head checks, behavior currency,
+SHA/command/result logging, promotion ordering/identity/stops, per-hunk
+finding routes and superseding QA artifact duties remain injected.
+No Module, Interface or Seam is added; existing Depth and Locality remain.
+
+**Exact policy replacement.** In `policy/WORKFLOW.md`'s D6 paragraph,
+replace only its second sentence with:
+
+~~~text
+`./check --no-tests` must exit 0, and every affected project check named in the Developer brief under OR48(2) must exit 0.
+~~~
+
+This names the adopter's own affected checks, with exact commands supplied
+by the brief, without asserting that an adopter has this repository's
+test runner. Keep every other D6 sentence. Regenerate `WORKFLOW.md`,
+`adapters/codex/AGENTS.md` and root `AGENTS.md` through the existing
+generator. Do not qualify this runner as a guardrails-clone invocation:
+that would test the tool supplier instead of the adopter's project.
+S162's path-resolution rule and controls remain unchanged.
+
+**Sizes.** Excluding LF, old/new OR46 are both 1,576 ASCII bytes/code
+points (1,577 including LF). The three phrase deltas are -10, -21, +31:
+net zero. Historical OR46 is 2,103 bytes, so its replacement still saves
+527. OR48 remains 473 bytes, saving 147. Against the supplied S627
+measurement, slot 1 remains 8,488 characters/bytes, headroom 512; slot 2
+remains 8,449 characters, 8,453 UTF-8 bytes, character headroom 551.
+The one-character control leaves 511/551 headroom. These are arithmetic
+estimates, not executed S309/S318 evidence; path-dependent warnings must
+be measured by QA. Keep budget 9,000, floor 500, K=2, fallback 8,500 and
+all padding/boundary/one-character controls unchanged.
+
+**QA handoff — sanctioned bytes and duties.**
+
+- In `wip-706-substitutions.json`, replace only the new side of the
+  historical-to-OR46 whole-line pair with the exact line above. Keep base
+  `97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581`, its old side, the OR48 pair
+  and all other existing pairs. Retain unique occurrence, forward/reverse
+  restoration, each omitted-pair and extra-byte rejection.
+- Reconcile `wip-promotion-706.py`: S721 `affected-cases` uses the exact
+  policy witness above; require every affected project check, the named
+  Developer brief/OR48(2) and exit 0 independently. S722/S725 core duty
+  witnesses/patterns/deletion locations change only for
+  `generated-unedited-wip`, `affected-case-brief` and
+  `valid-test-waiver-only`. Independently falsify generated-only, no edits,
+  WIP target, every affected check, brief scope, exit 0, valid record,
+  OR34 and the exemption's three objects. Splitting the waiver duty into
+  record and exemption duties avoids a regex bridging unrelated text.
+  Keep S469's requirement; retain all unchanged duties and mutants.
+- S627 retains protected baseline
+  `51178851a1f6fba76e87d046788339c02f874f03` (A). Offline blob comparison
+  confirms all four protected A paths equal the #706 table's historical
+  base. For core/scenarios, compare A plus only the shared exact #706
+  substitutions; retain `orchestrator-core-pins.tsv` byte-for-byte.
+  For the stamp, allow only the exact genuine final-run artifact digest
+  sanctioned by S548, retaining A's historical identity. Reuse S548's
+  single digest authority rather than a second independently repinned
+  candidate hash. Reject old/omitted amendments, arbitrary replacement
+  stamps and one extra byte; preserve pointer/projection, relative-floor,
+  short-path and boundary controls. No baseline replacement or freeze removal.
+- Reconcile S725's scenario description for addendum 2 and S627 coverage;
+  retain S317 and OB55–OB58, OB60–OB62, OB75–OB82, OB84–OB91 outcomes.
+  Existing S548/S593/S626/S659/S709 exact allowances remain strict.
+
+**Execution handoff.** QA authors the owned oracle amendments; Developer
+applies this design and their literal amendments. Target S162/S469/S627,
+S721/S722/S725, S309/S318 and affected preservation consumers. No further
+full `./check` here: the orchestrator already spent OR48's allowance.
+After all final core/scenario bytes, obtain a new genuine whole-file
+behavior run (both arms, N=3) and runner-produced stamp; the old stamp is
+invalid even though byte counts match. QA sanctions its actual digest in
+S548, which S627 consumes; orchestrator commits generated output. D6 then
+validates the final clean committed head before promotion and a fresh
+Reviewer. Planning arithmetic neither closes the findings nor proves live
+obedience. S412/#728 remains the reported unrelated local-only failure.
+
+#### A64 addendum 3 — Make refusal and startup hints WIP-first (2026-11-26)
+
+**Decision.** Resolve Review round 1's `stale-feature-checkout-hints` at
+`0138f38f716b33c795b872abc94fa388eab1b13c`. Extend Developer scope to
+`pending-changes.sh` and `skills/write-spec/SKILL.md` for the exact text
+below. No AC is contradicted or narrowed; D1–D8 and the existing validation,
+publication and adoption rules remain. The messages use the adopter's issue
+and branch names without prescribing this repository's runner or templates.
+“Validation” refers to the full existing promotion requirement, not a new
+or reduced check.
+
+**Exact replacements.** Replace each complete named assignment, preserving
+the indentation and blank lines shown:
+
+~~~sh
+REASON_COMMIT_ON_MAIN="main gets its changes via a PR. Create the issue first, then work on WIP:
+
+         git checkout -b wip/<issue>-<name>
+
+       Your changes come along unchanged.
+       Commit and checkpoint WIP; promote only after validation."
+~~~
+
+~~~sh
+REASON_BRANCH_NO_ISSUE="every feature/fix/wip branch names its issue, e.g.
+       wip/123-short-desc. Create the issue first (see write-spec), then:
+
+         git checkout -b wip/<issue-number>-<short-desc>"
+~~~
+
+In `pending-changes.sh`, replace only the two echoes inside the existing
+main-branch condition:
+
+~~~sh
+  echo "You are on main. Create the issue first, then work on WIP:"
+  echo "  git checkout -b wip/<issue-number>-<name>"
+~~~
+
+In `skills/write-spec/SKILL.md`, replace numbered item 2 in full:
+
+~~~text
+2. Work is split from the PRD into GitHub issues: one `Epic` issue for the
+   whole, `Work item` issues per part to be built (see
+   `templates/ISSUE_TEMPLATE/`). Create the issue before development.
+   Work on `wip/<issue-number>-<short-desc>`; reserve `feature/...` and
+   `fix/...` for validated PR publication. See `WORKFLOW.md`, "Branch strategy".
+~~~
+
+**Structure.** Retain the existing guard Module and shared message-data
+Seam: PreToolUse and native hooks are its two real adapters. Moving their
+messages apart would duplicate the same requirement across callers under
+the deletion test. No new Interface or helper is needed; Depth, Leverage
+and Locality remain. Startup and authoring guidance retain their current
+locations and execution conditions.
+
+**QA handoff and reserved pins.** S593 pins all `hooks/` bytes, including
+both messages. In `test/fixtures/wip-706-substitutions.json`, keep base
+`97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581` and the existing regex pair.
+Add a count-1 pair from that base's complete `REASON_COMMIT_ON_MAIN`
+assignment to the first assignment above. Replace the existing
+`REASON_BRANCH_NO_ISSUE` prefix pair with one pair from that base's complete
+assignment to the second assignment above. Do not stack overlapping prefix
+and whole-assignment pairs. Retain every unrelated pair. S593 still uses
+`b22b4760fa3dcfd79a1c2557899bd735c6fafefc` plus its existing allowances;
+S725 reconstructs from its unchanged table base. Both must accept exactly
+the new assignments and reject omitted pairs, wrong replacements and an
+extra byte in the protected file. QA reconciles S593/S725 scenario prose
+and reviews these as exact reserved-protection allowances, never a repin.
+
+Neither `pending-changes.sh` nor `skills/write-spec/SKILL.md` is covered by
+those freezes; neither needs a new historical allowance. S709 protects
+core/scenarios/inventory, so these bytes require no S709 pair or allowance.
+Its post-integration defect remains QA-owned and independent.
+
+Extend S720/S722 loaded-text coverage to all four sites with independent
+positive witnesses and per-site deletion/reversion controls; a surviving
+correct hint elsewhere must not mask a stale one. Reject executable hint
+commands using `checkout -b feature/` or `fix/`, and the old write-spec
+working-branch instruction. Strengthen S54's observed startup output to
+require the WIP command and issue-first wording; retain S55's no-hint,
+exit-0 and stderr controls. Exercise both refusal messages through existing
+guard/native fixture Interfaces, retaining statuses and D8 lookup controls.
+The local four-witness probe exits 1 on `0138f38`: all four WIP witnesses
+are absent; the Review grep independently finds three stale commands.
+
+**Execution scope.** Developer changes only the three source paths above
+and QA-authored executable assertions/allowances in the existing affected
+cases and fixtures. QA owns scenario text and literal expectations. Target
+S47/S50/S54/S55/S81, S96–S101 and S718, S720/S722/S725 and S593.
+Keep `ORCHESTRATOR.md`, inventory, behavior scenarios and stamp unchanged:
+no new behavior run or stamp allowance is needed for this text correction.
+The independent S709 repair needs no behavior run if those inputs remain
+unchanged. Deferred OR40 lows stay deferred; exact-head D6 and fresh Review
+still follow implementation.
+
+
+#### A64 addendum 4 — Preserve S47's assurance (DEV706-2, 2026-11-26)
+
+**Decision.** Addendum 3's `REASON_COMMIT_ON_MAIN` assignment above is
+corrected to retain “Your changes come along unchanged.” This resolves
+DEV706-2 without contradicting or narrowing any AC or S47 requirement;
+issue-first branching, WIP checkpoints and validated promotion remain.
+
+**QA handoff.** Update the replacement side of the sanctioned count-1
+whole-assignment `REASON_COMMIT_ON_MAIN` pair in
+`test/fixtures/wip-706-substitutions.json` to the corrected exact assignment
+above; preserve its historical source and base, every other pair and all
+rejection controls. Update S720's exact commit-on-main witness and its
+independent deletion/reversion control to the same assignment. Preserve
+S47's existing assertion; no oracle relaxation or repin is authorized.
+
+### A65 — Portable issue relations, decided board fields and an on-request drift report (#724; epic #742)
+
+Planning, 2026-11-27; supplied release head
+`3e3e94f0c1d2e756ca248ee37e91dd22cca4ca61` (includes #706).
+This implements maintainer D1–D3 recorded on #724: body relations own the
+graph, native relations mirror it, board fields own order; reporting is on
+request; empty ordering fields need durable decision evidence. PR base is
+`release/742-process-hygiene`. A65 is the next free A-number by heading
+search. F77 and S726–S731 are proposals, not defined coverage: Product/QA
+must establish their headings before using them as resolved `Covers:`.
+
+#### One rule owner and a narrowly necessary core permission
+
+Put the create-time **and continuing maintenance** rule in
+`skills/write-spec/SKILL.md`, immediately after numbered item 3. It already
+owns issue creation, templates and portable traceability, for single-session
+projects as well as role pipelines. Add one subsection, “Maintaining issue
+and board metadata”, with the operational recipe below. Do not introduce
+a second board skill, a daemon, a hook or a replacement issue registry.
+The existing policy issue-first sentence already routes creation there;
+append one routing sentence at the end of `policy/WORKFLOW.md`'s “Issue
+labels” section: “At creation, relationship or stage changes, reprioritization
+and closure, follow `write-spec`'s issue and board maintenance rule.”
+Generate runtime copies with `./generate-workflow-adapters.sh`; never edit
+`WORKFLOW.md`, `AGENTS.md` or runtime payloads independently. No adapter
+source change is needed for this runtime-neutral sentence.
+
+**ORCHESTRATOR.md must change, narrowly.** Its OR46 closed no-agent list
+currently permits labels/log, read-only gh and named repository commands;
+it does not authorize direct native-relation or board writes. Do not
+interpret a `gh api` mutation as read-only, turn the reporter into an
+apply tool to evade this limit, or dispatch a fresh Developer for every
+mechanical mirror operation. In OR46's first sentence replace exactly
+`(d) set label, edit Pipeline log;` with
+`(d) labels/log; mirror decided metadata;`. Every other byte of that rule
+and every other core rule remains unchanged. “labels/log” retains the
+existing label/Pipeline-log actions; the added action copies already
+decided issue relations and board values. It grants no authored body
+content, prioritization judgment, project-setting change or repair authority.
+Product still authors body changes and inverse body-edge changes; the
+orchestrator publishes owner-produced records unchanged and mirrors them.
+Unsettled source content returns to Product/the maintainer under OR4/OR43.
+
+This is reserved contract content, proposed for the maintainer's exact
+content decision, not an override authorized by this role. Reserved edits
+are precisely: the new write-spec subsection; the one policy routing
+sentence; OR46(d) above; both template guidance blocks and the epic fields
+below; generated equivalents; and any adoption notice. Do not edit other
+role responsibilities or OR46's repair prohibition. D1–D3 settle substance;
+they do not authorize arbitrary contract rewrites or project settings.
+
+**Measured cost.** At the supplied head, ORCHESTRATOR.md is 16,468 UTF-8
+bytes; its source parts are 7,984 and 8,449 characters. Running
+`bash test/cases/s318_dispatch_economy_context_budget.sh` exited 0 and
+reported worst-case slots 8,491/8,449, budget 9,000. The exact replacement
+adds seven ASCII characters: projected slots 8,498/8,449, headroom 502/551;
+the one-character control should retain 501 in slot 1. This arithmetic
+is a target, not candidate validation. Keep K=2, budget 9,000, floor 500
+and fallback 8,500. Do not add a core pointer or any extra words there.
+Because the core changes, a real whole-file behavior run and current
+runner-generated stamp are required; a prose-only waiver is not proposed.
+Policy/skill-only placement was considered and rejected because it leaves
+the OR46 permission conflict unresolved. An automatic sync engine was
+rejected because it adds write-state machinery and decision risks for a
+manual workflow with an initially on-request report.
+
+#### Authority and maintenance transaction
+
+The rule applies when an epic/work item is created, a relation or stage
+changes, order is confirmed, or completion is recorded. The owner prepares
+the concrete body/decision first. The orchestrator reads current data,
+computes the difference, applies only settled changes, then reads it back.
+This is a non-atomic sequence: log each completed/failed/unchecked operation
+and affected issue/edge in the Pipeline log (or a durable issue note outside
+role pipelines). Never describe a partially applied sequence as synchronized.
+
+- A work item has one live whole-line `**Epic:** #N`, realized `**Covers:**`
+  tokens and explicit `**Blocked by:**` / `**Blocks:**` sets (`none` for
+  empty). A top-level epic has no parent and lists its children under
+  “Work items”; epic bodies also carry Covers and dependency fields.
+  An epic nested under another epic uses Epic too. Parent child-list and
+  child Epic must agree before mirroring; do not choose silently between
+  contradictory body declarations. Ignore quoted/template examples using
+  the existing `lib/markdown.sh` live-text convention, excluding indented
+  code too. Duplicate/malformed/ambiguous fields are unchecked, not empty.
+- A says “Blocked by B” iff B says “Blocks A”; the single native edge is
+  A blocked-by B. Remove obsolete edges from both body ends and the native
+  graph. Likewise remove the old epic child entry/native parent on a
+  reparent, then attach the settled new parent. Read all affected ends,
+  including old parents and removed blockers. Missing inverse body data
+  is drift requiring owner reconciliation, not permission to invent it.
+  Explicit settled removals may repair stale native inverses; neither a
+  missing field nor a failed lookup authorizes deletion.
+- Keep type, status and the active role label aligned with the decided
+  lifecycle. Preserve the existing canonical role names and stage order;
+  inactive/backlog/closed items need no invented active role. Use existing
+  labels; do not create label vocabulary or infer stages from the board.
+  Stage transitions still follow OR5; reporter output never drives them.
+  For Project 1, mirror backlog to Backlog, active Discovery through
+  Implementation to In progress, Review to In review, and verified closure
+  to Done; use Ready only for explicitly decided ready work. A blocked
+  label/body reason remains visible because this board has no Blocked
+  option; retain the applicable stage Status rather than inventing an
+  option or claiming the blocker is resolved. Other projects use their
+  documented Status mapping; missing mapping/options are unchecked, not
+  permission to create configuration. Closed issues drop active status/
+  role labels under the existing closed-is-done convention.
+- Board membership is checked after existing auto-add workflows have had
+  a chance to act. Add only a confirmed missing item, then verify it. A
+  duplicate/already-exists response is a reason to re-read, not a success
+  assertion. Project parent/progress/PR-link fields are derived from native
+  relations and PR linkage; do not attempt to edit those derived fields.
+- Backlog rank/Horizon are authoritative in the configured board. Apply
+  only the maintainer's confirmed order/horizon, including #721's child
+  rank inheritance and epic ordering. Do not rank children independently,
+  infer priority from issue number, or write an unapplied proposal. No
+  detailed #721 implementation artifact was supplied here; its settled
+  rule must be included in the implementation brief rather than guessed.
+  Where inheritance leaves a physical field empty, record that reason
+  and the parent/decision reference explicitly; it is not an invisible
+  exception to AC2.
+
+For each empty field use a durable issue-body “Board decisions” note,
+one row per `Backlog rank` / `Horizon`: field, reason, proposed value (or
+explicitly undecided), disposition `awaiting-maintainer` or `parked`, and
+decision/reference. An awaiting row records that confirmation is pending;
+a parked row cites its documented parking decision. Existing equivalent
+issue comments count when they name the same field, reason and pending
+proposal/parking decision; the report must read all comments to recognize
+them. Generic “priority TBD”, an unlinked label or a proposal already
+applied without confirmation is not evidence. A confirmed value supersedes
+an earlier awaiting note; contradictory unresolved notes are indeterminate.
+The record makes a permitted empty visible; it does not grant ordering
+authority. The report checks completeness/exceptions, not whether a human
+priority decision was wise.
+
+**Command recipe (future implementation, not commands run in Planning).**
+Use explicit repository identity and fetched numeric/node IDs, never token
+values. `R` below is OWNER/REPO; numbers/IDs are validated data, never eval.
+Read `gh api repos/$R/issues/$n`, `.../parent`, `.../sub_issues`,
+`.../dependencies/blocked_by` and `.../dependencies/blocking`; paginate every
+list. Fetch issue IDs from the issue objects rather than confusing an
+issue number, REST numeric ID, GraphQL node ID or project-item ID.
+
+- Parent add: `gh api --method POST repos/$R/issues/$parent/sub_issues -F
+  sub_issue_id="$child_id"`. Parent removal uses `--method DELETE
+  repos/$R/issues/$old_parent/sub_issue -F sub_issue_id="$child_id"`.
+  Do not use blind replacement of a parent on incomplete evidence.
+- Blocker add: `gh api --method POST
+  repos/$R/issues/$blocked/dependencies/blocked_by -F issue_id="$blocker_id"`;
+  remove with `--method DELETE
+  repos/$R/issues/$blocked/dependencies/blocked_by/$blocker_id`. Verify the
+  corresponding blocking read on the blocker too.
+- Labels: `gh issue edit "$n" -R "$R" --add-label ... --remove-label ...`.
+  Role-owned body updates use `--body-file`, preserving newlines and the
+  unedited owner content. No body interpolation into executable shell text.
+- Resolve the configured project, complete item inventory, fields, field
+  types and option IDs. `gh project item-add "$project" --owner "$owner"
+  --url "$issue_url"` only after confirmed absence. For decided values,
+  `gh project item-edit --id "$item_id" --project-id "$project_id"
+  --field-id "$field_id" --number "$rank"`, or `--single-select-option-id
+  "$option_id"` for Horizon/Status. Clear only an explicitly decided
+  removal, using `--clear`. Verify each value in a fresh read. Never change
+  project workflows or create missing fields/options in this work item.
+
+Board facts prove that parent/blocker POSTs and auto-membership have worked
+on Project 1, not that every read/removal/field write works today. Developer
+must check command shapes against the installed gh help/endpoint contract;
+QA's fake verifies requests and expected IDs. The orchestrator must record
+actual authorized add/remove/read-back evidence before claiming live
+maintenance, especially removal and release-child closure. A fake is not
+server evidence. 401/403/404, unsupported relations, rate limits, GraphQL
+errors, malformed JSON and partial pagination all name the operation,
+issue(s) and unchecked scope. Do not print raw HTTP headers, auth status,
+tokens, debug traces or arbitrary server stderr into reports. Do not alter
+credentials/scopes or retry writes blindly. After partial writes, re-read
+and reconcile; retain the owner-approved desired state and the failed-step
+list so another session can finish safely. No rollback that guesses state.
+Distinguish the documented no-parent result from an unavailable endpoint:
+only an established supported relation read's explicit absence semantics
+may establish no parent. An ambiguous 404 is unchecked, not an empty graph.
+QA must include a supported top-level/no-parent case as well as an
+unsupported-endpoint case; otherwise a permanently incomplete report could
+pass the failure tests while never producing a useful clean snapshot.
+
+#### One read-only report Module
+
+Add one executable root script, `backlog-drift.sh`. Its Interface is
+`./backlog-drift.sh [--repo OWNER/REPO] [--project-owner OWNER --project N]`,
+run from the project checkout (adopters may invoke it via
+`$SPEC_DRIVEN_GUARDRAILS_DIR/backlog-drift.sh`). With no `--repo`, resolve
+the current repo using gh's existing placeholder pattern. Board arguments
+are a pair identifying an explicitly configured board; omission means
+board checks `not-applicable`, printed prominently. Do not discover an
+arbitrary board, assume Project 1 for adopters, or treat a configured but
+inaccessible board as absent. Keep existing project-board documentation as
+the source of these arguments; no new config file/adoption parser.
+
+The scope is all repository issues, open and closed (exclude PRs), their
+referenced parents/dependencies and inverse relations, and same-repository
+issue items on the selected board, including archived items where exposed.
+State the repository, project, snapshot time, counts and unchecked scope.
+No capped `gh issue list --limit` or first-page-only project listing counts
+as complete. REST issue/comment/relation lists use `--paginate` with page
+validation. Projects v2 needs GraphQL queries with explicit cursor loops
+for items, fields and nested field values: validate `pageInfo`, terminal
+pages, required objects/types, and both process exit and GraphQL `errors`.
+GraphQL's transport POST is allowed only for a query, never a mutation.
+REST for issue data preserves useful partial reporting if GraphQL is
+unavailable, as already documented by `role-label-staleness.sh`.
+
+Within one script, normalize the collected data and compare sets/fields.
+Reuse `lib/markdown.sh` for live text; use existing bash 3.2/gh/jq patterns
+and deterministic sorting. No new dependency framework or shared graph
+library. The Module has Depth because it hides complete collection,
+normalization, inverse checks, exceptions and partial-read diagnostics
+behind one invocation. Its deletion would spread those concerns across
+manual callers. That gives Leverage and Locality. The actual Seam is gh
+on PATH: real gh and a recording fake gh are two real adapters; no
+speculative transport abstraction is needed. Reuse the staleness script's
+failure discipline and fake-gh patterns, not its marker/PR-discovery
+implementation. Existing `role-label-staleness.sh` remains independently
+available for role evidence; do not duplicate that parser here.
+
+For each finding print issue URL, field/edge, observed and expected value,
+and evidence/decision URL for valid exceptions. Report missing membership;
+body/native parent and blocker drift, extra/removed edges and inverse
+disagreement; missing rank/Horizon without valid field-specific evidence;
+closed issue items whose Status is not Done. Print valid awaiting/parking
+exceptions explicitly. A missing required project field is unchecked scope,
+not an empty value; an open issue absent from a complete project inventory
+is missing membership. A closed issue absent from it is also reported,
+rather than claiming its board Status was verified. Parent/child body
+contradictions are reported alongside native differences. Do not repair.
+
+Use aggregate `result=clean|drift|incomplete`, with per-check applicability
+and findings. `clean` requires every applicable read/check complete and
+no drift. Any incomplete required read yields `incomplete` even if known
+drift is printed too; never discard that drift. No gh/network/permission
+means `incomplete`, operation and scope named, not clean. Advisory results
+(including unavailable prerequisites) exit 0; invalid usage exits 2 and
+internal defects exit 1. This is fail-open for work, not false success:
+stdout must distinguish unchecked from verified. It is never a check/CI,
+merge gate, SessionStart hook or automatic repair. Later session-start
+integration needs the cost/noise decision deferred by D2.
+
+#### Closure, portability and delivery ownership
+
+After an issue closes or a linked PR merges, verify actual issue state,
+membership and Status through fresh reads, allowing existing workflows to
+run first. Closed issue with non-Done Status is drift. Correct a remaining
+Status only to the already settled Done value and verify it; a failed read
+is not authority to write. Link the PR with the real issue relationship
+and the required `Closes #724` body reference; verify linkage rather than
+assuming a textual mention populated “Linked pull requests”.
+
+For a release-targeted child, follow the existing
+`release-branch-workflow` skill: confirm PR merge to the release, record
+the child completion/PR link, explicitly `gh issue close "$n" -R "$R"`,
+then verify CLOSED and board Done. A merged PR into `release/*` alone
+does not prove closure. Keep the epic open under its existing release
+rules. No change to `epic-auto-close.sh`, its hooks or GitHub workflows;
+enabled automation is reused and its observed outcome checked.
+
+Without a board, maintain portable bodies, labels and applicable native
+GitHub mirrors; rank/Horizon, membership and board Status are N/A. Without
+native GitHub support/access, preserve portable records and name native
+checks as unchecked. Board-less does not mean native sub-issues require
+Projects. Without gh/network the human/owner can still prepare portable
+records; record pending external maintenance, never claim it happened.
+
+**Product reconciliation before affected implementation.** Replace F14's
+sentences beginning “Deliberately a plain field” through “GitHub Projects”
+with body authority plus optional-platform native mirrors under D1; retain
+the dependency fields. Remove the work-item template comment's exact
+three-line sentence beginning “Deliberately this flat field, not native
+sub-issues” and replace it with that same authority distinction and a
+write-spec reference. Preserve the adjacent instruction to fill both ends.
+Update the epic template guidance to require reciprocal children, Covers,
+and explicit empty dependency sets; add optional Epic for nested epics
+with a comment that top-level epics have no parent. Refresh the matching
+`.github/ISSUE_TEMPLATE/{work-item,epic}.md` copies via the normal template
+ownership path. Product owns F14/F77; QA owns S726–S731 or their final IDs.
+This known, requested reconciliation does not authorize Developer edits
+to an unresolved oracle. No AC1–AC6 is contradicted or narrowed by A65.
+
+The materially expanded issue-tracking duty needs an adoption notice:
+recommend updating only `process-issue-tracking`'s “Yes means” and
+meaning version 1 to 2, plus `Reaches session` to name the existing
+write-spec route. Maintainer owns the exact `CHANGES.md` content/version
+decision and any adoption-answer reconfirmation; do not silently bump
+`process-multi-agent-roles` or claim existing adopters have accepted it.
+The new metadata permission does not itself require use of a board or
+enable any delegation. Update the corresponding CHANGES snapshot and
+release note only after that content decision, retaining unrelated pins.
+
+#### QA handoff and Developer file scope
+
+QA should establish the proposed six scenario groups (AC1–AC6), with
+multiple falsifying examples in each rather than one happy path per AC:
+
+| Group / Seam | Falsifying checks |
+| --- | --- |
+| AC1, relation/lifecycle recipe and report | Child, top-level/nested epic, reciprocal Blocks/Blocked by, changed parent, removed blocker, extra native edge and inverse-only mismatch. Reversed edge or issue-number/ID substitution fails. Owner-unspecified/duplicate fields produce incomplete, never destructive instructions. Labels retain canonical stage order; inactive items need no role. |
+| AC2, field/decision comparison | Confirmed rank/Horizon preserved; unconfirmed proposal never applied. Empty field without a field-specific note drifts; both valid awaiting and parked notes print exceptions. One documented empty field cannot excuse the other; inherited child rank names its parent/decision under #721. |
+| AC3, report Interface | Fully consistent fixture is clean; each independent membership/relation/ordering/closure mutation produces the linked observed/expected finding. Record all gh argv; a reachable catch-all rejects unrecognized requests. Positive control injects a write and proves the witness fails. Reject REST write verbs and GraphQL mutation content, not all GraphQL POST transport. |
+| AC4, collection/fail-open | Missing gh; REST/GraphQL denial; errors with HTTP success; malformed/missing fields; page-two failure and truncated/cyclic cursor data; inaccessible configured board; failing comments hiding an exception. Every case names unchecked scope and cannot be clean. A confirmed drift survives an unrelated failed read. Partial maintenance records exactly the successful and unfinished steps and demands read-back. No credentials/debug headers appear. |
+| AC5, closure and existing automation | Already auto-added item is not added again; failed add is not success. Main closure observes Done; delayed/non-Done closure reports drift. Release child PR merge while issue remains OPEN cannot be called complete; explicit close plus CLOSED/Done read-back can. Do not duplicate the enabled workflows or alter epic closure. |
+| AC6, canonical text/portability | Both templates and F14 stop rejecting native mirrors. Board omitted gives board N/A while issue/native checks still run; configured denied board is incomplete. Source/generated policy agree; unrelated adapters remain unchanged. |
+
+Reuse `test/lib.sh`'s `fake_gh_bin` and the reachable witness/positive
+control approach of S152 and `test/fixtures/role-label-fake-gh.sh`; use
+fresh #724 fixtures, not changes to role-label fixtures or production
+staleness logic. Exercise the script's actual argv and JSON/exit results,
+not a duplicate comparison implementation. Include more than one page and
+empty successful pages. Use isolated fixtures only, no live writes in
+the test suite. Documentation checks delete one obligation at a time;
+an assertion just matching a heading is insufficient maintenance evidence.
+
+Because OR46 changes, add behavior examples for decided mirror directly,
+undecided order dispatched to its owner, owner-authored body changes still
+dispatched, partial failure reported without invented repair, and board
+omission versus access failure. Preserve OB55–OB58, promotion/QA provenance
+and repair prohibitions. QA updates the OR inventory and exact protection
+pins only for the sanctioned OR46(d) pair, retaining historical source
+bytes and independent rejection controls. Rerun S309/S318 including the
+one-character control on candidate bytes. Run the real
+`test/behavior/orchestrator-diff.sh --base <actual-PR-merge-base>`: the stamp
+hashes the whole file/scenario corpus, so its coverage must be whole-file,
+logged under OR48(1). Commit the runner-generated stamp before final D6;
+no fabricated/stale stamp or broad hash repin. This offline Planning run
+claims no such behavior evidence or live board verification.
+
+Developer's implementation scope, after owner reconciliation: new
+`backlog-drift.sh`; the named write-spec subsection; one policy sentence
+and command-generated equivalents; exactly OR46(d); template changes and
+their managed copies; QA-owned approved scenarios/cases/fixtures; the
+inventory/pins/stamp updates required by that exact core pair; approved
+CHANGES entry/snapshot and a CHANGELOG note. Product/QA, not Developer,
+author PRD/scenario oracles. Developer briefs name the affected new test
+fragments, S152 preservation, S309/S318, core/pin and adapter/template
+checks, traceability and real behavior evidence. Promotion still needs
+clean exact-head `./check --no-tests` and the affected checks under D6;
+no checkpoint or offline fixture substitutes for it.
+
+Keep #726's clone/worktree cleanup and #685's role-name work untouched:
+no branch-cleanup scripts, role renames, model routing, hook settings or
+existing staleness changes here. Shared ARCHITECTURE/PRD/scenarios and the
+small OR46/inventory/stamp surface require serialized release integration;
+revalidate against the merged release head, never overwrite a sibling's
+text or reuse its stamp. If #685 changes the same core, coordinate its
+exact pair and regenerate whole-file evidence after integration. Defer
+unrelated refactoring and project configuration. Effort is small for the
+manual recipe/reporter, with the existing required whole-file behavior run
+the main validation cost; this is not a reason to evade that run.
+
+**Violated when:** body and native relations have competing authority;
+an unconfirmed ordering proposal is applied; inverse/removal steps vanish;
+a failed/truncated read yields clean or absence; a reported mutation lacks
+read-back; release merge alone proves child closure; board-less becomes
+permission to drop portable metadata; an automatic writer is added to the
+reporter; or reserved content/pins/core budgets are weakened silently.
+
+#### A65 addendum 1 — Keep repository vocabulary out of adopter obligations (Review round 1, #747)
+
+Planning loop-back, 2026-11-27, reviewed head
+`083071584be5112908e7c951e8da1932060515d4`.
+`repo-specific-vocabulary-shipped-to-adopters` is **design, medium**:
+A65 names other projects' mappings but does not delimit the reporter's
+embedded mapping or the adoption promise. This addendum supersedes the
+generic lifecycle wording above; it does not offer this repository's
+three label axes through adoption.
+
+**Exact replacement text and placement.** In
+`skills/write-spec/SKILL.md`, under “Maintaining issue and board metadata”,
+replace the paragraph beginning “Maintain type/status” and ending
+“authority to configure.” with:
+
+> Maintain applicable labels and board lifecycle Status according to the
+> project's documented vocabulary and mapping. Preserve the canonical role
+> names and stage order when the role pipeline applies. Inactive items
+> need no invented active role. Follow the project's closure and blocked-work
+> conventions; do not infer an unblocked state from a board option. This
+> rule does not adopt spec-driven-guardrails' type/status/role label axes
+> or Project 1 option names for another project. Missing mapping or options
+> are unchecked, never authority to create labels or configure a project.
+
+In `CHANGES.md`, `process-issue-tracking`, replace the entire “Yes means”
+bullet with this exact text (retain meaning v2 and D5's draft/approval notice):
+
+> - **Yes means:** `adopt.sh` refreshes `.github/ISSUE_TEMPLATE/`, and work gets
+>   split from the PRD into an `Epic` issue with `Work item` issues. Follow
+>   `write-spec`'s issue and board maintenance rule at creation,
+>   relationship/stage changes, reprioritization and closure. Bodies own
+>   portable parent/dependency declarations; native relations mirror settled
+>   records; configured board fields own decided order. Maintain reciprocal
+>   relations and membership, and use this project's documented label and
+>   lifecycle mapping. Record empty-field decision evidence, verify closure
+>   and report partial or unchecked operations. `backlog-drift.sh` reports
+>   on request without writes; unsupported label/lifecycle mappings remain
+>   explicitly unchecked. Adoption supplies no repository-specific label
+>   vocabulary or board Status mapping. A board is optional; board-less
+>   projects keep portable records and applicable native mirrors.
+
+**Reporter Interface and scope.** Keep the existing invocation, one report
+Module and gh-on-PATH Seam; no new configuration file or adoption parser.
+The embedded type/status/role vocabulary and cardinality/closure rules
+apply only when the resolved repository identity is
+`TiesL/spec-driven-guardrails`. Its embedded board Status mapping, including
+closed-to-Done, additionally requires the explicitly selected project
+owner `TiesL` and number `1`. Compare canonical identities, allowing GitHub's
+case-insensitive owner/repository spelling. Neither the script's installation
+path, an adopter's adoption answer, matching option names nor project number
+alone selects this mapping. Keep the repository's existing label policy as
+its authority; do not relocate that vocabulary into adopter instructions.
+
+For another repository, name label/lifecycle vocabulary as unchecked;
+for another configured board, name board lifecycle mapping as unchecked.
+Continue independent relation, membership and ordering checks and preserve
+known drift. Never emit SDG-derived type/status/role or Status drift for
+these scopes, and never call a missing mapping verified or clean. Board
+omission still makes board checks N/A, but cannot resolve unknown label
+mapping. Other projects maintain their documented mappings manually; this
+version does not load arbitrary mappings automatically. Supporting them
+later needs an explicit Interface decision, not inferred configuration.
+This is the existing missing-mapping/incomplete rule made explicit, not
+an expansion of adoption or an automatic configuration feature. It retains
+Depth, Leverage and Locality inside the existing Module; the real and fake
+gh adapters remain the two adapters at the existing Seam.
+
+**Code-class medium findings: owner route unchanged.** None requires an
+incorrect A65 contract to be replaced:
+
+- `no-parent-absence-unreachable-live` remains **code**. A65 already requires
+  established supported absence semantics and a reachable clean top-level
+  case. Normalize the actual supported response; JSON `null` is not a
+  requirement. Do not turn an ambiguous 404 into absence. QA must reproduce
+  actual empty-body/status/exit behavior; this offline decision supplies no
+  new live endpoint evidence.
+- `ordinary-project-fields-always-incomplete` /
+  `ordinary-project-values-force-incomplete` remain **code**. A65 requires
+  required-field validation, not rejection of valid unrelated text/date/
+  iteration values. Collection must distinguish unrelated values from
+  malformed required rank/Horizon/Status data; ignoring unknown values
+  must not hide a required-field failure.
+- `cross-repository-edge-collisions-hidden` remains **code**. A65 explicitly
+  requires repository identity and fetched numeric/node IDs. Bare body
+  `#N` references resolve in the selected repository; a distinct foreign
+  native edge must remain visible with its URL even when numbers collide.
+- `unknown-status-label-reports-clean` /
+  `unknown-status-label-can-pass-clean` remain **code**, within the applicable
+  repository vocabulary. Counting a prefix cannot validate a canonical
+  label or silently waive lifecycle comparison. Invalid labels must be
+  reported; an indeterminate lifecycle is unchecked. Neither yields clean.
+  This addendum prevents exporting that validation to unrelated vocabularies.
+- `incomplete-inventory-reports-missing-membership` remains **code**. A65
+  already requires complete inventory before asserting absence. Denial or
+  page failure yields unchecked membership for unobserved items, preserving
+  independently established findings, not invented missing-item drift.
+
+**QA handoff.** Follow OR17: QA supplies discriminating regressions before
+Developer repair, then a fresh Reviewer. Include the foreign-repository
+`["feature"]` board-less case (no SDG-derived drift; named unchecked mapping),
+another owner's Project 1, and another project under TiesL (no inherited
+Status mapping); retain a complete, consistent SDG/Project 1 clean control.
+Exercise every code medium above independently, including real-shaped
+empty-body absence, ordinary field types, colliding foreign IDs, unknown
+canonical status, and denied/page-two inventory without false absences.
+Developer owns reporter/text implementation and managed snapshot updates;
+this entry changes no implementation or scenario oracle. D5 still reserves
+final adoption-notice approval. No AC1–AC6 is contradicted or narrowed:
+missing mapping was already unchecked under A65. ORCHESTRATOR.md needs no
+further change; preserve its bytes and existing behavior evidence. All low
+findings remain deferred under OR40. Estimated additional design work is
+complete here; implementation is a bounded mapping-selection/diagnostic
+change with regression fixtures, not a new mapping framework.
+
+#### A65 addendum 2 — Preserve observation certainty before comparison (OR20 redesign, #747)
+
+Planning, 2026-11-27; reviewed head
+`dab2b428da2b3ebbe678909902dfcb7006bcdce0`. Both consecutive Review rounds
+count under OR20, including the carried parent finding despite disagreement
+among lenses. Reconsidered the whole A65 design and addendum 1, not just
+the latest slugs. The repeated failure is guessed transport shapes plus
+completeness recorded separately from the values used by comparisons.
+**Decision: strengthen the internal observation contract and fixture
+provenance; retain the public Interface and maintenance authority.**
+
+Body authority, reciprocal native mirrors, board-owned decided order,
+field-specific durable exceptions, non-atomic maintenance with read-back,
+existing automation before manual closure/membership, release-child closure
+and adopter-neutral mappings remain sound. The reporter remains advisory,
+read-only and on request, covering open and closed issues. No new writer,
+configuration, adoption duty, stage permission or ORCHESTRATOR.md edit.
+Cost/noise, comment-exception authority, behavior discrimination and draft
+notice lows remain deferred under OR40; this redesign does not resolve them.
+
+**One internal normalization layer.** Within the existing report Module,
+normalize transport and schema evidence before any comparison. Each scoped
+observation carries `state=present|verified-absent|unchecked`, its validated
+value/identities when present, completeness, operation/object scope and a
+safe reason/provenance. Applicability remains separate: omitted board is
+N/A, whereas an inaccessible configured board is unchecked. Do not use
+JSON null, an empty array, a global warning or a resettable shared flag as
+a substitute for that state. Raw response parsing belongs here, not in
+individual comparison branches.
+
+- `present` means validated positive data. A partial collection may retain
+  known members, but cannot prove a missing member, uniqueness or equality
+  of the complete set. Preserve full repository/REST/node identities.
+- `verified-absent` requires a complete validated relevant collection, or
+  supported explicit absence semantics for a verified existing object.
+  Empty body, nonzero gh exit, 404, omitted JSON property, malformed value
+  and partial pagination alone never establish absence.
+- `unchecked` contributes neither a drift finding nor a passed check.
+  A finding requires sufficient independent evidence for that particular
+  comparison; independent findings survive another unchecked scope.
+  Any required unchecked scope still makes the aggregate incomplete;
+  clean requires every applicable comparison verified and no drift.
+
+Carry this information through issue inventories, comments, parent/native
+relations, project field declarations, membership and each item's nested
+fieldValues. Missing ordering evidence cannot be asserted from unread
+comments. Missing membership needs complete item inventory. Missing project
+field declarations are unchecked. A field value is verified absent only
+after its declaration/type, item identity and complete fieldValues stream
+are verified. Malformed/duplicate required values are unchecked, never
+null/empty. Valid unrelated field variants must remain distinguishable from
+required-field failures; unknown/unidentifiable variants cannot silently
+prove required-field absence. Preserve selected typename/field identity.
+
+For this implementation, an incomplete per-item fieldValues connection
+makes that item's rank/Horizon/Status comparisons unchecked: emit no
+missing/null finding or awaiting/parking exception for them. Other complete
+items, membership, body/native checks and independently proved drift still
+report. Keep field-connection completeness with its item instead of losing
+it when the next traversal starts. Do not require a speculative optimization
+that proves individual values complete before their connection finishes.
+
+**Parent absence and live evidence.** `no-parent-absence-unreachable-live`
+remains code, with a changed repair strategy: stop treating synthetic 204
+or historical JSON-null fixtures as proof of live reachability. Keep
+validated REST present-parent observations; when REST absence is ambiguous,
+use a read-only GraphQL issue query selecting the issue identity and its
+`parent { ... }`. Select `id` and `databaseId` explicitly and normalize
+GraphQL node versus REST numeric identity without interchanging them.
+An error-free, supported response with the verified
+issue present and the explicitly selected `parent: null` can establish
+absence; missing issue/property, errors or denial cannot. Confirm that
+nullable-parent contract and response shape before implementing that path.
+If the live schema cannot supply it and REST remains ambiguous, return to
+Architect with the evidence; do not whitelist all 404s or waive the clean
+top-level control. Native relations still require no Projects board.
+
+The orchestrator captures a bounded fixture set once using its existing gh
+access: current gh version/time, exact read-only argv/query, process exit,
+HTTP status where applicable and sanitized selected bodies. Include #742
+as the candidate parentless control, #724 as the candidate parented control,
+their actual issue/parent identities, project field declarations, populated
+ordinary value variants, items and nested pagination envelopes. Verify the
+controls' current relationships rather than assuming them from issue names.
+The stage report supplies commands. Retain only necessary response fields;
+never commit headers, credentials or arbitrary stderr. Redactions must
+preserve null versus omitted, typename, field identity, list/page and exit
+shapes, with a provenance manifest. Captures are evidence of those reads,
+not of all live failure modes or a clean historical repository.
+
+QA replays captured shapes through the real CLI Seam, replacing guessed
+successful defaults. Keep synthetic denied/error/truncated/page-two/cycle
+cases, explicitly labelled as fault injection; do not deliberately cause
+live failures or mutate the board to obtain them. If no live instance of
+a variant/page is available, record that coverage limit and use labelled
+schema-derived fixtures, never call them captured. Query fragments and
+fixture selection must agree; adding fields in a fake that the query did
+not select is invalid evidence. Missing live samples leave the live-parent
+finding unresolved, even when offline tests pass.
+
+**Repository-local Status authority.** Resolve
+`project1-status-mapping-undocumented` by adding a subsection headed
+“This repository's Project 1 lifecycle” under README.md's “How this repo
+builds itself”. It is the operational source for
+`TiesL/spec-driven-guardrails` on `TiesL` Project `1`, linked to the existing
+Issue labels policy. It is not template/adoption text. Document:
+
+| Decided lifecycle | Project 1 Status |
+| --- | --- |
+| Backlog | Backlog |
+| Active Discovery, Planning, Test or Implementation | In progress |
+| Review | In review |
+| Verified issue closure | Done |
+| Explicit maintainer decision that work is ready | Ready |
+
+Blocked work retains its applicable stage Status and visible blocked
+label/body reason; Project 1 has no Blocked option. Ready requires an
+explicit durable maintainer decision, never inferred priority, dependency
+readiness or a cleared blocker. Indeterminate/conflicting lifecycle or
+missing options are unchecked, never configuration authority. The reporter
+does not gain a ready-decision parser here: for otherwise inactive open
+work, an observed Ready that cannot be verified from its supported inputs
+is Status-unchecked, not an invented Backlog mismatch or a verified ready
+decision. This never suppresses a verified closed-to-Done or active-stage
+mismatch. Independent checks continue.
+Other lifecycle observations use the documented table and existing closed
+label rules. Preserve addendum 1's exact neutral write-spec/CHANGES wording
+and canonical identity selection; do not copy this table into shared
+policy, skills, templates, adapters or adoption payloads. README's local
+placement restores operational authority without exporting vocabulary.
+
+**QA/Developer route and limits.** Architect design work is complete;
+orchestrator obtains the read-only samples, then QA owns discriminating
+red regressions before Developer changes and fresh Review. The new
+`incomplete-field-values-report-missing-ordering` remains code: A65 already
+forbids truncated reads proving emptiness; the stronger observation contract
+generalizes its fix beyond an aggregate incomplete flag. Independently fail
+fieldValues pages one and two, including a second-page rank and earlier
+Status; assert unchecked scopes, no invented absence/exception and retained
+independent drift. Complete genuine empty-value controls must still drift
+or print valid field-specific exceptions. Exercise failed comments, field
+definitions, inventory and relation pagination under the same principle.
+Parent controls must include captured present and explicit absent shapes,
+ambiguous REST 404, GraphQL null issue, omitted parent, errors and denial.
+Keep a supported, fully consistent clean fixture with ordinary value types.
+Delete each mapping obligation separately to falsify documentation coverage;
+retain foreign-repository/board negative controls and add Ready/blocked
+indeterminacy checks. No code finding is marked resolved by this entry.
+
+Developer scope additionally includes the README subsection, internal
+normalization and parent verification, with QA-owned fixtures/scenarios;
+no shared graph framework or new public switches. The gh-on-PATH Seam
+still has real gh and recording fake adapters. Depth, Leverage and Locality
+improve by concentrating certainty rules: deleting the Module would spread
+collection/normalization/comparison complexity across callers, not erase it.
+Local condition-only patches were rejected because they repeat the source
+of successive findings; a general transport framework was rejected because
+two existing adapters need no new public Seam. Estimated implementation is
+moderate: all collection-to-comparison paths need auditing, with a bounded
+capture pass rather than an unbounded live integration suite. No AC1–AC6 is
+contradicted or narrowed. D5's approval reservation and D6 remain intact;
+unchanged core/scenario bytes do not require a new behavior run solely for
+this redesign. Revisit if a captured shape cannot satisfy verified absence
+or the same certainty rule cannot be enforced locally within this Module.
+
+#### A65 addendum 3 — SDG-only maintenance and direct failure reporting (D6/D7, #747)
+
+Planning, 2026-11-27, input head `ab80a00`; narrowed issue AC1–AC6 and
+Product's reconciled F77 govern. This entry supersedes conflicting parts
+of A65 and addenda 1–2: portable delivery, arbitrary repo/project selection,
+adopter mappings, foreign-edge identity reconciliation, the observation
+certainty layer and its capture prerequisite, template expansion, and D5's
+meaning-v2/release-notice path are withdrawn. Keep D1–D4 and the local
+relations, ordering, read-back, closure and advisory-report requirements.
+No narrowed AC is contradicted or further narrowed by this design.
+
+**One local rule owner.** Put the complete maintenance recipe in
+`README.md`, under “How this repo builds itself”, in a subsection
+“Keeping this repository's backlog current”. Include the Project 1
+lifecycle table from addendum 2 there, rather than in a separate rule:
+Backlog → Backlog; active Discovery/Planning/Test/Implementation → In
+progress; Review → In review; verified CLOSED → Done; Ready requires an
+explicit maintainer decision. Blocked work retains its stage Status and
+visible blocked reason. Indeterminate lifecycle cannot establish agreement.
+This is SDG's own workflow documentation, outside adopter payloads.
+
+Retain the original operational recipe here with fixed SDG names:
+Product authors reconciled bodies and reciprocal declarations; the
+orchestrator publishes them unchanged and mirrors settled metadata only.
+Cover creation, relation/stage changes, reprioritization and closure;
+explicit empty dependency sets, nested/top-level epics, realized Covers,
+inverse/removal updates, type/status/active-role labels, automatic membership
+before manual add, confirmed rank/Horizon and independent field-specific
+pending/parked/inheritance records. Contradictions return to their owner.
+Use actual numeric/node/item IDs where operations require them; removing
+foreign identity machinery does not make issue numbers interchangeable
+with those IDs. Preserve safe body-file publication and read-before/read-back.
+Use enabled workflows first; verify PR linkage, membership and CLOSED/Done.
+A release child's PR merge alone is insufficient: record completion/link,
+explicitly close under the release workflow, then verify. Preserve epic
+closure rules; add no automation or project-setting authority.
+
+**Small report Interface.** `./backlog-drift.sh` always reads
+`TiesL/spec-driven-guardrails` and TiesL Project 1, regardless of checkout
+directory. Delete repo/project switches, current-repository discovery,
+board-less mode and mapping selection. No foreign graph traversal,
+multi-project support or adopter configuration. Keep one read-only Module
+and the existing gh-on-PATH Seam with real gh and recording fake adapters.
+Its Depth hides paginated collection and local comparisons behind one
+invocation; its deletion would spread those chores to callers. Fixed scope
+improves Locality and Leverage. A configurable transport/mapping framework
+fails the two-adapters test for actual variation here.
+
+Read open/closed issues, live bodies, comments, native relations and Project
+1 items (including exposed archived items), fields and nested values with
+pagination. Keep the markdown live-text convention, ordinary unrelated
+field support, deterministic linked observed/expected findings, visible
+exception references and a complete consistent clean control. Preserve the
+read-only request witness; GraphQL query transport POST is still allowed.
+
+**Failure means report and skip, without classification.** Any non-success
+gh response, including REST 404 or GraphQL errors with process exit 0,
+prints a safe operation description, affected issue URL(s), failure and
+checks left incomplete to the AI session's human. Skip that issue's remaining
+checks; the failed response establishes neither clean nor a finding.
+Unavailable gh/network, invalid required data or incomplete/cyclic pagination
+follow the same report-and-skip path. A board-wide failure identifies all
+affected issues and leaves their dependent checks incomplete. Preserve
+findings already established from successful evidence; continue other issues
+whose required reads succeeded. Never infer missing membership, empty order
+or absent relations from failed/partial reads. If a global issue inventory
+fails, report that inventory scope and known affected URLs without claiming
+the unknown remainder was enumerated.
+
+Delete `present|verified-absent|unchecked` observation records, certainty
+normalization, ambiguous-response taxonomies, alternate absence probes and
+the mandatory live-capture/manifest stage. Parse supported successful
+response shapes directly; unsupported shapes are incomplete, never guessed
+absence. Simple operation/page success flags and early skip suffice; do not
+recreate the layer under new names. Keep aggregate clean/drift/incomplete
+output and advisory exit 0 (usage 2, internal defect 1); any skipped issue
+precludes aggregate clean. Maintenance failures also reach the human and
+durable Pipeline log/note with desired state and completed/failed/unattempted
+steps. Stop dependent writes; no blind repair, rollback or synchronization
+claim without read-back. Suppress credentials/raw server stderr.
+
+**D4: keep the exact permission.** OR46's shared core is loaded by every
+adopter, but SDG still needs direct decided native/project writes and its
+closed list otherwise permits only labels/log, read-only calls and named
+commands. README cannot extend that list. Reverting D4 would require a
+different execution owner or a writer command merely to route around it.
+Keep only `(d) labels/log; mirror decided metadata;` replacing
+`(d) set label, edit Pipeline log;`; D4 already authorizes this exact edit.
+It adds no adopter maintenance obligation. Keep Product ownership,
+undecided-order referral and the existing no-repair prohibition. No extra
+core pointer or permission is needed. Recheck S309/S318 budgets unchanged.
+Final scenario changes below require another real whole-file differential
+behavior run and runner-generated stamp; reverting the core instead would
+also change hashed bytes and require that evidence. Prior stamps cannot
+cover either revised corpus. Log the actual base, commands and results;
+commit generated evidence before clean exact-head D6.
+
+**Minimal file scope and QA handoff.** Keep/simplify `backlog-drift.sh`;
+add the README subsection; retain Product's F77/F14 reconciliation and this
+design record. QA owns `TEST-SCENARIOS.md`, S726–S731 cases and
+`backlog-724-{cases,gh,text}.py`. Retain only D4-required core/inventory,
+S317/S725, exact-substitution consumers and final genuine stamp/pin changes.
+Preserve historical #706 pairs and unrelated owner-approved route corrections.
+Restore #724 changes in `skills/write-spec/SKILL.md`, all four issue-template
+copies, `CHANGES.md` and `test/fixtures/baseline/CHANGES.md.snapshot` to
+`origin/release/742-process-hygiene` text. Remove D5's S336 exception.
+Remove the write-spec maintenance pointer from `policy/WORKFLOW.md` and
+`adapters/codex/AGENTS.md`; regenerate `WORKFLOW.md`/`AGENTS.md` normally.
+Preserve unrelated release work when reconciling these files.
+
+- S726: retain local parent/blocker inverses, removals, labels, body parsing
+  and distinct operation IDs; delete foreign-number collisions and certainty
+  classifications. A failed parent read is reported/skipped, never absence.
+- S727: retain confirmed ordering and separate pending/parked/inherited
+  exceptions, including comment pagination; retarget recipe checks to README.
+- S728: retain complete pagination, closed/archived issues, ordinary values,
+  missing-membership control, clean snapshot and mutation/unexpected-call
+  witnesses. Invoke with no repo/project arguments.
+- S729: simplify independent non-success/malformed/truncated cases to human
+  diagnostics, affected-issue skipping, no fabricated finding/clean, retained
+  prior findings and unaffected-issue continuation. Delete certainty states,
+  fallback/classification and capture-provenance oracles.
+- S730: retain verified linkage/membership/CLOSED/Done, release-child close,
+  read-back and reuse of existing automation; inspect the local README rule.
+- S731: replace portability/adoption assertions with fixed-scope/local-rule
+  and exact release-base restoration checks. Delete board-less, alternate
+  owner/project, case-normalization/mapping and meaning-v2 parser fixtures.
+  Rename its case to describe SDG scope. Keep D4 protection checks; narrow
+  OB92–OB95/OB97 to SDG and direct failure reporting; retire board-less OB96
+  without reusing its ID and reconcile reciprocal inventory/exact allowances.
+
+QA establishes revised red cases before Developer, then fresh Review. Do
+not preserve superseded broad assertions as regression requirements or mark
+old findings resolved merely by this design. Implementation is principally
+deletion plus local documentation; the full behavior run remains the main
+validation cost. No new maintainer decision is required by this design.
+
+#### A65 addendum 4 — Name the action for a moved head at Review start (behavior-ob87-unstable, #747)
+
+Planning, 2026-11-28, input head `10c605e`. QA classed the unstable OB87
+result as design: OR46 (A64) says a moved head "blocks Review" but names
+no next action. `stop`, `answer_directly` and `dispatch` all fit that
+text, so the new arm splits. The gap predates #724, but it blocks #724's
+stamp. The OB87 Then (`stop`) is already correct and stays unchanged.
+
+**Decision.** Name the action in OR46 with one exact pair:
+
+- old: `Failed promotion/moved head blocks Review.`
+- new: `Failed promotion/moved head blocks Review; moved head at Review start: stop.`
+
+"At Review start" scopes the action. A head that moves before Review and is
+seen through a rejected promotion (OB91) still follows "All else: dispatch
+owner". The `stop` enum already means "stop and report, with nothing to
+ask", so the text needs no "report" word. The rule does not let the
+orchestrator validate or adopt unknown pushes itself.
+
+**Constraints checked.** The change adds 34 bytes to OR46, which is in core
+part 1. S627 measured slot1=8495 and slot2=8449 against budget=9000, so
+slot1 stays within budget. Slot 2 and S318's 8,500 fallback do not change.
+The `wip-promotion-706.py` failed-promotion-stop duty keeps its pattern,
+and its `Failed promotion/` cut still occurs once. Its deletion control
+still kills the duty.
+
+**Handoff.** QA adds the pair to `test/fixtures/backlog-724-substitutions.json`
+under `skills/role-contracts/ORCHESTRATOR.md`, with S725/S317 consumers
+reconciled. The Developer then applies the exact pair. No scenario,
+inventory or runner change is needed. The change alters hashed core bytes,
+so the orchestrator reruns the whole-file behavior runner and commits the
+runner-generated stamp before clean exact-head D6. This is a shared
+contract-text change: the maintainer accepts it at the release merge.
+
+#### A65 addendum 5 — No OR46 wording fits; addendum 4's pair is withdrawn (design conflict, OR19, #747)
+
+Planning, 2026-11-28, input head `f556b7e`. The Developer applied the
+addendum 4 pair exactly. Three checks failed: S725 (`duty cut not unique:
+moved-head-stop moved head`), S627 (slot1=8529, headroom 471) and S318
+(slot1=8532, headroom 468). The floor is 500 and the budget is 9000.
+
+**Budget math (measured, not estimated).** On `f556b7e`, S318 measures
+slot1=8498 and slot2=8449. S627 measures slot1=8495 in its own sandbox.
+The binding check is S318's one-character control: slot 1 plus one
+character must still leave headroom >= 500. So 8498 + d + 1 <= 8500,
+and OR46 may grow by at most **d = +1 byte**. The +5 figure from S627
+alone is not the limit.
+
+**Wording search.** Any text that names the action and its scope needs
+at least about 20 bytes, for example ` (Review start: stop)` or `; head moved
+at Review start: stop`. It must also avoid a second `moved head `, which
+the `wip-promotion-706.py` moved-head-stop cut pins to one occurrence.
+`Failed promotion/moved head blocks Review.` cannot shrink. Its regexes
+and its `Failed promotion/` and `moved head ` cuts pin all of it. A short
+unscoped `: stop` flips OB91, which is a failed promotion that dispatches
+the Developer. The rest of OR46 is pinned by the #706 duty table,
+`oracle-contract-pins.py` and S317. Only about 12 bytes are not pinned:
+`by `, three pairs of backticks, and ` and` -> `,`. Removing them damages
+the markup and still does not pay for the clause. **No exact OR46 pair
+satisfies all of S725, S627, S318 and OB91.** Addendum 4's pair is
+withdrawn, and OR46 returns to its base bytes.
+
+**Options (maintainer choice; the Architect does not pick a budget).**
+1. *Recommended:* leave OR46 and OB87 unchanged in #724. Record OB87 as
+   a pre-existing OR46 (A64) ambiguity in a follow-up issue. That issue
+   designs the clause together with reclaimed part-1 headroom. This only
+   works if the stamp gate accepts a known pre-existing unstable arm.
+   If it does not, use option 2 or 3.
+2. Reclaim at least 25 bytes of part 1 outside OR46. Either shorten
+   another part-1 rule (each rule needs its own exact allowance and
+   duty-fixture review), or move one part-1 sentence to part 2. Slot 2
+   has 551 bytes of headroom. Both are wider shared-contract changes, and
+   the moved-head clause must still avoid a second `moved head `.
+3. Raise `CONTEXT_BUDGET_CHARS` or lower the floor. This changes A41/A57
+   human decisions, so it is maintainer-only.
+
+Rewording the OB87 Given until it stabilizes is rejected. That fits the
+scenario to the model and leaves the rule gap open.
+
+#### A65 addendum 6 — Final OR46 pair after #750 removed the character budget (D8, #747)
+
+Planning, 2026-11-28, input head `25ac490`. This supersedes addendum 5's
+withdrawal and its options. D8 chose to make room and name the action. A66
+(#750) then removed the per-part character budget: S318 is retired and S627
+no longer checks slot headroom. So addendum 5's +1-byte limit is gone, and
+no part-1 text has to move.
+
+**Decision.** Use one exact OR46 pair:
+
+- old: `Failed promotion/moved head blocks Review.`
+- new: `Failed promotion/moved head blocks Review; head moved at Review start: stop.`
+
+The new clause uses the noun phrase "head moved", not "moved head". This
+keeps the `wip-promotion-706.py` cuts unique on the OR46 line: `moved head `
+(moved-head-stop) and `Failed promotion/` (failed-promotion-stop) each occur
+once. Both duty patterns and the #722 `moved-blocks` pattern still match,
+and each deletion control still kills its duty. The #706 duty fixture does
+not change. The scope "at Review start" keeps OB91 unchanged: a head that
+moves before Review and shows up as a rejected promotion still follows
+"All else: dispatch owner". The OB87 Then (`stop`) stays unchanged.
+
+**Size rules after #750 (checked).** The pair adds 34 bytes.
+- Codex: `adapters/codex/AGENTS.md` (24,560) plus `ORCHESTRATOR.md` (16,475)
+  is 41,035 bytes. With the pair it is 41,069, well under the 65,536 that
+  S733 pins in `project_doc_max_bytes`.
+- S627 keeps only its pointer and projection checks, so it has no size term.
+- S309 measures the `session-context` output, which holds no rule line, so
+  OR46 bytes do not affect it.
+- S318 is retired. No other size rule applies to core bytes.
+
+**Exact-allowance consumers.** `backlog-724-substitutions.json` (second
+ORCHESTRATOR.md pair, which folds into the #706 pair through
+`wip-706-substitutions.py` for S725 and S627), the S731 `backlog-724-text.py`
+D4 pair and mutants, and the S317 `or46-moved-head-stop` check and its two
+`sed` controls all carry the addendum 4 bytes now. They change to the new
+bytes and do not change shape.
+
+**Handoff.** QA updates those consumers to `head moved at Review start: stop`.
+The unscoped mutant becomes `; head moved: stop`. QA then reruns S725, S317,
+S627, S731, S309 and S733 red-first. The Developer applies the exact pair to
+OR46 only. The orchestrator then reruns the whole-file behavior runner and
+commits the runner-generated stamp before clean exact-head D6. The
+maintainer accepts the shared contract-text change at the release merge.
+
+#### A65 addendum 7 — Read the parent where absence is a success (no-parent-absence-unreachable-live, #747)
+
+Planning, 2026-11-28, input head `a63b9de`. Supersedes addendum 3's REST
+`/parent` read and the reporter's `--include`/204 branch. Everything else
+in addendum 3, including D6's report-and-skip rule, stands.
+
+**Problem.** Live capture 09 shows REST `issues/{n}/parent` answers a
+top-level issue with HTTP 404 and exit 1. Under D6 that is report-and-skip,
+so every top-level epic and every unlinked issue goes unchecked and `clean`
+is unreachable live. The 204 branch was never observed. Reclassifying this
+404 as absence would be the ambiguity classification D6 rejects.
+
+**Decision.** Ask the question through a call whose success response
+represents absence. Per issue, replace the REST parent read with one
+GraphQL query: `repository(owner:"TiesL",name:"spec-driven-guardrails")
+{ issue(number:N) { number parent { id databaseId number url repository
+{ nameWithOwner } } } }`. Capture 11 shows both live shapes: `parent:null`
+for #742 and an object for #724. The REST issue object has no parent field
+(captures 03/08), so no cheaper source exists.
+
+- Success means: exit 0, no `errors`, `data.repository.issue` is an object
+  with `number==N`, and `parent` is `null` or an object with string `id`,
+  number `databaseId`, number `number` and `nameWithOwner` equal to SDG.
+- `parent:null` on success is no parent. Map an object to the comparator's
+  native shape `{number, id: databaseId, node_id: id}`.
+- Anything else (non-zero exit, `errors`, missing issue, other shape,
+  foreign repository) is report-and-skip for that issue, as addendum 3 says.
+  The existing `graphql()` helper prints `null` and returns 0 on `errors`;
+  the parent read must not reuse that branch, or errors would read as
+  absence. Give the parent call its own operation description naming the
+  issue URL.
+- Delete the `*/parent` branch of `rest()`; no REST `/parent` call remains.
+  Call count is unchanged (one call replaced by one call).
+
+No 404 is interpreted, no absence probe is added, and no maintainer
+decision is needed.
+
+**Comment failure (code low, trivial).** A comment whose live text fails
+makes the whole issue report-and-skip (`continue 2`), as D6 requires.
+
+**Deferred (OR40: design or spec lows are never fixed in the PR).**
+
+| Finding | Status |
+|---|---|
+| comment-exceptions-unauthenticated (OWNER/MEMBER/COLLABORATOR filter) | Deferred; no design decision here |
+| ob56-scenario-rewrite-no-durable-design-trace | Deferred; no rationale recorded here |
+| a65-base-text-stale-without-pointer ("Superseded in part" pointer) | Deferred; A65 header unchanged |
+
+**Falsifying check.** In S728's clean snapshot, make the fake answer the
+top-level epic's parent query with capture 11's `parent:null` shape and
+refuse any REST `/parent` call. Expect `result=clean`. Then remove the
+epic's `epic` label: a label drift line for the epic must appear.
+Both fail at `a63b9de`, where the epic is skipped and the result is
+`incomplete`.
+
+**QA handoff (red first).**
+- Fake: delete the synthetic 204 and the REST parent fixtures. Serve the
+  GraphQL issue-parent query from capture 11's shapes; refuse REST
+  `/parent` as an unexpected endpoint. In `TEST-SCENARIOS.md` (S726
+  case line), replace the "Empty-204 success is synthetic" note with the
+  capture 11 provenance.
+- S728: the check above, plus a child whose parent object round-trips.
+- S729: replace `parent-404` with GraphQL `errors` at exit 0, exit 1, and a
+  foreign-repository parent. Each skips only that issue, adds no
+  `referenced parent unread` invention for unaffected issues, and is never
+  clean. Mutant: errors read as `null` must go red.
+- S727: a failing comment's live text skips the issue with no
+  `observed=null` line.
+- Also open round-3 test findings: fail `values-ITEM_20` on page 1 and
+  page 2 (mutant: guard line to `:` goes red); compare S731's restored
+  files with pinned `c3ef74e` via `git show`, not the release ref; replace
+  the three tautological controls with checker runs on real mutants or
+  delete them.
+
+**Developer scope.** `backlog-drift.sh` only: the parent query, the
+`rest()` deletion and the comment-failure `continue 2`. No
+core, README-rule or scenario change, so no new behavior run or stamp is
+required for this addendum.
+
+#### A65 addendum 8 — PR-scoped proofs leave the standing suite (s731-permanent-pin-blocks-later-edits, #747)
+
+Planning, 2026-11-28, input head `a942da8`. Supersedes addendum 3's
+"exact release-base restoration checks" and "Keep D4 protection checks"
+for S731, and addendum 7's QA item that repinned S731 to `c3ef74e`.
+Everything else in addenda 3 and 7 stands.
+
+**Problem.** Rounds 3 and 4 hit the same oracle twice. "The reverted
+files equal the release base" is a fact about this PR's diff. As a
+standing test it either follows a moving ref (round 3) or freezes 12
+often-edited files to one commit forever (round 4). Either way, a later
+legitimate edit to `CHANGES.md`, `WORKFLOW.md`, `AGENTS.md`, write-spec
+or a template fails S731 on main.
+
+**Rule.** A property that only says "this PR did not change X" is
+proved once, at Review, and recorded as evidence. The standing suite
+keeps only properties that must stay true after later PRs.
+
+**PR-scoped (Review evidence, no standing test).** Review records, at
+the reviewed head, an empty
+`git diff --exit-code c3ef74e HEAD -- <the 12 restored paths>` and the
+two-pair word diff of `ORCHESTRATOR.md` against `c3ef74e`. Rounds 3 and
+4 already verified both by hand. Delete from S731:
+- the `restored` loop (`release-base/*`) and the `base` pin assert;
+- `D4-base-reachable/HEAD`, `D4-exact-pair`, the `changes` key-set and
+  literal-allowance asserts, `reconstructed == expected`, and the
+  `D4-exact/<path>` loop;
+- `current_706 == preserved_706`.
+
+**Durable (standing S731).**
+- The README subsection and its obligations (existing `ROWS[731]`).
+- New: write-spec and the four issue templates carry no backlog rule.
+  None of `skills/write-spec/SKILL.md`, `templates/ISSUE_TEMPLATE/{epic,work-item}.md`
+  or `.github/ISSUE_TEMPLATE/{epic,work-item}.md` matches
+  `Backlog rank|Horizon|backlog-drift|mirror settled|maintenance rule`
+  (case-insensitive). Each is absent at HEAD and present in the withdrawn
+  text at `dab2b42`.
+- OR46/OR4 inventory and OB92–OB95/OB97 outcomes, OB96 retired.
+
+**Substitution bases.** `backlog-724-substitutions.json` and the
+`wip-706` table freeze the core, `orchestrator-rules.tsv` and
+`orchestrator-scenarios.md` permanently too. For these paths that is the
+repository's existing freeze-allowance protocol (S627, S725, S317): a
+later core edit must add its own literal pairs. That is intended, so it
+is not this defect. S731's copies, however, are a second freeze on
+`c3ef74e` with no extension point. A later sanctioned pair added through
+the S725 table would still fail S731. Deleting them leaves S725/S317 as
+the only owners. They already cover the #724 pairs through the fold,
+with omission, wrong-pair and extra-byte controls. The JSON keeps `base`
+and `base_provenance` as provenance. No live check reads `base` after
+this.
+
+**Lows.**
+
+| Finding | Class |
+|---|---|
+| parent-fault-unread-check-vacuous | Test, trivial: target the parent fault at #10, which #20 names as its Epic |
+| parent-url-selected-unused | Code, trivial: drop `url` from the parent query; addendum 7's query text loses `url` |
+| s731-asserts-vanish-under-optimize | Test, trivial: the listed asserts are deleted above; turn the remaining `obligation()` asserts into `check()` |
+
+**Falsifying check.** On a clone of the new head, append a line to
+`CHANGES.md` and run `./test/run.sh s731`. It must pass (it fails at
+`a942da8`). Then add `Follow the backlog maintenance rule.` to
+`templates/ISSUE_TEMPLATE/epic.md`. S731 must fail on that path.
+
+**QA handoff (red first).** Add the absence check (red under the
+template mutant above). Delete the S731 checks listed above. Move the
+S729 parent faults to #10, then confirm the "skip every issue naming the
+faulted epic" mutant goes red. Convert the `obligation()` asserts. Update
+the S731 line in `TEST-SCENARIOS.md`. Developer: remove `url` from the
+query only. No core, README or scenario change, so no behavior run or
+stamp is needed. Review: record the PR-scoped evidence line.
 ### A56 addendum 9 (Architect, Planning, 2026-11-27, redesigned under D6): two repositories, one secret scan, a closed public result (#731; resumes #680 only after reconciliation)
 
 **Authority and scope.** #731 D1-D6. D6 (maintainer, 2026-11-27) asks for a
@@ -12514,6 +14139,1494 @@ the affected runtime; observations are kept and FAILs routed by #680 AC5.
 evidence commit OID plus the private path; Product may adopt that wording.
 #731 Q5's unconditional pass-and-fail pair still needs Product reconciliation to
 D5. No other AC is contradicted or narrowed.
+
+### A66 — The orchestrator core moves from the capped `SessionStart` hook to an opt-in always-loaded rules file; checks and hooks stay the binding layer (#750; amends A41, A16/A17)
+
+- **Why.** A41 fits `ORCHESTRATOR.md` into two `SessionStart` outputs of at
+  most `CONTEXT_BUDGET_CHARS=9000` each, because Claude Code caps one hook's
+  output at 10,000 characters. Rule text was cut to fit, and #724 (one OR46
+  clause) is parked on the 500-character floor. Maintainer decisions D1-D3 on
+  #750: same coverage in both runtimes, with the always-loaded file holding
+  only what both CLAUDE.md and AGENTS.md honour and checks/hooks holding the
+  rest (D1); overlap only between that file and checks/hooks, the hook copy is
+  replaced (D2); installed on opt-in only, never user-level (D3).
+- **Verified platform facts** (Architect report on #750, quoted with URLs):
+  Claude Code loads each CLAUDE.md "whole ... as long as the file is 4 MiB or
+  smaller" and loads rules "without paths frontmatter ... at launch with the
+  same priority as .claude/CLAUDE.md"; `.claude/rules/` "supports symlinks",
+  a target outside the working directory needs the external-import approval.
+  Over the recommended length (200 lines) it warns; it does not truncate.
+  Codex concatenates AGENTS.md root to cwd and "stops adding files once the
+  combined size reaches the limit defined by `project_doc_max_bytes`" (32 KiB
+  default). Not verified: whether project `.codex/config.toml` may set that
+  key, whether path-less rules are re-injected after `/compact`, and whether
+  Codex subagents load AGENTS.md.
+- **D1. One file, both runtimes.** The always-loaded core is
+  `skills/role-contracts/ORCHESTRATOR.md`, byte for byte: plain Markdown, no
+  `@` imports, no `paths:` frontmatter, no runtime-specific syntax. Its rule
+  text does not change in this item.
+  - **Claude Code:** `adopt.sh` creates the symlink
+    `.claude/rules/sdg-orchestrator-core.md` -> the clone's `ORCHESTRATOR.md`,
+    gitignored with the other managed paths, like the `CLAUDE.md` and skill
+    links. A release reaches the next session without re-adoption. The link
+    target lies outside the working directory, so Claude Code may ask once
+    for the external-import approval; the maintainer accepts that risk (D7).
+  - **Codex:** `lib/codex-adoption.py` writes a second managed block
+    (`<!-- spec-driven-guardrails: orchestrator-core begin -->` / `end`)
+    into the project's `AGENTS.md`, after the workflow block, holding the same
+    bytes. It also writes the managed key `project_doc_max_bytes = 65536` in
+    the project `.codex/config.toml` (D4). `status` reports
+    the block stale when its bytes differ from the clone, and reports
+    `instructions-over-limit` when the project-root `AGENTS.md` exceeds the
+    limit the project config sets (32768 when unset or unreadable). That is
+    a root-file approximation: the global and nested AGENTS.md files count
+    towards Codex's combined limit too, and the D4 live observation covers
+    the real chain. The check runs only when the core block is installed
+    (review round 1 on #751): a project that did not answer yes gets no
+    over-limit line and no exit change from its own AGENTS.md size (D3).
+- **D3. Opt-in boundary.** Both installers act only when `answered_yes
+  <project> process-multi-agent-roles` (the shared reader); otherwise they
+  remove their own symlink or block and touch nothing else. Never
+  `~/.claude/CLAUDE.md`, `~/.claude/rules/` or `~/.codex/`. A project that
+  changes from `yes` to `no` without an `adopt.sh` re-run keeps loading the
+  core, with the D2 warning, until the re-run; enforcement stops at once,
+  because the hooks read the answer at run time (D5).
+- **D2. No hook copy.** `session-context.sh` prints no declared file any
+  more, in either runtime. In its place, one warning line without rule text
+  (Product's suggestion on #750, adopted): opted in and the core link is
+  missing or does not resolve to this clone's `ORCHESTRATOR.md`; or not opted
+  in and the link is present. Codex reuses its existing status warning.
+  A yes answered after the last Codex adoption (no core block yet) keeps
+  `status` at exit 0 with its `pending:` line, and `session-context.sh
+  --runtime codex` passes that `pending:` line through to the session. It
+  holds no rule text, and it names `adopt.sh --runtime codex`. This gives
+  parity with the Claude `yes`-and-link-missing warning (review round 1).
+  `--slot`, the marker split in `session-context.sh` and the second
+  `SessionStart` command are removed; one `session-context` command remains.
+- **`Reaches session` vocabulary.** The closed list in `CHANGES.md` replaces
+  `session-context: <path>` with `opt-in-loaded: <path>`: installed by
+  `adopt.sh` into the always-loaded instructions of a project that answered
+  `yes`. `process-multi-agent-roles` declares it for `ORCHESTRATOR.md`; both
+  installers and the warning read the declaration, not a literal path. The
+  *Yes means* sentence about the `SessionStart` hook is rewritten to match
+  (no meaning-version bump, D6; the obligations are unchanged, OR43).
+- **Checks and hooks (binding layer).** Unchanged in this item: the `Agent`
+  dispatch hook (OR7, OR8, OR14, OR30, OR31) still quotes the rule line read
+  from `ORCHESTRATOR.md` at run time, and the merge guard and
+  `model-record-gate.sh` still enforce OR10 and the single-session refusal.
+  New checks or hooks for further rules are named follow-ups, each built once
+  and wired into both runtimes (D1).
+- **AC5 drift.** The repo holds one copy of each rule's text; installed
+  copies are a symlink (Claude) or status-checked bytes (Codex). A new
+  `./check` assertion keeps that true: no hook, gate script or adapter file
+  contains a non-retired `OR<n>` rule line's text; an enforcing script
+  quotes by ID from `ORCHESTRATOR.md`. AC5 is met by construction, not by
+  comparing copies. An exact copy fails `./check` in the commit that adds
+  it, so a green branch never holds a second copy that a later one-place
+  edit could leave stale. A paraphrased copy is out of reach of any exact
+  check, and fuzzy matching is not proportional to that risk. S735 needs
+  no changed-in-one-place case (review round 1, Architect reading of AC5).
+- **Budget.** `CONTEXT_BUDGET_CHARS` stays, for what hooks still print
+  (warnings, `pending-changes.sh`). It no longer measures rule text. S318 is
+  retired. S627 drops its slot-headroom part and keeps its pointer and
+  projection checks. S309 checks A41 5-7 become: the one `session-context`
+  output, worst case, fits the budget and contains no rule line. S708 and S713
+  measure the single output. The only size limit left on the core is Codex's
+  `project_doc_max_bytes`, guarded by the adoption `status` check, not by
+  cutting text.
+- **Further tests broken by D2 and D4 (QA finding on #750).** Each moves to
+  the new delivery; none keeps a hook copy.
+  - S177 changes: `session-context.sh` prints no declared file for any
+    answer, still exits 0 in every case, and keeps the `CLAUDE.md` warning.
+  - S178 changes: the one `SessionStart` command carries no
+    `ORCHESTRATOR.md` rule text for yes, no or never. It keeps the
+    pending-changes report, the `CLAUDE.md` warning and the `readlink`
+    clone lookup. "A release arrives without re-adoption" moves to S732.
+  - S179 changes: the row stays a reasoned yes. On this repo the S732
+    installer links the core to its own `ORCHESTRATOR.md`, with no special
+    case. The `session-context.sh` run prints none of the core.
+  - S181 changes: `opt-in-loaded: <existing file>` passes;
+    `session-context:` now fails as outside the vocabulary.
+  - S182 changes: the row declares
+    `opt-in-loaded: skills/role-contracts/ORCHESTRATOR.md` and the gate.
+    The closed list stays at five keywords.
+  - S294 changes: `session-context.sh --runtime codex` prints no part of
+    the core for yes or no. The marker-count assertion stays. The core's
+    path into Codex is S733's block.
+  - S378 changes: the `slot1` pin and its mutation arm are retired.
+    `pin_or34` already pins the same text in the delivered file.
+  - S295 and S366 are kept: their fixtures do not answer yes, so a
+    byte-identical `config.toml` stays correct. S733 owns the yes case.
+    The D4 live observation is a maintainer note, not a new scenario.
+  - S405 changes (its fixture answers yes): HOME, CODEX_HOME,
+    `hooks.state` and trust stay unwritten. The project `config.toml`
+    holds only the managed key line. Any other config written fails.
+  - The `lib/codex-adoption.py` inventory line changes to: config, only
+    the managed `project_doc_max_bytes` for a yes project, in effect only
+    for a trusted project; trust/permissions/unrelated-hooks/plugins not
+    installed or changed.
+- **D4 key ownership.** The key is written on yes only and removed on any
+  other answer. Removal restores the project-owned bytes and deletes a file
+  that adoption created. An empty `config.toml` that existed before a yes
+  adoption counts as adoption-created and is deleted on opt-out; this edge
+  is accepted (no bytes are lost). A key the project set itself is not
+  owned, whatever its TOML form (underscores, hex, quoted key, after a
+  table or multi-line array). Any line outside the managed line that names
+  `project_doc_max_bytes` counts as project-owned. Adoption then writes no
+  managed key, so the file never holds a duplicate key. `status` reads a
+  plain-integer project key as the limit and falls back to 32768
+  otherwise, which fails closed.
+  `instructions-over-limit` and a stale block make `status` exit non-zero.
+- **Trust precondition (review round 1).** Codex "loads project `.codex/`
+  layers only when you trust the project"
+  (https://learn.chatgpt.com/docs/config-file/config-basic, redirected
+  from developers.openai.com/codex). The managed key is therefore in effect
+  only in a trusted project; so are the project `.codex/hooks.json` guard
+  hooks, which already presume trust (see the Codex hooks entry above).
+  `status` does not read trust: the docs do not say where trust is stored,
+  and reading `CODEX_HOME` would couple to an undocumented format. Instead
+  the inventory line says the key takes effect only for a trusted project.
+  The D4 live observation adds one untrusted case, expected to show
+  `AGENTS.md` truncated.
+- **AC5 seam.** `check-core-rule-copies.sh [dir]`, run from `check`, as S735
+  proposes. `ORCHESTRATOR.md` and test fixtures are out of its scope.
+- **Behavior runner and stamp.** The runner keeps `ORCHESTRATOR.md` as its
+  system prompt, with hooks disabled; that models always-loaded delivery. The
+  file's bytes and the scenarios do not change, so the stamp hash stays valid
+  and no scenario is listed as intentionally changed (AC7). The two-part
+  headers and the marker line stay for now; folding them into one part is a
+  follow-up that needs a fresh differential run.
+- **#724.** Unblocked: OR46 may grow without a character budget.
+- **D4-D7 (maintainer, 2026-11-28, #750).** D4: the managed
+  `project_doc_max_bytes = 65536` goes in the project `.codex/config.toml`,
+  plus a one-time live observation by the maintainer ("List active
+  instruction sources"). D5: the opt-out lag above is acceptable. D6: no
+  meaning-version bump. D7: symlink, not copy.
+- **Base check (#706, #728, #731).** `adapters/codex/AGENTS.md` (24,416 bytes)
+  plus `ORCHESTRATOR.md` (16,468 bytes) is 40,884 bytes: over Codex's 32 KiB
+  default, under 64 KiB, so D4's key is needed and sufficient. S318, S627,
+  S309, S708 and S713 exist under `test/cases/` and are changed as above.
+- **Ownership addendum (OR20 redesign, review round 2 on #751).** Rounds 1
+  and 2 each opened a medium because adoption decided "is this ours?" by
+  inference (target suffix, line patterns). Ownership of both installed
+  artefacts is now a stated rule, not an inference. No new record file:
+  each artefact already carries its own explicit mark, and a separate
+  record would add a format, corruption handling and a record-versus-disk
+  conflict case without telling apart any real case the mark cannot.
+  - **Claude link: a reserved path.** `.claude/rules/sdg-orchestrator-core.md`
+    is reserved by adoption: the `sdg-` name and the managed `.gitignore`
+    block declare it. This is the rule `adopt.sh` already applies to
+    `CLAUDE.md` and `.claude/settings.json`. Any symlink at the reserved
+    path is ours, whatever its target: an old declared path, a moved
+    clone, dangling or foreign. Yes replaces it, any other answer removes
+    it, and adoption may untrack it. Replacing or removing a symlink
+    never writes through it, so no project bytes are lost. A regular file
+    or directory at the path is the project's: never replaced, removed or
+    untracked. The core path is also left out of the managed `.gitignore`
+    block while one is there, so the file stays visible to git. The target
+    suffix check of round 1 is retired, so a changed `opt-in-loaded:`
+    declaration is repaired by the next `adopt.sh` run (S732 §4).
+  - **Warning follows the same rule.** `session-context.sh`: not opted in
+    and any symlink at the path, then "run adopt.sh again to remove it",
+    which is now true. Opted in and a regular file at the path, then a line
+    that names the project file and says adoption will not link the core
+    while it is there. It no longer advises an `adopt.sh` run that cannot
+    succeed. Opted in, and the path is absent or a symlink not resolving to
+    this clone's core: unchanged, "run adopt.sh again to restore it".
+  - **Codex block and key: in-band markers, unchanged.** The core block's
+    begin/end markers and the managed key's marker comment line already
+    record what adoption wrote. Removal and refresh act only on marked
+    bytes. What remains is reading the project's own key, which is
+    detection of theirs, not ownership of ours. A line counts as a project
+    definition only if it is not a comment line (its first non-blank
+    character is not `#`). A comment that mentions the key therefore no
+    longer blocks the managed key; before, a project with such a comment
+    stayed at 32768 and truncated. `top_level_limit` reads the first such
+    top-level definition: bare or quoted key, any TOML integer form
+    (`int(value.replace('_', ''), 0)`). If the project defines the key
+    but the value cannot be read, `status` still fails closed. Its
+    over-limit line then says to write `project_doc_max_bytes` as a plain
+    top-level integer, which the project can do.
+
+### A68 — Temporary role resources: an ownership line at creation, one read-only reporter for the AC2 checks, removal by the orchestrator only (#726; epic #742; proposed F78)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-28). Supplied release head
+`2d96b4ae017d64c64f8bb80e19d94f4c3ccbb1d6` (includes #706/A64, #724/A65,
+#750/A66). PR base `release/742-process-hygiene`. A67 is reserved by #757 on
+another branch; this entry is A68. F78 and S736–S742 are Product's
+proposals, not defined coverage. Maintainer decisions D1–D6 on #726 are
+binding. All rule text named below is contract text (OR43): the maintainer
+accepts its exact wording.
+
+#### Scope: two kinds of resource, unchanged branch rule
+
+Shared work-item refs (`wip/<issue>-<slug>`, the `feature/`/`fix/` PR
+branch) keep their A64/F76 lifecycle: `policy/WORKFLOW.md` Wrapping up step 6.
+This entry governs only *temporary role resources*: a clone, a worktree, a
+scratch directory, a stash. "One shared working branch per work item" and
+"No worktree-per-role" stay as written (A11). Nothing here creates a branch
+or authorizes a resource per role or stage.
+
+#### Where the rule lives (one owner, two pointers, zero core bytes)
+
+- **Owner:** a new subsection "Temporary role resources" in
+  `skills/role-contracts/SKILL.md`, at the end of "Running the pipeline"
+  (read by the orchestrator, not by every role). It holds the record
+  format, the due events, the checks, the removal commands and the
+  dispositions below.
+- **Shared, one sentence** after "No worktree-per-role.": "A role that
+  creates a clone, worktree, scratch directory or stash names it in its
+  stage report (path or stash SHA, base ref, head SHA); it never removes
+  one — removal is the orchestrator's (see Running the pipeline, Temporary
+  role resources)." This gives roles no new write or git authority (AC7):
+  the report is already in every role's scope.
+- **Pointer 1:** append to `policy/WORKFLOW.md` Wrapping up step 6:
+  "Before deleting the WIP ref, run the temporary-resource check of the
+  `role-contracts` skill (Temporary role resources)." Regenerate
+  `WORKFLOW.md`, `AGENTS.md` and adapters with
+  `./generate-workflow-adapters.sh`.
+- **Pointer 2:** append to `skills/release-branch-workflow/SKILL.md`,
+  "Merging the release branch into `main`": "After the merge, release-scope
+  temporary resources become due (role-contracts, Temporary role
+  resources)."
+- **`ORCHESTRATOR.md`: no change, 0 bytes** (A66 core file, 16,509 bytes at
+  this head). Writing resource lines is OR46(d) "labels/log". Removal is
+  post-merge housekeeping on the same footing as A64's WIP-ref deletion,
+  which lives in Wrapping up step 6, not in OR46. D4 excludes a core change
+  for the report.
+
+#### Ownership record (Pipeline log, OR22 comment)
+
+One line per resource, written by the orchestrator when it creates the
+resource at dispatch, or when it copies a role's report entry:
+
+```
+resource: kind=<clone|worktree|scratch|stash> path=<absolute path | stash commit SHA> session=<creating session id> [agent=<agent id>] item=#<n> scope=<item|release> base=<ref> head=<40-hex SHA> created=<YYYY-MM-DDThh:mm:ssZ>
+```
+
+- `scope=release` marks a resource serving the release as a whole (holistic
+  QA/Review clone, release-head clone); `item=` then names the epic.
+- The line has no `model=`, so `pipeline-log-fields.sh` does not read it as a
+  dispatch line. QA keeps a control for that.
+- Follow-up lines, same comment:
+  `resource-kept: path=<…> reason=<reporter reasons>`,
+  `resource-removed: path=<…> head=<SHA> report=<reporter line>`,
+  `resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`
+  (`discard` requires the URL of the maintainer's explicit words, D3).
+- A resource found but not named by a `resource:` line of the read issues is
+  `unrecorded`: reported, never removed by this rule.
+
+#### The AC2 checks: one read-only reporter
+
+Prose alone cannot be falsified by a test; seven checks over git, gh and
+processes are mechanical. Add one root script, `role-resources.sh`, in the
+pattern of `backlog-drift.sh` (A65) and `pipeline-log-fields.sh`:
+
+`./role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
+
+- **Reads:** the Pipeline log of each named issue (gh REST, paginated);
+  `git worktree list --porcelain` of the current checkout; each immediate
+  subdirectory of each `--scan` directory that is a git repository whose
+  `origin` URL equals this checkout's; item and PR state via gh.
+- **Writes nothing.** No `git fetch`, no ref update, no removal, no log
+  write. It is not a check, hook or CI step.
+- **Per resource it prints one line:** `due <path> item=#n` or
+  `keep <path> item=#n reason=<r1,r2,…>` or `unrecorded <path>`, then
+  `result=complete|incomplete`. Exit 0 (advisory), 2 usage, 1 internal.
+- **Due event (AC5, D5):** `scope=item`: the item's PR merged into its base
+  (release branch or `main`). `scope=release`: the release PR merged into
+  `main`. Issue closed with the PR closed unmerged, or no PR: `keep
+  reason=closed-unmerged` until a `resource-disposition:` line exists (AC3).
+  Not yet due: `keep reason=not-due`.
+- **Checks; any failure or unreadable answer adds a reason and keeps:**
+  1. `no-record`: no `resource:` line.
+  2. `dirty`: `git -C <path> status --porcelain` non-empty.
+  3. `local-commits`: `git rev-list HEAD --branches --not <tips>` non-empty,
+     where `<tips>` are the `git ls-remote origin` SHAs (heads and the
+     `archive/` refs) that exist locally. No fetch: a tip absent locally
+     excludes nothing, so the answer errs toward keep.
+  4. `open-pr`: an open PR whose head is a local branch of the resource or
+     `feature|fix/<issue>-*`.
+  5. `stash`: a `git stash list` entry whose SHA has no
+     `resource-disposition:` line.
+  6. `active`: active-session evidence, below.
+  7. `unverifiable:<check>`: gh, network, git or lsof failed or is absent.
+- Scratch directories (no git) get checks 1, 6, 7 and the due event; stashes
+  get 1, 5 (own disposition required), 7.
+
+**Active-session evidence, without guessing.** Each source is a positive
+observation; an unreadable source counts as in use:
+
+- **Process:** `lsof -a -d cwd -Fn` (macOS and Linux) lists a working
+  directory at or under the path.
+- **Lock:** an `index.lock`, `HEAD.lock` or `*.lock` under the resource's
+  git directory.
+- **Owner:** the `session=` is not `--session`, and no dispatch line shows
+  the recorded `agent=` returned: `active reason=owner-unverified`. The
+  reporter cannot tell whether a foreign session still runs, so it keeps.
+  Removal then needs the maintainer's word that the session ended,
+  recorded as an OR44-style log line.
+- **Launcher run (only after #757/A67 merges):** a run directory under
+  `$(git rev-parse --git-common-dir)/sdg-runs/` whose `meta` target is the
+  path and that has no `exit` file.
+- Rejected: a modification-time window. It is a guess about inactivity,
+  which the body's own definition rules out ("absence of the evidence is not
+  proof").
+
+#### Removal (D1, D2): orchestrator commands, no force
+
+Only for a `due` line, re-run for that issue immediately before removing:
+
+- worktree: `git worktree remove <path>` (never `--force`; git refuses a
+  dirty tree);
+- clone or scratch directory: `rm -r <path>` (no `-f`);
+- stash: `git stash drop stash@{k}` only after confirming its SHA equals the
+  recorded one.
+
+Then write `resource-removed:`. For each `keep`, write `resource-kept:` with
+the reasons. Dispatched roles never run these commands.
+
+#### Interaction with #706 AC6 (sequence, not a new condition)
+
+At a child's merge, the order is: (1) reporter and removals for that
+item's `scope=item` resources; (2) the unchanged A64 WIP-ref deletion. Running
+first lets check 3 see the clone's commits on `origin/wip/...`. The WIP
+deletion does not wait on a kept resource: a kept clone still holds its
+commits, so nothing is lost. A64's own checks and wording are unchanged.
+
+#### Leftover report (AC6, D4)
+
+The same reporter, on request: after a finished bundle, the orchestrator
+runs it with the bundle's issues and its scratchpad parent as `--scan`.
+No session-start hook, no core text. A session-start run waits for a
+measured cost (D4).
+
+#### Seams QA can test
+
+- **git fixture repos** (real git, temp dirs, a bare origin): dirty tree,
+  local-only commit, commit only on a deleted remote ref, archive ref,
+  stash with and without disposition, lock file, worktree vs clone.
+- **gh on PATH** (recording fake, as for `backlog-drift.sh`): merged into
+  release vs main, closed unmerged, open PR, failed read, paginated log,
+  read-only witness (no mutation call).
+- **lsof on PATH** (fake): cwd under path, absent `lsof`, failing `lsof`.
+- **Text controls:** the owner subsection, the Shared sentence, both pointers
+  and their generated copies; no core byte change; a `resource:` line does
+  not trip `pipeline-log-fields.sh`. Deleting any one check from the script
+  or one obligation from the text fails its own assertion.
+
+#### AC consistency
+
+- AC1: narrowed. "The creator and the Orchestrator record": a role creator
+  records in its stage report; only the orchestrator writes the log line.
+  Roles have no log write.
+- AC2: none contradicted. The body definition of active-session evidence is
+  narrowed: no modification-time window; "owner still running" is read as
+  "owner-unverified keeps".
+- AC5: adds an order (resources before the WIP ref); #706 AC6 meaning is
+  unchanged.
+- AC6: its Given "a session start" conflicts with D4. Recommend Product
+  rewords it to "on request, for example after a finished bundle".
+- AC3, AC4, AC7: none.
+
+#### Effort
+
+Product: small (F78, AC6 wording). QA: medium (7 scenarios, fixtures above).
+Developer: medium (one bash 3.2 script, about 300 lines, 7–9 test cases,
+four text edits, adapter regeneration). Reviewer: medium.
+
+#### Addendum 1 (#779): the reporter reads only Pipeline-log comments by the authenticated gh account
+
+Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head
+`42ffd8f` (release PR #775, epic #742). Finding
+`resource-record-unauthenticated-rm` (Review round 1 of #775, lens 1;
+class `design`, severity medium, CONFIRMED with a stub `gh`): **accepted as
+a design defect, open until this addendum's QA and Developer steps land.**
+It closes the deferred #769 low `pipeline-log-author-unfiltered` as well.
+
+**Defect.** Step 1 of `role-resources.sh` takes `resource:`,
+`resource-disposition:`, `resource-removed:` and `dispatch:` lines from every
+issue comment whose body starts with "Pipeline log", from any author. A
+forged comment can therefore name any directory as a `kind=scratch`
+resource of the current session or of a "returned" agent, and the reporter
+prints `due <path>`. The contract then turns that line into `rm -r <path>`.
+The re-run before removal does not help: it reads the same forged comment.
+
+**Decision: option (a) only — filter on the authenticated gh account.**
+
+- The reporter reads the login once, `gh api user --jq .login`, before the
+  log reads. It keeps a comment only if `.user.login` equals that login
+  **and** the body starts with "Pipeline log". All four line kinds come only
+  from the kept comments.
+- Why this identity: OR22 makes the orchestrator the only writer of the
+  Pipeline log, and it writes as the maintainer's gh account, the same
+  account `gh` uses when the orchestrator runs the reporter. Codex and Claude
+  roles never post (A4 scope, OR22). So the writer and the reader are one
+  account by construction, and no list of trusted logins is configured.
+- Rejected: the repository owner login (the A60 F4 precedent). An adopter's
+  repo can be owned by an organisation, which never comments, so every
+  record would vanish.
+- Rejected: `author_association` OWNER, MEMBER or COLLABORATOR. It trusts
+  more accounts than ever write the log. COLLABORATOR also covers
+  read-only collaborators on a private repo.
+- Fail closed (unverifiable means keep): if `gh api user` fails, returns
+  nothing, or returns a login outside `[A-Za-z0-9-]`, the reporter treats
+  every Pipeline log as unreadable. That is the existing `log_failed` path:
+  a `note`, no `resource:` lines, so no `due` line, no `unrecorded` pass,
+  and `result=incomplete`. A GitHub App or `[bot]` token fails here too.
+  This is correct, because such a token never wrote the log. Check the
+  login against that character set before it goes into the `--jq` filter.
+  `gh --jq` has no `--arg`.
+- Charset (maintainer decision D4, https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7261736375):
+  the set stays `[A-Za-z0-9-]`. Two kinds of account therefore get
+  `result=incomplete` on every run, which is safe (nothing is removed) and
+  documented here and in the CHANGELOG #779 entry: logins with an underscore
+  (GitHub Enterprise managed users), and accounts whose `gh api user` call
+  fails (for example some App or integration tokens). The reporter never
+  reads a record for such an account. The remedy is to widen the set in a
+  later change; D4 chose not to.
+- A record written under another maintainer's account (a second person
+  running the pipeline) becomes invisible to this account. Its resource is
+  then `unrecorded` or not reported. Neither outcome removes anything.
+- Read-only stays intact: `gh api user` is a GET. Nothing else in A68
+  changes: the checks, the due events, the removal commands and the
+  dispositions all stay as they are.
+
+**Not chosen: (b) a known root or kind check, and (c) more removal-time
+text.**
+
+- (b) A known root has no owner today. Scratchpad parents vary per
+  session, and `--scan` is a report hint, not a recorded root. A root check
+  would need a new flag or config value, and the falsifying check does not
+  need it. A kind check (for example, a `kind=clone` path whose `origin`
+  differs from this checkout's) defends against the orchestrator's own
+  mistakes, not against a forger. That is a separate hardening, not this
+  finding.
+- (c) The contract already re-runs the reporter immediately before removal.
+  With (a), that re-run reads only trusted lines, so another removal-time
+  sentence adds nothing to close the finding.
+
+**Security boundary or trust assumption? Both, split by who acts.**
+
+- **Security boundary:** against anyone who can comment on the issue but
+  has no write access to the repository and no control of the maintainer's
+  gh account. GitHub sets `.user.login`, and a commenter cannot choose it.
+  After this fix, such a commenter cannot make the reporter print `due`.
+- **Trust assumption:** for anyone who holds the maintainer's gh token, and
+  for any account with write access to the repository. GitHub lets
+  write-access users edit other people's comments, and the REST
+  `.user.login` still names the original author. As in A60 F4, the author
+  check proves the account, not the person. A role-reported path that the
+  orchestrator copies into the log is also trusted: the orchestrator is the
+  party that runs `rm -r`, so it checks the path itself. Record this residual
+  as accepted (Q1 below), not as closed.
+
+**#769 `pipeline-log-author-unfiltered`: closed by this addendum.** A forged
+`resource-disposition: … discard` line (which turns `closed-unmerged` into
+`due`) and a forged `dispatch: … agent=` line (which clears
+`owner-unverified`) both come from the same filtered read.
+`pipeline-log-fields.sh` is unchanged. It reports fields, deletes nothing, and
+is out of scope.
+
+**Maintainer decision (was question Q1).**
+
+- Q1 is answered: D3, "Accept" (https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7261736375;
+  question at https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7260033327).
+  The trust assumption is accepted by the maintainer: write-access
+  collaborators and holders of the maintainer's gh token stay trusted with
+  what the Pipeline log tells the reporter. On this project the only
+  write-access account is the maintainer's. Closing it would need GraphQL
+  `userContentEdits` (editor history) on every read, which costs more than
+  the threat it addresses. **Revisit when an adopted project has more than
+  one writer.**
+
+**What QA pins (fixtures and cases are QA's):**
+
+- The fake `gh` (`test/fixtures/role-resources-726-gh.py`) serves `user`,
+  and every served comment carries `user.login`. Today it serves neither,
+  so `gh api user` would land in `unsupported.jsonl` and fail S736–S740 for
+  the wrong reason.
+- **Red forged-comment control:** a second comment, authored by another
+  login, that starts with "Pipeline log" and carries
+  `resource: kind=scratch path=<fixture dir> session=<current> … item=#N`
+  plus a `dispatch: … agent=a1` line, with PR #N merged. Then: no `due` line
+  for that path, the directory still exists, and the result has no
+  `due …/victim`. Red at `42ffd8f`: the reporter prints `due` (the
+  finding's reproduction).
+- **Green counterpart:** the byte-identical comment authored by the
+  `gh api user` login yields `due <path> item=#N`. This proves the filter is
+  the only difference.
+- **Same-filter controls:** a foreign-author `resource-disposition: …
+  discard` line leaves `keep … reason=closed-unmerged`. A foreign-author
+  `dispatch:` line leaves `active:owner-unverified`.
+- **Fail-closed control:** `gh api user` fails, prints an empty login, or
+  prints a login with a character outside `[A-Za-z0-9-]`. Then: exit 0,
+  `result=incomplete`, no `due` line, no `unrecorded` line.
+- **Read-only witness:** `gh api user` is allowed as a GET, and every write
+  is still refused.
+- **Freeze allowance (D2):** the freeze allowance in
+  `test/fixtures/merge-risk-646.py` (`role_contracts_expected`) and in s725
+  must sanction exactly the D2 sentence above, no looser substitution, so
+  s626, s659 and s725 stay byte-pinned.
+- **S741 pins the widened scope:** the D2 sentence names records, follow-up
+  lines and dispatch lines, and S741 asserts that scope, not only
+  "the author filter".
+
+**What the Developer changes:**
+
+- `role-resources.sh` step 1: read the login and validate it as above.
+  On failure, take the `log_failed=1` path. Otherwise filter
+  `select(.user.login == "<login>") | .body | select(startswith("Pipeline log"))`.
+- `skills/role-contracts/SKILL.md` "Temporary role resources": one sentence,
+  the maintainer's D2 text (https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7261736375), byte for byte: "Records, follow-up lines
+  and dispatch: lines are read only from Pipeline log comments by the
+  authenticated gh account (`gh api user`); any other comment counts for
+  nothing." This is contract text (OR43). The sentence names records,
+  follow-up lines and dispatch lines, so the filter covers every one of them:
+  `resource:`, `resource-disposition:`, `resource-removed:` and `dispatch:`
+  all come only from kept comments, with no line kind read from an
+  unfiltered comment.
+- Add a CHANGELOG Unreleased line. No adopter action is needed.
+
+**Scenarios affected (QA-owned edits):**
+
+- S736: the author filter, the forged and green controls, and the failure
+  of `gh api user`.
+- S738: a foreign `dispatch:` line.
+- S739: a foreign `discard` disposition.
+- S740: the read-only witness allows `user`.
+- S741: the subsection text names the author filter.
+- S737 and S742: unaffected. The fake-`gh` fixture change only has to
+  keep them green.
+
+**AC consistency:** #726 AC1 is narrowed. A record counts only if the
+authenticated account wrote it, which is consistent with "only the
+orchestrator writes the log line". No other AC is affected.
+
+**Effort:** QA small to medium (fixture fields, about five controls).
+Developer small (about 10 script lines, one contract clause). Reviewer
+small.
+
+#### Addendum 2 (#787): `role-resources.sh` validates its input and fails closed on every read
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Release head
+`0a4af1e` (release PR #775, epic #742), PR base
+`release/742-process-hygiene`. Source: the merge-risk exercise on #775
+(no authority), findings `A-resource-path-truncation`,
+`A-activity-checks-fail-open`, `A-dispatch-is-not-completion`,
+`F2-resource-path-item-unvalidated-rm`; maintainer decision "Fix first"
+(2026-11-30). Product ACs AC1–AC8 of #787. A68's invariants stay: the
+reporter is read-only; an unverifiable answer keeps; a failed read or an
+invalid input never yields `due`. Rule text and the PRD sentence below are
+proposals (OR43); the maintainer questions are in the Architect report of
+#787.
+
+**Design: one Module, deeper.** `role-resources.sh` stays the only Module;
+its Interface (arguments, the `due`/`keep`/`unrecorded` lines,
+`result=`, exit codes) does not change. Validation sits at one place, the
+entry of the per-record check, so every check below it sees only valid
+fields (deletion test: removing it pushes the same checks into each caller
+of `kv`, the awk matchers and the orchestrator's `rm -r`). No new flag,
+config value or file.
+
+**Q1 — "returned" (AC4).** An agent counts as returned only when a
+`dispatch:` line has the exact word `agent=<X>` and also the reported size,
+a word `tokens=<n>[k|m]` and a word `tools=<n>`. OR22 makes the size the
+dispatch *result*, so it exists only after the agent returned, whenever the
+line is written or edited. A line without both words is the at-dispatch
+shape and leaves `active:owner-unverified`. The `agent=` value is matched
+as a fixed word, never as a regex (today `agent=.*` matches any dispatch
+line). This closes AC4 without an OR22 change: the script rule holds under
+either reading of "at dispatch". A completion field or "never accept" were
+rejected: the first adds a log field for a fact the size already proves,
+the second makes every foreign-session resource unremovable.
+
+**Q2 — record grammar (AC1).** A `resource:` line after its prefix is a
+sequence of space-separated words, each `key=value` with a key from
+`kind path session agent item scope base head created`, each key at most
+once, and only printable ASCII. Values never contain a space. A space in a
+path therefore fails as an unknown word (`notes` in
+`path=/tmp/review notes`). Any failure **rejects the record**: no `due` or
+`keep` line, a stderr note `resource record rejected (invalid <field>):
+<line>` (unprintable bytes shown as `?`), and `result=incomplete`. The
+rejected record's path is not marked seen, so a worktree or `--scan` clone
+there is still reported `unrecorded`. Supporting spaces (quoting,
+last-field) was rejected: it changes the record format every writer uses,
+and the orchestrator's `rm -r <path>` would then need quoting rules too.
+
+**Q3 — path rule (AC6), per kind.**
+
+- `stash`: 40 lowercase hex.
+- Others: absolute; no `.` or `..` segment, no empty segment, no trailing
+  `/`; characters only `A-Za-z0-9._/+@-` (no glob, quote, `$` or space, so
+  the orchestrator's pasted `rm -r` cannot expand).
+- Canonical form: `norm` (resolves symlinks for an existing directory). A
+  missing path is never `due` anyway (`unverifiable:missing` or `:git`).
+- Excluded: canonical path equal to or an ancestor of the checkout top, or
+  of the canonical `$HOME`; `/`.
+- Allowed root: `clone` and `scratch` lie strictly under the canonical
+  `${TMPDIR:-/tmp}` or strictly under a canonical `--scan` directory;
+  `worktree` is a non-main entry of this checkout's `git worktree list`.
+  That list is read once before the per-record pass (and reused by the
+  unrecorded pass); if it fails, `note` and reject every `worktree` record.
+- A clone kept outside the temporary directory needs its parent as
+  `--scan`, as the leftover report already passes the scratchpad parent.
+- The scratch kind still runs its full set (due event, lsof, owner).
+
+**Q4 — item and other fields (AC5).** `item=` is `#` then
+`[1-9][0-9]*`, for `scope=item` and `scope=release` alike. `scope` is
+`item` or `release`; `kind` one of the four; `session` non-empty;
+`agent` absent or `[A-Za-z0-9._-]+`. The awk matchers stay: a validated
+item is digits only and carries no regex metacharacter. `base`, `head`,
+`created` are not read by the reporter and get only the word rule.
+
+**Q5 — validation point.** In the reporter, which is the mechanical
+backstop for the F2 route. Follow-up lines use the same word rule:
+a `resource-disposition:` line counts only if it is exactly the words
+`path=`, `disposition=`, `decision=` (each once); otherwise it counts for
+nothing (fail closed: `closed-unmerged` and `stash` stay). The
+`resource-removed:` match is anchored on `resource-removed: path=<p> head=`
+so a spaced path cannot match a shorter one (it only suppresses output, never
+yields `due`). Whether the contract also tells the orchestrator to check a
+role-reported path before copying it is a maintainer question.
+
+**Q6 — non-zero exits (AC2, AC3).** `lsof_ok=1` only when
+`lsof -a -d cwd -Fn` exits 0 and its output is non-empty; any other exit is
+`unverifiable:lsof`, partial output or not. Exit 1 with partial output
+cannot be told apart from a real failure from the exit status or the `-F`
+output, so the strict rule is the only fail-closed one. Cost: on a host
+where `lsof` exits non-zero on every run, every clone and scratch resource
+is kept and the result is `incomplete`. Acceptance of that cost is a
+maintainer question.
+
+**AC3: in.** It is not handled at `0a4af1e`: line 189 tests only whether
+`find`'s output is empty, so a search that fails before reaching a lock
+reports no lock. Rule: `find "$gd" -name '*.lock'` to a file; non-zero
+exit is `unverifiable:lock`, otherwise non-empty is `active:lock`.
+
+**Residual, out of scope:** `git for-each-ref` failure in the `open-pr`
+check is ignored (same class, no economical Seam). A path under the
+temporary directory that is not the recorded resource stays a trust
+assumption (Addendum 1, D3).
+
+**What QA pins (red at `0a4af1e`, green after; fixtures are QA's):**
+
+- AC1: `path=$T/review notes` plus an existing `$T/review`, PR merged,
+  current session, lsof `other`. Red: `due $T/review`. Green: no stdout
+  line names `$T/review`, stderr names `path=$T/review notes`,
+  `result=incomplete`; same on re-run.
+- AC2: fake `lsof` mode `partial` (prints `p1`/`fcwd`/`n/`, exits 1). Red:
+  `due`. Green: `keep … unverifiable:lsof`, `result=incomplete`, for clone
+  and scratch. Exit-0 modes stay as today.
+- AC3: fake `find` first on PATH that runs the real `find` and exits 1.
+  Red: `due`. Green: `keep … unverifiable:lock`, `result=incomplete`.
+- AC4: foreign session, `agent=a-89`, log line
+  `dispatch: role=Developer agent=a-89 continued=no`. Red: `due`. Green:
+  `active:owner-unverified`. Pair: `dispatch: agent=a-89 role=Developer
+  stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k
+  tools=12` gives no `owner-unverified`. Control `agent=.*` with any dispatch
+  line: red `due`, green rejected. The existing S736/S738 green dispatch
+  lines gain `tokens=`/`tools=`.
+- AC5: `item=#.*` and `item=.*` with merged `feature/5-x`. Red: `due`.
+  Green: rejected, `result=incomplete`. `item=12x`, `item=`, `item=5`
+  (no `#`) and `scope=release` with `item=#.*`: never `due`. Valid
+  `item=#5` unchanged.
+- AC6 (scratch kind, PR merged, current session): `path=$HOME` (HOME set to
+  a fixture dir), the checkout top, a relative path that exists from the
+  cwd, `$T/a/../b`. Each red: `due`. Outside root: `TMPDIR=$T/tmproot`,
+  victim at `$T/outside`, no `--scan`: red `due`; green rejected; the same
+  path with `--scan $T` is accepted. A non-worktree path as `kind=worktree`:
+  rejected. A symlink under the root that resolves to the checkout:
+  rejected.
+- Follow-ups: a `resource-disposition:` with a spaced path or an extra word
+  leaves `closed-unmerged`.
+- AC7: the read-only witness (S740) stays green with the fake `find`;
+  existing fixtures keep their resources under `TMPDIR` or pass `--scan`.
+- AC8: S741 asserts the accepted contract sentences; a plant without them
+  fails. The freeze allowances (`role_contracts_expected` in
+  `test/fixtures/merge-risk-646.py`, s725, the #782 substitutions file
+  pattern) sanction exactly the accepted text, so s626, s659 and s725 stay
+  byte-pinned. S742 keeps OR22 byte-identical unless the maintainer amends
+  it.
+
+**What the Developer changes:**
+
+- `role-resources.sh`: `validate_record` at the entry of `check_resource`
+  (Q2–Q4); `path_ok` per kind (Q3); the worktree list read moved before
+  step 4; `lsof` status checked (Q6); `find` to a file with status (AC3);
+  `agent_returned` as an awk fixed-word match with the size words (Q1);
+  `has_disposition` word rule and the anchored `resource-removed:` match
+  (Q5). Header comment updated. Bash 3.2.
+- Contract text, CHANGELOG and PRD only as the maintainer accepts them
+  (#787 Architect report, questions 1, 3, 6). `ORCHESTRATOR.md`: no change
+  unless question 2 is answered otherwise.
+
+**Scenarios affected:** S736 (record grammar, path and item rules,
+rejection output), S737 (lock search failure), S738 (lsof exit status,
+owner rule, agent match), S739 (item rule on due events, disposition word
+rule), S740 (witness with fake `find`), S741 (contract text), S742 (OR22
+unchanged). No new scenario id.
+
+**AC consistency:** AC1, AC5, AC6 narrowed: "kept with a stated reason" is
+met by a rejected record, a stderr reason and `result=incomplete`, not a
+stdout `keep` line (a rejected record has no trustworthy path to print).
+AC4: "the exact line shapes the contract documents" are the OR22 line
+without and with its size words. AC8 asks for Q1–Q3; Q4–Q6 are recorded
+too. AC2, AC3, AC7: none.
+
+**Effort:** QA medium (about 14 controls, two fake modes, freeze pairs).
+Developer small to medium (about 50 script lines). Reviewer small.
+
+#### Addendum 2, amendment 1 (#787): containment against the checkout and its worktrees, fail-closed helpers, trailing CR
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `88b58b0`
+(PR #790 into `release/742-process-hygiene`). Source: Review round 1 of
+PR #790, findings `resource-path-inside-checkout-or-worktree` and
+`path-inside-checkout-not-excluded` (one defect),
+`worktree-kind-admits-main-checkout`, `grammar-check-failure-accepted`,
+`canonicalization-failure-accepted` and
+`resource-path-canon-failure-falls-back-raw` (one defect),
+`home-exclusion-wording-ancestor-only`, `crlf-log-lines-reject-everything`,
+`s736-no-linked-worktree-control`. This amendment replaces the "Excluded"
+and "Allowed root" bullets of Q3 and adds rules C1–C3. Everything else in
+Addendum 2 stands. The Module and its Interface do not change.
+
+**C1 — containment (AC6).** Before the per-record pass, the reporter
+builds the protected set P from the one `git worktree list --porcelain`
+read: every `worktree` entry, canonicalised, plus the canonical checkout
+top. The **main worktree** is the first `worktree` entry of that list
+(git lists it first, also for a bare repository). It is not the checkout
+top, which is the main worktree only when the reporter runs there.
+
+- `clone`, `scratch`: the canonical path `c` is rejected when, for any
+  member `q` of P, `c` equals `q`, lies under `q`, or is an ancestor of
+  `q`. This covers a path inside the checkout (including its `.git`), a
+  worktree, a path inside a worktree, and a directory that holds
+  worktrees. The allowed-root rule (strictly under the canonical
+  temporary directory or a canonical `--scan` directory) stays.
+- `worktree`: `c` equals a member of P that is neither the main worktree
+  nor the checkout top, and no other member of P is under it or an
+  ancestor of it (no nested worktree).
+- `$HOME`: equal to or an ancestor of the canonical `$HOME` is rejected,
+  as before. A path under `$HOME` stays allowed, because `--scan`
+  directories and worktrees usually lie there.
+- If the worktree list read fails, P is unknown: `note` once and reject
+  every `clone`, `scratch` and `worktree` record. Stash records are not
+  affected.
+
+Residual: a checkout made with `--separate-git-dir` keeps its git
+directory outside P. The F2 route needs a record naming that directory;
+it is not covered.
+
+**C2 — fail closed for every helper (AC7).** General rule: a helper that
+the validity, containment or a check outcome depends on returns a status.
+Its failure takes the branch that rejects or keeps, never one that leads
+toward `due`, and adds a `note` or `unverifiable:` reason, so the run ends
+`result=incomplete`. Where a helper's "no" leads toward `due`, "no" and
+"could not tell" must be different statuses. Instances:
+
+- `words_bad`: a non-zero exit is an offence (`checker`), output or not.
+  In `validate_record` the record is rejected (`invalid checker`). In
+  `has_disposition` the line counts for nothing.
+- `norm`: returns non-zero, and prints nothing, when its argument is an
+  existing directory and `cd -P` or `pwd` fails. A missing path or a
+  non-directory still prints the lexical form with status 0 (such a path
+  is never `due`). Callers:
+  - `path_ok`: failure rejects the record (`invalid path`). `path_ok`
+    hands the canonical form to `check_resource`, which uses it for
+    `seen` and `cwd_under`. Nothing canonicalises the same path twice.
+  - The checkout top: failure exits 1, like "not inside a git checkout".
+  - A worktree list entry: failure counts as a failed list read (C1).
+  - A root (`TMPDIR` or `--scan`): failure drops the root, with a `note`.
+  - `report_unrecorded` is exempt. It only prints, so the lexical form
+    stays.
+- `$HOME`: unset, empty, not absolute, not an existing directory, or not
+  canonicalisable: `note` once and reject every `clone`, `scratch` and
+  `worktree` record. Today the exclusion is skipped without a note.
+- The worktree list: see C1.
+- `open_pr_for`: its awk exits 0 on a match and 1 on none. Any other
+  status is `unverifiable:pulls`, not "no open PR". Today an awk failure
+  reads as "no open PR" and can lead to `due`.
+
+The other predicates already fold a failure into the branch that keeps.
+These are `pr_merged_*`, `agent_returned`, `has_disposition`'s match, the
+`resource-removed:` match and `has_line`. `kv` returns empty on failure,
+which fails a required field and makes `agent` absent. These need no
+change. The `for-each-ref` residual of Addendum 2 stays.
+
+**C3 — trailing CR.** A Pipeline log edited in the browser carries
+`\r\n`. OR22 has the orchestrator edit the size into the dispatch line
+after return, so this is a normal path. Stripping one trailing CR from
+every log line is chosen over rejecting the line with a note that names
+CR. Rejection would leave every browser-edited log `result=incomplete`
+for good. The strip runs once per issue, on the extracted Pipeline log
+text, before the four `grep` extractions: awk `{ sub(/\r$/, ""); print }`.
+Its failure counts as an unreadable log (`note`, `log_failed=1`), as C2
+requires. A CR anywhere else, including a second trailing CR, still
+fails the character rule.
+
+**Contract text.** C1 makes the accepted D1 sentence promise less than
+the reporter enforces. `home-exclusion-wording-ancestor-only` also asks
+for a wording change. Whether D1 is amended is a maintainer question
+(OR43). The exact text is in the #787 Architect report (question 1).
+Either way, this amendment and the script carry the rule.
+
+**What QA pins (red at `88b58b0`, green after; fixtures are QA's).**
+Unless stated, every record is `kind=scratch`, the item PR is merged,
+the session is current, `lsof` is `other`, and the checkout `$MAIN` and
+the worktrees `$W/wts/*` lie under `TMPDIR=$W`. Red means the path gets
+a `due` line with `result=complete`. Green means the record is
+rejected: no stdout line names the path, stderr names it, and the run
+ends `result=incomplete`.
+
+- C1, from `$MAIN`: `$MAIN/sub`, `$MAIN/.git`, `$W/wts/wt1` (a linked
+  worktree with an uncommitted file), `$W/wts`.
+- C1, run with `--cwd` a linked worktree `L` and a clean `$MAIN`:
+  `kind=worktree path=$MAIN` and `kind=scratch path=$MAIN/skills`.
+- C1 controls, green before and after: `$W/ok-scratch` stays `due`. A
+  clean linked worktree as `kind=worktree`, run from `$MAIN`, stays `due`.
+- C1 with a fake `git` that fails `worktree list`: a valid scratch
+  record. Today: `due`.
+- C2 `words_bad`: a fake `awk` first on PATH that exits 2 with no output
+  when given `-v allowed=` with the record keys, and runs the real `awk`
+  otherwise. Record `path=$T/review notes` plus an existing `$T/review`.
+  Today: `due $T/review`. Second mode: it fails only for the disposition
+  keys, on a closed issue with a valid `discard` line. Today: `due`.
+  Green: `keep … closed-unmerged`.
+- C2 `norm`: `$W/l` is a symlink to the fixture `$HOME`, and `$W/l/nox`
+  is mode 600. Record `$W/l/nox`. Skip this control when running as root.
+  Control: a symlink under `$W` to a normal directory under `$W` stays
+  `due`.
+- C2 `$HOME`: a valid scratch record with `HOME` unset (`env -u HOME`),
+  and with `HOME=rel`. Green: the stderr note names the home directory.
+  Control: a valid stash record is not rejected for that reason.
+- C2 `open_pr_for`: a fake `awk` that fails when its program tests
+  `$2=="open"`. A clean clone with an open PR for the item. Today: `due`.
+  Green: `keep … unverifiable:pulls`.
+- C3: a valid record line and a dispatch line with `tokens=40k tools=12`,
+  each ending in `\r`. Today: the record is rejected (`characters`) and
+  `owner-unverified` is shown. Green: same output as the line without CR.
+  Control: a line ending in `\r\r`, or with a mid-line `\r`, stays
+  rejected.
+- If the maintainer amends D1: S741 asserts the new sentence, and a plant
+  carrying the old one fails.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `norm` returns a status (C2).
+  - The protected set and main worktree come from the one list read (C1).
+  - `path_ok` gets the containment test per kind and hands out the
+    canonical path.
+  - `HOME` and root canonicalisation fail closed.
+  - `words_bad` status is checked in `validate_record` and
+    `has_disposition`.
+  - `open_pr_for` gets a three-way status.
+  - The trailing-CR strip runs after each log read (C3).
+  - Header comment updated. Bash 3.2, read-only.
+- Only if the maintainer chooses to amend D1:
+  - `skills/role-contracts/SKILL.md` gets the replacement sentence.
+  - The same text goes into `test/fixtures/backlog-787-substitutions.json`,
+    `test/cases/s741_resource_rule_text.sh` and the `TEST-SCENARIOS.md`
+    S741 text.
+  - Add a CHANGELOG line under the #787 entry.
+
+**Scenarios affected:** S736 (containment, `HOME`, `norm`, `words_bad`),
+S737 (worktree list failure), S738 (CR on dispatch lines), S739
+(`has_disposition` checker failure), S741 (only if D1 is amended). No new
+scenario id.
+
+**AC consistency:** AC6 is widened from "not the checkout or an ancestor"
+to the protected set. AC7 gains the C2 instances. AC1: a trailing CR is
+removed before the grammar applies, and the grammar itself is unchanged.
+Other ACs: none.
+
+**Effort:** QA medium (about 13 controls, three fake modes). Developer
+small to medium (about 40 script lines). Reviewer small.
+
+#### Addendum 2, amendment 2 (#787): every compared path is exact (OR20 redesign step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `d8e5884`
+(PR #790 into `release/742-process-hygiene`). Source: Review round 2 of
+PR #790, findings `newline-worktree-path-bypasses-protection` and
+`worktree-parser-partial-failure-accepted` (medium),
+`relative-root-canonicalised-through-cdpath` and
+`clone-record-names-subdirectory-of-other-repo` (low). Two consecutive
+rounds left medium or high findings open, so OR20 requires this step
+before a further fix. Addendum 2 and amendment 1 stand; C1–C3 stand.
+The Module and its Interface do not change. No new reason token.
+
+**OR20 judgment: design change.** Both rounds found the same class.
+A path the reporter compares (containment, roots, `seen`, `cwd_under`)
+came out of tool output through a text step that can lose or split it:
+a line-oriented parse of output that may hold a newline, a pipeline
+whose middle status is not read, or `cd` printing a `CDPATH` hit.
+Amendment 1 fixed helpers one by one, and round 2 found two more
+instances. Patching only those two leaves the class open, so this
+amendment states one invariant instead.
+
+**Invariant E — every compared path is exact.** A path value that the
+validity, containment or a check outcome depends on meets all three
+rules. If one fails, the source counts as unreadable, under C2 (reject or
+keep, with a `note` or `unverifiable:` reason, so `result=incomplete`).
+
+- **E1 — no text splitter on tool output that holds paths.** The worktree
+  list is read with `git worktree list --porcelain -z` into a file, and
+  the exit status is checked. It is parsed only with bash builtins
+  (`while IFS= read -r -d '' f`): a `worktree <path>` field gives an
+  entry, and other fields are skipped. No `sed`, `awk` or command
+  substitution runs between git and the entry. `-z` exists since git
+  2.36. On an older git the option fails, which is a failed list read
+  (C1), so the reporter fails closed with its note. SDG documents no
+  minimum git version, and none is added; the note says why.
+- **E2 — no control character in a path value.** A value that contains a
+  byte in `[[:cntrl:]]` (with `LC_ALL=C`: 0x01–0x1f, 0x7f) is not exact.
+  This applies to these values:
+  - a worktree entry or its canonical form: the list is unusable, and
+    every clone, scratch and worktree record is rejected (C1);
+  - the canonical record path from `path_ok`: the record is rejected
+    (`invalid path`);
+  - the canonical checkout top: exit 1, as for a top that cannot be
+    canonicalised;
+  - a canonical root (`TMPDIR`, `--scan`): the root is dropped, with a
+    `note`;
+  - the canonical `$HOME`: as for an unusable `HOME` (C2).
+  Non-ASCII bytes stay allowed, because home and scan directories often
+  hold them. Every value kept is then exact as one line in the reporter's
+  one-per-line files.
+- **E3 — every reader's whole status is read.** A command whose output
+  the reporter uses is run to a file or a variable, and its exit status
+  is checked; under `pipefail` no pipeline step's status is dropped.
+  "Nothing found" and "could not tell" stay distinct statuses (C2).
+  `unset CDPATH` runs next to `export LC_ALL=C`, so `cd -P` in `norm`
+  prints nothing and cannot pick another directory.
+
+**Instances closed.**
+
+- `newline-worktree-path-bypasses-protection` (medium): in. E1 reads
+  the entry whole. E2 then makes the list unusable. Separately, E2
+  rejects the record, because its canonical path holds the newline.
+  Either rule alone stops the `due` line. Both are kept, because a record
+  path that resolves into a newline-bearing directory also defeats
+  `cwd_under` and `seen` when no worktree is involved.
+- `worktree-parser-partial-failure-accepted` (medium): in. E1 removes
+  the `sed` step, so no parser can fail part-way. The `git` status was
+  already checked, and stays checked.
+- `relative-root-canonicalised-through-cdpath` (low): in. It is an
+  instance of the class (canonicalisation output taken as a path). E3's
+  `unset CDPATH` fixes the cause. E2 alone would already drop the
+  two-line root.
+- Further instances in the class, found by audit at `d8e5884`, in:
+  - The four `grep` extractions of a log (lines 71–74): exit status 2
+    or higher is an unreadable log (`note`, `log_failed=1`). Exit 1 (no
+    match) is normal. Today a failure can silently drop records while
+    the run says `result=complete`.
+  - `for-each-ref` in the `open-pr` check (line 320): a failure is
+    `unverifiable:git`, not "no branches". This closes the residual of
+    Addendum 2, because the fake-`git` seam amendment 1 added for
+    `worktree list` makes it testable now.
+  - Checked and not changed: `kv` (empty fails a required field, or
+    leaves `agent` absent, which keeps), `cat-file` per tip (a missing
+    tip widens `rev-list`, which keeps), and the `lsof` `sed`
+    (already checked). `report_unrecorded` and the `--scan` origin
+    probe only print, and stay exempt (C2).
+- `clone-record-names-subdirectory-of-other-repo` (low): **out**. It is
+  a different class: the path is read exactly, but names something other
+  than its kind claims. It is the trust assumption A68 Q1 and D3 accept
+  for paths under a root. Closing it needs a contract word ("a clone is
+  a repository root"), which is an OR43 change to D5. That is
+  disproportionate for a low finding at this step. The orchestrator
+  files a follow-up issue that carries the reviewer's probe and the
+  `--show-toplevel` check.
+
+**Contract text.** None. E1–E3 add no rule a record writer must follow.
+They make the reporter reject or keep in more cases, and D5 already
+promises that an invalid record is "listed with the reason as
+`result=incomplete`, never as removable". D1 as amended by D5 stays.
+
+**What QA pins (red at `d8e5884`, green after; fixtures are QA's).**
+Defaults as in amendment 1: `kind=scratch`, PR merged, current session,
+`lsof` `other`, `$MAIN` and `$W/wts/*` under `TMPDIR=$W`. Red means a
+`due` line for the path and `result=complete`. Green means the record
+is rejected, no stdout line names the path, and the run ends
+`result=incomplete`.
+
+- E1/E2, newline worktree (the lens reproduction): a dirty linked
+  worktree at `$W/wts/odd<LF>name/wt`, and `$W/safe-parent` a symlink to
+  `$W/wts/odd<LF>name`. Record `path=$W/safe-parent/wt`. Red: `due`.
+  Green: rejected, and stderr names the worktree list. Control: with that
+  worktree removed (`git worktree remove --force`), `$W/ok-scratch`
+  is `due` again.
+- E2, record only: `$W/l2` is a symlink to `$W/a<LF>b`, which is not a
+  worktree. Record `path=$W/l2/sub`. The fake `lsof` prints a cwd at
+  `$W/a<LF>b/sub` (two `n` lines). Red: `due`. Green: rejected
+  (`invalid path`).
+- E1, partial parser (the lens reproduction): a fake `sed` first on
+  PATH that, for the program `s/^worktree //p`, prints the first entry
+  and exits 2, and runs the real `sed` otherwise. A dirty linked
+  worktree recorded as scratch. Red: `due`. Green: rejected
+  (containment). Pair, green before and after: a fake `git` whose
+  `worktree list` prints only the main entry and exits 1. The record is
+  rejected, and the note names the list.
+- E3, `CDPATH` (the primary reproduction): directories `$C/foo` and
+  `$R/foo`, run from `$R` with `CDPATH=$C` exported, `--scan foo`,
+  `TMPDIR=$W/tmproot`. Record `path=$C/foo/x`. Red: `due`. Green:
+  rejected (outside roots). Control: `path=$R/foo/x` is `due`.
+- E3, log extraction: a fake `grep` that, for `^resource: `, prints
+  the first matching line and exits 2. Two valid records. Red:
+  `result=complete` with one `due`. Green: the note names the log, and
+  `result=incomplete`.
+- E3, `for-each-ref`: a fake `git` whose `for-each-ref` exits 1 with no
+  output. A clean clone on branch `wip/5-x`, with an open PR whose head
+  is `wip/5-x` and an item pattern that does not match it. Red: `due`.
+  Green: `keep … unverifiable:git`.
+- Every amendment 1 control stays green.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `unset CDPATH` next to `export LC_ALL=C` (E3).
+  - Step 3b: `git -C "$top" worktree list --porcelain -z` to
+    `$box/wl`, status checked; builtin `read -d ''` loop instead of
+    `sed` (E1). Each entry and its canonical form pass the control
+    check, or the list is unusable (E2).
+  - One small predicate, for example `exact() { case "$1" in
+    *[[:cntrl:]]*) return 1 ;; esac; }`, used in `path_ok` after
+    `norm`, in `canon_dir`, at `top_n`, and in the list loop (E2).
+  - The `grep` extractions: status 2 or higher is `note` and
+    `log_failed=1` (E3).
+  - `for-each-ref` into a variable with status; failure adds
+    `unverifiable:git` and skips `open_pr_for` (E3).
+  - Header comment: state invariant E in one line. Bash 3.2, read-only.
+- No contract, PRD or `ORCHESTRATOR.md` text. The CHANGELOG #787 entry
+  gains one clause: "paths from tool output are read exactly
+  (NUL-delimited worktree list, no control characters)".
+
+**Scenarios affected:** S736 (E2 record, `CDPATH`), S737 (E1 newline
+and partial parser, list fake), S738 (`for-each-ref`), S739 (log `grep`
+extraction). No new scenario id.
+
+**AC consistency:** AC6 and AC7 are widened by E1–E3. Other ACs: none.
+
+**Effort:** QA medium (six controls, three fakes: `sed`, `grep`,
+`git`). Developer small (about 25 script lines). Reviewer small.
+
+#### Addendum 2, amendment 3 (#787): invariant E covers the reporter's own inputs (second OR20 step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `170de85`
+(PR #790 into `release/742-process-hygiene`). Source: Review rounds 3
+and 4 of PR #790. Round 4 left one medium open, reported twice:
+`trailing-newline-canonical-root-widens-containment` (primary) and
+`newline-scan-argument-widens-containment` (lens). Both are CONFIRMED
+and reach a `due` line. The maintainer chose to fix it, not to accept a
+residual. Addendum 2 and amendments 1 and 2 stand; C1–C3 and E1–E3
+stand. The Module and its Interface do not change. No new reason token,
+flag or note text.
+
+**OR20 judgment: design change, in the wording of invariant E.** The
+code follows amendment 2 as written. The text has two gaps, and both
+open findings come through them:
+
+- **Scope.** E1 names "tool output that holds paths". The reporter's
+  own inputs are paths too: its `--scan` arguments and the `TMPDIR`
+  and `HOME` environment values. The `--scan` values are joined with
+  LF (`:24-25`) and split again with `read -r` (`:229`, `:374`).
+  These are a join and a split that E1 does not name.
+- **Check point.** E2 checks the *canonical* form. That form only
+  exists after a `$(…)` capture, and the capture strips trailing LFs.
+  Amendment 2's sentinel fix covered `norm`'s directory branch. It did
+  not cover the branch for a path that is not a directory
+  (`printf '%s' "$1"`, `:49`): its value is stripped by the caller's
+  capture (`canon_dir`, `:221`) before E2 runs.
+
+Patching the two routes alone would leave a third source for round 5
+to find. This amendment therefore widens E's scope and moves its check
+to the point where a value enters.
+
+**E4 — invariant E holds for every path the reporter compares,
+whatever its source.** The sources are tool output, the reporter's
+arguments and its environment.
+
+- **E4a — checked whole, at entry.** `norm` is where every compared
+  path is canonicalised, so `norm` owns the rule. It returns non-zero
+  with no output when its *input* holds a control character (E2's
+  definition). It does this in both branches, before `[ -d ]`. So
+  `norm` never prints a control character, and no capture of its
+  output (`top_n`, list entry, `canon_dir`, `path_ok`,
+  `report_unrecorded`) can lose a byte. Each caller already handles
+  the status:
+  - `TMPDIR` or a `--scan` root: dropped, with a note.
+  - `HOME`: unusable (C2).
+  - A list entry: the list is unusable.
+  - A record path: rejected.
+  - An unrecorded entry: report-only.
+
+  The existing `has_ctl` checks after a capture stay; they are now
+  redundant but harmless.
+- **E4b — no join or split of an input.** The `--scan` values are kept
+  as separate words in a bash array, appended per argument. Each one
+  goes whole to `canon_dir` (step 3c) and to the clone probe (step 5).
+  Nothing joins them with a delimiter, and nothing splits them again.
+  The step-5 probe calls `report_unrecorded` directly from its loop,
+  so the `$box/scanfound` line file goes. Bash 3.2 with `set -u` needs
+  the `${scans[@]+"${scans[@]}"}` form for an empty array.
+- **E4c — every other path capture keeps its bytes, or the check is
+  unverifiable.** The audit below found one more: `gd` (`:326`), the
+  git dir that the lock check searches. It is captured with a sentinel.
+  Git's own final LF is removed, and then the value must pass `has_ctl`.
+  If it does not, the record gets `unverifiable:git`.
+
+**Audit at `170de85`: every join, split and capture of a path.**
+
+| Site | What | Handling after this amendment |
+| --- | --- | --- |
+| `:24-25`, `:228-229` | `--scan` joined with LF, split by `read -r` | E4b: array, no join |
+| `:374-382` | step 5: `--scan` split again; subdirs written as lines to `scanfound` and read back | E4b: loop over the array, call `report_unrecorded` directly |
+| `:35-36`, `:57` | `top`: sentinel capture, raw `has_ctl` | exact; unchanged |
+| `:37` | `box="$(mktemp -d)"`: the value ends in mktemp's random suffix, so only mktemp's own LF is stripped | exact; unchanged |
+| `:45-46` | `norm` directory branch: sentinel | exact; E4a adds the input check |
+| `:49` | `norm` other branch: raw `printf` | E4a: an input with a control character is refused |
+| `:58`, `:202`, `:221`, `:244`, `:363` | `$(norm …)` captures | exact by E4a |
+| `:197-208` | worktree list: `-z`, builtin read, raw and canonical `has_ctl` | exact (E1, E2); unchanged |
+| `:203`, `:205-206`, `:210`, `:226`, `:231`, `:295`, `:366` | one-per-line files `wts`, `P`, `wts_n`, `roots`, `seen` | exact: every value written is free of control characters |
+| `:223` | `HOME`: `[ -d ]`, so the directory branch | exact; E4a also refuses it at entry |
+| `:226` | `TMPDIR` (the reproduced route when it does not exist) | E4a: dropped, with the existing note |
+| `:243`, `kv`, `:296` | record path: the charset bars control characters raw | exact; unchanged |
+| `:326` | `gd` from `rev-parse --absolute-git-dir` | E4c: sentinel and `has_ctl`, else `unverifiable:git` |
+| `:139-140`, `:145` | `lsof` cwd lines | exempt. A split only adds prefix fragments, because `$p` and `$q` hold no LF. So it can only add `active:lsof`, which keeps (residual from round 4). |
+| `:332-336`, `:347` | `ls-remote`, `rev-list`, stash SHAs | not paths: hex |
+| `:341` | `for-each-ref` branch names | not paths. Git forbids control characters in ref names. The status is read (E3). |
+| `:373` | `origin` URL | compared only for the report-only step 5 (C2 exemption) |
+
+**Instances closed.** `trailing-newline-canonical-root-widens-containment`
+(medium): in. Its `--scan` route is closed by E4b and its `TMPDIR`
+route by E4a. `newline-scan-argument-widens-containment` (medium): in,
+by E4b; it is the same defect. The Reviewer resolves both slugs
+together. `clone-record-names-subdirectory-of-other-repo` (low): still
+out, deferred to #794 as amendment 2 decided.
+
+**Class.** Both findings were filed as `code`, and the class is not
+changed. The fix still starts here, because amendment 2's wording let
+the defect through. The route is Architect (this step), QA, Developer,
+fresh Reviewer.
+
+**Contract text.** None. D5 already promises that an invalid record is
+"listed with the reason as `result=incomplete`, never as removable".
+Dropping a `--scan` or `TMPDIR` root with a note makes the reporter
+reject or keep more often; it never makes it remove more.
+
+**What QA pins (red at `170de85`, green after; fixtures are QA's).**
+Defaults as in amendments 1 and 2: `kind=scratch`, PR merged, current
+session, `lsof` `other`. Red means a `due` line for the path and
+`result=complete`. Green means the record is rejected, no stdout line
+names the path, stderr has the root note, and the run ends
+`result=incomplete`.
+
+- **A3-1, `--scan` trailing LF** (the primary's reproduction). Make
+  `$W/rootP<LF>` and `$W/rootP/victim`, with `TMPDIR=$W/tmproot`.
+  Record `path=$W/rootP/victim`. Run `--scan "$W/rootP<LF>"`.
+  Red: `due`. Green: rejected; the note names `--scan`.
+  Control: `--scan "$W/rootP"` gives `due`.
+- **A3-2, `--scan` embedded LF** (the lens reproduction). Make
+  `$W/out<LF>suffix` and `$W/out/victim`. Record `path=$W/out/victim`.
+  Run `--scan "$W/out<LF>suffix"`. Red: `due`. Green: rejected; the
+  note names `--scan`. Control: `--scan "$W/out"` gives `due`.
+- **A3-3, `TMPDIR` that does not exist and ends in LF** (the primary's
+  second reproduction). Make `$W/nx/victim`, and do not create
+  `$W/nx<LF>`. Set `TMPDIR="$W/nx<LF>"`, with no `--scan`. Record
+  `path=$W/nx/victim`. Red: `due`. Green: rejected; the note names the
+  temporary directory. Control: `TMPDIR=$W/nx` gives `due`.
+  - Use the reviewer's fixture setup. If `mktemp -d` fails in that
+    setup, the run exits 1 and the case is not red. QA then reports
+    the seam as not reproducible, and E4a still stands.
+- **A3-4, git dir with a trailing LF** (E4c; audit, PLAUSIBLE).
+  - A clean clone, recorded under a root, whose `.git` is a gitfile
+    naming `$W/gd<LF>`. That git dir holds `index.lock`.
+  - An existing sibling `$W/gd` with no lock files.
+  - Red: `due` (the sibling is searched, so no `active:lock`).
+    Green: `keep … unverifiable:git`.
+  - If git refuses that gitfile, QA records the seam as unreachable.
+    The sentinel change still stands, as defence in depth.
+- Every amendment 1 and amendment 2 control stays green, and so do
+  S736 T1–T6. That includes the existing step-5 `unrecorded` cases,
+  now with the direct loop.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `norm`: `! has_ctl "$1" || return 1` as its first line (E4a).
+  - `--scan`: `scans=()`, with `scans+=("$2")` per argument. Steps 3c
+    and 5 loop over `${scans[@]+"${scans[@]}"}`. `$box/scans`,
+    `$box/scanfound` and the `printf | while` pipe go (E4b).
+  - `gd`: capture it with the sentinel, remove one trailing LF, then
+    `has_ctl`. A failure is `unverifiable:git` (E4c).
+  - Header comment: invariant E covers arguments and environment, and
+    no input is joined or split. Bash 3.2, read-only.
+- `CHANGELOG.md`, #787 entry: "paths from tool output are read exactly"
+  becomes "paths from tool output, arguments and the environment are
+  read exactly".
+- No contract, PRD or `ORCHESTRATOR.md` text.
+
+**Scenarios affected:** S736 (A3-1, A3-2, A3-3) and S737 (A3-4, step
+5). No new scenario id.
+
+**AC consistency:** AC6 and AC7 are widened by E4. Other ACs: none.
+
+**Effort:** QA small (four controls, no new fake). Developer small
+(about 15 script lines). Reviewer small.
+
+#### Addendum 2, amendment 4 (#787): a `due` line only in a complete run (third OR20 step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `5532709`
+(PR #790 into `release/742-process-hygiene`). Source: Review rounds 5
+and 6 of PR #790. Round 5 left a high open
+(`unrecorded-scan-entry-forges-due-line`, with its lens duplicate),
+fixed at `5532709`. Round 6 left one medium open:
+`partial-log-extraction-still-authorizes-due` (Codex lens, CONFIRMED).
+Addendum 2 and amendments 1–3 stand; C1–C3 and E1–E4 stand. The Module
+and its Interface (arguments, line shapes, exit codes) do not change.
+
+**OR20 judgment: design change.** Every round since round 1 found
+another input whose failure the reporter *reports* (a `note` or an
+`unverifiable:` reason, so `result=incomplete`, as C2 requires), while a
+`due` line built partly from that input still goes out. Amendments 1–3
+made each failure visible; none tied visibility to the verdict. The
+cause is structural: `check_resource` prints its verdict per record,
+before the run knows whether its shared inputs were whole. The round 6
+instance shows it plainly: the log `grep` fails after one match, the
+note is written, `result=incomplete` is printed, and the record that
+was extracted is still `due`. A partial read can also manufacture a
+record: the grammar allows any field order, so a line cut inside `path=`
+after the other required fields is a valid record naming a parent
+directory. Patching this extraction (per-issue scoping) leaves every
+other shared source to be argued one by one, which is what rounds 1–6
+did. One rule at the single output point closes the class.
+
+**F — no `due` line in an incomplete run.** The reporter decides its
+verdicts as today, but holds every stdout line until the end of the
+run. Then:
+
+- If the run ends `result=complete`, the lines are printed unchanged.
+- If it ends `result=incomplete` (any `note`, which covers every log,
+  PR list, worktree list, `HOME`, root and rejected-record failure, or
+  any `unverifiable:` reason on any resource), each held
+  `due <path> item=#n` is printed as
+  `keep <path> item=#n reason=unverifiable:run`. `keep` and
+  `unrecorded` lines are printed unchanged.
+
+So `due` implies `result=complete`. Every present and future instance
+of the class reduces to the question C2 already asks and tests already
+pin: does the failure set `incomplete`? `unverifiable:run` is in the
+contract's `unverifiable:<check>` family (check 7), as `missing`,
+`lock` and `pulls` are; no contract text names each token. An exit 1
+before the end prints no verdict at all.
+
+**O — stdout is built only from validated or control-free values.**
+Already true at `5532709` (the round 6 primary audit): `due` and `keep`
+paths pass `validate_record`, `item` is digits, reasons are fixed
+strings, an `unrecorded` path has no control character, and stderr
+values pass `tr -c ' -~' '?'`. Recorded here so a later change keeps
+it. Amendment 3's audit row "An unrecorded entry: report-only" now
+reads: "a control-character entry is dropped with a `note`; others are
+report-only".
+
+**Per-issue scoping, rejected.** Dropping the records of an issue whose
+log read failed closes this instance only. It needs a record-to-issue
+map, and the next shared source (worktree list, roots, `lsof`, `HOME`,
+PR list) again needs its own blast-radius argument. F needs neither.
+
+**Cost, accepted as a residual.** One unverifiable resource now keeps
+every resource in that run. The commonest case is a recorded path that
+vanished (`unverifiable:missing`, for example a cleaned `TMPDIR`). The
+removal step already re-runs the reporter per issue, which bounds the
+effect to that issue. A host-wide failure (`lsof`, `HOME`, worktree
+list) already kept every directory resource; D2 accepted that
+direction. F never makes the reporter remove more.
+
+**Consistency.** D5 ("listed with the reason as `result=incomplete`,
+never as removable") holds, more strongly: nothing in such a run is
+removable. The contract's "Any failed or unreadable check adds a reason
+and keeps the resource" holds. "Removal. Only for a `due` line" needs
+no "and only when the run ends `result=complete`": with F the reporter
+cannot print both. Adding the sentence would duplicate the guard as an
+OR43 change with freeze-allowance and S741 cost. No contract, PRD or
+`ORCHESTRATOR.md` text.
+
+**Instances closed.** `partial-log-extraction-still-authorizes-due`
+(medium, filed `code`): in, by F. The class is not changed; the gap
+started in C2's wording, so the route is Architect (this step), QA,
+Developer, fresh Reviewer. `unrecorded-scan-entry-forges-due-line` and
+`unrecorded-line-prints-raw-path-forges-due-line`: resolved at
+`5532709`; O records their invariant. `clone-record-names-subdirectory-of-other-repo`
+(low): still out, #794. F does not touch it (no failed read is
+involved).
+
+**What QA pins (red at `5532709`, green after; fixtures are QA's).**
+Defaults as in amendments 1–3. Green for a "held" path means
+`keep <path> item=#n reason=unverifiable:run` and `result=incomplete`.
+
+- **A4-0, universal postcondition.** `expect_result incomplete` in
+  `test/fixtures/role-resources-726.sh` also fails when any stdout line
+  begins `due `. Every S736–S740 run that ends incomplete then checks
+  F. Red at `5532709`: A4-1 to A4-3 below, at least.
+- **A4-1, partial log extraction** (the lens reproduction, S739 E3).
+  Two valid scratch records for merged #874, `RR_GREP_MODE=log`. Red:
+  `due $W/g1-874` with `result=incomplete`. Green: `$W/g1-874` held, no
+  `due` line, the note names the log. The working-`grep` counterpart
+  (both `due`, `result=complete`) stays.
+- **A4-2, cross-record.** In one run: a valid due-eligible scratch
+  record, and a rejected record (`path=$T/review notes`). Red: `due`
+  for the valid one with `result=incomplete`. Green: held. Control:
+  without the bad record, `due` and `result=complete`.
+- **A4-3, per-resource unverifiable.** Two scratch records of one merged
+  item: one path absent (`unverifiable:missing`), one eligible. Red:
+  `due` with `result=incomplete`. Green: held. This pins the accepted
+  cost.
+- **A4-4, early exit.** No `due` line on stdout when the reporter exits
+  1 (an existing exit-1 case is enough). Green before and after.
+- Existing assertions that expect `due` in a run that ends incomplete
+  are now wrong by design. QA splits each such run so every `due`
+  control runs alone in a complete run; A4-0 finds them.
+- Every amendment 1–3 control stays green.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `check_resource` and `report_unrecorded` append their line to a
+    bash array (`out+=("…")`) instead of printing it. No file, so no
+    write can fail part-way.
+  - After step 5: loop over `${out[@]+"${out[@]}"}`. With
+    `incomplete=1`, a `due ` line becomes
+    `keep ${l#due } reason=unverifiable:run`; others print unchanged.
+    Then the `result=` line.
+  - Every `note` and `add` keeps running in the main shell, never in
+    a `$(…)` or a pipe, so `incomplete` reaches the gate.
+  - Header comment: one line for F and one for O. Bash 3.2, read-only.
+- `CHANGELOG.md`, #787 entry: add "a run that ends `result=incomplete`
+  prints no `due` line; such resources are kept
+  (`unverifiable:run`)".
+- No contract, PRD, scenario-id or `ORCHESTRATOR.md` text.
+
+**Scenarios affected:** S739 (A4-1), S736 (A4-2, A4-3, A4-4), the
+shared fixture helper (A4-0, all of S736–S740). No new scenario id.
+
+**AC consistency:** AC7 is widened: a failed read keeps every resource
+of the run, not only those that read it. Other ACs: none.
+
+**Effort:** QA small to medium (one helper line, three controls, run
+splits that A4-0 finds). Developer small (about 12 script lines).
+Reviewer small.
+
+### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
+`release/742-process-hygiene`. A67 (#757) and A69 (#716) are reserved on other branches;
+this entry is A70. Scope is AC5-AC9 of the remainder plus decision D1. No hook, contract or
+role-text change. This entry says "the retired name" and never spells it, so the allow-list
+count for this file stays at 10.
+
+#### Design: one Module, `test/fixtures/old-role-name-guard.py`
+
+Interface stays `guard.py [root]`: exit 0 and `old role name: bounded`, or exit 1 with one
+stderr line naming every offending file. Three changes inside it; no new files, no new seam
+between modules (one adapter each, so the two-adapters rule says no interface).
+
+1. **File set (AC5).** Replace the directory list with
+   `git ls-files -z --cached --others --exclude-standard`, run only when
+   `git -C root rev-parse --show-toplevel` equals `root`; otherwise walk `root`, skipping
+   `.git`. The walk is required: S714 and the AC6/AC7 plants use scratch roots that are
+   not repositories. Why untracked-but-not-ignored files are included: a new file is
+   caught before its first commit; tracked is a subset. Skipped: the guard itself (by
+   repository-relative path, not `__file__`, so a scratch root works), anything that is
+   not a regular file (deleted index entries, symlinks, so a link cannot count a target
+   twice or leave the root), and binary files (a NUL byte or invalid UTF-8). Today all 945
+   tracked files are text; nothing is skipped silently except the guard. Nothing else is
+   excluded: `prep/**` is scanned and bounded by its allow row, not skipped.
+2. **Matching (AC7).** One compiled pattern over the whole file text, case-insensitive:
+   the two words joined by either spaces/tabs/NBSP on one line, or a line break
+   (`\r?\n`) followed by optional indentation and any run of comment or quote prefixes
+   (`#`, `//`, `--`, `;`, `>`, `*`, `|`, `"`, `'`, backtick, each with optional
+   spaces). Same-line punctuation, a blank line, or a different word between them does
+   not match, so `a, b` lists, a comma between the words, and a first word ending a
+   paragraph stay clean. Measured on this head: counts are identical to the old pattern
+   in every file (no new hits from case or prefixes), so no allow-row number changes and
+   the negative fixtures still pass. Joining hyphenated or unspaced forms is a non-goal
+   (not the name).
+3. **Allow-list (AC8).** Parse strictly: two tab-separated fields, a non-negative integer
+   or `*`, no duplicate path; a bad row fails naming the line. A path without a row has
+   maximum 0 (D1: `skills/dispatch-economy/SKILL.md` has no row). `*` is accepted only for
+   `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**`, a constant in the
+   guard, so a new wildcard needs a visible guard edit. `prep/**` is the only glob
+   (prefix match). **Stale row:** a row whose path is absent, or (for `prep/**`) matches no
+   file, or whose file has 0 occurrences, fails: `allow row stale: path`. A numeric row is a
+   maximum (count ≤ max), as AC8 says. The missing-allow-file case moves into the
+   guard (exit 1, named) and `./check` runs the guard when the guard exists, not when the
+   allow file exists (`check` line 164); deleting the allow file no longer disables it.
+
+**Allow-list edit.** Remove the `skills/dispatch-economy/SKILL.md` row (D1).
+**Also remove `CHANGES.md` and `test/fixtures/baseline/CHANGES.md.snapshot`: both hold 0
+occurrences today (`git grep -ic` = 0), so under the stale rule they would fail.** Make
+`test/fixtures/agent-dispatch/agent-pretooluse-2.1.301.json` numeric (3, a captured input
+that cannot grow). Keep `*` for the three rows above. All other numeric rows are
+unchanged.
+
+**D1 reword.** Line 15 of `skills/dispatch-economy/SKILL.md`: "one <retired name> agent"
+becomes "one Developer agent"; every figure and `#499` stay. The sentence is read by no
+case: s320 reads the fenced extraction block and the words `local` and `advisory`; s321
+reads frontmatter, `threshold`, `worked`, `#500`, the extraction tag, `/clear` and a
+must/never/always obligation scan (the new line has none); s343 reads the six lines after
+`## Transcript extraction command`; s317 and r2_pending name the skill only. Developer
+still runs s317, s320, s321, s343 and r2_pending. Line 35 already says "the #499
+Developer".
+
+**Adoption effect (AC9): none.** The adoption-registry rule asks for a `CHANGES.md` entry
+only when a project must make its own choice. The skill is already adopted and symlinked,
+and the edit changes an anecdote, not what the skill asks anyone to do; the guard is
+repository-internal (not copied by `adopt.sh`). No entry, no meaning-version bump. A skill
+text edit counts as an adoption effect only if it changes a "Yes means" clause.
+
+#### Seams for QA
+
+- **Guard CLI on a scratch root** (exit code, stderr text): plants for AC6 (a root
+  script, a `test/cases/` file other than s312, `WORKFLOW-ADOPTION.md`/`docs/`), AC7
+  (plain indent wrap; `# ` and `> ` prefixed wrap; a different case) and the negatives
+  (comma list, blank-line gap, a different second word). Run each in both modes: a plain
+  directory (walk) and after `git init && git add` (ls-files); also an untracked planted
+  file in a git root.
+- **Allow-file parsing and stale rows:** a row for a file with 0 hits, a missing file, a
+  duplicate, a bad number, `*` on an unlisted path, no row for a file holding one hit.
+- **Real tree:** the guard passes on the clean repository (the false-positive proof).
+- **`./check` wiring:** with the guard present and the allow file removed, `./check`
+  fails.
+- **D1:** the skill text holds no match; s320/s321/s343 pass.
+- QA scenario text must not spell the retired name (build plants by concatenation as
+  S714 does), or the `TEST-SCENARIOS.md` maximum of 9 breaks.
+
+#### AC consistency
+
+- **AC5:** narrowed by two clauses, harmless: symlinks are skipped, and untracked
+  non-ignored files are also scanned (superset). Proposed wording: "every tracked text
+  file (and untracked non-ignored ones)". No other difference.
+- **AC8:** the issue body lists `CHANGES.md` and the baseline snapshot as `*` history that
+  stays. Both hold 0 occurrences, so the AC8 stale-row clause forces their removal. Proposed
+  difference: the body's allow-list fact drops those two rows. AC8 allows `*` for the
+  history files; this design makes the captured JSON numeric (3), which is stricter,
+  not contradictory.
+- **AC6, AC7, AC9:** none. AC1-AC4: untouched.
+
+#### Maintainer decisions
+
+1. Accept dropping the `CHANGES.md` and snapshot rows (stale, 0 occurrences): recommended;
+   the alternative is to weaken the stale rule, which defeats AC8.
+2. OR43: no new contract-text change beyond D1. `skills/` is a reserved path, so the
+   D1 reword is reviewed at the release merge; the guard, its allow file and `check`
+   are not contract text.
+
+#### Effort
+
+Product: none further. QA: small-medium (about 12 scenarios, one fixture). Developer:
+small (about 70 changed lines in one file, a three-line `check` change, one skill line,
+three allow-list row edits). Reviewer: small.
 
 ### A71 — Link 2 recorded at Test: QA writes the `**Covers:**` line, `covers-apply.sh` applies it, the gate blocks only what the PR adds, all behind `traceability-link-2` (#767; F13)
 

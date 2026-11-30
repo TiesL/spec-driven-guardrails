@@ -13,6 +13,67 @@ point.
 
 ## Unreleased
 
+- #706: Checkpoint work on a shared `wip/<issue>-<slug>` branch and publish only
+  exact heads with recorded passing D6 checks to the PR branch by fast-forward
+  SHA push. Document Review identity, base-merge recovery and safe WIP cleanup.
+  `WORKFLOW.md` now makes `wip/<issue>-<slug>` the working branch and
+  `feature/` or `fix/` the publication-only PR branch. The `git-guardrails` and
+  `pre-commit` hooks apply the issue-number rule to `wip/*`, and the main-branch
+  refusal and the session-start message on `main` now say to branch `wip/…`.
+  Checkpoint hooks stay unchanged. Opted-in adopters also get new OR46(e) and
+  OR48 text through the core file. Adopted projects receive all of this through
+  the symlinked checkout; no adopter action, no meaning bump, no `CHANGES.md`
+  entry (A64 D4). New work uses `wip/`.
+- #750: Deliver the orchestrator core as an opt-in always-loaded file, not the
+  size-capped `SessionStart` hook, so no rule is cut to fit a size limit
+  (PR #751). Claude Code gets the symlink
+  `.claude/rules/sdg-orchestrator-core.md` to `ORCHESTRATOR.md`; Codex gets an
+  orchestrator-core block in `AGENTS.md` and `project_doc_max_bytes = 65536` in
+  `.codex/config.toml`. Only projects answering `process-multi-agent-roles` yes
+  get it. **Existing opted-in adopters must re-run `adopt.sh`:** the hook no
+  longer prints the core, so until then the project loads no core rules and
+  the hook prints only a warning. Claude Code may ask once to approve the
+  external import. A yes-to-no change keeps loading the core until `adopt.sh`
+  runs again. #750 changes no rule text and no meaning version (v4); #706 and
+  #724 change OR46 and OR48 text in this release.
+- #726: Add the temporary-role-resource rule to `role-contracts` (clones,
+  worktrees, scratch directories, stashes: ownership record in the Pipeline log,
+  removal only after safety checks, kept when safety cannot be verified) and the
+  on-request, read-only report `role-resources.sh` (PR #768). It reaches adopted
+  projects through the symlinked checkout; no adopter action is needed.
+- #779: `role-resources.sh` now reads records, follow-up lines and dispatch lines
+  only from Pipeline log comments written by the authenticated gh account
+  (`gh api user`). A record posted by any other account no longer counts. If
+  the login cannot be read (the `gh api user` call fails, or `gh` is missing)
+  or contains a character outside `A-Za-z0-9-` (for example the underscore in
+  a GitHub Enterprise managed-user login), the report prints `result=incomplete`
+  on every run. That is intended: it fails closed and removes nothing. No
+  adopter action.
+- #787: `role-resources.sh` no longer reports these cases as `due`: a record
+  whose `path=`, `item=`, `agent=` or other field does not validate (for
+  example a path with a space, a relative path, or a path outside the
+  temporary directory or the `--scan` directories, a clone or scratch path inside
+  or containing the checkout or one of its worktrees, or a worktree record that
+  does not name a linked worktree that is neither the main one nor the current
+  one) is rejected with the reason and `result=incomplete`; a log line ending in
+  one CR is read normally; paths from tool output, arguments and the environment are read exactly (NUL-delimited
+  worktree list, no control characters); an `lsof` or lock search
+  that exits non-zero keeps the resource as `unverifiable`; a foreign-session
+  agent counts as returned only when its dispatch line carries `tokens=` and
+  `tools=`. Where `lsof` always exits non-zero, every clone and scratch
+  directory is kept. A run that ends `result=incomplete` prints no `due` line;
+  such resources are kept (`unverifiable:run`). It still removes nothing. No
+  adopter action.
+- #724: Keep issue and board metadata current, with an on-request, read-only
+  backlog drift report, for this repository and its Project 1 only (PR #747).
+  OR46(d) now also allows mirroring decided metadata, which opted-in adopters
+  load through the core file. No meaning bump, no adopter action: the
+  adopter-facing `write-spec` and template changes were withdrawn (D7).
+- #685: Old-role-name guard now scans the whole tree and wrapped text against a
+  checked allow-list; the `dispatch-economy` anecdote no longer names the old
+  role (PR #773). Checks and wording only: no meaning bump, no `CHANGES.md` entry,
+  no adopter action.
+
 ## v0.8.0 — Temporary-decision panel: Product, Architect and the orchestrator settle a question on record while the maintainer is away, pending the maintainer's decision; the merge-risk panel for autonomous merges into main ships inert. (2026-11-25)
 
 - #645: Document the temporary-decision panel proposal, limited allow-list,

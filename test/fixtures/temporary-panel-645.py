@@ -9,6 +9,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+# #706: exact QA-owned substitutions; never derive freezes from candidate bytes.
+import runpy
+WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
 IDENT = int(sys.argv[1])
 ERRORS = []
 COUNTS = {'positive': 0, 'mutation': 0}
@@ -2203,6 +2206,13 @@ def preservation_checks():
     swapped = {'hooks/git-guardrails': 'A71 addendum 1 (#767)', 'hooks/not-at-merge-base': 'A71 addendum 1 (#767)'}
     check(bool(released_oracle(swapped)), '593/released/set/swapped-for-absent', 'mutation')
 
+    def expected_bytes(path, subs):
+        """Merge-base bytes with the path's SUBSTITUTIONS pairs, then the
+        release's #706 shared-table pairs (WIP706, with its own omission and
+        extra-byte controls); None if a SUBSTITUTIONS pair does not apply once."""
+        data = apply_pairs(at_base(path), subs.get(path, ()))
+        return None if data is None else WIP706['controls'](path, data)
+
     def byte_problems(released, subs, overrides=None):
         """Diagnostics for every pinned path (candidates minus released),
         comparing actual (or overridden) bytes to the merge base with that
@@ -2212,8 +2222,7 @@ def preservation_checks():
         if not set(subs) <= set(pinned):
             problems.append('593/substitution/paths-pinned')
         for path in pinned:
-            baseline = at_base(path)
-            expected = apply_pairs(baseline, subs.get(path, ()))
+            expected = expected_bytes(path, subs)
             actual = (overrides or {}).get(path, (ROOT / path).read_bytes())
             if expected is None:
                 problems.append('593/substitution/applies-once/' + path)
@@ -2235,11 +2244,16 @@ def preservation_checks():
         check(expected is not None, '593/substitution/applies-once/' + path)
         if expected is None:
             continue
+        expected = WIP706['controls'](path, expected)
         digest = hashlib.sha256(expected).digest()
         oracle = lambda data, digest=digest, path=path: [] if hashlib.sha256(data).digest() == digest else ['593/protected-byte/' + path]
         check(not oracle(expected), 'preserved assertion green at merge base ' + path)
         check(not oracle(actual), 'unchanged ' + path)
         rejects(oracle, actual, actual + b'\n', '593/protected-byte/' + path)
+        for index, (old706, new706) in enumerate(WIP706['TABLE'].get(path, [])):
+            for label, replacement in (('omitted', old706.encode()), ('wrong', b'UNAUTHORIZED')):
+                mutant = expected.replace(new706.encode(), replacement, 1)
+                rejects(oracle, expected, mutant, '593/706/' + path + '/' + label + '/' + str(index+1))
         if actual:
             rejects(oracle, actual, flip(actual), '593/protected-byte/one-byte/' + path)
         if not pairs:
@@ -2254,10 +2268,13 @@ def preservation_checks():
             check(apply_pairs(baseline.replace(old, b'', 1), pairs) is None, '593/substitution/applies-once/absent/' + tag, 'mutation')
         rejects(oracle, actual, actual.replace(b'main', b'prep', 1), '593/substitution/third-line/' + path)
     check(set(SUBSTITUTIONS) <= set(paths), '593/substitution/paths-pinned')
+    # Main's per-pair mutants above omit WIP706; they stay exact only while no
+    # path carries both tables.
+    check(not set(SUBSTITUTIONS) & set(WIP706['TABLE']), '593/substitution/disjoint-from-706')
 
     # Whole-table controls through the same comparison.
     check(byte_problems(RELEASED, SUBSTITUTIONS) == [], '593/bytes/head-control')
-    base_bytes = {p: apply_pairs(at_base(p), SUBSTITUTIONS.get(p, ())) for p in paths}
+    base_bytes = {p: expected_bytes(p, SUBSTITUTIONS) for p in paths}
     check(byte_problems(RELEASED, SUBSTITUTIONS, base_bytes) == [], '593/bytes/merge-base-control')
     for path in sorted(RELEASED):
         fewer = {p: v for p, v in RELEASED.items() if p != path}

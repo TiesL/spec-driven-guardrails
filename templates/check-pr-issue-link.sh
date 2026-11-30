@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# templates/check-pr-issue-link.sh — Link 3 as a hard block in CI (W19b,
-# F13 decision d): fails if the PR triggering this CI run references no
-# issue at all.
+# check-pr-issue-link.sh — Link 3 as a hard block in CI
+# (spec-driven-guardrails W19b, F13 decision d): fails if the PR triggering
+# this CI run references no issue at all.
 #
 # Called from CI, with the PR number as argument:
 #
@@ -9,7 +9,7 @@
 #
 # Only the current PR is judged — no audit over history: an audit over the
 # 27 issue-less PRs from before this work item would keep failing forever
-# and so get disabled within a week (see F13).
+# and so get disabled within a week (see spec-driven-guardrails F13).
 #
 # Requires gh + a token with read access; on GitHub Actions, GITHUB_TOKEN is
 # available for free. Deliberately not part of the local, offline `check` —
@@ -20,8 +20,9 @@
 # is guaranteed on CI. If gh can't consult the PR, that's a real CI infra
 # problem and the check should fail loudly, not silently let it through.
 #
-# Non-default-base PRs (issue #320, surfaced by the release-branch workflow
-# tier, issue #309): GitHub only populates `closingIssuesReferences` from a
+# Non-default-base PRs (TiesL/spec-driven-guardrails#320, surfaced by the
+# release-branch workflow tier, TiesL/spec-driven-guardrails#309): GitHub
+# only populates `closingIssuesReferences` from a
 # closing keyword ("Closes #N" etc.) in the PR body or a commit message
 # when the PR's base is the repository's *default* branch — documented
 # GitHub behavior, not a bug in the field. A PR into any other branch
@@ -42,7 +43,8 @@
 # deliberate broadening beyond GitHub's own documented default-branch
 # scope (which names the body/commit messages, not the title) — this
 # repo's own release-branch PRs consistently put "Closes #N" only in the
-# title (#311/#312/#314/#316), so a fallback that only read the body would
+# title (TiesL/spec-driven-guardrails#311, TiesL/spec-driven-guardrails#312,
+# TiesL/spec-driven-guardrails#314, TiesL/spec-driven-guardrails#316), so a fallback that only read the body would
 # still miss the exact shape it exists to catch. A default-branch PR with
 # zero closing references still fails exactly as before — no
 # keyword-fallback logic runs for the case GitHub already handles, so
@@ -61,7 +63,8 @@ if ! command -v gh >/dev/null 2>&1; then
 fi
 
 # One call for both fields needed on the fast path, tab-separated (same
-# transport convention as compliance-evidence.sh's IFS=$'\t' pairs) —
+# transport convention as spec-driven-guardrails' compliance-evidence.sh
+# IFS=$'\t' pairs) —
 # avoids a second `gh` round trip for the common case where
 # closingIssuesReferences already answers the question.
 fast_path="$(gh pr view "$pr_number" \

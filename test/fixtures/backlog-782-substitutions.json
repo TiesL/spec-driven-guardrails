@@ -1,0 +1,12 @@
+{
+  "base": "efa4a13",
+  "provenance": "#782 exact extension of the #726 pairs for skills/role-contracts/SKILL.md only (maintainer decision D2, https://github.com/TiesL/spec-driven-guardrails/issues/779#issuecomment-7261736375): the one sentence of the Temporary role resources Ownership record paragraph that widens the author filter to records, follow-up lines and dispatch lines. Literal text, never learned from candidate bytes.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "reported, never removed by this rule.\n\n**Due events.**",
+        "reported, never removed by this rule.\nRecords, follow-up lines and dispatch: lines are read only from Pipeline log comments by the\nauthenticated gh account (`gh api user`); any other comment counts for nothing.\n\n**Due events.**"
+      ]
+    ]
+  }
+}

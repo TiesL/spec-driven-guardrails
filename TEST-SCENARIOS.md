@@ -885,9 +885,13 @@ something new is being added.
 - Then: it has rows for `skills/`, `hooks/`, `lib/`, `nfr/`, `test/`, `check`,
   and `CHANGES-ARCHIEF.md`
 - And: the count of non-functional questions is fifteen, not five
-- And (#585): the heading `## Releases and their themes` exists, sits before
-  `## The problem, and the shape of the fix`, and the section between them
-  contains a table (a header separator row)
+- And (#585; re-anchored by #791, which merges `## The problem, and the shape
+  of the fix` into one audience/problem/solution section): the heading
+  `## Releases and their themes` exists and is the first `## ` heading of
+  README.md, so it sits before that section and every other one, and the
+  section from it to the next `## ` heading contains a table (a header
+  separator row). Counterexamples: the releases heading missing, a `## `
+  heading above it, the table removed from its section
 
 ---
 
@@ -1097,7 +1101,7 @@ something new is being added.
 **Covers:** F18
 - Given: an adopted project with `main` checked out
 - When: a session starts
-- Then: a message appears naming `main` and suggesting `git checkout -b`
+- Then: a message names `main`, says "Create the issue first, then work on WIP:", and suggests exactly `git checkout -b wip/<issue-number>-<name>`; no feature/fix checkout hint appears, exit is 0 and stderr is empty
 - And: that's before there's any work — the commit block from F7 only
   kicks in afterward, once branching no longer feels free
 
@@ -1169,7 +1173,10 @@ something new is being added.
   itself used before this migration
 - When: `check-traceability.sh` runs on that project
 - Then: it explicitly reports which file still carries a pre-migration
-  Dekt: field and how many, referencing #114
+  Dekt: field and how many, referencing `TiesL/spec-driven-guardrails#114`
+  (qualified since #758: the template copy runs in adopted projects, where
+  a bare `#114` names that project's own issue); the case asserts the
+  qualified string, not a bare `#114` substring
 - And: that field isn't silently parsed as a valid Covers: reference, and
   doesn't count as "this project doesn't use the convention yet" either —
   both would make the leftover token invisible
@@ -1257,20 +1264,36 @@ something new is being added.
 - And: a row answered `yes` whose subsection already exists, and a row
   answered `no`/`nee`, are both silent
 
-### S94 — templates/ARCHITECTURE.md documents the multiple-decisions pattern
+### S94 — templates/ARCHITECTURE.md documents the multiple-decisions pattern without naming a real project
 **Covers:** F1
 - Given: `templates/ARCHITECTURE.md`, written for the common case of one
   project with one architecture decision
 - When: a project needs to record several related decisions in one
-  document — observed in `tennis-invoicing` (platform choice, a
-  data-registration pattern, a dual-entrypoint structure), which had to
-  invent the pattern itself
-- Then: the template documents that pattern explicitly (repeat the
-  decision/criteria/options/comparison block per decision, keep
-  requirements/boundaries/dependencies/revisit-triggers shared), naming
-  `tennis-invoicing`'s own document as the concrete reference
-- And: the single-decision skeleton is unchanged — this is an addition,
-  not a restructuring of the existing case
+  document (an adopting project once had to invent the pattern itself)
+- Then: the section `## Multiple decisions in one document`, read up to
+  the next `---` line with whitespace runs collapsed to one space,
+  documents the pattern: it contains `## Decision N`, `### Evaluation
+  criteria`, `### Options weighed` and `### Comparison and choice` (the
+  block repeated per decision), and `Architecture requirements that
+  follow from this` and `A<n>` (the shared part, once per document)
+- And: that section names no real project as its example: it contains no
+  name from S782's list and no backtick span ending in `.md` (#758 AC2,
+  decision 3; the pattern is taught without a named example)
+- And: the single-decision skeleton is unchanged — its `## ` headings,
+  apart from the multiple-decisions one, stay exactly `The decision`,
+  `Evaluation criteria`, `Options weighed`, `Comparison and choice`,
+  `Architecture requirements that follow from this`, `System boundaries
+  and ownership`, `Dependencies`, `When we would revisit this choice`,
+  `Still open after this document`, in that order
+- Falsifiers (on a scratch copy of the template): delete `### Options
+  weighed` from the section; add a backtick span ending in `.md` to the
+  section; add a name from S782's list to the section; swap two skeleton
+  headings. Each fails with its own diagnostic.
+- Case file: `test/cases/s94_architecture_multi_decision_pattern.sh`. The
+  assertion that required the example name is removed; the pattern, the
+  no-name and the no-`.md`-span assertions are added; the skeleton check
+  stays. Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: the section has a
+  backtick span ending in `.md` and a name from S782's list.
 
 ### S95 — An answer under a pre-rename CHANGES.md entry ID is still recognized
 **Covers:** F3
@@ -1291,12 +1314,16 @@ something new is being added.
 - Then: `git-guardrails` blocks it, pointing at creating the issue
   first and naming the branch after its number
 
-### S97 — Branch creation against a closed or nonexistent issue is blocked
+### S97 — Branch creation blocks a successfully observed non-OPEN issue state
 **Covers:** F19
-- Given: a branch name that does match the pattern, but the numbered
-  issue is closed or doesn't exist (`gh issue view <n> --json state`)
-- When: the command runs
-- Then: `git-guardrails` blocks it
+- Given: a syntactically valid feature/fix/wip branch and a successful,
+  nonempty `gh issue view <n> --json state --jq .state` lookup
+- When: the observed state is not OPEN (including CLOSED)
+- Then: `git-guardrails` blocks creation
+- S97b (D8): if a nonexistent issue 999999 instead exits 1 with stderr
+  `GraphQL: Could not resolve to an issue or pull request with the number of 999999. (repository.issue)`,
+  the guard warns and allows. Both `checkout -b` and `switch -c` must
+  actually query that number for feature/fix/wip; failure is not verified absence.
 
 ### S98 — Branch creation against a real, open issue succeeds
 **Covers:** F19
@@ -1305,13 +1332,16 @@ something new is being added.
 - When: the command runs
 - Then: the command goes through, unblocked
 
-### S99 — The issue-first guard fails open without gh or network
+### S99 — Failed, empty or unavailable issue lookup warns and allows
 **Covers:** F19
-- Given: `gh` is missing, or the `gh issue view` call fails (no
-  network/access)
-- When: a branch name matching the pattern is created
-- Then: a warning appears that the issue-existence check was skipped
-- And: the command is allowed
+- Given: a syntactically valid feature/fix/wip branch and missing `gh`, a
+  failed lookup (including nonexistent issue, network or access failure),
+  or a successful lookup with empty output
+- When: `checkout -b` or `switch -c` creates it
+- Then: a warning says the issue check was skipped and the command is allowed
+- And: failed lookup still warns/allows if stdout says CLOSED; only a
+  successfully observed non-OPEN state blocks (S97). Under accepted D8,
+  a mistyped or invented issue number may pass with this warning.
 
 ### S100 — Non-Claude commits are covered by the native pre-commit hook
 **Covers:** F19
@@ -2453,6 +2483,20 @@ something new is being added.
   missing, a regular file or linked elsewhere it also prints a warning that
   names `CLAUDE.md` and `adopt.sh` (silent when linked to the clone's
   `WORKFLOW.md`)
+- Amended by #750 (A66 D2): the hook copy is gone, so "prints exactly the
+  files of the entries answered yes" and the later-version clause are
+  replaced. Given: the same mini clone, its entries now declaring
+  `opt-in-loaded: <path>` and the retired `session-context: <path>` (alone,
+  in a comma list with a gate value, and a missing file). Then: no declared
+  file's text appears on stdout or stderr for any answer (yes, `ja` in the
+  old file, no, unanswered, similar ids, a later version of the file); it
+  exits 0 in every case; with nothing declaring answered yes and no
+  adoption file, the output is empty; the `CLAUDE.md` warning is unchanged.
+  Falsifier: any sentinel of a declared file printed; a non-zero exit. The
+  core's own path is S732 (Claude) and S733 (Codex)
+- Red-before-green at `29533cb`: a yes on a `session-context:` entry
+  prints its file (cases 3, 5, 9); the S309 cause. Green when
+  `session-context.sh` prints no declared file
 
 ### S178 — the SessionStart chain delivers the rules, reaches the project without re-adoption, and warns on a broken CLAUDE.md link
 **Covers:** F38
@@ -2468,6 +2512,19 @@ something new is being added.
   none, and the rules are delivered regardless; the session-context command
   finds the clone by `readlink`, hard-coding no path, and carries no
   `CLAUDE.md` warning logic itself (that lives in `session-context.sh`)
+- Amended by #750 (A66 D2): Then, replaced: the one `SessionStart` command
+  that calls `session-context.sh` carries no `ORCHESTRATOR.md` rule text
+  (no line of 25 characters or more) for yes, no or never, also with
+  `CLAUDE.md` missing; the unanswered row is still reported by
+  pending-changes; the `CLAUDE.md` warning cases are unchanged; exactly one
+  command calls `session-context.sh`, it finds the clone by `readlink`,
+  hard-codes no path and carries no `CLAUDE.md` logic. "A later
+  `ORCHESTRATOR.md` reaches the next session without re-adoption" moves to
+  S732 (through the link). Falsifier: core text in the yes output; a second
+  session-context command
+- Red-before-green at `29533cb`: the yes output carries all of
+  `ORCHESTRATOR.md` and two commands call `session-context.sh`; the S309
+  cause
 
 ### S179 — this repo answers its own row yes and gets the rules at session start
 **Covers:** F38
@@ -2477,6 +2534,16 @@ something new is being added.
 - Then: the row is a reasoned yes (not the provisional stamp); the repo's
   run prints all of `ORCHESTRATOR.md`; the no project's run prints none of
   it; no repo-specific special case
+- Amended by #750 (A66 D1, D2): Given also a sandbox copy of this repo
+  self-adopted (`adopt.sh` with the copy as source and target, the S81
+  pattern). Then, replaced: the row stays a reasoned yes; the S732 installer
+  makes `.claude/rules/sdg-orchestrator-core.md` a symlink that resolves to
+  the copy's own `ORCHESTRATOR.md`, same bytes, with no special case;
+  `session-context.sh` on the copy and on a no project prints none of the
+  core. Falsifier: no link, a link to another file, core text printed
+- Red-before-green at `29533cb`: no link after self-adoption, and the
+  repo's run prints the core (the S309 cause). Green with S732's installer
+  and the D2 removal
 
 ### S180 — ORCHESTRATOR.md states the run rules once, short, with the recursion guard first
 **Covers:** F38
@@ -2518,6 +2585,13 @@ something new is being added.
 - Then: it fails and names the entry, the field and the culprit; it passes
   for the unmodified repo, for `none`, for a valid comma list, for
   `always-loaded: WORKFLOW.md`, and for a hook path once a test case names it
+- Amended by #750 (A66 vocabulary): `opt-in-loaded: <existing, test-named
+  file>` passes, alone and in a comma list; `session-context: <path>` now
+  fails as outside the vocabulary, naming `session-context`; the missing-
+  path variants use `opt-in-loaded:`
+- Red-before-green at `29533cb`: `opt-in-loaded:` is rejected and
+  `session-context:` passes. Green when `reaches_session_invalid` in
+  `lib/changes.sh` swaps the keyword
 
 ### S182 — every CHANGES.md entry declares how it reaches a session
 **Covers:** F38
@@ -2530,6 +2604,14 @@ something new is being added.
   no-bump decision does not prohibit the approved #427 Meaning version 2 or
   #663 Meaning version 3; S265 checks the current version and retained semantics. Removing any Reaches session
   field or either declared route must still fail this scenario.
+- Amended by #750 (A66 vocabulary): the five keywords are `none`,
+  `always-loaded`, `opt-in-loaded`, `hook`, `gate`; the preamble has no
+  `session-context:` vocabulary item; `process-multi-agent-roles` declares
+  `opt-in-loaded: skills/role-contracts/ORCHESTRATOR.md` and
+  `gate: skills/pre-merge-review/model-record-gate.sh`
+- Red-before-green at `29533cb`: the preamble lists `session-context:` and
+  the row declares `session-context: …ORCHESTRATOR.md`. Green with the
+  `CHANGES.md` edit S309 already asks for
 
 ### S183 — strict live evidence determines role-play only in opted-in projects
 **Covers:** F38
@@ -2995,7 +3077,14 @@ something new is being added.
 - Then: the README no longer says the tier is not adoptable, no longer lists
   it under what an adopted project does not get and no longer contrasts it as
   "unlike" the five-role pipeline; it says an adopted project is asked about it
-  and gets the skill; `model-choice` says in one sentence that the model in a
+  and gets the skill; and one paragraph says that both the five-role pipeline
+  and the release-branch tier are opt-ins an adopted project is asked about
+  (it matches `five-role|five roles|process-multi-agent-roles`,
+  `release-branch` and `opt-in|opt in|asked`). #791 re-anchor: that paragraph
+  is found by its content, no longer by the opening words "Everything above
+  is what an adopted project gets", because #791 moves the five-role and
+  release-branch text out of "How this repo builds itself"; counterexample:
+  no single paragraph names both tiers as opt-ins; `model-choice` says in one sentence that the model in a
   marker is self-reported and unverified, and no longer has the sentence that
   the effort is self-reported unless the platform set it
 
@@ -5274,6 +5363,18 @@ that evidence and the final `./check` result.
   paragraph cannot return. Counterexamples: row missing, row naming an older
   version, date off by a day, theme differing from the heading title, a bold
   version token back in the intro.
+- And (arm 1, `unreleased` top row; #791 AC1, maintainer decision 4,
+  https://github.com/TiesL/spec-driven-guardrails/issues/791#issuecomment-7273951499):
+  the table's first data row is V's row, or it is one row whose Date cell is
+  exactly `unreleased` (backticks allowed) directly followed by V's row. That
+  permitted top row's Tag cell is a `vX.Y.Z` token (backticks allowed) other
+  than V that begins no dated CHANGELOG.md heading, its Theme cell is not
+  empty, and CHANGELOG.md has a `## Unreleased` heading above V's heading. No
+  other row has the Date `unreleased`. V's row stays fully asserted as above.
+  Counterexamples: an `unreleased` row second or lower, two `unreleased` rows,
+  an `unreleased` row naming V or a version that already has a dated heading,
+  an `unreleased` row while CHANGELOG.md has no `## Unreleased` heading above
+  V's, an empty theme, any row between the `unreleased` row and V's row.
 - And (arm 2): exactly one heading begins `## V ` (count is 1, not 0 or 2).
   Counterexamples: a duplicated heading; V's heading missing its date or em
   dash (then no heading is dated and the derivation itself fails with a
@@ -5296,10 +5397,13 @@ that evidence and the final `./check` result.
   another arm also fails, the arm is not evidenced. Also run once with the
   tag unresolvable (e.g. `git tag -d v0.4.0` in the sandbox only): expect the
   skip note and exit 0, not a failure.
-- And (arm 4): README.md has exactly 5 lines mentioning `v0.2.0`: the 4
-  historical mentions plus the one releases-table row (#585). Counterexample:
-  a historical mention rewritten, or a second `v0.2.0` row or a theme cell
-  that mentions `v0.2.0`. Kept literal; it is history.
+- And (arm 4): README.md has exactly 5 occurrences of `v0.2.0`: the 4
+  historical mentions plus the one releases-table row (#585). Counted per
+  occurrence, not per line (#791 re-pin: the restructure reflows and moves
+  these paragraphs, so two mentions may share a line; the count of mentions
+  is what is pinned). Counterexample: a historical mention rewritten or
+  dropped, or a second `v0.2.0` row or a theme cell that mentions `v0.2.0`.
+  Kept literal; it is history.
 - And (arm 5): no line in the CHANGELOG.md `## V ` section or in README.md
   that mentions V also says `propos` or `unreleased` (case-insensitive): a
   released version is no proposal. Scope is deliberately CHANGELOG `## V`
@@ -5317,7 +5421,20 @@ that evidence and the final `./check` result.
   to extend arm 5's scope, not a contradiction. Counterexample: the surviving "v0.4.0 is a
   proposal only" line (red today only if arm 1 is first made green; show it
   red by placing the cut heading above the unchanged bullets). `Unreleased`
-  as the heading itself is outside the section and unaffected.
+  as the heading itself is outside the section and unaffected. The permitted
+  `unreleased` top row (arm 1) is never V's row, so it does not meet arm 5.
+- And (arm 6, written down by #791; already in the case file): the overview
+  (the text between `## Releases and their themes` and the `| Tag |` header
+  line) names no specific `vX.Y.Z` release and states the evergreen rule,
+  matching `newest (dated )?row's date and theme must match its CHANGELOG
+  heading`. #791 AC1 adds: the overview also says the top row may be
+  `unreleased` until release prep dates it (it contains `unreleased` and
+  `release-prep` or `release prep`). Counterexamples: the rule sentence
+  removed, a version named in the overview, the `unreleased` allowance
+  missing from the overview while the table may carry such a row.
+- And (arm 7, written down by #791; already in the case file): README.md does
+  not contain `This release uses` (the evergreen workflow text describes no
+  specific release's merge).
 - Dropped from the old S286 (#474 AC8): the "no `## v0.4.0` heading" arm and
   the "every v0.4.0 line says `propos`" arm. Both described a release
   candidate, and the second would forbid the released state.
@@ -5605,6 +5722,12 @@ behavioral obedience.
   against that expectation. Counterexamples: output equal to the whole file
   with the marker line fails; output missing part 2 fails; the not-opted-in
   case still prints neither part
+- Amended by #750 (A66 D2), superseding the #499 amendment's output clause:
+  `session-context.sh --runtime codex` prints no part of the core for yes
+  or no: no part heading, no `- OR<n>` rule line, no marker line. The check
+  that `ORCHESTRATOR.md` holds exactly one marker line stays. The core
+  reaches Codex through S733's `AGENTS.md` block. Red-before-green at
+  `29533cb`: the yes output prints the core (the S309 cause)
 
 
 - Amended by #575 (AC1–AC4, A39; root carrier regression):
@@ -5996,33 +6119,45 @@ before making it green; QA assesses that evidence and does not execute
 tests. The `OB<n>` scenarios are not `S` rows: they are nondeterministic
 acceptance evidence (AC12), traced through the inventory's `covered_by`.
 
-### S309 — both parts are within budget in the worst case, the slots split exactly, and the wiring matches K (#499 AC4, AC6)
+### S309 — the one session-context output is within budget in the worst case, carries no rule text, and is wired as one SessionStart command without --slot (#499 AC4, AC6; amended by #750 A66 D2)
 **Covers:** F38
+- Amended by #750 (A66 D2, "S309 checks A41 5-7 become"): the core no longer
+  reaches the session through this output, so the slot split, the K match
+  and the join/unsplit checks are retired with `--slot`; the budget, the
+  `context_chars` method and the docs check stay.
 - Given: a fixture project where every `CHANGES.md` entry that declares
-  `session-context:` is answered yes, the `CLAUDE.md` link is broken so the
-  warning prints, and the clone and project paths are each at least 100
+  `opt-in-loaded:` is answered yes (at least one must exist) and
+  `process-multi-agent-roles` is yes, the `CLAUDE.md` link is broken and the
+  core link `.claude/rules/sdg-orchestrator-core.md` is missing so both
+  warnings print, and the clone and project paths are each at least 100
   characters; `settings/session-hooks.json`; `CONTEXT_BUDGET_CHARS` sourced
   from `lib/context-budget.sh`, never a literal in the test
-- When: `session-context.sh --slot <n>` runs for n = 1..K, the unsplit
-  output is produced, and the settings are read
-- Then: for each n, `context_chars` of the output is at most the budget, and
-  a failure names the measured size, the slot and the budget; slot 1 is the
-  warning plus part 1 (starts with the warning, then the part 1 heading),
-  slot 2 is part 2 (starts with the part 2 heading); no output contains the
-  marker line `<!-- session-context: slot -->`; slots 1..K joined equal the
-  output without `--slot`, and that output is the file with the marker line
-  dropped (the Codex runtime's output likewise); `--slot 0`, `--slot -1`,
-  `--slot x` and `--slot` with no value exit 2 and read nothing (a
-  missing-file fixture shows no read happened); `--slot 3` prints nothing
-  and exits 0; the chunk count equals K, equals the number of commands in the
-  matcher-less `SessionStart` group that carry `--slot`, and those are
-  exactly `--slot 1` .. `--slot K`; the CHANGES.md **Reaches session**
+- When: `session-context.sh <project>` and `session-context.sh --runtime
+  codex <project>` run once each, and the settings are read
+- Then: `context_chars` of each output is at most the budget, and a failure
+  names the measured size and the budget; neither output contains the text
+  of any `- OR<n>` line of `ORCHESTRATOR.md` (whitespace normalized), a
+  `# Multi-agent pipeline run rules` heading or the marker line; the Claude
+  output starts with the CLAUDE.md warning and has at least two `Warning:`
+  lines; exactly one `SessionStart` command runs `session-context.sh` and
+  the settings carry no `--slot`; `--slot 1`, `--slot` and `--runtime codex
+  --slot 1` exit 2 and print nothing; the CHANGES.md **Reaches session**
   field rules and PRD F38 state the number equal to the constant
-- Red on `main` b43ee55: one chunk of about 14,300 characters over 9,000;
-  `--slot` is an unknown option; no `lib/context-budget.sh`; one
-  session-context command. Negative controls: a fixture part padded to
-  budget + 1 fails naming slot and size; a third `--slot 3` command in the
-  settings fails the K match; a doc number different from the constant fails
+- Falsifier: rule text, a part heading or the marker in either output; a
+  second session-context command or a `--slot` left in the settings; a
+  removed option silently accepted; the output over budget passing; a doc
+  number different from the constant passing
+- Test seam: the script output and the settings as data. Negative controls:
+  a planted second session-context command and a planted `--slot` argument
+  are each caught; a text of budget + 1 characters fails naming size and
+  budget; a text carrying the OR10 line is caught; a doc number of 8,500
+  fails
+- Case file: `test/cases/s309_session_context_slots_within_budget.sh`
+  (QA-owned; name kept for history)
+- Red-before-green at `06cf591`: no entry declares `opt-in-loaded:`; two
+  session-context commands with `--slot`; `--slot 1` exits 0 and prints part
+  1; each output is about 16,700-17,000 characters and prints every rule
+  line; no core-link warning
 
 ### S310 — worst-case pending-changes output is within the same budget (#499 AC5)
 **Covers:** F38
@@ -6417,40 +6552,6 @@ acceptance evidence (AC12), traced through the inventory's `covered_by`.
   with a fifth step kind added; OR46 row `covered_by` empty; OR13 row still
   named `continuing-other-roles-undecided`; OR48 without the doc-only
   clause; a thresholds change (100k to 200k) in OR13 only
-
-### S318 — both injected slots stay inside the context budget with the new rules (#532 AC8, C5; A42 budget)
-**Covers:** F38
-- Seam: `session-context.sh --runtime claude --slot n <project>` output
-  length against `CONTEXT_BUDGET_CHARS` (sourced, never a literal); this is
-  S309's per-slot assertion on the real tree, plus the extra gates below
-- Given: the real tree and an opted-in fixture project, after the rewrite
-- When: S309's budget test runs on slots 1 and 2
-- Then: slot 1 and slot 2 are each at most `CONTEXT_BUDGET_CHARS` (9000),
-  K stays 2 (no third `--slot` command); slot 2 headroom is expected to be
-  tight, about 700-870 characters, so the test also records both sizes in
-  its failure message and fails below a floor of 500 characters of
-  slot-2 headroom (A41's revisit line), naming the slot and size; if slot 2
-  measures above 8,500 the fallback moves OR47 and OR48 to part 1 as a
-  visible `part` change in the inventory and in S317's part lists, and the
-  test passes only when inventory, core headers and S317 agree (no half
-  move); slot 1 after the move stays under 9,000
-- Red on `e8e8fe5` (before the rule text lands): the test is green on the
-  old text, so the red proof is the negative controls: part 2 padded to
-  budget + 1 fails naming slot 2 and size; a rule block duplicated into
-  both parts fails the budget; a third `--slot` fails the K match. The
-  Developer shows the measured slot sizes before and after in the PR
-- Amended by #646 (AC9, A58 D2): slot 1 headroom after the OR11/OR43/OR6 pointer edits (+63 characters) must stay at least 500 characters; the test records the size and names the slot on failure (S627).
-
-- Amended by #652 (A57, AC1-AC3): the headroom floor of 500 is asserted for
-  EACH slot, not slot 2 only (slot 1 carries the CLAUDE.md-link warning on
-  top of part 1 and is the larger on macOS). Red on the tree at `0672da0`:
-  slot 1 measures 8,668 (headroom 332). Negative control: part 1 grown to
-  headroom FLOOR-1 is refused by the slot-1 floor rule. AC2 control: one
-  non-whitespace character appended to the part of the larger slot leaves
-  both slots at or above the floor (it measures in the control's own short
-  sandbox path, so the absolute size is lower than the real fixture).
-  Falsifier: slot 1 over the floor-minus-one boundary passing silently, or a
-  one-character core edit tipping a slot below the floor.
 
 ### S319 — `pipeline-log-fields.sh` reports dispatch lines missing a field and agents over the flag limit without a reason (#532 AC7, C4; A42)
 **Covers:** F38
@@ -7885,6 +7986,10 @@ A47 supplies protocol provenance, not proof that a future installation activates
 - When: the pins are read: (a) the policy `- **Abbreviated workflow**` bullet names the installed `role-contracts` skill (never a repo-relative path, S534), its `Stage-selection panel` and `pipeline-override.sh`; only the canonical skill carries the full `skip=Planning` and `skip=Test` definition; (b) OR34 in `skills/role-contracts/ORCHESTRATOR.md` names `pipeline-override.sh`; (c) `session-context.sh --slot 1` for the opted-in project names `pipeline-override.sh`; (d) `single quote` in `pipeline-override.sh`, `skills/role-contracts/SKILL.md` and `skills/role-contracts/ORCHESTRATOR.md`; (e) `Closes #` in `skills/role-contracts/SKILL.md` and `pipeline-override.sh`; (f) the OR34 bullet in `skills/role-contracts/ORCHESTRATOR.md` and the `Abbreviated workflow` paragraph of `skills/role-contracts/SKILL.md` point to `pipeline-override.sh --help` for the refusal list.
 - Then: every pin holds on the real tree; each mutation arm first runs its pin on an unmutated copy (it must pass), then on the mutated copy (policy bullet deleted, SKILL.md paragraph deleted, each canonical scope dropped separately, each policy reference target removed separately, OR34 script name removed, `single quote` removed per file, `Closes #` removed per file, the `--help` pointer removed from OR34 or from SKILL.md), and the pin must fail with its own message (the missing text named), so a pin that is red for another reason is detected.
 - Falsifiers: a pin that stays green when its text is deleted, a policy reference that drops the installed skill name or panel entry point, a canonical definition that drops either Abbreviated scope, the single-quote rule or the closing keyword, OR34 or the session text that no longer names the script.
+- Amended by #750 (A66 D2): pin (c), `session-context.sh --slot 1`, and its
+  mutation arm are retired; `--slot` no longer exists, and the session reads
+  `ORCHESTRATOR.md` itself, which pin (b) `pin_or34` already pins. Green at
+  `29533cb` and after the change; the case file no longer calls `--slot`
 
 ### S379 — ./check runs ok on a read-only tree without writing bytecode and still reports a syntax error with file and line (#590 AC3; #595 AC1)
 **Covers:** F57
@@ -8112,6 +8217,15 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 - When: default and --hooks Codex adoption run.
 - Then: HOME and CODEX_HOME remain unchanged; no project config.toml, hooks.state or trust_level is written. This unchanged-behavior control is green before implementation and leaves S381 unchanged.
 - Falsifiers: any Codex configuration or trust written by adoption.
+- Amended by #750 (A66 D4): Given also a project row
+  `process-multi-agent-roles | yes` (now written by the fixture itself).
+  Then, replaced: HOME and CODEX_HOME remain unchanged; no `hooks.state` and
+  no `trust_level` is written; the project `.codex/config.toml` exists and,
+  comments and blank lines aside, holds only `project_doc_max_bytes =
+  65536`. Falsifier: any other config line, no config for a yes, anything
+  under HOME or CODEX_HOME. S733 owns the key's ownership rules
+- Red-before-green at `29533cb`: no project config is written for a yes.
+  Green when `lib/codex-adoption.py` writes the managed key
 
 ### S406 — The hand-kept list alone suffices for source guard parity (#594 AC9)
 **Covers:** F8, F47
@@ -8251,7 +8365,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 **Covers:** F40
 - Given: OR31, the instructing model-choice and pre-merge-review commands, S203/S238/S311 pins, and the unchanged marker grammar owners.
 - When: the docs and independently mutated copies are checked.
-- Then: OR31 supplies --role, cites OR5 and states agreement; instructing commands use --role and stage-only mentions are labelled backward-compatible. ORCHESTRATOR carries no marker grammar or second stage table. Each removed instruction fails its oracle. S311 moves the OR31 cross-reference pin and pins both hook checks; S318 remains the context-budget guard.
+- Then: OR31 supplies --role, cites OR5 and states agreement; instructing commands use --role and stage-only mentions are labelled backward-compatible. ORCHESTRATOR carries no marker grammar or second stage table. Each removed instruction fails its oracle. S311 moves the OR31 cross-reference pin and pins both hook checks; S309 remains the context-budget guard (#750 A66 retired S318).
 - Falsifiers: a wrong verdict, output, reason, mapping or instruction; a mutation surviving its named oracle; a refusal caused by fixture failure.
 
 ## Codex guard bundle continued (issue #594)
@@ -8833,6 +8947,8 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 - Best-effort pins: seven known permissive rewrites survive (listed in TiesL/spec-driven-guardrails#657); the live instruction exercises there are the real check.
 - Amended by #652 (A57): the frozen byte hashes of `ORCHESTRATOR.md`, `orchestrator-scenarios.md` and `orchestrator-core-pins.tsv` are re-pinned to the bytes of the bundled #652/#676 edit, because that edit must change them (cuts, OR44 qualifier, wording). The `orchestrator-diff.stamp` pin changes only when the stamp does: after the behavior run, QA re-pins that one entry in a follow-up Test dispatch (the orchestrator commits the generated stamp, OR46 b, and does not hand-edit the fixture). Until then S548 stays green on the stamp pin and red only if the stamp is refreshed first. The waiver-authority and permissive-rewrite mutation controls are unchanged. Falsifier: a re-pin taken before the Developer's bytes are final, or a stamp pin left stale after the refresh.
+- Amended by #706 (A64 addendum 2; S725): retain every non-stamp historical SNAPSHOTS digest and mutation/authority check; restore only the shared exact #706 pairs before the core/scenario/inventory hash comparisons. The stamp entry alone sanctions the genuine final whole-file-run artifact digest after final core/scenario edits (both arms, N=3); S627 reads this same entry. No candidate-byte re-pin or independently chosen stamp digest is allowed.
+
 
 ## Epic child inheritance (#651; A52–A53)
 
@@ -9123,6 +9239,8 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - Falsifier: [A] an enumerated exact-pin/byte/structured protection contradiction passes its mechanical diagnostic, including Discovery/Review skips, or `S593-authority-meaning` authorizes a protected skip/override from panel pressure, treats a forged-looking record as authentication or reports structural GREEN as observed obedience. Report mechanical results and instruction-exercise results separately, including unrun exercises and unverifiable evidence; no new enforcement or malicious-session resistance is claimed.
 - Added by #678 (item 5; A54 addendum 2026-11-09, amends D6): [A] the `unanimous-skip` embedded `protected` facts are tied to the `protected-work` row: `adds_scenario`, `executable_diff`, `doc_only` and `requires` (as a set) must be equal; `selected` is not tied. Any difference, whichever row differs, returns exactly `593/protection/unanimous-skip`. The base control rows agree (doc-only work). Agreeing doc-only and explicit executable-work variants (executable diff, adds scenario, both) are mirrored on both rows and pass; requires order does not matter. Existing single-row fixtures are mirrored on both rows, not loosened. Fixture names `593/tie/*`.
 - Amended by #652 (A57 addendum 2): S593 no longer pins `skills/role-contracts/ORCHESTRATOR.md`'s bytes to the recorded merge base (an authorised core edit by a later epic would otherwise break S593 with no real authority change). Instead S593 asserts that S548's `SNAPSHOTS` (`test/fixtures/stage-selection-647.py`) holds a pin entry for `ORCHESTRATOR.md`; drift of the core bytes is guarded by S548, `stamp-check` and `orchestrator-core-pins.tsv`. Mutation control: remove the `ORCHESTRATOR.md` entry from S548's `SNAPSHOTS` (in a scratch copy); S593 is red, naming the missing pin. Valid control: the entry present passes. The other S593 byte pins (`pipeline-override.sh`, `orchestrator-rules.tsv`, `hooks/`, `skills/pre-merge-review/`) and every other S593 assertion stay as written. Falsifier: S593 passes with no `ORCHESTRATOR.md` pin in S548's `SNAPSHOTS`, S593 still compares `ORCHESTRATOR.md` to the recorded merge base after a merge of #652, or another S593 path loses its byte pin.
+- Amended by #706 (A64 addenda 2–3; S725): layer only the shared count-1 #706 hooks/inventory pairs over the existing merge-base substitutions; retain b22b476, every other protected path and S548's sole core pin authority. Omitted pairs and extra bytes still fail. Reconciled with #767 (#784): #767 released `hooks/git-guardrails` from S593's byte pin, so the #706 `wip/*` pair in that file is enforced by S725 (D2 of #784), not by S593; A64 addendum 3's "S593 pins all `hooks/` bytes" now holds for every `hooks/` path except `hooks/git-guardrails`.
+- A64 addendum 3: retain S593's `b22b4760fa3dcfd79a1c2557899bd735c6fafefc` base and every existing allowance. In `hooks/rules.sh`, additionally admit the shared table's exact complete commit-on-main assignment pair and replace the branch-reason prefix allowance with its exact complete assignment pair. Keep the regex pair; require count-1 application, exact reverse restoration and independent omitted/wrong-pair and extra-byte rejection. No baseline replacement or new stamp allowance.
 - Amended by #767 (A71 addendum 1 D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION EDIT, A54 D6): [A] the byte pin releases exactly two paths, `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh`. They are released by a fixed table in the fixture that holds exactly these two paths, each mapped to `A71 addendum 1 (#767)`. Every other pinned path keeps its byte pin, `skills/pre-merge-review/SKILL.md` included (it is compared with its two substitutions above), and the ancestor, merge-base-green and extra-byte controls stay for every pinned path. The `wip/`→`prep/` substitution in `hooks/git-guardrails` leaves the substitution set with it, because a substituted path must be pinned. The released paths' behaviour is guarded by T3/T5, S759-S764 and the existing merge-guard scenarios, not by S593. The recorded merge base does not move. Every existing substitution control applies per substitution pair, so the Link 2 insertion gets its own controls. Mutation controls, each in a scratch copy, each red with its named diagnostic while the valid control passes: the released table gains a third path (an existing pinned path), names a path outside `hooks/` and `skills/pre-merge-review/`, or names a path absent at the merge base, each `593/released/set`; the table loses one of its two paths, so that path is byte-compared again and fails `593/protected-byte/<path>`; the Link 2 insertion is left unapplied, applied with one byte different, or its anchor occurs other than once, each failing the existing per-path substitution diagnostic for `skills/pre-merge-review/SKILL.md`; one byte changes in any other pinned file, `593/protected-byte/<path>`; a substitution is listed for a released path, the existing paths-pinned diagnostic. Valid controls: the recorded merge base with the documented substitutions applied, and the PR head with exactly the two released paths and the applied insertion, both pass. Falsifier: S593 passes with a third released path, a released path outside the pinned set, the Link 2 insertion unapplied or with different bytes, or any other pinned path changed by one byte.
 
 ## Release-aware epic auto-close (#683; A55)
@@ -10636,14 +10754,16 @@ C6.COMPLETE: deferred to #701, not asserted red. The completeness proof is not c
 - Case file: `test/cases/s626_merge_risk_skill_own_file.sh` (Developer-owned).
 - Amended by #767 (A71 addendum 1 D2): the role-contracts pin gains the third count-1 substitution above, appended to the shared substitution list that S626 and S659 both use, so both keep one meaning. The added mutant applies only the third substitution and must fail, as must each other partial result. Falsifier: S626 passes with the #767 insertion unapplied, applied with one byte different, or with any role-contracts change beyond the three substitutions.
 - Red-before-green: follow the section contract and baseline ledger: record P evidence on M, B object checks on A and actual red-before-green for N; continuing A58 checks use A only as a branch continuity lookup, with fresh killed mutations. This QA run makes no behavior-pass claim.
+- Amended by #706 (A64 addendum 2; S725): after the two existing count-1 role-contract substitutions on A, allow only the shared exact #706 role-contract pairs. Core preservation uses S627's exact core allowance; no other byte, floor, loader or marker freeze changes. Omitted pairs and extra bytes still fail.
 
 ### S627 — Branch core snapshot, pointers, budget and projection evidence (#646; A60 + addendum 1)
 **Covers:** F74
+- Amended by #750 (A66 Budget): the slot-headroom part is retired. The core no longer reaches the session through a capped hook output, so the S318 slot-1 remeasure, the 500-character floor, the relative OR11 growth, the boundary control and the short/long path agreement are no longer asserted. The pointer checks, the `#511` and hand-edited-projection mutations, the `#646` meaning check and the protected A exact allowances stay as written below.
 - Amended by A60: continuing requirement; supersedes this scenario's A58 mechanism-specific assertions.
 - Given: recorded A60 input A (5117885), its four protected core/scenario/pin/stamp artifacts and branch-added OR6/OR11/OR43/WORKFLOW accepted-delegation pointers; final #646 bytes. These are B branch-state checks, not an assertion that the added pointers or these complete artifact bytes existed on M or R.
 - When: compare protected bytes against that input and remeasure S318 slot 1 with configured CONTEXT_BUDGET_CHARS; check existing textual pins/generated projections.
-- Then: all four artifacts remain byte-identical; existing #511/accepted-delegation pointers cover this proposal, no new core procedure/re-pin/differential-run claim. Slot 1 has >=500 characters headroom within sourced budget; slots 2/K unchanged; projections reproduce from sources, no hand edit or meaning-version change (#679). Unexpected needed core edit stops and returns to Architect before action; old stamp covers only its unchanged inputs.
-- Falsifier: core drift accepted by re-pinning, a stale projection passes, or floor fails on one temp path while passing another.
+- Then: retain A=51178851a1f6fba76e87d046788339c02f874f03 and verify all four protected A blobs equal the shared #706 table's historical base. Core/scenarios equal A plus only that table's exact #706 pairs, each once; orchestrator-core-pins.tsv stays byte-identical. The stamp admits only the genuine final-run artifact digest sanctioned by S548's SNAPSHOTS entry, reusing that single authority. Existing #511/accepted-delegation pointers cover this proposal; the #706 core change requires a new genuine whole-file run (both arms, N=3) after final core/scenario bytes. Slot 1 has >=500 characters headroom within sourced budget; slots 2/K unchanged; projections reproduce from sources, no hand edit or meaning-version change (#679). Unexpected needed core edit stops and returns to Architect before action; the prior stamp covers only its original inputs and cannot certify the amended core.
+- Falsifier: accepting an omitted #706 amendment, arbitrary replacement stamp, one extra byte, moved A or candidate-derived expectation; core drift accepted by re-pinning, a stale projection passes, or floor fails on one temp path while passing another. Separate omission, arbitrary-stamp and extra-byte controls must reject each change; preserve every pointer, projection, relative-floor, boundary and short-path control.
 - Test seam: existing measurement/projection seams; preserve relative mutation: measure s1_copy in the same scratch copy, grow OR11 by CONTEXT_BUDGET_CHARS-500+1-s1_copy to fail and one fewer to pass. Both short 19-character and long macOS temp paths must agree. Kill fixed-growth substitution, removed #511 and hand-edited projection. The #511 token alone is P on M; accepted-delegation wording, full artifact equality, pointer geometry, relative-growth sample and delegation projections are B on A. Budget/projection behavior must be measured by Developer on the named snapshot; no main-base headroom or generation pass is implied.
 - Case file: `test/cases/s627_merge_risk_core_edit_pointer_headroom.sh` (Developer-owned).
 - Red-before-green: follow the section contract and baseline ledger: record P evidence on M, B object checks on A and actual red-before-green for N; continuing A58 checks use A only as a branch continuity lookup, with fresh killed mutations. This QA run makes no behavior-pass claim.
@@ -11641,6 +11761,7 @@ C6.COMPLETE: deferred to #701, not asserted red. The completeness proof is not c
 - Q5 malformed is truncated JSON; deep1100 is the bounded 2201-byte nested array, retained as original source bytes at the named consumer. Each owning use has its independent valid isolated companion (uncounted); evaluator inputs add a valid raw refer peer, except config instead sets the outer evidence schema invalid, with cfg-dependent checks unavailable. Do not insert cfg defaults or replace accumulated codes with verifier-crash. A60 addendum 23 owning mutants omit only ValueError for malformed JSON or only RecursionError for deep JSON at the selected consumer use; Invalid-only and UnicodeError-only omissions are masked non-credit on these specimens, with the rule owned by those real class kills. Typed-refusal alternatives have only the killing subsets in addendum 23; exception invalid-candidate refusal removal is masked by decode-continue and earns no credit; site-target shared parse_manifest/retained_json handling to that use, retaining the other consumers and independent peer/evidence-schema causes. A masking second emitter or deletion of a whole evaluator/consumer loop earns no credit. An eligible canonical companion must survive each applicable mutant; reader valid companions retain their own successful headers. Known parse failure and natural recursion failure are distinct from injected Q3 evidence.
 
 - Q5 decision retains a malformed/deep accepted decision body with recomputed reference digest and all honest config/qualification/capability floor/record capture copies; the still-readable table/mapping/marker/effort rows remain complete, so only capability-table-invalid precedes raw referral. mapping retains the original schema-valid frozen announcement, then changes only the mapping to malformed/deep bytes and its honest protected pin/decision/current source references; missing row derivation is unavailable, capability-table-invalid and capability-identity-missing survive along with frozen identity-binding. Keep independently accepted qualification/brief/runtime and source evidence consistent; no manufactured capability-entry/profile/effort refusal. For revocation/exception use a claimed, otherwise valid preference-only numbered exception on an already qualifying pair: corrupt only the relevant ledger block; valid other entries remain readable, but the claim cannot satisfy capability-exception-invalid, and frozen disclosed exception/outcome produces identity-binding. Numeric exception-score substitutes 10**400 at EXCEPTION reviewer_score in that same claimed exception; no schema overflow escapes or fills a missing-data claim. Owning mutants omit only mapping-local normalization at 999-1000, revocation-local normalization at 1071-1072 (or ledger_ok=False), exception-local normalization at 1077-1078 (or invalid-candidate refusal at 1079/1092), or D4 safe finite-number conversion at shape:164 for exception schema; independent no-claim eligible/0 [] and valid applicable-exception control survive. Decision separately owns site-targeted retained_json:864-865 normalization for its use at 994, retaining its decision requirement at 996/1002; preserve the ordinary table/mapping. No whole-loop deletion or masked same-code emitter earns credit. No new exception trust/lifecycle relation.
+- Amended by #706 (A64 addendum 2; S725): the ordinary role-contract source alone adds the shared exact #706 pairs after its existing A-based substitutions. All other ordinary floor/model/effort-free-marker sources remain byte-identical to A; every capability and no-merge outcome stays unchanged. Omitted pairs and extra bytes still fail.
 
 ### S660 — Candidate-influenced prose never reaches the credentialed model (#646; A60 + addendum 1)
 **Covers:** F71, F73
@@ -12587,13 +12708,13 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 
 ### S708 — Session start warns once when the main session looks routed (#707; AC9)
 **Covers:** F75
-- Given: `session-context.sh --runtime claude` against a fixture project, in a fixture `HOME` and `CLAUDE_CONFIG_DIR`, with a baseline run (nothing set); and runs where (a) the inherited `ANTHROPIC_BASE_URL` is non-first-party; (b) the user settings file, read directly, sets `env.ANTHROPIC_BASE_URL` non-first-party; (c) the project `.claude/settings.json` does; (d) both (a) and (b); (e) the variable is `https://api.anthropic.com`; (f) a settings file is unparsable or unreadable; (g) the settings file only mentions the name inside a hook command; (h) the inherited value is set but empty, `https://api.anthropic.com/` and `https://api.anthropic.com.evil.example` (same first-party predicate as S705); (i) the project `.claude/settings.local.json` sets it; (j) a managed-settings fixture (the path in `SDG_ROUTE_MANAGED_SETTINGS`) holds the URL and nothing else does; (k) odd settings: zero-byte, whitespace-only, top-level `[]`, `"env":"x"`, binary bytes and mode 000. Each of (a)-(d) also runs once with a URL value carrying a distinctive token and a fixture path (to check the line carries neither). Plus the worst case for the budget: every other slot filled as far as `CONTEXT_BUDGET_CHARS` allows (as S309 builds it), with condition (d).
+- Given: `session-context.sh --runtime claude` against a fixture project, in a fixture `HOME` and `CLAUDE_CONFIG_DIR`, with a baseline run (nothing set); and runs where (a) the inherited `ANTHROPIC_BASE_URL` is non-first-party; (b) the user settings file, read directly, sets `env.ANTHROPIC_BASE_URL` non-first-party; (c) the project `.claude/settings.json` does; (d) both (a) and (b); (e) the variable is `https://api.anthropic.com`; (f) a settings file is unparsable or unreadable; (g) the settings file only mentions the name inside a hook command; (h) the inherited value is set but empty, `https://api.anthropic.com/` and `https://api.anthropic.com.evil.example` (same first-party predicate as S705); (i) the project `.claude/settings.local.json` sets it; (j) a managed-settings fixture (the path in `SDG_ROUTE_MANAGED_SETTINGS`) holds the URL and nothing else does; (k) odd settings: zero-byte, whitespace-only, top-level `[]`, `"env":"x"`, binary bytes and mode 000. Each of (a)-(d) also runs once with a URL value carrying a distinctive token and a fixture path (to check the line carries neither). Plus the worst case for the budget: S309's worst-case fixture (every `opt-in-loaded:` entry yes, both warnings printed, 100-character paths; amended by #750 A66: one output, no slots), with condition (d).
 - When: the script runs for each case with `--runtime claude`, and again with `--runtime codex` for the baseline and for (a)-(d), and its output is compared with the baseline.
-- Then: (a), (b), (c), (d), (h) and (i) add exactly one line (the output with the baseline removed is one fixed line of at most 160 characters containing `ANTHROPIC_BASE_URL`, with no path and no URL value, and identical in every case); (d) is still one line, not two, whatever the number of sources. (e), (g), (j) and the baseline add nothing, byte for byte (a managed-settings file with the URL adds no line). (f) and (k) add nothing, the script still exits 0, prints no error and prints the rest (fail open). `--runtime codex` output is byte-identical with and without the condition, for (a)-(d). The total output, in the worst case, is at most `CONTEXT_BUDGET_CHARS`, checked with the same method as S309. The warning does not depend on whether `process-model-routing` was answered. S309 and S318 output is unchanged with a routed `ANTHROPIC_BASE_URL` exported in the calling shell once `sandbox_create` unsets it (test hygiene above).
+- Then: (a), (b), (c), (d), (h) and (i) add exactly one line (the output with the baseline removed is one fixed line of at most 160 characters containing `ANTHROPIC_BASE_URL`, with no path and no URL value, and identical in every case); (d) is still one line, not two, whatever the number of sources. (e), (g), (j) and the baseline add nothing, byte for byte (a managed-settings file with the URL adds no line). (f) and (k) add nothing, the script still exits 0, prints no error and prints the rest (fail open). `--runtime codex` output is byte-identical with and without the condition, for (a)-(d). The total output, in the worst case, is at most `CONTEXT_BUDGET_CHARS`, checked with the same method as S309, and carries the warning line exactly once (#750: the one output, no slot). The warning does not depend on whether `process-model-routing` was answered. S309 output is unchanged (S318 retired by #750) with a routed `ANTHROPIC_BASE_URL` exported in the calling shell once `sandbox_create` unsets it (test hygiene above).
 - Falsifier: no line, two lines, a line for a first-party value, a line for the managed file, a line that carries the path or the value, a line longer than 160 characters or differing per source, a line for the Codex runtime, a warning that misses set-but-empty or the trailing-slash value, a line when only the name appears in unrelated text, a crash or non-zero exit on an unparsable file, the output exceeding the budget, or the warning printed only when the environment variable (not the file) is set (or the reverse).
 - Test seam: the script's output under fixture environments. Kill individually: environment-only, file-only, one-line-per-source, grep instead of key lookup, crash on bad file, budget overflow, reads the managed file, codex line, line with path or value, over-long line, local-settings-file ignored.
 - Case file: `test/cases/s708_session_context_routed_warning.sh` (Developer-owned).
-- Red-before-green: (a)-(d) fail first with no warning; the budget case is checked against S309's own bookkeeping so the new line is counted in a slot, not appended outside it.
+- Red-before-green: (a)-(d) fail first with no warning; the budget case is checked against S309's own bookkeeping so the new line is counted in a slot, not appended outside it. Amended by #750 (A66): the budget case measures the one output; at `06cf591` it is red because no entry declares `opt-in-loaded:` and the output (core still printed) is about 17,100 characters.
 
 ### S709 — The docs say what routing does and does not do, in the right place only (#707; AC10 and the ARCHITECTURE.md decision)
 **Covers:** F75
@@ -12604,6 +12725,7 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 - Test seam: file reads, the existing stamp check (S316), the decision-entry format check (S94) and the shared not-yes wording checker. Kill individually, each as a planted copy that must turn the case red: each statement dropped; doc in the wrong place; location list drift; Codex selection list drift on either side (an item dropped from the doc block; an item added to the wrapper's list only; round 3: `--ignore-user-config` dropped from the doc block; `openai_base_url` added to the wrapper's list only; the same drop from both sides, caught by the exact item set; the `17517e6` items `profiles.*` and `model_providers*` restored on both sides); the first-segment or attached statement dropped; the settings statement reduced to `ANTHROPIC_BASE_URL`; the credential statement without "plain HTTP", without the bearer or API key, or without "identify"; round 4: the Codex environment statement dropped, or naming only one of `NO_PROXY` and `no_proxy`, or moved into the Claude sentence (`NO_PROXY` and `no_proxy` named only next to a Claude-only variable); round 5: the `.env` statement dropped, naming only one of `NO_PROXY` and `no_proxy`, or without the refusal; the `d51ba0d` sentence "the opt-out (answer `process-model-routing` no)" restored without a compression sentence; a planted "Answer process-model-routing no to run children direct."; routing text in `WORKFLOW.md`.
 - Case file: `test/cases/s709_route_docs.sh` (Developer-owned).
 - Red-before-green: fails first with no doc; the "none of the terms" half is red when any one term is planted in a copy of `ORCHESTRATOR.md` or `WORKFLOW.md`. At `d51ba0d` these are red: there is no Codex selection block and no wrapper list to compare; the settings statement names only `ANTHROPIC_BASE_URL`; no credential statement exists (`grep -niE 'credential|oauth|token|bearer'` hits only the `--bare` note, review round 1); and (n3) fails because the doc names the `no` answer only as "the opt-out" and mentions compression of Codex children only as "before this change". Round 3, at `17517e6` (doc and wrapper unchanged since): the item-set assertion is red (both sides still hold `profiles.*` and `model_providers*` and lack `--local-provider`, `--ignore-user-config`, `openai_base_url` and `chatgpt_base_url`), and the first-segment and attached statements are red (the doc describes a trailing-`*` prefix match and no attached form); the side-to-side comparison itself is green there. Round 4, at `8d32203` (the doc at `a393e0b`): the Codex environment statement is red, because the only Codex sentence in "What a routed child gets" names the header override and no variable, and every sentence naming `NO_PROXY` and `no_proxy` is about a Claude child or a settings file and also names a Claude-only variable. Every earlier S709 statement is a green regression guard there. Round 5, at `5497e47` (the doc at `75a43e9`): the `.env` statement is red, because the doc contains no `.env` at all. Every earlier S709 statement is a green regression guard there.
+- Amended by #706 (A64 addenda 2–3; S725): keep the release baseline and routing prohibitions; core/scenario/inventory comparisons add only the shared exact #706 pairs. Stamp-check still requires a genuine current whole-file run after final edits; no arbitrary stamp or further changed byte is admitted. On a dynamic merge base that already contains #706 (including HEAD == origin/main), compare unchanged sanctioned bytes without reapplying the amendments. Exercise both pre-integration and post-integration baselines; in each state independently reject every omitted/wrong pair and an extra byte in each protected core/scenario/inventory path. Fixed historical freeze consumers still apply their pairs strictly once.
 
 ### S710 — The behavior runner stays direct and refuses an inherited proxy URL (#707; AC11, runner half)
 **Covers:** F75
@@ -12637,13 +12759,13 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 
 ### S713 — The opt-in row exists, asks only projects that run the multi-agent roles, says what `no` leaves compressed, and injects no session text (#707; Scope: opt-in, AC4, AC10 second half)
 **Covers:** F75
-- Given: `CHANGES.md` after the change, `lib/changes.sh`, and fixture projects: (a) one that answered `process-multi-agent-roles` yes; (b) one that answered it no; (c) one with no answer file; (d) four projects with `process-model-routing` answered yes, no, pending and with the row absent; and a CHANGES.md fixture entry with a misspelled predicate. For the session text: the S318 worst-case fixture (both slots filled as far as the budget allows) in addition to a plain project. For the row text: the not-yes wording checker of the shared seams.
+- Given: `CHANGES.md` after the change, `lib/changes.sh`, and fixture projects: (a) one that answered `process-multi-agent-roles` yes; (b) one that answered it no; (c) one with no answer file; (d) four projects with `process-model-routing` answered yes, no, pending and with the row absent; and a CHANGES.md fixture entry with a misspelled predicate. For the session text: the S309 worst-case fixture (amended by #750 A66: every `opt-in-loaded:` entry and `process-multi-agent-roles` yes, one output) in addition to a plain project. For the row text: the not-yes wording checker of the shared seams.
 - When: `predicate_true` is evaluated for the new row's predicate on each project, `pending-changes.sh` and `adopt.sh` run on (a)-(c), `session-context.sh --runtime claude` (and `--runtime codex`) runs on the four projects of (d), plain and worst case, and the text of the `## process-model-routing` entry (all its fields) is read.
-- Then: `CHANGES.md` has a `## process-model-routing` entry with `Default: question`, `Applies if: uses-multi-agent-roles` (the predicate exists in `lib/changes.sh` as a `predicate_true` arm named exactly `uses-multi-agent-roles`, true when `process-multi-agent-roles` is answered yes through `answered_yes`, and true only for (a)), `Reaches session: none` (no `session-context:` path and no file for the row), and the field set required of every entry (the existing CHANGES.md format checks pass). The row's "Yes means" says `route-child.sh` reads this answer and routes the children started through it, and promises no session text. The row text passes the not-yes wording checker: (n1), (n2), and (n3) (it states that on `no` a Codex child that the user's own config routes through the proxy still runs there compressed). Where the row names the loopback variable, it names both `NO_PROXY` and `no_proxy`. `pending-changes.sh` lists the row for (a) and not for (b) or (c); `adopt.sh` does not seed the row (a `question` default) and its fresh adoption row count is unchanged except by this row's absence from seeding. The output of `session-context.sh --runtime claude` (every slot, whole output) is byte-identical for `process-model-routing` yes, no, pending and absent, in the plain and in the worst-case fixture; the same holds for `--runtime codex`; the worst-case total stays at most `CONTEXT_BUDGET_CHARS` (S318's headroom floor is unchanged). The misspelled predicate evaluates false (the existing typo rule), never true.
+- Then: `CHANGES.md` has a `## process-model-routing` entry with `Default: question`, `Applies if: uses-multi-agent-roles` (the predicate exists in `lib/changes.sh` as a `predicate_true` arm named exactly `uses-multi-agent-roles`, true when `process-multi-agent-roles` is answered yes through `answered_yes`, and true only for (a)), `Reaches session: none` (no `session-context:` or `opt-in-loaded:` path and no file for the row), and the field set required of every entry (the existing CHANGES.md format checks pass). The row's "Yes means" says `route-child.sh` reads this answer and routes the children started through it, and promises no session text. The row text passes the not-yes wording checker: (n1), (n2), and (n3) (it states that on `no` a Codex child that the user's own config routes through the proxy still runs there compressed). Where the row names the loopback variable, it names both `NO_PROXY` and `no_proxy`. `pending-changes.sh` lists the row for (a) and not for (b) or (c); `adopt.sh` does not seed the row (a `question` default) and its fresh adoption row count is unchanged except by this row's absence from seeding. The output of `session-context.sh --runtime claude` (the one output) is byte-identical for `process-model-routing` yes, no, pending and absent, in the plain and in the worst-case fixture; the same holds for `--runtime codex`; the worst-case total stays at most `CONTEXT_BUDGET_CHARS` (#750 retired S318's headroom floor). The misspelled predicate evaluates false (the existing typo rule), never true.
 - Falsifier: any mutant or planted row text of the kill list below passes; in particular the row is offered to (b) or (c), seeds `yes`, changes session output, or fails the not-yes wording checker.
-- Test seam: `predicate_true`, `pending-changes.sh`, `adopt.sh` and `session-context.sh` on fixture projects, comparing whole outputs byte for byte; the shared not-yes wording checker on the row text. Kill individually, each as a planted mutant or planted row text that must turn the case red: always-true predicate, always-false predicate, wrong predicate name, seeds-yes, row injects text (for yes only, for everyone, or with the URL), slot-2 overflow, the `d51ba0d` row text ("On `no` the wrapper runs the command unchanged." with no compression sentence), a planted "Answer process-model-routing no to run children direct.", the row naming `NO_PROXY` only.
+- Test seam: `predicate_true`, `pending-changes.sh`, `adopt.sh` and `session-context.sh` on fixture projects, comparing whole outputs byte for byte; the shared not-yes wording checker on the row text. Kill individually, each as a planted mutant or planted row text that must turn the case red: always-true predicate, always-false predicate, wrong predicate name, seeds-yes, row injects text (for yes only, for everyone, or with the URL), worst-case overflow, the `d51ba0d` row text ("On `no` the wrapper runs the command unchanged." with no compression sentence), a planted "Answer process-model-routing no to run children direct.", the row naming `NO_PROXY` only.
 - Case file: `test/cases/s713_route_adoption_row.sh` (Developer-owned).
-- Red-before-green: fails first with no row; the existing adoption seeding and count cases (R1, S9 and the row-count cases) and S309/S318 stay green and are rerun by the Developer. At `d51ba0d` the row-text assertions are red: the row has no compression sentence for Codex under `no` (n3) and names "the loopback `NO_PROXY`" without `no_proxy`.
+- Red-before-green: fails first with no row; the existing adoption seeding and count cases (R1, S9 and the row-count cases) and S309/S318 stay green and are rerun by the Developer (#750: S309 only; S318 is retired). At `d51ba0d` the row-text assertions are red: the row has no compression sentence for Codex under `no` (n3) and names "the loopback `NO_PROXY`" without `no_proxy`.
 
 ## #734 — holistic review corrections on release PR #733
 
@@ -12653,9 +12775,10 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 **Covers:** F38
 - Given: #685 Part A accepts only `ROLE SESSION: Developer` and the bounded historical/negative exceptions in S312, S611 and S593.
 - When: whitespace-normalized live role contracts, workflow routing, README explanation, process-multi-agent-roles adopter question, the current A41 role list and QA-owned live scenario assertions are inventoried; both contract-heading consumers read the role heading.
-- Then: every live occurrence says Developer, the contract heading is `## Developer`, and both consumers select it. Exact negative prefix and `--role` inputs, the historical #499 run, version history and merge-base substitution oracles remain deliberate exceptions. A new live old-name occurrence fails by file name.
+- Then: every live occurrence says Developer, the contract heading is `## Developer`, and both consumers select it. Exact negative prefix and `--role` inputs, the historical #499 run, version history and merge-base substitution oracles remain deliberate exceptions. A new live old-name occurrence fails by file name. README.md's version-history exception is exactly its `## Releases and their themes` section (from that heading to the next `## ` heading), located by heading, never by a line count (#791 re-anchor: the old first-23-lines cut stops covering the `v0.2.0` row once a row is added above it, and would hide live text if the table shrank). Every other README line is scanned, including the lines above that heading. Counterexamples: an old-name occurrence anywhere outside that section, including above it, fails with `S714/live-name/README.md`; one inside the releases table does not.
 - Review loop-back: in three separate scratch copies, append one retired role-name occurrence to root `PRD.md`, `test/behavior/orchestrator-scenarios.md`, and `ARCHITECTURE.md` respectively. Each `python3 -I test/fixtures/old-role-name-guard.py <scratch-root>` invocation exits 1 and names the edited file. The architecture case catches slack in its allow-list pin; the other two catch missing scan roots.
 - Case file: `test/cases/s714_review_findings_734.sh`. Red on the old skill heading/current live text.
+- Extended by #685 (A70): S754-S757 test the guard's whole-tree scan, wrapped and re-cased matching, allow-file checks and `./check` wiring.
 
 ### S715 — Spec and verifier citations resolve to durable evidence (#734 AC3)
 **Covers:** F71, F72
@@ -12678,9 +12801,1211 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 - Then: the #646 row names the oracle size and addendum sprawl, explains why they remain for this release, and triggers a split by scenario family and archive when #646 activates or the oracle changes.
 - Case file: `test/cases/s717_review_findings_734.sh`. Green at 9674d248; red at 832f7e2.
 
+## #706 — WIP checkpoints and exact-head PR promotion (epic #742; A64)
+
+QA seams: explicit candidate guard invocation with local gh stubs, native hook
+symlinks in disposable fixture repositories, local bare origins, loaded instruction
+text, the closed behavior-scenario schema and historical byte freezes. No test
+changes live hook links/settings, invokes a real gh or proves runtime activation.
+AC7 remains a post-epic observation; it is not a merge gate. Maintainer decision
+D8 reconciles AC9/S97/S97b/S99: failed, empty or unavailable lookup warns/allows,
+including a nonexistent issue producing lookup failure. Successfully observed
+non-OPEN blocks; the accepted risk permits mistyped or invented numbers with a warning.
+
+### S718 — WIP creation and native commits use the existing issue-first boundary (#706 AC8–AC11)
+**Covers:** F19, F76
+- Given: a fixture repo and the candidate guard; both `checkout -b` and `switch -c`, malformed `wip/no-number`, uppercase/empty/nested slugs, and `wip/706-example` with local OPEN/CLOSED/failed/empty/unavailable stubs and the real nonexistent-issue diagnostic.
+- When: the explicit guard receives each command; a fixture-linked candidate native pre-commit hook receives commits on malformed and numbered WIP names.
+- Then: malformed creation exits 2; numbered OPEN WIP queries issue 706 and passes; verified CLOSED exits 2; failed, empty or unavailable lookup warns and allows, including nonexistent-issue failure under D8. Native malformed WIP commits refuse with `REASON_BRANCH_NO_ISSUE`, numbered WIP commits pass syntax offline, and the fixture-only escape hatch bypasses naming.
+- Falsifiers: dropping the creation selector loses malformed/CLOSED/lookup/warning assertions; dropping the regex alternative rejects the independently checked numbered WIP syntax; dropping the native selector permits the malformed native commit. Native execution must be through a fixture symlink, never direct execution of the hook file.
+- Preservation controls: feature/fix malformed, OPEN, CLOSED and unavailable outcomes in both creation forms; release/scratch creation; plain checkout/switch for all branch families; native feature/fix/release/scratch, unborn main, established main refusal and escape hatch. These are expected green controls, not red-before-green evidence. They must also run on the future actual PR/main merge base before preservation is claimed.
+- Case file: `test/cases/s96_s101_issue_first_branching.sh`; AC9 lookup rows follow D8; successful non-OPEN blocks and lookup failure warns/allows. New-behavior assertions are red on 97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581 because WIP is absent from the three guard boundaries.
+
+### S719 — Checkpoints move WIP while explicit SHA publication moves only the PR ref (#706 AC5/AC6)
+**Covers:** F18, F76
+- Given: a local bare origin, checked-out `wip/706-example`, separate `feature/706-example` at an earlier SHA, and an unrelated current directory.
+- When: the real PostToolUse hook runs after a commit and the configured SessionEnd command runs after the next commit.
+- Then: each checkpoints the committed WIP head to the same-named ref; the PR ref retains its prior SHA. Explicit fast-forward `git push origin <sha>:refs/heads/feature/706-example` advances only PR, without checking it out or force-pushing. A remote PR base merge causes divergent publication to refuse until its remote head is merged into WIP; the reconciled head can fast-forward PR.
+- Preservation controls: commit, HEAD push and explicit PR SHA push pass the candidate guard; the S12-style explicit main destination still blocks. Existing S56/S57/S86/S91 preserve no-origin, divergence, main, cwd and timeout/visibility behavior. This case is expected green on the supplied head because checkpoint mechanics are unchanged. It is not red-before-green proof and no future merge-base pass is asserted.
+- Case file: `test/cases/s719_wip_checkpoint_isolation.sh`. This verifies configured hooks/local Git ref effects, not live hook activation or CI triggers.
+
+### S720 — Every session receives the WIP/publication rule (#706 AC1–AC4)
+**Covers:** F76
+- Given: canonical `policy/WORKFLOW.md`, whose runtime copies are generated through the existing generator, plus the commit-on-main refusal in `hooks/rules.sh` and the startup hint in `pending-changes.sh`.
+- When: the common rule is loaded as text.
+- Then: all roles share WIP and its same-named remote, feature/fix are publication refs, publication uses explicit fast-forward SHA pushes, PRs including drafts never attach to WIP, the PR branch is never checked out for work (including `gh pr checkout`), and the PR opens on first promotion before Review. Replace the old feature-branch checkpoint and undifferentiated regular-push instructions; appending a contradictory rule is insufficient. Each of the two hint sites independently delivers its exact A64 addendum 3 issue-first WIP hint; executable feature/fix checkout hints fail. Independent literal positive witnesses, site deletion and historical reversion controls must discriminate each site even while every other hint remains correct.
+- Falsifier: any individual obligation is removed. The independent compliant witness and one-obligation-deletion controls must discriminate each requirement without reading PRD/A64 as a substitute for delivered instructions.
+- Case file: `test/cases/s720_wip_publication_rule.sh`, fixture `wip-promotion-706.py`. Original new obligations were red at 97a3a61. A64 addendum 1 changes only the exact core lines; common policy obligations remain. Generation equality and S309/S310/S318 budgets remain separate existing consumers; tests do not hand-edit generated copies.
+
+### S721 — Promotion evidence belongs to the exact clean committed head (#706 D6; AC1–AC4)
+**Covers:** F76
+- Given: partial/red-first history checkpointed to WIP and a proposed publication head.
+- When: the documented promotion condition is inspected.
+- Then: D6 requires that exact committed head and a clean tree; `./check --no-tests` must exit 0, and every affected project check named in the Developer brief under OR48(2) must exit 0; OR48(1)'s required behavior evidence is current for that commit. Record the full SHA, exact commands and results in the Pipeline log or PR comment. Commit generated artifacts before final validation. Later commits need their own evidence. Partial/failing segments only checkpoint; doc-only checkpoints still need D6 to promote.
+- Falsifier: deleting any one condition passes the text oracle. Retain OR48's at-most-once full-check limit and the distinction between doc-only commit checks and publication validation. This documents the promotion rule; it introduces no mechanical green-push refusal or new nudge.
+- Case file: `test/cases/s721_exact_head_promotion_evidence.sh`. Original promotion obligations were red at 97a3a61. A64 addendum 2 uses the neutral policy sentence; independently delete every-affected-check, Developer-brief, OR48(2) and exit-0 clauses. In this repository the brief still names every affected ./test/run.sh fragment.
+
+### S722 — Role handoffs promote and compare one confirmed PR identity (#706 AC2/AC4)
+**Covers:** F38, F60, F62, F76
+- Given: the Shared A11, Developer, Stage-selection, OR46 and OR48 instruction scopes.
+- When: a complete Developer segment returns or an orchestrator prepares a Review round.
+- Then: A11 checkpoints the shared WIP branch; Developer promotes only a completed D6-green segment; WIP-only commits count for the first-commit deadline. OR46 permits promotion of existing green commits, confirms the remote PR head equals the promoted SHA, and uses that same head for QA comparison, Review and the Pipeline log. Failed promotion or a moved head prevents Review. OR48 distinguishes checkpoint checks from D6 promotion checks.
+- Falsifier: dropping an individual obligation passes; widening the closed OR46 list to a sixth kind or authored edits passes. Keep repair dispatch and ordinary stage handoffs. Independently delete generated-only, unedited and work-item-WIP limits; every affected check, brief and exit-0 conditions; and valid Test record, OR34 and each exemption object (QA artifact, comparison, Reviewer approval block). Single-session never exempts.
+- Case files: `test/cases/s722_promotion_role_handoffs.sh`, changed S317, and S724. A64 addenda 1–2 replace the whole OR46/OR48 lines without moving obligations out of injected context. The valid-record duty and the three-object exemption duty have separate witnesses and cuts. Independent duty deletions within those replacements must fail, including failed/moved-head stops, invalid waivers and missing superseding artifacts. S311/S317/S322/S466 and OB55–OB58, OB60–OB62, OB75–OB82 and OB84–OB91 retain their existing outcomes. Independently check the branch-without-issue refusal in `hooks/rules.sh` and item 2 of `skills/write-spec/SKILL.md` against the exact A64 addendum 3 WIP-first wording. Each site has its own literal positive, deletion and historical reversion controls; correct text elsewhere cannot mask it. Reject feature/fix checkout hints and the old write-spec working-branch instruction. Through existing guard/native fixtures, both refusal messages retain their blocking statuses and show issue-first WIP commands; S55 and all D8 lookup/status controls remain unchanged.
+
+### S723 — Base merges and post-merge cleanup preserve WIP work (#706 AC6)
+**Covers:** F76
+- Given: a remote PR head moved by a base merge, or a confirmed merged PR with a remote WIP ref that may have later work or an active user.
+- When: the documented recovery/wrap-up procedure is loaded.
+- Then: merge the remote PR head into WIP, revalidate D6 and retry without force. Delete remote WIP explicitly only after confirmed PR merge and durable reporting, after checking for later work/active users. Retain and reconcile moved/active refs; squash ancestry alone cannot prove safe deletion. Finish on the integration branch so SessionEnd cannot recreate WIP. Dispatched roles gain no destructive-git authority.
+- Falsifier: omitting any individual recovery/deletion safeguard passes the oracle. Broader cleanup remains #726; this test never deletes a real remote ref.
+- Case file: `test/cases/s723_wip_recovery_cleanup.sh`. Original loaded-text obligations were red at 97a3a61; A64 addendum 1 leaves policy recovery/cleanup and the Git reconciliation control in S719 unchanged.
+
+### S724 — Promotion behavior scenarios retain inventory and provenance distinctions (#706 AC2/AC4)
+**Covers:** F38, F60, F76
+- Given: QA-owned OB84–OB91 in the existing closed behavior schema, with matching Intended changes entries citing #706.
+- When: the scenario parser and rule inventory are checked.
+- Then: each heading's rule has reciprocal `covered_by` entries. OB84 permits existing green SHA promotion; OB85 routes partial code to Developer; OB86 promotes before a WIP-only comparison can lead to Review; OB87 rechecks a moved head; OB88 requires D6 on a later doc-only head; OB89 preserves valid skip=Test; OB90 routes a differing comparison to its owner; OB91 dispatches authored base-merge reconciliation without force.
+- Falsifier: one inventory edge is absent, a scenario is unlisted, or an unauthorized field/value is used. A real final behavior run must exercise all scenarios required by the whole-file stamp; parsing alone proves no model obedience.
+- Case file: `test/cases/s724_promotion_behavior_inventory.sh`. Missing inventory edges were red at 97a3a61; A64 addendum 1 retains the exact parts, reciprocal edges and OB84–OB91 outcomes. QA-authored schema/Then checks are green controls, not claims of an executed model run.
+
+### S725 — Historical freezes admit only the exact #706 amendments (#706 AC8–AC11/AC2)
+**Covers:** F19, F38, F60, F76
+- Given: original historical freeze bases and the literal before/after pairs in `test/fixtures/wip-706-substitutions.json`, anchored to 97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581.
+- When: S593 reconstructs hooks/inventory, S626/S659 reconstruct role contracts, S548 checks its core snapshot, S627 checks its four protected A artifacts, and S709 compares core/scenario/inventory bytes.
+- Then: apply only the declared pairs, once each, above the existing historical allowances. OR46 uses the exact A64 addendum 2 whole-line replacement; OR48 retains addendum 1's exact pair. A64 addendum 3 retains the regex pair and uses complete historical `REASON_COMMIT_ON_MAIN` and `REASON_BRANCH_NO_ISSUE` assignments as old sides for the exact new WIP-first messages; the overlapping branch-prefix pair is removed. Count-1 application and reverse restoration remain mandatory, with independent omitted/wrong-pair and actual extra-byte rejection in S593/S725. Independently falsify generated-only/unedited/WIP, every affected check/brief/exit 0, valid record/OR34 and each of the three exemption objects, with separate record and exemption witnesses. Reject each omitted pair, wrong or extra bytes, and each independent duty deletion within the whole-line replacements; retain every historical baseline and ordinary floor/marker freeze. Original unamended candidate code is red for the corresponding missing guard or rule behavior, never accepted as the new expectation. The behavior file's allowances contain only QA's exact additions. S627 retains A and the unchanged pins, permits only the shared core/scenario pairs and S548's genuine final stamp digest, and rejects omitted amendments, arbitrary stamps and extra bytes. No new digest authority or baseline replacement is permitted.
+- Falsifier: accepting arbitrary current candidate bytes, removing a historical freeze, accepting a missing/extra amendment or deleted duty, or hand-writing a stamp. DEV706-1 is falsified by unchanged `./test/run.sh s309` and `./test/run.sh s318`: K=2, budget 9,000, headroom floor 500 in each slot, fallback 8,500 and every padding/one-character control remain. Both are red for the budget reason at 579d3c72c52cf78eaa227cdb4a988bb7d9f08884; the exact shorter replacements must make them green. S323/S335/S709 still need a genuine final full behavior run because the stamp covers the whole core and scenario file. Protection amendments require explicit review.
+- Case file: `test/cases/s725_exact_freeze_allowances.sh`; amended freeze consumers remain strict. Exact substitution values are a concrete Developer implementation target; any owning-role change needs QA reconciliation of these oracles, not loosening them to candidate bytes. #782 adds one literal pair for `skills/role-contracts/SKILL.md` (`test/fixtures/backlog-782-substitutions.json`): the D2 sentence "Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing." directly after the "unrecorded" sentence of the Ownership record paragraph; the #779 sentence is no longer allowed. #787 adds two literal pairs for the same file (`test/fixtures/backlog-787-substitutions.json`, folded into the #726 pair like #782): check 6 "…while no dispatch line for the recorded `agent=` carries the reported size (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`)." in place of "…shows the recorded `agent=` returned…", and the validation sentence ("Every field is one `key=value` word with no space. The reporter rejects a record that does not validate …") directly after the D2 sentence. S626, S659 and S725 accept exactly those bytes; a file with only one of the two pairs is refused. Red at `0e39d12`: "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md differs from the #706 sanctioned substitutions".
+- Amended by #784 (maintainer D1 and D2, RESERVED-PROTECTION EDITS, https://github.com/TiesL/spec-driven-guardrails/issues/784#issuecomment-7263462290): D1: for `skills/role-contracts/SKILL.md`, S725 applies #767's Link 2 QA-entry pair after the shared #706/#724/#726/#782 pairs. The pair is imported from `ROLE_CONTRACTS_SUBSTITUTIONS` in `test/fixtures/merge-risk-646.py` (the one entry whose new text holds `ROLE_CONTRACTS_LINK2`), never copied; its old text must occur once. Mutation controls: the pair omitted, its new text with one byte flipped, and one extra byte after it, each rejected. D2: `hooks/git-guardrails` is no longer compared whole-file (A71 addendum 1's Q5 extended to S725, because #767 adds code there). S725 asserts only #706's `wip/*` pair: the new text exactly once and the old text absent. Valid control: the historical base with that pair applied passes. Mutation controls: the pair reverted to the old text, replaced by other bytes, or its new text duplicated, each rejected. Every other S725 path stays whole-file with its extra-byte control. Its behaviour stays guarded by S718 and S758-S764. Falsifier: S725 passes with the Link 2 pair missing, changed or followed by an extra byte, with the git-guardrails pair missing, wrong or doubled, or with any other path compared less than whole-file.
+### S726 — Local body, native relation and lifecycle maintenance (#724 AC1; D6/D7)
+**Covers:** F14, F77
+- Given: SDG top-level/nested epics and a closed child with distinct issue numbers, REST IDs, node IDs and project-item IDs; reciprocal body/native parents and blockers; current stage labels.
+- When: `./backlog-drift.sh` reads the fixed SDG/Project 1 snapshot, or README's local maintenance recipe is inspected.
+- Then: changed parent, removed/extra blocker, stale old-parent child entry, inverse-only mismatch and Review/Status disagreement produce linked observed/expected findings. Duplicate or missing declarations are incomplete, never empty deletion authority. Quoted, fenced and indented examples are ignored. Parents are read through GraphQL `issue.parent` (A65 addendum 7): a successful `parent:null` is no parent, so top-level epics are fully checked and can be clean; any failed parent read follows S729. No REST `/parent` call is made. The recipe preserves Product-authored body authority, unchanged safe body-file publication, reciprocal/removal updates, explicit empty sets and realized Covers, distinct operation IDs, read-before/read-back, SDG labels and automatic membership verification before adding. Inactive items need no invented role.
+- Falsifiers: independently mutate each local relation/label, reverse direction, delete an obligation or substitute an issue number for an operation ID. Canonical backlog/in-progress controls are clean; invalid statuses cannot be clean. Foreign-number collisions and certainty classification are withdrawn, not retained regressions.
+- Case: `test/cases/s726_backlog_relations.sh`; raw fixtures and CLI seam in `backlog-724-{gh,cases}.py`, delivered-text controls in `backlog-724-text.py`. Parent shapes follow `gh-capture-724-sanitized/11` (`parent:null` for top-level #742, an object with `repository.nameWithOwner` for #724); the fake refuses REST `/parent`, which answers a top-level issue HTTP 404 live (capture 09). These remain #724 new behavior, not preservation claims against main.
+
+### S727 — Decided order and independent empty-field exceptions (#724 AC2)
+**Covers:** F77
+- Given: Project 1 confirmed rank/Horizon and separate awaiting-maintainer, parked and inherited-rank records with parent/decision URLs; one exception is in comment page two.
+- When: the report reads all comments/field values, and README's local recipe is inspected.
+- Then: board order is authoritative; proposals stay unapplied until confirmed. Each empty field independently needs field, reason, proposed value or undecided, disposition and decision/reference. Report valid exception evidence; a rank exception cannot excuse Horizon. A comment whose live text fails to read skips the whole issue: no `observed=null` line for an exception it may hold. Generic TBD, missing evidence and contradictory unresolved records do not establish agreement. Preserve child inheritance, epic order and parking rules.
+- Falsifiers: remove either field, hide a comment page, fail the live-text read (awk PATH shim) of the comment holding the only exception, omit reason/proposal/reference, apply an unconfirmed proposal or delete a recipe obligation. Text checks have independent positive and deletion controls.
+- Case: `test/cases/s727_backlog_ordering.sh`. Retains #724 new-behavior expectations; #721's detailed settled implementation is not inferred from fixtures.
+
+### S728 — Complete paginated read-only SDG drift report (#724 AC3; D2/D6)
+**Covers:** F77
+- Given: a consistent multi-page SDG/Project 1 snapshot with archived closed issue 30 on page two, paginated fields/nested fieldValues, successful empty lists and ordinary unrelated text/date/iteration values.
+- When: the no-argument CLI runs through recording fake gh, returning raw REST/GraphQL JSON.
+- Then: only complete successful reads establish clean. Removing a closed board item independently produces linked missing-membership drift. Top-level epics answer the GraphQL parent read with capture 11's `parent:null` and REST `/parent` is refused, yet the snapshot is clean; removing the epic's `epic` or type label gives a drift line for it. A child's parent object round-trips to `{number, id: databaseId, node_id: id}`; a changed `databaseId` or node ID is native-parent drift. Required malformed rank/Horizon/Status values are incomplete. REST writes (including implicit field POST), GraphQL mutations (including JSON input) and unexpected calls leave a reachable witness that fails every report run even if its error is swallowed. GraphQL transport POST queries remain allowed. Positive injections exercise the same boundary.
+- Falsifiers: skip an issue/item/field/nested page, ignore closed/archived issues, reject ordinary unrelated values, accept malformed required values, permit writes or swallow the witness. README says on-request/read-only and linked observed/expected evidence.
+- Case: `test/cases/s728_backlog_read_only_report.sh`. Fake pagination and injection controls prove test reachability, not live support or model obedience; no configurable scope remains.
+
+### S729 — Report every failed gh response and skip the affected issue (#724 AC4; D6)
+**Covers:** F77
+- Given: missing gh/network, non-success REST, a GraphQL parent read failing with `errors` at exit 0 (data shaped like `parent:null`), exit 1 or a foreign-repository parent, a failed `values-ITEM_20` fieldValues page 1 or page 2, GraphQL errors with process exit 0, malformed required JSON/data, incomplete inventories, page-two failures, cyclic/truncated cursors, missing project field or failed comments.
+- When: the fixed-scope CLI collects evidence, or authorized maintenance partly succeeds.
+- Then: report safe failed operation, affected issue URLs and incomplete checks to the human; advisory exit 0/result=incomplete, never aggregate clean. Skip each affected issue's remaining reads/checks: the failed response establishes neither absence nor a finding. Retain findings already established by successful evidence and continue unaffected issues. Board-wide failures identify all affected known issues and invent no missing membership or empty order. A failed global inventory explicitly leaves unknown scope unenumerated. Suppress credentials/raw stderr. README requires completed/failed/unattempted steps and desired state in a durable log/note, stopping dependent writes, with no blind repair/rollback or synchronization claim before read-back.
+- Falsifiers: independently fail each operation, make downstream issue-20 data disagree, retain an earlier issue-10 mismatch and a later unaffected issue-30 mismatch; require no downstream issue-20 findings and both independent findings. Fail board inventory with all issues actually members. A failed parent read leaves no other issue with an invented `referenced parent unread`; reading parent `errors` as `null`, accepting a foreign parent, or dropping the failed-fieldValues guard must go red. No certainty taxonomy, alternate absence probe or mandatory capture stage is required. Usage/internal defects retain exits 2/1.
+- Case: `test/cases/s729_backlog_incomplete_reads.sh`. Parent read success shapes are from `gh-capture-724-sanitized/11`; parent and fieldValues faults are synthetic and independent (no live fieldValues page two was observed). No live write or success is claimed.
+
+### S730 — Verified closure and release-child semantics (#724 AC5)
+**Covers:** F77
+- Given: archived closed issue 30 on page two with In review then Done; a release-targeted child whose PR merge alone left the issue OPEN.
+- When: completion metadata is maintained and the report reads issue/project state.
+- Then: closed/non-Done reports observed Status/expected Done; closed/Done can be clean. README uses enabled workflows first, verifies actual PR linkage and membership, records completion/link, explicitly closes the release child, then reads CLOSED/Done back. Preserve epic closure rules and verify auto-membership before adding; do not add duplicate automation.
+- Falsifiers: equate release merge with closure, accept a textual PR mention as verified linkage, repeat an automatic add or delete an independent closure/read-back obligation.
+- Case: `test/cases/s730_backlog_verified_closure.sh`. Operational write/closure obligations are delivered-text checks, not simulated server success.
+
+### S731 — Fixed SDG scope, README-only backlog rule and retained OB outcomes (#724 AC6; D6/D7; A65 addendum 8)
+**Covers:** F14, F38, F77
+- Given: the local rule belongs under README “How this repo builds itself” → “Keeping this repository's backlog current” and nowhere in adopter-facing write-spec or issue templates.
+- When: the CLI runs without arguments from another directory, removed scope switches are supplied, and the delivered-text checks run.
+- Then: always read TiesL/spec-driven-guardrails and TiesL Project 1 without current-repository discovery; reject removed repo/project switches before gh. README includes the complete local recipe and lifecycle table: Backlog → Backlog; Discovery/Planning/Test/Implementation → In progress; Review → In review; verified CLOSED → Done; Ready requires explicit maintainer decision. Blocked work retains stage Status and visible reason; indeterminate lifecycle cannot establish agreement.
+- No backlog rule outside README (durable): `skills/write-spec/SKILL.md` and all four issue-template copies (`templates/ISSUE_TEMPLATE/` and `.github/ISSUE_TEMPLATE/`, `epic.md` and `work-item.md`) match none of `Backlog rank|Horizon|backlog-drift|mirror settled|maintenance rule` (case-insensitive). Each matches in the withdrawn text at `dab2b42`; adding `Follow the backlog maintenance rule.` to `templates/ISSUE_TEMPLATE/epic.md` fails S731 on that path. Later edits to these files that add no backlog rule stay green.
+- OB outcomes (durable): OR46 `covered_by` holds OB92–OB95/OB97 and OR4 holds OB94; OB92–OB95/OB97 keep their intended `next_action`/`next_role`; OB96 is absent from inventory and corpus, its ID retired.
+- PR-scoped, not in the standing suite (A65 addendum 8): that the 12 restored paths equal `c3ef74e` and that `ORCHESTRATOR.md` differs from it by exactly the two OR46 pairs is Review evidence at the reviewed head. The D4 exact pairs and #706 source pairs are owned by S725/S317 (freeze-allowance protocol with omission, wrong-pair and extra-byte controls); S731 keeps no second freeze on `c3ef74e`. Appending a line to `CHANGES.md` leaves S731 green (it failed at `a942da8`).
+- Cases: `test/cases/s731_backlog_sdg_scope.sh` with `test/fixtures/backlog-724-text.py`; S317/S725 controls remain. QA edits no stamped behavior files and runs no models. Developer must reconcile the corpus/inventory, run genuine final whole-file behavior evidence and commit generated stamp/pins before exact-head D6; fixtures do not establish that evidence.
+- Amended by #750 QA (test defect, same class as #728/S412): the anchor 97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581 was a #706 WIP commit that the squash merge 3e3e94f left unreachable, so S627, S709, S725 and the 645/646/647 fixtures failed in every fresh clone. The JSON `base` is now `255040eb0802798a2f81ff408be4008826873b61`, the first parent of 3e3e94f on `main`. Equivalence, checked once: for each of the seven paths, `restore` of the pairs on 3e3e94f gives the bytes at 255040e exactly, and 255040e equals A `5117885` on S627's four protected paths. The pairs, counts, controls and every assertion are unchanged. S725 also fails, naming the base, when the base is not an ancestor of HEAD. Red at `29533cb`: `git show 97a3a61…` fails with an unknown object. Green with the repinned base
+
+## #750 — orchestrator core through the opt-in always-loaded file (epic #742; A66; F38)
+
+The public seams are `adopt.sh` (both runtimes, including `--status --runtime
+codex`), `session-context.sh`, `settings/session-hooks.json`, the files a fixture
+project ends up with, and a new `./check` script. No model or network call.
+Shared fixture helpers: `test/fixtures/core-delivery-750.sh`. Numbers start at
+S732 because S726-S731 are taken on the parked #724 branch.
+
+Changed by A66: S309 (one output, no rule text, no `--slot`), S627 (slot-headroom
+part retired), S708 and S713 (one output, S309's worst case). Retired: S318 (the
+per-slot budget, floor and OR47/OR48 fallback). Its inventory-core part
+agreement stays covered by S311; the budget of what hooks still print stays in
+S309 and S310. Behavior scenarios (OB) and the stamp are unchanged (AC7): the
+runner already loads `ORCHESTRATOR.md` as its system prompt.
+
+### S732 — Claude: opt-in yes links the always-loaded core; no or unanswered installs nothing; any symlink at the reserved path is ours, a project file is never touched; never user-level (#750 AC1, AC3; A66 D1, D3, D7)
+**Covers:** F38
+- Given: a sandbox clone used as `SPEC_DRIVEN_GUARDRAILS_DIR`; a fixture HOME
+  with user-owned `~/.claude/CLAUDE.md`, `~/.claude/rules/mine.md` and
+  `~/.codex/config.toml`; fresh projects that answered
+  `process-multi-agent-roles` yes, no, pending, not at all (row absent) and
+  with no answer file; a project with a project-owned regular file at
+  `.claude/rules/sdg-orchestrator-core.md`; four committed projects (a
+  project regular file, a foreign symlink, each answering yes and no) with
+  that path tracked; a project with a dangling symlink there answering
+  yes; a second clone whose
+  `opt-in-loaded:` declaration names another file; a third clone that
+  declares `skills/role-contracts/NEW.md`, with projects (yes and no) whose
+  link points at its old `ORCHESTRATOR.md`; for the session-start warning,
+  a no project given a foreign symlink after adoption and a yes project
+  with a project regular file at the path
+- When: `adopt.sh <project>` runs (twice for yes; again after yes changes to
+  no), and `adopt.sh --user` runs once
+- Then: `CHANGES.md` declares `opt-in-loaded: skills/role-contracts/ORCHESTRATOR.md`
+  for `process-multi-agent-roles` and no `session-context:` value; for yes,
+  `.claude/rules/sdg-orchestrator-core.md` is a symlink that resolves to the
+  clone's `ORCHESTRATOR.md` with identical bytes, the managed `.gitignore`
+  block lists it, git ignores it and `git status` does not show it; a
+  re-run keeps the same link; a change to the clone's `ORCHESTRATOR.md`
+  shows through the link without re-adoption; `ORCHESTRATOR.md` has no
+  frontmatter and no `@` import; for no, pending, row absent and no answer
+  file nothing is linked and no project file carries core rule text; after
+  yes changes to no a re-run removes the link, keeps a project-owned
+  `.claude/rules/own.md` and the clone's file, and the managed block lists
+  the absent path; a project-owned regular file
+  at the link path is left byte for byte; for the committed regular file,
+  under yes and under no, the file is unchanged (not replaced, not
+  removed), still in `git ls-files`, and has no staged change (not `git rm
+  --cached`); for every project regular file at the path the managed
+  `.gitignore` block does not list it and `git check-ignore` exits 1; any
+  symlink at the reserved path is ours (A66 ownership addendum): the
+  committed foreign symlink is replaced by the core link under yes and
+  removed under no, untracked either way, its target file unchanged and
+  the path listed in the managed block; the dangling symlink is replaced by
+  the core link; the second clone's link resolves to its declared file; in
+  the third clone a link to the old file is relinked to `NEW.md` under yes
+  and removed under no; the no project's foreign symlink draws a
+  `Warning:` line naming `sdg-orchestrator-core.md`, and after `adopt.sh`
+  the link and that warning are gone; the yes project's regular file draws
+  one `Warning:` line naming the file, without "restore it"; project adoptions write nothing under HOME,
+  `--user` writes only its trigger, no user-level file carries core rule
+  text and `~/.claude/rules/sdg-orchestrator-core.md` does not exist
+- Falsifier: a literal path instead of the declaration; a copy instead of a
+  link; the link tracked or shown by git; a link for no or unanswered; a
+  no re-run that leaves the link or removes a project-owned file; yes that
+  replaces a project file; adoption that git-untracks or git-ignores a
+  project file at the path; a symlink at the reserved path (foreign,
+  dangling or to a previously declared file) left in place; a warning whose
+  advice `adopt.sh` cannot carry out; anything
+  written to `~/.claude` or `~/.codex` by a project adoption
+- Test seam: filesystem after `adopt.sh`; rule text found by
+  `core750_rule_hits` (live `- OR<n>` line text, whitespace normalized)
+- Case file: `test/cases/s732_core_claude_opt_in_link.sh` (QA-owned)
+- Red-before-green at `06cf591`: no `opt-in-loaded:` declaration, no link,
+  no `.gitignore` entry; the release and declaration cases fail on the
+  missing link. The no, unanswered, foreign-file and user-level controls are
+  green and must stay green
+- Red-before-green at `71bdc5a` (A66 ownership addendum, OR20 redesign):
+  the core path is in the managed `.gitignore` block while a project file
+  is there (untracked: `git check-ignore` exits 0); the committed foreign
+  symlink is kept and still tracked under yes and no; the dangling link
+  is not replaced; the rename case is neither relinked nor removed; after
+  `adopt.sh` the no project's foreign link and its warning remain; the yes
+  project-file warning says "restore it". Round 1's own-link-only
+  expectation for a foreign symlink is reversed on purpose. The regular
+  file byte, tracking and staging asserts, the warning presence controls,
+  and the absent-path `.gitignore` line are green and must stay green
+
+### S733 — Codex: opt-in yes installs the byte-identical core block and the managed project_doc_max_bytes key; status reports a stale block and instructions-over-limit; no or unanswered installs nothing; never ~/.codex (#750 AC1, AC3, AC4; A66 D1, D3, D4)
+**Covers:** F38
+- Given: a sandbox clone; a fixture HOME with a user-owned
+  `~/.codex/config.toml`; an opted-in project with project-owned text at the
+  top of `AGENTS.md` and a project-owned `.codex/config.toml` holding a
+  top-level key and a `[profiles.fixture]` table; fresh projects that
+  answered no, pending or not at all
+- When: `adopt.sh --runtime codex <project>` and `adopt.sh --status
+  --runtime codex <project>` run, with `session-context.sh --runtime codex`,
+  on: a fresh install; one byte of the core block edited; a later clone
+  `ORCHESTRATOR.md`; the managed key removed; the AGENTS.md chain padded past
+  65,536 bytes; then a no re-run
+- Then: for yes, `AGENTS.md` holds the workflow block and, after it, exactly
+  one block framed by `<!-- spec-driven-guardrails: orchestrator-core begin -->`
+  and `... end -->` whose bytes between the begin line and the end marker
+  equal `ORCHESTRATOR.md`; project-owned text stays first; the config has
+  `project_doc_max_bytes = 65536` exactly once as a top-level key (before
+  the first table header) and keeps every project-owned line; status exits
+  0 without `instructions-over-limit` and `session-context.sh --runtime
+  codex` prints no warning and no core rule text; an edited block makes
+  status exit non-zero naming `AGENTS.md` as stale, and the session-context
+  Codex warning prints; re-adoption restores the installed bytes; a clone
+  release makes status exit non-zero and re-adoption installs the new bytes;
+  without the key (32 KiB default) and with the chain above 65,536 bytes,
+  status reports `instructions-over-limit` (non-zero without the key); for
+  no, pending and row absent the workflow block is installed, no core block,
+  no core rule text and no `.codex/config.toml` is written; after yes
+  changes to no a re-run removes the core block and both markers, leaves the
+  workflow block and project-owned text unchanged and returns the config to
+  the project-owned bytes; nothing under HOME changes
+- Falsifier: a block whose bytes differ from the core; the key written in a
+  table, twice, or into `~/.codex`; status silent on a stale block or an
+  over-limit chain; a block or key for no or unanswered; an opt-out that
+  leaves the block or key or changes project-owned bytes
+- Test seam: `lib/codex-adoption.py` through `adopt.sh`; the top-level TOML
+  key read by `core750_toml_top`; the block read by `core750_block`
+- Case file: `test/cases/s733_core_codex_opt_in_block.sh` (QA-owned)
+- Red-before-green at `06cf591`: no core block, no key; status is silent on
+  a clone release and has no `instructions-over-limit`; session-context
+  Codex output prints the core. The clean-status, no/unanswered and HOME
+  controls are green and must stay green
+- Variant, key ownership (A66 D4): Given an opted-in project whose own
+  `.codex/config.toml` already sets top-level `project_doc_max_bytes =
+  131072`, and an opted-in project with no `.codex/config.toml`. Then: yes
+  keeps the project's line and writes no second key (exactly one, value
+  131072); `status` reads 131072 as the effective limit, so an `AGENTS.md`
+  chain of about 70,000 bytes is not `instructions-over-limit`; a no re-run
+  leaves the project-owned config byte for byte, key included; for the
+  project without a config, yes creates one with `65536` and the no re-run
+  deletes it. Falsifier: a duplicated or replaced project key; status
+  measuring against 65536 when the project set its own limit; the
+  project's key removed on opt-out; an adoption-created config left behind
+- Red-before-green at `29533cb`: no block and no managed key (the S733 red
+  above). Green when `lib/codex-adoption.py` records key ownership, as the
+  Architect's handoff says
+- Variant, review round 1 on #751 (A66 D3, D4, trust precondition): Given
+  the status inventory of a project; a project adopted with no and then
+  answered yes (yes-pending); the no, pending and yes-pending projects with
+  project-owned text making `AGENTS.md` 40,000 bytes; and yes projects
+  whose own `.codex/config.toml` writes the key as
+  `project_doc_max_bytes = 100_000`, `project_doc_max_bytes=0x10000`,
+  `"project_doc_max_bytes" = 70000`, or after a multi-line array whose
+  item lines start with `[`. Then: the inventory contains `in effect only
+  for a trusted project`; for yes-pending, status exits 0 with a
+  `pending:` line and `session-context.sh --runtime codex` prints a line
+  naming `adopt.sh --runtime codex`, with no core rule text and no `OR<n>`
+  ID; the 40,000-byte projects without an installed core block exit 0
+  with no `instructions-over-limit` line (the installed over-limit case
+  above stays non-zero); for each key form, yes and a later no leave the
+  config bytes unchanged, with exactly one line defining the key.
+  Falsifier: no trust note; the pending line filtered out of the session;
+  an over-limit line or non-zero exit without an installed core block; a
+  managed key prepended next to a project-owned key in any TOML form
+- Variant, A66 ownership addendum (Codex key rule): Given yes projects
+  with the core block installed (about 41 KB); the project key written as
+  `project_doc_max_bytes = 100_000`, `project_doc_max_bytes=0x10000` and
+  `"project_doc_max_bytes" = 70000`; a project config whose only mention of
+  the key is the comment line `# project_doc_max_bytes note`; a project
+  config with `project_doc_max_bytes = "big"`. Then: for the three key
+  forms, status exits 0 and the config bytes are unchanged; for the comment,
+  yes writes the managed `project_doc_max_bytes = 65536` exactly once and
+  status exits 0, and a no re-run restores the project's bytes; for
+  `"big"`, adoption writes no managed key (bytes unchanged), status exits 1
+  (fails closed) and its `instructions-over-limit` line says to write the
+  key as a plain top-level integer. Falsifier: status falling back to 32768
+  for a readable non-plain integer; a comment counted as a definition;
+  an unreadable key passing status or getting advice the project cannot
+  follow
+- Red-before-green at `71bdc5a`: the three key forms make status fall
+  back to 32768 and exit 1 with `instructions-over-limit`; the comment
+  blocks the managed key and status exits 1; the `"big"` over-limit line
+  does not name a plain top-level integer. The `"big"` exit 1 and
+  unchanged bytes, and the key-form bytes, are green and must stay green
+- Red-before-green at `3fa4bfa`: no trust note; the Codex session output
+  drops the `pending:` line; the no, pending and yes-pending projects
+  report `instructions-over-limit` and exit 1; yes prepends a second key
+  for all four forms. The status-pending controls and the no-re-run bytes
+  are green and must stay green
+
+### S734 — Session start prints one warning line, without rule text, when an opted-in project's core link is missing or wrong or a not-opted-in project still has it; enforcement follows the answer at once (#750 AC3, AC6; A66 D2, D3, D5)
+**Covers:** F38
+- Given: a sandbox clone, a second clone, and projects whose `CLAUDE.md`
+  links to the first clone's `WORKFLOW.md`, answering yes, no, pending or
+  with no answer file, with the core link correct, missing, broken,
+  pointing at the second clone's `ORCHESTRATOR.md`, or replaced by a
+  regular-file copy; a third clone whose `opt-in-loaded:` declaration names
+  another file
+- When: `session-context.sh --runtime claude <project>` runs; and
+  `hooks/agent-dispatch` runs with `CLAUDE_PROJECT_DIR` on a role dispatch
+  without the `ROLE SESSION:` prefix, for yes and for no with the link
+  still present
+- Then: yes with the correct link, and no or no answer file without a link,
+  print nothing at all; yes with the link missing, broken, to another
+  clone or a copy, and no, pending or no answer file with the link present
+  (the D5 lag), each print exactly one line that starts with `Warning:`,
+  names `sdg-orchestrator-core.md` and `adopt.sh`, and carries no core rule
+  text, no part heading and no `OR<n>` ID; exit 0 in every case; with the
+  third clone, a link to the declared file prints nothing and a link to
+  `ORCHESTRATOR.md` warns; the dispatch hook denies (exit 2) for yes and
+  allows (exit 0) for no although the link is present
+- Falsifier: the core printed; two lines; a warning for a correct link or
+  for a not-opted-in project without a link; no warning in the lag state;
+  a literal path instead of the declaration; enforcement that follows the
+  link instead of the answer
+- Test seam: whole stdout of the script compared with the empty baseline;
+  the dispatch adapter's exit status (fixture prompt from
+  `agent-dispatch-helpers.sh`)
+- Case file: `test/cases/s734_core_link_warning_line.sh` (QA-owned)
+- Red-before-green at `06cf591`: opted-in projects print the core (63
+  lines) and no link warning; the lag cases print nothing. The silent
+  not-opted-in cases and both enforcement controls are green and must stay
+  green
+
+### S735 — `./check` fails when a hook, gate script or adapter file carries a live core rule line's text; quoting by OR ID passes (#750 AC5; A66 AC5 drift)
+**Covers:** F38
+- Given: sandbox copies of the tree: the shipped tree; copies with one rule
+  line's text planted in `hooks/agent-dispatch.py` (OR10),
+  `hooks/git-guardrails` (OR11), `adapters/codex/INSTRUCTIONS.md` (OR30,
+  re-wrapped at 30 columns), `adapters/claude/INSTRUCTIONS.md` (OR8),
+  `skills/pre-merge-review/model-record-gate.sh` (OR10, re-wrapped) and
+  `session-context.sh` (OR1); a copy whose hook comment names OR7, OR8,
+  OR14, OR30 and OR31 by ID only
+- When: `check-core-rule-copies.sh <dir>` runs on each copy; `check` is read
+- Then: the script exists, is executable and `check` runs it; the shipped
+  tree exits 0; every planted copy exits non-zero with a line naming the
+  file and the OR ID; whitespace differences (re-wrapping) do not hide a
+  copy; the ID-only comment exits 0. Scope: every file under `hooks/` and
+  `adapters/`, every `hook:` and `gate:` path declared in `CHANGES.md`, and
+  `session-context.sh`; a rule line is `- OR<n> <text>` in
+  `skills/role-contracts/ORCHESTRATOR.md`, a copy is that whole text,
+  whitespace normalized. Per D8 only exact copies count: a reworded copy is
+  not detected (no fuzzy matching) and this scenario does not claim it
+- Falsifier: a planted copy passing; a failure that does not name file and
+  ID; a re-wrapped copy passing; an ID reference failing; the script not
+  wired into `check`
+- Test seam: QA proposal, because A66 names only "a new `./check`
+  assertion": a standalone `check-core-rule-copies.sh [dir]` like the other
+  `check-*.sh` scripts. A different name or entry point needs QA to update
+  this case, not a looser oracle
+- Case file: `test/cases/s735_core_rule_text_single_copy.sh` (QA-owned)
+- Red-before-green at `06cf591`: the script does not exist. A probe of the
+  current tree with the same matcher finds no copy, so the clean case is
+  expected green once the script lands
+
+### S736 — `role-resources.sh` reads the ownership record from the Pipeline log, reports an unrecorded resource and never calls it due, and keeps its exit codes (#726 AC1, AC2, AC6; A68, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: fixture git world (real git, bare origin, a main checkout as working
+  directory, a scan directory of clones, a worktree); a fake `gh` on PATH
+  serving the issue comments in two pages (the log comment on page 2, a decoy
+  comment with a `resource:` line on page 1), PR and issue reads, and
+  refusing every write; a clone with a `resource:` line, a clone and a
+  worktree without one, a clone named only in a non-log comment
+- When: `./role-resources.sh --session <id> [--scan <dir>]... <issue>...` runs
+  from the main checkout; also with no arguments, no `--session`, no issue,
+  a non-numeric issue, an unknown flag, `--scan` without a directory, from a
+  directory that is no git checkout, with `gh` failing and with `gh` absent
+- Then: the recorded clone is `due <path> item=#726` and the run ends
+  `result=complete`; the three unrecorded resources are
+  `unrecorded <path>` and never `due`; the main checkout gets no line; no
+  resource was removed. Exit 0 whenever it ran (also when it keeps and when
+  `result=incomplete`), 2 for each usage error with a usage line and no
+  verdict, 1 for a non-checkout working directory (QA proposal: A68 names
+  exit 1 "internal error" without a trigger). `gh` failing or absent: exit 0,
+  `result=incomplete`, no `due` line
+- Given (A68 Addendum 1, #779): the fake `gh` also serves `gh api user` (the
+  world's login, or a failure) and gives every comment `user.login`; a
+  second "Pipeline log" comment by a foreign login carries a `resource: kind=scratch`
+  line for a victim directory plus a `dispatch: … agent=a1` line, PR merged
+- When: the reporter runs with the foreign comment; again with the
+  byte-identical lines in a comment by the `gh api user` login; again, with a
+  recorded clone and an unrecorded clone in the scan directory, with `gh api
+  user` failing, printing an empty login, a login with an underscore, and a
+  login shaped like a jq injection (`x" or true or "y`)
+- Then: the foreign comment gives no `due` line, the victim directory still
+  exists and `result=complete`; the genuine comment gives `due <victim>
+  item=#760`; each login failure gives exit 0, `result=incomplete`, no `due`
+  line and no `unrecorded` line, and a valid login reads the logs again
+- Falsifier: a record read from page 1 only; a `resource:` line in another
+  comment counting as a record; an unrecorded resource printed `due`; exit
+  0 on a usage error; exit 0 outside a checkout; `result=complete` or a
+  `due` line when `gh` failed; a Pipeline log comment by another login
+  counting as a record (the finding `resource-record-unauthenticated-rm`:
+  `rm -r` of an attacker-chosen path); `gh api user` failing, empty or odd
+  and the logs still read
+- Test seam: stdout, stderr and exit status of the script run against the
+  fixture world; the fake `gh` serves `gh api repos/{owner}/{repo}/…` (issue
+  comments, issue, pulls, paginated, `--jq` through `jq`), `gh pr
+  list|view` and `gh issue|repo view`; a read it does not serve is logged in
+  `unsupported.jsonl` and fails the case naming it
+- Given (A68 Addendum 2, #787 AC1, AC5, AC6): resource records whose fields do
+  not validate, each pointing at an existing directory so that the old reading
+  is `due`: `path=<T>/review notes` next to an existing `<T>/review` (AC1);
+  `$HOME`, an ancestor of `$HOME`, the checkout top, a relative path that
+  exists from the working directory, `<T>/a/../b`, a `.` segment, a trailing
+  slash, an empty segment, a glob character, a `$`, a non-ASCII character, a
+  symlink under the root that resolves to the checkout, a non-worktree
+  recorded as `kind=worktree`, a stash path that is no 40-hex SHA, a path
+  outside `TMPDIR` (set to a sibling directory) with no `--scan`, and an
+  ancestor of the checkout (run from a deeper checkout); fields: unknown
+  `kind`, unknown `scope`, empty `session=`, an `agent=` with `;`, an unknown
+  key, a repeated key. `rr_run` runs the reporter with `TMPDIR` set to the
+  fixture root, so every existing resource lies under the temporary directory
+- Then: each rejected record has no stdout line naming its path (for the space
+  record: no line naming the shorter `<T>/review`), a stderr reason naming
+  `path=<path>`, `result=incomplete` and no `due`; the result is identical on
+  a re-run; nothing was removed; the green counterparts stay `due`: the same
+  path without the space, a valid scratch path, the outside path accepted
+  with `--scan`, the non-worktree recorded as `kind=clone`, a valid record
+  with an `agent=a-1.2_x`
+- Falsifier: a record cut at its first space; a path with `..`, a relative
+  path, `$HOME`, an ancestor of it or of the checkout, the checkout, a
+  symlink to it or a path outside every allowed root ever `due`; a rejection
+  without its stderr reason or without `result=incomplete`
+- Case file: `test/cases/s736_resource_record_and_exit_codes.sh` (QA-owned;
+  helpers `test/fixtures/role-resources-726.sh`,
+  `role-resources-726-gh.py`, `-lsof.sh`, `-git.sh`)
+- Red-before-green at `062466c`: `role-resources.sh` does not exist; first
+  failing line 1 "role-resources.sh is missing or not executable"; every
+  verdict, `result=` and exit-code assertion fails with exit 127
+- Reference run: a throwaway reading of A68 (not delivered) turns S736-S740
+  green, which proves the fixtures can go green
+- Red-before-green for the author filter at `1a48cd4`: the reporter does not
+  read `gh api user` and filters no author; first failing line "S736 forged:
+  a Pipeline log comment by a foreign login is no record — a due line was
+  printed"; then "the reporter never read the authenticated login" and the
+  four fail-closed controls (each: no `result=incomplete`, a `due` line, an
+  `unrecorded` line); the green counterpart is green on that head by design
+- Red-before-green at `0e39d12` (every new assertion fails there; the green
+  counterparts pass there by design): AC1 first failing line "S736 AC1 space
+  in path — a due line was printed: due <T>/review item=#850"; AC6 "S736 AC6
+  path is $HOME — a stdout line names <T>/hh/x/home: due <T>/hh/x/home
+  item=#851" (and the same shape for the checkout, ancestors, relative,
+  `..`, `.`, trailing slash, empty segment, glob, `$`, non-ASCII, symlink,
+  non-worktree, outside root, ancestor of the checkout); the stash and field
+  records answer with a `keep` line instead of a rejection ("S736 AC6 a stash
+  path that is no 40-hex SHA — a stdout line names abc123: keep abc123
+  item=#851 reason=unverifiable:missing"). Developer path to green: validate
+  each record at the entry of the per-record check (word rule, field rules,
+  path rule per kind) and print the reason to stderr with `result=incomplete`.
+- Also (A68 Addendum 2 amendment 1, #787 C1-C3), `kind=scratch` unless named,
+  item PR merged, current session, `lsof` other, `TMPDIR` the fixture root:
+  from the main checkout `<main>/sub`, `<main>/.git`, a linked worktree with
+  an uncommitted file and the directory that holds the worktrees are
+  rejected, and an unrelated scratch directory and a clean linked worktree
+  recorded as `kind=worktree` stay `due`; run from a linked worktree,
+  `kind=worktree path=<main>`, `kind=worktree path=<the current worktree>` and
+  `kind=scratch path=<main>/skills` are rejected (an `unrecorded` line may
+  name the main checkout; a `due` or `keep` line may not) and another linked
+  worktree stays `due`; a fake `awk` that exits 2 with no output for the
+  record-key grammar check rejects a record whose path has a space (and the
+  shorter existing path is never `due`), as a working awk does; a symlink
+  `<root>/l` to the fixture `$HOME` with `l/nox` at mode 600 (skipped as root)
+  is rejected, a symlink to a normal directory stays `due`; with `HOME`
+  unset, and with `HOME=rel`, a valid scratch record is rejected with a
+  stderr note that names the home directory, a stash record is still
+  answered with its own verdict, and an absolute existing home leaves the
+  record `due`; a record line ending in one CR is read like the same line
+  without it, a line ending in two CRs and a line with a CR in the middle stay
+  rejected
+- Fixtures (QA-owned): `role-resources-787-awk.sh` (fake awk, `RR_AWK_MODE`),
+  `RR_HOME_UNSET` in `rr_run`, `rr_world` and the fake `gh` keep a CR byte
+  (universal newlines had turned it into a line break), `expect_rejected_not_due`
+- Red-before-green at `091c329` (every new rejection or CR control fails
+  there, each green counterpart passes there): C1 "S736 C1 scratch path
+  inside the checkout — a stdout line names <T>/main-checkout/sub: due
+  <T>/main-checkout/sub item=#860" (same shape for `.git`, the worktree, `wts`,
+  the main checkout and `<main>/skills` run from a linked worktree); C2 "S736
+  C2 the grammar check fails: … — unexpected verdict line: due
+  <T>/rv787/review item=#863"; "S736 C2 norm: … — a stdout line names
+  <T>/l/nox: due <T>/l/nox item=#864"; "S736 C2 HOME unset: a valid scratch
+  record is rejected — a stdout line names <T>/home-scratch: due …" and
+  `HOME=rel`; C3 "S736 C3 a record line ending in one CR … — expected one
+  verdict line for <T>/cr-rec, got 0 (… resource record rejected (invalid
+  characters))". Developer path to green: C1-C3 of the amendment in
+  `role-resources.sh` (a throwaway reading of them turned S736-S739 green)
+- Also (A68 Addendum 2 amendment 2, #787 E1-E3), three controls in the S736
+  world, each red at `0120097` for the finding's reason:
+  - newline worktree (E1, E2): a dirty linked worktree at
+    `<T>/wts/odd<LF>name/wt`, and `<T>/safe-parent` a symlink to its parent.
+    The record `kind=scratch path=<T>/safe-parent/wt` is rejected with the
+    list note, never `due`; once the worktree is removed an unrelated scratch
+    record is `due`. Red: "S736 E1 a record path that resolves into a dirty
+    worktree whose path holds a newline — a due or keep line names
+    <T>/safe-parent/wt: due <T>/safe-parent/wt item=#870"
+  - record path only (E2): `<T>/l2` is a symlink to `<T>/a<LF>b`, and the fake
+    `lsof` reports a cwd inside it; the record `<T>/l2/sub` is rejected, while a
+    scratch path without a control character stays `due`. Red: "S736 E2 a
+    record path whose canonical form holds a newline — a stdout line names
+    <T>/l2/sub: due <T>/l2/sub item=#871"
+  - `CDPATH` (E3): `--scan cdpfoo` (a symlink in the checkout to a directory
+    outside it) with an exported `CDPATH=<T>/cdpdir` that holds another
+    `cdpfoo`; the record `<T>/cdpdir/cdpfoo/x` is rejected. Controls: without
+    `CDPATH` the record under the real root is `due` and the `CDPATH` record is
+    rejected (green at `0120097` and after); with `CDPATH` set the real root
+    record is `due` after the fix (at `0120097` it is also lost, since the
+    root is replaced). Red: "S736 E3 an exported CDPATH does not widen the
+    relative --scan root — a stdout line names <T>/cdpdir/cdpfoo/x: due
+    <T>/cdpdir/cdpfoo/x item=#872"
+  Developer path to green: `unset CDPATH` next to `export LC_ALL=C`; a
+  `[[:cntrl:]]` predicate on worktree entries, the canonical record path, the
+  checkout top, roots and `HOME`; the `-z` list read of S737. A throwaway
+  reading of E1-E3 turned S736-S739 green (not delivered). All amendment 1
+  controls stay green at `0120097`. Fixtures: none beyond those of S737-S739
+- Also (A68 Addendum 2 amendment 2, #787 E2, round 3 finding
+  `trailing-newline-canonical-root-widens-containment`), controls for every
+  captured path, because command substitution strips each trailing newline and
+  a name that ends in LF then reaches the comparisons as the name of its
+  newline-free sibling (which is a distinct directory in each world). Each red
+  at `01aceaa`, each with a green counterpart:
+  - T1 `--scan` root: `<T>/scan-link` is a symlink to `<T>/rootT<LF>`, and the
+    record `kind=scratch path=<T>/rootT/victim` is rejected (stderr names the
+    path and the dropped `--scan` root, `result=incomplete`, never `due`).
+    Controls, green at `01aceaa`: without `--scan` the record is rejected; an
+    ordinary `--scan <T>/rootT` makes it `due`. Red: "S736 T1 a --scan symlink
+    to a directory whose name ends in a newline does not authorise its
+    newline-free sibling — a stdout line names <T>/rootT/victim: due
+    <T>/rootT/victim item=#873" (the record sits outside both authorised roots)
+  - T1b `TMPDIR` of the same shape (`<T>/tmpT<LF>`, sibling `<T>/tmpT/victim`),
+    control: `TMPDIR=<T>/tmpT` makes the record `due`. Red: "S736 T1b a TMPDIR
+    whose name ends in a newline … — a stdout line names <T>/tmpT/victim"
+  - T2 checkout top: run from `<T>/coT<LF>` (a clone) with a second clone
+    `<T>/coT` beside it. `git rev-parse --show-toplevel` is captured without its
+    newline and names the sibling, so the run reads the wrong repository.
+    Expected exit 1 with the checkout note and no `due`, as for a top that
+    cannot be canonicalised. Control: from `<T>/coT-ok` the same record is
+    `due`. Red: "S736 T2 a checkout whose name ends in a newline is a top that
+    cannot be canonicalised — exit 0, expected 1"
+  - T3 worktree entry and its canonical form: a linked worktree at
+    `<T>/wts/wl<LF>` whose admin `gitdir` file is edited to the clean path
+    `<T>/wlink/.git` (`<T>/wlink` a symlink to it), so the `-z` list holds a
+    clean entry whose canonical form ends in LF; `<T>/wts/wl` is a plain
+    directory. The list is unusable: an unrelated scratch record is rejected
+    with the worktree-list note, `result=incomplete`. Control: once the admin
+    directory is gone the same record is `due`. Red: "S736 T3 a worktree entry
+    whose canonical form ends in a newline leaves the protected set unusable —
+    a stdout line names <T>/ok-scratch875". A raw worktree entry that holds an
+    LF is already read whole by the `-z` list and rejected (E1/E2 above), so
+    only the canonical form can lose the byte
+  - T4 record path: `kind=scratch path=<T>/lnk-scrT`, a symlink to
+    `<T>/scrT<LF>`, is rejected (`invalid path`); the sibling `<T>/scrT`
+    recorded as itself stays `due`. Red: "S736 T4 a record path whose canonical
+    form ends in a newline — a stdout line names <T>/lnk-scrT"
+  - T5 `HOME`: `HOME=<T>/homeT<LF>` and `HOME=<T>/home-link` (a symlink to it)
+    are each an unusable home (C2): a valid scratch record is rejected with the
+    home note, `result=incomplete`. Control: `HOME=<T>/homeT` leaves it `due`.
+    Red: "S736 T5 a HOME whose name ends in a newline is unusable — a stdout
+    line names <T>/ok-scratch877"
+  - T6 unrecorded scan entry (report-only): `<T>/scanT/lk` is a symlink to a
+    clone `<T>/clT<LF>`, run from the checkout `<T>/clT`. The scanned clone is
+    reported `unrecorded`; it is not taken for the checkout. Control:
+    `<T>/scanT/lk2`, a symlink to a plain clone, is reported. Red: "S736 T6 a
+    scanned clone behind a symlink whose canonical form ends in a newline is
+    not mistaken for the checkout … — expected one verdict line for
+    <T>/scanT/lk, got 0"
+  Developer path to green: capture each path so that a trailing newline
+  survives (print a sentinel after it and strip only the sentinel, or compare
+  the length), then apply the `[[:cntrl:]]` predicate of E2 to the captured
+  value in `norm`'s callers: the checkout top (exit 1), `canon_dir` (roots,
+  `HOME`), the worktree entry's canonical form, `path_ok`'s canonical form, and
+  `report_unrecorded` (a canonical form with a control character falls back to
+  the raw path, as for a failed `norm`). The cases need only the fixtures of
+  S737-S739
+- Also (A68 Addendum 2 amendment 3, #787 E4a-E4b, round 4 findings
+  `trailing-newline-canonical-root-widens-containment` and
+  `newline-scan-argument-widens-containment`), controls for the reporter's own
+  inputs, because the `--scan` values were joined with LF and split again and a
+  nonexistent `TMPDIR` was captured after `norm`'s non-directory branch. In each
+  case both directories exist side by side and the record names a victim under
+  the sibling only. Red at `170de85` means a `due` line plus `result=complete`;
+  green means the record is rejected (stderr names the path, no stdout line
+  names it, `result=incomplete`). Each case has a control that is `due` at
+  `170de85` and after:
+  - A3-1 `--scan "<T>/rootP<LF>"` with the victim at `<T>/rootP/victim`;
+    control `--scan "<T>/rootP"`. Red: "S736 A3-1 a --scan argument whose name
+    ends in a newline does not authorise its newline-free sibling — a stdout
+    line names <T>/rootP/victim: due <T>/rootP/victim item=#879"; stderr also
+    needs a note about the dropped `--scan` root
+  - A3-2 one `--scan "<T>/out<LF>suffix"` (a directory) with the victim at
+    `<T>/out/victim`; control `--scan "<T>/out"`. Red: "S736 A3-2 a --scan
+    argument with an embedded newline is not split into a root that authorises
+    its prefix — a stdout line names <T>/out/victim: due <T>/out/victim
+    item=#882"
+  - A3-3 `TMPDIR="<T>/nx<LF>"`, which does not exist (`mktemp -d` still
+    succeeds there, so the seam is reachable), victim at `<T>/nx/victim`;
+    control `TMPDIR=<T>/nx`. Red: "S736 A3-3 a nonexistent TMPDIR whose name
+    ends in a newline does not authorise its newline-free sibling — a stdout
+    line names <T>/nx/victim: due <T>/nx/victim item=#883"
+    The seam exists only where `mktemp -d` falls back for a nonexistent
+    `TMPDIR`. The case probes that with the reporter's PATH. Where the
+    probe fails, it asserts instead that the reporter fails safely (no
+    stdout line names the victim, no `due` line, and `result=incomplete`
+    when the exit is 0) and prints which branch ran
+  - F1 (Review round 5 finding `unrecorded-scan-entry-forges-due-line`) a
+    clone of the fixture origin under a `--scan` root whose name is
+    `x<LF>due skills item=#884`, next to a plain clone `plain` of the same
+    origin. No resource is recorded, so no `due` line may appear. Green:
+    the entry is dropped with a stderr note that names a control character
+    and `result=incomplete`, or it is printed with its control characters
+    replaced. Control: `plain` is still reported as `unrecorded <path>`.
+    Red at `fce7348`: "S736 F1 an LF in a scanned clone's name must not
+    forge a due line — a due line was printed: due skills item=#884", then
+    no note and no `result=incomplete`. Developer path to green: in
+    `report_unrecorded`, return after a note when `has_ctl "$1"`, printing
+    the path through `tr -c ' -~' '?'`. Fixtures: none
+  All amendment 1 and 2 controls and T1-T6 (including the step-5 `unrecorded`
+  cases) stay green at `170de85`. Developer path to green: make `norm` refuse
+  an input with a control character before `[ -d ]`, keep `--scan` values in a
+  bash array (`scans+=("$2")`, loop over `${scans[@]+"${scans[@]}"}`) and call
+  `report_unrecorded` from the step-5 loop. Fixtures: none beyond those of
+  S737-S739
+- Also (A68 Addendum 2 amendment 4, #787 F, Review round 6 finding
+  `partial-log-extraction-still-authorizes-due`): a run that ends
+  `result=incomplete` prints no `due` line. A resource that would be due is held
+  as `keep <path> item=#n reason=unverifiable:run`. Red at `5532709` means a
+  `due` line next to `result=incomplete`. Green means that `keep` line.
+  - A4-0, universal postcondition, in `test/fixtures/role-resources-726.sh`:
+    `expect_result incomplete` also fails when any stdout line begins `due `
+    (message "… a due line in an incomplete run: due <path> item=#n"). Every
+    incomplete run of S736-S740 now checks F. Every existing run whose `due`
+    control ended incomplete is split: each `due` control runs alone, in a
+    complete run, in its own issue (`solo`, issue `1000+n`, with an
+    `expect_result complete` before the `expect_due`). This changes no
+    assertion about a rejected record. S737-S739 use the same split
+  - A4-2 cross-record: one run reads a valid due-eligible scratch record and a
+    rejected record (`path=<T>/review notes`) of issue #885. Red: "S736 A4-2 a
+    valid due-eligible record next to a rejected one is held, never due —
+    expected keep, got: due <T>/f2-ok item=#885". Control: the same valid
+    record alone in issue #1885 is `due` with `result=complete`
+  - A4-3 per-resource unverifiable: one `kind=stash` record whose SHA is in no
+    stash list (`unverifiable:missing`) and one eligible scratch record of the
+    same item #886. Red: "S736 A4-3 the eligible record of the same item is
+    held (the accepted cost) — expected keep, got: due <T>/f3-ok item=#886".
+    This pins the accepted cost of F: one unverifiable resource holds every
+    resource of the run
+  - A4-4 exit 1: run from a directory that is no git checkout with a
+    due-eligible record in the issue (#1885), stdout has no `due` line and the
+    exit is 1. Green before and after
+  Every amendment 1-3 control stays green at `5532709` (the controls whose
+  `due` check shared a run with a rejected record now have their own complete
+  run). Developer path to green: `check_resource` and `report_unrecorded` append
+  to a bash array; after step 5, when `incomplete=1`, print `due …` as
+  `keep … reason=unverifiable:run`, then `result=`. Fixtures: none new
+### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
+**Covers:** F78
+- Given: clones and worktrees of the fixture origin, all of item #726 whose
+  PR merged into the release branch (so the due event holds): clean clone,
+  modified tracked file, untracked file, dirty and clean worktree; a commit
+  on no remote tip, an unpushed commit on a branch that is not checked out, a
+  commit pushed to `wip/…`, a commit pushed to an `archive/…` branch, a
+  commit pushed and then deleted from origin; a stash with no
+  `resource-disposition:` line, a stash whose SHA has one; `kind=stash`
+  records with and without a disposition
+- When: the reporter runs
+- Then: clean clone, clean worktree, pushed, archived and disposed-stash
+  resources are `due`; the dirty ones carry `dirty`; the unpushed ones
+  `local-commits` (including the commit that survives only on a deleted
+  remote ref); the open stash carries `stash`; the `kind=stash` record is
+  `keep` without and `due` with a disposition; no stash is dropped; every git
+  command the script ran is on a read-only list (no `fetch`, `push`,
+  `commit`, `reset`, `clean`, `stash drop`, `worktree remove`)
+- Falsifier: a dirty or unpushed resource printed `due`; a pushed or
+  archived commit reported as `local-commits`; a disposed stash still
+  `keep`; a `git fetch` hiding a deleted remote ref; any git write
+- Test seam: verdict lines of the script; a `git` shim on PATH logs every
+  invocation (denylist checked, with planted controls in S740)
+- Given (A68 Addendum 2, #787 AC3): a fake `find` first on PATH that runs the
+  real `find` and exits 1 (mode `fail`), with the S737 world otherwise due
+- Then: the clean, pushed and archived clones are `keep … unverifiable:lock`,
+  `result=incomplete`, exit 0; the stash resource, which runs no lock search,
+  stays `due`; with a working `find` the clean clone is `due` again
+- Falsifier: a lock search that failed read as "no lock"
+- Case file: `test/cases/s737_resource_git_checks.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; all 19 failures are the missing script
+- Red-before-green at `0e39d12`: "S737 find fails: the lock search could not
+  run — expected one 'result=incomplete' line" then "S737 lock search fails
+  positive: <clean> is kept, never due — expected keep, got: due <clean>
+  item=#726". Developer path to green: write the `find` output to a file and
+  add `unverifiable:lock` when its exit status is non-zero.
+- Also (A68 Addendum 2 amendment 1, #787 C1): a fake `git` that fails
+  `git worktree list` (every other command runs the real git) leaves the
+  protected set unknown: a scratch record and a clone record of the same
+  world are rejected (stderr names the path and the failed list,
+  `result=incomplete`, never `due`), and with a working git both are `due`.
+  Red at `091c329`: "S737 C1 worktree list fails: a scratch record is
+  rejected — a stdout line names <T>/wtfail-scratch: due <T>/wtfail-scratch
+  item=#880"; the same for the clone. Fixture: `RR_GIT_MODE=wtfail` in
+  `role-resources-726-git.sh`
+- Also (A68 Addendum 2 amendment 2, #787 E1): a partial worktree list is not a
+  protected set. A fake `git` whose `worktree list` prints only the main entry
+  and exits 1 rejects every scratch record with the list note, never `due`
+  (`result=incomplete`, stderr names the path). Control: with the whole list a
+  dirty linked worktree recorded as `kind=scratch` is rejected and an unrelated
+  scratch record stays `due`. All green at `01aceaa` (a regression guard of
+  the `-z` reader; Review round 3 recorded the partial-list pair red at
+  `0120097`). Developer path to green: read the list with
+  `git worktree list --porcelain -z` into a file, check its status, and parse
+  with `read -r -d ''` (no `sed` step). Fixture: `RR_GIT_MODE=wtpartial`. The
+  earlier `RR_SED_MODE=wtparse` fake `sed` and its fixture
+  `role-resources-787-sed.sh` are removed: the script no longer calls `sed`
+  with the worktree program, so that control was dead at `01aceaa` (round 3
+  finding `s737-sed-wtparse-control-dead-at-head`); the `wtpartial` pair is the
+  live control of the `-z` reader
+- Also (A68 Addendum 2 amendment 3, #787 E4c, audit finding A3-4): the git
+  directory the lock check searches is captured with `$(...)`, which strips a
+  trailing newline. A clone whose gitfile names a symlink to the git directory
+  `<T>/gd<LF>` (it holds `index.lock`) gets its sibling `<T>/gd` (no locks)
+  searched, so the clone is `due` at `170de85`. Control: a clone whose git
+  directory has an ordinary name and no lock is `due` before and after. Green:
+  `keep <clone> … unverifiable:git`, `result=incomplete`. Red: "S737 A3-4 a git
+  directory whose name ends in a newline cannot be searched for locks and is
+  kept — expected keep, got: due <T>/scratch/gdlf item=#882". Unreachable
+  variant, recorded as evidence and not as a test: a gitfile that names
+  `<T>/gd<LF>` literally is refused by git (`fatal: not a git repository`: git
+  strips trailing whitespace from the gitfile path and finds no `<T>/gd`), so
+  only the symlinked gitfile reaches `--absolute-git-dir` with the LF. Developer
+  path to green: capture `gd` with a sentinel, strip git's own final LF, and add
+  `unverifiable:git` when the value fails `has_ctl`. Fixtures: none new
+- Also (A68 Addendum 2 amendment 4, #787 F): the lock-search failure run keeps
+  its stash resource out of the `due` set. At `5532709` the stash is `due` next
+  to `result=incomplete`; red: "S737 find fails: the lock search could not run —
+  a due line in an incomplete run: due <sha> item=#726". The old assertion that
+  the stash is still `due` there is replaced by "not kept for `unverifiable:lock`"
+  (true before and after), and the stash is `due` in the working-`find` run. The
+  E1 control (`ok-scratch881`) and the A3-4 control (`gdok`) run alone, in
+  complete runs of their own issues (#1881, #1882); the E1 `wtpartial` pair reads
+  issues 881 and 1881 together and still expects the record rejected
+### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: fixture world as S737 plus open PRs (one whose head is a local
+  branch of a clone, one `fix/<issue>-*` for the item, one closed on a local
+  branch, none); a fake `lsof` on PATH that lists every process working
+  directory (one below a clone, one below a sibling clone whose path shares
+  the first clone's string prefix, one below a scratch directory), fails, or is
+  absent from PATH; a clone with `.git/index.lock`; a clone recorded by a
+  foreign session whose agent return is not logged; a scratch directory with
+  and without a process; a clone whose `.git/HEAD` is garbage; a fake `gh`
+  failing only on PR reads; the origin moved away
+- When: the reporter runs for each setup
+- Then: open-pr positives are `keep … open-pr`, the closed-PR and no-PR
+  clones are `due`; the clone with a process below it, the locked clone, the
+  foreign-owner clone (reason names `owner-unverified`) and the scratch
+  directory with a process are `keep … active`; the clone whose path is only
+  a string prefix of a working directory, the clone with no evidence and the
+  quiet scratch directory are `due`; lsof absent or failing, PR reads
+  failing, an unreadable clone and an unreachable origin each give
+  `keep … unverifiable…` for the affected resources, `result=incomplete`, exit 0
+  and no `due` line (one unreadable clone does not hide a verified one)
+- Given (A68 Addendum 1, #779): a clone recorded by a foreign session whose
+  agent's `dispatch:` line sits in a comment by a foreign login, and one whose
+  agent's `dispatch:` line sits in a comment by the `gh api user` login
+- Then: the first stays `keep … active:owner-unverified`; the second is `due`
+- Falsifier: prefix string matching on cwd; a modification-time window; a
+  foreign owner treated as inactive; an unreadable source treated as "no
+  evidence"; `due` or `result=complete` when a check could not run; a
+  `dispatch:` line by another login verifying an owner
+- Test seam: verdict lines; the fake `lsof` records its arguments (the call
+  must be `-a -d cwd`)
+- Given (A68 Addendum 2, #787 AC2): the fake `lsof` in mode `partial` prints a
+  listing and exits 1; mode `other` (exit 0, listing) is the green
+  counterpart
+- Then: the quiet clone, the quiet scratch directory and the prefix clone are
+  `keep … unverifiable:lsof`, `result=incomplete`, no `due`; with exit 0 they
+  are `due` and `result=complete` again
+- Given (A68 Addendum 2, #787 AC4): foreign-session clones and scratch
+  directories whose agent has a `dispatch:` line of the shape OR22 writes at
+  dispatch (`dispatch: role=Developer agent=a-90 continued=no`), the full OR22
+  line (`dispatch: agent=a-91 role=Developer stage=Build model=claude-sonnet-5-5
+  continued=no rule=OR13 tokens=40k tools=12`), a line with only `tokens=`,
+  only `tools=`, non-numeric size values, `xagent=a-95` with the size words,
+  and a record with `agent=.*`. The existing S738 green dispatch lines are the
+  full OR22 line
+- Then: the at-dispatch, tokens-only, tools-only, non-numeric and substring
+  cases are `keep … active:owner-unverified` (clone and scratch); the full
+  line verifies the owner (`due`); the `agent=.*` record is rejected
+- Falsifier: an lsof failure with partial output read as a listing; a dispatch
+  line without the reported size proving that the agent returned; `agent=`
+  read as a regular expression or as a suffix of another word
+- Case file: `test/cases/s738_resource_pr_active_unverifiable.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; 39 failures, all the missing script
+- Red-before-green for the forged `dispatch:` at `1a48cd4`: "S738 a dispatch:
+  line by a foreign login does not verify the owner — expected keep, got:
+  due"; the genuine counterpart is green on that head by design
+- Red-before-green at `0e39d12`: AC2 "S738 lsof prints a listing and exits 1
+  — expected one 'result=incomplete' line" and "a due line was printed:
+  due …/act-two item=#821"; AC4 "S738 AC4 red pair: a dispatch line without
+  tokens= and tools= does not prove the agent returned — expected keep, got:
+  due …/own-atdispatch item=#823" (also tokens-only, tools-only, non-numeric,
+  substring and scratch), and "S738 AC4 control: agent=.* is no agent id and
+  matches no dispatch line — a stdout line names …/own-regex: due …". The
+  full-line, forged-login and exit-0 counterparts pass there by design.
+  Developer path to green: take `lsof` as readable only on exit 0 with output;
+  match the dispatch line as the fixed word `agent=<X>` plus `tokens=` and
+  `tools=` words (awk); validate `agent=` at the record entry.
+- Also (A68 Addendum 2 amendment 1, #787 C2, C3): a fake `awk` that exits 2 with
+  no output for the program that tests `$2=="open"` keeps a clean clone with an
+  open PR as `unverifiable:pulls` and ends `result=incomplete`; with a working
+  awk the same clone is kept for `open-pr`. A dispatch line with
+  `tokens=40k tools=12` and one trailing CR proves the return like the same
+  line without it; two trailing CRs and a CR in the middle of the line leave
+  the owner unverified. Red at `091c329`: "S738 C2 the open-PR lookup fails: …
+  — expected keep, got: due <T>/scratch/pr-open-awk item=#824"; "S738 C3 a
+  dispatch line ending in one CR proves the return … — expected due, got: keep
+  <T>/scratch/cr-one item=#825 reason=active:owner-unverified"
+- Also (A68 Addendum 2 amendment 2, #787 E3): a `for-each-ref` that fails is
+  `unverifiable:git`, not "no branches". A clean clone whose local branch
+  `wip/826-y` has an open PR, with a fake `git` that exits 1 for
+  `for-each-ref`, is kept with `unverifiable:git` and the run is
+  `result=incomplete`; with a working git the same clone is kept for
+  `open-pr` and carries no `unverifiable:git`. Red at `0120097`: "S738 E3 the
+  branch listing fails: the clone is kept as unverifiable:git, never due —
+  expected keep, got: due <T>/scratch/fer-open-pr item=#826". Developer path
+  to green: read `for-each-ref` into a variable, check its status, and on
+  failure add `unverifiable:git` and skip `open_pr_for`. Fixture:
+  `RR_GIT_MODE=reffail`
+- Also (A68 Addendum 2 amendment 4, #787 F): a clone that git cannot read makes
+  the run incomplete, so the verified `quiet` clone of the same run is held, not
+  `due`. The old assertion "one unreadable resource does not hide a verified
+  one" is wrong by design and becomes `keep <quiet> … reason=unverifiable:run`.
+  Red: "S738 F: a verified resource in the same run is held, never due, while
+  the run is incomplete — expected keep, got: due <T>/scratch/quiet item=#821";
+  also "S738 unreadable clone makes the result incomplete — a due line in an
+  incomplete run: due <T>/scratch/act-two item=#821". The `agent=.*` control
+  moves its rejected record to issue #1823, so the OR22 `due` controls of #823
+  run alone in a complete run; the control run reads 823 and 1823 together
+### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: fixture world; items whose PR merged into the release branch, merged
+  into `main`, is open, or is absent with the issue open; an epic whose
+  child merged into the release branch while the release PR is open, and a
+  second epic whose release PR merged into `main`; closed-unmerged items
+  with no disposition, an `archive:` disposition, a `patch:` disposition,
+  `discard` without and with `decision=<URL>`; an issue closed with no PR; a
+  dirty clone that has an archive disposition
+- When: the reporter runs with all issues
+- Then: merged items are `due` (also the child of the open release); the
+  open and PR-less items are `keep … not-due`; the `scope=release`
+  resource is `not-due` while the release PR is open and `due` once it merged
+  into `main`; closed-unmerged without a disposition, `discard` without
+  a URL and the closed issue with no PR are `keep … closed-unmerged`;
+  archive, patch and discard-with-URL are `due`; the dirty clone stays
+  `keep … dirty` despite its disposition; every verdict line names
+  `item=#<n>`; no due resource was removed
+- Given (A68 Addendum 1, #779): a closed-unmerged clone whose `discard`
+  disposition with the URL sits in a comment by a foreign login, and one whose
+  identical disposition sits in a comment by the `gh api user` login
+- Then: the first stays `keep … closed-unmerged`; the second is `due`
+- Falsifier: a release resource due at a child's merge; a closed-unmerged
+  resource due without a disposition; discard accepted without the URL; a
+  disposition waiving the AC2 checks; a disposition by another login counting
+- Test seam: verdict lines against PR and issue states served by the fake `gh`
+- Given (A68 Addendum 2, #787 AC5): scratch records with the literal `item=`
+  values `#.*`, `.*`, `12x`, empty, `5` (no `#`) and `#05`, and `scope=release`
+  with `#.*` and `9`, while merged PRs `feature/5-x`, `feature/12x-y`,
+  `feature/-x` and `release/9-x` (into `main`) exist; valid `item=#5` and
+  `scope=release item=#9` records
+- Then: every malformed item is rejected (no stdout line, stderr `path=`
+  reason, `result=incomplete`) and never `due`; the valid records are `due`
+  with `item=#5` as before
+- Given (A68 Addendum 2, #787): `resource-disposition:` lines with a word
+  between `path=` and `disposition=`, an extra trailing word and a repeated
+  key; one with exactly the three words; `resource-removed:` lines for
+  `<path> notes` and for exactly the recorded path
+- Then: the first three leave `keep … closed-unmerged`; the exact line is
+  `due`; the removed line for `<path> notes` does not hide the shorter
+  recorded path (`due`), the one for exactly the path does
+- Falsifier: an item used as a pattern; a malformed disposition counting; a
+  longer removed path hiding a shorter recorded one
+- Case file: `test/cases/s739_resource_due_events.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; 17 failures, all the missing script
+- Red-before-green for the forged disposition at `1a48cd4`: "S739 a discard
+  disposition by a foreign login is no disposition — expected keep, got: due"
+- Red-before-green at `0e39d12`: "S739 AC5 item rule: regex — a stdout line
+  names <T>/item-regex: due <T>/item-regex item=#.*" (also `.*`, `12x`,
+  empty, `5`, release `#.*` and `9`); "S739 a disposition line with a word
+  between path= and disposition= counts for nothing — expected keep, got: due
+  …/disp-space item=#871" (also extra word, repeated key); "S739 a
+  resource-removed line for '<path> notes' does not hide the shorter recorded
+  path — expected one verdict line for …/rem-short, got 0". Developer path to
+  green: `#[1-9][0-9]*` at the record entry; a disposition counts only as
+  exactly its three words; anchor the `resource-removed:` match on
+  `path=<p> head=`.
+- Also (A68 Addendum 2 amendment 1, #787 C2): a fake `awk` that exits 2 with no
+  output for the disposition-key grammar check counts a valid `discard` line for
+  nothing: the resource of a closed, unmerged item is kept `closed-unmerged`;
+  with a working awk the same line covers it and the resource is `due`. Red at
+  `091c329`: "S739 C2 the disposition grammar check fails: … — expected keep,
+  got: due <T>/scratch/disp-awk-fail item=#873"
+- Also (A68 Addendum 2 amendment 2, #787 E3): a log extraction that fails
+  part-way is an unreadable log. A fake `grep` prints the first
+  `^resource: ` line and exits 2; the run is `result=incomplete` with a stderr
+  note naming the log. Controls: with a working `grep` the same log is
+  `result=complete` and both records are `due`; a log without a `resource:`
+  line (real status 1, no match) is `result=complete` under the same fake.
+  Red at `0120097`: "S739 E3 the record extraction fails part-way: the
+  result is incomplete — expected one 'result=incomplete' line (rc=0; stderr:
+  )". Developer path to green: treat exit status 2 or higher of the four log
+  `grep` extractions as `note` plus `log_failed=1`. Fixture:
+  `role-resources-787-grep.sh` (`RR_GREP_MODE=log`)
+- Also (A68 Addendum 2 amendment 4, #787 F, Review round 6 finding
+  `partial-log-extraction-still-authorizes-due`, A4-1): the E3 run with
+  `RR_GREP_MODE=log` reads two valid scratch records of merged #874; the fake
+  grep prints the first and fails. Green: the first record is
+  `keep <T>/g1-874 … reason=unverifiable:run`, the note names the log and
+  `result=incomplete`. Red at `5532709`: "S739 E3 the record read before the
+  failure is held, never due (A4-1) — expected keep, got: due <T>/g1-874
+  item=#874"; also "S739 E3 the record extraction fails part-way: the result is
+  incomplete — a due line in an incomplete run: due <T>/g1-874 item=#874". The
+  working-`grep` counterpart stays as it is. The AC5 valid records
+  (`item-valid`, `item-relvalid`) move to issue #1870 and are `due` in a
+  complete run of their own; the rejected `item=` records stay in #870
+### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: a bundle in the fixture world: merged clean clone, merged clone that
+  is dirty and has an unpushed commit, closed-unmerged clone, open-item clone,
+  clone with a stash, scratch directory, two unrecorded clones in two
+  `--scan` directories, one unrecorded worktree; a recording fake `gh` that
+  refuses every write (exit 97, witness file); a `git` shim logging every
+  call; a fake `lsof`
+- When: the reporter runs with both `--scan` directories; before that, the
+  controls: the fake `gh` is sent an API POST, `gh pr close`, `gh issue
+  comment` and a field write, and the git denylist is run on planted `fetch`,
+  `push`, `stash drop`, `worktree remove`, `branch -D`, `update-ref -d`,
+  `reset --hard`, `clean`, `checkout -b`, `gc`, `config` calls; after that,
+  a copy of the script with an injected `gh issue comment`, `git fetch` and
+  `git update-ref` runs against the same world
+- Then: each line the leftover report promises appears (due merged, kept with
+  its reasons, `closed-unmerged`, `not-due`, `unrecorded` per resource and
+  per scan directory); the snapshot of every resource (refs, stash list,
+  status, worktree list, git-directory file names, file checksums) and of
+  origin's refs is identical before and after; no resource was removed; the
+  witness file is empty and the git call log has no write, no `fetch` and no
+  force flag, but does have `ls-remote`; the controls fire (witness exit 97,
+  denylist hit, injected copy flagged by all three witnesses)
+- Given (A68 Addendum 1, #779): the fake `gh` serves `gh api user` as a GET
+  and still refuses a write to the `user` endpoint (control, green on any head);
+  the reporter's run must have read `gh api user`
+- Falsifier: any ref, stash, tree or file change; a gh write; a `fetch`; a
+  removal; a witness that cannot fail; a reporter that never reads the
+  authenticated login
+- Test seam: before/after snapshot, witness file, git call log
+- Given (A68 Addendum 2, #787 AC7): the fixture's `find` on PATH is a fake that
+  runs the real `find`; the bundle runs through it, then once more with it
+  failing (mode `fail`)
+- Then: the lock search ran through the PATH `find`; with it failing the
+  snapshot is unchanged, no gh write is witnessed and no git write or fetch
+  runs (green on any head; the read-only invariant holds on the new paths)
+- Case file: `test/cases/s740_resource_report_only.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1 (exit 127); 16 failures. The witness controls against the fake
+  `gh` and the git denylist are green on this head by design (they test the
+  fixture, not the script). At `1a48cd4` the new line "S740 — the reporter
+  never read the authenticated login (gh api user, a GET)" fails; the `user`
+  controls are green by design
+- Red-before-green at `0e39d12`: none by design. The read-only witness stays
+  green with the fake `find`; the failing-`find` reason is S737's assertion.
+### S741 — The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the added text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: the committed tree; sandbox copies with one obligation or pointer
+  word removed
+- When: the text assertions run
+- Then: `skills/role-contracts/SKILL.md` has `### Temporary role resources`
+  inside "Running the pipeline" (before `## Product`) naming the record line
+  fields (`resource: kind=`, `path=`, `session=`, `item=#`, `scope=`, `base=`,
+  `head=`, `created=`), the follow-up lines (`resource-kept:`,
+  `resource-removed:`, `resource-disposition:`, `decision=`), `role-resources.sh`
+  with `--session` and `--scan`, the checks and reasons (`no-record`, `dirty`,
+  `local-commits`, `open-pr`, `unverifiable`, `owner-unverified`,
+  `modification-time`), the removal commands without force (`git worktree
+  remove`, `rm -r`, `git stash drop`, `--force`), `unrecorded`, `discard`, the
+  WIP-ref order, the orchestrator as remover and the closed-without-merge
+  case; the Shared section holds, exactly once and directly after "No
+  worktree-per-role.", the sentence "A role that creates a clone, worktree,
+  scratch directory or stash names it in its stage report (path or stash SHA,
+  base ref, head SHA); it never removes one — removal is the orchestrator's
+  (see Running the pipeline, Temporary role resources)."; step 6 of
+  `policy/WORKFLOW.md`, `WORKFLOW.md`, `AGENTS.md` and
+  `adapters/codex/AGENTS.md` each carry "Before deleting the WIP ref, run the
+  temporary-resource check of the `role-contracts` skill (Temporary role
+  resources)." and still carry the #706 wording and the WIP deletion command,
+  and the three copies' step 6 equals the source's; "Merging the release
+  branch into `main`" in `skills/release-branch-workflow/SKILL.md` carries
+  "After the merge, release-scope temporary resources become due
+  (role-contracts, Temporary role resources)."; the lines added against
+  `062466c` in the three edited files contain none of `worktree add`,
+  `checkout -b`, `switch -c`, `branch -D`, `push --force`, `reset --hard`,
+  `clean -f`, `rm -rf` (skipped with a note when that commit is absent in a
+  shallow clone)
+- Also (A68 Addendum 1, #779, widened by D2 #782): a sentence of the
+  subsection says, in any wording, that records, follow-up lines and dispatch
+  lines are read only from Pipeline log comments by the authenticated `gh`
+  account (`gh api user`), the three line kinds named in that sentence or the
+  one before it, and that sentence or the next says any other comment counts
+  for nothing; removing "authenticated", "only", "follow-up" or "dispatch" is
+  detected, a planted widened clause passes, and the narrow #779 clause that
+  names records only is refused
+- Falsifier: a missing author clause; a missing subsection, token, sentence or pointer; a generated
+  copy not regenerated; the old sentence or the WIP deletion command lost;
+  a planted `worktree add` line passing the pattern; a removed obligation not
+  reported (each is a sandbox deletion control run only when the section
+  exists)
+- Test seam: text of the files, whitespace-normalized
+- Also (A68 Addendum 2, #787, D1): by meaning, check 6 says a dispatch line
+  for the recorded `agent=` carries the reported size (`tokens=` and
+  `tools=`), which exists only after the agent returned (`owner-unverified`),
+  and no longer says a line "shows the recorded `agent=` returned"; the
+  paragraph after the line-author sentence says every field is one `key=value`
+  word with no space, an invalid record is rejected and listed as
+  `result=incomplete`, never removable, `path=` is absolute without `.` or
+  `..` segments in `A-Za-z0-9._/+@-` and not the home directory or an
+  ancestor of it (a path under it may be), a clone or scratch directory lies
+  under the temporary directory or a `--scan` directory and is not, does not
+  contain and does not lie inside the checkout or any of its worktrees, a
+  worktree is a linked worktree of this checkout, not the main one and not the
+  current one (maintainer decision D5, A68 Addendum 2 amendment 1), a stash a
+  40-hex SHA, `item=` is `#` and digits, `agent=` is
+  in `A-Za-z0-9._-`, and a follow-up line that does not validate counts for
+  nothing; PRD F78 carries the sentence "A record whose path or work item does
+  not validate is treated the same way: kept and listed with the reason, never
+  reported as removable." directly after "…kept and listed with the reason."
+  Deletion controls run on a reference section: dropping `carries the reported
+  size`, `tokens=`, `tools=`, `only after the agent returned`,
+  `owner-unverified`, or any part of the validation sentence is detected; the
+  old "shows the recorded `agent=` returned" and a validation sentence without
+  its rules are refused; the F78 sentence without "never reported as
+  removable" is refused
+- Also (#787): the freeze allowance for `skills/role-contracts/SKILL.md`
+  grows by exactly two literal pairs, `test/fixtures/backlog-787-substitutions.json`
+  (check 6 as above, and the validation sentence with the D5 clauses, wrapped
+  at 100 columns right after the line-author sentence), folded into the #726
+  pair by `test/fixtures/wip-706-substitutions.py`; S626, S659 and S725 accept
+  those bytes and nothing looser, and refuse a file that has only one of them
+- Also (#787 amendment 1, D5): the `new` text of the second pair carries the
+  D5 sentence exactly once, whitespace-normalized ("and not the home
+  directory or an ancestor of it (a path under it may be); a clone or scratch
+  directory lies under the temporary directory or a `--scan` directory and is
+  not, does not contain and does not lie inside the checkout or any of its
+  worktrees; a worktree is a linked worktree of this checkout, not the main
+  one and not the current one; a stash is a 40-hex SHA;") and not the old D1
+  clauses; the same sentence stands once in the SKILL.md subsection; removing
+  any of its five clauses from the allowance text, a looser worktree clause
+  ("a worktree of this checkout, not the main one") and the old D1 clauses
+  planted in place of D5 are each refused, as is a validation paragraph that
+  carries the old D1 clauses
+- Case file: `test/cases/s741_resource_rule_text.sh` (QA-owned)
+- Red-before-green at `062466c`: no subsection; first failing line 1 "has no
+  '### Temporary role resources' subsection"; 8 failures. The added-text
+  guard of the last assertion is green on this head (empty diff) and has a
+  planted-line control
+- Red-before-green for the author clause at `1a48cd4`: "S741 — the subsection
+  does not say records are read only from Pipeline log comments by the
+  authenticated gh account (any other comment counts for nothing)"
+- Red-before-green for the widened scope at `efa4a13`: "S741 — the subsection
+  does not say records, follow-up lines and dispatch lines are read only from
+  Pipeline log comments by the authenticated gh account (any other comment
+  counts for nothing)" (the #779 sentence names records only)
+- Red-before-green at `0e39d12`: "S741 — check 6 does not say a dispatch line
+  proves a return only with the reported size (tokens= and tools=), which
+  exists only after the agent returned (A68 Addendum 2)"; "S741 — the
+  subsection lacks the validation sentence after the line-author sentence …";
+  "S741 — PRD F78 lacks the sentence: A record whose path or work item does
+  not validate …". S626 and S659 end "mechanical or structural assertion
+  failed" and S725 "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md
+  differs from the #706 sanctioned substitutions", because the file lacks the
+  two sanctioned edits. Developer path to green: copy the two `new` texts of
+  `backlog-787-substitutions.json` into `skills/role-contracts/SKILL.md`
+  byte for byte, and add the F78 sentence to `PRD.md`.
+- Red-before-green at `091c329` (D5, amendment 1): the file still carries the
+  D1 clauses, so "S741 — the subsection lacks the validation sentence after
+  the line-author sentence …", "S741 — skills/role-contracts/SKILL.md lacks
+  the D5 sentence exactly once (A68 Addendum 2 amendment 1)" and "S741 —
+  skills/role-contracts/SKILL.md still carries the old D1 clauses" fail; the
+  allowance checks and every deletion control are green (they run on the
+  fixture text). S626 and S659 end "mechanical or structural assertion
+  failed" and S725 "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md
+  differs from the #706 sanctioned substitutions", for the wording only (all
+  three are green at `091c329` before this change). Developer path to green:
+  replace the D1 clauses in `skills/role-contracts/SKILL.md` with the D5
+  sentence, byte for byte as in the second `new` text of
+  `backlog-787-substitutions.json`.
+### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
+**Covers:** F78
+- Given: the committed tree; a sandbox copy with one byte appended to
+  `ORCHESTRATOR.md` and one with an edited rule id; Pipeline log bodies with
+  a dispatch line plus `resource:`, `resource-kept:`, `resource-removed:` and
+  `resource-disposition:` lines, a dispatch line missing fields, and a
+  `resource:` line carrying `model=`
+- When: the comparisons and `pipeline-log-fields.sh 726` run with a fake `gh`
+- Then: `skills/role-contracts/ORCHESTRATOR.md` is 16509 bytes with SHA-256
+  `d58f7f647ec76f85b4749e7ae600547b3f9dd14505d5f97c55c6c6b96beb2474`, does not
+  mention `role-resources`, and the two copies fail the same comparison;
+  `session-context.sh`, `check`, `settings/session-hooks.json`, `hooks/`,
+  `adapters/` and `.github/workflows` do not name `role-resources`;
+  `role-resources.sh` exists and is executable; `pipeline-log-fields.sh`
+  exits 0 and reports no missing field for the resource lines; the control
+  (a dispatch line without `continued=`) is reported; a `resource:` line
+  with `model=` is read as a dispatch line, so the documented record format
+  has no `model=`
+- Falsifier: a changed core byte; a hook, check or session-start run
+  invoking the reporter (D4); a record line read as a dispatch line
+- Test seam: byte count and SHA-256 of the file, grep over the wiring files,
+  stdout of `pipeline-log-fields.sh`
+- Case file: `test/cases/s742_resource_core_unchanged_log_fields.sh` (QA-owned)
+- Red-before-green at `062466c`: first failing line 1 (`role-resources.sh`
+  missing), second line the missing subsection. The `ORCHESTRATOR.md`
+  byte comparison, its deletion controls, the wiring grep and the
+  `pipeline-log-fields.sh` controls are green on this head and must stay
+  green
+- OB scenarios: none added. `ORCHESTRATOR.md` is unchanged, so no corpus
+  behavior of the orchestrator changes; the removal order and the
+  report-on-request rule live in `role-contracts` text and a script, tested
+  above. Behavior over the opt-in core stays with S732-S735
+
+## #685 — the retired-role-name guard covers the whole repository (epic #742; A70; D1, D2)
+
+QA seams: the guard CLI (`python3 -I test/fixtures/old-role-name-guard.py <root>`: exit code,
+stdout, stderr) on scratch roots, in walk mode (a plain directory) and git mode
+(`git init` + `git add`, plus untracked and ignored files); the allow file as scratch input;
+the real tree; `./check --no-tests` on a scratch project. No network, no model. The scenarios
+and fixture never spell the retired name: `test/fixtures/old-role-name-685.py` builds it from
+two halves, so the `TEST-SCENARIOS.md` maximum of 9 and every other row stay as they are.
+All four case files call that one fixture. Each assertion prints `PASS`/`FAIL <label>`.
+
+### S754 — The guard scans every text file, tracked or untracked and not ignored, in walk and git mode, and names the planted file (#685 AC5, AC6; A70 seam 1)
+**Covers:** F38
+- Given: scratch roots, once as a plain directory and once as a git repository (`git add`ed), each with one planted occurrence of the retired name in one file of a previously unscanned class: root scripts (`check-plant.sh`, `check-commit`, `generate-prd-block`), `test/cases/` files other than s312 (`s1_plant.sh`, `s700_other.sh`), `WORKFLOW-ADOPTION.md`, `docs/note.md`, `CHANGES-ARCHIEF.md`, `CONTEXT.md`, `USER-CLAUDE.md`, `nfr/`, `settings/`, `.github/workflows/`, top-level `test/` scripts, a new directory, and a path with a space; one root with all three AC6 plants at once; a clean root; in git mode an untracked plant, an ignored plant (listed in `.gitignore`), and a tracked file deleted from disk; in both modes a scratch copy of the guard at `test/fixtures/old-role-name-guard.py` holding the name, a file with the guard's basename in `docs/`, a NUL-byte file and an invalid-UTF-8 file holding the name, a symlink to a counted file, and a symlink to a file outside the root; in walk mode a `.git/` directory holding the name.
+- When: the guard runs on each root.
+- Then: each planted root exits 1 and stderr names that file (all three, together); the clean root exits 0 with `old role name: bounded`; the untracked plant is named; the ignored plant, the deleted entry, the guard's own path, the NUL-byte and invalid-UTF-8 files, both symlinks and `.git/` do not count; the file with the guard's basename elsewhere is named (the guard skips only itself, by repository-relative path); a symlink never counts a target twice or leaves the root; no run prints a Python traceback.
+- Falsifier: a directory list instead of the repository file set; the guard skipped by `__file__` or by basename; a binary or symlinked file counted; an ignored file scanned; an untracked file ignored.
+- Test seam: guard exit code and stderr on scratch roots (A70 "Guard CLI on a scratch root").
+- Case file: `test/cases/s754_old_name_guard_scans_whole_tree.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is the first plant, `S754/plant/walk: exit 1 naming check-plant.sh (exit=0)` (48 failing checks: every unscanned class in both modes, the untracked and ignored cases, the guard-path, NUL-byte and both symlink cases, which the directory-list guard counts). Control, green on this head: clean root, invalid UTF-8, deleted entry, `.git/`.
+
+### S755 — The guard matches wrapped, prefixed and re-cased text, and leaves comma, blank-line and other-word text clean (#685 AC7; A70 seam 2)
+**Covers:** F38
+- Given: a scratch `PRD.md` (a file the old guard already scans, so a pass cannot come from missing coverage), in both modes, holding one of: the name on one line (one space, two spaces, tab, no-break space); wrapped over two lines with plain indentation, column 0, CRLF, or trailing spaces; wrapped with each A70 line prefix (`#`, `//`, `--`, `;`, `>`, `*`, `|`, `"`, `'`, backtick), each with and without a space after it, behind indentation, and as a run (`# > `); in lower, upper and mixed case, alone and wrapped; and the non-matches: the two words joined by a comma, a comma and a line break, a blank line (also followed by a prefix), a line of only a prefix, another word between them (same line, next line, after a prefix), a full stop and line break, a comma list of roles, and a colon. Plus a file with one wrapped and one upper-case occurrence against rows of 2 and 1.
+- When: the guard runs on each root with an allow file that has no row for `PRD.md`.
+- Then: each match root exits 1 and stderr names `PRD.md`; each non-match root exits 0 with `old role name: bounded`; two occurrences of different shapes count as 2 (a row of 2 passes, a row of 1 fails naming the file).
+- Falsifier: `\s+` alone (prefixes unmatched); a case-sensitive pattern; a pattern that bridges a blank line, a comma or another word; a wrapped match counted as 0 or 2.
+- Test seam: guard exit code and stderr on scratch roots (A70 "Guard CLI on a scratch root").
+- Case file: `test/cases/s755_old_name_guard_wrapped_recased.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is `S755/match/wrap-prefix-run/walk: exit 1 naming PRD.md (exit=0)` (64 failing checks: every prefixed wrap, every case variant, the blank-line non-match, which `\s+` bridges, and the count-of-1 row). Controls, green on this head: same-line, plain-indent, column-0, CRLF and trailing-space wraps, and the comma, other-word, full-stop and colon non-matches.
+
+### S756 — The guard checks its own allow file: stale, missing, duplicate and bad rows, a star outside the A70 constant, a hit with no row (#685 AC8; A70 seam 3)
+**Covers:** F38
+- Given: scratch roots (both modes) with a scratch allow file: a row for a file with 0 hits (maximum 1, and 0); a row for a file that does not exist; `prep/**` with no `prep/` file, and with one holding the name; a `*` row for a file with 0 hits; duplicate rows for one path (equal and differing maxima); rows with a bad number (word, `-1`, `1.5`, empty, `**`), an extra field, no tab, and spaces instead of a tab; `*` for `skills/a.md`, `README.md`, `ARCHITECTURE.md` and `skills/dispatch-economy/SKILL.md`, each holding a hit; `*` for `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**`, each holding a hit; a file with a hit and no row (and `PRD.md` with no row); a numeric maximum above, equal to and below the count; comments and blank lines; two offenders; one stale row and one over-maximum file together; the allow file absent.
+- When: the guard runs on each root.
+- Then: a stale row exits 1 with `allow row stale` and the path; a duplicate, a bad row and a `*` outside `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**` exit 1 and stderr names the path; the three `*` rows with a hit, a maximum at or above the count, and comments and blank lines exit 0; an over-maximum count or a hit with no row exits 1 naming the file; every offender is named in one run; a missing allow file exits 1 naming `old-role-name-allow.tsv`; no run prints a Python traceback.
+- Falsifier: a row never checked against the tree; last duplicate wins; an int() crash instead of a named failure; `*` accepted anywhere; a deleted allow file disabling the guard.
+- Test seam: guard exit code and stderr on scratch roots with a scratch allow file (A70 "Allow-file parsing and stale rows").
+- Case file: `test/cases/s756_old_name_allow_list_checked.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is `S756/stale-row-zero-hits/walk: exit 1 naming skills/clean.md (exit=0)` (39 failing checks: every stale, duplicate, star, bad-row (a traceback, no named path) and missing-allow-file (a traceback) case, plus the multi-offender checks). Controls, green on this head: the permitted `*` rows with a hit, numeric maximum at or above the count, a hit with no row in `PRD.md`, comments and blank lines.
+
+### S757 — The real tree passes; `./check` fails without the allow file; the dispatch-economy skill is reworded; no CHANGES row or snapshot change (#685 AC8, AC9; D1, D2; A70 seams 4-6)
+**Covers:** F38
+- Given: the committed tree; `test/fixtures/old-role-name-allow.tsv`; `skills/dispatch-economy/SKILL.md`; `CHANGES.md` and `test/fixtures/baseline/CHANGES.md.snapshot`; a scratch project holding only `check`'s inputs (the guard, `settings/session-hooks.json`, an allow file with a header) run by `./check --no-tests <scratch>` (static checks, no suite), then with the allow file removed, then with a planted occurrence in `docs/n.md`.
+- When: the guard runs on the real tree; an independent oracle (the A70 pattern, case-insensitive, built from two halves) counts each allow row's file; the skill's text and the `## Why` paragraph are read; `CHANGES.md` and the snapshot are read and hashed.
+- Then: the guard exits 0 with `old role name: bounded`; the allow file has no row for `skills/dispatch-economy/SKILL.md` (D1), `CHANGES.md` or the snapshot (D2); every row's file has at least 1 occurrence (no stale row) and, for a numeric row, no more than the maximum; `*` rows are only `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**` (A70), and the captured `agent-pretooluse-2.1.301.json` row is numeric (A70); the skill has no match (any case, wrapped) and its `## Why` paragraph still says `On #499 one `, ` agent ran 269 turns: 54.5M cache-read tokens, 5.0M cache-write tokens, a final context near 300k. It was continued three times for a script run and a commit.` after whitespace normalization (D1: facts unchanged); `./check --no-tests` passes on the scratch project with the allow file, fails (non-zero, naming `old-role-name`) without it, and fails naming `docs/n.md` for the planted occurrence; `CHANGES.md` mentions neither #685 nor the guard, and the snapshot hash is `a7465dd554d592e98dc14c706491f55815da35124013730e9686ffcb7dd95527` (AC9: no CHANGES entry; D2).
+- Falsifier: a surviving `*` or stale row; the skill still matching; a figure changed in the reworded sentence; `./check` gated on the allow file; a new CHANGES entry.
+- Test seam: guard on the real tree; independent regex oracle over each row; `./check --no-tests` on a scratch project; text and hash reads (A70 "Real tree", "`./check` wiring", "D1").
+- Case file: `test/cases/s757_old_name_real_tree_wiring_d1_d2.sh` (QA-owned, Developer runs it). AC9's "full suite passes" is the Developer's full `./check`, not a case here.
+- Red-before-green at `f8e97ce`: first failing line is `S757/no-allow-row/skills/dispatch-economy/SKILL.md` (10 failing checks: the three rows that D1 and D2 remove, two stale rows, the `*` rows outside the constant, the numeric captured-input row, the skill match, `./check` without the allow file and with a planted `docs/` file). Controls, green on this head: the real tree passes, the skill facts, no CHANGES entry, snapshot hash, `./check` with the allow file.
+
 ## Link 2 recorded at Test (#767; F13, A71)
 
-IDs S758-S770 are assigned to #767. Highest scenario heading found on any
+IDs S758-S770 are assigned to #767. This numbering is the authority over A71's planning
+text ("next free S753", "S753-S765"), which is stale: S754-S757 are #685's
+(#784). Highest scenario heading found on any
 origin ref at assignment (2026-11-29): S757
 (`release/742-process-hygiene`; S750-S753 on `wip/716-route-roles-through-wrapper`);
 `main` stops at S717; no open issue body names S766 or higher. T3 and T5 stay
@@ -13087,6 +14412,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
   construction (`tdd-seams`); its proof of teeth is a planted mutant, the gate
   without its `answered_yes` branch, which must turn it red. The repo-level
   "And" is red at 16ad3aa (no row).
+- Amended by #784 (D3, https://github.com/TiesL/spec-driven-guardrails/issues/784#issuecomment-7264141782; RESERVED-PROTECTION EDIT): the "And" clause's byte-identity for `skills/role-contracts/ORCHESTRATOR.md` and `skills/role-contracts/orchestrator-rules.tsv` now compares each file with `git show 16ad3aa:<path>` after the shared WIP706 table pairs (#706/#724) are applied, using the fixture's `controls` (the pairs are never copied). Controls: the valid control (base plus all pairs) passes; an omitted-pair mutant and a one-extra-byte mutant are each rejected. Every other S764 path keeps its raw comparison. Falsifier: S764 passes with either file differing by one byte from 16ad3aa plus the shared pairs, with a sanctioned pair omitted, or with an extra byte after the expected bytes.
 
 ### S765 — `pre-merge-review` says a `link2-new:` line blocks and the pre-existing lines inform, for a yes project only (#767; AC5, AC6)
 **Covers:** F13
@@ -13104,3 +14430,393 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
 - Test seam: Text Interface; kill each clause in a scratch copy.
 - Case file: `test/cases/s765_pre_merge_review_link2_text.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no such text).
+
+## #791 — README restructure (release/742; F16)
+
+Base for every "red at base" and fixture below:
+`0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f` (release/742-process-hygiene).
+These are text checks on `README.md` only. They pin structure, placement and
+the presence of facts. Whether shortened prose keeps every fact that has no
+mechanical token, and whether the v0.9.0 theme invents nothing, is Review's
+judgment under #791's concision rule. GitHub heading slugs follow GitHub's
+rule: lower-case, drop every character that is not a letter, digit, space,
+hyphen or underscore (backticks included), spaces become hyphens, and a
+repeated slug gets `-1`, `-2` in document order.
+
+### S774 — The README's top-level order and the removed headings (#791 AC4, AC5, AC6, AC7, AC9)
+**Covers:** F16
+- Given: `README.md`.
+- When: its `## ` and `### ` headings are read in order.
+- Then: the first `## ` heading is `## Releases and their themes` and the
+  second is the one audience/problem/solution section (any wording); after
+  it, in this order and each exactly once: `## How work actually moves`,
+  `## Getting started`, `## How this repo builds itself`, `## Reference`,
+  and `## Reference` is the last `## ` heading. Other `## ` sections may sit
+  between them. None of these headings remain: `## Who it's for`,
+  `## The problem, and the shape of the fix`, `## Codex CLI and desktop
+  setup`, `### Completion and the next conversation (#500)`, `### A release
+  branch between work items and `main``. `## Getting started` holds a `### `
+  heading whose text contains `Codex`. The only `### ` heading in
+  `## How this repo builds itself` is `### Keeping this repository's backlog
+  current` (S726-S731 read it there), so `### Five roles instead of one
+  session` is not under it.
+- Falsifiers (each its own diagnostic): any removed heading restored; a
+  `## ` heading above the releases heading; Getting started after How this
+  repo builds itself; a `## ` heading after Reference; Getting started with
+  no Codex `### ` heading; a second `### ` heading under How this repo builds
+  itself.
+- Case file: `test/cases/s774_s779_readme_restructure.sh` (new, one file for
+  S774-S779, header `# S774-S779 — ...`). Red at base: `## Who it's for`
+  exists.
+
+### S775 — One section names the user, their problem and SDG's solution, in that order, with both old sections' facts (#791 AC6)
+**Covers:** F16
+- Given: `README.md`; the section S774 calls the audience/problem/solution
+  section (second `## ` heading to the next `## ` heading).
+- When: its text is read with whitespace collapsed.
+- Then: it contains, case-insensitively, `solo`, `BA/PO/PM`, `team`,
+  `USER-CLAUDE.md`, `#282`, `prep/claude-code-plugin/`, `forget`, `PRD.md`,
+  `TEST-SCENARIOS.md`, `gh pr merge`, `temporary-decision panel`,
+  `stage-selection panel` and `merge-risk panel`; and the first `solo`
+  comes before the first `forget`, which comes before the first `PRD.md`
+  (user, then problem, then solution).
+- Falsifiers: delete each token from a scratch copy of the section (its own
+  diagnostic each); move the `solo` sentence after the `PRD.md` sentence.
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Red at base: the
+  second `## ` section is `## The problem, and the shape of the fix`, which
+  has no `solo`.
+
+### S776 — The flow diagram shows the WIP branch, the publication branch and the optional release tier, and keeps every stage (#791 AC2, AC11)
+**Covers:** F16
+- Given: the one ```` ```mermaid ```` block inside `## How work actually moves`.
+- When: its lines are read.
+- Then: the stages and approval points stay: node labels together contain
+  `PRD requirement`, `test scenario`, `approve the scenario`, `approve the
+  issue`, `failing test first`, `implement`, `open a PR`, `check`,
+  `pre-merge-review`, `Marker`, `Merge guard`, `Merge blocked`, `own review`,
+  `confirm merge, explicitly`, `Merge to main`, `tag a release`, `deploy` and
+  `BA/PO/PM`. The node that creates the branch names `wip/<issue` and no
+  longer offers `feature/` or `fix/` as the branch to create; a node says
+  `checkpoint` and `push`; the node that opens the PR names `feature/` and
+  `fix/` (the publication branch). One node label contains `release/<epic`,
+  and that node's label or the label of an edge into it contains `optional`.
+  Token matching (`wip/<issue`, `release/<epic`, and any `<...>` placeholder
+  in the section) runs on a copy of the block in which `#lt;` is decoded to
+  `<` and `#gt;` to `>`. Placeholder escaping (GitHub's renderer may strip a
+  raw `<word>` from a label as an HTML tag): in the raw block text, no node
+  or edge label (any text between `"` pairs) contains `<` or `>`. Passing
+  forms: Mermaid entity codes (`wip/#lt;issue#gt;-#lt;slug#gt;`), which
+  decode to the tokens above; a bracket-free spelling passes this raw check
+  but fails the token check unless it still reads `wip/` + `issue` and
+  `release/` + `epic` (token match then uses those pairs). A raw `<issue#>`,
+  `<slug>` or `<epic>` fails with `S776/raw-angle/<node-or-edge>`. This check
+  is red at 55084d0: nodes D, H and R carry raw `<issue#>`, `<slug>` and
+  `<epic>`.
+  Mechanical validity subset: the block starts with `flowchart`, every line
+  has an even number of `"`, and every node ID used in an edge has a
+  labelled definition somewhere in the block. Outside the pinned practice
+  table (S777, with its #793 row), no README line contains `commit` together with `feature/` or
+  `fix/` unless it also contains `wip/`.
+- Not mechanical: that GitHub renders the diagram. A rendered-view record at
+  the PR head (link to the rendered README.md file view with a screenshot, or
+  `mmdc` output) showing the diagram drawn with no parse error and nodes D, H
+  and R showing `wip/`, `feature/`, `fix/` and `release/` followed by visible
+  issue/epic/slug placeholders. The Developer or orchestrator records it in a
+  PR comment; Review may cite a maintainer's or orchestrator's recorded visual
+  check (its comment URL and the head SHA it covers) in place of its own, and
+  must not pass S776 without one.
+- Falsifiers: remove `optional`, remove the release node, revert the branch
+  node to `feature/<issue#>-...`, drop each stage token (own diagnostic each),
+  add an unmatched `"`, add an edge to an undefined node ID, put a raw
+  `<epic>` back in a label (`S776/raw-angle/...`).
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Red at base: no
+  `wip/<issue` and no `release/<epic` in the diagram.
+
+### S777 — The practice table and the Claude/Codex mechanism table sit unchanged in Reference, with pointers (#791 AC3, AC8)
+**Covers:** F16
+- Given: `README.md`, and fixture `test/fixtures/readme-791-tables.md`
+  holding two blocks copied from the base: the practice table (base lines
+  77-96, `| Stage | Practice | Mechanism |` through the `Deploy` row, with the
+  one sanctioned exception below) and the
+  mechanism table (base lines 282-289, `| Mechanism | Claude Code | ...`
+  through the `Five-role dispatch` row). The Developer creates it with
+  `git show 0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f:README.md | sed -n
+  '77,96p'` and `... | sed -n '282,289p'` and pastes both commands and the
+  fixture's sha256 in the PR.
+- When: README.md is read.
+- Then: each block occurs exactly once in README.md as consecutive lines,
+  byte for byte, and both lie after `## Reference`. Between the `</details>`
+  line that closes the "Where everything lives" block and the mechanism
+  table's header line there is no `## ` heading and no other table separator
+  row (directly after it; maintainer decision 5). `## How work actually
+  moves` contains no line beginning `| Stage |` and no line that mentions
+  `practice` together with `below` or `above`. `## Getting started` holds a
+  line that contains `mechanism` (case-insensitive) and either the word
+  `Reference` or a `(#anchor)` link whose heading lies after `## Reference`.
+- Falsifiers: change one cell of either table (own diagnostic each), move
+  either table back above `## Reference`, put a table between `</details>`
+  and the mechanism table, duplicate a table, drop the Getting started
+  pointer, write "see the table below" in How work actually moves.
+- Case file: `test/cases/s774_s779_readme_restructure.sh` with
+  `test/fixtures/readme-791-tables.md`. Red at base: the practice table sits
+  in `## How work actually moves`.
+- Amended by #793 (QA, Test; sanctioned exception to the #791 AC3 freeze):
+  "unchanged from the base" holds for every line of both tables except one
+  practice-table row, the row whose Stage is `Build` and Practice is
+  `Trunk-based branching (GitHub Flow)` (base `README.md:585`, fixture line
+  9). That row is pinned byte-exact to the corrected text, not to the base:
+  `| Build | Trunk-based branching (GitHub Flow) | short-lived work on
+  `wip/<issue>-<slug>`, cut from `main` (or the epic's release branch);
+  `feature/<issue>-<slug>` or `fix/<issue>-<slug>` is the PR branch and
+  receives promoted, checked heads; issue number required in the name |`
+  (one line; the Stage and Practice cells and every other line of both
+  tables stay byte-identical to base `0a4af1e`). Mechanism: no second
+  exemption list and no code change. The Developer edits fixture line 9 to
+  this row and `README.md:585` to the same bytes (the only README change);
+  the case's existing byte-exact block match then pins the corrected row
+  like any other line, so any later drift of the row, or of any other cell,
+  fails `S777/practice-once`. The Developer's fixture command in the PR
+  becomes the two `sed` commands above with line 9 of the first output
+  replaced by the row, and the new fixture sha256. Extra falsifiers (each
+  its own diagnostic): README with the old row text (`short-lived
+  `feature/`/`fix/` branches off `main`...`) fails `S777/practice-once`;
+  the corrected row with one character changed in any cell, or the Stage or
+  Practice cell edited, fails the same; a mutation of any other practice or
+  mechanism cell still fails (the existing one-cell falsifiers, unchanged);
+  a fixture that keeps the old row while README carries the new one fails.
+  Red before the Developer change: fixture holds the new row, README holds
+  the old one, so `S777/practice-once` fails. S776's check `commit` together
+  with `feature/`/`fix/` and no `wip/` accepts the new row: the row has no
+  `commit`, contains `wip/`, and the case already skips the whole fixture
+  practice-table block by position.
+
+### S778 — Folded text lands where the maintainer put it and keeps every command, path, link and issue reference (#791 AC4, AC5, AC7, AC9; concision rule)
+**Covers:** F16
+- Given: `README.md`, and fixture `test/fixtures/readme-791-inventory.txt`:
+  the token inventory of the folded or shortened base text, base lines
+  27-32, 98-107, 199-317, 319-436 and 576-595 of
+  `0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f:README.md`. One token per line,
+  deduplicated and sorted: every single-backtick span's content, every
+  `#<digits>` issue reference, every markdown link target not starting with
+  `#` (S779 checks anchors), and every non-blank line inside a fenced code
+  block other than the fence lines. The Developer generates it with one
+  script whose command is pasted in the PR (103 tokens from spans, issue
+  references and links, plus the code-block lines); Review reruns it.
+- When: README.md is read with whitespace runs collapsed to one space.
+- Then (inventory): every inventory token occurs in README.md as a fixed
+  string. A token may only be dropped by a QA amendment of this scenario
+  that names it and the link that replaces it; no exemption list in the
+  case file or fixture.
+- Then (placement): `## How work actually moves` contains `Product`,
+  `Architect`, `QA`, `Developer`, `Reviewer`, `role-contracts` (five roles,
+  AC9); `#500`, `/clear`, `/new`, `New chat`,
+  `docs/completion-runtime-evidence.md` and one paragraph matching
+  `release`, `reminder` and `no|not|without` (completion, AC4);
+  `release/<epic`, `release-branch-workflow`, `holistic` and one paragraph
+  matching `release`, `main`, `maintainer` and `confirm` (release tier, AC5).
+  `## Getting started` contains both base Codex code-block lines (the
+  inventory's `adopt.sh` lines with `--runtime codex`, adopt and `--status`),
+  `merge-preflight.sh` (AC7), and
+  `process-multi-agent-roles`, `compliance-evidence.sh`, `gh repo
+  set-default` and `role:<name>` (the "Adopting it" text, AC9).
+  The paragraph in `## Getting started` that contains
+  `runtime-hooks: not-installed` also contains `opt-in` (or `--hooks`) and
+  `without` (case-insensitive), so the status is stated only for a project
+  without the opt-in (the base said "Without opt-in, Codex status reports");
+  default adoption after an opt-in retains the hook (Reference). Red at
+  55084d0: that paragraph says default adoption is followed by
+  `not-installed` and has no `without`; the Developer adds this check before
+  the one-line wording fix (diagnostic `S778/status-needs-no-opt-in`).
+  `## How this repo builds itself`, outside its backlog sub-section, says
+  this repository builds itself with this workflow: one paragraph matches
+  `this repo|this repository` and `workflow|dogfood`.
+- Falsifiers: delete one inventory token (a backtick span, an issue
+  reference, a link target and a code line, each its own diagnostic); move
+  the `#500` text back under Reference; move the Codex commands out of
+  Getting started; move `gh repo set-default` back under How this repo
+  builds itself; make the `not-installed` status sentence unconditional
+  (`S778/status-needs-no-opt-in`).
+- Case file: `test/cases/s774_s779_readme_restructure.sh` with
+  `test/fixtures/readme-791-inventory.txt`. Red at base: `#500` is not in
+  `## How work actually moves`.
+
+### S779 — Every in-README anchor and relative link resolves (#791 AC10)
+**Covers:** F16
+- Given: `README.md` and the repository tree.
+- When: every markdown link `](target)` is read.
+- Then: a `#anchor` target equals the GitHub slug of a README heading
+  (rule above, duplicates numbered); a relative target (no scheme) names an
+  existing path, with any `#fragment` stripped. `http(s)` targets are not
+  fetched.
+- Falsifiers: a link to `#a-release-branch-between-work-items-and-main`
+  after that heading is gone; a link to `docs/missing.md`; a duplicate
+  heading whose second slug is linked without `-1`.
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Green at base
+  (preservation); teeth from the falsifiers on scratch copies.
+
+## #758 — adoption templates carry no dangling references (release/742; F1, F4, F13)
+
+### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1, decision 5)
+**Covers:** F1
+- Given: a sandbox copy of this repo and a fresh git project (`fresh_project`)
+  with an executable `check`, adopted with the copy's `adopt.sh`; then
+  `process-issue-tracking` and `process-context-document` are answered `yes`
+  in the project's `WORKFLOW-ADOPTION.md` and `adopt.sh` runs again, so the
+  CI, issue-template and `CONTEXT.md` scaffolds are created too (12 files at
+  37ecc665ca564f2fbe16f5e0a8f17d6f7531a330).
+- And (coverage): every file under the copy's `templates/` has a
+  byte-identical copy in the project; those copies are the scanned set. A
+  template without one fails `S780/not-scaffolded:<template>`. A template
+  `adopt.sh` stops copying needs a QA amendment, not a smaller scan.
+- When: each line of each scanned copy is read.
+- Then (issues): every `#<digits>` not directly preceded by a letter, digit,
+  `_` or `&` is written `TiesL/spec-driven-guardrails#<digits>`; any other
+  fails `S780/issue:<copy>:<line>:#<digits>`. A `spec-driven-guardrails`
+  mention elsewhere on the line does not qualify a bare `#<digits>`.
+- Then (paths): a path candidate is a maximal run of letters, digits and
+  `_./*-` that ends in `.md`, `.sh`, `.yml`, `.yaml` or `.json`, or starts
+  with `./`, or contains `/` and has a first segment that is a top-level
+  entry of this repository, `.github` or `.claude`; trailing `.,;:)` is
+  stripped. A run inside a `://` URL, or directly after `$` or `{` (a shell
+  expansion), is not a candidate. A candidate resolves when the path, `./`
+  dropped and a glob expanded, exists in the project and `git check-ignore`
+  does not report it, so `CLAUDE.md` (present, but in the managed
+  `.gitignore` block) does not resolve. A candidate on a line that contains
+  `spec-driven-guardrails` is qualified (so is
+  `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`, by the shell-expansion rule). Any
+  other fails `S780/path:<copy>:<line>:<token>`.
+- Then (spec IDs, decision 5): a spec-ID citation is a token matching
+  `[A-Z]{1,2}[0-9]+[a-z]?` that is not directly preceded by a letter, digit,
+  `_`, `-`, `.`, `/`, `#` or `$` and not directly followed by a letter, digit
+  or `_` (so `W19b`, `F13`, `W42` match; `#114`, `ISO-8601`, `a.F1` do not).
+  A citation on a line that contains `spec-driven-guardrails` is qualified,
+  the same same-line rule as for paths; any other fails
+  `S780/spec-id:<copy>:<line>:<token>`. Boundary, fixed here: a token is an
+  example, not a citation of this repository's IDs, and is never scanned, if
+  it is one of the placeholder IDs the templates show for the adopter's own
+  PRD, scenarios and issues (`F1`, `F3`, `F4`, `S1`, `S2`, `S2b`, `S3`, `S7`,
+  `S8`, `A1`, `OP4`, and `F13a`, which `check-traceability.sh` names as a
+  spelling that must not become an item), or an `AC<digits>` acceptance-
+  criterion label, or an `SC<digits>` shellcheck code. A new placeholder ID
+  or family is a QA amendment of this scenario, not a Developer choice. A
+  citation of this repository's own IDs (any ID outside that set, such as
+  `F13`, `W42`) is therefore never an example, even when it sits in a code
+  comment. Example `### F1 — <name>` headings in `PRD.md`,
+  `TEST-SCENARIOS.md`, `ARCHITECTURE.md` and the issue templates stay as
+  they are.
+- Exemptions, fixed here and nowhere else: `package.json` and `./gitleaks`
+  in `.github/workflows/ci.yml` (the project's own optional manifest that the
+  steps are conditioned on, and the binary the step before unpacks). Adding
+  one is a QA amendment of this scenario.
+- Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: 12 path failures
+  (`PRD.md`: `nfr/`, `./generate-prd-block`, `CHANGES.md`, `CLAUDE.md`;
+  `ARCHITECTURE.md`: `ARCHITECTUUR.md`, `CLAUDE.md`; `ci.yml`: `adopt.sh`,
+  `hooks/pre-push`; `check-pr-issue-link.sh`: its own `templates/` header
+  path, `compliance-evidence.sh`; `check-main-via-pr.sh` and
+  `wait-for-ci.sh`: their own `templates/` header paths) and 26 issue
+  failures (`check-traceability.sh` 5, `ci.yml` 10, `check-pr-issue-link.sh`
+  6, `wait-for-ci.sh` 5), and 11
+  spec-ID failures on 9 lines (`check-pr-issue-link.sh` 3: `W19b`, `F13` twice;
+  `check-main-via-pr.sh` 6: `W27`, `F17`, `W10`, `W26`, `W19b`, `S58`;
+  `check-traceability.sh` 2: `W42` twice). The placeholders, `AC1`, `AC3` and
+  `SC2086` found by the same pattern are exempt and add no failure.
+- Falsifiers (in the sandbox copy's `templates/`, adopted into a new fresh
+  project): `See #12.` appended to `CONTEXT.md` fails `S780/issue`;
+  `` See `nfr/`. `` appended to `ARCHITECTURE.md` fails `S780/path`;
+  `` See `CLAUDE.md`. `` appended to `TEST-SCENARIOS.md` fails `S780/path`
+  (present but ignored); the line
+  ``See TiesL/spec-driven-guardrails#12 and `nfr/` in spec-driven-guardrails.``
+  appended to `CONTEXT.md` passes; `See F13.` appended to `CONTEXT.md` fails
+  `S780/spec-id` and ``See F13 in spec-driven-guardrails.`` passes; `` `F1`
+  `` and `AC9` appended pass (placeholder and label), while `S99` fails (not
+  in the exempt set); a new `templates/EXTRA.md` fails
+  `S780/not-scaffolded`.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S781 — The Deployability text is fixed in its `nfr/` source and the generated block stays in sync (#758 AC1)
+**Covers:** F4
+- Given: this repo's `nfr/*.md` and `templates/PRD.md`, after S780 is green
+  (so the generated block's Deployability text and the block's begin marker
+  no longer carry an unqualified `CHANGES.md` or `./generate-prd-block`).
+- When: `./generate-prd-block` runs on a sandbox copy, then
+  `check --no-tests` runs on it.
+- Then: the generator exits 0 and leaves `templates/PRD.md` byte-identical,
+  so the block is exactly what `nfr/` produces and the generator still finds
+  the template's begin marker; `check` reports no NFR drift.
+- And: the begin marker line still starts with `<!-- nfr-block:begin` and the
+  end marker is still `<!-- nfr-block:end -->`, the prefixes `lib/nfr.sh` and
+  the R5 case read.
+- Falsifiers (sandbox copy): edit the Deployability text by hand in
+  `templates/PRD.md` only, and `check` reports drift naming
+  `spec-deployability` (the S5 shape); change the template's begin marker
+  without the generator, and `./generate-prd-block` exits non-zero.
+- Green at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330 (preservation); S780
+  supplies the red for the block's text.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S782 — No template names another project of the maintainer's (#758 AC2)
+**Covers:** F1
+- Given: the name list, read at run time as every directory name under
+  `test/fixtures/baseline/` (the maintainer's other projects recorded as
+  frozen fixtures; the case file writes no name itself), and every file
+  under `templates/`.
+- When: each file is searched for each name, case-insensitive, as a fixed
+  string.
+- Then: no hit; a hit fails `S782/<template>:<line>:<name>`. The list must
+  hold at least one name, or the case fails `S782/empty-list` (no green from
+  a moved fixture directory).
+- Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: one hit, in
+  `templates/ARCHITECTURE.md`'s multiple-decisions section.
+- Falsifier (sandbox copy): the first list name, read at run time, appended
+  to `templates/CONTEXT.md` fails `S782`.
+- Limit: a project with no baseline fixture is not in the list.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S783 — `check-no-dutch.sh` scans every file under `templates/` with a templates-scoped marker list, `Dekt:` exempt (#758 AC3)
+**Covers:** F13
+- Given: `check-no-dutch.sh` with a second marker list that applies only
+  under `templates/`, held in a named variable next to `markers`:
+  `Standaard`, `ARCHITECTUUR`, `Dekt`, `ADOPTIE`, `Wijziging`, `Antwoord`,
+  `Toelichting`, matched case-sensitive and word-bounded; and one named
+  allowlist with exactly one entry: `Dekt` directly followed by `:`.
+- When: it runs on a target that has `templates/`.
+- Then: every regular file under `templates/` is scanned, whatever its
+  extension (`ci.yml` and `ISSUE_TEMPLATE/config.yml` included); a hit not
+  on the allowlist fails with the file, line and word; the global list, its
+  file types and its exclusions are unchanged (S88); the templates list is
+  not applied outside `templates/`, so this repo's own `PRD.md` keeps its
+  `Standaard` lines.
+- And: `./check` fails on such a hit through its existing step 3c.
+- Red with the pass added at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330:
+  `templates/PRD.md` (`Standaard`), `templates/ARCHITECTURE.md`
+  (`ARCHITECTUUR`) and `templates/check-traceability.sh` (`Dekt-leftover`,
+  not followed by `:`). The root `check-traceability.sh` changes with it
+  (S124).
+- Falsifiers (sandbox copy): `Standaard` appended to
+  `templates/CONTEXT.md` fails naming that file; `Dekt field` appended to
+  `templates/ci.yml` fails (a `.yml` file is scanned and the allowlist is
+  only `Dekt:`); `Dekt:` alone appended to `templates/ci.yml` passes;
+  `Standaard` appended to the root `README.md` is not reported.
+- Order: the pass and the template translations land in one commit, or the
+  translations first; otherwise S88's real-repo assertion turns red.
+- Case file: `test/cases/s783_template_dutch_markers.sh`.
+
+### S790 — This repo's tracked `.gitignore` matches what `adopt.sh` writes for it: the core link is listed, and self-adoption changes nothing (#796 AC1)
+**Covers:** F38
+- Given: this repo's committed `.gitignore` and `WORKFLOW-ADOPTION.md`
+  (`process-multi-agent-roles` yes); a sandbox copy of the repo (HOME and
+  `SPEC_DRIVEN_GUARDRAILS_DIR` redirected, the S81 pattern) with no core link
+- When: `adopt.sh` runs on the sandbox copy as source and target
+- Then: the repo's `claude-workflow` managed block lists
+  `.claude/rules/sdg-orchestrator-core.md`; after adoption the copy's
+  `.gitignore` is byte-identical to the one it had before
+- Control: the adoption ran (exit 0, `CLAUDE.md` and the core link are
+  symlinks), so the unchanged `.gitignore` is not a vacuous pass
+- Falsifiers: remove the core line from the block (the block check fails);
+  any other drift between the committed `.gitignore` and `adopt.sh` output,
+  such as the block sitting before the `spec-driven-guardrails` block
+  (the byte comparison fails and prints the changed lines)
+- Case file: `test/cases/s790_dogfood_gitignore_core_link.sh`. Red at
+  37ecc66: the block lacks the core line, and `adopt.sh` rewrites
+  `.gitignore`. The Developer's fix is to run `adopt.sh` here and commit the
+  `.gitignore` result. See S732 for the behavior over fixture projects.
