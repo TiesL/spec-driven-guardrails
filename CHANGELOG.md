@@ -61,7 +61,9 @@ point.
   that exits non-zero keeps the resource as `unverifiable`; a foreign-session
   agent counts as returned only when its dispatch line carries `tokens=` and
   `tools=`. Where `lsof` always exits non-zero, every clone and scratch
-  directory is kept. It still removes nothing. No adopter action.
+  directory is kept. A run that ends `result=incomplete` prints no `due` line;
+  such resources are kept (`unverifiable:run`). It still removes nothing. No
+  adopter action.
 - #724: Keep issue and board metadata current, with an on-request, read-only
   backlog drift report, for this repository and its Project 1 only (PR #747).
   OR46(d) now also allows mirroring decided metadata, which opted-in adopters
