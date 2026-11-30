@@ -13217,6 +13217,42 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   item=#851 reason=unverifiable:missing"). Developer path to green: validate
   each record at the entry of the per-record check (word rule, field rules,
   path rule per kind) and print the reason to stderr with `result=incomplete`.
+- Also (A68 Addendum 2 amendment 1, #787 C1-C3), `kind=scratch` unless named,
+  item PR merged, current session, `lsof` other, `TMPDIR` the fixture root:
+  from the main checkout `<main>/sub`, `<main>/.git`, a linked worktree with
+  an uncommitted file and the directory that holds the worktrees are
+  rejected, and an unrelated scratch directory and a clean linked worktree
+  recorded as `kind=worktree` stay `due`; run from a linked worktree,
+  `kind=worktree path=<main>`, `kind=worktree path=<the current worktree>` and
+  `kind=scratch path=<main>/skills` are rejected (an `unrecorded` line may
+  name the main checkout; a `due` or `keep` line may not) and another linked
+  worktree stays `due`; a fake `awk` that exits 2 with no output for the
+  record-key grammar check rejects a record whose path has a space (and the
+  shorter existing path is never `due`), as a working awk does; a symlink
+  `<root>/l` to the fixture `$HOME` with `l/nox` at mode 600 (skipped as root)
+  is rejected, a symlink to a normal directory stays `due`; with `HOME`
+  unset, and with `HOME=rel`, a valid scratch record is rejected with a
+  stderr note that names the home directory, a stash record is still
+  answered with its own verdict, and an absolute existing home leaves the
+  record `due`; a record line ending in one CR is read like the same line
+  without it, a line ending in two CRs and a line with a CR in the middle stay
+  rejected
+- Fixtures (QA-owned): `role-resources-787-awk.sh` (fake awk, `RR_AWK_MODE`),
+  `RR_HOME_UNSET` in `rr_run`, `rr_world` and the fake `gh` keep a CR byte
+  (universal newlines had turned it into a line break), `expect_rejected_not_due`
+- Red-before-green at `091c329` (every new rejection or CR control fails
+  there, each green counterpart passes there): C1 "S736 C1 scratch path
+  inside the checkout — a stdout line names <T>/main-checkout/sub: due
+  <T>/main-checkout/sub item=#860" (same shape for `.git`, the worktree, `wts`,
+  the main checkout and `<main>/skills` run from a linked worktree); C2 "S736
+  C2 the grammar check fails: … — unexpected verdict line: due
+  <T>/rv787/review item=#863"; "S736 C2 norm: … — a stdout line names
+  <T>/l/nox: due <T>/l/nox item=#864"; "S736 C2 HOME unset: a valid scratch
+  record is rejected — a stdout line names <T>/home-scratch: due …" and
+  `HOME=rel`; C3 "S736 C3 a record line ending in one CR … — expected one
+  verdict line for <T>/cr-rec, got 0 (… resource record rejected (invalid
+  characters))". Developer path to green: C1-C3 of the amendment in
+  `role-resources.sh` (a throwaway reading of them turned S736-S739 green)
 ### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
 **Covers:** F78
 - Given: clones and worktrees of the fixture origin, all of item #726 whose
@@ -13254,6 +13290,15 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   positive: <clean> is kept, never due — expected keep, got: due <clean>
   item=#726". Developer path to green: write the `find` output to a file and
   add `unverifiable:lock` when its exit status is non-zero.
+- Also (A68 Addendum 2 amendment 1, #787 C1): a fake `git` that fails
+  `git worktree list` (every other command runs the real git) leaves the
+  protected set unknown: a scratch record and a clone record of the same
+  world are rejected (stderr names the path and the failed list,
+  `result=incomplete`, never `due`), and with a working git both are `due`.
+  Red at `091c329`: "S737 C1 worktree list fails: a scratch record is
+  rejected — a stdout line names <T>/wtfail-scratch: due <T>/wtfail-scratch
+  item=#880"; the same for the clone. Fixture: `RR_GIT_MODE=wtfail` in
+  `role-resources-726-git.sh`
 ### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world as S737 plus open PRs (one whose head is a local
@@ -13322,6 +13367,16 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   Developer path to green: take `lsof` as readable only on exit 0 with output;
   match the dispatch line as the fixed word `agent=<X>` plus `tokens=` and
   `tools=` words (awk); validate `agent=` at the record entry.
+- Also (A68 Addendum 2 amendment 1, #787 C2, C3): a fake `awk` that exits 2 with
+  no output for the program that tests `$2=="open"` keeps a clean clone with an
+  open PR as `unverifiable:pulls` and ends `result=incomplete`; with a working
+  awk the same clone is kept for `open-pr`. A dispatch line with
+  `tokens=40k tools=12` and one trailing CR proves the return like the same
+  line without it; two trailing CRs and a CR in the middle of the line leave
+  the owner unverified. Red at `091c329`: "S738 C2 the open-PR lookup fails: …
+  — expected keep, got: due <T>/scratch/pr-open-awk item=#824"; "S738 C3 a
+  dispatch line ending in one CR proves the return … — expected due, got: keep
+  <T>/scratch/cr-one item=#825 reason=active:owner-unverified"
 ### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world; items whose PR merged into the release branch, merged
@@ -13380,6 +13435,12 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   green: `#[1-9][0-9]*` at the record entry; a disposition counts only as
   exactly its three words; anchor the `resource-removed:` match on
   `path=<p> head=`.
+- Also (A68 Addendum 2 amendment 1, #787 C2): a fake `awk` that exits 2 with no
+  output for the disposition-key grammar check counts a valid `discard` line for
+  nothing: the resource of a closed, unmerged item is kept `closed-unmerged`;
+  with a working awk the same line covers it and the resource is `due`. Red at
+  `091c329`: "S739 C2 the disposition grammar check fails: … — expected keep,
+  got: due <T>/scratch/disp-awk-fail item=#873"
 ### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: a bundle in the fixture world: merged clean clone, merged clone that
@@ -13478,10 +13539,13 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   paragraph after the line-author sentence says every field is one `key=value`
   word with no space, an invalid record is rejected and listed as
   `result=incomplete`, never removable, `path=` is absolute without `.` or
-  `..` segments in `A-Za-z0-9._/+@-` and not the checkout, the home directory
-  or an ancestor of either, a clone or scratch directory lies under the
-  temporary directory or a `--scan` directory, a worktree is a worktree of
-  this checkout, a stash a 40-hex SHA, `item=` is `#` and digits, `agent=` is
+  `..` segments in `A-Za-z0-9._/+@-` and not the home directory or an
+  ancestor of it (a path under it may be), a clone or scratch directory lies
+  under the temporary directory or a `--scan` directory and is not, does not
+  contain and does not lie inside the checkout or any of its worktrees, a
+  worktree is a linked worktree of this checkout, not the main one and not the
+  current one (maintainer decision D5, A68 Addendum 2 amendment 1), a stash a
+  40-hex SHA, `item=` is `#` and digits, `agent=` is
   in `A-Za-z0-9._-`, and a follow-up line that does not validate counts for
   nothing; PRD F78 carries the sentence "A record whose path or work item does
   not validate is treated the same way: kept and listed with the reason, never
@@ -13494,10 +13558,22 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   removable" is refused
 - Also (#787): the freeze allowance for `skills/role-contracts/SKILL.md`
   grows by exactly two literal pairs, `test/fixtures/backlog-787-substitutions.json`
-  (check 6 as above, and the validation sentence wrapped at 100 columns right
-  after the line-author sentence), folded into the #726 pair by
-  `test/fixtures/wip-706-substitutions.py`; S626, S659 and S725 accept those
-  bytes and nothing looser, and refuse a file that has only one of them
+  (check 6 as above, and the validation sentence with the D5 clauses, wrapped
+  at 100 columns right after the line-author sentence), folded into the #726
+  pair by `test/fixtures/wip-706-substitutions.py`; S626, S659 and S725 accept
+  those bytes and nothing looser, and refuse a file that has only one of them
+- Also (#787 amendment 1, D5): the `new` text of the second pair carries the
+  D5 sentence exactly once, whitespace-normalized ("and not the home
+  directory or an ancestor of it (a path under it may be); a clone or scratch
+  directory lies under the temporary directory or a `--scan` directory and is
+  not, does not contain and does not lie inside the checkout or any of its
+  worktrees; a worktree is a linked worktree of this checkout, not the main
+  one and not the current one; a stash is a 40-hex SHA;") and not the old D1
+  clauses; the same sentence stands once in the SKILL.md subsection; removing
+  any of its five clauses from the allowance text, a looser worktree clause
+  ("a worktree of this checkout, not the main one") and the old D1 clauses
+  planted in place of D5 are each refused, as is a validation paragraph that
+  carries the old D1 clauses
 - Case file: `test/cases/s741_resource_rule_text.sh` (QA-owned)
 - Red-before-green at `062466c`: no subsection; first failing line 1 "has no
   '### Temporary role resources' subsection"; 8 failures. The added-text
@@ -13521,6 +13597,19 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   two sanctioned edits. Developer path to green: copy the two `new` texts of
   `backlog-787-substitutions.json` into `skills/role-contracts/SKILL.md`
   byte for byte, and add the F78 sentence to `PRD.md`.
+- Red-before-green at `091c329` (D5, amendment 1): the file still carries the
+  D1 clauses, so "S741 — the subsection lacks the validation sentence after
+  the line-author sentence …", "S741 — skills/role-contracts/SKILL.md lacks
+  the D5 sentence exactly once (A68 Addendum 2 amendment 1)" and "S741 —
+  skills/role-contracts/SKILL.md still carries the old D1 clauses" fail; the
+  allowance checks and every deletion control are green (they run on the
+  fixture text). S626 and S659 end "mechanical or structural assertion
+  failed" and S725 "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md
+  differs from the #706 sanctioned substitutions", for the wording only (all
+  three are green at `091c329` before this change). Developer path to green:
+  replace the D1 clauses in `skills/role-contracts/SKILL.md` with the D5
+  sentence, byte for byte as in the second `new` text of
+  `backlog-787-substitutions.json`.
 ### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
 **Covers:** F78
 - Given: the committed tree; a sandbox copy with one byte appended to

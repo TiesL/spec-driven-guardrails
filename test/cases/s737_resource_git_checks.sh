@@ -98,6 +98,24 @@ rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
 expect_due "$clean" "S737 lock search fails negative: with a working find the clean clone is due again"
 expect_keep_not "$clean" unverifiable:lock "S737 lock search fails negative: no unverifiable:lock reason"
 
+# --- A68 Addendum 2, amendment 1 (#787 C1): a failing `worktree list` leaves the protected set unknown ----------------
+# The fake git exits 1 for `worktree list` and runs the real git otherwise. At 091c329 a scratch or clone record still
+# gets a due line (only worktree records are rejected); green: both are rejected with a note, never due.
+rr_issue 880 open; rr_pr 120 closed yes feature/880-x release/742-process-hygiene
+mkdir -p "$W/wtfail-scratch"; rr_record 880 scratch "$W/wtfail-scratch" item
+wtf_clone="$(rr_clone wtfail-clone)"; rr_record 880 clone "$wtf_clone" item
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+RR_GIT_MODE=wtfail; export RR_GIT_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 880
+unset RR_GIT_MODE
+expect_rc 0 "S737 C1 worktree list fails: exit 0 (advisory)"
+expect_rejected "$W/wtfail-scratch" "S737 C1 worktree list fails: a scratch record is rejected"
+expect_rejected_not_due "$wtf_clone" "S737 C1 worktree list fails: a clone record is rejected"
+grep -q 'worktree list' <<< "$err" || fail "S737 C1 worktree list fails: no note about the failed list (stderr: $(printf '%s' "$err" | head -n 2))"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 880
+expect_due "$W/wtfail-scratch" "S737 C1 worktree list fails, green counterpart: with a working git the same scratch record is due"
+expect_due "$wtf_clone" "S737 C1 worktree list fails, green counterpart: with a working git the same clone record is due"
+
 # no fetch, nothing changed
 after="$(rr_snapshot)"
 [ -n "$(rr_git_write_calls "$FIX/git-calls.txt")" ] && fail "S737 — git write or fetch call: $(rr_git_write_calls "$FIX/git-calls.txt" | head -n 3)"

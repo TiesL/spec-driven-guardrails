@@ -153,9 +153,12 @@ rejects a record that does not validate
 `result=incomplete`, never as removable
 `path=` is absolute, without `.` or `..` segments
 `A-Za-z0-9._/+@-`
-not the checkout, the home directory or an ancestor of either
-under the temporary directory or a `--scan` directory
-a worktree is a worktree of this checkout
+and not the home directory or an ancestor of it
+(a path under it may be)
+a clone or scratch directory lies under the temporary directory or a `--scan` directory
+and is not, does not contain and does not lie inside the checkout or any of its worktrees
+a worktree is a linked worktree of this checkout
+not the main one and not the current one
 a stash is a 40-hex SHA
 `item=` is `#` and digits
 `agent=` is in `A-Za-z0-9._-`
@@ -203,10 +206,45 @@ $VALIDATION_PARTS
 EOF4
 { echo '### Temporary role resources'; echo 'any other comment counts for nothing.'; echo 'Every field is one `key=value` word with no space.'; } > "$SANDBOX/skill-plant3.md"
 validation_clause "$SANDBOX/skill-plant3.md" && fail "S741 control — a validation sentence without its rules was accepted"
+# D5 (#787 amendment 1): a paragraph that carries the old D1 clauses instead of the D5 text is refused
+{ echo '### Temporary role resources'; echo 'any other comment counts for nothing.'
+  printf '%s\n' 'Every field is one `key=value` word with no space. The reporter rejects a record that does not validate and lists it with the reason as `result=incomplete`, never as removable: `path=` is absolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the checkout, the home directory or an ancestor of either; a clone or scratch directory lies under the temporary directory or a `--scan` directory, a worktree is a worktree of this checkout, a stash is a 40-hex SHA; `item=` is `#` and digits; `agent=` is in `A-Za-z0-9._-`. A follow-up line that does not validate counts for nothing.'; } > "$SANDBOX/skill-plant4.md"
+validation_clause "$SANDBOX/skill-plant4.md" && fail "S741 control — the old D1 validation sentence was accepted (D5 amendment 1)"
 if [ -n "$(section "$SKILL")" ]; then
   returned_clause "$SKILL" || fail "S741 — check 6 does not say a dispatch line proves a return only with the reported size (tokens= and tools=), which exists only after the agent returned (A68 Addendum 2)"
   validation_clause "$SKILL" || fail "S741 — the subsection lacks the validation sentence after the line-author sentence (every field one key=value word; invalid record rejected as result=incomplete, never removable; path, item and agent rules; an invalid follow-up line counts for nothing)"
 fi
+
+# --- 1c2. D5 (#787 amendment 1): the replacement text, exactly; the old D1 clauses refuse -------------------------------
+# The two checks above pin the parts; this one pins the whole D5 sentence, once, in the freeze allowance and in the file.
+D5='and not the home directory or an ancestor of it (a path under it may be); a clone or scratch directory lies under the temporary directory or a `--scan` directory and is not, does not contain and does not lie inside the checkout or any of its worktrees; a worktree is a linked worktree of this checkout, not the main one and not the current one; a stash is a 40-hex SHA;'
+D1OLD='and not the checkout, the home directory or an ancestor of either; a clone or scratch directory lies under the temporary directory or a `--scan` directory, a worktree is a worktree of this checkout, a stash is a 40-hex SHA;'
+count_in() { python3 -I -c '
+import re, sys
+text = re.sub(r"\s+", " ", sys.stdin.read())
+print(text.count(sys.argv[1]))' "$1"; }
+SUBS="$R/test/fixtures/backlog-787-substitutions.json"
+subnew="$(python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d["changes"]["skills/role-contracts/SKILL.md"][1][1])' "$SUBS" | norm)"
+[ "$(printf '%s' "$subnew" | count_in "$D5")" = 1 ] || fail "S741 — the second pair of backlog-787-substitutions.json lacks the D5 sentence exactly once"
+[ "$(printf '%s' "$subnew" | count_in "$D1OLD")" = 0 ] || fail "S741 — the second pair of backlog-787-substitutions.json still carries the old D1 clauses"
+[ "$(printf '%s' "$subnew" | count_in 'checkout or any of its worktrees')" = 1 ] || fail "S741 — the second pair carries the worktree clause more than once"
+if [ -n "$(section "$SKILL")" ]; then
+  [ "$(section "$SKILL" | count_in "$D5")" = 1 ] || fail "S741 — skills/role-contracts/SKILL.md lacks the D5 sentence exactly once (A68 Addendum 2 amendment 1)"
+  [ "$(section "$SKILL" | count_in "$D1OLD")" = 0 ] || fail "S741 — skills/role-contracts/SKILL.md still carries the old D1 clauses"
+fi
+# deletion and looseness controls on the allowance text: each mutated copy must miss the D5 sentence
+for w in 'and not the home directory or an ancestor of it' '(a path under it may be)' 'and is not, does not contain and does not lie inside the checkout or any of its worktrees' \
+  'a linked worktree of this checkout' ', not the main one and not the current one'; do
+  [ "$(printf '%s' "${subnew/"$w"/zz}" | count_in "$D5")" = 0 ] || fail "S741 deletion control — removing [$w] from the allowance text was not detected"
+done
+looser="${subnew/'a linked worktree of this checkout, not the main one'/'a worktree of this checkout, not the main one'}"
+[ "$(printf '%s' "$looser" | count_in "$D5")" = 0 ] || fail "S741 control — a looser worktree clause was accepted"
+oldplant="${subnew/"$D5"/"$D1OLD"}"
+[ "$(printf '%s' "$oldplant" | count_in "$D5")" = 0 ] || fail "S741 control — the old D1 clauses were accepted as the D5 sentence"
+[ "$(printf '%s' "$oldplant" | count_in "$D1OLD")" = 1 ] || fail "S741 control — the old-clause plant did not plant"
 
 # --- 1d. PRD F78: records that do not validate are kept and listed, never reported as removable (#787 D1) ----------
 F78SENT='A record whose path or work item does not validate is treated the same way: kept and listed with the reason, never reported as removable.'

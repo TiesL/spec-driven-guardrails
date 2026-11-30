@@ -139,4 +139,20 @@ expect_no_line "$r2" "S739 green counterpart: a resource-removed line for exactl
 # Due is not enough to remove: the reporter removes nothing
 for q in "$a" "$b" "$g" "$i" "$k"; do [ -d "$q" ] || fail "S739 — the reporter removed a due resource: $q"; done
 
+# --- A68 Addendum 2, amendment 1 (#787 C2): a failing disposition grammar check counts the line for nothing -------------
+# The fake awk exits 2 with no output for the disposition-key check (-v allowed= with the key "disposition") and runs the
+# real awk otherwise, so the record validation still works. At 091c329 the failure reads as "no offence" and a discard
+# line covers the resource: due. Green: closed-unmerged.
+rr_issue 873 closed; rr_pr 96 closed no feature/873-x "$REL"
+mk 873 item disp-awk-fail; f1="$p"
+rr_log 873 "resource-disposition: path=$f1 disposition=discard decision=$URL"
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+RR_AWK_MODE=words-disp; export RR_AWK_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 873
+unset RR_AWK_MODE
+expect_rc 0 "S739 C2 disposition checker fails"
+expect_keep "$f1" closed-unmerged "S739 C2 the disposition grammar check fails: the discard line counts for nothing, the resource is kept"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 873
+expect_due "$f1" "S739 C2 green counterpart: with a working awk the same valid discard line covers the resource"
+
 test_done

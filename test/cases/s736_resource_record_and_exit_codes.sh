@@ -204,4 +204,111 @@ rr_run --session "$RR_SESSION" 856
 for n in kind scope session agent unknown dup; do expect_rejected "$W/fld-$n" "S736 field rule: $n"; done
 expect_due "$W/fld-ok" "S736 field rule green counterpart: a valid record with an agent id is due"
 
+# --- A68 Addendum 2, amendment 1 (#787): containment (C1), fail-closed helpers (C2), trailing CR (C3) ----------
+# Every red control is `due` at 091c329 (a rejected record prints no due line, names path= on stderr and ends
+# result=incomplete); its green counterpart is a valid record that stays due. Fixtures: a fake awk (RR_AWK_MODE),
+# HOME unset (RR_HOME_UNSET), CR-bearing log lines.
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+mkissue() { rr_issue "$1" open; rr_pr "$2" closed yes "feature/$1-x" "$REL"; }  # issue pr: the item PR merged
+mkissue 860 90; mkissue 861 91; mkissue 863 93; mkissue 864 94; mkissue 865 95
+mkissue 866 96; mkissue 867 97
+
+# C1 from $MAIN: a path inside the checkout, its .git, a linked worktree with uncommitted work, the directory that holds worktrees
+mkdir -p "$MAIN/sub" "$W/ok-scratch"
+wt1="$W/wts/wt1"; "$RR_REAL_GIT" -C "$MAIN" worktree add -q "$wt1" -b wip/787-wt1 origin/main 2>/dev/null
+echo uncommitted > "$wt1/work.txt"
+wtclean="$W/wts/wt-clean-787"; "$RR_REAL_GIT" -C "$MAIN" worktree add -q "$wtclean" -b wip/787-wt-clean origin/main 2>/dev/null
+for p in "$MAIN/sub" "$MAIN/.git" "$wt1" "$wt1/work.txt" "$W/wts" "$W/ok-scratch"; do
+  [ -d "$p" ] && rec_s 860 "$p"
+done
+rec_s 860 "$wt1/sub"
+rec_s 860 "$wtclean" - worktree
+rr_run --session "$RR_SESSION" 860
+expect_rc 0 "S736 C1"
+expect_rejected "$MAIN/sub" "S736 C1 scratch path inside the checkout"
+expect_rejected "$MAIN/.git" "S736 C1 scratch path is the git directory of the checkout"
+expect_rejected_not_due "$wt1" "S736 C1 scratch path is a linked worktree with uncommitted work"
+expect_rejected_not_due "$W/wts" "S736 C1 scratch path is the directory that holds the worktrees"
+expect_due "$W/ok-scratch" "S736 C1 green counterpart: an unrelated scratch directory under the temporary directory is due"
+expect_due "$wtclean" "S736 C1 green counterpart: a clean linked worktree recorded as kind=worktree, run from the main checkout, is due"
+[ -f "$wt1/work.txt" ] && [ -d "$MAIN/.git" ] || fail "S736 C1 — the reporter removed a file or directory"
+
+# C1 from a linked worktree L: the main checkout is no kind=worktree resource, a path inside it is no scratch directory
+mkdir -p "$MAIN/skills"
+L="$W/wts/wt-run-787"; "$RR_REAL_GIT" -C "$MAIN" worktree add -q "$L" -b wip/787-wt-run origin/main 2>/dev/null
+rec_s 861 "$MAIN" - worktree
+rec_s 861 "$MAIN/skills"
+rec_s 861 "$L" - worktree
+rec_s 861 "$wtclean" - worktree
+rr_run --cwd "$L" --session "$RR_SESSION" 861
+expect_rc 0 "S736 C1 from a linked worktree"
+expect_rejected_not_due "$MAIN" "S736 C1 kind=worktree names the main checkout, run from a linked worktree"
+expect_rejected "$MAIN/skills" "S736 C1 scratch path inside the main checkout, run from a linked worktree"
+expect_rejected_not_due "$L" "S736 C1 kind=worktree names the current worktree"
+expect_due "$wtclean" "S736 C1 green counterpart: another linked worktree recorded as kind=worktree, run from a linked worktree, is due"
+
+# C2 words_bad: a failing grammar check is an offence, never a pass (fake awk exits 2 with no output)
+mkdir -p "$W/rv787/review" "$W/rv787/review notes"
+rr_rawrec 863 "kind=scratch path=$W/rv787/review notes session=$RR_SESSION item=#863 scope=item $TAIL"
+RR_AWK_MODE=words-record; export RR_AWK_MODE
+rr_run --session "$RR_SESSION" 863
+unset RR_AWK_MODE
+expect_rc 0 "S736 C2 words_bad fails"
+expect_no_line "$W/rv787/review" "S736 C2 the grammar check fails: 'path=$W/rv787/review notes' is not read as the shorter existing path"
+expect_rejected "$W/rv787/review notes" "S736 C2 the grammar check fails: the record is rejected"
+rr_run --session "$RR_SESSION" 863
+expect_no_line "$W/rv787/review" "S736 C2 words_bad control: with a working awk the spaced path is rejected the same way"
+expect_rejected "$W/rv787/review notes" "S736 C2 words_bad control: rejected with a working awk"
+
+# C2 norm: an existing directory that cannot be canonicalised is rejected, not compared as raw text
+if [ "$(id -u)" = 0 ]; then
+  echo "    note: S736 C2 norm control skipped, running as root (mode 600 does not block root)" >&2
+else
+  mkdir -p "$W/hh787" "$W/ok-target"; mkdir "$W/hh787/nox"; chmod 600 "$W/hh787/nox"
+  ln -s "$W/hh787" "$W/l"; ln -s "$W/ok-target" "$W/ln-ok"
+  rec_s 864 "$W/l/nox"
+  rec_s 864 "$W/ln-ok"
+  RR_HOME="$W/hh787" rr_run --session "$RR_SESSION" 864
+  chmod 700 "$W/hh787/nox"
+  expect_rc 0 "S736 C2 norm"
+  expect_rejected "$W/l/nox" "S736 C2 norm: a symlinked path into \$HOME that cannot be canonicalised is rejected"
+  expect_due "$W/ln-ok" "S736 C2 norm control: a symlink to a normal directory under the root is due"
+fi
+
+# C2 $HOME: unset, empty or relative means the home exclusion cannot be applied: reject every clone, scratch and worktree record, with a note
+mkdir -p "$W/home-scratch"; rec_s 865 "$W/home-scratch"
+sc="$(rr_clone stashco)"; echo local >> "$sc/f"; "$RR_REAL_GIT" -C "$sc" stash -q
+sha="$("$RR_REAL_GIT" -C "$sc" stash list --format=%H | head -n 1)"
+rr_issue 866 open; rr_pr 101 closed yes feature/866-x "$REL"
+rr_rawrec 866 "kind=stash path=$sha session=$RR_SESSION item=#866 scope=item $TAIL"
+RR_HOME_UNSET=1; export RR_HOME_UNSET
+rr_run --session "$RR_SESSION" 865
+expect_rc 0 "S736 C2 HOME unset"
+expect_rejected "$W/home-scratch" "S736 C2 HOME unset: a valid scratch record is rejected"
+grep -qi 'home' <<< "$err" || fail "S736 C2 HOME unset: the stderr note does not name the home directory (stderr: $(printf '%s' "$err" | head -n 2))"
+rr_run --cwd "$sc" --session "$RR_SESSION" 866
+unset RR_HOME_UNSET
+expect_keep "$sha" stash "S736 C2 HOME unset control: a stash record is not rejected for the home rule"
+RR_HOME=rel rr_run --session "$RR_SESSION" 865
+expect_rejected "$W/home-scratch" "S736 C2 HOME=rel: a valid scratch record is rejected"
+grep -qi 'home' <<< "$err" || fail "S736 C2 HOME=rel: the stderr note does not name the home directory (stderr: $(printf '%s' "$err" | head -n 2))"
+RR_HOME="$W/hh" rr_run --session "$RR_SESSION" 865
+expect_due "$W/home-scratch" "S736 C2 HOME green counterpart: with an absolute existing home the same record is due"
+
+# C3 trailing CR: one CR at the end of a record line (a log edited in the browser) is stripped before the grammar applies
+CR=$'\r'
+mkdir -p "$W/cr-rec" "$W/cr-two" "$W/cr-mid" "$W/cr-plain"
+rr_rawrec 867 "kind=scratch path=$W/cr-rec session=$RR_SESSION item=#867 scope=item $TAIL$CR"
+rr_rawrec 867 "kind=scratch path=$W/cr-two session=$RR_SESSION item=#867 scope=item $TAIL$CR$CR"
+rr_rawrec 867 "kind=scratch path=$W/cr-mid session=$RR_SESSION item=#867 scope=item$CR base=main head=$HM created=2026-11-28T10:00:00Z"
+rr_rawrec 867 "kind=scratch path=$W/cr-plain session=$RR_SESSION item=#867 scope=item $TAIL"
+rr_run --session "$RR_SESSION" 867
+expect_rc 0 "S736 C3"
+expect_due "$W/cr-rec" "S736 C3 a record line ending in one CR is read like the same line without it"
+expect_due "$W/cr-plain" "S736 C3 green counterpart: the same record without CR is due"
+expect_rejected "$W/cr-two" "S736 C3 control: a record line ending in two CRs is still rejected"
+expect_rejected "$W/cr-mid" "S736 C3 control: a CR in the middle of a record line is still rejected"
+[ "$(rr_verdict "$W/cr-rec" | sed "s#$W/cr-rec#P#")" = "$(rr_verdict "$W/cr-plain" | sed "s#$W/cr-plain#P#")" ] \
+  || fail "S736 C3 — the verdict with a trailing CR differs from the one without"
+
 test_done

@@ -8,7 +8,8 @@ RR_SCRIPT="${RR_SCRIPT_UNDER_TEST:-$TEST_REPO_ROOT/role-resources.sh}"
 RR_SESSION="S-current"
 RR_REAL_GIT="$(command -v git)"
 RR_REAL_FIND="$(command -v find)"
-export RR_REAL_GIT RR_REAL_FIND
+RR_REAL_AWK="$(command -v awk)"
+export RR_REAL_GIT RR_REAL_FIND RR_REAL_AWK
 
 rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   W="$(cd -P "$SANDBOX" && pwd)/rr"
@@ -24,7 +25,8 @@ rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-lsof.sh" "$W/bin/lsof"
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-git.sh" "$W/bin/git"
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-find.sh" "$W/bin/find"   # #787: fake find, pass-through unless RR_FIND_MODE=fail
-  chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git" "$W/bin/find"
+  cp "$TEST_REPO_ROOT/test/fixtures/role-resources-787-awk.sh" "$W/bin/awk"   # #787 amendment 1: fake awk, pass-through unless RR_AWK_MODE is set
+  chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git" "$W/bin/find" "$W/bin/awk"
   RR_PATH="$W/bin:$PATH"
   : > "$FIX/calls.jsonl"; : > "$FIX/witness.jsonl"; : > "$FIX/unsupported.jsonl"
   : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"; : > "$FIX/find-calls.txt"
@@ -78,7 +80,7 @@ fix = Path(sys.argv[1])
 pages, issues = {}, {}
 for f in sorted(fix.glob('lines.*')):
     n = f.name.split('.', 1)[1]
-    log = 'Pipeline log\n\n' + f.read_text()
+    log = 'Pipeline log\n\n' + f.open(newline='').read()   # newline='': a CR in a line reaches the reporter (#787 C3)
     decoy = ('Unrelated comment, not the Pipeline log.\n'
              'resource: kind=clone path=%s/scratch/decoy-comment session=S-current item=#%s scope=item '
              'base=main head=%s created=2026-11-28T10:00:00Z\n' % (os.environ.get('RR_W', ''), n, '0' * 40))
@@ -86,7 +88,7 @@ for f in sorted(fix.glob('lines.*')):
 for f in sorted(fix.glob('foreign.*')):
     n = f.name.split('.', 1)[1]
     pages.setdefault(n, [[], []])[-1].append(
-        {'id': 3, 'login': os.environ['RR_FOREIGN_DATA'], 'body': 'Pipeline log\n\n' + f.read_text()})
+        {'id': 3, 'login': os.environ['RR_FOREIGN_DATA'], 'body': 'Pipeline log\n\n' + f.open(newline='').read()})
 state = fix / 'issue-states'
 if state.exists():
     for line in state.read_text().split('\n'):
@@ -114,7 +116,7 @@ rr_path_without() { # tool-to-omit -> PATH dir with the usual tools, fakes, and 
     [ "$t" = "$omit" ] && continue
     p="$(command -v "$t" 2>/dev/null)" && ln -sf "$p" "$bin/$t"
   done
-  for t in gh lsof git find; do [ "$t" = "$omit" ] || ln -sf "$W/bin/$t" "$bin/$t"; done
+  for t in gh lsof git find awk; do [ "$t" = "$omit" ] || ln -sf "$W/bin/$t" "$bin/$t"; done
   [ "$omit" = git ] || true
   echo "$bin"
 }
@@ -131,7 +133,11 @@ rr_run() { # [--cwd dir] [--path PATH] args... -> $out (stdout) $err (stderr) $r
     out=""; err="role-resources.sh is missing or not executable"; rc=127
     return 0
   fi
-  out="$(cd "$cwd" && RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" HOME="${RR_HOME:-$HOME}" "$RR_SCRIPT" "$@" 2>"$FIX/stderr")"; rc=$?
+  if [ -n "${RR_HOME_UNSET:-}" ]; then   # #787 C2: HOME unset in the reporter's environment
+    out="$(cd "$cwd" && env -u HOME RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" "$RR_SCRIPT" "$@" 2>"$FIX/stderr")"; rc=$?
+  else
+    out="$(cd "$cwd" && RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" HOME="${RR_HOME:-$HOME}" "$RR_SCRIPT" "$@" 2>"$FIX/stderr")"; rc=$?
+  fi
   err="$(cat "$FIX/stderr")"
 }
 
@@ -171,6 +177,11 @@ expect_rc() { [ "$rc" = "$1" ] || fail "$2 — exit $rc, expected $1 (stderr: $(
 expect_rejected() { # path desc [stderr-needle]: a record that does not validate (A68 Addendum 2): no stdout line names the path, stderr names path=<needle> (default the path; unprintable bytes are shown as ?), result incomplete
   if grep -qF -- "$1" <<< "$out"; then fail "$2 — a stdout line names $1: $(grep -F -- "$1" <<< "$out" | head -n 1)"; fi
   grep -qF -- "path=${3:-$1}" <<< "$err" || fail "$2 — stderr does not name path=${3:-$1} (stderr: $(printf '%s' "$err" | head -n 2))"
+  expect_result incomplete "$2"
+}
+expect_rejected_not_due() { # path desc: as expect_rejected, but a line that is not a due or keep verdict may name the path (an `unrecorded` line for a real worktree, the main checkout run from a linked worktree, or a scanned clone)
+  [ -z "$(rr_verdict "$1" | grep -E '^(due|keep) ')" ] || fail "$2 — a due or keep line names $1: $(rr_verdict "$1" | head -n 1)"
+  grep -qF -- "path=$1" <<< "$err" || fail "$2 — stderr does not name path=$1 (stderr: $(printf '%s' "$err" | head -n 2))"
   expect_result incomplete "$2"
 }
 expect_no_due() { grep -q '^due ' <<< "$out" && fail "$1 — a due line was printed: $(printf '%s\n' "$out" | grep '^due ')"; return 0; }

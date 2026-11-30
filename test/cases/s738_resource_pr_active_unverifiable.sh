@@ -166,4 +166,43 @@ grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — scratch at-dispatch
 expect_due "$a97" "S738 AC4 scratch directory: the full OR22 line verifies the owner"
 expect_rejected "$W/own-regex" "S738 AC4 control: agent=.* is no agent id and matches no dispatch line"
 
+# --- A68 Addendum 2, amendment 1 (#787 C2): a failing open-PR lookup is unverifiable, not "no open PR" -------------------
+# The fake awk exits 2 with no output for the program that tests $2=="open" and runs the real awk otherwise.
+# At 091c329 the failure reads as "no open PR" and the clone is due.
+rr_issue 824 open; rr_pr 24 closed yes feature/824-x release/742-process-hygiene; rr_pr 25 open no feature/824-y release/742-process-hygiene
+pr_open="$(rr_clone pr-open-awk)"; rr_record 824 clone "$pr_open" item
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+RR_AWK_MODE=open-pr; export RR_AWK_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 824
+unset RR_AWK_MODE
+expect_rc 0 "S738 C2 open_pr_for"
+expect_keep "$pr_open" unverifiable:pulls "S738 C2 the open-PR lookup fails: the clone is kept as unverifiable:pulls, never due"
+expect_result incomplete "S738 C2 the open-PR lookup fails: the result is incomplete"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 824
+expect_keep "$pr_open" open-pr "S738 C2 green counterpart: with a working awk the same clone is kept for its open PR"
+rr_has_reason "$line" unverifiable:pulls && fail "S738 C2 green counterpart: unverifiable:pulls must be absent: $line"
+
+# --- A68 Addendum 2, amendment 1 (#787 C3): one trailing CR on a dispatch line (the size edited in the browser) ----------
+# OR22 has the orchestrator edit tokens= and tools= into the dispatch line after return; a log edited in the browser
+# ends its lines in CR. At 091c329 `tools=12<CR>` is not a size word, so the owner stays unverified.
+CR=$'\r'
+rr_issue 825 open; rr_pr 26 closed yes feature/825-x release/742-process-hygiene
+mkagent2() { p="$(rr_clone "cr-$1")"; rr_record 825 clone "$p" item S-other "$2"; }
+mkagent2 one a-100;   c1="$p"
+mkagent2 two a-101;   c2="$p"
+mkagent2 mid a-102;   c3="$p"
+mkagent2 plain a-103; c4="$p"
+rr_log 825 "$(rr_dispatch a-100)$CR"
+rr_log 825 "$(rr_dispatch a-101)$CR$CR"
+rr_log 825 "dispatch: agent=a-102 role=Developer stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k${CR} tools=12"
+rr_log 825 "$(rr_dispatch a-103)"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 825
+expect_rc 0 "S738 C3"
+expect_due "$c1" "S738 C3 a dispatch line ending in one CR proves the return like the same line without it"
+expect_due "$c4" "S738 C3 green counterpart: the same dispatch line without CR verifies the owner"
+expect_keep "$c2" active "S738 C3 control: a dispatch line ending in two CRs is still not a reported size"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 C3 — two CRs: no owner-unverified reason: $line"
+expect_keep "$c3" active "S738 C3 control: a CR in the middle of a dispatch line is still not a reported size"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 C3 — mid-line CR: no owner-unverified reason: $line"
+
 test_done
