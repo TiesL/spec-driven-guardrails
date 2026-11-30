@@ -14142,7 +14142,7 @@ repeated slug gets `-1`, `-2` in document order.
 
 ## #758 — adoption templates carry no dangling references (release/742; F1, F4, F13)
 
-### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1)
+### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1, decision 5)
 **Covers:** F1
 - Given: a sandbox copy of this repo and a fresh git project (`fresh_project`)
   with an executable `check`, adopted with the copy's `adopt.sh`; then
@@ -14171,6 +14171,25 @@ repeated slug gets `-1`, `-2` in document order.
   `spec-driven-guardrails` is qualified (so is
   `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`, by the shell-expansion rule). Any
   other fails `S780/path:<copy>:<line>:<token>`.
+- Then (spec IDs, decision 5): a spec-ID citation is a token matching
+  `[A-Z]{1,2}[0-9]+[a-z]?` that is not directly preceded by a letter, digit,
+  `_`, `-`, `.`, `/`, `#` or `$` and not directly followed by a letter, digit
+  or `_` (so `W19b`, `F13`, `W42` match; `#114`, `ISO-8601`, `a.F1` do not).
+  A citation on a line that contains `spec-driven-guardrails` is qualified,
+  the same same-line rule as for paths; any other fails
+  `S780/spec-id:<copy>:<line>:<token>`. Boundary, fixed here: a token is an
+  example, not a citation of this repository's IDs, and is never scanned, if
+  it is one of the placeholder IDs the templates show for the adopter's own
+  PRD, scenarios and issues (`F1`, `F3`, `F4`, `S1`, `S2`, `S2b`, `S3`, `S7`,
+  `S8`, `A1`, `OP4`, and `F13a`, which `check-traceability.sh` names as a
+  spelling that must not become an item), or an `AC<digits>` acceptance-
+  criterion label, or an `SC<digits>` shellcheck code. A new placeholder ID
+  or family is a QA amendment of this scenario, not a Developer choice. A
+  citation of this repository's own IDs (any ID outside that set, such as
+  `F13`, `W42`) is therefore never an example, even when it sits in a code
+  comment. Example `### F1 — <name>` headings in `PRD.md`,
+  `TEST-SCENARIOS.md`, `ARCHITECTURE.md` and the issue templates stay as
+  they are.
 - Exemptions, fixed here and nowhere else: `package.json` and `./gitleaks`
   in `.github/workflows/ci.yml` (the project's own optional manifest that the
   steps are conditioned on, and the binary the step before unpacks). Adding
@@ -14182,14 +14201,21 @@ repeated slug gets `-1`, `-2` in document order.
   path, `compliance-evidence.sh`; `check-main-via-pr.sh` and
   `wait-for-ci.sh`: their own `templates/` header paths) and 26 issue
   failures (`check-traceability.sh` 5, `ci.yml` 10, `check-pr-issue-link.sh`
-  6, `wait-for-ci.sh` 5).
+  6, `wait-for-ci.sh` 5), and 11
+  spec-ID failures on 9 lines (`check-pr-issue-link.sh` 3: `W19b`, `F13` twice;
+  `check-main-via-pr.sh` 6: `W27`, `F17`, `W10`, `W26`, `W19b`, `S58`;
+  `check-traceability.sh` 2: `W42` twice). The placeholders, `AC1`, `AC3` and
+  `SC2086` found by the same pattern are exempt and add no failure.
 - Falsifiers (in the sandbox copy's `templates/`, adopted into a new fresh
   project): `See #12.` appended to `CONTEXT.md` fails `S780/issue`;
   `` See `nfr/`. `` appended to `ARCHITECTURE.md` fails `S780/path`;
   `` See `CLAUDE.md`. `` appended to `TEST-SCENARIOS.md` fails `S780/path`
   (present but ignored); the line
   ``See TiesL/spec-driven-guardrails#12 and `nfr/` in spec-driven-guardrails.``
-  appended to `CONTEXT.md` passes; a new `templates/EXTRA.md` fails
+  appended to `CONTEXT.md` passes; `See F13.` appended to `CONTEXT.md` fails
+  `S780/spec-id` and ``See F13 in spec-driven-guardrails.`` passes; `` `F1`
+  `` and `AC9` appended pass (placeholder and label), while `S99` fails (not
+  in the exempt set); a new `templates/EXTRA.md` fails
   `S780/not-scaffolded`.
 - Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
 
