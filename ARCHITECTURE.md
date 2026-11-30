@@ -16210,3 +16210,174 @@ convention (addendum 1 did the same), and no other branch carries an
   (exit 5, no PATCH). (b) stays, on a truncated body. S770's Then-clause "any
   one-byte difference restores" no longer holds.
 - Effort: small. About 25 lines of shell, 12 of Python, one case file.
+
+### A72 — QA writes and commits the test code for its own scenarios; red proof is QA's, test-file provenance is a commit-set check (#684; epic #799; F60, F38, F59)
+
+Status: Architect, Planning, 2026-11-30. Evidence base: `origin/main` =
+7923a1e7e3d802d205a76a765ac365078461ffec (v0.9.0 release merge, not yet
+tagged). A72 is the next free number: `main` ends at A71 and no remote
+branch holds a higher `### A` heading (grep over every remote branch,
+2026-11-30).
+
+- **Measured and verified inputs.**
+  - [V] `check-commit` (the pre-commit hook body) runs `./check --no-tests`:
+    static checks only, including `check-scenario-file-sync.sh` and the
+    link-1 traceability check; no test case runs at commit time. A commit
+    holding a red test case passes the hook if its static checks pass.
+  - [V] CI (`ci.yml`, `macos.yml`) runs on `pull_request` and on pushes to
+    `main` only. A push to `wip/*` starts no CI.
+  - [V] D6 (WORKFLOW.md, OR46 (e)): promotion needs `./check --no-tests`
+    and every affected check named in the brief to exit 0 at the exact head.
+  - [V] The OR46 (c) comparison script in `role-contracts` "QA scenario
+    comparison" accepts exactly one `diff --git a/TEST-SCENARIOS.md` and
+    reads only the metadata names `base`, `base_sha256`, `result_sha256`,
+    `empty`; other lines in the report body are ignored.
+  - [V] `ORCHESTRATOR.md` is 16,505 characters (16,509 bytes). Since A66
+    (#750, in v0.9.0) no hook prints it and S318 is retired: the former
+    9,000/10,000-character slot budget no longer applies. The only size
+    limit left is Codex's `project_doc_max_bytes`, set to 65,536 by the
+    managed key, over the root `AGENTS.md` (workflow block from the
+    18,209-character `WORKFLOW.md` plus the core block): about 30,000
+    characters of headroom, root-file approximation (A66).
+  - [V] S323/S335/S341 fail `./check` when `orchestrator-diff.stamp` does not
+    match the committed `ORCHESTRATOR.md` plus `orchestrator-scenarios.md`.
+    Every core text edit therefore needs one full differential run
+    (`test/behavior/orchestrator-diff.sh`) before its PR is CI-green.
+  - [V] S626 (`test/fixtures/merge-risk-646.py`) pins
+    `skills/role-contracts/SKILL.md` as a whole file with a fixed
+    substitution list; any SKILL.md edit must amend that list.
+  - [U] Whether `./test/run.sh <fragment>` gives the same verdict locally as
+    in CI for a new case that copies the repo root: #687 says five cases
+    fail locally only. A red seen locally may be red for that reason.
+
+- **D1 — Scope split.** QA's A4 scope becomes: `TEST-SCENARIOS.md` entries,
+  the test code that claims them (`test/cases/*.sh` and the fixtures those
+  cases need, or the project's equivalent), and its own report. No
+  application code. The Developer's A4 scope becomes: application code,
+  docs, and test code only in files that are not QA-authored; never
+  `TEST-SCENARIOS.md` (the valid `skip=Test` carve-out stays as written,
+  and under it the Developer also writes the test files, as today).
+  *QA-authored test files* = every path that a QA commit listed in a QA
+  report added or changed in this work item. Internal-seam tests the
+  Developer adds stay the Developer's; in this repo the sync gate makes
+  every `test/cases` file claim a scenario, so such tests go through QA.
+
+- **D2 — Red proof (open point d).** QA runs its own new or changed cases,
+  affected cases only (OR48 (1)), on its own committed head, and records in
+  its Test report: the full QA commit SHA, the exact command, the exit
+  status, and the failing assertion line of each case, which shows the red
+  is for the scenario's reason (not a syntax error, missing fixture or
+  #687 local drift). Not an OR46 (a) run: a no-agent run reports an exit
+  code, but only the author can judge that the red is the right red, and a
+  test cannot be written without running it. The Responsibilities line
+  "Does not execute tests itself" is replaced by: QA runs its own cases to
+  show red; the Developer runs them to green; CI re-runs them independently.
+  The Developer's evidence stays D6 green at the promoted head.
+
+- **D3 — Red commits on the shared WIP branch.** Allowed. WIP is
+  checkpoint-only; the hook runs no tests and `wip/*` pushes start no CI
+  (verified above). A QA red head is never promoted: D6 fails on it,
+  provided the Developer brief names QA's new cases among the affected
+  checks (OR48 (2)). The Developer brief must name them; an omitted case
+  would let a red head pass D6, so the brief's check list is part of the
+  Review brief's evidence. The same holds for a loop-back red check (OR17
+  `code`, OR40) on an open PR: it stays on WIP until the Developer's fix is
+  green, and the orchestrator's pre-Review promotion (OR46 (e)) only
+  promotes a D6-green head.
+
+- **D4 — Comparison scope (open point e).** Two separate OR46 (c) checks
+  before each Review round:
+  1. Scenario bytes: unchanged. The artifact, its script and its pins
+     (`qa-publish`, `qa-identities`) keep covering `TEST-SCENARIOS.md` only.
+     Putting test files into the byte-exact diff would change the artifact
+     format, the script and its pins, and would push more reports over the
+     65,536-character limit (#698).
+  2. Test-file provenance, new: QA's report adds two lines outside the fence,
+     `qa_commits: <full SHA>[ <full SHA>...]` (every QA commit of this work
+     item touching test files, the superseded reports' commits included) and
+     `qa_tests: <path>[, <path>...]`. The orchestrator runs, read-only,
+     `git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`.
+     Every printed SHA must be in `qa_commits`: `match`. Any other SHA:
+     `different`, block Review, one finding per commit, OR17. A listed SHA
+     that is not an ancestor of the head, or a missing or duplicate line:
+     `unresolved`, block Review, dispatch QA. One Pipeline log line:
+     `QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+     It checks commit identity, not authorship (all roles share one git
+     identity) and not test quality; test fidelity stays the Reviewer's.
+     Residual: a base-merge commit's own conflict resolution in a QA path is
+     not listed by `--no-merges`; the A49 conflict stop routes such a
+     resolution to QA.
+  Under a valid `skip=Test` record neither check applies and the log line
+  stays `QA provenance: result=not-applicable; skip=<record URL>; head=<SHA>`.
+
+- **D5 — Developer finds a QA test wrong.** A `test`-class finding: the
+  Developer stops the affected change (OR19, QA tests byte-identical at
+  detection), reports the finding, and the orchestrator routes it QA,
+  Developer, fresh Reviewer (OR17 `test`). QA fixes in a new commit and a
+  new report superseding the prior one, with the new SHA added to
+  `qa_commits`. The Developer never patches the test, not even to unblock.
+
+- **D6 — Core edit plan (`ORCHESTRATOR.md`, one differential run).**
+  - OR46: "compare applicable QA artifact to that head" gains "and QA
+    test-file provenance (`SKILL.md`)"; the `skip=Test` clause is unchanged.
+  - OR19: "spec/scenario conflict" becomes "spec/scenario/QA-test
+    conflict"; "specs byte-identical" becomes "specs and QA tests
+    byte-identical".
+  - OR40: "QA names red check on reviewed sha" becomes "QA commits red
+    check, shown red on reviewed sha"; QA's red-check commit is not the
+    capped trivial-fix commit.
+  - OR15 and OR17: unchanged. OR15's "QA artifact/comparison log" covers
+    both D4 lines; OR17 `code` already routes "QA (red test for defect)",
+    now literally true.
+  - Net growth target at most 200 characters. `orchestrator-rules.tsv`:
+    names and tiers unchanged; `covered_by` of OR19, OR40, OR46 gains the
+    new OB IDs. New OB scenarios (QA numbers them): a Developer commit
+    touching a QA test path blocks Review; a Developer who finds a QA test
+    wrong stops and routes to QA; a trivial low gets a committed QA red
+    check before the fix. One full differential run after all core and OB
+    edits are final, then one stamp commit (S323/S335/S341); expected
+    `changed-as-intended` for the new OBs and the OBs of OR19/OR40/OR46,
+    `same` for the rest.
+  - #684 is the first of the serial core editors of #799 (#684, #803, #804,
+    #807): each one's run uses the release branch tip, holding the previous
+    editor's merge, as `--base`.
+
+- **Other edits (Developer, within this decomposition).** `role-contracts`
+  QA and Developer sections, the Abbreviated-workflow line, "QA scenario
+  comparison" (D4 step 2 command and log line), `tdd-seams` red-before-green
+  ("Developer shows both" becomes QA red, Developer green), and the pins and
+  scenarios that quote the old text: `oracle-contract-pins.py` `qa-scope`,
+  `skip-test-qa-exemption-pins.py` Developer rows (wording only, the carve-out
+  stays), `role-stage-599.py`, S626's substitution list, TEST-SCENARIOS.md
+  passages "QA still writes no test code" and "QA assesses that evidence and
+  does not execute". `check-scenario-file-sync.sh` and the hooks: no change.
+  PRD: F60 is extended by Product to cover test-file provenance; no new F
+  number is needed, so #684's own commits do not meet #695's PRD circle.
+
+- **Noted, not solved.** #695: after D1 the case-file half of the circle is
+  gone; the PRD-to-scenarios half remains for any item that adds a new F
+  number (Product's PRD commit fails link 1 until a scenario covers it).
+  #698: D4 keeps test files out of the byte-exact artifact, so #684 does not
+  enlarge it; QA's red-proof output belongs in the report outside the fence
+  and counts towards the same 65,536 limit, so QA quotes failing lines, not
+  whole logs. #687: a local red may be #687 drift; D2's failing-line rule
+  makes that visible until #687 lands.
+
+- **Violated when:** a QA report holds scenario entries without the claiming
+  case files; a Developer non-merge commit after QA's handoff touches a
+  `qa_tests` path and Review starts anyway; a QA red head is promoted; the
+  red proof is an exit code without the failing line; a Developer edits a
+  QA test to unblock instead of routing a `test` finding.
+
+- **AC consistency (#684).** AC1: consistent; it holds for items whose F
+  numbers exist in PRD, an item adding a new F still meets #695's PRD
+  circle at commit time. AC2: consistent; "QA-authored test files" is
+  defined by D1/D4 (`qa_tests`). AC3: consistent, decided as "QA runs them"
+  (D2). AC4: consistent, decided as "covers QA test files" by a separate
+  commit-set check, not by the byte-exact artifact (D4). AC5: consistent;
+  adds S626's substitution list to the pins in scope and needs one
+  differential run plus stamp (D6).
+
+- Effort: medium. Core edit about 200 characters plus one differential run
+  (about 45 minutes of subscription); contract and pin edits about half a
+  day; three to four new or changed scenarios and their cases.
