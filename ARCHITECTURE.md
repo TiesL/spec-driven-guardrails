@@ -13059,15 +13059,17 @@ convention (addendum 1 did the same), and no other branch carries an
      may or may not be in it; a copy is saved in: <file>; route=Product`.
      Product rereads the issue and reruns if still needed.
   3. R `own`: re-read the body (C) before restoring, narrowing the window to
-     the gap between that read and the PATCH. C classified again: `own` (and
-     C == R): PATCH the original, read back; equal original: exit 4 as today.
-     C `foreign`: step 2 with C. C `planned`: exit 0. C `original`: exit 3.
+     the gap between that read and the PATCH. C classified again: `own` and
+     C == R: PATCH the original, read back; equal original: exit 4 as today.
+     C `foreign`, or C `own` but C != R (the body changed between two reads,
+     so it is not our single write): step 2 with C, no write, exit 7. C `planned`: exit 0. C `original`: exit 3.
      Not equal after the restore write, or the restoring PATCH failed: exit 5
      as today, plus, when a post-restore read exists and differs from the
      original, it is saved to a kept foreign-named file and the path printed.
   4. R unreadable: re-read once (C); still unreadable: no write, exit 5, the
      body "may be partially edited", saved original named. Otherwise as
-     step 3 with C.
+     step 3 with C, where C is the read immediately before the restore (no
+     further read) and the C == R test does not apply.
 - [A] **Exit 7** is the next free code (0-6 stay). A distinct code because the
   caller's answer differs from 4 (script restored), 5 (human repairs our
   damage) and 6 (nothing was written).
