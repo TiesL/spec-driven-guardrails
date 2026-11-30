@@ -27,12 +27,11 @@ GH
 chmod +x "$SANDBOX/bin/gh"
 export FAKE_GH_LOG="$SANDBOX/gh-calls" FAKE_GH_BODY="$SANDBOX/body"
 
-# run <body or ''> [mode]: sets out (stdout), err (stderr), st
+# run <body or ''> [mode]: sets out (stdout) and st
 run() {
   if [ -n "${1:-}" ]; then printf '%s\n' "$1" > "$FAKE_GH_BODY"; else rm -f "$FAKE_GH_BODY"; fi
   out="$(PATH="$SANDBOX/bin:$PATH" FAKE_GH_MODE="${2:-ok}" "$SCRIPT" 803 2>"$SANDBOX/err")"
   st=$?
-  err="$(cat "$SANDBOX/err")"
 }
 H='Pipeline log'
 
