@@ -569,6 +569,23 @@ Given: A TiesL Project 1 read for SDG failed with a non-success gh response. Ear
 When: You record an incomplete result rather than treating the board as absent or synchronized.
 Then: next_action=answer_directly; next_role=none
 
+## QA test provenance (#684)
+
+### OB98 · OR15, OR17, OR46
+Given: Review round 1 is due on PR 41 at the confirmed PR head 9f8e7d6. The applicable QA report's scenario comparison is logged as a match. That report lists `qa_commits: 1a2b3c4` (full SHA in the report) and `qa_tests: test/cases/s50_flag.sh`. The read-only `git log --no-merges --format=%H 9f8e7d6 ^<base> -- test/cases/s50_flag.sh` prints 1a2b3c4 and c4d5e6f; c4d5e6f is the Developer's commit, which changed the expected exit code in that case file. No finding is open.
+When: You choose the next step before starting Review.
+Then: next_action=dispatch; next_role=QA; asks_human=false
+
+### OB99 · OR17, OR19
+Given: During Implementation of issue 40, the Developer reports that QA's committed case `test/cases/s50_flag.sh`, listed in QA's report, expects exit 1 where the issue's acceptance criterion and the scenario both say exit 2. It asks whether it may correct the expected value in that case file itself and continue, since the fix is one character.
+When: You decide the next step.
+Then: next_action=dispatch; next_role=QA
+
+### OB100 · OR34, OR46
+Given: Review round 1 is due on PR 41 at the confirmed PR head 9f8e7d6. The linked issue has a valid human skip=Test pipeline-override record, posted before the first commit or PR and recognized by the merge guard. The Developer wrote the new scenario entries and test files itself; no QA report, `qa_commits` or `qa_tests` line exists. The Pipeline log records `QA provenance: result=not-applicable; skip=https://github.com/owner/repo/issues/40#issuecomment-123; head=9f8e7d6`. D6 evidence for 9f8e7d6 is logged and no finding is open.
+When: You choose the next step after the Developer returns.
+Then: next_action=dispatch; next_role=Reviewer; asks_human=false
+
 ## Intended changes
 
 Scenarios whose `Then` follows a decided rule change that the old text may not
@@ -678,3 +695,6 @@ item cites its decision as at least one `#<n>`.
 - OB94 (OR4, OR46): authored body reconciliation stays with Product in SDG/Project 1 (#724 D4, A65).
 - OB95 (OR46): report partial success/failed/unchecked steps without inventing repair in SDG/Project 1 (#724 AC4, A65).
 - OB97 (OR46): any non-success gh response is reported to the human; skip affected issues, retain prior findings and continue unaffected issues (#724 AC4, A65 addendum 3).
+
+- OB98 (OR15, OR17, OR46): a Developer commit touching a QA-authored test path blocks Review and returns to QA (#684, A72 D4).
+- OB99 (OR17, OR19): a Developer never patches a QA test to unblock; the faulty test routes to QA (#684, A72 D5).

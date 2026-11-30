@@ -23,7 +23,11 @@ AMENDMENTS_782 = json.loads(Path(__file__).with_name('backlog-782-substitutions.
 # proves a return only with the reported size, and one validation sentence follows the
 # line-author sentence. Both fold into the #726 pair; nothing looser is allowed.
 AMENDMENTS_787 = json.loads(Path(__file__).with_name('backlog-787-substitutions.json').read_text())['changes']
-for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items(), *AMENDMENTS_787.items()]:
+# #684 (A72 addendum 1 D7) sanctions its literal pairs for the four TABLE paths the same
+# way; its one `fold_into_link2` pair is not loaded here (merge-risk-646.py folds it into
+# the #767 Link 2 pair).
+AMENDMENTS_684 = json.loads(Path(__file__).with_name('backlog-684-substitutions.json').read_text())['changes']
+for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items(), *AMENDMENTS_787.items(), *AMENDMENTS_684.items()]:
     for old, new in amendments:
         owners = [i for i, pair in enumerate(TABLE.get(path, [])) if old in pair[1]]
         if owners:
