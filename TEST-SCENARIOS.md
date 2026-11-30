@@ -14150,3 +14150,23 @@ repeated slug gets `-1`, `-2` in document order.
   heading whose second slug is linked without `-1`.
 - Case file: `test/cases/s774_s779_readme_restructure.sh`. Green at base
   (preservation); teeth from the falsifiers on scratch copies.
+
+### S790 — This repo's tracked `.gitignore` matches what `adopt.sh` writes for it: the core link is listed, and self-adoption changes nothing (#796 AC1)
+**Covers:** F38
+- Given: this repo's committed `.gitignore` and `WORKFLOW-ADOPTION.md`
+  (`process-multi-agent-roles` yes); a sandbox copy of the repo (HOME and
+  `SPEC_DRIVEN_GUARDRAILS_DIR` redirected, the S81 pattern) with no core link
+- When: `adopt.sh` runs on the sandbox copy as source and target
+- Then: the repo's `claude-workflow` managed block lists
+  `.claude/rules/sdg-orchestrator-core.md`; after adoption the copy's
+  `.gitignore` is byte-identical to the one it had before
+- Control: the adoption ran (exit 0, `CLAUDE.md` and the core link are
+  symlinks), so the unchanged `.gitignore` is not a vacuous pass
+- Falsifiers: remove the core line from the block (the block check fails);
+  any other drift between the committed `.gitignore` and `adopt.sh` output,
+  such as the block sitting before the `spec-driven-guardrails` block
+  (the byte comparison fails and prints the changed lines)
+- Case file: `test/cases/s790_dogfood_gitignore_core_link.sh`. Red at
+  37ecc66: the block lacks the core line, and `adopt.sh` rewrites
+  `.gitignore`. The Developer's fix is to run `adopt.sh` here and commit the
+  `.gitignore` result. See S732 for the behavior over fixture projects.

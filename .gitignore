@@ -4,11 +4,6 @@
 # never committed, gitignored as a second guard alongside the rule itself.
 .halt-patches/
 
-# claude-workflow: begin — managed block, do not edit by hand
-CLAUDE.md
-.claude/settings.json
-.claude/skills/
-# claude-workflow: end
 # spec-driven-guardrails: begin
 /.guardrails/source
 /.guardrails/installation.json
@@ -29,3 +24,10 @@ CLAUDE.md
 /.agents/skills/tdd-seams
 /.agents/skills/write-spec
 # spec-driven-guardrails: end
+
+# claude-workflow: begin — managed block, do not edit by hand
+CLAUDE.md
+.claude/settings.json
+.claude/skills/
+.claude/rules/sdg-orchestrator-core.md
+# claude-workflow: end
