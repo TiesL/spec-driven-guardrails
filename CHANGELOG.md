@@ -52,8 +52,11 @@ point.
 - #787: `role-resources.sh` no longer reports these cases as `due`: a record
   whose `path=`, `item=`, `agent=` or other field does not validate (for
   example a path with a space, a relative path, or a path outside the
-  temporary directory, the `--scan` directories or this checkout's worktrees)
-  is rejected with the reason and `result=incomplete`; an `lsof` or lock search
+  temporary directory or the `--scan` directories, a clone or scratch path inside
+  or containing the checkout or one of its worktrees, or a worktree record that
+  does not name a linked worktree that is neither the main one nor the current
+  one) is rejected with the reason and `result=incomplete`; a log line ending in
+  one CR is read normally; an `lsof` or lock search
   that exits non-zero keeps the resource as `unverifiable`; a foreign-session
   agent counts as returned only when its dispatch line carries `tokens=` and
   `tools=`. Where `lsof` always exits non-zero, every clone and scratch
