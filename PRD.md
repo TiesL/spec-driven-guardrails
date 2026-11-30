@@ -3130,7 +3130,8 @@ positive observations only (a process in the resource, a lock file). No
 modification-time window is used. A resource owned by a foreign session whose
 liveness cannot be read is kept until the maintainer's logged word. If any
 check cannot run or is unclear, the resource is kept and listed with the
-reason. No force flag and no destructive git operation is used (A2). One
+reason. A record whose path or work item does not validate is treated the same
+way: kept and listed with the reason, never reported as removable. No force flag and no destructive git operation is used (A2). One
 read-only reporter performs the checks (D8); it writes nothing and fetches
 nothing.
 

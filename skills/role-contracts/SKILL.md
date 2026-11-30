@@ -332,6 +332,13 @@ not read it as a dispatch line. Follow-up lines in the same comment:
 `resource:` line of the read issues is `unrecorded`: reported, never removed by this rule.
 Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the
 authenticated gh account (`gh api user`); any other comment counts for nothing.
+Every field is one `key=value` word with no space. The reporter rejects a record that does not
+validate and lists it with the reason as `result=incomplete`, never as removable: `path=` is
+absolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the checkout,
+the home directory or an ancestor of either; a clone or scratch directory lies under the temporary
+directory or a `--scan` directory, a worktree is a worktree of this checkout, a stash is a 40-hex
+SHA; `item=` is `#` and digits; `agent=` is in `A-Za-z0-9._-`. A follow-up line that does not
+validate counts for nothing.
 
 **Due events.** `scope=item`: the item's PR merged into its base (the release branch or `main`).
 `scope=release`: the release PR merged into `main`, not before. Work closed without a merge, or an
@@ -353,8 +360,8 @@ prints one line per resource, `due <path> item=#n`, `keep <path> item=#n reason=
    its verified SHA after a patch or archive disposition).
 6. `active`: active-session evidence. A process whose working directory is at or under the path
    (`lsof -a -d cwd`); an `index.lock`, `HEAD.lock` or other `*.lock` under the git directory; or a
-   `session=` that is not the current session while no dispatch line shows the recorded `agent=`
-   returned (`owner-unverified`). An unreadable source counts as in use. There is no
+   `session=` that is not the current session while no dispatch line for the recorded `agent=` carries the reported size
+   (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`). An unreadable source counts as in use. There is no
    modification-time window: it would guess at inactivity, and absence of evidence is not proof.
    Removing a foreign session's resource needs the maintainer's word that the session ended,
    logged as an OR44-style line.
