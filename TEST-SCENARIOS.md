@@ -12819,31 +12819,127 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
 - Case file: `test/cases/s769_covers_apply_refusals.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
 
-### S770 — A failed read-back restores the original and exits 4; a failed restore exits 5 and saves the original; other failures write nothing (#767; AC3)
+### S770 — Our own truncated write is restored after a re-read and exits 4; a failed restore exits 5 and saves the original; other failures write nothing (#767; AC3; #780; AC3, AC4, AC5)
 **Covers:** F13
 - Given: a yes project, the S767 body and comment, and a fake `gh` scripted per
-  case: (a) the read-back after the PATCH returns a body that differs from the
-  planned one in one byte outside the Covers line; (b) as (a), and the restoring
-  PATCH fails; (c) the first issue read fails (network error); (d) the re-read
-  just before the write returns a body that differs from the first read
-  (concurrent edit); (e) wrong argument count.
+  case. "Truncated" means the first PATCH lands as the planned body cut right
+  after `**Covers:** F13, S1` (no final newline): a non-empty proper prefix of
+  the planned body that is not a prefix of the original (A71 addendum 2,
+  `own`). Cases: (a) the first PATCH lands truncated and nothing else changes;
+  (b) as (a), and the restoring PATCH fails; (b2) as (a), and just before the
+  read that follows the restoring PATCH, a third party saves a body that is
+  neither the original, the planned nor the truncated body; (c) the first
+  issue read fails (network error); (d) the re-read just before the write
+  returns a body that differs from the first read (concurrent edit); (e) wrong
+  argument count; (f) the first PATCH fails and changes nothing, so the
+  read-back equals the original.
 - When: `covers-apply.sh` runs on each.
-- Then: (a) a second PATCH sends the original body back, it is read back, exit
-  4, output says `restored` and `route=Product`, and the body held at the end
-  equals the original. (b) exit 5, output says the body may be partially
-  edited and names a file path; that file exists and equals the original body
-  byte for byte. (c) exit 3, no PATCH. (d) a non-zero exit that is neither 4 nor
-  5, a message naming the concurrent change, no PATCH. (e) exit 2 with usage, no
-  `gh` call.
-- And: the only read-back difference tolerated as equal is a single trailing
-  newline, and only if the Developer's recorded probe shows GitHub makes that
-  change; any other difference is case (a).
-- Falsifier: a mismatch passes as equal, a failed restore exits 4 or 0, the saved
-  file is missing or differs from the original, or a write happens in (c)-(e).
-- Test seam: Apply Interface with scripted reads and failures.
+- Then: (a) the call just before the second PATCH is an issue read made after
+  the read-back (the re-read before restoring); the second PATCH sends the
+  original body; it is read back; exit 4; output says `restored` and
+  `route=Product`; the body held at the end equals the original. (b) exit 5,
+  output says the body may be partially edited and names a file path; that
+  file exists and equals the original body byte for byte. (b2) exit 5, not 4;
+  output names the saved original (byte-equal to the original) and a second
+  file that equals the third party's body byte for byte. (c) exit 3, no PATCH.
+  (d) exit 6, a message naming the concurrent change, no PATCH. (e) exit 2
+  with usage, no `gh` call. (f) exit 3, exactly one PATCH, no restore PATCH.
+- And: no read-back difference is tolerated as equal (the A71 probe recorded
+  in the case file shows GitHub makes none); a body that is neither planned,
+  original nor own is S771, not this scenario.
+- Falsifier: a restore PATCH without an issue read between the read-back and
+  it; a truncated read-back exits 0 or 7; a failed restore exits 4 or 0; a
+  saved file is missing or differs from the body it should hold; (b2) names no
+  file for the third body; a write happens in (c)-(e); (f) restores.
+- Test seam: Apply Interface with the S770 fake `gh` (test/fixtures/
+  link2-helpers.sh). Two fake additions (Developer-owned fixture): a state file
+  `truncate-patch-<k>` holding a byte count, so the k-th PATCH stores only that
+  many leading bytes of the body it received (a partial landing that every
+  later read serves, independent of read counts); and
+  `edit-before-read-<k>.body`, which the fake writes into `issue-<n>.body`
+  just before serving the k-th issue read (a third party's saved edit that
+  persists). The re-read check uses `calls.log` order.
 - Case file: `test/cases/s770_covers_apply_readback.sh` (Developer-owned); it also
   records the live probe result and its evidence link.
-- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+- Red-before-green: (a) and (b2) red at e3c7e1d (the restore follows the
+  read-back with no re-read; (b2) saves no second file); (b)-(f) stay green.
+
+### S771 — A third body after the write is kept on the issue and in a named file; no further write; exit 7 routes to Product (#780; AC1, AC2, AC4)
+**Covers:** F13
+- Given: a yes project, the S767 body and comment, and the S770 fake `gh`.
+  The planned write lands in full; then, just before the read-back (read 3),
+  a third party saves a body via `edit-before-read-3.body`. Cases: (a) a body
+  with a rewritten `## Description` and the original `**Covers:** F13` line;
+  (b) the planned body with one byte changed in `## Description`, so QA's line
+  is present; (c) the planned body plus one extra final newline (the old
+  S770 trailing-newline case); (d) an empty body.
+- When: `covers-apply.sh 767 555` runs on each.
+- Then: on each: exit 7; exactly one PATCH (the planned write), none after the
+  read-back; the body held at the end equals the third party's body byte for
+  byte; stderr says a concurrent edit was detected, that the issue still holds
+  that body, that QA's `**Covers:**` line may or may not be present, names a
+  file, and says `route=Product`; the named file exists and equals the third
+  party's body byte for byte; the output does not contain `restored`; no
+  `covers-apply-767-original.*` file is left in `$TMPDIR`.
+- Falsifier: any PATCH after the read-back; exit 0, 4 or 5; (b) exits 0
+  because QA's line happens to be present; the named file is missing, differs
+  from the third body, or is not named; the word `restored` appears; the end
+  body is not the third body.
+- Test seam: Apply Interface with the S770 fake `gh` and its
+  `edit-before-read-<k>.body` addition; the expected bodies are fixed strings
+  in the test, not derived from the script.
+- Case file: `test/cases/s771_covers_apply_foreign_readback.sh` (Developer-owned).
+- Red-before-green: red at e3c7e1d (the script restores and exits 4).
+
+### S772 — Before any restore the body is read again; a foreign re-read or an unreadable body stops the restore (#780; AC1, AC3, AC4)
+**Covers:** F13
+- Given: a yes project, the S767 body and comment, the S770 fake `gh` and its
+  additions, and S770's truncated first PATCH unless stated. Cases: (a) the
+  read-back is truncated (own), and just before the next read (read 4) a third
+  party saves a body that is neither planned, original nor truncated;
+  (b) the first PATCH lands in full, and reads 3 and 4 both fail (network
+  error); (c) the first PATCH lands in full, read 3 fails, and just before
+  read 4 a third party saves a body as in (a); (d) read 3 fails and later
+  reads serve the truncated body until a restore lands.
+- When: `covers-apply.sh 767 555` runs on each.
+- Then: (a) exit 7; exactly one PATCH; the end body equals the third party's
+  body; stderr as in S771 and the named file equals that body byte for byte;
+  no `restored`. (b) exit 5; exactly one PATCH; output says the body may be
+  partially edited and names a file that equals the original byte for byte.
+  (c) as (a). (d) exit 4; exactly two PATCHes, the second sending the original;
+  the call just before the second PATCH is an issue read; the end body equals
+  the original; output says `restored` and `route=Product`.
+- Falsifier: a restore PATCH in (a), (b) or (c); (a) or (c) exits 4 or 5 or
+  names no byte-equal file; (b) exits 0, 3 or 4, or writes; (d) restores
+  without a successful issue read just before the restore PATCH.
+- Test seam: Apply Interface with the S770 fake `gh`, `fail-issue-read-<k>`,
+  `truncate-patch-<k>` and `edit-before-read-<k>.body`; PATCH count and order
+  from `calls.log`.
+- Case file: `test/cases/s772_covers_apply_reread_before_restore.sh` (Developer-owned).
+- Red-before-green: red at e3c7e1d ((a) restores and exits 4; (b) restores
+  from an unread body; (c) restores).
+
+### S773 — `lib/link2.py attribute` names a read-back `planned`, `original`, `own` or `foreign` by the truncation-prefix rule (#780; AC3, AC4)
+**Covers:** F13
+- Given: P = the S767 planned body, O = the S767 original body, written to
+  files, and a body file B per row: (1) B = P; (2) B = O; (3) B = P cut after
+  `**Covers:** F13, S1`; (4) B = P cut one byte after its common prefix with O
+  (ends `**Covers:** F13,`); (5) B = the common prefix of P and O (ends
+  `**Covers:** F13`, a prefix of O); (6) B empty; (7) B = P plus one final
+  newline; (8) B = P with one byte changed in `## Description`; (9) B = a
+  rewritten body sharing no prefix with P beyond `## `.
+- When: `python3 -I lib/link2.py attribute --planned P --original O --body B`
+  runs for each row.
+- Then: exit 0 and stdout is exactly one word and a newline: (1) `planned`,
+  (2) `original`, (3) `own`, (4) `own`, (5) `foreign`, (6) `foreign`,
+  (7) `foreign`, (8) `foreign`, (9) `foreign`.
+- Falsifier: any row prints another word or more than one line; (5) or (6) is
+  `own` (a prefix that holds none of our insertion, or nothing); (7) is
+  `planned` or `own`; the verb reads the network or the issue.
+- Test seam: the `lib/link2.py` command line (A71 addendum 2, one adapter, no
+  Seam), bodies as fixed bytes in the test.
+- Case file: `test/cases/s773_link2_attribute.sh` (Developer-owned).
+- Red-before-green: red at e3c7e1d (no `attribute` verb).
 
 ### S758 — In a project that does not answer the row yes, the apply script refuses without calling `gh` (#767; AC9)
 **Covers:** F13
