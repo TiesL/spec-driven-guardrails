@@ -1173,7 +1173,10 @@ something new is being added.
   itself used before this migration
 - When: `check-traceability.sh` runs on that project
 - Then: it explicitly reports which file still carries a pre-migration
-  Dekt: field and how many, referencing #114
+  Dekt: field and how many, referencing `TiesL/spec-driven-guardrails#114`
+  (qualified since #758: the template copy runs in adopted projects, where
+  a bare `#114` names that project's own issue); the case asserts the
+  qualified string, not a bare `#114` substring
 - And: that field isn't silently parsed as a valid Covers: reference, and
   doesn't count as "this project doesn't use the convention yet" either —
   both would make the leftover token invisible
@@ -1261,20 +1264,36 @@ something new is being added.
 - And: a row answered `yes` whose subsection already exists, and a row
   answered `no`/`nee`, are both silent
 
-### S94 — templates/ARCHITECTURE.md documents the multiple-decisions pattern
+### S94 — templates/ARCHITECTURE.md documents the multiple-decisions pattern without naming a real project
 **Covers:** F1
 - Given: `templates/ARCHITECTURE.md`, written for the common case of one
   project with one architecture decision
 - When: a project needs to record several related decisions in one
-  document — observed in `tennis-invoicing` (platform choice, a
-  data-registration pattern, a dual-entrypoint structure), which had to
-  invent the pattern itself
-- Then: the template documents that pattern explicitly (repeat the
-  decision/criteria/options/comparison block per decision, keep
-  requirements/boundaries/dependencies/revisit-triggers shared), naming
-  `tennis-invoicing`'s own document as the concrete reference
-- And: the single-decision skeleton is unchanged — this is an addition,
-  not a restructuring of the existing case
+  document (an adopting project once had to invent the pattern itself)
+- Then: the section `## Multiple decisions in one document`, read up to
+  the next `---` line with whitespace runs collapsed to one space,
+  documents the pattern: it contains `## Decision N`, `### Evaluation
+  criteria`, `### Options weighed` and `### Comparison and choice` (the
+  block repeated per decision), and `Architecture requirements that
+  follow from this` and `A<n>` (the shared part, once per document)
+- And: that section names no real project as its example: it contains no
+  name from S782's list and no backtick span ending in `.md` (#758 AC2,
+  decision 3; the pattern is taught without a named example)
+- And: the single-decision skeleton is unchanged — its `## ` headings,
+  apart from the multiple-decisions one, stay exactly `The decision`,
+  `Evaluation criteria`, `Options weighed`, `Comparison and choice`,
+  `Architecture requirements that follow from this`, `System boundaries
+  and ownership`, `Dependencies`, `When we would revisit this choice`,
+  `Still open after this document`, in that order
+- Falsifiers (on a scratch copy of the template): delete `### Options
+  weighed` from the section; add a backtick span ending in `.md` to the
+  section; add a name from S782's list to the section; swap two skeleton
+  headings. Each fails with its own diagnostic.
+- Case file: `test/cases/s94_architecture_multi_decision_pattern.sh`. The
+  assertion that required the example name is removed; the pattern, the
+  no-name and the no-`.md`-span assertions are added; the skeleton check
+  stays. Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: the section has a
+  backtick span ending in `.md` and a name from S782's list.
 
 ### S95 — An answer under a pre-rename CHANGES.md entry ID is still recognized
 **Covers:** F3
@@ -14120,3 +14139,124 @@ repeated slug gets `-1`, `-2` in document order.
   heading whose second slug is linked without `-1`.
 - Case file: `test/cases/s774_s779_readme_restructure.sh`. Green at base
   (preservation); teeth from the falsifiers on scratch copies.
+
+## #758 — adoption templates carry no dangling references (release/742; F1, F4, F13)
+
+### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1)
+**Covers:** F1
+- Given: a sandbox copy of this repo and a fresh git project (`fresh_project`)
+  with an executable `check`, adopted with the copy's `adopt.sh`; then
+  `process-issue-tracking` and `process-context-document` are answered `yes`
+  in the project's `WORKFLOW-ADOPTION.md` and `adopt.sh` runs again, so the
+  CI, issue-template and `CONTEXT.md` scaffolds are created too (12 files at
+  37ecc665ca564f2fbe16f5e0a8f17d6f7531a330).
+- And (coverage): every file under the copy's `templates/` has a
+  byte-identical copy in the project; those copies are the scanned set. A
+  template without one fails `S780/not-scaffolded:<template>`. A template
+  `adopt.sh` stops copying needs a QA amendment, not a smaller scan.
+- When: each line of each scanned copy is read.
+- Then (issues): every `#<digits>` not directly preceded by a letter, digit,
+  `_` or `&` is written `TiesL/spec-driven-guardrails#<digits>`; any other
+  fails `S780/issue:<copy>:<line>:#<digits>`. A `spec-driven-guardrails`
+  mention elsewhere on the line does not qualify a bare `#<digits>`.
+- Then (paths): a path candidate is a maximal run of letters, digits and
+  `_./*-` that ends in `.md`, `.sh`, `.yml`, `.yaml` or `.json`, or starts
+  with `./`, or contains `/` and has a first segment that is a top-level
+  entry of this repository, `.github` or `.claude`; trailing `.,;:)` is
+  stripped. A run inside a `://` URL, or directly after `$` or `{` (a shell
+  expansion), is not a candidate. A candidate resolves when the path, `./`
+  dropped and a glob expanded, exists in the project and `git check-ignore`
+  does not report it, so `CLAUDE.md` (present, but in the managed
+  `.gitignore` block) does not resolve. A candidate on a line that contains
+  `spec-driven-guardrails` is qualified (so is
+  `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`, by the shell-expansion rule). Any
+  other fails `S780/path:<copy>:<line>:<token>`.
+- Exemptions, fixed here and nowhere else: `package.json` and `./gitleaks`
+  in `.github/workflows/ci.yml` (the project's own optional manifest that the
+  steps are conditioned on, and the binary the step before unpacks). Adding
+  one is a QA amendment of this scenario.
+- Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: 12 path failures
+  (`PRD.md`: `nfr/`, `./generate-prd-block`, `CHANGES.md`, `CLAUDE.md`;
+  `ARCHITECTURE.md`: `ARCHITECTUUR.md`, `CLAUDE.md`; `ci.yml`: `adopt.sh`,
+  `hooks/pre-push`; `check-pr-issue-link.sh`: its own `templates/` header
+  path, `compliance-evidence.sh`; `check-main-via-pr.sh` and
+  `wait-for-ci.sh`: their own `templates/` header paths) and 26 issue
+  failures (`check-traceability.sh` 5, `ci.yml` 10, `check-pr-issue-link.sh`
+  6, `wait-for-ci.sh` 5).
+- Falsifiers (in the sandbox copy's `templates/`, adopted into a new fresh
+  project): `See #12.` appended to `CONTEXT.md` fails `S780/issue`;
+  `` See `nfr/`. `` appended to `ARCHITECTURE.md` fails `S780/path`;
+  `` See `CLAUDE.md`. `` appended to `TEST-SCENARIOS.md` fails `S780/path`
+  (present but ignored); the line
+  ``See TiesL/spec-driven-guardrails#12 and `nfr/` in spec-driven-guardrails.``
+  appended to `CONTEXT.md` passes; a new `templates/EXTRA.md` fails
+  `S780/not-scaffolded`.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S781 — The Deployability text is fixed in its `nfr/` source and the generated block stays in sync (#758 AC1)
+**Covers:** F4
+- Given: this repo's `nfr/*.md` and `templates/PRD.md`, after S780 is green
+  (so the generated block's Deployability text and the block's begin marker
+  no longer carry an unqualified `CHANGES.md` or `./generate-prd-block`).
+- When: `./generate-prd-block` runs on a sandbox copy, then
+  `check --no-tests` runs on it.
+- Then: the generator exits 0 and leaves `templates/PRD.md` byte-identical,
+  so the block is exactly what `nfr/` produces and the generator still finds
+  the template's begin marker; `check` reports no NFR drift.
+- And: the begin marker line still starts with `<!-- nfr-block:begin` and the
+  end marker is still `<!-- nfr-block:end -->`, the prefixes `lib/nfr.sh` and
+  the R5 case read.
+- Falsifiers (sandbox copy): edit the Deployability text by hand in
+  `templates/PRD.md` only, and `check` reports drift naming
+  `spec-deployability` (the S5 shape); change the template's begin marker
+  without the generator, and `./generate-prd-block` exits non-zero.
+- Green at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330 (preservation); S780
+  supplies the red for the block's text.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S782 — No template names another project of the maintainer's (#758 AC2)
+**Covers:** F1
+- Given: the name list, read at run time as every directory name under
+  `test/fixtures/baseline/` (the maintainer's other projects recorded as
+  frozen fixtures; the case file writes no name itself), and every file
+  under `templates/`.
+- When: each file is searched for each name, case-insensitive, as a fixed
+  string.
+- Then: no hit; a hit fails `S782/<template>:<line>:<name>`. The list must
+  hold at least one name, or the case fails `S782/empty-list` (no green from
+  a moved fixture directory).
+- Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: one hit, in
+  `templates/ARCHITECTURE.md`'s multiple-decisions section.
+- Falsifier (sandbox copy): the first list name, read at run time, appended
+  to `templates/CONTEXT.md` fails `S782`.
+- Limit: a project with no baseline fixture is not in the list.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S783 — `check-no-dutch.sh` scans every file under `templates/` with a templates-scoped marker list, `Dekt:` exempt (#758 AC3)
+**Covers:** F13
+- Given: `check-no-dutch.sh` with a second marker list that applies only
+  under `templates/`, held in a named variable next to `markers`:
+  `Standaard`, `ARCHITECTUUR`, `Dekt`, `ADOPTIE`, `Wijziging`, `Antwoord`,
+  `Toelichting`, matched case-sensitive and word-bounded; and one named
+  allowlist with exactly one entry: `Dekt` directly followed by `:`.
+- When: it runs on a target that has `templates/`.
+- Then: every regular file under `templates/` is scanned, whatever its
+  extension (`ci.yml` and `ISSUE_TEMPLATE/config.yml` included); a hit not
+  on the allowlist fails with the file, line and word; the global list, its
+  file types and its exclusions are unchanged (S88); the templates list is
+  not applied outside `templates/`, so this repo's own `PRD.md` keeps its
+  `Standaard` lines.
+- And: `./check` fails on such a hit through its existing step 3c.
+- Red with the pass added at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330:
+  `templates/PRD.md` (`Standaard`), `templates/ARCHITECTURE.md`
+  (`ARCHITECTUUR`) and `templates/check-traceability.sh` (`Dekt-leftover`,
+  not followed by `:`). The root `check-traceability.sh` changes with it
+  (S124).
+- Falsifiers (sandbox copy): `Standaard` appended to
+  `templates/CONTEXT.md` fails naming that file; `Dekt field` appended to
+  `templates/ci.yml` fails (a `.yml` file is scanned and the allowlist is
+  only `Dekt:`); `Dekt:` alone appended to `templates/ci.yml` passes;
+  `Standaard` appended to the root `README.md` is not reported.
+- Order: the pass and the template translations land in one commit, or the
+  translations first; otherwise S88's real-repo assertion turns red.
+- Case file: `test/cases/s783_template_dutch_markers.sh`.
