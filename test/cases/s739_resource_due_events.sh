@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S739 — role-resources.sh due events: item PR merged (scope=item), release PR merged into main (scope=release, D5), closed unmerged needs a recorded disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
+# S739 — role-resources.sh due events: item PR merged (scope=item), release PR merged into main (scope=release, D5), closed unmerged needs a recorded disposition, discard needs the maintainer-words URL; item= is # and digits, a disposition is exactly its three words (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC5)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -78,6 +78,63 @@ expect_result complete "S739 forged disposition: world readable"
 expect_keep "$o" closed-unmerged "S739 a discard disposition by a foreign login is no disposition"
 expect_due "$q" "S739 green counterpart: the same discard disposition from the gh api user login is one"
 [ -d "$o" ] || fail "S739 — the reporter removed the forged-disposition clone"
+
+# --- item= is "#" and digits, never a pattern (A68 Addendum 2, #787 AC5) --------------------------------------
+# The merged PRs below would match each malformed item if it were used as a regex or as a literal, so
+# every control is `due` at 0e39d12. A valid item behaves as before.
+HM="$(rr_head "$MAIN")"
+rr_pr 90 closed yes feature/5-x "$REL"; rr_pr 91 closed yes feature/12x-y "$REL"; rr_pr 92 closed yes feature/-x "$REL"
+rr_pr 93 closed yes release/9-x main
+rr_issue 870 open
+itemrec() { # name scope item-field -> record of a scratch directory with that literal item= value
+  mkdir -p "$W/item-$1"
+  rr_rawrec 870 "kind=scratch path=$W/item-$1 session=$RR_SESSION item=$3 scope=$2 base=main head=$HM created=2026-11-28T10:00:00Z"
+}
+itemrec regex item '#.*'
+itemrec anything item '.*'
+itemrec suffix item '12x'
+itemrec empty item ''
+itemrec nohash item '5'
+itemrec zero item '#05'
+itemrec relregex release '#.*'
+itemrec relnohash release '9'
+itemrec valid item '#5'
+itemrec relvalid release '#9'
+rr_run --session "$RR_SESSION" 870
+expect_rc 0 "S739 AC5"
+for n in regex anything suffix empty nohash zero relregex relnohash; do
+  expect_rejected "$W/item-$n" "S739 AC5 item rule: $n"
+done
+expect_due "$W/item-valid" "S739 AC5 green counterpart: item=#5 matches the merged feature/5-x PR as before"
+expect_due "$W/item-relvalid" "S739 AC5 green counterpart: scope=release item=#9 matches the merged release/9-x PR as before"
+grep -q 'item=#5$' <<< "$(rr_verdict "$W/item-valid")" || fail "S739 AC5 — the valid verdict line lacks item=#5: $(rr_verdict "$W/item-valid")"
+
+# --- a disposition is exactly the words path=, disposition=, decision= (A68 Addendum 2, #787) -------------------
+rr_issue 871 closed; rr_pr 94 closed no feature/871-x "$REL"
+mk 871 item disp-space;  s1="$p"
+mk 871 item disp-extra;  s2="$p"
+mk 871 item disp-dup;    s3="$p"
+mk 871 item disp-exact;  s4="$p"
+rr_log 871 "resource-disposition: path=$s1 notes disposition=archive:archive/871-x decision=$URL"
+rr_log 871 "resource-disposition: path=$s2 disposition=archive:archive/871-x decision=$URL trailing"
+rr_log 871 "resource-disposition: path=$s3 disposition=discard disposition=archive:archive/871-x decision=$URL"
+rr_log 871 "resource-disposition: path=$s4 disposition=archive:archive/871-x decision=$URL"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 871
+expect_rc 0 "S739 disposition word rule"
+expect_keep "$s1" closed-unmerged "S739 a disposition line with a word between path= and disposition= counts for nothing"
+expect_keep "$s2" closed-unmerged "S739 a disposition line with an extra trailing word counts for nothing"
+expect_keep "$s3" closed-unmerged "S739 a disposition line that repeats a key counts for nothing"
+expect_due "$s4" "S739 green counterpart: exactly path=, disposition=, decision= counts"
+
+# --- resource-removed: matches the whole recorded path, not a shorter one (A68 Addendum 2, #787 Q5) ----------
+rr_issue 872 open; rr_pr 95 closed yes feature/872-x "$REL"
+mk 872 item rem-short; r1="$p"
+mk 872 item rem-gone;  r2="$p"
+rr_log 872 "resource-removed: path=$r1 notes head=$(rr_head "$r1") report=due"
+rr_log 872 "resource-removed: path=$r2 head=$(rr_head "$r2") report=due"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 872
+expect_due "$r1" "S739 a resource-removed line for '<path> notes' does not hide the shorter recorded path"
+expect_no_line "$r2" "S739 green counterpart: a resource-removed line for exactly the recorded path hides it from the report"
 
 # Due is not enough to remove: the reporter removes nothing
 for q in "$a" "$b" "$g" "$i" "$k"; do [ -d "$q" ] || fail "S739 — the reporter removed a due resource: $q"; done

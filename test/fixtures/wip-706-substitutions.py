@@ -19,7 +19,11 @@ AMENDMENTS_726 = json.loads(Path(__file__).with_name('backlog-726-substitutions.
 # #782 sanctions the D2 sentence (records, follow-up lines, dispatch lines read
 # only from the authenticated account's comments), one literal pair, same file.
 AMENDMENTS_782 = json.loads(Path(__file__).with_name('backlog-782-substitutions.json').read_text())['changes']
-for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items()]:
+# #787 (D1) sanctions two literal pairs in the same file: check 6 says a dispatch line
+# proves a return only with the reported size, and one validation sentence follows the
+# line-author sentence. Both fold into the #726 pair; nothing looser is allowed.
+AMENDMENTS_787 = json.loads(Path(__file__).with_name('backlog-787-substitutions.json').read_text())['changes']
+for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items(), *AMENDMENTS_787.items()]:
     for old, new in amendments:
         owners = [i for i, pair in enumerate(TABLE.get(path, [])) if old in pair[1]]
         if owners:

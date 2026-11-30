@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S737 — role-resources.sh git checks: dirty, local-commits (no fetch; pushed, archive-ref and deleted-remote-ref cases), unrecorded stash; each with a positive and a negative case (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
+# S737 — role-resources.sh git checks: dirty, local-commits (no fetch; pushed, archive-ref and deleted-remote-ref cases), unrecorded stash, and a failing lock search; each with a positive and a negative case (#726 AC2, AC3; A68 checks 2, 3, 5; D10; A68 Addendum 2 #787 AC3)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -81,6 +81,22 @@ rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
 expect_keep "$st_no" stash "S737 kind=stash positive: no disposition for the stash SHA"
 expect_due "$st_yes" "S737 kind=stash negative: disposition recorded for the stash SHA"
 [ "$("$G" -C "$MAIN" stash list | wc -l | tr -d ' ')" = 2 ] || fail "S737 — the reporter dropped a stash"
+
+# A failing lock search keeps the resource (A68 Addendum 2, #787 AC3): the fake find runs the real find and exits 1
+RR_FIND_MODE=fail; export RR_FIND_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
+unset RR_FIND_MODE
+expect_rc 0 "S737 find fails: exit 0 (advisory)"
+expect_result incomplete "S737 find fails: the lock search could not run"
+for p in "$clean" "$pushed" "$archived"; do
+  expect_keep "$p" unverifiable:lock "S737 lock search fails positive: $p is kept, never due"
+done
+expect_due "$st_yes" "S737 lock search fails: a stash resource runs no lock search and is still due"
+grep -q 'lock' "$FIX/find-calls.txt" || fail "S737 — the lock search did not run through find"
+# green counterpart: the same world with a working find
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
+expect_due "$clean" "S737 lock search fails negative: with a working find the clean clone is due again"
+expect_keep_not "$clean" unverifiable:lock "S737 lock search fails negative: no unverifiable:lock reason"
 
 # no fetch, nothing changed
 after="$(rr_snapshot)"

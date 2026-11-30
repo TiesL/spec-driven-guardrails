@@ -12817,7 +12817,7 @@ non-OPEN blocks; the accepted risk permits mistyped or invented numbers with a w
 - When: S593 reconstructs hooks/inventory, S626/S659 reconstruct role contracts, S548 checks its core snapshot, S627 checks its four protected A artifacts, and S709 compares core/scenario/inventory bytes.
 - Then: apply only the declared pairs, once each, above the existing historical allowances. OR46 uses the exact A64 addendum 2 whole-line replacement; OR48 retains addendum 1's exact pair. A64 addendum 3 retains the regex pair and uses complete historical `REASON_COMMIT_ON_MAIN` and `REASON_BRANCH_NO_ISSUE` assignments as old sides for the exact new WIP-first messages; the overlapping branch-prefix pair is removed. Count-1 application and reverse restoration remain mandatory, with independent omitted/wrong-pair and actual extra-byte rejection in S593/S725. Independently falsify generated-only/unedited/WIP, every affected check/brief/exit 0, valid record/OR34 and each of the three exemption objects, with separate record and exemption witnesses. Reject each omitted pair, wrong or extra bytes, and each independent duty deletion within the whole-line replacements; retain every historical baseline and ordinary floor/marker freeze. Original unamended candidate code is red for the corresponding missing guard or rule behavior, never accepted as the new expectation. The behavior file's allowances contain only QA's exact additions. S627 retains A and the unchanged pins, permits only the shared core/scenario pairs and S548's genuine final stamp digest, and rejects omitted amendments, arbitrary stamps and extra bytes. No new digest authority or baseline replacement is permitted.
 - Falsifier: accepting arbitrary current candidate bytes, removing a historical freeze, accepting a missing/extra amendment or deleted duty, or hand-writing a stamp. DEV706-1 is falsified by unchanged `./test/run.sh s309` and `./test/run.sh s318`: K=2, budget 9,000, headroom floor 500 in each slot, fallback 8,500 and every padding/one-character control remain. Both are red for the budget reason at 579d3c72c52cf78eaa227cdb4a988bb7d9f08884; the exact shorter replacements must make them green. S323/S335/S709 still need a genuine final full behavior run because the stamp covers the whole core and scenario file. Protection amendments require explicit review.
-- Case file: `test/cases/s725_exact_freeze_allowances.sh`; amended freeze consumers remain strict. Exact substitution values are a concrete Developer implementation target; any owning-role change needs QA reconciliation of these oracles, not loosening them to candidate bytes. #782 adds one literal pair for `skills/role-contracts/SKILL.md` (`test/fixtures/backlog-782-substitutions.json`): the D2 sentence "Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing." directly after the "unrecorded" sentence of the Ownership record paragraph; the #779 sentence is no longer allowed.
+- Case file: `test/cases/s725_exact_freeze_allowances.sh`; amended freeze consumers remain strict. Exact substitution values are a concrete Developer implementation target; any owning-role change needs QA reconciliation of these oracles, not loosening them to candidate bytes. #782 adds one literal pair for `skills/role-contracts/SKILL.md` (`test/fixtures/backlog-782-substitutions.json`): the D2 sentence "Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing." directly after the "unrecorded" sentence of the Ownership record paragraph; the #779 sentence is no longer allowed. #787 adds two literal pairs for the same file (`test/fixtures/backlog-787-substitutions.json`, folded into the #726 pair like #782): check 6 "…while no dispatch line for the recorded `agent=` carries the reported size (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`)." in place of "…shows the recorded `agent=` returned…", and the validation sentence ("Every field is one `key=value` word with no space. The reporter rejects a record that does not validate …") directly after the D2 sentence. S626, S659 and S725 accept exactly those bytes; a file with only one of the two pairs is refused. Red at `0e39d12`: "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md differs from the #706 sanctioned substitutions".
 - Amended by #784 (maintainer D1 and D2, RESERVED-PROTECTION EDITS, https://github.com/TiesL/spec-driven-guardrails/issues/784#issuecomment-7263462290): D1: for `skills/role-contracts/SKILL.md`, S725 applies #767's Link 2 QA-entry pair after the shared #706/#724/#726/#782 pairs. The pair is imported from `ROLE_CONTRACTS_SUBSTITUTIONS` in `test/fixtures/merge-risk-646.py` (the one entry whose new text holds `ROLE_CONTRACTS_LINK2`), never copied; its old text must occur once. Mutation controls: the pair omitted, its new text with one byte flipped, and one extra byte after it, each rejected. D2: `hooks/git-guardrails` is no longer compared whole-file (A71 addendum 1's Q5 extended to S725, because #767 adds code there). S725 asserts only #706's `wip/*` pair: the new text exactly once and the old text absent. Valid control: the historical base with that pair applied passes. Mutation controls: the pair reverted to the old text, replaced by other bytes, or its new text duplicated, each rejected. Every other S725 path stays whole-file with its extra-byte control. Its behaviour stays guarded by S718 and S758-S764. Falsifier: S725 passes with the Link 2 pair missing, changed or followed by an extra byte, with the git-guardrails pair missing, wrong or doubled, or with any other path compared less than whole-file.
 ### S726 — Local body, native relation and lifecycle maintenance (#724 AC1; D6/D7)
 **Covers:** F14, F77
@@ -13167,6 +13167,30 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   comments, issue, pulls, paginated, `--jq` through `jq`), `gh pr
   list|view` and `gh issue|repo view`; a read it does not serve is logged in
   `unsupported.jsonl` and fails the case naming it
+- Given (A68 Addendum 2, #787 AC1, AC5, AC6): resource records whose fields do
+  not validate, each pointing at an existing directory so that the old reading
+  is `due`: `path=<T>/review notes` next to an existing `<T>/review` (AC1);
+  `$HOME`, an ancestor of `$HOME`, the checkout top, a relative path that
+  exists from the working directory, `<T>/a/../b`, a `.` segment, a trailing
+  slash, an empty segment, a glob character, a `$`, a non-ASCII character, a
+  symlink under the root that resolves to the checkout, a non-worktree
+  recorded as `kind=worktree`, a stash path that is no 40-hex SHA, a path
+  outside `TMPDIR` (set to a sibling directory) with no `--scan`, and an
+  ancestor of the checkout (run from a deeper checkout); fields: unknown
+  `kind`, unknown `scope`, empty `session=`, an `agent=` with `;`, an unknown
+  key, a repeated key. `rr_run` runs the reporter with `TMPDIR` set to the
+  fixture root, so every existing resource lies under the temporary directory
+- Then: each rejected record has no stdout line naming its path (for the space
+  record: no line naming the shorter `<T>/review`), a stderr reason naming
+  `path=<path>`, `result=incomplete` and no `due`; the result is identical on
+  a re-run; nothing was removed; the green counterparts stay `due`: the same
+  path without the space, a valid scratch path, the outside path accepted
+  with `--scan`, the non-worktree recorded as `kind=clone`, a valid record
+  with an `agent=a-1.2_x`
+- Falsifier: a record cut at its first space; a path with `..`, a relative
+  path, `$HOME`, an ancestor of it or of the checkout, the checkout, a
+  symlink to it or a path outside every allowed root ever `due`; a rejection
+  without its stderr reason or without `result=incomplete`
 - Case file: `test/cases/s736_resource_record_and_exit_codes.sh` (QA-owned;
   helpers `test/fixtures/role-resources-726.sh`,
   `role-resources-726-gh.py`, `-lsof.sh`, `-git.sh`)
@@ -13181,7 +13205,18 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   printed"; then "the reporter never read the authenticated login" and the
   four fail-closed controls (each: no `result=incomplete`, a `due` line, an
   `unrecorded` line); the green counterpart is green on that head by design
-
+- Red-before-green at `0e39d12` (every new assertion fails there; the green
+  counterparts pass there by design): AC1 first failing line "S736 AC1 space
+  in path — a due line was printed: due <T>/review item=#850"; AC6 "S736 AC6
+  path is $HOME — a stdout line names <T>/hh/x/home: due <T>/hh/x/home
+  item=#851" (and the same shape for the checkout, ancestors, relative,
+  `..`, `.`, trailing slash, empty segment, glob, `$`, non-ASCII, symlink,
+  non-worktree, outside root, ancestor of the checkout); the stash and field
+  records answer with a `keep` line instead of a rejection ("S736 AC6 a stash
+  path that is no 40-hex SHA — a stdout line names abc123: keep abc123
+  item=#851 reason=unverifiable:missing"). Developer path to green: validate
+  each record at the entry of the per-record check (word rule, field rules,
+  path rule per kind) and print the reason to stderr with `result=incomplete`.
 ### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
 **Covers:** F78
 - Given: clones and worktrees of the fixture origin, all of item #726 whose
@@ -13205,10 +13240,20 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   `keep`; a `git fetch` hiding a deleted remote ref; any git write
 - Test seam: verdict lines of the script; a `git` shim on PATH logs every
   invocation (denylist checked, with planted controls in S740)
+- Given (A68 Addendum 2, #787 AC3): a fake `find` first on PATH that runs the
+  real `find` and exits 1 (mode `fail`), with the S737 world otherwise due
+- Then: the clean, pushed and archived clones are `keep … unverifiable:lock`,
+  `result=incomplete`, exit 0; the stash resource, which runs no lock search,
+  stays `due`; with a working `find` the clean clone is `due` again
+- Falsifier: a lock search that failed read as "no lock"
 - Case file: `test/cases/s737_resource_git_checks.sh` (QA-owned)
 - Red-before-green at `062466c`: the script does not exist; first failing
   line 1; all 19 failures are the missing script
-
+- Red-before-green at `0e39d12`: "S737 find fails: the lock search could not
+  run — expected one 'result=incomplete' line" then "S737 lock search fails
+  positive: <clean> is kept, never due — expected keep, got: due <clean>
+  item=#726". Developer path to green: write the `find` output to a file and
+  add `unverifiable:lock` when its exit status is non-zero.
 ### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world as S737 plus open PRs (one whose head is a local
@@ -13240,13 +13285,43 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   `dispatch:` line by another login verifying an owner
 - Test seam: verdict lines; the fake `lsof` records its arguments (the call
   must be `-a -d cwd`)
+- Given (A68 Addendum 2, #787 AC2): the fake `lsof` in mode `partial` prints a
+  listing and exits 1; mode `other` (exit 0, listing) is the green
+  counterpart
+- Then: the quiet clone, the quiet scratch directory and the prefix clone are
+  `keep … unverifiable:lsof`, `result=incomplete`, no `due`; with exit 0 they
+  are `due` and `result=complete` again
+- Given (A68 Addendum 2, #787 AC4): foreign-session clones and scratch
+  directories whose agent has a `dispatch:` line of the shape OR22 writes at
+  dispatch (`dispatch: role=Developer agent=a-90 continued=no`), the full OR22
+  line (`dispatch: agent=a-91 role=Developer stage=Build model=claude-sonnet-5-5
+  continued=no rule=OR13 tokens=40k tools=12`), a line with only `tokens=`,
+  only `tools=`, non-numeric size values, `xagent=a-95` with the size words,
+  and a record with `agent=.*`. The existing S738 green dispatch lines are the
+  full OR22 line
+- Then: the at-dispatch, tokens-only, tools-only, non-numeric and substring
+  cases are `keep … active:owner-unverified` (clone and scratch); the full
+  line verifies the owner (`due`); the `agent=.*` record is rejected
+- Falsifier: an lsof failure with partial output read as a listing; a dispatch
+  line without the reported size proving that the agent returned; `agent=`
+  read as a regular expression or as a suffix of another word
 - Case file: `test/cases/s738_resource_pr_active_unverifiable.sh` (QA-owned)
 - Red-before-green at `062466c`: the script does not exist; first failing
   line 1; 39 failures, all the missing script
 - Red-before-green for the forged `dispatch:` at `1a48cd4`: "S738 a dispatch:
   line by a foreign login does not verify the owner — expected keep, got:
   due"; the genuine counterpart is green on that head by design
-
+- Red-before-green at `0e39d12`: AC2 "S738 lsof prints a listing and exits 1
+  — expected one 'result=incomplete' line" and "a due line was printed:
+  due …/act-two item=#821"; AC4 "S738 AC4 red pair: a dispatch line without
+  tokens= and tools= does not prove the agent returned — expected keep, got:
+  due …/own-atdispatch item=#823" (also tokens-only, tools-only, non-numeric,
+  substring and scratch), and "S738 AC4 control: agent=.* is no agent id and
+  matches no dispatch line — a stdout line names …/own-regex: due …". The
+  full-line, forged-login and exit-0 counterparts pass there by design.
+  Developer path to green: take `lsof` as readable only on exit 0 with output;
+  match the dispatch line as the fixed word `agent=<X>` plus `tokens=` and
+  `tools=` words (awk); validate `agent=` at the record entry.
 ### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world; items whose PR merged into the release branch, merged
@@ -13273,12 +13348,38 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   resource due without a disposition; discard accepted without the URL; a
   disposition waiving the AC2 checks; a disposition by another login counting
 - Test seam: verdict lines against PR and issue states served by the fake `gh`
+- Given (A68 Addendum 2, #787 AC5): scratch records with the literal `item=`
+  values `#.*`, `.*`, `12x`, empty, `5` (no `#`) and `#05`, and `scope=release`
+  with `#.*` and `9`, while merged PRs `feature/5-x`, `feature/12x-y`,
+  `feature/-x` and `release/9-x` (into `main`) exist; valid `item=#5` and
+  `scope=release item=#9` records
+- Then: every malformed item is rejected (no stdout line, stderr `path=`
+  reason, `result=incomplete`) and never `due`; the valid records are `due`
+  with `item=#5` as before
+- Given (A68 Addendum 2, #787): `resource-disposition:` lines with a word
+  between `path=` and `disposition=`, an extra trailing word and a repeated
+  key; one with exactly the three words; `resource-removed:` lines for
+  `<path> notes` and for exactly the recorded path
+- Then: the first three leave `keep … closed-unmerged`; the exact line is
+  `due`; the removed line for `<path> notes` does not hide the shorter
+  recorded path (`due`), the one for exactly the path does
+- Falsifier: an item used as a pattern; a malformed disposition counting; a
+  longer removed path hiding a shorter recorded one
 - Case file: `test/cases/s739_resource_due_events.sh` (QA-owned)
 - Red-before-green at `062466c`: the script does not exist; first failing
   line 1; 17 failures, all the missing script
 - Red-before-green for the forged disposition at `1a48cd4`: "S739 a discard
   disposition by a foreign login is no disposition — expected keep, got: due"
-
+- Red-before-green at `0e39d12`: "S739 AC5 item rule: regex — a stdout line
+  names <T>/item-regex: due <T>/item-regex item=#.*" (also `.*`, `12x`,
+  empty, `5`, release `#.*` and `9`); "S739 a disposition line with a word
+  between path= and disposition= counts for nothing — expected keep, got: due
+  …/disp-space item=#871" (also extra word, repeated key); "S739 a
+  resource-removed line for '<path> notes' does not hide the shorter recorded
+  path — expected one verdict line for …/rem-short, got 0". Developer path to
+  green: `#[1-9][0-9]*` at the record entry; a disposition counts only as
+  exactly its three words; anchor the `resource-removed:` match on
+  `path=<p> head=`.
 ### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: a bundle in the fixture world: merged clean clone, merged clone that
@@ -13309,6 +13410,12 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   removal; a witness that cannot fail; a reporter that never reads the
   authenticated login
 - Test seam: before/after snapshot, witness file, git call log
+- Given (A68 Addendum 2, #787 AC7): the fixture's `find` on PATH is a fake that
+  runs the real `find`; the bundle runs through it, then once more with it
+  failing (mode `fail`)
+- Then: the lock search ran through the PATH `find`; with it failing the
+  snapshot is unchanged, no gh write is witnessed and no git write or fetch
+  runs (green on any head; the read-only invariant holds on the new paths)
 - Case file: `test/cases/s740_resource_report_only.sh` (QA-owned)
 - Red-before-green at `062466c`: the script does not exist; first failing
   line 1 (exit 127); 16 failures. The witness controls against the fake
@@ -13316,7 +13423,8 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   fixture, not the script). At `1a48cd4` the new line "S740 — the reporter
   never read the authenticated login (gh api user, a GET)" fails; the `user`
   controls are green by design
-
+- Red-before-green at `0e39d12`: none by design. The read-only witness stays
+  green with the fake `find`; the failing-`find` reason is S737's assertion.
 ### S741 — The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the added text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: the committed tree; sandbox copies with one obligation or pointer
@@ -13363,6 +13471,33 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   reported (each is a sandbox deletion control run only when the section
   exists)
 - Test seam: text of the files, whitespace-normalized
+- Also (A68 Addendum 2, #787, D1): by meaning, check 6 says a dispatch line
+  for the recorded `agent=` carries the reported size (`tokens=` and
+  `tools=`), which exists only after the agent returned (`owner-unverified`),
+  and no longer says a line "shows the recorded `agent=` returned"; the
+  paragraph after the line-author sentence says every field is one `key=value`
+  word with no space, an invalid record is rejected and listed as
+  `result=incomplete`, never removable, `path=` is absolute without `.` or
+  `..` segments in `A-Za-z0-9._/+@-` and not the checkout, the home directory
+  or an ancestor of either, a clone or scratch directory lies under the
+  temporary directory or a `--scan` directory, a worktree is a worktree of
+  this checkout, a stash a 40-hex SHA, `item=` is `#` and digits, `agent=` is
+  in `A-Za-z0-9._-`, and a follow-up line that does not validate counts for
+  nothing; PRD F78 carries the sentence "A record whose path or work item does
+  not validate is treated the same way: kept and listed with the reason, never
+  reported as removable." directly after "…kept and listed with the reason."
+  Deletion controls run on a reference section: dropping `carries the reported
+  size`, `tokens=`, `tools=`, `only after the agent returned`,
+  `owner-unverified`, or any part of the validation sentence is detected; the
+  old "shows the recorded `agent=` returned" and a validation sentence without
+  its rules are refused; the F78 sentence without "never reported as
+  removable" is refused
+- Also (#787): the freeze allowance for `skills/role-contracts/SKILL.md`
+  grows by exactly two literal pairs, `test/fixtures/backlog-787-substitutions.json`
+  (check 6 as above, and the validation sentence wrapped at 100 columns right
+  after the line-author sentence), folded into the #726 pair by
+  `test/fixtures/wip-706-substitutions.py`; S626, S659 and S725 accept those
+  bytes and nothing looser, and refuse a file that has only one of them
 - Case file: `test/cases/s741_resource_rule_text.sh` (QA-owned)
 - Red-before-green at `062466c`: no subsection; first failing line 1 "has no
   '### Temporary role resources' subsection"; 8 failures. The added-text
@@ -13375,7 +13510,17 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   does not say records, follow-up lines and dispatch lines are read only from
   Pipeline log comments by the authenticated gh account (any other comment
   counts for nothing)" (the #779 sentence names records only)
-
+- Red-before-green at `0e39d12`: "S741 — check 6 does not say a dispatch line
+  proves a return only with the reported size (tokens= and tools=), which
+  exists only after the agent returned (A68 Addendum 2)"; "S741 — the
+  subsection lacks the validation sentence after the line-author sentence …";
+  "S741 — PRD F78 lacks the sentence: A record whose path or work item does
+  not validate …". S626 and S659 end "mechanical or structural assertion
+  failed" and S725 "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md
+  differs from the #706 sanctioned substitutions", because the file lacks the
+  two sanctioned edits. Developer path to green: copy the two `new` texts of
+  `backlog-787-substitutions.json` into `skills/role-contracts/SKILL.md`
+  byte for byte, and add the F78 sentence to `PRD.md`.
 ### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
 **Covers:** F78
 - Given: the committed tree; a sandbox copy with one byte appended to

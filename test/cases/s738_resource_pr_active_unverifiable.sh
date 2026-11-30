@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S738 — role-resources.sh open-pr, active-session evidence (lsof cwd, lock, foreign owner) and unverifiable checks: positive and negative cases; a check that cannot run keeps and makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9; A68 Addendum 1 #779)
+# S738 — role-resources.sh open-pr, active-session evidence (lsof cwd, lock, foreign owner) and unverifiable checks: positive and negative cases; a check that cannot run, an lsof that exits non-zero or an agent without a returned size keeps and makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9; A68 Addendum 1 #779; A68 Addendum 2 #787 AC2, AC4)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -39,7 +39,7 @@ quiet="$(rr_clone quiet)"
 scratch_hit="$W/notes-scratch"; mkdir -p "$scratch_hit"; echo n > "$scratch_hit/n.txt"
 scratch_quiet="$W/notes-quiet"; mkdir -p "$scratch_quiet"; echo n > "$scratch_quiet/n.txt"
 for p in "$cwd_hit" "$cwd_prefix" "$locked" "$quiet"; do rr_record 821 clone "$p" item; done
-rr_record 821 clone "$foreign" item S-other agent=a-77
+rr_record 821 clone "$foreign" item S-other a-77
 rr_record 821 scratch "$scratch_hit" item
 rr_record 821 scratch "$scratch_quiet" item
 
@@ -81,7 +81,15 @@ check_incomplete "lsof absent" unverifiable "$quiet" "$scratch_quiet" "$cwd_pref
 RR_LSOF_MODE=fail; export RR_LSOF_MODE
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 821
 check_incomplete "lsof fails" unverifiable "$quiet" "$scratch_quiet" "$cwd_prefix"
+# #787 AC2: a listing that is printed but ends in a non-zero exit is as unreadable as no listing
+RR_LSOF_MODE=partial; export RR_LSOF_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 821
+check_incomplete "lsof prints a listing and exits 1" unverifiable:lsof "$quiet" "$scratch_quiet" "$cwd_prefix"
 RR_LSOF_MODE=other; export RR_LSOF_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 821
+expect_result complete "S738 lsof exits 0 with a listing: the same world is complete again (green counterpart)"
+expect_due "$quiet" "S738 lsof exits 0 with a listing: the quiet clone is due again (green counterpart)"
+expect_due "$scratch_quiet" "S738 lsof exits 0 with a listing: the quiet scratch directory is due again (green counterpart)"
 RR_FAILURE=pulls
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 821
 check_incomplete "PR read fails (log readable)" unverifiable "$quiet" "$scratch_quiet" "$cwd_prefix"
@@ -104,14 +112,58 @@ check_incomplete "origin unreachable" unverifiable "$quiet" "$cwd_prefix"
 # --- owner evidence only from the authenticated account's dispatch: line (A68 Addendum 1, #779) ----
 rr_issue 822 open; rr_pr 22 closed yes feature/822-x release/742-process-hygiene
 forged_ret="$(rr_clone forged-return)"; rr_record 822 clone "$forged_ret" item S-other a-88
-rr_forge 822 "dispatch: role=Developer agent=a-88 continued=no"
+rr_forge 822 "$(rr_dispatch a-88)"
 real_ret="$(rr_clone real-return)"; rr_record 822 clone "$real_ret" item S-other a-89
-rr_log 822 "dispatch: role=Developer agent=a-89 continued=no"
+rr_log 822 "$(rr_dispatch a-89)"
 RR_LSOF_MODE=other; export RR_LSOF_MODE
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 822
 expect_result complete "S738 forged dispatch: world readable"
 expect_keep "$forged_ret" active "S738 a dispatch: line by a foreign login does not verify the owner"
 grep -q 'owner-unverified' <<< "$line" || fail "S738 — forged dispatch: no owner-unverified reason: $line"
 expect_due "$real_ret" "S738 green counterpart: the same dispatch: line from the gh api user login verifies the owner"
+
+# --- "returned" needs the reported size, not a line written at dispatch (A68 Addendum 2, #787 AC4) ---------
+# OR22: one line per dispatch, written at dispatch; the size (tokens=, tools=) is the dispatch result and exists
+# only after the agent returned. A dispatch line without both size words leaves the owner unverified.
+rr_issue 823 open; rr_pr 23 closed yes feature/823-x release/742-process-hygiene
+mkagent() { # name agent [kind] -> record for a foreign session's resource in $p
+  if [ "${3:-clone}" = scratch ]; then p="$W/own-$1"; mkdir -p "$p"; rr_record 823 scratch "$p" item S-other "$2"
+  else p="$(rr_clone "own-$1")"; rr_record 823 clone "$p" item S-other "$2"; fi
+}
+mkagent atdispatch a-90;   a90="$p"
+mkagent full a-91;         a91="$p"
+mkagent tokonly a-92;      a92="$p"
+mkagent toolsonly a-93;    a93="$p"
+mkagent badsize a-94;      a94="$p"
+mkagent substring a-95;    a95="$p"
+mkagent scratch-at a-96 scratch; a96="$p"
+mkagent scratch-full a-97 scratch; a97="$p"
+rr_log 823 "dispatch: role=Developer agent=a-90 continued=no"
+rr_log 823 "$(rr_dispatch a-91)"
+rr_log 823 "dispatch: agent=a-92 role=Developer stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k"
+rr_log 823 "dispatch: agent=a-93 role=Developer stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tools=12"
+rr_log 823 "dispatch: agent=a-94 role=Developer stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=lots tools=x"
+rr_log 823 "dispatch: xagent=a-95 role=Developer stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k tools=12"
+rr_log 823 "dispatch: role=Developer agent=a-96 continued=no"
+rr_log 823 "$(rr_dispatch a-97)"
+# the control that agent=<regex> must not match any dispatch line: the record is rejected, the full line of another agent does not count
+mkdir -p "$W/own-regex"; rr_record 823 scratch "$W/own-regex" item S-other '.*'
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 823
+expect_rc 0 "S738 AC4"
+expect_keep "$a90" active "S738 AC4 red pair: a dispatch line without tokens= and tools= does not prove the agent returned"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — at-dispatch line: no owner-unverified reason: $line"
+expect_due "$a91" "S738 AC4 green pair: the full OR22 line with tokens=40k tools=12 verifies the owner"
+expect_keep "$a92" active "S738 AC4 tokens= without tools= is not the reported size"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — tokens only: no owner-unverified reason: $line"
+expect_keep "$a93" active "S738 AC4 tools= without tokens= is not the reported size"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — tools only: no owner-unverified reason: $line"
+expect_keep "$a94" active "S738 AC4 tokens= and tools= with non-numeric values are not the reported size"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — non-numeric size: no owner-unverified reason: $line"
+expect_keep "$a95" active "S738 AC4 xagent=a-95 is not the word agent=a-95, even with the size words"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — substring agent: no owner-unverified reason: $line"
+expect_keep "$a96" active "S738 AC4 scratch directory: a dispatch line without the size does not prove the return"
+grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — scratch at-dispatch: no owner-unverified reason: $line"
+expect_due "$a97" "S738 AC4 scratch directory: the full OR22 line verifies the owner"
+expect_rejected "$W/own-regex" "S738 AC4 control: agent=.* is no agent id and matches no dispatch line"
 
 test_done

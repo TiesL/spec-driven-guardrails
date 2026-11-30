@@ -7,7 +7,8 @@
 RR_SCRIPT="${RR_SCRIPT_UNDER_TEST:-$TEST_REPO_ROOT/role-resources.sh}"
 RR_SESSION="S-current"
 RR_REAL_GIT="$(command -v git)"
-export RR_REAL_GIT
+RR_REAL_FIND="$(command -v find)"
+export RR_REAL_GIT RR_REAL_FIND
 
 rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   W="$(cd -P "$SANDBOX" && pwd)/rr"
@@ -22,10 +23,11 @@ rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   printf '#!/usr/bin/env bash\nexec python3 -I %q "$@"\n' "$TEST_REPO_ROOT/test/fixtures/role-resources-726-gh.py" > "$W/bin/gh"
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-lsof.sh" "$W/bin/lsof"
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-git.sh" "$W/bin/git"
-  chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git"
+  cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-find.sh" "$W/bin/find"   # #787: fake find, pass-through unless RR_FIND_MODE=fail
+  chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git" "$W/bin/find"
   RR_PATH="$W/bin:$PATH"
   : > "$FIX/calls.jsonl"; : > "$FIX/witness.jsonl"; : > "$FIX/unsupported.jsonl"
-  : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"
+  : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"; : > "$FIX/find-calls.txt"
   RR_PRS=""; RR_ISSUES=""; RR_FAILURE=""
   RR_LOGIN="orch-maintainer"; RR_USER_FAIL=""; RR_FOREIGN_LOGIN="mallory"  # gh api user: login, failure (A68 Addendum 1)
   rr_clone_dirs=""
@@ -45,6 +47,14 @@ rr_record() { # issue kind path scope [owner-session] [agent] -> one resource: l
   local issue="$1" kind="$2" path="$3" scope="$4" owner="${5:-$RR_SESSION}" agent="${6:-}" head
   case "$kind" in stash) head="$(rr_head "$MAIN")" ;; scratch) head="$(rr_head "$MAIN")" ;; *) head="$(rr_head "$path")" ;; esac
   rr_log "$issue" "resource: kind=$kind path=$path session=$owner${agent:+ agent=$agent} item=#$issue scope=$scope base=main head=$head created=2026-11-28T10:00:00Z"
+}
+
+rr_dispatch() { # agent -> the OR22 dispatch line after its size was edited in (tokens= and tools= present)
+  printf 'dispatch: agent=%s role=Developer stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k tools=12' "$1"
+}
+rr_rawrec() { # issue fields... -> "resource: <fields>" exactly as given (no defaults, no validation)
+  local issue="$1"; shift
+  rr_log "$issue" "resource: $*"
 }
 
 rr_log() { printf '%s\n' "$2" >> "$FIX/lines.$1"; RR_ISSUES="$RR_ISSUES $1"; }
@@ -104,12 +114,14 @@ rr_path_without() { # tool-to-omit -> PATH dir with the usual tools, fakes, and 
     [ "$t" = "$omit" ] && continue
     p="$(command -v "$t" 2>/dev/null)" && ln -sf "$p" "$bin/$t"
   done
-  for t in gh lsof git; do [ "$t" = "$omit" ] || ln -sf "$W/bin/$t" "$bin/$t"; done
+  for t in gh lsof git find; do [ "$t" = "$omit" ] || ln -sf "$W/bin/$t" "$bin/$t"; done
   [ "$omit" = git ] || true
   echo "$bin"
 }
 
 rr_run() { # [--cwd dir] [--path PATH] args... -> $out (stdout) $err (stderr) $rc
+  # The reporter runs with TMPDIR=${RR_TMPDIR:-$W} (A68 Addendum 2: clones and scratch directories must lie
+  # strictly under the temporary directory or a --scan directory) and HOME=${RR_HOME:-$HOME}.
   local cwd="$MAIN" path="$RR_PATH"
   while [ $# -gt 0 ]; do
     case "$1" in --cwd) cwd="$2"; shift 2 ;; --path) path="$2"; shift 2 ;; *) break ;; esac
@@ -119,7 +131,7 @@ rr_run() { # [--cwd dir] [--path PATH] args... -> $out (stdout) $err (stderr) $r
     out=""; err="role-resources.sh is missing or not executable"; rc=127
     return 0
   fi
-  out="$(cd "$cwd" && RR_W="$W" PATH="$path" "$RR_SCRIPT" "$@" 2>"$FIX/stderr")"; rc=$?
+  out="$(cd "$cwd" && RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" HOME="${RR_HOME:-$HOME}" "$RR_SCRIPT" "$@" 2>"$FIX/stderr")"; rc=$?
   err="$(cat "$FIX/stderr")"
 }
 
@@ -156,6 +168,11 @@ expect_result() { # complete|incomplete desc
   [ "$n" = 1 ] || fail "$2 — expected one 'result=$1' line (rc=$rc; stderr: $(printf '%s' "$err" | head -n 2))"
 }
 expect_rc() { [ "$rc" = "$1" ] || fail "$2 — exit $rc, expected $1 (stderr: $(printf '%s' "$err" | head -n 2))"; }
+expect_rejected() { # path desc [stderr-needle]: a record that does not validate (A68 Addendum 2): no stdout line names the path, stderr names path=<needle> (default the path; unprintable bytes are shown as ?), result incomplete
+  if grep -qF -- "$1" <<< "$out"; then fail "$2 — a stdout line names $1: $(grep -F -- "$1" <<< "$out" | head -n 1)"; fi
+  grep -qF -- "path=${3:-$1}" <<< "$err" || fail "$2 — stderr does not name path=${3:-$1} (stderr: $(printf '%s' "$err" | head -n 2))"
+  expect_result incomplete "$2"
+}
 expect_no_due() { grep -q '^due ' <<< "$out" && fail "$1 — a due line was printed: $(printf '%s\n' "$out" | grep '^due ')"; return 0; }
 expect_no_witness() { [ ! -s "$FIX/witness.jsonl" ] || fail "$1 — write call witnessed: $(head -n 1 "$FIX/witness.jsonl")"; }
 expect_no_unsupported() { [ ! -s "$FIX/unsupported.jsonl" ] || fail "$1 — fake gh served no such read: $(head -n 1 "$FIX/unsupported.jsonl")"; }
