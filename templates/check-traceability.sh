@@ -76,7 +76,8 @@ covers_invalid() {
   covers_raw "$1" | grep -vE '^[A-Z]{1,2}[0-9]+[a-z]?$' | grep -v '<'
 }
 
-# W42/#114: a **Dekt:** field left over from before the Covers: cutover
+# spec-driven-guardrails W42, TiesL/spec-driven-guardrails#114: a
+# **Dekt:** field left over from before the Covers: cutover
 # must not silently vanish (AC3) — neither treated as a valid Covers:
 # reference nor silently ignored as if the file carried no coverage field
 # at all.
@@ -103,8 +104,8 @@ done
 # existing projects is exactly this case; failing hard there would disable
 # the script immediately, and then it checks nothing anywhere.
 #
-# No early exit here (#275): this used to return immediately, which
-# silently dropped the Dekt-leftover check, the malformed-Covers-field
+# No early exit here (TiesL/spec-driven-guardrails#275): this used to
+# return immediately, which silently dropped the leftover Dekt: field check, the malformed-Covers-field
 # check, and PRD.md's own Covers-token resolution below — none of which
 # actually depend on PRD.md having ID headings at all. Only the one check
 # that genuinely can't be evaluated without prd_ids (scenario Covers:
@@ -116,12 +117,13 @@ fi
 
 # A leftover Dekt: field, in either file, is reported explicitly rather
 # than silently parsed as prose or silently treated as "no coverage field
-# at all" — see AC3, W42/#114.
+# at all" — see AC3, spec-driven-guardrails W42,
+# TiesL/spec-driven-guardrails#114.
 for pair in "PRD.md:$prd" "TEST-SCENARIOS.md:$scenarios"; do
   name="${pair%%:*}"
   count="$(dekt_leftover "${pair#*:}")"
   if [ "${count:-0}" -gt 0 ]; then
-    report "$name still carries $count pre-migration Dekt: field(s) — convert them to Covers: (see #114)"
+    report "$name still carries $count pre-migration Dekt: field(s) — convert them to Covers: (see TiesL/spec-driven-guardrails#114)"
   fi
 done
 
@@ -133,7 +135,8 @@ done
 # non-zero SIGPIPE exit, not grep's real (successful) one, and a token that
 # genuinely does exist gets wrongly reported as missing. Rare enough on a
 # quiet machine to go unnoticed; found because this repo's own test suite
-# started running its cases in parallel (issue #216) and the resulting CPU
+# started running its cases in parallel (TiesL/spec-driven-guardrails#216)
+# and the resulting CPU
 # contention made the race far likelier to actually land.
 check_references() {
   local file="$1" name="$2" targets="$3" target_name="$4" token
