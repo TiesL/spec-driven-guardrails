@@ -27,6 +27,36 @@ rdate="$(awk -F'|' '{gsub(/^ +| +$/,"",$3); print $3}' <<<"$rows")"
 rtheme="$(awk -F'|' '{gsub(/^ +| +$/,"",$4); print $4}' <<<"$rows")"
 [ "$rdate" = "$hdate0" ] || fail "S286 — README.md row for $V has date '$rdate', CHANGELOG heading date is '$hdate0'"
 [ "$rtheme" = "$htitle" ] || fail "S286 — README.md row for $V has theme '$rtheme', CHANGELOG heading title is '$htitle'"
+# Arm 1 (#791 AC1, maintainer decision 4): the table's first data row is V's row,
+# or exactly one row dated `unreleased` directly followed by V's row. That row's
+# tag is a vX.Y.Z other than V with no dated CHANGELOG heading, its theme is not
+# empty, and CHANGELOG.md has '## Unreleased' above V's heading.
+table="$(awk '/^## Releases and their themes$/{f=1; next} f && /^## /{exit} f && /^\|/' "$r/README.md" | tail -n +3)"
+cell() { awk -F'|' -v c="$1" '{v=$c; gsub(/^ +| +$/,"",v); gsub(/`/,"",v); print v}'; }
+first_tag="$(sed -n 1p <<<"$table" | cell 2)"
+first_date="$(sed -n 1p <<<"$table" | cell 3)"
+nunrel="$(cell 3 <<<"$table" | grep -cx 'unreleased')"
+if [ "$first_tag" != "$V" ]; then
+  if [ "$first_date" != 'unreleased' ]; then
+    fail "S286 — README.md releases table's first row is '$first_tag' ($first_date), expected $V or one 'unreleased' row directly above $V"
+  else
+    second_tag="$(sed -n 2p <<<"$table" | cell 2)"
+    [ "$second_tag" = "$V" ] || fail "S286 — the 'unreleased' row is not directly followed by $V's row (next row: '$second_tag')"
+    grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' <<<"$first_tag" || fail "S286 — the 'unreleased' row's tag '$first_tag' is not a vX.Y.Z token"
+    if grep -Eq "^## $first_tag .*\([0-9]{4}-[0-9]{2}-[0-9]{2}\)$" "$cl"; then
+      fail "S286 — the 'unreleased' row names $first_tag, which already has a dated CHANGELOG heading"
+    fi
+    [ -n "$(sed -n 1p <<<"$table" | cell 4)" ] || fail "S286 — the 'unreleased' row has an empty theme"
+    un="$(grep -n -m1 '^## Unreleased' "$cl" | cut -d: -f1)"
+    vh="$(grep -n -m1 "^## $V " "$cl" | cut -d: -f1)"
+    { [ -n "$un" ] && [ -n "$vh" ] && [ "$un" -lt "$vh" ]; } \
+      || fail "S286 — README.md has an 'unreleased' row but CHANGELOG.md has no '## Unreleased' heading above $V's heading"
+  fi
+fi
+[ "$nunrel" -le 1 ] || fail "S286 — README.md releases table has $nunrel rows dated 'unreleased', at most 1 allowed"
+if [ "$nunrel" -eq 1 ] && [ "$first_date" != 'unreleased' ]; then
+  fail "S286 — the 'unreleased' row is not the releases table's top row"
+fi
 bold="$(awk '/^## /{exit} {print}' "$r/README.md" | grep -oE '\*\*v[0-9]+\.[0-9]+\.[0-9]+\*\*' | head -n 1)"
 [ -z "$bold" ] || fail "S286 — README.md has a bold version token '$bold' before the first '## ' heading (hardcoded version line must not return)"
 
@@ -43,9 +73,11 @@ else
   echo "S286 — note: tag $V not in this clone, date arm skipped"
 fi
 
-# Arm 4: v0.2.0 appears on 5 README lines: 4 historical mentions plus the one table row.
-old="$(grep -cF 'v0.2.0' "$r/README.md")"
-[ "$old" -eq 5 ] || fail "S286 — README.md has $old lines mentioning v0.2.0, expected 5 (4 historical + 1 table row)"
+# Arm 4: v0.2.0 occurs 5 times in README.md: 4 historical mentions plus the one
+# table row. Counted per occurrence, not per line (#791: reflowed prose may put
+# two mentions on one line).
+old="$(grep -oF 'v0.2.0' "$r/README.md" | grep -c .)"
+[ "$old" -eq 5 ] || fail "S286 — README.md has $old occurrences of v0.2.0, expected 5 (4 historical + 1 table row)"
 
 # Arm 5: a released version is no proposal (CHANGELOG '## V' section and README only;
 # TEST-SCENARIOS.md quotes the tokens as test data and is not scanned).
@@ -60,11 +92,15 @@ rm -f "${TMPDIR:-/tmp}/s286.$$"
 
 # Arm 6: the release-table overview stays true after the newest release is tagged.
 overview="$(awk '/^## Releases and their themes$/{in_overview=1; next} in_overview && /^\| Tag \|/{exit} in_overview{print}' "$r/README.md")"
-grep -Fq "newest row's date and theme must match its CHANGELOG heading" <<<"$overview" ||
+grep -Eq "newest (dated )?row's date and theme must match its CHANGELOG heading" <<<"$overview" ||
   fail "S286 — readme-tag-overview-goes-stale-at-tag: README overview lacks the general newest-row/CHANGELOG-heading rule"
 if grep -Eq 'v[0-9]+\.[0-9]+\.[0-9]+' <<<"$overview"; then
   fail "S286 — readme-tag-overview-goes-stale-at-tag: README overview names a specific release instead of stating an evergreen tag rule"
 fi
+
+# #791 AC1: the overview says the top row may be 'unreleased' until release prep dates it.
+{ grep -Fq 'unreleased' <<<"$overview" && grep -Eiq 'release-prep|release prep' <<<"$overview"; } ||
+  fail "S286 — README overview does not say the top row may be 'unreleased' until release prep dates it"
 
 # Arm 7: the evergreen workflow section must not describe a specific release's merge.
 if grep -Fq 'This release uses' "$r/README.md"; then
