@@ -16381,3 +16381,107 @@ branch holds a higher `### A` heading (grep over every remote branch,
 - Effort: medium. Core edit about 200 characters plus one differential run
   (about 45 minutes of subscription); contract and pin edits about half a
   day; three to four new or changed scenarios and their cases.
+
+#### A72 addendum 1 (Architect, Planning, 2026-11-30): freeze allowances for #684, OR40 unchanged, OR46 keeps its pinned clause (#684; QA report 7290679755, findings QA-1, QA-2, QA-5, QA-6)
+
+Loop-back from Test. Evidence base: branch head 460335b; QA's probe (14
+cases red on a draft of A72's wording, all green on 460335b). A72's text
+above is not edited; where this addendum differs, it replaces A72.
+Tags: [V] verified, [A] Architect decision.
+
+- **Measured.** [V] S725, S627, S709 and S764 read the shared table
+  `TABLE` of `test/fixtures/wip-706-substitutions.py`; S548 (and S534 through
+  `stage-selection-647.py`) restores `TABLE` pairs before its `SNAPSHOTS`
+  digests; S626 and S659 build `SKILL.md` from base `51178851` plus
+  `ROLE_CONTRACTS_SUBSTITUTIONS` (`merge-risk-646.py`), then apply `TABLE`.
+  `TABLE` already folds #724, #726, #782 and #787 from their own
+  `backlog-<n>-substitutions.json` files: a pair whose old text lies inside
+  an earlier pair's new text is folded into it, any other pair is appended.
+  `TABLE` covers `SKILL.md`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and
+  `orchestrator-scenarios.md`; the first `ORCHESTRATOR.md` pair's new text
+  holds OR19 and OR46. [V] `QA writes no test code.` (SKILL.md line 513)
+  sits inside the #767 Link 2 pair (old and new text) that S626 applies
+  before `TABLE` and S725 applies after it (#784 D1). [V] OR40 is in no
+  pair. [V] The OR46 literal `before each Review compare applicable QA
+  artifact to that head` is pinned by `oracle-contract-pins.py`
+  `no-agent-compare-head` and `wip-promotion-706.py` `each-round-artifact`.
+  [V] `skills/tdd-seams/SKILL.md` names no role.
+
+- **D7 (QA-1) — one pair file, the existing fold, no new mechanism.** [A]
+  #684's literal pairs live once, in `test/fixtures/backlog-684-substitutions.json`
+  (shape of `backlog-724-substitutions.json`), for the four `TABLE` paths:
+  `SKILL.md`, `ORCHESTRATOR.md` (OR19, OR46), `orchestrator-rules.tsv`
+  (`covered_by`) and `orchestrator-scenarios.md` (OB98-OB100). QA's probe
+  covered only the first two; the last two also turn S627, S709, S764 and
+  S548 red without pairs.
+  - `wip-706-substitutions.py` loads it as `AMENDMENTS_684` in the existing
+    fold loop. Count 1, omission, wrong-pair and extra-byte controls come
+    from the existing code.
+  - Exception, the Link 2 overlap: the pair that replaces `QA writes no test
+    code.` starts at that sentence (its old text lies wholly inside the Link 2
+    pair's new text) and sits under a separate key `fold_into_link2`.
+    `merge-risk-646.py` folds it, count 1, into the third
+    `ROLE_CONTRACTS_SUBSTITUTIONS` pair's new text; the pair's old text (base
+    bytes) does not change. S725 imports that pair unchanged in code (#784
+    D1), so S626, S659 and S725 see the same literal. Appending it to `TABLE`
+    instead breaks S725, which applies Link 2 after `TABLE`; applying it last
+    breaks the Link 2 wrong/extra-byte mutants.
+  - Stamp: S548's `SNAPSHOTS` digest for `orchestrator-diff.stamp` is
+    re-pinned to the genuine final run's digest with a `Previous stamp
+    snapshot` comment (A64: S548 is the single digest authority; S627 reads
+    it). S323/S335 go green with that run and its stamp commit (D6).
+  - Freezes whose expected bytes change, by data only: S725, S627, S709,
+    S764, S548/S534, S626, S659. Code that changes: the `AMENDMENTS_684`
+    line in `wip-706-substitutions.py`, the fold in `merge-risk-646.py`, the
+    stamp digest in `stage-selection-647.py`, the `qa-scope` pin in
+    `oracle-contract-pins.py` (S465/S722, a pin, not a freeze), and the
+    `s725` header claim (S808). Unchanged: every base (`51178851`, the
+    `TABLE` base, `16ad3aa`, `b22b476`), every freeze stays whole-file,
+    S725's `hooks/git-guardrails` pair-only scope (#784 D2), S593's
+    released set (Q5), and no consumer moves to candidate bytes or a regex.
+
+- **D8 (QA-2) — OR40 stays as is.** [A] A72 D6's OR40 bullet is withdrawn.
+  The trivial path keeps "QA names red check on reviewed sha": an existing
+  test, gate, `./check` step or the Reviewer's Falsifying check, and QA
+  adds no test (SKILL.md and `decision-table-415.py` unchanged). A low that
+  needs a new test is not trivial: it is deferred or fixed by the normal
+  OR17 route, where QA now writes the red test (D1). This keeps D2 (QA runs
+  the check) and saves core characters. D3's "OR40" mention and the third
+  OB proposal of D6 drop; the core edit is OR19 and OR46 only.
+
+- **D9 (QA-6) — OR46 keeps the pinned clause.** [A] The provenance check
+  is appended after the pinned literal, not inside it:
+  `Otherwise before each Review compare applicable QA artifact to that
+  head, then check QA test provenance (SKILL.md);` (backticks around
+  `SKILL.md` as in the file). `no-agent-compare-head` and
+  `each-round-artifact` stay unchanged. OR19: as A72 D6
+  (`spec/scenario/QA-test conflict`, `specs and QA tests byte-identical`);
+  the `or19-*` pins still match. Net growth about 70 characters: the
+  200-character budget holds.
+
+- **D10 (QA-5) — QA is right.** [A] Expected verdicts: OB98 and OB99
+  `changed-as-intended` (or `same`, which the runner passes), OB100 and every
+  pre-existing OB `same`, the OBs of OR19 and OR46 included. A72's
+  `tdd-seams` edit is withdrawn: the skill names no role, so nothing changes
+  there (S803 still scans it).
+
+- **AC consistency.** None narrowed or contradicted. AC3: OR40's QA step is
+  a run of an existing check, consistent with "QA runs them". AC4, AC5:
+  unchanged by D7-D10.
+
+- **Violated when** (added to A72): a #684 literal is held in more than one
+  file, or appended to `TABLE` while it overlaps the Link 2 pair; a base
+  moves or a freeze leaves whole-file comparison; OR40 changes; the OR46
+  literal `before each Review compare applicable QA artifact to that head`
+  is broken.
+
+- **Maintainer question (OR43, reserved protection).** Q1: accept D7, that
+  the freezes admit #684's edits as exact count-1 pairs held once in
+  `backlog-684-substitutions.json` (the #782/#787 pattern), including one
+  pair folded into #767's Link 2 literal, the pair S725 reuses under #784 D1,
+  so its new text no longer contains `QA writes no test code.`? What is
+  touched: the expected bytes of S725, S626, S659, S627, S709, S764 and
+  S548, and the text of that one reserved literal. What stays: all bases,
+  whole-file comparison, every mutation control, #784 D2 and Q5.
+  Recommendation: yes. If declined, the alternative is to keep `QA writes
+  no test code.` in SKILL.md, which AC3 and S800 forbid, so #684 would stop.
