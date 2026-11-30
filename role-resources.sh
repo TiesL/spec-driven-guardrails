@@ -9,8 +9,11 @@
 # Containment: a clone or scratch path may not equal, contain or lie inside the
 # checkout or any worktree; a worktree record must name a linked worktree that is
 # neither the main one nor the current one. One trailing CR per log line is read away.
+# Invariant E (every compared path is exact): the worktree list is read NUL-delimited with
+# no text splitter, a path with a control character is not exact, every reader's status is read.
 set -uo pipefail
 export LC_ALL=C
+unset CDPATH
 
 usage() { echo 'usage: role-resources.sh --session <current session id> [--scan <dir>]... <issue>...'; }
 
@@ -40,9 +43,11 @@ norm() { # path -> canonical form; non-zero, no output, when an existing directo
 kv() { # line key -> value of key=value
   printf ' %s\n' "$1" | sed -n "s/.* $2=\([^ ]*\).*/\1/p" | head -n 1
 }
+has_ctl() { case "$1" in *[[:cntrl:]]*) return 0 ;; esac; return 1; }  # control character: not an exact path
 has_line() { grep -qxF -- "$2" "$1"; }
 
 top_n="$(norm "$top")" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
+! has_ctl "$top_n" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
 have_gh=1; command -v gh >/dev/null 2>&1 || have_gh=0
 
 # --- 1. records, dispositions, dispatch lines: only from "Pipeline log" comments ---------
@@ -68,10 +73,15 @@ if [ "$have_gh" = 1 ] && [ -n "$login" ]; then
     else
       note "Pipeline log of #$n unreadable"; log_failed=1; continue
     fi
-    grep '^resource: ' "$box/log.$n" >> "$box/res"
-    grep '^resource-disposition: ' "$box/log.$n" >> "$box/disp"
-    grep '^resource-removed: ' "$box/log.$n" >> "$box/removed"
-    grep '^dispatch: ' "$box/log.$n" >> "$box/dispatch"
+    # grep status 1 is "no match"; 2 or more is an unreadable log
+    for g in res disp removed dispatch; do
+      case "$g" in
+        res) k='resource: ' ;; disp) k='resource-disposition: ' ;;
+        removed) k='resource-removed: ' ;; *) k='dispatch: ' ;;
+      esac
+      grep "^$k" "$box/log.$n" >> "$box/$g"
+      if [ "$?" -ge 2 ]; then note "Pipeline log of #$n unreadable"; log_failed=1; break; fi
+    done
   done
 fi
 
@@ -175,20 +185,22 @@ agent_returned() { # agent -> 0 when a dispatch line has the word agent=<agent> 
 # P holds every canonical worktree entry plus the canonical checkout top. The main worktree
 # is the first entry (not necessarily the checkout top). wts_n: linked worktrees, neither main nor top.
 wt_ok=0; : > "$box/wts"; : > "$box/wts_n"; : > "$box/P"; main_n=''
-if wl="$(git -C "$top" worktree list --porcelain 2>/dev/null)"; then
+if git -C "$top" worktree list --porcelain -z > "$box/wl" 2>/dev/null; then
   wt_ok=1
-  printf '%s\n' "$wl" | sed -n 's/^worktree //p' > "$box/wts"
-  while IFS= read -r w; do
-    if n="$(norm "$w")" && [ -n "$n" ]; then
+  while IFS= read -r -d '' f; do
+    case "$f" in 'worktree '*) w="${f#worktree }" ;; *) continue ;; esac
+    if has_ctl "$w"; then wt_ok=0; continue; fi
+    if n="$(norm "$w")" && [ -n "$n" ] && ! has_ctl "$n"; then
+      printf '%s\n' "$w" >> "$box/wts"
       [ -n "$main_n" ] || main_n="$n"
       printf '%s\n' "$n" >> "$box/P"
       { [ "$n" = "$main_n" ] || [ "$n" = "$top_n" ]; } || printf '%s\n' "$n" >> "$box/wts_n"
     else wt_ok=0; fi
-  done < "$box/wts"
+  done < "$box/wl"
   [ -n "$main_n" ] || wt_ok=0
   printf '%s\n' "$top_n" >> "$box/P"
 fi
-[ "$wt_ok" = 1 ] || note 'git worktree list failed or unusable; clone, scratch and worktree records rejected'
+[ "$wt_ok" = 1 ] || note 'git worktree list (needs git 2.36 for -z) failed or unusable; clone, scratch and worktree records rejected'
 
 # --- 3c. record validation ---------------------------------------------------------------------
 is_within() { # path root -> 0 when path is root or lies under it
@@ -197,7 +209,7 @@ is_within() { # path root -> 0 when path is root or lies under it
   return 1
 }
 strict_under() { case "$1" in "$2"/*) return 0 ;; esac; return 1; }
-canon_dir() { local c; c="$(norm "$1")" || return 1; while [ "${#c}" -gt 1 ] && [ "${c%/}" != "$c" ]; do c="${c%/}"; done; printf '%s' "$c"; }
+canon_dir() { local c; c="$(norm "$1")" || return 1; ! has_ctl "$c" || return 1; while [ "${#c}" -gt 1 ] && [ "${c%/}" != "$c" ]; do c="${c%/}"; done; printf '%s' "$c"; }
 home_n=''; home_ok=0
 case "${HOME:-}" in /*) [ -d "$HOME" ] && home_n="$(canon_dir "$HOME")" && [ -n "$home_n" ] && home_ok=1 ;; esac
 [ "$home_ok" = 1 ] || note 'home directory (HOME) unset, relative or not canonicalisable; clone, scratch and worktree records rejected'
@@ -222,6 +234,7 @@ path_ok() { # kind path -> 0 when the path may name a resource of that kind; set
   case "$p" in *[!A-Za-z0-9._/+@-]*|*/|*//*|*/./*|*/.|*/../*|*/..) return 1 ;; esac
   c="$(norm "$p")" || return 1
   canon_path="$c"
+  ! has_ctl "$c" || return 1
   [ "$c" != / ] || return 1
   [ "$home_ok" = 1 ] && [ "$wt_ok" = 1 ] || return 1
   ! is_within "$home_n" "$c" || return 1
@@ -316,9 +329,11 @@ check_resource() { # one resource: line
           else add unverifiable:rev-list; fi
         else add unverifiable:ls-remote; fi
         if [ "$pulls_ok" = 1 ]; then
-          # shellcheck disable=SC2046
-          open_pr_for "$item" $(git -C "$path" for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null)
-          case $? in 0) add open-pr ;; 1) ;; *) add unverifiable:pulls ;; esac
+          if refs="$(git -C "$path" for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null)"; then
+            # shellcheck disable=SC2086
+            open_pr_for "$item" $refs
+            case $? in 0) add open-pr ;; 1) ;; *) add unverifiable:pulls ;; esac
+          else add unverifiable:git; fi
         fi
         if git -C "$path" stash list --format=%H > "$box/stashes" 2>/dev/null; then
           while IFS= read -r sha; do has_disposition "$sha" || { add stash; break; }; done < "$box/stashes"
