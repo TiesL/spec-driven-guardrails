@@ -96,7 +96,6 @@ rr_run "$RR_PR"; want="$rr_out"
 c_view="$(printf '%s\n' "$want" | LC_ALL=C grep -E '^(review-round|lens-comment|review-rounds)')"
 [ "$(rr_lines '^review-rounds: ')" = "review-rounds: 2" ] || fail "S816/F — the C-locale run did not count 2: $want"
 for loc in en_US.UTF-8 C.UTF-8; do
-  locale -a 2>/dev/null | grep -qix "${loc//-/}\|$loc" || [ "$loc" = en_US.UTF-8 ] || continue
   got="$(cd "$RR_CWD" && LC_ALL= LANG="$loc" PATH="$RR_BIN:$PATH" "$RR_SCRIPT" "$RR_PR" 2>/dev/null)"
   [ "$got" = "$want" ] || fail "S816/F — under LANG=$loc the output differs from the C-locale output"
 done
