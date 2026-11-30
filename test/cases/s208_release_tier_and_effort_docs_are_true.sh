@@ -54,9 +54,14 @@ para_has_all "$readme" 'release-branch-workflow' '(adopted|adopt)' '(asked|quest
   || fail "S208/B4 — README.md must say an adopted project is asked about the release-branch tier (its WORKFLOW-ADOPTION.md answer) and gets the release-branch-workflow skill"
 # one paragraph says both tiers are opt-ins an adopter is asked about (#791:
 # found by content, not by the moved opening words "Everything above is what
-# an adopted project gets")
-para_has_all "$readme" '(five-role|five roles|process-multi-agent-roles)' 'release-branch' '(opt-in|opt in|asked)' \
+# an adopted project gets"). Table lines are not prose: the releases table is
+# one run of non-blank lines whose rows together name five roles, the
+# release-branch workflow and an opt-in, so it is excluded.
+prose="${TMPDIR:-/tmp}/s208-prose.$$"
+grep -v '^|' "$readme" > "$prose"
+para_has_all "$prose" '(five-role|five roles|process-multi-agent-roles)' 'release-branch' '(opt-in|opt in|asked)' \
   || fail "S208/B4 — no single README.md paragraph notes that the five-role pipeline and the release-branch tier are both opt-ins an adopter is asked about"
+rm -f "$prose"
 
 # --- honesty about what a marker proves ------------------------------------------------
 # #424: the effort sentence is gone; model-choice says, in one sentence, that the
