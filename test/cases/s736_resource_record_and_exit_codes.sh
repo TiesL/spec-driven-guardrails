@@ -368,4 +368,94 @@ expect_rejected "$C/cdpfoo/x" "S736 E3 an exported CDPATH does not widen the rel
 expect_due "$W/real-cdpfoo/x" "S736 E3 control: with CDPATH set the --scan directory is still the one that exists here"
 rm -f "$MAIN/cdpfoo"
 
+# --- A68 Addendum 2, amendment 2 (#787 E2): a trailing newline is no exception ---------------------------------------------
+# Command substitution strips every trailing newline from a captured path, so a name that ends in LF reaches the
+# comparisons as the newline-free name of its sibling, and has_ctl never sees the byte. Each control below makes the two
+# names exist side by side. Every red control is `due` (or exit 0) at 01aceaa; its green counterpart stays green there.
+mkissue 873 113; mkissue 874 114; mkissue 875 115; mkissue 876 116; mkissue 877 117; mkissue 878 118
+
+# T1 --scan root: a symlink to a directory named root<LF>; its newline-free sibling root must not become a root.
+mkdir -p "$W/tmproot" "$W/rootT${LF}" "$W/rootT/victim"
+ln -s "$W/rootT${LF}" "$W/scan-link"
+rec_s 873 "$W/rootT/victim"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" 873
+expect_rejected "$W/rootT/victim" "S736 T1 control: without --scan the sibling is under no root"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan "$W/rootT" 873
+expect_due "$W/rootT/victim" "S736 T1 control: an ordinary --scan of the sibling makes the record due"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan "$W/scan-link" 873
+expect_rc 0 "S736 T1 scan root"
+expect_rejected "$W/rootT/victim" "S736 T1 a --scan symlink to a directory whose name ends in a newline does not authorise its newline-free sibling"
+grep -qi 'scan' <<< "$err" || fail "S736 T1 — no note about the dropped --scan root (stderr: $(printf '%s' "$err" | head -n 2))"
+
+# T1b TMPDIR: the same, through the temporary directory.
+mkdir -p "$W/tmpT${LF}" "$W/tmpT/victim"
+rec_s 873 "$W/tmpT/victim"
+RR_TMPDIR="$W/tmpT${LF}" rr_run --session "$RR_SESSION" 873
+expect_rc 0 "S736 T1b TMPDIR"
+expect_rejected "$W/tmpT/victim" "S736 T1b a TMPDIR whose name ends in a newline does not authorise its newline-free sibling"
+RR_TMPDIR="$W/tmpT" rr_run --session "$RR_SESSION" 873
+expect_due "$W/tmpT/victim" "S736 T1b control: an ordinary TMPDIR of the sibling makes the record due"
+
+# T2 checkout top: run from a checkout whose name ends in a newline; a sibling checkout has the name without it.
+# `git rev-parse --show-toplevel` is then captured without its newline and names the sibling.
+"$RR_REAL_GIT" clone -q "$ORIGIN" "$W/coT${LF}" 2>/dev/null; "$RR_REAL_GIT" clone -q "$ORIGIN" "$W/coT" 2>/dev/null
+"$RR_REAL_GIT" clone -q "$ORIGIN" "$W/coT-ok" 2>/dev/null
+mkdir -p "$W/ok-scratch874"; rec_s 874 "$W/ok-scratch874"
+rr_run --cwd "$W/coT${LF}" --session "$RR_SESSION" 874
+expect_rc 1 "S736 T2 a checkout whose name ends in a newline is a top that cannot be canonicalised"
+expect_no_due "S736 T2 checkout top with a trailing newline"
+grep -qi 'checkout' <<< "$err" || fail "S736 T2 — no note about the checkout path (stderr: $(printf '%s' "$err" | head -n 2))"
+rr_run --cwd "$W/coT-ok" --session "$RR_SESSION" 874
+expect_rc 0 "S736 T2 control"
+expect_due "$W/ok-scratch874" "S736 T2 control: from an ordinary checkout the same record is due"
+
+# T3 worktree entry: the entry is a clean symlink path (read whole from the -z list) whose canonical form ends in a newline;
+# the newline-free sibling is a plain directory. The canonical entry has a control character: the list is unusable.
+wtl="$W/wts/wl${LF}"; "$RR_REAL_GIT" -C "$MAIN" worktree add -q "$wtl" -b wip/787-wl origin/main 2>/dev/null
+mkdir -p "$W/wts/wl"; ln -s "$wtl" "$W/wlink"
+for gd in "$MAIN"/.git/worktrees/*; do
+  [ "$(cat "$gd/gitdir")" = "$wtl/.git" ] && { printf '%s\n' "$W/wlink/.git" > "$gd/gitdir"; wtl_admin="$gd"; }
+done
+[ -n "${wtl_admin:-}" ] || fail "S736 T3 — fixture: the admin directory of the newline worktree was not found"
+mkdir -p "$W/ok-scratch875"; rec_s 875 "$W/ok-scratch875"
+rr_run --session "$RR_SESSION" 875
+expect_rc 0 "S736 T3 worktree entry"
+expect_rejected "$W/ok-scratch875" "S736 T3 a worktree entry whose canonical form ends in a newline leaves the protected set unusable"
+grep -q 'worktree list' <<< "$err" || fail "S736 T3 — no note about the unusable worktree list (stderr: $(printf '%s' "$err" | head -n 2))"
+rm -rf "$wtl_admin"
+rr_run --session "$RR_SESSION" 875
+expect_due "$W/ok-scratch875" "S736 T3 control: once that worktree entry is gone the same record is due"
+
+# T4 record path: a symlink whose canonical form ends in a newline; the sibling without it is a valid scratch directory.
+mkdir -p "$W/scrT${LF}" "$W/scrT"
+ln -s "$W/scrT${LF}" "$W/lnk-scrT"
+rec_s 876 "$W/lnk-scrT"
+rec_s 876 "$W/scrT"
+rr_run --session "$RR_SESSION" 876
+expect_rc 0 "S736 T4 record path"
+expect_rejected "$W/lnk-scrT" "S736 T4 a record path whose canonical form ends in a newline"
+expect_due "$W/scrT" "S736 T4 green counterpart: the newline-free sibling recorded as itself is due"
+
+# T5 HOME: a HOME whose canonical form ends in a newline is an unusable HOME (C2): every clone, scratch and worktree record is rejected.
+mkdir -p "$W/homeT${LF}" "$W/homeT"; ln -s "$W/homeT${LF}" "$W/home-link"
+mkdir -p "$W/ok-scratch877"; rec_s 877 "$W/ok-scratch877"
+RR_HOME="$W/homeT${LF}" rr_run --session "$RR_SESSION" 877
+expect_rc 0 "S736 T5 HOME with a trailing newline"
+expect_rejected "$W/ok-scratch877" "S736 T5 a HOME whose name ends in a newline is unusable"
+grep -qi 'home' <<< "$err" || fail "S736 T5 — no note about the home directory (stderr: $(printf '%s' "$err" | head -n 2))"
+RR_HOME="$W/home-link" rr_run --session "$RR_SESSION" 877
+expect_rejected "$W/ok-scratch877" "S736 T5 a HOME symlink whose canonical form ends in a newline is unusable"
+RR_HOME="$W/homeT" rr_run --session "$RR_SESSION" 877
+expect_due "$W/ok-scratch877" "S736 T5 control: the newline-free sibling as HOME leaves the record due"
+
+# T6 unrecorded scan entry: a --scan symlink to a clone named cl<LF> must not be taken for the checkout (or any recorded path)
+# named cl. It is reported as unrecorded, as any scanned clone of this origin.
+"$RR_REAL_GIT" clone -q "$ORIGIN" "$W/clT${LF}" 2>/dev/null; "$RR_REAL_GIT" clone -q "$ORIGIN" "$W/clT" 2>/dev/null
+"$RR_REAL_GIT" clone -q "$ORIGIN" "$W/clT2" 2>/dev/null
+mkdir -p "$W/scanT"; ln -s "$W/clT${LF}" "$W/scanT/lk"; ln -s "$W/clT2" "$W/scanT/lk2"
+rr_run --cwd "$W/clT" --session "$RR_SESSION" --scan "$W/scanT" 878
+expect_rc 0 "S736 T6 unrecorded scan entry"
+expect_unrecorded "$W/scanT/lk2" "S736 T6 control: a scanned clone behind a plain symlink is reported as unrecorded"
+expect_unrecorded "$W/scanT/lk" "S736 T6 a scanned clone behind a symlink whose canonical form ends in a newline is not mistaken for the checkout named without it"
+
 test_done

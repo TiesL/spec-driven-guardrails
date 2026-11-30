@@ -9,8 +9,8 @@ RR_SESSION="S-current"
 RR_REAL_GIT="$(command -v git)"
 RR_REAL_FIND="$(command -v find)"
 RR_REAL_AWK="$(command -v awk)"
-RR_REAL_SED="$(command -v sed)"; RR_REAL_GREP="$(command -v grep)"
-export RR_REAL_GIT RR_REAL_FIND RR_REAL_AWK RR_REAL_SED RR_REAL_GREP
+RR_REAL_GREP="$(command -v grep)"
+export RR_REAL_GIT RR_REAL_FIND RR_REAL_AWK RR_REAL_GREP
 
 rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   W="$(cd -P "$SANDBOX" && pwd)/rr"
@@ -27,9 +27,8 @@ rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-git.sh" "$W/bin/git"
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-find.sh" "$W/bin/find"   # #787: fake find, pass-through unless RR_FIND_MODE=fail
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-787-awk.sh" "$W/bin/awk"   # #787 amendment 1: fake awk, pass-through unless RR_AWK_MODE is set
-  cp "$TEST_REPO_ROOT/test/fixtures/role-resources-787-sed.sh" "$W/bin/sed"   # #787 amendment 2: fake sed, pass-through unless RR_SED_MODE is set
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-787-grep.sh" "$W/bin/grep"   # #787 amendment 2: fake grep, pass-through unless RR_GREP_MODE is set
-  chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git" "$W/bin/find" "$W/bin/awk" "$W/bin/sed" "$W/bin/grep"
+  chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git" "$W/bin/find" "$W/bin/awk" "$W/bin/grep"
   RR_PATH="$W/bin:$PATH"
   : > "$FIX/calls.jsonl"; : > "$FIX/witness.jsonl"; : > "$FIX/unsupported.jsonl"
   : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"; : > "$FIX/find-calls.txt"
@@ -119,7 +118,7 @@ rr_path_without() { # tool-to-omit -> PATH dir with the usual tools, fakes, and 
     [ "$t" = "$omit" ] && continue
     p="$(command -v "$t" 2>/dev/null)" && ln -sf "$p" "$bin/$t"
   done
-  for t in gh lsof git find awk sed grep; do [ "$t" = "$omit" ] || ln -sf "$W/bin/$t" "$bin/$t"; done
+  for t in gh lsof git find awk grep; do [ "$t" = "$omit" ] || ln -sf "$W/bin/$t" "$bin/$t"; done
   [ "$omit" = git ] || true
   echo "$bin"
 }

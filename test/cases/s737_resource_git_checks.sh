@@ -124,9 +124,9 @@ after="$(rr_snapshot)"
 [ "$(printf '%s' "$before" | grep -c FETCH_HEAD)" = "$(printf '%s' "$after" | grep -c FETCH_HEAD)" ] || fail "S737 — FETCH_HEAD appeared: the reporter fetched"
 
 # --- A68 Addendum 2, amendment 2 (#787 E1, E3): a partial worktree list is not a protected set ---------------------------
-# The fake sed prints the first worktree entry for `s/^worktree //p`, then exits 2. At 0120097 the status is not read, so a
-# dirty linked worktree recorded as scratch is due. Pair, green before and after: a fake git whose list prints only the
-# main entry and exits 1 is a failed list read (E1 reads the list whole).
+# The fake git prints only the main entry for `worktree list` and exits 1. At 0120097 a line parser would take that for the
+# whole list; the list is read NUL-delimited with its status checked, so a partial list is a failed read (E1). The control
+# before it: with the whole list a dirty linked worktree recorded as scratch is rejected and an unrelated record is due.
 rr_issue 881 open; rr_pr 121 closed yes feature/881-x release/742-process-hygiene
 wtp="$W/wts/wt-partial"; "$G" -C "$MAIN" worktree add -q "$wtp" -b wip/787-wt-partial origin/main 2>/dev/null
 echo uncommitted > "$wtp/work.txt"
@@ -134,16 +134,11 @@ mkdir -p "$W/ok-scratch881"
 rr_record 881 scratch "$wtp" item
 rr_record 881 scratch "$W/ok-scratch881" item
 RR_LSOF_MODE=other; export RR_LSOF_MODE
-RR_SED_MODE=wtparse; export RR_SED_MODE
 rr_run --session "$RR_SESSION" 881
-unset RR_SED_MODE
-expect_rc 0 "S737 E1 partial parser"
-expect_rejected_not_due "$wtp" "S737 E1 the worktree parser fails part-way: a dirty linked worktree recorded as scratch is rejected"
+expect_rc 0 "S737 E1 whole list"
+expect_rejected_not_due "$wtp" "S737 E1 control: with the whole list a dirty linked worktree recorded as scratch is rejected (it is a protected worktree)"
+expect_due "$W/ok-scratch881" "S737 E1 control: with the whole list the unrelated scratch record is due"
 [ -f "$wtp/work.txt" ] || fail "S737 E1 — the reporter removed a file"
-expect_due "$W/ok-scratch881" "S737 E1 partial parser: an unrelated scratch record stays due"
-rr_run --session "$RR_SESSION" 881
-expect_rejected_not_due "$wtp" "S737 E1 control: with a working sed the same record is rejected (it is a protected worktree)"
-expect_due "$W/ok-scratch881" "S737 E1 control: with a working sed the unrelated scratch record is due"
 RR_GIT_MODE=wtpartial; export RR_GIT_MODE
 rr_run --session "$RR_SESSION" 881
 unset RR_GIT_MODE

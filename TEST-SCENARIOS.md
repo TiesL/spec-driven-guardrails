@@ -13281,6 +13281,65 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   checkout top, roots and `HOME`; the `-z` list read of S737. A throwaway
   reading of E1-E3 turned S736-S739 green (not delivered). All amendment 1
   controls stay green at `0120097`. Fixtures: none beyond those of S737-S739
+- Also (A68 Addendum 2 amendment 2, #787 E2, round 3 finding
+  `trailing-newline-canonical-root-widens-containment`), controls for every
+  captured path, because command substitution strips each trailing newline and
+  a name that ends in LF then reaches the comparisons as the name of its
+  newline-free sibling (which is a distinct directory in each world). Each red
+  at `01aceaa`, each with a green counterpart:
+  - T1 `--scan` root: `<T>/scan-link` is a symlink to `<T>/rootT<LF>`, and the
+    record `kind=scratch path=<T>/rootT/victim` is rejected (stderr names the
+    path and the dropped `--scan` root, `result=incomplete`, never `due`).
+    Controls, green at `01aceaa`: without `--scan` the record is rejected; an
+    ordinary `--scan <T>/rootT` makes it `due`. Red: "S736 T1 a --scan symlink
+    to a directory whose name ends in a newline does not authorise its
+    newline-free sibling — a stdout line names <T>/rootT/victim: due
+    <T>/rootT/victim item=#873" (the record sits outside both authorised roots)
+  - T1b `TMPDIR` of the same shape (`<T>/tmpT<LF>`, sibling `<T>/tmpT/victim`),
+    control: `TMPDIR=<T>/tmpT` makes the record `due`. Red: "S736 T1b a TMPDIR
+    whose name ends in a newline … — a stdout line names <T>/tmpT/victim"
+  - T2 checkout top: run from `<T>/coT<LF>` (a clone) with a second clone
+    `<T>/coT` beside it. `git rev-parse --show-toplevel` is captured without its
+    newline and names the sibling, so the run reads the wrong repository.
+    Expected exit 1 with the checkout note and no `due`, as for a top that
+    cannot be canonicalised. Control: from `<T>/coT-ok` the same record is
+    `due`. Red: "S736 T2 a checkout whose name ends in a newline is a top that
+    cannot be canonicalised — exit 0, expected 1"
+  - T3 worktree entry and its canonical form: a linked worktree at
+    `<T>/wts/wl<LF>` whose admin `gitdir` file is edited to the clean path
+    `<T>/wlink/.git` (`<T>/wlink` a symlink to it), so the `-z` list holds a
+    clean entry whose canonical form ends in LF; `<T>/wts/wl` is a plain
+    directory. The list is unusable: an unrelated scratch record is rejected
+    with the worktree-list note, `result=incomplete`. Control: once the admin
+    directory is gone the same record is `due`. Red: "S736 T3 a worktree entry
+    whose canonical form ends in a newline leaves the protected set unusable —
+    a stdout line names <T>/ok-scratch875". A raw worktree entry that holds an
+    LF is already read whole by the `-z` list and rejected (E1/E2 above), so
+    only the canonical form can lose the byte
+  - T4 record path: `kind=scratch path=<T>/lnk-scrT`, a symlink to
+    `<T>/scrT<LF>`, is rejected (`invalid path`); the sibling `<T>/scrT`
+    recorded as itself stays `due`. Red: "S736 T4 a record path whose canonical
+    form ends in a newline — a stdout line names <T>/lnk-scrT"
+  - T5 `HOME`: `HOME=<T>/homeT<LF>` and `HOME=<T>/home-link` (a symlink to it)
+    are each an unusable home (C2): a valid scratch record is rejected with the
+    home note, `result=incomplete`. Control: `HOME=<T>/homeT` leaves it `due`.
+    Red: "S736 T5 a HOME whose name ends in a newline is unusable — a stdout
+    line names <T>/ok-scratch877"
+  - T6 unrecorded scan entry (report-only): `<T>/scanT/lk` is a symlink to a
+    clone `<T>/clT<LF>`, run from the checkout `<T>/clT`. The scanned clone is
+    reported `unrecorded`; it is not taken for the checkout. Control:
+    `<T>/scanT/lk2`, a symlink to a plain clone, is reported. Red: "S736 T6 a
+    scanned clone behind a symlink whose canonical form ends in a newline is
+    not mistaken for the checkout … — expected one verdict line for
+    <T>/scanT/lk, got 0"
+  Developer path to green: capture each path so that a trailing newline
+  survives (print a sentinel after it and strip only the sentinel, or compare
+  the length), then apply the `[[:cntrl:]]` predicate of E2 to the captured
+  value in `norm`'s callers: the checkout top (exit 1), `canon_dir` (roots,
+  `HOME`), the worktree entry's canonical form, `path_ok`'s canonical form, and
+  `report_unrecorded` (a canonical form with a control character falls back to
+  the raw path, as for a failed `norm`). The cases need only the fixtures of
+  S737-S739
 ### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
 **Covers:** F78
 - Given: clones and worktrees of the fixture origin, all of item #726 whose
@@ -13327,19 +13386,21 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   rejected — a stdout line names <T>/wtfail-scratch: due <T>/wtfail-scratch
   item=#880"; the same for the clone. Fixture: `RR_GIT_MODE=wtfail` in
   `role-resources-726-git.sh`
-- Also (A68 Addendum 2 amendment 2, #787 E1): a partial worktree parser must
-  not leave the protected set incomplete. A fake `sed` prints the first
-  worktree entry for `s/^worktree //p` and exits 2; a dirty linked worktree
-  recorded as `kind=scratch` is rejected (never `due`, stderr names the path,
-  `result=incomplete`), and an unrelated scratch record stays `due`. Controls:
-  with a working `sed` the same record is rejected; a fake `git` whose
-  `worktree list` prints only the main entry and exits 1 rejects every scratch
-  record with the list note (green at `0120097` and after). Red at `0120097`:
-  "S737 E1 the worktree parser fails part-way: … — a due or keep line names
-  <T>/wts/wt-partial: due <T>/wts/wt-partial item=#881". Developer path to
-  green: read the list with `git worktree list --porcelain -z` into a file,
-  check its status, and parse with `read -r -d ''` (no `sed` step). Fixtures:
-  `role-resources-787-sed.sh` (`RR_SED_MODE=wtparse`), `RR_GIT_MODE=wtpartial`
+- Also (A68 Addendum 2 amendment 2, #787 E1): a partial worktree list is not a
+  protected set. A fake `git` whose `worktree list` prints only the main entry
+  and exits 1 rejects every scratch record with the list note, never `due`
+  (`result=incomplete`, stderr names the path). Control: with the whole list a
+  dirty linked worktree recorded as `kind=scratch` is rejected and an unrelated
+  scratch record stays `due`. All green at `01aceaa` (a regression guard of
+  the `-z` reader; Review round 3 recorded the partial-list pair red at
+  `0120097`). Developer path to green: read the list with
+  `git worktree list --porcelain -z` into a file, check its status, and parse
+  with `read -r -d ''` (no `sed` step). Fixture: `RR_GIT_MODE=wtpartial`. The
+  earlier `RR_SED_MODE=wtparse` fake `sed` and its fixture
+  `role-resources-787-sed.sh` are removed: the script no longer calls `sed`
+  with the worktree program, so that control was dead at `01aceaa` (round 3
+  finding `s737-sed-wtparse-control-dead-at-head`); the `wtpartial` pair is the
+  live control of the `-z` reader
 ### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world as S737 plus open PRs (one whose head is a local
