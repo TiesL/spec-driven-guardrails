@@ -82,11 +82,13 @@ cp "$SANDBOX/third" "$FAKE_LINK2/edit-before-read-5.body"
 run_apply 767 555
 [ "$status" -eq 5 ] || fail "S770/b2 — exit $status, expected 5 (not 4): $out"
 saved="$(printf '%s\n' "$out" | sed -n 's/.*original body is saved in: //p' | head -n 1)"
-[ -n "$saved" ] && [ -f "$saved" ] && cmp -s "$saved" "$SANDBOX/original" \
-  || fail "S770/b2 — the saved original is not named, missing or differs: '$saved'"
+if ! { [ -n "$saved" ] && [ -f "$saved" ] && cmp -s "$saved" "$SANDBOX/original"; }; then
+  fail "S770/b2 — the saved original is not named, missing or differs: '$saved'"
+fi
 post="$(printf '%s\n' "$out" | sed -n 's/.*after the restore differs from the original; it is saved in: //p' | head -n 1)"
-[ -n "$post" ] && [ -f "$post" ] && cmp -s "$post" "$SANDBOX/third" \
-  || fail "S770/b2 — no file named for the third party's body, or it differs: '$post': $out"
+if ! { [ -n "$post" ] && [ -f "$post" ] && cmp -s "$post" "$SANDBOX/third"; }; then
+  fail "S770/b2 — no file named for the third party's body, or it differs: '$post': $out"
+fi
 
 # (c) the first issue read fails: exit 3, no PATCH.
 setup

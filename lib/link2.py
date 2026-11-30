@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """lib/link2.py — the pure core of link 2 (scenario -> issue), A71, #767.
 
-Two verbs, no network, no git; inputs are files, output is stdout (and
+Three verbs, no network, no git; inputs are files, output is stdout (and
 warnings on stderr for `classify`). Called only by
 skills/pre-merge-review/scenario-gate.sh (yes mode) and covers-apply.sh,
-always with `python3 -I`. Not a test seam: tests reach it only through
-those two scripts.
+always with `python3 -I`. Not a test seam: tests reach it through those
+two scripts, and `attribute` also on this command line (A71 addendum 2,
+one adapter, S773).
 
   classify --issues <json> --head <file> (--base <file> | --no-base)
            --limit <n> [--pr <n>]
@@ -24,6 +25,13 @@ those two scripts.
       with the new body written to --out, or `write unchanged` (exit 0).
       Exit 2 on unreadable input. The comment's marker and issue checks
       are covers-apply.sh's; this verb reads only the comment's lines.
+
+  attribute --planned <file> --original <file> --body <file>
+      #780, A71 addendum 2: names a body read back after covers-apply.sh's
+      PATCH, comparing raw bytes. Prints one word: `planned` (body ==
+      planned), `original` (body == original), `own` (a non-empty proper
+      prefix of planned that is not a prefix of original: our truncated
+      write), else `foreign`. Exit 0, or 2 on unreadable input.
 
 This module owns, once: what a Covers line is (column 0, `**Covers:**`;
 for the gate also the pre-migration `**Dekt:**`), how a line splits into
@@ -238,14 +246,37 @@ def plan(argv):
     return 0
 
 
+def attribute(argv):
+    opts = args_of(argv, ("--planned", "--original", "--body"))
+    for need in ("--planned", "--original", "--body"):
+        if need not in opts:
+            raise ValueError("missing %s" % need)
+    read = {}
+    for name in ("--planned", "--original", "--body"):
+        with open(opts[name], "rb") as handle:
+            read[name] = handle.read()
+    planned, original, body = read["--planned"], read["--original"], read["--body"]
+    if body == planned:
+        word = "planned"
+    elif body == original:
+        word = "original"
+    elif body and planned.startswith(body) and not original.startswith(body):
+        word = "own"
+    else:
+        word = "foreign"
+    sys.stdout.write(word + "\n")
+    return 0
+
+
+VERBS = {"classify": classify, "plan": plan, "attribute": attribute}
+
+
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("classify", "plan"):
-        sys.stderr.write("usage: link2.py classify|plan ...\n")
+    if len(argv) < 2 or argv[1] not in VERBS:
+        sys.stderr.write("usage: link2.py classify|plan|attribute ...\n")
         return 2
     try:
-        if argv[1] == "classify":
-            return classify(argv[2:])
-        return plan(argv[2:])
+        return VERBS[argv[1]](argv[2:])
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         sys.stderr.write("link2.py: %s\n" % exc)
         return 2

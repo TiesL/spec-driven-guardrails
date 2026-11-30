@@ -51,8 +51,9 @@ check_foreign() { # <case>: exit 7, one PATCH, third body kept and copied
   assert_contains "S772/$1 — routes to Product" "route=Product" "$out"
   case "$out" in *restored*) fail "S772/$1 — the output says restored: $out" ;; esac
   copy="$(printf '%s\n' "$out" | sed -n 's/.*a copy is saved in: \([^;]*\);.*/\1/p' | head -n 1)"
-  [ -n "$copy" ] && [ -f "$copy" ] && cmp -s "$copy" "$SANDBOX/third" \
-    || fail "S772/$1 — the named file is missing or not the third party's body: '$copy'"
+  if ! { [ -n "$copy" ] && [ -f "$copy" ] && cmp -s "$copy" "$SANDBOX/third"; }; then
+    fail "S772/$1 — the named file is missing or not the third party's body: '$copy'"
+  fi
 }
 
 # (a) own read-back (truncated), a third party saves a body before read 4.
@@ -71,8 +72,9 @@ run_apply
 [ "$(link2_patches)" -eq 1 ] || fail "S772/b — expected exactly one PATCH, got $(link2_patches)"
 assert_contains "S772/b — says partially edited" "partially edited" "$out"
 saved="$(printf '%s\n' "$out" | sed -n 's/.*original body is saved in: //p' | head -n 1)"
-[ -n "$saved" ] && [ -f "$saved" ] && cmp -s "$saved" "$SANDBOX/original" \
-  || fail "S772/b — the saved original is not named, missing or differs: '$saved'"
+if ! { [ -n "$saved" ] && [ -f "$saved" ] && cmp -s "$saved" "$SANDBOX/original"; }; then
+  fail "S772/b — the saved original is not named, missing or differs: '$saved'"
+fi
 
 # (c) the first PATCH lands in full; read 3 fails; a third party saves a
 # body before read 4: as (a).
