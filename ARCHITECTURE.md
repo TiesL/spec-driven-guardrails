@@ -15211,6 +15211,170 @@ extraction). No new scenario id.
 **Effort:** QA medium (six controls, three fakes: `sed`, `grep`,
 `git`). Developer small (about 25 script lines). Reviewer small.
 
+#### Addendum 2, amendment 3 (#787): invariant E covers the reporter's own inputs (second OR20 step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `170de85`
+(PR #790 into `release/742-process-hygiene`). Source: Review rounds 3
+and 4 of PR #790. Round 4 left one medium open, reported twice:
+`trailing-newline-canonical-root-widens-containment` (primary) and
+`newline-scan-argument-widens-containment` (lens). Both are CONFIRMED
+and reach a `due` line. The maintainer chose to fix it, not to accept a
+residual. Addendum 2 and amendments 1 and 2 stand; C1–C3 and E1–E3
+stand. The Module and its Interface do not change. No new reason token,
+flag or note text.
+
+**OR20 judgment: design change, in the wording of invariant E.** The
+code follows amendment 2 as written. The text has two gaps, and both
+open findings come through them:
+
+- **Scope.** E1 names "tool output that holds paths". The reporter's
+  own inputs are paths too: its `--scan` arguments and the `TMPDIR`
+  and `HOME` environment values. The `--scan` values are joined with
+  LF (`:24-25`) and split again with `read -r` (`:229`, `:374`).
+  These are a join and a split that E1 does not name.
+- **Check point.** E2 checks the *canonical* form. That form only
+  exists after a `$(…)` capture, and the capture strips trailing LFs.
+  Amendment 2's sentinel fix covered `norm`'s directory branch. It did
+  not cover the branch for a path that is not a directory
+  (`printf '%s' "$1"`, `:49`): its value is stripped by the caller's
+  capture (`canon_dir`, `:221`) before E2 runs.
+
+Patching the two routes alone would leave a third source for round 5
+to find. This amendment therefore widens E's scope and moves its check
+to the point where a value enters.
+
+**E4 — invariant E holds for every path the reporter compares,
+whatever its source.** The sources are tool output, the reporter's
+arguments and its environment.
+
+- **E4a — checked whole, at entry.** `norm` is where every compared
+  path is canonicalised, so `norm` owns the rule. It returns non-zero
+  with no output when its *input* holds a control character (E2's
+  definition). It does this in both branches, before `[ -d ]`. So
+  `norm` never prints a control character, and no capture of its
+  output (`top_n`, list entry, `canon_dir`, `path_ok`,
+  `report_unrecorded`) can lose a byte. Each caller already handles
+  the status:
+  - `TMPDIR` or a `--scan` root: dropped, with a note.
+  - `HOME`: unusable (C2).
+  - A list entry: the list is unusable.
+  - A record path: rejected.
+  - An unrecorded entry: report-only.
+
+  The existing `has_ctl` checks after a capture stay; they are now
+  redundant but harmless.
+- **E4b — no join or split of an input.** The `--scan` values are kept
+  as separate words in a bash array, appended per argument. Each one
+  goes whole to `canon_dir` (step 3c) and to the clone probe (step 5).
+  Nothing joins them with a delimiter, and nothing splits them again.
+  The step-5 probe calls `report_unrecorded` directly from its loop,
+  so the `$box/scanfound` line file goes. Bash 3.2 with `set -u` needs
+  the `${scans[@]+"${scans[@]}"}` form for an empty array.
+- **E4c — every other path capture keeps its bytes, or the check is
+  unverifiable.** The audit below found one more: `gd` (`:326`), the
+  git dir that the lock check searches. It is captured with a sentinel.
+  Git's own final LF is removed, and then the value must pass `has_ctl`.
+  If it does not, the record gets `unverifiable:git`.
+
+**Audit at `170de85`: every join, split and capture of a path.**
+
+| Site | What | Handling after this amendment |
+| --- | --- | --- |
+| `:24-25`, `:228-229` | `--scan` joined with LF, split by `read -r` | E4b: array, no join |
+| `:374-382` | step 5: `--scan` split again; subdirs written as lines to `scanfound` and read back | E4b: loop over the array, call `report_unrecorded` directly |
+| `:35-36`, `:57` | `top`: sentinel capture, raw `has_ctl` | exact; unchanged |
+| `:37` | `box="$(mktemp -d)"`: the value ends in mktemp's random suffix, so only mktemp's own LF is stripped | exact; unchanged |
+| `:45-46` | `norm` directory branch: sentinel | exact; E4a adds the input check |
+| `:49` | `norm` other branch: raw `printf` | E4a: an input with a control character is refused |
+| `:58`, `:202`, `:221`, `:244`, `:363` | `$(norm …)` captures | exact by E4a |
+| `:197-208` | worktree list: `-z`, builtin read, raw and canonical `has_ctl` | exact (E1, E2); unchanged |
+| `:203`, `:205-206`, `:210`, `:226`, `:231`, `:295`, `:366` | one-per-line files `wts`, `P`, `wts_n`, `roots`, `seen` | exact: every value written is free of control characters |
+| `:223` | `HOME`: `[ -d ]`, so the directory branch | exact; E4a also refuses it at entry |
+| `:226` | `TMPDIR` (the reproduced route when it does not exist) | E4a: dropped, with the existing note |
+| `:243`, `kv`, `:296` | record path: the charset bars control characters raw | exact; unchanged |
+| `:326` | `gd` from `rev-parse --absolute-git-dir` | E4c: sentinel and `has_ctl`, else `unverifiable:git` |
+| `:139-140`, `:145` | `lsof` cwd lines | exempt. A split only adds prefix fragments, because `$p` and `$q` hold no LF. So it can only add `active:lsof`, which keeps (residual from round 4). |
+| `:332-336`, `:347` | `ls-remote`, `rev-list`, stash SHAs | not paths: hex |
+| `:341` | `for-each-ref` branch names | not paths. Git forbids control characters in ref names. The status is read (E3). |
+| `:373` | `origin` URL | compared only for the report-only step 5 (C2 exemption) |
+
+**Instances closed.** `trailing-newline-canonical-root-widens-containment`
+(medium): in. Its `--scan` route is closed by E4b and its `TMPDIR`
+route by E4a. `newline-scan-argument-widens-containment` (medium): in,
+by E4b; it is the same defect. The Reviewer resolves both slugs
+together. `clone-record-names-subdirectory-of-other-repo` (low): still
+out, deferred to #794 as amendment 2 decided.
+
+**Class.** Both findings were filed as `code`, and the class is not
+changed. The fix still starts here, because amendment 2's wording let
+the defect through. The route is Architect (this step), QA, Developer,
+fresh Reviewer.
+
+**Contract text.** None. D5 already promises that an invalid record is
+"listed with the reason as `result=incomplete`, never as removable".
+Dropping a `--scan` or `TMPDIR` root with a note makes the reporter
+reject or keep more often; it never makes it remove more.
+
+**What QA pins (red at `170de85`, green after; fixtures are QA's).**
+Defaults as in amendments 1 and 2: `kind=scratch`, PR merged, current
+session, `lsof` `other`. Red means a `due` line for the path and
+`result=complete`. Green means the record is rejected, no stdout line
+names the path, stderr has the root note, and the run ends
+`result=incomplete`.
+
+- **A3-1, `--scan` trailing LF** (the primary's reproduction). Make
+  `$W/rootP<LF>` and `$W/rootP/victim`, with `TMPDIR=$W/tmproot`.
+  Record `path=$W/rootP/victim`. Run `--scan "$W/rootP<LF>"`.
+  Red: `due`. Green: rejected; the note names `--scan`.
+  Control: `--scan "$W/rootP"` gives `due`.
+- **A3-2, `--scan` embedded LF** (the lens reproduction). Make
+  `$W/out<LF>suffix` and `$W/out/victim`. Record `path=$W/out/victim`.
+  Run `--scan "$W/out<LF>suffix"`. Red: `due`. Green: rejected; the
+  note names `--scan`. Control: `--scan "$W/out"` gives `due`.
+- **A3-3, `TMPDIR` that does not exist and ends in LF** (the primary's
+  second reproduction). Make `$W/nx/victim`, and do not create
+  `$W/nx<LF>`. Set `TMPDIR="$W/nx<LF>"`, with no `--scan`. Record
+  `path=$W/nx/victim`. Red: `due`. Green: rejected; the note names the
+  temporary directory. Control: `TMPDIR=$W/nx` gives `due`.
+  - Use the reviewer's fixture setup. If `mktemp -d` fails in that
+    setup, the run exits 1 and the case is not red. QA then reports
+    the seam as not reproducible, and E4a still stands.
+- **A3-4, git dir with a trailing LF** (E4c; audit, PLAUSIBLE).
+  - A clean clone, recorded under a root, whose `.git` is a gitfile
+    naming `$W/gd<LF>`. That git dir holds `index.lock`.
+  - An existing sibling `$W/gd` with no lock files.
+  - Red: `due` (the sibling is searched, so no `active:lock`).
+    Green: `keep … unverifiable:git`.
+  - If git refuses that gitfile, QA records the seam as unreachable.
+    The sentinel change still stands, as defence in depth.
+- Every amendment 1 and amendment 2 control stays green, and so do
+  S736 T1–T6. That includes the existing step-5 `unrecorded` cases,
+  now with the direct loop.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `norm`: `! has_ctl "$1" || return 1` as its first line (E4a).
+  - `--scan`: `scans=()`, with `scans+=("$2")` per argument. Steps 3c
+    and 5 loop over `${scans[@]+"${scans[@]}"}`. `$box/scans`,
+    `$box/scanfound` and the `printf | while` pipe go (E4b).
+  - `gd`: capture it with the sentinel, remove one trailing LF, then
+    `has_ctl`. A failure is `unverifiable:git` (E4c).
+  - Header comment: invariant E covers arguments and environment, and
+    no input is joined or split. Bash 3.2, read-only.
+- `CHANGELOG.md`, #787 entry: "paths from tool output are read exactly"
+  becomes "paths from tool output, arguments and the environment are
+  read exactly".
+- No contract, PRD or `ORCHESTRATOR.md` text.
+
+**Scenarios affected:** S736 (A3-1, A3-2, A3-3) and S737 (A3-4, step
+5). No new scenario id.
+
+**AC consistency:** AC6 and AC7 are widened by E4. Other ACs: none.
+
+**Effort:** QA small (four controls, no new fake). Developer small
+(about 15 script lines). Reviewer small.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
