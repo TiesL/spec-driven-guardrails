@@ -13,6 +13,8 @@ point.
 
 ## Unreleased
 
+## v0.9.0 — Process hygiene: work is checkpointed on `wip/<issue>-<slug>` branches and only checked heads reach the PR; the orchestrator core is always loaded; temporary role resources are removed only after safety checks. (2026-11-30)
+
 - #706: Checkpoint work on a shared `wip/<issue>-<slug>` branch and publish only
   exact heads with recorded passing D6 checks to the PR branch by fast-forward
   SHA push. Document Review identity, base-merge recovery and safe WIP cleanup.
@@ -73,6 +75,26 @@ point.
   checked allow-list; the `dispatch-economy` anecdote no longer names the old
   role (PR #773). Checks and wording only: no meaning bump, no `CHANGES.md` entry,
   no adopter action.
+- #767: Recorded link 2 (PR #778), opt-in through `traceability-link-2`. QA's
+  Test report carries a `**Covers:**` line; the new `covers-apply.sh` (with
+  `lib/link2.py`) copies it into the issue body. `scenario-gate.sh` is split, the
+  merge guard gains a link-2 step, and the Codex guard bundle grows from 8 to 10
+  files. No adopter action.
+- #780: `covers-apply.sh` restores only its own partial write; an issue body
+  that changed concurrently is left alone and the script exits 7 (PR #788).
+- #791: The README is restructured (PR #792): one section for who it is for,
+  the problem and the fix; the "How work actually moves" diagram shows the
+  `wip/` working branch and the optional release tier; "Getting started" gains
+  Codex setup and opt-in practices; a releases-and-themes table leads.
+- #793: The Build row of the README practice table matches WIP-first branching
+  (PR #797).
+- #758: Template references to this repository's files, skills and `CHANGES.md`
+  now name spec-driven-guardrails instead of a project-local `CLAUDE.md` or an
+  unrelated project's file; the Dutch marker `Standaard` is gone from
+  `templates/PRD.md` (PR #805).
+- #796: This repo's `.gitignore` lists the orchestrator core link
+  `.claude/rules/sdg-orchestrator-core.md` (PR #798).
+- #809: S741 section 5 scans the current contract text and never skips (PR #810).
 
 ## v0.8.0 — Temporary-decision panel: Product, Architect and the orchestrator settle a question on record while the maintainer is away, pending the maintainer's decision; the merge-risk panel for autonomous merges into main ships inert. (2026-11-25)
 

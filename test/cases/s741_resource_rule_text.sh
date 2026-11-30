@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S741 — the rule text: role-contracts subsection "Temporary role resources", one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; no new per-role branch or force flag in the added text (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC8)
+# S741 — the rule text: role-contracts subsection "Temporary role resources", one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; no per-role branch or force flag in the current text (#726 AC1, AC2, AC3, AC4, AC5, AC7; #809; D7; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC8)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -7,7 +7,6 @@ set -uo pipefail
 sandbox_create
 trap sandbox_destroy EXIT
 R="$TEST_REPO_ROOT"
-BASE=062466cfae945bc7fecd0ac56509d4e66f495f8c
 
 norm() { tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g'; }
 
@@ -295,17 +294,27 @@ case "$sec2" in *"$P2"*) ;; *) fail "S741 — release-branch-workflow 'Merging t
 cp "$RBW" "$SANDBOX/rbw.md"; sed -i.bak 's/release-scope temporary resources become due//' "$SANDBOX/rbw.md"
 case "$(awk '/^## Merging the release branch into `main`/{f=1;next} f && /^## /{exit} f' "$SANDBOX/rbw.md" | norm)" in *"$P2"*) fail "S741 deletion control — release pointer removal not detected" ;; esac
 
-# --- 5. AC4/AC7: the added text creates no per-role branch/worktree and no force or destructive command ----
-added_lines() { # base files... -> added lines
-  git -C "$R" diff -U0 "$BASE" -- "$@" 2>/dev/null | grep '^+' | grep -v '^+++'
-}
+# --- 5. AC4/AC7 (#809): the current contract text creates no per-role branch/worktree and no force or destructive command ----
+# Scans the texts sections 1-4 extract, always; no dependency on any commit, no skip path.
 forbidden='worktree add|checkout -b|switch -c|branch -D|push --force|push -f|reset --hard|clean -f|rm -rf|rm -f '
-if git -C "$R" cat-file -e "$BASE^{commit}" 2>/dev/null; then
-  bad="$(added_lines skills/role-contracts/SKILL.md policy/WORKFLOW.md skills/release-branch-workflow/SKILL.md | grep -E "$forbidden")"
-  [ -z "$bad" ] || fail "S741 — added contract text names a forbidden command: $(printf '%s' "$bad" | head -n 2)"
-  printf '%s\n' '+Run `git worktree add ../x` per role and `rm -rf` it.' | grep -E "$forbidden" >/dev/null || fail "S741 control — the forbidden-command pattern misses a planted line"
-else
-  echo "    note: S741 section 5 skipped, $BASE not in this clone (shallow)" >&2
-fi
+s5_hits() { printf '%s\n' "$1" | grep -E "$forbidden" | head -n 2; } # text -> its forbidden lines
+s5_scan() { # label, text -> fails when the text names a forbidden command (runs in this shell, so fail counts)
+  local bad
+  bad="$(s5_hits "$2")"
+  [ -z "$bad" ] || fail "S741 — $1 names a forbidden command: $bad"
+}
+s5_scan "the Temporary role resources subsection" "$(section "$SKILL")"
+s5_scan "the Shared section" "$shared"
+for f in policy/WORKFLOW.md WORKFLOW.md AGENTS.md adapters/codex/AGENTS.md; do
+  s5_scan "$f step 6" "$(step6 "$R/$f")"
+done
+s5_scan "release-branch-workflow 'Merging the release branch into main'" "$sec2"
+# the scan must see something: an empty extraction would pass vacuously
+[ -n "$(section "$SKILL")" ] && [ -n "$shared" ] && [ -n "$src6" ] && [ -n "$sec2" ] || fail "S741 — section 5 extracted an empty text"
+# controls: a planted line is matched, and a sandbox copy of the subsection with a planted line makes the same scan fail
+PLANT='Run `git worktree add ../x` per role and `rm -rf` it.'
+[ -n "$(s5_hits "$PLANT")" ] || fail "S741 control — the forbidden-command pattern misses a planted line"
+planted="$( { section "$SKILL"; echo "$PLANT"; } > "$SANDBOX/skill-s5.txt"; s5_scan "the planted subsection" "$(cat "$SANDBOX/skill-s5.txt")" 2>&1)"
+case "$planted" in *"names a forbidden command"*) ;; *) fail "S741 control — a planted forbidden line in a sandbox copy of the subsection was not reported by the section 5 scan" ;; esac
 
 test_done
