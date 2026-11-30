@@ -14030,8 +14030,8 @@ repeated slug gets `-1`, `-2` in document order.
   `<epic>`.
   Mechanical validity subset: the block starts with `flowchart`, every line
   has an even number of `"`, and every node ID used in an edge has a
-  labelled definition somewhere in the block. Outside the unchanged practice
-  table (S777), no README line contains `commit` together with `feature/` or
+  labelled definition somewhere in the block. Outside the pinned practice
+  table (S777, with its #793 row), no README line contains `commit` together with `feature/` or
   `fix/` unless it also contains `wip/`.
 - Not mechanical: that GitHub renders the diagram. A rendered-view record at
   the PR head (link to the rendered README.md file view with a screenshot, or
@@ -14052,7 +14052,8 @@ repeated slug gets `-1`, `-2` in document order.
 **Covers:** F16
 - Given: `README.md`, and fixture `test/fixtures/readme-791-tables.md`
   holding two blocks copied from the base: the practice table (base lines
-  77-96, `| Stage | Practice | Mechanism |` through the `Deploy` row) and the
+  77-96, `| Stage | Practice | Mechanism |` through the `Deploy` row, with the
+  one sanctioned exception below) and the
   mechanism table (base lines 282-289, `| Mechanism | Claude Code | ...`
   through the `Five-role dispatch` row). The Developer creates it with
   `git show 0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f:README.md | sed -n
@@ -14075,6 +14076,35 @@ repeated slug gets `-1`, `-2` in document order.
 - Case file: `test/cases/s774_s779_readme_restructure.sh` with
   `test/fixtures/readme-791-tables.md`. Red at base: the practice table sits
   in `## How work actually moves`.
+- Amended by #793 (QA, Test; sanctioned exception to the #791 AC3 freeze):
+  "unchanged from the base" holds for every line of both tables except one
+  practice-table row, the row whose Stage is `Build` and Practice is
+  `Trunk-based branching (GitHub Flow)` (base `README.md:585`, fixture line
+  9). That row is pinned byte-exact to the corrected text, not to the base:
+  `| Build | Trunk-based branching (GitHub Flow) | short-lived work on
+  `wip/<issue>-<slug>`, cut from `main` (or the epic's release branch);
+  `feature/<issue>-<slug>` or `fix/<issue>-<slug>` is the PR branch and
+  receives promoted, checked heads; issue number required in the name |`
+  (one line; the Stage and Practice cells and every other line of both
+  tables stay byte-identical to base `0a4af1e`). Mechanism: no second
+  exemption list and no code change. The Developer edits fixture line 9 to
+  this row and `README.md:585` to the same bytes (the only README change);
+  the case's existing byte-exact block match then pins the corrected row
+  like any other line, so any later drift of the row, or of any other cell,
+  fails `S777/practice-once`. The Developer's fixture command in the PR
+  becomes the two `sed` commands above with line 9 of the first output
+  replaced by the row, and the new fixture sha256. Extra falsifiers (each
+  its own diagnostic): README with the old row text (`short-lived
+  `feature/`/`fix/` branches off `main`...`) fails `S777/practice-once`;
+  the corrected row with one character changed in any cell, or the Stage or
+  Practice cell edited, fails the same; a mutation of any other practice or
+  mechanism cell still fails (the existing one-cell falsifiers, unchanged);
+  a fixture that keeps the old row while README carries the new one fails.
+  Red before the Developer change: fixture holds the new row, README holds
+  the old one, so `S777/practice-once` fails. S776's check `commit` together
+  with `feature/`/`fix/` and no `wip/` accepts the new row: the row has no
+  `commit`, contains `wip/`, and the case already skips the whole fixture
+  practice-table block by position.
 
 ### S778 — Folded text lands where the maintainer put it and keeps every command, path, link and issue reference (#791 AC4, AC5, AC7, AC9; concision rule)
 **Covers:** F16
@@ -14140,6 +14170,7 @@ repeated slug gets `-1`, `-2` in document order.
 - Case file: `test/cases/s774_s779_readme_restructure.sh`. Green at base
   (preservation); teeth from the falsifiers on scratch copies.
 
+<<<<<<< HEAD
 ## #758 — adoption templates carry no dangling references (release/742; F1, F4, F13)
 
 ### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1, decision 5)
@@ -14286,3 +14317,24 @@ repeated slug gets `-1`, `-2` in document order.
 - Order: the pass and the template translations land in one commit, or the
   translations first; otherwise S88's real-repo assertion turns red.
 - Case file: `test/cases/s783_template_dutch_markers.sh`.
+=======
+### S790 — This repo's tracked `.gitignore` matches what `adopt.sh` writes for it: the core link is listed, and self-adoption changes nothing (#796 AC1)
+**Covers:** F38
+- Given: this repo's committed `.gitignore` and `WORKFLOW-ADOPTION.md`
+  (`process-multi-agent-roles` yes); a sandbox copy of the repo (HOME and
+  `SPEC_DRIVEN_GUARDRAILS_DIR` redirected, the S81 pattern) with no core link
+- When: `adopt.sh` runs on the sandbox copy as source and target
+- Then: the repo's `claude-workflow` managed block lists
+  `.claude/rules/sdg-orchestrator-core.md`; after adoption the copy's
+  `.gitignore` is byte-identical to the one it had before
+- Control: the adoption ran (exit 0, `CLAUDE.md` and the core link are
+  symlinks), so the unchanged `.gitignore` is not a vacuous pass
+- Falsifiers: remove the core line from the block (the block check fails);
+  any other drift between the committed `.gitignore` and `adopt.sh` output,
+  such as the block sitting before the `spec-driven-guardrails` block
+  (the byte comparison fails and prints the changed lines)
+- Case file: `test/cases/s790_dogfood_gitignore_core_link.sh`. Red at
+  37ecc66: the block lacks the core line, and `adopt.sh` rewrites
+  `.gitignore`. The Developer's fix is to run `adopt.sh` here and commit the
+  `.gitignore` result. See S732 for the behavior over fixture projects.
+>>>>>>> origin/release/742-process-hygiene
