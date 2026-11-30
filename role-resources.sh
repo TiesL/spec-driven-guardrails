@@ -363,6 +363,7 @@ while IFS= read -r l; do check_resource "$l"; done < "$box/res"
 
 # --- 5. unrecorded: worktrees of this checkout and clones under --scan ----------------------
 report_unrecorded() { # path
+  has_ctl "$1" && { note "unrecorded path with a control character: $(printf '%s' "$1" | tr -c ' -~' '?')"; return 0; }
   local n; n="$(norm "$1")" || n="$1"
   [ "$n" = "$top_n" ] && return 0
   grep -qxF -- "$n" "$box/seen" && return 0
