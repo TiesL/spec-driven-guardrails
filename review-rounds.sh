@@ -7,6 +7,9 @@
 #
 # Prints, in time order:
 #   review-round: <n> at=<timestamp>   one per Review round
+#   lens-comment: after=<n> at=<timestamp>
+#                                      a lens-Adapter comment (A74): not a round, not
+#                                      counted; n = the counted rounds before it
 #   planning-after: <n>                a Planning marker after round <n>, on the
 #                                      PR or on the given issue (reported once,
 #                                      against the latest round before it)
@@ -84,7 +87,7 @@ if [ -n "$issue_number" ]; then
 fi
 [ "$failed" -eq 0 ] || exit 0
 
-result="$(rr_rounds <<<"$rows"; printf 'x%s' "$?")"
+result="$(rr_rounds --exclude-lens <<<"$rows"; printf 'x%s' "$?")"
 case "$result" in
   *x[0-9]*) rc="${result##*x}"; result="${result%x*}" ;;
   *) rc=2 ;;
@@ -101,6 +104,8 @@ while IFS="$tab" read -r kind n ts _; do
   if [ "$kind" = R ]; then
     rounds="$n"
     printf 'review-round: %s at=%s\n' "$n" "$ts"
+  elif [ "$kind" = L ]; then
+    printf 'lens-comment: after=%s at=%s\n' "$n" "$ts"
   else
     printf 'planning-after: %s\n' "$n"
   fi
