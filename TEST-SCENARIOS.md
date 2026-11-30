@@ -13997,17 +13997,35 @@ repeated slug gets `-1`, `-2` in document order.
   `checkpoint` and `push`; the node that opens the PR names `feature/` and
   `fix/` (the publication branch). One node label contains `release/<epic`,
   and that node's label or the label of an edge into it contains `optional`.
+  Token matching (`wip/<issue`, `release/<epic`, and any `<...>` placeholder
+  in the section) runs on a copy of the block in which `#lt;` is decoded to
+  `<` and `#gt;` to `>`. Placeholder escaping (GitHub's renderer may strip a
+  raw `<word>` from a label as an HTML tag): in the raw block text, no node
+  or edge label (any text between `"` pairs) contains `<` or `>`. Passing
+  forms: Mermaid entity codes (`wip/#lt;issue#gt;-#lt;slug#gt;`), which
+  decode to the tokens above; a bracket-free spelling passes this raw check
+  but fails the token check unless it still reads `wip/` + `issue` and
+  `release/` + `epic` (token match then uses those pairs). A raw `<issue#>`,
+  `<slug>` or `<epic>` fails with `S776/raw-angle/<node-or-edge>`. This check
+  is red at 55084d0: nodes D, H and R carry raw `<issue#>`, `<slug>` and
+  `<epic>`.
   Mechanical validity subset: the block starts with `flowchart`, every line
   has an even number of `"`, and every node ID used in an edge has a
   labelled definition somewhere in the block. Outside the unchanged practice
   table (S777), no README line contains `commit` together with `feature/` or
   `fix/` unless it also contains `wip/`.
-- Not mechanical: that GitHub renders the diagram. The Developer pastes in
-  the PR a link to the rendered file view of README.md at the PR head (or
-  `mmdc` output) showing the diagram drawn; Review checks it.
+- Not mechanical: that GitHub renders the diagram. A rendered-view record at
+  the PR head (link to the rendered README.md file view with a screenshot, or
+  `mmdc` output) showing the diagram drawn with no parse error and nodes D, H
+  and R showing `wip/`, `feature/`, `fix/` and `release/` followed by visible
+  issue/epic/slug placeholders. The Developer or orchestrator records it in a
+  PR comment; Review may cite a maintainer's or orchestrator's recorded visual
+  check (its comment URL and the head SHA it covers) in place of its own, and
+  must not pass S776 without one.
 - Falsifiers: remove `optional`, remove the release node, revert the branch
   node to `feature/<issue#>-...`, drop each stage token (own diagnostic each),
-  add an unmatched `"`, add an edge to an undefined node ID.
+  add an unmatched `"`, add an edge to an undefined node ID, put a raw
+  `<epic>` back in a label (`S776/raw-angle/...`).
 - Case file: `test/cases/s774_s779_readme_restructure.sh`. Red at base: no
   `wip/<issue` and no `release/<epic` in the diagram.
 
@@ -14068,6 +14086,14 @@ repeated slug gets `-1`, `-2` in document order.
   `merge-preflight.sh` (AC7), and
   `process-multi-agent-roles`, `compliance-evidence.sh`, `gh repo
   set-default` and `role:<name>` (the "Adopting it" text, AC9).
+  The paragraph in `## Getting started` that contains
+  `runtime-hooks: not-installed` also contains `opt-in` (or `--hooks`) and
+  `without` (case-insensitive), so the status is stated only for a project
+  without the opt-in (the base said "Without opt-in, Codex status reports");
+  default adoption after an opt-in retains the hook (Reference). Red at
+  55084d0: that paragraph says default adoption is followed by
+  `not-installed` and has no `without`; the Developer adds this check before
+  the one-line wording fix (diagnostic `S778/status-needs-no-opt-in`).
   `## How this repo builds itself`, outside its backlog sub-section, says
   this repository builds itself with this workflow: one paragraph matches
   `this repo|this repository` and `workflow|dogfood`.
@@ -14075,7 +14101,8 @@ repeated slug gets `-1`, `-2` in document order.
   reference, a link target and a code line, each its own diagnostic); move
   the `#500` text back under Reference; move the Codex commands out of
   Getting started; move `gh repo set-default` back under How this repo
-  builds itself.
+  builds itself; make the `not-installed` status sentence unconditional
+  (`S778/status-needs-no-opt-in`).
 - Case file: `test/cases/s774_s779_readme_restructure.sh` with
   `test/fixtures/readme-791-inventory.txt`. Red at base: `#500` is not in
   `## How work actually moves`.
