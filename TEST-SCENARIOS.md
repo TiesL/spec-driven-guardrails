@@ -12730,6 +12730,7 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 - Case file: `test/cases/s709_route_docs.sh` (Developer-owned).
 - Red-before-green: fails first with no doc; the "none of the terms" half is red when any one term is planted in a copy of `ORCHESTRATOR.md` or `WORKFLOW.md`. At `d51ba0d` these are red: there is no Codex selection block and no wrapper list to compare; the settings statement names only `ANTHROPIC_BASE_URL`; no credential statement exists (`grep -niE 'credential|oauth|token|bearer'` hits only the `--bare` note, review round 1); and (n3) fails because the doc names the `no` answer only as "the opt-out" and mentions compression of Codex children only as "before this change". Round 3, at `17517e6` (doc and wrapper unchanged since): the item-set assertion is red (both sides still hold `profiles.*` and `model_providers*` and lack `--local-provider`, `--ignore-user-config`, `openai_base_url` and `chatgpt_base_url`), and the first-segment and attached statements are red (the doc describes a trailing-`*` prefix match and no attached form); the side-to-side comparison itself is green there. Round 4, at `8d32203` (the doc at `a393e0b`): the Codex environment statement is red, because the only Codex sentence in "What a routed child gets" names the header override and no variable, and every sentence naming `NO_PROXY` and `no_proxy` is about a Claude child or a settings file and also names a Claude-only variable. Every earlier S709 statement is a green regression guard there. Round 5, at `5497e47` (the doc at `75a43e9`): the `.env` statement is red, because the doc contains no `.env` at all. Every earlier S709 statement is a green regression guard there.
 - Amended by #706 (A64 addenda 2–3; S725): keep the release baseline and routing prohibitions; core/scenario/inventory comparisons add only the shared exact #706 pairs. Stamp-check still requires a genuine current whole-file run after final edits; no arbitrary stamp or further changed byte is admitted. On a dynamic merge base that already contains #706 (including HEAD == origin/main), compare unchanged sanctioned bytes without reapplying the amendments. Exercise both pre-integration and post-integration baselines; in each state independently reject every omitted/wrong pair and an extra byte in each protected core/scenario/inventory path. Fixed historical freeze consumers still apply their pairs strictly once.
+- Amended by #684 (A72 addendum 2, D11): add a third baseline state, partial integration, a merge-base that holds the new text of some but not all `TABLE` pairs of a protected path (the state while #706 is on `main` and a later #799 amendment is not). There the expected bytes are the fixed `TABLE` base (`wip-706-substitutions.json` `base`) plus the whole `TABLE` through the same `controls()`, never the merge-base bytes. The self-test loop runs the same controls in a `partial-integration` state using the real merge-base bytes as baseline whenever that base is partial: sanctioned bytes accepted; an extra byte, each omitted pair and each wrong pair rejected, for each of `ORCHESTRATOR.md`, `orchestrator-scenarios.md` and `orchestrator-rules.tsv`. Pre- and post-integration states and every other assertion are unchanged. A mutant that survives in the partial state (for example the partial branch accepting merge-base bytes, a regex, or one unlisted byte) fails S709.
 
 ### S710 — The behavior runner stays direct and refuses an inherited proxy URL (#707; AC11, runner half)
 **Covers:** F75
@@ -15138,13 +15139,13 @@ from the first work item after this one merges, S800 applies.
   `test/fixtures/backlog-684-substitutions.json`, covering the four `TABLE`
   paths; `wip-706-substitutions.py` loads them as `AMENDMENTS_684` in its
   existing fold loop, so S725, S627, S709, S764, S548/S534 and S593 admit
-  them through `TABLE` with no consumer code change. Exactly one pair, the
+  them through `TABLE` with no consumer code change except S709's, named in the next sentence. Exactly one pair, the
   one whose old text starts at `QA writes no test code.`, sits under the
   key `fold_into_link2`: `merge-risk-646.py` folds it, count 1, into the new
   text of the third `ROLE_CONTRACTS_SUBSTITUTIONS` pair (#767 Link 2), whose
   old text stays byte-identical, so S626, S659 and S725 see the same
   literal and that literal's new text no longer holds `QA writes no test
-  code.`. That pair is not in `TABLE`. Every pair applies once (count 1);
+  code.`. That pair is not in `TABLE`. S709's comparison code (`test/cases/s709_route_docs.sh`) gets A72 addendum 2's D11 partial-integration code beside D7's code lines: a third `reconstructed()` branch for a partly integrated merge-base (the fixed `TABLE` base plus the whole `TABLE`) and the `partial-integration` self-test state with its controls (S709's #684 amendment line). Every pair applies once (count 1);
   the omission, wrong-pair and extra-byte controls still fail; no consumer
   moves to candidate bytes or from a literal to a regex. S548's `SNAPSHOTS`
   digest for `orchestrator-diff.stamp` is re-pinned to the final genuine
@@ -15159,7 +15160,7 @@ from the first work item after this one merges, S800 applies.
   `orchestrator-rules.tsv` or `orchestrator-scenarios.md` fails S725 (and
   S626 for `SKILL.md`, S593 for the `.tsv`); the `fold_into_link2` pair appended to `TABLE` instead of folded fails
   S725, and applied after Link 2 fails the Link 2 wrong/extra-byte mutants;
-  a moved base or an extra `RELEASED` path fails its existing control.
+  a moved base or an extra `RELEASED` path fails its existing control; a mutant that survives in the partial case (merge-base bytes, a regex or an unlisted byte accepted when the base holds only some `TABLE` pairs) fails S709.
 - Case files: the existing consumers, amended by data plus the D7 code
   lines; no new case file. `test/cases/s725_exact_freeze_allowances.sh`'s
   header claims S808 beside S725, because S725 owns the shared pair import.
