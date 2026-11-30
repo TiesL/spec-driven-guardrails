@@ -311,4 +311,61 @@ expect_rejected "$W/cr-mid" "S736 C3 control: a CR in the middle of a record lin
 [ "$(rr_verdict "$W/cr-rec" | sed "s#$W/cr-rec#P#")" = "$(rr_verdict "$W/cr-plain" | sed "s#$W/cr-plain#P#")" ] \
   || fail "S736 C3 — the verdict with a trailing CR differs from the one without"
 
+# --- A68 Addendum 2, amendment 2 (#787 E1-E3): every compared path is exact ---------------------------------------------
+# Every red control is `due` at 0120097 (a rejected record prints no due line, names path= on stderr and ends
+# result=incomplete); its green counterpart is a valid record that stays due.
+LF=$'\n'
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+mkissue 870 110; mkissue 871 111; mkissue 872 112
+
+# E1/E2 newline worktree: a dirty linked worktree whose path holds a newline; a symlinked parent gives a record path
+# that has none. At 0120097 the line-oriented list splits the protected entry, so the record is due.
+oddp="$W/wts/odd${LF}name"; mkdir -p "$oddp"
+wtodd="$oddp/wt"; "$RR_REAL_GIT" -C "$MAIN" worktree add -q "$wtodd" -b wip/787-odd origin/main 2>/dev/null
+echo uncommitted > "$wtodd/work.txt"
+ln -s "$oddp" "$W/safe-parent"
+mkdir -p "$W/ok-scratch870"
+rec_s 870 "$W/safe-parent/wt"
+rec_s 870 "$W/ok-scratch870"
+rr_run --session "$RR_SESSION" 870
+expect_rc 0 "S736 E1 newline worktree"
+expect_rejected_not_due "$W/safe-parent/wt" "S736 E1 a record path that resolves into a dirty worktree whose path holds a newline"
+grep -q 'worktree list' <<< "$err" || fail "S736 E1 newline worktree: no note about the unusable worktree list (stderr: $(printf '%s' "$err" | head -n 2))"
+[ -f "$wtodd/work.txt" ] || fail "S736 E1 — the reporter removed a file"
+"$RR_REAL_GIT" -C "$MAIN" worktree remove --force "$wtodd" 2>/dev/null
+rr_run --session "$RR_SESSION" 870
+expect_due "$W/ok-scratch870" "S736 E1 control: once the newline worktree is removed an unrelated scratch record is due again"
+
+# E2 record path: a symlink resolves into a directory whose name holds a newline; the process cwd is inside it.
+# No worktree is involved. At 0120097 the canonical path splits across lines, cwd_under cannot match and the record is due.
+mkdir -p "$W/a${LF}b/sub" "$W/plain871/sub"
+ln -s "$W/a${LF}b" "$W/l2"
+rec_s 871 "$W/l2/sub"
+rec_s 871 "$W/plain871/sub"
+RR_LSOF_MODE=hit; RR_LSOF_HIT="$W/a${LF}b/sub"; export RR_LSOF_MODE RR_LSOF_HIT
+rr_run --session "$RR_SESSION" 871
+RR_LSOF_MODE=other; unset RR_LSOF_HIT
+expect_rc 0 "S736 E2 record path"
+expect_rejected "$W/l2/sub" "S736 E2 a record path whose canonical form holds a newline"
+expect_due "$W/plain871/sub" "S736 E2 green counterpart: a scratch path without a control character is due"
+
+# E3 CDPATH: a relative --scan directory is canonicalised by `cd -P`, which searches an exported CDPATH and prints the hit.
+# $MAIN/cdpfoo is a symlink to a directory outside the checkout; $C/cdpfoo is another directory of that name on CDPATH.
+# At 0120097 $C/cdpfoo becomes a root, so a record under it is due.
+C="$W/cdpdir"; mkdir -p "$C/cdpfoo/x" "$W/real-cdpfoo/x" "$W/tmproot"
+ln -s "$W/real-cdpfoo" "$MAIN/cdpfoo"
+rec_s 872 "$C/cdpfoo/x"
+rec_s 872 "$W/real-cdpfoo/x"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan cdpfoo 872
+expect_rc 0 "S736 E3 no CDPATH"
+expect_due "$W/real-cdpfoo/x" "S736 E3 green counterpart: a relative --scan directory is a root; a record under it is due"
+expect_rejected "$C/cdpfoo/x" "S736 E3 green counterpart: a directory of the same name elsewhere is no root"
+CDPATH="$C"; export CDPATH
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan cdpfoo 872
+unset CDPATH
+expect_rc 0 "S736 E3 CDPATH"
+expect_rejected "$C/cdpfoo/x" "S736 E3 an exported CDPATH does not widen the relative --scan root"
+expect_due "$W/real-cdpfoo/x" "S736 E3 control: with CDPATH set the --scan directory is still the one that exists here"
+rm -f "$MAIN/cdpfoo"
+
 test_done

@@ -155,4 +155,28 @@ expect_keep "$f1" closed-unmerged "S739 C2 the disposition grammar check fails: 
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 873
 expect_due "$f1" "S739 C2 green counterpart: with a working awk the same valid discard line covers the resource"
 
+# --- A68 Addendum 2, amendment 2 (#787 E3): a log grep that fails part-way is an unreadable log -----------------------------
+# The fake grep prints the first `^resource: ` line and exits 2 (a partial result, then a failure). Exit 1 (no match) stays
+# normal. At 0120097 the status is not read: the run says result=complete with no note while a record is silently lost.
+rr_issue 874 open; rr_pr 97 closed yes feature/874-x "$REL"
+mkdir -p "$W/g1-874" "$W/g2-874"
+rr_rawrec 874 "kind=scratch path=$W/g1-874 session=$RR_SESSION item=#874 scope=item base=main head=$(rr_head "$MAIN") created=2026-11-28T10:00:00Z"
+rr_rawrec 874 "kind=scratch path=$W/g2-874 session=$RR_SESSION item=#874 scope=item base=main head=$(rr_head "$MAIN") created=2026-11-28T10:00:00Z"
+RR_GREP_MODE=log; export RR_GREP_MODE
+rr_run --session "$RR_SESSION" 874
+unset RR_GREP_MODE
+expect_rc 0 "S739 E3 log grep fails"
+expect_result incomplete "S739 E3 the record extraction fails part-way: the result is incomplete"
+grep -qi 'log' <<< "$err" || fail "S739 E3 log grep fails: no note about the unreadable log (stderr: $(printf '%s' "$err" | head -n 2))"
+rr_run --session "$RR_SESSION" 874
+expect_result complete "S739 E3 green counterpart: with a working grep the same log is complete"
+expect_due "$W/g1-874" "S739 E3 green counterpart: the first record is due"
+expect_due "$W/g2-874" "S739 E3 green counterpart: the second record is due"
+rr_issue 875 open; rr_pr 98 closed yes feature/875-x "$REL"
+rr_log 875 "dispatch: agent=a1 role=Developer stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k tools=12"
+RR_GREP_MODE=log; export RR_GREP_MODE
+rr_run --session "$RR_SESSION" 875
+unset RR_GREP_MODE
+expect_result complete "S739 E3 control: a log without a resource: line (grep exits 1, no match) is complete"
+
 test_done

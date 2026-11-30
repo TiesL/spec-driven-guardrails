@@ -205,4 +205,21 @@ grep -q 'owner-unverified' <<< "$line" || fail "S738 C3 — two CRs: no owner-un
 expect_keep "$c3" active "S738 C3 control: a CR in the middle of a dispatch line is still not a reported size"
 grep -q 'owner-unverified' <<< "$line" || fail "S738 C3 — mid-line CR: no owner-unverified reason: $line"
 
+# --- A68 Addendum 2, amendment 2 (#787 E3): a failing `for-each-ref` is unverifiable, not "no branches" ----------------------
+# The fake git exits 1 for `for-each-ref`. At 0120097 the clone has no branches to match, so it is due although its branch
+# has an open PR; green: kept as unverifiable:git, with a working git kept for open-pr.
+rr_issue 826 open; rr_pr 27 closed yes feature/826-x release/742-process-hygiene; rr_pr 28 open no wip/826-y main
+fer="$(rr_clone fer-open-pr)"; "$G" -C "$fer" branch wip/826-y
+rr_record 826 clone "$fer" item
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+RR_GIT_MODE=reffail; export RR_GIT_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 826
+unset RR_GIT_MODE
+expect_rc 0 "S738 E3 for-each-ref"
+expect_keep "$fer" unverifiable:git "S738 E3 the branch listing fails: the clone is kept as unverifiable:git, never due"
+expect_result incomplete "S738 E3 the branch listing fails: the result is incomplete"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 826
+expect_keep "$fer" open-pr "S738 E3 green counterpart: with a working git the same clone is kept for its open PR"
+rr_has_reason "$line" unverifiable:git && fail "S738 E3 green counterpart: unverifiable:git must be absent: $line"
+
 test_done

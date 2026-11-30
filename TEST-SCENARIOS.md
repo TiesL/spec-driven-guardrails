@@ -13253,6 +13253,34 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   verdict line for <T>/cr-rec, got 0 (… resource record rejected (invalid
   characters))". Developer path to green: C1-C3 of the amendment in
   `role-resources.sh` (a throwaway reading of them turned S736-S739 green)
+- Also (A68 Addendum 2 amendment 2, #787 E1-E3), three controls in the S736
+  world, each red at `0120097` for the finding's reason:
+  - newline worktree (E1, E2): a dirty linked worktree at
+    `<T>/wts/odd<LF>name/wt`, and `<T>/safe-parent` a symlink to its parent.
+    The record `kind=scratch path=<T>/safe-parent/wt` is rejected with the
+    list note, never `due`; once the worktree is removed an unrelated scratch
+    record is `due`. Red: "S736 E1 a record path that resolves into a dirty
+    worktree whose path holds a newline — a due or keep line names
+    <T>/safe-parent/wt: due <T>/safe-parent/wt item=#870"
+  - record path only (E2): `<T>/l2` is a symlink to `<T>/a<LF>b`, and the fake
+    `lsof` reports a cwd inside it; the record `<T>/l2/sub` is rejected, while a
+    scratch path without a control character stays `due`. Red: "S736 E2 a
+    record path whose canonical form holds a newline — a stdout line names
+    <T>/l2/sub: due <T>/l2/sub item=#871"
+  - `CDPATH` (E3): `--scan cdpfoo` (a symlink in the checkout to a directory
+    outside it) with an exported `CDPATH=<T>/cdpdir` that holds another
+    `cdpfoo`; the record `<T>/cdpdir/cdpfoo/x` is rejected. Controls: without
+    `CDPATH` the record under the real root is `due` and the `CDPATH` record is
+    rejected (green at `0120097` and after); with `CDPATH` set the real root
+    record is `due` after the fix (at `0120097` it is also lost, since the
+    root is replaced). Red: "S736 E3 an exported CDPATH does not widen the
+    relative --scan root — a stdout line names <T>/cdpdir/cdpfoo/x: due
+    <T>/cdpdir/cdpfoo/x item=#872"
+  Developer path to green: `unset CDPATH` next to `export LC_ALL=C`; a
+  `[[:cntrl:]]` predicate on worktree entries, the canonical record path, the
+  checkout top, roots and `HOME`; the `-z` list read of S737. A throwaway
+  reading of E1-E3 turned S736-S739 green (not delivered). All amendment 1
+  controls stay green at `0120097`. Fixtures: none beyond those of S737-S739
 ### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
 **Covers:** F78
 - Given: clones and worktrees of the fixture origin, all of item #726 whose
@@ -13299,6 +13327,19 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   rejected — a stdout line names <T>/wtfail-scratch: due <T>/wtfail-scratch
   item=#880"; the same for the clone. Fixture: `RR_GIT_MODE=wtfail` in
   `role-resources-726-git.sh`
+- Also (A68 Addendum 2 amendment 2, #787 E1): a partial worktree parser must
+  not leave the protected set incomplete. A fake `sed` prints the first
+  worktree entry for `s/^worktree //p` and exits 2; a dirty linked worktree
+  recorded as `kind=scratch` is rejected (never `due`, stderr names the path,
+  `result=incomplete`), and an unrelated scratch record stays `due`. Controls:
+  with a working `sed` the same record is rejected; a fake `git` whose
+  `worktree list` prints only the main entry and exits 1 rejects every scratch
+  record with the list note (green at `0120097` and after). Red at `0120097`:
+  "S737 E1 the worktree parser fails part-way: … — a due or keep line names
+  <T>/wts/wt-partial: due <T>/wts/wt-partial item=#881". Developer path to
+  green: read the list with `git worktree list --porcelain -z` into a file,
+  check its status, and parse with `read -r -d ''` (no `sed` step). Fixtures:
+  `role-resources-787-sed.sh` (`RR_SED_MODE=wtparse`), `RR_GIT_MODE=wtpartial`
 ### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world as S737 plus open PRs (one whose head is a local
@@ -13377,6 +13418,17 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   — expected keep, got: due <T>/scratch/pr-open-awk item=#824"; "S738 C3 a
   dispatch line ending in one CR proves the return … — expected due, got: keep
   <T>/scratch/cr-one item=#825 reason=active:owner-unverified"
+- Also (A68 Addendum 2 amendment 2, #787 E3): a `for-each-ref` that fails is
+  `unverifiable:git`, not "no branches". A clean clone whose local branch
+  `wip/826-y` has an open PR, with a fake `git` that exits 1 for
+  `for-each-ref`, is kept with `unverifiable:git` and the run is
+  `result=incomplete`; with a working git the same clone is kept for
+  `open-pr` and carries no `unverifiable:git`. Red at `0120097`: "S738 E3 the
+  branch listing fails: the clone is kept as unverifiable:git, never due —
+  expected keep, got: due <T>/scratch/fer-open-pr item=#826". Developer path
+  to green: read `for-each-ref` into a variable, check its status, and on
+  failure add `unverifiable:git` and skip `open_pr_for`. Fixture:
+  `RR_GIT_MODE=reffail`
 ### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world; items whose PR merged into the release branch, merged
@@ -13441,6 +13493,17 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   with a working awk the same line covers it and the resource is `due`. Red at
   `091c329`: "S739 C2 the disposition grammar check fails: … — expected keep,
   got: due <T>/scratch/disp-awk-fail item=#873"
+- Also (A68 Addendum 2 amendment 2, #787 E3): a log extraction that fails
+  part-way is an unreadable log. A fake `grep` prints the first
+  `^resource: ` line and exits 2; the run is `result=incomplete` with a stderr
+  note naming the log. Controls: with a working `grep` the same log is
+  `result=complete` and both records are `due`; a log without a `resource:`
+  line (real status 1, no match) is `result=complete` under the same fake.
+  Red at `0120097`: "S739 E3 the record extraction fails part-way: the
+  result is incomplete — expected one 'result=incomplete' line (rc=0; stderr:
+  )". Developer path to green: treat exit status 2 or higher of the four log
+  `grep` extractions as `note` plus `log_failed=1`. Fixture:
+  `role-resources-787-grep.sh` (`RR_GREP_MODE=log`)
 ### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: a bundle in the fixture world: merged clean clone, merged clone that
