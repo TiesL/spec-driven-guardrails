@@ -885,9 +885,13 @@ something new is being added.
 - Then: it has rows for `skills/`, `hooks/`, `lib/`, `nfr/`, `test/`, `check`,
   and `CHANGES-ARCHIEF.md`
 - And: the count of non-functional questions is fifteen, not five
-- And (#585): the heading `## Releases and their themes` exists, sits before
-  `## The problem, and the shape of the fix`, and the section between them
-  contains a table (a header separator row)
+- And (#585; re-anchored by #791, which merges `## The problem, and the shape
+  of the fix` into one audience/problem/solution section): the heading
+  `## Releases and their themes` exists and is the first `## ` heading of
+  README.md, so it sits before that section and every other one, and the
+  section from it to the next `## ` heading contains a table (a header
+  separator row). Counterexamples: the releases heading missing, a `## `
+  heading above it, the table removed from its section
 
 ---
 
@@ -3054,7 +3058,14 @@ something new is being added.
 - Then: the README no longer says the tier is not adoptable, no longer lists
   it under what an adopted project does not get and no longer contrasts it as
   "unlike" the five-role pipeline; it says an adopted project is asked about it
-  and gets the skill; `model-choice` says in one sentence that the model in a
+  and gets the skill; and one paragraph says that both the five-role pipeline
+  and the release-branch tier are opt-ins an adopted project is asked about
+  (it matches `five-role|five roles|process-multi-agent-roles`,
+  `release-branch` and `opt-in|opt in|asked`). #791 re-anchor: that paragraph
+  is found by its content, no longer by the opening words "Everything above
+  is what an adopted project gets", because #791 moves the five-role and
+  release-branch text out of "How this repo builds itself"; counterexample:
+  no single paragraph names both tiers as opt-ins; `model-choice` says in one sentence that the model in a
   marker is self-reported and unverified, and no longer has the sentence that
   the effort is self-reported unless the platform set it
 
@@ -5333,6 +5344,18 @@ that evidence and the final `./check` result.
   paragraph cannot return. Counterexamples: row missing, row naming an older
   version, date off by a day, theme differing from the heading title, a bold
   version token back in the intro.
+- And (arm 1, `unreleased` top row; #791 AC1, maintainer decision 4,
+  https://github.com/TiesL/spec-driven-guardrails/issues/791#issuecomment-7273951499):
+  the table's first data row is V's row, or it is one row whose Date cell is
+  exactly `unreleased` (backticks allowed) directly followed by V's row. That
+  permitted top row's Tag cell is a `vX.Y.Z` token (backticks allowed) other
+  than V that begins no dated CHANGELOG.md heading, its Theme cell is not
+  empty, and CHANGELOG.md has a `## Unreleased` heading above V's heading. No
+  other row has the Date `unreleased`. V's row stays fully asserted as above.
+  Counterexamples: an `unreleased` row second or lower, two `unreleased` rows,
+  an `unreleased` row naming V or a version that already has a dated heading,
+  an `unreleased` row while CHANGELOG.md has no `## Unreleased` heading above
+  V's, an empty theme, any row between the `unreleased` row and V's row.
 - And (arm 2): exactly one heading begins `## V ` (count is 1, not 0 or 2).
   Counterexamples: a duplicated heading; V's heading missing its date or em
   dash (then no heading is dated and the derivation itself fails with a
@@ -5355,10 +5378,13 @@ that evidence and the final `./check` result.
   another arm also fails, the arm is not evidenced. Also run once with the
   tag unresolvable (e.g. `git tag -d v0.4.0` in the sandbox only): expect the
   skip note and exit 0, not a failure.
-- And (arm 4): README.md has exactly 5 lines mentioning `v0.2.0`: the 4
-  historical mentions plus the one releases-table row (#585). Counterexample:
-  a historical mention rewritten, or a second `v0.2.0` row or a theme cell
-  that mentions `v0.2.0`. Kept literal; it is history.
+- And (arm 4): README.md has exactly 5 occurrences of `v0.2.0`: the 4
+  historical mentions plus the one releases-table row (#585). Counted per
+  occurrence, not per line (#791 re-pin: the restructure reflows and moves
+  these paragraphs, so two mentions may share a line; the count of mentions
+  is what is pinned). Counterexample: a historical mention rewritten or
+  dropped, or a second `v0.2.0` row or a theme cell that mentions `v0.2.0`.
+  Kept literal; it is history.
 - And (arm 5): no line in the CHANGELOG.md `## V ` section or in README.md
   that mentions V also says `propos` or `unreleased` (case-insensitive): a
   released version is no proposal. Scope is deliberately CHANGELOG `## V`
@@ -5376,7 +5402,20 @@ that evidence and the final `./check` result.
   to extend arm 5's scope, not a contradiction. Counterexample: the surviving "v0.4.0 is a
   proposal only" line (red today only if arm 1 is first made green; show it
   red by placing the cut heading above the unchanged bullets). `Unreleased`
-  as the heading itself is outside the section and unaffected.
+  as the heading itself is outside the section and unaffected. The permitted
+  `unreleased` top row (arm 1) is never V's row, so it does not meet arm 5.
+- And (arm 6, written down by #791; already in the case file): the overview
+  (the text between `## Releases and their themes` and the `| Tag |` header
+  line) names no specific `vX.Y.Z` release and states the evergreen rule,
+  matching `newest (dated )?row's date and theme must match its CHANGELOG
+  heading`. #791 AC1 adds: the overview also says the top row may be
+  `unreleased` until release prep dates it (it contains `unreleased` and
+  `release-prep` or `release prep`). Counterexamples: the rule sentence
+  removed, a version named in the overview, the `unreleased` allowance
+  missing from the overview while the table may carry such a row.
+- And (arm 7, written down by #791; already in the case file): README.md does
+  not contain `This release uses` (the evergreen workflow text describes no
+  specific release's merge).
 - Dropped from the old S286 (#474 AC8): the "no `## v0.4.0` heading" arm and
   the "every v0.4.0 line says `propos`" arm. Both described a release
   candidate, and the second would forbid the released state.
@@ -12717,7 +12756,7 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 **Covers:** F38
 - Given: #685 Part A accepts only `ROLE SESSION: Developer` and the bounded historical/negative exceptions in S312, S611 and S593.
 - When: whitespace-normalized live role contracts, workflow routing, README explanation, process-multi-agent-roles adopter question, the current A41 role list and QA-owned live scenario assertions are inventoried; both contract-heading consumers read the role heading.
-- Then: every live occurrence says Developer, the contract heading is `## Developer`, and both consumers select it. Exact negative prefix and `--role` inputs, the historical #499 run, version history and merge-base substitution oracles remain deliberate exceptions. A new live old-name occurrence fails by file name.
+- Then: every live occurrence says Developer, the contract heading is `## Developer`, and both consumers select it. Exact negative prefix and `--role` inputs, the historical #499 run, version history and merge-base substitution oracles remain deliberate exceptions. A new live old-name occurrence fails by file name. README.md's version-history exception is exactly its `## Releases and their themes` section (from that heading to the next `## ` heading), located by heading, never by a line count (#791 re-anchor: the old first-23-lines cut stops covering the `v0.2.0` row once a row is added above it, and would hide live text if the table shrank). Every other README line is scanned, including the lines above that heading. Counterexamples: an old-name occurrence anywhere outside that section, including above it, fails with `S714/live-name/README.md`; one inside the releases table does not.
 - Review loop-back: in three separate scratch copies, append one retired role-name occurrence to root `PRD.md`, `test/behavior/orchestrator-scenarios.md`, and `ARCHITECTURE.md` respectively. Each `python3 -I test/fixtures/old-role-name-guard.py <scratch-root>` invocation exits 1 and names the edited file. The architecture case catches slack in its allow-list pin; the other two catch missing scan roots.
 - Case file: `test/cases/s714_review_findings_734.sh`. Red on the old skill heading/current live text.
 - Extended by #685 (A70): S754-S757 test the guard's whole-tree scan, wrapped and re-cased matching, allow-file checks and `./check` wiring.
@@ -13888,3 +13927,169 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
 - Test seam: Text Interface; kill each clause in a scratch copy.
 - Case file: `test/cases/s765_pre_merge_review_link2_text.sh` (Developer-owned).
 - Red-before-green: red at 16ad3aa (no such text).
+
+## #791 — README restructure (release/742; F16)
+
+Base for every "red at base" and fixture below:
+`0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f` (release/742-process-hygiene).
+These are text checks on `README.md` only. They pin structure, placement and
+the presence of facts. Whether shortened prose keeps every fact that has no
+mechanical token, and whether the v0.9.0 theme invents nothing, is Review's
+judgment under #791's concision rule. GitHub heading slugs follow GitHub's
+rule: lower-case, drop every character that is not a letter, digit, space,
+hyphen or underscore (backticks included), spaces become hyphens, and a
+repeated slug gets `-1`, `-2` in document order.
+
+### S774 — The README's top-level order and the removed headings (#791 AC4, AC5, AC6, AC7, AC9)
+**Covers:** F16
+- Given: `README.md`.
+- When: its `## ` and `### ` headings are read in order.
+- Then: the first `## ` heading is `## Releases and their themes` and the
+  second is the one audience/problem/solution section (any wording); after
+  it, in this order and each exactly once: `## How work actually moves`,
+  `## Getting started`, `## How this repo builds itself`, `## Reference`,
+  and `## Reference` is the last `## ` heading. Other `## ` sections may sit
+  between them. None of these headings remain: `## Who it's for`,
+  `## The problem, and the shape of the fix`, `## Codex CLI and desktop
+  setup`, `### Completion and the next conversation (#500)`, `### A release
+  branch between work items and `main``. `## Getting started` holds a `### `
+  heading whose text contains `Codex`. The only `### ` heading in
+  `## How this repo builds itself` is `### Keeping this repository's backlog
+  current` (S726-S731 read it there), so `### Five roles instead of one
+  session` is not under it.
+- Falsifiers (each its own diagnostic): any removed heading restored; a
+  `## ` heading above the releases heading; Getting started after How this
+  repo builds itself; a `## ` heading after Reference; Getting started with
+  no Codex `### ` heading; a second `### ` heading under How this repo builds
+  itself.
+- Case file: `test/cases/s774_s779_readme_restructure.sh` (new, one file for
+  S774-S779, header `# S774-S779 — ...`). Red at base: `## Who it's for`
+  exists.
+
+### S775 — One section names the user, their problem and SDG's solution, in that order, with both old sections' facts (#791 AC6)
+**Covers:** F16
+- Given: `README.md`; the section S774 calls the audience/problem/solution
+  section (second `## ` heading to the next `## ` heading).
+- When: its text is read with whitespace collapsed.
+- Then: it contains, case-insensitively, `solo`, `BA/PO/PM`, `team`,
+  `USER-CLAUDE.md`, `#282`, `prep/claude-code-plugin/`, `forget`, `PRD.md`,
+  `TEST-SCENARIOS.md`, `gh pr merge`, `temporary-decision panel`,
+  `stage-selection panel` and `merge-risk panel`; and the first `solo`
+  comes before the first `forget`, which comes before the first `PRD.md`
+  (user, then problem, then solution).
+- Falsifiers: delete each token from a scratch copy of the section (its own
+  diagnostic each); move the `solo` sentence after the `PRD.md` sentence.
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Red at base: the
+  second `## ` section is `## The problem, and the shape of the fix`, which
+  has no `solo`.
+
+### S776 — The flow diagram shows the WIP branch, the publication branch and the optional release tier, and keeps every stage (#791 AC2, AC11)
+**Covers:** F16
+- Given: the one ```` ```mermaid ```` block inside `## How work actually moves`.
+- When: its lines are read.
+- Then: the stages and approval points stay: node labels together contain
+  `PRD requirement`, `test scenario`, `approve the scenario`, `approve the
+  issue`, `failing test first`, `implement`, `open a PR`, `check`,
+  `pre-merge-review`, `Marker`, `Merge guard`, `Merge blocked`, `own review`,
+  `confirm merge, explicitly`, `Merge to main`, `tag a release`, `deploy` and
+  `BA/PO/PM`. The node that creates the branch names `wip/<issue` and no
+  longer offers `feature/` or `fix/` as the branch to create; a node says
+  `checkpoint` and `push`; the node that opens the PR names `feature/` and
+  `fix/` (the publication branch). One node label contains `release/<epic`,
+  and that node's label or the label of an edge into it contains `optional`.
+  Mechanical validity subset: the block starts with `flowchart`, every line
+  has an even number of `"`, and every node ID used in an edge has a
+  labelled definition somewhere in the block. Outside the unchanged practice
+  table (S777), no README line contains `commit` together with `feature/` or
+  `fix/` unless it also contains `wip/`.
+- Not mechanical: that GitHub renders the diagram. The Developer pastes in
+  the PR a link to the rendered file view of README.md at the PR head (or
+  `mmdc` output) showing the diagram drawn; Review checks it.
+- Falsifiers: remove `optional`, remove the release node, revert the branch
+  node to `feature/<issue#>-...`, drop each stage token (own diagnostic each),
+  add an unmatched `"`, add an edge to an undefined node ID.
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Red at base: no
+  `wip/<issue` and no `release/<epic` in the diagram.
+
+### S777 — The practice table and the Claude/Codex mechanism table sit unchanged in Reference, with pointers (#791 AC3, AC8)
+**Covers:** F16
+- Given: `README.md`, and fixture `test/fixtures/readme-791-tables.md`
+  holding two blocks copied from the base: the practice table (base lines
+  77-96, `| Stage | Practice | Mechanism |` through the `Deploy` row) and the
+  mechanism table (base lines 282-289, `| Mechanism | Claude Code | ...`
+  through the `Five-role dispatch` row). The Developer creates it with
+  `git show 0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f:README.md | sed -n
+  '77,96p'` and `... | sed -n '282,289p'` and pastes both commands and the
+  fixture's sha256 in the PR.
+- When: README.md is read.
+- Then: each block occurs exactly once in README.md as consecutive lines,
+  byte for byte, and both lie after `## Reference`. Between the `</details>`
+  line that closes the "Where everything lives" block and the mechanism
+  table's header line there is no `## ` heading and no other table separator
+  row (directly after it; maintainer decision 5). `## How work actually
+  moves` contains no line beginning `| Stage |` and no line that mentions
+  `practice` together with `below` or `above`. `## Getting started` holds a
+  line that contains `mechanism` (case-insensitive) and either the word
+  `Reference` or a `(#anchor)` link whose heading lies after `## Reference`.
+- Falsifiers: change one cell of either table (own diagnostic each), move
+  either table back above `## Reference`, put a table between `</details>`
+  and the mechanism table, duplicate a table, drop the Getting started
+  pointer, write "see the table below" in How work actually moves.
+- Case file: `test/cases/s774_s779_readme_restructure.sh` with
+  `test/fixtures/readme-791-tables.md`. Red at base: the practice table sits
+  in `## How work actually moves`.
+
+### S778 — Folded text lands where the maintainer put it and keeps every command, path, link and issue reference (#791 AC4, AC5, AC7, AC9; concision rule)
+**Covers:** F16
+- Given: `README.md`, and fixture `test/fixtures/readme-791-inventory.txt`:
+  the token inventory of the folded or shortened base text, base lines
+  27-32, 98-107, 199-317, 319-436 and 576-595 of
+  `0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f:README.md`. One token per line,
+  deduplicated and sorted: every single-backtick span's content, every
+  `#<digits>` issue reference, every markdown link target not starting with
+  `#` (S779 checks anchors), and every non-blank line inside a fenced code
+  block other than the fence lines. The Developer generates it with one
+  script whose command is pasted in the PR (103 tokens from spans, issue
+  references and links, plus the code-block lines); Review reruns it.
+- When: README.md is read with whitespace runs collapsed to one space.
+- Then (inventory): every inventory token occurs in README.md as a fixed
+  string. A token may only be dropped by a QA amendment of this scenario
+  that names it and the link that replaces it; no exemption list in the
+  case file or fixture.
+- Then (placement): `## How work actually moves` contains `Product`,
+  `Architect`, `QA`, `Developer`, `Reviewer`, `role-contracts` (five roles,
+  AC9); `#500`, `/clear`, `/new`, `New chat`,
+  `docs/completion-runtime-evidence.md` and one paragraph matching
+  `release`, `reminder` and `no|not|without` (completion, AC4);
+  `release/<epic`, `release-branch-workflow`, `holistic` and one paragraph
+  matching `release`, `main`, `maintainer` and `confirm` (release tier, AC5).
+  `## Getting started` contains both base Codex code-block lines (the
+  inventory's `adopt.sh` lines with `--runtime codex`, adopt and `--status`),
+  `merge-preflight.sh` (AC7), and
+  `process-multi-agent-roles`, `compliance-evidence.sh`, `gh repo
+  set-default` and `role:<name>` (the "Adopting it" text, AC9).
+  `## How this repo builds itself`, outside its backlog sub-section, says
+  this repository builds itself with this workflow: one paragraph matches
+  `this repo|this repository` and `workflow|dogfood`.
+- Falsifiers: delete one inventory token (a backtick span, an issue
+  reference, a link target and a code line, each its own diagnostic); move
+  the `#500` text back under Reference; move the Codex commands out of
+  Getting started; move `gh repo set-default` back under How this repo
+  builds itself.
+- Case file: `test/cases/s774_s779_readme_restructure.sh` with
+  `test/fixtures/readme-791-inventory.txt`. Red at base: `#500` is not in
+  `## How work actually moves`.
+
+### S779 — Every in-README anchor and relative link resolves (#791 AC10)
+**Covers:** F16
+- Given: `README.md` and the repository tree.
+- When: every markdown link `](target)` is read.
+- Then: a `#anchor` target equals the GitHub slug of a README heading
+  (rule above, duplicates numbered); a relative target (no scheme) names an
+  existing path, with any `#fragment` stripped. `http(s)` targets are not
+  fetched.
+- Falsifiers: a link to `#a-release-branch-between-work-items-and-main`
+  after that heading is gone; a link to `docs/missing.md`; a duplicate
+  heading whose second slug is linked without `-1`.
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Green at base
+  (preservation); teeth from the falsifiers on scratch copies.

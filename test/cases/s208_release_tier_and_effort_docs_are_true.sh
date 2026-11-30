@@ -52,9 +52,11 @@ fi
 # the true statement: adopters are asked (WORKFLOW-ADOPTION.md answer) and get the skill
 para_has_all "$readme" 'release-branch-workflow' '(adopted|adopt)' '(asked|question|answer|opt-in|opt in)' '(skill)' \
   || fail "S208/B4 — README.md must say an adopted project is asked about the release-branch tier (its WORKFLOW-ADOPTION.md answer) and gets the release-branch-workflow skill"
-# the 'Everything above is what an adopted project gets' paragraph says both tiers are opt-ins
-para_has_all "$readme" 'Everything above is what an adopted project gets' '(opt-in|asked|opt in)' 'release-branch' \
-  || fail "S208/B4 — the paragraph 'Everything above is what an adopted project gets' must note that the five-role pipeline and the release-branch tier are both opt-ins an adopter is asked about"
+# one paragraph says both tiers are opt-ins an adopter is asked about (#791:
+# found by content, not by the moved opening words "Everything above is what
+# an adopted project gets")
+para_has_all "$readme" '(five-role|five roles|process-multi-agent-roles)' 'release-branch' '(opt-in|opt in|asked)' \
+  || fail "S208/B4 — no single README.md paragraph notes that the five-role pipeline and the release-branch tier are both opt-ins an adopter is asked about"
 
 # --- honesty about what a marker proves ------------------------------------------------
 # #424: the effort sentence is gone; model-choice says, in one sentence, that the
