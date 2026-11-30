@@ -12,7 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
-| `v0.9.0` | unreleased | Process hygiene: quiet CI, current backlog and safe workspace lifecycle. Work is checkpointed on a `wip/<issue>-<slug>` branch and only checked heads are promoted to the PR branch; the orchestrator core loads as an always-loaded file; temporary role resources are recorded and removed only after safety checks; backlog drift gets a read-only report; the old-role-name guard scans the whole tree. |
+| `v0.9.0` | 2026-11-30 | Process hygiene: work is checkpointed on `wip/<issue>-<slug>` branches and only checked heads reach the PR; the orchestrator core is always loaded; temporary role resources are removed only after safety checks. |
 | `v0.8.0` | 2026-11-25 | Temporary-decision panel: Product, Architect and the orchestrator settle a question on record while the maintainer is away, pending the maintainer's decision; the merge-risk panel for autonomous merges into main ships inert. |
 | `v0.7.0` | 2026-11-19 | Routed children: Claude and Codex runs launched as separate processes go through the Caveman proxy: opt-in per project, metered, text uncut, and fail-closed. The Orchestrator session stays direct for remote-control. |
 | `v0.6.0` | 2026-11-04 | Stage-selection panel: choose which pipeline stages an item needs, within your standing waivers; epic release PRs pass the merge gate from their children's records. |
