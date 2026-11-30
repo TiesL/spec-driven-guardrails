@@ -332,7 +332,17 @@ def mutate_section_token(text, tok):
 def first_heading_with(text, word):
     return next((l for l in text.split('\n') if l.startswith('### ') and word in l), None)
 
+NEW_BUILD_ROW = ("| Build | Trunk-based branching (GitHub Flow) | short-lived work on `wip/<issue>-<slug>`, "
+                 "cut from `main` (or the epic's release branch); `feature/<issue>-<slug>` or "
+                 "`fix/<issue>-<slug>` is the PR branch and receives promoted, checked heads; "
+                 "issue number required in the name |")
+OLD_BUILD_ROW = ("| Build | Trunk-based branching (GitHub Flow) | short-lived `feature/`/`fix/` branches "
+                 "off `main`, issue number required in the name |")
+
 falsifiers = [
+    # #793: the Build row is pinned to the corrected text; old text and any one-character drift fail.
+    ('S777/practice-once', README.replace(NEW_BUILD_ROW, OLD_BUILD_ROW)),
+    ('S777/practice-once', README.replace(NEW_BUILD_ROW, NEW_BUILD_ROW.replace('PR branch', 'PR Branch'))),
     ('S774/removed-heading/## Who it\'s for', README + "\n## Who it's for\n"),
     ('S774/first-heading', '## Above\n\n' + README),
     ('S774/reference-last', README + '\n## After reference\n'),

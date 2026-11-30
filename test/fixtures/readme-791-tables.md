@@ -6,7 +6,7 @@
 | Design | Non-functional requirements | `nfr/` register — fifteen non-functional questions, one file per attribute, the source for every adopted `PRD.md` |
 | Design | Deep-module design | `codebase-design` skill — a shared vocabulary (Module, Interface, Seam, Depth, Leverage, Locality) plus two concrete tests (the deletion test, the two-adapters rule) for whether a decomposition is actually deep |
 | Build | Test-first, red-before-green | `tdd-seams` skill |
-| Build | Trunk-based branching (GitHub Flow) | short-lived `feature/`/`fix/` branches off `main`, issue number required in the name |
+| Build | Trunk-based branching (GitHub Flow) | short-lived work on `wip/<issue>-<slug>`, cut from `main` (or the epic's release branch); `feature/<issue>-<slug>` or `fix/<issue>-<slug>` is the PR branch and receives promoted, checked heads; issue number required in the name |
 | Test | Automated testing | unit tests, `TEST-SCENARIOS.md`'s Given/When/Then, frozen-baseline regressions |
 | CI | Continuous Integration | `check` — identical locally and in CI, blocks a red merge; the full gate; `pre-commit` runs only the project's declared, static `check-commit` (opt-in, 30 s budget, never the tests) |
 | CI | Secret scanning | `gitleaks` in `pre-push` (blocking), with a CI backstop so a bypassed hook still gets caught |
