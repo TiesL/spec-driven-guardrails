@@ -14859,7 +14859,9 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
   with a model form and no id, followed by a line `resource: kind=scratch
   path=/tmp/x session=S-1 agent=zy98xw76vu reason="x"` (also tried with a
   leading `- `); (xi) the same over-limit dispatch line followed by a
-  non-`resource:` line that has `agent=zy98xw76vu` and no model form
+  non-`resource:` line that has `agent=zy98xw76vu` and no model form; (xii)
+  dispatch line A with no id and `tokens=200000`, dispatch line B with its own
+  id, then a line C `agent id Zzzzzzzz9 reason=big` (no model form)
 - When: the script runs on each
 - Then: each of the six pair fixtures prints one `missing continued` line
   labelled `(agent=ab12cd34ef)`, exit 0, so no form is skipped and the id is
@@ -14875,12 +14877,16 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
   `reason=` does not clear it; with or without the leading `- `); (xi)
   `agent=<id>` on a model-less line binds nothing: the dispatch line stays
   `(agent unknown)`; only the bare forms `agent id <id>` and `agent <id>`
-  bind (arms (iv)-(vi)); exit 0 in all
+  bind (arms (iv)-(vi)); (xii) the id on C does not bind to A across B: A
+  stays `(agent unknown)`, its over-limit report is still printed, and C's
+  `reason=` does not clear it; exit 0 in all
 - Falsifier: a script that still requires `agent=` skips (ii), (iii), (iv),
   (vii) and the `(model ...;` fixtures; a script that reads any word after
   `agent` as an id labels (viii) with `for`; a script that binds an id to the
   wrong dispatch line fails (v); a script that lets a `resource:` line or an
-  `agent=` model-less line bind fails (x) and (xi)
+  `agent=` model-less line bind fails (x) and (xi); a script that binds an id
+  line to an earlier id-less dispatch line across an intervening dispatch
+  line fails (xii)
 - Test seam: stdout lines and exit status of the script against the fake `gh`
 - Case file: `test/cases/s809_pipeline_log_fields_id_model_forms.sh`
 
