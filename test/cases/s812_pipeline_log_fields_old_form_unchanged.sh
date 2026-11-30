@@ -53,7 +53,8 @@ grep -q 'no dispatch line recognised' <<<"$out" && fail "S812 — no-dispatch li
 
 # Change set: nothing under skills/ or lib/ (skipped when the base is not in this clone).
 if git -C "$TEST_REPO_ROOT" rev-parse -q --verify "$BASE^{commit}" >/dev/null 2>&1; then
-  if git -C "$TEST_REPO_ROOT" diff --name-only "$BASE" HEAD 2>/dev/null | grep -qE '^(skills|lib)/'; then
+  changed="$(git -C "$TEST_REPO_ROOT" diff --name-only "$BASE" HEAD 2>/dev/null)"
+  if grep -qE '^(skills|lib)/' <<<"$changed"; then
     fail "S812 — the change set touches skills/ or lib/"
   fi
 fi
