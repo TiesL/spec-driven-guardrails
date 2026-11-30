@@ -259,7 +259,10 @@ p="$(build leftover-dekt \
 output="$("$script" "$p" 2>&1)"; status=$?
 [ "$status" -ne 0 ] || fail "S87 — a leftover Dekt: field gave exit 0"
 assert_contains "S87 — the leftover field is named" "Dekt:" "$output"
-assert_contains "S87 — it points at #114" "#114" "$output"
+# Qualified since #758: the template copy runs in adopted projects, where a
+# bare #114 would name that project's own issue. A bare "#114" substring
+# would still pass, so the qualified string is asserted.
+assert_contains "S87 — it points at TiesL/spec-driven-guardrails#114" "TiesL/spec-driven-guardrails#114" "$output"
 case "$output" in
   *"doesn't carry any Covers: fields yet"*)
     fail "S87 — a leftover Dekt: field was treated as 'convention not in use yet'" ;;

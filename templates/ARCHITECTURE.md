@@ -14,10 +14,10 @@ dependency. No: how one function is written.
 
 The skeleton below is written for the common case: one project, one
 architecture decision. A project with several *related* decisions doesn't
-need a separate document per decision — see `tennis-invoicing`'s own
-`ARCHITECTUUR.md` for a real example: three related decisions (platform
-choice, a data-registration pattern, and a dual-entrypoint structure)
-share one document without the result becoming hard to follow.
+need a separate document per decision. For example, three related
+decisions (a platform choice, a data-registration pattern, and a
+dual-entrypoint structure) can share one document without the result
+becoming hard to follow.
 
 The pattern:
 
@@ -78,9 +78,9 @@ enough.>
 ## Architecture requirements that follow from this
 
 Numbered, testable requirements the code adheres to. These are the yardstick
-for the refactoring trigger in `CLAUDE.md`: if you're building something
-that violates a requirement here, that's a signal to redesign, not to make
-an exception.
+for the refactoring trigger (the `refactoring-triggers` skill in
+spec-driven-guardrails): if you're building something that violates a
+requirement here, that's a signal to redesign, not to make an exception.
 
 ### A1 — <name of the requirement>
 <What the requirement entails, and why — what problem does it prevent? How
