@@ -13794,7 +13794,7 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   controls are green by design
 - Red-before-green at `0e39d12`: none by design. The read-only witness stays
   green with the fake `find`; the failing-`find` reason is S737's assertion.
-### S741 — The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the added text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
+### S741 — The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the current text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: the committed tree; sandbox copies with one obligation or pointer
   word removed
@@ -13821,11 +13821,15 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   and the three copies' step 6 equals the source's; "Merging the release
   branch into `main`" in `skills/release-branch-workflow/SKILL.md` carries
   "After the merge, release-scope temporary resources become due
-  (role-contracts, Temporary role resources)."; the lines added against
-  `062466c` in the three edited files contain none of `worktree add`,
-  `checkout -b`, `switch -c`, `branch -D`, `push --force`, `reset --hard`,
-  `clean -f`, `rm -rf` (skipped with a note when that commit is absent in a
-  shallow clone)
+  (role-contracts, Temporary role resources)."; the current text of the
+  subsection, the Shared section, step 6 in `policy/WORKFLOW.md` and its
+  three generated copies, and "Merging the release branch into `main`"
+  contains none of `worktree add`, `checkout -b`, `switch -c`, `branch -D`,
+  `push --force`, `push -f`, `reset --hard`, `clean -f`, `rm -rf`, `rm -f `
+  (#809: no dependency on any commit, no skip path; the earlier form diffed
+  against `062466c`, which no clone has, and skipped with a note); a planted
+  line, and a sandbox copy of the subsection with a planted line, make the
+  scan fail
 - Also (A68 Addendum 1, #779, widened by D2 #782): a sentence of the
   subsection says, in any wording, that records, follow-up lines and dispatch
   lines are read only from Pipeline log comments by the authenticated `gh`
@@ -13918,6 +13922,13 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   replace the D1 clauses in `skills/role-contracts/SKILL.md` with the D5
   sentence, byte for byte as in the second `new` text of
   `backlog-787-substitutions.json`.
+- Red-before-green for section 5 at `7923a1e` (#809): the case passes with
+  "note: S741 section 5 skipped, 062466cfae945bc7fecd0ac56509d4e66f495f8c not
+  in this clone (shallow)", so AC4/AC7 are never checked. After the change,
+  a planted `git worktree add ../x` / `rm -rf` line in the subsection fails
+  with "S741 — the Temporary role resources subsection names a forbidden
+  command: Run `git worktree add ../x` per role and `rm -rf` it."; the clean
+  tree is green.
 ### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
 **Covers:** F78
 - Given: the committed tree; a sandbox copy with one byte appended to
