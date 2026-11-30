@@ -334,11 +334,12 @@ Records, follow-up lines and dispatch: lines are read only from Pipeline log com
 authenticated gh account (`gh api user`); any other comment counts for nothing.
 Every field is one `key=value` word with no space. The reporter rejects a record that does not
 validate and lists it with the reason as `result=incomplete`, never as removable: `path=` is
-absolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the checkout,
-the home directory or an ancestor of either; a clone or scratch directory lies under the temporary
-directory or a `--scan` directory, a worktree is a worktree of this checkout, a stash is a 40-hex
-SHA; `item=` is `#` and digits; `agent=` is in `A-Za-z0-9._-`. A follow-up line that does not
-validate counts for nothing.
+absolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the home
+directory or an ancestor of it (a path under it may be); a clone or scratch directory lies under the
+temporary directory or a `--scan` directory and is not, does not contain and does not lie inside the
+checkout or any of its worktrees; a worktree is a linked worktree of this checkout, not the main one
+and not the current one; a stash is a 40-hex SHA; `item=` is `#` and digits; `agent=` is in
+`A-Za-z0-9._-`. A follow-up line that does not validate counts for nothing.
 
 **Due events.** `scope=item`: the item's PR merged into its base (the release branch or `main`).
 `scope=release`: the release PR merged into `main`, not before. Work closed without a merge, or an
