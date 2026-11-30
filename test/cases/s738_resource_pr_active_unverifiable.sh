@@ -100,7 +100,7 @@ printf 'garbage\n' > "$broken/.git/HEAD"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 821
 expect_keep "$broken" unverifiable "S738 unverifiable positive: git cannot read the recorded clone"
 expect_result incomplete "S738 unreadable clone makes the result incomplete"
-expect_due "$quiet" "S738 unverifiable negative: one unreadable resource does not hide a verified one"
+expect_keep "$quiet" unverifiable:run "S738 F: a verified resource in the same run is held, never due, while the run is incomplete"
 rm -rf "$broken"; : > "$FIX/lines.821"
 for p in "$cwd_hit" "$cwd_prefix" "$locked" "$quiet"; do rr_record 821 clone "$p" item; done
 # origin unreachable: ls-remote cannot run
@@ -147,9 +147,10 @@ rr_log 823 "dispatch: xagent=a-95 role=Developer stage=Build model=claude-sonnet
 rr_log 823 "dispatch: role=Developer agent=a-96 continued=no"
 rr_log 823 "$(rr_dispatch a-97)"
 # the control that agent=<regex> must not match any dispatch line: the record is rejected, the full line of another agent does not count
-mkdir -p "$W/own-regex"; rr_record 823 scratch "$W/own-regex" item S-other '.*'
+rr_issue 1823 open; mkdir -p "$W/own-regex"; rr_record 1823 scratch "$W/own-regex" item S-other '.*'   # F (amendment 4): the rejected record sits in its own issue, so the due controls run complete
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 823
 expect_rc 0 "S738 AC4"
+expect_result complete "S738 AC4 run"
 expect_keep "$a90" active "S738 AC4 red pair: a dispatch line without tokens= and tools= does not prove the agent returned"
 grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — at-dispatch line: no owner-unverified reason: $line"
 expect_due "$a91" "S738 AC4 green pair: the full OR22 line with tokens=40k tools=12 verifies the owner"
@@ -164,6 +165,7 @@ grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — substring agent: no
 expect_keep "$a96" active "S738 AC4 scratch directory: a dispatch line without the size does not prove the return"
 grep -q 'owner-unverified' <<< "$line" || fail "S738 AC4 — scratch at-dispatch: no owner-unverified reason: $line"
 expect_due "$a97" "S738 AC4 scratch directory: the full OR22 line verifies the owner"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 823 1823
 expect_rejected "$W/own-regex" "S738 AC4 control: agent=.* is no agent id and matches no dispatch line"
 
 # --- A68 Addendum 2, amendment 1 (#787 C2): a failing open-PR lookup is unverifiable, not "no open PR" -------------------

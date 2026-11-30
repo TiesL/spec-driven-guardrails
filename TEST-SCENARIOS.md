@@ -13388,6 +13388,38 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   bash array (`scans+=("$2")`, loop over `${scans[@]+"${scans[@]}"}`) and call
   `report_unrecorded` from the step-5 loop. Fixtures: none beyond those of
   S737-S739
+- Also (A68 Addendum 2 amendment 4, #787 F, Review round 6 finding
+  `partial-log-extraction-still-authorizes-due`): a run that ends
+  `result=incomplete` prints no `due` line. A resource that would be due is held
+  as `keep <path> item=#n reason=unverifiable:run`. Red at `5532709` means a
+  `due` line next to `result=incomplete`. Green means that `keep` line.
+  - A4-0, universal postcondition, in `test/fixtures/role-resources-726.sh`:
+    `expect_result incomplete` also fails when any stdout line begins `due `
+    (message "… a due line in an incomplete run: due <path> item=#n"). Every
+    incomplete run of S736-S740 now checks F. Every existing run whose `due`
+    control ended incomplete is split: each `due` control runs alone, in a
+    complete run, in its own issue (`solo`, issue `1000+n`, with an
+    `expect_result complete` before the `expect_due`). This changes no
+    assertion about a rejected record. S737-S739 use the same split
+  - A4-2 cross-record: one run reads a valid due-eligible scratch record and a
+    rejected record (`path=<T>/review notes`) of issue #885. Red: "S736 A4-2 a
+    valid due-eligible record next to a rejected one is held, never due —
+    expected keep, got: due <T>/f2-ok item=#885". Control: the same valid
+    record alone in issue #1885 is `due` with `result=complete`
+  - A4-3 per-resource unverifiable: one `kind=stash` record whose SHA is in no
+    stash list (`unverifiable:missing`) and one eligible scratch record of the
+    same item #886. Red: "S736 A4-3 the eligible record of the same item is
+    held (the accepted cost) — expected keep, got: due <T>/f3-ok item=#886".
+    This pins the accepted cost of F: one unverifiable resource holds every
+    resource of the run
+  - A4-4 exit 1: run from a directory that is no git checkout with a
+    due-eligible record in the issue (#1885), stdout has no `due` line and the
+    exit is 1. Green before and after
+  Every amendment 1-3 control stays green at `5532709` (the controls whose
+  `due` check shared a run with a rejected record now have their own complete
+  run). Developer path to green: `check_resource` and `report_unrecorded` append
+  to a bash array; after step 5, when `incomplete=1`, print `due …` as
+  `keep … reason=unverifiable:run`, then `result=`. Fixtures: none new
 ### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
 **Covers:** F78
 - Given: clones and worktrees of the fixture origin, all of item #726 whose
@@ -13464,6 +13496,15 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   only the symlinked gitfile reaches `--absolute-git-dir` with the LF. Developer
   path to green: capture `gd` with a sentinel, strip git's own final LF, and add
   `unverifiable:git` when the value fails `has_ctl`. Fixtures: none new
+- Also (A68 Addendum 2 amendment 4, #787 F): the lock-search failure run keeps
+  its stash resource out of the `due` set. At `5532709` the stash is `due` next
+  to `result=incomplete`; red: "S737 find fails: the lock search could not run —
+  a due line in an incomplete run: due <sha> item=#726". The old assertion that
+  the stash is still `due` there is replaced by "not kept for `unverifiable:lock`"
+  (true before and after), and the stash is `due` in the working-`find` run. The
+  E1 control (`ok-scratch881`) and the A3-4 control (`gdok`) run alone, in
+  complete runs of their own issues (#1881, #1882); the E1 `wtpartial` pair reads
+  issues 881 and 1881 together and still expects the record rejected
 ### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world as S737 plus open PRs (one whose head is a local
@@ -13553,6 +13594,16 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   to green: read `for-each-ref` into a variable, check its status, and on
   failure add `unverifiable:git` and skip `open_pr_for`. Fixture:
   `RR_GIT_MODE=reffail`
+- Also (A68 Addendum 2 amendment 4, #787 F): a clone that git cannot read makes
+  the run incomplete, so the verified `quiet` clone of the same run is held, not
+  `due`. The old assertion "one unreadable resource does not hide a verified
+  one" is wrong by design and becomes `keep <quiet> … reason=unverifiable:run`.
+  Red: "S738 F: a verified resource in the same run is held, never due, while
+  the run is incomplete — expected keep, got: due <T>/scratch/quiet item=#821";
+  also "S738 unreadable clone makes the result incomplete — a due line in an
+  incomplete run: due <T>/scratch/act-two item=#821". The `agent=.*` control
+  moves its rejected record to issue #1823, so the OR22 `due` controls of #823
+  run alone in a complete run; the control run reads 823 and 1823 together
 ### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world; items whose PR merged into the release branch, merged
@@ -13628,6 +13679,18 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   )". Developer path to green: treat exit status 2 or higher of the four log
   `grep` extractions as `note` plus `log_failed=1`. Fixture:
   `role-resources-787-grep.sh` (`RR_GREP_MODE=log`)
+- Also (A68 Addendum 2 amendment 4, #787 F, Review round 6 finding
+  `partial-log-extraction-still-authorizes-due`, A4-1): the E3 run with
+  `RR_GREP_MODE=log` reads two valid scratch records of merged #874; the fake
+  grep prints the first and fails. Green: the first record is
+  `keep <T>/g1-874 … reason=unverifiable:run`, the note names the log and
+  `result=incomplete`. Red at `5532709`: "S739 E3 the record read before the
+  failure is held, never due (A4-1) — expected keep, got: due <T>/g1-874
+  item=#874"; also "S739 E3 the record extraction fails part-way: the result is
+  incomplete — a due line in an incomplete run: due <T>/g1-874 item=#874". The
+  working-`grep` counterpart stays as it is. The AC5 valid records
+  (`item-valid`, `item-relvalid`) move to issue #1870 and are `due` in a
+  complete run of their own; the rejected `item=` records stay in #870
 ### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: a bundle in the fixture world: merged clean clone, merged clone that

@@ -118,6 +118,9 @@ REL=release/742-process-hygiene
 HM="$(rr_head "$MAIN")"
 TAIL="base=main head=$HM created=2026-11-28T10:00:00Z"
 rec_s() { rr_rawrec "$1" "kind=${4:-scratch} path=$2 session=${5:-$RR_SESSION} item=#$1 scope=item $TAIL"; }  # issue path [-] [kind] [session]
+# F (amendment 4): a run that ends result=incomplete prints no due line, so every due control runs alone, in a complete
+# run, in its own issue (solo N: issue N and a merged item PR 1000 higher).
+solo() { rr_issue "$1" open; rr_pr "$(($1 + 1000))" closed yes "feature/$1-x" "$REL"; }
 rr_issue 850 open; rr_pr 80 closed yes feature/850-x "$REL"
 rr_issue 851 open; rr_pr 81 closed yes feature/851-x "$REL"
 rr_issue 852 open; rr_pr 82 closed yes feature/852-x "$REL"
@@ -137,8 +140,9 @@ rr_run --session "$RR_SESSION" 850
 { [ "$out" = "$first_out" ] && [ "$err" = "$first_err" ]; } || fail "S736 AC1 — the result differs on a re-run"
 [ -f "$W/review/v.txt" ] && [ -d "$W/review notes" ] || fail "S736 AC1 — the reporter removed a directory"
 # green counterpart: the same record without the space is read and is due
-mkdir -p "$W/review-ok"; rec_s 850 "$W/review-ok"
-rr_run --session "$RR_SESSION" 850
+mkdir -p "$W/review-ok"; solo 1850; rec_s 1850 "$W/review-ok"
+rr_run --session "$RR_SESSION" 1850
+expect_result complete "S736 AC1 green counterpart run"
 expect_due "$W/review-ok" "S736 AC1 green counterpart: a record without a space is due"
 
 # AC6: path rules. Each path exists, so at 0e39d12 each one is due.
@@ -152,7 +156,7 @@ done
 rr_rawrec 851 "kind=scratch path=$W//emp session=$RR_SESSION item=#851 scope=item $TAIL"
 rec_s 851 "$nonwt" - worktree
 rec_s 851 "abc123" - stash
-rec_s 851 "$W/ok-scratch"
+solo 1851; rec_s 1851 "$W/ok-scratch"
 RR_HOME="$W/hh/x/home" rr_run --session "$RR_SESSION" 851
 expect_rc 0 "S736 AC6"
 expect_rejected "$W/hh/x/home" "S736 AC6 path is \$HOME"
@@ -170,6 +174,8 @@ expect_rejected "$p_nonascii" "S736 AC6 path with a non-ASCII character (stderr 
 expect_rejected "$W/linkco" "S736 AC6 symlink under the root that resolves to the checkout"
 expect_rejected "$nonwt" "S736 AC6 a path that is no worktree of this checkout, recorded as kind=worktree"
 expect_rejected "abc123" "S736 AC6 a stash path that is no 40-hex SHA"
+RR_HOME="$W/hh/x/home" rr_run --session "$RR_SESSION" 1851
+expect_result complete "S736 AC6 green counterpart run"
 expect_due "$W/ok-scratch" "S736 AC6 green counterpart: a valid scratch path under the temporary directory is due"
 [ -d "$MAIN" ] && [ -d "$W/hh/x/home" ] && [ -d "$nonwt" ] || fail "S736 AC6 — the reporter removed a directory"
 # the same clone as kind=clone under the root is accepted: only the kind=worktree claim fails
@@ -199,9 +205,11 @@ rr_rawrec 856 "kind=scratch path=$W/fld-session session= item=#856 scope=item $T
 rr_rawrec 856 "kind=scratch path=$W/fld-agent session=$RR_SESSION agent=a;b item=#856 scope=item $TAIL"
 rr_rawrec 856 "kind=scratch path=$W/fld-unknown session=$RR_SESSION item=#856 scope=item foo=bar $TAIL"
 rr_rawrec 856 "kind=scratch path=$W/fld-dup session=$RR_SESSION item=#856 item=#857 scope=item $TAIL"
-mkdir -p "$W/fld-ok"; rr_rawrec 856 "kind=scratch path=$W/fld-ok session=$RR_SESSION agent=a-1.2_x item=#856 scope=item $TAIL"
+mkdir -p "$W/fld-ok"; solo 1856; rr_rawrec 1856 "kind=scratch path=$W/fld-ok session=$RR_SESSION agent=a-1.2_x item=#856 scope=item $TAIL"
 rr_run --session "$RR_SESSION" 856
 for n in kind scope session agent unknown dup; do expect_rejected "$W/fld-$n" "S736 field rule: $n"; done
+rr_run --session "$RR_SESSION" 1856
+expect_result complete "S736 field rule green counterpart run"
 expect_due "$W/fld-ok" "S736 field rule green counterpart: a valid record with an agent id is due"
 
 # --- A68 Addendum 2, amendment 1 (#787): containment (C1), fail-closed helpers (C2), trailing CR (C3) ----------
@@ -218,17 +226,19 @@ mkdir -p "$MAIN/sub" "$W/ok-scratch"
 wt1="$W/wts/wt1"; "$RR_REAL_GIT" -C "$MAIN" worktree add -q "$wt1" -b wip/787-wt1 origin/main 2>/dev/null
 echo uncommitted > "$wt1/work.txt"
 wtclean="$W/wts/wt-clean-787"; "$RR_REAL_GIT" -C "$MAIN" worktree add -q "$wtclean" -b wip/787-wt-clean origin/main 2>/dev/null
-for p in "$MAIN/sub" "$MAIN/.git" "$wt1" "$wt1/work.txt" "$W/wts" "$W/ok-scratch"; do
+for p in "$MAIN/sub" "$MAIN/.git" "$wt1" "$wt1/work.txt" "$W/wts"; do
   [ -d "$p" ] && rec_s 860 "$p"
 done
 rec_s 860 "$wt1/sub"
-rec_s 860 "$wtclean" - worktree
+solo 1860; rec_s 1860 "$W/ok-scratch"; rec_s 1860 "$wtclean" - worktree
 rr_run --session "$RR_SESSION" 860
 expect_rc 0 "S736 C1"
 expect_rejected "$MAIN/sub" "S736 C1 scratch path inside the checkout"
 expect_rejected "$MAIN/.git" "S736 C1 scratch path is the git directory of the checkout"
 expect_rejected_not_due "$wt1" "S736 C1 scratch path is a linked worktree with uncommitted work"
 expect_rejected_not_due "$W/wts" "S736 C1 scratch path is the directory that holds the worktrees"
+rr_run --session "$RR_SESSION" 1860
+expect_result complete "S736 C1 green counterpart run"
 expect_due "$W/ok-scratch" "S736 C1 green counterpart: an unrelated scratch directory under the temporary directory is due"
 expect_due "$wtclean" "S736 C1 green counterpart: a clean linked worktree recorded as kind=worktree, run from the main checkout, is due"
 [ -f "$wt1/work.txt" ] && [ -d "$MAIN/.git" ] || fail "S736 C1 — the reporter removed a file or directory"
@@ -239,12 +249,14 @@ L="$W/wts/wt-run-787"; "$RR_REAL_GIT" -C "$MAIN" worktree add -q "$L" -b wip/787
 rec_s 861 "$MAIN" - worktree
 rec_s 861 "$MAIN/skills"
 rec_s 861 "$L" - worktree
-rec_s 861 "$wtclean" - worktree
+solo 1861; rec_s 1861 "$wtclean" - worktree
 rr_run --cwd "$L" --session "$RR_SESSION" 861
 expect_rc 0 "S736 C1 from a linked worktree"
 expect_rejected_not_due "$MAIN" "S736 C1 kind=worktree names the main checkout, run from a linked worktree"
 expect_rejected "$MAIN/skills" "S736 C1 scratch path inside the main checkout, run from a linked worktree"
 expect_rejected_not_due "$L" "S736 C1 kind=worktree names the current worktree"
+rr_run --cwd "$L" --session "$RR_SESSION" 1861
+expect_result complete "S736 C1 from a linked worktree, green counterpart run"
 expect_due "$wtclean" "S736 C1 green counterpart: another linked worktree recorded as kind=worktree, run from a linked worktree, is due"
 
 # C2 words_bad: a failing grammar check is an offence, never a pass (fake awk exits 2 with no output)
@@ -267,11 +279,13 @@ else
   mkdir -p "$W/hh787" "$W/ok-target"; mkdir "$W/hh787/nox"; chmod 600 "$W/hh787/nox"
   ln -s "$W/hh787" "$W/l"; ln -s "$W/ok-target" "$W/ln-ok"
   rec_s 864 "$W/l/nox"
-  rec_s 864 "$W/ln-ok"
+  solo 1864; rec_s 1864 "$W/ln-ok"
   RR_HOME="$W/hh787" rr_run --session "$RR_SESSION" 864
   chmod 700 "$W/hh787/nox"
   expect_rc 0 "S736 C2 norm"
   expect_rejected "$W/l/nox" "S736 C2 norm: a symlinked path into \$HOME that cannot be canonicalised is rejected"
+  RR_HOME="$W/hh787" rr_run --session "$RR_SESSION" 1864
+  expect_result complete "S736 C2 norm control run"
   expect_due "$W/ln-ok" "S736 C2 norm control: a symlink to a normal directory under the root is due"
 fi
 
@@ -298,16 +312,19 @@ expect_due "$W/home-scratch" "S736 C2 HOME green counterpart: with an absolute e
 # C3 trailing CR: one CR at the end of a record line (a log edited in the browser) is stripped before the grammar applies
 CR=$'\r'
 mkdir -p "$W/cr-rec" "$W/cr-two" "$W/cr-mid" "$W/cr-plain"
-rr_rawrec 867 "kind=scratch path=$W/cr-rec session=$RR_SESSION item=#867 scope=item $TAIL$CR"
+solo 1867
+rr_rawrec 1867 "kind=scratch path=$W/cr-rec session=$RR_SESSION item=#1867 scope=item $TAIL$CR"
 rr_rawrec 867 "kind=scratch path=$W/cr-two session=$RR_SESSION item=#867 scope=item $TAIL$CR$CR"
 rr_rawrec 867 "kind=scratch path=$W/cr-mid session=$RR_SESSION item=#867 scope=item$CR base=main head=$HM created=2026-11-28T10:00:00Z"
-rr_rawrec 867 "kind=scratch path=$W/cr-plain session=$RR_SESSION item=#867 scope=item $TAIL"
+rr_rawrec 1867 "kind=scratch path=$W/cr-plain session=$RR_SESSION item=#1867 scope=item $TAIL"
 rr_run --session "$RR_SESSION" 867
 expect_rc 0 "S736 C3"
-expect_due "$W/cr-rec" "S736 C3 a record line ending in one CR is read like the same line without it"
-expect_due "$W/cr-plain" "S736 C3 green counterpart: the same record without CR is due"
 expect_rejected "$W/cr-two" "S736 C3 control: a record line ending in two CRs is still rejected"
 expect_rejected "$W/cr-mid" "S736 C3 control: a CR in the middle of a record line is still rejected"
+rr_run --session "$RR_SESSION" 1867
+expect_result complete "S736 C3 green counterpart run"
+expect_due "$W/cr-rec" "S736 C3 a record line ending in one CR is read like the same line without it"
+expect_due "$W/cr-plain" "S736 C3 green counterpart: the same record without CR is due"
 [ "$(rr_verdict "$W/cr-rec" | sed "s#$W/cr-rec#P#")" = "$(rr_verdict "$W/cr-plain" | sed "s#$W/cr-plain#P#")" ] \
   || fail "S736 C3 — the verdict with a trailing CR differs from the one without"
 
@@ -326,14 +343,15 @@ echo uncommitted > "$wtodd/work.txt"
 ln -s "$oddp" "$W/safe-parent"
 mkdir -p "$W/ok-scratch870"
 rec_s 870 "$W/safe-parent/wt"
-rec_s 870 "$W/ok-scratch870"
+solo 1870; rec_s 1870 "$W/ok-scratch870"
 rr_run --session "$RR_SESSION" 870
 expect_rc 0 "S736 E1 newline worktree"
 expect_rejected_not_due "$W/safe-parent/wt" "S736 E1 a record path that resolves into a dirty worktree whose path holds a newline"
 grep -q 'worktree list' <<< "$err" || fail "S736 E1 newline worktree: no note about the unusable worktree list (stderr: $(printf '%s' "$err" | head -n 2))"
 [ -f "$wtodd/work.txt" ] || fail "S736 E1 — the reporter removed a file"
 "$RR_REAL_GIT" -C "$MAIN" worktree remove --force "$wtodd" 2>/dev/null
-rr_run --session "$RR_SESSION" 870
+rr_run --session "$RR_SESSION" 1870
+expect_result complete "S736 E1 control run"
 expect_due "$W/ok-scratch870" "S736 E1 control: once the newline worktree is removed an unrelated scratch record is due again"
 
 # E2 record path: a symlink resolves into a directory whose name holds a newline; the process cwd is inside it.
@@ -341,12 +359,14 @@ expect_due "$W/ok-scratch870" "S736 E1 control: once the newline worktree is rem
 mkdir -p "$W/a${LF}b/sub" "$W/plain871/sub"
 ln -s "$W/a${LF}b" "$W/l2"
 rec_s 871 "$W/l2/sub"
-rec_s 871 "$W/plain871/sub"
+solo 1871; rec_s 1871 "$W/plain871/sub"
 RR_LSOF_MODE=hit; RR_LSOF_HIT="$W/a${LF}b/sub"; export RR_LSOF_MODE RR_LSOF_HIT
 rr_run --session "$RR_SESSION" 871
 RR_LSOF_MODE=other; unset RR_LSOF_HIT
 expect_rc 0 "S736 E2 record path"
 expect_rejected "$W/l2/sub" "S736 E2 a record path whose canonical form holds a newline"
+rr_run --session "$RR_SESSION" 1871
+expect_result complete "S736 E2 green counterpart run"
 expect_due "$W/plain871/sub" "S736 E2 green counterpart: a scratch path without a control character is due"
 
 # E3 CDPATH: a relative --scan directory is canonicalised by `cd -P`, which searches an exported CDPATH and prints the hit.
@@ -355,16 +375,22 @@ expect_due "$W/plain871/sub" "S736 E2 green counterpart: a scratch path without 
 C="$W/cdpdir"; mkdir -p "$C/cdpfoo/x" "$W/real-cdpfoo/x" "$W/tmproot"
 ln -s "$W/real-cdpfoo" "$MAIN/cdpfoo"
 rec_s 872 "$C/cdpfoo/x"
-rec_s 872 "$W/real-cdpfoo/x"
+solo 1872; rec_s 1872 "$W/real-cdpfoo/x"
 RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan cdpfoo 872
 expect_rc 0 "S736 E3 no CDPATH"
-expect_due "$W/real-cdpfoo/x" "S736 E3 green counterpart: a relative --scan directory is a root; a record under it is due"
 expect_rejected "$C/cdpfoo/x" "S736 E3 green counterpart: a directory of the same name elsewhere is no root"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan cdpfoo 1872
+expect_result complete "S736 E3 green counterpart run"
+expect_due "$W/real-cdpfoo/x" "S736 E3 green counterpart: a relative --scan directory is a root; a record under it is due"
 CDPATH="$C"; export CDPATH
 RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan cdpfoo 872
 unset CDPATH
 expect_rc 0 "S736 E3 CDPATH"
 expect_rejected "$C/cdpfoo/x" "S736 E3 an exported CDPATH does not widen the relative --scan root"
+CDPATH="$C"; export CDPATH
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan cdpfoo 1872
+unset CDPATH
+expect_result complete "S736 E3 control run"
 expect_due "$W/real-cdpfoo/x" "S736 E3 control: with CDPATH set the --scan directory is still the one that exists here"
 rm -f "$MAIN/cdpfoo"
 
@@ -389,11 +415,12 @@ grep -qi 'scan' <<< "$err" || fail "S736 T1 — no note about the dropped --scan
 
 # T1b TMPDIR: the same, through the temporary directory.
 mkdir -p "$W/tmpT${LF}" "$W/tmpT/victim"
-rec_s 873 "$W/tmpT/victim"
-RR_TMPDIR="$W/tmpT${LF}" rr_run --session "$RR_SESSION" 873
+solo 1873; rec_s 1873 "$W/tmpT/victim"
+RR_TMPDIR="$W/tmpT${LF}" rr_run --session "$RR_SESSION" 873 1873
 expect_rc 0 "S736 T1b TMPDIR"
 expect_rejected "$W/tmpT/victim" "S736 T1b a TMPDIR whose name ends in a newline does not authorise its newline-free sibling"
-RR_TMPDIR="$W/tmpT" rr_run --session "$RR_SESSION" 873
+RR_TMPDIR="$W/tmpT" rr_run --session "$RR_SESSION" 1873
+expect_result complete "S736 T1b control run"
 expect_due "$W/tmpT/victim" "S736 T1b control: an ordinary TMPDIR of the sibling makes the record due"
 
 # T2 checkout top: run from a checkout whose name ends in a newline; a sibling checkout has the name without it.
@@ -430,10 +457,12 @@ expect_due "$W/ok-scratch875" "S736 T3 control: once that worktree entry is gone
 mkdir -p "$W/scrT${LF}" "$W/scrT"
 ln -s "$W/scrT${LF}" "$W/lnk-scrT"
 rec_s 876 "$W/lnk-scrT"
-rec_s 876 "$W/scrT"
+solo 1876; rec_s 1876 "$W/scrT"
 rr_run --session "$RR_SESSION" 876
 expect_rc 0 "S736 T4 record path"
 expect_rejected "$W/lnk-scrT" "S736 T4 a record path whose canonical form ends in a newline"
+rr_run --session "$RR_SESSION" 1876
+expect_result complete "S736 T4 green counterpart run"
 expect_due "$W/scrT" "S736 T4 green counterpart: the newline-free sibling recorded as itself is due"
 
 # T5 HOME: a HOME whose canonical form ends in a newline is an unusable HOME (C2): every clone, scratch and worktree record is rejected.
@@ -505,6 +534,43 @@ else
   grep -qF -- "$W/nx/victim" <<< "$out" && fail "S736 A3-3 (mktemp fails) — a stdout line names $W/nx/victim: $(grep -F -- "$W/nx/victim" <<< "$out" | head -n 1)"
   if [ "$rc" = 0 ]; then expect_result incomplete "S736 A3-3 (mktemp fails) exit 0 needs result=incomplete"; fi
 fi
+
+# --- A68 Addendum 2, amendment 4 (#787 F): a run that ends result=incomplete prints no due line -------------------------------
+# A resource that would be due is held as `keep <path> item=#n reason=unverifiable:run`. The universal check is expect_result
+# incomplete, which fails on any stdout line that starts "due ". Red at 5532709 = `due` printed next to result=incomplete.
+LF=$'\n'
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+mkissue 885 125; mkissue 886 126
+
+# A4-2 cross-record: one rejected record in the run holds a valid, due-eligible record of another issue.
+mkdir -p "$W/f2-ok" "$W/f2-ok-c" "$W/review notes"
+rec_s 885 "$W/f2-ok"
+rec_s 885 "$W/review notes"
+rr_run --session "$RR_SESSION" 885
+expect_rc 0 "S736 A4-2"
+expect_rejected "$W/review notes" "S736 A4-2 the rejected record"
+expect_keep "$W/f2-ok" unverifiable:run "S736 A4-2 a valid due-eligible record next to a rejected one is held, never due"
+solo 1885; rec_s 1885 "$W/f2-ok"
+rr_run --session "$RR_SESSION" 1885
+expect_result complete "S736 A4-2 control run"
+expect_due "$W/f2-ok" "S736 A4-2 control: without the bad record the same valid record is due, result=complete"
+
+# A4-3 per-resource unverifiable: one absent path (unverifiable:missing) holds the eligible scratch record of the same item
+# (the accepted cost of F: one unverifiable resource makes the whole run incomplete).
+mkdir -p "$W/f3-ok"
+gone=0123456789abcdef0123456789abcdef01234567   # a stash SHA no stash list holds
+rec_s 886 "$gone" - stash
+rec_s 886 "$W/f3-ok"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 886
+expect_rc 0 "S736 A4-3"
+expect_keep "$gone" unverifiable:missing "S736 A4-3 an absent path is kept, unverifiable:missing"
+expect_result incomplete "S736 A4-3 an unverifiable resource makes the run incomplete"
+expect_keep "$W/f3-ok" unverifiable:run "S736 A4-3 the eligible record of the same item is held (the accepted cost)"
+
+# A4-4 exit 1: an internal error prints no due line even when a due-eligible record exists in the issue (green before and after)
+rr_run --cwd "$W/not-a-repo" --session "$RR_SESSION" 1885
+expect_rc 1 "S736 A4-4 internal error with a due-eligible record"
+expect_no_due "S736 A4-4 exit 1"
 
 # F1 an unrecorded scan entry must not forge a verdict line. A clone of this origin under a --scan root whose directory name
 # holds LF and then "due skills item=#<n>" was printed raw by step 5, so stdout carried a line starting with "due ", which

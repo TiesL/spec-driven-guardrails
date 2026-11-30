@@ -91,11 +91,12 @@ expect_result incomplete "S737 find fails: the lock search could not run"
 for p in "$clean" "$pushed" "$archived"; do
   expect_keep "$p" unverifiable:lock "S737 lock search fails positive: $p is kept, never due"
 done
-expect_due "$st_yes" "S737 lock search fails: a stash resource runs no lock search and is still due"
+expect_keep_not "$st_yes" unverifiable:lock "S737 lock search fails: a stash resource runs no lock search, so it is not kept for the lock"
 grep -q 'lock' "$FIX/find-calls.txt" || fail "S737 — the lock search did not run through find"
 # green counterpart: the same world with a working find
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
 expect_due "$clean" "S737 lock search fails negative: with a working find the clean clone is due again"
+expect_due "$st_yes" "S737 lock search fails negative: with a working find the stash resource is due"
 expect_keep_not "$clean" unverifiable:lock "S737 lock search fails negative: no unverifiable:lock reason"
 
 # --- A68 Addendum 2, amendment 1 (#787 C1): a failing `worktree list` leaves the protected set unknown ----------------
@@ -132,15 +133,18 @@ wtp="$W/wts/wt-partial"; "$G" -C "$MAIN" worktree add -q "$wtp" -b wip/787-wt-pa
 echo uncommitted > "$wtp/work.txt"
 mkdir -p "$W/ok-scratch881"
 rr_record 881 scratch "$wtp" item
-rr_record 881 scratch "$W/ok-scratch881" item
+rr_issue 1881 open; rr_pr 1121 closed yes feature/1881-x release/742-process-hygiene   # F (amendment 4): a due control runs alone, in a complete run
+rr_record 1881 scratch "$W/ok-scratch881" item
 RR_LSOF_MODE=other; export RR_LSOF_MODE
 rr_run --session "$RR_SESSION" 881
 expect_rc 0 "S737 E1 whole list"
 expect_rejected_not_due "$wtp" "S737 E1 control: with the whole list a dirty linked worktree recorded as scratch is rejected (it is a protected worktree)"
+rr_run --session "$RR_SESSION" 1881
+expect_result complete "S737 E1 control run"
 expect_due "$W/ok-scratch881" "S737 E1 control: with the whole list the unrelated scratch record is due"
 [ -f "$wtp/work.txt" ] || fail "S737 E1 — the reporter removed a file"
 RR_GIT_MODE=wtpartial; export RR_GIT_MODE
-rr_run --session "$RR_SESSION" 881
+rr_run --session "$RR_SESSION" 881 1881
 unset RR_GIT_MODE
 expect_rejected_not_due "$wtp" "S737 E1 pair: git prints only the main entry and exits 1; the dirty worktree is rejected"
 expect_rejected "$W/ok-scratch881" "S737 E1 pair: a partial list from git leaves the protected set unknown, so every scratch record is rejected"
@@ -161,12 +165,15 @@ mv "$a34ok/.git"/* "$W/gd2/"; rmdir "$a34ok/.git"; printf 'gitdir: %s\n' "$W/gd2
 "$G" -C "$a34" rev-parse --git-dir >/dev/null 2>&1 || fail "S737 A3-4 — fixture: git does not read the gitfile of the newline git directory"
 "$G" -C "$a34ok" rev-parse --git-dir >/dev/null 2>&1 || fail "S737 A3-4 — fixture: git does not read the control gitfile"
 rr_record 882 clone "$a34" item
-rr_record 882 clone "$a34ok" item
+rr_issue 1882 open; rr_pr 1122 closed yes feature/1882-x release/742-process-hygiene
+rr_record 1882 clone "$a34ok" item
 RR_LSOF_MODE=other; export RR_LSOF_MODE
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 882
 expect_rc 0 "S737 A3-4 git directory with a trailing newline"
-expect_due "$a34ok" "S737 A3-4 control: a clone whose git directory has an ordinary name and no locks is due"
 expect_keep "$a34" unverifiable:git "S737 A3-4 a git directory whose name ends in a newline cannot be searched for locks and is kept"
 expect_result incomplete "S737 A3-4"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1882
+expect_result complete "S737 A3-4 control run"
+expect_due "$a34ok" "S737 A3-4 control: a clone whose git directory has an ordinary name and no locks is due"
 
 test_done

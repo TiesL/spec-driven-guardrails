@@ -86,9 +86,10 @@ HM="$(rr_head "$MAIN")"
 rr_pr 90 closed yes feature/5-x "$REL"; rr_pr 91 closed yes feature/12x-y "$REL"; rr_pr 92 closed yes feature/-x "$REL"
 rr_pr 93 closed yes release/9-x main
 rr_issue 870 open
-itemrec() { # name scope item-field -> record of a scratch directory with that literal item= value
+rr_issue 1870 open   # F (amendment 4): the valid records sit in their own issue, so their due controls run complete
+itemrec() { # name scope item-field -> record of a scratch directory with that literal item= value (issue ${IREC:-870})
   mkdir -p "$W/item-$1"
-  rr_rawrec 870 "kind=scratch path=$W/item-$1 session=$RR_SESSION item=$3 scope=$2 base=main head=$HM created=2026-11-28T10:00:00Z"
+  rr_rawrec "${IREC:-870}" "kind=scratch path=$W/item-$1 session=$RR_SESSION item=$3 scope=$2 base=main head=$HM created=2026-11-28T10:00:00Z"
 }
 itemrec regex item '#.*'
 itemrec anything item '.*'
@@ -98,13 +99,15 @@ itemrec nohash item '5'
 itemrec zero item '#05'
 itemrec relregex release '#.*'
 itemrec relnohash release '9'
-itemrec valid item '#5'
-itemrec relvalid release '#9'
+IREC=1870 itemrec valid item '#5'
+IREC=1870 itemrec relvalid release '#9'
 rr_run --session "$RR_SESSION" 870
 expect_rc 0 "S739 AC5"
 for n in regex anything suffix empty nohash zero relregex relnohash; do
   expect_rejected "$W/item-$n" "S739 AC5 item rule: $n"
 done
+rr_run --session "$RR_SESSION" 1870
+expect_result complete "S739 AC5 green counterpart run"
 expect_due "$W/item-valid" "S739 AC5 green counterpart: item=#5 matches the merged feature/5-x PR as before"
 expect_due "$W/item-relvalid" "S739 AC5 green counterpart: scope=release item=#9 matches the merged release/9-x PR as before"
 grep -q 'item=#5$' <<< "$(rr_verdict "$W/item-valid")" || fail "S739 AC5 — the valid verdict line lacks item=#5: $(rr_verdict "$W/item-valid")"
@@ -167,6 +170,7 @@ rr_run --session "$RR_SESSION" 874
 unset RR_GREP_MODE
 expect_rc 0 "S739 E3 log grep fails"
 expect_result incomplete "S739 E3 the record extraction fails part-way: the result is incomplete"
+expect_keep "$W/g1-874" unverifiable:run "S739 E3 the record read before the failure is held, never due (A4-1)"
 grep -qi 'log' <<< "$err" || fail "S739 E3 log grep fails: no note about the unreadable log (stderr: $(printf '%s' "$err" | head -n 2))"
 rr_run --session "$RR_SESSION" 874
 expect_result complete "S739 E3 green counterpart: with a working grep the same log is complete"

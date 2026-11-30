@@ -174,6 +174,9 @@ expect_no_line() { [ -z "$(rr_verdict "$1")" ] || fail "$2 — unexpected verdic
 expect_result() { # complete|incomplete desc
   local n; n="$(printf '%s\n' "$out" | grep -cx "result=$1")"
   [ "$n" = 1 ] || fail "$2 — expected one 'result=$1' line (rc=$rc; stderr: $(printf '%s' "$err" | head -n 2))"
+  if [ "$1" = incomplete ] && grep -q '^due ' <<< "$out"; then   # #787 amendment 4 F: an incomplete run prints no due line
+    fail "$2 — a due line in an incomplete run: $(grep '^due ' <<< "$out" | head -n 1)"
+  fi
 }
 expect_rc() { [ "$rc" = "$1" ] || fail "$2 — exit $rc, expected $1 (stderr: $(printf '%s' "$err" | head -n 2))"; }
 expect_rejected() { # path desc [stderr-needle]: a record that does not validate (A68 Addendum 2): no stdout line names the path, stderr names path=<needle> (default the path; unprintable bytes are shown as ?), result incomplete
