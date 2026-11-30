@@ -14877,6 +14877,173 @@ too. AC2, AC3, AC7: none.
 **Effort:** QA medium (about 14 controls, two fake modes, freeze pairs).
 Developer small to medium (about 50 script lines). Reviewer small.
 
+#### Addendum 2, amendment 1 (#787): containment against the checkout and its worktrees, fail-closed helpers, trailing CR
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `88b58b0`
+(PR #790 into `release/742-process-hygiene`). Source: Review round 1 of
+PR #790, findings `resource-path-inside-checkout-or-worktree` and
+`path-inside-checkout-not-excluded` (one defect),
+`worktree-kind-admits-main-checkout`, `grammar-check-failure-accepted`,
+`canonicalization-failure-accepted` and
+`resource-path-canon-failure-falls-back-raw` (one defect),
+`home-exclusion-wording-ancestor-only`, `crlf-log-lines-reject-everything`,
+`s736-no-linked-worktree-control`. This amendment replaces the "Excluded"
+and "Allowed root" bullets of Q3 and adds rules C1–C3. Everything else in
+Addendum 2 stands. The Module and its Interface do not change.
+
+**C1 — containment (AC6).** Before the per-record pass, the reporter
+builds the protected set P from the one `git worktree list --porcelain`
+read: every `worktree` entry, canonicalised, plus the canonical checkout
+top. The **main worktree** is the first `worktree` entry of that list
+(git lists it first, also for a bare repository). It is not the checkout
+top, which is the main worktree only when the reporter runs there.
+
+- `clone`, `scratch`: the canonical path `c` is rejected when, for any
+  member `q` of P, `c` equals `q`, lies under `q`, or is an ancestor of
+  `q`. This covers a path inside the checkout (including its `.git`), a
+  worktree, a path inside a worktree, and a directory that holds
+  worktrees. The allowed-root rule (strictly under the canonical
+  temporary directory or a canonical `--scan` directory) stays.
+- `worktree`: `c` equals a member of P that is neither the main worktree
+  nor the checkout top, and no other member of P is under it or an
+  ancestor of it (no nested worktree).
+- `$HOME`: equal to or an ancestor of the canonical `$HOME` is rejected,
+  as before. A path under `$HOME` stays allowed, because `--scan`
+  directories and worktrees usually lie there.
+- If the worktree list read fails, P is unknown: `note` once and reject
+  every `clone`, `scratch` and `worktree` record. Stash records are not
+  affected.
+
+Residual: a checkout made with `--separate-git-dir` keeps its git
+directory outside P. The F2 route needs a record naming that directory;
+it is not covered.
+
+**C2 — fail closed for every helper (AC7).** General rule: a helper that
+the validity, containment or a check outcome depends on returns a status.
+Its failure takes the branch that rejects or keeps, never one that leads
+toward `due`, and adds a `note` or `unverifiable:` reason, so the run ends
+`result=incomplete`. Where a helper's "no" leads toward `due`, "no" and
+"could not tell" must be different statuses. Instances:
+
+- `words_bad`: a non-zero exit is an offence (`checker`), output or not.
+  In `validate_record` the record is rejected (`invalid checker`). In
+  `has_disposition` the line counts for nothing.
+- `norm`: returns non-zero, and prints nothing, when its argument is an
+  existing directory and `cd -P` or `pwd` fails. A missing path or a
+  non-directory still prints the lexical form with status 0 (such a path
+  is never `due`). Callers:
+  - `path_ok`: failure rejects the record (`invalid path`). `path_ok`
+    hands the canonical form to `check_resource`, which uses it for
+    `seen` and `cwd_under`. Nothing canonicalises the same path twice.
+  - The checkout top: failure exits 1, like "not inside a git checkout".
+  - A worktree list entry: failure counts as a failed list read (C1).
+  - A root (`TMPDIR` or `--scan`): failure drops the root, with a `note`.
+  - `report_unrecorded` is exempt. It only prints, so the lexical form
+    stays.
+- `$HOME`: unset, empty, not absolute, not an existing directory, or not
+  canonicalisable: `note` once and reject every `clone`, `scratch` and
+  `worktree` record. Today the exclusion is skipped without a note.
+- The worktree list: see C1.
+- `open_pr_for`: its awk exits 0 on a match and 1 on none. Any other
+  status is `unverifiable:pulls`, not "no open PR". Today an awk failure
+  reads as "no open PR" and can lead to `due`.
+
+The other predicates already fold a failure into the branch that keeps.
+These are `pr_merged_*`, `agent_returned`, `has_disposition`'s match, the
+`resource-removed:` match and `has_line`. `kv` returns empty on failure,
+which fails a required field and makes `agent` absent. These need no
+change. The `for-each-ref` residual of Addendum 2 stays.
+
+**C3 — trailing CR.** A Pipeline log edited in the browser carries
+`\r\n`. OR22 has the orchestrator edit the size into the dispatch line
+after return, so this is a normal path. Stripping one trailing CR from
+every log line is chosen over rejecting the line with a note that names
+CR. Rejection would leave every browser-edited log `result=incomplete`
+for good. The strip runs once per issue, on the extracted Pipeline log
+text, before the four `grep` extractions: awk `{ sub(/\r$/, ""); print }`.
+Its failure counts as an unreadable log (`note`, `log_failed=1`), as C2
+requires. A CR anywhere else, including a second trailing CR, still
+fails the character rule.
+
+**Contract text.** C1 makes the accepted D1 sentence promise less than
+the reporter enforces. `home-exclusion-wording-ancestor-only` also asks
+for a wording change. Whether D1 is amended is a maintainer question
+(OR43). The exact text is in the #787 Architect report (question 1).
+Either way, this amendment and the script carry the rule.
+
+**What QA pins (red at `88b58b0`, green after; fixtures are QA's).**
+Unless stated, every record is `kind=scratch`, the item PR is merged,
+the session is current, `lsof` is `other`, and the checkout `$MAIN` and
+the worktrees `$W/wts/*` lie under `TMPDIR=$W`. Red means the path gets
+a `due` line with `result=complete`. Green means the record is
+rejected: no stdout line names the path, stderr names it, and the run
+ends `result=incomplete`.
+
+- C1, from `$MAIN`: `$MAIN/sub`, `$MAIN/.git`, `$W/wts/wt1` (a linked
+  worktree with an uncommitted file), `$W/wts`.
+- C1, run with `--cwd` a linked worktree `L` and a clean `$MAIN`:
+  `kind=worktree path=$MAIN` and `kind=scratch path=$MAIN/skills`.
+- C1 controls, green before and after: `$W/ok-scratch` stays `due`. A
+  clean linked worktree as `kind=worktree`, run from `$MAIN`, stays `due`.
+- C1 with a fake `git` that fails `worktree list`: a valid scratch
+  record. Today: `due`.
+- C2 `words_bad`: a fake `awk` first on PATH that exits 2 with no output
+  when given `-v allowed=` with the record keys, and runs the real `awk`
+  otherwise. Record `path=$T/review notes` plus an existing `$T/review`.
+  Today: `due $T/review`. Second mode: it fails only for the disposition
+  keys, on a closed issue with a valid `discard` line. Today: `due`.
+  Green: `keep … closed-unmerged`.
+- C2 `norm`: `$W/l` is a symlink to the fixture `$HOME`, and `$W/l/nox`
+  is mode 600. Record `$W/l/nox`. Skip this control when running as root.
+  Control: a symlink under `$W` to a normal directory under `$W` stays
+  `due`.
+- C2 `$HOME`: a valid scratch record with `HOME` unset (`env -u HOME`),
+  and with `HOME=rel`. Green: the stderr note names the home directory.
+  Control: a valid stash record is not rejected for that reason.
+- C2 `open_pr_for`: a fake `awk` that fails when its program tests
+  `$2=="open"`. A clean clone with an open PR for the item. Today: `due`.
+  Green: `keep … unverifiable:pulls`.
+- C3: a valid record line and a dispatch line with `tokens=40k tools=12`,
+  each ending in `\r`. Today: the record is rejected (`characters`) and
+  `owner-unverified` is shown. Green: same output as the line without CR.
+  Control: a line ending in `\r\r`, or with a mid-line `\r`, stays
+  rejected.
+- If the maintainer amends D1: S741 asserts the new sentence, and a plant
+  carrying the old one fails.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `norm` returns a status (C2).
+  - The protected set and main worktree come from the one list read (C1).
+  - `path_ok` gets the containment test per kind and hands out the
+    canonical path.
+  - `HOME` and root canonicalisation fail closed.
+  - `words_bad` status is checked in `validate_record` and
+    `has_disposition`.
+  - `open_pr_for` gets a three-way status.
+  - The trailing-CR strip runs after each log read (C3).
+  - Header comment updated. Bash 3.2, read-only.
+- Only if the maintainer chooses to amend D1:
+  - `skills/role-contracts/SKILL.md` gets the replacement sentence.
+  - The same text goes into `test/fixtures/backlog-787-substitutions.json`,
+    `test/cases/s741_resource_rule_text.sh` and the `TEST-SCENARIOS.md`
+    S741 text.
+  - Add a CHANGELOG line under the #787 entry.
+
+**Scenarios affected:** S736 (containment, `HOME`, `norm`, `words_bad`),
+S737 (worktree list failure), S738 (CR on dispatch lines), S739
+(`has_disposition` checker failure), S741 (only if D1 is amended). No new
+scenario id.
+
+**AC consistency:** AC6 is widened from "not the checkout or an ancestor"
+to the protected set. AC7 gains the C2 instances. AC1: a trailing CR is
+removed before the grammar applies, and the grammar itself is unchanged.
+Other ACs: none.
+
+**Effort:** QA medium (about 13 controls, three fake modes). Developer
+small to medium (about 40 script lines). Reviewer small.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
