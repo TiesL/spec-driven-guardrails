@@ -11,18 +11,20 @@
 # neither the main one nor the current one. One trailing CR per log line is read away.
 # Invariant E (every compared path is exact): the worktree list is read NUL-delimited with
 # no text splitter, a path with a control character is not exact, every reader's status is read.
+# This holds for paths from tool output, arguments and the environment: norm refuses a
+# control character first, --scan values stay in an array (never joined or split), and the
+# git dir is captured with a sentinel and checked.
 set -uo pipefail
 export LC_ALL=C
 unset CDPATH
 
 usage() { echo 'usage: role-resources.sh --session <current session id> [--scan <dir>]... <issue>...'; }
 
-session='' ; scans='' ; issues=''
+session='' ; scans=() ; issues=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --session) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; session="$2"; shift 2 ;;
-    --scan) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; scans="$scans
-$2"; shift 2 ;;
+    --scan) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; scans+=("$2"); shift 2 ;;
     --help|-h) usage; exit 0 ;;
     -*) usage >&2; exit 2 ;;
     *[!0-9]*|'') usage >&2; exit 2 ;;
@@ -41,6 +43,7 @@ note() { echo "role-resources.sh: $*" >&2; incomplete=1; }
 
 norm() { # path -> canonical form; non-zero, no output, when an existing directory cannot be canonicalised
   local o
+  ! has_ctl "$1" || return 1
   if [ -d "$1" ]; then
     o="$(cd -P "$1" 2>/dev/null && pwd && printf x)" || return 1  # sentinel keeps trailing newlines
     o="${o%x}"; o="${o%?}"
@@ -225,12 +228,11 @@ case "${HOME:-}" in /*) [ -d "$HOME" ] && home_n="$(canon_dir "$HOME")" && [ -n 
 : > "$box/roots"
 if r="$(canon_dir "${TMPDIR:-/tmp}")"; then printf '%s\n' "$r" >> "$box/roots"
 else note 'temporary directory cannot be canonicalised; dropped as a root'; fi
-printf '%s\n' "$scans" > "$box/scans"
-while IFS= read -r s; do
+for s in ${scans[@]+"${scans[@]}"}; do
   [ -n "$s" ] && [ -d "$s" ] || continue
   if r="$(canon_dir "$s")"; then printf '%s\n' "$r" >> "$box/roots"
   else note "--scan directory cannot be canonicalised; dropped as a root: $(printf '%s' "$s" | tr -c ' -~' '?')"; fi
-done < "$box/scans"
+done
 canon_path=''
 path_ok() { # kind path -> 0 when the path may name a resource of that kind; sets canon_path
   local kind="$1" p="$2" c r q
@@ -323,7 +325,8 @@ check_resource() { # one resource: line
         [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || add active:owner-unverified
       fi ;;
     *)
-      if [ ! -d "$path" ] || ! gd="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)"; then
+      if [ ! -d "$path" ] || ! gd="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null && printf x)" \
+          || { gd="${gd%x}"; gd="${gd%?}"; has_ctl "$gd"; }; then
         add unverifiable:git
       else
         if d="$(git -C "$path" status --porcelain 2>/dev/null)"; then
@@ -371,15 +374,14 @@ if [ "$log_failed" = 0 ]; then
     while IFS= read -r w; do report_unrecorded "$w"; done < "$box/wts"
   fi
   origin="$(git -C "$top" remote get-url origin 2>/dev/null)"
-  printf '%s\n' "$scans" | while IFS= read -r s; do
+  for s in ${scans[@]+"${scans[@]}"}; do
     [ -n "$s" ] && [ -d "$s" ] || continue
     for sub in "$s"/*/; do
       sub="${sub%/}"; [ -d "$sub" ] || continue
       [ "$(git -C "$sub" remote get-url origin 2>/dev/null)" = "$origin" ] && [ -n "$origin" ] || continue
-      echo "$sub"
+      report_unrecorded "$sub"
     done
-  done > "$box/scanfound"
-  while IFS= read -r sub; do report_unrecorded "$sub"; done < "$box/scanfound"
+  done
 fi
 
 if [ "$incomplete" = 1 ]; then echo 'result=incomplete'; else echo 'result=complete'; fi
