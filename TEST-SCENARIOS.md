@@ -14170,7 +14170,6 @@ repeated slug gets `-1`, `-2` in document order.
 - Case file: `test/cases/s774_s779_readme_restructure.sh`. Green at base
   (preservation); teeth from the falsifiers on scratch copies.
 
-<<<<<<< HEAD
 ## #758 — adoption templates carry no dangling references (release/742; F1, F4, F13)
 
 ### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1, decision 5)
@@ -14317,7 +14316,7 @@ repeated slug gets `-1`, `-2` in document order.
 - Order: the pass and the template translations land in one commit, or the
   translations first; otherwise S88's real-repo assertion turns red.
 - Case file: `test/cases/s783_template_dutch_markers.sh`.
-=======
+
 ### S790 — This repo's tracked `.gitignore` matches what `adopt.sh` writes for it: the core link is listed, and self-adoption changes nothing (#796 AC1)
 **Covers:** F38
 - Given: this repo's committed `.gitignore` and `WORKFLOW-ADOPTION.md`
@@ -14337,4 +14336,3 @@ repeated slug gets `-1`, `-2` in document order.
   37ecc66: the block lacks the core line, and `adopt.sh` rewrites
   `.gitignore`. The Developer's fix is to run `adopt.sh` here and commit the
   `.gitignore` result. See S732 for the behavior over fixture projects.
->>>>>>> origin/release/742-process-hygiene
