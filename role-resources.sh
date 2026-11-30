@@ -14,6 +14,8 @@
 # This holds for paths from tool output, arguments and the environment: norm refuses a
 # control character first, --scan values stay in an array (never joined or split), and the
 # git dir is captured with a sentinel and checked.
+# Rule F (A68 addendum 2, amendment 4): output lines are held in an array and printed at the end.
+# Rule O: a run that ends result=incomplete prints no `due` line; each becomes keep ... reason=unverifiable:run.
 set -uo pipefail
 export LC_ALL=C
 unset CDPATH
@@ -38,7 +40,7 @@ top="$(git rev-parse --show-toplevel 2>/dev/null && printf x)" || { echo 'role-r
 top="${top%x}"; top="${top%?}"
 box="$(mktemp -d)" || exit 1
 trap 'rm -rf "$box"' EXIT
-incomplete=0
+incomplete=0; out=()
 note() { echo "role-resources.sh: $*" >&2; incomplete=1; }
 
 norm() { # path -> canonical form; non-zero, no output, when an existing directory cannot be canonicalised
@@ -356,8 +358,8 @@ check_resource() { # one resource: line
         [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || add active:owner-unverified
       fi ;;
   esac
-  if [ -z "$reasons" ]; then printf 'due %s item=#%s\n' "$path" "$item"
-  else printf 'keep %s item=#%s reason=%s\n' "$path" "$item" "$reasons"; fi
+  if [ -z "$reasons" ]; then out+=("due $path item=#$item")
+  else out+=("keep $path item=#$item reason=$reasons"); fi
 }
 while IFS= read -r l; do check_resource "$l"; done < "$box/res"
 
@@ -368,7 +370,7 @@ report_unrecorded() { # path
   [ "$n" = "$top_n" ] && return 0
   grep -qxF -- "$n" "$box/seen" && return 0
   printf '%s\n' "$n" >> "$box/seen"
-  printf 'unrecorded %s\n' "$1"
+  out+=("unrecorded $1")
 }
 if [ "$log_failed" = 0 ]; then
   if [ "$wt_ok" = 1 ]; then
@@ -385,5 +387,11 @@ if [ "$log_failed" = 0 ]; then
   done
 fi
 
+for l in ${out[@]+"${out[@]}"}; do
+  case "$l" in
+    'due '*) [ "$incomplete" = 0 ] && echo "$l" || echo "keep ${l#due } reason=unverifiable:run" ;;
+    *) echo "$l" ;;
+  esac
+done
 if [ "$incomplete" = 1 ]; then echo 'result=incomplete'; else echo 'result=complete'; fi
 exit 0
