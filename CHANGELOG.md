@@ -82,11 +82,16 @@ point.
   files. No adopter action.
 - #780: `covers-apply.sh` restores only its own partial write; an issue body
   that changed concurrently is left alone and the script exits 7 (PR #788).
-- #791: Restructure the README for v0.9.0 (PR #792).
-- #793: Add a practices row to the README (PR #797).
+- #791: The README is restructured (PR #792): one section for who it is for,
+  the problem and the fix; the "How work actually moves" diagram shows the
+  `wip/` working branch and the optional release tier; "Getting started" gains
+  Codex setup and opt-in practices; a releases-and-themes table leads.
+- #793: The Build row of the README practice table matches WIP-first branching
+  (PR #797).
 - #758: Template references to this repository's files, skills and `CHANGES.md`
   now name spec-driven-guardrails instead of a project-local `CLAUDE.md` or an
-  unrelated project's file (PR #805).
+  unrelated project's file; the Dutch marker `Standaard` is gone from
+  `templates/PRD.md` (PR #805).
 - #796: This repo's `.gitignore` lists the orchestrator core link
   `.claude/rules/sdg-orchestrator-core.md` (PR #798).
 - #809: S741 section 5 scans the current contract text and never skips (PR #810).
