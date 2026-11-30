@@ -98,30 +98,25 @@ function isres(l) { return (l ~ /^ [ \t]*(- )?resource:/) }
 {
   l = " " $0
   n++
-  m[n] = hasmodel(l)
   a = get(l, "agent")
   b = bare(l)
+  lid[n] = (a != "") ? a : b      # the id this line itself carries
   rs[n] = reason(l)
-  res = isres(l)
-  if (m[n]) {
-    id[n] = (a != "") ? a : b
-    if (id[n] == "") unb[++nu] = n
+  if (hasmodel(l)) {
     disp[n] = 1; nd++
     body[n] = l
-  } else if (b != "" && !res) {
-    # An id line: bind to the nearest earlier dispatch line without an id.
-    if (nu > 0) { k = unb[nu--]; id[k] = b }
-    aid[n] = b
-  } else if (a != "") aid[n] = a
-  if (m[n] && id[n] != "") aid[n] = id[n]
-  else if (m[n]) aid[n] = ""
-  if (m[n] && a == "" && b != "") aid[n] = b
+    id[n] = lid[n]
+    # Only the latest dispatch line can take a following id line.
+    if (id[n] == "") cand = n; else cand = 0
+  } else if (b != "" && !isres(l) && cand) {
+    id[cand] = b; cand = 0
+  }
 }
 END {
   for (i = 1; i <= n; i++) {
-    # a bare id on a model-less line also ties its reason to that id
-    if (rs[i] && aid[i] != "") has_reason[aid[i]] = 1
-    else if (rs[i] && disp[i] && id[i] != "") has_reason[id[i]] = 1
+    if (!rs[i]) continue
+    rid = disp[i] ? id[i] : lid[i]
+    if (rid != "") has_reason[rid] = 1
   }
   for (i = 1; i <= n; i++) {
     if (!disp[i]) continue
