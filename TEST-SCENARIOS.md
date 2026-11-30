@@ -14011,8 +14011,8 @@ repeated slug gets `-1`, `-2` in document order.
   `<epic>`.
   Mechanical validity subset: the block starts with `flowchart`, every line
   has an even number of `"`, and every node ID used in an edge has a
-  labelled definition somewhere in the block. Outside the unchanged practice
-  table (S777), no README line contains `commit` together with `feature/` or
+  labelled definition somewhere in the block. Outside the pinned practice
+  table (S777, with its #793 row), no README line contains `commit` together with `feature/` or
   `fix/` unless it also contains `wip/`.
 - Not mechanical: that GitHub renders the diagram. A rendered-view record at
   the PR head (link to the rendered README.md file view with a screenshot, or
@@ -14033,7 +14033,8 @@ repeated slug gets `-1`, `-2` in document order.
 **Covers:** F16
 - Given: `README.md`, and fixture `test/fixtures/readme-791-tables.md`
   holding two blocks copied from the base: the practice table (base lines
-  77-96, `| Stage | Practice | Mechanism |` through the `Deploy` row) and the
+  77-96, `| Stage | Practice | Mechanism |` through the `Deploy` row, with the
+  one sanctioned exception below) and the
   mechanism table (base lines 282-289, `| Mechanism | Claude Code | ...`
   through the `Five-role dispatch` row). The Developer creates it with
   `git show 0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f:README.md | sed -n
@@ -14056,6 +14057,35 @@ repeated slug gets `-1`, `-2` in document order.
 - Case file: `test/cases/s774_s779_readme_restructure.sh` with
   `test/fixtures/readme-791-tables.md`. Red at base: the practice table sits
   in `## How work actually moves`.
+- Amended by #793 (QA, Test; sanctioned exception to the #791 AC3 freeze):
+  "unchanged from the base" holds for every line of both tables except one
+  practice-table row, the row whose Stage is `Build` and Practice is
+  `Trunk-based branching (GitHub Flow)` (base `README.md:585`, fixture line
+  9). That row is pinned byte-exact to the corrected text, not to the base:
+  `| Build | Trunk-based branching (GitHub Flow) | short-lived work on
+  `wip/<issue>-<slug>`, cut from `main` (or the epic's release branch);
+  `feature/<issue>-<slug>` or `fix/<issue>-<slug>` is the PR branch and
+  receives promoted, checked heads; issue number required in the name |`
+  (one line; the Stage and Practice cells and every other line of both
+  tables stay byte-identical to base `0a4af1e`). Mechanism: no second
+  exemption list and no code change. The Developer edits fixture line 9 to
+  this row and `README.md:585` to the same bytes (the only README change);
+  the case's existing byte-exact block match then pins the corrected row
+  like any other line, so any later drift of the row, or of any other cell,
+  fails `S777/practice-once`. The Developer's fixture command in the PR
+  becomes the two `sed` commands above with line 9 of the first output
+  replaced by the row, and the new fixture sha256. Extra falsifiers (each
+  its own diagnostic): README with the old row text (`short-lived
+  `feature/`/`fix/` branches off `main`...`) fails `S777/practice-once`;
+  the corrected row with one character changed in any cell, or the Stage or
+  Practice cell edited, fails the same; a mutation of any other practice or
+  mechanism cell still fails (the existing one-cell falsifiers, unchanged);
+  a fixture that keeps the old row while README carries the new one fails.
+  Red before the Developer change: fixture holds the new row, README holds
+  the old one, so `S777/practice-once` fails. S776's check `commit` together
+  with `feature/`/`fix/` and no `wip/` accepts the new row: the row has no
+  `commit`, contains `wip/`, and the case already skips the whole fixture
+  practice-table block by position.
 
 ### S778 — Folded text lands where the maintainer put it and keeps every command, path, link and issue reference (#791 AC4, AC5, AC7, AC9; concision rule)
 **Covers:** F16
