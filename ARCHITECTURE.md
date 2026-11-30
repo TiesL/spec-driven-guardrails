@@ -16485,3 +16485,110 @@ Tags: [V] verified, [A] Architect decision.
   whole-file comparison, every mutation control, #784 D2 and Q5.
   Recommendation: yes. If declined, the alternative is to keep `QA writes
   no test code.` in SKILL.md, which AC3 and S800 forbid, so #684 would stop.
+
+#### A72 addendum 2 (Architect, Planning, 2026-11-30): S709 on a partly integrated base (#684; Developer report 7293766474, finding DEV-1)
+
+Loop-back from Implementation. Evidence base: WIP head
+dbe7c860894b860b0939a924fe68d6053b3a0a45; `merge-base HEAD origin/main` =
+54665251ea0e2bb6710426fbd33a0f5425c74aec. A72 and addendum 1 are not
+edited; where this addendum differs, it replaces them.
+Tags: [V] verified, [A] Architect decision.
+
+- **Measured.** [V] S709 (`test/cases/s709_route_docs.sh`, the PY706 block)
+  is the only `TABLE` consumer with a dynamic base (`merge-base HEAD
+  origin/main`, or `892dec5` before the v0.8 release reached `main`).
+  S725, S627, S764 and S548 use fixed bases. [V] `reconstructed()` has two
+  states: every `TABLE` pair's new text is in the base (undo the pairs,
+  then apply `TABLE`), or the code applies `TABLE` to the base directly.
+  A base holding some pairs but not all (here `5466525`: the #706/#724
+  pairs, not #684's, and #684's fold changes the first `ORCHESTRATOR.md`
+  pair's new text) falls into the second state, and `apply()` raises
+  `706 substitution source not unique`. [V] No data layout avoids this:
+  folded or appended, a #684 new text is absent from `main` until #684
+  merges into `main`. [V] CI uses `fetch-depth: 0`, so CI fails the same
+  way. [V] S627 (`protected_a_checks`) already requires every one of the
+  three paths to equal the `TABLE` base plus the whole `TABLE`, and
+  asserts that this base equals its own A (`51178851`) for those paths.
+
+- **D11 — partial base: compare against the fixed `TABLE` base.** [A] The
+  Developer's patch (`/private/tmp/claude-501/dev684-s709-dynamic-base.patch`)
+  is the right fix, with one addition. A third state of `reconstructed()`:
+  when the dynamic base holds the new text of some `TABLE` pairs of the
+  path but not all, the expected bytes are the `TABLE` base
+  (`wip-706-substitutions.json` `base`) plus the whole `TABLE`, through the
+  same `controls()`. Addition: the self-test loop runs its controls
+  (unchanged sanctioned bytes accepted; extra byte, each omitted pair and
+  each wrong pair rejected) in a third state, `partial-integration`, with
+  the real merge-base bytes as baseline, whenever that base is partial.
+  Without it the branch the check actually uses has no mutation control.
+  Tested in a scratch worktree at dbe7c86 (patch
+  `/private/tmp/claude-501/arch684-s709-d11.patch`, sha256
+  aec96dbb95c203671e92d65ffbeecea4bdc0ec98885ef413570581d93404780f):
+  `./test/run.sh s709` passes, prints the `partial-integration` controls for
+  all three paths, and fails on one extra byte in `ORCHESTRATOR.md`.
+  - Rejected: a fixed base for S709 in every state. It also drops the
+    post-integration state (base == `main` holding every pair), which the
+    #706 S709 amendment requires, and it is a larger code change for no
+    extra protection. Rejected: a base from the release branch
+    (`origin/release/799-*`). Its tip does not hold the pairs of the item
+    being built either, so the same failure stays; and a work item based
+    on `main` has no release branch.
+
+- **Protection impact (exact).**
+  - Accept set: in every state S709 accepts exactly one byte string per
+    path. In the new state that string is `TABLE` base plus `TABLE`: the
+    bytes S627 already requires. Nothing is admitted that S627 rejects.
+  - Before D11, a partial base made S709 fail on any candidate. After D11
+    it passes only the exact sanctioned bytes. It never accepts candidate
+    bytes, a regex or an unlisted byte.
+  - What changes: in the partial state S709 no longer derives its expected
+    bytes from the merge-base. A change on `main` to one of the three
+    paths that is not in `TABLE` would make S709 fail in that state
+    instead of being carried along (the full state carries it, through
+    `restore()`). That is stricter, and the same as S627 today.
+  - Unchanged: the full and the empty state, the `release_base` logic, the
+    stamp check, every other S709 assertion, every recorded base (no new
+    base is introduced: the `TABLE` base is the one S725/S627 already
+    use), every other consumer, `TABLE` and the pair files.
+  - Lost: none. In the partial state S709 duplicates S627 for these three
+    paths, and has no check of its own against `main`'s current bytes.
+
+- **Reserved.** [A] D11 needs the maintainer. It is not contract text (the
+  path `test/cases/` is not in the panel's contract-text list), but it
+  changes a freeze consumer's comparison code and the base its expected
+  bytes come from. The maintainer's Q1 acceptance (comment 7291589897)
+  states "Bases ... unchanged" and covers D7's closed code list only, and
+  addendum 1 names "a base moves" under Violated when. Extending a
+  maintainer decision beyond its recorded scope is not the orchestrator's
+  (OR43), and the temporary-decision panel's allow-list does not name it.
+
+- **Later editors.** [A] Every later #799 item that edits a `TABLE` path
+  (#807 edits OR40; #803 and #804 are script-only unless they take their
+  optional contract edits) adds its own `backlog-<n>-substitutions.json`
+  and meets the same partial base until `release/799-*` merges into
+  `main`. Under D11 they need data only, no S709 code change. Without D11,
+  every one of them fails S709, and so does #684 itself, so #684 cannot
+  get a green CI and stops.
+
+- **Scenario impact (QA owns the text).** S808 says S709 admits the pairs
+  "with no consumer code change": with D11 that holds for every consumer
+  except S709, so S808 names S709's partial-state code (D11) beside D7's
+  code lines. S709's #706 amendment line ("Exercise both pre-integration
+  and post-integration baselines") gains the partial-integration state and
+  its controls. A Falsifier for S808: a mutant that survives in the
+  partial-integration state fails S709.
+
+- **Violated when** (added): S709's partial state accepts anything other
+  than the `TABLE` base plus the whole `TABLE`; the partial state runs
+  without its mutation controls; a new base is introduced for S709.
+
+- **AC consistency (#684).** None contradicted or narrowed. AC5's "pins in
+  scope" grows by S709's comparison code.
+
+- **Maintainer question (OR43).** Q2: accept D11, that S709, when its
+  merge-base with `origin/main` holds only some of the sanctioned `TABLE`
+  pairs, compares the three core files against the fixed `TABLE` base plus
+  the whole table (the bytes S627 already requires), and runs its mutation
+  controls in that state too? Recommendation: yes. If declined, #684
+  cannot pass S709 in CI until its own pairs are on `main`, which needs
+  #684 merged first, so #684 stops, and #807 after it.
