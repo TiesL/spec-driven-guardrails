@@ -100,9 +100,10 @@ open_pr_for() { # item branches... -> 0 when an open PR matches the item pattern
 # --- 3. evidence sources ------------------------------------------------------------------
 lsof_ok=0
 if command -v lsof >/dev/null 2>&1; then
-  # a failing or empty listing is unreadable, which counts as in use
-  lsof -a -d cwd -Fn > "$box/lsof.raw" 2>/dev/null
-  if [ -s "$box/lsof.raw" ]; then sed -n 's/^n//p' "$box/lsof.raw" > "$box/cwds" && lsof_ok=1; fi
+  # a listing counts only on exit 0 with output; any other result is unreadable, which counts as in use
+  if lsof -a -d cwd -Fn > "$box/lsof.raw" 2>/dev/null && [ -s "$box/lsof.raw" ]; then
+    sed -n 's/^n//p' "$box/lsof.raw" > "$box/cwds" && lsof_ok=1
+  fi
 fi
 cwd_under() { # path -> 0 when a process cwd is at or under it
   local p="$1" q c
@@ -112,19 +113,110 @@ cwd_under() { # path -> 0 when a process cwd is at or under it
   done < "$box/cwds"
   return 1
 }
+words_bad() { # body allowed-keys -> prints the first offence, nothing when the body is valid
+  # printable ASCII; single-space separated key=value words; known keys, each once, none empty
+  printf '%s\n' "$1" | awk -v allowed=" $2 " '
+    { if ($0 ~ /[^ -~]/) { print "characters"; exit }
+      if ($0 == "" || $0 ~ /^ / || $0 ~ / $/ || $0 ~ /  /) { print "spacing"; exit }
+      n = split($0, w, / /)
+      for (i = 1; i <= n; i++) {
+        e = index(w[i], "=")
+        if (e < 2) { print "word " w[i]; exit }
+        k = substr(w[i], 1, e - 1)
+        if (index(allowed, " " k " ") == 0) { print "key " k; exit }
+        if (e == length(w[i])) { print k; exit }
+        if (k in seen) { print "repeated " k; exit }
+        seen[k] = 1
+      } }'
+}
 has_disposition() { # path -> 0 when a valid resource-disposition covers it
   local l d
   while IFS= read -r l; do
+    [ -z "$(words_bad "${l#resource-disposition: }" 'path disposition decision')" ] || continue
+    [ -n "$(kv "$l" decision)" ] || continue
     [ "$(kv "$l" path)" = "$1" ] || continue
     d="$(kv "$l" disposition)"
     case "$d" in
       archive:*|patch:*) return 0 ;;
-      discard) [ -n "$(kv "$l" decision)" ] && return 0 ;;
+      discard) return 0 ;;
     esac
   done < "$box/disp"
   return 1
 }
-agent_returned() { grep -q "^dispatch: .*agent=$1\( \|\$\)" "$box/dispatch"; }
+agent_returned() { # agent -> 0 when a dispatch line has the word agent=<agent> and the reported size
+  awk -v a="agent=$1" '
+    { ag = 0; tk = 0; tl = 0
+      for (i = 1; i <= NF; i++) {
+        if ($i == a) ag = 1
+        if ($i ~ /^tokens=[0-9]+[km]?$/) tk = 1
+        if ($i ~ /^tools=[0-9]+$/) tl = 1
+      }
+      if (ag && tk && tl) f = 1 }
+    END { exit !f }' "$box/dispatch"
+}
+
+# --- 3b. worktree list, read once: record validation and the unrecorded pass use it -----------
+wt_ok=0; : > "$box/wts"; : > "$box/wts_n"
+if wl="$(git -C "$top" worktree list --porcelain 2>/dev/null)"; then
+  wt_ok=1
+  printf '%s\n' "$wl" | sed -n 's/^worktree //p' > "$box/wts"
+  while IFS= read -r w; do
+    n="$(norm "$w")"; [ "$n" = "$top_n" ] || printf '%s\n' "$n" >> "$box/wts_n"
+  done < "$box/wts"
+else note 'git worktree list failed'; fi
+
+# --- 3c. record validation ---------------------------------------------------------------------
+is_within() { # path root -> 0 when path is root or lies under it
+  [ "$2" = / ] && return 0
+  case "$1" in "$2"|"$2"/*) return 0 ;; esac
+  return 1
+}
+strict_under() { case "$1" in "$2"/*) return 0 ;; esac; return 1; }
+canon_dir() { local c; c="$(norm "$1")"; while [ "${#c}" -gt 1 ] && [ "${c%/}" != "$c" ]; do c="${c%/}"; done; printf '%s' "$c"; }
+home_n=''; case "${HOME:-}" in /*) home_n="$(canon_dir "$HOME")" ;; esac
+tmp_n="$(canon_dir "${TMPDIR:-/tmp}")"
+printf '%s\n' "$tmp_n" > "$box/roots"
+printf '%s\n' "$scans" | while IFS= read -r s; do
+  [ -n "$s" ] && [ -d "$s" ] && printf '%s\n' "$(canon_dir "$s")"
+done >> "$box/roots"
+path_ok() { # kind path -> 0 when the path may name a resource of that kind
+  local kind="$1" p="$2" c r
+  if [ "$kind" = stash ]; then
+    case "$p" in *[!0-9a-f]*) return 1 ;; esac
+    [ "${#p}" = 40 ]; return
+  fi
+  case "$p" in /*) ;; *) return 1 ;; esac
+  case "$p" in *[!A-Za-z0-9._/+@-]*|*/|*//*|*/./*|*/.|*/../*|*/..) return 1 ;; esac
+  c="$(norm "$p")"
+  [ "$c" != / ] || return 1
+  is_within "$top_n" "$c" && return 1
+  [ -z "$home_n" ] || ! is_within "$home_n" "$c" || return 1
+  if [ "$kind" = worktree ]; then
+    [ "$wt_ok" = 1 ] && grep -qxF -- "$c" "$box/wts_n"; return
+  fi
+  while IFS= read -r r; do
+    [ -n "$r" ] && [ "$r" != / ] && strict_under "$c" "$r" && return 0
+  done < "$box/roots"
+  return 1
+}
+bad_field=''
+validate_record() { # line -> 0 when valid; else sets bad_field
+  local line="$1" f v
+  bad_field="$(words_bad "${line#resource: }" 'kind path session agent item scope base head created')"
+  [ -z "$bad_field" ] || return 1
+  for f in kind path session item scope; do
+    [ -n "$(kv "$line" "$f")" ] || { bad_field="missing $f"; return 1; }
+  done
+  case "$(kv "$line" kind)" in clone|worktree|scratch|stash) ;; *) bad_field=kind; return 1 ;; esac
+  case "$(kv "$line" scope)" in item|release) ;; *) bad_field=scope; return 1 ;; esac
+  v="$(kv "$line" agent)"
+  case "$v" in *[!A-Za-z0-9._-]*) bad_field=agent; return 1 ;; esac
+  v="$(kv "$line" item)"
+  case "$v" in "#"[1-9]*) ;; *) bad_field=item; return 1 ;; esac
+  case "${v#\#}" in *[!0-9]*) bad_field=item; return 1 ;; esac
+  path_ok "$(kv "$line" kind)" "$(kv "$line" path)" || { bad_field=path; return 1; }
+  return 0
+}
 
 # --- 4. per recorded resource ---------------------------------------------------------------
 : > "$box/seen"
@@ -132,9 +224,12 @@ check_resource() { # one resource: line
   local line="$1" kind path owner agent item scope reasons="" tips sha d gd
   kind="$(kv "$line" kind)"; path="$(kv "$line" path)"; owner="$(kv "$line" session)"
   agent="$(kv "$line" agent)"; item="$(kv "$line" item)"; item="${item#\#}"; scope="$(kv "$line" scope)"
-  [ -n "$path" ] || return 0
+  if ! validate_record "$line"; then
+    note "resource record rejected (invalid $bad_field): $(printf '%s' "$line" | tr -c ' -~' '?')"
+    return 0
+  fi
   printf '%s\n' "$(norm "$path")" >> "$box/seen"
-  grep -qF -- " path=$path " "$box/removed" 2>/dev/null && return 0
+  awk -v p="resource-removed: path=$path head=" 'index($0, p) == 1 { f = 1 } END { exit !f }' "$box/removed" && return 0
   add() { reasons="${reasons:+$reasons,}$1"; case "$1" in unverifiable*) incomplete=1 ;; esac; }
 
   # due event
@@ -186,7 +281,8 @@ check_resource() { # one resource: line
           while IFS= read -r sha; do has_disposition "$sha" || { add stash; break; }; done < "$box/stashes"
         else add unverifiable:stash; fi
         if [ "$lsof_ok" = 0 ]; then add unverifiable:lsof; elif cwd_under "$path"; then add active:lsof; fi
-        [ -z "$(find "$gd" -name '*.lock' 2>/dev/null | head -n 1)" ] || add active:lock
+        find "$gd" -name '*.lock' > "$box/locks" 2>/dev/null || add unverifiable:lock
+        [ ! -s "$box/locks" ] || add active:lock
         [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || add active:owner-unverified
       fi ;;
   esac
@@ -204,10 +300,9 @@ report_unrecorded() { # path
   printf 'unrecorded %s\n' "$1"
 }
 if [ "$log_failed" = 0 ]; then
-  if wl="$(git -C "$top" worktree list --porcelain 2>/dev/null)"; then
-    printf '%s\n' "$wl" | sed -n 's/^worktree //p' | while IFS= read -r w; do echo "$w"; done > "$box/wts"
+  if [ "$wt_ok" = 1 ]; then
     while IFS= read -r w; do report_unrecorded "$w"; done < "$box/wts"
-  else note 'git worktree list failed'; fi
+  fi
   origin="$(git -C "$top" remote get-url origin 2>/dev/null)"
   printf '%s\n' "$scans" | while IFS= read -r s; do
     [ -n "$s" ] && [ -d "$s" ] || continue
