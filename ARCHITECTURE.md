@@ -15375,6 +15375,148 @@ names the path, stderr has the root note, and the run ends
 **Effort:** QA small (four controls, no new fake). Developer small
 (about 15 script lines). Reviewer small.
 
+#### Addendum 2, amendment 4 (#787): a `due` line only in a complete run (third OR20 step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `5532709`
+(PR #790 into `release/742-process-hygiene`). Source: Review rounds 5
+and 6 of PR #790. Round 5 left a high open
+(`unrecorded-scan-entry-forges-due-line`, with its lens duplicate),
+fixed at `5532709`. Round 6 left one medium open:
+`partial-log-extraction-still-authorizes-due` (Codex lens, CONFIRMED).
+Addendum 2 and amendments 1–3 stand; C1–C3 and E1–E4 stand. The Module
+and its Interface (arguments, line shapes, exit codes) do not change.
+
+**OR20 judgment: design change.** Every round since round 1 found
+another input whose failure the reporter *reports* (a `note` or an
+`unverifiable:` reason, so `result=incomplete`, as C2 requires), while a
+`due` line built partly from that input still goes out. Amendments 1–3
+made each failure visible; none tied visibility to the verdict. The
+cause is structural: `check_resource` prints its verdict per record,
+before the run knows whether its shared inputs were whole. The round 6
+instance shows it plainly: the log `grep` fails after one match, the
+note is written, `result=incomplete` is printed, and the record that
+was extracted is still `due`. A partial read can also manufacture a
+record: the grammar allows any field order, so a line cut inside `path=`
+after the other required fields is a valid record naming a parent
+directory. Patching this extraction (per-issue scoping) leaves every
+other shared source to be argued one by one, which is what rounds 1–6
+did. One rule at the single output point closes the class.
+
+**F — no `due` line in an incomplete run.** The reporter decides its
+verdicts as today, but holds every stdout line until the end of the
+run. Then:
+
+- If the run ends `result=complete`, the lines are printed unchanged.
+- If it ends `result=incomplete` (any `note`, which covers every log,
+  PR list, worktree list, `HOME`, root and rejected-record failure, or
+  any `unverifiable:` reason on any resource), each held
+  `due <path> item=#n` is printed as
+  `keep <path> item=#n reason=unverifiable:run`. `keep` and
+  `unrecorded` lines are printed unchanged.
+
+So `due` implies `result=complete`. Every present and future instance
+of the class reduces to the question C2 already asks and tests already
+pin: does the failure set `incomplete`? `unverifiable:run` is in the
+contract's `unverifiable:<check>` family (check 7), as `missing`,
+`lock` and `pulls` are; no contract text names each token. An exit 1
+before the end prints no verdict at all.
+
+**O — stdout is built only from validated or control-free values.**
+Already true at `5532709` (the round 6 primary audit): `due` and `keep`
+paths pass `validate_record`, `item` is digits, reasons are fixed
+strings, an `unrecorded` path has no control character, and stderr
+values pass `tr -c ' -~' '?'`. Recorded here so a later change keeps
+it. Amendment 3's audit row "An unrecorded entry: report-only" now
+reads: "a control-character entry is dropped with a `note`; others are
+report-only".
+
+**Per-issue scoping, rejected.** Dropping the records of an issue whose
+log read failed closes this instance only. It needs a record-to-issue
+map, and the next shared source (worktree list, roots, `lsof`, `HOME`,
+PR list) again needs its own blast-radius argument. F needs neither.
+
+**Cost, accepted as a residual.** One unverifiable resource now keeps
+every resource in that run. The commonest case is a recorded path that
+vanished (`unverifiable:missing`, for example a cleaned `TMPDIR`). The
+removal step already re-runs the reporter per issue, which bounds the
+effect to that issue. A host-wide failure (`lsof`, `HOME`, worktree
+list) already kept every directory resource; D2 accepted that
+direction. F never makes the reporter remove more.
+
+**Consistency.** D5 ("listed with the reason as `result=incomplete`,
+never as removable") holds, more strongly: nothing in such a run is
+removable. The contract's "Any failed or unreadable check adds a reason
+and keeps the resource" holds. "Removal. Only for a `due` line" needs
+no "and only when the run ends `result=complete`": with F the reporter
+cannot print both. Adding the sentence would duplicate the guard as an
+OR43 change with freeze-allowance and S741 cost. No contract, PRD or
+`ORCHESTRATOR.md` text.
+
+**Instances closed.** `partial-log-extraction-still-authorizes-due`
+(medium, filed `code`): in, by F. The class is not changed; the gap
+started in C2's wording, so the route is Architect (this step), QA,
+Developer, fresh Reviewer. `unrecorded-scan-entry-forges-due-line` and
+`unrecorded-line-prints-raw-path-forges-due-line`: resolved at
+`5532709`; O records their invariant. `clone-record-names-subdirectory-of-other-repo`
+(low): still out, #794. F does not touch it (no failed read is
+involved).
+
+**What QA pins (red at `5532709`, green after; fixtures are QA's).**
+Defaults as in amendments 1–3. Green for a "held" path means
+`keep <path> item=#n reason=unverifiable:run` and `result=incomplete`.
+
+- **A4-0, universal postcondition.** `expect_result incomplete` in
+  `test/fixtures/role-resources-726.sh` also fails when any stdout line
+  begins `due `. Every S736–S740 run that ends incomplete then checks
+  F. Red at `5532709`: A4-1 to A4-3 below, at least.
+- **A4-1, partial log extraction** (the lens reproduction, S739 E3).
+  Two valid scratch records for merged #874, `RR_GREP_MODE=log`. Red:
+  `due $W/g1-874` with `result=incomplete`. Green: `$W/g1-874` held, no
+  `due` line, the note names the log. The working-`grep` counterpart
+  (both `due`, `result=complete`) stays.
+- **A4-2, cross-record.** In one run: a valid due-eligible scratch
+  record, and a rejected record (`path=$T/review notes`). Red: `due`
+  for the valid one with `result=incomplete`. Green: held. Control:
+  without the bad record, `due` and `result=complete`.
+- **A4-3, per-resource unverifiable.** Two scratch records of one merged
+  item: one path absent (`unverifiable:missing`), one eligible. Red:
+  `due` with `result=incomplete`. Green: held. This pins the accepted
+  cost.
+- **A4-4, early exit.** No `due` line on stdout when the reporter exits
+  1 (an existing exit-1 case is enough). Green before and after.
+- Existing assertions that expect `due` in a run that ends incomplete
+  are now wrong by design. QA splits each such run so every `due`
+  control runs alone in a complete run; A4-0 finds them.
+- Every amendment 1–3 control stays green.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `check_resource` and `report_unrecorded` append their line to a
+    bash array (`out+=("…")`) instead of printing it. No file, so no
+    write can fail part-way.
+  - After step 5: loop over `${out[@]+"${out[@]}"}`. With
+    `incomplete=1`, a `due ` line becomes
+    `keep ${l#due } reason=unverifiable:run`; others print unchanged.
+    Then the `result=` line.
+  - Every `note` and `add` keeps running in the main shell, never in
+    a `$(…)` or a pipe, so `incomplete` reaches the gate.
+  - Header comment: one line for F and one for O. Bash 3.2, read-only.
+- `CHANGELOG.md`, #787 entry: add "a run that ends `result=incomplete`
+  prints no `due` line; such resources are kept
+  (`unverifiable:run`)".
+- No contract, PRD, scenario-id or `ORCHESTRATOR.md` text.
+
+**Scenarios affected:** S739 (A4-1), S736 (A4-2, A4-3, A4-4), the
+shared fixture helper (A4-0, all of S736–S740). No new scenario id.
+
+**AC consistency:** AC7 is widened: a failed read keeps every resource
+of the run, not only those that read it. Other ACs: none.
+
+**Effort:** QA small to medium (one helper line, three controls, run
+splits that A4-0 finds). Developer small (about 12 script lines).
+Reviewer small.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
