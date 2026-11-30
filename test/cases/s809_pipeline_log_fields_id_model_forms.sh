@@ -106,4 +106,13 @@ $BIG
 [ "$out" = "line 2 (agent unknown): reported size over the limit without a reason" ] || fail "S809/xi — $out"
 [ "$st" = 0 ] || fail "S809/xi — exit $st"
 
+
+# (xii) an id line never binds across an intervening dispatch line
+run "$H
+- Test model=claude-opus-5-5 continued=no rule=OR13 tokens=200000 tools=1
+- Test agent=zy98xw76vu model=claude-opus-5-5 continued=no rule=OR13 tokens=1k tools=1
+agent id Zzzzzzzz9 reason=big"
+[ "$out" = "line 2 (agent unknown): reported size over the limit without a reason" ] || fail "S809/xii — $out"
+[ "$st" = 0 ] || fail "S809/xii — exit $st"
+
 test_done
