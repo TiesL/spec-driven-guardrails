@@ -62,11 +62,14 @@ repo = world['repo']
 
 def emit(value, jq=None):
     if jq:
-        done = subprocess.run(['jq', '-r', jq], input=json.dumps(value), text=True,
+        # bytes, not text: universal newlines would turn a CR in a log line into a line break (#787 C3)
+        done = subprocess.run(['jq', '-r', jq], input=json.dumps(value).encode(),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        sys.stdout.write(done.stdout)
+        sys.stdout.flush()
+        sys.stdout.buffer.write(done.stdout)
+        sys.stdout.buffer.flush()
         if done.returncode:
-            sys.stderr.write(done.stderr)
+            sys.stderr.write(done.stderr.decode())
             sys.exit(done.returncode)
     else:
         print(json.dumps(value))

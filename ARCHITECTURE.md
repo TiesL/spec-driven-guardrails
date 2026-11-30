@@ -14707,6 +14707,816 @@ orchestrator writes the log line". No other AC is affected.
 Developer small (about 10 script lines, one contract clause). Reviewer
 small.
 
+#### Addendum 2 (#787): `role-resources.sh` validates its input and fails closed on every read
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Release head
+`0a4af1e` (release PR #775, epic #742), PR base
+`release/742-process-hygiene`. Source: the merge-risk exercise on #775
+(no authority), findings `A-resource-path-truncation`,
+`A-activity-checks-fail-open`, `A-dispatch-is-not-completion`,
+`F2-resource-path-item-unvalidated-rm`; maintainer decision "Fix first"
+(2026-11-30). Product ACs AC1–AC8 of #787. A68's invariants stay: the
+reporter is read-only; an unverifiable answer keeps; a failed read or an
+invalid input never yields `due`. Rule text and the PRD sentence below are
+proposals (OR43); the maintainer questions are in the Architect report of
+#787.
+
+**Design: one Module, deeper.** `role-resources.sh` stays the only Module;
+its Interface (arguments, the `due`/`keep`/`unrecorded` lines,
+`result=`, exit codes) does not change. Validation sits at one place, the
+entry of the per-record check, so every check below it sees only valid
+fields (deletion test: removing it pushes the same checks into each caller
+of `kv`, the awk matchers and the orchestrator's `rm -r`). No new flag,
+config value or file.
+
+**Q1 — "returned" (AC4).** An agent counts as returned only when a
+`dispatch:` line has the exact word `agent=<X>` and also the reported size,
+a word `tokens=<n>[k|m]` and a word `tools=<n>`. OR22 makes the size the
+dispatch *result*, so it exists only after the agent returned, whenever the
+line is written or edited. A line without both words is the at-dispatch
+shape and leaves `active:owner-unverified`. The `agent=` value is matched
+as a fixed word, never as a regex (today `agent=.*` matches any dispatch
+line). This closes AC4 without an OR22 change: the script rule holds under
+either reading of "at dispatch". A completion field or "never accept" were
+rejected: the first adds a log field for a fact the size already proves,
+the second makes every foreign-session resource unremovable.
+
+**Q2 — record grammar (AC1).** A `resource:` line after its prefix is a
+sequence of space-separated words, each `key=value` with a key from
+`kind path session agent item scope base head created`, each key at most
+once, and only printable ASCII. Values never contain a space. A space in a
+path therefore fails as an unknown word (`notes` in
+`path=/tmp/review notes`). Any failure **rejects the record**: no `due` or
+`keep` line, a stderr note `resource record rejected (invalid <field>):
+<line>` (unprintable bytes shown as `?`), and `result=incomplete`. The
+rejected record's path is not marked seen, so a worktree or `--scan` clone
+there is still reported `unrecorded`. Supporting spaces (quoting,
+last-field) was rejected: it changes the record format every writer uses,
+and the orchestrator's `rm -r <path>` would then need quoting rules too.
+
+**Q3 — path rule (AC6), per kind.**
+
+- `stash`: 40 lowercase hex.
+- Others: absolute; no `.` or `..` segment, no empty segment, no trailing
+  `/`; characters only `A-Za-z0-9._/+@-` (no glob, quote, `$` or space, so
+  the orchestrator's pasted `rm -r` cannot expand).
+- Canonical form: `norm` (resolves symlinks for an existing directory). A
+  missing path is never `due` anyway (`unverifiable:missing` or `:git`).
+- Excluded: canonical path equal to or an ancestor of the checkout top, or
+  of the canonical `$HOME`; `/`.
+- Allowed root: `clone` and `scratch` lie strictly under the canonical
+  `${TMPDIR:-/tmp}` or strictly under a canonical `--scan` directory;
+  `worktree` is a non-main entry of this checkout's `git worktree list`.
+  That list is read once before the per-record pass (and reused by the
+  unrecorded pass); if it fails, `note` and reject every `worktree` record.
+- A clone kept outside the temporary directory needs its parent as
+  `--scan`, as the leftover report already passes the scratchpad parent.
+- The scratch kind still runs its full set (due event, lsof, owner).
+
+**Q4 — item and other fields (AC5).** `item=` is `#` then
+`[1-9][0-9]*`, for `scope=item` and `scope=release` alike. `scope` is
+`item` or `release`; `kind` one of the four; `session` non-empty;
+`agent` absent or `[A-Za-z0-9._-]+`. The awk matchers stay: a validated
+item is digits only and carries no regex metacharacter. `base`, `head`,
+`created` are not read by the reporter and get only the word rule.
+
+**Q5 — validation point.** In the reporter, which is the mechanical
+backstop for the F2 route. Follow-up lines use the same word rule:
+a `resource-disposition:` line counts only if it is exactly the words
+`path=`, `disposition=`, `decision=` (each once); otherwise it counts for
+nothing (fail closed: `closed-unmerged` and `stash` stay). The
+`resource-removed:` match is anchored on `resource-removed: path=<p> head=`
+so a spaced path cannot match a shorter one (it only suppresses output, never
+yields `due`). Whether the contract also tells the orchestrator to check a
+role-reported path before copying it is a maintainer question.
+
+**Q6 — non-zero exits (AC2, AC3).** `lsof_ok=1` only when
+`lsof -a -d cwd -Fn` exits 0 and its output is non-empty; any other exit is
+`unverifiable:lsof`, partial output or not. Exit 1 with partial output
+cannot be told apart from a real failure from the exit status or the `-F`
+output, so the strict rule is the only fail-closed one. Cost: on a host
+where `lsof` exits non-zero on every run, every clone and scratch resource
+is kept and the result is `incomplete`. Acceptance of that cost is a
+maintainer question.
+
+**AC3: in.** It is not handled at `0a4af1e`: line 189 tests only whether
+`find`'s output is empty, so a search that fails before reaching a lock
+reports no lock. Rule: `find "$gd" -name '*.lock'` to a file; non-zero
+exit is `unverifiable:lock`, otherwise non-empty is `active:lock`.
+
+**Residual, out of scope:** `git for-each-ref` failure in the `open-pr`
+check is ignored (same class, no economical Seam). A path under the
+temporary directory that is not the recorded resource stays a trust
+assumption (Addendum 1, D3).
+
+**What QA pins (red at `0a4af1e`, green after; fixtures are QA's):**
+
+- AC1: `path=$T/review notes` plus an existing `$T/review`, PR merged,
+  current session, lsof `other`. Red: `due $T/review`. Green: no stdout
+  line names `$T/review`, stderr names `path=$T/review notes`,
+  `result=incomplete`; same on re-run.
+- AC2: fake `lsof` mode `partial` (prints `p1`/`fcwd`/`n/`, exits 1). Red:
+  `due`. Green: `keep … unverifiable:lsof`, `result=incomplete`, for clone
+  and scratch. Exit-0 modes stay as today.
+- AC3: fake `find` first on PATH that runs the real `find` and exits 1.
+  Red: `due`. Green: `keep … unverifiable:lock`, `result=incomplete`.
+- AC4: foreign session, `agent=a-89`, log line
+  `dispatch: role=Developer agent=a-89 continued=no`. Red: `due`. Green:
+  `active:owner-unverified`. Pair: `dispatch: agent=a-89 role=Developer
+  stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k
+  tools=12` gives no `owner-unverified`. Control `agent=.*` with any dispatch
+  line: red `due`, green rejected. The existing S736/S738 green dispatch
+  lines gain `tokens=`/`tools=`.
+- AC5: `item=#.*` and `item=.*` with merged `feature/5-x`. Red: `due`.
+  Green: rejected, `result=incomplete`. `item=12x`, `item=`, `item=5`
+  (no `#`) and `scope=release` with `item=#.*`: never `due`. Valid
+  `item=#5` unchanged.
+- AC6 (scratch kind, PR merged, current session): `path=$HOME` (HOME set to
+  a fixture dir), the checkout top, a relative path that exists from the
+  cwd, `$T/a/../b`. Each red: `due`. Outside root: `TMPDIR=$T/tmproot`,
+  victim at `$T/outside`, no `--scan`: red `due`; green rejected; the same
+  path with `--scan $T` is accepted. A non-worktree path as `kind=worktree`:
+  rejected. A symlink under the root that resolves to the checkout:
+  rejected.
+- Follow-ups: a `resource-disposition:` with a spaced path or an extra word
+  leaves `closed-unmerged`.
+- AC7: the read-only witness (S740) stays green with the fake `find`;
+  existing fixtures keep their resources under `TMPDIR` or pass `--scan`.
+- AC8: S741 asserts the accepted contract sentences; a plant without them
+  fails. The freeze allowances (`role_contracts_expected` in
+  `test/fixtures/merge-risk-646.py`, s725, the #782 substitutions file
+  pattern) sanction exactly the accepted text, so s626, s659 and s725 stay
+  byte-pinned. S742 keeps OR22 byte-identical unless the maintainer amends
+  it.
+
+**What the Developer changes:**
+
+- `role-resources.sh`: `validate_record` at the entry of `check_resource`
+  (Q2–Q4); `path_ok` per kind (Q3); the worktree list read moved before
+  step 4; `lsof` status checked (Q6); `find` to a file with status (AC3);
+  `agent_returned` as an awk fixed-word match with the size words (Q1);
+  `has_disposition` word rule and the anchored `resource-removed:` match
+  (Q5). Header comment updated. Bash 3.2.
+- Contract text, CHANGELOG and PRD only as the maintainer accepts them
+  (#787 Architect report, questions 1, 3, 6). `ORCHESTRATOR.md`: no change
+  unless question 2 is answered otherwise.
+
+**Scenarios affected:** S736 (record grammar, path and item rules,
+rejection output), S737 (lock search failure), S738 (lsof exit status,
+owner rule, agent match), S739 (item rule on due events, disposition word
+rule), S740 (witness with fake `find`), S741 (contract text), S742 (OR22
+unchanged). No new scenario id.
+
+**AC consistency:** AC1, AC5, AC6 narrowed: "kept with a stated reason" is
+met by a rejected record, a stderr reason and `result=incomplete`, not a
+stdout `keep` line (a rejected record has no trustworthy path to print).
+AC4: "the exact line shapes the contract documents" are the OR22 line
+without and with its size words. AC8 asks for Q1–Q3; Q4–Q6 are recorded
+too. AC2, AC3, AC7: none.
+
+**Effort:** QA medium (about 14 controls, two fake modes, freeze pairs).
+Developer small to medium (about 50 script lines). Reviewer small.
+
+#### Addendum 2, amendment 1 (#787): containment against the checkout and its worktrees, fail-closed helpers, trailing CR
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `88b58b0`
+(PR #790 into `release/742-process-hygiene`). Source: Review round 1 of
+PR #790, findings `resource-path-inside-checkout-or-worktree` and
+`path-inside-checkout-not-excluded` (one defect),
+`worktree-kind-admits-main-checkout`, `grammar-check-failure-accepted`,
+`canonicalization-failure-accepted` and
+`resource-path-canon-failure-falls-back-raw` (one defect),
+`home-exclusion-wording-ancestor-only`, `crlf-log-lines-reject-everything`,
+`s736-no-linked-worktree-control`. This amendment replaces the "Excluded"
+and "Allowed root" bullets of Q3 and adds rules C1–C3. Everything else in
+Addendum 2 stands. The Module and its Interface do not change.
+
+**C1 — containment (AC6).** Before the per-record pass, the reporter
+builds the protected set P from the one `git worktree list --porcelain`
+read: every `worktree` entry, canonicalised, plus the canonical checkout
+top. The **main worktree** is the first `worktree` entry of that list
+(git lists it first, also for a bare repository). It is not the checkout
+top, which is the main worktree only when the reporter runs there.
+
+- `clone`, `scratch`: the canonical path `c` is rejected when, for any
+  member `q` of P, `c` equals `q`, lies under `q`, or is an ancestor of
+  `q`. This covers a path inside the checkout (including its `.git`), a
+  worktree, a path inside a worktree, and a directory that holds
+  worktrees. The allowed-root rule (strictly under the canonical
+  temporary directory or a canonical `--scan` directory) stays.
+- `worktree`: `c` equals a member of P that is neither the main worktree
+  nor the checkout top, and no other member of P is under it or an
+  ancestor of it (no nested worktree).
+- `$HOME`: equal to or an ancestor of the canonical `$HOME` is rejected,
+  as before. A path under `$HOME` stays allowed, because `--scan`
+  directories and worktrees usually lie there.
+- If the worktree list read fails, P is unknown: `note` once and reject
+  every `clone`, `scratch` and `worktree` record. Stash records are not
+  affected.
+
+Residual: a checkout made with `--separate-git-dir` keeps its git
+directory outside P. The F2 route needs a record naming that directory;
+it is not covered.
+
+**C2 — fail closed for every helper (AC7).** General rule: a helper that
+the validity, containment or a check outcome depends on returns a status.
+Its failure takes the branch that rejects or keeps, never one that leads
+toward `due`, and adds a `note` or `unverifiable:` reason, so the run ends
+`result=incomplete`. Where a helper's "no" leads toward `due`, "no" and
+"could not tell" must be different statuses. Instances:
+
+- `words_bad`: a non-zero exit is an offence (`checker`), output or not.
+  In `validate_record` the record is rejected (`invalid checker`). In
+  `has_disposition` the line counts for nothing.
+- `norm`: returns non-zero, and prints nothing, when its argument is an
+  existing directory and `cd -P` or `pwd` fails. A missing path or a
+  non-directory still prints the lexical form with status 0 (such a path
+  is never `due`). Callers:
+  - `path_ok`: failure rejects the record (`invalid path`). `path_ok`
+    hands the canonical form to `check_resource`, which uses it for
+    `seen` and `cwd_under`. Nothing canonicalises the same path twice.
+  - The checkout top: failure exits 1, like "not inside a git checkout".
+  - A worktree list entry: failure counts as a failed list read (C1).
+  - A root (`TMPDIR` or `--scan`): failure drops the root, with a `note`.
+  - `report_unrecorded` is exempt. It only prints, so the lexical form
+    stays.
+- `$HOME`: unset, empty, not absolute, not an existing directory, or not
+  canonicalisable: `note` once and reject every `clone`, `scratch` and
+  `worktree` record. Today the exclusion is skipped without a note.
+- The worktree list: see C1.
+- `open_pr_for`: its awk exits 0 on a match and 1 on none. Any other
+  status is `unverifiable:pulls`, not "no open PR". Today an awk failure
+  reads as "no open PR" and can lead to `due`.
+
+The other predicates already fold a failure into the branch that keeps.
+These are `pr_merged_*`, `agent_returned`, `has_disposition`'s match, the
+`resource-removed:` match and `has_line`. `kv` returns empty on failure,
+which fails a required field and makes `agent` absent. These need no
+change. The `for-each-ref` residual of Addendum 2 stays.
+
+**C3 — trailing CR.** A Pipeline log edited in the browser carries
+`\r\n`. OR22 has the orchestrator edit the size into the dispatch line
+after return, so this is a normal path. Stripping one trailing CR from
+every log line is chosen over rejecting the line with a note that names
+CR. Rejection would leave every browser-edited log `result=incomplete`
+for good. The strip runs once per issue, on the extracted Pipeline log
+text, before the four `grep` extractions: awk `{ sub(/\r$/, ""); print }`.
+Its failure counts as an unreadable log (`note`, `log_failed=1`), as C2
+requires. A CR anywhere else, including a second trailing CR, still
+fails the character rule.
+
+**Contract text.** C1 makes the accepted D1 sentence promise less than
+the reporter enforces. `home-exclusion-wording-ancestor-only` also asks
+for a wording change. Whether D1 is amended is a maintainer question
+(OR43). The exact text is in the #787 Architect report (question 1).
+Either way, this amendment and the script carry the rule.
+
+**What QA pins (red at `88b58b0`, green after; fixtures are QA's).**
+Unless stated, every record is `kind=scratch`, the item PR is merged,
+the session is current, `lsof` is `other`, and the checkout `$MAIN` and
+the worktrees `$W/wts/*` lie under `TMPDIR=$W`. Red means the path gets
+a `due` line with `result=complete`. Green means the record is
+rejected: no stdout line names the path, stderr names it, and the run
+ends `result=incomplete`.
+
+- C1, from `$MAIN`: `$MAIN/sub`, `$MAIN/.git`, `$W/wts/wt1` (a linked
+  worktree with an uncommitted file), `$W/wts`.
+- C1, run with `--cwd` a linked worktree `L` and a clean `$MAIN`:
+  `kind=worktree path=$MAIN` and `kind=scratch path=$MAIN/skills`.
+- C1 controls, green before and after: `$W/ok-scratch` stays `due`. A
+  clean linked worktree as `kind=worktree`, run from `$MAIN`, stays `due`.
+- C1 with a fake `git` that fails `worktree list`: a valid scratch
+  record. Today: `due`.
+- C2 `words_bad`: a fake `awk` first on PATH that exits 2 with no output
+  when given `-v allowed=` with the record keys, and runs the real `awk`
+  otherwise. Record `path=$T/review notes` plus an existing `$T/review`.
+  Today: `due $T/review`. Second mode: it fails only for the disposition
+  keys, on a closed issue with a valid `discard` line. Today: `due`.
+  Green: `keep … closed-unmerged`.
+- C2 `norm`: `$W/l` is a symlink to the fixture `$HOME`, and `$W/l/nox`
+  is mode 600. Record `$W/l/nox`. Skip this control when running as root.
+  Control: a symlink under `$W` to a normal directory under `$W` stays
+  `due`.
+- C2 `$HOME`: a valid scratch record with `HOME` unset (`env -u HOME`),
+  and with `HOME=rel`. Green: the stderr note names the home directory.
+  Control: a valid stash record is not rejected for that reason.
+- C2 `open_pr_for`: a fake `awk` that fails when its program tests
+  `$2=="open"`. A clean clone with an open PR for the item. Today: `due`.
+  Green: `keep … unverifiable:pulls`.
+- C3: a valid record line and a dispatch line with `tokens=40k tools=12`,
+  each ending in `\r`. Today: the record is rejected (`characters`) and
+  `owner-unverified` is shown. Green: same output as the line without CR.
+  Control: a line ending in `\r\r`, or with a mid-line `\r`, stays
+  rejected.
+- If the maintainer amends D1: S741 asserts the new sentence, and a plant
+  carrying the old one fails.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `norm` returns a status (C2).
+  - The protected set and main worktree come from the one list read (C1).
+  - `path_ok` gets the containment test per kind and hands out the
+    canonical path.
+  - `HOME` and root canonicalisation fail closed.
+  - `words_bad` status is checked in `validate_record` and
+    `has_disposition`.
+  - `open_pr_for` gets a three-way status.
+  - The trailing-CR strip runs after each log read (C3).
+  - Header comment updated. Bash 3.2, read-only.
+- Only if the maintainer chooses to amend D1:
+  - `skills/role-contracts/SKILL.md` gets the replacement sentence.
+  - The same text goes into `test/fixtures/backlog-787-substitutions.json`,
+    `test/cases/s741_resource_rule_text.sh` and the `TEST-SCENARIOS.md`
+    S741 text.
+  - Add a CHANGELOG line under the #787 entry.
+
+**Scenarios affected:** S736 (containment, `HOME`, `norm`, `words_bad`),
+S737 (worktree list failure), S738 (CR on dispatch lines), S739
+(`has_disposition` checker failure), S741 (only if D1 is amended). No new
+scenario id.
+
+**AC consistency:** AC6 is widened from "not the checkout or an ancestor"
+to the protected set. AC7 gains the C2 instances. AC1: a trailing CR is
+removed before the grammar applies, and the grammar itself is unchanged.
+Other ACs: none.
+
+**Effort:** QA medium (about 13 controls, three fake modes). Developer
+small to medium (about 40 script lines). Reviewer small.
+
+#### Addendum 2, amendment 2 (#787): every compared path is exact (OR20 redesign step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `d8e5884`
+(PR #790 into `release/742-process-hygiene`). Source: Review round 2 of
+PR #790, findings `newline-worktree-path-bypasses-protection` and
+`worktree-parser-partial-failure-accepted` (medium),
+`relative-root-canonicalised-through-cdpath` and
+`clone-record-names-subdirectory-of-other-repo` (low). Two consecutive
+rounds left medium or high findings open, so OR20 requires this step
+before a further fix. Addendum 2 and amendment 1 stand; C1–C3 stand.
+The Module and its Interface do not change. No new reason token.
+
+**OR20 judgment: design change.** Both rounds found the same class.
+A path the reporter compares (containment, roots, `seen`, `cwd_under`)
+came out of tool output through a text step that can lose or split it:
+a line-oriented parse of output that may hold a newline, a pipeline
+whose middle status is not read, or `cd` printing a `CDPATH` hit.
+Amendment 1 fixed helpers one by one, and round 2 found two more
+instances. Patching only those two leaves the class open, so this
+amendment states one invariant instead.
+
+**Invariant E — every compared path is exact.** A path value that the
+validity, containment or a check outcome depends on meets all three
+rules. If one fails, the source counts as unreadable, under C2 (reject or
+keep, with a `note` or `unverifiable:` reason, so `result=incomplete`).
+
+- **E1 — no text splitter on tool output that holds paths.** The worktree
+  list is read with `git worktree list --porcelain -z` into a file, and
+  the exit status is checked. It is parsed only with bash builtins
+  (`while IFS= read -r -d '' f`): a `worktree <path>` field gives an
+  entry, and other fields are skipped. No `sed`, `awk` or command
+  substitution runs between git and the entry. `-z` exists since git
+  2.36. On an older git the option fails, which is a failed list read
+  (C1), so the reporter fails closed with its note. SDG documents no
+  minimum git version, and none is added; the note says why.
+- **E2 — no control character in a path value.** A value that contains a
+  byte in `[[:cntrl:]]` (with `LC_ALL=C`: 0x01–0x1f, 0x7f) is not exact.
+  This applies to these values:
+  - a worktree entry or its canonical form: the list is unusable, and
+    every clone, scratch and worktree record is rejected (C1);
+  - the canonical record path from `path_ok`: the record is rejected
+    (`invalid path`);
+  - the canonical checkout top: exit 1, as for a top that cannot be
+    canonicalised;
+  - a canonical root (`TMPDIR`, `--scan`): the root is dropped, with a
+    `note`;
+  - the canonical `$HOME`: as for an unusable `HOME` (C2).
+  Non-ASCII bytes stay allowed, because home and scan directories often
+  hold them. Every value kept is then exact as one line in the reporter's
+  one-per-line files.
+- **E3 — every reader's whole status is read.** A command whose output
+  the reporter uses is run to a file or a variable, and its exit status
+  is checked; under `pipefail` no pipeline step's status is dropped.
+  "Nothing found" and "could not tell" stay distinct statuses (C2).
+  `unset CDPATH` runs next to `export LC_ALL=C`, so `cd -P` in `norm`
+  prints nothing and cannot pick another directory.
+
+**Instances closed.**
+
+- `newline-worktree-path-bypasses-protection` (medium): in. E1 reads
+  the entry whole. E2 then makes the list unusable. Separately, E2
+  rejects the record, because its canonical path holds the newline.
+  Either rule alone stops the `due` line. Both are kept, because a record
+  path that resolves into a newline-bearing directory also defeats
+  `cwd_under` and `seen` when no worktree is involved.
+- `worktree-parser-partial-failure-accepted` (medium): in. E1 removes
+  the `sed` step, so no parser can fail part-way. The `git` status was
+  already checked, and stays checked.
+- `relative-root-canonicalised-through-cdpath` (low): in. It is an
+  instance of the class (canonicalisation output taken as a path). E3's
+  `unset CDPATH` fixes the cause. E2 alone would already drop the
+  two-line root.
+- Further instances in the class, found by audit at `d8e5884`, in:
+  - The four `grep` extractions of a log (lines 71–74): exit status 2
+    or higher is an unreadable log (`note`, `log_failed=1`). Exit 1 (no
+    match) is normal. Today a failure can silently drop records while
+    the run says `result=complete`.
+  - `for-each-ref` in the `open-pr` check (line 320): a failure is
+    `unverifiable:git`, not "no branches". This closes the residual of
+    Addendum 2, because the fake-`git` seam amendment 1 added for
+    `worktree list` makes it testable now.
+  - Checked and not changed: `kv` (empty fails a required field, or
+    leaves `agent` absent, which keeps), `cat-file` per tip (a missing
+    tip widens `rev-list`, which keeps), and the `lsof` `sed`
+    (already checked). `report_unrecorded` and the `--scan` origin
+    probe only print, and stay exempt (C2).
+- `clone-record-names-subdirectory-of-other-repo` (low): **out**. It is
+  a different class: the path is read exactly, but names something other
+  than its kind claims. It is the trust assumption A68 Q1 and D3 accept
+  for paths under a root. Closing it needs a contract word ("a clone is
+  a repository root"), which is an OR43 change to D5. That is
+  disproportionate for a low finding at this step. The orchestrator
+  files a follow-up issue that carries the reviewer's probe and the
+  `--show-toplevel` check.
+
+**Contract text.** None. E1–E3 add no rule a record writer must follow.
+They make the reporter reject or keep in more cases, and D5 already
+promises that an invalid record is "listed with the reason as
+`result=incomplete`, never as removable". D1 as amended by D5 stays.
+
+**What QA pins (red at `d8e5884`, green after; fixtures are QA's).**
+Defaults as in amendment 1: `kind=scratch`, PR merged, current session,
+`lsof` `other`, `$MAIN` and `$W/wts/*` under `TMPDIR=$W`. Red means a
+`due` line for the path and `result=complete`. Green means the record
+is rejected, no stdout line names the path, and the run ends
+`result=incomplete`.
+
+- E1/E2, newline worktree (the lens reproduction): a dirty linked
+  worktree at `$W/wts/odd<LF>name/wt`, and `$W/safe-parent` a symlink to
+  `$W/wts/odd<LF>name`. Record `path=$W/safe-parent/wt`. Red: `due`.
+  Green: rejected, and stderr names the worktree list. Control: with that
+  worktree removed (`git worktree remove --force`), `$W/ok-scratch`
+  is `due` again.
+- E2, record only: `$W/l2` is a symlink to `$W/a<LF>b`, which is not a
+  worktree. Record `path=$W/l2/sub`. The fake `lsof` prints a cwd at
+  `$W/a<LF>b/sub` (two `n` lines). Red: `due`. Green: rejected
+  (`invalid path`).
+- E1, partial parser (the lens reproduction): a fake `sed` first on
+  PATH that, for the program `s/^worktree //p`, prints the first entry
+  and exits 2, and runs the real `sed` otherwise. A dirty linked
+  worktree recorded as scratch. Red: `due`. Green: rejected
+  (containment). Pair, green before and after: a fake `git` whose
+  `worktree list` prints only the main entry and exits 1. The record is
+  rejected, and the note names the list.
+- E3, `CDPATH` (the primary reproduction): directories `$C/foo` and
+  `$R/foo`, run from `$R` with `CDPATH=$C` exported, `--scan foo`,
+  `TMPDIR=$W/tmproot`. Record `path=$C/foo/x`. Red: `due`. Green:
+  rejected (outside roots). Control: `path=$R/foo/x` is `due`.
+- E3, log extraction: a fake `grep` that, for `^resource: `, prints
+  the first matching line and exits 2. Two valid records. Red:
+  `result=complete` with one `due`. Green: the note names the log, and
+  `result=incomplete`.
+- E3, `for-each-ref`: a fake `git` whose `for-each-ref` exits 1 with no
+  output. A clean clone on branch `wip/5-x`, with an open PR whose head
+  is `wip/5-x` and an item pattern that does not match it. Red: `due`.
+  Green: `keep … unverifiable:git`.
+- Every amendment 1 control stays green.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `unset CDPATH` next to `export LC_ALL=C` (E3).
+  - Step 3b: `git -C "$top" worktree list --porcelain -z` to
+    `$box/wl`, status checked; builtin `read -d ''` loop instead of
+    `sed` (E1). Each entry and its canonical form pass the control
+    check, or the list is unusable (E2).
+  - One small predicate, for example `exact() { case "$1" in
+    *[[:cntrl:]]*) return 1 ;; esac; }`, used in `path_ok` after
+    `norm`, in `canon_dir`, at `top_n`, and in the list loop (E2).
+  - The `grep` extractions: status 2 or higher is `note` and
+    `log_failed=1` (E3).
+  - `for-each-ref` into a variable with status; failure adds
+    `unverifiable:git` and skips `open_pr_for` (E3).
+  - Header comment: state invariant E in one line. Bash 3.2, read-only.
+- No contract, PRD or `ORCHESTRATOR.md` text. The CHANGELOG #787 entry
+  gains one clause: "paths from tool output are read exactly
+  (NUL-delimited worktree list, no control characters)".
+
+**Scenarios affected:** S736 (E2 record, `CDPATH`), S737 (E1 newline
+and partial parser, list fake), S738 (`for-each-ref`), S739 (log `grep`
+extraction). No new scenario id.
+
+**AC consistency:** AC6 and AC7 are widened by E1–E3. Other ACs: none.
+
+**Effort:** QA medium (six controls, three fakes: `sed`, `grep`,
+`git`). Developer small (about 25 script lines). Reviewer small.
+
+#### Addendum 2, amendment 3 (#787): invariant E covers the reporter's own inputs (second OR20 step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `170de85`
+(PR #790 into `release/742-process-hygiene`). Source: Review rounds 3
+and 4 of PR #790. Round 4 left one medium open, reported twice:
+`trailing-newline-canonical-root-widens-containment` (primary) and
+`newline-scan-argument-widens-containment` (lens). Both are CONFIRMED
+and reach a `due` line. The maintainer chose to fix it, not to accept a
+residual. Addendum 2 and amendments 1 and 2 stand; C1–C3 and E1–E3
+stand. The Module and its Interface do not change. No new reason token,
+flag or note text.
+
+**OR20 judgment: design change, in the wording of invariant E.** The
+code follows amendment 2 as written. The text has two gaps, and both
+open findings come through them:
+
+- **Scope.** E1 names "tool output that holds paths". The reporter's
+  own inputs are paths too: its `--scan` arguments and the `TMPDIR`
+  and `HOME` environment values. The `--scan` values are joined with
+  LF (`:24-25`) and split again with `read -r` (`:229`, `:374`).
+  These are a join and a split that E1 does not name.
+- **Check point.** E2 checks the *canonical* form. That form only
+  exists after a `$(…)` capture, and the capture strips trailing LFs.
+  Amendment 2's sentinel fix covered `norm`'s directory branch. It did
+  not cover the branch for a path that is not a directory
+  (`printf '%s' "$1"`, `:49`): its value is stripped by the caller's
+  capture (`canon_dir`, `:221`) before E2 runs.
+
+Patching the two routes alone would leave a third source for round 5
+to find. This amendment therefore widens E's scope and moves its check
+to the point where a value enters.
+
+**E4 — invariant E holds for every path the reporter compares,
+whatever its source.** The sources are tool output, the reporter's
+arguments and its environment.
+
+- **E4a — checked whole, at entry.** `norm` is where every compared
+  path is canonicalised, so `norm` owns the rule. It returns non-zero
+  with no output when its *input* holds a control character (E2's
+  definition). It does this in both branches, before `[ -d ]`. So
+  `norm` never prints a control character, and no capture of its
+  output (`top_n`, list entry, `canon_dir`, `path_ok`,
+  `report_unrecorded`) can lose a byte. Each caller already handles
+  the status:
+  - `TMPDIR` or a `--scan` root: dropped, with a note.
+  - `HOME`: unusable (C2).
+  - A list entry: the list is unusable.
+  - A record path: rejected.
+  - An unrecorded entry: report-only.
+
+  The existing `has_ctl` checks after a capture stay; they are now
+  redundant but harmless.
+- **E4b — no join or split of an input.** The `--scan` values are kept
+  as separate words in a bash array, appended per argument. Each one
+  goes whole to `canon_dir` (step 3c) and to the clone probe (step 5).
+  Nothing joins them with a delimiter, and nothing splits them again.
+  The step-5 probe calls `report_unrecorded` directly from its loop,
+  so the `$box/scanfound` line file goes. Bash 3.2 with `set -u` needs
+  the `${scans[@]+"${scans[@]}"}` form for an empty array.
+- **E4c — every other path capture keeps its bytes, or the check is
+  unverifiable.** The audit below found one more: `gd` (`:326`), the
+  git dir that the lock check searches. It is captured with a sentinel.
+  Git's own final LF is removed, and then the value must pass `has_ctl`.
+  If it does not, the record gets `unverifiable:git`.
+
+**Audit at `170de85`: every join, split and capture of a path.**
+
+| Site | What | Handling after this amendment |
+| --- | --- | --- |
+| `:24-25`, `:228-229` | `--scan` joined with LF, split by `read -r` | E4b: array, no join |
+| `:374-382` | step 5: `--scan` split again; subdirs written as lines to `scanfound` and read back | E4b: loop over the array, call `report_unrecorded` directly |
+| `:35-36`, `:57` | `top`: sentinel capture, raw `has_ctl` | exact; unchanged |
+| `:37` | `box="$(mktemp -d)"`: the value ends in mktemp's random suffix, so only mktemp's own LF is stripped | exact; unchanged |
+| `:45-46` | `norm` directory branch: sentinel | exact; E4a adds the input check |
+| `:49` | `norm` other branch: raw `printf` | E4a: an input with a control character is refused |
+| `:58`, `:202`, `:221`, `:244`, `:363` | `$(norm …)` captures | exact by E4a |
+| `:197-208` | worktree list: `-z`, builtin read, raw and canonical `has_ctl` | exact (E1, E2); unchanged |
+| `:203`, `:205-206`, `:210`, `:226`, `:231`, `:295`, `:366` | one-per-line files `wts`, `P`, `wts_n`, `roots`, `seen` | exact: every value written is free of control characters |
+| `:223` | `HOME`: `[ -d ]`, so the directory branch | exact; E4a also refuses it at entry |
+| `:226` | `TMPDIR` (the reproduced route when it does not exist) | E4a: dropped, with the existing note |
+| `:243`, `kv`, `:296` | record path: the charset bars control characters raw | exact; unchanged |
+| `:326` | `gd` from `rev-parse --absolute-git-dir` | E4c: sentinel and `has_ctl`, else `unverifiable:git` |
+| `:139-140`, `:145` | `lsof` cwd lines | exempt. A split only adds prefix fragments, because `$p` and `$q` hold no LF. So it can only add `active:lsof`, which keeps (residual from round 4). |
+| `:332-336`, `:347` | `ls-remote`, `rev-list`, stash SHAs | not paths: hex |
+| `:341` | `for-each-ref` branch names | not paths. Git forbids control characters in ref names. The status is read (E3). |
+| `:373` | `origin` URL | compared only for the report-only step 5 (C2 exemption) |
+
+**Instances closed.** `trailing-newline-canonical-root-widens-containment`
+(medium): in. Its `--scan` route is closed by E4b and its `TMPDIR`
+route by E4a. `newline-scan-argument-widens-containment` (medium): in,
+by E4b; it is the same defect. The Reviewer resolves both slugs
+together. `clone-record-names-subdirectory-of-other-repo` (low): still
+out, deferred to #794 as amendment 2 decided.
+
+**Class.** Both findings were filed as `code`, and the class is not
+changed. The fix still starts here, because amendment 2's wording let
+the defect through. The route is Architect (this step), QA, Developer,
+fresh Reviewer.
+
+**Contract text.** None. D5 already promises that an invalid record is
+"listed with the reason as `result=incomplete`, never as removable".
+Dropping a `--scan` or `TMPDIR` root with a note makes the reporter
+reject or keep more often; it never makes it remove more.
+
+**What QA pins (red at `170de85`, green after; fixtures are QA's).**
+Defaults as in amendments 1 and 2: `kind=scratch`, PR merged, current
+session, `lsof` `other`. Red means a `due` line for the path and
+`result=complete`. Green means the record is rejected, no stdout line
+names the path, stderr has the root note, and the run ends
+`result=incomplete`.
+
+- **A3-1, `--scan` trailing LF** (the primary's reproduction). Make
+  `$W/rootP<LF>` and `$W/rootP/victim`, with `TMPDIR=$W/tmproot`.
+  Record `path=$W/rootP/victim`. Run `--scan "$W/rootP<LF>"`.
+  Red: `due`. Green: rejected; the note names `--scan`.
+  Control: `--scan "$W/rootP"` gives `due`.
+- **A3-2, `--scan` embedded LF** (the lens reproduction). Make
+  `$W/out<LF>suffix` and `$W/out/victim`. Record `path=$W/out/victim`.
+  Run `--scan "$W/out<LF>suffix"`. Red: `due`. Green: rejected; the
+  note names `--scan`. Control: `--scan "$W/out"` gives `due`.
+- **A3-3, `TMPDIR` that does not exist and ends in LF** (the primary's
+  second reproduction). Make `$W/nx/victim`, and do not create
+  `$W/nx<LF>`. Set `TMPDIR="$W/nx<LF>"`, with no `--scan`. Record
+  `path=$W/nx/victim`. Red: `due`. Green: rejected; the note names the
+  temporary directory. Control: `TMPDIR=$W/nx` gives `due`.
+  - Use the reviewer's fixture setup. If `mktemp -d` fails in that
+    setup, the run exits 1 and the case is not red. QA then reports
+    the seam as not reproducible, and E4a still stands.
+- **A3-4, git dir with a trailing LF** (E4c; audit, PLAUSIBLE).
+  - A clean clone, recorded under a root, whose `.git` is a gitfile
+    naming `$W/gd<LF>`. That git dir holds `index.lock`.
+  - An existing sibling `$W/gd` with no lock files.
+  - Red: `due` (the sibling is searched, so no `active:lock`).
+    Green: `keep … unverifiable:git`.
+  - If git refuses that gitfile, QA records the seam as unreachable.
+    The sentinel change still stands, as defence in depth.
+- Every amendment 1 and amendment 2 control stays green, and so do
+  S736 T1–T6. That includes the existing step-5 `unrecorded` cases,
+  now with the direct loop.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `norm`: `! has_ctl "$1" || return 1` as its first line (E4a).
+  - `--scan`: `scans=()`, with `scans+=("$2")` per argument. Steps 3c
+    and 5 loop over `${scans[@]+"${scans[@]}"}`. `$box/scans`,
+    `$box/scanfound` and the `printf | while` pipe go (E4b).
+  - `gd`: capture it with the sentinel, remove one trailing LF, then
+    `has_ctl`. A failure is `unverifiable:git` (E4c).
+  - Header comment: invariant E covers arguments and environment, and
+    no input is joined or split. Bash 3.2, read-only.
+- `CHANGELOG.md`, #787 entry: "paths from tool output are read exactly"
+  becomes "paths from tool output, arguments and the environment are
+  read exactly".
+- No contract, PRD or `ORCHESTRATOR.md` text.
+
+**Scenarios affected:** S736 (A3-1, A3-2, A3-3) and S737 (A3-4, step
+5). No new scenario id.
+
+**AC consistency:** AC6 and AC7 are widened by E4. Other ACs: none.
+
+**Effort:** QA small (four controls, no new fake). Developer small
+(about 15 script lines). Reviewer small.
+
+#### Addendum 2, amendment 4 (#787): a `due` line only in a complete run (third OR20 step)
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Head `5532709`
+(PR #790 into `release/742-process-hygiene`). Source: Review rounds 5
+and 6 of PR #790. Round 5 left a high open
+(`unrecorded-scan-entry-forges-due-line`, with its lens duplicate),
+fixed at `5532709`. Round 6 left one medium open:
+`partial-log-extraction-still-authorizes-due` (Codex lens, CONFIRMED).
+Addendum 2 and amendments 1–3 stand; C1–C3 and E1–E4 stand. The Module
+and its Interface (arguments, line shapes, exit codes) do not change.
+
+**OR20 judgment: design change.** Every round since round 1 found
+another input whose failure the reporter *reports* (a `note` or an
+`unverifiable:` reason, so `result=incomplete`, as C2 requires), while a
+`due` line built partly from that input still goes out. Amendments 1–3
+made each failure visible; none tied visibility to the verdict. The
+cause is structural: `check_resource` prints its verdict per record,
+before the run knows whether its shared inputs were whole. The round 6
+instance shows it plainly: the log `grep` fails after one match, the
+note is written, `result=incomplete` is printed, and the record that
+was extracted is still `due`. A partial read can also manufacture a
+record: the grammar allows any field order, so a line cut inside `path=`
+after the other required fields is a valid record naming a parent
+directory. Patching this extraction (per-issue scoping) leaves every
+other shared source to be argued one by one, which is what rounds 1–6
+did. One rule at the single output point closes the class.
+
+**F — no `due` line in an incomplete run.** The reporter decides its
+verdicts as today, but holds every stdout line until the end of the
+run. Then:
+
+- If the run ends `result=complete`, the lines are printed unchanged.
+- If it ends `result=incomplete` (any `note`, which covers every log,
+  PR list, worktree list, `HOME`, root and rejected-record failure, or
+  any `unverifiable:` reason on any resource), each held
+  `due <path> item=#n` is printed as
+  `keep <path> item=#n reason=unverifiable:run`. `keep` and
+  `unrecorded` lines are printed unchanged.
+
+So `due` implies `result=complete`. Every present and future instance
+of the class reduces to the question C2 already asks and tests already
+pin: does the failure set `incomplete`? `unverifiable:run` is in the
+contract's `unverifiable:<check>` family (check 7), as `missing`,
+`lock` and `pulls` are; no contract text names each token. An exit 1
+before the end prints no verdict at all.
+
+**O — stdout is built only from validated or control-free values.**
+Already true at `5532709` (the round 6 primary audit): `due` and `keep`
+paths pass `validate_record`, `item` is digits, reasons are fixed
+strings, an `unrecorded` path has no control character, and stderr
+values pass `tr -c ' -~' '?'`. Recorded here so a later change keeps
+it. Amendment 3's audit row "An unrecorded entry: report-only" now
+reads: "a control-character entry is dropped with a `note`; others are
+report-only".
+
+**Per-issue scoping, rejected.** Dropping the records of an issue whose
+log read failed closes this instance only. It needs a record-to-issue
+map, and the next shared source (worktree list, roots, `lsof`, `HOME`,
+PR list) again needs its own blast-radius argument. F needs neither.
+
+**Cost, accepted as a residual.** One unverifiable resource now keeps
+every resource in that run. The commonest case is a recorded path that
+vanished (`unverifiable:missing`, for example a cleaned `TMPDIR`). The
+removal step already re-runs the reporter per issue, which bounds the
+effect to that issue. A host-wide failure (`lsof`, `HOME`, worktree
+list) already kept every directory resource; D2 accepted that
+direction. F never makes the reporter remove more.
+
+**Consistency.** D5 ("listed with the reason as `result=incomplete`,
+never as removable") holds, more strongly: nothing in such a run is
+removable. The contract's "Any failed or unreadable check adds a reason
+and keeps the resource" holds. "Removal. Only for a `due` line" needs
+no "and only when the run ends `result=complete`": with F the reporter
+cannot print both. Adding the sentence would duplicate the guard as an
+OR43 change with freeze-allowance and S741 cost. No contract, PRD or
+`ORCHESTRATOR.md` text.
+
+**Instances closed.** `partial-log-extraction-still-authorizes-due`
+(medium, filed `code`): in, by F. The class is not changed; the gap
+started in C2's wording, so the route is Architect (this step), QA,
+Developer, fresh Reviewer. `unrecorded-scan-entry-forges-due-line` and
+`unrecorded-line-prints-raw-path-forges-due-line`: resolved at
+`5532709`; O records their invariant. `clone-record-names-subdirectory-of-other-repo`
+(low): still out, #794. F does not touch it (no failed read is
+involved).
+
+**What QA pins (red at `5532709`, green after; fixtures are QA's).**
+Defaults as in amendments 1–3. Green for a "held" path means
+`keep <path> item=#n reason=unverifiable:run` and `result=incomplete`.
+
+- **A4-0, universal postcondition.** `expect_result incomplete` in
+  `test/fixtures/role-resources-726.sh` also fails when any stdout line
+  begins `due `. Every S736–S740 run that ends incomplete then checks
+  F. Red at `5532709`: A4-1 to A4-3 below, at least.
+- **A4-1, partial log extraction** (the lens reproduction, S739 E3).
+  Two valid scratch records for merged #874, `RR_GREP_MODE=log`. Red:
+  `due $W/g1-874` with `result=incomplete`. Green: `$W/g1-874` held, no
+  `due` line, the note names the log. The working-`grep` counterpart
+  (both `due`, `result=complete`) stays.
+- **A4-2, cross-record.** In one run: a valid due-eligible scratch
+  record, and a rejected record (`path=$T/review notes`). Red: `due`
+  for the valid one with `result=incomplete`. Green: held. Control:
+  without the bad record, `due` and `result=complete`.
+- **A4-3, per-resource unverifiable.** Two scratch records of one merged
+  item: one path absent (`unverifiable:missing`), one eligible. Red:
+  `due` with `result=incomplete`. Green: held. This pins the accepted
+  cost.
+- **A4-4, early exit.** No `due` line on stdout when the reporter exits
+  1 (an existing exit-1 case is enough). Green before and after.
+- Existing assertions that expect `due` in a run that ends incomplete
+  are now wrong by design. QA splits each such run so every `due`
+  control runs alone in a complete run; A4-0 finds them.
+- Every amendment 1–3 control stays green.
+
+**What the Developer changes.**
+
+- `role-resources.sh`:
+  - `check_resource` and `report_unrecorded` append their line to a
+    bash array (`out+=("…")`) instead of printing it. No file, so no
+    write can fail part-way.
+  - After step 5: loop over `${out[@]+"${out[@]}"}`. With
+    `incomplete=1`, a `due ` line becomes
+    `keep ${l#due } reason=unverifiable:run`; others print unchanged.
+    Then the `result=` line.
+  - Every `note` and `add` keeps running in the main shell, never in
+    a `$(…)` or a pipe, so `incomplete` reaches the gate.
+  - Header comment: one line for F and one for O. Bash 3.2, read-only.
+- `CHANGELOG.md`, #787 entry: add "a run that ends `result=incomplete`
+  prints no `due` line; such resources are kept
+  (`unverifiable:run`)".
+- No contract, PRD, scenario-id or `ORCHESTRATOR.md` text.
+
+**Scenarios affected:** S739 (A4-1), S736 (A4-2, A4-3, A4-4), the
+shared fixture helper (A4-0, all of S736–S740). No new scenario id.
+
+**AC consistency:** AC7 is widened: a failed read keeps every resource
+of the run, not only those that read it. Other ACs: none.
+
+**Effort:** QA small to medium (one helper line, three controls, run
+splits that A4-0 finds). Developer small (about 12 script lines).
+Reviewer small.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base

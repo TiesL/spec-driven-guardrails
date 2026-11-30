@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S740 — role-resources.sh is read-only and the leftover report lists merged, closed and unrecorded resources without removing any; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
+# S740 — role-resources.sh is read-only and the leftover report lists merged, closed and unrecorded resources without removing any; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC7)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -93,6 +93,17 @@ bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
 [ -z "$bad" ] || fail "S740 — git write or fetch call: $(printf '%s' "$bad" | head -n 3 | tr '\n' '|')"
 grep -q 'ls-remote' "$FIX/git-calls.txt" || fail "S740 — local-commits compares against git ls-remote origin tips; none was run"
 grep -Eq -- '--force|(^| )-f( |$)' "$FIX/git-calls.txt" && fail "S740 — a force flag reached git"
+
+# the lock search runs through the fake find on PATH; with it failing the reporter still changes nothing (#787 AC7)
+[ -s "$FIX/find-calls.txt" ] || fail "S740 — the lock search did not run through the PATH find (the witness cannot see it)"
+: > "$FIX/witness.jsonl"; : > "$FIX/git-calls.txt"
+before_f="$(rr_snapshot)"
+RR_FIND_MODE=fail rr_run --session "$RR_SESSION" --scan "$SCRATCH" --scan "$W/extra" 901 902 903
+after_f="$(rr_snapshot)"
+expect_rc 0 "S740 failing find"
+[ "$before_f" = "$after_f" ] || fail "S740 — the reporter changed the fixture world with a failing find"
+expect_no_witness "S740 failing find"
+[ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S740 failing find — git write or fetch call"
 
 # --- positive write-injection control on the real script (green head only) -----------------
 if [ -x "$RR_SCRIPT" ]; then

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S741 — the rule text: role-contracts subsection "Temporary role resources", one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; no new per-role branch or force flag in the added text (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
+# S741 — the rule text: role-contracts subsection "Temporary role resources", one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; no new per-role branch or force flag in the added text (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC8)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -130,6 +130,129 @@ PY2
   { echo '### Temporary role resources'; echo 'Records are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing.'; } > "$SANDBOX/skill-narrow.md"
   author_clause "$SANDBOX/skill-narrow.md" && fail "S741 control — the narrow records-only clause was accepted"
 fi
+
+# --- 1c. A68 Addendum 2 (#787 AC8, D1): the "returned" rule, the validation sentence, the F78 sentence; pinned by meaning ----
+# (a) check 6: a dispatch line proves a return only when it carries the reported size (tokens= and tools=),
+#     which exists only after the agent returned; the old "shows the recorded agent= returned" is gone.
+# (b) one sentence after the line-author sentence: every field is one key=value word; an invalid record is rejected
+#     and listed as result=incomplete, never removable; the path, item and agent rules; an invalid follow-up line counts for nothing.
+returned_clause() { # file -> exit 0 when check 6 carries rule (a)
+  section "$1" | norm | python3 -I -c '
+import re, sys
+text = sys.stdin.read()
+sents = re.split(r"(?<=[.!?])\s+", text)
+def ok(s):
+    s = s.lower()
+    return ("dispatch line" in s and "recorded `agent=`" in s and "`tokens=`" in s and "`tools=`" in s
+            and re.search(r"carries the reported size", s) and re.search(r"only after the agent returned", s)
+            and "owner-unverified" in s and "shows the recorded" not in s)
+sys.exit(0 if any(ok(s) for s in sents) else 1)'
+}
+VALIDATION_PARTS='Every field is one `key=value` word with no space
+rejects a record that does not validate
+`result=incomplete`, never as removable
+`path=` is absolute, without `.` or `..` segments
+`A-Za-z0-9._/+@-`
+and not the home directory or an ancestor of it
+(a path under it may be)
+a clone or scratch directory lies under the temporary directory or a `--scan` directory
+and is not, does not contain and does not lie inside the checkout or any of its worktrees
+a worktree is a linked worktree of this checkout
+not the main one and not the current one
+a stash is a 40-hex SHA
+`item=` is `#` and digits
+`agent=` is in `A-Za-z0-9._-`
+A follow-up line that does not validate counts for nothing.'
+validation_clause() { # file -> exit 0 when every part sits in the one paragraph that follows the line-author sentence
+  section "$1" | python3 -I -c '
+import re, sys
+raw = sys.stdin.read()
+parts = [p for p in sys.argv[1].split("\n") if p]
+norm = lambda s: re.sub(r"\s+", " ", s)
+paras = [norm(p) for p in re.split(r"\n\s*\n", raw)]
+for p in paras:
+    if "any other comment counts for nothing." in p:
+        tail = p.split("any other comment counts for nothing.", 1)[1]
+        sys.exit(0 if all(x in tail for x in parts) else 1)
+sys.exit(1)' "$VALIDATION_PARTS"
+}
+# A reference section with the accepted sentences; the deletion controls run on it, so they work on any head.
+{ echo '### Temporary role resources'
+  echo 'Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing.'
+  printf '%s\n\n' "$(printf '%s' "$VALIDATION_PARTS" | tr '\n' ' ')"
+  echo '6. `active`: a `session=` that is not the current session while no dispatch line for the recorded `agent=` carries the reported size (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`).'; } > "$SANDBOX/skill-ref.md"
+mutate() { # from to -> $SANDBOX/skill-mut.md: the reference with the first occurrence replaced (fails when absent)
+  python3 -I - "$SANDBOX/skill-ref.md" "$SANDBOX/skill-mut.md" "$1" "$2" <<'PY3'
+import sys
+src, dst, a, b = sys.argv[1:5]
+t = open(src).read()
+assert a in t, 'mutation source absent: ' + a
+open(dst, 'w').write(t.replace(a, b, 1))
+PY3
+}
+validation_clause "$SANDBOX/skill-ref.md" || fail "S741 control — the reference validation sentence was not accepted"
+returned_clause "$SANDBOX/skill-ref.md" || fail "S741 control — the reference check 6 sentence was not accepted"
+for w in 'carries the reported size' '`tokens=`' '`tools=`' 'only after the agent returned' 'owner-unverified'; do
+  mutate "$w" 'zz'
+  returned_clause "$SANDBOX/skill-mut.md" && fail "S741 deletion control — removing [$w] from check 6 was not detected"
+done
+mutate 'carries the reported size (`tokens=` and `tools=`), which exists only after the agent returned' 'shows the recorded `agent=` returned'
+returned_clause "$SANDBOX/skill-mut.md" && fail "S741 control — the old 'shows the recorded agent= returned' wording was accepted"
+while IFS= read -r w; do
+  mutate "$w" 'zz'
+  validation_clause "$SANDBOX/skill-mut.md" && fail "S741 deletion control — removing [$w] from the validation sentence was not detected"
+done <<EOF4
+$VALIDATION_PARTS
+EOF4
+{ echo '### Temporary role resources'; echo 'any other comment counts for nothing.'; echo 'Every field is one `key=value` word with no space.'; } > "$SANDBOX/skill-plant3.md"
+validation_clause "$SANDBOX/skill-plant3.md" && fail "S741 control — a validation sentence without its rules was accepted"
+# D5 (#787 amendment 1): a paragraph that carries the old D1 clauses instead of the D5 text is refused
+{ echo '### Temporary role resources'; echo 'any other comment counts for nothing.'
+  printf '%s\n' 'Every field is one `key=value` word with no space. The reporter rejects a record that does not validate and lists it with the reason as `result=incomplete`, never as removable: `path=` is absolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the checkout, the home directory or an ancestor of either; a clone or scratch directory lies under the temporary directory or a `--scan` directory, a worktree is a worktree of this checkout, a stash is a 40-hex SHA; `item=` is `#` and digits; `agent=` is in `A-Za-z0-9._-`. A follow-up line that does not validate counts for nothing.'; } > "$SANDBOX/skill-plant4.md"
+validation_clause "$SANDBOX/skill-plant4.md" && fail "S741 control — the old D1 validation sentence was accepted (D5 amendment 1)"
+if [ -n "$(section "$SKILL")" ]; then
+  returned_clause "$SKILL" || fail "S741 — check 6 does not say a dispatch line proves a return only with the reported size (tokens= and tools=), which exists only after the agent returned (A68 Addendum 2)"
+  validation_clause "$SKILL" || fail "S741 — the subsection lacks the validation sentence after the line-author sentence (every field one key=value word; invalid record rejected as result=incomplete, never removable; path, item and agent rules; an invalid follow-up line counts for nothing)"
+fi
+
+# --- 1c2. D5 (#787 amendment 1): the replacement text, exactly; the old D1 clauses refuse -------------------------------
+# The two checks above pin the parts; this one pins the whole D5 sentence, once, in the freeze allowance and in the file.
+D5='and not the home directory or an ancestor of it (a path under it may be); a clone or scratch directory lies under the temporary directory or a `--scan` directory and is not, does not contain and does not lie inside the checkout or any of its worktrees; a worktree is a linked worktree of this checkout, not the main one and not the current one; a stash is a 40-hex SHA;'
+D1OLD='and not the checkout, the home directory or an ancestor of either; a clone or scratch directory lies under the temporary directory or a `--scan` directory, a worktree is a worktree of this checkout, a stash is a 40-hex SHA;'
+count_in() { python3 -I -c '
+import re, sys
+text = re.sub(r"\s+", " ", sys.stdin.read())
+print(text.count(sys.argv[1]))' "$1"; }
+SUBS="$R/test/fixtures/backlog-787-substitutions.json"
+subnew="$(python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d["changes"]["skills/role-contracts/SKILL.md"][1][1])' "$SUBS" | norm)"
+[ "$(printf '%s' "$subnew" | count_in "$D5")" = 1 ] || fail "S741 — the second pair of backlog-787-substitutions.json lacks the D5 sentence exactly once"
+[ "$(printf '%s' "$subnew" | count_in "$D1OLD")" = 0 ] || fail "S741 — the second pair of backlog-787-substitutions.json still carries the old D1 clauses"
+[ "$(printf '%s' "$subnew" | count_in 'checkout or any of its worktrees')" = 1 ] || fail "S741 — the second pair carries the worktree clause more than once"
+if [ -n "$(section "$SKILL")" ]; then
+  [ "$(section "$SKILL" | count_in "$D5")" = 1 ] || fail "S741 — skills/role-contracts/SKILL.md lacks the D5 sentence exactly once (A68 Addendum 2 amendment 1)"
+  [ "$(section "$SKILL" | count_in "$D1OLD")" = 0 ] || fail "S741 — skills/role-contracts/SKILL.md still carries the old D1 clauses"
+fi
+# deletion and looseness controls on the allowance text: each mutated copy must miss the D5 sentence
+for w in 'and not the home directory or an ancestor of it' '(a path under it may be)' 'and is not, does not contain and does not lie inside the checkout or any of its worktrees' \
+  'a linked worktree of this checkout' ', not the main one and not the current one'; do
+  [ "$(printf '%s' "${subnew/"$w"/zz}" | count_in "$D5")" = 0 ] || fail "S741 deletion control — removing [$w] from the allowance text was not detected"
+done
+looser="${subnew/'a linked worktree of this checkout, not the main one'/'a worktree of this checkout, not the main one'}"
+[ "$(printf '%s' "$looser" | count_in "$D5")" = 0 ] || fail "S741 control — a looser worktree clause was accepted"
+oldplant="${subnew/"$D5"/"$D1OLD"}"
+[ "$(printf '%s' "$oldplant" | count_in "$D5")" = 0 ] || fail "S741 control — the old D1 clauses were accepted as the D5 sentence"
+[ "$(printf '%s' "$oldplant" | count_in "$D1OLD")" = 1 ] || fail "S741 control — the old-clause plant did not plant"
+
+# --- 1d. PRD F78: records that do not validate are kept and listed, never reported as removable (#787 D1) ----------
+F78SENT='A record whose path or work item does not validate is treated the same way: kept and listed with the reason, never reported as removable.'
+f78() { awk '/^### F78 /{f=1;next} f && /^### /{exit} f' "$1" | norm; }
+case "$(f78 "$R/PRD.md")" in *"$F78SENT"*) ;; *) fail "S741 — PRD F78 lacks the sentence: $F78SENT" ;; esac
+case "$(f78 "$R/PRD.md")" in *"kept and listed with the reason. $F78SENT"*) ;; *) fail "S741 — the PRD F78 sentence does not directly follow the Removal sentence ending 'kept and listed with the reason.'" ;; esac
+[ "$(f78 "$R/PRD.md" | grep -o 'never reported as removable' | wc -l | tr -d ' ')" = 1 ] || fail "S741 — the PRD F78 sentence must occur exactly once"
+case "$(f78 "$R/PRD.md" | sed 's/never reported as removable//')" in *"$F78SENT"*) fail "S741 deletion control — a PRD F78 sentence without 'never reported as removable' still matched" ;; esac
 
 # --- 2. the Shared sentence after "No worktree-per-role." -------------------------------------
 SENT='A role that creates a clone, worktree, scratch directory or stash names it in its stage report (path or stash SHA, base ref, head SHA); it never removes one — removal is the orchestrator'"'"'s (see Running the pipeline, Temporary role resources).'

@@ -49,6 +49,21 @@ point.
   a GitHub Enterprise managed-user login), the report prints `result=incomplete`
   on every run. That is intended: it fails closed and removes nothing. No
   adopter action.
+- #787: `role-resources.sh` no longer reports these cases as `due`: a record
+  whose `path=`, `item=`, `agent=` or other field does not validate (for
+  example a path with a space, a relative path, or a path outside the
+  temporary directory or the `--scan` directories, a clone or scratch path inside
+  or containing the checkout or one of its worktrees, or a worktree record that
+  does not name a linked worktree that is neither the main one nor the current
+  one) is rejected with the reason and `result=incomplete`; a log line ending in
+  one CR is read normally; paths from tool output, arguments and the environment are read exactly (NUL-delimited
+  worktree list, no control characters); an `lsof` or lock search
+  that exits non-zero keeps the resource as `unverifiable`; a foreign-session
+  agent counts as returned only when its dispatch line carries `tokens=` and
+  `tools=`. Where `lsof` always exits non-zero, every clone and scratch
+  directory is kept. A run that ends `result=incomplete` prints no `due` line;
+  such resources are kept (`unverifiable:run`). It still removes nothing. No
+  adopter action.
 - #724: Keep issue and board metadata current, with an on-request, read-only
   backlog drift report, for this repository and its Project 1 only (PR #747).
   OR46(d) now also allows mirroring decided metadata, which opted-in adopters

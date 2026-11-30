@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S739 — role-resources.sh due events: item PR merged (scope=item), release PR merged into main (scope=release, D5), closed unmerged needs a recorded disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
+# S739 — role-resources.sh due events: item PR merged (scope=item), release PR merged into main (scope=release, D5), closed unmerged needs a recorded disposition, discard needs the maintainer-words URL; item= is # and digits, a disposition is exactly its three words (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC5)
 # Covers: F78
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -79,7 +79,108 @@ expect_keep "$o" closed-unmerged "S739 a discard disposition by a foreign login 
 expect_due "$q" "S739 green counterpart: the same discard disposition from the gh api user login is one"
 [ -d "$o" ] || fail "S739 — the reporter removed the forged-disposition clone"
 
+# --- item= is "#" and digits, never a pattern (A68 Addendum 2, #787 AC5) --------------------------------------
+# The merged PRs below would match each malformed item if it were used as a regex or as a literal, so
+# every control is `due` at 0e39d12. A valid item behaves as before.
+HM="$(rr_head "$MAIN")"
+rr_pr 90 closed yes feature/5-x "$REL"; rr_pr 91 closed yes feature/12x-y "$REL"; rr_pr 92 closed yes feature/-x "$REL"
+rr_pr 93 closed yes release/9-x main
+rr_issue 870 open
+rr_issue 1870 open   # F (amendment 4): the valid records sit in their own issue, so their due controls run complete
+itemrec() { # name scope item-field -> record of a scratch directory with that literal item= value (issue ${IREC:-870})
+  mkdir -p "$W/item-$1"
+  rr_rawrec "${IREC:-870}" "kind=scratch path=$W/item-$1 session=$RR_SESSION item=$3 scope=$2 base=main head=$HM created=2026-11-28T10:00:00Z"
+}
+itemrec regex item '#.*'
+itemrec anything item '.*'
+itemrec suffix item '12x'
+itemrec empty item ''
+itemrec nohash item '5'
+itemrec zero item '#05'
+itemrec relregex release '#.*'
+itemrec relnohash release '9'
+IREC=1870 itemrec valid item '#5'
+IREC=1870 itemrec relvalid release '#9'
+rr_run --session "$RR_SESSION" 870
+expect_rc 0 "S739 AC5"
+for n in regex anything suffix empty nohash zero relregex relnohash; do
+  expect_rejected "$W/item-$n" "S739 AC5 item rule: $n"
+done
+rr_run --session "$RR_SESSION" 1870
+expect_result complete "S739 AC5 green counterpart run"
+expect_due "$W/item-valid" "S739 AC5 green counterpart: item=#5 matches the merged feature/5-x PR as before"
+expect_due "$W/item-relvalid" "S739 AC5 green counterpart: scope=release item=#9 matches the merged release/9-x PR as before"
+grep -q 'item=#5$' <<< "$(rr_verdict "$W/item-valid")" || fail "S739 AC5 — the valid verdict line lacks item=#5: $(rr_verdict "$W/item-valid")"
+
+# --- a disposition is exactly the words path=, disposition=, decision= (A68 Addendum 2, #787) -------------------
+rr_issue 871 closed; rr_pr 94 closed no feature/871-x "$REL"
+mk 871 item disp-space;  s1="$p"
+mk 871 item disp-extra;  s2="$p"
+mk 871 item disp-dup;    s3="$p"
+mk 871 item disp-exact;  s4="$p"
+rr_log 871 "resource-disposition: path=$s1 notes disposition=archive:archive/871-x decision=$URL"
+rr_log 871 "resource-disposition: path=$s2 disposition=archive:archive/871-x decision=$URL trailing"
+rr_log 871 "resource-disposition: path=$s3 disposition=discard disposition=archive:archive/871-x decision=$URL"
+rr_log 871 "resource-disposition: path=$s4 disposition=archive:archive/871-x decision=$URL"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 871
+expect_rc 0 "S739 disposition word rule"
+expect_keep "$s1" closed-unmerged "S739 a disposition line with a word between path= and disposition= counts for nothing"
+expect_keep "$s2" closed-unmerged "S739 a disposition line with an extra trailing word counts for nothing"
+expect_keep "$s3" closed-unmerged "S739 a disposition line that repeats a key counts for nothing"
+expect_due "$s4" "S739 green counterpart: exactly path=, disposition=, decision= counts"
+
+# --- resource-removed: matches the whole recorded path, not a shorter one (A68 Addendum 2, #787 Q5) ----------
+rr_issue 872 open; rr_pr 95 closed yes feature/872-x "$REL"
+mk 872 item rem-short; r1="$p"
+mk 872 item rem-gone;  r2="$p"
+rr_log 872 "resource-removed: path=$r1 notes head=$(rr_head "$r1") report=due"
+rr_log 872 "resource-removed: path=$r2 head=$(rr_head "$r2") report=due"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 872
+expect_due "$r1" "S739 a resource-removed line for '<path> notes' does not hide the shorter recorded path"
+expect_no_line "$r2" "S739 green counterpart: a resource-removed line for exactly the recorded path hides it from the report"
+
 # Due is not enough to remove: the reporter removes nothing
 for q in "$a" "$b" "$g" "$i" "$k"; do [ -d "$q" ] || fail "S739 — the reporter removed a due resource: $q"; done
+
+# --- A68 Addendum 2, amendment 1 (#787 C2): a failing disposition grammar check counts the line for nothing -------------
+# The fake awk exits 2 with no output for the disposition-key check (-v allowed= with the key "disposition") and runs the
+# real awk otherwise, so the record validation still works. At 091c329 the failure reads as "no offence" and a discard
+# line covers the resource: due. Green: closed-unmerged.
+rr_issue 873 closed; rr_pr 96 closed no feature/873-x "$REL"
+mk 873 item disp-awk-fail; f1="$p"
+rr_log 873 "resource-disposition: path=$f1 disposition=discard decision=$URL"
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+RR_AWK_MODE=words-disp; export RR_AWK_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 873
+unset RR_AWK_MODE
+expect_rc 0 "S739 C2 disposition checker fails"
+expect_keep "$f1" closed-unmerged "S739 C2 the disposition grammar check fails: the discard line counts for nothing, the resource is kept"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 873
+expect_due "$f1" "S739 C2 green counterpart: with a working awk the same valid discard line covers the resource"
+
+# --- A68 Addendum 2, amendment 2 (#787 E3): a log grep that fails part-way is an unreadable log -----------------------------
+# The fake grep prints the first `^resource: ` line and exits 2 (a partial result, then a failure). Exit 1 (no match) stays
+# normal. At 0120097 the status is not read: the run says result=complete with no note while a record is silently lost.
+rr_issue 874 open; rr_pr 97 closed yes feature/874-x "$REL"
+mkdir -p "$W/g1-874" "$W/g2-874"
+rr_rawrec 874 "kind=scratch path=$W/g1-874 session=$RR_SESSION item=#874 scope=item base=main head=$(rr_head "$MAIN") created=2026-11-28T10:00:00Z"
+rr_rawrec 874 "kind=scratch path=$W/g2-874 session=$RR_SESSION item=#874 scope=item base=main head=$(rr_head "$MAIN") created=2026-11-28T10:00:00Z"
+RR_GREP_MODE=log; export RR_GREP_MODE
+rr_run --session "$RR_SESSION" 874
+unset RR_GREP_MODE
+expect_rc 0 "S739 E3 log grep fails"
+expect_result incomplete "S739 E3 the record extraction fails part-way: the result is incomplete"
+expect_keep "$W/g1-874" unverifiable:run "S739 E3 the record read before the failure is held, never due (A4-1)"
+grep -qi 'log' <<< "$err" || fail "S739 E3 log grep fails: no note about the unreadable log (stderr: $(printf '%s' "$err" | head -n 2))"
+rr_run --session "$RR_SESSION" 874
+expect_result complete "S739 E3 green counterpart: with a working grep the same log is complete"
+expect_due "$W/g1-874" "S739 E3 green counterpart: the first record is due"
+expect_due "$W/g2-874" "S739 E3 green counterpart: the second record is due"
+rr_issue 875 open; rr_pr 98 closed yes feature/875-x "$REL"
+rr_log 875 "dispatch: agent=a1 role=Developer stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k tools=12"
+RR_GREP_MODE=log; export RR_GREP_MODE
+rr_run --session "$RR_SESSION" 875
+unset RR_GREP_MODE
+expect_result complete "S739 E3 control: a log without a resource: line (grep exits 1, no match) is complete"
 
 test_done
