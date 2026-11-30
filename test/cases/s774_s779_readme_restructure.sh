@@ -155,6 +155,14 @@ def check(text):
         for n, l in enumerate(mer):
             if l.count('"') % 2:
                 d.append('S776/odd-quotes/%d' % n)
+            # raw check: no text between a pair of quotes holds < or > (GitHub's renderer
+            # may strip a raw <word> from a label as an HTML tag)
+            for seg in re.findall(r'"([^"]*)"', l):
+                if '<' in seg or '>' in seg:
+                    d.append('S776/raw-angle/%d' % (n + 1))
+                    break
+        # token matching runs on a copy with the Mermaid entity codes decoded
+        mer = [l.replace('#lt;', '<').replace('#gt;', '>') for l in mer]
         node_re = re.compile(r'(\w+)\s*[\[\(\{>]+"([^"]*)"[\]\)\}]+')
         labels = {}
         edges = []
@@ -324,6 +332,7 @@ falsifiers = [
     ('S775/order', None),
     ('S776/release-optional', None),
     ('S776/wip-branch-node', None),
+    ('S776/raw-angle', None),
     ('S776/odd-quotes', None),
     ('S776/undefined-node/ZZ', None),
     ('S777/practice-after-reference', None),
@@ -415,7 +424,9 @@ for diag, text in falsifiers:
     elif diag == 'S776/release-optional':
         text = mer_mutation(lambda l: re.sub('optional', 'possible', l, flags=re.I) if ('release/<epic' in l or '|' in l) else l)
     elif diag == 'S776/wip-branch-node':
-        text = mer_mutation(lambda l: l.replace('wip/<issue#>-<slug>', 'feature/<issue#>-...'))
+        text = mer_mutation(lambda l: l.replace('wip/#lt;issue#gt;-#lt;slug#gt;', 'feature/#lt;issue#gt;-...'))
+    elif diag == 'S776/raw-angle':
+        text = mer_mutation(lambda l: l.replace('#lt;epic#gt;', '<epic>'))
     elif diag == 'S776/odd-quotes':
         text = mer_mutation(lambda l: l.replace('flowchart TD', 'flowchart TD\n    ZQ["unmatched]', 1))
     elif diag == 'S776/undefined-node/ZZ':

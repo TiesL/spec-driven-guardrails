@@ -49,11 +49,11 @@ flowchart TD
     B --> B2["Human: review and approve the scenario"]
     B2 --> C["Agent: file a GitHub issue\n(epic or work item), **Covers:** scenario ID"]
     C --> C2["Human: review and approve the issue"]
-    C2 --> D["Agent: create the working branch\nwip/<issue#>-<slug>, cut from main\n(or from the epic's release branch)"]
+    C2 --> D["Agent: create the working branch\nwip/#lt;issue#gt;-#lt;slug#gt;, cut from main\n(or from the epic's release branch)"]
     D --> E["Agent: write a failing test first\n(TDD, red-before-green)"]
     E --> F["Agent: implement until the test is green"]
     F --> G["Agent: commit, checkpoint push\nto the wip branch"]
-    G --> H["Agent: promote a checked head and open a PR\nfrom feature/<issue#>-<slug> or fix/<issue#>-<slug>\nbody includes 'Closes #issue'"]
+    G --> H["Agent: promote a checked head and open a PR\nfrom feature/#lt;issue#gt;-#lt;slug#gt; or fix/#lt;issue#gt;-#lt;slug#gt;\nbody includes 'Closes #issue'"]
     H --> I["CI: run `check`\n(same command as local)"]
     H --> J["Different agent instance:\nrun pre-merge-review skill\nin parallel with CI, not gated on it"]
     I -->|red| E
@@ -63,7 +63,7 @@ flowchart TD
     J2 --> M["Merge guard: marker SHA == PR head SHA,\nand CI green?"]
     M -->|either missing or stale| N["Merge blocked\n(a later push invalidates a stale marker)"]
     M -->|"both hold, PR targets main"| K["Human: own review of the PR"]
-    M -->|"both hold, PR targets a release branch (optional)"| R["Optional tier: merge into release/<epic>-<slug>\non clean review + green CI, no human confirm"]
+    M -->|"both hold, PR targets a release branch (optional)"| R["Optional tier: merge into release/#lt;epic#gt;-#lt;slug#gt;\non clean review + green CI, no human confirm"]
     R -->|"epic ready: holistic review,\nrelease PR to main"| K
     K --> L["Human: confirm merge, explicitly"]
     L --> O["Merge to main\n+ clean up branch"]
