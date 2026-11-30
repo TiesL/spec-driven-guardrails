@@ -2101,25 +2101,79 @@ def disclosure_oracle(inventory, request, consumer=645, round_no=1, earlier=None
     return problems
 
 
-# A62 addendum 1 (#713, maintainer D3 2026-11-20) and #685 Part A (A59):
-# the sanctioned changes to S593-pinned bytes since the recorded merge base.
-# A59 renames the agent-dispatch role from Fullstack Developer to Developer.
-# Exact bytes, one occurrence each.
+# A62 addendum 1 (#713, maintainer D3 2026-11-20), #685 Part A (A59) and
+# A71 addendum 1 (#767, D1): the sanctioned changes to S593-pinned bytes
+# since the recorded merge base, as ordered (old, new) pairs per path. Each
+# old text occurs exactly once in the text it is applied to. A59 renames the
+# agent-dispatch role from Fullstack Developer to Developer; #767 inserts the
+# Link 2 paragraph before the Link 3 heading.
+LINK2_ANCHOR = b'\n\n**Link 3 \xe2\x80\x94 does *this* PR reference an issue?**'
+LINK2_PARAGRAPH = (
+    b"**Link 2 in a project whose `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes.**\n"
+    b"Run the gate with the PR number instead:\n"
+    b"`.claude/skills/pre-merge-review/scenario-gate.sh . <pr-number>`. It compares\n"
+    b"the PR head with its base tip, not the local file. There a `link2-new:` line\n"
+    b"is a blocking finding: the Reviewer gives a request-changes verdict, and the\n"
+    b"merge guard refuses `gh pr merge` on it by itself. Its class is `test`: only\n"
+    b"adding the ID to an issue's `**Covers:**` line clears it, through QA's (or a\n"
+    b"superseding) report line and `covers-apply.sh`.\n"
+    b"`link2-pre-existing:`, `link2-unchecked:` and the warnings are informational.\n"
+    b"In any other project the sentence above stands.")
 SUBSTITUTIONS = {
     'skills/pre-merge-review/SKILL.md': (
-        b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
-        b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
-    'hooks/git-guardrails': (
-        b'# wip/multi-agent-rollout/META-REVIEW-PILOT-3.md',
-        b'# prep/multi-agent-rollout/META-REVIEW-PILOT-3.md'),
+        (b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
+         b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
+        (LINK2_ANCHOR, b'\n\n' + LINK2_PARAGRAPH + LINK2_ANCHOR),
+    ),
     'hooks/agent-dispatch.py': (
-        b'("Fullstack Developer", "Developer", "Implementation")',
-        b'("Developer", "Developer", "Implementation")'),
+        (b'("Fullstack Developer", "Developer", "Implementation")',
+         b'("Developer", "Developer", "Implementation")'),
+    ),
 }
+
+# A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
+# EDIT, A54 D6): the only paths released from the byte pin. Their behaviour is
+# guarded by T3/T5, S759-S764 and the merge-guard scenarios, not here.
+RELEASED = {
+    'hooks/git-guardrails': 'A71 addendum 1 (#767)',
+    'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
+}
+PRESERVATION_BASE = 'b22b4760fa3dcfd79a1c2557899bd735c6fafefc'
+PINNED_DIRS = ('hooks', 'skills/pre-merge-review')
+
+
+def at_base(path):
+    result = subprocess.run(['git', 'show', PRESERVATION_BASE + ':' + path], cwd=ROOT, capture_output=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def apply_pairs(data, pairs):
+    """The bytes with each pair applied in order, or None if an old text does
+    not occur exactly once in the text it is applied to."""
+    for old, new in pairs:
+        if data is None or data.count(old) != 1:
+            return None
+        data = data.replace(old, new, 1)
+    return data
+
+
+def released_oracle(table):
+    """593/released/set: at most the two fixed paths, each a pinned path that
+    exists at the merge base, each mapped to A71 addendum 1. Losing a path is
+    caught by the byte comparison, not here."""
+    ok = (isinstance(table, dict) and len(table) <= 2
+          and all(any(p.startswith(d + '/') for d in PINNED_DIRS) and at_base(p) is not None
+                  and v == 'A71 addendum 1 (#767)' for p, v in table.items()))
+    return [] if ok else ['593/released/set']
+
+
+def flip(data, pos=None):
+    pos = len(data) // 2 if pos is None else pos
+    return data[:pos] + bytes([data[pos] ^ 1]) + data[pos + 1:]
 
 
 def preservation_checks():
-    base = 'b22b4760fa3dcfd79a1c2557899bd735c6fafefc'
+    base = PRESERVATION_BASE
     check(subprocess.run(['git', 'merge-base', '--is-ancestor', base, 'HEAD'], cwd=ROOT).returncode == 0, 'recorded preservation baseline ancestor')
     # ORCHESTRATOR.md is no longer byte-pinned here (A57 addendum 2, #652/#676): S548's
     # SNAPSHOTS owns that pin, so a deliberate ORCHESTRATOR.md edit re-pins one place.
@@ -2135,20 +2189,64 @@ def preservation_checks():
     mutated = dict(snapshots or {})
     mutated.pop('skills/role-contracts/ORCHESTRATOR.md', None)
     check(pin_oracle(mutated) != [], '593/orchestrator-pin/mutation')
-    paths = ['pipeline-override.sh', 'skills/role-contracts/orchestrator-rules.tsv']
-    paths += [p.relative_to(ROOT).as_posix() for directory in ('hooks', 'skills/pre-merge-review')
-              for p in (ROOT / directory).rglob('*') if p.is_file()]
+    candidates = ['pipeline-override.sh', 'skills/role-contracts/orchestrator-rules.tsv']
+    candidates += [p.relative_to(ROOT).as_posix() for directory in PINNED_DIRS
+                   for p in (ROOT / directory).rglob('*') if p.is_file()]
+
+    # The released table (#767): exactly two fixed paths, with its own controls.
+    check(not released_oracle(RELEASED), '593/released/set/control')
+    check(sorted(RELEASED) == ['hooks/git-guardrails', 'skills/pre-merge-review/scenario-gate.sh'],
+          '593/released/set/exact-paths')
+    third = dict(RELEASED, **{'hooks/agent-dispatch.py': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(third)), '593/released/set/third-path', 'mutation')
+    outside = dict(RELEASED, **{'lib/link2.py': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(outside)), '593/released/set/outside-pinned-dirs', 'mutation')
+    absent = dict(RELEASED, **{'hooks/not-at-merge-base': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(absent)), '593/released/set/absent-at-merge-base', 'mutation')
+    swapped = {'hooks/git-guardrails': 'A71 addendum 1 (#767)', 'hooks/not-at-merge-base': 'A71 addendum 1 (#767)'}
+    check(bool(released_oracle(swapped)), '593/released/set/swapped-for-absent', 'mutation')
+
+    def expected_bytes(path, subs):
+        """Merge-base bytes with the path's SUBSTITUTIONS pairs, then the
+        release's #706 shared-table pairs (WIP706, with its own omission and
+        extra-byte controls); None if a SUBSTITUTIONS pair does not apply once."""
+        data = apply_pairs(at_base(path), subs.get(path, ()))
+        return None if data is None else WIP706['controls'](path, data)
+
+    def byte_problems(released, subs, overrides=None):
+        """Diagnostics for every pinned path (candidates minus released),
+        comparing actual (or overridden) bytes to the merge base with that
+        path's substitutions applied."""
+        problems = []
+        pinned = [p for p in candidates if p not in released]
+        if not set(subs) <= set(pinned):
+            problems.append('593/substitution/paths-pinned')
+        for path in pinned:
+            expected = expected_bytes(path, subs)
+            actual = (overrides or {}).get(path, (ROOT / path).read_bytes())
+            if expected is None:
+                problems.append('593/substitution/applies-once/' + path)
+            elif actual != expected:
+                problems.append('593/protected-byte/' + path)
+        return problems
+
+    paths = [p for p in candidates if p not in RELEASED]
     for path in paths:
-        baseline = subprocess.check_output(['git', 'show', base + ':' + path], cwd=ROOT)
+        baseline = at_base(path)
+        check(baseline is not None, '593/pinned-path-at-merge-base/' + path)
+        if baseline is None:
+            continue
         actual = (ROOT / path).read_bytes()
-        expected = baseline
-        if path in SUBSTITUTIONS:
-            old, new = SUBSTITUTIONS[path]
-            check(baseline.count(old) == 1, '593/substitution/applies-once-at-merge-base/' + path)
-            expected = baseline.replace(old, new, 1)
+        pairs = SUBSTITUTIONS.get(path, ())
+        for i, (old, _new) in enumerate(pairs):
+            check(baseline.count(old) == 1, '593/substitution/applies-once-at-merge-base/' + path + '/' + str(i + 1))
+        expected = apply_pairs(baseline, pairs)
+        check(expected is not None, '593/substitution/applies-once/' + path)
+        if expected is None:
+            continue
         expected = WIP706['controls'](path, expected)
         digest = hashlib.sha256(expected).digest()
-        oracle = lambda data: [] if hashlib.sha256(data).digest() == digest else ['593/protected-byte/' + path]
+        oracle = lambda data, digest=digest, path=path: [] if hashlib.sha256(data).digest() == digest else ['593/protected-byte/' + path]
         check(not oracle(expected), 'preserved assertion green at merge base ' + path)
         check(not oracle(actual), 'unchanged ' + path)
         rejects(oracle, actual, actual + b'\n', '593/protected-byte/' + path)
@@ -2156,13 +2254,37 @@ def preservation_checks():
             for label, replacement in (('omitted', old706.encode()), ('wrong', b'UNAUTHORIZED')):
                 mutant = expected.replace(new706.encode(), replacement, 1)
                 rejects(oracle, expected, mutant, '593/706/' + path + '/' + label + '/' + str(index+1))
-        if path in SUBSTITUTIONS:
-            rejects(oracle, actual, baseline, '593/substitution/unapplied/' + path)
-            wrong = (new.replace(b'Developer', b'Producer', 1) if path == 'hooks/agent-dispatch.py'
-                     else new.replace(b'prep/', b'prop/'))
-            rejects(oracle, actual, baseline.replace(old, wrong, 1), '593/substitution/wrong/' + path)
-            rejects(oracle, actual, actual.replace(b'main', b'prep', 1), '593/substitution/third-line/' + path)
+        if actual:
+            rejects(oracle, actual, flip(actual), '593/protected-byte/one-byte/' + path)
+        if not pairs:
+            continue
+        for i, (old, new) in enumerate(pairs):
+            tag = path + '/' + str(i + 1)
+            others = pairs[:i] + pairs[i + 1:]
+            rejects(oracle, actual, apply_pairs(baseline, others), '593/substitution/unapplied/' + tag)
+            wrong = pairs[:i] + ((old, flip(new)),) + pairs[i + 1:]
+            rejects(oracle, actual, apply_pairs(baseline, wrong), '593/substitution/wrong/' + tag)
+            check(apply_pairs(baseline + old, pairs) is None, '593/substitution/applies-once/twice/' + tag, 'mutation')
+            check(apply_pairs(baseline.replace(old, b'', 1), pairs) is None, '593/substitution/applies-once/absent/' + tag, 'mutation')
+        rejects(oracle, actual, actual.replace(b'main', b'prep', 1), '593/substitution/third-line/' + path)
     check(set(SUBSTITUTIONS) <= set(paths), '593/substitution/paths-pinned')
+    # Main's per-pair mutants above omit WIP706; they stay exact only while no
+    # path carries both tables.
+    check(not set(SUBSTITUTIONS) & set(WIP706['TABLE']), '593/substitution/disjoint-from-706')
+
+    # Whole-table controls through the same comparison.
+    check(byte_problems(RELEASED, SUBSTITUTIONS) == [], '593/bytes/head-control')
+    base_bytes = {p: expected_bytes(p, SUBSTITUTIONS) for p in paths}
+    check(byte_problems(RELEASED, SUBSTITUTIONS, base_bytes) == [], '593/bytes/merge-base-control')
+    for path in sorted(RELEASED):
+        fewer = {p: v for p, v in RELEASED.items() if p != path}
+        check('593/protected-byte/' + path in byte_problems(fewer, SUBSTITUTIONS),
+              '593/released/lost/' + path, 'mutation')
+    back = dict(SUBSTITUTIONS)
+    back['hooks/git-guardrails'] = ((b'# wip/multi-agent-rollout/META-REVIEW-PILOT-3.md',
+                                     b'# prep/multi-agent-rollout/META-REVIEW-PILOT-3.md'),)
+    check('593/substitution/paths-pinned' in byte_problems(RELEASED, back),
+          '593/substitution/listed-for-released-path', 'mutation')
     result = subprocess.run([str(ROOT / 'check-workflow-adapters.sh')], cwd=ROOT, capture_output=True, text=True)
     check(result.returncode == 0, 'generated projection equality: ' + result.stdout + result.stderr)
     # Existing generation oracle must reject a real isolated projection edit.

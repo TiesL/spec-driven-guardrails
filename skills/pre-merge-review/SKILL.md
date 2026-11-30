@@ -237,6 +237,17 @@ is named by no issue in its `**Covers:**` field. Only that field counts —
 an ID that happens to appear in a sentence (e.g. "we've already tested
 some s1 variants") is not a reference. Every reported line is a finding.
 
+**Link 2 in a project whose `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes.**
+Run the gate with the PR number instead:
+`.claude/skills/pre-merge-review/scenario-gate.sh . <pr-number>`. It compares
+the PR head with its base tip, not the local file. There a `link2-new:` line
+is a blocking finding: the Reviewer gives a request-changes verdict, and the
+merge guard refuses `gh pr merge` on it by itself. Its class is `test`: only
+adding the ID to an issue's `**Covers:**` line clears it, through QA's (or a
+superseding) report line and `covers-apply.sh`.
+`link2-pre-existing:`, `link2-unchecked:` and the warnings are informational.
+In any other project the sentence above stands.
+
 **Link 3 — does *this* PR reference an issue?** Run the actual script CI
 uses (#323 — don't hand-roll a `gh pr view --json closingIssuesReferences`
 one-liner: that call is GraphQL-backed and 403s from inside a Claude Code
