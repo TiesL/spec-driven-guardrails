@@ -56,7 +56,8 @@ point.
   or containing the checkout or one of its worktrees, or a worktree record that
   does not name a linked worktree that is neither the main one nor the current
   one) is rejected with the reason and `result=incomplete`; a log line ending in
-  one CR is read normally; an `lsof` or lock search
+  one CR is read normally; paths from tool output are read exactly (NUL-delimited
+  worktree list, no control characters); an `lsof` or lock search
   that exits non-zero keeps the resource as `unverifiable`; a foreign-session
   agent counts as returned only when its dispatch line carries `tokens=` and
   `tools=`. Where `lsof` always exits non-zero, every clone and scratch
