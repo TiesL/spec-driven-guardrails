@@ -14707,6 +14707,176 @@ orchestrator writes the log line". No other AC is affected.
 Developer small (about 10 script lines, one contract clause). Reviewer
 small.
 
+#### Addendum 2 (#787): `role-resources.sh` validates its input and fails closed on every read
+
+Status: PROPOSAL (Architect, Planning, 2026-11-30). Release head
+`0a4af1e` (release PR #775, epic #742), PR base
+`release/742-process-hygiene`. Source: the merge-risk exercise on #775
+(no authority), findings `A-resource-path-truncation`,
+`A-activity-checks-fail-open`, `A-dispatch-is-not-completion`,
+`F2-resource-path-item-unvalidated-rm`; maintainer decision "Fix first"
+(2026-11-30). Product ACs AC1–AC8 of #787. A68's invariants stay: the
+reporter is read-only; an unverifiable answer keeps; a failed read or an
+invalid input never yields `due`. Rule text and the PRD sentence below are
+proposals (OR43); the maintainer questions are in the Architect report of
+#787.
+
+**Design: one Module, deeper.** `role-resources.sh` stays the only Module;
+its Interface (arguments, the `due`/`keep`/`unrecorded` lines,
+`result=`, exit codes) does not change. Validation sits at one place, the
+entry of the per-record check, so every check below it sees only valid
+fields (deletion test: removing it pushes the same checks into each caller
+of `kv`, the awk matchers and the orchestrator's `rm -r`). No new flag,
+config value or file.
+
+**Q1 — "returned" (AC4).** An agent counts as returned only when a
+`dispatch:` line has the exact word `agent=<X>` and also the reported size,
+a word `tokens=<n>[k|m]` and a word `tools=<n>`. OR22 makes the size the
+dispatch *result*, so it exists only after the agent returned, whenever the
+line is written or edited. A line without both words is the at-dispatch
+shape and leaves `active:owner-unverified`. The `agent=` value is matched
+as a fixed word, never as a regex (today `agent=.*` matches any dispatch
+line). This closes AC4 without an OR22 change: the script rule holds under
+either reading of "at dispatch". A completion field or "never accept" were
+rejected: the first adds a log field for a fact the size already proves,
+the second makes every foreign-session resource unremovable.
+
+**Q2 — record grammar (AC1).** A `resource:` line after its prefix is a
+sequence of space-separated words, each `key=value` with a key from
+`kind path session agent item scope base head created`, each key at most
+once, and only printable ASCII. Values never contain a space. A space in a
+path therefore fails as an unknown word (`notes` in
+`path=/tmp/review notes`). Any failure **rejects the record**: no `due` or
+`keep` line, a stderr note `resource record rejected (invalid <field>):
+<line>` (unprintable bytes shown as `?`), and `result=incomplete`. The
+rejected record's path is not marked seen, so a worktree or `--scan` clone
+there is still reported `unrecorded`. Supporting spaces (quoting,
+last-field) was rejected: it changes the record format every writer uses,
+and the orchestrator's `rm -r <path>` would then need quoting rules too.
+
+**Q3 — path rule (AC6), per kind.**
+
+- `stash`: 40 lowercase hex.
+- Others: absolute; no `.` or `..` segment, no empty segment, no trailing
+  `/`; characters only `A-Za-z0-9._/+@-` (no glob, quote, `$` or space, so
+  the orchestrator's pasted `rm -r` cannot expand).
+- Canonical form: `norm` (resolves symlinks for an existing directory). A
+  missing path is never `due` anyway (`unverifiable:missing` or `:git`).
+- Excluded: canonical path equal to or an ancestor of the checkout top, or
+  of the canonical `$HOME`; `/`.
+- Allowed root: `clone` and `scratch` lie strictly under the canonical
+  `${TMPDIR:-/tmp}` or strictly under a canonical `--scan` directory;
+  `worktree` is a non-main entry of this checkout's `git worktree list`.
+  That list is read once before the per-record pass (and reused by the
+  unrecorded pass); if it fails, `note` and reject every `worktree` record.
+- A clone kept outside the temporary directory needs its parent as
+  `--scan`, as the leftover report already passes the scratchpad parent.
+- The scratch kind still runs its full set (due event, lsof, owner).
+
+**Q4 — item and other fields (AC5).** `item=` is `#` then
+`[1-9][0-9]*`, for `scope=item` and `scope=release` alike. `scope` is
+`item` or `release`; `kind` one of the four; `session` non-empty;
+`agent` absent or `[A-Za-z0-9._-]+`. The awk matchers stay: a validated
+item is digits only and carries no regex metacharacter. `base`, `head`,
+`created` are not read by the reporter and get only the word rule.
+
+**Q5 — validation point.** In the reporter, which is the mechanical
+backstop for the F2 route. Follow-up lines use the same word rule:
+a `resource-disposition:` line counts only if it is exactly the words
+`path=`, `disposition=`, `decision=` (each once); otherwise it counts for
+nothing (fail closed: `closed-unmerged` and `stash` stay). The
+`resource-removed:` match is anchored on `resource-removed: path=<p> head=`
+so a spaced path cannot match a shorter one (it only suppresses output, never
+yields `due`). Whether the contract also tells the orchestrator to check a
+role-reported path before copying it is a maintainer question.
+
+**Q6 — non-zero exits (AC2, AC3).** `lsof_ok=1` only when
+`lsof -a -d cwd -Fn` exits 0 and its output is non-empty; any other exit is
+`unverifiable:lsof`, partial output or not. Exit 1 with partial output
+cannot be told apart from a real failure from the exit status or the `-F`
+output, so the strict rule is the only fail-closed one. Cost: on a host
+where `lsof` exits non-zero on every run, every clone and scratch resource
+is kept and the result is `incomplete`. Acceptance of that cost is a
+maintainer question.
+
+**AC3: in.** It is not handled at `0a4af1e`: line 189 tests only whether
+`find`'s output is empty, so a search that fails before reaching a lock
+reports no lock. Rule: `find "$gd" -name '*.lock'` to a file; non-zero
+exit is `unverifiable:lock`, otherwise non-empty is `active:lock`.
+
+**Residual, out of scope:** `git for-each-ref` failure in the `open-pr`
+check is ignored (same class, no economical Seam). A path under the
+temporary directory that is not the recorded resource stays a trust
+assumption (Addendum 1, D3).
+
+**What QA pins (red at `0a4af1e`, green after; fixtures are QA's):**
+
+- AC1: `path=$T/review notes` plus an existing `$T/review`, PR merged,
+  current session, lsof `other`. Red: `due $T/review`. Green: no stdout
+  line names `$T/review`, stderr names `path=$T/review notes`,
+  `result=incomplete`; same on re-run.
+- AC2: fake `lsof` mode `partial` (prints `p1`/`fcwd`/`n/`, exits 1). Red:
+  `due`. Green: `keep … unverifiable:lsof`, `result=incomplete`, for clone
+  and scratch. Exit-0 modes stay as today.
+- AC3: fake `find` first on PATH that runs the real `find` and exits 1.
+  Red: `due`. Green: `keep … unverifiable:lock`, `result=incomplete`.
+- AC4: foreign session, `agent=a-89`, log line
+  `dispatch: role=Developer agent=a-89 continued=no`. Red: `due`. Green:
+  `active:owner-unverified`. Pair: `dispatch: agent=a-89 role=Developer
+  stage=Build model=claude-sonnet-5-5 continued=no rule=OR13 tokens=40k
+  tools=12` gives no `owner-unverified`. Control `agent=.*` with any dispatch
+  line: red `due`, green rejected. The existing S736/S738 green dispatch
+  lines gain `tokens=`/`tools=`.
+- AC5: `item=#.*` and `item=.*` with merged `feature/5-x`. Red: `due`.
+  Green: rejected, `result=incomplete`. `item=12x`, `item=`, `item=5`
+  (no `#`) and `scope=release` with `item=#.*`: never `due`. Valid
+  `item=#5` unchanged.
+- AC6 (scratch kind, PR merged, current session): `path=$HOME` (HOME set to
+  a fixture dir), the checkout top, a relative path that exists from the
+  cwd, `$T/a/../b`. Each red: `due`. Outside root: `TMPDIR=$T/tmproot`,
+  victim at `$T/outside`, no `--scan`: red `due`; green rejected; the same
+  path with `--scan $T` is accepted. A non-worktree path as `kind=worktree`:
+  rejected. A symlink under the root that resolves to the checkout:
+  rejected.
+- Follow-ups: a `resource-disposition:` with a spaced path or an extra word
+  leaves `closed-unmerged`.
+- AC7: the read-only witness (S740) stays green with the fake `find`;
+  existing fixtures keep their resources under `TMPDIR` or pass `--scan`.
+- AC8: S741 asserts the accepted contract sentences; a plant without them
+  fails. The freeze allowances (`role_contracts_expected` in
+  `test/fixtures/merge-risk-646.py`, s725, the #782 substitutions file
+  pattern) sanction exactly the accepted text, so s626, s659 and s725 stay
+  byte-pinned. S742 keeps OR22 byte-identical unless the maintainer amends
+  it.
+
+**What the Developer changes:**
+
+- `role-resources.sh`: `validate_record` at the entry of `check_resource`
+  (Q2–Q4); `path_ok` per kind (Q3); the worktree list read moved before
+  step 4; `lsof` status checked (Q6); `find` to a file with status (AC3);
+  `agent_returned` as an awk fixed-word match with the size words (Q1);
+  `has_disposition` word rule and the anchored `resource-removed:` match
+  (Q5). Header comment updated. Bash 3.2.
+- Contract text, CHANGELOG and PRD only as the maintainer accepts them
+  (#787 Architect report, questions 1, 3, 6). `ORCHESTRATOR.md`: no change
+  unless question 2 is answered otherwise.
+
+**Scenarios affected:** S736 (record grammar, path and item rules,
+rejection output), S737 (lock search failure), S738 (lsof exit status,
+owner rule, agent match), S739 (item rule on due events, disposition word
+rule), S740 (witness with fake `find`), S741 (contract text), S742 (OR22
+unchanged). No new scenario id.
+
+**AC consistency:** AC1, AC5, AC6 narrowed: "kept with a stated reason" is
+met by a rejected record, a stderr reason and `result=incomplete`, not a
+stdout `keep` line (a rejected record has no trustworthy path to print).
+AC4: "the exact line shapes the contract documents" are the OR22 line
+without and with its size words. AC8 asks for Q1–Q3; Q4–Q6 are recorded
+too. AC2, AC3, AC7: none.
+
+**Effort:** QA medium (about 14 controls, two fake modes, freeze pairs).
+Developer small to medium (about 50 script lines). Reviewer small.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
