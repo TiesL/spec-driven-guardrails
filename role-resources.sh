@@ -31,14 +31,22 @@ $2"; shift 2 ;;
 done
 [ -n "$session" ] && [ -n "$issues" ] || { usage >&2; exit 2; }
 
-top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo 'role-resources.sh: not inside a git checkout' >&2; exit 1; }
+# a $(...) capture strips trailing newlines, so a path is captured with a sentinel (invariant E)
+top="$(git rev-parse --show-toplevel 2>/dev/null && printf x)" || { echo 'role-resources.sh: not inside a git checkout' >&2; exit 1; }
+top="${top%x}"; top="${top%?}"
 box="$(mktemp -d)" || exit 1
 trap 'rm -rf "$box"' EXIT
 incomplete=0
 note() { echo "role-resources.sh: $*" >&2; incomplete=1; }
 
 norm() { # path -> canonical form; non-zero, no output, when an existing directory cannot be canonicalised
-  if [ -d "$1" ]; then (cd -P "$1" 2>/dev/null && pwd); else printf '%s' "$1"; fi
+  local o
+  if [ -d "$1" ]; then
+    o="$(cd -P "$1" 2>/dev/null && pwd && printf x)" || return 1  # sentinel keeps trailing newlines
+    o="${o%x}"; o="${o%?}"
+    ! has_ctl "$o" || return 1
+    printf '%s' "$o"
+  else printf '%s' "$1"; fi
 }
 kv() { # line key -> value of key=value
   printf ' %s\n' "$1" | sed -n "s/.* $2=\([^ ]*\).*/\1/p" | head -n 1
@@ -46,6 +54,7 @@ kv() { # line key -> value of key=value
 has_ctl() { case "$1" in *[[:cntrl:]]*) return 0 ;; esac; return 1; }  # control character: not an exact path
 has_line() { grep -qxF -- "$2" "$1"; }
 
+! has_ctl "$top" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
 top_n="$(norm "$top")" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
 ! has_ctl "$top_n" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
 have_gh=1; command -v gh >/dev/null 2>&1 || have_gh=0
