@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # On-request, advisory report on temporary role resources (clone, worktree,
-# scratch directory, stash): A68 / #726. Read-only: gh GETs, git reads, lsof.
+# scratch directory, stash): A68 / #726, #787. Read-only: gh GETs, git reads, lsof.
 # No fetch, no ref update, no removal, no log write. Removal is the
 # orchestrator's, from a `due` line (skills/role-contracts, Temporary role resources).
+# Fail closed: a helper that validity, containment or a check outcome depends on
+# returns a status; its failure rejects the record or keeps the resource, with a
+# note or an `unverifiable:` reason, and the run ends result=incomplete.
+# Containment: a clone or scratch path may not equal, contain or lie inside the
+# checkout or any worktree; a worktree record must name a linked worktree that is
+# neither the main one nor the current one. One trailing CR per log line is read away.
 set -uo pipefail
 export LC_ALL=C
 
@@ -28,13 +34,15 @@ trap 'rm -rf "$box"' EXIT
 incomplete=0
 note() { echo "role-resources.sh: $*" >&2; incomplete=1; }
 
-norm() { if [ -d "$1" ]; then (cd -P "$1" 2>/dev/null && pwd) || printf '%s' "$1"; else printf '%s' "$1"; fi; }
+norm() { # path -> canonical form; non-zero, no output, when an existing directory cannot be canonicalised
+  if [ -d "$1" ]; then (cd -P "$1" 2>/dev/null && pwd); else printf '%s' "$1"; fi
+}
 kv() { # line key -> value of key=value
   printf ' %s\n' "$1" | sed -n "s/.* $2=\([^ ]*\).*/\1/p" | head -n 1
 }
 has_line() { grep -qxF -- "$2" "$1"; }
 
-top_n="$(norm "$top")"
+top_n="$(norm "$top")" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
 have_gh=1; command -v gh >/dev/null 2>&1 || have_gh=0
 
 # --- 1. records, dispositions, dispatch lines: only from "Pipeline log" comments ---------
@@ -52,6 +60,12 @@ if [ "$have_gh" = 1 ] && [ -n "$login" ]; then
   for n in $issues; do
     if ! gh api "repos/{owner}/{repo}/issues/$n/comments" --paginate \
         --jq ".[] | select(.user.login == \"$login\") | .body | select(startswith(\"Pipeline log\"))" > "$box/log.$n" 2>/dev/null; then
+      note "Pipeline log of #$n unreadable"; log_failed=1; continue
+    fi
+    # one trailing CR per line (a log edited in the browser); a second CR or one inside a line stays an offence
+    if awk '{ sub(/\r$/, ""); print }' "$box/log.$n" > "$box/log.$n.lf" 2>/dev/null; then
+      mv "$box/log.$n.lf" "$box/log.$n"
+    else
       note "Pipeline log of #$n unreadable"; log_failed=1; continue
     fi
     grep '^resource: ' "$box/log.$n" >> "$box/res"
@@ -88,11 +102,13 @@ pr_merged_item() { # n -> 0 when a feature|fix/<n>-* PR merged
 pr_merged_release() { # n -> 0 when a release/<n>-* PR into main merged
   awk -F'\t' -v n="$1" '$3=="true" && $5=="main" && ($4 ~ ("^release/" n "-")) {f=1} END{exit !f}' "$box/prs"
 }
-open_pr_for() { # item branches... -> 0 when an open PR matches the item pattern or a branch
+open_pr_for() { # item branches... -> 0 when an open PR matches the item pattern or a branch, 1 when none, 2 when unknown
   local item="$1" b; shift
-  awk -F'\t' -v n="$item" '$2=="open" && ($4 ~ ("^(feature|fix)/" n "-")) {f=1} END{exit !f}' "$box/prs" && return 0
+  awk -F'\t' -v n="$item" '$2=="open" && ($4 ~ ("^(feature|fix)/" n "-")) {f=1} END{exit !f}' "$box/prs"
+  case $? in 0) return 0 ;; 1) ;; *) return 2 ;; esac
   for b in "$@"; do
-    awk -F'\t' -v b="$b" '$2=="open" && $4==b {f=1} END{exit !f}' "$box/prs" && return 0
+    awk -F'\t' -v b="$b" '$2=="open" && $4==b {f=1} END{exit !f}' "$box/prs"
+    case $? in 0) return 0 ;; 1) ;; *) return 2 ;; esac
   done
   return 1
 }
@@ -105,9 +121,8 @@ if command -v lsof >/dev/null 2>&1; then
     sed -n 's/^n//p' "$box/lsof.raw" > "$box/cwds" && lsof_ok=1
   fi
 fi
-cwd_under() { # path -> 0 when a process cwd is at or under it
-  local p="$1" q c
-  q="$(norm "$p")"
+cwd_under() { # path canonical-path -> 0 when a process cwd is at or under it
+  local p="$1" q="$2" c
   while IFS= read -r c; do
     case "$c" in "$p"|"$p"/*|"$q"|"$q"/*) return 0 ;; esac
   done < "$box/cwds"
@@ -130,9 +145,10 @@ words_bad() { # body allowed-keys -> prints the first offence, nothing when the 
       } }'
 }
 has_disposition() { # path -> 0 when a valid resource-disposition covers it
-  local l d
+  local l d w
   while IFS= read -r l; do
-    [ -z "$(words_bad "${l#resource-disposition: }" 'path disposition decision')" ] || continue
+    w="$(words_bad "${l#resource-disposition: }" 'path disposition decision')" || continue
+    [ -z "$w" ] || continue
     [ -n "$(kv "$l" decision)" ] || continue
     [ "$(kv "$l" path)" = "$1" ] || continue
     d="$(kv "$l" disposition)"
@@ -155,15 +171,24 @@ agent_returned() { # agent -> 0 when a dispatch line has the word agent=<agent> 
     END { exit !f }' "$box/dispatch"
 }
 
-# --- 3b. worktree list, read once: record validation and the unrecorded pass use it -----------
-wt_ok=0; : > "$box/wts"; : > "$box/wts_n"
+# --- 3b. worktree list, read once: protected set P, main worktree, linked worktrees ----------
+# P holds every canonical worktree entry plus the canonical checkout top. The main worktree
+# is the first entry (not necessarily the checkout top). wts_n: linked worktrees, neither main nor top.
+wt_ok=0; : > "$box/wts"; : > "$box/wts_n"; : > "$box/P"; main_n=''
 if wl="$(git -C "$top" worktree list --porcelain 2>/dev/null)"; then
   wt_ok=1
   printf '%s\n' "$wl" | sed -n 's/^worktree //p' > "$box/wts"
   while IFS= read -r w; do
-    n="$(norm "$w")"; [ "$n" = "$top_n" ] || printf '%s\n' "$n" >> "$box/wts_n"
+    if n="$(norm "$w")" && [ -n "$n" ]; then
+      [ -n "$main_n" ] || main_n="$n"
+      printf '%s\n' "$n" >> "$box/P"
+      { [ "$n" = "$main_n" ] || [ "$n" = "$top_n" ]; } || printf '%s\n' "$n" >> "$box/wts_n"
+    else wt_ok=0; fi
   done < "$box/wts"
-else note 'git worktree list failed'; fi
+  [ -n "$main_n" ] || wt_ok=0
+  printf '%s\n' "$top_n" >> "$box/P"
+fi
+[ "$wt_ok" = 1 ] || note 'git worktree list failed or unusable; clone, scratch and worktree records rejected'
 
 # --- 3c. record validation ---------------------------------------------------------------------
 is_within() { # path root -> 0 when path is root or lies under it
@@ -172,28 +197,45 @@ is_within() { # path root -> 0 when path is root or lies under it
   return 1
 }
 strict_under() { case "$1" in "$2"/*) return 0 ;; esac; return 1; }
-canon_dir() { local c; c="$(norm "$1")"; while [ "${#c}" -gt 1 ] && [ "${c%/}" != "$c" ]; do c="${c%/}"; done; printf '%s' "$c"; }
-home_n=''; case "${HOME:-}" in /*) home_n="$(canon_dir "$HOME")" ;; esac
-tmp_n="$(canon_dir "${TMPDIR:-/tmp}")"
-printf '%s\n' "$tmp_n" > "$box/roots"
-printf '%s\n' "$scans" | while IFS= read -r s; do
-  [ -n "$s" ] && [ -d "$s" ] && printf '%s\n' "$(canon_dir "$s")"
-done >> "$box/roots"
-path_ok() { # kind path -> 0 when the path may name a resource of that kind
-  local kind="$1" p="$2" c r
+canon_dir() { local c; c="$(norm "$1")" || return 1; while [ "${#c}" -gt 1 ] && [ "${c%/}" != "$c" ]; do c="${c%/}"; done; printf '%s' "$c"; }
+home_n=''; home_ok=0
+case "${HOME:-}" in /*) [ -d "$HOME" ] && home_n="$(canon_dir "$HOME")" && [ -n "$home_n" ] && home_ok=1 ;; esac
+[ "$home_ok" = 1 ] || note 'home directory (HOME) unset, relative or not canonicalisable; clone, scratch and worktree records rejected'
+: > "$box/roots"
+if r="$(canon_dir "${TMPDIR:-/tmp}")"; then printf '%s\n' "$r" >> "$box/roots"
+else note 'temporary directory cannot be canonicalised; dropped as a root'; fi
+printf '%s\n' "$scans" > "$box/scans"
+while IFS= read -r s; do
+  [ -n "$s" ] && [ -d "$s" ] || continue
+  if r="$(canon_dir "$s")"; then printf '%s\n' "$r" >> "$box/roots"
+  else note "--scan directory cannot be canonicalised; dropped as a root: $(printf '%s' "$s" | tr -c ' -~' '?')"; fi
+done < "$box/scans"
+canon_path=''
+path_ok() { # kind path -> 0 when the path may name a resource of that kind; sets canon_path
+  local kind="$1" p="$2" c r q
+  canon_path="$p"
   if [ "$kind" = stash ]; then
     case "$p" in *[!0-9a-f]*) return 1 ;; esac
     [ "${#p}" = 40 ]; return
   fi
   case "$p" in /*) ;; *) return 1 ;; esac
   case "$p" in *[!A-Za-z0-9._/+@-]*|*/|*//*|*/./*|*/.|*/../*|*/..) return 1 ;; esac
-  c="$(norm "$p")"
+  c="$(norm "$p")" || return 1
+  canon_path="$c"
   [ "$c" != / ] || return 1
-  is_within "$top_n" "$c" && return 1
-  [ -z "$home_n" ] || ! is_within "$home_n" "$c" || return 1
+  [ "$home_ok" = 1 ] && [ "$wt_ok" = 1 ] || return 1
+  ! is_within "$home_n" "$c" || return 1
   if [ "$kind" = worktree ]; then
-    [ "$wt_ok" = 1 ] && grep -qxF -- "$c" "$box/wts_n"; return
+    grep -qxF -- "$c" "$box/wts_n" || return 1
+    while IFS= read -r q; do
+      [ "$q" != "$c" ] || continue
+      ! is_within "$q" "$c" && ! is_within "$c" "$q" || return 1
+    done < "$box/P"
+    return 0
   fi
+  while IFS= read -r q; do
+    ! is_within "$c" "$q" && ! is_within "$q" "$c" || return 1
+  done < "$box/P"
   while IFS= read -r r; do
     [ -n "$r" ] && [ "$r" != / ] && strict_under "$c" "$r" && return 0
   done < "$box/roots"
@@ -202,7 +244,7 @@ path_ok() { # kind path -> 0 when the path may name a resource of that kind
 bad_field=''
 validate_record() { # line -> 0 when valid; else sets bad_field
   local line="$1" f v
-  bad_field="$(words_bad "${line#resource: }" 'kind path session agent item scope base head created')"
+  bad_field="$(words_bad "${line#resource: }" 'kind path session agent item scope base head created')" || { bad_field=checker; return 1; }
   [ -z "$bad_field" ] || return 1
   for f in kind path session item scope; do
     [ -n "$(kv "$line" "$f")" ] || { bad_field="missing $f"; return 1; }
@@ -228,7 +270,7 @@ check_resource() { # one resource: line
     note "resource record rejected (invalid $bad_field): $(printf '%s' "$line" | tr -c ' -~' '?')"
     return 0
   fi
-  printf '%s\n' "$(norm "$path")" >> "$box/seen"
+  printf '%s\n' "$canon_path" >> "$box/seen"
   awk -v p="resource-removed: path=$path head=" 'index($0, p) == 1 { f = 1 } END { exit !f }' "$box/removed" && return 0
   add() { reasons="${reasons:+$reasons,}$1"; case "$1" in unverifiable*) incomplete=1 ;; esac; }
 
@@ -255,7 +297,7 @@ check_resource() { # one resource: line
       elif ! has_disposition "$path"; then add stash; fi ;;
     scratch)
       if [ ! -d "$path" ]; then add unverifiable:missing; else
-        if [ "$lsof_ok" = 0 ]; then add unverifiable:lsof; elif cwd_under "$path"; then add active:lsof; fi
+        if [ "$lsof_ok" = 0 ]; then add unverifiable:lsof; elif cwd_under "$path" "$canon_path"; then add active:lsof; fi
         [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || add active:owner-unverified
       fi ;;
     *)
@@ -275,12 +317,13 @@ check_resource() { # one resource: line
         else add unverifiable:ls-remote; fi
         if [ "$pulls_ok" = 1 ]; then
           # shellcheck disable=SC2046
-          open_pr_for "$item" $(git -C "$path" for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null) && add open-pr
+          open_pr_for "$item" $(git -C "$path" for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null)
+          case $? in 0) add open-pr ;; 1) ;; *) add unverifiable:pulls ;; esac
         fi
         if git -C "$path" stash list --format=%H > "$box/stashes" 2>/dev/null; then
           while IFS= read -r sha; do has_disposition "$sha" || { add stash; break; }; done < "$box/stashes"
         else add unverifiable:stash; fi
-        if [ "$lsof_ok" = 0 ]; then add unverifiable:lsof; elif cwd_under "$path"; then add active:lsof; fi
+        if [ "$lsof_ok" = 0 ]; then add unverifiable:lsof; elif cwd_under "$path" "$canon_path"; then add active:lsof; fi
         find "$gd" -name '*.lock' > "$box/locks" 2>/dev/null || add unverifiable:lock
         [ ! -s "$box/locks" ] || add active:lock
         [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || add active:owner-unverified
@@ -293,7 +336,7 @@ while IFS= read -r l; do check_resource "$l"; done < "$box/res"
 
 # --- 5. unrecorded: worktrees of this checkout and clones under --scan ----------------------
 report_unrecorded() { # path
-  local n; n="$(norm "$1")"
+  local n; n="$(norm "$1")" || n="$1"
   [ "$n" = "$top_n" ] && return 0
   grep -qxF -- "$n" "$box/seen" && return 0
   printf '%s\n' "$n" >> "$box/seen"
