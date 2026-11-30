@@ -34,12 +34,21 @@ Exit codes:
   1  refused (as above, or the project does not answer traceability-link-2 yes)
   2  usage
   3  gh or the network failed before any write
-  4  the read-back differed: the original body was written back and read back
-     equal (restored; route=Product)
-  5  the read-back differed and restoring failed: the body may be partially
-     edited; the original body is saved in the file this prints
+  4  the read-back was our own write landed partially (a truncated planned
+     body); the body was read again, still that, so the original was written
+     back and read back equal (restored; route=Product)
+  5  the body could not be read back twice, or restoring failed: the body may
+     be partially edited; the original body is saved in the file this prints
+     (and a differing body read after the restore in a second file)
   6  the issue body changed between the two reads before the write; nothing
      written; rerun
+  7  a concurrent edit after the write: the body is neither the planned body,
+     the original nor our own partial write; no further write; the issue
+     keeps that body, a copy is saved in the file this prints; route=Product
+A restore is only written over a body read immediately before it and
+attributed to our own partial write. GitHub has no conditional PATCH, so an
+edit landing between that read and the restore is overwritten; the issue's
+edit history keeps it (A71 addendum 2, #780).
 EOF
 }
 
@@ -181,24 +190,88 @@ fi
 saved="$(mktemp "${TMPDIR:-/tmp}/covers-apply-$issue-original.XXXXXX")" || gh_failed "saving the original body"
 cp "$tmp/original" "$saved" || gh_failed "saving the original body"
 
-write_body "$tmp/planned"
-if read_body "$tmp/readback" && cmp -s "$tmp/planned" "$tmp/readback"; then
-  rm -f "$saved"
-  echo "covers-apply: #$issue **Covers:** $verb; read back equal"
-  echo "$qa_line"
-  exit 0
-fi
-if [ -f "$tmp/readback" ] && cmp -s "$tmp/original" "$tmp/readback"; then
-  # The write did not land: nothing changed.
-  rm -f "$saved"
-  gh_failed "writing issue #$issue"
-fi
+# --- after the write: attribute what is on the issue (A71 addendum 2) --------
+# attribute <body-file>: planned | original | own | foreign, or "unknown".
+attribute() {
+  python3 -I "$link2_lib" attribute --planned "$tmp/planned" --original "$tmp/original" \
+    --body "$1" 2>>"$tmp/err" || echo unknown
+}
 
-# The body read back differs from the plan: put the original back.
-if write_body "$tmp/original" && read_body "$tmp/restored" && cmp -s "$tmp/original" "$tmp/restored"; then
-  rm -f "$saved"
-  echo "covers-apply: the body read back differed from the planned body; the original was written back and read back equal (restored); route=Product" >&2
-  exit 4
+# keep_copy <body-file>: saves it to a kept file and prints that file's path.
+keep_copy() {
+  local f
+  f="$(mktemp "${TMPDIR:-/tmp}/covers-apply-$issue-foreign.XXXXXX")" || return 1
+  cp "$1" "$f" || return 1
+  printf '%s' "$f"
+}
+
+partial_edit() { # [<detail>]: exit 5, the original saved and named.
+  echo "covers-apply: ${1:+$1: }issue #$issue's body may be partially edited. The original body is saved in: $saved" >&2
+  exit 5
+}
+
+foreign_body() { # <body-file>: a concurrent edit; no further write; exit 7.
+  local copy
+  if copy="$(keep_copy "$1")"; then
+    rm -f "$saved"
+  else
+    copy="(no copy could be saved; the original body is saved in: $saved)"
+  fi
+  echo "covers-apply: concurrent edit detected after the write: the issue body is neither the planned body nor the original; no further write; the issue still holds that body and QA's **Covers:** line may or may not be in it; a copy is saved in: $copy; route=Product" >&2
+  exit 7
+}
+
+restore() { # the body read immediately before this was attributed own.
+  local post=""
+  if write_body "$tmp/original" && read_body "$tmp/restored"; then
+    if cmp -s "$tmp/original" "$tmp/restored"; then
+      rm -f "$saved"
+      echo "covers-apply: our write landed partially; the body was read again, the original was written back and read back equal (restored); route=Product" >&2
+      exit 4
+    fi
+    post="$(keep_copy "$tmp/restored")" || post="(it could not be saved)"
+  fi
+  echo "covers-apply: our write landed partially and restoring the original failed: issue #$issue's body may be partially edited. The original body is saved in: $saved" >&2
+  if [ -n "$post" ]; then
+    echo "covers-apply: the body read after the restore differs from the original; it is saved in: $post" >&2
+  fi
+  exit 5
+}
+
+# settle <class> <body-file>: the step for a body just read, when that read
+# is the last one before any restore.
+settle() {
+  case "$1" in
+    planned)
+      rm -f "$saved"
+      echo "covers-apply: #$issue **Covers:** $verb; read back equal"
+      echo "$qa_line"
+      exit 0 ;;
+    original)
+      # The write did not land: nothing changed.
+      rm -f "$saved"
+      gh_failed "writing issue #$issue" ;;
+    foreign) foreign_body "$2" ;;
+    own) restore ;;
+    *) partial_edit "lib/link2.py could not attribute the body read after the write; no further write" ;;
+  esac
+}
+
+write_body "$tmp/planned"
+if read_body "$tmp/readback"; then
+  class="$(attribute "$tmp/readback")"
+  if [ "$class" != own ]; then
+    settle "$class" "$tmp/readback"
+  fi
+  # Our own partial write: read again right before restoring (step 3).
+  read_body "$tmp/current" || partial_edit "the body could not be read again before restoring; no further write"
+  class="$(attribute "$tmp/current")"
+  if [ "$class" = own ] && ! cmp -s "$tmp/readback" "$tmp/current"; then
+    class=foreign # changed between two reads: not our single write
+  fi
+  settle "$class" "$tmp/current"
 fi
-echo "covers-apply: the body read back differed from the planned body and restoring the original failed: issue #$issue's body may be partially edited. The original body is saved in: $saved" >&2
-exit 5
+# The read-back failed: read once more; that read is the last before any
+# restore (step 4).
+read_body "$tmp/current" || partial_edit "the body could not be read back after the write; no further write"
+settle "$(attribute "$tmp/current")" "$tmp/current"

@@ -13026,3 +13026,74 @@ edited.
   the fixture, re-copied at each fix. If declined, the Developer encodes the
   two code diffs as substitution pairs instead and QA's S593 line names them;
   D2-D4 are unaffected.
+
+#### A71 addendum 2 (Architect, Planning, 2026-11-30): the restore after a read-back mismatch is conditional on attributing the body to our own write (#780; F13)
+
+Evidence base: `main` = 1f974c9. A71 Module 4 "Read-back" made the restore
+unconditional; `covers-apply.sh` implements it. This addendum replaces that one
+decision; everything else in A71 stands. Tags: [V] verified, [A] Architect
+decision. Next free A-number is not consumed: this amends A71 by repo
+convention (addendum 1 did the same), and no other branch carries an
+`A71 addendum 2` (heading grep over every remote branch, 2026-11-30).
+
+- [V] GitHub does not normalise the body (A71 [U] probe), so a read-back that
+  is neither the planned nor the original body is, in practice, someone else's
+  edit. Our own PATCH is one atomic request; the only own-failure shape that
+  can land a different body is truncation. Issue edit history is the platform's
+  last-resort copy.
+- [A] **Attribution (Module: Apply, one new Interface function).** `lib/link2.py`
+  gains `attribute --planned P --original O --body B` printing one word:
+  `planned` (B == P), `original` (B == O), `own` (B is a non-empty proper
+  prefix of P and not a prefix of O, i.e. it contains at least one byte of our
+  insertion: a truncated write), else `foreign`. The deletion test: without it
+  the shell would inline byte logic. One adapter, no Seam (the same Python
+  module already holds the other byte logic).
+- [A] **Flow after the PATCH.** Read-back R (failure to read: step 4).
+  1. R `planned`: exit 0 (unchanged). R `original`: write did not land, exit 3
+     (unchanged).
+  2. R `foreign`: no further write. Save R byte for byte to a kept file
+     `mktemp .../covers-apply-<n>-foreign.XXXXXX`; remove the saved original.
+     Exit **7**, stderr: `covers-apply: concurrent edit detected after the
+     write: the issue body is neither the planned body nor the original; no
+     further write; the issue still holds that body and QA's **Covers:** line
+     may or may not be in it; a copy is saved in: <file>; route=Product`.
+     Product rereads the issue and reruns if still needed.
+  3. R `own`: re-read the body (C) before restoring, narrowing the window to
+     the gap between that read and the PATCH. C classified again: `own` and
+     C == R: PATCH the original, read back; equal original: exit 4 as today.
+     C `foreign`, or C `own` but C != R (the body changed between two reads,
+     so it is not our single write): step 2 with C, no write, exit 7. C `planned`: exit 0. C `original`: exit 3.
+     Not equal after the restore write, or the restoring PATCH failed: exit 5
+     as today, plus, when a post-restore read exists and differs from the
+     original, it is saved to a kept foreign-named file and the path printed.
+  4. R unreadable: re-read once (C); still unreadable: no write, exit 5, the
+     body "may be partially edited", saved original named. Otherwise as
+     step 3 with C, where C is the read immediately before the restore (no
+     further read) and the C == R test does not apply.
+- [A] **Exit 7** is the next free code (0-6 stay). A distinct code because the
+  caller's answer differs from 4 (script restored), 5 (human repairs our
+  damage) and 6 (nothing was written).
+- [A] **How a restore avoids clobbering a foreign body.** A restore PATCH is
+  sent only when the body read immediately before it was attributed `own`, so
+  a foreign body is never the target (AC1, AC4). The one write that remains is
+  the restore PATCH itself.
+- **Residual race, stated.** GitHub has no conditional PATCH. A foreign edit
+  landing between the re-read C and the restore PATCH is overwritten. Mitigation
+  is the platform's edit history; the script keeps no copy of it because it
+  never saw it. This is the same class as A71's exit 6 window and is accepted:
+  a copy file cannot be made of a body the script did not read.
+- **Violated when:** a PATCH follows a read-back classified `foreign`; exit 7
+  names no file or the file differs from the body read; exit 4 is reached
+  without a re-read classified `own` immediately before the restore PATCH;
+  exit codes 0-6 change meaning.
+- **AC consistency (#780).** AC1-AC5 consistent. AC3's "attributable ... as
+  defined by the Architect" is defined above (truncation prefix). AC4 is met
+  by construction (restore only over an `own` body) rather than by saving it,
+  which AC4 allows ("or the write does not happen").
+- **Scenario impact (QA assigns IDs).** S770 (a) splits: own truncation (exit
+  4, re-read happens before the restore PATCH); third body (exit 7, no second
+  PATCH, file byte-equal, message, not "restored"); own truncation whose
+  re-read is foreign (exit 7, no restore PATCH); read-back unreadable twice
+  (exit 5, no PATCH). (b) stays, on a truncated body. S770's Then-clause "any
+  one-byte difference restores" no longer holds.
+- Effort: small. About 25 lines of shell, 12 of Python, one case file.
