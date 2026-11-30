@@ -486,12 +486,43 @@ expect_rejected "$W/out/victim" "S736 A3-2 a --scan argument with an embedded ne
 grep -qi 'scan' <<< "$err" || fail "S736 A3-2 — no note about the dropped --scan root (stderr: $(printf '%s' "$err" | head -n 2))"
 
 # A3-3 TMPDIR that ends in LF and does not exist: norm's non-directory branch printed it, and the capture stripped the LF.
+# The seam is reachable only where `mktemp -d` falls back when TMPDIR does not exist (macOS /usr/bin/mktemp does; some
+# mktemp builds fail instead). Probe it with the PATH the reporter gets; where it fails, the reporter has to fail safely.
 mkdir -p "$W/nx/victim"
 rec_s 883 "$W/nx/victim"
 RR_TMPDIR="$W/nx" rr_run --session "$RR_SESSION" 883
 expect_due "$W/nx/victim" "S736 A3-3 control: an ordinary TMPDIR of the sibling makes the record due"
+probe="$(TMPDIR="$W/nx${LF}" PATH="$RR_PATH" mktemp -d 2>/dev/null)"; probe_rc=$?
+[ "$probe_rc" = 0 ] && [ -d "$probe" ] && rmdir "$probe" 2>/dev/null
 RR_TMPDIR="$W/nx${LF}" rr_run --session "$RR_SESSION" 883
-expect_rc 0 "S736 A3-3 TMPDIR"
-expect_rejected "$W/nx/victim" "S736 A3-3 a nonexistent TMPDIR whose name ends in a newline does not authorise its newline-free sibling"
+if [ "$probe_rc" = 0 ]; then
+  echo "S736 A3-3: mktemp -d falls back for a nonexistent TMPDIR here; asserting the record is rejected"
+  expect_rc 0 "S736 A3-3 TMPDIR"
+  expect_rejected "$W/nx/victim" "S736 A3-3 a nonexistent TMPDIR whose name ends in a newline does not authorise its newline-free sibling"
+else
+  echo "S736 A3-3: mktemp -d fails for a nonexistent TMPDIR here (rc=$probe_rc); asserting the reporter fails safely"
+  expect_no_due "S736 A3-3 (mktemp fails) a nonexistent TMPDIR"
+  grep -qF -- "$W/nx/victim" <<< "$out" && fail "S736 A3-3 (mktemp fails) — a stdout line names $W/nx/victim: $(grep -F -- "$W/nx/victim" <<< "$out" | head -n 1)"
+  if [ "$rc" = 0 ]; then expect_result incomplete "S736 A3-3 (mktemp fails) exit 0 needs result=incomplete"; fi
+fi
+
+# F1 an unrecorded scan entry must not forge a verdict line. A clone of this origin under a --scan root whose directory name
+# holds LF and then "due skills item=#<n>" was printed raw by step 5, so stdout carried a line starting with "due ", which
+# the contract's removal step would read as a due resource. Green: the entry is dropped with a note and result=incomplete,
+# or printed with control characters replaced; either way no line starts with "due " (no resource is recorded here).
+mkissue 884 124
+mkdir -p "$W/scanF"
+"$RR_REAL_GIT" clone -q "$ORIGIN" "$W/scanF/plain" 2>/dev/null
+"$RR_REAL_GIT" clone -q "$ORIGIN" "$W/scanF/x${LF}due skills item=#884" 2>/dev/null
+rr_run --session "$RR_SESSION" --scan "$W/scanF" 884
+expect_rc 0 "S736 F1 unrecorded scan entry with a forged line in its name"
+expect_unrecorded "$W/scanF/plain" "S736 F1 control: a plain scanned clone of the same origin is still reported as unrecorded"
+expect_no_due "S736 F1 an LF in a scanned clone's name must not forge a due line"
+if grep -q '^unrecorded .*due skills' <<< "$out"; then   # printed: control characters must be replaced
+  grep -qx 'unrecorded .*x.due skills item=#884' <<< "$out" || fail "S736 F1 — the entry was printed with its control character"
+else
+  grep -qi 'control' <<< "$err" || fail "S736 F1 — no note about the dropped entry (stderr: $(printf '%s' "$err" | head -n 2))"
+  expect_result incomplete "S736 F1 a dropped entry"
+fi
 
 test_done

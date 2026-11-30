@@ -13365,6 +13365,23 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
     control `TMPDIR=<T>/nx`. Red: "S736 A3-3 a nonexistent TMPDIR whose name
     ends in a newline does not authorise its newline-free sibling — a stdout
     line names <T>/nx/victim: due <T>/nx/victim item=#883"
+    The seam exists only where `mktemp -d` falls back for a nonexistent
+    `TMPDIR`. The case probes that with the reporter's PATH. Where the
+    probe fails, it asserts instead that the reporter fails safely (no
+    stdout line names the victim, no `due` line, and `result=incomplete`
+    when the exit is 0) and prints which branch ran
+  - F1 (Review round 5 finding `unrecorded-scan-entry-forges-due-line`) a
+    clone of the fixture origin under a `--scan` root whose name is
+    `x<LF>due skills item=#884`, next to a plain clone `plain` of the same
+    origin. No resource is recorded, so no `due` line may appear. Green:
+    the entry is dropped with a stderr note that names a control character
+    and `result=incomplete`, or it is printed with its control characters
+    replaced. Control: `plain` is still reported as `unrecorded <path>`.
+    Red at `fce7348`: "S736 F1 an LF in a scanned clone's name must not
+    forge a due line — a due line was printed: due skills item=#884", then
+    no note and no `result=incomplete`. Developer path to green: in
+    `report_unrecorded`, return after a note when `has_ctl "$1"`, printing
+    the path through `tr -c ' -~' '?'`. Fixtures: none
   All amendment 1 and 2 controls and T1-T6 (including the step-5 `unrecorded`
   cases) stay green at `170de85`. Developer path to green: make `norm` refuse
   an input with a control character before `[ -d ]`, keep `--scan` values in a
