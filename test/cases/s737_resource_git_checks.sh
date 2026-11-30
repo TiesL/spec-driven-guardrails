@@ -146,4 +146,27 @@ expect_rejected_not_due "$wtp" "S737 E1 pair: git prints only the main entry and
 expect_rejected "$W/ok-scratch881" "S737 E1 pair: a partial list from git leaves the protected set unknown, so every scratch record is rejected"
 grep -q 'worktree list' <<< "$err" || fail "S737 E1 pair: no note about the failed list (stderr: $(printf '%s' "$err" | head -n 2))"
 
+# --- A68 Addendum 2, amendment 3 (#787 E4c): the git directory the lock check searches keeps its bytes ---------------------
+# `git rev-parse --absolute-git-dir` is captured with $(...), which strips trailing newlines. A clone whose gitfile names a
+# symlink to a git directory called gd<LF> (git strips whitespace from a literal gitfile path, so the literal route is
+# unreachable here) gets the sibling gd searched for locks. The sibling is empty; index.lock sits in gd<LF>. At 170de85 the
+# record is due; green: the git directory cannot be read exactly, so the record is kept with unverifiable:git.
+LF=$'\n'
+rr_issue 882 open; rr_pr 122 closed yes feature/882-x release/742-process-hygiene
+mkdir -p "$W/gd${LF}" "$W/gd" "$W/gd2"
+a34="$(rr_clone gdlf)"; a34ok="$(rr_clone gdok)"
+mv "$a34/.git"/* "$W/gd${LF}/"; rmdir "$a34/.git"; ln -s "$W/gd${LF}" "$W/gdlink"; printf 'gitdir: %s\n' "$W/gdlink" > "$a34/.git"
+mv "$a34ok/.git"/* "$W/gd2/"; rmdir "$a34ok/.git"; printf 'gitdir: %s\n' "$W/gd2" > "$a34ok/.git"
+: > "$W/gd${LF}/index.lock"
+"$G" -C "$a34" rev-parse --git-dir >/dev/null 2>&1 || fail "S737 A3-4 — fixture: git does not read the gitfile of the newline git directory"
+"$G" -C "$a34ok" rev-parse --git-dir >/dev/null 2>&1 || fail "S737 A3-4 — fixture: git does not read the control gitfile"
+rr_record 882 clone "$a34" item
+rr_record 882 clone "$a34ok" item
+RR_LSOF_MODE=other; export RR_LSOF_MODE
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 882
+expect_rc 0 "S737 A3-4 git directory with a trailing newline"
+expect_due "$a34ok" "S737 A3-4 control: a clone whose git directory has an ordinary name and no locks is due"
+expect_keep "$a34" unverifiable:git "S737 A3-4 a git directory whose name ends in a newline cannot be searched for locks and is kept"
+expect_result incomplete "S737 A3-4"
+
 test_done

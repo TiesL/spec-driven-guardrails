@@ -13340,6 +13340,37 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   `report_unrecorded` (a canonical form with a control character falls back to
   the raw path, as for a failed `norm`). The cases need only the fixtures of
   S737-S739
+- Also (A68 Addendum 2 amendment 3, #787 E4a-E4b, round 4 findings
+  `trailing-newline-canonical-root-widens-containment` and
+  `newline-scan-argument-widens-containment`), controls for the reporter's own
+  inputs, because the `--scan` values were joined with LF and split again and a
+  nonexistent `TMPDIR` was captured after `norm`'s non-directory branch. In each
+  case both directories exist side by side and the record names a victim under
+  the sibling only. Red at `170de85` means a `due` line plus `result=complete`;
+  green means the record is rejected (stderr names the path, no stdout line
+  names it, `result=incomplete`). Each case has a control that is `due` at
+  `170de85` and after:
+  - A3-1 `--scan "<T>/rootP<LF>"` with the victim at `<T>/rootP/victim`;
+    control `--scan "<T>/rootP"`. Red: "S736 A3-1 a --scan argument whose name
+    ends in a newline does not authorise its newline-free sibling — a stdout
+    line names <T>/rootP/victim: due <T>/rootP/victim item=#879"; stderr also
+    needs a note about the dropped `--scan` root
+  - A3-2 one `--scan "<T>/out<LF>suffix"` (a directory) with the victim at
+    `<T>/out/victim`; control `--scan "<T>/out"`. Red: "S736 A3-2 a --scan
+    argument with an embedded newline is not split into a root that authorises
+    its prefix — a stdout line names <T>/out/victim: due <T>/out/victim
+    item=#882"
+  - A3-3 `TMPDIR="<T>/nx<LF>"`, which does not exist (`mktemp -d` still
+    succeeds there, so the seam is reachable), victim at `<T>/nx/victim`;
+    control `TMPDIR=<T>/nx`. Red: "S736 A3-3 a nonexistent TMPDIR whose name
+    ends in a newline does not authorise its newline-free sibling — a stdout
+    line names <T>/nx/victim: due <T>/nx/victim item=#883"
+  All amendment 1 and 2 controls and T1-T6 (including the step-5 `unrecorded`
+  cases) stay green at `170de85`. Developer path to green: make `norm` refuse
+  an input with a control character before `[ -d ]`, keep `--scan` values in a
+  bash array (`scans+=("$2")`, loop over `${scans[@]+"${scans[@]}"}`) and call
+  `report_unrecorded` from the step-5 loop. Fixtures: none beyond those of
+  S737-S739
 ### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
 **Covers:** F78
 - Given: clones and worktrees of the fixture origin, all of item #726 whose
@@ -13401,6 +13432,21 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   with the worktree program, so that control was dead at `01aceaa` (round 3
   finding `s737-sed-wtparse-control-dead-at-head`); the `wtpartial` pair is the
   live control of the `-z` reader
+- Also (A68 Addendum 2 amendment 3, #787 E4c, audit finding A3-4): the git
+  directory the lock check searches is captured with `$(...)`, which strips a
+  trailing newline. A clone whose gitfile names a symlink to the git directory
+  `<T>/gd<LF>` (it holds `index.lock`) gets its sibling `<T>/gd` (no locks)
+  searched, so the clone is `due` at `170de85`. Control: a clone whose git
+  directory has an ordinary name and no lock is `due` before and after. Green:
+  `keep <clone> … unverifiable:git`, `result=incomplete`. Red: "S737 A3-4 a git
+  directory whose name ends in a newline cannot be searched for locks and is
+  kept — expected keep, got: due <T>/scratch/gdlf item=#882". Unreachable
+  variant, recorded as evidence and not as a test: a gitfile that names
+  `<T>/gd<LF>` literally is refused by git (`fatal: not a git repository`: git
+  strips trailing whitespace from the gitfile path and finds no `<T>/gd`), so
+  only the symlinked gitfile reaches `--absolute-git-dir` with the LF. Developer
+  path to green: capture `gd` with a sentinel, strip git's own final LF, and add
+  `unverifiable:git` when the value fails `has_ctl`. Fixtures: none new
 ### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
 **Covers:** F78
 - Given: fixture world as S737 plus open PRs (one whose head is a local

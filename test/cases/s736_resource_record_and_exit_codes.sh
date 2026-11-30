@@ -458,4 +458,40 @@ expect_rc 0 "S736 T6 unrecorded scan entry"
 expect_unrecorded "$W/scanT/lk2" "S736 T6 control: a scanned clone behind a plain symlink is reported as unrecorded"
 expect_unrecorded "$W/scanT/lk" "S736 T6 a scanned clone behind a symlink whose canonical form ends in a newline is not mistaken for the checkout named without it"
 
+# --- A68 Addendum 2, amendment 3 (#787 E4): the reporter's own inputs are paths too ----------------------------------------
+# --scan values were joined with LF and split again, and a TMPDIR was captured after norm's non-directory branch, so an LF
+# in either arrived as the newline-free (or split-off) sibling. Each case: both directories exist side by side; the record
+# names a victim under the sibling only. Red at 170de85 means `due` plus result=complete; green means the record is rejected,
+# stderr names the path, and result=incomplete. Each case has a control that is due at 170de85 and after.
+mkissue 879 119; mkissue 882 122; mkissue 883 123
+
+# A3-1 --scan argument that is an existing directory named rootP<LF>: the join/split turns it into the root rootP.
+mkdir -p "$W/rootP${LF}" "$W/rootP/victim"
+rec_s 879 "$W/rootP/victim"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan "$W/rootP" 879
+expect_due "$W/rootP/victim" "S736 A3-1 control: an ordinary --scan of the sibling makes the record due"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan "$W/rootP${LF}" 879
+expect_rc 0 "S736 A3-1 scan argument"
+expect_rejected "$W/rootP/victim" "S736 A3-1 a --scan argument whose name ends in a newline does not authorise its newline-free sibling"
+grep -qi 'scan' <<< "$err" || fail "S736 A3-1 — no note about the dropped --scan root (stderr: $(printf '%s' "$err" | head -n 2))"
+
+# A3-2 one --scan argument with an embedded LF: it must not split into the root out and the root suffix.
+mkdir -p "$W/out${LF}suffix" "$W/out/victim"
+rec_s 882 "$W/out/victim"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan "$W/out" 882
+expect_due "$W/out/victim" "S736 A3-2 control: an ordinary --scan of the prefix makes the record due"
+RR_TMPDIR="$W/tmproot" rr_run --session "$RR_SESSION" --scan "$W/out${LF}suffix" 882
+expect_rc 0 "S736 A3-2 scan argument"
+expect_rejected "$W/out/victim" "S736 A3-2 a --scan argument with an embedded newline is not split into a root that authorises its prefix"
+grep -qi 'scan' <<< "$err" || fail "S736 A3-2 — no note about the dropped --scan root (stderr: $(printf '%s' "$err" | head -n 2))"
+
+# A3-3 TMPDIR that ends in LF and does not exist: norm's non-directory branch printed it, and the capture stripped the LF.
+mkdir -p "$W/nx/victim"
+rec_s 883 "$W/nx/victim"
+RR_TMPDIR="$W/nx" rr_run --session "$RR_SESSION" 883
+expect_due "$W/nx/victim" "S736 A3-3 control: an ordinary TMPDIR of the sibling makes the record due"
+RR_TMPDIR="$W/nx${LF}" rr_run --session "$RR_SESSION" 883
+expect_rc 0 "S736 A3-3 TMPDIR"
+expect_rejected "$W/nx/victim" "S736 A3-3 a nonexistent TMPDIR whose name ends in a newline does not authorise its newline-free sibling"
+
 test_done
