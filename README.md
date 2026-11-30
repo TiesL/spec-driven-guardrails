@@ -263,8 +263,8 @@ documents override/deeper precedence and the default 32 KiB combined instruction
 2026-10-13). Parent/deeper instructions, instruction budget, unsupported versions or withheld
 trust may suppress guidance; report that before relying on it.
 
-Default adoption preserves all Codex config/trust/permissions/hooks/plugin state, and status
-then reports `runtime-hooks: not-installed; runtime shell interception unavailable`. Bash merge
+Default adoption preserves all Codex config/trust/permissions/hooks/plugin state, and, without
+opt-in, status reports `runtime-hooks: not-installed; runtime shell interception unavailable`. Bash merge
 interception is an explicit opt-in, `adopt.sh --runtime codex --hooks [project]`; what it
 installs, its status output and its limits are in [Codex merge hook](#codex-merge-hook) under
 Reference. Use the required `merge-preflight.sh` before merging, including when interception

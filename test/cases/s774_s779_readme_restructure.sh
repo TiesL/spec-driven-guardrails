@@ -261,6 +261,17 @@ def check(text):
                               'gh repo set-default', 'role:<name>']:
         if tok not in gsf:
             d.append('S778/getting-started/' + tok)
+    if gs:
+        gsl = lines[gs[0] + 1:gs[1]]
+        paras, para = [], []
+        for l in gsl + ['']:
+            if l.strip():
+                para.append(l)
+            elif para:
+                paras.append(re.sub(r'\s+', ' ', ' '.join(para)).lower()); para = []
+        st = [p for p in paras if 'runtime-hooks: not-installed' in p]
+        if not st or not all(('opt-in' in p or '--hooks' in p) and 'without' in p for p in st):
+            d.append('S778/status-needs-no-opt-in')
     if hb:
         hbl = lines[hb[0] + 1:hb[1]]
         cut = next((n for n, l in enumerate(hbl) if l == BACKLOG), len(hbl))
@@ -341,6 +352,7 @@ falsifiers = [
     ('S777/getting-started-pointer', None),
     ('S777/below-above-pointer', None),
     ('S778/how-work/#500', None),
+    ('S778/status-needs-no-opt-in', README.replace('without\nopt-in', 'after\nopt-in')),
     ('S778/getting-started/gh repo set-default', None),
     ('S779/anchor/#a-release-branch-between-work-items-and-main',
      README + '\nSee [gone](#a-release-branch-between-work-items-and-main).\n'),
