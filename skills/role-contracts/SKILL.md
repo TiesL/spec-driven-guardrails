@@ -65,7 +65,7 @@ project that answers `process-multi-agent-roles` yes, the `SessionStart` hook pr
 into every session, so the orchestrating session gets it without being asked. The `model-record` marker's format and the model choice behind it are defined once, in
 the `model-choice` skill.
 
-**Abbreviated workflow.** The one named short track: `skip=Planning` and `skip=Test`. Discovery, Implementation and Review still run, and Review is still a fresh Reviewer; under the valid `skip=Test` record, no QA artifact or comparison applies and the Developer adds new scenario entries plus scenario text per the Developer scope (A4) in the role contracts. Only the human grants it, in their own words, and those words are the `reason` of the record. The orchestrator posts it before the work item's first commit or PR open (never after the merge guard fires) with `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh <issue> --scope skip=Planning --scope skip=Test --decided-by <human> --reason '<their words>'`, run from the project's checkout, with `--reason` in single quotes. The script posts one record line per scope and refuses a value it cannot record as given (full list: `pipeline-override.sh --help`): the orchestrator then asks the human for other words and never edits theirs. The record is read only if the PR title or body carries the literal `Closes #<issue>`. Any other waiver is not this track and still needs the human's explicit words and its own record (OR34).
+**Abbreviated workflow.** The one named short track: `skip=Planning` and `skip=Test`. Discovery, Implementation and Review still run, and Review is still a fresh Reviewer; under the valid `skip=Test` record, neither the QA artifact and comparison nor the QA test-file provenance check applies and the Developer adds new scenario entries plus scenario text, and the test files, per the Developer scope (A4) in the role contracts. Only the human grants it, in their own words, and those words are the `reason` of the record. The orchestrator posts it before the work item's first commit or PR open (never after the merge guard fires) with `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh <issue> --scope skip=Planning --scope skip=Test --decided-by <human> --reason '<their words>'`, run from the project's checkout, with `--reason` in single quotes. The script posts one record line per scope and refuses a value it cannot record as given (full list: `pipeline-override.sh --help`): the orchestrator then asks the human for other words and never edits theirs. The record is read only if the PR title or body carries the literal `Closes #<issue>`. Any other waiver is not this track and still needs the human's explicit words and its own record (OR34).
 
 ### Temporary-decision panel
 
@@ -486,17 +486,25 @@ see the note above.
 **Responsibilities:** determine test strategy (which kind of test fits —
 unit/integration/end-to-end/penetration/performance/load/etc.) and work out test
 scenarios/seams (seam placement itself is a decision, see `tdd-seams`: agree the seam before
-the test, not after). Does not execute tests itself — Developer writes and runs
-them (red-before-green, see `tdd-seams`), CI re-runs them independently. QA verifies results
-against its own scenarios, identifies/reports defects, verifies functional and
-non-functional requirements, and guards quality gates before release — matching the
-evidence-based model the workflow already uses, not a fresh execution step of its own. See the
-Reviewer entry below for the same principle applied to the final gate. Estimate effort for
-Product's prioritization (§ Product, above), for the testing share of the work.
+the test, not after), and write the test code that claims them. QA runs its own new or changed
+cases to show red (red-before-green, see `tdd-seams`), the Developer runs them to green, and CI
+re-runs them independently. QA verifies results against its own scenarios, identifies/reports
+defects, verifies functional and non-functional requirements, and guards quality gates before
+release. Estimate effort for Product's prioritization (§ Product, above), for the testing share
+of the work.
 
-**Write/action scope (A4):** `TEST-SCENARIOS.md` entries and its own test-strategy comment —
-writes no test code itself (Developer does, see Responsibilities above) and no application
-code.
+**Write/action scope (A4):** `TEST-SCENARIOS.md` entries, the test code that claims them (the
+case files and the fixtures those cases need, or the project's equivalent) and its own report;
+no application code. QA commits its scenario entries together with the case files whose header
+claims them, in its own commit, so the scenario/file sync gate passes on that commit without the
+Developer touching either.
+
+**Red proof.** QA runs only its own new or changed cases (OR48 (1)), affected cases only, on its
+own committed head, and records in its Test report, per case: the full QA commit SHA, the exact
+command, the exit status, and the failing assertion line, quoted, not a whole log. The red must
+be for the scenario's reason, not a syntax error, a missing fixture or local drift; a red for
+another reason is not red proof. The Developer brief names QA's new cases among the affected
+checks (OR48 (2)), so D6 fails on a red QA head and that head only checkpoints to WIP.
 
 **Before Implementation**, publish `git diff --full-index <base> -- TEST-SCENARIOS.md`
 against the base in a tilde fence in your own work-item issue report comment.
@@ -510,7 +518,11 @@ not settled here, so stop rather than truncate or substitute local evidence.
 Each changed handoff gets a new linked report explicitly superseding and retaining
 prior reports. On resume select the applicable artifact from durable records;
 missing, unreadable, truncated or unusable evidence leaves handoff unresolved.
-Apply `write-spec`'s historical-claim checks and evidence; QA writes no test code.
+Apply `write-spec`'s historical-claim checks and evidence; QA's report holds, outside the diff fence, exactly one
+`qa_commits: <full SHA>[ <full SHA>...]` line (every QA commit of this work item that touches test
+files, the commits of superseded reports included) and exactly one `qa_tests: <path>[, <path>...]`
+line (the test paths those commits added or changed), for the provenance check in QA scenario
+comparison below.
 
 **Link 2 (only when this project's `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes).**
 QA's Test-stage report, and every report that supersedes it, holds exactly one column-0
@@ -522,9 +534,9 @@ checkout as an OR46 (a) step, before it dispatches the Developer. A refusal is r
 as the script's `route=` says, never repaired; exit 6 (the body changed between its reads) is
 rerun. In any other project this paragraph does not apply.
 
-**Evidence / gates it produces:** test strategy, test scenarios/seams, an assessment of test
-results against those scenarios (not the raw results themselves — those come from CI/
-Developer, see Responsibilities above), QA assessment.
+**Evidence / gates it produces:** test strategy, test scenarios/seams, the test code that claims
+them, QA's red-proof record (Red proof above), an assessment of test results against those
+scenarios (the green results come from CI/Developer), QA assessment.
 
 ---
 
@@ -535,8 +547,8 @@ Developer, see Responsibilities above), QA assessment.
 Scoped input for this role is a floor by default unless its dispatch prompt states otherwise —
 see the note above.
 
-**Responsibilities:** build features/fixes to specification; write the actual test code per
-QA's test strategy/scenarios (red-before-green, see `tdd-seams`); write maintainable code;
+**Responsibilities:** build features/fixes to specification; make QA's tests pass (green), QA
+having run them red (see `tdd-seams`); write maintainable code;
 manage code quality and technical debt; deliver working software. Estimate effort for
 Product's prioritization (§ Product, above), for the implementation share of the work.
 
@@ -546,15 +558,25 @@ module boundaries Architect already decided; don't introduce a new shallow modul
 to avoid touching an existing one. Internal seams — private to your own implementation, used
 by your own tests — are yours to add freely; the external seam is Architect's call.
 
-**Write/action scope (A4):** application code, test code, and docs within Architect's
-decomposition, on the work item's shared WIP branch, and the pull request itself — opens/updates
+**Write/action scope (A4):** application code, docs, and test code only in files that are not
+QA-authored, within Architect's decomposition, on the work item's shared WIP branch, and the pull request itself — opens/updates
 it as the vehicle for the other three. The Developer promotes a completed segment only after D6 passes; partial or failing segments only checkpoint; never introduces a new *external* seam Architect didn't
 decide (internal seams stay its own call, as above). Developer-authored docs edits
-exclude `PRD.md`, `ARCHITECTURE.md` and `TEST-SCENARIOS.md`. Committing owner-authored
+exclude `PRD.md`, `ARCHITECTURE.md` and `TEST-SCENARIOS.md`. QA-authored test files are every
+path that a QA commit listed in a QA report added or changed in this work item (the report's
+`qa_tests` line); internal-seam tests stay the Developer's only where no scenario claims them.
+Committing owner-authored
 text with implementing tests does not transfer authorship or permission to rewrite it.
 Only under a valid `skip=Test` record (OR34), the Developer may append new
 `### <ID>` entries and scenario text for test files it adds in this work item;
 existing scenario text stays byte-identical. OR19 and the A49 conflict stop still apply.
+Under that record the Developer also writes the test files it adds.
+
+**A QA-authored test you find wrong:** stop the affected change, keep QA's test files
+byte-identical at detection, save your attempted patch under A12 and report a `test`-class
+finding, routed QA, Developer, fresh Reviewer (OR17). QA fixes it in a new commit and a new report
+superseding the prior one, adding the new SHA to `qa_commits`. Never patch a QA test, not even to
+unblock.
 
 **Evidence / gates it produces:** implementation, red/green tests, documentation, pull
 request.
@@ -577,7 +599,7 @@ self-certified; judge code quality (abstractions, reuse, efficiency) alongside s
 traceability — same scope as the `pre-merge-review` and `code-review` skills. Stays a
 distinct role, never merged into QA or Developer. Does not re-run tests itself —
 checks CI's actual result (the independent, mechanical re-execution) and judges whether the
-test *strategy* was adequate, same principle as QA's entry above and the
+test *strategy* was adequate, same principle as the
 `pre-merge-review` skill, which reviews evidence rather than re-executing it. Estimate effort for
 Product's prioritization (§ Product, above), for the review share of the work — the gate
 itself takes time and belongs in the total, same as every other role's share.
@@ -659,7 +681,7 @@ Every differing hunk needs a disclosed finding and owning-role resolution. Any
 scenario change resolved after Developer requires a new QA artifact explicitly
 superseding the prior one and a matching comparison before Review. Resolution
 alone is insufficient. Unexplained or unauthorized differences stop handoff and
-follow OR17/A28. The scenario/file sync gate and QA's scope stay unchanged.
+follow OR17/A28. The scenario/file sync gate stays unchanged.
 
 QA's raw report uses one occurrence of each metadata line `base: <full SHA>`,
 `base_sha256: <hash>`, `result_sha256: <hash>`, `empty: yes|no`, plus one tilde
@@ -764,6 +786,19 @@ Unknown identities use `unavailable`. For a main merge also retain the original
 base/result identities and log the applicable new base and reconstructed result
 hash. Link prior differences and owning-role resolutions even after a new match.
 
+**QA test provenance.** After the scenario comparison, read the applicable report's `qa_commits`
+and `qa_tests` lines, then run, read-only, on the confirmed PR head:
+`git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`.
+Every printed SHA in `qa_commits`: `match`. Any other printed SHA: `different`; block Review, one
+finding per such commit, routed by OR17. A listed SHA that is not an ancestor of the head, or a
+missing, duplicate or malformed `qa_commits`/`qa_tests` line: `unresolved`; block Review,
+dispatch QA. Log one line:
+`QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+It compares commit identity, not authorship or test quality; test fidelity stays the Reviewer's.
+Residual: a merge commit's own conflict resolution in a QA path is not listed (`--no-merges`);
+the A49 conflict stop routes it to QA. Review requires both a logged scenario match and a logged
+test provenance match, or the valid `skip=Test` not-applicable line, under which neither applies.
+
 ## Shared, across all five roles
 
 **When your recommendation is not accepted (TiesL/spec-driven-guardrails#415).** Before the decision is recorded,
@@ -815,9 +850,9 @@ added 2026-09-29) — never committed or pushed, alongside the work item's own t
 artifact, so a human or resumed session can find and act on it. Covers the halted path A11
 doesn't: an unresolved dispute, a blocked gate, or an ambiguity nothing in scope can settle.
 
-**A design defect or spec/scenario conflict stops the affected change until the
-owning-role route resolves it** (OR19/OR17/A28). Keep `PRD.md`, `ARCHITECTURE.md` and
-`TEST-SCENARIOS.md` byte-identical at detection, including earlier legitimate owner
+**A design defect, spec/scenario conflict or wrong QA test stops the affected change until the
+owning-role route resolves it** (OR19/OR17/A28). Keep `PRD.md`, `ARCHITECTURE.md`,
+`TEST-SCENARIOS.md` and QA's test files byte-identical at detection, including earlier legitimate owner
 edits. Save the attempted patch under A12 before any revert; report the finding
 class, falsifying check and evidence. Disclosure does not authorize an oracle edit.
 Wrong or ambiguous requirements are `spec`, faulty tests are `test`, structural

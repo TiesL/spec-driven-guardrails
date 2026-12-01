@@ -65,7 +65,8 @@ PINS = {
     ('qa-resume', ROLES, 'QA', r'resum.*(applicable|selected).*artifact.*(missing|unreadable|unusable).*unresolved', 'Resume selects the applicable artifact; missing or unreadable evidence leaves handoff unresolved.'),
     ('brief-provenance', ORCH, 'OR15', r'QA artifact.*comparison.*(finding|resolution)', 'Add applicable QA artifact, comparison log and finding/resolution links.'),
     ('reviewer-provenance', ROLES, 'Reviewer / Lead Developer', r'(verif|check).*provenance.*(fidelity|test)', 'Verify scenario provenance and actual test fidelity.'),
-    ('qa-scope', ROLES, 'QA', r'(no test.code|writes no test code)', 'QA writes no test code itself.'),
+    # #684 (A72 D1): QA's scope is its scenarios plus the test code that claims them (S800's witness).
+    ('qa-scope', ROLES, 'QA', r'TEST-SCENARIOS\.md entries, the test code that claims them.*no application code', "QA writes TEST-SCENARIOS.md entries, the test code that claims them and its own report; no application code."),
 ],
 466: [
     ('no-agent-compare', ORCH, 'OR46', r'\(c\) read.only git/gh and QA comparison;', '(c) read-only git/gh and QA comparison;'),

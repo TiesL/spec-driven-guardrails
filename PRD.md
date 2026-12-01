@@ -2135,7 +2135,7 @@ artifacts explicitly supersede prior artifacts while retaining their evidence.
 Missing or unusable evidence leaves the handoff unresolved. The Reviewer brief
 links the applicable QA artifact and comparison evidence so Review can verify
 scenario provenance as well as test fidelity. `check-scenario-file-sync.sh`
-retains its existing requirements, and QA gains no test-code scope.
+retains its existing requirements. QA's scope also covers the test code for its own scenarios and the red proof; the artifact above remains scenario-only (#684, A72).
 
 ### F61 — Select stages without skipping protected work (issue #647)
 
