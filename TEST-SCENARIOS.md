@@ -15257,13 +15257,10 @@ from the first work item after this one merges, S800 applies.
 - When: the gate runs on both PRs and `review-rounds.sh` on the second; the
   base commit 5466525 and the work branch each produce the gate's output (the
   base tree extracted outside the repo, `git archive`, the S81 sandbox
-  pattern) and `git diff --stat 5466525 -- finding-carryforward-gate.sh skills`
-  is read
+  pattern)
 - Then: the gate's stdout, stderr and exit status on the lens PR are
   byte-equal between base and work branch and report the finding the lens
-  comments carry; `finding-carryforward-gate.sh` and everything under
-  `skills/` are byte-identical to 5466525; the gate source contains no
-  `--exclude-lens`; on the PR with no lens comment the gate's rounds and the
+  comments carry; the gate source contains no `--exclude-lens`; on the PR with no lens comment the gate's rounds and the
   script's `review-round:` lines are the same bodies in the same order and
   `review-rounds.sh`'s whole output is byte-equal to the base script's (no
   `lens-comment:` line); `rr_rounds` fed the S250/S253/S287 inputs without the
@@ -15273,7 +15270,8 @@ from the first work item after this one merges, S800 applies.
   (the lens finding goes missing from the report); a default that excludes
   lens (S250 inputs unchanged but the #792 shape prints 2 rounds); the script
   and the gate disagreeing on a PR with no lens comment; a stray `L` row
-  without the flag; an edit anywhere in `skills/`
+  without the flag. (Not a falsifier from #684: an edit to a file under
+  `skills/` or to the gate that leaves the gate's behavior unchanged.)
 - Seam: byte comparison against the base tree for the gate and the default lib
   output, the two real scripts on the same fake data for agreement (S253
   pattern). Existing tests S250, S251, S253, S254, S255, S256, S287 keep their
@@ -15282,6 +15280,24 @@ from the first work item after this one merges, S800 applies.
   today for the base-equality arms (a regression guard); the lens-finding arm
   is green today too and stays so. Only the falsifiers prove it, so the arms
   are recorded by mutation, not by a red run.
+- Amended by #684 (OR19 scenario conflict): the PR-scope arms are dropped, the
+  byte comparison of `finding-carryforward-gate.sh` and the tree comparison of
+  `skills/` against 5466525 (the former `git diff --stat` read and the
+  "`skills/` is byte-identical" clause). They checked #804's own diff, which
+  Review already verified there, and they fail on any later legitimate edit to
+  `skills/` (#684, #818, #530). What stays is durable behavior: the gate's
+  stdout, stderr and status on the lens PR byte-equal to the base gate's, the
+  gate source free of `--exclude-lens`, script and gate agreement, the
+  flag-less lib bytes and the base script's output. A change that alters the
+  gate's behavior still fails the byte-equal output arm; the `gate-flag` and
+  `default-excl` mutants stay killed. The Developer's change to the case file
+  `test/cases/s815_gate_and_default_rounds_unchanged.sh`: delete the
+  `cmp -s ... finding-carryforward-gate.sh` line (`S815/gate-bytes` file arm)
+  and the `diff -r "$BASE_TREE/skills" ...` block (`S815/skills`), keep the
+  `--exclude-lens` grep and the stdout/stderr/status comparison (its own
+  `S815/gate-bytes` failure message is kept for that arm only), remove
+  `skills-edit` from the kill table in the header, and keep the
+  `have_base` skip note.
 
 ### S816 — review-rounds.sh with lens comments stays fail-open and locale-safe: a failed fetch or an unreadable marker gives a stderr warning, no count and no lens line, exit 0 (#804 AC6)
 **Covers:** F42
