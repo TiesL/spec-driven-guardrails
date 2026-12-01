@@ -346,6 +346,11 @@ next line is judged as the command it is. **File-descriptor redirections are
 not backgrounding.** `2>&1`, `>&2` and `&>` are read as redirections, so
 `cd <clone> && git commit -m x 2>&1` after a known `cd` is judged in `<clone>`
 and not refused as a `cd` the guard cannot follow.
+**A redirection word is never a push argument.** `2>/dev/null`, `2>&1`, `>file`,
+`<file` and `&>file` are not read as a refspec or any other argument, so
+`git push origin 2>/dev/null` from a session on `main` is refused exactly like
+`git push origin`; a push with a real explicit refspec keeps its verdict with
+or without the redirection.
 
 What this hook by definition *cannot* see is anything outside the agentic
 loop: a command TiesL types himself in his terminal never passes through it.
