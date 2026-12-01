@@ -15459,3 +15459,46 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
 - Case file: `test/cases/s816_review_rounds_lens_failopen.sh`. Green today for
   arms A-D (a regression guard); arms E and F are red at df41384 only in that
   they need the lens PR to count 2.
+
+### S817 — classify-review-depth.sh ignores title+body when every changed file is Markdown, and uses it as before once one file is not (#761 AC1, AC2; A75 D1)
+**Covers:** F36
+- Given: the S154 two-call fake `gh` (changed-file paths; title+body), no third call; PR prose
+  that names every category word (session, login, jwt, credentials, password, `secrets.`,
+  api keys, deploy, github actions, webhook, public api, PII, gdpr)
+- When: `classify-review-depth.sh <pr>` runs on (1) a template-copy PR whose files are
+  `WORKFLOW-ADOPTION.md`, `CLAUDE.md` and a `templates/` `.md` file; (2) `README.MD` plus a
+  `.markdown` file; (3) `WORKFLOW-ADOPTION.md` plus `bin/run.sh` with a description of
+  authentication, session token and password; (4) `docs/notes.md` plus `notes.txt` with
+  session prose; (5) `docs/notes.md` plus an extensionless `Makefile` with session prose;
+  (6) one `docs/overview.md` whose prose names deploy, terraform, gdpr, webhook and api key
+- Then: (1), (2) and (6) print `review-depth: quick`, no category named; (3) prints
+  `review-depth: thorough (Auth/session, Secrets/credentials)`; (4) and (5) print
+  `review-depth: thorough (Auth/session)`; every call is one of the two known `gh api`
+  calls (witness file empty)
+- Falsifiers (sandbox copy): prose always matched (1, 2, 6 name categories); prose never
+  matched (3, 4, 5 print quick); a case-sensitive Markdown test (2); "has a dot" as the
+  Markdown test (4); no suffix treated as Markdown (5)
+- Seam: the S154 fake `gh` argv patterns, shared through
+  `test/fixtures/classify-depth-761-helpers.sh`
+- Case file: `test/cases/s817_classify_depth_markdown_only_prose.sh`. Red before the script change for
+  (1), (2), (6); (3), (4), (5) are green today (regression guard for the gate's other side).
+
+### S818 — classify-review-depth.sh still names a category from a Markdown path, keeps prose on an empty file list, fails open on a lookup failure and keeps --force-thorough additive (#761 AC2, AC3; A75 D1)
+**Covers:** F36
+- Given: the S154 two-call fake `gh`, as S817
+- When: the script runs on (1) `docs/session.md` with neutral prose; (2) `docs/session.md`
+  whose prose also names deploy, terraform, gdpr, webhook and api key; (3) an empty
+  changed-file list with `login`/`session` prose; (4) a fake `gh` where every call fails;
+  (5) `docs/overview.md` with session and password prose, run with `--force-thorough`
+- Then: (1) and (2) print `review-depth: thorough (Auth/session)` and nothing more (the
+  path names its category, the prose of a Markdown-only PR adds none); (3) prints
+  `review-depth: thorough (Auth/session)`; (4) prints
+  `review-depth: thorough (lookup-failed)`; (5) prints `review-depth: thorough (forced)`
+  because the prose no longer matches; S154 (`test/cases/s154_review_depth_classifier.sh`)
+  keeps passing as written (its behavior is the check, no diff against a commit)
+- Falsifiers (sandbox copy): dropping Markdown paths with the prose (1, 2 print quick);
+  keeping prose on a Markdown-only PR (2, 5); an empty list counted as all-Markdown (3
+  prints quick); the Markdown test run before the lookup-failure check (4)
+- Seam: as S817
+- Case file: `test/cases/s818_classify_depth_paths_and_failopen.sh`. Red before the script change for (2)
+  and (5); (1), (3), (4) are green today (regression guard).
