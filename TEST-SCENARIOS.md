@@ -8619,8 +8619,9 @@ and S380's #590 live-evidence boundary.
 
 - Given: QA completes a changed or unchanged scenario handoff.
 - When: The QA report contract is read through the loaded skill seam.
-- Then: It requires git diff --full-index of TEST-SCENARIOS.md in a tilde fence before Implementation, full base SHA and both file hashes, raw comment verification, base64 of the same diff as fallback with both hashes checked, explicit equal hashes for empty diff, and unresolved over-limit evidence triggering the pushed-ref alternative.
-- Evidence boundary: No publication contract is invented for the still-unspecified pushed-ref alternative.
+- Then: It requires git diff --full-index of TEST-SCENARIOS.md in a tilde fence before Implementation, full base SHA and both file hashes, raw comment verification, base64 of the same diff as fallback with both hashes checked, explicit equal hashes for empty diff, and a diff above the comment limit published as an ordered comment chain with this report first.
+- Amended by #698 (A78): the `qa-empty-limit` witness says the empty diff keeps equal hashes and the over-limit artifact uses an ordered chain; deleting that sentence fails the pin. The pushed-ref alternative no longer applies to this case.
+- Evidence boundary: The loaded contract pin checks the words; S846 checks the command and S847 checks Link 2 behavior.
 
 ### S465 — Resume and Review use the applicable QA provenance artifact
 
@@ -8660,6 +8661,7 @@ and S380's #590 live-evidence boundary.
 - Then: LF and CRLF comment bodies each reconstruct matching bytes with exit 0 and one-byte-different committed bytes with exit 1. Re-applying to a later applicable base preserves unrelated main changes for both exit 0 and 1. Either hash mismatch, apply conflict, missing or duplicate base field, and original or applicable base not ancestral to the head return exit 2 with result unresolved. Successful comparison output identifies the artifact, original and applicable bases, head and independently expected file hashes. The fixture working tree and Git metadata stay byte-identical.
 - Falsifier: Replacing the extracted command's comparison in memory with an unconditional match must fail the differing-byte assertion with expected exit 1, got 0. Reconstructing from the old base instead of the current base must fail the re-apply match assertion with expected exit 0, got 1. The test fails if either mutation survives; independent cases continue after a failure so all branches report.
 - Evidence boundary: Only gh transport is substituted; Git reads and patch application execute for real. This checks the published command, not live orchestrator obedience or publication. No Git write command or network is required to construct the temporary repository.
+- Amended by #698 (A78): the same fake gh serves ordered two- and three-comment chains in both diff and once-encoded base64 form. For each kind, matching committed bytes return 0 and a one-byte difference returns 1; each malformed chain returns 2. A single ID retains the existing output and status. S846 names the added matrix.
 
 ### S469 — Valid skip=Test record exempts QA provenance with narrow Developer scope
 
@@ -16238,6 +16240,43 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
   in (3) the commit and both pushes exit 0; `HOME+=/main-repo cd &&` and the
   `CDPATH+=` guard row are already refused (fallback and missing directory)
   and are regression guards
+
+### S846 — Ordered QA comment chains reconstruct exact diff and reject broken transport (#698 AC1–AC3; A78)
+
+**Covers:** F60
+
+- Given: the published QA comparison command extracted from the contract, a real scratch Git object graph, and fake gh comments with two or three ordered IDs carrying line-boundary pieces of one diff or one wrapped base64 encoding.
+- When: the command receives the comma-separated IDs.
+- Then: diff and base64 chains return 0 for matching Developer bytes and 1 for a one-byte difference, while preserving the original single-ID output and status. A missing, duplicate, swapped, extra, foreign-issue or other-chain ID; mixed fence kind; wrong header count; malformed `chunks:`; declared count mismatch; one ID with `chunks: 2`; over-limit body; and altered chunk each return 2 unresolved. The first comment URL remains the artifact identity.
+- Falsifier: dropping the continuation processing, accepting a malformed chain, or decoding each base64 piece separately must fail the behavior matrix. Existing unconditional-match and reapplication mutations remain rejected.
+- Seam: the documented four-argument command and raw fake-gh comment responses. Case: `test/cases/s468_scenario_comparison_command.sh` and its fixture.
+
+### S847 — Link 2 reads only the first comment of a QA chain (#698 AC4; A78)
+
+**Covers:** F13, F60
+
+- Given: a QA Test report comment containing `chunks: 2`, one Covers line and one diff fence, plus a continuation containing only its chunk header and fence.
+- When: `covers-apply.sh` receives the first ID and then the continuation ID.
+- Then: the first ID writes the QA Covers line; the continuation returns a QA-routed refusal and leaves the issue byte-identical. The continuation is not another Test report and adds no second Covers line; the loaded QA contract says this explicitly.
+- Preservation: this seam is already supported by the unchanged script; its script behavior assertions are green on the recorded release merge base; the new contract assertion starts red. Case: `test/cases/s847_chain_link2.sh`.
+
+### S848 — The QA contract describes the over-limit chain (#698 AC5; A78)
+
+**Covers:** F60
+
+- Given: the loaded QA section and QA scenario comparison section.
+- When: the S464 text pin and its deletion control run.
+- Then: empty artifacts keep equal hashes; over-limit artifacts use the ordered chain with the report first, and the old unresolved pushed-ref sentence is absent. Removing the chain instruction fails the pin.
+- Seam: loaded `skills/role-contracts/SKILL.md` text. Case: `test/cases/s464_qa_artifact_transport.sh` with `oracle-contract-pins.py`.
+
+### S849 — The four accepted A78 contract edits are exact freeze allowances (#698 AC5; A78)
+
+**Covers:** F60
+
+- Given: the four literal A78 pairs in `backlog-698-substitutions.json` and the `wip-706-substitutions.json` table base on `main`, verified as an ancestor of HEAD. The shared composer applies the literal pair chain through #684 for pre-change bytes and through #698 for expected bytes, followed by S725's imported Link 2 pair. `7e82af9dccb80f3720b72ca012b0bd29c17e7749` is provenance only and is never resolved.
+- When: the pair fixture reconstructs the expected role contract and whole-file freeze consumers load the same pairs.
+- Then: every old side occurs once, only the four replacements are admitted, and omitting or reversing a pair or appending one byte differs from expected. A Git resolution of any commit other than the table base fails the control. Existing historical bases and whole-file freezes remain. The source stays fixed when the release ref advances, is removed, or is squash-merged into `main`, and is not pinned to a PR head.
+- Seam: the contract file bytes and literal pair table. Case: `test/cases/s849_chain_exact_allowance.sh`; affected whole-file consumers: S626, S659, S725, S627, S709, S764, S548/S534.
 
 ### S850 — the guard-mode heredoc pass reads a command in one forward scan: 5000 lines of a << lookalike followed by a push line are read in under 1 s, and the push line is still a segment (#813 AC5; A79 R3)
 **Covers:** F7

@@ -16788,6 +16788,184 @@ is the next free number (heading grep over every remote branch: highest is A74; 
   under `lib/`.
 - Effort: small to medium. About 45 lines of Python, 5 call-site edits, one case file.
 
+### A78 — A QA scenario artifact over the comment limit is a chain of ordered comments; the comparison command takes the ordered IDs (#698; epic #799; F60, F13) — Accepted 2026-12-01
+
+Status: **Accepted 2026-12-01** ([maintainer decision](https://github.com/TiesL/spec-driven-guardrails/issues/698#issuecomment-7302160491)). Architect, Planning. Base `release/799-pipeline-friction` `bf76079`. A78 is
+the next free number (heading grep over every remote branch: A75 #761, A76 #687, A77 #695).
+Contract text: `skills/role-contracts/SKILL.md`, QA section and "QA scenario comparison"
+(listed under Contract text). Direction is the
+maintainer's (#799 comment 7290178792): a chain of ordered comment IDs, no new format.
+Tags: [V] verified on `bf76079`, [A] Architect decision.
+
+- **Measured.** [V] The command in SKILL.md "QA scenario comparison" reads one comment,
+  asserts `len(body) <= 65536` before stripping CR, requires exactly one of each metadata line
+  and exactly one `~~~diff`/`~~~base64` fence, and joins the base64 payload's whitespace away
+  before decoding. [V] `scenario-comparison-command-cases.py` (S468) extracts the one bash
+  block, asserts the literal `owner/repo COMMENT_ID FULL_DEVELOPER_HEAD_SHA APPLICABLE_BASE_SHA`
+  once, and mutates two anchors (`status = int(committed != expected)`,
+  `expected = reconstruct(current_base)`). [V] `covers-apply.sh` reads only the comment it is
+  given and refuses (route=QA) unless line 1 is a `stage=Test` model-record marker and the body
+  holds exactly one column-0 `**Covers:**` line; `lib/link2.py` plans from that one body.
+  [V] The model-record readers scan every line, but lines inside a tilde fence are `quoted`, not
+  records or near-misses. [V] `ORCHESTRATOR.md` OR46 says "compare applicable QA artifact to that
+  head" and quotes neither the limit nor the ID count. [V] The limit text is pinned by
+  `oracle-contract-pins.py` `qa-empty-limit` (S464: `...(65,?536|comment limit).*unresolved.*pushed.ref`);
+  `compare-inputs` (`repository identity.*(comment ID|report ID).*...`) also reads this section.
+  [V] No `backlog-*-substitutions.json` or `wip-706-substitutions.json` pair contains the limit
+  sentences or the command.
+
+- **D1 — the first comment is today's report.** [A] It keeps the model-record marker, the one
+  `**Covers:**` line (link 2), `qa_commits`, `qa_tests`, `base`, `base_sha256`,
+  `result_sha256`, `empty` and the one fence, which holds chunk 1. A chain adds exactly one
+  line there, `chunks: <N>` (N ≥ 2, decimal). No `chunks:` line means 1, so an artifact under
+  the limit is byte-for-byte today's report. `empty: yes` never chains.
+
+- **D2 — a continuation comment is nothing but its chunk.** [A] Comment k (2..N) on the same
+  issue, body exactly:
+  `qa-chunk: <k>/<N> of <first-comment-ID>` newline, `~~~<kind>` newline, payload, `~~~`,
+  optionally one final newline. No marker, no metadata, no prose. It names its position (k), the
+  chain length (N) and the chain (the first comment's ID), so a chunk of a superseded chain, of
+  another issue or in the wrong place cannot pass.
+
+- **D3 — boundaries.** [A] Cut the payload text only at line boundaries: every chunk's payload is
+  one or more whole lines, each ending in `\n`, and the payloads concatenated in order are the
+  whole payload, byte for byte. Each comment body, header and report text included, is at most
+  65,536 characters (`len()` of the raw body, as today). Where to cut within that is QA's
+  choice (the hashes bind the result); greedy filling is the obvious one. Line boundaries also
+  keep every chunk's first payload line a diff line (` `, `+`, `-`, `@`, `\`, `diff`, `index`)
+  or a base64 line, so no chunk can start with a column-0 `**Covers:**` or marker fragment.
+
+- **D4 — base64 for the whole diff, not per chunk.** [A] One `kind` for the whole chain, set
+  by the first fence; every continuation uses the same. For `base64`, QA encodes the whole diff
+  once, wrapped (76 characters per line), and cuts that text at its line boundaries; the
+  command decodes once after concatenation (today's `''.join(payload.split())`). Per-chunk
+  encoding would add a second rule for no gain. A diff with a single line longer than the limit
+  needs `base64`, as today's fallback already allows.
+
+- **D5 — the command.** [A] The invocation keeps its four arguments and its placeholder text;
+  `COMMENT_ID` may be one ID or the chain's IDs in order, comma-separated, no spaces. One ID
+  with no `chunks:` line runs exactly today's path and prints today's line. Delta (about 15
+  lines; QA and the Developer may restructure, not change, the checks):
+
+  ```python
+  ids = comment.split(',')
+  assert all(i.isdecimal() for i in ids) and len(set(ids)) == len(ids), 'malformed or duplicate comment ID'
+  def fetch(cid):
+      data = json.loads(run(['gh', 'api', f'repos/{repo}/issues/comments/{cid}']))
+      assert len(data['body']) <= 65536
+      return data, data['body'].replace('\r', '')
+  report, body = fetch(ids[0])            # then today's issue_url check and field() reads
+  chunks = re.findall(r'^chunks: (.*)$', body, re.M)
+  assert len(chunks) <= 1 and (not chunks or re.fullmatch(r'[1-9][0-9]*', chunks[0])), 'malformed or duplicate chunks'
+  assert int((chunks or ['1'])[0]) == len(ids), 'chain length mismatch'
+  # today's one-fence read gives kind, payload; then:
+  for k, cid in enumerate(ids[1:], 2):
+      part, text = fetch(cid)
+      assert part['issue_url'] == report['issue_url'], 'chunk from another issue'
+      m = re.fullmatch(r'qa-chunk: ([0-9]+)/([0-9]+) of ([0-9]+)\n~~~(diff|base64)\n(.+?\n)~~~\n?', text, re.S)
+      assert m and m.groups()[:4] == (str(k), str(len(ids)), ids[0], kind), 'chunk out of order or not of this chain'
+      payload += m[5]
+  # from here unchanged: decode, empty check, one diff --git, hashes, apply, compare
+  ```
+
+  Every broken chain is an `AssertionError`, so exit 2 `result=unresolved`: missing (length
+  mismatch), repeated (duplicate ID), out of order (k), extra (length), another issue
+  (`issue_url`), another chain (first ID), mixed kind, malformed header, a body over the limit,
+  an altered chunk (base or result hash, or `git apply`). The output line is unchanged:
+  `artifact=` is the first comment's URL; the Pipeline log's `command=` carries every ID.
+
+- **D6 — link 2 and `covers-apply.sh`: no code change.** [A] The orchestrator passes the first
+  comment's ID, as today. A continuation has no marker and no column-0 `**Covers:**`,
+  `qa_commits` or `qa_tests` line, so it is not a Test report for any reader and cannot be a
+  second `**Covers:**` line; if one is passed to `covers-apply.sh` by mistake it is refused at
+  "first line is not a well-formed model-record marker", route=QA, which is the right refusal.
+  Its payload lines sit inside a tilde fence, so the model-record readers see them as quoted,
+  exactly as they see today's single report. `lib/link2.py` unchanged.
+
+- **D7 — supersede, resume, handoff.** [A] A new artifact is a new first comment; its
+  continuations name the new ID, so no chunk of a prior chain can join it, and the prior chain
+  stays (never deleted or edited). The first comment cannot list its continuations (they are
+  posted after it), so QA names the chain's IDs in order in its handoff, and the orchestrator
+  records them in the Pipeline log with the selected report. Resume reads that record; a
+  continuation found on the issue also names its chain.
+
+- **Contract text (exact passages), `skills/role-contracts/SKILL.md` only.**
+  1. QA, "Before Implementation" paragraph: replace "Above GitHub's 65,536-character comment
+     limit, handoff is unresolved and triggers the pushed-ref alternative; its publication
+     contract is not settled here, so stop rather than truncate or substitute local evidence."
+     with "Above GitHub's 65,536-character comment limit, publish the same diff as an ordered
+     chain of comments (QA scenario comparison below), this report first; never truncate or
+     substitute local evidence, and name every comment ID in chain order in your handoff."
+  2. "QA scenario comparison", inputs sentence: "selected QA report comment ID" becomes
+     "selected QA report comment ID (for a chain, every comment ID in chain order)".
+  3. Same section, after the metadata paragraph: one new paragraph with D1-D4 (the `chunks:`
+     line, the continuation body, line-boundary cuts, one kind, the limit per comment).
+  4. The command: the D5 delta.
+  - Pins and freezes: `qa-empty-limit` (S464) gets a new regex and witness, for example
+    `(empty|unchanged).*equal.*hash.*(65,?536|comment limit).*ordered chain` (a pin, not a
+    freeze; QA writes it). `compare-inputs`, `qa-resume`, `qa-transport` and both S468 mutation
+    anchors still match. The whole-file `SKILL.md` freezes (S626, S659 through
+    `merge-risk-646.py`; S725, S627, S709, S764, S548/S534 through `TABLE`) admit the four
+    edits as count-1 pairs in a new `test/fixtures/backlog-698-substitutions.json`, loaded as
+    `AMENDMENTS_698` in `wip-706-substitutions.py` (the #684 pattern, A72 addendum 1 D7). No
+    measured overlap with an existing pair, so they append; the fold loop handles any overlap
+    the implementer finds. No base moves; every freeze stays whole-file.
+  - Not touched: `ORCHESTRATOR.md` (OR46 holds as worded), `orchestrator-rules.tsv`, `hooks/`,
+    `covers-apply.sh`, `lib/link2.py`. So no `orchestrator-diff.stamp` change and no
+    differential run.
+  - Product's, not mine: `PRD.md` F60's sentence "An artifact exceeding the 65,536-character
+    comment limit leaves the handoff unresolved ... does not specify that alternative" and
+    S464's "Evidence boundary" line (QA's).
+
+- **Violated when:** a single-ID run without `chunks:` behaves or prints differently from
+  today; any broken chain exits other than 2; a chunk is truncated or reflowed; a continuation
+  carries a marker, metadata or prose; `covers-apply.sh` or `lib/link2.py` needs a chain rule;
+  OR46 or the orchestrator stamp changes for this item.
+
+- **AC consistency (#698).** None contradicted. AC1-AC4 met by D1-D6 as written. AC5 met by
+  edits 1-3. "From another issue" in AC2 is checked as "on a different issue from the first
+  comment", which is what makes it foreign.
+
+- **Seams for QA.** (1) S468's fake `gh` answers several comment IDs: a 2- and a 3-chunk chain
+  with exit 0 on the match and 1 on a one-byte difference, for `diff` and `base64` (AC1). (2)
+  Broken chains, each exit 2 with its own error text: missing, duplicate, swapped order, extra
+  ID, chunk on another issue, chunk of another chain, mixed kind, header N ≠ count, `chunks:`
+  with one ID, malformed `chunks:`, one body over 65,536, a chunk with one byte altered (AC2).
+  (3) Today's single-ID cases unchanged and byte-equal output (AC3); a mutation that drops the
+  continuation loop must be rejected. (4) `covers-apply.sh` on a chained report's first ID
+  writes the line; on a continuation ID it refuses route=QA; `scenario-gate.sh` sees one
+  `**Covers:**` (AC4, existing link-2 fixtures). (5) Pins: `qa-empty-limit` new witness plus a
+  deletion control (AC5); the 698 pairs count 1 in the freezes.
+
+- Effort: small to medium. About 15 command lines, 4 contract passages, one pin, one pair file,
+  S468 fixture growth; no script outside the command.
+
+- **Addendum 1 — S849's freeze base (OR20 redesign, PR #838, 2026-12-01).** Architect,
+  Planning. [V] on `fcb7bc8`: S849 resolves `7e82af9` (`git show`), a commit only on
+  `release/799-pipeline-friction`; release branches are squash-merged, so on `main` it is no
+  ancestor and S849 fails (Review rounds 1-2; same class as #750, #809). [V] Every other 40-hex
+  commit in `test/` is an ancestor of `origin/main`, except `5117885`, kept reachable on purpose
+  by `origin/archive/646-pin-5117885`. [V] The `TABLE` base `255040e` (on `main`), composed
+  with the literal pairs through `AMENDMENTS_684` plus the Link 2 pair (`merge-risk-646.py`,
+  applied after the table as S725 does), equals `7e82af9:SKILL.md` byte for byte; composed
+  through `AMENDMENTS_698`, it equals the candidate. The #698 pairs fold into nothing.
+  - **D8 — no git base of S849's own.** [A] S849's pre-change bytes are the composed chain
+    through #684 on the table base; its expected bytes are that chain through #698. The base is
+    the one S725 already verifies as an ancestor of HEAD; if it is not, S849 fails, never
+    skips. `7e82af9` stays as provenance text only, never resolved. The chain prefix comes from
+    the one composition authority (`wip-706-substitutions.py`), not a copied fold loop, so a
+    later amendment loaded after #698, folded or appended, cannot change S849's prefix. QA may
+    restructure that module to expose the prefix only if the module-level `TABLE` stays
+    identical. Count-one, omission, reverse and extra-byte controls stay as they are.
+  - **D9 — rule for every freeze fixture.** [A] A freeze may resolve (`git show`, `diff`,
+    `archive`) only a commit that is an ancestor of `origin/main` when written, or one held by
+    an `archive/` ref the maintainer published. A pre-change state that exists only on a
+    release or WIP branch is expressed as that base plus the literal pair chain, never by its
+    SHA. Rejected: bytes embedded in the fixture (a second copy of contract text that can drift
+    from the pair table, which is already the authority); `merge-base HEAD origin/…` (moves,
+    round 1); `5466525` as base (on `main`, but its `SKILL.md` is not the pre-change state).
+  - AC consistency: none contradicted or narrowed; AC5 is met by the same four pairs.
+
 ### A79 — The command reader follows `cd`: one directory per segment, an explicit "unknown" record, and fail-closed only where the verdict reads the directory (#813; epic #799; F7) — Accepted 2026-12-01
 Evidence base: `release/799-pipeline-friction` = bf76079. Tags: [V] verified, [A] Architect decision, [M] maintainer decision needed.
 
