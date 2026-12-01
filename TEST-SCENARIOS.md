@@ -15798,3 +15798,20 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - Case file: `test/cases/s827_guard_cd_gh_merge_and_branch_issue.sh`. Red at
   the Test merge head for (1), the two refusals in (2), (3) and the warning
   and no-lookup checks in (4); the rest are regression guards.
+
+### S829 — with no cwd in the input and a removed working directory, the reader still answers and the guard fails closed (#813 AC2; A79 rule 1)
+**Covers:** F7
+- Given: a hook input with no `cwd` key, and the reader and the guard run from
+  a working directory that has been removed
+- When: the reader reads `git status` and `cd sub && git commit -m x`; the
+  guard judges `git push origin main`, `git push origin HEAD:main` and
+  `cd sub && git commit -m x`
+- Then: the reader exits 0 with a well-formed stream; the `git commit` after
+  the relative `cd` carries `u:unrecognized` (no `c` record joined to an empty
+  base); the guard refuses all three (exit 2)
+- Falsifiers: the reader crashing on `os.getcwd()` so the guard fails open
+  (the `fcfa7bf` behavior); a relative `cd` joined to an empty base; the guard
+  passing a command whose directory is unknown
+- Case file: `test/cases/s829_reader_survives_removed_cwd.sh`. Red at
+  `fcfa7bfe25bdeb9b0497e3454dd5c284a65280c5` (the parent of the fix), green at
+  `55720f9`.
