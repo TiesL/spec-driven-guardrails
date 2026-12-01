@@ -15687,14 +15687,25 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 
 ### S823 — a command with no cd/pushd/popd word and no operator run streams byte-identically to the reader before #813 (#813 AC1; A79 seam 2)
 **Covers:** F7
-- Given: `test/fixtures/reader-813-golden.jsonl`, 52 commands (the S11-S14,
-  S50 and S306/S308 guard commands plus quoting, heredoc, comment, `;;`, `|&`,
+- Given: `test/fixtures/reader-813-golden.jsonl`, 51 commands (the S11-S14,
+  S50 and S306/S308 guard commands plus quoting, comment-to-end, `;;`, `|&`,
   `&`, single-newline and `&& ` + newline forms), each with cwd `/repo` and
-  with no `cwd` key: 104 rows whose streams were recorded once from the reader
-  at release/799 `bf76079` (unchanged up to the #813 Test head)
-- When: the current reader reads each row's input
+  with no `cwd` key: 102 rows whose streams were recorded once from the reader
+  at release/799 `bf76079` (unchanged up to the #813 Test head); and the
+  heredoc command `git commit -F - <<'EOF'` (body `git push origin main`,
+  then `git status`), with and without a cwd
+- When: the current reader reads each row's input, and the heredoc command
 - Then: every exit status and stream equals the recorded bytes; no corpus row
-  contains a `cd`, `pushd` or `popd` word
+  holds one of A79's byte-identity exceptions (a `cd`, `pushd`, `popd` or
+  `chdir` word, bare or glued; a backslash-newline; a `#` inside a word or
+  before a newline; a `<` or `>`, which covers the redirection words of Q-c
+  and an `&` next to `<` or `>`); the heredoc command gives exactly two
+  segments, `git commit -F -` (plus at most non-git redirection words) and
+  `git status`, never the body
+- Re-baseline (#813 round 1, Q-c accepted, AC7): the two heredoc rows carry a
+  redirection word, so they left the byte-identical corpus (104 to 102 rows)
+  for the segment check above; whether `<<EOF` stays in the stream is not
+  pinned. No other row and no recorded stream changed
 - Falsifiers: a reader that emits a `c` record for every segment; a rewritten
   first `c` record (for example `os.getcwd()` when the key is missing); `;;`,
   `|&`, `&` or a lone newline no longer one `e`; a heredoc body judged
@@ -15843,3 +15854,211 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - Case file: `test/cases/s829_reader_survives_removed_cwd.sh`. Red at
   `fcfa7bfe25bdeb9b0497e3454dd5c284a65280c5` (the parent of the fix), green at
   `55720f9`.
+
+### S830 — in the guard stream a backslash-newline joins lines, a # starts a comment only at a word start, and an fd duplication or &> is a redirection, not a background & (#813 AC5, AC6; A79 L1-L3)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset; 23 table rows read
+  through `test/fixtures/reader-cd-813.py` (json mode: segments with their
+  directory state, tokens intact even when they hold a newline). Redirection
+  words are removed before comparing, so the rows hold whether Q-c drops them
+  from the stream or L3 keeps them as one token
+- When: the reader reads each row
+- Then: (1) L1: `git status && \` + newline + `git push origin main` (also
+  `;`), `git \` + newline + `push origin main` and `cd /r && \` + newline +
+  `git commit -m x` give the git command as its own segment (after the cd: in
+  `/r`); inside double quotes the pair is removed (`"a\` newline `b"` is
+  `ab`); inside single quotes it stays literal; an escaped backslash before a
+  newline (`echo a\\` newline) does not join the lines; (2) L2:
+  `git status x#; git push origin main` keeps `x#` and the push segment;
+  `git status # c` + newline + `git push origin main` gives two segments; a
+  comment newline before `cd /r && git push` keeps the cd followed; `a#b`
+  and a quoted `"x#y"` are words; a comment at the end is dropped; (3) L3:
+  `2>&1`, `>&2`, `&>/dev/null`, `&>>log`, `1<&0` and `>&-` end no segment
+  and leave no stray word; `cd /r && git status 2>&1; git push` and
+  `cd /r && git status &>/dev/null && git push` keep `c:/r`; `git status &
+  git push` is still two segments and `cd /r & git push` is still
+  `u:pipeline`
+- Falsifiers: backslash-newline read as an escaped newline glued to the next
+  word (`\ngit`, the 52af40c behavior); the pair kept inside double quotes
+  or removed inside single quotes; `#` inside a word starting a comment; the
+  newline after a comment skipped; `2>&1` split at `&` into a segment end
+  (the stray `1`) and a cd marked `u:pipeline`; a real background `&` lost
+- Test seam: the reader stream (A79 seam 1, round-1 seams)
+- Case file: `test/cases/s830_reader_lexing_continuation_comment_fd.sh`.
+  Red at the QA head: 15 of 23 rows (every L1 row except single quotes and
+  the escaped backslash, every L2 row except the quoted and end-of-command
+  comments, every L3 row except `&>`/`&>>` alone and the background rows)
+
+### S831 — chdir, a glued directory word, a +N/-N operand and a touched HOME or CDPATH give a u record; a redirection after a cd operand is not an operand (#813 AC4, AC6; A79 rules 3, 4)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset, `HOME` the sandbox home
+- When: the reader reads the rows below; the state of the `git push` segment
+  is read
+- Then: (1) rule 3: `chdir /r` (with `&&` and `;`), `cd>/dev/null /r`,
+  `cd<<<x /r` and `cd${IFS}/r` give `u:unrecognized`; `cdk /r` and
+  `cd.sh /r` leave `c:/s`; (2) rule 4: `cd +1` and `cd -2` give
+  `u:arguments`; (3) `HOME=/x cd`, `HOME=/x; cd ~`, `export HOME=/x; cd`,
+  `export HOME; cd ~/y` and `unset HOME; cd ~/y` give `u:home`;
+  `CDPATH=/x cd y`, `export CDPATH=/x; cd y` and `cdpath=/x; cd y` give
+  `u:cdpath`; `HOME=/x cd /abs` and `CDPATH=/x cd /abs` give `c:/abs`,
+  `export CDPATH=/x; cd ./y` gives `c:/s/y`, an untouched `cd y` gives
+  `c:/s/y`; (4) `cd /r 2>/dev/null`, `cd /r 2> /dev/null` and
+  `cd /r >/dev/null 2>&1` give `c:/r`; `cd sub 2>/dev/null` gives `c:/s/sub`
+- Falsifiers: `chdir` or a glued word not a directory word (`c:/s`); `+1`
+  joined as a relative path; the reader's own `HOME` used after the command
+  touched it; a relative operand joined to the base after `CDPATH` was set;
+  a touch making an absolute or `./` operand unknown; a redirection counted
+  as a second operand (`u:arguments`) or `2>&1` as background
+  (`u:pipeline`)
+- Test seam: the reader stream (A79 seam 1, round-1 seams)
+- Case file: `test/cases/s831_reader_chdir_glued_stack_home_redirect.sh`.
+  Red at the QA head: every row of (1) except the `cdk`/`cd.sh` controls,
+  `cd +1`, every unknown row of (3), every row of (4); the controls and
+  `cd -2` are regression guards
+
+### S832 — the completion reading (completion=True) of every corpus command is token-for-token what it was at the #813 round-1 head (#813 AC5, AC6, AC7; A79 Lexing, byte identity)
+**Covers:** F7
+- Given: `test/fixtures/reader-813-completion-golden.jsonl`, 83 commands
+  (the S823 corpus commands, the heredoc command included, plus
+  continuation, `#`, fd-duplication, `&>`, redirection, `chdir` and
+  glued-cd forms) with the `(kind, value)` tokens recorded once from
+  `hooks/read-command.py` at `52af40c`
+- When: each command is read the way `hooks/stop-after-completion` reads it,
+  `lexical_tokens(without_heredocs(command), completion=True)` on the module
+  loaded with `importlib`
+- Then: every token list (kind and value) equals the recorded one
+- Falsifiers: an L1-L3 or Q-c change applied to the completion reading too
+  (for example a `#` inside a word kept as a word in completion mode); a
+  completion `redirect` token changed or split
+- Test seam: the module interface the completion hook uses (A79 "Seams for
+  QA, round 1": a `completion=True` corpus equal to `52af40c`)
+- Case file: `test/cases/s832_completion_tokens_unchanged.sh`. A regression
+  guard: green at the QA head by design. Kill shown on a sandbox copy whose
+  completion lexer keeps a `#` inside a word: exit 1, `DIFF command='git
+  status x#; git push origin main'`
+
+### S833 — a backslash-newline continuation or a # comment cannot hide a git command from the guard (#813 AC5; Q-a; A79 L1, L2)
+**Covers:** F7
+- Given: `fresh_project` repositories W on `wip/1-x` and M on `main`, both
+  with a commit
+- When: the guard judges each command
+- Then: (1) refused (exit 2): in W, `git status <op> \` + newline +
+  `git push origin main` for each of `&&`, `||`, `|`, `;`, `&`, `|&`;
+  `git \` + newline + `push origin main`; `cd <M> && \` + newline +
+  `git commit -m x`; in M, `git status;\` + newline + `git commit -m x`;
+  (2) refused: in W and in M, `git status x#; git push origin main`; in W,
+  `git status # c` + newline + `git push origin main` and the same comment
+  before `cd <M> && git commit -m x`; in M, `git status # c` + newline +
+  `git commit -m x`; (3) passes in W: a single-quoted message holding
+  `\` + newline + `git push origin main`; `git commit -m "x#; git push origin
+  main"`; `git commit -m x # git push origin main`; `git commit \` + newline
+  + `  -m x`
+- Falsifiers: the continuation glued into the next word so the git command
+  is never judged; a `#` inside a word or a comment's newline hiding the next
+  command (both exit 0 at `52af40c`); quoted or trailing comment text judged
+  as a command
+- Test seam: guard end to end (A79 seam 3)
+- Case file: `test/cases/s833_guard_continuation_comment_cannot_hide.sh`.
+  Red at the QA head: every refusal in (1) and (2) exits 0; (3) is a
+  regression guard
+
+### S834 — 2>&1, >&2 and &> after a known cd are redirections, not background, and a redirection after the cd operand is not an operand: the cd is followed (#813 AC6; Q-b; A79 L3, rule 4)
+**Covers:** F7
+- Given: W on `wip/1-x` and M on `main` as in S833
+- When: the guard judges each command
+- Then: (1) a session in M passes `cd <W> && git commit -m x` with `2>&1`,
+  `>&2`, `&>/dev/null` or `&>>log.txt` after it;
+  `cd <W> && git commit -m x 2>&1 && git push 2>&1`;
+  `cd <W> && git status >/dev/null 2>&1 && git push -u origin HEAD`;
+  `cd <W> && git add -A 2>&1; git commit -m x`; `cd <W> 2>/dev/null`,
+  `cd <W> 2> /dev/null` and `cd <W> >/dev/null 2>&1` followed by
+  `&& git commit -m x`; (2) a session in W is refused, and the message does
+  not say "cannot follow" (the command is judged in M):
+  `cd <M> && git status 2>&1 && git push`; `cd <M> && git commit -m x` with
+  `2>&1` or `&>/dev/null`; `cd <M> 2>/dev/null && git commit -m x`;
+  `cd <M> >/dev/null 2>&1 && git push`; (3) a session in M is refused
+  `cd <W> & git commit -m x`, naming `git -C` (a real background `&`)
+- Falsifiers: `2>&1`, `>&2` or `&>` read as background, so the later git
+  command is refused as "cannot follow (pipeline)"; a redirection after the
+  operand read as a second operand ("cannot follow (arguments)"); a real
+  background `&` followed
+- Test seam: guard end to end (A79 seam 3, the lens-2 Q-b commands)
+- Case file: `test/cases/s834_guard_fd_redirection_not_background.sh`. Red at
+  the QA head: six rows of (1) refused as "(pipeline)" or "(arguments)", and
+  three rows of (2) refused as "cannot follow"; the rest are regression
+  guards
+
+### S835 — a redirection word is never read as a push refspec or any other argument: every command keeps the verdict it has without the redirection (#813 AC7; Q-c)
+**Covers:** F7
+- Given: W on `wip/1-x` and M on `main` as in S833; no `cd`; the
+  redirections ` 2>/dev/null`, ` 2>&1`, ` >out.log`, ` <in.txt`,
+  ` &>/dev/null`, ` 2> /dev/null`, ` >/dev/null 2>&1` and ` >>out.log`
+- When: the guard judges each base command alone and with each redirection
+  appended, in a session in M and in W
+- Then: (1) in M, `git push origin` and `git push -u origin` with each
+  redirection are refused, like `git push origin`; (2) for the base commands
+  `git push origin`, `git push`, `git push origin main`,
+  `git push origin HEAD`, `git push origin HEAD:wip/1-x`,
+  `git push origin wip/1-x`, `git push -u origin HEAD`, `git commit -m x`,
+  `git status` and `git reset --hard`, in both sessions, the verdict (refused
+  or not) with each redirection equals the verdict without it
+- Falsifiers: the redirection word, or a split-off target, read as the push
+  refspec, so a push from `main` passes (52af40c); a redirection that turns a
+  passing command into a refusal; a real refspec ignored next to a
+  redirection
+- Test seam: guard end to end
+- Case file: `test/cases/s835_guard_redirection_never_argument.sh`. Red at
+  the QA head: in M, every (1) row except `&>/dev/null` exits 0, and (2)
+  differs for `git push origin` with seven of the eight redirections and for
+  `git push` with ` 2> /dev/null` and ` >/dev/null 2>&1`; the rest are
+  regression guards
+
+### S836 — after chdir, a glued cd word, cd +N/-N or a cd that reads a touched HOME or CDPATH, git commit, the branch-reading push and gh pr merge are refused naming the way out; other commands pass (#813 AC4; Q1, Q2; A79 rules 3, 4)
+**Covers:** F7
+- Given: W on `wip/1-x` (holding an untracked directory `main-repo`) and M on
+  `main` as in S833, R their parent; the merge guard's `gh` fake with a
+  matching review marker; the forms `chdir <M> &&`, `cd>/dev/null <M> &&`,
+  `cd<<<x <M> &&`, `cd${IFS}<M> &&`, `cd +1 &&`, `HOME=<M> cd &&`,
+  `HOME=<M>; cd ~;`, `export HOME=<M>; cd;`, `unset HOME; cd ~;`,
+  `CDPATH=<R> cd main-repo &&`, `export CDPATH=<R>; cd main-repo;` and
+  `cdpath=(<R>); cd main-repo;`, each of which moves a real shell into M
+- When: a session in W runs each form followed by each command
+- Then: `git commit -m x` is refused naming `git -C`; `git push` and
+  `git push origin HEAD` are refused; `gh pr merge 41 --squash` is refused
+  saying to run it without the cd; `git status`,
+  `git push origin feature/x` and `gh pr view 41` pass; without a form, the
+  merge and the commit pass in W
+- Falsifiers: `chdir`, a glued word or a touched `HOME`/`CDPATH` judged in W
+  (the reader ignores the move, or guesses with its own `HOME` or without
+  `CDPATH`), so the commit, push and merge pass (52af40c); a refusal without
+  the way out; a non-directory-reading command refused
+- Test seam: guard end to end (A79 seam 3)
+- Case file: `test/cases/s836_guard_chdir_glued_stack_home_unknown.sh`. Red at
+  the QA head: for every form except `cd +1`, the commit, both pushes and the
+  merge exit 0; `cd +1` is refused today as a missing directory and is a
+  regression guard here (S831 pins its `u:arguments`)
+
+### S837 — after a cd, git -C, --git-dir or --work-tree still decides which repository a commit is judged in, the no-commits exemption included (#813 AC1, AC2; A79 Violated when)
+**Covers:** F7
+- Given: W on `wip/1-x`, M on `main` with a commit, U on `main` with no
+  commit, P a plain directory that is no repository, R their parent
+- When: the guard judges each command
+- Then: (1) a session in W is refused `cd /tmp && git -C <M> commit -m x`,
+  `cd <P> && git -C <M> commit -m x`, `cd <P>; git -C <M> commit -m x` and
+  `cd <P> && git --git-dir=<M>/.git --work-tree=<M> commit -m x`; (2) a
+  session in W is refused `cd <R> && git -C main-repo commit -m x` and passes
+  `cd <R> && git -C wip-repo commit -m x`; (3) a session in P is refused
+  `cd "$X" && git -C <M> commit -m x` and `cd /tmp && git -C <M> commit -m x`;
+  (4) passes: in P, `git -C <U> commit -m x`; in W,
+  `cd <P> && git -C <U> commit -m x`, `cd <M> && git -C <U> commit -m x` and
+  `cd "$X" && git -C <U> commit -m x`; in P, `cd "$X" && git -C <W> commit -m x`
+- Falsifiers: the no-commits exemption (`rev-parse --verify HEAD`) run in the
+  cd directory without the command's path options, so a plain directory
+  exempts a commit on `main` (finding `abs-C-commit-revparse-ignores-path-options`,
+  52af40c) and a directory with commits refuses a first commit in U; a
+  relative `-C` not joined to the cd directory; an absolute `-C` refused
+  after an unknown cd
+- Test seam: guard end to end (A79 round-1 seams: the abs-`-C` regression)
+- Case file: `test/cases/s837_guard_path_options_after_cd.sh`. Red at the QA
+  head: every refusal in (1), (2) and (3) exits 0, and the two (4) rows with
+  a cd into M or an unknown cd from W are refused "git commit on main"

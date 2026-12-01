@@ -4,6 +4,7 @@
 Usage:
     reader-cd-813.py <reader> segments <cwd|-> <command>
     reader-cd-813.py <reader> stream <cwd|-> <command>
+    reader-cd-813.py <reader> json <cwd|-> <command>
 
 `-` as cwd leaves the "cwd" key out of the hook input. HOME and CDPATH reach
 the reader from this process's environment unchanged; the reader runs in this
@@ -19,6 +20,9 @@ exits 3:
     not followed directly by another c or u record;
   - a u reason is one word from A79's fixed set (never command text).
 stream: the raw stream, base64 on one line (the S823 byte-identity seam).
+json: after the same structure check, one JSON line: a list of
+[<state>, [<token>, ...]] per non-empty segment (tokens may hold a newline;
+S830-S831, #813 round 1).
 Reader exit status other than 0 prints "READER-EXIT <n>" and exits 4.
 """
 
@@ -80,6 +84,7 @@ def main():
     tokens = []
     seg_state = None
     out = []
+    segments = []
     for rec in records[1:]:
         kind, value = rec[:1], rec[1:]
         if kind in ("c", "u"):
@@ -91,9 +96,14 @@ def main():
         elif kind == "e":
             if tokens:
                 out.append(f"{seg_state}\t{' '.join(tokens)}")
+                segments.append([seg_state, tokens])
             tokens = []
     if tokens:
         out.append(f"{seg_state}\t{' '.join(tokens)}")
+        segments.append([seg_state, tokens])
+    if mode == "json":
+        print(json.dumps(segments))
+        return 0
     for line in out:
         print(line)
     return 0
