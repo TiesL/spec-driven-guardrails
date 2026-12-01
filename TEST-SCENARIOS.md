@@ -15168,6 +15168,142 @@ from the first work item after this one merges, S800 applies.
   literal elsewhere) is A72 addendum 1's "Violated when" and a Reviewer
   check; no case tests it.
 
+## #803 — `pipeline-log-fields.sh` checks the dispatch-line forms the logs use and reports when it recognises none (epic #799; A73, extends A42, A33a)
+
+Shared seam for S809-S812: `pipeline-log-fields.sh <issue>` against a fake `gh`
+on `PATH` serving a fixture Pipeline log body (the S319 pattern, no network).
+Input is the fixture body; observed output is stdout lines plus exit status.
+Agent ids in fixtures are id-shaped (at least 8 alphanumerics with a digit)
+where a bare form is meant to match. No test edits `skills/` or `lib/`.
+
+### S809 — Dispatch lines in every agent-id form and model form in use are checked, and a bound id line, a model-only line and a prose "agent" are handled (#803 AC1, AC2; A73)
+**Covers:** F38
+- Given: fixture logs, each with one dispatch line that lacks `continued=`
+  (so exactly one `missing continued` line is expected), differing only in how
+  the id and the model are written. Id forms: (i) `agent=ab12cd34ef`, (ii)
+  `agent id ab12cd34ef`, (iii) `agent ab12cd34ef`. Model forms: (a)
+  `model=claude-sonnet-5-5`, (b) `(model claude-sonnet-5-5; floor: opus)`.
+  One fixture per pair (six). Further fixtures: (iv) a dispatch line with a
+  model form and no id on it, followed by a line `agent id ab12cd34ef (for the
+  dispatch line above)`; (v) two id-less dispatch lines A and B with the id line
+  after B, and A missing `continued=`; (vi) an id line followed by a second
+  dispatch line, the first line having its own id; (vii) a dispatch line with
+  a model form and no id and no id line anywhere; (viii) a log whose only
+  `agent` words are prose on a model line, such as `agent for the Test
+  stage` and `agent covers the cases`, and a line `the agent id was lost`; (ix)
+  `subagent ab12cd34ef` next to a model form; (x) an over-limit dispatch line
+  with a model form and no id, followed by a line `resource: kind=scratch
+  path=/tmp/x session=S-1 agent=zy98xw76vu reason="x"` (also tried with a
+  leading `- `); (xi) the same over-limit dispatch line followed by a
+  non-`resource:` line that has `agent=zy98xw76vu` and no model form; (xii)
+  dispatch line A with no id and `tokens=200000`, dispatch line B with its own
+  id, then a line C `agent id Zzzzzzzz9 reason=big` (no model form)
+- When: the script runs on each
+- Then: each of the six pair fixtures prints one `missing continued` line
+  labelled `(agent=ab12cd34ef)`, exit 0, so no form is skipped and the id is
+  read whatever the form; (iv) labels the dispatch line `(agent=ab12cd34ef)`
+  (the id line binds to it); (v) the id binds to B only: A is labelled
+  `(agent unknown)`, B is labelled `(agent=ab12cd34ef)`, and the id line is
+  not itself reported as a dispatch line; (vi) an id line never rebinds a line
+  that already has an id; (vii) is labelled `(agent unknown)` and no line says
+  the id is missing; (viii) and (ix) are labelled `(agent unknown)`: the words
+  after `agent` are not ids (no id-shaped token with a digit); (x) the
+  dispatch line stays `(agent unknown)`, the id `zy98xw76vu` is not bound to
+  it, and the over-limit line is still reported (the resource line's
+  `reason=` does not clear it; with or without the leading `- `); (xi)
+  `agent=<id>` on a model-less line binds nothing: the dispatch line stays
+  `(agent unknown)`; only the bare forms `agent id <id>` and `agent <id>`
+  bind (arms (iv)-(vi)); (xii) the id on C does not bind to A across B: A
+  stays `(agent unknown)`, its over-limit report is still printed, and C's
+  `reason=` does not clear it; exit 0 in all
+- Falsifier: a script that still requires `agent=` skips (ii), (iii), (iv),
+  (vii) and the `(model ...;` fixtures; a script that reads any word after
+  `agent` as an id labels (viii) with `for`; a script that binds an id to the
+  wrong dispatch line fails (v); a script that lets a `resource:` line or an
+  `agent=` model-less line bind fails (x) and (xi); a script that binds an id
+  line to an earlier id-less dispatch line across an intervening dispatch
+  line fails (xii)
+- Test seam: stdout lines and exit status of the script against the fake `gh`
+- Case file: `test/cases/s809_pipeline_log_fields_id_model_forms.sh`
+
+### S810 — A log with content and no recognised dispatch line prints a visible report, not silence, and still exits 0 (#803 AC3; A73, A33a)
+**Covers:** F38
+- Given: fixture logs: (i) a heading plus lines with `agent=a1 continued=no
+  rule=OR13` but no model form; (ii) a heading plus an OR46 command-and-result
+  line and prose only; (iii) a heading only; (iv) a log with one recognised
+  dispatch line that has other problems (missing `rule=`); (v) a log with one
+  complete recognised dispatch line; (vi) no Pipeline log comment; (vii) `gh`
+  failing
+- When: the script runs on each
+- Then: (i), (ii) and (iii) print exactly one stdout line
+  `no dispatch line recognised in the Pipeline log of issue <n>: nothing was
+  checked` (with the issue number the script was given) and exit 0; (iv)
+  prints its `missing rule` line and not the no-dispatch line; (v) prints
+  nothing; (vi) and (vii) print the existing could-not-read warning on stderr
+  and not the no-dispatch line, exit 0 as before; the no-dispatch line is on
+  stdout, so a run that checked nothing is distinguishable from a run with no
+  findings
+- Falsifier: a script that prints nothing for (i)-(iii) (today's behavior,
+  red at the base); a script that exits non-zero for them; a script that
+  prints the no-dispatch line next to real findings
+- Test seam: separate stdout and stderr capture and exit status
+- Case file: `test/cases/s810_pipeline_log_fields_no_dispatch_report.sh`
+
+### S811 — `reason=` clears an over-limit report per agent id, whichever form carries the id, and a reason on another id does not (#803 AC4; A73)
+**Covers:** F38
+- Given: fixture logs: (i) a dispatch line over the limit (`tokens=310k`
+  or `tools=120`) with the id as `agent id ab12cd34ef` and a `reason="..."`
+  on another line that writes `agent=ab12cd34ef`; (ii) the same with the
+  over-limit line using `agent=ab12cd34ef` and the reason on a line that
+  writes `agent ab12cd34ef`; (iii) the over-limit dispatch line has no id on
+  it and a following id line `agent id ab12cd34ef` carries the `reason=`
+  (binding plus reason); (iv) the over-limit line for id `ab12cd34ef` and a
+  `reason=` on a line for a different id `zy98xw76vu`, in each of the three
+  id forms; (v) an over-limit line without any reason
+- When: the script runs on each
+- Then: (i), (ii) and (iii) print no `over the limit` line; (iv) prints
+  `over the limit without a reason` labelled `(agent=ab12cd34ef)` for each
+  form; (v) prints it; exit 0 in all
+- Falsifier: a script that keys the reason only on `agent=` fails (i)-(iii);
+  a script that lets any reason clear any agent fails (iv)
+- Test seam: stdout lines and exit status against the fake `gh`
+- Case file: `test/cases/s811_pipeline_log_fields_reason_per_id.sh`
+
+### S812 — A log written wholly in the `agent=<id> model=<m>` form prints byte-identical output to the output at the base (#803 AC5; A73)
+**Covers:** F38
+- Given: a golden fixture log in the current form: heading; a complete line;
+  a line missing `continued=`; a line with `continued=maybe` and no `rule=`;
+  a line missing the reported size; an over-limit line without a reason; an
+  over-limit line with `reason="long spec"` (`tokens=2m tools=3`); an OR46
+  command-and-result line. Golden stdout, recorded from the script at base
+  `5466525`, five lines in this order (heading is line 1):
+  `line 3 (agent=a-nocont): missing continued`,
+  `line 4 (agent=a-norule): continued must be yes or no`,
+  `line 4 (agent=a-norule): missing rule`,
+  `line 5 (agent=a-nosize): missing reported size (tokens and tools)`,
+  `line 6 (agent=a-big): reported size over the limit without a reason`.
+  The fixture is the log lines `- Test agent=a-ok model=claude-opus-5-5
+  continued=no rule=OR13 tokens=57k tools=7`, then the nocont, norule, nosize,
+  big and cleared lines as in S319's `L_*` shapes, with `claude-opus-5-5` as
+  the model; the Developer fixes it in the case file together with the golden
+  bytes. Also the existing S319, S344 and S742 fixtures
+- When: the script runs on the golden fixture
+- Then: stdout equals the golden bytes (SHA-256 of the golden stdout is
+  computed at the base and pinned in the case file) with exit 0; no
+  no-dispatch line is printed; S319, S344 and S742 stay green unchanged (S742
+  still reads a `resource:` line carrying `model=` as a dispatch line, and a
+  `resource:` line that carries an id and no model form does not rebind an
+  id-bearing dispatch line)
+- Falsifier: any label change (`agent=` to another spelling) or reordered
+  output fails the byte comparison
+- Test seam: stdout bytes of the script
+- Case file: `test/cases/s812_pipeline_log_fields_old_form_unchanged.sh`
+- Amended by #803 (OR19, durable scope): the change-set arm is dropped (no path
+  under `skills/` or `lib/` in `git diff --name-only 5466525`). It checked
+  #803's own PR scope, which Review verifies there, and it fails on any later
+  legitimate edit to `skills/` or `lib/` (#684 and #804 made it fail at the
+  merged base). The golden byte comparison, the durable part, stays.
+
 ### S813 — review-rounds.sh counts the #792 shape as two Review rounds, numbers and planning-after over counted rounds only, and names each left-out lens-Adapter comment (#804 AC1, AC2, AC3)
 **Covers:** F42
 - Given: `review-rounds.sh` behind the recording fake `gh` of S216 with REST
