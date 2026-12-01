@@ -27,7 +27,8 @@ AMENDMENTS_787 = json.loads(Path(__file__).with_name('backlog-787-substitutions.
 # way; its one `fold_into_link2` pair is not loaded here (merge-risk-646.py folds it into
 # the #767 Link 2 pair).
 AMENDMENTS_684 = json.loads(Path(__file__).with_name('backlog-684-substitutions.json').read_text())['changes']
-for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items(), *AMENDMENTS_787.items(), *AMENDMENTS_684.items()]:
+AMENDMENTS_698 = json.loads(Path(__file__).with_name('backlog-698-substitutions.json').read_text())['changes']
+for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items(), *AMENDMENTS_787.items(), *AMENDMENTS_684.items(), *AMENDMENTS_698.items()]:
     for old, new in amendments:
         owners = [i for i, pair in enumerate(TABLE.get(path, [])) if old in pair[1]]
         if owners:

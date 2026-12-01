@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S468 — published command handles bytes, CRLF transport and changed bases
+# S468, S846 — published command handles bytes, CRLF transport and changed bases
 # Covers: F60
 set -uo pipefail
 # shellcheck source=../lib.sh
