@@ -16858,9 +16858,9 @@ entry makes no change to #834's slow-case implementation work.
   behavior; a shard maps each matched name according to its global index.
 - **Workflow form.** Keep one `macos` job in `.github/workflows/macos.yml`,
   adding `strategy.matrix.shard: [0, 1, 2]` under that job. Keep its runner,
-  permissions, locale and four steps. Put only `TEST_SHARD: ${{ matrix.shard }}`
-  in the suite step's `env`, with `run: /bin/bash test/run.sh` still a single
-  command. Do not set `continue-on-error` or a failure-masking continuation;
+  permissions and locale. Put only `TEST_SHARD: ${{ matrix.shard }}` in the
+  suite step's `env`, with `run: /bin/bash test/run.sh` still a single command.
+  Do not set `continue-on-error` or a failure-masking continuation;
   default matrix fail-fast can cancel siblings after a red shard but cannot
   turn that check green. S219 pins the exact new block byte-for-byte. The
   Linux `ci.yml` and `./check` stay unsharded and unchanged (S222).
@@ -16871,6 +16871,24 @@ entry makes no change to #834's slow-case implementation work.
   Use a nested-run fixture with `TEST_SHARD` set to establish that its child
   sees no selector. Keep S520's byte diagnostics and S222 green. Hosted macOS
   proof must show three shard checks and platform identity in every shard.
+- **Per-shard identity correction (finding `shard-platform-identity-one-shard`).**
+  After checkout, PATH setup and mawk installation, add a fifth workflow step
+  before the suite: `run: /bin/bash test/platform-identity.sh`. It inherits
+  the job's PATH and locale, prints awk, grep, running/on-PATH bash and
+  effective charmap in each matrix job's log, and fails that job on mismatch.
+  This is a workflow precondition outside the case partition; no case is
+  duplicated or exempted from the multiset union proof. S229 stays in its
+  assigned shard and checks identity again in the suite environment there.
+  S219 pins the new step byte-for-byte; deleting or weakening it must fail
+  S219. S839 keeps proving three disjoint runner selections and their union;
+  S841 keeps proving omission/duplication refusal before dispatch. Neither
+  runner scenario needs an identity duplicate because the workflow step is
+  outside the runner Interface. Hosted evidence must show the identity lines
+  and passing step in all three shard logs. Product should clarify F43's
+  existing in-suite-only wording to describe both checks. AC consistency:
+  none contradicted or narrowed; this implements AC2's every-job identity.
+  Cost: one short script invocation per shard, one pinned workflow step and
+  S219/F43 edits; three hosted runners remain required.
 - **Spec changes.** Product updates F43 from a single full-suite macOS job to
   three matrix jobs whose complete disjoint union is the full suite, and
   describes the step-level selector and unchanged failure propagation. F1
