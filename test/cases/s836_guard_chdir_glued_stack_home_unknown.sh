@@ -3,14 +3,16 @@
 # Covers: F7
 #
 # Architect A79 rules 3 and 4 as amended for PR #830 round 1, with D1/Q1/Q2
-# as accepted; seam 3 (guard end to end). Round-1 findings zsh-chdir-not-tracked,
+# as accepted; seam 3 (guard end to end). A redirection glued to cd
+# (cd>/dev/null X, cd<<<x X) is followed since R2-a (D813-1): S843 (3).
+# Round-1 findings zsh-chdir-not-tracked,
 # reader-glued-cd-word and home-cdpath-assignment-guessed. Session W = a
 # repository on wip/1-x; M = a repository on main, the directory each form
 # really moves to in Bash/zsh. W also holds an untracked directory main-repo,
 # so a reader that ignores CDPATH lands in a wip checkout and passes.
 # Kill table:
 #   chdir-missed     chdir not followed and not unknown (today)        -> chdir row
-#   glued-missed     cd>/x, cd<<<x, cd${IFS}x judged in W (today)      -> glued rows
+#   glued-missed     cd${IFS}x judged in W (today)                    -> glued row
 #   stack-operand    cd +1 read as a relative directory (today)        -> +1 row
 #   home-guessed     HOME touched, the reader's own HOME used (today)  -> HOME rows
 #   cdpath-guessed   CDPATH touched, operand joined to W (today)       -> CDPATH rows
@@ -40,8 +42,6 @@ merge_fake="$(fake_gh_merge_bin match '')"
 
 for form in \
   "chdir '$M' && " \
-  "cd>/dev/null '$M' && " \
-  "cd<<<x '$M' && " \
   "cd\${IFS}'$M' && " \
   'cd +1 && ' \
   "HOME='$M' cd && " \
