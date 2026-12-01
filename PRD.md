@@ -1826,6 +1826,11 @@ required checks (not available on this plan). Runner image drift and future
 BWK or BSD banner wording are not tested. The gate variables are spelled by
 the runner.
 
+The suite's result must not depend on untracked local state: a test that
+copies the repo root copies tracked files only, through the one shared helper
+(A76, issue #687), so a git-ignored `.guardrails/source` symlink or an
+untracked `.codex/` cannot change the result.
+
 ---
 
 ### F44 — The orchestrator settles bounded routine choices and records human overrides (issue #415)
