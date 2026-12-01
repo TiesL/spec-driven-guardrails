@@ -13934,38 +13934,38 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   with "S741 — the Temporary role resources subsection names a forbidden
   command: Run `git worktree add ../x` per role and `rm -rf` it."; the clean
   tree is green.
-### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
+### S742 — The always-loaded core does not mention the reporter; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4; A68; amended by #825)
 **Covers:** F78
-- Given: the committed tree; a sandbox copy with one byte appended to
-  `ORCHESTRATOR.md` and one with an edited rule id; Pipeline log bodies with
-  a dispatch line plus `resource:`, `resource-kept:`, `resource-removed:` and
+- Amended by #825 (maintainer Option 1): the byte/size/SHA-256 pin on
+  `skills/role-contracts/ORCHESTRATOR.md` and its two deletion controls are
+  removed (a PR-scope check written as a durable test, same principle as #824).
+  The other arms stay. The core stays guarded by S725, S627, S709, S764 and the
+  behavior-run stamp
+- Given: the committed tree; Pipeline log bodies with a dispatch line plus
+  `resource:`, `resource-kept:`, `resource-removed:` and
   `resource-disposition:` lines, a dispatch line missing fields, and a
   `resource:` line carrying `model=`
-- When: the comparisons and `pipeline-log-fields.sh 726` run with a fake `gh`
-- Then: `skills/role-contracts/ORCHESTRATOR.md` is 16509 bytes with SHA-256
-  `d58f7f647ec76f85b4749e7ae600547b3f9dd14505d5f97c55c6c6b96beb2474`, does not
-  mention `role-resources`, and the two copies fail the same comparison;
-  `session-context.sh`, `check`, `settings/session-hooks.json`, `hooks/`,
-  `adapters/` and `.github/workflows` do not name `role-resources`;
-  `role-resources.sh` exists and is executable; `pipeline-log-fields.sh`
-  exits 0 and reports no missing field for the resource lines; the control
-  (a dispatch line without `continued=`) is reported; a `resource:` line
-  with `model=` is read as a dispatch line, so the documented record format
-  has no `model=`
-- Falsifier: a changed core byte; a hook, check or session-start run
-  invoking the reporter (D4); a record line read as a dispatch line
-- Test seam: byte count and SHA-256 of the file, grep over the wiring files,
-  stdout of `pipeline-log-fields.sh`
+- When: the wiring grep and `pipeline-log-fields.sh 726` run with a fake `gh`
+- Then: `skills/role-contracts/ORCHESTRATOR.md` does not mention
+  `role-resources`; `session-context.sh`, `check`,
+  `settings/session-hooks.json`, `hooks/`, `adapters/` and `.github/workflows`
+  do not name `role-resources`; `role-resources.sh` exists and is executable;
+  `pipeline-log-fields.sh` exits 0 and reports no missing field for the
+  resource lines; the control (a dispatch line without `continued=`) is
+  reported; a `resource:` line with `model=` is read as a dispatch line, so the
+  documented record format has no `model=`
+- Falsifier: a hook, check or session-start run invoking the reporter (D4); an
+  `ORCHESTRATOR.md` mention of the reporter; a record line read as a dispatch
+  line
+- Test seam: grep over the wiring files, stdout of `pipeline-log-fields.sh`
 - Case file: `test/cases/s742_resource_core_unchanged_log_fields.sh` (QA-owned)
 - Red-before-green at `062466c`: first failing line 1 (`role-resources.sh`
-  missing), second line the missing subsection. The `ORCHESTRATOR.md`
-  byte comparison, its deletion controls, the wiring grep and the
+  missing), second line the missing subsection. The wiring grep and the
   `pipeline-log-fields.sh` controls are green on this head and must stay
   green
-- OB scenarios: none added. `ORCHESTRATOR.md` is unchanged, so no corpus
-  behavior of the orchestrator changes; the removal order and the
-  report-on-request rule live in `role-contracts` text and a script, tested
-  above. Behavior over the opt-in core stays with S732-S735
+- OB scenarios: none added. The report-on-request rule lives in
+  `role-contracts` text and a script, tested above. Behavior over the opt-in
+  core stays with S732-S735
 
 ## #685 — the retired-role-name guard covers the whole repository (epic #742; A70; D1, D2)
 
@@ -15502,3 +15502,31 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
 - Seam: as S817
 - Case file: `test/cases/s818_classify_depth_paths_and_failopen.sh`. Red before the script change for (2)
   and (5); (1), (3), (4) are green today (regression guard).
+
+### S828 — A failure before a later block still fails a case; no case re-sources `test/lib.sh` at top level (#825 AC1, AC3)
+**Covers:** F78
+- Given: `test/cases/s742_resource_core_unchanged_log_fields.sh` on the committed
+  tree; a sandbox copy of it with `fail "planted first-block failure"` inserted
+  right after `R="$TEST_REPO_ROOT"` (lib path made absolute so the copy runs
+  from the sandbox); every `test/cases/*.sh`; two planted scratch files (a case
+  with two top-level `lib.sh` sources; one with only an indented source and a
+  `bash -c` subshell source)
+- When: the S742 file runs; the planted copy runs; a column-0 `. ...lib.sh` /
+  `source ...lib.sh` count runs over each case file
+- Then: (1) S742 exits 0; (2) the planted copy exits non-zero (the failure
+  counter survives to `test_done`); (3) no case file has more than one top-level
+  `lib.sh` source (`s165`'s subshell sources, indented or inside `bash -c`, do not
+  count; `s219_s222`'s second source is `ci-workflow-lib.sh`, a different file);
+  the count sees the planted two-source file as 2 and the indented/subshell
+  file as 0
+- Falsifier: a second top-level `. "$R/test/lib.sh"` in a case (resets
+  `_test_failures=0`, so S742 printed FAIL and exited 0); a sweep pattern that
+  misses a re-source or counts a subshell source
+- Test seam: exit status of the S742 file and its planted copy; `grep -c` over
+  the case files
+- Case file: `test/cases/s828_earlier_fail_survives_to_test_done.sh`
+- Red-before-green at `0604289`: (2) the planted copy exits 0 (the line-35
+  re-source erased the planted failure); (3) reports
+  `s742_resource_core_unchanged_log_fields.sh sources lib.sh 2 times`; (1) is
+  green (S742 exits 0 even while it prints FAIL for the pin). After the S742
+  change all three are green, and S742 exits 0 with the pin gone
