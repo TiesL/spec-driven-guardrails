@@ -15344,7 +15344,7 @@ from the first work item after this one merges, S800 applies.
   Markdown test (4); no suffix treated as Markdown (5)
 - Seam: the S154 fake `gh` argv patterns, shared through
   `test/fixtures/classify-depth-761-helpers.sh`
-- Case file: `test/cases/s817_classify_depth_markdown_only_prose.sh`. Red at 421dce6 for
+- Case file: `test/cases/s817_classify_depth_markdown_only_prose.sh`. Red before the script change for
   (1), (2), (6); (3), (4), (5) are green today (regression guard for the gate's other side).
 
 ### S818 — classify-review-depth.sh still names a category from a Markdown path, keeps prose on an empty file list, fails open on a lookup failure and keeps --force-thorough additive (#761 AC2, AC3; A75 D1)
@@ -15359,10 +15359,10 @@ from the first work item after this one merges, S800 applies.
   `review-depth: thorough (Auth/session)`; (4) prints
   `review-depth: thorough (lookup-failed)`; (5) prints `review-depth: thorough (forced)`
   because the prose no longer matches; S154 (`test/cases/s154_review_depth_classifier.sh`)
-  stays byte-identical and green
+  keeps passing as written (its behavior is the check, no diff against a commit)
 - Falsifiers (sandbox copy): dropping Markdown paths with the prose (1, 2 print quick);
   keeping prose on a Markdown-only PR (2, 5); an empty list counted as all-Markdown (3
   prints quick); the Markdown test run before the lookup-failure check (4)
 - Seam: as S817
-- Case file: `test/cases/s818_classify_depth_paths_and_failopen.sh`. Red at 421dce6 for (2)
+- Case file: `test/cases/s818_classify_depth_paths_and_failopen.sh`. Red before the script change for (2)
   and (5); (1), (3), (4) are green today (regression guard).
