@@ -341,6 +341,8 @@ def resolve_cd(arguments, state, environment):
     if not path.startswith("/"):
         if state[0] == "u":
             return state
+        if not state[1]:
+            return unknown("unrecognized")
         path = posixpath.join(state[1], path)
     if not physical:
         path = posixpath.normpath(path)
@@ -507,7 +509,15 @@ def main():
     items = split_segments(tokens)
     # A79 rule 1: the base is the input cwd, or this process's own (the
     # guard's $PWD, same process tree) when the input has none.
-    base = cwd or os.getcwd()
+    # Without either (the process's directory was removed) the base stays
+    # empty and a relative `cd` is unknown: a crash here would let the guard
+    # pass every command, `git push origin main` included.
+    base = cwd
+    if not base:
+        try:
+            base = os.getcwd()
+        except OSError:
+            base = ""
     states = directory_states(items, base, os.environ)
 
     def encode(text):
