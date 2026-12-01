@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S219, S222 — The macOS CI leg lives in its own workflow file, pinned whole,
+# S219, S222 — The three-share macOS CI leg lives in its own workflow file, pinned whole,
 # and the Linux job in ci.yml is as it was (#422, slice V1 of #411, A35c D1-D3,
 # AC1).
 # Covers: F43
@@ -60,6 +60,9 @@ on:
 jobs:
   macos:
     runs-on: macos-latest
+    strategy:
+      matrix:
+        shard: [0, 1, 2]
     permissions:
       contents: read
     env:
@@ -76,6 +79,8 @@ jobs:
       - name: Install mawk (S153 only)
         run: brew install mawk
       - name: Full test suite (bash 3.2)
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
         run: /bin/bash test/run.sh
 PINNED
   # D1: byte alphabet, checked on the raw file before anything else.
