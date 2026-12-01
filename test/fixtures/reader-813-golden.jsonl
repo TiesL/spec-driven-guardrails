@@ -1,0 +1,104 @@
+{"cwd": "/repo", "command": "git status", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN0YXR1cwBlAA=="}
+{"cwd": "/repo", "command": "git push", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAZQA="}
+{"cwd": "/repo", "command": "git push origin HEAD", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdG9yaWdpbgB0SEVBRABlAA=="}
+{"cwd": "/repo", "command": "git push origin main", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdG9yaWdpbgB0bWFpbgBlAA=="}
+{"cwd": "/repo", "command": "git push origin HEAD:main", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdG9yaWdpbgB0SEVBRDptYWluAGUA"}
+{"cwd": "/repo", "command": "git push --force origin main", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdC0tZm9yY2UAdG9yaWdpbgB0bWFpbgBlAA=="}
+{"cwd": "/repo", "command": "git push origin +main", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdG9yaWdpbgB0K21haW4AZQA="}
+{"cwd": "/repo", "command": "git push origin :main", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdG9yaWdpbgB0Om1haW4AZQA="}
+{"cwd": "/repo", "command": "git push --all origin", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdC0tYWxsAHRvcmlnaW4AZQA="}
+{"cwd": "/repo", "command": "git push --mirror origin", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdC0tbWlycm9yAHRvcmlnaW4AZQA="}
+{"cwd": "/repo", "command": "FOO=1 git push origin main", "status": 0, "stream": "Yy9yZXBvAHRGT089MQB0Z2l0AHRwdXNoAHRvcmlnaW4AdG1haW4AZQA="}
+{"cwd": "/repo", "command": "git push -u origin HEAD", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdC11AHRvcmlnaW4AdEhFQUQAZQA="}
+{"cwd": "/repo", "command": "git push origin feature/work", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHB1c2gAdG9yaWdpbgB0ZmVhdHVyZS93b3JrAGUA"}
+{"cwd": "/repo", "command": "git reset --hard", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHJlc2V0AHQtLWhhcmQAZQA="}
+{"cwd": "/repo", "command": "git reset --hard HEAD~1", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHJlc2V0AHQtLWhhcmQAdEhFQUR+MQBlAA=="}
+{"cwd": "/repo", "command": "git reset --soft HEAD~1", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHJlc2V0AHQtLXNvZnQAdEhFQUR+MQBlAA=="}
+{"cwd": "/repo", "command": "GIT_TRACE=1 git reset --hard", "status": 0, "stream": "Yy9yZXBvAHRHSVRfVFJBQ0U9MQB0Z2l0AHRyZXNldAB0LS1oYXJkAGUA"}
+{"cwd": "/repo", "command": "CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 git reset --hard", "status": 0, "stream": "Yy9yZXBvAHRDTEFVREVfV09SS0ZMT1dfR1VBUkRSQUlMU19PRkY9MQB0Z2l0AHRyZXNldAB0LS1oYXJkAGUA"}
+{"cwd": "/repo", "command": "FOO=bar GIT_TRACE=1 git clean -fd", "status": 0, "stream": "Yy9yZXBvAHRGT089YmFyAHRHSVRfVFJBQ0U9MQB0Z2l0AHRjbGVhbgB0LWZkAGUA"}
+{"cwd": "/repo", "command": "git clean -n --exclude=foo", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNsZWFuAHQtbgB0LS1leGNsdWRlPWZvbwBlAA=="}
+{"cwd": "/repo", "command": "git branch -D feature/old", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGJyYW5jaAB0LUQAdGZlYXR1cmUvb2xkAGUA"}
+{"cwd": "/repo", "command": "git branch --delete --force oud", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGJyYW5jaAB0LS1kZWxldGUAdC0tZm9yY2UAdG91ZABlAA=="}
+{"cwd": "/repo", "command": "git branch --format=%(refname:short)-DEV", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGJyYW5jaAB0LS1mb3JtYXQ9JShyZWZuYW1lOnNob3J0KS1ERVYAZQA="}
+{"cwd": "/repo", "command": "git checkout -- .", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNoZWNrb3V0AHQtLQB0LgBlAA=="}
+{"cwd": "/repo", "command": "git checkout ./", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNoZWNrb3V0AHQuLwBlAA=="}
+{"cwd": "/repo", "command": "git restore ./.", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHJlc3RvcmUAdC4vLgBlAA=="}
+{"cwd": "/repo", "command": "git checkout -b feature/1-new", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNoZWNrb3V0AHQtYgB0ZmVhdHVyZS8xLW5ldwBlAA=="}
+{"cwd": "/repo", "command": "git switch -c wip/2-x", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN3aXRjaAB0LWMAdHdpcC8yLXgAZQA="}
+{"cwd": "/repo", "command": "git commit -m '-n' --no-verify", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNvbW1pdAB0LW0AdC1uAHQtLW5vLXZlcmlmeQBlAA=="}
+{"cwd": "/repo", "command": "git commit -m \"\"", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNvbW1pdAB0LW0AdABlAA=="}
+{"cwd": "/repo", "command": "git commit -m 'a; git push origin main'", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNvbW1pdAB0LW0AdGE7IGdpdCBwdXNoIG9yaWdpbiBtYWluAGUA"}
+{"cwd": "/repo", "command": "git add . && git reset --hard", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGFkZAB0LgBlAHRnaXQAdHJlc2V0AHQtLWhhcmQAZQA="}
+{"cwd": "/repo", "command": "git status; git log --oneline -3", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN0YXR1cwBlAHRnaXQAdGxvZwB0LS1vbmVsaW5lAHQtMwBlAA=="}
+{"cwd": "/repo", "command": "git status || git log", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN0YXR1cwBlAHRnaXQAdGxvZwBlAA=="}
+{"cwd": "/repo", "command": "git log | head -3", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGxvZwBlAHRoZWFkAHQtMwBlAA=="}
+{"cwd": "/repo", "command": "git status |& cat", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN0YXR1cwBlAHRjYXQAZQA="}
+{"cwd": "/repo", "command": "make & git status", "status": 0, "stream": "Yy9yZXBvAHRtYWtlAGUAdGdpdAB0c3RhdHVzAGUA"}
+{"cwd": "/repo", "command": "git status\ngit push origin main", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN0YXR1cwBlAHRnaXQAdHB1c2gAdG9yaWdpbgB0bWFpbgBlAA=="}
+{"cwd": "/repo", "command": "git status && \ngit log", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN0YXR1cwBlAGUAdGdpdAB0bG9nAGUA"}
+{"cwd": "/repo", "command": "git commit -m \"line one\nline two && more\"", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNvbW1pdAB0LW0AdGxpbmUgb25lCmxpbmUgdHdvICYmIG1vcmUAZQA="}
+{"cwd": "/repo", "command": "git commit -F - <<'EOF'\ngit push origin main\nEOF\ngit status", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNvbW1pdAB0LUYAdC0AdDw8RU9GAGUAdGdpdAB0c3RhdHVzAGUA"}
+{"cwd": "/repo", "command": "git status # a comment; git push", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN0YXR1cwBlAA=="}
+{"cwd": "/repo", "command": "git -C /path status", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdC1DAHQvcGF0aAB0c3RhdHVzAGUA"}
+{"cwd": "/repo", "command": "git -C ../other push origin HEAD", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdC1DAHQuLi9vdGhlcgB0cHVzaAB0b3JpZ2luAHRIRUFEAGUA"}
+{"cwd": "/repo", "command": "gh pr merge 12 --squash --delete-branch", "status": 0, "stream": "Yy9yZXBvAHRnaAB0cHIAdG1lcmdlAHQxMgB0LS1zcXVhc2gAdC0tZGVsZXRlLWJyYW5jaABlAA=="}
+{"cwd": "/repo", "command": "gh pr view --json comments", "status": 0, "stream": "Yy9yZXBvAHRnaAB0cHIAdHZpZXcAdC0tanNvbgB0Y29tbWVudHMAZQA="}
+{"cwd": "/repo", "command": "case x in a) git status;; esac", "status": 0, "stream": "Yy9yZXBvAHRjYXNlAHR4AHRpbgB0YSkAdGdpdAB0c3RhdHVzAGUAdGVzYWMAZQA="}
+{"cwd": "/repo", "command": "echo 'quoted ; separators && here' && git status", "status": 0, "stream": "Yy9yZXBvAHRlY2hvAHRxdW90ZWQgOyBzZXBhcmF0b3JzICYmIGhlcmUAZQB0Z2l0AHRzdGF0dXMAZQA="}
+{"cwd": "/repo", "command": "for f in a b; do git add \"$f\"; done", "status": 0, "stream": "Yy9yZXBvAHRmb3IAdGYAdGluAHRhAHRiAGUAdGRvAHRnaXQAdGFkZAB0JGYAZQB0ZG9uZQBlAA=="}
+{"cwd": "/repo", "command": "git commit -m \"$(printf 'x')\"", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdGNvbW1pdAB0LW0AdCQocHJpbnRmICd4JykAZQA="}
+{"cwd": "/repo", "command": "printf '%s\\n' x | git hash-object --stdin", "status": 0, "stream": "Yy9yZXBvAHRwcmludGYAdCVzXG4AdHgAZQB0Z2l0AHRoYXNoLW9iamVjdAB0LS1zdGRpbgBlAA=="}
+{"cwd": "/repo", "command": "git status\n", "status": 0, "stream": "Yy9yZXBvAHRnaXQAdHN0YXR1cwBlAGUA"}
+{"cwd": null, "command": "git status", "status": 0, "stream": "YwB0Z2l0AHRzdGF0dXMAZQA="}
+{"cwd": null, "command": "git push", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAGUA"}
+{"cwd": null, "command": "git push origin HEAD", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHRvcmlnaW4AdEhFQUQAZQA="}
+{"cwd": null, "command": "git push origin main", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHRvcmlnaW4AdG1haW4AZQA="}
+{"cwd": null, "command": "git push origin HEAD:main", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHRvcmlnaW4AdEhFQUQ6bWFpbgBlAA=="}
+{"cwd": null, "command": "git push --force origin main", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHQtLWZvcmNlAHRvcmlnaW4AdG1haW4AZQA="}
+{"cwd": null, "command": "git push origin +main", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHRvcmlnaW4AdCttYWluAGUA"}
+{"cwd": null, "command": "git push origin :main", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHRvcmlnaW4AdDptYWluAGUA"}
+{"cwd": null, "command": "git push --all origin", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHQtLWFsbAB0b3JpZ2luAGUA"}
+{"cwd": null, "command": "git push --mirror origin", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHQtLW1pcnJvcgB0b3JpZ2luAGUA"}
+{"cwd": null, "command": "FOO=1 git push origin main", "status": 0, "stream": "YwB0Rk9PPTEAdGdpdAB0cHVzaAB0b3JpZ2luAHRtYWluAGUA"}
+{"cwd": null, "command": "git push -u origin HEAD", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHQtdQB0b3JpZ2luAHRIRUFEAGUA"}
+{"cwd": null, "command": "git push origin feature/work", "status": 0, "stream": "YwB0Z2l0AHRwdXNoAHRvcmlnaW4AdGZlYXR1cmUvd29yawBlAA=="}
+{"cwd": null, "command": "git reset --hard", "status": 0, "stream": "YwB0Z2l0AHRyZXNldAB0LS1oYXJkAGUA"}
+{"cwd": null, "command": "git reset --hard HEAD~1", "status": 0, "stream": "YwB0Z2l0AHRyZXNldAB0LS1oYXJkAHRIRUFEfjEAZQA="}
+{"cwd": null, "command": "git reset --soft HEAD~1", "status": 0, "stream": "YwB0Z2l0AHRyZXNldAB0LS1zb2Z0AHRIRUFEfjEAZQA="}
+{"cwd": null, "command": "GIT_TRACE=1 git reset --hard", "status": 0, "stream": "YwB0R0lUX1RSQUNFPTEAdGdpdAB0cmVzZXQAdC0taGFyZABlAA=="}
+{"cwd": null, "command": "CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 git reset --hard", "status": 0, "stream": "YwB0Q0xBVURFX1dPUktGTE9XX0dVQVJEUkFJTFNfT0ZGPTEAdGdpdAB0cmVzZXQAdC0taGFyZABlAA=="}
+{"cwd": null, "command": "FOO=bar GIT_TRACE=1 git clean -fd", "status": 0, "stream": "YwB0Rk9PPWJhcgB0R0lUX1RSQUNFPTEAdGdpdAB0Y2xlYW4AdC1mZABlAA=="}
+{"cwd": null, "command": "git clean -n --exclude=foo", "status": 0, "stream": "YwB0Z2l0AHRjbGVhbgB0LW4AdC0tZXhjbHVkZT1mb28AZQA="}
+{"cwd": null, "command": "git branch -D feature/old", "status": 0, "stream": "YwB0Z2l0AHRicmFuY2gAdC1EAHRmZWF0dXJlL29sZABlAA=="}
+{"cwd": null, "command": "git branch --delete --force oud", "status": 0, "stream": "YwB0Z2l0AHRicmFuY2gAdC0tZGVsZXRlAHQtLWZvcmNlAHRvdWQAZQA="}
+{"cwd": null, "command": "git branch --format=%(refname:short)-DEV", "status": 0, "stream": "YwB0Z2l0AHRicmFuY2gAdC0tZm9ybWF0PSUocmVmbmFtZTpzaG9ydCktREVWAGUA"}
+{"cwd": null, "command": "git checkout -- .", "status": 0, "stream": "YwB0Z2l0AHRjaGVja291dAB0LS0AdC4AZQA="}
+{"cwd": null, "command": "git checkout ./", "status": 0, "stream": "YwB0Z2l0AHRjaGVja291dAB0Li8AZQA="}
+{"cwd": null, "command": "git restore ./.", "status": 0, "stream": "YwB0Z2l0AHRyZXN0b3JlAHQuLy4AZQA="}
+{"cwd": null, "command": "git checkout -b feature/1-new", "status": 0, "stream": "YwB0Z2l0AHRjaGVja291dAB0LWIAdGZlYXR1cmUvMS1uZXcAZQA="}
+{"cwd": null, "command": "git switch -c wip/2-x", "status": 0, "stream": "YwB0Z2l0AHRzd2l0Y2gAdC1jAHR3aXAvMi14AGUA"}
+{"cwd": null, "command": "git commit -m '-n' --no-verify", "status": 0, "stream": "YwB0Z2l0AHRjb21taXQAdC1tAHQtbgB0LS1uby12ZXJpZnkAZQA="}
+{"cwd": null, "command": "git commit -m \"\"", "status": 0, "stream": "YwB0Z2l0AHRjb21taXQAdC1tAHQAZQA="}
+{"cwd": null, "command": "git commit -m 'a; git push origin main'", "status": 0, "stream": "YwB0Z2l0AHRjb21taXQAdC1tAHRhOyBnaXQgcHVzaCBvcmlnaW4gbWFpbgBlAA=="}
+{"cwd": null, "command": "git add . && git reset --hard", "status": 0, "stream": "YwB0Z2l0AHRhZGQAdC4AZQB0Z2l0AHRyZXNldAB0LS1oYXJkAGUA"}
+{"cwd": null, "command": "git status; git log --oneline -3", "status": 0, "stream": "YwB0Z2l0AHRzdGF0dXMAZQB0Z2l0AHRsb2cAdC0tb25lbGluZQB0LTMAZQA="}
+{"cwd": null, "command": "git status || git log", "status": 0, "stream": "YwB0Z2l0AHRzdGF0dXMAZQB0Z2l0AHRsb2cAZQA="}
+{"cwd": null, "command": "git log | head -3", "status": 0, "stream": "YwB0Z2l0AHRsb2cAZQB0aGVhZAB0LTMAZQA="}
+{"cwd": null, "command": "git status |& cat", "status": 0, "stream": "YwB0Z2l0AHRzdGF0dXMAZQB0Y2F0AGUA"}
+{"cwd": null, "command": "make & git status", "status": 0, "stream": "YwB0bWFrZQBlAHRnaXQAdHN0YXR1cwBlAA=="}
+{"cwd": null, "command": "git status\ngit push origin main", "status": 0, "stream": "YwB0Z2l0AHRzdGF0dXMAZQB0Z2l0AHRwdXNoAHRvcmlnaW4AdG1haW4AZQA="}
+{"cwd": null, "command": "git status && \ngit log", "status": 0, "stream": "YwB0Z2l0AHRzdGF0dXMAZQBlAHRnaXQAdGxvZwBlAA=="}
+{"cwd": null, "command": "git commit -m \"line one\nline two && more\"", "status": 0, "stream": "YwB0Z2l0AHRjb21taXQAdC1tAHRsaW5lIG9uZQpsaW5lIHR3byAmJiBtb3JlAGUA"}
+{"cwd": null, "command": "git commit -F - <<'EOF'\ngit push origin main\nEOF\ngit status", "status": 0, "stream": "YwB0Z2l0AHRjb21taXQAdC1GAHQtAHQ8PEVPRgBlAHRnaXQAdHN0YXR1cwBlAA=="}
+{"cwd": null, "command": "git status # a comment; git push", "status": 0, "stream": "YwB0Z2l0AHRzdGF0dXMAZQA="}
+{"cwd": null, "command": "git -C /path status", "status": 0, "stream": "YwB0Z2l0AHQtQwB0L3BhdGgAdHN0YXR1cwBlAA=="}
+{"cwd": null, "command": "git -C ../other push origin HEAD", "status": 0, "stream": "YwB0Z2l0AHQtQwB0Li4vb3RoZXIAdHB1c2gAdG9yaWdpbgB0SEVBRABlAA=="}
+{"cwd": null, "command": "gh pr merge 12 --squash --delete-branch", "status": 0, "stream": "YwB0Z2gAdHByAHRtZXJnZQB0MTIAdC0tc3F1YXNoAHQtLWRlbGV0ZS1icmFuY2gAZQA="}
+{"cwd": null, "command": "gh pr view --json comments", "status": 0, "stream": "YwB0Z2gAdHByAHR2aWV3AHQtLWpzb24AdGNvbW1lbnRzAGUA"}
+{"cwd": null, "command": "case x in a) git status;; esac", "status": 0, "stream": "YwB0Y2FzZQB0eAB0aW4AdGEpAHRnaXQAdHN0YXR1cwBlAHRlc2FjAGUA"}
+{"cwd": null, "command": "echo 'quoted ; separators && here' && git status", "status": 0, "stream": "YwB0ZWNobwB0cXVvdGVkIDsgc2VwYXJhdG9ycyAmJiBoZXJlAGUAdGdpdAB0c3RhdHVzAGUA"}
+{"cwd": null, "command": "for f in a b; do git add \"$f\"; done", "status": 0, "stream": "YwB0Zm9yAHRmAHRpbgB0YQB0YgBlAHRkbwB0Z2l0AHRhZGQAdCRmAGUAdGRvbmUAZQA="}
+{"cwd": null, "command": "git commit -m \"$(printf 'x')\"", "status": 0, "stream": "YwB0Z2l0AHRjb21taXQAdC1tAHQkKHByaW50ZiAneCcpAGUA"}
+{"cwd": null, "command": "printf '%s\\n' x | git hash-object --stdin", "status": 0, "stream": "YwB0cHJpbnRmAHQlc1xuAHR4AGUAdGdpdAB0aGFzaC1vYmplY3QAdC0tc3RkaW4AZQA="}
+{"cwd": null, "command": "git status\n", "status": 0, "stream": "YwB0Z2l0AHRzdGF0dXMAZQBlAA=="}

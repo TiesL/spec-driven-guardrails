@@ -15502,3 +15502,214 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
 - Seam: as S817
 - Case file: `test/cases/s818_classify_depth_paths_and_failopen.sh`. Red before the script change for (2)
   and (5); (1), (3), (4) are green today (regression guard).
+
+## #813 — `git-guardrails` follows a leading `cd`: one directory per segment, an explicit unknown record, fail-closed only where the verdict reads the directory (epic #799; A79; F7)
+
+Shared seams for S820-S827. Reader seam (S820-S823): `hooks/read-command.py`
+run on a PreToolUse JSON input with `HOME` and `CDPATH` from the environment;
+`test/fixtures/reader-cd-813.py` checks the stream's structure against the A79
+grammar (the first record is `c`; a later `c` or `u` follows an `e` and is not
+followed by another `c` or `u`; a `u` reason is one word from the fixed set) and
+prints each segment with the last `c`/`u` state seen before its first token.
+Paths in reader rows are invented (`/s`, `/r`): the reader never touches the
+filesystem. Guard seam (S822, S824-S827): `hooks/git-guardrails` end to end on
+scratch repositories, one on `main` and one on `wip/1-x`, helpers in
+`test/fixtures/cd-813-helpers.sh`; a fake `gh` records the directory each call
+runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
+
+### S820 — the command reader records the directory a statically readable cd moves to, between segments, for every following segment (#813 AC1)
+**Covers:** F7
+- Given: the reader with session cwd `/s` (or no `cwd` key), `HOME` set,
+  `CDPATH` unset
+- When: it reads (1) `cd /r && git commit -m x`, `cd /r; git push`,
+  `cd -- /r && …`, `X=1 cd /r && …`, `{ cd /r; git push; }`; (2) relative
+  `cd a`, chains `cd a; cd b`, `cd /r && cd sub && …`, `cd /r && cd sub; …`,
+  a later segment `cd /r && git status; git push`, and `cd $X; cd /r; …`;
+  (3) `cd ..`, `cd -L ../x`, `cd ./x/../y/`, `cd -P ../x` from `/s/a`;
+  (4) bare `cd`, `cd ~`, `cd ~/x`; (5) `cd /r || exit 1`, `|| exit`,
+  `|| return 2`, and a newline after `cd /r`; (6) `git commit -m cd; git push`
+  and `gh pr view cd; git push`; (7) `cd sub && git push` with no `cwd` key;
+  (8) `cd sub && …` from a nonexistent base `/nonexistent-813`
+- Then: the git segment's state is (1) `c:/r` while the `cd` segment itself
+  keeps `c:/s`; (2) `c:/s/a`, `c:/s/a/b`, `c:/r/sub`, `c:/r/sub`, `c:/r`,
+  `c:/r`; (3) `c:/s`, `c:/s/x`, `c:/s/y`, and `c:/s/a/../x` (`-P` joins
+  only); (4) `c:$HOME`, `c:$HOME`, `c:$HOME/x`; (5) `c:/r`; (6) unchanged
+  `c:/s` (a `cd` word inside a git or gh segment is data); (7) the reader's
+  own physical working directory joined with `sub`; (8)
+  `c:/nonexistent-813/sub`; every stream passes the structure check
+- Falsifiers: a reader that ignores `cd` (today); a relative `cd` joined to
+  the session cwd instead of the previous `cd`; `-L` without lexical
+  normalization or `-P` with it; bare `cd` not read as `HOME`; `cd X || exit`
+  dropping X; a `cd` word in a git segment counted; a missing `cwd` key leaving
+  the base empty
+- Case file: `test/cases/s820_reader_follows_known_cd.sh`. Red at the Test
+  merge head for every arm except (1)'s `cd`-segment row and (6), which are
+  regression guards.
+
+### S821 — a cd the reader cannot follow yields a u record with a fixed reason word, never a guess and never command text (#813 AC4; Q1)
+**Covers:** F7
+- Given: the reader with session cwd `/s`, `CDPATH` unset unless stated
+- When: it reads (1) `cd $SECRET_DIR_813`, `cd "$X"`, `cd "$(pwd)"`,
+  backquoted `pwd`, `cd /r*`, `cd -`, `cd ~nobody813`, `cd ~+`, `cd a b`,
+  `cd ''`, bare `cd` with `HOME` unset, `cd ~/x` with a relative `HOME`;
+  (2) with `CDPATH=/z`: `cd sub`, `cd ./sub`, `cd /r`, and with an empty
+  `CDPATH`: `cd sub`; (3) `(cd /r && git push)`, `(cd /r); git push`,
+  `if true; then cd /r; fi; …`, `while false; do cd /r; done; …`, `! cd /r; …`;
+  (4) `test -d /r && cd /r; …`, `cd /r || echo no; …`, `cd /r || git push`,
+  and `cd /r && git status || git log; git push`; (5) `cd /r | cat; …`,
+  `cd /r | git push`, `cd /r |& cat; …`, `cd /r & git push`; (6) `pushd /r`,
+  `popd`, `command cd /r`, `builtin cd /r`; (7) `cd $X; cd sub; git push`
+  each followed by a git segment
+- Then: the git segment's state is (1) `u:expansion` for the first five,
+  `u:oldpwd`, `u:home` (twice), `u:arguments` (twice), `u:home` (twice);
+  (2) `u:cdpath`, `c:/s/sub`, `c:/r`, `c:/s/sub`; (3) `u:subshell` (twice),
+  `u:compound` (three times); (4) `u:conditional` for the first three, and in
+  the last command `git status` is `c:/r`, `git log` and `git push` are
+  `u:conditional`; (5) `u:pipeline`; (6) `u:unrecognized`; (7) a `u` state (a
+  relative `cd` does not recover an unknown directory); (8) no `c` or `u`
+  record contains the text `SECRET_DIR_813`, and every reason is a word from
+  the fixed set (structure check)
+- Falsifiers: a reader that guesses a path for a variable, `-` or `~user`;
+  CDPATH ignored; a `cd` inside a subshell, `if`/`while`, a conditional list
+  or a pipeline followed; `pushd`/`command cd` ignored; a reason copied from
+  the command
+- Case file: `test/cases/s821_reader_marks_unknown_cd.sh`. Red at the Test
+  merge head for every arm except (8), a regression guard.
+
+### S822 — a line break directly after &&, ||, | or ; is a segment boundary, so the next command is judged (#813 AC1; Q3)
+**Covers:** F7
+- Given: the reader with session cwd `/s`; the guard with a session on a
+  scratch repository on `main`
+- When: (1) the reader reads `git status &&`, `;`, `|`, `||` each followed by a
+  line break and `git push origin main` (or `git commit -m x`), `&&` followed
+  by two line breaks, a blank line between two commands, and
+  `cd /r &&` + line break + `git commit -m x`; (2) a line break followed by
+  `&&`, and `;&`; (3) the guard on `main` judges `git status &&` + line break
+  + `git push origin main`, `;` + line break + `git commit -m x`, `||` + line
+  break + push to main, `|` + line break + `git reset --hard`, a blank line
+  before a push to main; controls: the one-line `&&` form on `main`, an
+  innocent multi-line `git push origin HEAD` and a quoted multi-line commit
+  message on `wip/1-x`
+- Then: (1) each command after the operator is its own segment with state
+  `c:/s` (`c:/r` after the `cd`); (2) the following segment is `u:operator`;
+  (3) every hidden command is refused (exit 2); the one-line control is
+  refused; the innocent controls pass
+- Falsifiers: an operator run emitted as one token (today); two newlines read
+  as one token; a malformed run treated as a plain boundary
+- Case file: `test/cases/s822_operator_line_break_boundary.sh`. Red at the
+  Test merge head for (1), (2) and the five hidden commands in (3); the
+  controls are regression guards.
+
+### S823 — a command with no cd/pushd/popd word and no operator run streams byte-identically to the reader before #813 (#813 AC1; A79 seam 2)
+**Covers:** F7
+- Given: `test/fixtures/reader-813-golden.jsonl`, 52 commands (the S11-S14,
+  S50 and S306/S308 guard commands plus quoting, heredoc, comment, `;;`, `|&`,
+  `&`, single-newline and `&& ` + newline forms), each with cwd `/repo` and
+  with no `cwd` key: 104 rows whose streams were recorded once from the reader
+  at release/799 `bf76079` (unchanged up to the #813 Test head)
+- When: the current reader reads each row's input
+- Then: every exit status and stream equals the recorded bytes; no corpus row
+  contains a `cd`, `pushd` or `popd` word
+- Falsifiers: a reader that emits a `c` record for every segment; a rewritten
+  first `c` record (for example `os.getcwd()` when the key is missing); `;;`,
+  `|&`, `&` or a lone newline no longer one `e`; a heredoc body judged
+- Case file: `test/cases/s823_reader_stream_unchanged_without_cd.sh`. Green at
+  the Test merge head (regression guard; the streams are data, not a diff
+  against a commit).
+
+### S824 — a session on a wip branch that cds into a checkout on main is refused a commit and a branch-reading push there (#813 AC1, AC2)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `wip/1-x`; a
+  sibling repository `main-repo` on `main`
+- When: it judges (0) `git commit -m x` and `git push` without a `cd`;
+  (1) `cd <main-repo> && git commit -m x`, the `;` form, `&& git push`,
+  `&& git push origin HEAD`, `cd <main-repo> || exit 1; git commit -m x`;
+  (2) `cd ../main-repo && git commit`, `cd -P ../main-repo && …`,
+  `cd <sandbox> && cd main-repo && git commit`, the `;` chain with `git push`,
+  and `cd <main-repo> && git status && git commit`; (3) `cd ../main-repo &&`
+  + line break + `git commit -m x`; (4) `cd <main-repo> && cd <wip-repo> &&
+  git commit -m x`
+- Then: (0) and (4) pass; every command in (1)-(3) is refused (exit 2), and
+  the commit refusal names `git commit on main`
+- Falsifiers: a guard that judges the session cwd (today); a relative `cd`
+  not joined to the hook cwd; only the first `cd` of a chain followed; `&&` +
+  line break not a boundary
+- Case file: `test/cases/s824_guard_cd_missed_block.sh`. Red at the Test merge
+  head for (1)-(3); (0) and (4) are regression guards.
+
+### S825 — a session on main that cds into a clone on a wip branch may commit and push there (#813 AC1, AC3)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `main`; a
+  sibling repository `wip-repo` on `wip/1-x`
+- When: it judges (0) `git commit -m x` and `git push` without a `cd`;
+  (1) `cd <wip-repo> && git commit -m x`, the `;` form, `&& git push`,
+  `&& git push origin HEAD`, `cd <wip-repo> || exit 1; git commit -m x`, and
+  `cd <wip-repo> && git add -A && git commit -m x && git push origin HEAD`;
+  (2) `cd ../wip-repo && git commit -m x` and the chain through the sandbox;
+  (3) `cd ../wip-repo &&` + line break + `git commit -m x`;
+  (4) `cd <wip-repo> && git push origin main`
+- Then: (0) and (4) are refused (exit 2); every command in (1)-(3) passes
+- Falsifiers: a guard that judges the session cwd (today, the #684 evidence);
+  a guard that stops checking the session repository; an explicit refspec to
+  `main` passing after a `cd`
+- Case file: `test/cases/s825_guard_cd_false_block.sh`. Red at the Test merge
+  head for (1) and (2); (0), (3) and (4) pass today ((3) only because the
+  operator run hides the commit) and are regression guards.
+
+### S826 — after a cd the guard cannot follow, git commit and the branch-reading git push are refused with a message naming git -C; every other command passes; always-refused commands stay refused (#813 AC4; Q1)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `wip/1-x`
+  (a silent fallback to the session directory would pass), a sibling
+  repository on `main`
+- When: it judges (1) `git commit -m x` after `cd "$TARGET_813"`, `cd -`,
+  `pushd <dir>`, `if true; then cd <dir>; fi`, `test -d <dir> && cd <dir>;`,
+  `cd <dir> | true;`, `cd <dir> &`, `cd <dir> || echo no;`, `command cd <dir>`,
+  `cd ~nobody813`, `cd a b`, and `(cd <dir> && git commit -m x)`;
+  (2) `cd <nonexistent dir> && git commit`, `&& git push`, `&& git status`;
+  (3) after `cd "$TARGET_813"`: `git push`, `git push origin HEAD`,
+  `git push -u origin HEAD`, `git -C wip-repo commit` (relative `-C`);
+  (4) after an unknown `cd`: `git status`, `git log`, `git push origin
+  feature/x`, `ls`, `git -C <absolute wip-repo> commit` and `… push origin
+  HEAD`; (5) `git reset --hard`, `git clean -fd`, `git branch -D`, `git
+  checkout .`, `git restore .`, `git push origin main`, `git push --all
+  origin`, each plain, after a known `cd` and after an unknown `cd`;
+  (6) `cd "$TARGET_813" && CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 git commit -m x`
+- Then: (1), (2) commit and push, and (3) are refused (exit 2); each refusal
+  in (1), (2) and (3) names `git -C` and keeps the escape-hatch line
+  `CLAUDE_WORKFLOW_GUARDRAILS_OFF=1`; (2) `git status` and every command in
+  (4) pass; every command in (5) is refused in all three forms; (6) passes
+  with the `turned off` warning
+- Falsifiers: a guard that falls back silently to the session cwd (today); a
+  refusal without `git -C`; `git status` or an explicit refspec refused; an
+  absolute `-C` refused or a relative `-C` trusted; a missing directory
+  treated as known; an always-refused command whose verdict changes with a
+  `cd`; the escape hatch refused
+- Case file: `test/cases/s826_guard_unknown_cd_fails_closed.sh`. Red at the
+  Test merge head for (1), (2) commit and push, and (3); (2) status, (4), (5)
+  and (6) are regression guards.
+
+### S827 — gh pr merge and the branch-creation issue lookup follow a known cd; after a cd the guard cannot follow, gh pr merge is refused and the issue lookup is skipped with a warning (#813 AC1, AC4; Q2)
+**Covers:** F7
+- Given: the guard with a session on repository A (`wip/1-x`) and a sibling
+  repository B (`feature/work`); a fake `gh` that records `pwd -P` and its
+  arguments, delegating merge calls to the S16 merge fake (matching review
+  marker) and answering `issue view 7` with `OPEN`
+- When: it judges (1) `cd <B> && gh pr merge 41 --squash`; (2) `cd
+  "$TARGET_813" && gh pr merge 41 --squash`, `cd - && gh pr merge 41`, `cd
+  "$TARGET_813" && gh pr view 41`, and `gh pr merge 41 --squash` without a
+  `cd`; (3) `cd <B> && git checkout -b wip/7-x` and `… git switch -c
+  wip/7-x`; (4) `cd "$TARGET_813" && git checkout -b wip/7-x` and `… git
+  checkout -b feature/no-number`
+- Then: (1) passes and every `gh` call ran in B; (2) both merges after an
+  unknown `cd` are refused (exit 2) with a message naming `gh pr merge` and
+  saying to run it `without the cd`; `gh pr view` and the merge without a
+  `cd` pass; (3) both pass and the `issue view 7` lookup ran in B; (4) the
+  `wip/7-x` creation passes with a `warning` and no `issue view` call, and
+  `feature/no-number` is refused (exit 2)
+- Falsifiers: merge-guard `gh` calls in the session repository (today); a
+  merge after an unknown `cd` passing (today); the issue lookup in the hook's
+  own cwd (today); a lookup after an unknown `cd`; the issue-number pattern
+  check dropped after an unknown `cd`
+- Case file: `test/cases/s827_guard_cd_gh_merge_and_branch_issue.sh`. Red at
+  the Test merge head for (1), the two refusals in (2), (3) and the warning
+  and no-lookup checks in (4); the rest are regression guards.
