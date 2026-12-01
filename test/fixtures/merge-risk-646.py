@@ -1213,6 +1213,14 @@ ROLE_CONTRACTS_SUBSTITUTIONS=(
     # A71 addendum 1 D2 (#767): the QA-entry Link 2 paragraph, as committed.
     (b'QA writes no test code.\n\n**Evidence / gates it produces:** test strategy',
      b'QA writes no test code.\n\n'+ROLE_CONTRACTS_LINK2+b'\n\n**Evidence / gates it produces:** test strategy'))
+# A72 addendum 1 D7 (#684, maintainer Q1): the one #684 pair inside the Link 2 pair's
+# new text is folded into it, count 1; the pair's old text (base bytes) is unchanged.
+for _old,_new in json.loads((Path(__file__).with_name('backlog-684-substitutions.json')).read_text())[
+        'fold_into_link2']['skills/role-contracts/SKILL.md']:
+    _old,_new=_old.encode(),_new.encode()
+    assert ROLE_CONTRACTS_SUBSTITUTIONS[2][1].count(_old)==1, '#684 Link 2 fold source not unique'
+    ROLE_CONTRACTS_SUBSTITUTIONS=(*ROLE_CONTRACTS_SUBSTITUTIONS[:2],
+        (ROLE_CONTRACTS_SUBSTITUTIONS[2][0],ROLE_CONTRACTS_SUBSTITUTIONS[2][1].replace(_old,_new,1)))
 
 
 def role_contracts_partial(skip=None,wrong=None):
