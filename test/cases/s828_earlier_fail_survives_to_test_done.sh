@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # S828 — a fail before a later block still fails a case: S742 with a planted first-block failure exits non-zero, and no case re-sources test/lib.sh at top level (#825 AC1, AC3)
 # Covers: F78
+# shellcheck disable=SC2016,SC1091
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
