@@ -125,6 +125,18 @@ current_branch() {
   fi
 }
 
+# Whether the repository the command acts on has a commit. Reads the same
+# repository as `current_branch`: the command's path options (`-C`,
+# `--git-dir`, `--work-tree`) applied from `$workdir`. Dropping them would
+# judge the directory a `cd` moved to instead (A79 "Violated when").
+head_exists() {
+  if [ "${#path_options[@]}" -gt 0 ]; then
+    git -C "$workdir" "${path_options[@]}" rev-parse --verify HEAD >/dev/null 2>&1
+  else
+    git -C "$workdir" rev-parse --verify HEAD >/dev/null 2>&1
+  fi
+}
+
 block() {
   echo "Blocked by git-guardrails: $1" >&2
   echo "" >&2
@@ -1317,7 +1329,7 @@ judge_segment() {
       # way in the `adopt-workflow` skill under "Setting up a new (related)
       # project" (reached from WORKFLOW.md's routing table).
       require_known_workdir "git commit"
-      if git -C "$workdir" rev-parse --verify HEAD >/dev/null 2>&1; then
+      if head_exists; then
         if is_main "$(current_branch)"; then
           block "git commit on main" "${REASON_COMMIT_ON_MAIN:-main gets its changes via a PR. Make a branch first.}"
         fi
