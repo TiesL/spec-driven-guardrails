@@ -16938,3 +16938,29 @@ Tags: [V] verified on `bf76079`, [A] Architect decision.
 
 - Effort: small to medium. About 15 command lines, 4 contract passages, one pin, one pair file,
   S468 fixture growth; no script outside the command.
+
+- **Addendum 1 — S849's freeze base (OR20 redesign, PR #838, 2026-12-01).** Architect,
+  Planning. [V] on `fcb7bc8`: S849 resolves `7e82af9` (`git show`), a commit only on
+  `release/799-pipeline-friction`; release branches are squash-merged, so on `main` it is no
+  ancestor and S849 fails (Review rounds 1-2; same class as #750, #809). [V] Every other 40-hex
+  commit in `test/` is an ancestor of `origin/main`, except `5117885`, kept reachable on purpose
+  by `origin/archive/646-pin-5117885`. [V] The `TABLE` base `255040e` (on `main`), composed
+  with the literal pairs through `AMENDMENTS_684` plus the Link 2 pair (`merge-risk-646.py`,
+  applied after the table as S725 does), equals `7e82af9:SKILL.md` byte for byte; composed
+  through `AMENDMENTS_698`, it equals the candidate. The #698 pairs fold into nothing.
+  - **D8 — no git base of S849's own.** [A] S849's pre-change bytes are the composed chain
+    through #684 on the table base; its expected bytes are that chain through #698. The base is
+    the one S725 already verifies as an ancestor of HEAD; if it is not, S849 fails, never
+    skips. `7e82af9` stays as provenance text only, never resolved. The chain prefix comes from
+    the one composition authority (`wip-706-substitutions.py`), not a copied fold loop, so a
+    later amendment loaded after #698, folded or appended, cannot change S849's prefix. QA may
+    restructure that module to expose the prefix only if the module-level `TABLE` stays
+    identical. Count-one, omission, reverse and extra-byte controls stay as they are.
+  - **D9 — rule for every freeze fixture.** [A] A freeze may resolve (`git show`, `diff`,
+    `archive`) only a commit that is an ancestor of `origin/main` when written, or one held by
+    an `archive/` ref the maintainer published. A pre-change state that exists only on a
+    release or WIP branch is expressed as that base plus the literal pair chain, never by its
+    SHA. Rejected: bytes embedded in the fixture (a second copy of contract text that can drift
+    from the pair table, which is already the authority); `merge-base HEAD origin/…` (moves,
+    round 1); `5466525` as base (on `main`, but its `SKILL.md` is not the pre-change state).
+  - AC consistency: none contradicted or narrowed; AC5 is met by the same four pairs.
