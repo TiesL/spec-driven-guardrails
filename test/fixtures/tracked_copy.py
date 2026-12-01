@@ -16,12 +16,14 @@ output) can never reach a copy or change a test result.
   dropped, so the list always describes SRC.
 - A source that is not the top of a git work tree is an error; there is no
   fallback to a full copy.
+- A directory already in DST at a tracked file's path is an error; the file is
+  never written inside it.
 
 CLI:    tracked_copy.py SRC DST [--exclude NAME]... [--with-git]
 Python: copy_tracked(src, dst, *, exclude=(), with_git=False)
 
 `exclude` names are matched (fnmatch) against every path component, like
-shutil.ignore_patterns. DST may exist; files already in it are overwritten.
+shutil.ignore_patterns. DST may exist; files already in it are overwritten (directories are not).
 """
 
 import argparse
@@ -88,7 +90,10 @@ def copy_tracked(src, dst, *, exclude=(), with_git=False):
             continue  # deleted in the working tree
         target = dst / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        if os.path.lexists(target) and (target.is_symlink() or not target.is_dir()):
+        if os.path.lexists(target):
+            if target.is_dir() and not target.is_symlink():
+                raise TrackedCopyError('a directory is in the way of tracked file '
+                                       + rel + ' in ' + str(dst))
             target.unlink()
         if source.is_symlink():
             os.symlink(os.readlink(source), target)

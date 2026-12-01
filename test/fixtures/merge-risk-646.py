@@ -24,12 +24,13 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
-# A76: scratch copies of the root take tracked files only. Both scratch
-# copies pass with_git=True on purpose: the S626/S659 role-contracts
-# wiring mutant runs the scenario inside the copy, and that scenario reads
+# A76: scratch copies of the root take tracked files only. Only the copy in
+# role_contracts_wiring_mutant passes with_git=True: that S626/S659 wiring
+# mutant runs the scenario inside the copy, and that scenario reads
 # `git show A:skills/role-contracts/SKILL.md` from the scratch root, so the
 # copy needs the repository's .git (without it s626 reports the mutant as
-# SURVIVED; #687 QA-1).
+# SURVIVED; #687 QA-1). role_contracts_mutants runs no git in its copy
+# (structure_assert reads git from ROOT), so it copies without .git.
 sys.path.insert(0, str(ROOT / 'test/fixtures'))
 from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
 # #706: exact QA-owned substitutions; never derive freezes from candidate bytes.
@@ -1284,7 +1285,7 @@ def role_contracts_mutants(scenario):
         else: raise Failure('SURVIVED S'+scenario+'/role-contracts '+name)
     with tempfile.TemporaryDirectory(prefix='mr646-role-contracts-') as tmp:
         root=Path(tmp)/'repo'
-        copy_tracked(ROOT,root,with_git=True)  # .git needed: see copy_tracked import
+        copy_tracked(ROOT,root)  # no .git: nothing here runs git in the copy
         role_path=root/'skills/role-contracts/SKILL.md'
         check(role_path.read_bytes()==expected,'S'+scenario+'/role-contracts scratch control')
         structure_assert(root,scenario)
