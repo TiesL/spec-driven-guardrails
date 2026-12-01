@@ -21,9 +21,11 @@ Output: NUL-separated records on stdout.
 A later `c` or `u` record is written only when a segment's directory differs
 from the previous segment's. A command streams exactly as before #813 unless
 it holds a `cd`/`pushd`/`popd`/`chdir` word (bare or glued), an operator run,
-a backslash-newline outside single quotes, an unquoted `#` or a redirection
-word (A79 D2 and "Lexing, guard mode only"): a redirection word never reaches
-the stream, so no verdict can read `2>/dev/null` as an argument. Following `cd` is reading, not
+a backslash-newline outside single quotes, an unquoted `#`, an unquoted `<`,
+`>` or `&>` (glued to a word or not), or a `<<` the heredoc pass reads
+differently because of quotes or a comment (A79 D2 and "Lexing, guard mode
+only"): a redirection never reaches the stream, so no verdict can read
+`2>/dev/null` or `main&>x` as an argument. Following `cd` is reading, not
 policy: it lives here so the guard never re-reads shell text. The reader never
 runs anything and never touches the filesystem; it reads the JSON, `HOME`,
 `CDPATH` and its own working directory. Whether a directory exists is the
@@ -53,7 +55,7 @@ import sys
 HEREDOC = re.compile(r"""(?<!<)<<(?!<)(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2""")
 
 
-def without_heredocs(text):
+def without_heredocs(text, guard=False):
     """Cuts away heredoc bodies. Separate pass, before tokenizing.
 
     The content of a heredoc is data, not shell syntax: a line that happens to
@@ -67,6 +69,13 @@ def without_heredocs(text):
     judgeable syntax after all — exactly the bug this closes. An unrecognized
     terminator instead drops the rest, and that's the safe direction: at worst
     a missed case, never an extra block.
+
+    With guard=True (the guard stream, A79 R2-b) a match counts only where the
+    shell reads `<<` as an operator: not inside single quotes, not in a
+    comment, not escaped, and inside double quotes only after a `$(` or a
+    backquote of the same span. That is decided by scanning the text kept so
+    far (never a cut body) with the guard lexer itself, so the two readings
+    cannot drift. The completion hook keeps the quote-blind pass.
     """
     lines = text.split("\n")
     kept = []
@@ -76,7 +85,11 @@ def without_heredocs(text):
         kept.append(line)
         i += 1
 
-        match = HEREDOC.search(line)
+        match = next((
+            candidate for candidate in HEREDOC.finditer(line)
+            if not guard or heredoc_operator(
+                "\n".join(kept[:-1] + [line[:candidate.start()]]))
+        ), None)
         if not match:
             continue
 
@@ -97,6 +110,20 @@ def without_heredocs(text):
             break
 
     return "\n".join(kept)
+
+
+def heredoc_operator(prefix):
+    """Whether a `<<` right after `prefix` is a heredoc operator (A79 R2-b)."""
+    try:
+        end = read_lexically(prefix, completion=False)
+    except ValueError:
+        # A trailing backslash: the `<` is escaped.
+        return False
+    if end.comment or end.quote == "'":
+        return False
+    if end.quote == '"':
+        return end.substitution
+    return True
 
 
 class Token(NamedTuple):
@@ -124,6 +151,13 @@ def redirection_operator(text, i):
     return match.end()
 
 
+class LexicalEnd(NamedTuple):
+    tokens: list
+    quote: object        # the open quote character at the end, or None
+    comment: bool        # the text ends inside a comment
+    substitution: bool   # a `$(` or backquote opened in the open double quotes
+
+
 def lexical_tokens(text, completion=False):
     """Read decoded words and actual operators without losing their origin.
 
@@ -139,9 +173,22 @@ def lexical_tokens(text, completion=False):
     The guard stream (completion=False) follows A79 "Lexing, guard mode
     only": a backslash-newline outside single quotes joins the lines (L1); a
     `#` starts a comment only where no word has started, and the newline that
-    ends it is a separator (L2); an `&` right after an unquoted `<`/`>` of the
-    word, or a lone `&` before `>`, belongs to the word (L3); and a
-    redirection word is dropped together with its target (L4).
+    ends it is a separator (L2); a lone `&` before `>` starts a redirection
+    (L3); and an unquoted `<`, `>` or `&>` ends the word read so far and
+    starts a redirection, which is dropped together with its target (L4, R2-a).
+    """
+    end = read_lexically(text, completion)
+    if end.quote:
+        raise ValueError("No closing quotation")
+    return end.tokens
+
+
+def read_lexically(text, completion):
+    """The lexer of lexical_tokens; also tells where the text ends (R2-b).
+
+    The end state (open quote, inside a comment, a substitution opened in the
+    open double quotes) lets the heredoc pass ask the guard lexer itself
+    whether a `<<` is an operator. A trailing backslash raises ValueError.
     """
     tokens = []
     punctuation = ";|&\n"
@@ -152,14 +199,16 @@ def lexical_tokens(text, completion=False):
     guard = not completion
     redirect_end = None   # L4: where the operator of the current redirection word ends
     drop_next = False     # L4: the operator stood alone, so the next word is its target
-    last_angle = False    # L3: the previous character was an unquoted < or > of the word
+    comment = False       # R2-b: the text ends inside a comment
+    substitution = False  # R2-b: a `$(` or backquote opened in the current double quotes
 
     def end_word():
         nonlocal started, redirect_end, drop_next
         if started:
             if redirect_end is not None:
-                # A bare operator takes the next word as its target.
-                drop_next = i == redirect_end
+                # A bare operator takes the next word as its target, unless a
+                # CR follows it: the shell reads CR as the target itself.
+                drop_next = i == redirect_end and text[i:i + 1] in (" ", "\t")
                 redirect_end = None
             elif drop_next:
                 drop_next = False
@@ -170,10 +219,12 @@ def lexical_tokens(text, completion=False):
 
     while i < len(text):
         char = text[i]
-        was_angle, last_angle = last_angle, False
         if quote:
             if char == quote:
                 quote = None
+            elif quote == '"' and (char == "`" or text[i:i + 2] == "$("):
+                substitution = True
+                word.append(char)
             elif char == "\\" and quote == '"':
                 i += 1
                 if i == len(text):
@@ -190,6 +241,7 @@ def lexical_tokens(text, completion=False):
         elif char in ("'", '"'):
             started = True
             quote = char
+            substitution = False
         elif char == "\\":
             if text[i + 1:i + 2] == "\n":
                 i += 2
@@ -208,22 +260,23 @@ def lexical_tokens(text, completion=False):
             # L2: a comment ends before its newline, which is then read as a
             # separator on the next pass.
             newline = text.find("\n", i)
+            comment = newline == -1
             i = len(text) if newline == -1 else newline - 1
         elif char in " \t\r":
             end_word()
         elif completion and not started and (match := REDIRECT.match(text, i)):
             tokens.append(Token("redirect", match.group(0)))
             i = match.end() - 1
-        elif guard and not started and (end := redirection_operator(text, i)):
-            # L4: the start of a redirection word, dropped by end_word.
+        elif guard and (not started or char in "<>&") and (end := redirection_operator(text, i)):
+            # L4 (R2-a): a redirection starts here, wherever it stands. A word
+            # read so far ends and is kept (`main&>x` is `main`); digits are an
+            # fd number only where no word has started (`a2>x` keeps `a2`).
+            # The redirection word is dropped by end_word.
+            end_word()
             started = True
             word.append(text[i:end])
             redirect_end = end
             i = end - 1
-        elif guard and char == "&" and (was_angle or text[i + 1:i + 2] == ">"):
-            # L3: part of a redirection glued to the word (`x>&1`, `x&>f`).
-            started = True
-            word.append(char)
         elif char in punctuation:
             end_word()
             end = i + 1
@@ -235,12 +288,10 @@ def lexical_tokens(text, completion=False):
         else:
             started = True
             word.append(char)
-            last_angle = char in "<>"
         i += 1
-    if quote:
-        raise ValueError("No closing quotation")
-    end_word()
-    return tokens
+    if not quote:
+        end_word()
+    return LexicalEnd(tokens, quote, comment, substitution)
 
 
 def tokenize(text):
@@ -274,7 +325,7 @@ STACK_OPERAND = re.compile(r"[+-][0-9]+")
 COMPOUND_PREFIX = {"!", "if", "then", "else", "elif", "do", "while", "until"}
 OPENERS = {"if", "while", "until", "for", "case", "select"}
 CLOSERS = {"fi", "done", "esac"}
-ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
 # `{` too: brace expansion turns one operand into several.
 EXPANSION_CHARACTERS = set("$`*?[{")
 CD_OPTIONS = set("LPe@")
@@ -289,9 +340,10 @@ def touched_variables(words):
     """Which of HOME and CDPATH these words assign, export or unset (rule 4)."""
     touched = set()
     for word in words:
-        if word == "HOME" or word.startswith("HOME="):
+        if word == "HOME" or word.startswith(("HOME=", "HOME+=")):
             touched.add("home")
-        if word in ("CDPATH", "cdpath") or word.startswith(("CDPATH=", "cdpath=")):
+        if word in ("CDPATH", "cdpath") or word.startswith(
+                ("CDPATH=", "cdpath=", "CDPATH+=", "cdpath+=")):
             touched.add("cdpath")
     return touched
 
@@ -333,9 +385,9 @@ def split_segments(tokens):
 def command_word(words):
     """Index and value of the command word, and what stood in front of it.
 
-    Skips `NAME=value` words, `{`, `!` and the compound keywords. A leading
-    `(` (glued to a word, as the lexer delivers it) marks a subshell and is
-    stripped from the command word.
+    Skips `NAME=value` and `NAME+=value` words, `{`, `!` and the compound
+    keywords. A leading `(` (glued to a word, as the lexer delivers it) marks
+    a subshell and is stripped from the command word.
     """
     flags = {"compound": False, "subshell": False, "braces": 0, "opens": 0}
     i = 0
@@ -585,7 +637,7 @@ def main():
         cwd = ""
 
     try:
-        tokens = lexical_tokens(without_heredocs(command))
+        tokens = lexical_tokens(without_heredocs(command, guard=True))
     except ValueError:
         # Unclosed quoting. Don't guess at a reading.
         return 3

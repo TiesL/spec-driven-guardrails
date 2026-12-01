@@ -1453,7 +1453,9 @@ while IFS= read -r -d '' record; do
   fi
   case "$kind" in
     c)
-      if [ -d "$value" ]; then
+      # A cd into a directory the shell cannot enter fails; after `;` the
+      # shell runs on in the old directory (A79, R2-c).
+      if [ -d "$value" ] && [ -x "$value" ]; then
         workdir="$value"
         dir_unknown=""
       else
