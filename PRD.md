@@ -2124,10 +2124,12 @@ changes on the work-item issue as a git-format unified diff produced with
 `base_sha256` and `result_sha256`. Reconstruction applies the diff to
 `git show <base>:TEST-SCENARIOS.md` outside the repository and verifies both
 file hashes; any mismatch fails closed. Base64 of the same unified diff is
-the transport fallback if a hash fails in transit. An artifact exceeding the
-65,536-character comment limit leaves the handoff unresolved and triggers
-consideration of the pushed-ref alternative; this entry does not specify that
-alternative. Empty diffs are explicit. A local working tree alone is insufficient.
+the transport fallback if a hash fails in transit. Above the 65,536-character
+comment limit, QA publishes the same scenario diff as an ordered chain of
+comments, with the report first. The comparison takes the comment IDs in order
+and concatenates their payloads to reconstruct the diff. A single-comment
+artifact works as before. Empty diffs are explicit. A local working tree alone
+is insufficient.
 After the Developer returns, the orchestrator performs a read-only OR46(c)
 comparison of the whole committed scenario file byte for byte against the
 reconstructed QA file and logs the command, artifact link, compared identities
