@@ -15167,3 +15167,143 @@ from the first work item after this one merges, S800 applies.
 - Limit: that the pairs are held in one file only (a second copy of a #684
   literal elsewhere) is A72 addendum 1's "Violated when" and a Reviewer
   check; no case tests it.
+
+### S813 — review-rounds.sh counts the #792 shape as two Review rounds, numbers and planning-after over counted rounds only, and names each left-out lens-Adapter comment (#804 AC1, AC2, AC3)
+**Covers:** F42
+- Given: `review-rounds.sh` behind the recording fake `gh` of S216 with REST
+  data in the #792 shape: a round-1 Reviewer comment (ok Review record, own
+  floor-basis), two comments whose first live record is an ok Review record
+  with `floor-basis="Lens-Adapter run 1; ..."` and `run 2`, and a round-2
+  Reviewer comment, in time order; arm B adds a Planning record after round 2;
+  arm C puts a lens comment in a PR review and the other in a comment (both
+  endpoints); arm D has the two lens comments and no Reviewer comment after
+  them (no verdict yet)
+- When: `review-rounds.sh <pr>` (arm B: `<pr> <issue>` with the Planning record
+  on the issue) runs
+- Then: arm A prints `review-round: 1 at=<T1>`, `review-round: 2 at=<T4>`,
+  `review-rounds: 2` and the fixed severity note, plus exactly two lines
+  `lens-comment: after=1 at=<T2>` and `lens-comment: after=1 at=<T3>`, each
+  placed in time order among the round lines; never `review-rounds: 4`. Arm B
+  prints `planning-after: 2` (the counted round number, not 4) after the
+  round-2 line, and the round lines still number 1 and 2. Arm C counts the
+  same two rounds and two lens lines. Arm D prints `review-rounds: 1` and two
+  lens lines with `after=1`. Exit 0 in every arm. A lens comment never takes a
+  round number and never moves a later row's number
+- Control: the same data with the two lens comments' floor-basis changed to
+  `Reviewer run <n>` prints `review-rounds: 4` and no `lens-comment:` line (the
+  filter, not the fixture, makes the 2)
+- Falsifiers (sandbox copy): the script calling `rr_rounds` without the flag
+  prints 4 and no lens line (AC1 and AC3 fail); a script that drops lens
+  bodies but renumbers nothing prints round 1 then round 4; a script that
+  counts only the first lens comment prints 3; a `planning-after:` that
+  reports 4 fails arm B
+- Seam: the real script and the real lib behind the fake `gh`; the lens lines
+  are informational and the exact wording `lens-comment: after=<n> at=<timestamp>`
+  is the A74 form (a changed wording is a deliberate edit of this scenario)
+- Case file: `test/cases/s813_review_rounds_excludes_lens_comments.sh`. Red at
+  df41384: arm A prints 4.
+
+### S814 — rr_rounds --exclude-lens: a lens comment takes no round number and returns as an L row, the prefix test is exact, any other Review body still counts, a bad flag returns 2 (#804 AC1, AC2, AC4)
+**Covers:** F42
+- Given: `lib/review-rounds.sh` sourced alone (as S250) and rows on stdin in the
+  #792 shape, then one-body variants of the first live record of a body after
+  one ordinary round: (a) `floor-basis="Lens-Adapter run 1; x"`; (b)
+  `floor-basis="Lens-Adapter"` exactly; (c) `floor-basis="Lens-Adapter: x"`;
+  (d) `Lens-Adapterx`; (e) `Lens-Adapter2`; (f) `lens-adapter run 1`; (g) a
+  leading space, ` Lens-Adapter`; (h) `Reviewer; Lens-Adapter` (prefix not at
+  start); (i) a Review record with no floor-basis; (j) a near-miss Review
+  record (malformed) whose text holds `floor-basis="Lens-Adapter ..."`; (k) a
+  legacy `pre-merge-review:done sha=<40 hex>` body; (l) a lens record inside a
+  fence, tilde fence, blockquote and code span next to a live ordinary Review
+  record; (m) a body whose first live record is Planning and whose second is a
+  lens Review record; (n) a lens-Adapter body whose first live record is an
+  ordinary Review record and whose second is the lens one
+- When: `rr_rounds --exclude-lens` and `rr_rounds` (no argument) run on each
+  input
+- Then: with the flag, the #792 shape gives `R 1`, `L 1`, `L 1`, `R 2` (L rows
+  six fields as the R rows, n = counted rounds before it), and a `P` row
+  after round 2 carries `n=2`; variants (a), (b), (c) are `L` rows; (d)-(l)
+  and (n) are `R` rows numbered as today, (m) is a `P` row; a lens comment
+  before any counted round gives an `L` row with `n=0` and no round is
+  spent; an issue-source lens body gives no row, as an issue Review body does
+  today (A37c); a lens comment with no counted round before it and a `P` row
+  after it drops that `P` row as today. Without the flag every input prints
+  the same rows as the base lib (four `R` rows for the #792 shape, no `L` row
+  ever). Any other argument (`--exclude-lenses`, `--exclude-lens=1`, `-x`, an
+  empty string, two arguments) prints nothing on stdout, one line on stderr,
+  returns 2
+- Control: the variants (d), (e), (f), (g), (h) must be `R` rows while (a) is
+  `L`: a prefix test that accepts any `Lens` start, any case, any position, or
+  any longer word fails exactly one of them
+- Falsifiers (sandbox copy): a case-insensitive match makes (f) an `L`; a
+  `Lens-Adapter*` glob makes (d) and (e) `L`; a private floor-basis pattern
+  instead of `rec_field` gives a different answer on a value with an escaped
+  quote (`floor-basis="Lens-Adapter \"run\" 1"` stays `L`, a field in a
+  non-Review record stays `R`); dropping a prefix-less lens body (over-count
+  becomes under-count); a flag that also drops `P` rows; `L` rows that
+  advance `n`
+- Seam: `rr_rounds`' interface, rows in and rows out, as S250; the order rule
+  (`created_at`, source, input order) holds for `L` rows too
+- Case file: `test/cases/s814_rr_rounds_exclude_lens_flag.sh`. Red at df41384:
+  the flag is rejected or ignored.
+
+### S815 — the carry-forward gate and the default round definition do not move: the gate reads all four #792 bodies with its output byte-equal, rr_rounds without the flag is unchanged, and script and gate agree when no lens comment exists (#804 AC5)
+**Covers:** F42
+- Given: the gate behind the recording fake `gh` (S251/S253 pattern) on the #792
+  shape, with a finding open in lens comment 1, dropped by lens comment 2 and
+  by the round-2 comment (the consolidating Reviewer), so only a gate that
+  reads the lens bodies reports it; the same PR with no lens comment (S253's
+  AC2 data); `review-rounds.sh` on that second PR
+- When: the gate runs on both PRs and `review-rounds.sh` on the second; the
+  base commit 5466525 and the work branch each produce the gate's output (the
+  base tree extracted outside the repo, `git archive`, the S81 sandbox
+  pattern) and `git diff --stat 5466525 -- finding-carryforward-gate.sh skills`
+  is read
+- Then: the gate's stdout, stderr and exit status on the lens PR are
+  byte-equal between base and work branch and report the finding the lens
+  comments carry; `finding-carryforward-gate.sh` and everything under
+  `skills/` are byte-identical to 5466525; the gate source contains no
+  `--exclude-lens`; on the PR with no lens comment the gate's rounds and the
+  script's `review-round:` lines are the same bodies in the same order and
+  `review-rounds.sh`'s whole output is byte-equal to the base script's (no
+  `lens-comment:` line); `rr_rounds` fed the S250/S253/S287 inputs without the
+  flag prints bytes equal to the base lib's, and no flag-less call prints an
+  `L` row
+- Falsifiers (sandbox copy): the gate calling `rr_rounds --exclude-lens`
+  (the lens finding goes missing from the report); a default that excludes
+  lens (S250 inputs unchanged but the #792 shape prints 2 rounds); the script
+  and the gate disagreeing on a PR with no lens comment; a stray `L` row
+  without the flag; an edit anywhere in `skills/`
+- Seam: byte comparison against the base tree for the gate and the default lib
+  output, the two real scripts on the same fake data for agreement (S253
+  pattern). Existing tests S250, S251, S253, S254, S255, S256, S287 keep their
+  expectations unchanged and must stay green
+- Case file: `test/cases/s815_gate_and_default_rounds_unchanged.sh`. Green
+  today for the base-equality arms (a regression guard); the lens-finding arm
+  is green today too and stays so. Only the falsifiers prove it, so the arms
+  are recorded by mutation, not by a red run.
+
+### S816 — review-rounds.sh with lens comments stays fail-open and locale-safe: a failed fetch or an unreadable marker gives a stderr warning, no count and no lens line, exit 0 (#804 AC6)
+**Covers:** F42
+- Given: `review-rounds.sh` on the #792 shape (S813 arm A) behind a fake `gh`
+  that (A) fails the comments endpoint, (B) fails the reviews endpoint, (C) is
+  absent from `PATH`, (D) succeeds but `lib/review-rounds.sh` is unreadable,
+  (E) succeeds with a shimmed `tr`, `sort` or `grep` that fails inside
+  `rr_rounds` on a lens body; (F) the S234/S235 shape, a UTF-8 `LANG` with
+  an invalid byte on a lens comment's marker line, once without and once with
+  a shimmed locale-sensitive tool
+- When: the script runs in each arm
+- Then: arms A to E print the same warning line each prints today on stderr,
+  nothing on stdout (no `review-round:`, no `lens-comment:`, no `review-rounds:`
+  line, so never `review-rounds: 0`), and exit 0; arm F prints the same
+  `review-rounds: 2` and the same two lens lines under the UTF-8 locale as
+  under `LC_ALL=C`; the script still begins with `export LC_ALL=C` (S235
+  stays green unchanged); the script makes only `gh api` GET calls and writes
+  nothing (S217 stays green unchanged)
+- Falsifiers (sandbox copy): a script that treats a failed `rr_rounds
+  --exclude-lens` as zero rounds prints `review-rounds: 0` (arm E); a lens
+  line printed before the failure is known; a missing `LC_ALL=C` changes arm F
+- Seam: the S217/S234 fake `gh` and tool shims; the flag changes no failure path
+- Case file: `test/cases/s816_review_rounds_lens_failopen.sh`. Green today for
+  arms A-D (a regression guard); arms E and F are red at df41384 only in that
+  they need the lens PR to count 2.
