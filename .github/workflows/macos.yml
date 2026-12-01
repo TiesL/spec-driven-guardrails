@@ -15,6 +15,9 @@ on:
 jobs:
   macos:
     runs-on: macos-latest
+    strategy:
+      matrix:
+        shard: [0, 1, 2]
     permissions:
       contents: read
     env:
@@ -31,4 +34,6 @@ jobs:
       - name: Install mawk (S153 only)
         run: brew install mawk
       - name: Full test suite (bash 3.2)
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
         run: /bin/bash test/run.sh
