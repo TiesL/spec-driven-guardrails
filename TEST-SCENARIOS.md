@@ -3321,6 +3321,12 @@ something new is being added.
 - When: the outer runner dispatches its selected case.
 - Then: the case sees no `TEST_SHARD`, and the nested invocation selects both cases by default. The outer summary and exit remain successful.
 
+### S841 — the before-dispatch shard union guard rejects omissions and duplicates
+**Covers:** F1, F43
+- Given: an isolated copy of the runner with three fixture cases, and separate copies whose shard partition omits one case or includes one case twice.
+- When: each copy runs without a shard selector.
+- Then: the unchanged copy runs all three cases successfully; each mutated copy fails before any case starts with a clear partition diagnostic. Neutralizing `verify_shard_union` makes the test fail for both mutations.
+
 ### S520 — long S219 diagnostics retain logical lines on native and folding tools
 **Covers:** F43
 - Given: three long CRLF header lines and an ASCII pinned-block mismatch with
