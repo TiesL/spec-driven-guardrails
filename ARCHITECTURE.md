@@ -16787,3 +16787,105 @@ is the next free number (heading grep over every remote branch: highest is A74; 
   its own ignore list for the root; a non-git source copies anyway; the helper is placed
   under `lib/`.
 - Effort: small to medium. About 45 lines of Python, 5 call-site edits, one case file.
+
+### A81 — Per-case timing in the runner and a verified three-way macOS case partition (#829; epic #799; F1, F43)
+
+Status: Proposed, Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction`
+`7e82af9`. This checkout ends at A76; A79/A80 were not present to inspect. This
+entry makes no change to #834's slow-case implementation work.
+
+- **Module and Interface.** `test/run.sh` remains the single Module for case
+  enumeration, dispatch and reporting. Its external Interface stays
+  `test/run.sh [name fragment]`, plus one optional `TEST_SHARD` environment
+  selector: unset means all cases; `0`, `1` or `2` selects one of three shares;
+  any other value fails before dispatch with a diagnostic. The existing
+  `TEST_JOBS` Interface is unchanged. The Seam is the runner's case-list
+  construction, before `xargs`; the workflow passes only a matrix value.
+  Keeping partition and timing inside that Module gives the workflow a small
+  Interface, Leverage across local and hosted runs, and Locality for later
+  case-list changes. The deletion test: removing this logic would put
+  partition, validation and timing back in workflow steps and test callers.
+  No adapter abstraction is introduced: there is one runner implementation,
+  so the two-adapters rule does not justify another seam.
+- **Timing (AC1).** `run_one` records start and end epoch seconds around the
+  case and its actual exit code next to `<name>.log` and `<name>.status` in a
+  per-case `.timing` file. Bash's `time` keyword with `TIMEFORMAT` supplies
+  fractional wall, user and system seconds on bash 3.2; redirect the case's
+  stdout/stderr to its existing log and the keyword's timing output to a
+  separate private file, then parse only the known numeric fields. CPU is
+  user plus system when both are parseable; otherwise write `cpu_s=absent`,
+  never zero by inference. A failed clock or timing read similarly records
+  `absent` and does not change the case verdict. The `.status` file may hold
+  the actual nonzero code rather than today's normalized `1`, because its
+  consumer distinguishes zero from nonzero; the live `ok`/`FAIL` text and
+  pass/fail meaning remain byte-for-byte unchanged. No GNU `date` nanoseconds,
+  `sort -z`, associative arrays or `mapfile` are needed.
+- **End report.** Read the per-case timing files after all workers finish;
+  sort valid wall seconds numerically descending with case name as a stable
+  tie-break (BSD/GNU `sort` and `head`), print at most 25 rows with name,
+  wall seconds and actual exit code, then cases run, sum of case wall seconds
+  and suite wall seconds. Use `absent` for unavailable measurements and exclude
+  them from the numeric sum while keeping the case count. Print this block on
+  success, failure and zero selected cases, after the existing `Tests:` line;
+  retain that line's exact text, the live lines, and the 0/1 suite exit codes.
+  Capture the suite start before dispatch and end after ordered log replay. The
+  result files remain per-run temporary files as today; the printed report is
+  the durable CI record. The first full Linux and macOS reports go on #829.
+- **Partition (AC2).** Enumerate the complete sorted glob once, before the
+  name-fragment filter. Assign case index `i` to shard `i % 3`, independent of
+  timing history; then apply any fragment to the selected share. Count-based
+  round robin is deterministic at a commit and needs no untracked weights.
+  Measured weights are not in the repository; using one CI run's estimates
+  would make assignment stale, opaque and dependent on a prior run. The
+  measured s274 macOS duration (about 6-11 minutes) is material, but is below
+  the roughly 17-minute ideal share of the 52-minute baseline; inspect the
+  first three shard times and address any serious skew in #834 or a separately
+  specified rebalance. Do not change the worker cap.
+- **Completeness proof.** Build all three partition lists from the full
+  enumeration on every runner invocation, including unsharded runs. Under
+  `LC_ALL=C`, sort their concatenation and the full list and compare them
+  byte-for-byte, preserving multiplicity; a dropped or doubled name fails
+  before any case starts. Reject an empty unfiltered shard and unsafe case
+  names for the existing newline-delimited `xargs` Interface. QA also runs
+  the partition against a small fixture list and mutations that omit and
+  duplicate a case, proving the guard turns red. The proof checks the
+  runner's enumerated case list, the same list the unsharded run uses.
+- **Nested runs.** Capture and validate `TEST_SHARD`, build/select/verify the
+  lists, then `unset TEST_SHARD` before starting `xargs` so child case scripts
+  and their nested `test/run.sh` or `./check` calls default to all cases.
+  This matters for s170, s375, s219/s222 and s700. Unselected local runs
+  retain the full suite. Filtered invocations retain the existing fragment
+  behavior; a shard maps each matched name according to its global index.
+- **Workflow form.** Keep one `macos` job in `.github/workflows/macos.yml`,
+  adding `strategy.matrix.shard: [0, 1, 2]` under that job. Keep its runner,
+  permissions, locale and four steps. Put only `TEST_SHARD: ${{ matrix.shard }}`
+  in the suite step's `env`, with `run: /bin/bash test/run.sh` still a single
+  command. Do not set `continue-on-error` or a failure-masking continuation;
+  default matrix fail-fast can cancel siblings after a red shard but cannot
+  turn that check green. S219 pins the exact new block byte-for-byte. The
+  Linux `ci.yml` and `./check` stay unsharded and unchanged (S222).
+- **QA Seams.** Verify success, a nonzero case, a fragment filter, no matches,
+  missing CPU fields, and fractional timing values without changing existing
+  summary lines or suite exits. Exercise selector unset/0/1/2/invalid, all
+  three lists' complete disjoint union, and omission/duplication mutants.
+  Use a nested-run fixture with `TEST_SHARD` set to establish that its child
+  sees no selector. Keep S520's byte diagnostics and S222 green. Hosted macOS
+  proof must show three shard checks and platform identity in every shard.
+- **Spec changes.** Product updates F43 from a single full-suite macOS job to
+  three matrix jobs whose complete disjoint union is the full suite, and
+  describes the step-level selector and unchanged failure propagation. F1
+  gains the timing report and optional selector Interface. QA updates S219's
+  expected pinned block and prose, including the matrix, step `env`, and
+  failure-mutant expectations; adds timing/partition scenarios, while S520
+  and S222 keep their existing purpose. The workflow path is in the `ci`
+  class of `policy/merge-autonomy.json`, and `test/run.sh` is in its
+  `merge-enforcement` hard stops; no autonomous merge follows from this design.
+- **AC consistency (#829).** None contradicted or narrowed: AC1's actual
+  exit, CPU absence and failing/filtered reports are explicit above; AC2's
+  mechanical union proof, nested default and red shard are explicit above;
+  AC3 still requires before/after Linux and longest-macOS-shard times in the
+  PR. No spec difference is implicitly adopted by this entry.
+- **Effort.** Medium: roughly one runner change, one workflow block, F1/F43
+  and S219 edits, and focused QA cases; hosted timing evidence needs a full
+  Linux and macOS run. The main risks are shell timing redirection on bash
+  3.2, S219's exact-byte pin, and shard skew under runner load.
