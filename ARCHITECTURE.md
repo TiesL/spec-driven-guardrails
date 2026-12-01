@@ -16625,6 +16625,72 @@ Evidence base: `release/799-pipeline-friction` = 5466525. Tags: [V] verified, [A
 - **Seams for QA.** (1) lib: `rr_rounds` fed the #792 shape, with and without the flag (rows, numbers, `P` n, `L` rows); (2) `review-rounds.sh` via the fake `gh`: `review-rounds: 2`, `planning-after: 2`, two `lens-comment:` lines; (3) S253-style: gate and script agree on a PR with no lens comment, gate output byte-equal on the lens PR with and without this change; (4) prefix boundary (`Lens-Adapterx`, `lens-adapter`, another floor-basis, near-miss, legacy body: all rounds); (5) bad flag returns 2, nothing on stdout; (6) fail-open and the S235 locale guard unchanged.
 - Effort: small. About 25 lines in the lib, 5 in the script, test extension; S250/S253 expectations unchanged.
 
+### A75 — `classify-review-depth.sh` reads title+body only when the PR changes a non-Markdown file; paths always count (#761; epic #799; extends A13, F36)
+
+Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `8e1b358`. A75
+is the next free number (heading grep over every remote branch: highest is A74, #804).
+Script-only change; no contract text (`skills/`, `policy/`), no category-list change.
+
+- **Verified.** The classifier makes two REST calls (changed-file paths; title+body) and
+  never reads diff content. Today one `grep` per category runs over paths and prose joined
+  in one corpus, so every category's prose words ("authorization", "secrets live",
+  "deploy") fire on a PR that is only copied Markdown.
+- **Decision 1 (narrow vs broad): Product's rule, applied to all six categories.** Paths
+  are matched against every category always. Title+body is matched only when the file
+  list contains at least one non-Markdown file. One rule, one seam (the corpus is built
+  in one place); the other five categories share the flaw (`deploy`, `webhook`,
+  `credentials`, `pii` all occur in docs prose), and a per-category rule would be five
+  rules for one cause. Diff-content reading is rejected: it needs a third REST call
+  (`pulls/<n>` with a diff media type), the matched words in code (`session`) are as
+  noisy as in prose, and the issue and A13 put it out of scope.
+- **"Markdown" is defined by path suffix:** `.md` or `.markdown`, case-insensitive. Every
+  other path, including `.txt`, `.yml`, `.json`, `.sh` and files with no suffix, is
+  non-Markdown. The gate is "at least one path outside that set".
+- **Fail-open direction kept and extended (AC3).** Prose is dropped only when the file
+  list was read, is non-empty and every entry is Markdown. An empty list, however
+  obtained, keeps prose in the corpus. A failed lookup still prints
+  `review-depth: thorough (lookup-failed)` before any gate. Doubt always resolves to the
+  larger corpus.
+- **Path signal on Markdown stays.** A Markdown path such as `docs/auth-notes.md` or
+  `templates/.../login.md` still names its category (AC3: file-path cases unchanged).
+  This is accepted noise: it is a name, not copied prose.
+- **Accepted residual.** A code PR whose body says "session" still goes thorough (one
+  script plus copied prose matches). The rule narrows a docs-only false positive; it
+  does not make prose precise. A Markdown-only PR that really changes security policy
+  text goes quick, as the maintainer's #796 interim rule already treats it. No new risk
+  taxonomy.
+- **Seam.** Interface unchanged (`classify-review-depth.sh <pr> [--force-thorough]`,
+  one verdict line, same exit codes). Only the corpus assembly inside the script
+  changes: path corpus always, prose corpus appended under the gate. The fake-`gh`
+  recordings in S154 keep their argv pattern; no new call is added.
+- **Documents kept in step (same PR).** The script header paragraph "Matched against the
+  PR's own changed-file paths AND its title+body text (either signal is enough)" and
+  PRD F36's matching description both gain the Markdown-only clause. The six category
+  names and patterns do not change.
+- **AC4 (retire #796 interim).** A grep of tracked files finds no file that describes the
+  interim rule as in force (only S790 mentions #796, for an unrelated AC). The PR body
+  states the rule lapses on merge; nothing to delete. Memory and orchestrator notes
+  outside the repo are the maintainer's side.
+- **Violated when:** a PR whose files are all `.md`/`.markdown` and whose prose says
+  "authorization" prints a category; a PR with one non-Markdown file and an
+  "authentication" description stops printing `Auth/session`; an empty file list with
+  category prose prints `quick`; a lookup failure prints anything but
+  `thorough (lookup-failed)`; the script issues a third `gh` call.
+- **AC consistency (#761).** AC1-AC4 consistent, none contradicted or narrowed. AC1's
+  "or those files' prose" holds trivially because diff content is never read. AC2's
+  second branch is Product's rule verbatim; its first branch (auth-shaped path) is the
+  always-on path signal. Note for QA: a Markdown auth-shaped path alone still prints
+  `thorough (Auth/session)`, by AC3.
+- **Seams for QA.** S154 extension on the existing seam (S817-S818 per the Pipeline
+  log): (1) Markdown-only, prose words for Auth/session and Secrets, `quick`; (2) the same
+  prose plus one `.sh` file, `thorough` naming the prose categories; (3) Markdown path
+  `docs/session.md` with neutral prose, still `thorough (Auth/session)`; (4) empty file
+  list with auth prose, `thorough`; (5) uppercase `README.MD` counts as Markdown.
+  S154.1-S154.14 stay green unchanged.
+- **Genuine decisions.** None for the panel. Product's decision 1 is settled above;
+  retiring #796 is by its own terms.
+- Effort: small. About 10 lines of shell, header and F36 text, two scenarios.
+
 ### A76 — One tracked-files-only copy helper for the test suite's repository-root copies (#687; epic #799; F43)
 
 Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `8e1b358`. A76
