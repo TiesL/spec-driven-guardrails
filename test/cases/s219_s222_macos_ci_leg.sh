@@ -17,7 +17,8 @@
 # block below, so a comment or blank line after `name:` is red (it could sit
 # inside an open `run: |` block). Header comment edits are green. Changing
 # the pinned block is a deliberate spec change that also edits TEST-SCENARIOS
-# S219. The tools and the locale are judged at run time by S229, not here.
+# S219. The workflow verifies platform identity in every shard before the
+# suite; S229 checks again inside its assigned suite shard.
 # CI_MACOS_YML_UNDER_TEST points S219 at a scratch candidate, CI_YML_UNDER_TEST
 # points S222 at one (mutation proofs).
 
@@ -78,6 +79,8 @@ jobs:
           echo "/usr/bin" >> "$GITHUB_PATH"
       - name: Install mawk (S153 only)
         run: brew install mawk
+      - name: Verify platform identity
+        run: /bin/bash test/platform-identity.sh
       - name: Full test suite (bash 3.2)
         env:
           TEST_SHARD: ${{ matrix.shard }}
@@ -165,6 +168,37 @@ if [ -z "${S219_ARMS_INNER:-}" ] && [ -f "$SANDBOX/expected.yml" ]; then
     *"rc=0") ;;
     *) fail "S219 arm 'regular file' — an unchanged regular pinned copy was red: $(printf '%s' "$res" | LC_ALL=C sed -n l | head -5 | tr '\n' '~')" ;;
   esac
+
+  # These candidates start from the green pinned copy. Each mutation must
+  # fail D2 for its own workflow bytes, independently of the real workflow.
+  s219_pinned_mutant_red() {
+    local res
+    res="$(s219_run_child "$2")"
+    case "$res" in
+      *"rc=0") fail "S219 mutant '$1' — changed workflow was accepted" ;;
+      *"not the pinned block"*) ;;
+      *) fail "S219 mutant '$1' — red for a reason other than the pinned block: $(printf '%s' "$res" | LC_ALL=C sed -n l | head -5 | tr '\n' '~')" ;;
+    esac
+  }
+
+  awk '$0 == "      - name: Verify platform identity" { skip = 1; next }
+       skip && $0 == "        run: /bin/bash test/platform-identity.sh" { skip = 0; next }
+       { print }' "$arm_dir/pinned-copy.yml" > "$arm_dir/identity-removed.yml"
+  s219_pinned_mutant_red "identity step removed" "$arm_dir/identity-removed.yml"
+
+  awk '$0 == "      - name: Verify platform identity" { skip = 1; next }
+       skip && $0 == "        run: /bin/bash test/platform-identity.sh" { skip = 0; next }
+       { print }
+       END { print "      - name: Verify platform identity";
+             print "        run: /bin/bash test/platform-identity.sh" }' \
+    "$arm_dir/pinned-copy.yml" > "$arm_dir/identity-after-suite.yml"
+  s219_pinned_mutant_red "identity step after suite" "$arm_dir/identity-after-suite.yml"
+
+  awk '{ print }
+       $0 == "        run: /bin/bash test/platform-identity.sh" {
+         print "        continue-on-error: true" }' \
+    "$arm_dir/pinned-copy.yml" > "$arm_dir/identity-continue-on-error.yml"
+  s219_pinned_mutant_red "identity step continue-on-error" "$arm_dir/identity-continue-on-error.yml"
 fi
 
 # --- S222: regression, the Linux job is as it was, and ci.yml has no macOS job

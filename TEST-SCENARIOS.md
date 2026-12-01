@@ -3254,10 +3254,13 @@ something new is being added.
   and from `name: CI macOS` to the end the file is compared byte for byte with
   the block written inline in the case (triggers `pull_request` and `push` to
   `main`; one job `macos` on `macos-latest` with `strategy.matrix.shard: [0, 1, 2]`,
-  `permissions: contents: read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the four steps
+  `permissions: contents: read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the five steps
   checkout (`actions/checkout@v4` with `fetch-depth: 0`, so the release tag
-  is present for S285), platform tools first on PATH, `brew install mawk`, and the suite
-  step with only `TEST_SHARD: ${{ matrix.shard }}` in its step `env` and
+  is present for S285), platform tools first on PATH, `brew install mawk`,
+  `run: /bin/bash test/platform-identity.sh` as a separate step before the suite
+  (after checkout, PATH setup and mawk installation, in every matrix job, with
+  no `continue-on-error`), and the suite step with only
+  `TEST_SHARD: ${{ matrix.shard }}` in its step `env` and
   `run: /bin/bash test/run.sh` as one command)
 - Then: the file exists, passes D1, and the D2 comparison is identical; any
   other content is red. A D1 failure prints the first three offending lines
@@ -3271,7 +3274,8 @@ something new is being added.
   suite or any shard (a `|| true` or `; exit 0` continuation, quoted or `?` keys,
   `if`/`continue-on-error`, a top-level `defaults`, a decoy job in a block
   scalar, an under-indented scalar), a missing or altered three-value matrix, a missing or altered step selector,
-  a deleted or duplicated job, a step that
+  a deleted or duplicated job, a removed identity step, an identity step moved
+  after the suite, `continue-on-error: true` on the identity step, a step that
   rewrites `test/run.sh` or writes `BASH_ENV`/PATH, a job `env:` that sets
   `S229_INNER` or `PLATFORM_IDENTITY_UNDER_TEST`, a changed trigger, trailing
   whitespace, tab indentation; every byte outside the alphabet (a lone CR
