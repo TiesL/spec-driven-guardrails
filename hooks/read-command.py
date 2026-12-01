@@ -9,9 +9,22 @@ which an innocent sentence got judged as a command.
 
 Output: NUL-separated records on stdout.
 
-    c<path>   the working directory from the input (once, first)
+    c<path>   first record: the working directory from the input (empty if
+              absent), unchanged
     t<token>  a token within the current segment
     e         end of a segment
+    c<path>   between segments (right after an `e`, before the next `t`): the
+              directory every following segment runs in, after a `cd` (A79)
+    u<reason> between segments: the directory of every following segment is
+              unknown; <reason> is one word from REASONS, never command text
+
+A later `c` or `u` record is written only when a segment's directory differs
+from the previous segment's, so a command with no `cd`/`pushd`/`popd` word and
+no operator run streams exactly as before #813. Following `cd` is reading, not
+policy: it lives here so the guard never re-reads shell text. The reader never
+runs anything and never touches the filesystem; it reads the JSON, `HOME`,
+`CDPATH` and its own working directory. Whether a directory exists is the
+guard's question.
 
 The leading type character is needed because a token may be empty
 (`git commit -m ""`); without it, an empty token couldn't be distinguished
@@ -26,6 +39,8 @@ Exit status:
 """
 
 import json
+import os
+import posixpath
 import re
 from typing import NamedTuple
 import sys
@@ -181,6 +196,290 @@ def tokenize(text):
     return [token.value for token in lexical_tokens(text)]
 
 
+# --- directory tracking (A79, #813) -----------------------------------------
+# The segment separators of the stream. A word token with one of these values
+# also ends a segment: the legacy stream compared values, not kinds, and the
+# byte-identity promise above keeps that.
+SEPARATORS = {";", "|", "||", "&", "&&", "\n", ";;", "|&"}
+MALFORMED = "malformed"
+LIST_END = {";", "\n", "&", ";;", MALFORMED, None}
+PIPES = {"|", "|&"}
+
+# The fixed reason words of a `u` record. The guard prints any other word as
+# "unrecognized", so a reason can never carry command text into a message.
+REASONS = (
+    "expansion", "oldpwd", "home", "cdpath", "arguments", "subshell",
+    "compound", "pipeline", "conditional", "operator", "unrecognized",
+)
+
+DIRECTORY_WORDS = {"cd", "pushd", "popd"}
+COMPOUND_PREFIX = {"!", "if", "then", "else", "elif", "do", "while", "until"}
+OPENERS = {"if", "while", "until", "for", "case", "select"}
+CLOSERS = {"fi", "done", "esac"}
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+# `{` too: brace expansion turns one operand into several.
+EXPANSION_CHARACTERS = set("$`*?[{")
+CD_OPTIONS = set("LPe@")
+
+
+def unknown(reason):
+    assert reason in REASONS
+    return ("u", reason)
+
+
+def operator_run(value):
+    """One operator followed only by line breaks is that operator (A79 rule 2).
+
+    `&&` + newline is `&&`, and a blank line is one newline. Any other run (a
+    newline then `&&`, `;&`, `||;`) is a syntax error or not modelled, and
+    the caller marks the directory after it unknown.
+    """
+    base = value.rstrip("\n") or "\n"
+    return base if base in SEPARATORS else MALFORMED
+
+
+def split_segments(tokens):
+    """[(words, operator after)], one item per `e` the stream will write."""
+    items = []
+    words = []
+    for token in tokens:
+        if token.kind == "operator":
+            operator = operator_run(token.value)
+        elif token.value in SEPARATORS:
+            operator = token.value
+        else:
+            words.append(token.value)
+            continue
+        items.append((words, operator))
+        words = []
+    items.append((words, None))
+    return items
+
+
+def command_word(words):
+    """Index and value of the command word, and what stood in front of it.
+
+    Skips `NAME=value` words, `{`, `!` and the compound keywords. A leading
+    `(` (glued to a word, as the lexer delivers it) marks a subshell and is
+    stripped from the command word.
+    """
+    flags = {"compound": False, "subshell": False, "braces": 0, "opens": 0}
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if word.startswith("("):
+            flags["subshell"] = True
+            word = word.lstrip("(")
+            if not word:
+                i += 1
+                continue
+            return i, word, flags
+        if ASSIGNMENT.match(word):
+            i += 1
+        elif word == "{":
+            flags["braces"] += 1
+            i += 1
+        elif word in COMPOUND_PREFIX:
+            flags["compound"] = True
+            if word in OPENERS:
+                flags["opens"] += 1
+            i += 1
+        else:
+            return i, word, flags
+    return i, None, flags
+
+
+def resolve_cd(arguments, state, environment):
+    """The directory a plain `cd <arguments>` moves to, or an unknown state."""
+    physical = False
+    operands = []
+    options = True
+    for argument in arguments:
+        if options and argument == "--":
+            options = False
+            continue
+        if options and argument.startswith("-") and len(argument) > 1:
+            if not set(argument[1:]) <= CD_OPTIONS:
+                return unknown("arguments")
+            for letter in argument[1:]:
+                if letter == "P":
+                    physical = True
+                elif letter == "L":
+                    physical = False
+            continue
+        options = False
+        operands.append(argument)
+
+    if len(operands) > 1:
+        return unknown("arguments")
+    home = environment.get("HOME")
+    if not operands:
+        if not home or not home.startswith("/"):
+            return unknown("home")
+        path = home
+    else:
+        operand = operands[0]
+        if operand == "":
+            return unknown("arguments")
+        if any(character in EXPANSION_CHARACTERS for character in operand):
+            return unknown("expansion")
+        if operand == "-":
+            return unknown("oldpwd")
+        if operand.startswith("~"):
+            if operand != "~" and not operand.startswith("~/"):
+                return unknown("home")
+            if not home or not home.startswith("/"):
+                return unknown("home")
+            path = home + operand[1:]
+        else:
+            path = operand
+            if (not path.startswith("/") and environment.get("CDPATH")
+                    and path not in (".", "..")
+                    and not path.startswith(("./", "../"))):
+                return unknown("cdpath")
+
+    if not path.startswith("/"):
+        if state[0] == "u":
+            return state
+        path = posixpath.join(state[1], path)
+    if not physical:
+        path = posixpath.normpath(path)
+    return ("c", path)
+
+
+class AndOrList:
+    """One and-or list: segments joined by `&&`, `||` and pipes."""
+
+    def __init__(self):
+        self.segments = []   # (moves directory, command word, words after it, operator before)
+        self.cd_seen = False
+        self.has_or = False
+        self.before_or = None
+
+    def end_state(self, state):
+        """The directory after the list (A79 rule 6)."""
+        if not self.cd_seen:
+            return state
+        if self.exit_idiom():
+            return self.before_or
+        if state[0] == "u":
+            return state
+        leading = True
+        seen_other = False
+        for moves, _, _, before in self.segments:
+            if moves and (seen_other or before == "||"):
+                leading = False
+            if not moves:
+                seen_other = True
+        if leading and not self.has_or:
+            return state
+        return unknown("conditional")
+
+    def exit_idiom(self):
+        """`cd X || exit [n]` and `cd X || return [n]` leave X."""
+        if len(self.segments) < 2:
+            return False
+        moves, word, rest, before = self.segments[-1]
+        if before != "||" or word not in ("exit", "return") or len(rest) > 1:
+            return False
+        return all(m and b in (None, "&&") for m, _, _, b in self.segments[:-1])
+
+
+def directory_states(items, base, environment):
+    """The directory state each segment runs in, left to right (A79 rules 1-7).
+
+    A small recognized subset: anything outside it that could change the
+    directory yields an unknown state, never a guess.
+    """
+    state = ("c", base)
+    states = []
+    in_subshell = False   # sticky: parenthesis depth is not modelled
+    in_function = False   # sticky: a function body's cd runs later, or never
+    depth = 0             # if/while/until/for/case/select nesting
+    groups = []           # open { } groups: [context reason or None, cd inside]
+    current = AndOrList()
+    before = None
+
+    for words, after in items:
+        if before == "||":
+            current.has_or = True
+            if current.cd_seen:
+                if current.before_or is None:
+                    current.before_or = state
+                state = unknown("conditional")
+        states.append(state)
+
+        moves = False
+        word = None
+        rest = []
+        if words:
+            index, word, flags = command_word(words)
+            rest = words[index + 1:]
+            in_subshell = in_subshell or flags["subshell"]
+            compound = flags["compound"] or depth > 0
+            depth += flags["opens"]
+            if word in OPENERS:
+                depth += 1
+            elif word in CLOSERS:
+                depth = max(depth - 1, 0)
+            for _ in range(flags["braces"]):
+                if before in PIPES:
+                    groups.append(["pipeline", False])
+                elif before in ("&&", "||"):
+                    groups.append(["conditional", False])
+                else:
+                    groups.append([None, False])
+            if word == "function" or (word or "").endswith("()") or rest[:1] == ["()"]:
+                in_function = True
+
+            if word in DIRECTORY_WORDS:
+                moves = True
+                group_reason = next((g[0] for g in reversed(groups) if g[0]), None)
+                if word != "cd":
+                    state = unknown("unrecognized")
+                elif in_subshell:
+                    state = unknown("subshell")
+                elif in_function:
+                    state = unknown("unrecognized")
+                elif compound:
+                    state = unknown("compound")
+                elif before in PIPES or after in PIPES or after == "&":
+                    state = unknown("pipeline")
+                elif group_reason:
+                    state = unknown(group_reason)
+                elif before == "||":
+                    state = unknown("conditional")
+                else:
+                    state = resolve_cd(rest, state, environment)
+            elif word not in ("git", "gh") and any(
+                    w.lstrip("(") in DIRECTORY_WORDS for w in words):
+                # `command cd x`, `builtin cd x`, `case ... a) cd y`.
+                moves = True
+                state = unknown("unrecognized")
+
+            if moves:
+                for group in groups:
+                    group[1] = True
+            if words[0] == "}" and groups:
+                context, moved = groups.pop()
+                if moved and (after in PIPES or after == "&"):
+                    state = unknown("pipeline")
+
+        current.segments.append((moves, word, rest, None if not current.segments else before))
+        current.cd_seen = current.cd_seen or moves
+
+        if after in LIST_END:
+            state = current.end_state(state)
+            if after == "&" and current.cd_seen:
+                state = unknown("pipeline")
+            if after == MALFORMED:
+                state = unknown("operator")
+            current = AndOrList()
+        before = after
+
+    return states
+
+
 def main():
     try:
         input_data = json.load(sys.stdin)
@@ -200,21 +499,30 @@ def main():
         cwd = ""
 
     try:
-        tokens = tokenize(without_heredocs(command))
+        tokens = lexical_tokens(without_heredocs(command))
     except ValueError:
         # Unclosed quoting. Don't guess at a reading.
         return 3
 
-    out = sys.stdout.buffer
-    out.write(b"c" + cwd.encode("utf-8", "surrogateescape") + b"\0")
+    items = split_segments(tokens)
+    # A79 rule 1: the base is the input cwd, or this process's own (the
+    # guard's $PWD, same process tree) when the input has none.
+    base = cwd or os.getcwd()
+    states = directory_states(items, base, os.environ)
 
-    separators = {";", "|", "||", "&", "&&", "\n", ";;", "|&"}
-    for token in tokens:
-        if token in separators:
-            out.write(b"e\0")
-        else:
-            out.write(b"t" + token.encode("utf-8", "surrogateescape") + b"\0")
-    out.write(b"e\0")
+    def encode(text):
+        return text.encode("utf-8", "surrogateescape")
+
+    out = sys.stdout.buffer
+    out.write(b"c" + encode(cwd) + b"\0")
+    written = ("c", base)
+    for (words, _), state in zip(items, states):
+        if words and state != written:
+            out.write(encode(state[0] + state[1]) + b"\0")
+            written = state
+        for word in words:
+            out.write(b"t" + encode(word) + b"\0")
+        out.write(b"e\0")
     out.flush()
     return 0
 
