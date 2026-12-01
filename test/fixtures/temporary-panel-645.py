@@ -9,6 +9,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'test/fixtures'))
+from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
 # #706: exact QA-owned substitutions; never derive freezes from candidate bytes.
 import runpy
 WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
@@ -2289,10 +2291,9 @@ def preservation_checks():
     check(result.returncode == 0, 'generated projection equality: ' + result.stdout + result.stderr)
     # Existing generation oracle must reject a real isolated projection edit.
     import tempfile
-    import shutil
     with tempfile.TemporaryDirectory(prefix='panel-projection-') as tmp:
         target = Path(tmp) / 'repo'
-        shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+        copy_tracked(ROOT, target)
         for path in ('WORKFLOW.md', 'adapters/codex/AGENTS.md', 'AGENTS.md'):
             projection = target / path
             original = projection.read_bytes()

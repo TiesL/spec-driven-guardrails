@@ -4,11 +4,8 @@
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 sandbox_create; trap sandbox_destroy EXIT
-mkdir -p "$SANDBOX/tree"
-python3 - "$TEST_REPO_ROOT" "$SANDBOX/tree" <<'PY'
-import shutil,sys
-shutil.copytree(sys.argv[1],sys.argv[2],dirs_exist_ok=True,ignore=shutil.ignore_patterns('.git','__pycache__'))
-PY
+# Tracked files only (A76): untracked local state cannot reach the lint tree.
+sandbox_copy_tracked tree >/dev/null || fail "tracked copy of the repo failed"
 lint() { CHECK_SKIP_SHELLCHECK=1 PYTHONPYCACHEPREFIX="$SANDBOX/pycache" /bin/bash "$TEST_REPO_ROOT/check" --no-tests "$SANDBOX/tree" > "$SANDBOX/lint-output" 2>&1; lint_rc=$?; }
 green() { lint; [ "$lint_rc" = 0 ] || fail "baseline lint: $(tail -20 "$SANDBOX/lint-output")"; }
 red() {
