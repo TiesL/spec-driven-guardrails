@@ -16691,6 +16691,103 @@ Script-only change; no contract text (`skills/`, `policy/`), no category-list ch
   retiring #796 is by its own terms.
 - Effort: small. About 10 lines of shell, header and F36 text, two scenarios.
 
+### A76 — One tracked-files-only copy helper for the test suite's repository-root copies (#687; epic #799; F43)
+
+Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `8e1b358`. A76
+is the next free number (heading grep over every remote branch: highest is A74; A75 is
+#761's, on its own WIP branch). No contract text; every change site is under `test/`.
+
+- **Reproduction (AC4 evidence base; commands on #687).** Shared checkout, which has the
+  untracked symlink `.guardrails/source` and an untracked `.codex/`: s534, s548, s593
+  fail in 14s with `shutil.Error` (the copy follows `.guardrails/source` back into the
+  repository, to a path 32 levels deep); s587 fails in 14s; s274 had not finished after
+  280s. A fresh clone at the same commit: s534, s548, s587, s593 pass (4-9s each); s274
+  passes in 374s. Re-adding the two untracked things to the fresh clone separates the
+  causes: symlink plus `.codex/` fails s534 and s587; `.codex/` alone passes s534, s587,
+  s593; the symlink alone fails s593. The cause is `.guardrails/source`; `.codex/` is
+  not a cause.
+- **s587 explained.** `test/cases/s587_release_review.sh` runs `epic-651.py`, which runs
+  `release-663.py`; that fixture calls the S548 mechanical oracle (`release-663.py:280`),
+  which is `stage-selection-647.py` and its `copytree` of the root. s587 therefore has no
+  copier of its own; it fails because the S548 oracle it embeds fails. Fixing the
+  stage-selection copier fixes s587. `merge-risk-646.py` (s605-s678) has the same defect
+  and is not in the named list only because those cases were not run in that session.
+- **s274 is slow in a clean clone, not only in the shared checkout.** It runs the full
+  `check --no-tests` on its copy one time as a baseline and once per mutation arm; 178s
+  user CPU in a clean clone. The recursive copy makes it worse (the copy carried 415 MB at
+  four minutes) but is not the whole cost. AC4's "after is lower" is therefore measured per
+  case, and the PR records the s274 clean-clone time as the floor; a larger drop for s274
+  is out of scope (it is #528 territory).
+- **Decision 4 (reproduce first): done above.** Product's decision 5 settled below;
+  decision 3 handed back to Product (below).
+- **Module: one Python implementation, `test/fixtures/tracked_copy.py`.** Interface:
+  `copy_tracked(src, dst, *, exclude=(), with_git=False)` and the CLI
+  `tracked_copy.py SRC DST [--exclude NAME]... [--with-git]`. Shell callers use the CLI
+  (and `sandbox_copy_tracked [name]` in `test/lib.sh` is a three-line wrapper that calls
+  it), so there is one definition and no second adapter. Python callers in
+  `test/fixtures/` import it with `sys.path.insert(0, str(Path(__file__).parent))`; the
+  inline Python in s274 calls the CLI. It does not live in `lib/` (shipped product code,
+  adopted by projects; a test helper has no business there).
+- **Behavior (the Seam is `git ls-files`).**
+  - The file list is `git -C src ls-files -z --cached`, with `GIT_DIR`, `GIT_WORK_TREE`
+    and `GIT_INDEX_FILE` removed from the environment (the suite also runs under hooks).
+    Untracked and ignored paths are never listed: that is the whole fix (AC1), and it needs no
+    per-copier list of names.
+  - Content comes from the working tree, so uncommitted edits to tracked files are copied
+    (AC3). A listed path missing in the working tree (deleted, not staged) is skipped, not an
+    error. A tracked symlink is copied as a link (`follow_symlinks=False`). A gitlink
+    (mode 160000) is skipped. Mode bits are kept (`copy2`).
+  - **New files must be added.** An untracked, not-yet-added file is not copied. This is
+    deliberate: `--others` would also copy `.codex/`, which AC1 forbids. A Developer or QA
+    file under test needs `git add -N` (intent-to-add lists it) before the suite sees it
+    in a copy. The helper's header and the PR say so.
+  - `.git` is never copied unless `with_git=True` is passed. Today
+    `merge-risk-646.py` copies it by accident (its ignore list is only `__pycache__`);
+    the Developer removes the need or passes the flag and names the reason.
+  - A source that is not a git work tree is an error (non-zero, message on stderr); no
+    silent fallback to a full copy, because that fallback is the defect.
+  - `exclude` is for names a test excludes for its own meaning, never for untracked state.
+- **Decision 5 (which copiers): the five Product and AC2 named.** `s274`,
+  `stage-selection-647.py:576`, `temporary-panel-645.py:2295`, `merge-risk-646.py:1271,1288`
+  and `s412_role_stage_dispatch.sh:68` (its clone-then-overlay keeps the clone; only the
+  overlay `copytree` becomes the helper). The four `codex-*.py` fixtures that copy the
+  root (`455`, `507`, `544`, `594`) already exclude `.guardrails` and carry
+  meaning-bearing exclusions (`prep`, `CLAUDE.md`, `.claude`, `.agents`); moving them needs a
+  per-fixture proof that `exclude` can express each one. They are left alone in this item
+  and recorded as a follow-up. `lib/`-only and `cp -R` copiers copy no root and stay.
+- **AC consistency (#687).** AC1, AC3, AC4 consistent. **AC2 is narrowed by this design:**
+  it says "each root copier ... none carries its own ignore list for the repo root", but
+  `codex-455/507/544/594` stay on their own lists (four of the nine root copiers listed by
+  `git grep -l copytree`); the `s274` one-definition lint is untouched. Reason: they are
+  not affected by the defect and need a separate equivalence proof. Product or the
+  maintainer confirms the narrowing, or widens the item.
+- **Reserved paths (touches).** `test/fixtures/merge-risk-646.py` matches the
+  `hard_stops.autonomy` pattern `test/fixtures/merge-risk**` of `policy/merge-autonomy.json`,
+  so the PR needs human approval and no autonomous merge. The new `tracked_copy.py`
+  is not reserved by name. Whether the S628 closure resolver, which follows files reached
+  from the reserved cases, must list it is for QA to answer first by running S628/S627 with the
+  helper imported from `merge-risk-646.py`; if it fails, the fix is one entry in the
+  resolver's list, not a rename. `test/run.sh` and `check` are not edited.
+- **Seams for QA (S819 reserved for #687).** (1) Helper unit case on a scratch git repo:
+  a tracked file is copied; an untracked file, an ignored file, a `.guardrails/source`
+  symlink loop and a `.codex/` directory are not; a tracked file edited and not committed
+  is copied with the edit; a tracked file deleted in the work tree is skipped; a tracked
+  symlink stays a link; a non-git source exits non-zero. (2) Red-before-green:
+  s534, s548, s587, s593 fail with an untracked symlink to the root and pass with the
+  helper, in a copy of the clone (never in the shared checkout). (3) Static guard: no
+  `copytree(ROOT ...)` with an `ignore_patterns` on the five files above (a `git grep`
+  assert, so a new copier cannot reintroduce its own list).
+- **Genuine decisions.** (a) Product's decision 3, the F heading: handed back to
+  Product. Recommendation: no new F heading; add one sentence to F43 (suite results do
+  not depend on untracked local state) and keep `Covers: F32, F43`. PRD.md is not on the
+  contract-text list. (b) The AC2 narrowing above (leave `codex-455/507/544/594`):
+  recommendation: accept, with a follow-up issue.
+- **Violated when:** a copy contains a path that `git ls-files` does not list; an uncommitted
+  edit to a tracked file is missing from the copy; one of the five files again builds
+  its own ignore list for the root; a non-git source copies anyway; the helper is placed
+  under `lib/`.
+- Effort: small to medium. About 45 lines of Python, 5 call-site edits, one case file.
+
 ### A79 — The command reader follows `cd`: one directory per segment, an explicit "unknown" record, and fail-closed only where the verdict reads the directory (#813; epic #799; F7) — Proposed, pending maintainer acceptance
 Evidence base: `release/799-pipeline-friction` = bf76079. Tags: [V] verified, [A] Architect decision, [M] maintainer decision needed.
 
