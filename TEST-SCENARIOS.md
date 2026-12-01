@@ -16134,7 +16134,7 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
   (2) exit 0, every row of (3) is refused as "cannot follow (unrecognized)";
   the controls and `echo x&>f` are regression guards
 
-### S844 — a << the shell does not read as a heredoc (in single quotes, in a comment, in double quotes without $( or a backquote) cannot hide the next line from the guard; a real heredoc body stays data and the command after its terminator is judged (#813 AC5; D813-1; A79 L4 heredoc as amended R2-b)
+### S844 — a << the shell does not read as a heredoc (in single quotes, in a comment, in double quotes without $( or a backquote) cannot hide the next line from the guard, a << the reader cannot classify is cut only when a terminator line backs it, and the reader never reads a command less well than the base; a real heredoc body stays data and the command after its terminator is judged (#813 AC5; D813-1; A79 L4 heredoc as amended R2-b and R3)
 **Covers:** F7
 - Given: W on `wip/1-x` and M on `main` as in S843
 - When: the guard judges each command; lines are joined by a newline
@@ -16155,18 +16155,51 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
   passes in W; (4) `git status x#<<EOF` + line `git push origin main` passes
   in W: a `#` inside a word is literal (L2), so this is a real, unterminated
   heredoc and bash and zsh run no push (verified on macOS: bash 3.2 and zsh
-  print `x#` only)
+  print `x#` only); round 3 (A79 R3, seams (a)-(d)): (5) the nested-quote
+  idiom `git commit -m "$(printf '%s' "x"; cat <<'EOF'` + `fix: 5" display`
+  + `EOF` + `)"` is refused in M and passes in W, and with
+  `&& git push origin main` appended it is refused in W; (6) each of these,
+  followed by a line `git push origin main`, is refused in W:
+  `echo "$(date) <<EOF"`, `echo "$(printf x) <<EOF"`, the backquote forms
+  `` echo "`date` <<EOF" `` and `` echo "`printf x` <<EOF" ``,
+  `echo "$((1+1)) <<EOF"`, `echo $((1<<x))`, `x=$((1<<EOF))`,
+  `echo ${x:-<<EOF}` and `echo "$(echo "<<EOF")"`; `echo "$(date) <<EOF"`
+  + line `git commit -m x` is refused in M; (7) fallback, in M: the (5)
+  command without its `EOF` and `)"` lines
+  (`git commit -m "$(printf '%s' "x"; cat <<'EOF'` + `fix: 5" display`) is
+  refused, and `echo "$(date) <<EOF"; git commit -m x` + a line `it's` (the
+  uncut rest cannot be read, the quote-blind reading can) is refused (bash
+  runs the first line before its syntax error, verified on macOS bash 3.2);
+  (8) real usage with `don't` and an odd `"` passes in W:
+  `msg=$(cat <<'EOF'` + `fix: don't 5" display` + `EOF` +
+  `) && git commit -m "$msg"` (refused in M),
+  `cd "$(pwd)" && cat > f <<'EOF'` + `don't` + `EOF`, and the commit idiom
+  `git commit -m "$(cat <<'EOF'` + `fix: don't 5" display` + `EOF` + `)"`;
+  (9) documented residual (A79 R3), pinned as it stands at the base and at
+  5ba9d95: `echo "$(date) <<EOF"` + line `git push origin main` + line `EOF`
+  passes in W (an uncertain `<<` with a later line equal to its delimiter
+  cuts the lines between; it needs a deliberate terminator line)
 - Falsifiers: a `<<` in a comment, in single quotes or in double quotes
   without an earlier `$(`/backquote cutting the following lines from the
   guard stream, so the push or commit is never judged (base and round-1
   head); a heredoc body judged as commands; the command after a terminator
   not judged; the idiom's odd `"` read as an open quote so the reader fails
   and the guard passes a commit on `main`; `x#<<EOF` read as a comment
-  (A79 R2-b corrects round 2's check: it is a real heredoc)
-- Test seam: guard end to end (A79 seam 3, "Seams for QA, round 2")
+  (A79 R2-b corrects round 2's check: it is a real heredoc); round 3: a
+  nested `"` inside `"$(` before the `<<` stops the cut, so the body's odd
+  `"` makes the reader exit 3 and the guard pass the commit on `main`
+  (5ba9d95; the base refuses it); an uncertain `<<` with no terminator line
+  cutting the next lines (base and 5ba9d95); an unreadable result after the
+  pass exiting 3 instead of falling back to the base's quote-blind reading;
+  real usage with `don't` and an odd `"` refused in W; the residual (9)
+  changing without a design amendment
+- Test seam: guard end to end (A79 seam 3, "Seams for QA, round 2" and
+  "Round 3" seams (a)-(d))
 - Case file: `test/cases/s844_guard_heredoc_lookalike_cannot_hide.sh`. Red
-  at the QA head: every row of (1) exits 0; (2), (3) and (4) are regression
-  guards
+  at the round-2 QA head: every row of (1) exits 0; (2), (3) and (4) are
+  regression guards. Red at the round-3 QA head (5ba9d95's reader): (5)'s M
+  and `&& git push` rows and every row of (6) exit 0; (7) and (8) are
+  regression guards, and (9) pins the residual
 
 ### S845 — a HOME+= or CDPATH+= append assignment touches HOME or CDPATH like HOME= does, and a cd into a directory the shell cannot enter leaves the command judged as a cd the guard cannot follow, never in that directory (#813 AC4; D813-2; A79 rules 3, 4, the guard as amended R2-c)
 **Covers:** F7
@@ -16205,3 +16238,17 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
   in (3) the commit and both pushes exit 0; `HOME+=/main-repo cd &&` and the
   `CDPATH+=` guard row are already refused (fallback and missing directory)
   and are regression guards
+
+### S850 — the guard-mode heredoc pass reads a command in one forward scan: 5000 lines of a << lookalike followed by a push line are read in under 1 s, and the push line is still a segment (#813 AC5; A79 R3)
+**Covers:** F7
+- Given: the reader, input cwd `/s`
+- When: the reader reads a command of 5000 lines `echo '<<EOF'` followed by
+  a line `git push origin main`
+- Then: the reader exits 0 within 1 s wall time (reader start included), and
+  the stream holds the segment `git push origin main`
+- Falsifiers: the pass re-lexes the kept text for every `<<` match
+  (quadratic: about 70 s at 5ba9d95, review round 3 of PR #830); the push
+  line cut from the stream
+- Test seam: the reader stream (A79 "Round 3", reader seam)
+- Case file: `test/cases/s850_reader_heredoc_pass_linear.sh`. The reader runs
+  under a 10 s cap. Red at the round-3 QA head: not read within 10 s
