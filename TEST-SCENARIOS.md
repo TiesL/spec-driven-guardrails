@@ -15269,7 +15269,7 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
 - Test seam: stdout lines and exit status against the fake `gh`
 - Case file: `test/cases/s811_pipeline_log_fields_reason_per_id.sh`
 
-### S812 — A log written wholly in the `agent=<id> model=<m>` form prints byte-identical output to the output at the base, and the change touches nothing under `skills/` (#803 AC5; A73)
+### S812 — A log written wholly in the `agent=<id> model=<m>` form prints byte-identical output to the output at the base (#803 AC5; A73)
 **Covers:** F38
 - Given: a golden fixture log in the current form: heading; a complete line;
   a line missing `continued=`; a line with `continued=maybe` and no `rule=`;
@@ -15287,20 +15287,22 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
   big and cleared lines as in S319's `L_*` shapes, with `claude-opus-5-5` as
   the model; the Developer fixes it in the case file together with the golden
   bytes. Also the existing S319, S344 and S742 fixtures
-- When: the script runs on the golden fixture; `git diff --name-only <base>`
-  is read for the change set
+- When: the script runs on the golden fixture
 - Then: stdout equals the golden bytes (SHA-256 of the golden stdout is
   computed at the base and pinned in the case file) with exit 0; no
   no-dispatch line is printed; S319, S344 and S742 stay green unchanged (S742
   still reads a `resource:` line carrying `model=` as a dispatch line, and a
   `resource:` line that carries an id and no model form does not rebind an
-  id-bearing dispatch line); no path under `skills/` or `lib/` is in the
-  change set
+  id-bearing dispatch line)
 - Falsifier: any label change (`agent=` to another spelling) or reordered
-  output fails the byte comparison; an edit to `skills/role-contracts/
-  ORCHESTRATOR.md` fails the path check
-- Test seam: stdout bytes of the script and the committed change set
+  output fails the byte comparison
+- Test seam: stdout bytes of the script
 - Case file: `test/cases/s812_pipeline_log_fields_old_form_unchanged.sh`
+- Amended by #803 (OR19, durable scope): the change-set arm is dropped (no path
+  under `skills/` or `lib/` in `git diff --name-only 5466525`). It checked
+  #803's own PR scope, which Review verifies there, and it fails on any later
+  legitimate edit to `skills/` or `lib/` (#684 and #804 made it fail at the
+  merged base). The golden byte comparison, the durable part, stays.
 
 ### S813 — review-rounds.sh counts the #792 shape as two Review rounds, numbers and planning-after over counted rounds only, and names each left-out lens-Adapter comment (#804 AC1, AC2, AC3)
 **Covers:** F42

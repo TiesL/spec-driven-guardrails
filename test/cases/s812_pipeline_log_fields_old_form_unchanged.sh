@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S812 — a log in the old agent=<id> model=<m> form prints byte-identical output to the base, and the change touches nothing under skills/ or lib/ (#803 AC5; A73)
+# S812 — a log in the old agent=<id> model=<m> form prints byte-identical output to the base (#803 AC5; A73)
 # Covers: F38
 #
 # Seam: `pipeline-log-fields.sh <issue>` against a fake `gh` on PATH serving a
@@ -35,7 +35,6 @@ run() {
 }
 H='Pipeline log'
 
-BASE=5466525
 GOLDEN_SHA=9d150ab3ee444684d8fe24764455e25b2b93e8bae0baf28fd37830df7a3dea49
 
 run "$H
@@ -50,13 +49,5 @@ run "$H
 got="$(printf '%s\n' "$out" | shasum -a 256 | cut -d' ' -f1)"
 [ "$got" = "$GOLDEN_SHA" ] || fail "S812 — stdout differs from the golden bytes: $out"
 grep -q 'no dispatch line recognised' <<<"$out" && fail "S812 — no-dispatch line printed for a log with dispatch lines"
-
-# Change set: nothing under skills/ or lib/ (skipped when the base is not in this clone).
-if git -C "$TEST_REPO_ROOT" rev-parse -q --verify "$BASE^{commit}" >/dev/null 2>&1; then
-  changed="$(git -C "$TEST_REPO_ROOT" diff --name-only "$BASE" HEAD 2>/dev/null)"
-  if grep -qE '^(skills|lib)/' <<<"$changed"; then
-    fail "S812 — the change set touches skills/ or lib/"
-  fi
-fi
 
 test_done
