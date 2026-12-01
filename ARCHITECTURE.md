@@ -16788,9 +16788,9 @@ is the next free number (heading grep over every remote branch: highest is A74; 
   under `lib/`.
 - Effort: small to medium. About 45 lines of Python, 5 call-site edits, one case file.
 
-### A81 — Per-case timing in the runner and a verified three-way macOS case partition (#829; epic #799; F1, F43)
+### A81 — Per-case timing in the runner and a verified three-way macOS case partition (#829; epic #799; F1, F43; Accepted 2026-12-01)
 
-Status: Proposed, Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction`
+Status: Accepted 2026-12-01 ([maintainer acceptance](https://github.com/TiesL/spec-driven-guardrails/issues/829#issuecomment-7303157549)), Architect, Planning. Base `release/799-pipeline-friction`
 `7e82af9`. This checkout ends at A76; A79/A80 were not present to inspect. This
 entry makes no change to #834's slow-case implementation work.
 
