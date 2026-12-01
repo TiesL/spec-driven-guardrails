@@ -1,10 +1,11 @@
-"""QA's exact four-pair A78 freeze on the moving release merge base."""
+"""QA's exact four-pair A78 freeze on the recorded pre-change base."""
 import json
 from pathlib import Path
 import subprocess
 root = Path(__file__).resolve().parents[2]
 pairs = json.loads((root / 'test/fixtures/backlog-698-substitutions.json').read_text())['changes']['skills/role-contracts/SKILL.md']
-base = subprocess.check_output(['git', 'merge-base', 'HEAD', 'origin/release/799-pipeline-friction'], cwd=root).decode().strip()
+base = '7e82af9dccb80f3720b72ca012b0bd29c17e7749'
+assert subprocess.run(['git', 'merge-base', '--is-ancestor', base, 'HEAD'], cwd=root).returncode == 0, 'S849: historical base must be an ancestor of HEAD'
 source = subprocess.check_output(['git', 'show', base + ':skills/role-contracts/SKILL.md'], cwd=root)
 expected = source
 for old, new in pairs:

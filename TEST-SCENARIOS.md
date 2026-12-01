@@ -15650,7 +15650,7 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
 
 **Covers:** F60
 
-- Given: the four literal A78 pairs in `backlog-698-substitutions.json` and the current release merge base.
+- Given: the four literal A78 pairs in `backlog-698-substitutions.json` and the recorded pre-change historical base `7e82af9dccb80f3720b72ca012b0bd29c17e7749`, verified as an ancestor of HEAD.
 - When: the pair fixture reconstructs the expected role contract and whole-file freeze consumers load the same pairs.
-- Then: every old side occurs once, only the four replacements are admitted, and omitting or reversing a pair or appending one byte differs from expected. Existing historical bases and whole-file freezes remain. The merge base is determined dynamically, not pinned to a PR head.
+- Then: every old side occurs once, only the four replacements are admitted, and omitting or reversing a pair or appending one byte differs from expected. Existing historical bases and whole-file freezes remain. The source stays fixed when the release ref advances or is removed, and is not pinned to a PR head.
 - Seam: the contract file bytes and literal pair table. Case: `test/cases/s849_chain_exact_allowance.sh`; affected whole-file consumers: S626, S659, S725, S627, S709, S764, S548/S534.
