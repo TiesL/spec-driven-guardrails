@@ -15459,3 +15459,79 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
 - Case file: `test/cases/s816_review_rounds_lens_failopen.sh`. Green today for
   arms A-D (a regression guard); arms E and F are red at df41384 only in that
   they need the lens PR to count 2.
+
+### S819 — root copies in the suite take tracked files only, through one helper; untracked local state cannot change a result (#687 AC1, AC2, AC3; A76)
+**Covers:** F43
+- Shared seam: the A76 helper `test/fixtures/tracked_copy.py`, as the CLI
+  `tracked_copy.py SRC DST [--exclude NAME]... [--with-git]` and as
+  `copy_tracked(src, dst, *, exclude=(), with_git=False)`. One case file,
+  three lettered arms.
+- **S819a — the helper (A76 behavior; AC3).**
+  - Given: a scratch git repository holding, committed: `tracked.txt`,
+    `edited.txt`, `deleted.txt`, `sub/dir/nested.txt`, an executable
+    `exec.sh`, a symlink `link-file` to `tracked.txt`, a symlink `link-dir`
+    to `sub`, a `.gitignore` naming `ignored.txt` and `/.guardrails/source`,
+    and a gitlink `gl` (mode 160000, empty directory in the work tree); then,
+    not committed: `edited.txt` changed, `deleted.txt` removed from the work
+    tree, `intent.txt` added with `git add -N`, an ignored `ignored.txt`, an
+    untracked `untracked.txt`, an untracked `.guardrails/source` symlink to
+    the repository's own root (a loop) and an untracked `.codex/config.toml`
+  - When: the CLI copies it (A1) by default, (A2) with `GIT_DIR`,
+    `GIT_WORK_TREE` and `GIT_INDEX_FILE` pointing at another repository,
+    (A3) with `--with-git`, (A4) with `--exclude sub`, (A5) into an existing
+    empty directory; (A6) `copy_tracked()` is imported from
+    `test/fixtures` and called without and with `with_git=True`; (A7) the
+    CLI and `copy_tracked()` get a plain directory that is not a git work
+    tree
+  - Then: in A1, A2, A3, A5 and A6 the copy holds exactly `.gitignore`,
+    `edited.txt`, `exec.sh`, `intent.txt`, `link-dir`, `link-file`,
+    `sub/dir/nested.txt` and `tracked.txt` (files and symlinks, `.git` left
+    out of the count), with exit 0; `edited.txt` holds the uncommitted
+    content; `exec.sh` stays executable; `link-file` and `link-dir` are
+    symlinks with their original targets; no `deleted.txt`, `ignored.txt`,
+    `untracked.txt`, `.guardrails`, `.codex` or `gl`. `.git` is absent in
+    A1 and A6 without the flag and present with it (A3, A6), and the A3
+    copy resolves the source's HEAD. A4 is the same set without `sub/`. A7
+    exits non-zero with a message on stderr (the CLI) or raises (the Python
+    call), and copies nothing: no silent fallback to a full copy
+  - Falsifiers: a list built with `--others` copies `.codex/` and
+    `untracked.txt`; `git show HEAD:` content loses the `edited.txt` edit;
+    following symlinks recurses through `.guardrails/source` or turns
+    `link-dir` into a directory; a fallback to `copytree` for a non-git
+    source copies `file.txt`; an inherited `GIT_DIR` lists the other
+    repository's files
+- **S819b — the copier-backed cases with untracked local state (AC1, AC3; F43).**
+  - Given: a clone of the checkout under test at its HEAD, with the
+    checkout's uncommitted edits to tracked and intent-to-add files applied
+    (`git diff --binary HEAD`), plus an untracked `.guardrails/source`
+    symlink to the clone's own root and an untracked `.codex/config.toml`
+    (the maintainer's shared-checkout state of #687)
+  - When: the cases `s534_stage_selection`, `s548_stage_selection`,
+    `s587_release_review`, `s593_temporary_panel` and
+    `s626_merge_risk_skill_own_file` run from that clone (one per copier:
+    `stage-selection-647.py`, its S548 oracle reached through
+    `release-663.py`, `temporary-panel-645.py`, `merge-risk-646.py`)
+  - Then: each exits 0, the same result as in a fresh clone
+  - Falsifier: a copier that keeps `shutil.copytree` of the root follows
+    `.guardrails/source` and fails with `shutil.Error` (A76 reproduction)
+  - s274 is left out of this arm: it takes minutes even in a clean clone
+    (A76); arm c and AC1's `./check` run in the maintainer's checkout cover it
+- **S819c — no root copier keeps its own copy (AC2).**
+  - Given: the source of `test/cases/s274_one_definition_lint.sh`,
+    `test/cases/s412_role_stage_dispatch.sh`,
+    `test/fixtures/stage-selection-647.py`,
+    `test/fixtures/temporary-panel-645.py` and
+    `test/fixtures/merge-risk-646.py`, and every file under `test/`
+  - Then: each of the five names `tracked_copy` or `sandbox_copy_tracked`;
+    s274 holds no `copytree(` call; s412 has no `copytree(source, ...)`
+    overlay; no file under `test/` calls `copytree(ROOT, ...)` on the whole
+    root except the four codex fixtures `codex-455.py`, `codex-507.py`,
+    `codex-544.py` and `codex-594.py` (left to #823; when #823 moves them,
+    it shrinks this allowance)
+  - Falsifier: a new or reverted fixture copying the root with its own
+    ignore list
+- Test seams: S819a the helper's CLI and Python interface on a scratch
+  repository; S819b exit status of existing cases in a clone; S819c source
+  text. Red at the QA head: the helper does not exist (S819a), the copiers
+  follow the symlink (S819b) and still call `copytree` on the root (S819c)
+- Case file: `test/cases/s819_tracked_copy_helper.sh`
