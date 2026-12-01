@@ -254,7 +254,7 @@ if [ -n "$base_ref" ]; then
   for f in skills/role-contracts/ORCHESTRATOR.md test/behavior/orchestrator-scenarios.md skills/role-contracts/orchestrator-rules.tsv; do
     python3 -I - "$R" "$base_ref" "$f" <<'PY706'
 from pathlib import Path
-import runpy,subprocess,sys
+import json,runpy,subprocess,sys
 root,base,path=sys.argv[1:]
 a=runpy.run_path(str(Path(root)/'test/fixtures/wip-706-substitutions.py'))
 before=subprocess.check_output(['git','-C',root,'show',base+':'+path])
@@ -264,6 +264,12 @@ def reconstructed(baseline):
     pairs=a['TABLE'].get(path, [])
     if pairs and all(baseline.count(new.encode()) == 1 for old,new in pairs):
         baseline=a['restore'](path,baseline)
+    elif pairs and any(baseline.count(new.encode()) == 1 for old,new in pairs):
+        # A base holding only the earlier sanctioned pairs (a later amendment,
+        # e.g. #684, is not yet on main): compare against the fixed historical
+        # base plus the whole table, as S725/S627 do. Never looser.
+        baseline=subprocess.check_output(['git','-C',root,'show',json.loads(
+            (Path(root)/'test/fixtures/wip-706-substitutions.json').read_text())['base']+':'+path])
     return a['controls'](path,baseline)
 
 def accepts(baseline, data):
@@ -275,7 +281,11 @@ import json
 historical_ref=json.loads((Path(root)/'test/fixtures/wip-706-substitutions.json').read_text())['base']
 historical=subprocess.check_output(['git','-C',root,'show',historical_ref+':'+path])
 sanctioned=a['controls'](path,historical)
-for state,baseline in (('pre-integration',historical),('post-integration',sanctioned)):
+states=[('pre-integration',historical),('post-integration',sanctioned)]
+base_pairs=a['TABLE'].get(path, [])
+if any(before.count(n.encode()) == 1 for o,n in base_pairs) and not all(before.count(n.encode()) == 1 for o,n in base_pairs):
+    states.append(('partial-integration',before))
+for state,baseline in states:
     assert accepts(baseline, sanctioned), 'S709/'+state+'/unchanged sanctioned bytes: '+path
     mutants=[('extra byte',sanctioned+b'\n')]
     for index,(old,new) in enumerate(a['TABLE'][path]):

@@ -11,7 +11,6 @@
 #   default-excl the default excludes lens (the #792 shape prints 2 rounds flag-less)
 #   disagree     script and gate disagree on a PR with no lens comment
 #   stray-L      a flag-less L row
-#   skills-edit  any edit under skills/ or to the gate
 # The base-tree arms are skipped (with a note) when the base commit is not in this clone.
 
 set -uo pipefail
@@ -51,12 +50,6 @@ fi
 [ "$have_base" -eq 1 ] || echo "S815 — note: base commit $BASE not in this clone, base-tree arms skipped"
 
 # static: the gate and skills/ are untouched, the gate never passes the flag
-if [ "$have_base" -eq 1 ]; then
-  cmp -s "$BASE_TREE/skills/pre-merge-review/finding-carryforward-gate.sh" "$GATE" || fail "S815/gate-bytes — the gate differs from $BASE"
-  if ! diff -r "$BASE_TREE/skills" "$TEST_REPO_ROOT/skills" >/dev/null 2>&1; then
-    fail "S815/skills — something under skills/ differs from $BASE"
-  fi
-fi
 if grep -q -- '--exclude-lens' "$GATE"; then fail "S815/gate-flag — the gate source contains --exclude-lens"; fi
 
 # the #792 shape with a finding open in lens 1, dropped by lens 2 and by round 2

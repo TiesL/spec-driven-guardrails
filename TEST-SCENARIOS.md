@@ -6116,7 +6116,8 @@ behind `orchestrator-diff.sh`, with a stub `claude` named by `CLAUDE_BIN`.
 No test calls a model, `gh` or the network. The Developer runs every new
 test red on `main` b43ee55 (or on the branch before the matching change)
 before making it green; QA assesses that evidence and does not execute
-tests. The `OB<n>` scenarios are not `S` rows: they are nondeterministic
+tests (the split in force for #499; from #684, A72 D2, QA runs its own
+new cases to red and the Developer runs them to green). The `OB<n>` scenarios are not `S` rows: they are nondeterministic
 acceptance evidence (AC12), traced through the inventory's `covered_by`.
 
 ### S309 — the one session-context output is within budget in the worst case, carries no rule text, and is wired as one SessionStart command without --slot (#499 AC4, AC6; amended by #750 A66 D2)
@@ -8628,6 +8629,7 @@ and S380's #590 live-evidence boundary.
 - Given: Multiple QA reports exist or the original working tree is unavailable.
 - When: QA, OR15 and Reviewer text are checked with per-obligation controls.
 - Then: A changed handoff links a new report explicitly superseding and retaining prior reports; missing/unreadable evidence leaves resume unresolved. OR15 adds the applicable QA artifact, comparison log and finding/resolution links while retaining existing fields; Reviewer verifies provenance and test fidelity. QA still writes no test code.
+- Amended by #684 (A72 D1): QA writes the test code that claims its scenarios and no application code; the `qa-scope` pin requires that scope (S800's witness) instead of "QA writes no test code".
 - Evidence boundary: Existing scenario/file sync and S210 remain unchanged; no gate relaxation or scope expansion is part of this functionality.
 
 ### S466 — OR46 comparison is read-only and logs complete provenance
@@ -8638,6 +8640,7 @@ and S380's #590 live-evidence boundary.
 - When: Loaded OR46(c) and detailed role-contract comparison instructions are checked.
 - Then: Inputs identify repository, selected report, full head and applicable base; git show and git apply reconstruct outside the repository with both hashes verified. Whole-file byte comparison returns 0 match, 1 different, 2 unusable; only 0 permits Review. Main merges require re-application, differences require findings and owning-role resolution plus a new QA artifact and matching comparison. Each attempt logs the exact A49 QA provenance fields, using unavailable for unknown identities.
 - Evidence boundary: The command belongs in role-contract text; the orchestrator authors no reconciliation patch. Detailed instruction syntax is pinned here, not duplicated into the injected core.
+- Amended by #684 (A72 D4, addendum 1 D9): OR46's pre-Review clause also names QA test-file provenance, appended after the pinned literal (`, then check QA test provenance (`SKILL.md`)`), and the role-contract comparison section adds the `qa_commits`/`qa_tests` report lines, the `git log --no-merges` command and the `QA test provenance:` log line (S804, S805). The scenario comparison above, its script and its pins stay `TEST-SCENARIOS.md`-only; the `no-agent-compare-head` pin (and `wip-promotion-706.py` `each-round-artifact`) is unchanged: the literal `before each Review compare applicable QA artifact to that head` stays byte-identical in OR46.
 
 ### S467 — Comparison reference rejects byte changes and unusable artifacts
 
@@ -8667,6 +8670,7 @@ and S380's #590 live-evidence boundary.
 - Then: OR46 exempts the QA artifact, comparison and associated Reviewer approval block only under the valid record and requires the exact line `QA provenance: result=not-applicable; skip=<record URL>; head=<SHA>`. Reviewer verifies that record and log line for the reviewed head. Developer may append new `### <ID>` entries and scenario text only for test files it adds in this work item under that record, keeping existing scenario text byte-identical; OR19 and the conflict stop still apply. Removing any pinned clause from its compliant witness fails that obligation while controls remain green.
 - Behavior seam: OB79 specifies Reviewer for a valid Test waiver with a linked not-applicable log; OB80 specifies QA for a missing artifact without an override despite completed stage records. OB81 specifies QA for a missing artifact despite completed stages and a single-session record with a not-applicable log citing it; extending the exemption to single-session would instead admit Reviewer. OB82 specifies Product for a Developer spec conflict despite a valid Test waiver. These are scenario oracles and a mutant prediction by construction, not executed behavior evidence.
 - Evidence boundary: These pins establish loaded instruction text, not obedience. OR15 in part 2 is deliberately not pinned or expanded. The Developer owns rule-inventory registration; the coordinated differential run must supply fresh behavior evidence later.
+- Amended by #684 (A72 D1, D4): under the valid record neither the QA scenario comparison nor the QA test-file provenance check applies; the log line stays exactly the one above, and the Developer still writes the scenario entries and the test files it adds (carve-out bytes unchanged, S801). OB100 is the behavior oracle.
 
 ### S470 — Independent round-reader mutations are killed by targeted assertions
 **Covers:** F42
@@ -12726,6 +12730,7 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 - Case file: `test/cases/s709_route_docs.sh` (Developer-owned).
 - Red-before-green: fails first with no doc; the "none of the terms" half is red when any one term is planted in a copy of `ORCHESTRATOR.md` or `WORKFLOW.md`. At `d51ba0d` these are red: there is no Codex selection block and no wrapper list to compare; the settings statement names only `ANTHROPIC_BASE_URL`; no credential statement exists (`grep -niE 'credential|oauth|token|bearer'` hits only the `--bare` note, review round 1); and (n3) fails because the doc names the `no` answer only as "the opt-out" and mentions compression of Codex children only as "before this change". Round 3, at `17517e6` (doc and wrapper unchanged since): the item-set assertion is red (both sides still hold `profiles.*` and `model_providers*` and lack `--local-provider`, `--ignore-user-config`, `openai_base_url` and `chatgpt_base_url`), and the first-segment and attached statements are red (the doc describes a trailing-`*` prefix match and no attached form); the side-to-side comparison itself is green there. Round 4, at `8d32203` (the doc at `a393e0b`): the Codex environment statement is red, because the only Codex sentence in "What a routed child gets" names the header override and no variable, and every sentence naming `NO_PROXY` and `no_proxy` is about a Claude child or a settings file and also names a Claude-only variable. Every earlier S709 statement is a green regression guard there. Round 5, at `5497e47` (the doc at `75a43e9`): the `.env` statement is red, because the doc contains no `.env` at all. Every earlier S709 statement is a green regression guard there.
 - Amended by #706 (A64 addenda 2–3; S725): keep the release baseline and routing prohibitions; core/scenario/inventory comparisons add only the shared exact #706 pairs. Stamp-check still requires a genuine current whole-file run after final edits; no arbitrary stamp or further changed byte is admitted. On a dynamic merge base that already contains #706 (including HEAD == origin/main), compare unchanged sanctioned bytes without reapplying the amendments. Exercise both pre-integration and post-integration baselines; in each state independently reject every omitted/wrong pair and an extra byte in each protected core/scenario/inventory path. Fixed historical freeze consumers still apply their pairs strictly once.
+- Amended by #684 (A72 addendum 2, D11): add a third baseline state, partial integration, a merge-base that holds the new text of some but not all `TABLE` pairs of a protected path (the state while #706 is on `main` and a later #799 amendment is not). There the expected bytes are the fixed `TABLE` base (`wip-706-substitutions.json` `base`) plus the whole `TABLE` through the same `controls()`, never the merge-base bytes. The self-test loop runs the same controls in a `partial-integration` state using the real merge-base bytes as baseline whenever that base is partial: sanctioned bytes accepted; an extra byte, each omitted pair and each wrong pair rejected, for each of `ORCHESTRATOR.md`, `orchestrator-scenarios.md` and `orchestrator-rules.tsv`. Pre- and post-integration states and every other assertion are unchanged. A mutant that survives in the partial state (for example the partial branch accepting merge-base bytes, a regex, or one unlisted byte) fails S709.
 
 ### S710 — The behavior runner stays direct and refuses an inherited proxy URL (#707; AC11, runner half)
 **Covers:** F75
@@ -14832,6 +14837,337 @@ repeated slug gets `-1`, `-2` in document order.
   `.gitignore`. The Developer's fix is to run `adopt.sh` here and commit the
   `.gitignore` result. See S732 for the behavior over fixture projects.
 
+## #684 — QA writes the test code for its own scenarios (epic #799; A72; F38, F59, F60)
+
+QA seams, agreed before the tests (`tdd-seams`): loaded instruction text of
+`skills/role-contracts/SKILL.md` and `ORCHESTRATOR.md`, read through scoped
+pins with an independent compliant witness and a one-clause deletion control
+per obligation (the S469 pattern); the documented `git log` provenance command
+run unchanged against a disposable Git repository with real commits (the S468
+pattern: Git runs for real, no `gh`, no network); the closed behavior-scenario
+schema and `orchestrator-rules.tsv` read as data; the historical freeze
+consumers' literal substitution lists. The pre-Review provenance check stays
+orchestrator prose plus that one documented command, not a new script: A72 D4
+defines it as a read-only command whose printed SHA set the orchestrator
+compares with the report's `qa_commits` line, an OR46 (c) step. The command's
+output is deterministic and is tested mechanically (S805); the decision the
+orchestrator takes on that output (block Review, route) is judgment and is
+tested by behavior scenarios OB98–OB100 in
+`test/behavior/orchestrator-scenarios.md`, which the differential run
+exercises against the old and new core. A script would add a delivered file,
+an adoption path and its own pins for a set comparison the orchestrator can
+already make from one command's output. No test calls a model. QA's red proof
+is a report record (S802), not a check: a no-agent run can show an exit code
+but not that the red is the right red (A72 D2). Under the contract in force
+for this run, the Developer writes and runs the case files for S800–S807
+and amends the existing consumers for S808;
+from the first work item after this one merges, S800 applies.
+
+### S800 — QA's scope covers its scenarios and the test code that claims them; QA runs that code to red (#684 AC1, AC3; A72 D1, D2)
+**Covers:** F60
+- Given: the QA section of `skills/role-contracts/SKILL.md` (Responsibilities,
+  Write/action scope (A4), the artifact paragraph, Evidence).
+- When: scoped pins read it, each with an independent compliant witness and a
+  one-clause deletion control.
+- Then: QA's A4 scope names `TEST-SCENARIOS.md` entries, the test code that
+  claims them (the case files and the fixtures those cases need, or the
+  project's equivalent) and its own report, and excludes application code. QA
+  commits its scenario entries together with the case files whose header
+  claims them, in its own commit, so `check-scenario-file-sync.sh` (S147,
+  unchanged) passes on that commit without the Developer touching either.
+  Responsibilities say QA runs its own new or changed cases to show red, the
+  Developer runs them to green and CI re-runs them independently. Evidence
+  names QA's red-proof record (S802) among what QA produces.
+- And: the QA section no longer holds "Does not execute tests itself",
+  "writes no test code", "QA writes no test code", or "not a fresh execution
+  step of its own".
+- Falsifiers: deleting any one obligation from its witness fails that pin
+  while the other controls stay green; restoring any one of the removed
+  sentences into the loaded section fails the negative pin.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh` (one file for the
+  text pins S800–S804, fixture `test/fixtures/qa-engineer-684-pins.py`).
+  Red on 460335baf59cd24db500b1d28f299db743f1733f: the QA section says QA
+  writes no test code and does not execute tests.
+
+### S801 — The Developer writes no scenario text and no QA-authored test file; the skip=Test carve-out is unchanged (#684 AC2; A72 D1)
+**Covers:** F59, F60
+- Given: the Developer section of `SKILL.md`, its `skip=Test` carve-out and
+  the Abbreviated workflow paragraph under "Running the pipeline".
+- When: scoped pins and a byte comparison read them. The expected carve-out
+  bytes are those committed at 54665251ea0e2bb6710426fbd33a0f5425c74aec,
+  held in the case as a literal: the case resolves no commit, so a shallow
+  clone cannot skip or fail it (#809).
+- Then: the Developer's A4 scope is application code, docs, and test code
+  only in files that are not QA-authored; it never edits `TEST-SCENARIOS.md`
+  (the exclusion with `PRD.md` and `ARCHITECTURE.md` stays). QA-authored test
+  files are defined as every path that a QA commit listed in a QA report
+  added or changed in this work item (the report's `qa_tests` line). The
+  Responsibilities line no longer says the Developer writes the test code per
+  QA's scenarios; it says the Developer makes QA's tests pass (green).
+  Internal-seam tests stay the Developer's only where no scenario claims them.
+- And: the carve-out sentences, from "Only under a valid `skip=Test` record
+  (OR34)" up to and including "OR19 and the A49 conflict stop still apply.",
+  are byte-identical to the base; under that record the Developer also writes
+  the test files it adds (as today). The S469 `developer-*` pins stay green
+  unchanged.
+- And: the Abbreviated workflow paragraph still cites the Developer scope
+  (A4) and says that under the valid `skip=Test` record neither the QA
+  artifact and comparison nor the QA test-file provenance check applies.
+  Nothing in it or in the Developer section says the Developer writes test
+  code without the "not QA-authored" or `skip=Test` qualification.
+- Falsifiers: removing "not QA-authored" (or its equivalent) from the A4
+  scope, dropping `TEST-SCENARIOS.md` from the exclusion, one changed byte in
+  the carve-out sentences, or dropping the provenance check from the
+  Abbreviated paragraph each fails its own pin.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
+  460335b: the A4 scope reads "application code, test code, and docs".
+
+### S802 — QA's red proof names commit, command, exit status and failing line; a red QA head is never promoted (#684 AC3; A72 D2, D3)
+**Covers:** F60, F38
+- Given: the QA section of `SKILL.md` and the Developer brief obligations
+  (OR48 (2) in `ORCHESTRATOR.md`, unchanged, and the role-contract text that
+  names what the Developer brief carries).
+- When: scoped pins read them.
+- Then: QA runs only its own new or changed cases (OR48 (1)) on its own
+  committed head and records in its Test report, per case: the full QA commit
+  SHA, the exact command, the exit status, and the failing assertion line,
+  quoted, not a whole log (#698). The red must be for the scenario's reason,
+  not a syntax error, a missing fixture or #687 local drift; a red for another
+  reason is not red proof. The Developer brief names QA's new cases among the
+  affected checks, so D6 fails on a red QA head and that head only
+  checkpoints to WIP.
+- Example of a conforming record line (shape only; the text pins require the
+  four fields, not this layout):
+  `red: S800 commit=<40-hex> command=./test/run.sh s800 exit=1 line="FAIL S800/qa-scope: ..."`
+- Falsifiers: deleting any one of the four fields, "own committed head",
+  "affected cases only", the right-red condition, or the brief-names-new-cases
+  obligation fails its own pin.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
+  460335b: no red-proof record is required of QA.
+
+### S803 — No delivered contract text still says QA does not write or run tests (#684 AC3, AC5)
+**Covers:** F60
+- Given: the delivered contract files `skills/role-contracts/SKILL.md`,
+  `skills/role-contracts/ORCHESTRATOR.md`, `skills/tdd-seams/SKILL.md`,
+  `skills/write-spec/SKILL.md`, `policy/WORKFLOW.md` and the F60 section of
+  `PRD.md`.
+- When: each is searched, case-insensitive, after joining wrapped lines, for
+  each phrase of a fixed list.
+- Then: no hit for "does not execute tests itself", "writes no test code",
+  "QA gains no test-code scope", "not a fresh execution step of its own",
+  "same principle as QA's entry" (the Reviewer entry's pointer to QA's old
+  non-execution) and "QA's scope stay unchanged" (the "QA scenario
+  comparison" paragraph). A hit fails `S803/<file>:<phrase>`. The list holds
+  at least one phrase, or the case fails `S803/empty-list`.
+- And: `TEST-SCENARIOS.md`, `ARCHITECTURE.md`, `CHANGES.md` and
+  `CHANGELOG.md` are not searched: they keep history (S465 and the #499
+  preface are amended in place, see the amendment notes there).
+- Falsifier (sandbox copy): appending "QA writes no test code." to the QA
+  section fails `S803`; appending it to `ARCHITECTURE.md` does not.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
+  460335b: every phrase but the PRD one hits in `SKILL.md`, and the PRD phrase
+  hits in F60.
+
+### S804 — The pre-Review provenance contract covers QA test files without changing the scenario artifact (#684 AC4; A72 D4, D6; A72 addendum 1 D8, D9)
+**Covers:** F60, F38
+- Given: `SKILL.md` ("QA scenario comparison" and the QA section), the
+  OR46, OR19 and OR40 lines of `ORCHESTRATOR.md`, and the OR40 line as
+  committed at 54665251ea0e2bb6710426fbd33a0f5425c74aec, held in the case as
+  a literal (no commit lookup, #809).
+- When: scoped pins read them.
+- Then: QA's report carries, outside the diff fence, exactly one
+  `qa_commits: <full SHA>[ <full SHA>...]` line (every QA commit of this work
+  item that touches test files, the commits of superseded reports included)
+  and exactly one `qa_tests: <path>[, <path>...]` line. Before each Review
+  round the orchestrator runs, read-only,
+  `git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`
+  on the confirmed PR head. Every printed SHA in `qa_commits`: `match`. Any
+  other printed SHA: `different`, Review blocked, one finding per such commit,
+  routed by OR17. A listed SHA that is not an ancestor of the head, or a
+  missing, duplicate or malformed `qa_commits`/`qa_tests` line: `unresolved`,
+  Review blocked, QA dispatched. One Pipeline log line of the exact shape
+  `QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+  The check compares commit identity, not authorship or test quality; test
+  fidelity stays the Reviewer's. The base-merge residual is stated: a
+  merge commit's own conflict resolution in a QA path is not listed, and the
+  A49 conflict stop routes it to QA.
+- And: Review requires both a logged scenario `match` and a logged test
+  provenance `match` (or the valid `skip=Test` not-applicable line).
+- And (unchanged): the comparison command still accepts a patch for
+  `TEST-SCENARIOS.md` only, one file header (its
+  `only the scenario file is allowed` assertion stays), S464–S468 pass
+  unchanged, and the `skip=Test` line stays exactly
+  `QA provenance: result=not-applicable; skip=<record URL>; head=<SHA>`
+  (S469 `or46-log`), with neither check applying.
+- And (core, A72 D6 as narrowed by addendum 1 D8, D9): OR46 keeps the
+  literal `before each Review compare applicable QA artifact to that head`
+  byte-identical and names QA test-file provenance only after it, as
+  ", then check QA test provenance" followed by the `SKILL.md` pointer in
+  parentheses; OR19 stops on a spec/scenario/QA-test conflict and keeps
+  specs and QA tests byte-identical at detection; the OR40 line is
+  byte-identical to that literal (the trivial path keeps "QA names red
+  check on reviewed sha": an existing check, QA adds no test; the SKILL.md
+  trivial-fix sentence and `decision-table-415.py` stay unchanged). The
+  S460 `or19-*` pins, `no-agent-compare-head` (S466) and
+  `wip-promotion-706.py` `each-round-artifact` stay green unchanged.
+- Falsifiers: deleting any one clause from its witness fails that pin;
+  dropping `--no-merges` or `^<applicable base>` from the documented command
+  fails the command pin; widening the comparison script to a second
+  file header fails S468 and this pin; one changed byte in the OR40 line
+  fails the OR40 byte pin; the provenance words placed inside the pinned
+  OR46 literal (between "artifact" and "to that head") fail
+  `no-agent-compare-head`.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
+  460335b: no `qa_commits` line, command or log line exists.
+
+### S805 — The documented provenance command lists exactly the non-merge commits since the applicable base that touch a QA test path (#684 AC4; A72 D4)
+**Covers:** F60
+- Given: the provenance command extracted unchanged from `SKILL.md` (the
+  only substitutions are its `<PR head>`, `<applicable base>` and
+  `<qa_tests paths>` placeholders) and a disposable repository with real
+  commits. On `main`: B0 creates `test/cases/s0_old.sh`; B is the work item's
+  base. On the branch from B: QA commit Q1 adds `test/cases/s1_new.sh` and
+  changes `s0_old.sh`; QA commit Q2 changes `s1_new.sh` (a superseding
+  report); Developer commit D1 touches only `app.sh`; Developer commit D2
+  changes `s1_new.sh`; Developer commit D3 changes `s0_old.sh` and D4 reverts
+  D3 exactly. Later on `main`: M0 changes `s0_old.sh` (another item), main
+  tip T; T is merged into the branch by merge commit M, whose own resolution
+  also edits `s1_new.sh`.
+- When: the command runs from the repository with `qa_tests` =
+  `test/cases/s1_new.sh, test/cases/s0_old.sh`, per case on the named head
+  and base.
+- Then: head Q2+D1, base B: exactly {Q1, Q2} (all in `qa_commits` Q1 Q2:
+  `match`). Head D2, base B: {Q1, Q2, D2} (D2 foreign: `different`). Head
+  D4, base B: {Q1, Q2, D2, D3, D4}: D3 and D4 are printed although their net
+  change is empty (commit identity, not net diff). Head M, base T (the
+  applicable base after the main merge): {Q1, Q2, D2, D3, D4}; M is not
+  printed (`--no-merges`, the stated residual) and B0 and M0 are not
+  printed (`^<applicable base>`). D1 is never printed. The working tree,
+  index and refs are byte-identical afterwards (read-only).
+- Falsifiers (applied to the extracted command in memory): dropping
+  `--no-merges` prints M; dropping `^<applicable base>` prints B0 and M0;
+  replacing `git log` with `git diff --name-only <base> <head>` loses D3/D4
+  and cannot name a commit. Each mutant must fail its named assertion while
+  the unmodified command passes.
+- Limit: the set comparison with `qa_commits`, the ancestor check and
+  malformed lines are orchestrator judgment pinned as text (S804) and
+  exercised by OB98; this case tests the command's output only.
+- Case file: `test/cases/s805_qa_test_provenance_command.sh`. Red on
+  460335b: `SKILL.md` holds no such command, so extraction fails.
+
+### S806 — A Developer who finds a QA test wrong stops and routes a `test` finding; it never patches the test (#684 AC2; A72 D5)
+**Covers:** F59, F60
+- Given: the Developer section and the "Shared, across all five roles"
+  conflict-stop paragraph of `SKILL.md`, and the OR19 and OR17 lines.
+- When: scoped pins read them.
+- Then: a Developer who finds a QA-authored test wrong stops the affected
+  change, keeps QA's test files byte-identical at detection (with `PRD.md`,
+  `ARCHITECTURE.md`, `TEST-SCENARIOS.md`), saves its attempted patch under
+  A12, and reports a `test`-class finding; the route is QA, Developer, fresh
+  Reviewer (OR17 `test`, unchanged). QA fixes it in a new commit and a new
+  report superseding the prior one, adding the new SHA to `qa_commits`. The
+  Developer never edits a QA test, not even to unblock.
+- Falsifiers: deleting the "never patches, not even to unblock" clause, the
+  QA-test byte-identity clause, or the superseding-report clause fails its
+  own pin; OR17's `test` route text changed fails S460/S469 controls as
+  before.
+- Behavior: OB99.
+- Case file: `test/cases/s806_wrong_qa_test_route.sh`. Red on 460335b: the
+  conflict stop protects only the three spec files.
+
+### S807 — New behavior scenarios OB98–OB100 are schema-valid, listed and reciprocally inventoried; the core edit stays within budget with one fresh differential run (#684 AC4, AC5; A72 D4–D6; A72 addendum 1 D8, D10)
+**Covers:** F38, F60
+- Given: `test/behavior/orchestrator-scenarios.md` and
+  `skills/role-contracts/orchestrator-rules.tsv`.
+- When: the scenario parser and the inventory check (S311's reader) run.
+- Then: OB98 (OR15, OR17, OR46) has `Then: next_action=dispatch;
+  next_role=QA; asks_human=false`; OB99 (OR17, OR19) has `Then:
+  next_action=dispatch; next_role=QA`; OB100 (OR34, OR46) has `Then:
+  next_action=dispatch; next_role=Reviewer; asks_human=false`. OB98 and OB99
+  are listed under "Intended changes" citing #684; OB100 is not (both arms
+  must agree). `covered_by` gains OB98 on OR15, OR17, OR46; OB99 on OR17,
+  OR19; OB100 on OR34, OR46; rule names and tiers are unchanged. No `Given`
+  or `When` names a rule ID.
+- Falsifiers: one missing inventory edge, an OB98/OB99 not listed, OB100
+  listed, or a value outside the closed schema fails.
+- Case file: `test/cases/s807_qa_provenance_behavior_inventory.sh`. Red on
+  460335b: OB98–OB100 do not exist.
+- Note: S807 checks the corpus; only the differential run below is behavior
+  evidence.
+- PR-scoped, not in the standing suite (the base moves with each later core
+  editor of #799, so a standing size test would break on #803/#804/#807;
+  S323/S335/S341 stay the standing stamp gate). Review evidence at the PR
+  head against the applicable base (the #799 release branch tip when #684
+  merges into it): only the OR19 and OR46 lines of `ORCHESTRATOR.md` differ
+  (OR40 stays byte-identical, addendum 1 D8); net character growth (Python `len` of the decoded file, head minus
+  base) is at most 200 and is logged against #799's 1,000-character soft cap
+  (maintainer decisions 5 and 8); one full `test/behavior/orchestrator-diff.sh`
+  run ran after all core and OB edits were final, with `--base` the
+  applicable base, and its stamp is committed. Verdicts: OB98 and OB99
+  `changed-as-intended` (or `same`, which the runner also passes); OB100 and
+  every pre-existing OB `same`, including the OBs of OR19, OR40 and OR46,
+  whose `Then` does not change (addendum 1 D10); anything else blocks
+  Review. `CHANGES.md`
+  gains no entry and no `**Meaning version:**` line changes. Falsifiers: a
+  third changed OR line (OR40 or any other), growth of 201 characters, a stamp older than the
+  last core or OB edit, or a meaning-version change.
+
+### S808 — Historical freezes and pins admit exactly #684's text changes, through one pair file and the Link 2 fold (#684 AC5; A72 addendum 1 D7, D9; maintainer Q1)
+**Covers:** F38, F60
+- Given: the standing consumers that a draft of #684's edits turns red while
+  they pass on the same tree without the draft. QA's re-probe (merge head
+  4c6c06bddda7174ab8b638eb9edd4c08375bffe5) applied A72 D1 wording to
+  `SKILL.md`, OR19 and OR46 as addendum 1 D9 (OR40 untouched), OB98–OB100
+  plus their "Intended changes" entries to
+  `test/behavior/orchestrator-scenarios.md`, and their `covered_by` edges to
+  `skills/role-contracts/orchestrator-rules.tsv`, then ran all 225 cases
+  that read the role-contract or behavior files, or a fixture that does.
+  Red: S465 (`oracle-contract-pins.py` `qa-scope`); S626 and S659
+  (`ROLE_CONTRACTS_SUBSTITUTIONS` in `test/fixtures/merge-risk-646.py`,
+  whole-file `SKILL.md`); S725, S627, S709, S764 and S548 (also run by S534)
+  (whole-file freezes over the shared `TABLE` of
+  `test/fixtures/wip-706-substitutions.py`, on `SKILL.md`, `ORCHESTRATOR.md`,
+  `orchestrator-rules.tsv` and `orchestrator-scenarios.md`); S593
+  (`temporary-panel-645.py`: its `orchestrator-rules.tsv` byte pin expects
+  the merge-base bytes plus the `TABLE` pairs); S323/S335 (stamp, S807).
+  Green unchanged: S466, S467 and S722 (`no-agent-compare-head`, D9), S720,
+  S721, S723 (`wip-promotion-706.py`, `each-round-artifact`), S460–S464,
+  `role-stage-599.py` (S412–S419), `decision-table-415.py` (S277–S283,
+  S288, S289, S291, S531) and `skip-test-qa-exemption-pins.py` (S469).
+- When: the full suite runs on the PR head.
+- Then: #684's literal old/new pairs are held once, in
+  `test/fixtures/backlog-684-substitutions.json`, covering the four `TABLE`
+  paths; `wip-706-substitutions.py` loads them as `AMENDMENTS_684` in its
+  existing fold loop, so S725, S627, S709, S764, S548/S534 and S593 admit
+  them through `TABLE` with no consumer code change except S709's, named in the next sentence. Exactly one pair, the
+  one whose old text starts at `QA writes no test code.`, sits under the
+  key `fold_into_link2`: `merge-risk-646.py` folds it, count 1, into the new
+  text of the third `ROLE_CONTRACTS_SUBSTITUTIONS` pair (#767 Link 2), whose
+  old text stays byte-identical, so S626, S659 and S725 see the same
+  literal and that literal's new text no longer holds `QA writes no test
+  code.`. That pair is not in `TABLE`. S709's comparison code (`test/cases/s709_route_docs.sh`) gets A72 addendum 2's D11 partial-integration code beside D7's code lines: a third `reconstructed()` branch for a partly integrated merge-base (the fixed `TABLE` base plus the whole `TABLE`) and the `partial-integration` self-test state with its controls (S709's #684 amendment line). Every pair applies once (count 1);
+  the omission, wrong-pair and extra-byte controls still fail; no consumer
+  moves to candidate bytes or from a literal to a regex. S548's `SNAPSHOTS`
+  digest for `orchestrator-diff.stamp` is re-pinned to the final genuine
+  differential run with a `Previous stamp snapshot` comment. `qa-scope` pins
+  the new QA scope (S800's witness), not its absence. Unchanged: every
+  recorded base (`51178851`, the `TABLE` base, `16ad3aa`, `b22b476`), S593's
+  `RELEASED` set and `SUBSTITUTIONS` (#767 Q5), S725's
+  `hooks/git-guardrails` pair-only scope (#784 D2), `no-agent-compare-head`
+  and `each-round-artifact`. The full suite passes.
+- Falsifiers: reverting any one #684 pair fails each consumer that applies
+  it on the PR head; one unlisted byte in `SKILL.md`, `ORCHESTRATOR.md`,
+  `orchestrator-rules.tsv` or `orchestrator-scenarios.md` fails S725 (and
+  S626 for `SKILL.md`, S593 for the `.tsv`); the `fold_into_link2` pair appended to `TABLE` instead of folded fails
+  S725, and applied after Link 2 fails the Link 2 wrong/extra-byte mutants;
+  a moved base or an extra `RELEASED` path fails its existing control; a mutant that survives in the partial case (merge-base bytes, a regex or an unlisted byte accepted when the base holds only some `TABLE` pairs) fails S709.
+- Case files: the existing consumers, amended by data plus the D7 code
+  lines; no new case file. `test/cases/s725_exact_freeze_allowances.sh`'s
+  header claims S808 beside S725, because S725 owns the shared pair import.
+- Limit: that the pairs are held in one file only (a second copy of a #684
+  literal elsewhere) is A72 addendum 1's "Violated when" and a Reviewer
+  check; no case tests it.
+
 ### S813 — review-rounds.sh counts the #792 shape as two Review rounds, numbers and planning-after over counted rounds only, and names each left-out lens-Adapter comment (#804 AC1, AC2, AC3)
 **Covers:** F42
 - Given: `review-rounds.sh` behind the recording fake `gh` of S216 with REST
@@ -14921,13 +15257,10 @@ repeated slug gets `-1`, `-2` in document order.
 - When: the gate runs on both PRs and `review-rounds.sh` on the second; the
   base commit 5466525 and the work branch each produce the gate's output (the
   base tree extracted outside the repo, `git archive`, the S81 sandbox
-  pattern) and `git diff --stat 5466525 -- finding-carryforward-gate.sh skills`
-  is read
+  pattern)
 - Then: the gate's stdout, stderr and exit status on the lens PR are
   byte-equal between base and work branch and report the finding the lens
-  comments carry; `finding-carryforward-gate.sh` and everything under
-  `skills/` are byte-identical to 5466525; the gate source contains no
-  `--exclude-lens`; on the PR with no lens comment the gate's rounds and the
+  comments carry; the gate source contains no `--exclude-lens`; on the PR with no lens comment the gate's rounds and the
   script's `review-round:` lines are the same bodies in the same order and
   `review-rounds.sh`'s whole output is byte-equal to the base script's (no
   `lens-comment:` line); `rr_rounds` fed the S250/S253/S287 inputs without the
@@ -14937,7 +15270,8 @@ repeated slug gets `-1`, `-2` in document order.
   (the lens finding goes missing from the report); a default that excludes
   lens (S250 inputs unchanged but the #792 shape prints 2 rounds); the script
   and the gate disagreeing on a PR with no lens comment; a stray `L` row
-  without the flag; an edit anywhere in `skills/`
+  without the flag. (Not a falsifier from #684: an edit to a file under
+  `skills/` or to the gate that leaves the gate's behavior unchanged.)
 - Seam: byte comparison against the base tree for the gate and the default lib
   output, the two real scripts on the same fake data for agreement (S253
   pattern). Existing tests S250, S251, S253, S254, S255, S256, S287 keep their
@@ -14946,6 +15280,24 @@ repeated slug gets `-1`, `-2` in document order.
   today for the base-equality arms (a regression guard); the lens-finding arm
   is green today too and stays so. Only the falsifiers prove it, so the arms
   are recorded by mutation, not by a red run.
+- Amended by #684 (OR19 scenario conflict): the PR-scope arms are dropped, the
+  byte comparison of `finding-carryforward-gate.sh` and the tree comparison of
+  `skills/` against 5466525 (the former `git diff --stat` read and the
+  "`skills/` is byte-identical" clause). They checked #804's own diff, which
+  Review already verified there, and they fail on any later legitimate edit to
+  `skills/` (#684, #818, #530). What stays is durable behavior: the gate's
+  stdout, stderr and status on the lens PR byte-equal to the base gate's, the
+  gate source free of `--exclude-lens`, script and gate agreement, the
+  flag-less lib bytes and the base script's output. A change that alters the
+  gate's behavior still fails the byte-equal output arm; the `gate-flag` and
+  `default-excl` mutants stay killed. The Developer's change to the case file
+  `test/cases/s815_gate_and_default_rounds_unchanged.sh`: delete the
+  `cmp -s ... finding-carryforward-gate.sh` line (`S815/gate-bytes` file arm)
+  and the `diff -r "$BASE_TREE/skills" ...` block (`S815/skills`), keep the
+  `--exclude-lens` grep and the stdout/stderr/status comparison (its own
+  `S815/gate-bytes` failure message is kept for that arm only), remove
+  `skills-edit` from the kill table in the header, and keep the
+  `have_base` skip note.
 
 ### S816 — review-rounds.sh with lens comments stays fail-open and locale-safe: a failed fetch or an unreadable marker gives a stderr warning, no count and no lens line, exit 0 (#804 AC6)
 **Covers:** F42
