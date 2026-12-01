@@ -281,15 +281,18 @@ with section('S360 line continuation'):
         one_lookup(run(command,reminder),'500')
 
 with section('S360 legacy differential'):
-    # Legacy differential: the decoded token projection must equal the pinned shlex tokenizer of origin/main.
-    import importlib.util, itertools, random, shlex
+    # A79 preserves completion mode from the #813 round-1 head, including its
+    # redirection tokens. The guard tokenizer deliberately changes under A79.
+    import importlib.util, itertools, random
     legacy_spec = importlib.util.spec_from_file_location('reader', root/'hooks/read-command.py')
     reader = importlib.util.module_from_spec(legacy_spec); legacy_spec.loader.exec_module(reader)
+    baseline_path = box / 'round-1-reader.py'
+    baseline_path.write_bytes(subprocess.check_output(
+        ['git', '-C', str(root), 'show', '52af40c:hooks/read-command.py']))
+    baseline_spec = importlib.util.spec_from_file_location('baseline_reader', baseline_path)
+    baseline = importlib.util.module_from_spec(baseline_spec); baseline_spec.loader.exec_module(baseline)
     def legacy_tokenize(text):
-        lexer = shlex.shlex(text, posix=True, punctuation_chars=";|&\n")
-        lexer.whitespace_split = True
-        lexer.whitespace = " \t\r"
-        return list(lexer)
+        return [(token.kind, token.value) for token in baseline.lexical_tokens(text, completion=True)]
     def outcome(fn, text):
         try: return ('ok', fn(text))
         except ValueError as exc: return ('error', str(exc))
@@ -303,7 +306,7 @@ with section('S360 legacy differential'):
     checked = 0
     for text in corpus():
         if '\\\n' in text: continue  # the completion reading may join continuations; the guard stream is out of scope
-        assert outcome(reader.tokenize, text) == outcome(legacy_tokenize, text), repr(text)
+        assert outcome(lambda value: [(token.kind, token.value) for token in reader.lexical_tokens(value, completion=True)], text) == outcome(legacy_tokenize, text), repr(text)
         checked += 1
     assert checked > 20000, checked
 
