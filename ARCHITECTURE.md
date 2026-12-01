@@ -16625,6 +16625,168 @@ Evidence base: `release/799-pipeline-friction` = 5466525. Tags: [V] verified, [A
 - **Seams for QA.** (1) lib: `rr_rounds` fed the #792 shape, with and without the flag (rows, numbers, `P` n, `L` rows); (2) `review-rounds.sh` via the fake `gh`: `review-rounds: 2`, `planning-after: 2`, two `lens-comment:` lines; (3) S253-style: gate and script agree on a PR with no lens comment, gate output byte-equal on the lens PR with and without this change; (4) prefix boundary (`Lens-Adapterx`, `lens-adapter`, another floor-basis, near-miss, legacy body: all rounds); (5) bad flag returns 2, nothing on stdout; (6) fail-open and the S235 locale guard unchanged.
 - Effort: small. About 25 lines in the lib, 5 in the script, test extension; S250/S253 expectations unchanged.
 
+### A75 — `classify-review-depth.sh` reads title+body only when the PR changes a non-Markdown file; paths always count (#761; epic #799; extends A13, F36)
+
+Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `8e1b358`. A75
+is the next free number (heading grep over every remote branch: highest is A74, #804).
+Script-only change; no contract text (`skills/`, `policy/`), no category-list change.
+
+- **Verified.** The classifier makes two REST calls (changed-file paths; title+body) and
+  never reads diff content. Today one `grep` per category runs over paths and prose joined
+  in one corpus, so every category's prose words ("authorization", "secrets live",
+  "deploy") fire on a PR that is only copied Markdown.
+- **Decision 1 (narrow vs broad): Product's rule, applied to all six categories.** Paths
+  are matched against every category always. Title+body is matched only when the file
+  list contains at least one non-Markdown file. One rule, one seam (the corpus is built
+  in one place); the other five categories share the flaw (`deploy`, `webhook`,
+  `credentials`, `pii` all occur in docs prose), and a per-category rule would be five
+  rules for one cause. Diff-content reading is rejected: it needs a third REST call
+  (`pulls/<n>` with a diff media type), the matched words in code (`session`) are as
+  noisy as in prose, and the issue and A13 put it out of scope.
+- **"Markdown" is defined by path suffix:** `.md` or `.markdown`, case-insensitive. Every
+  other path, including `.txt`, `.yml`, `.json`, `.sh` and files with no suffix, is
+  non-Markdown. The gate is "at least one path outside that set".
+- **Fail-open direction kept and extended (AC3).** Prose is dropped only when the file
+  list was read, is non-empty and every entry is Markdown. An empty list, however
+  obtained, keeps prose in the corpus. A failed lookup still prints
+  `review-depth: thorough (lookup-failed)` before any gate. Doubt always resolves to the
+  larger corpus.
+- **Path signal on Markdown stays.** A Markdown path such as `docs/auth-notes.md` or
+  `templates/.../login.md` still names its category (AC3: file-path cases unchanged).
+  This is accepted noise: it is a name, not copied prose.
+- **Accepted residual.** A code PR whose body says "session" still goes thorough (one
+  script plus copied prose matches). The rule narrows a docs-only false positive; it
+  does not make prose precise. A Markdown-only PR that really changes security policy
+  text goes quick, as the maintainer's #796 interim rule already treats it. No new risk
+  taxonomy.
+- **Seam.** Interface unchanged (`classify-review-depth.sh <pr> [--force-thorough]`,
+  one verdict line, same exit codes). Only the corpus assembly inside the script
+  changes: path corpus always, prose corpus appended under the gate. The fake-`gh`
+  recordings in S154 keep their argv pattern; no new call is added.
+- **Documents kept in step (same PR).** The script header paragraph "Matched against the
+  PR's own changed-file paths AND its title+body text (either signal is enough)" and
+  PRD F36's matching description both gain the Markdown-only clause. The six category
+  names and patterns do not change.
+- **AC4 (retire #796 interim).** A grep of tracked files finds no file that describes the
+  interim rule as in force (only S790 mentions #796, for an unrelated AC). The PR body
+  states the rule lapses on merge; nothing to delete. Memory and orchestrator notes
+  outside the repo are the maintainer's side.
+- **Violated when:** a PR whose files are all `.md`/`.markdown` and whose prose says
+  "authorization" prints a category; a PR with one non-Markdown file and an
+  "authentication" description stops printing `Auth/session`; an empty file list with
+  category prose prints `quick`; a lookup failure prints anything but
+  `thorough (lookup-failed)`; the script issues a third `gh` call.
+- **AC consistency (#761).** AC1-AC4 consistent, none contradicted or narrowed. AC1's
+  "or those files' prose" holds trivially because diff content is never read. AC2's
+  second branch is Product's rule verbatim; its first branch (auth-shaped path) is the
+  always-on path signal. Note for QA: a Markdown auth-shaped path alone still prints
+  `thorough (Auth/session)`, by AC3.
+- **Seams for QA.** S154 extension on the existing seam (S817-S818 per the Pipeline
+  log): (1) Markdown-only, prose words for Auth/session and Secrets, `quick`; (2) the same
+  prose plus one `.sh` file, `thorough` naming the prose categories; (3) Markdown path
+  `docs/session.md` with neutral prose, still `thorough (Auth/session)`; (4) empty file
+  list with auth prose, `thorough`; (5) uppercase `README.MD` counts as Markdown.
+  S154.1-S154.14 stay green unchanged.
+- **Genuine decisions.** None for the panel. Product's decision 1 is settled above;
+  retiring #796 is by its own terms.
+- Effort: small. About 10 lines of shell, header and F36 text, two scenarios.
+
+### A76 — One tracked-files-only copy helper for the test suite's repository-root copies (#687; epic #799; F43)
+
+Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `8e1b358`. A76
+is the next free number (heading grep over every remote branch: highest is A74; A75 is
+#761's, on its own WIP branch). No contract text; every change site is under `test/`.
+
+- **Reproduction (AC4 evidence base; commands on #687).** Shared checkout, which has the
+  untracked symlink `.guardrails/source` and an untracked `.codex/`: s534, s548, s593
+  fail in 14s with `shutil.Error` (the copy follows `.guardrails/source` back into the
+  repository, to a path 32 levels deep); s587 fails in 14s; s274 had not finished after
+  280s. A fresh clone at the same commit: s534, s548, s587, s593 pass (4-9s each); s274
+  passes in 374s. Re-adding the two untracked things to the fresh clone separates the
+  causes: symlink plus `.codex/` fails s534 and s587; `.codex/` alone passes s534, s587,
+  s593; the symlink alone fails s593. The cause is `.guardrails/source`; `.codex/` is
+  not a cause.
+- **s587 explained.** `test/cases/s587_release_review.sh` runs `epic-651.py`, which runs
+  `release-663.py`; that fixture calls the S548 mechanical oracle (`release-663.py:280`),
+  which is `stage-selection-647.py` and its `copytree` of the root. s587 therefore has no
+  copier of its own; it fails because the S548 oracle it embeds fails. Fixing the
+  stage-selection copier fixes s587. `merge-risk-646.py` (s605-s678) has the same defect
+  and is not in the named list only because those cases were not run in that session.
+- **s274 is slow in a clean clone, not only in the shared checkout.** It runs the full
+  `check --no-tests` on its copy one time as a baseline and once per mutation arm; 178s
+  user CPU in a clean clone. The recursive copy makes it worse (the copy carried 415 MB at
+  four minutes) but is not the whole cost. AC4's "after is lower" is therefore measured per
+  case, and the PR records the s274 clean-clone time as the floor; a larger drop for s274
+  is out of scope (it is #528 territory).
+- **Decision 4 (reproduce first): done above.** Product's decision 5 settled below;
+  decision 3 handed back to Product (below).
+- **Module: one Python implementation, `test/fixtures/tracked_copy.py`.** Interface:
+  `copy_tracked(src, dst, *, exclude=(), with_git=False)` and the CLI
+  `tracked_copy.py SRC DST [--exclude NAME]... [--with-git]`. Shell callers use the CLI
+  (and `sandbox_copy_tracked [name]` in `test/lib.sh` is a three-line wrapper that calls
+  it), so there is one definition and no second adapter. Python callers in
+  `test/fixtures/` import it with `sys.path.insert(0, str(Path(__file__).parent))`; the
+  inline Python in s274 calls the CLI. It does not live in `lib/` (shipped product code,
+  adopted by projects; a test helper has no business there).
+- **Behavior (the Seam is `git ls-files`).**
+  - The file list is `git -C src ls-files -z --cached`, with `GIT_DIR`, `GIT_WORK_TREE`
+    and `GIT_INDEX_FILE` removed from the environment (the suite also runs under hooks).
+    Untracked and ignored paths are never listed: that is the whole fix (AC1), and it needs no
+    per-copier list of names.
+  - Content comes from the working tree, so uncommitted edits to tracked files are copied
+    (AC3). A listed path missing in the working tree (deleted, not staged) is skipped, not an
+    error. A tracked symlink is copied as a link (`follow_symlinks=False`). A gitlink
+    (mode 160000) is skipped. Mode bits are kept (`copy2`).
+  - **New files must be added.** An untracked, not-yet-added file is not copied. This is
+    deliberate: `--others` would also copy `.codex/`, which AC1 forbids. A Developer or QA
+    file under test needs `git add -N` (intent-to-add lists it) before the suite sees it
+    in a copy. The helper's header and the PR say so.
+  - `.git` is never copied unless `with_git=True` is passed. Today
+    `merge-risk-646.py` copies it by accident (its ignore list is only `__pycache__`);
+    the Developer removes the need or passes the flag and names the reason.
+  - A source that is not a git work tree is an error (non-zero, message on stderr); no
+    silent fallback to a full copy, because that fallback is the defect.
+  - `exclude` is for names a test excludes for its own meaning, never for untracked state.
+- **Decision 5 (which copiers): the five Product and AC2 named.** `s274`,
+  `stage-selection-647.py:576`, `temporary-panel-645.py:2295`, `merge-risk-646.py:1271,1288`
+  and `s412_role_stage_dispatch.sh:68` (its clone-then-overlay keeps the clone; only the
+  overlay `copytree` becomes the helper). The four `codex-*.py` fixtures that copy the
+  root (`455`, `507`, `544`, `594`) already exclude `.guardrails` and carry
+  meaning-bearing exclusions (`prep`, `CLAUDE.md`, `.claude`, `.agents`); moving them needs a
+  per-fixture proof that `exclude` can express each one. They are left alone in this item
+  and recorded as a follow-up. `lib/`-only and `cp -R` copiers copy no root and stay.
+- **AC consistency (#687).** AC1, AC3, AC4 consistent. **AC2 is narrowed by this design:**
+  it says "each root copier ... none carries its own ignore list for the repo root", but
+  `codex-455/507/544/594` stay on their own lists (four of the nine root copiers listed by
+  `git grep -l copytree`); the `s274` one-definition lint is untouched. Reason: they are
+  not affected by the defect and need a separate equivalence proof. Product or the
+  maintainer confirms the narrowing, or widens the item.
+- **Reserved paths (touches).** `test/fixtures/merge-risk-646.py` matches the
+  `hard_stops.autonomy` pattern `test/fixtures/merge-risk**` of `policy/merge-autonomy.json`,
+  so the PR needs human approval and no autonomous merge. The new `tracked_copy.py`
+  is not reserved by name. Whether the S628 closure resolver, which follows files reached
+  from the reserved cases, must list it is for QA to answer first by running S628/S627 with the
+  helper imported from `merge-risk-646.py`; if it fails, the fix is one entry in the
+  resolver's list, not a rename. `test/run.sh` and `check` are not edited.
+- **Seams for QA (S819 reserved for #687).** (1) Helper unit case on a scratch git repo:
+  a tracked file is copied; an untracked file, an ignored file, a `.guardrails/source`
+  symlink loop and a `.codex/` directory are not; a tracked file edited and not committed
+  is copied with the edit; a tracked file deleted in the work tree is skipped; a tracked
+  symlink stays a link; a non-git source exits non-zero. (2) Red-before-green:
+  s534, s548, s587, s593 fail with an untracked symlink to the root and pass with the
+  helper, in a copy of the clone (never in the shared checkout). (3) Static guard: no
+  `copytree(ROOT ...)` with an `ignore_patterns` on the five files above (a `git grep`
+  assert, so a new copier cannot reintroduce its own list).
+- **Genuine decisions.** (a) Product's decision 3, the F heading: handed back to
+  Product. Recommendation: no new F heading; add one sentence to F43 (suite results do
+  not depend on untracked local state) and keep `Covers: F32, F43`. PRD.md is not on the
+  contract-text list. (b) The AC2 narrowing above (leave `codex-455/507/544/594`):
+  recommendation: accept, with a follow-up issue.
+- **Violated when:** a copy contains a path that `git ls-files` does not list; an uncommitted
+  edit to a tracked file is missing from the copy; one of the five files again builds
+  its own ignore list for the root; a non-git source copies anyway; the helper is placed
+  under `lib/`.
+- Effort: small to medium. About 45 lines of Python, 5 call-site edits, one case file.
 ### A78 — A QA scenario artifact over the comment limit is a chain of ordered comments; the comparison command takes the ordered IDs (#698; epic #799; F60, F13) — Accepted 2026-12-01
 
 Status: **Accepted 2026-12-01** ([maintainer decision](https://github.com/TiesL/spec-driven-guardrails/issues/698#issuecomment-7302160491)). Architect, Planning. Base `release/799-pipeline-friction` `bf76079`. A78 is

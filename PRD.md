@@ -1308,7 +1308,11 @@ bidirectionally, so `S152` can't resolve without this heading.
 ### F36 — `classify-review-depth.sh` classifies a PR quick/thorough by Reviewer's six trigger categories (issue #328)
 
 Read-only script: given a PR number, reads its changed-file paths and its
-own title+body text, matches both against Reviewer's existing six
+own title+body text, matches the paths always, and the title+body text
+only when the changed-file list holds at least one non-Markdown file
+(`.md`/`.markdown`, any case; an empty list keeps prose; a Markdown-only
+PR such as a template change is classified on paths alone; issue #761,
+A75), against Reviewer's existing six
 security-review trigger categories (`skills/
 role-contracts/SKILL.md`'s "Security review triggers" table — Auth/
 session, Secrets/credentials, Deploy/CI configuration, Infrastructure as
@@ -1825,6 +1829,11 @@ repository or organisation Actions settings, a disabled workflow, and
 required checks (not available on this plan). Runner image drift and future
 BWK or BSD banner wording are not tested. The gate variables are spelled by
 the runner.
+
+The suite's result must not depend on untracked local state: a test that
+copies the repo root copies tracked files only, through the one shared helper
+(A76, issue #687), so a git-ignored `.guardrails/source` symlink or an
+untracked `.codex/` cannot change the result.
 
 ---
 

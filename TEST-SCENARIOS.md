@@ -13934,38 +13934,38 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   with "S741 — the Temporary role resources subsection names a forbidden
   command: Run `git worktree add ../x` per role and `rm -rf` it."; the clean
   tree is green.
-### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
+### S742 — The always-loaded core does not mention the reporter; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4; A68; amended by #825)
 **Covers:** F78
-- Given: the committed tree; a sandbox copy with one byte appended to
-  `ORCHESTRATOR.md` and one with an edited rule id; Pipeline log bodies with
-  a dispatch line plus `resource:`, `resource-kept:`, `resource-removed:` and
+- Amended by #825 (maintainer Option 1): the byte/size/SHA-256 pin on
+  `skills/role-contracts/ORCHESTRATOR.md` and its two deletion controls are
+  removed (a PR-scope check written as a durable test, same principle as #824).
+  The other arms stay. The core stays guarded by S725, S627, S709, S764 and the
+  behavior-run stamp
+- Given: the committed tree; Pipeline log bodies with a dispatch line plus
+  `resource:`, `resource-kept:`, `resource-removed:` and
   `resource-disposition:` lines, a dispatch line missing fields, and a
   `resource:` line carrying `model=`
-- When: the comparisons and `pipeline-log-fields.sh 726` run with a fake `gh`
-- Then: `skills/role-contracts/ORCHESTRATOR.md` is 16509 bytes with SHA-256
-  `d58f7f647ec76f85b4749e7ae600547b3f9dd14505d5f97c55c6c6b96beb2474`, does not
-  mention `role-resources`, and the two copies fail the same comparison;
-  `session-context.sh`, `check`, `settings/session-hooks.json`, `hooks/`,
-  `adapters/` and `.github/workflows` do not name `role-resources`;
-  `role-resources.sh` exists and is executable; `pipeline-log-fields.sh`
-  exits 0 and reports no missing field for the resource lines; the control
-  (a dispatch line without `continued=`) is reported; a `resource:` line
-  with `model=` is read as a dispatch line, so the documented record format
-  has no `model=`
-- Falsifier: a changed core byte; a hook, check or session-start run
-  invoking the reporter (D4); a record line read as a dispatch line
-- Test seam: byte count and SHA-256 of the file, grep over the wiring files,
-  stdout of `pipeline-log-fields.sh`
+- When: the wiring grep and `pipeline-log-fields.sh 726` run with a fake `gh`
+- Then: `skills/role-contracts/ORCHESTRATOR.md` does not mention
+  `role-resources`; `session-context.sh`, `check`,
+  `settings/session-hooks.json`, `hooks/`, `adapters/` and `.github/workflows`
+  do not name `role-resources`; `role-resources.sh` exists and is executable;
+  `pipeline-log-fields.sh` exits 0 and reports no missing field for the
+  resource lines; the control (a dispatch line without `continued=`) is
+  reported; a `resource:` line with `model=` is read as a dispatch line, so the
+  documented record format has no `model=`
+- Falsifier: a hook, check or session-start run invoking the reporter (D4); an
+  `ORCHESTRATOR.md` mention of the reporter; a record line read as a dispatch
+  line
+- Test seam: grep over the wiring files, stdout of `pipeline-log-fields.sh`
 - Case file: `test/cases/s742_resource_core_unchanged_log_fields.sh` (QA-owned)
 - Red-before-green at `062466c`: first failing line 1 (`role-resources.sh`
-  missing), second line the missing subsection. The `ORCHESTRATOR.md`
-  byte comparison, its deletion controls, the wiring grep and the
+  missing), second line the missing subsection. The wiring grep and the
   `pipeline-log-fields.sh` controls are green on this head and must stay
   green
-- OB scenarios: none added. `ORCHESTRATOR.md` is unchanged, so no corpus
-  behavior of the orchestrator changes; the removal order and the
-  report-on-request rule live in `role-contracts` text and a script, tested
-  above. Behavior over the opt-in core stays with S732-S735
+- OB scenarios: none added. The report-on-request rule lives in
+  `role-contracts` text and a script, tested above. Behavior over the opt-in
+  core stays with S732-S735
 
 ## #685 — the retired-role-name guard covers the whole repository (epic #742; A70; D1, D2)
 
@@ -15459,3 +15459,159 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
 - Case file: `test/cases/s816_review_rounds_lens_failopen.sh`. Green today for
   arms A-D (a regression guard); arms E and F are red at df41384 only in that
   they need the lens PR to count 2.
+
+### S817 — classify-review-depth.sh ignores title+body when every changed file is Markdown, and uses it as before once one file is not (#761 AC1, AC2; A75 D1)
+**Covers:** F36
+- Given: the S154 two-call fake `gh` (changed-file paths; title+body), no third call; PR prose
+  that names every category word (session, login, jwt, credentials, password, `secrets.`,
+  api keys, deploy, github actions, webhook, public api, PII, gdpr)
+- When: `classify-review-depth.sh <pr>` runs on (1) a template-copy PR whose files are
+  `WORKFLOW-ADOPTION.md`, `CLAUDE.md` and a `templates/` `.md` file; (2) `README.MD` plus a
+  `.markdown` file; (3) `WORKFLOW-ADOPTION.md` plus `bin/run.sh` with a description of
+  authentication, session token and password; (4) `docs/notes.md` plus `notes.txt` with
+  session prose; (5) `docs/notes.md` plus an extensionless `Makefile` with session prose;
+  (6) one `docs/overview.md` whose prose names deploy, terraform, gdpr, webhook and api key
+- Then: (1), (2) and (6) print `review-depth: quick`, no category named; (3) prints
+  `review-depth: thorough (Auth/session, Secrets/credentials)`; (4) and (5) print
+  `review-depth: thorough (Auth/session)`; every call is one of the two known `gh api`
+  calls (witness file empty)
+- Falsifiers (sandbox copy): prose always matched (1, 2, 6 name categories); prose never
+  matched (3, 4, 5 print quick); a case-sensitive Markdown test (2); "has a dot" as the
+  Markdown test (4); no suffix treated as Markdown (5)
+- Seam: the S154 fake `gh` argv patterns, shared through
+  `test/fixtures/classify-depth-761-helpers.sh`
+- Case file: `test/cases/s817_classify_depth_markdown_only_prose.sh`. Red before the script change for
+  (1), (2), (6); (3), (4), (5) are green today (regression guard for the gate's other side).
+
+### S818 — classify-review-depth.sh still names a category from a Markdown path, keeps prose on an empty file list, fails open on a lookup failure and keeps --force-thorough additive (#761 AC2, AC3; A75 D1)
+**Covers:** F36
+- Given: the S154 two-call fake `gh`, as S817
+- When: the script runs on (1) `docs/session.md` with neutral prose; (2) `docs/session.md`
+  whose prose also names deploy, terraform, gdpr, webhook and api key; (3) an empty
+  changed-file list with `login`/`session` prose; (4) a fake `gh` where every call fails;
+  (5) `docs/overview.md` with session and password prose, run with `--force-thorough`
+- Then: (1) and (2) print `review-depth: thorough (Auth/session)` and nothing more (the
+  path names its category, the prose of a Markdown-only PR adds none); (3) prints
+  `review-depth: thorough (Auth/session)`; (4) prints
+  `review-depth: thorough (lookup-failed)`; (5) prints `review-depth: thorough (forced)`
+  because the prose no longer matches; S154 (`test/cases/s154_review_depth_classifier.sh`)
+  keeps passing as written (its behavior is the check, no diff against a commit)
+- Falsifiers (sandbox copy): dropping Markdown paths with the prose (1, 2 print quick);
+  keeping prose on a Markdown-only PR (2, 5); an empty list counted as all-Markdown (3
+  prints quick); the Markdown test run before the lookup-failure check (4)
+- Seam: as S817
+- Case file: `test/cases/s818_classify_depth_paths_and_failopen.sh`. Red before the script change for (2)
+  and (5); (1), (3), (4) are green today (regression guard).
+
+### S819 — root copies in the suite take tracked files only, through one helper; untracked local state cannot change a result (#687 AC1, AC2, AC3; A76)
+**Covers:** F43
+- Shared seam: the A76 helper `test/fixtures/tracked_copy.py`, as the CLI
+  `tracked_copy.py SRC DST [--exclude NAME]... [--with-git]` and as
+  `copy_tracked(src, dst, *, exclude=(), with_git=False)`. One case file,
+  three lettered arms.
+- **S819a — the helper (A76 behavior; AC3).**
+  - Given: a scratch git repository holding, committed: `tracked.txt`,
+    `edited.txt`, `deleted.txt`, `sub/dir/nested.txt`, an executable
+    `exec.sh`, a symlink `link-file` to `tracked.txt`, a symlink `link-dir`
+    to `sub`, a `.gitignore` naming `ignored.txt` and `/.guardrails/source`,
+    and a gitlink `gl` (mode 160000, empty directory in the work tree); then,
+    not committed: `edited.txt` changed, `deleted.txt` removed from the work
+    tree, `intent.txt` added with `git add -N`, an ignored `ignored.txt`, an
+    untracked `untracked.txt`, an untracked `.guardrails/source` symlink to
+    the repository's own root (a loop) and an untracked `.codex/config.toml`
+  - When: the CLI copies it (A1) by default, (A2) with `GIT_DIR`,
+    `GIT_WORK_TREE` and `GIT_INDEX_FILE` pointing at another repository,
+    (A3) with `--with-git`, (A4) with `--exclude sub`, (A5) into an existing
+    empty directory; (A6) `copy_tracked()` is imported from
+    `test/fixtures` and called without and with `with_git=True`; (A7) the
+    CLI and `copy_tracked()` get a plain directory that is not a git work
+    tree; (A8) the CLI and `copy_tracked()` get `sub`, a subdirectory of the
+    work tree, as the source; (A9) the CLI and `copy_tracked()` copy into a
+    destination that already holds a directory named `tracked.txt`
+  - Then: in A1, A2, A3, A5 and A6 the copy holds exactly `.gitignore`,
+    `edited.txt`, `exec.sh`, `intent.txt`, `link-dir`, `link-file`,
+    `sub/dir/nested.txt` and `tracked.txt` (files and symlinks, `.git` left
+    out of the count), with exit 0; `edited.txt` holds the uncommitted
+    content; `exec.sh` stays executable; `link-file` and `link-dir` are
+    symlinks with their original targets; no `deleted.txt`, `ignored.txt`,
+    `untracked.txt`, `.guardrails`, `.codex` or `gl`. `.git` is absent in
+    A1 and A6 without the flag and present with it (A3, A6), and the A3
+    copy resolves the source's HEAD. A4 is the same set without `sub/`. A7
+    exits non-zero with a message on stderr (the CLI) or raises (the Python
+    call), and copies nothing: no silent fallback to a full copy. A8 is
+    refused the same way (non-zero with a message, or raises) and copies
+    nothing from `sub/`: only the top of a work tree is a valid source. A9
+    fails (non-zero with a message, or raises) and does not write
+    `tracked.txt/tracked.txt`: a directory where a tracked file belongs is
+    never nested into
+  - Falsifiers: a list built with `--others` copies `.codex/` and
+    `untracked.txt`; `git show HEAD:` content loses the `edited.txt` edit;
+    following symlinks recurses through `.guardrails/source` or turns
+    `link-dir` into a directory; a fallback to `copytree` for a non-git
+    source copies `file.txt`; an inherited `GIT_DIR` lists the other
+    repository's files; dropping the top-of-work-tree check copies `sub/`
+    from a subdirectory source (A8); skipping the unlink and `copy2` into
+    an existing directory nests the file with exit 0 (A9)
+- **S819b — the copier-backed cases with untracked local state (AC1, AC3; F43).**
+  - Given: a clone of the checkout under test at its HEAD, with the
+    checkout's uncommitted edits to tracked and intent-to-add files applied
+    (`git diff --binary HEAD`), plus an untracked `.guardrails/source`
+    symlink to the clone's own root and an untracked `.codex/config.toml`
+    (the maintainer's shared-checkout state of #687)
+  - When: the cases `s534_stage_selection`, `s548_stage_selection`,
+    `s587_release_review`, `s593_temporary_panel` and
+    `s626_merge_risk_skill_own_file` run from that clone (one per copier:
+    `stage-selection-647.py`, its S548 oracle reached through
+    `release-663.py`, `temporary-panel-645.py`, `merge-risk-646.py`)
+  - Then: each exits 0, the same result as in a fresh clone
+  - Falsifier: a copier that keeps `shutil.copytree` of the root follows
+    `.guardrails/source` and fails with `shutil.Error` (A76 reproduction)
+  - s274 is left out of this arm: it takes minutes even in a clean clone
+    (A76); arm c and AC1's `./check` run in the maintainer's checkout cover it
+- **S819c — no root copier keeps its own copy (AC2).**
+  - Given: the source of `test/cases/s274_one_definition_lint.sh`,
+    `test/cases/s412_role_stage_dispatch.sh`,
+    `test/fixtures/stage-selection-647.py`,
+    `test/fixtures/temporary-panel-645.py` and
+    `test/fixtures/merge-risk-646.py`, and every file under `test/`
+  - Then: each of the five names `tracked_copy` or `sandbox_copy_tracked`;
+    s274 holds no `copytree(` call; s412 has no `copytree(source, ...)`
+    overlay; no file under `test/` calls `copytree(ROOT, ...)` on the whole
+    root except the four codex fixtures `codex-455.py`, `codex-507.py`,
+    `codex-544.py` and `codex-594.py` (left to #823; when #823 moves them,
+    it shrinks this allowance)
+  - Falsifier: a new or reverted fixture copying the root with its own
+    ignore list
+- Test seams: S819a the helper's CLI and Python interface on a scratch
+  repository; S819b exit status of existing cases in a clone; S819c source
+  text. Red at the QA head: the helper does not exist (S819a), the copiers
+  follow the symlink (S819b) and still call `copytree` on the root (S819c)
+- Case file: `test/cases/s819_tracked_copy_helper.sh`
+
+### S828 — A failure before a later block still fails a case; no case re-sources `test/lib.sh` at top level (#825 AC1, AC3)
+**Covers:** F78
+- Given: `test/cases/s742_resource_core_unchanged_log_fields.sh` on the committed
+  tree; a sandbox copy of it with `fail "planted first-block failure"` inserted
+  right after `R="$TEST_REPO_ROOT"` (lib path made absolute so the copy runs
+  from the sandbox); every `test/cases/*.sh`; two planted scratch files (a case
+  with two top-level `lib.sh` sources; one with only an indented source and a
+  `bash -c` subshell source)
+- When: the S742 file runs; the planted copy runs; a column-0 `. ...lib.sh` /
+  `source ...lib.sh` count runs over each case file
+- Then: (1) S742 exits 0; (2) the planted copy exits non-zero (the failure
+  counter survives to `test_done`); (3) no case file has more than one top-level
+  `lib.sh` source (`s165`'s subshell sources, indented or inside `bash -c`, do not
+  count; `s219_s222`'s second source is `ci-workflow-lib.sh`, a different file);
+  the count sees the planted two-source file as 2 and the indented/subshell
+  file as 0
+- Falsifier: a second top-level `. "$R/test/lib.sh"` in a case (resets
+  `_test_failures=0`, so S742 printed FAIL and exited 0); a sweep pattern that
+  misses a re-source or counts a subshell source
+- Test seam: exit status of the S742 file and its planted copy; `grep -c` over
+  the case files
+- Case file: `test/cases/s828_earlier_fail_survives_to_test_done.sh`
+- Red-before-green at `0604289`: (2) the planted copy exits 0 (the line-35
+  re-source erased the planted failure); (3) reports
+  `s742_resource_core_unchanged_log_fields.sh sources lib.sh 2 times`; (1) is
+  green (S742 exits 0 even while it prints FAIL for the pin). After the S742
+  change all three are green, and S742 exits 0 with the pin gone
