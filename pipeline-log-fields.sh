@@ -66,7 +66,7 @@ tmp="$(mktemp "${TMPDIR:-/tmp}/pipeline-log-fields.XXXXXX")" || { warn "no temp 
 trap 'rm -f "$tmp"' EXIT
 printf '%s\n' "$body" > "$tmp"
 
-awk '
+awk -v issue="$issue" '
 function get(l, k) {
   if (match(l, " " k "=[^ \t,;)]+")) return substr(l, RSTART + length(k) + 2, RLENGTH - length(k) - 2)
   return ""
@@ -78,23 +78,61 @@ function num(v) {
   return v + 0
 }
 function reason(l) { return (l ~ /[ \t]reason=("[^"]+"|[^ \t"]+)/) }
-NR == FNR {
-  l = " " $0
-  id = get(l, "agent")
-  if (id != "" && reason(l)) has_reason[id] = 1
-  next
+# A model form: `model=<m>` or `(model <m>` (A73).
+function hasmodel(l) { return (get(l, "model") != "" || l ~ /\(model [^ \t,;)]+/) }
+# Id-shaped: at least 8 alphanumerics and a digit (bare id forms only).
+function idshape(t) { return (t ~ /^[A-Za-z0-9]+$/ && length(t) >= 8 && t ~ /[0-9]/) }
+# Bare id forms `agent id <id>` and `agent <id>`; "agent" must be a whole word.
+function bare(l,   c, n, w, i, j) {
+  c = l; gsub(/[(),;]/, " ", c)
+  n = split(c, w, /[ \t]+/)
+  for (i = 1; i <= n; i++) {
+    if (w[i] != "agent") continue
+    j = i + 1
+    if (w[j] == "id") j++
+    if (idshape(w[j])) return w[j]
+  }
+  return ""
 }
+function isres(l) { return (l ~ /^ [ \t]*(- )?resource:/) }
 {
   l = " " $0
-  id = get(l, "agent")
-  if (id == "" || get(l, "model") == "") next
-  c = get(l, "continued"); r = get(l, "rule"); t = get(l, "tokens"); u = get(l, "tools")
-  if (c == "") print "line " FNR " (agent=" id "): missing continued"
-  else if (c != "yes" && c != "no") print "line " FNR " (agent=" id "): continued must be yes or no"
-  if (r == "") print "line " FNR " (agent=" id "): missing rule"
-  if (t == "" || u == "") print "line " FNR " (agent=" id "): missing reported size (tokens and tools)"
-  else if ((num(t) > 150000 || num(u) > 100) && !(id in has_reason))
-    print "line " FNR " (agent=" id "): reported size over the limit without a reason"
+  n++
+  a = get(l, "agent")
+  b = bare(l)
+  lid[n] = (a != "") ? a : b      # the id this line itself carries
+  rs[n] = reason(l)
+  if (hasmodel(l)) {
+    disp[n] = 1; nd++
+    body[n] = l
+    id[n] = lid[n]
+    # Only the latest dispatch line can take a following id line.
+    if (id[n] == "") cand = n; else cand = 0
+  } else if (b != "" && !isres(l) && cand) {
+    id[cand] = b; cand = 0
+  }
 }
-' "$tmp" "$tmp"
+END {
+  for (i = 1; i <= n; i++) {
+    if (!rs[i]) continue
+    rid = disp[i] ? id[i] : lid[i]
+    if (rid != "") has_reason[rid] = 1
+  }
+  for (i = 1; i <= n; i++) {
+    if (!disp[i]) continue
+    l = body[i]
+    d = id[i]
+    label = (d == "") ? "agent unknown" : "agent=" d
+    own = (d == "") ? rs[i] : (d in has_reason)
+    c = get(l, "continued"); r = get(l, "rule"); t = get(l, "tokens"); u = get(l, "tools")
+    if (c == "") print "line " i " (" label "): missing continued"
+    else if (c != "yes" && c != "no") print "line " i " (" label "): continued must be yes or no"
+    if (r == "") print "line " i " (" label "): missing rule"
+    if (t == "" || u == "") print "line " i " (" label "): missing reported size (tokens and tools)"
+    else if ((num(t) > 150000 || num(u) > 100) && !own)
+      print "line " i " (" label "): reported size over the limit without a reason"
+  }
+  if (nd == 0) print "no dispatch line recognised in the Pipeline log of issue " issue ": nothing was checked"
+}
+' "$tmp"
 exit 0

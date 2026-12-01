@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S725 — #706 freeze amendments are exact, omissions and extra bytes refuse.
+# S725, S808 — #706 freeze amendments are exact, omissions and extra bytes refuse.
 # #784 D1/D2: #767's Link 2 role-contracts pair; hooks/git-guardrails pair-only.
 # Covers: F19, F38, F60, F76
 set -uo pipefail
