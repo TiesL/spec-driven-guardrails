@@ -15525,7 +15525,9 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
     empty directory; (A6) `copy_tracked()` is imported from
     `test/fixtures` and called without and with `with_git=True`; (A7) the
     CLI and `copy_tracked()` get a plain directory that is not a git work
-    tree
+    tree; (A8) the CLI and `copy_tracked()` get `sub`, a subdirectory of the
+    work tree, as the source; (A9) the CLI and `copy_tracked()` copy into a
+    destination that already holds a directory named `tracked.txt`
   - Then: in A1, A2, A3, A5 and A6 the copy holds exactly `.gitignore`,
     `edited.txt`, `exec.sh`, `intent.txt`, `link-dir`, `link-file`,
     `sub/dir/nested.txt` and `tracked.txt` (files and symlinks, `.git` left
@@ -15536,13 +15538,20 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
     A1 and A6 without the flag and present with it (A3, A6), and the A3
     copy resolves the source's HEAD. A4 is the same set without `sub/`. A7
     exits non-zero with a message on stderr (the CLI) or raises (the Python
-    call), and copies nothing: no silent fallback to a full copy
+    call), and copies nothing: no silent fallback to a full copy. A8 is
+    refused the same way (non-zero with a message, or raises) and copies
+    nothing from `sub/`: only the top of a work tree is a valid source. A9
+    fails (non-zero with a message, or raises) and does not write
+    `tracked.txt/tracked.txt`: a directory where a tracked file belongs is
+    never nested into
   - Falsifiers: a list built with `--others` copies `.codex/` and
     `untracked.txt`; `git show HEAD:` content loses the `edited.txt` edit;
     following symlinks recurses through `.guardrails/source` or turns
     `link-dir` into a directory; a fallback to `copytree` for a non-git
     source copies `file.txt`; an inherited `GIT_DIR` lists the other
-    repository's files
+    repository's files; dropping the top-of-work-tree check copies `sub/`
+    from a subdirectory source (A8); skipping the unlink and `copy2` into
+    an existing directory nests the file with exit 0 (A9)
 - **S819b — the copier-backed cases with untracked local state (AC1, AC3; F43).**
   - Given: a clone of the checkout under test at its HEAD, with the
     checkout's uncommitted edits to tracked and intent-to-add files applied

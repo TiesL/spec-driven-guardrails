@@ -167,6 +167,48 @@ PY
   st=$?
   [ "$st" = 0 ] || fail "S819/A7 — copy_tracked() on a non-git source did not raise"
   [ ! -e "$SANDBOX/a7p/file.txt" ] || fail "S819/A7 — copy_tracked() on a non-git source copied anyway"
+
+  # A8: a source that is a subdirectory of a work tree (not its top) is refused.
+  python3 "$HELPER" "$SRC/sub" "$SANDBOX/a8" 2>"$SANDBOX/a8.err"; st=$?
+  [ "$st" != 0 ] || fail "S819/A8 — subdirectory of a work tree exited 0"
+  [ -s "$SANDBOX/a8.err" ] || fail "S819/A8 — subdirectory source printed nothing on stderr"
+  [ ! -e "$SANDBOX/a8/dir/nested.txt" ] && [ ! -e "$SANDBOX/a8/nested.txt" ] \
+    || fail "S819/A8 — subdirectory source was copied anyway"
+  python3 - "$TEST_REPO_ROOT/test/fixtures" "$SRC/sub" "$SANDBOX/a8p" <<'PY' 2>/dev/null
+import sys
+sys.path.insert(0, sys.argv[1])
+from tracked_copy import copy_tracked
+try:
+    copy_tracked(sys.argv[2], sys.argv[3])
+except Exception:
+    sys.exit(0)
+sys.exit(1)
+PY
+  st=$?
+  [ "$st" = 0 ] || fail "S819/A8 — copy_tracked() on a subdirectory source did not raise"
+  [ ! -e "$SANDBOX/a8p/dir/nested.txt" ] || fail "S819/A8 — copy_tracked() on a subdirectory source copied anyway"
+
+  # A9: a directory already at a tracked file's destination path fails the copy;
+  # the file is not written inside it.
+  mkdir -p "$SANDBOX/a9/tracked.txt"
+  python3 "$HELPER" "$SRC" "$SANDBOX/a9" 2>"$SANDBOX/a9.err"; st=$?
+  [ "$st" != 0 ] || fail "S819/A9 — CLI exited 0 with a directory at tracked.txt"
+  [ -s "$SANDBOX/a9.err" ] || fail "S819/A9 — directory collision printed nothing on stderr"
+  [ ! -e "$SANDBOX/a9/tracked.txt/tracked.txt" ] || fail "S819/A9 — tracked.txt was nested inside the existing directory"
+  mkdir -p "$SANDBOX/a9p/tracked.txt"
+  python3 - "$TEST_REPO_ROOT/test/fixtures" "$SRC" "$SANDBOX/a9p" <<'PY' 2>/dev/null
+import sys
+sys.path.insert(0, sys.argv[1])
+from tracked_copy import copy_tracked
+try:
+    copy_tracked(sys.argv[2], sys.argv[3])
+except Exception:
+    sys.exit(0)
+sys.exit(1)
+PY
+  st=$?
+  [ "$st" = 0 ] || fail "S819/A9 — copy_tracked() did not raise on a directory at tracked.txt"
+  [ ! -e "$SANDBOX/a9p/tracked.txt/tracked.txt" ] || fail "S819/A9 — copy_tracked() nested tracked.txt inside the existing directory"
 fi
 
 # --- Arm B: the copier-backed cases with untracked local state -----------
