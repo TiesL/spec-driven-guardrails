@@ -1814,9 +1814,11 @@ before dispatch, and a missing or doubled case fails. The suite step passes
 the matrix value through `TEST_SHARD` in its own environment and still runs
 `/bin/bash test/run.sh` as a single command. A failing shard turns the macOS
 check red; neither the workflow nor the suite step swallows its exit status.
-Each shard uses the same platform tools, UTF-8 locale and bash 3.2. The
-Linux job and unsharded `./check` invocation are unchanged (#829). The file
-is pinned by S219. The pin has two parts (A35d). First, a byte alphabet: the
+Each macOS job proves its platform tools, UTF-8 locale and bash 3.2 in a
+platform-identity step before running its share; a failing identity step
+fails that job. The Linux job and unsharded `./check` invocation are
+unchanged (#829). The file is pinned by S219. The pin has two parts (A35d).
+First, a byte alphabet: the
 file may hold only LF and printable ASCII (0x20 to 0x7E), so no CR, NEL, LS, tab,
 form feed, NUL, BOM or other non-ASCII byte can make a YAML reader see a line
 break the text check does not. Second, comments and blank lines are allowed
@@ -1826,7 +1828,7 @@ so no comment can sit inside an open YAML structure. Editing the header's
 comments stays free. Edits to `ci.yml` stay free, within S222. `/usr/bin` is
 first on PATH, so BWK awk and BSD grep are the tools in use; mawk is installed
 for S153 only and replaces nothing. The job names a UTF-8 locale. The tool
-identity is checked inside the suite: on the macOS runner
+identity is also checked inside the suite: on the macOS runner
 (`GITHUB_ACTIONS=true`, `RUNNER_OS=macOS`), a suite case runs
 `test/platform-identity.sh` in the suite's own environment. That script checks
 that awk is BWK, grep is BSD, and both the bash on PATH and the running bash
