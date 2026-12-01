@@ -16625,12 +16625,12 @@ Evidence base: `release/799-pipeline-friction` = 5466525. Tags: [V] verified, [A
 - **Seams for QA.** (1) lib: `rr_rounds` fed the #792 shape, with and without the flag (rows, numbers, `P` n, `L` rows); (2) `review-rounds.sh` via the fake `gh`: `review-rounds: 2`, `planning-after: 2`, two `lens-comment:` lines; (3) S253-style: gate and script agree on a PR with no lens comment, gate output byte-equal on the lens PR with and without this change; (4) prefix boundary (`Lens-Adapterx`, `lens-adapter`, another floor-basis, near-miss, legacy body: all rounds); (5) bad flag returns 2, nothing on stdout; (6) fail-open and the S235 locale guard unchanged.
 - Effort: small. About 25 lines in the lib, 5 in the script, test extension; S250/S253 expectations unchanged.
 
-### A78 — A QA scenario artifact over the comment limit is a chain of ordered comments; the comparison command takes the ordered IDs (#698; epic #799; F60, F13)
+### A78 — A QA scenario artifact over the comment limit is a chain of ordered comments; the comparison command takes the ordered IDs (#698; epic #799; F60, F13) — Accepted 2026-12-01
 
-Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `bf76079`. A78 is
+Status: **Accepted 2026-12-01** ([maintainer decision](https://github.com/TiesL/spec-driven-guardrails/issues/698#issuecomment-7302160491)). Architect, Planning. Base `release/799-pipeline-friction` `bf76079`. A78 is
 the next free number (heading grep over every remote branch: A75 #761, A76 #687, A77 #695).
-**Proposed — pending maintainer acceptance of contract text** (`skills/role-contracts/SKILL.md`,
-QA section and "QA scenario comparison"; listed under Contract text). Direction is the
+Contract text: `skills/role-contracts/SKILL.md`, QA section and "QA scenario comparison"
+(listed under Contract text). Direction is the
 maintainer's (#799 comment 7290178792): a chain of ordered comment IDs, no new format.
 Tags: [V] verified on `bf76079`, [A] Architect decision.
 
