@@ -16624,3 +16624,113 @@ Evidence base: `release/799-pipeline-friction` = 5466525. Tags: [V] verified, [A
 - **AC consistency (#804).** AC5 is narrowed: "`lib/review-rounds.sh` unchanged" becomes "`rr_rounds` behaves identically without the flag, and the gate's file and output are unchanged"; its substance (the gate still sees lens findings) holds. AC1-AC4 and AC6 consistent; AC3 is met by the `lens-comment:` lines. No `skills/` change, so AC5's second half stands. If the literal AC5 is held, the fallback is a script-only post-pass over `R`/`P` rows in `review-rounds.sh`; it works but duplicates numbering as above.
 - **Seams for QA.** (1) lib: `rr_rounds` fed the #792 shape, with and without the flag (rows, numbers, `P` n, `L` rows); (2) `review-rounds.sh` via the fake `gh`: `review-rounds: 2`, `planning-after: 2`, two `lens-comment:` lines; (3) S253-style: gate and script agree on a PR with no lens comment, gate output byte-equal on the lens PR with and without this change; (4) prefix boundary (`Lens-Adapterx`, `lens-adapter`, another floor-basis, near-miss, legacy body: all rounds); (5) bad flag returns 2, nothing on stdout; (6) fail-open and the S235 locale guard unchanged.
 - Effort: small. About 25 lines in the lib, 5 in the script, test extension; S250/S253 expectations unchanged.
+
+### A77 — A PRD-only pending marker: accepted by `check-commit`, rejected by every other run of link 1 (#695; epic #799; F13, F32, F38)
+
+Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `bf76079`. A77 is
+the next free number (heading grep over every remote branch: A75 is #761's, A76 is #687's).
+**Proposed — pending maintainer acceptance of contract text** (`templates/check-traceability.sh`,
+`skills/write-spec/SKILL.md`, `skills/role-contracts/SKILL.md`; listed under Contract text).
+Tags: [V] verified on `bf76079`, [A] Architect decision.
+
+- **Measured.** [V] `check-commit` is `CHECK_SKIP_SHELLCHECK=1 exec check --no-tests`; `check`
+  runs `check-traceability.sh <target>` ("traceability (link 1)") and fails on any non-zero
+  exit; section 3c4 keeps it byte-equal to `templates/check-traceability.sh`. [V] The script
+  decides link 1 once: every PRD heading ID must appear in a scenario `**Covers:**` field. It
+  has no mode; the commit-time, D6 (`./check --no-tests`), CI (`./check`) and adopter runs all
+  see the same rule. [V] An environment-driven mode already exists in this chain
+  (`CHECK_SKIP_SHELLCHECK`, set only by `check-commit`). [V] The merge guard
+  (`hooks/git-guardrails` `check_ci_guard`) refuses `gh pr merge` while any PR check is not
+  green, and fails open with a warning when no check is configured. [V] Product writes the
+  `PRD.md` section; QA writes the covering scenarios later, so a work item that adds an F-number
+  cannot commit Product's section today (Product's probe: `F99 has no scenario covering it`).
+
+- **D1 — the marker.** [A] One line, column 0, the first non-blank line under a PRD ID heading:
+  `**Covered by:** pending (#<issue>)` (`<issue>` = digits). Only `PRD.md` is read for it. It
+  is not a `**Covers:**` field (the existing `^\*\*Covers:\*\*` grep does not match it) and adds
+  no ID: the heading is the ID, as today. Any column-0 line starting `**Covered by:**` that is
+  not exactly this form, or that is not the first non-blank line under an ID heading, is an
+  error in every mode, so a typo never silently widens or narrows what is pending.
+
+- **D2 — one switch, set only at commit time.** [A] The script reads
+  `TRACEABILITY_ALLOW_PENDING`; pending mode is on only when it equals `1` and `CI` is unset or
+  empty (GitHub Actions sets `CI=true`, so a leaked variable cannot soften CI). `check-commit`
+  becomes `CHECK_SKIP_SHELLCHECK=1 TRACEABILITY_ALLOW_PENDING=1 exec .../check --no-tests`.
+  Nothing else sets it: not `check`, not `ci.yml`, not the hooks. One owner keeps the rule:
+  the script decides, the caller only says "this is a commit". A positional flag was rejected
+  because `check` would need commit-awareness it does not have; the variable passes through it
+  unchanged, the `CHECK_SKIP_SHELLCHECK` pattern. An adopter's own `check-commit` stays strict
+  until it sets the variable itself (today's behavior).
+
+- **D3 — the two modes.** [A]
+  - Pending mode, marked ID with no covering scenario: no link-1 error; one warning
+    `traceability: warning — F<n> is pending its scenarios (#<issue>): accepted at commit time only; promotion and CI reject the marker`.
+  - Pending mode, marked ID that a scenario now covers: passes; warning
+    `traceability: warning — F<n> is covered but still marked pending (#<issue>): delete the marker line`.
+  - Strict mode (every other run): each marker is an error,
+    `traceability: F<n> still carries a pending marker (#<issue>) — it must not reach a merge`,
+    whether or not the ID is covered; an uncovered marked ID also gets today's link-1 error.
+  - Both modes: every other check (duplicates, broken or malformed `Covers:` tokens, scenarios
+    naming a missing F-number, unmarked uncovered IDs, `Dekt:`) is unchanged.
+  - QA may adjust the warning wording; the F-number and the issue must be in it (AC1).
+
+- **D4 — who removes the marker.** [A] QA, in the commit that adds the scenarios covering that
+  F-number: it deletes exactly the marker line(s) for IDs its scenarios now cover, nothing else
+  in `PRD.md`. That commit is the one where PRD and scenarios become consistent, so strict link
+  1 passes on it. Rejected: a second Product dispatch after QA (a role round per F-number);
+  letting a covered marker pass strictly (stale text stays in `PRD.md`, contradicts AC2).
+
+- **D5 — where it is rejected.** [A] (1) Promotion: D6 runs `./check --no-tests` without the
+  variable, so a WIP head that still carries a marker cannot be promoted to the PR branch (A64).
+  (2) CI: `./check` is strict, so a PR head with a marker is red. (3) Merge: `check_ci_guard`
+  already refuses a PR with a red check; no new merge-guard step, `hooks/` unchanged. Residual,
+  stated not hidden: a project with no CI configured gets today's fail-open warning at merge,
+  and only D6 stops the marker there.
+
+- **Won't-fix weighed.** [A] The #646 bundled commit (one role commits both artifacts) keeps
+  the code unchanged but breaks A4 write scope every time a work item adds an F-number, which
+  Product's facts show is the normal path. The marker costs about 30 lines in one script (and
+  its twin), one variable in `check-commit` and two sentences of contract text. Recommendation:
+  build it.
+
+- **Contract text (exact passages).**
+  - `check-traceability.sh` and `templates/check-traceability.sh`, byte-identical (3c4): the
+    header comment (add the variable), a new marker reader (awk over `PRD.md` producing
+    `ID TAB issue` rows and malformed-line errors), the final link-1 loop
+    (`for id in $prd_ids ...`) and a strict-mode marker error loop.
+  - `skills/write-spec/SKILL.md`, section "Recording coverage with `Covers:`": one paragraph
+    after the paragraph starting "`check-traceability.sh` checks this offline": the marker
+    form, that only `check-commit` accepts it, and that QA's covering commit deletes it.
+  - `skills/role-contracts/SKILL.md`, QA "Write/action scope (A4)": one sentence appended after
+    "...without the Developer touching either.": "In that commit QA also deletes the
+    `**Covered by:** pending (#<issue>)` line under each `PRD.md` heading its scenarios now
+    cover, and nothing else in `PRD.md`." Appended, not inserted, so the `qa-scope` pin
+    (`oracle-contract-pins.py`) still matches. The whole-file freezes of `SKILL.md` (S626,
+    S659, S725, S627, S709, S764, S548/S534) admit it as one count-1 pair in a new
+    `test/fixtures/backlog-695-substitutions.json`, loaded as `AMENDMENTS_695` in
+    `wip-706-substitutions.py`; its old text lies inside #684's QA-scope pair, so the existing
+    fold loop folds it (A72 addendum 1 D7). No base moves.
+  - Not contract text but changed: `check-commit` (one variable). `hooks/`, `ORCHESTRATOR.md`
+    and `orchestrator-rules.tsv` unchanged, so no orchestrator differential run.
+  - Product's, not mine: whether `PRD.md` F13 names the marker.
+
+- **Violated when:** the script and its template differ; anything other than `check-commit`
+  sets `TRACEABILITY_ALLOW_PENDING`; pending mode is on with `CI` set; a marker passes a strict
+  run; a malformed or misplaced marker passes any run; a marker makes a scenario that names a
+  missing F-number pass; QA's removal touches any other `PRD.md` line.
+
+- **AC consistency (#695).** AC1, AC3, AC4: consistent. AC2 first bullet: consistent. AC2
+  second bullet: met through `check_ci_guard` (CI is red), not a new merge-guard step; narrowed
+  for a project without CI, where the guard warns and passes as today and D6 is the stop.
+
+- **Seams for QA.** (1) The script on fixture projects, variable on/off and `CI` set/unset:
+  marked uncovered (pass + warning naming F and issue / fail), marked covered (pass + delete
+  warning / fail), unmarked uncovered (fail both), scenario naming a missing F (fail both),
+  malformed marker, marker not first under its heading, marker under a non-ID heading (fail
+  both). (2) `check-commit` sets the variable; `check`, `ci.yml` and `hooks/` do not (static).
+  (3) 3c4 twin equality (existing). (4) `./check --no-tests` on a fixture with a marker exits
+  non-zero (the D6 stop). (5) Freeze/pin: `qa-scope` pin still matches; the 695 pair folds,
+  count 1.
+
+- Effort: small. About 30 script lines (twice, twin), 1 line in `check-commit`, 2 contract
+  passages, one pair file, one case file.
