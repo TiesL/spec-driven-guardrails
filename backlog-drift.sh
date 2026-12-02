@@ -107,6 +107,20 @@ for n in $(printf '%s' "$issues" | jq -r '.[] | select(.pull_request==null) | .n
      '. + [{issue:$issue, live:$live, notes:([$live]+$notes[0]), parent:$parent, children:$children, blocked_by:$blocked_by, blocking:$blocking}]' \
      "$box/records" > "$box/next" && mv "$box/next" "$box/records" || exit 1
 done
+# One bounded read supplies the latest release tag without a request per issue.
+tag_complete=true
+printf '[]' > "$box/tags"
+tag_query="query { repository(owner: \"${repo%%/*}\", name: \"${repo#*/}\") { refs(refPrefix: \"refs/tags/\", first: 20, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) { nodes { name target { __typename ... on Tag { tagger { date } } ... on Commit { committedDate } } } } } }"
+if ! gh api graphql -f "query=$tag_query" > "$box/tag-response" 2>/dev/null ||
+   ! jq -e 'type=="object" and (.errors==null or .errors==[]) and (.data.repository.refs.nodes|type=="array") and
+     all(.data.repository.refs.nodes[]; type=="object" and (.name|type=="string") and
+       (.target|type=="object") and
+       (if .target.__typename=="Tag" then (.target.tagger.date|type=="string")
+        elif .target.__typename=="Commit" then (.target.committedDate|type=="string") else false end))' "$box/tag-response" >/dev/null 2>&1; then
+  tag_complete=false; uncheck 'repository tags'
+else
+  jq '.data.repository.refs.nodes' "$box/tag-response" > "$box/tags" || exit 1
+fi
 # GraphQL connection traversal validates every terminal page and each cursor.
 graphql() {
   gh api graphql -f "query=$1" > "$box/graphql" 2>/dev/null || { uncheck "gh project $project_owner/$project $2"; return 1; }
@@ -236,8 +250,49 @@ def lifecycle:
   elif ($l|index("status:backlog"))!=null then "Backlog"
   elif ($l|index("status:in-progress"))!=null or any($l[]; test("^role:(product|architect|qa|dev)$")) then "In progress"
   else null end;
+def epoch:
+  if test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$") then
+  try (capture("^(?<base>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?<zone>Z|[+-][0-9]{2}:[0-9]{2})$") as $d |
+    ($d.base|strptime("%Y-%m-%dT%H:%M:%S")|mktime) -
+    (if $d.zone=="Z" then 0 else
+      ((($d.zone[1:3]|tonumber)*3600)+(($d.zone[4:6]|tonumber)*60)) *
+      (if $d.zone[0:1]=="+" then 1 else -1 end) end)) catch null
+  else null end;
+def labels($r): $r.issue.labels|map(.name);
 ($records[0]|map(bodies)) as $rs | ($items[0]) as $is | ($fields[0]) as $fs |
+($tags[0]|map({name, date:(if .target.__typename=="Tag" then .target.tagger.date else .target.committedDate end)} |
+  . + {time:(.date|epoch)})) as $parsed_tags |
+($parsed_tags|sort_by(.time)|last) as $latest |
 [
+  (if $tag_ok and any($parsed_tags[]; .time==null) then incomplete("repository tags date unread") else empty end),
+  (if $board and $tag_ok and $latest!=null and $latest.time!=null and all($parsed_tags[]; .time!=null) then
+    $is[] as $item | select($item.content.state=="CLOSED") |
+    if ($item.isArchived|type)!="boolean" then incomplete($item.content.url+" archive state unread")
+    elif $item.isArchived then empty
+    else ([$rs[]|select(.issue.number==$item.content.number)][0]) as $record |
+      if $record==null then incomplete($item.content.url+" closed issue record unread")
+      elif ($record.issue.closed_at|type)!="string" then incomplete($item.content.url+" closed_at unread")
+      elif ($record.issue.closed_at|epoch)==null then incomplete($item.content.url+" closed_at unread")
+      elif ($record.issue.closed_at|epoch)<=$latest.time then
+        finding($item.content.url;("closed item on board after tag "+($latest.name|tojson));$record.issue.closed_at;"archived")
+      else empty end end
+   else empty end),
+  ($rs[] as $r | select($r.issue.state=="open" and ((labels($r)|index("deferred-lows"))!=null) and ((labels($r)|index("epic"))==null)) |
+    $r.issue.html_url as $url |
+    if $r.parent==null then finding($url;"deferred-lows parent";null;"open epic")
+    else ([$rs[]|select(.issue.number==$r.parent.number)][0]) as $parent |
+      if $parent==null then incomplete($url+" deferred-lows parent #"+($r.parent.number|tostring)+" unread")
+      elif $parent.issue.state=="closed" then finding($url;"deferred-lows parent";("#"+($r.parent.number|tostring)+" closed");"open epic")
+      else empty end end),
+  ([$rs[]|select(.issue.state=="open" and ((labels(.)|index("epic"))!=null) and ((labels(.)|index("deferred-lows"))!=null))] as $holders |
+    if ($holders|length)==0 then incomplete("no open epic labelled deferred-lows: holding-epic cap unchecked")
+    elif ($holders|length)>1 then incomplete(([$holders[].issue.html_url]|join(", "))+" several open deferred-lows holding epics")
+    else $holders[0] as $holder | $holder.issue.html_url as $url |
+      [$holder.children[].number as $n | {number:$n, record:([$rs[]|select(.issue.number==$n)][0])}] as $children |
+      if any($children[]; .record==null) then
+        $children[]|select(.record==null)|incomplete($url+" holding-epic sub-issue #"+(.number|tostring)+" unread")
+      else ([$children[]|select(.record.issue.state=="open")]|length) as $count |
+        if $count>10 then finding($url;"open deferred-lows sub-issues";$count;"at most 10") else empty end end end),
   (if $board then $is[] as $item |
     if ([$rs[].issue.number]|index($item.content.number))==null then
       incomplete($item.content.url+" project item has no verified repository issue object") else empty end
@@ -301,8 +356,8 @@ def lifecycle:
   )
 ] | sort_by(.text) | .[] | [.kind,.text] | @tsv
 JQ
-jq -r --slurpfile records "$box/records" --slurpfile items "$box/items" --slurpfile fields "$box/fields" \
-  --argjson board "$board_complete" -n -f "$box/compare.jq" > "$box/findings" || exit 1
+jq -r --slurpfile records "$box/records" --slurpfile items "$box/items" --slurpfile fields "$box/fields" --slurpfile tags "$box/tags" \
+  --argjson board "$board_complete" --argjson tag_ok "$tag_complete" -n -f "$box/compare.jq" > "$box/findings" || exit 1
 cat "$box/unchecked"
 cut -f2- "$box/findings"
 printf 'Counts: issues=%s project-items=%s\n' "$(jq length "$box/records")" "$(jq length "$box/items")"

@@ -3141,6 +3141,14 @@ missing rank/Horizon without AC2 evidence, label/lifecycle disagreement
 and closed items not Done. Include issue links, observed/expected values
 and exception references. A complete consistent snapshot reports no drift.
 
+For #807, also report open issues labelled `deferred-lows` that have no
+parent or a closed parent, an open holding epic labelled both `epic` and
+`deferred-lows` with more than 10 open sub-issues, and closed Project 1
+items left unarchived after the latest release tag. Do not report items
+closed after that tag as overdue for archiving. If data needed for any of
+these checks is unreadable, report the check as unchecked and the result
+as incomplete, not clean.
+
 For any non-success gh response, inform the human in the AI session of
 the failed operation and affected issue(s), retaining already-established
 findings. Do not classify an ambiguous response as absence, drift or
