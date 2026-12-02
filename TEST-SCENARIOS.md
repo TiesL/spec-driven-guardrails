@@ -7625,8 +7625,8 @@ principally the command matrix and the live-evidence assessment.
   positive and negative cases above. #561: the positive cases show red
   against the stopping hook, then green with the reminder. The legacy stream differential
   (`test/completion-hook.py`, "legacy differential") compares the reader's
-  decoded tokens and error result with the pinned `completion=True` reader from release base
-  `5d20c4c` over an exhaustive short and a seeded random alphabet that
+  decoded tokens and error result with the pinned `completion=True` reader from
+  main ancestor `b22b476` over an exhaustive short and a seeded random alphabet that
   includes `>`, `<`, `&`, `2`, `$`, quotes, escapes and `#`; it excludes
   backslash-newline, the one input the completion reading may legitimately
   treat differently. No test depends on private lexical records or executes
