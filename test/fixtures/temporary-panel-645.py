@@ -3,6 +3,7 @@ Synthetic index scores below are controlled evidence, not live index observation
 """
 import copy
 import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -2144,6 +2145,10 @@ RELEASED = {
 }
 PRESERVATION_BASE = 'b22b4760fa3dcfd79a1c2557899bd735c6fafefc'
 PINNED_DIRS = ('hooks', 'skills/pre-merge-review')
+HOOK695 = tuple((old.encode(), new.encode()) for old, new in
+                json.loads((ROOT / 'test/fixtures/backlog-695-substitutions.json').read_text())
+                ['changes']['hooks/pre-commit'])
+assert len(HOOK695) == 1, '593/D8: exactly one #695 native hook pair'
 
 
 def at_base(path):
@@ -2223,7 +2228,10 @@ def preservation_checks():
         release's #706 shared-table pairs (WIP706, with its own omission and
         extra-byte controls); None if a SUBSTITUTIONS pair does not apply once."""
         data = apply_pairs(at_base(path), subs.get(path, ()))
-        return None if data is None else WIP706['controls'](path, data)
+        if data is None:
+            return None
+        data = WIP706['controls'](path, data)
+        return apply_pairs(data, HOOK695) if path == 'hooks/pre-commit' else data
 
     def byte_problems(released, subs, overrides=None):
         """Diagnostics for every pinned path (candidates minus released),
@@ -2257,11 +2265,23 @@ def preservation_checks():
         if expected is None:
             continue
         expected = WIP706['controls'](path, expected)
+        if path == 'hooks/pre-commit':
+            old695, new695 = HOOK695[0]
+            check(expected.count(old695) == 1, '593/D8/hook-pair/count-1')
+            before695 = expected
+            expected = apply_pairs(expected, HOOK695)
+            check(expected is not None, '593/D8/hook-pair/applies-once')
+            if expected is None:
+                continue
         digest = hashlib.sha256(expected).digest()
         oracle = lambda data, digest=digest, path=path: [] if hashlib.sha256(data).digest() == digest else ['593/protected-byte/' + path]
         check(not oracle(expected), 'preserved assertion green at merge base ' + path)
         check(not oracle(actual), 'unchanged ' + path)
         rejects(oracle, actual, actual + b'\n', '593/protected-byte/' + path)
+        if path == 'hooks/pre-commit':
+            rejects(oracle, expected, before695, '593/D8/hook-pair/omitted')
+            rejects(oracle, expected, expected.replace(new695, flip(new695), 1), '593/D8/hook-pair/wrong')
+            rejects(oracle, expected, expected+b'!', '593/D8/hook-pair/extra-byte')
         for index, (old706, new706) in enumerate(WIP706['TABLE'].get(path, [])):
             for label, replacement in (('omitted', old706.encode()), ('wrong', b'UNAUTHORIZED')):
                 mutant = expected.replace(new706.encode(), replacement, 1)

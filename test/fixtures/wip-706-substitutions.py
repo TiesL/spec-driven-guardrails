@@ -29,6 +29,10 @@ AMENDMENTS_787 = json.loads(Path(__file__).with_name('backlog-787-substitutions.
 AMENDMENTS_684 = json.loads(Path(__file__).with_name('backlog-684-substitutions.json').read_text())['changes']
 AMENDMENTS_698 = json.loads(Path(__file__).with_name('backlog-698-substitutions.json').read_text())['changes']
 AMENDMENTS_695 = json.loads(Path(__file__).with_name('backlog-695-substitutions.json').read_text())['changes']
+# D695-2's native hook pair is applied after this table by S593 and S725,
+# retaining their separate whole-file pin controls; the QA-scope pair still folds.
+AMENDMENTS_695 = {path: pairs for path, pairs in AMENDMENTS_695.items()
+                  if path != 'hooks/pre-commit'}
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (782, AMENDMENTS_782), (787, AMENDMENTS_787),
                    (684, AMENDMENTS_684), (698, AMENDMENTS_698),
