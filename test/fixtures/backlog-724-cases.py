@@ -26,6 +26,7 @@ def issue(n, body, state='open', labels=None):
     return {'number': n, 'id': n + 9000, 'node_id': 'ISSUE_' + str(n),
             'url': 'https://api.github.com/' + PREFIX + '/' + str(n),
             'html_url': URL + str(n), 'body': body, 'state': state,
+            'closed_at': '2026-11-30T00:00:00Z' if state == 'closed' else None,
             'title': 'Fixture ' + str(n), 'labels': [{'name': s} for s in (labels or ['enhancement', 'status:backlog'])]}
 
 
@@ -59,7 +60,7 @@ def snapshot():
     # top-level issue, else an object naming its repository.
     parents = {str(n): (parent_object(issues[[10, 20, 30, 40].index(p)]) if p else None)
                for n, p in ((10, None), (20, 10), (30, 40), (40, None))}
-    result = {'rest': rest, 'parents': parents, 'project': {'id': 'PROJECT_1', 'number': 1, 'title': 'Fixture backlog', 'url': 'https://github.com/orgs/TiesL/projects/1',
+    result = {'rest': rest, 'parents': parents, 'tags': [], 'project': {'id': 'PROJECT_1', 'number': 1, 'title': 'Fixture backlog', 'url': 'https://github.com/orgs/TiesL/projects/1',
                                     'fields': {'_pages': [fields[:2], fields[2:]]}, 'items': {'_pages': [items[:2], items[2:]]}}}
     return result
 
@@ -112,6 +113,43 @@ def field(config, n, name, value):
                     v['number' if name == 'Backlog rank' else 'name'] = value
 
 
+def tagged(config, n, *names):
+    config['rest'][PREFIX + '/' + str(n)]['labels'] += [{'name': x} for x in names]
+
+
+def tag(name='v1', date='2026-11-30T01:00:00+01:00', annotated=True):
+    return {'name': name, 'target': {'__typename': 'Tag' if annotated else 'Commit',
+            'tagger': {'date': date} if annotated else None,
+            'committedDate': date if not annotated else None}}
+
+
+def append_child(config, n, state='open'):
+    parent = config['rest'][PREFIX + '/10']
+    obj = issue(n, f'**Epic:** #10\n**Covers:** F77, S861\n**Blocked by:** none\n**Blocks:** none\n', state,
+                ['enhancement'] if state == 'closed' else None)
+    config['rest'][PREFIX]['_pages'][1].append(obj)
+    base = PREFIX + '/' + str(n)
+    config['rest'][base] = obj
+    for relation in ('comments', 'sub_issues', 'dependencies/blocked_by', 'dependencies/blocking'):
+        config['rest'][base + '/' + relation] = {'_pages': [[], []]}
+    config['parents'][str(n)] = parent_object(parent)
+    config['rest'][PREFIX + '/10/sub_issues']['_pages'][0].append(obj)
+    config['rest'][PREFIX + '/10']['body'] += f'- [{"x" if state == "closed" else " "}] #{n}\n'
+    board_item = json.loads(json.dumps(item(config, 20)))
+    board_item['id'] = 'ITEM_' + str(n)
+    board_item['content'] = dict(obj, __typename='Issue', url=obj['html_url'],
+                                 state=state.upper(), repository={'nameWithOwner': REPO})
+    board_item['isArchived'] = state == 'closed'
+    if state == 'closed':
+        status_value = board_item['fieldValues']['_pages'][0][0]
+        status_value['name'] = 'Done'; status_value['optionId'] = '4'
+    config['project']['items']['_pages'][1].append(board_item)
+
+
+def named_line(output, name):
+    return [s for s in output.splitlines() if name in s]
+
+
 def check(label, condition, detail):
     if not condition:
         caller = sys._getframe(1)
@@ -130,7 +168,8 @@ def run(label, config, expected, tokens=(), nogh=False, cwd=None, path_prefix=No
     if path_prefix:
         env['PATH'] = path_prefix + os.pathsep + env['PATH']
     try:
-        p = subprocess.run(argv, cwd=cwd or ROOT, env=env, capture_output=True, text=True, timeout=15)
+        p = subprocess.run(argv, cwd=cwd or ROOT, env=env, capture_output=True, text=True,
+                           timeout=60 if GROUP == 861 else 15)
         output, code = p.stdout, p.returncode
         diagnostics = p.stderr
     except FileNotFoundError:
@@ -451,6 +490,68 @@ elif GROUP == 731:
                            capture_output=True, text=True)
         check('reject-' + args[0], p.returncode == 2 and not (BOX / 'calls.jsonl').read_text(),
               'removed scope option must be rejected before gh: ' + p.stdout + p.stderr)
+elif GROUP == 860:
+    c = snapshot(); tagged(c, 20, 'deferred-lows'); c['parents']['20'] = None
+    out, _ = run('orphan-no-parent', c, 'drift', (URL + '20',))
+    check('orphan-no-parent/check', bool(named_line(out, 'deferred-lows parent')), 'labelled orphan needs its own parent finding')
+    c = snapshot(); tagged(c, 20, 'deferred-lows'); c['parents']['20'] = parent_object(c['rest'][PREFIX + '/30'])
+    out, _ = run('orphan-closed-parent', c, 'drift', (URL + '20',))
+    check('orphan-closed-parent/check', any('closed' in x for x in named_line(out, 'deferred-lows parent')), 'closed parent needs finding')
+    c = snapshot(); tagged(c, 20, 'deferred-lows'); c['parents']['20'] = dict(parent_object(c['rest'][PREFIX + '/10']), number=999)
+    out, _ = run('orphan-unread-parent', c, 'incomplete', (URL + '20',))
+    check('orphan-unread-parent/check', bool(named_line(out, 'deferred-lows parent')), 'unread parent needs unchecked line')
+elif GROUP == 861:
+    for count in (10, 11):
+        c = snapshot(); tagged(c, 10, 'deferred-lows')
+        for n in range(50, 50 + count - 1): append_child(c, n)
+        append_child(c, 90, 'closed')
+        out, _ = run('holding-' + str(count), c, 'drift' if count == 11 else 'clean')
+        lines = named_line(out, 'open deferred-lows sub-issues')
+        check('holding-' + str(count) + '/cap', bool(lines) == (count == 11), 'cap must count open children only')
+        if count == 11:
+            check('holding-11/count', any('11' in x and '10' in x for x in lines), 'report count and cap')
+    c = snapshot()
+    out, _ = run('no-holding', c, 'incomplete')
+    check('no-holding/check', bool(named_line(out, 'holding-epic cap unchecked')), 'no labelled epic must be unchecked')
+    c = snapshot(); tagged(c, 10, 'deferred-lows'); tagged(c, 40, 'deferred-lows')
+    out, _ = run('two-holding', c, 'incomplete')
+    check('two-holding/check', bool(named_line(out, 'holding epics')), 'ambiguous holder must be unchecked')
+    c = snapshot(); tagged(c, 10, 'deferred-lows'); c['rest'][PREFIX + '/10/sub_issues']['_pages'][0].append(dict(c['rest'][PREFIX + '/20'], number=999))
+    out, _ = run('unread-child', c, 'incomplete')
+    check('unread-child/check', bool(named_line(out, 'holding-epic sub-issue')), 'unread child must be unchecked')
+elif GROUP == 862:
+    c = snapshot(); tagged(c, 10, 'deferred-lows'); c['tags'] = [tag('older', '2026-11-29T00:00:00Z'), tag('latest', '2026-11-30T01:00:00+01:00')]
+    obj = c['rest'][PREFIX + '/30']; obj['closed_at'] = '2026-11-29T23:59:59Z'; item(c, 30)['isArchived'] = False
+    obj['title'] = 'PRIVATE_TITLE_807'; obj['body'] += '\nPRIVATE_BODY_807\n'
+    out, calls = run('closed-before-tag', c, 'drift', (URL + '30', 'latest'))
+    check('closed-before-tag/check', bool(named_line(out, 'closed item on board after tag')), 'pre-tag item must be reported')
+    check('closed-before-tag/query', sum('refs(' in json.dumps(a) for a in calls) == 1, 'one bounded tag query per run')
+    check('closed-before-tag/no-raw-text', 'PRIVATE_TITLE_807' not in out and 'PRIVATE_BODY_807' not in out,
+          'new findings must not print title or body')
+    c['rest'][PREFIX + '/30']['closed_at'] = '2026-11-30T00:00:01Z'
+    out, _ = run('closed-after-tag', c, 'clean')
+    check('closed-after-tag/check', not named_line(out, 'closed item on board after tag'), 'post-tag item waits')
+    c['rest'][PREFIX + '/30']['closed_at'] = '2026-11-29T23:59:59Z'; item(c, 30)['isArchived'] = True
+    out, _ = run('archived', c, 'clean')
+    check('archived/check', not named_line(out, 'closed item on board after tag'), 'archived item is omitted')
+    item(c, 30)['isArchived'] = False; c['rest'][PREFIX + '/30']['closed_at'] = None
+    out, _ = run('missing-closed-at', c, 'incomplete')
+    check('missing-closed-at/check', bool(named_line(out, 'closed_at')), 'missing close timestamp is unchecked')
+elif GROUP == 863:
+    for mode in ('tag-exit-1', 'tag-errors', 'tag-malformed'):
+        c = snapshot(); tagged(c, 10, 'deferred-lows'); c['failure'] = mode
+        out, _ = run(mode, c, 'incomplete')
+        check(mode + '/tag', bool(named_line(out, 'repository tags')), 'failed tag read must be unchecked')
+    c = snapshot(); tagged(c, 10, 'deferred-lows'); c['tags'] = [tag('light', '2026-11-30T00:00:00Z', False)]
+    item(c, 30)['isArchived'] = False
+    out, _ = run('lightweight', c, 'drift')
+    check('lightweight/tag', bool(named_line(out, 'closed item on board after tag')), 'lightweight commit date must be read')
+    c['tags'] = []
+    out, _ = run('no-tags', c, 'clean')
+    check('no-tags/closed', not named_line(out, 'closed item on board after tag'), 'no tag means no archive finding')
+    c['tags'] = [tag('bad', 'not-a-date')]
+    out, _ = run('bad-date', c, 'incomplete')
+    check('bad-date/check', bool(named_line(out, 'repository tags')), 'unparseable tag time must be unchecked')
 else:
     raise AssertionError(GROUP)
 

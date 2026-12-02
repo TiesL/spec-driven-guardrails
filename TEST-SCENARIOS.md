@@ -16324,3 +16324,38 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - Test seam: the reader stream (A79 "Round 3", reader seam)
 - Case file: `test/cases/s850_reader_heredoc_pass_linear.sh`. The reader runs
   under a 10 s cap. Red at the round-3 QA head: not read within 10 s
+
+### S860 — labelled deferred lows with no parent or a closed parent are reported; an unread parent is unchecked (#807 AC2, AC5; A80 check 1)
+**Covers:** F77
+- Given: the existing #724 public CLI fixture, with an open non-epic issue labelled `deferred-lows` and respectively a native null parent, a closed native parent, or a native parent whose issue record is absent.
+- When: `backlog-drift.sh` reads the snapshot through fake `gh`.
+- Then: the first two produce a `deferred-lows parent` finding with the issue URL, and the unread parent produces `unchecked:` and `result=incomplete`. Existing body/native relation drift is insufficient evidence for this check.
+- Seam: public CLI and `test/fixtures/backlog-724-gh.py`; case `test/cases/s860_backlog_orphans.sh`.
+
+### S861 — the single labelled holding epic counts only open native sub-issues, with a cap of 10; missing or ambiguous holder and unread child are unchecked (#807 AC3, AC5; A80 check 2)
+**Covers:** F77
+- Given: the #724 snapshot, an open epic with both `epic` and `deferred-lows` labels, 10 then 11 open child records plus a closed child, and separate missing-holder, two-holder and unread-child snapshots.
+- When: the public CLI runs.
+- Then: 10 open children produce no cap finding, 11 report the count and cap with the epic URL, and each unread or ambiguous state yields `result=incomplete`, never clean.
+- Seam: public CLI and native `sub_issues`; case `test/cases/s861_backlog_holding_cap.sh`.
+
+### S862 — unarchived board items closed by the latest tag are reported; later and archived items are omitted (#807 AC4, AC5; A80 check 3)
+**Covers:** F77
+- Given: an annotated tag with a `+01:00` date, an older tag, a closed board issue at one second before and one second after the latest tag time, and an archived variant. A further variant lacks `closed_at`.
+- When: the public CLI runs.
+- Then: the pre-tag unarchived item is reported with URL and tag name, exactly one bounded tag request is made per run, the later and archived items have no archive finding, and missing `closed_at` is incomplete.
+- Seam: public CLI, fake GraphQL tag route, project items; case `test/cases/s862_backlog_archiving.sh`.
+
+### S863 — tag read failures are visibly unchecked; lightweight tags and no tags have defined outcomes (#807 AC4, AC5; A80 tag query)
+**Covers:** F77
+- Given: a GraphQL tag request that exits nonzero, returns `errors`, returns malformed nodes or an unparseable date; separately a lightweight tag whose commit date is the boundary, and an empty tag list.
+- When: the public CLI runs.
+- Then: failures report `repository tags` as unchecked with `result=incomplete`, a lightweight tag permits the closed-item finding, and no tags produce no archive finding. Raw server diagnostics do not appear in output.
+- Seam: public CLI and fake `gh` tag route; case `test/cases/s863_backlog_tag_faults.sh`.
+
+### S864 — deferred-lows filing and post-tag archive rules occur once in their accepted contract locations (#807 AC1; A80 option B)
+**Covers:** F77
+- Given: the role contract and release-branch workflow skill.
+- When: their text is inspected.
+- Then: the exact A80 filing paragraph appears once after Disposition, including the theme's open epic, labelled holding epic, about-10 cap and triage pass. The exact A80 archive step appears once as step 4 after release tagging. Neither paragraph embeds an SDG issue number or project-specific command.
+- Seam: contract file bytes; case `test/cases/s864_deferred_lows_text.sh`. Option B changes no `ORCHESTRATOR.md` stamp or OB scenario.
