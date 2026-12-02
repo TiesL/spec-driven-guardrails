@@ -16962,6 +16962,25 @@ Tags: [V] verified on `439642a`, [A] Architect decision.
 - **D5' — where the marker is rejected.** [A] (1) Promotion: D6 runs exactly
   `./check --no-tests`, which never carries `--allow-pending`, so a WIP head with a marker
   cannot be promoted, whatever its environment holds. (2) CI and (3) merge: unchanged from D5.
+- **D7' — `check` shows link-1 warnings on a passing run.** [A] Added in Planning, PR #844
+  finding route for `check-commit-pending-warning-not-shown` (QA round 2, low, confirmed; class
+  doubted under OR18, decided design). [V] On `05cabc1`, `check` captures the script's output
+  in `traceability_output` and prints it only when the script exits non-zero (lines 321-324),
+  so a passing pending-mode run prints nothing: `env -u CI ./check-commit` exits 0 silently.
+  D3's warnings therefore never reach the committer, and #695 AC1 ("prints a visible warning
+  naming the F-number and the issue") is not met. A77 and D2' never assigned `check` the job of
+  showing them, so this is a gap in the design, not a slip in code.
+  - When `check-traceability.sh` exits 0, `check` prints every line of its captured output that
+    starts with `traceability: warning`, to stderr, each prefixed with two spaces. It prints no
+    other line of a passing run, so `traceability: ok` stays quiet as today. The failure path is
+    unchanged: on a non-zero exit it reports the error and prints the whole output, indented, as
+    today.
+  - The `traceability: warning` prefix is the script's own Interface (its `warn()` function),
+    so `check` filters on it instead of knowing about markers. This applies to every passing
+    run, strict or pending; a strict run that warns (for example "nothing to check") now shows
+    that warning too, which is intended: a warning that is never shown is not a warning.
+  - Bash 3.2 and `set -euo pipefail`: a filter that finds no line must not fail `check`
+    (for example `grep ... || true`, or a `while read` loop over a here-string).
 - **Residual, stated honestly.** A deliberate caller can still get a pending-mode pass by
   running `./check-commit` or `./check --no-tests --allow-pending` (with `CI` empty), or by
   editing the scripts. None of these is the D6 command. D6 evidence records the exact command
@@ -16979,7 +16998,7 @@ Tags: [V] verified on `439642a`, [A] Architect decision.
   The text of `skills/write-spec/SKILL.md` ("Only `check-commit` accepts this marker"),
   `skills/role-contracts/SKILL.md` and PRD F13 names no variable. It stays true and is unchanged.
   Not contract text but changed: `check-commit` (the argument replaces the variable) and
-  `check` (parse and forward; add `./check --no-tests --allow-pending [dir]` to its Usage
+  `check` (parse and forward, and D7' warning display on a passing run; add `./check --no-tests --allow-pending [dir]` to its Usage
   comment with "check-commit only: accept PRD pending markers"). `hooks/`, `ci.yml`,
   `ORCHESTRATOR.md` and `orchestrator-rules.tsv` are unchanged.
 - **Violated when** (replaces the first three A77 clauses; the rest stand): the twins differ;
@@ -16987,7 +17006,8 @@ Tags: [V] verified on `439642a`, [A] Architect decision.
   `TRACEABILITY_ALLOW_PENDING`; anything other than `check-commit` passes `--allow-pending` to
   `check`; `check` passes it to the script without having received it; pending mode is on with
   `CI` non-empty; an inherited environment value changes the result of `./check --no-tests` on a
-  marker.
+  marker; a passing run of `check` (including through `check-commit`) does not show a
+  `traceability: warning` line the script printed.
 - **Reviewer's two lows: out of scope, still deferred.** `pending-marker-unchecked-without-scenarios-file`
   (code) concerns the existing missing-file early exit, a separate code path with no practical
   impact today. `s851-fixture-comment-misdescribes` (test) is a readability fix. Neither changes
@@ -17022,8 +17042,12 @@ Tags: [V] verified on `439642a`, [A] Architect decision.
     `--allow-pending`. Twin bytes are equal.
   - QA amends S851, S853 and S854 in TEST-SCENARIOS.md: the argument replaces the variable, and
     S854 gains (a) and (b). S852's commit-mode runs switch to the argument. Red-before-green on
-    `439642a`: (a), (d) and (e) fail there, (f) fails on the old assignment, and (b) and (c) pass
-    on both heads (regression guards).
+    `439642a`: (a), (d) and (e) fail there, (f) fails on the old assignment, and (b)'s exit code
+    and (c)'s `check-commit` half pass on both heads (regression guards). Corrected in round 2:
+    (b)'s warning assertion (`S854/(b-warn)`) is red on `439642a` and is the falsifying check for
+    D7'. (c)'s script half is red on `439642a`, because the old script reads `--allow-pending` as
+    the project directory; that is accepted, since a pass on the new head shows both that the
+    argument is parsed and that `CI` overrides it.
 - Effort: small. About 10 lines per traceability twin, about 6 in `check`, 1 in
   `check-commit`, plus QA's case and scenario updates.
 ### A78 — A QA scenario artifact over the comment limit is a chain of ordered comments; the comparison command takes the ordered IDs (#698; epic #799; F60, F13) — Accepted 2026-12-01
