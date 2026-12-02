@@ -9,7 +9,7 @@
     "skills/role-contracts/orchestrator-rules.tsv": [
       [
         "OR41\tdecided-row-naming\tjudgment\t2\tS277,S311,OB45",
-        "OR41\tdecided-row-naming\tjudgment\t2\tS277,S311,S870,S871,S872,S873,S874,OB45,OB101,OB102,OB103,OB104"
+        "OR41\tdecided-row-naming\tjudgment\t2\tS277,S311,S870,S871,OB45,OB101,OB102,OB103,OB104"
       ]
     ],
     "test/behavior/orchestrator-scenarios.md": [

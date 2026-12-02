@@ -39,7 +39,7 @@ OR37	decided-without-asking-table	judgment	2	S277,S279,S311,OB38
 OR38	decided-row-scratch-run	judgment	2	S277,S311,OB39
 OR39	decided-row-model	judgment	2	S277,S311,OB29,OB30
 OR40	decided-row-low-finding	judgment	2	S277,S288,S291,S311,OB40,OB41,OB42,OB43,OB44
-OR41	decided-row-naming	judgment	2	S277,S311,S870,S871,S872,S873,S874,OB45,OB101,OB102,OB103,OB104
+OR41	decided-row-naming	judgment	2	S277,S311,S870,S871,OB45,OB101,OB102,OB103,OB104
 OR42	decided-row-notice-location	judgment	2	S279,S311,OB46
 OR43	never-decided-list	judgment	1	S278,S311,OB47,OB48,OB83
 OR44	record-template	core	2	S280,S311
