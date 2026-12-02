@@ -1,0 +1,11 @@
+{
+  "provenance": "#695 A77 D4: exact QA scope sentence, folded into the existing #684 QA-scope replacement; one literal count-1 pair.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "Developer touching either.\n",
+        "Developer touching either.\nIn that commit QA also deletes the `**Covered by:** pending (#<issue>)` line under each `PRD.md` heading its scenarios now cover, and nothing else in `PRD.md`.\n"
+      ]
+    ]
+  }
+}

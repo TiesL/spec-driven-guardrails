@@ -64,6 +64,8 @@ unrelated to that piece of work. If you fill in the field for the first
 time in a project with an existing backlog, do so in a PR that also
 addresses that backlog or deliberately records it as debt.
 
+Under a `PRD.md` ID heading, Product may put `**Covered by:** pending (#<issue>)` as its first non-blank line while QA writes the covering scenarios. Only `check-commit` accepts this marker; strict checks reject it even after coverage exists. QA deletes the marker in the commit that adds the scenarios covering that heading.
+
 **Link 2, recorded at Test (only when this project's `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes).**
 Link 2 is an issue's `**Covers:**` line naming each scenario that work item
 specifies. QA writes the issue's whole `**Covers:**` line in its Test report
