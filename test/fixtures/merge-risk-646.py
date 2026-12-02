@@ -24,6 +24,15 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
+# A76: scratch copies of the root take tracked files only. Only the copy in
+# role_contracts_wiring_mutant passes with_git=True: that S626/S659 wiring
+# mutant runs the scenario inside the copy, and that scenario reads
+# `git show A:skills/role-contracts/SKILL.md` from the scratch root, so the
+# copy needs the repository's .git (without it s626 reports the mutant as
+# SURVIVED; #687 QA-1). role_contracts_mutants runs no git in its copy
+# (structure_assert reads git from ROOT), so it copies without .git.
+sys.path.insert(0, str(ROOT / 'test/fixtures'))
+from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
 # #706: exact QA-owned substitutions; never derive freezes from candidate bytes.
 import runpy
 WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
@@ -1212,7 +1221,21 @@ ROLE_CONTRACTS_SUBSTITUTIONS=(
      b'issue/PR comment (or a `prep/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)'),
     # A71 addendum 1 D2 (#767): the QA-entry Link 2 paragraph, as committed.
     (b'QA writes no test code.\n\n**Evidence / gates it produces:** test strategy',
-     b'QA writes no test code.\n\n'+ROLE_CONTRACTS_LINK2+b'\n\n**Evidence / gates it produces:** test strategy'))
+     b'QA writes no test code.\n\n'+ROLE_CONTRACTS_LINK2+b'\n\n**Evidence / gates it produces:** test strategy'),
+    (b'A finding names the defect, its class and a falsifying check,',
+     b'**Filing deferred lows.** The bundle issue OR40 files carries the label `deferred-lows` and is\n'
+     b'a sub-issue of the open epic for its theme. With no fitting theme it goes under the open epic\n'
+     b'labelled both `epic` and `deferred-lows`, which holds about 10 open issues at most. A bundle that\n'
+     b'sweeps deferred lows starts with a triage pass that closes lows made stale by later changes.\n\n'
+     b'A finding names the defect, its class and a falsifying check,'))
+# A72 addendum 1 D7 (#684, maintainer Q1): the one #684 pair inside the Link 2 pair's
+# new text is folded into it, count 1; the pair's old text (base bytes) is unchanged.
+for _old,_new in json.loads((Path(__file__).with_name('backlog-684-substitutions.json')).read_text())[
+        'fold_into_link2']['skills/role-contracts/SKILL.md']:
+    _old,_new=_old.encode(),_new.encode()
+    assert ROLE_CONTRACTS_SUBSTITUTIONS[2][1].count(_old)==1, '#684 Link 2 fold source not unique'
+    ROLE_CONTRACTS_SUBSTITUTIONS=(*ROLE_CONTRACTS_SUBSTITUTIONS[:2],
+        (ROLE_CONTRACTS_SUBSTITUTIONS[2][0],ROLE_CONTRACTS_SUBSTITUTIONS[2][1].replace(_old,_new,1)))
 
 
 def role_contracts_partial(skip=None,wrong=None):
@@ -1268,7 +1291,7 @@ def role_contracts_mutants(scenario):
         else: raise Failure('SURVIVED S'+scenario+'/role-contracts '+name)
     with tempfile.TemporaryDirectory(prefix='mr646-role-contracts-') as tmp:
         root=Path(tmp)/'repo'
-        shutil.copytree(ROOT,root,ignore=shutil.ignore_patterns('__pycache__'))
+        copy_tracked(ROOT,root)  # no .git: nothing here runs git in the copy
         role_path=root/'skills/role-contracts/SKILL.md'
         check(role_path.read_bytes()==expected,'S'+scenario+'/role-contracts scratch control')
         structure_assert(root,scenario)
@@ -1285,7 +1308,7 @@ def role_contracts_wiring_mutant(scenario):
     # detect that the scenario no longer reads the scratch role-contracts file.
     with tempfile.TemporaryDirectory(prefix='mr646-role-wiring-') as tmp:
         root=Path(tmp)/'repo'
-        shutil.copytree(ROOT,root,ignore=shutil.ignore_patterns('__pycache__'))
+        copy_tracked(ROOT,root,with_git=True)  # .git needed: see copy_tracked import
         role_path=root/'skills/role-contracts/SKILL.md'
         expected=role_contracts_expected()
         check(role_path.read_bytes()==expected,'S'+scenario+'/role-contracts scratch control')

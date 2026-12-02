@@ -14,6 +14,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'test/fixtures'))
+from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
 # #706: exact QA-owned substitutions; never derive freezes from candidate bytes.
 import runpy
 WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
@@ -125,7 +127,11 @@ SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e383
  # #724 runner-generated stamp: behavior sha256=c853bea031c1d3b4329901b1f0cc0dca306c5b4b1f0f9237c61165bf64028949.
  # Previous stamp snapshot: ab5a5bc119c0cfed4d582bd82c707ca948d8fd5fd5bfcc915a266fbd42929dce
  # #724 runner-generated stamp (final core): behavior sha256=af90e4c2b6a5fbf8e04c189201a1565a9fbfd3e23679bc174ee68c0c76258edc.
- 'test/behavior/orchestrator-diff.stamp': 'bcf432557a697625e6fd9a933ea51e3999c6e5113a38b6ee5348f6166e428ba0',
+ # Previous stamp snapshot: bcf432557a697625e6fd9a933ea51e3999c6e5113a38b6ee5348f6166e428ba0
+ # #684 runner-generated stamp (final core): behavior sha256=54ebb00a18a07943dc8f8d09c3b0c9c4e07e508b0d851cc8b35a6ab76cc30dc5.
+ # Previous stamp snapshot: 1113cbea91f0e4626f7e55fb5a7402d73cca10988774531285a3c752bbe80b33
+ # #832 runner-generated stamp: behavior sha256=09bea9708c5b4ad5c76a8fa1fd637ea348bcf97bd119a0e5f060859f84f69619.
+ 'test/behavior/orchestrator-diff.stamp': '35a425ed0ea0f6bd7419662cf1dff74e25eafe9717e8d149fb2791dd9c9748c9',
  'test/behavior/orchestrator-scenarios.md': '35c9f032e3344764c2a919d25beb68c8169f3076a46a54d49368c6c7237eb638',
  'test/fixtures/orchestrator-core-pins.tsv': '2e1a30b503bd1c294db97e50111fc2759777592b8fffb8597b1cda3a514228d7'}
 errors = []
@@ -573,7 +579,7 @@ def valid_variant_controls(tmp, ident):
     if os.environ.get('STAGE_SELECTION_VALID_VARIANT') == '1':
         return
     copy = tmp / 'valid-variant'
-    shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+    copy_tracked(ROOT, copy)
     variants = {
         534: [('consultation-whitespace', 'policy/WORKFLOW.md',
                r'read\s+Running\s+the\s+pipeline', 'read   Running the pipeline'),

@@ -100,6 +100,10 @@ release branch:
    `CHANGELOG.md` entries and propose a SemVer bump type (patch/minor/major)
    under the project's existing versioning rules. This is a proposal, not a
    decision — see below.
+4. **After the tag, archive closed items from the project board.** Once the maintainer has
+   merged the release into `main`, the release is tagged and the release items' Status is
+   set, archive every board item closed before the tag; an item closed after the tag waits
+   for the next release. A project without a board skips this step.
 
 ## Epic evidence and ledger bookkeeping
 

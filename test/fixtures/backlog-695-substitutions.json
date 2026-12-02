@@ -1,0 +1,17 @@
+{
+  "provenance": "#695 A77 D4 and addendum 2 D8: exact QA scope sentence and one literal count-1 native hook arm.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "Developer touching either.\n",
+        "Developer touching either.\nIn that commit QA also deletes the `**Covered by:** pending (#<issue>)` line under each `PRD.md` heading its scenarios now cover, and nothing else in `PRD.md`.\n"
+      ]
+    ],
+    "hooks/pre-commit": [
+      [
+        "    cat \"$cc_out\" >&2\n    echo >&2\n    echo \"If this is really necessary, turn off the guard explicitly for this one command:\" >&2\n    echo \"  CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 <command>\" >&2\n    exit 1\n  fi\n",
+        "    cat \"$cc_out\" >&2\n    echo >&2\n    echo \"If this is really necessary, turn off the guard explicitly for this one command:\" >&2\n    echo \"  CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 <command>\" >&2\n    exit 1\n  elif [ ! -e \"$cc_flag\" ]; then\n    grep -E '^[[:space:]]*traceability: warning' \"$cc_out\" >&2 || true\n  fi\n"
+      ]
+    ]
+  }
+}

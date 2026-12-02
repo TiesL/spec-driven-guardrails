@@ -3,12 +3,15 @@ Synthetic index scores below are controlled evidence, not live index observation
 """
 import copy
 import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'test/fixtures'))
+from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
 # #706: exact QA-owned substitutions; never derive freezes from candidate bytes.
 import runpy
 WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
@@ -2132,14 +2135,20 @@ SUBSTITUTIONS = {
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
-# EDIT, A54 D6): the only paths released from the byte pin. Their behaviour is
-# guarded by T3/T5, S759-S764 and the merge-guard scenarios, not here.
+# EDIT, A54 D6) releases two paths. A79 addendum 1 (#813, D813-3) releases
+# read-command.py from this byte pin. Their behavior is
+# covered by the respective guard, reader and completion scenarios.
 RELEASED = {
     'hooks/git-guardrails': 'A71 addendum 1 (#767)',
     'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
+    'hooks/read-command.py': 'A79 (#813)',
 }
 PRESERVATION_BASE = 'b22b4760fa3dcfd79a1c2557899bd735c6fafefc'
 PINNED_DIRS = ('hooks', 'skills/pre-merge-review')
+HOOK695 = tuple((old.encode(), new.encode()) for old, new in
+                json.loads((ROOT / 'test/fixtures/backlog-695-substitutions.json').read_text())
+                ['changes']['hooks/pre-commit'])
+assert len(HOOK695) == 1, '593/D8: exactly one #695 native hook pair'
 
 
 def at_base(path):
@@ -2158,12 +2167,18 @@ def apply_pairs(data, pairs):
 
 
 def released_oracle(table):
-    """593/released/set: at most the two fixed paths, each a pinned path that
-    exists at the merge base, each mapped to A71 addendum 1. Losing a path is
-    caught by the byte comparison, not here."""
-    ok = (isinstance(table, dict) and len(table) <= 2
+    """593/released/set: only accepted, path-specific releases from the byte pin.
+
+    Losing a path is caught by the byte comparison, not here.
+    """
+    allowed = {
+        'hooks/git-guardrails': 'A71 addendum 1 (#767)',
+        'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
+        'hooks/read-command.py': 'A79 (#813)',
+    }
+    ok = (isinstance(table, dict) and len(table) <= len(allowed)
           and all(any(p.startswith(d + '/') for d in PINNED_DIRS) and at_base(p) is not None
-                  and v == 'A71 addendum 1 (#767)' for p, v in table.items()))
+                  and allowed.get(p) == v for p, v in table.items()))
     return [] if ok else ['593/released/set']
 
 
@@ -2193,9 +2208,9 @@ def preservation_checks():
     candidates += [p.relative_to(ROOT).as_posix() for directory in PINNED_DIRS
                    for p in (ROOT / directory).rglob('*') if p.is_file()]
 
-    # The released table (#767): exactly two fixed paths, with its own controls.
+    # The released table (#767, #813): exactly the three accepted paths.
     check(not released_oracle(RELEASED), '593/released/set/control')
-    check(sorted(RELEASED) == ['hooks/git-guardrails', 'skills/pre-merge-review/scenario-gate.sh'],
+    check(sorted(RELEASED) == ['hooks/git-guardrails', 'hooks/read-command.py', 'skills/pre-merge-review/scenario-gate.sh'],
           '593/released/set/exact-paths')
     third = dict(RELEASED, **{'hooks/agent-dispatch.py': 'A71 addendum 1 (#767)'})
     check(bool(released_oracle(third)), '593/released/set/third-path', 'mutation')
@@ -2205,13 +2220,18 @@ def preservation_checks():
     check(bool(released_oracle(absent)), '593/released/set/absent-at-merge-base', 'mutation')
     swapped = {'hooks/git-guardrails': 'A71 addendum 1 (#767)', 'hooks/not-at-merge-base': 'A71 addendum 1 (#767)'}
     check(bool(released_oracle(swapped)), '593/released/set/swapped-for-absent', 'mutation')
+    wrong_reader_label = dict(RELEASED, **{'hooks/read-command.py': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(wrong_reader_label)), '593/released/set/wrong-reader-label', 'mutation')
 
     def expected_bytes(path, subs):
         """Merge-base bytes with the path's SUBSTITUTIONS pairs, then the
         release's #706 shared-table pairs (WIP706, with its own omission and
         extra-byte controls); None if a SUBSTITUTIONS pair does not apply once."""
         data = apply_pairs(at_base(path), subs.get(path, ()))
-        return None if data is None else WIP706['controls'](path, data)
+        if data is None:
+            return None
+        data = WIP706['controls'](path, data)
+        return apply_pairs(data, HOOK695) if path == 'hooks/pre-commit' else data
 
     def byte_problems(released, subs, overrides=None):
         """Diagnostics for every pinned path (candidates minus released),
@@ -2245,11 +2265,23 @@ def preservation_checks():
         if expected is None:
             continue
         expected = WIP706['controls'](path, expected)
+        if path == 'hooks/pre-commit':
+            old695, new695 = HOOK695[0]
+            check(expected.count(old695) == 1, '593/D8/hook-pair/count-1')
+            before695 = expected
+            expected = apply_pairs(expected, HOOK695)
+            check(expected is not None, '593/D8/hook-pair/applies-once')
+            if expected is None:
+                continue
         digest = hashlib.sha256(expected).digest()
         oracle = lambda data, digest=digest, path=path: [] if hashlib.sha256(data).digest() == digest else ['593/protected-byte/' + path]
         check(not oracle(expected), 'preserved assertion green at merge base ' + path)
         check(not oracle(actual), 'unchanged ' + path)
         rejects(oracle, actual, actual + b'\n', '593/protected-byte/' + path)
+        if path == 'hooks/pre-commit':
+            rejects(oracle, expected, before695, '593/D8/hook-pair/omitted')
+            rejects(oracle, expected, expected.replace(new695, flip(new695), 1), '593/D8/hook-pair/wrong')
+            rejects(oracle, expected, expected+b'!', '593/D8/hook-pair/extra-byte')
         for index, (old706, new706) in enumerate(WIP706['TABLE'].get(path, [])):
             for label, replacement in (('omitted', old706.encode()), ('wrong', b'UNAUTHORIZED')):
                 mutant = expected.replace(new706.encode(), replacement, 1)
@@ -2289,10 +2321,9 @@ def preservation_checks():
     check(result.returncode == 0, 'generated projection equality: ' + result.stdout + result.stderr)
     # Existing generation oracle must reject a real isolated projection edit.
     import tempfile
-    import shutil
     with tempfile.TemporaryDirectory(prefix='panel-projection-') as tmp:
         target = Path(tmp) / 'repo'
-        shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+        copy_tracked(ROOT, target)
         for path in ('WORKFLOW.md', 'adapters/codex/AGENTS.md', 'AGENTS.md'):
             projection = target / path
             original = projection.read_bytes()

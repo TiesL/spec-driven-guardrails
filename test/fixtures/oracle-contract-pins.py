@@ -58,14 +58,15 @@ PINS = {
     ('qa-identities', ROLES, 'QA', r'full.*base SHA.*base_sha256.*result_sha256', 'Record full base SHA, base_sha256 and result_sha256.'),
     ('qa-verification', ROLES, 'QA', r'(raw|unrendered).*comment.*verif.*(published|handoff)', 'Read raw comment body and verify the published artifact before handoff.'),
     ('qa-transport', ROLES, 'QA', r'base64.*same.*diff.*(both|two).*hash', 'Fallback is base64 of the same unified diff with both hashes verified.'),
-    ('qa-empty-limit', ROLES, 'QA', r'(empty|unchanged).*equal.*hash.*(65,?536|comment limit).*unresolved.*pushed.ref', 'An empty diff has equal hashes; above the 65,536 comment limit handoff is unresolved and triggers the pushed-ref alternative.'),
+    ('qa-empty-limit', ROLES, 'QA', r'(empty|unchanged).*equal.*hash.*(65,?536|comment limit).*ordered chain', 'An empty diff has equal hashes; above the 65,536 comment limit publish the same diff as an ordered chain of comments.'),
 ],
 465: [
     ('qa-supersede', ROLES, 'QA', r'new.*report.*supersed.*retain.*(prior|earlier)', 'Each changed handoff gets a new linked report superseding and retaining prior reports.'),
     ('qa-resume', ROLES, 'QA', r'resum.*(applicable|selected).*artifact.*(missing|unreadable|unusable).*unresolved', 'Resume selects the applicable artifact; missing or unreadable evidence leaves handoff unresolved.'),
     ('brief-provenance', ORCH, 'OR15', r'QA artifact.*comparison.*(finding|resolution)', 'Add applicable QA artifact, comparison log and finding/resolution links.'),
     ('reviewer-provenance', ROLES, 'Reviewer / Lead Developer', r'(verif|check).*provenance.*(fidelity|test)', 'Verify scenario provenance and actual test fidelity.'),
-    ('qa-scope', ROLES, 'QA', r'(no test.code|writes no test code)', 'QA writes no test code itself.'),
+    # #684 (A72 D1): QA's scope is its scenarios plus the test code that claims them (S800's witness).
+    ('qa-scope', ROLES, 'QA', r'TEST-SCENARIOS\.md entries, the test code that claims them.*no application code', "QA writes TEST-SCENARIOS.md entries, the test code that claims them and its own report; no application code."),
 ],
 466: [
     ('no-agent-compare', ORCH, 'OR46', r'\(c\) read.only git/gh and QA comparison;', '(c) read-only git/gh and QA comparison;'),

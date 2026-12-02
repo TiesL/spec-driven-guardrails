@@ -16210,3 +16210,1394 @@ convention (addendum 1 did the same), and no other branch carries an
   (exit 5, no PATCH). (b) stays, on a truncated body. S770's Then-clause "any
   one-byte difference restores" no longer holds.
 - Effort: small. About 25 lines of shell, 12 of Python, one case file.
+
+### A72 — QA writes and commits the test code for its own scenarios; red proof is QA's, test-file provenance is a commit-set check (#684; epic #799; F60, F38, F59)
+
+Status: Architect, Planning, 2026-11-30. Evidence base: `origin/main` =
+7923a1e7e3d802d205a76a765ac365078461ffec (v0.9.0 release merge, not yet
+tagged). A72 is the next free number: `main` ends at A71 and no remote
+branch holds a higher `### A` heading (grep over every remote branch,
+2026-11-30).
+
+- **Measured and verified inputs.**
+  - [V] `check-commit` (the pre-commit hook body) runs `./check --no-tests`:
+    static checks only, including `check-scenario-file-sync.sh` and the
+    link-1 traceability check; no test case runs at commit time. A commit
+    holding a red test case passes the hook if its static checks pass.
+  - [V] CI (`ci.yml`, `macos.yml`) runs on `pull_request` and on pushes to
+    `main` only. A push to `wip/*` starts no CI.
+  - [V] D6 (WORKFLOW.md, OR46 (e)): promotion needs `./check --no-tests`
+    and every affected check named in the brief to exit 0 at the exact head.
+  - [V] The OR46 (c) comparison script in `role-contracts` "QA scenario
+    comparison" accepts exactly one `diff --git a/TEST-SCENARIOS.md` and
+    reads only the metadata names `base`, `base_sha256`, `result_sha256`,
+    `empty`; other lines in the report body are ignored.
+  - [V] `ORCHESTRATOR.md` is 16,505 characters (16,509 bytes). Since A66
+    (#750, in v0.9.0) no hook prints it and S318 is retired: the former
+    9,000/10,000-character slot budget no longer applies. The only size
+    limit left is Codex's `project_doc_max_bytes`, set to 65,536 by the
+    managed key, over the root `AGENTS.md` (workflow block from the
+    18,209-character `WORKFLOW.md` plus the core block): about 30,000
+    characters of headroom, root-file approximation (A66).
+  - [V] S323/S335/S341 fail `./check` when `orchestrator-diff.stamp` does not
+    match the committed `ORCHESTRATOR.md` plus `orchestrator-scenarios.md`.
+    Every core text edit therefore needs one full differential run
+    (`test/behavior/orchestrator-diff.sh`) before its PR is CI-green.
+  - [V] S626 (`test/fixtures/merge-risk-646.py`) pins
+    `skills/role-contracts/SKILL.md` as a whole file with a fixed
+    substitution list; any SKILL.md edit must amend that list.
+  - [U] Whether `./test/run.sh <fragment>` gives the same verdict locally as
+    in CI for a new case that copies the repo root: #687 says five cases
+    fail locally only. A red seen locally may be red for that reason.
+
+- **D1 — Scope split.** QA's A4 scope becomes: `TEST-SCENARIOS.md` entries,
+  the test code that claims them (`test/cases/*.sh` and the fixtures those
+  cases need, or the project's equivalent), and its own report. No
+  application code. The Developer's A4 scope becomes: application code,
+  docs, and test code only in files that are not QA-authored; never
+  `TEST-SCENARIOS.md` (the valid `skip=Test` carve-out stays as written,
+  and under it the Developer also writes the test files, as today).
+  *QA-authored test files* = every path that a QA commit listed in a QA
+  report added or changed in this work item. Internal-seam tests the
+  Developer adds stay the Developer's; in this repo the sync gate makes
+  every `test/cases` file claim a scenario, so such tests go through QA.
+
+- **D2 — Red proof (open point d).** QA runs its own new or changed cases,
+  affected cases only (OR48 (1)), on its own committed head, and records in
+  its Test report: the full QA commit SHA, the exact command, the exit
+  status, and the failing assertion line of each case, which shows the red
+  is for the scenario's reason (not a syntax error, missing fixture or
+  #687 local drift). Not an OR46 (a) run: a no-agent run reports an exit
+  code, but only the author can judge that the red is the right red, and a
+  test cannot be written without running it. The Responsibilities line
+  "Does not execute tests itself" is replaced by: QA runs its own cases to
+  show red; the Developer runs them to green; CI re-runs them independently.
+  The Developer's evidence stays D6 green at the promoted head.
+
+- **D3 — Red commits on the shared WIP branch.** Allowed. WIP is
+  checkpoint-only; the hook runs no tests and `wip/*` pushes start no CI
+  (verified above). A QA red head is never promoted: D6 fails on it,
+  provided the Developer brief names QA's new cases among the affected
+  checks (OR48 (2)). The Developer brief must name them; an omitted case
+  would let a red head pass D6, so the brief's check list is part of the
+  Review brief's evidence. The same holds for a loop-back red check (OR17
+  `code`, OR40) on an open PR: it stays on WIP until the Developer's fix is
+  green, and the orchestrator's pre-Review promotion (OR46 (e)) only
+  promotes a D6-green head.
+
+- **D4 — Comparison scope (open point e).** Two separate OR46 (c) checks
+  before each Review round:
+  1. Scenario bytes: unchanged. The artifact, its script and its pins
+     (`qa-publish`, `qa-identities`) keep covering `TEST-SCENARIOS.md` only.
+     Putting test files into the byte-exact diff would change the artifact
+     format, the script and its pins, and would push more reports over the
+     65,536-character limit (#698).
+  2. Test-file provenance, new: QA's report adds two lines outside the fence,
+     `qa_commits: <full SHA>[ <full SHA>...]` (every QA commit of this work
+     item touching test files, the superseded reports' commits included) and
+     `qa_tests: <path>[, <path>...]`. The orchestrator runs, read-only,
+     `git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`.
+     Every printed SHA must be in `qa_commits`: `match`. Any other SHA:
+     `different`, block Review, one finding per commit, OR17. A listed SHA
+     that is not an ancestor of the head, or a missing or duplicate line:
+     `unresolved`, block Review, dispatch QA. One Pipeline log line:
+     `QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+     It checks commit identity, not authorship (all roles share one git
+     identity) and not test quality; test fidelity stays the Reviewer's.
+     Residual: a base-merge commit's own conflict resolution in a QA path is
+     not listed by `--no-merges`; the A49 conflict stop routes such a
+     resolution to QA.
+  Under a valid `skip=Test` record neither check applies and the log line
+  stays `QA provenance: result=not-applicable; skip=<record URL>; head=<SHA>`.
+
+- **D5 — Developer finds a QA test wrong.** A `test`-class finding: the
+  Developer stops the affected change (OR19, QA tests byte-identical at
+  detection), reports the finding, and the orchestrator routes it QA,
+  Developer, fresh Reviewer (OR17 `test`). QA fixes in a new commit and a
+  new report superseding the prior one, with the new SHA added to
+  `qa_commits`. The Developer never patches the test, not even to unblock.
+
+- **D6 — Core edit plan (`ORCHESTRATOR.md`, one differential run).**
+  - OR46: "compare applicable QA artifact to that head" gains "and QA
+    test-file provenance (`SKILL.md`)"; the `skip=Test` clause is unchanged.
+  - OR19: "spec/scenario conflict" becomes "spec/scenario/QA-test
+    conflict"; "specs byte-identical" becomes "specs and QA tests
+    byte-identical".
+  - OR40: "QA names red check on reviewed sha" becomes "QA commits red
+    check, shown red on reviewed sha"; QA's red-check commit is not the
+    capped trivial-fix commit.
+  - OR15 and OR17: unchanged. OR15's "QA artifact/comparison log" covers
+    both D4 lines; OR17 `code` already routes "QA (red test for defect)",
+    now literally true.
+  - Net growth target at most 200 characters. `orchestrator-rules.tsv`:
+    names and tiers unchanged; `covered_by` of OR19, OR40, OR46 gains the
+    new OB IDs. New OB scenarios (QA numbers them): a Developer commit
+    touching a QA test path blocks Review; a Developer who finds a QA test
+    wrong stops and routes to QA; a trivial low gets a committed QA red
+    check before the fix. One full differential run after all core and OB
+    edits are final, then one stamp commit (S323/S335/S341); expected
+    `changed-as-intended` for the new OBs and the OBs of OR19/OR40/OR46,
+    `same` for the rest.
+  - #684 is the first of the serial core editors of #799 (#684, #803, #804,
+    #807): each one's run uses the release branch tip, holding the previous
+    editor's merge, as `--base`.
+
+- **Other edits (Developer, within this decomposition).** `role-contracts`
+  QA and Developer sections, the Abbreviated-workflow line, "QA scenario
+  comparison" (D4 step 2 command and log line), `tdd-seams` red-before-green
+  ("Developer shows both" becomes QA red, Developer green), and the pins and
+  scenarios that quote the old text: `oracle-contract-pins.py` `qa-scope`,
+  `skip-test-qa-exemption-pins.py` Developer rows (wording only, the carve-out
+  stays), `role-stage-599.py`, S626's substitution list, TEST-SCENARIOS.md
+  passages "QA still writes no test code" and "QA assesses that evidence and
+  does not execute". `check-scenario-file-sync.sh` and the hooks: no change.
+  PRD: F60 is extended by Product to cover test-file provenance; no new F
+  number is needed, so #684's own commits do not meet #695's PRD circle.
+
+- **Noted, not solved.** #695: after D1 the case-file half of the circle is
+  gone; the PRD-to-scenarios half remains for any item that adds a new F
+  number (Product's PRD commit fails link 1 until a scenario covers it).
+  #698: D4 keeps test files out of the byte-exact artifact, so #684 does not
+  enlarge it; QA's red-proof output belongs in the report outside the fence
+  and counts towards the same 65,536 limit, so QA quotes failing lines, not
+  whole logs. #687: a local red may be #687 drift; D2's failing-line rule
+  makes that visible until #687 lands.
+
+- **Violated when:** a QA report holds scenario entries without the claiming
+  case files; a Developer non-merge commit after QA's handoff touches a
+  `qa_tests` path and Review starts anyway; a QA red head is promoted; the
+  red proof is an exit code without the failing line; a Developer edits a
+  QA test to unblock instead of routing a `test` finding.
+
+- **AC consistency (#684).** AC1: consistent; it holds for items whose F
+  numbers exist in PRD, an item adding a new F still meets #695's PRD
+  circle at commit time. AC2: consistent; "QA-authored test files" is
+  defined by D1/D4 (`qa_tests`). AC3: consistent, decided as "QA runs them"
+  (D2). AC4: consistent, decided as "covers QA test files" by a separate
+  commit-set check, not by the byte-exact artifact (D4). AC5: consistent;
+  adds S626's substitution list to the pins in scope and needs one
+  differential run plus stamp (D6).
+
+- Effort: medium. Core edit about 200 characters plus one differential run
+  (about 45 minutes of subscription); contract and pin edits about half a
+  day; three to four new or changed scenarios and their cases.
+
+#### A72 addendum 1 (Architect, Planning, 2026-11-30): freeze allowances for #684, OR40 unchanged, OR46 keeps its pinned clause (#684; QA report 7290679755, findings QA-1, QA-2, QA-5, QA-6)
+
+Loop-back from Test. Evidence base: branch head 460335b; QA's probe (14
+cases red on a draft of A72's wording, all green on 460335b). A72's text
+above is not edited; where this addendum differs, it replaces A72.
+Tags: [V] verified, [A] Architect decision.
+
+- **Measured.** [V] S725, S627, S709 and S764 read the shared table
+  `TABLE` of `test/fixtures/wip-706-substitutions.py`; S548 (and S534 through
+  `stage-selection-647.py`) restores `TABLE` pairs before its `SNAPSHOTS`
+  digests; S626 and S659 build `SKILL.md` from base `51178851` plus
+  `ROLE_CONTRACTS_SUBSTITUTIONS` (`merge-risk-646.py`), then apply `TABLE`.
+  `TABLE` already folds #724, #726, #782 and #787 from their own
+  `backlog-<n>-substitutions.json` files: a pair whose old text lies inside
+  an earlier pair's new text is folded into it, any other pair is appended.
+  `TABLE` covers `SKILL.md`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and
+  `orchestrator-scenarios.md`; the first `ORCHESTRATOR.md` pair's new text
+  holds OR19 and OR46. [V] `QA writes no test code.` (SKILL.md line 513)
+  sits inside the #767 Link 2 pair (old and new text) that S626 applies
+  before `TABLE` and S725 applies after it (#784 D1). [V] OR40 is in no
+  pair. [V] The OR46 literal `before each Review compare applicable QA
+  artifact to that head` is pinned by `oracle-contract-pins.py`
+  `no-agent-compare-head` and `wip-promotion-706.py` `each-round-artifact`.
+  [V] `skills/tdd-seams/SKILL.md` names no role.
+
+- **D7 (QA-1) — one pair file, the existing fold, no new mechanism.** [A]
+  #684's literal pairs live once, in `test/fixtures/backlog-684-substitutions.json`
+  (shape of `backlog-724-substitutions.json`), for the four `TABLE` paths:
+  `SKILL.md`, `ORCHESTRATOR.md` (OR19, OR46), `orchestrator-rules.tsv`
+  (`covered_by`) and `orchestrator-scenarios.md` (OB98-OB100). QA's probe
+  covered only the first two; the last two also turn S627, S709, S764 and
+  S548 red without pairs.
+  - `wip-706-substitutions.py` loads it as `AMENDMENTS_684` in the existing
+    fold loop. Count 1, omission, wrong-pair and extra-byte controls come
+    from the existing code.
+  - Exception, the Link 2 overlap: the pair that replaces `QA writes no test
+    code.` starts at that sentence (its old text lies wholly inside the Link 2
+    pair's new text) and sits under a separate key `fold_into_link2`.
+    `merge-risk-646.py` folds it, count 1, into the third
+    `ROLE_CONTRACTS_SUBSTITUTIONS` pair's new text; the pair's old text (base
+    bytes) does not change. S725 imports that pair unchanged in code (#784
+    D1), so S626, S659 and S725 see the same literal. Appending it to `TABLE`
+    instead breaks S725, which applies Link 2 after `TABLE`; applying it last
+    breaks the Link 2 wrong/extra-byte mutants.
+  - Stamp: S548's `SNAPSHOTS` digest for `orchestrator-diff.stamp` is
+    re-pinned to the genuine final run's digest with a `Previous stamp
+    snapshot` comment (A64: S548 is the single digest authority; S627 reads
+    it). S323/S335 go green with that run and its stamp commit (D6).
+  - Freezes whose expected bytes change, by data only: S725, S627, S709,
+    S764, S548/S534, S626, S659. Code that changes: the `AMENDMENTS_684`
+    line in `wip-706-substitutions.py`, the fold in `merge-risk-646.py`, the
+    stamp digest in `stage-selection-647.py`, the `qa-scope` pin in
+    `oracle-contract-pins.py` (S465/S722, a pin, not a freeze), and the
+    `s725` header claim (S808). Unchanged: every base (`51178851`, the
+    `TABLE` base, `16ad3aa`, `b22b476`), every freeze stays whole-file,
+    S725's `hooks/git-guardrails` pair-only scope (#784 D2), S593's
+    released set (Q5), and no consumer moves to candidate bytes or a regex.
+
+- **D8 (QA-2) — OR40 stays as is.** [A] A72 D6's OR40 bullet is withdrawn.
+  The trivial path keeps "QA names red check on reviewed sha": an existing
+  test, gate, `./check` step or the Reviewer's Falsifying check, and QA
+  adds no test (SKILL.md and `decision-table-415.py` unchanged). A low that
+  needs a new test is not trivial: it is deferred or fixed by the normal
+  OR17 route, where QA now writes the red test (D1). This keeps D2 (QA runs
+  the check) and saves core characters. D3's "OR40" mention and the third
+  OB proposal of D6 drop; the core edit is OR19 and OR46 only.
+
+- **D9 (QA-6) — OR46 keeps the pinned clause.** [A] The provenance check
+  is appended after the pinned literal, not inside it:
+  `Otherwise before each Review compare applicable QA artifact to that
+  head, then check QA test provenance (SKILL.md);` (backticks around
+  `SKILL.md` as in the file). `no-agent-compare-head` and
+  `each-round-artifact` stay unchanged. OR19: as A72 D6
+  (`spec/scenario/QA-test conflict`, `specs and QA tests byte-identical`);
+  the `or19-*` pins still match. Net growth about 70 characters: the
+  200-character budget holds.
+
+- **D10 (QA-5) — QA is right.** [A] Expected verdicts: OB98 and OB99
+  `changed-as-intended` (or `same`, which the runner passes), OB100 and every
+  pre-existing OB `same`, the OBs of OR19 and OR46 included. A72's
+  `tdd-seams` edit is withdrawn: the skill names no role, so nothing changes
+  there (S803 still scans it).
+
+- **AC consistency.** None narrowed or contradicted. AC3: OR40's QA step is
+  a run of an existing check, consistent with "QA runs them". AC4, AC5:
+  unchanged by D7-D10.
+
+- **Violated when** (added to A72): a #684 literal is held in more than one
+  file, or appended to `TABLE` while it overlaps the Link 2 pair; a base
+  moves or a freeze leaves whole-file comparison; OR40 changes; the OR46
+  literal `before each Review compare applicable QA artifact to that head`
+  is broken.
+
+- **Maintainer question (OR43, reserved protection).** Q1: accept D7, that
+  the freezes admit #684's edits as exact count-1 pairs held once in
+  `backlog-684-substitutions.json` (the #782/#787 pattern), including one
+  pair folded into #767's Link 2 literal, the pair S725 reuses under #784 D1,
+  so its new text no longer contains `QA writes no test code.`? What is
+  touched: the expected bytes of S725, S626, S659, S627, S709, S764 and
+  S548, and the text of that one reserved literal. What stays: all bases,
+  whole-file comparison, every mutation control, #784 D2 and Q5.
+  Recommendation: yes. If declined, the alternative is to keep `QA writes
+  no test code.` in SKILL.md, which AC3 and S800 forbid, so #684 would stop.
+
+#### A72 addendum 2 (Architect, Planning, 2026-11-30): S709 on a partly integrated base (#684; Developer report 7293766474, finding DEV-1)
+
+Loop-back from Implementation. Evidence base: WIP head
+dbe7c860894b860b0939a924fe68d6053b3a0a45; `merge-base HEAD origin/main` =
+54665251ea0e2bb6710426fbd33a0f5425c74aec. A72 and addendum 1 are not
+edited; where this addendum differs, it replaces them.
+Tags: [V] verified, [A] Architect decision.
+
+- **Measured.** [V] S709 (`test/cases/s709_route_docs.sh`, the PY706 block)
+  is the only `TABLE` consumer with a dynamic base (`merge-base HEAD
+  origin/main`, or `892dec5` before the v0.8 release reached `main`).
+  S725, S627, S764 and S548 use fixed bases. [V] `reconstructed()` has two
+  states: every `TABLE` pair's new text is in the base (undo the pairs,
+  then apply `TABLE`), or the code applies `TABLE` to the base directly.
+  A base holding some pairs but not all (here `5466525`: the #706/#724
+  pairs, not #684's, and #684's fold changes the first `ORCHESTRATOR.md`
+  pair's new text) falls into the second state, and `apply()` raises
+  `706 substitution source not unique`. [V] No data layout avoids this:
+  folded or appended, a #684 new text is absent from `main` until #684
+  merges into `main`. [V] CI uses `fetch-depth: 0`, so CI fails the same
+  way. [V] S627 (`protected_a_checks`) already requires every one of the
+  three paths to equal the `TABLE` base plus the whole `TABLE`, and
+  asserts that this base equals its own A (`51178851`) for those paths.
+
+- **D11 — partial base: compare against the fixed `TABLE` base.** [A] The
+  Developer's patch (`/private/tmp/claude-501/dev684-s709-dynamic-base.patch`)
+  is the right fix, with one addition. A third state of `reconstructed()`:
+  when the dynamic base holds the new text of some `TABLE` pairs of the
+  path but not all, the expected bytes are the `TABLE` base
+  (`wip-706-substitutions.json` `base`) plus the whole `TABLE`, through the
+  same `controls()`. Addition: the self-test loop runs its controls
+  (unchanged sanctioned bytes accepted; extra byte, each omitted pair and
+  each wrong pair rejected) in a third state, `partial-integration`, with
+  the real merge-base bytes as baseline, whenever that base is partial.
+  Without it the branch the check actually uses has no mutation control.
+  Tested in a scratch worktree at dbe7c86 (patch
+  `/private/tmp/claude-501/arch684-s709-d11.patch`, sha256
+  aec96dbb95c203671e92d65ffbeecea4bdc0ec98885ef413570581d93404780f):
+  `./test/run.sh s709` passes, prints the `partial-integration` controls for
+  all three paths, and fails on one extra byte in `ORCHESTRATOR.md`.
+  - Rejected: a fixed base for S709 in every state. It also drops the
+    post-integration state (base == `main` holding every pair), which the
+    #706 S709 amendment requires, and it is a larger code change for no
+    extra protection. Rejected: a base from the release branch
+    (`origin/release/799-*`). Its tip does not hold the pairs of the item
+    being built either, so the same failure stays; and a work item based
+    on `main` has no release branch.
+
+- **Protection impact (exact).**
+  - Accept set: in every state S709 accepts exactly one byte string per
+    path. In the new state that string is `TABLE` base plus `TABLE`: the
+    bytes S627 already requires. Nothing is admitted that S627 rejects.
+  - Before D11, a partial base made S709 fail on any candidate. After D11
+    it passes only the exact sanctioned bytes. It never accepts candidate
+    bytes, a regex or an unlisted byte.
+  - What changes: in the partial state S709 no longer derives its expected
+    bytes from the merge-base. A change on `main` to one of the three
+    paths that is not in `TABLE` would make S709 fail in that state
+    instead of being carried along (the full state carries it, through
+    `restore()`). That is stricter, and the same as S627 today.
+  - Unchanged: the full and the empty state, the `release_base` logic, the
+    stamp check, every other S709 assertion, every recorded base (no new
+    base is introduced: the `TABLE` base is the one S725/S627 already
+    use), every other consumer, `TABLE` and the pair files.
+  - Lost: none. In the partial state S709 duplicates S627 for these three
+    paths, and has no check of its own against `main`'s current bytes.
+
+- **Reserved.** [A] D11 needs the maintainer. It is not contract text (the
+  path `test/cases/` is not in the panel's contract-text list), but it
+  changes a freeze consumer's comparison code and the base its expected
+  bytes come from. The maintainer's Q1 acceptance (comment 7291589897)
+  states "Bases ... unchanged" and covers D7's closed code list only, and
+  addendum 1 names "a base moves" under Violated when. Extending a
+  maintainer decision beyond its recorded scope is not the orchestrator's
+  (OR43), and the temporary-decision panel's allow-list does not name it.
+
+- **Later editors.** [A] Every later #799 item that edits a `TABLE` path
+  (#807 edits OR40; #803 and #804 are script-only unless they take their
+  optional contract edits) adds its own `backlog-<n>-substitutions.json`
+  and meets the same partial base until `release/799-*` merges into
+  `main`. Under D11 they need data only, no S709 code change. Without D11,
+  every one of them fails S709, and so does #684 itself, so #684 cannot
+  get a green CI and stops.
+
+- **Scenario impact (QA owns the text).** S808 says S709 admits the pairs
+  "with no consumer code change": with D11 that holds for every consumer
+  except S709, so S808 names S709's partial-state code (D11) beside D7's
+  code lines. S709's #706 amendment line ("Exercise both pre-integration
+  and post-integration baselines") gains the partial-integration state and
+  its controls. A Falsifier for S808: a mutant that survives in the
+  partial-integration state fails S709.
+
+- **Violated when** (added): S709's partial state accepts anything other
+  than the `TABLE` base plus the whole `TABLE`; the partial state runs
+  without its mutation controls; a new base is introduced for S709.
+
+- **AC consistency (#684).** None contradicted or narrowed. AC5's "pins in
+  scope" grows by S709's comparison code.
+
+- **Maintainer question (OR43).** Q2: accept D11, that S709, when its
+  merge-base with `origin/main` holds only some of the sanctioned `TABLE`
+  pairs, compares the three core files against the fixed `TABLE` base plus
+  the whole table (the bytes S627 already requires), and runs its mutation
+  controls in that state too? Recommendation: yes. If declined, #684
+  cannot pass S709 in CI until its own pairs are on `main`, which needs
+  #684 merged first, so #684 stops, and #807 after it.
+
+### A73 — `pipeline-log-fields.sh` recognises the dispatch-line forms the logs use and says so when it recognises none (#803; epic #799; extends A42, A33a)
+Evidence base: `release/799-pipeline-friction` = 5466525. Tags: [V] verified, [A] Architect decision.
+
+- [V] The script treats a line as a dispatch line only if it carries ` agent=<id>` and ` model=<m>`. Real logs (#767, #780, #791, #803) write `agent <id>` / `agent id <id>`, `(model <m>; floor: ...)`, and often put the id on its own line ("agent id <id> (for the dispatch line above)"). Such a log prints nothing and exits 0, which reads as "all fields present". OR22 sets no syntax for id or model.
+- [A] **Module and seam.** One module, the awk program in `pipeline-log-fields.sh`; Interface unchanged (`<issue>`; stdout lines `line <n> (...): ...`; exit 0 except usage 2). No new file, no `lib/` edit, no `skills/` edit. The test seam stays the fake `gh` serving a fixture body.
+- [A] **Dispatch line = a line with a model form.** Model forms: ` model=<tok>` and `(model <tok>` (`<tok>` = `[A-Za-z0-9._:@/+-]+`, the `marker_emit` model alphabet, ending at a space, `;`, `,` or `)`). The agent id is NOT required on the line (Product decision 3: the id is returned after dispatch, so it cannot be on the dispatch line).
+- [A] **Agent id forms**, tried in this order on a line, first hit wins: `agent=<id>` (any token, as today); `agent id <id>`; `agent <id>`. The two bare forms accept only a token of at least 8 characters from `[A-Za-z0-9]` that contains a digit, so prose ("agent for", "agent covers", "agent id") never reads as an id. `agent` must start a word (not `subagent`).
+- [A] **Separate id lines.** A line that carries an id but no model form binds the id to the nearest earlier dispatch line that has no id, with no other dispatch line in between. It is not itself a dispatch line. **Binding is bounded (A73 amendment, QA finding 2):** only the bare id forms (`agent id <id>`, `agent <id>`) bind, and never on a line whose first word (after an optional `- `) is `resource:`; an `agent=<id>` on a model-less line (the `resource:` line shape, S742) binds nothing, so a `resource:` line can neither take over a dispatch line's id nor lend it a `reason=`. Such a line's own `reason=` still counts for its own id, as today. Report label: `(agent=<id>)` when the id is known (on the line or bound), so old output is byte-identical; `(agent unknown)` when none. A dispatch line without an id is never reported as missing one.
+- [A] **`reason=`** clears an over-limit report per agent id, as today, but the id may come from any form and from a binding. A `reason=` on an id line (id, no model form) also counts for that id.
+- [A] **Fields stay on the dispatch line.** `continued=`, `rule=`, `tokens=`, `tools=` are read from the dispatch line only, as today. A size reported on a later "returned:" line is NOT merged. Consequence: a real log that records size afterwards now gets "missing reported size" for lines it used to skip. That is visible, safe in direction (A33a) and what OR22 asks of the dispatch line. Merging continuation lines is a possible later change, not done here.
+- [A] **No dispatch line recognised.** When the log comment exists but no line is a dispatch line, print one stdout line `no dispatch line recognised in the Pipeline log of issue <n>: nothing was checked` and exit 0 (A33a posture; a non-zero exit would turn a recorded self-check into a gate). The unreadable/absent-comment warnings stay on stderr, unchanged. The line is not printed when at least one dispatch line is recognised, even if it has other problems.
+- [A] **Old logs.** A log written wholly in `agent=<id> model=<m>` prints exactly what it printed before. A log that has `agent=` lines without any model form (skipped before) now gets the no-dispatch-line report; that is the fix, not a regression. Product decisions 1 and 2 confirmed: leniency now, no OR22 edit (a single syntax would be a separate core edit); stdout line plus exit 0.
+- **Violated when:** a log with recognisable dispatch lines in any listed form prints nothing for a missing field; a log with no recognisable dispatch line prints nothing; the exit status is non-zero for anything but usage; a `skills/` or `lib/` file changes; an `agent=` log's output changes.
+- **AC consistency (#803).** AC1-AC5 consistent. AC1's "`agent <id>` form" is bounded here (id-shaped token) so prose cannot match. AC3's wording is fixed above (QA may adjust). AC4 holds across forms and bindings.
+- **Seams for QA.** Fixtures per form: `agent=`, `agent id X`, `agent X`, id on a following line, an id line followed by a second dispatch line (binds to the right one), `(model m;` and `model=m`, a prose line with "agent for" (not an id), `reason=` under a different form than the over-limit line, a log with content and no dispatch line (report line, exit 0), an `agent=` log (byte-equal golden output), a model-only line (label `agent unknown`).
+- Effort: small. About 30 lines of awk; one case file extension next to S319.
+
+### A74 — `rr_rounds --exclude-lens`: lens-Adapter comments are not Review rounds for the count, still rounds for the carry-forward gate (#804; epic #799; extends A37, A27, A28)
+Evidence base: `release/799-pipeline-friction` = 5466525. Tags: [V] verified, [A] Architect decision.
+
+- [V] A27 already defines a round as one Reviewer dispatch ending in one findings comment; "Lens-Adapters belong to the round of the Reviewer that started them". `rr_rounds` implements the looser A37 reading (any body whose first live candidate is `stage=Review`), so on #792 two lens comments made `review-rounds: 4` for 2 rounds. #792's lens comments open with `floor-basis="Lens-Adapter run <n>; ..."`.
+- [V] A37 says the round rule "lives in `rr_rounds` alone, so both callers agree with no caller-side filter", and S250/S253 pin that. `finding-carryforward-gate.sh` must keep comparing findings across lens comments (a lens finding left open and dropped by the consolidating Reviewer must still surface).
+- [A] **Decision: the filter lives in `lib/review-rounds.sh` as an opt-in mode, default off.** Product proposed a filter in `review-rounds.sh` only. That makes the script renumber rounds and remap every `P` row's `n` itself, a second implementation of A37's numbering and planning-after next to the lib's (Locality lost; S253's "same rounds" guarantee would rest on two renumberings). One function with one mode keeps numbering, ordering and planning-after in one place, and the gate (no argument) is byte-identical. The Interface change is one optional argument; `rr_rounds` gets deeper, its callers do not.
+- [A] **Interface.** `rr_rounds [--exclude-lens]`. Default: unchanged. With the flag, a body that would be an `R` row and is a lens comment (below) takes no round number and is printed instead as `L TAB <n> TAB <created_at> TAB <source> TAB <url> TAB <body>`, `n` = counted rounds before it. It never changes the number of later rows, and `P` rows refer to counted rounds only. A `P` row with no counted round before it is dropped as today. Any other argument: one stderr line, nothing on stdout, return 2.
+- [A] **Lens detection (Product decision 3 confirmed).** The first non-quoted candidate of the body is class `ok`, stage `Review`, and its `floor-basis` (read through `rec_field`, A31, never a private pattern) starts with `Lens-Adapter` followed by end of value or a non-alphanumeric character; case-sensitive. A near-miss, a legacy done-marker body, or a Review marker with any other or no floor-basis stays a round: over-counting is the safe direction (the trigger only advises) and equals today. A lens comment without the prefix is therefore counted until the convention is pinned in `skills/pre-merge-review/SKILL.md` (maintainer-reserved contract text, a separate follow-up, not part of this item). Grouping adapters with the next verdict was rejected: it fails when a verdict is missing or late.
+- [A] **`review-rounds.sh`.** Calls `rr_rounds --exclude-lens`; handles `L` rows by printing `lens-comment: after=<n> at=<timestamp>` (informational, never counted; QA may adjust wording); everything else, including fail-open, the fixed severity note and `review-rounds: <N>` over counted rounds, as today. With no lens comment the output is byte-identical.
+- [A] **Gate.** `finding-carryforward-gate.sh` is not edited and calls `rr_rounds` without the flag.
+- **Violated when:** the gate's output changes on any fixture; `review-rounds.sh` and the gate disagree on a PR with no lens comment; a lens comment takes a round number or moves a `P` row's `n`; a prefix-less Review body is dropped; the lib reads `floor-basis` with its own pattern; a flag-less `rr_rounds` call prints an `L` row.
+- **AC consistency (#804).** AC5 is narrowed: "`lib/review-rounds.sh` unchanged" becomes "`rr_rounds` behaves identically without the flag, and the gate's file and output are unchanged"; its substance (the gate still sees lens findings) holds. AC1-AC4 and AC6 consistent; AC3 is met by the `lens-comment:` lines. No `skills/` change, so AC5's second half stands. If the literal AC5 is held, the fallback is a script-only post-pass over `R`/`P` rows in `review-rounds.sh`; it works but duplicates numbering as above.
+- **Seams for QA.** (1) lib: `rr_rounds` fed the #792 shape, with and without the flag (rows, numbers, `P` n, `L` rows); (2) `review-rounds.sh` via the fake `gh`: `review-rounds: 2`, `planning-after: 2`, two `lens-comment:` lines; (3) S253-style: gate and script agree on a PR with no lens comment, gate output byte-equal on the lens PR with and without this change; (4) prefix boundary (`Lens-Adapterx`, `lens-adapter`, another floor-basis, near-miss, legacy body: all rounds); (5) bad flag returns 2, nothing on stdout; (6) fail-open and the S235 locale guard unchanged.
+- Effort: small. About 25 lines in the lib, 5 in the script, test extension; S250/S253 expectations unchanged.
+
+### A75 — `classify-review-depth.sh` reads title+body only when the PR changes a non-Markdown file; paths always count (#761; epic #799; extends A13, F36)
+
+Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `8e1b358`. A75
+is the next free number (heading grep over every remote branch: highest is A74, #804).
+Script-only change; no contract text (`skills/`, `policy/`), no category-list change.
+
+- **Verified.** The classifier makes two REST calls (changed-file paths; title+body) and
+  never reads diff content. Today one `grep` per category runs over paths and prose joined
+  in one corpus, so every category's prose words ("authorization", "secrets live",
+  "deploy") fire on a PR that is only copied Markdown.
+- **Decision 1 (narrow vs broad): Product's rule, applied to all six categories.** Paths
+  are matched against every category always. Title+body is matched only when the file
+  list contains at least one non-Markdown file. One rule, one seam (the corpus is built
+  in one place); the other five categories share the flaw (`deploy`, `webhook`,
+  `credentials`, `pii` all occur in docs prose), and a per-category rule would be five
+  rules for one cause. Diff-content reading is rejected: it needs a third REST call
+  (`pulls/<n>` with a diff media type), the matched words in code (`session`) are as
+  noisy as in prose, and the issue and A13 put it out of scope.
+- **"Markdown" is defined by path suffix:** `.md` or `.markdown`, case-insensitive. Every
+  other path, including `.txt`, `.yml`, `.json`, `.sh` and files with no suffix, is
+  non-Markdown. The gate is "at least one path outside that set".
+- **Fail-open direction kept and extended (AC3).** Prose is dropped only when the file
+  list was read, is non-empty and every entry is Markdown. An empty list, however
+  obtained, keeps prose in the corpus. A failed lookup still prints
+  `review-depth: thorough (lookup-failed)` before any gate. Doubt always resolves to the
+  larger corpus.
+- **Path signal on Markdown stays.** A Markdown path such as `docs/auth-notes.md` or
+  `templates/.../login.md` still names its category (AC3: file-path cases unchanged).
+  This is accepted noise: it is a name, not copied prose.
+- **Accepted residual.** A code PR whose body says "session" still goes thorough (one
+  script plus copied prose matches). The rule narrows a docs-only false positive; it
+  does not make prose precise. A Markdown-only PR that really changes security policy
+  text goes quick, as the maintainer's #796 interim rule already treats it. No new risk
+  taxonomy.
+- **Seam.** Interface unchanged (`classify-review-depth.sh <pr> [--force-thorough]`,
+  one verdict line, same exit codes). Only the corpus assembly inside the script
+  changes: path corpus always, prose corpus appended under the gate. The fake-`gh`
+  recordings in S154 keep their argv pattern; no new call is added.
+- **Documents kept in step (same PR).** The script header paragraph "Matched against the
+  PR's own changed-file paths AND its title+body text (either signal is enough)" and
+  PRD F36's matching description both gain the Markdown-only clause. The six category
+  names and patterns do not change.
+- **AC4 (retire #796 interim).** A grep of tracked files finds no file that describes the
+  interim rule as in force (only S790 mentions #796, for an unrelated AC). The PR body
+  states the rule lapses on merge; nothing to delete. Memory and orchestrator notes
+  outside the repo are the maintainer's side.
+- **Violated when:** a PR whose files are all `.md`/`.markdown` and whose prose says
+  "authorization" prints a category; a PR with one non-Markdown file and an
+  "authentication" description stops printing `Auth/session`; an empty file list with
+  category prose prints `quick`; a lookup failure prints anything but
+  `thorough (lookup-failed)`; the script issues a third `gh` call.
+- **AC consistency (#761).** AC1-AC4 consistent, none contradicted or narrowed. AC1's
+  "or those files' prose" holds trivially because diff content is never read. AC2's
+  second branch is Product's rule verbatim; its first branch (auth-shaped path) is the
+  always-on path signal. Note for QA: a Markdown auth-shaped path alone still prints
+  `thorough (Auth/session)`, by AC3.
+- **Seams for QA.** S154 extension on the existing seam (S817-S818 per the Pipeline
+  log): (1) Markdown-only, prose words for Auth/session and Secrets, `quick`; (2) the same
+  prose plus one `.sh` file, `thorough` naming the prose categories; (3) Markdown path
+  `docs/session.md` with neutral prose, still `thorough (Auth/session)`; (4) empty file
+  list with auth prose, `thorough`; (5) uppercase `README.MD` counts as Markdown.
+  S154.1-S154.14 stay green unchanged.
+- **Genuine decisions.** None for the panel. Product's decision 1 is settled above;
+  retiring #796 is by its own terms.
+- Effort: small. About 10 lines of shell, header and F36 text, two scenarios.
+
+### A76 — One tracked-files-only copy helper for the test suite's repository-root copies (#687; epic #799; F43)
+
+Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `8e1b358`. A76
+is the next free number (heading grep over every remote branch: highest is A74; A75 is
+#761's, on its own WIP branch). No contract text; every change site is under `test/`.
+
+- **Reproduction (AC4 evidence base; commands on #687).** Shared checkout, which has the
+  untracked symlink `.guardrails/source` and an untracked `.codex/`: s534, s548, s593
+  fail in 14s with `shutil.Error` (the copy follows `.guardrails/source` back into the
+  repository, to a path 32 levels deep); s587 fails in 14s; s274 had not finished after
+  280s. A fresh clone at the same commit: s534, s548, s587, s593 pass (4-9s each); s274
+  passes in 374s. Re-adding the two untracked things to the fresh clone separates the
+  causes: symlink plus `.codex/` fails s534 and s587; `.codex/` alone passes s534, s587,
+  s593; the symlink alone fails s593. The cause is `.guardrails/source`; `.codex/` is
+  not a cause.
+- **s587 explained.** `test/cases/s587_release_review.sh` runs `epic-651.py`, which runs
+  `release-663.py`; that fixture calls the S548 mechanical oracle (`release-663.py:280`),
+  which is `stage-selection-647.py` and its `copytree` of the root. s587 therefore has no
+  copier of its own; it fails because the S548 oracle it embeds fails. Fixing the
+  stage-selection copier fixes s587. `merge-risk-646.py` (s605-s678) has the same defect
+  and is not in the named list only because those cases were not run in that session.
+- **s274 is slow in a clean clone, not only in the shared checkout.** It runs the full
+  `check --no-tests` on its copy one time as a baseline and once per mutation arm; 178s
+  user CPU in a clean clone. The recursive copy makes it worse (the copy carried 415 MB at
+  four minutes) but is not the whole cost. AC4's "after is lower" is therefore measured per
+  case, and the PR records the s274 clean-clone time as the floor; a larger drop for s274
+  is out of scope (it is #528 territory).
+- **Decision 4 (reproduce first): done above.** Product's decision 5 settled below;
+  decision 3 handed back to Product (below).
+- **Module: one Python implementation, `test/fixtures/tracked_copy.py`.** Interface:
+  `copy_tracked(src, dst, *, exclude=(), with_git=False)` and the CLI
+  `tracked_copy.py SRC DST [--exclude NAME]... [--with-git]`. Shell callers use the CLI
+  (and `sandbox_copy_tracked [name]` in `test/lib.sh` is a three-line wrapper that calls
+  it), so there is one definition and no second adapter. Python callers in
+  `test/fixtures/` import it with `sys.path.insert(0, str(Path(__file__).parent))`; the
+  inline Python in s274 calls the CLI. It does not live in `lib/` (shipped product code,
+  adopted by projects; a test helper has no business there).
+- **Behavior (the Seam is `git ls-files`).**
+  - The file list is `git -C src ls-files -z --cached`, with `GIT_DIR`, `GIT_WORK_TREE`
+    and `GIT_INDEX_FILE` removed from the environment (the suite also runs under hooks).
+    Untracked and ignored paths are never listed: that is the whole fix (AC1), and it needs no
+    per-copier list of names.
+  - Content comes from the working tree, so uncommitted edits to tracked files are copied
+    (AC3). A listed path missing in the working tree (deleted, not staged) is skipped, not an
+    error. A tracked symlink is copied as a link (`follow_symlinks=False`). A gitlink
+    (mode 160000) is skipped. Mode bits are kept (`copy2`).
+  - **New files must be added.** An untracked, not-yet-added file is not copied. This is
+    deliberate: `--others` would also copy `.codex/`, which AC1 forbids. A Developer or QA
+    file under test needs `git add -N` (intent-to-add lists it) before the suite sees it
+    in a copy. The helper's header and the PR say so.
+  - `.git` is never copied unless `with_git=True` is passed. Today
+    `merge-risk-646.py` copies it by accident (its ignore list is only `__pycache__`);
+    the Developer removes the need or passes the flag and names the reason.
+  - A source that is not a git work tree is an error (non-zero, message on stderr); no
+    silent fallback to a full copy, because that fallback is the defect.
+  - `exclude` is for names a test excludes for its own meaning, never for untracked state.
+- **Decision 5 (which copiers): the five Product and AC2 named.** `s274`,
+  `stage-selection-647.py:576`, `temporary-panel-645.py:2295`, `merge-risk-646.py:1271,1288`
+  and `s412_role_stage_dispatch.sh:68` (its clone-then-overlay keeps the clone; only the
+  overlay `copytree` becomes the helper). The four `codex-*.py` fixtures that copy the
+  root (`455`, `507`, `544`, `594`) already exclude `.guardrails` and carry
+  meaning-bearing exclusions (`prep`, `CLAUDE.md`, `.claude`, `.agents`); moving them needs a
+  per-fixture proof that `exclude` can express each one. They are left alone in this item
+  and recorded as a follow-up. `lib/`-only and `cp -R` copiers copy no root and stay.
+- **AC consistency (#687).** AC1, AC3, AC4 consistent. **AC2 is narrowed by this design:**
+  it says "each root copier ... none carries its own ignore list for the repo root", but
+  `codex-455/507/544/594` stay on their own lists (four of the nine root copiers listed by
+  `git grep -l copytree`); the `s274` one-definition lint is untouched. Reason: they are
+  not affected by the defect and need a separate equivalence proof. Product or the
+  maintainer confirms the narrowing, or widens the item.
+- **Reserved paths (touches).** `test/fixtures/merge-risk-646.py` matches the
+  `hard_stops.autonomy` pattern `test/fixtures/merge-risk**` of `policy/merge-autonomy.json`,
+  so the PR needs human approval and no autonomous merge. The new `tracked_copy.py`
+  is not reserved by name. Whether the S628 closure resolver, which follows files reached
+  from the reserved cases, must list it is for QA to answer first by running S628/S627 with the
+  helper imported from `merge-risk-646.py`; if it fails, the fix is one entry in the
+  resolver's list, not a rename. `test/run.sh` and `check` are not edited.
+- **Seams for QA (S819 reserved for #687).** (1) Helper unit case on a scratch git repo:
+  a tracked file is copied; an untracked file, an ignored file, a `.guardrails/source`
+  symlink loop and a `.codex/` directory are not; a tracked file edited and not committed
+  is copied with the edit; a tracked file deleted in the work tree is skipped; a tracked
+  symlink stays a link; a non-git source exits non-zero. (2) Red-before-green:
+  s534, s548, s587, s593 fail with an untracked symlink to the root and pass with the
+  helper, in a copy of the clone (never in the shared checkout). (3) Static guard: no
+  `copytree(ROOT ...)` with an `ignore_patterns` on the five files above (a `git grep`
+  assert, so a new copier cannot reintroduce its own list).
+- **Genuine decisions.** (a) Product's decision 3, the F heading: handed back to
+  Product. Recommendation: no new F heading; add one sentence to F43 (suite results do
+  not depend on untracked local state) and keep `Covers: F32, F43`. PRD.md is not on the
+  contract-text list. (b) The AC2 narrowing above (leave `codex-455/507/544/594`):
+  recommendation: accept, with a follow-up issue.
+- **Violated when:** a copy contains a path that `git ls-files` does not list; an uncommitted
+  edit to a tracked file is missing from the copy; one of the five files again builds
+  its own ignore list for the root; a non-git source copies anyway; the helper is placed
+  under `lib/`.
+- Effort: small to medium. About 45 lines of Python, 5 call-site edits, one case file.
+
+### A77 — A PRD-only pending marker: accepted by `check-commit`, rejected by every other run of link 1 (#695; epic #799; F13, F32, F38)
+
+Status: Architect, Planning, accepted 2026-12-01. Base `release/799-pipeline-friction`
+`bf76079`. A77 is the next free number (heading grep over every remote branch: A75 is
+#761's, A76 is #687's). The maintainer confirmed the yes recommendations for #695 in
+[the decision on #695](https://github.com/TiesL/spec-driven-guardrails/issues/695#issuecomment-7302159597):
+"The yes recommendations for 695, 698, 813, 807 are confirmed." That accepts the pending
+marker and its contract text (`templates/check-traceability.sh`, `skills/write-spec/SKILL.md`,
+`skills/role-contracts/SKILL.md`; listed under Contract text). It also accepts the existing
+red-CI refusal in `check_ci_guard` for AC2, with no dedicated merge-guard marker step.
+Tags: [V] verified on `bf76079`, [A] Architect decision.
+
+- **Measured.** [V] `check-commit` is `CHECK_SKIP_SHELLCHECK=1 exec check --no-tests`; `check`
+  runs `check-traceability.sh <target>` ("traceability (link 1)") and fails on any non-zero
+  exit; section 3c4 keeps it byte-equal to `templates/check-traceability.sh`. [V] The script
+  decides link 1 once: every PRD heading ID must appear in a scenario `**Covers:**` field. It
+  has no mode; the commit-time, D6 (`./check --no-tests`), CI (`./check`) and adopter runs all
+  see the same rule. [V] An environment-driven mode already exists in this chain
+  (`CHECK_SKIP_SHELLCHECK`, set only by `check-commit`). [V] The merge guard
+  (`hooks/git-guardrails` `check_ci_guard`) refuses `gh pr merge` while any PR check is not
+  green, and fails open with a warning when no check is configured. [V] Product writes the
+  `PRD.md` section; QA writes the covering scenarios later, so a work item that adds an F-number
+  cannot commit Product's section today (Product's probe: `F99 has no scenario covering it`).
+
+- **D1 — the marker.** [A] One line, column 0, the first non-blank line under a PRD ID heading:
+  `**Covered by:** pending (#<issue>)` (`<issue>` = digits). Only `PRD.md` is read for it. It
+  is not a `**Covers:**` field (the existing `^\*\*Covers:\*\*` grep does not match it) and adds
+  no ID: the heading is the ID, as today. Any column-0 line starting `**Covered by:**` that is
+  not exactly this form, or that is not the first non-blank line under an ID heading, is an
+  error in every mode, so a typo never silently widens or narrows what is pending.
+
+- **D2 — one switch, set only at commit time.** [A] The script reads
+  `TRACEABILITY_ALLOW_PENDING`; pending mode is on only when it equals `1` and `CI` is unset or
+  empty (GitHub Actions sets `CI=true`, so a leaked variable cannot soften CI). `check-commit`
+  becomes `CHECK_SKIP_SHELLCHECK=1 TRACEABILITY_ALLOW_PENDING=1 exec .../check --no-tests`.
+  Nothing else sets it: not `check`, not `ci.yml`, not the hooks. One owner keeps the rule:
+  the script decides, the caller only says "this is a commit". A positional flag was rejected
+  because `check` would need commit-awareness it does not have; the variable passes through it
+  unchanged, the `CHECK_SKIP_SHELLCHECK` pattern. An adopter's own `check-commit` stays strict
+  until it sets the variable itself (today's behavior).
+
+- **D3 — the two modes.** [A]
+  - Pending mode, marked ID with no covering scenario: no link-1 error; one warning
+    `traceability: warning — F<n> is pending its scenarios (#<issue>): accepted at commit time only; promotion and CI reject the marker`.
+  - Pending mode, marked ID that a scenario now covers: passes; warning
+    `traceability: warning — F<n> is covered but still marked pending (#<issue>): delete the marker line`.
+  - Strict mode (every other run): each marker is an error,
+    `traceability: F<n> still carries a pending marker (#<issue>) — it must not reach a merge`,
+    whether or not the ID is covered; an uncovered marked ID also gets today's link-1 error.
+  - Both modes: every other check (duplicates, broken or malformed `Covers:` tokens, scenarios
+    naming a missing F-number, unmarked uncovered IDs, `Dekt:`) is unchanged.
+  - QA may adjust the warning wording; the F-number and the issue must be in it (AC1).
+
+- **D4 — who removes the marker.** [A] QA, in the commit that adds the scenarios covering that
+  F-number: it deletes exactly the marker line(s) for IDs its scenarios now cover, nothing else
+  in `PRD.md`. That commit is the one where PRD and scenarios become consistent, so strict link
+  1 passes on it. Rejected: a second Product dispatch after QA (a role round per F-number);
+  letting a covered marker pass strictly (stale text stays in `PRD.md`, contradicts AC2).
+
+- **D5 — where it is rejected.** [A] (1) Promotion: D6 runs `./check --no-tests` without the
+  variable, so a WIP head that still carries a marker cannot be promoted to the PR branch (A64).
+  (2) CI: `./check` is strict, so a PR head with a marker is red. (3) Merge: `check_ci_guard`
+  already refuses a PR with a red check; no new merge-guard step, `hooks/` unchanged. Residual,
+  stated not hidden: a project with no CI configured gets today's fail-open warning at merge,
+  and only D6 stops the marker there.
+
+- **Won't-fix weighed.** [A] The #646 bundled commit (one role commits both artifacts) keeps
+  the code unchanged but breaks A4 write scope every time a work item adds an F-number, which
+  Product's facts show is the normal path. The marker costs about 30 lines in one script (and
+  its twin), one variable in `check-commit` and two sentences of contract text. Decision:
+  build it.
+
+- **Contract text (exact passages).**
+  - `check-traceability.sh` and `templates/check-traceability.sh`, byte-identical (3c4): the
+    header comment (add the variable), a new marker reader (awk over `PRD.md` producing
+    `ID TAB issue` rows and malformed-line errors), the final link-1 loop
+    (`for id in $prd_ids ...`) and a strict-mode marker error loop.
+  - `skills/write-spec/SKILL.md`, section "Recording coverage with `Covers:`": one paragraph
+    after the paragraph starting "`check-traceability.sh` checks this offline": the marker
+    form, that only `check-commit` accepts it, and that QA's covering commit deletes it.
+  - `skills/role-contracts/SKILL.md`, QA "Write/action scope (A4)": one sentence appended after
+    "...without the Developer touching either.": "In that commit QA also deletes the
+    `**Covered by:** pending (#<issue>)` line under each `PRD.md` heading its scenarios now
+    cover, and nothing else in `PRD.md`." Appended, not inserted, so the `qa-scope` pin
+    (`oracle-contract-pins.py`) still matches. The whole-file freezes of `SKILL.md` (S626,
+    S659, S725, S627, S709, S764, S548/S534) admit it as one count-1 pair in a new
+    `test/fixtures/backlog-695-substitutions.json`, loaded as `AMENDMENTS_695` in
+    `wip-706-substitutions.py`; its old text lies inside #684's QA-scope pair, so the existing
+    fold loop folds it (A72 addendum 1 D7). No base moves.
+  - Not contract text but changed: `check-commit` (one variable). `hooks/`, `ORCHESTRATOR.md`
+    and `orchestrator-rules.tsv` unchanged, so no orchestrator differential run.
+  - Product's, not mine: whether `PRD.md` F13 names the marker.
+
+- **Violated when:** the script and its template differ; anything other than `check-commit`
+  sets `TRACEABILITY_ALLOW_PENDING`; pending mode is on with `CI` set; a marker passes a strict
+  run; a malformed or misplaced marker passes any run; a marker makes a scenario that names a
+  missing F-number pass; QA's removal touches any other `PRD.md` line.
+
+- **AC consistency (#695).** AC1, AC3, AC4: consistent. AC2 first bullet: consistent. AC2
+  second bullet: met through `check_ci_guard` (CI is red), not a new merge-guard step; narrowed
+  for a project without CI, where the guard warns and passes as today and D6 is the stop.
+  Product must amend AC2's second bullet to state this CI-dependent merge-guard behavior.
+
+- **Seams for QA.** (1) The script on fixture projects, variable on/off and `CI` set/unset:
+  marked uncovered (pass + warning naming F and issue / fail), marked covered (pass + delete
+  warning / fail), unmarked uncovered (fail both), scenario naming a missing F (fail both),
+  malformed marker, marker not first under its heading, marker under a non-ID heading (fail
+  both). (2) `check-commit` sets the variable; `check`, `ci.yml` and `hooks/` do not (static).
+  (3) 3c4 twin equality (existing). (4) `./check --no-tests` on a fixture with a marker exits
+  non-zero (the D6 stop). (5) Freeze/pin: `qa-scope` pin still matches; the 695 pair folds,
+  count 1.
+
+- Effort: small. About 30 script lines (twice, twin), 1 line in `check-commit`, 2 contract
+  passages, one pair file, one case file.
+
+#### A77 addendum 1 (Architect, Planning, PR #844 round 1, 2026-12-02): pending mode is an argument, never an environment value — accepted
+
+Status: **accepted under human decision D695-1**
+([#695 comment](https://github.com/TiesL/spec-driven-guardrails/issues/695#issuecomment-7343116885)):
+"on #695 / PR #844; fix the environment-variable gap now". This addendum is the design route
+(OR17) for finding `pending-env-leaks-into-d6` (PR #844 round 1). It only tightens the gate,
+so it needs no further maintainer decision. It supersedes D2 and the variable wording in D5,
+Contract text, Violated when and Seams (2) and (4). D1, D3 and D4 are unchanged.
+Tags: [V] verified on `439642a`, [A] Architect decision.
+
+- **Measured.** [V] `check-traceability.sh` (root and template) enables pending mode when
+  `TRACEABILITY_ALLOW_PENDING` is `1` and `CI` is empty (lines 120 and 235). [V] `check` runs the
+  script as `"$target/check-traceability.sh" "$target"` (line 321) and passes its own
+  environment through unchanged, so `env -u CI TRACEABILITY_ALLOW_PENDING=1 ./check --no-tests`
+  turns pending mode on in what is meant to be the strict D6 run. Both Lens-Adapter runs and the
+  Reviewer reproduced this. [V] `check-commit` is the only assignment in the repository. A value
+  exported in a shell, a CI-less runner or a parent process still reaches every later
+  `./check --no-tests`. [V] `check` parses `--no-tests` and then an optional directory. Every
+  other caller of `check-traceability.sh` passes the project directory as `$1` or nothing.
+- **Cause.** D2 treats an environment value as proof of which entry point is running. Child
+  processes inherit the environment, so that proof can be forged by accident. An exact fix in
+  code would leave the design flaw in place: any variable name has the same leak. The
+  commit-time fact must travel in something that is not inherited, which is the argument
+  vector.
+- **D2' — the switch is an argument, passed one hop at a time.** [A]
+  - `check-commit` becomes
+    `CHECK_SKIP_SHELLCHECK=1 exec "$(dirname "${BASH_SOURCE[0]}")/check" --no-tests --allow-pending`.
+  - `check` accepts `--allow-pending` only directly after `--no-tests`:
+    `./check --no-tests [--allow-pending] [dir]`. In any other position the existing parse
+    treats it as the target directory and exits 1 (`check: directory does not exist`). `check`
+    passes `--allow-pending` as the first argument to `"$target/check-traceability.sh"` only
+    when it received it itself, and runs the script without it otherwise. Bash 3.2: use an
+    `if`/`else` or an array that is never empty, never an unquoted expansion under `set -u`.
+  - `check-traceability.sh` (root and template, byte-identical) takes
+    `[--allow-pending] [project]`. Pending mode is on only when its first argument is
+    `--allow-pending` and `CI` is unset or empty. A non-empty `CI` keeps the run strict even
+    with the argument, so CI stays strict twice over: `ci.yml` calls `./check` without the
+    argument, and GitHub Actions sets `CI=true`. After the optional switch, any argument that
+    starts with `-` is a usage error, `traceability: unknown option <arg>`, exit 2. A mistyped
+    switch therefore cannot fall through as a missing project directory, which would pass with
+    the "nothing to check" warning.
+  - Neither script reads, sets or clears `TRACEABILITY_ALLOW_PENDING`, and nothing else does.
+    An inherited value of that name, or of any other name, has no effect. The variable has not
+    been released (#695 is still on `release/799-pipeline-friction`), so no adopter depends on
+    it and no migration note is needed.
+  - This reverses D2's rejected alternative. D2 rejected a positional flag because `check`
+    would need commit-awareness. The finding shows that this awareness cannot be avoided: an
+    environment value only hides where it lives. One optional argument in `check` is a small
+    cost. Locality improves: `check-commit` is the only place that says "this is a commit",
+    `check` forwards that fact one hop, and the script decides. The `CHECK_SKIP_SHELLCHECK`
+    environment pattern stays as it is, because it only skips a warn-only step and relaxes no
+    gate.
+  - An adopter's own `check` calls `./check-traceability.sh .`, which stays strict whatever is
+    in its environment. To get commit-time acceptance, an adopter's `check-commit` path must pass
+    the argument through its own `check`. Without that it stays strict, which is today's
+    behavior and the safe default.
+- **D5' — where the marker is rejected.** [A] (1) Promotion: D6 runs exactly
+  `./check --no-tests`, which never carries `--allow-pending`, so a WIP head with a marker
+  cannot be promoted, whatever its environment holds. (2) CI and (3) merge: unchanged from D5.
+- **D7' — `check` shows link-1 warnings on a passing run.** [A] Added in Planning, PR #844
+  finding route for `check-commit-pending-warning-not-shown` (QA round 2, low, confirmed; class
+  doubted under OR18, decided design). [V] On `05cabc1`, `check` captures the script's output
+  in `traceability_output` and prints it only when the script exits non-zero (lines 321-324),
+  so a passing pending-mode run prints nothing: `env -u CI ./check-commit` exits 0 silently.
+  D3's warnings therefore never reach the committer, and #695 AC1 ("prints a visible warning
+  naming the F-number and the issue") is not met. A77 and D2' never assigned `check` the job of
+  showing them, so this is a gap in the design, not a slip in code.
+  - When `check-traceability.sh` exits 0, `check` prints every line of its captured output that
+    starts with `traceability: warning`, to stderr, each prefixed with two spaces. It prints no
+    other line of a passing run, so `traceability: ok` stays quiet as today. The failure path is
+    unchanged: on a non-zero exit it reports the error and prints the whole output, indented, as
+    today.
+  - The `traceability: warning` prefix is the script's own Interface (its `warn()` function),
+    so `check` filters on it instead of knowing about markers. This applies to every passing
+    run, strict or pending; a strict run that warns (for example "nothing to check") now shows
+    that warning too, which is intended: a warning that is never shown is not a warning.
+  - Bash 3.2 and `set -euo pipefail`: a filter that finds no line must not fail `check`
+    (for example `grep ... || true`, or a `while read` loop over a here-string).
+- **Residual, stated honestly.** A deliberate caller can still get a pending-mode pass by
+  running `./check-commit` or `./check --no-tests --allow-pending` (with `CI` empty), or by
+  editing the scripts. None of these is the D6 command. D6 evidence records the exact command
+  (WORKFLOW.md D6, OR46(e)), so a substitution shows up in the Pipeline log and is the same
+  class of act as `--no-verify`. In this repo, CI still turns the PR red and `check_ci_guard`
+  refuses the merge. In a CI-less adopter, D6 is the only stop, and it now holds against an
+  inherited environment. Nothing silent or ambient can relax it any longer.
+- **Contract text (exact).** In `check-traceability.sh` and `templates/check-traceability.sh`
+  (byte-identical, 3c4), replace the header line
+  `# TRACEABILITY_ALLOW_PENDING=1 accepts valid PRD markers only outside CI.` with these two lines:
+  `# --allow-pending (first argument; only check-commit's path passes it) accepts`
+  `# valid PRD markers only outside CI. No environment variable enables it.`
+  In the same header, after the line `#   ./check-traceability.sh .`, add the line
+  `#   ./check-traceability.sh --allow-pending .   # commit time only`.
+  The text of `skills/write-spec/SKILL.md` ("Only `check-commit` accepts this marker"),
+  `skills/role-contracts/SKILL.md` and PRD F13 names no variable. It stays true and is unchanged.
+  Not contract text but changed: `check-commit` (the argument replaces the variable) and
+  `check` (parse and forward, and D7' warning display on a passing run; add `./check --no-tests --allow-pending [dir]` to its Usage
+  comment with "check-commit only: accept PRD pending markers"). `hooks/`, `ci.yml`,
+  `ORCHESTRATOR.md` and `orchestrator-rules.tsv` are unchanged.
+- **Violated when** (replaces the first three A77 clauses; the rest stand): the twins differ;
+  `check`, `check-commit`, either traceability script, `ci.yml` or any file in `hooks/` contains
+  `TRACEABILITY_ALLOW_PENDING`; anything other than `check-commit` passes `--allow-pending` to
+  `check`; `check` passes it to the script without having received it; pending mode is on with
+  `CI` non-empty; an inherited environment value changes the result of `./check --no-tests` on a
+  marker; a passing run of `check` (including through `check-commit`) does not show a
+  `traceability: warning` line the script printed.
+- **Reviewer's two lows: out of scope, still deferred.** `pending-marker-unchecked-without-scenarios-file`
+  (code) concerns the existing missing-file early exit, a separate code path with no practical
+  impact today. `s851-fixture-comment-misdescribes` (test) is a readability fix. Neither changes
+  this decision. Both stay deferred lows under OR40, bundled in the PR's low issue. A77's
+  Violated-when clause "a marker passes a strict run" still stands, and the first low records
+  where the code departs from it. That departure is not a recorded exception.
+- **AC consistency (#695).** No AC is contradicted or narrowed. AC2 is strengthened: the strict
+  promotion check no longer depends on the caller's environment. The PRD F13 wording stays
+  accurate.
+- **Seams for QA.** These replace A77 Seams (2) and (4); (1), (3) and (5) stand, with every
+  "variable on" probe in (1) becoming the `--allow-pending` argument.
+  - (a) D6 against an inherited value: in a repository copy with a valid
+    `**Covered by:** pending (#695)` under covered F13,
+    `TRACEABILITY_ALLOW_PENDING=1 env -u CI "$repo/check" --no-tests "$repo"` exits non-zero and
+    names `F13` and `#695`. The same run with the variable unset stays red, as S854 does today.
+  - (b) Commit time still works: in the same copy, `env -u CI "$repo/check-commit"` exits 0 and
+    warns with `F13` and `#695`.
+  - (c) CI stays strict: `CI=true "$repo/check-commit"` and
+    `CI=true check-traceability.sh --allow-pending <fixture>` both exit non-zero and name the
+    marker.
+  - (d) The script ignores the environment: `env -u CI TRACEABILITY_ALLOW_PENDING=1
+    check-traceability.sh <fixture>` (no argument) is strict for both covered and uncovered
+    markers.
+  - (e) Argument hygiene: `check-traceability.sh --allow-pendng <fixture>` and
+    `check-traceability.sh <fixture> --x` exit 2 naming the option.
+    `"$repo/check" --allow-pending` (without `--no-tests`) exits non-zero and is not a pending
+    run.
+  - (f) Static ownership (S853 rewritten): `check-commit` contains `--allow-pending` exactly
+    once. `check` mentions it only in its parse, its forward and its Usage comment. No file in
+    `check`, `check-commit`, the two traceability twins, `.github/workflows/ci.yml` or `hooks/`
+    contains `TRACEABILITY_ALLOW_PENDING`. Neither `ci.yml` nor `hooks/` contains
+    `--allow-pending`. Twin bytes are equal.
+  - QA amends S851, S853 and S854 in TEST-SCENARIOS.md: the argument replaces the variable, and
+    S854 gains (a) and (b). S852's commit-mode runs switch to the argument. Red-before-green on
+    `439642a`: (a), (d) and (e) fail there, (f) fails on the old assignment, and (b)'s exit code
+    and (c)'s `check-commit` half pass on both heads (regression guards). Corrected in round 2:
+    (b)'s warning assertion (`S854/(b-warn)`) is red on `439642a` and is the falsifying check for
+    D7'. (c)'s script half is red on `439642a`, because the old script reads `--allow-pending` as
+    the project directory; that is accepted, since a pass on the new head shows both that the
+    argument is parsed and that `CI` overrides it.
+- Effort: small. About 10 lines per traceability twin, about 6 in `check`, 1 in
+  `check-commit`, plus QA's case and scenario updates.
+
+#### A77 addendum 2 (Architect, Planning, PR #844 rounds 1–2, 2026-12-02): the native hook shows passing pending warnings — RESERVED-PROTECTION EDIT, accepted
+
+**Status: accepted by human decision D695-2 ([#695 comment](https://github.com/TiesL/spec-driven-guardrails/issues/695#issuecomment-7345688946)): “I accept the recommendation (yes) on 695”.** This is the
+OR20 redesign step after both Review rounds reported an open medium-or-higher
+finding, and the OR17 design route for `precommit-hook-hides-pending-warning`
+(Lens-Adapter 2, round 2, design/medium). The redesign review finds no broader
+change necessary: A77's marker grammar, D2' argument carrier, D5' strict D6/CI
+and D7' `check` warning filter remain sound. The missing Interface is the last
+hop from a successful `check-commit` through the native `hooks/pre-commit` to
+the committer. Tags: [V] inspected at `e17201b53e50131ae905b41da9d85d07460a5868`;
+[A] accepted design.
+
+- **Measured and cause.** [V] `hooks/pre-commit` captures both streams from
+  `check-commit` in `cc_out`, but reads that file only if `cc_status` is nonzero.
+  D7' makes a passing pending check print a line beginning with two spaces then
+  `traceability: warning` to stderr; its successful exit causes the native hook
+  to discard that line. S854 calls `check-commit` directly and cannot observe
+  this. The hook is the existing local-substitutable Seam for a real `git
+  commit`; adding a second wrapper would fail the deletion test by scattering
+  output policy across callers. The hook keeps its present Interface and Depth.
+- **D8 — successful output at the native hook.** [A] After the existing timeout
+  and nonzero-status arms, on a completed, zero-status `check-commit` only,
+  forward each captured line matching `^[[:space:]]*traceability: warning` to
+  the hook's stderr, preserving its bytes. Suppress every other successful
+  output, including `traceability: ok` and `check: ok`, so a clean commit stays
+  quiet. No match is success under `set -uo pipefail` and Bash 3.2. The
+  timeout/fail-open warning, nonzero/fail-closed header and full captured
+  failure output, budget, watchdog, and exit statuses are unchanged. The hook
+  does not parse pending markers or pass `--allow-pending`: `check-commit` alone
+  supplies that argument. This is the final forwarding hop of D7', not another
+  traceability decision.
+- **Exact hook change.** [A] Add this arm after the existing nonzero-status arm,
+  before its closing `fi`; leave that arm byte-identical:
+
+  ```bash
+  elif [ ! -e "$cc_flag" ]; then
+    grep -E '^[[:space:]]*traceability: warning' "$cc_out" >&2 || true
+  ```
+
+  The new arm follows the timeout arm, so a stopped run never reports a
+  captured fragment as a completed warning. No contract prose in
+  `skills/write-spec/SKILL.md`, `skills/role-contracts/SKILL.md`, `check` or
+  the traceability twins changes. A77 D7' gains this final hop; its earlier
+  claim that a passing `check-commit` shows the warning remains true.
+- **Claude/Codex path.** [A] The Claude PreToolUse `hooks/git-guardrails` and
+  optional Codex Bash merge guard do not run `check-commit` or consume its
+  output. A `git commit` from either runtime still reaches the installed
+  native pre-commit hook, so this edit needs no guard-bundle, guard-script or
+  adoption change. A direct `./check-commit` invocation retains D7' output.
+- **Protected text and pins.** [A] `hooks/pre-commit` is reserved contract text
+  under OR43 and remains whole-file byte-pinned by S593 at `b22b476`, after
+  its existing #706 WIP-branch pair; S725 also checks that hook's whole file
+  against its historical #706 table. This edit is a **RESERVED-PROTECTION
+  EDIT**, not covered by the earlier #695 yes decision or D695-1, which did not
+  authorize changing `hooks/`. Under D695-2, keep both baselines and the three
+  existing S593 `RELEASED` entries unchanged. Record the exact old/new hook
+  arm as one count-1 literal pair in the existing
+  `test/fixtures/backlog-695-substitutions.json`, applied *after* #706's pair
+  by S593 and S725; do not add `hooks/pre-commit` to `RELEASED` or relax S725
+  to a partial check. The pair's old side is the existing closing `fi` of the
+  `cc_status` dispatch, and its new side is the D8 arm above followed by that
+  same `fi`; anchor the old side with the preceding escape-hatch echo so the
+  count-1 assertion names this dispatch, not another `fi`. QA updates S593
+  and S725 scenario prose; Developer updates their fixtures after QA's
+  scenario step. Both controls reject the omitted pair, one wrong byte and an extra
+  byte while accepting the exact post-#706 plus #695 bytes. No other pin or
+  baseline moves. This small, stable hook arm warrants an exact substitution;
+  releasing the full hook would lose more protection than this change needs.
+- **Maintainer question (OR43, yes/no).** May #695 add exactly the D8 warning
+  forwarding arm to reserved `hooks/pre-commit` and admit that one count-1
+  literal pair under S593 and S725, retaining both whole-file protections?
+  **Recommendation: yes.** Cost: one short hook arm, one shared literal pair,
+  S593/S725 scenario and fixture reconciliation, and a real-commit QA case.
+  A no leaves #695 AC1 unmet at the native commit path; fixing it while
+  preserving both pins without this decision is not an allowed implementation
+  route. D695-2 accepts the yes recommendation and the exact D8 scope above.
+- **QA Seams.** [A] Extend S854 or add a linked scenario with a scratch Git
+  repository on a numbered WIP branch. Install the candidate native hook as
+  a symlink with its required `rules.sh` and `lib/git-env.sh` layout; supply
+  the candidate `check-commit`, `check`, traceability twins and minimal PRD/
+  scenario files. Run an actual `git commit`, not `check-commit` directly. A
+  valid pending marker under covered F13 exits 0 and the commit's captured
+  stderr contains `traceability: warning`, `F13` and `#695`; an otherwise
+  clean commit exits 0 with no traceability line. A failing `check-commit`
+  still refuses with its existing header and complete output, and a timed-out
+  check retains its present fail-open warning without forwarding fragments.
+  In a separate strict invocation on the same marked fixture, exact
+  `./check --no-tests` and CI-mode `./check` remain red. Red-before-green:
+  the real pending commit succeeds but lacks the warning at `e17201b`; S854's
+  direct-call assertion is green and does not stand in for this case. Exercise
+  S593/S725 omission, wrong-byte and extra-byte controls on the hook pair.
+- **Deferred lows and AC consistency.** The low
+  `check-trailing-allow-pending-ignored` concerns `check` argument parsing and
+  remains deferred with the other recorded lows; D8 does not touch that parse.
+  No #695 AC is contradicted or narrowed. D8 fulfills AC1's visible warning
+  through the native pre-commit path while AC2–AC4 and strict D6 remain as
+  specified. Violated when a successful pending native commit hides the
+  warning, a clean commit gains output, a failure or timeout changes output
+  or exit behavior, or a pin accepts any byte beyond the approved pair.
+
+### A78 — A QA scenario artifact over the comment limit is a chain of ordered comments; the comparison command takes the ordered IDs (#698; epic #799; F60, F13) — Accepted 2026-12-01
+
+Status: **Accepted 2026-12-01** ([maintainer decision](https://github.com/TiesL/spec-driven-guardrails/issues/698#issuecomment-7302160491)). Architect, Planning. Base `release/799-pipeline-friction` `bf76079`. A78 is
+the next free number (heading grep over every remote branch: A75 #761, A76 #687, A77 #695).
+Contract text: `skills/role-contracts/SKILL.md`, QA section and "QA scenario comparison"
+(listed under Contract text). Direction is the
+maintainer's (#799 comment 7290178792): a chain of ordered comment IDs, no new format.
+Tags: [V] verified on `bf76079`, [A] Architect decision.
+
+- **Measured.** [V] The command in SKILL.md "QA scenario comparison" reads one comment,
+  asserts `len(body) <= 65536` before stripping CR, requires exactly one of each metadata line
+  and exactly one `~~~diff`/`~~~base64` fence, and joins the base64 payload's whitespace away
+  before decoding. [V] `scenario-comparison-command-cases.py` (S468) extracts the one bash
+  block, asserts the literal `owner/repo COMMENT_ID FULL_DEVELOPER_HEAD_SHA APPLICABLE_BASE_SHA`
+  once, and mutates two anchors (`status = int(committed != expected)`,
+  `expected = reconstruct(current_base)`). [V] `covers-apply.sh` reads only the comment it is
+  given and refuses (route=QA) unless line 1 is a `stage=Test` model-record marker and the body
+  holds exactly one column-0 `**Covers:**` line; `lib/link2.py` plans from that one body.
+  [V] The model-record readers scan every line, but lines inside a tilde fence are `quoted`, not
+  records or near-misses. [V] `ORCHESTRATOR.md` OR46 says "compare applicable QA artifact to that
+  head" and quotes neither the limit nor the ID count. [V] The limit text is pinned by
+  `oracle-contract-pins.py` `qa-empty-limit` (S464: `...(65,?536|comment limit).*unresolved.*pushed.ref`);
+  `compare-inputs` (`repository identity.*(comment ID|report ID).*...`) also reads this section.
+  [V] No `backlog-*-substitutions.json` or `wip-706-substitutions.json` pair contains the limit
+  sentences or the command.
+
+- **D1 — the first comment is today's report.** [A] It keeps the model-record marker, the one
+  `**Covers:**` line (link 2), `qa_commits`, `qa_tests`, `base`, `base_sha256`,
+  `result_sha256`, `empty` and the one fence, which holds chunk 1. A chain adds exactly one
+  line there, `chunks: <N>` (N ≥ 2, decimal). No `chunks:` line means 1, so an artifact under
+  the limit is byte-for-byte today's report. `empty: yes` never chains.
+
+- **D2 — a continuation comment is nothing but its chunk.** [A] Comment k (2..N) on the same
+  issue, body exactly:
+  `qa-chunk: <k>/<N> of <first-comment-ID>` newline, `~~~<kind>` newline, payload, `~~~`,
+  optionally one final newline. No marker, no metadata, no prose. It names its position (k), the
+  chain length (N) and the chain (the first comment's ID), so a chunk of a superseded chain, of
+  another issue or in the wrong place cannot pass.
+
+- **D3 — boundaries.** [A] Cut the payload text only at line boundaries: every chunk's payload is
+  one or more whole lines, each ending in `\n`, and the payloads concatenated in order are the
+  whole payload, byte for byte. Each comment body, header and report text included, is at most
+  65,536 characters (`len()` of the raw body, as today). Where to cut within that is QA's
+  choice (the hashes bind the result); greedy filling is the obvious one. Line boundaries also
+  keep every chunk's first payload line a diff line (` `, `+`, `-`, `@`, `\`, `diff`, `index`)
+  or a base64 line, so no chunk can start with a column-0 `**Covers:**` or marker fragment.
+
+- **D4 — base64 for the whole diff, not per chunk.** [A] One `kind` for the whole chain, set
+  by the first fence; every continuation uses the same. For `base64`, QA encodes the whole diff
+  once, wrapped (76 characters per line), and cuts that text at its line boundaries; the
+  command decodes once after concatenation (today's `''.join(payload.split())`). Per-chunk
+  encoding would add a second rule for no gain. A diff with a single line longer than the limit
+  needs `base64`, as today's fallback already allows.
+
+- **D5 — the command.** [A] The invocation keeps its four arguments and its placeholder text;
+  `COMMENT_ID` may be one ID or the chain's IDs in order, comma-separated, no spaces. One ID
+  with no `chunks:` line runs exactly today's path and prints today's line. Delta (about 15
+  lines; QA and the Developer may restructure, not change, the checks):
+
+  ```python
+  ids = comment.split(',')
+  assert all(i.isdecimal() for i in ids) and len(set(ids)) == len(ids), 'malformed or duplicate comment ID'
+  def fetch(cid):
+      data = json.loads(run(['gh', 'api', f'repos/{repo}/issues/comments/{cid}']))
+      assert len(data['body']) <= 65536
+      return data, data['body'].replace('\r', '')
+  report, body = fetch(ids[0])            # then today's issue_url check and field() reads
+  chunks = re.findall(r'^chunks: (.*)$', body, re.M)
+  assert len(chunks) <= 1 and (not chunks or re.fullmatch(r'[1-9][0-9]*', chunks[0])), 'malformed or duplicate chunks'
+  assert int((chunks or ['1'])[0]) == len(ids), 'chain length mismatch'
+  # today's one-fence read gives kind, payload; then:
+  for k, cid in enumerate(ids[1:], 2):
+      part, text = fetch(cid)
+      assert part['issue_url'] == report['issue_url'], 'chunk from another issue'
+      m = re.fullmatch(r'qa-chunk: ([0-9]+)/([0-9]+) of ([0-9]+)\n~~~(diff|base64)\n(.+?\n)~~~\n?', text, re.S)
+      assert m and m.groups()[:4] == (str(k), str(len(ids)), ids[0], kind), 'chunk out of order or not of this chain'
+      payload += m[5]
+  # from here unchanged: decode, empty check, one diff --git, hashes, apply, compare
+  ```
+
+  Every broken chain is an `AssertionError`, so exit 2 `result=unresolved`: missing (length
+  mismatch), repeated (duplicate ID), out of order (k), extra (length), another issue
+  (`issue_url`), another chain (first ID), mixed kind, malformed header, a body over the limit,
+  an altered chunk (base or result hash, or `git apply`). The output line is unchanged:
+  `artifact=` is the first comment's URL; the Pipeline log's `command=` carries every ID.
+
+- **D6 — link 2 and `covers-apply.sh`: no code change.** [A] The orchestrator passes the first
+  comment's ID, as today. A continuation has no marker and no column-0 `**Covers:**`,
+  `qa_commits` or `qa_tests` line, so it is not a Test report for any reader and cannot be a
+  second `**Covers:**` line; if one is passed to `covers-apply.sh` by mistake it is refused at
+  "first line is not a well-formed model-record marker", route=QA, which is the right refusal.
+  Its payload lines sit inside a tilde fence, so the model-record readers see them as quoted,
+  exactly as they see today's single report. `lib/link2.py` unchanged.
+
+- **D7 — supersede, resume, handoff.** [A] A new artifact is a new first comment; its
+  continuations name the new ID, so no chunk of a prior chain can join it, and the prior chain
+  stays (never deleted or edited). The first comment cannot list its continuations (they are
+  posted after it), so QA names the chain's IDs in order in its handoff, and the orchestrator
+  records them in the Pipeline log with the selected report. Resume reads that record; a
+  continuation found on the issue also names its chain.
+
+- **Contract text (exact passages), `skills/role-contracts/SKILL.md` only.**
+  1. QA, "Before Implementation" paragraph: replace "Above GitHub's 65,536-character comment
+     limit, handoff is unresolved and triggers the pushed-ref alternative; its publication
+     contract is not settled here, so stop rather than truncate or substitute local evidence."
+     with "Above GitHub's 65,536-character comment limit, publish the same diff as an ordered
+     chain of comments (QA scenario comparison below), this report first; never truncate or
+     substitute local evidence, and name every comment ID in chain order in your handoff."
+  2. "QA scenario comparison", inputs sentence: "selected QA report comment ID" becomes
+     "selected QA report comment ID (for a chain, every comment ID in chain order)".
+  3. Same section, after the metadata paragraph: one new paragraph with D1-D4 (the `chunks:`
+     line, the continuation body, line-boundary cuts, one kind, the limit per comment).
+  4. The command: the D5 delta.
+  - Pins and freezes: `qa-empty-limit` (S464) gets a new regex and witness, for example
+    `(empty|unchanged).*equal.*hash.*(65,?536|comment limit).*ordered chain` (a pin, not a
+    freeze; QA writes it). `compare-inputs`, `qa-resume`, `qa-transport` and both S468 mutation
+    anchors still match. The whole-file `SKILL.md` freezes (S626, S659 through
+    `merge-risk-646.py`; S725, S627, S709, S764, S548/S534 through `TABLE`) admit the four
+    edits as count-1 pairs in a new `test/fixtures/backlog-698-substitutions.json`, loaded as
+    `AMENDMENTS_698` in `wip-706-substitutions.py` (the #684 pattern, A72 addendum 1 D7). No
+    measured overlap with an existing pair, so they append; the fold loop handles any overlap
+    the implementer finds. No base moves; every freeze stays whole-file.
+  - Not touched: `ORCHESTRATOR.md` (OR46 holds as worded), `orchestrator-rules.tsv`, `hooks/`,
+    `covers-apply.sh`, `lib/link2.py`. So no `orchestrator-diff.stamp` change and no
+    differential run.
+  - Product's, not mine: `PRD.md` F60's sentence "An artifact exceeding the 65,536-character
+    comment limit leaves the handoff unresolved ... does not specify that alternative" and
+    S464's "Evidence boundary" line (QA's).
+
+- **Violated when:** a single-ID run without `chunks:` behaves or prints differently from
+  today; any broken chain exits other than 2; a chunk is truncated or reflowed; a continuation
+  carries a marker, metadata or prose; `covers-apply.sh` or `lib/link2.py` needs a chain rule;
+  OR46 or the orchestrator stamp changes for this item.
+
+- **AC consistency (#698).** None contradicted. AC1-AC4 met by D1-D6 as written. AC5 met by
+  edits 1-3. "From another issue" in AC2 is checked as "on a different issue from the first
+  comment", which is what makes it foreign.
+
+- **Seams for QA.** (1) S468's fake `gh` answers several comment IDs: a 2- and a 3-chunk chain
+  with exit 0 on the match and 1 on a one-byte difference, for `diff` and `base64` (AC1). (2)
+  Broken chains, each exit 2 with its own error text: missing, duplicate, swapped order, extra
+  ID, chunk on another issue, chunk of another chain, mixed kind, header N ≠ count, `chunks:`
+  with one ID, malformed `chunks:`, one body over 65,536, a chunk with one byte altered (AC2).
+  (3) Today's single-ID cases unchanged and byte-equal output (AC3); a mutation that drops the
+  continuation loop must be rejected. (4) `covers-apply.sh` on a chained report's first ID
+  writes the line; on a continuation ID it refuses route=QA; `scenario-gate.sh` sees one
+  `**Covers:**` (AC4, existing link-2 fixtures). (5) Pins: `qa-empty-limit` new witness plus a
+  deletion control (AC5); the 698 pairs count 1 in the freezes.
+
+- Effort: small to medium. About 15 command lines, 4 contract passages, one pin, one pair file,
+  S468 fixture growth; no script outside the command.
+
+- **Addendum 1 — S849's freeze base (OR20 redesign, PR #838, 2026-12-01).** Architect,
+  Planning. [V] on `fcb7bc8`: S849 resolves `7e82af9` (`git show`), a commit only on
+  `release/799-pipeline-friction`; release branches are squash-merged, so on `main` it is no
+  ancestor and S849 fails (Review rounds 1-2; same class as #750, #809). [V] Every other 40-hex
+  commit in `test/` is an ancestor of `origin/main`, except `5117885`, kept reachable on purpose
+  by `origin/archive/646-pin-5117885`. [V] The `TABLE` base `255040e` (on `main`), composed
+  with the literal pairs through `AMENDMENTS_684` plus the Link 2 pair (`merge-risk-646.py`,
+  applied after the table as S725 does), equals `7e82af9:SKILL.md` byte for byte; composed
+  through `AMENDMENTS_698`, it equals the candidate. The #698 pairs fold into nothing.
+  - **D8 — no git base of S849's own.** [A] S849's pre-change bytes are the composed chain
+    through #684 on the table base; its expected bytes are that chain through #698. The base is
+    the one S725 already verifies as an ancestor of HEAD; if it is not, S849 fails, never
+    skips. `7e82af9` stays as provenance text only, never resolved. The chain prefix comes from
+    the one composition authority (`wip-706-substitutions.py`), not a copied fold loop, so a
+    later amendment loaded after #698, folded or appended, cannot change S849's prefix. QA may
+    restructure that module to expose the prefix only if the module-level `TABLE` stays
+    identical. Count-one, omission, reverse and extra-byte controls stay as they are.
+  - **D9 — rule for every freeze fixture.** [A] A freeze may resolve (`git show`, `diff`,
+    `archive`) only a commit that is an ancestor of `origin/main` when written, or one held by
+    an `archive/` ref the maintainer published. A pre-change state that exists only on a
+    release or WIP branch is expressed as that base plus the literal pair chain, never by its
+    SHA. Rejected: bytes embedded in the fixture (a second copy of contract text that can drift
+    from the pair table, which is already the authority); `merge-base HEAD origin/…` (moves,
+    round 1); `5466525` as base (on `main`, but its `SKILL.md` is not the pre-change state).
+  - AC consistency: none contradicted or narrowed; AC5 is met by the same four pairs.
+
+### A79 — The command reader follows `cd`: one directory per segment, an explicit "unknown" record, and fail-closed only where the verdict reads the directory (#813; epic #799; F7) — Accepted 2026-12-01
+Evidence base: `release/799-pipeline-friction` = bf76079. Tags: [V] verified, [A] Architect decision, [M] maintainer decision needed.
+
+Status: **Accepted 2026-12-01.** Q1–Q3 accepted as recommended: https://github.com/TiesL/spec-driven-guardrails/issues/813#issuecomment-7302161407 . Q-a and Q-b (round-1 findings, fix in #813) accepted, verbatim in the Pipeline log, 2026-12-01 line: https://github.com/TiesL/spec-driven-guardrails/issues/813#issuecomment-7297991563 . Amended 2026-12-01 for round 1 of PR #830 (Lexing below; rules 3 and 4; residual; Violated when). Amended again 2026-12-01 for Q-c (accepted, same Pipeline log line): L4 below; L3, rule 4, D2's exception list, residual, Violated when and AC consistency follow it. Amended a third time 2026-12-01 for round 2 of PR #830 (OR20 redesign step): L3 and L4 end a word where the shell ends it (R2-a, accepted as option A, D813-1; option B, not taken, in "Round 2" below), the heredoc pass reads quotes and comments (R2-b), and rules 3 and 4 and the guard's directory check take three lows (R2-c, accepted, D813-2). Amended a fourth time 2026-12-01 for round 3 of PR #830 (design finding route, Reviewer finding nested-quote-in-substitution-heredoc-not-cut-fails-open): the heredoc pass sorts each `<<` into three classes and never reads less than the base did (R3, "Round 3" below); no AC, D813-1 or D813-2 changes. Decisions D813-1 and D813-2, maintainer 2026-12-01, verbatim "I accept all the recommendations on 813": https://github.com/TiesL/spec-driven-guardrails/issues/813#issuecomment-7297991563 . Contract text touched: `hooks/read-command.py` (stream grammar, module docstring), `hooks/git-guardrails` (record loop, the commit/push branch reads in `judge_segment`, the issue lookup in `check_branch_creation`, `judge_gh_segment` if Q2), PRD F7 (Product amends the text). Not touched: `hooks/rules.sh`, `hooks/pre-commit`, `adapters/codex/guard-bundle.list` (same file set), `settings/session-hooks.json`. Freeze: `hooks/git-guardrails` is pair-only in S725 (#784 D2) and `hooks/read-command.py` is not in the freeze table, so no substitution pair is needed. Both files are in `reserved.autonomy` (#646 F1), so this is a reserved-protection edit that only the maintainer merges.
+
+- [V] Ran at bf76079 against scratch fixture repos (not committed): session on `work`, `cd <repo on main> && git commit -m x` exit 0 and `cd <repo on main> && git push` exit 0 (missed block, AC2); session on `main`, `cd <repo on work> && git commit -m x` exit 2 (false block, AC3). This Architect session was itself refused once by the false-block direction while committing this entry with a leading `cd` into its own clone.
+- [V] Found while verifying, same seam: an operator run is read as one token, not a boundary. `lexical_tokens` joins adjacent punctuation (`&&` + newline, `;` + newline, `|` + newline) into one operator string that is not in the reader's separator set, so it is emitted as a `t` token and the next command is swallowed into the previous segment. Ran: session on `main`, `git status &&<newline>git push origin main` exit 0 and `git status;<newline>git commit -m x` exit 0 (both missed blocks, no `cd` involved); `git push origin main` alone exit 2.
+- [V] Found while verifying: `check_branch_creation` runs `gh issue view <n>` in the hook process's cwd, not in `$workdir` and not with the command's `-C`. Observed: `git -C <scratch repo> checkout -q -b wip/1-x` was refused because issue #1 of the session repository is merged. The issue-existence lookup judges the wrong repository whenever the command targets another one.
+- [V] Only these verdicts read `$workdir`: `commit` (`rev-parse --verify HEAD`, `current_branch`), `push` with no refspec or a `HEAD` refspec (`current_branch`), the `gh pr merge` path (project root, adoption row, every `gh` call, `merge_repository_identity`), and branch creation (after the fix below). `reset --hard`, `clean -f`, `branch -D`/`--delete --force`, `checkout .`/`restore .`, `push --all`/`--mirror` and `push <remote> main` are refused in every directory already.
+
+**D2 — where `cd` is modelled.** [A] In the reader. `read-command.py` stays the only place that decides how shell text is read (its own docstring: the guard "only ever compares tokens"). Directory tracking is reading, not Git policy, so it goes there; the guard learns one new record type and one flag. The module gets deeper; its Interface grows by one record type. The stream grammar:
+
+    c<path>     first record, unchanged: the hook input's cwd (empty if absent)
+    t<token>    unchanged
+    e           unchanged
+    c<path>     NEW position: between segments (right after an `e`, before the next `t`):
+                the directory every following segment runs in, until the next c/u
+    u<reason>   NEW: the directory of every following segment is unknown, until the next c/u.
+                <reason> is one word from a fixed set: expansion, oldpwd, home, cdpath,
+                arguments, subshell, compound, pipeline, conditional, operator, unrecognized.
+                Never text copied from the command.
+
+A record is emitted only when a segment's directory differs from the previous segment's. A command with none of the following streams byte-identical to bf76079 (regression seam 2 below): a `cd`/`pushd`/`popd`/`chdir` word, bare or glued (rule 3); an operator run; a backslash-newline outside single quotes; an unquoted `#`; an unquoted `<`, `>` or `&>` (L3, L4); a `<<` the heredoc pass now reads as data where it did not, or as a line where it cut one (R2-b). The last three are the Lexing changes, accepted as Q-a, Q-b and Q-c. Rejected: resolving `cd` in the guard (Bash would re-read tokens as shell syntax, the split this file's history undid) and a `c` with an empty value for "unknown" (today's guard ignores an empty `c`, which is exactly the silent fallback AC4 forbids).
+
+**Lexing, guard mode only (Q-a, Q-b, Q-c).** [A] `lexical_tokens` with `completion=False` changes in four places and nowhere else. `completion=True` (`hooks/stop-after-completion`) keeps its output byte-identical.
+- L1, Q-a: a backslash-newline outside single quotes is removed, unquoted and inside double quotes, as Bash and zsh do. It joins the two lines, so `git status && \` followed by `git push origin main` is two segments, and `git \` followed by `push origin main` is one `git push` segment. Inside single quotes it stays literal.
+- L2, Q-a: an unquoted `#` starts a comment only where no word has started, as in the shells. A `#` inside a word (`x#y`) is a literal. Today `git status x#; git push origin main` hides the push, verified at 52af40c. The comment ends before its newline. That newline is then read as a separator, so the next line is always its own segment. Today it is skipped.
+- L3, Q-b, amended R2-a: an unquoted lone `&` (not part of `&&` or `|&`) directly followed by `>` is not punctuation: it starts a redirection (`&>f`, `&>>f`) wherever it stands. If a word has started, that word ends there, as in the shell (`main&>x` is the word `main` plus `&>x`). An `&` after `<` or `>` is part of the operator `<&` or `>&` (L4: `2>&1`, `>&2`, `N<&M`, `>&-`). So a redirection is never a segment end or background. Everything else about `&` is unchanged. Round 1's wording kept `&>` glued to a started word, which hid `main` in `git push origin main&>/dev/null` (round-2 regression, base refused it).
+- L4, Q-c, amended R2-a: a redirection is dropped from the guard stream together with its target. It never becomes a `t` token, so neither `directory_states` nor the guard sees it. A redirection starts at an unquoted, unescaped `<` or `>`, or a lone `&>` (L3), wherever it stands: the shell's metacharacter rule. If a word has started, that word ends there and is kept (`HEAD:main>x` is `HEAD:main`, `main>&2` is `main`, `cd>/dev/null` is `cd`, `x<<EOF` is `x`). Where no word has started, an optional run of digits before the operator is its fd number (`2>x`); digits after other characters belong to the word (`a2>x` is `a2`). Operators: `<<<`, `<<-`, `<<`, `<>`, `<&`, `<`, `>>`, `>&`, `>|`, `>`, `&>`, `&>>`. `">x"` and `\>x` are ordinary words. The target is the rest of the word after the operator, quotes and expansions included (`2>/dev/null`, `2>&1`, `>&-`, `<<'EOF'`, `<<<"$x"`, `2>"$log"`); a further unquoted `<`, `>` or `&>` inside it starts the next redirection (`>a>b`, `2>&1>x`). If the operator is directly followed by a space or a tab (`2> f`, `> f`, `<< EOF`, `>& 2`), the next word of the same segment is the target and is dropped too. A carriage return directly after the operator is itself the target (bash and zsh read CR as a word character, so `> CR main` redirects to a file named CR and keeps `main`); nothing more is dropped. If a separator or the end follows (a syntax error), only the operator is dropped. Not a redirection, read as at bf76079: a `<` or `>` directly followed by `(` (process substitution, glued or not), and bash's `{name}>` (the `{name}` word is kept: residual). A segment left with no word streams as a bare `e`.
+  Heredoc, amended R2-b: `<<` or `<<-` is a redirection operator whose target is the delimiter word, so L4 drops `<<'EOF'` and `<< EOF`. The body and terminator line are still cut by a line pass before lexing (`without_heredocs`, same regex, same terminator rule). New, amended R3: in guard mode the pass reads the text it has kept so far (never a cut body, so a `don't` in a body still cannot flip quote state) with the guard lexer's quote, escape and comment rules (L1, L2), in one forward scan whose lexer state carries over from line to line (linear, not a re-scan per match), and sorts each `<<` match into one of three classes. The lexer does not model `$(`, `${`, `$((`, `$[`, `((` or a backquote; "opener" below means one of those in the match's own physical line before it, or a `$(`/backquote earlier in the open double-quoted span.
+  - *Operator*: unquoted, not in a comment, no opener (`cat <<EOF`, `git status x#<<EOF`); or the text after the line's last opener, which is a `$(`, holds no quote, backquote, `$`, bracket, brace, parenthesis, `\`, `#`, `;`, `|`, `&`, `<` or `>` and the lexer is unquoted or in double quotes (`git commit -m "$(cat <<'EOF'`, `msg=$(cat <<'EOF'`). Cut, terminated or not, as before.
+  - *Not an operator*: in single quotes, in a comment or in double quotes, with no opener (`echo '<<EOF'`, `git status # <<EOF`, `echo "<<EOF"`). Not cut.
+  - *Uncertain*: everything else (`"$(printf '%s' "x"; cat <<'EOF'`, `echo "$(date) <<EOF"`, `$((1<<x))`, `${x:-<<EOF}`, `"$(echo "<<EOF")"`). Cut only if a later line equals its delimiter (the base's reading); unterminated, it is not cut and the rest is judged. A real unterminated heredoc of this class (rare; bash warns) then has its body judged: safe direction.
+  Every match on a line is tried in order, not only the first. Read fallback (R3): if the guard lexer cannot read the result (open quote, trailing backslash), the reader reads the command once more with the base's quote-blind pass (every match cut, as `completion=True` does) through the same guard lexer, and streams that; only if that fails too does it exit 3, as the base does. So a heredoc misjudgement never makes a command less readable than at the base. Rejected: recognizing heredocs inside the lexer. The lexer does not model `$(` inside double quotes, so the body of the repo's own commit idiom `-m "$(cat <<'EOF' … EOF )"` would be lexed as quoted text; one `"` in the message (`5" display`) then makes the reader exit 3 and the guard pass the whole command, a commit on `main` included (verified at 39ec76d without the pass). `git status x#<<EOF` followed by a line `git push origin main` is a real heredoc (a `#` inside a word is literal, L2): bash and zsh run no push (verified), so it passes. `completion=True` keeps the quote-blind pass (S832).
+  A here-string `<<<word` is an ordinary redirection, and its data word is dropped.
+  Why drop rather than keep a token the guard ignores: the reader alone decides how shell text is read (D2). A kept token would force every verdict (push refspec, `-C` and path options, branch names, merge arguments) to learn to skip it, and the first verdict that forgets reopens the `git push origin 2>/dev/null` missed block. The guard needs no change for Q-c.
+
+**The reader's model.** [A] Deliberately a small recognized subset; anything outside it that could change the directory yields `u`, never a guess. Applied per segment, left to right; state S = a known path or unknown.
+1. Base: S starts as the input cwd, or `os.getcwd()` if the input has none (the guard's `$PWD`, same process tree). The first `c` record stays the raw input value.
+2. Operator runs: a punctuation run that is one operator followed only by newlines (`&&` + newline = `&&`, `;` + newline = `;`) is that operator and emits one `e`. Any other run (newline then `&&`, `;&`, `||;`) is a shell syntax error or not modelled: emit `e`, then `u operator`. This also closes the no-`cd` missed block above.
+3. Command word: skip leading `NAME=value` and `NAME+=value` words and a leading `{`. A cd segment is one whose command word is `cd`. Command word `pushd`/`popd`/`chdir`: `u unrecognized`. `chdir` is zsh's `cd`, and Bash has no such command, so the reader does not follow it. A word that is a directory word directly followed by a character outside `[A-Za-z0-9_.-]` (`cd${IFS}x`, a decoded `"cd x"` word) is a glued directory word. Since R2-a, a redirection glued to `cd` is split off by L4 before this rule runs: `cd>/dev/null X` and `cd<<<x X` are `cd X` and are followed, as the shell does (verified in bash and zsh). It counts as a directory word wherever this rule looks, and it yields `u unrecognized`. `cdk` and `cd.sh` are other commands. A command word starting with `(`: `u subshell` (parentheses reach the reader glued to words; depth is not modelled). A `cd` after `!`, `if`, `then`, `else`, `elif`, `do`, `while` or `until`: `u compound` (conditional or looped). Any other segment whose words include a bare `cd`, `pushd` or `popd` (`command cd x`, `case … a) cd y`): `u unrecognized`, except segments whose command word is `git` or `gh`. This fallback deliberately also catches harmless text such as `echo cd x`. That is a false block in the safe direction, accepted with Q1. Narrowing it to a list of prefixes (`command`, `builtin`, `exec`, `time`, `eval`, case arms …) would trade it for missed blocks on the first unlisted form.
+4. Arguments: options `-L`, `-P`, `-e`, `-@` (and clusters) and `--` are skipped. Redirection words never reach this rule, because L4 drops them with their targets wherever they stand. So `cd X 2>/dev/null`, `cd X >/dev/null 2>&1`, `cd 2> /dev/null X` and `>/dev/null cd X` all follow X. A quoted `">x"` is an operand, and it ends at the guard's missing-directory check. An operand `+N` or `-N` (the zsh directory stack): `u arguments`. No operand = `$HOME`; two or more operands or an empty operand: `u arguments`. Operand `-`: `u oldpwd`. An operand containing `$`, a backquote, `*`, `?` or `[`: `u expansion` (quotes are already stripped, so a literal `$` lands here too: safe direction). `~` and `~/…` expand with the reader's `HOME`, but only while the command has not touched it. Once any earlier word of the command, or a prefix word of this `cd` segment, starts with `HOME=` or `HOME+=` or equals `HOME` (`export HOME`, `unset HOME`), a bare `cd` or a `~` operand yields `u home`. The same holds for `CDPATH=`, `CDPATH+=`, `cdpath=`, `cdpath+=` (zsh's tied array) or a word `CDPATH`/`cdpath`: a relative operand covered by the `cdpath` rule yields `u cdpath`. Absolute operands are unaffected. `~user`, `~+`, `~-`, or an unset or relative `HOME`: `u home`. If `CDPATH` is set and non-empty in the reader's environment and the operand is relative and does not start with `./` or `../` and is not `.` or `..`: `u cdpath`.
+5. Resolution: an absolute operand is that path (and clears an unknown S); a relative one is joined to S (an unknown S stays unknown). Without `-P`, normalize lexically (`posixpath.normpath`), as Bash's default logical `cd` does; with `-P`, join only and let git resolve physically. The reader never touches the filesystem and never runs anything: it reads the JSON, `HOME`, `CDPATH` and its own cwd.
+6. And-or lists: within one list, segments after `cd X &&` see X; a segment reached through `||` after a `cd` in the same list: `u conditional`. When the list ends (`;`, newline, `&`, end of command), S after it is X only if the `cd` was the list's first command and the list has no `||`, with one allowed idiom: `cd X || exit [n]` and `cd X || return [n]` leave X. Otherwise `u conditional`.
+7. Pipelines and background: a `cd` segment next to `|` or `|&`, or ended by `&`: `u pipeline` (it ran in a subshell; `lastpipe` cannot be ruled out from the text).
+Residual, not modelled and no worse than today: `eval`, `source`/`.`, `exec`, `sh -c`/`bash -c` text, functions and aliases, `env -C`, a quoted literal directory named `~`, zsh `AUTO_CD` (a bare directory as a command) and `CDABLE_VARS`, a CR before a continuation newline (`\` CR LF), `{name}>` redirections, process substitution, `$((a>b))` and `[[ a>b ]]` (read as a redirection: the reader does not model arithmetic or `[[`; neutral or safe; a `<<` there is R3's uncertain class, not this rule), an uncertain-class `<<` lookalike followed later by a line equal to its delimiter (the lines between are cut, as at base and at 5ba9d95: it needs a deliberate terminator line), a second heredoc on one line (its body is judged: safe), and a `HOME`/`CDPATH` changed by a sourced file or a function; also out of #813, filed: path option expansion (#835) and compound or prefix words (#836). Same posture as the existing `-c core.worktree` gap.
+
+**The guard.** [A] Record loop: the first `c` as today. A later `c`: `workdir` = value, unknown flag cleared; if the value is not an existing directory the guard can enter (`[ -d ] && [ -x ]`; R2-c: a `cd` into an unenterable directory fails, and after `;` the shell runs on in the old directory), set unknown with reason `missing-directory` and reset `workdir` to the session cwd. A `u`: set unknown with its reason and reset `workdir` to the session cwd, so an absolute `-C` can still be evaluated from an existing directory. A reason word outside the fixed set prints as `unrecognized`. The unknown flag is command-scoped state, not reset per segment.
+- One helper, `require_known_workdir <what>`, called immediately before each directory-dependent read: in the `commit` case before `rev-parse`, and before each `current_branch` call in the `push` case (no refspec, `HEAD` target). It returns at once when the flag is clear, or when `path_options` hold an absolute `-C` or an absolute `--git-dir` (git then ignores the cwd). Otherwise it calls `block` with `git commit after a cd the guard cannot follow (<reason>)` (or `git push …`) and the reason `the guard cannot tell which repository this command acts on, so it cannot check for main. Run it as git -C <absolute dir> <subcommand> ..., without the cd.` `block` keeps its escape-hatch lines.
+- Branch creation: `gh issue view` runs as `(cd "$workdir" && gh issue view …)`, like the merge guard's calls. Under the unknown flag it skips the lookup with a visible warning in the existing fail-open pattern; the issue-number pattern check stays.
+- `gh pr merge`: a known `cd` directory is the `workdir`, so every merge-guard read follows it (today the guard reads the session repository while `gh` merges in the other one). Under the unknown flag: Q2.
+- Everything else, including the `CLAUDE_WORKFLOW_GUARDRAILS_OFF` and `--merge-only` paths, is unchanged.
+
+**D1 — the unresolvable `cd`.** [M] Product's recommendation, narrowed: fail closed exactly where the verdict reads the directory (commit, the `push` forms above, and `gh pr merge` if Q2); every other segment passes. Product's list also names `reset --hard`, `clean -f`, `branch -D`, `checkout .`/`restore .`: those are refused in every directory already, so the rule adds nothing for them and needs no code. A push with an explicit non-`HEAD` refspec does not read the directory and passes.
+
+- **Violated when:** a command outside the byte-identity exceptions in D2 streams differently, by one byte, from bf76079's reader; `completion=True` output changes; a backslash-newline, a `#` or an `N>&M`/`&>` redirection hides a following command or ends a segment as background; a directory-dependent read (`rev-parse --verify HEAD`, `current_branch`) drops the command's path options (`-C`, `--git-dir`, `--work-tree`); a later `c` or `u` sits inside a segment; the reader runs a process, opens a file or stats a path; a `u` reason carries command text; the guard silently (no block, no warning) uses the session directory for a commit, a branch-reading push or a branch-creation lookup after an unreadable `cd`; `reset --hard` and the other always-refused commands change verdict with `cd`; an absolute `git -C` after an unreadable `cd` is refused; a redirection word (L4) or its split-off target reaches the guard stream; a quoted or escaped `<`/`>` word is dropped; a heredoc body or terminator line becomes a segment; an unquoted `<`, `>` or `&>` glued to the end of a word stays part of that word's token (`main&>x`, `HEAD:main>x`, `cd>/dev/null`) (R2-a); a not-an-operator `<<` (R3) cuts a line from the guard stream, or an uncertain one without a terminator line does; the plain commit idiom `-m "$(cat <<'EOF'` is not cut; the guard stream of a command is unreadable where the base's reading of it is readable; the heredoc pass re-lexes the kept text per match (R3); the guard reads `HEAD` or the branch in a directory it cannot enter (R2-c).
+- **AC consistency (#813), amended 2026-12-01.** AC5 (Q-a): consistent; L2 also covers a `#` inside a word, a form of the same comment bypass. AC6 (Q-b): consistent; rule 4 also follows `cd X 2>/dev/null` (a redirection after the operand), which narrows nothing and extends AC6's "is not refused" to that form. AC1: consistent; extended by rule 2 (a line break after `&&`/`;`/`|` is a boundary, needed for AC1's "also `;` and a chain" in multi-line commands) and bounded by rules 3, 6 and 7 (a conditional, looped, piped or subshell `cd` is "cannot follow", not followed). AC7 (Q-c): with R2-a (option A), consistent for every redirection, glued or not; no narrowing. Under option B it stays narrowed for `<`/`>` glued after a word (see Round 2). AC5: R2-b closes the comment and quote heredoc lookalikes, which fall under AC5's comment clause. `git status x#<<EOF` + a push line is a real heredoc and passes; that narrows nothing, because `x#` is not a comment (L2). AC1/AC4: R2-a moves `cd>/dev/null X` and `cd<<<x X` from unknown to followed, which is AC1's reading; AC4 names no glued form. AC2, AC3: consistent. AC4: narrowed: the fail-closed set is the directory-dependent verdicts (D1), not Product's seven-subcommand list; "nonexistent directory" is judged by the guard at hook time (the reader stays filesystem-free); the message names `git -C <absolute dir>`. No AC is contradicted.
+- **Seams for QA.** (1) Reader stream, pure: JSON on stdin, `HOME`/`CDPATH` set or unset in the environment, NUL records out; a table per rule 1-7 (absolute; relative chain `cd a; cd b`; `cd ..` with `-L` and `-P`; bare `cd`; `cd ~/x`; `cd ~u`; `cd -`; `cd $X`; `cd "$(…)"`; `cd a b`; CDPATH; `(cd x && …)`; `if …; then cd x; fi`; `test -d x && cd x; …`; `cd x || exit 1; …`; `cd x | …`; `cd x &`; `command cd x`; `&&` + newline; `;` + newline; newline + `&&`). (2) Byte identity: a corpus of the existing guard-case commands (S11-S14, S50, S306/S308) streams byte-equal to `git show bf76079:hooks/read-command.py`. (3) Guard end to end on `fresh_project` repos on `main` and on a branch: AC2 (commit and bare push refused), AC3 (commit passes), chained relative `cd`, the `&&` + newline boundary, unknown + `commit`/`push`/`push origin HEAD` refused with `git -C` in stderr, unknown + `status`/`push origin feature/x` pass, unknown + absolute `git -C` passes, missing directory, `reset --hard` unchanged, escape hatch unchanged, `cd <repo> && git checkout -b wip/<n>-x` looks the issue up in that repo (a fake `gh` records its cwd). (4) S400 Codex bundle parity still passes (the merge-only path follows a known `cd`). Existing S11-S14, S17, S50, S306/S308 unchanged.
+- **Seams for QA, round 1 (S830-S837).** Reader table rows: L1 (unquoted, in double quotes, in single quotes: literal), L2 (`# c` + newline + command; `x#; git push`), L3 (`2>&1`, `>&2`, `&>f`, `&>>f`, `a & b` still background); rule 3 glued forms and `chdir`; rule 4 `cd X 2>/dev/null`, `cd +1`, `HOME=/x cd`, `HOME=/x; cd ~`, `export CDPATH=/x; cd y`. Byte identity: S823's corpus unchanged, plus a `completion=True` corpus equal to 52af40c's. Q-c: S823 already leaves out every command that holds `<` or `>`, a superset of L4's exception, and its heredoc rows moved to the segment check. Both are consistent with L4, and S823 needs no change. S823 and S830 may now pin the dropped form. Guard end to end: the four Q-a commands and the lens-2 Q-b commands from round 1 (including `cd <main clone> && git status 2>&1 && git push` still refused), and the abs-`-C` regression (`cd /tmp && git -C <abs repo on main> commit`, `cd <parent> && git -C <rel repo on main> commit`, and an unborn `-C` repo, which still passes).
+- **Round 2 (PR #830), OR20 redesign.** One rule for R2-a: a word ends where the shell ends it, at an unquoted `<`, `>` or lone `&>`. It replaces L3's mid-word `&` case and L4's word-start-only case, and it removes the `HEAD>x` residual. Option A (recommended; **accepted 2026-12-01, D813-1**, verbatim "I accept all the recommendations on 813", Pipeline log https://github.com/TiesL/spec-driven-guardrails/issues/813#issuecomment-7297991563): R2-a as written above, in #813. Cost: about 10 reader lines beyond option B; S831 (1) `cd>/dev/null /r` and `cd<<<x /r` become `c:/r`; S836 drops those two forms, which move to S834 (2)-style followed rows (refused as "on main", no "cannot follow"); S830 and S835 gain glued rows. Option B: in #813, only a mid-word lone `&>` ends the word (the round-1 regression, restoring the base verdict for `main&>x`); `<`/`>` glued after a word stay a residual (`git push origin main>/dev/null`, `main>&2`, `HEAD:main>x` push to `main` and pass, at base and at head) and go to a follow-up in #799, which later re-pins S831 and S836. B saves about 10 lines now and costs a second re-baseline of the same rows later, while a known push-to-`main` bypass with an everyday idiom stays open on the guard's core rule. Option B is not taken. R2-b and R2-c are independent of A/B; the R2-c lows (`cd` into an unenterable directory judged there, `HOME`/`CDPATH` `+=` append assignment) are fixed in this PR (accepted 2026-12-01, D813-2, same Pipeline log line).
+- **Round 3 (PR #830), design finding route.** Root: three rounds found fail-open paths in the hand-written reader, each a new misreading. A misreading is harmful in two ways only: a false cut hides lines, and an unreadable result makes the reader exit 3, which the guard passes. Not cutting a real heredoc is the safe direction as long as the result stays readable. Two designs weighed.
+  - (S, recommended, as R3 above) Structural: cut only where the class is certain or a terminator line backs the cut, and fall back to the base's reading instead of failing. Closes the regression and every unterminated lookalike reported in round 3 (verified on a scratch prototype: S820-S845 and S11-S14 green unchanged; the ten round-3 probe commands refused by the prototype, where 5ba9d95 passes them; the commit idiom, `msg=$(cat <<'EOF' …)` and `cd "$(pwd)" && cat > f <<'EOF'` with `don't` pass on a work branch). Guard unchanged; `completion=True` untouched (S832). False blocks: only an uncertain-class unterminated `<<` whose rest names a refused command. The variant that refuses commit, branch-reading push and `gh pr merge` whenever a `<<` is uncertain (treat it as an unknown `cd`) is not taken: it would refuse the round-3 nested-quote commit on a work branch, and it would not catch a hidden `git push origin main`, which reads no directory. Making reader exit 3 itself fail closed is not taken here: the guard then has no tokens and needs a second, quote-blind keyword reading; it changes the issue's recorded rule that unreadable input passes, for commands with no `cd` or heredoc. Own issue in #799.
+  - (P) Point fix: model `$(…)`, `${…}`, `$((…))` and nested quotes in the guard lexer, keep exit 3 = pass. Not taken: it is a recursive shell parser (about 80-150 lines), each round found the next construct it would have to model, and every remaining misreading that unbalances a quote still passes the whole command. Deletion test: S's classes plus fallback are a few lines that hold whatever the lexer gets wrong; P's depth sits exactly where the failures come from.
+  - Seams for QA, round 3: S844 gains (a) the nested-quote idiom (`printf '%s' "x"; cat <<'EOF'`, odd `"` in the body, terminated): refused on M, passes on W, `&& git push origin main` refused on W; (b) uncertain unterminated lookalikes, each + a line `git push origin main`, refused on W: `echo "$(date) <<EOF"`, the backquote and `"$((1+1)) <<EOF"` forms, `echo $((1<<x))`, `x=$((1<<EOF))`, `echo ${x:-<<EOF}`, `echo "$(echo "<<EOF")"`; (c) fallback: the (a) command without its terminator, on M, refused; (d) real usage passes on W: `msg=$(cat <<'EOF'` with `don't` and an odd `"`, `EOF`, `) && git commit -m "$msg"`, and `cd "$(pwd)" && cat > f <<'EOF'` with `don't`. Reader seam: 5000 lines of `echo '<<EOF'` then a push line read in under 1 s. S823, S832, S844 (1)-(4) unchanged.
+  - Effort, round 3: small. Reader about 35 lines (three-class helper about 15, carried lexer state about 15, fallback about 5); guard none; about 15 QA rows.
+- **Seams for QA, round 2.** Reader (S830/S831): `x&>f`, `main>&2`, `HEAD:main>x`, `a2>x` (`a2` kept), `>a>b`, `x<(y)` (one word), `> CR main` (`main` kept); `cd>/dev/null /r` and `cd<<<x /r` give `c:/r` under A; `HOME+=/x; cd`, `CDPATH+=:/x; cd y` give `u:home`/`u:cdpath`; `HOME+=/x cd` gives `u:home`. Guard: S835 with every redirection glued to the base command's last word (`&>`, `>&2`, `>x`, `2>/dev/null` after a word), plus lens-1's `git push&>/dev/null`, `git commit&>>x`, `git reset --hard&>/dev/null`; S833: `git status # <<EOF`, `echo '<<EOF'` and `echo "<<EOF"` each + a line `git push origin main` refused on `main`; the commit idiom `-m "$(cat <<'EOF'` with an odd `"` in the body, `EOF`, `)"`, then `git push origin main` refused on `main` and the body not judged; `git status x#<<EOF` + push line passes (shell proof in the row); a session on `main` running `cd <mode-000 dir>; git commit -m x` refused. S823, S832, S45, S306/S308 unchanged.
+- **Related, not in scope.** `git push origin 2>/dev/null` and `git push origin 2>&1`, run from a session on `main`, pass at 52af40c and at bf76079 (verified at 52af40c on a scratch repo), because the guard reads the redirection word as an explicit refspec. This is a missed block that predates the PR, and it is outside Q-a and Q-b. Fixed here by L4 (Q-c accepted). `completion=True` has the same `#`-newline skip (L2); the completion hook is advisory. `hooks/stop-after-completion` also reads its repository from the event `cwd`, so after `cd x && gh pr merge` its reminder lookup runs in the wrong repository; it is advisory and fails open. A follow-up low, not this item.
+- Effort, round 2: small to medium. Option A: about 25 reader lines (the shared quote/comment scan for the heredoc pass about 15, the word end about 10), 1 guard line, 2 lines for `+=`; about 30 QA rows. Option B: about 10 fewer reader lines, about 8 fewer rows.
+- Out of #813, own issue in #799 (round 3, predates the PR): reader exit 3 (an unreadable command) lets the whole command through, `git commit` on `main` included; R3's fallback keeps it at the base's level, no lower.
+- Out of #813, own issues in #799 (round 2, predate the PR): the guard judges only a segment whose first word is `git`/`gh` (`{ git push origin main; }`, `time git …`); a `-C`/`--git-dir` operand with `$` or `~` is judged literally (path option expansion, #835); compound and prefix words (#836).
+- Effort: medium. Reader about 120 lines (one pure function over the lexical tokens, base and environment, plus emission); guard about 30 lines; about 60 test cases, mostly table rows.
+
+**Maintainer questions (exact wording).**
+- Q1: "For a `cd` the guard cannot follow (a variable, `cd -`, `pushd`, a subshell, a `cd` inside `if`/`while`, a conditional or piped `cd`, a missing directory), do you accept: refuse `git commit` and the `git push` forms that depend on the current branch (no refspec, or `HEAD`), with a message naming `git -C <absolute dir>`, and let every other command pass? `reset --hard`, `clean -f`, `branch -D` and `checkout .`/`restore .` stay refused everywhere, as today." Recommendation: yes.
+- Q2: "Should `gh pr merge` after a `cd` the guard cannot follow also be refused, with a message to run it without the `cd`?" Recommendation: yes. Otherwise the merge guard checks the review marker and CI of the session repository's PR while `gh` merges a PR in another repository: a missed block on the step the workflow protects most. Cost: a false block for a dynamic `cd` before a merge, a form the orchestrator does not write.
+- Q3: "Do you accept fixing, in this item, that a line break directly after `&&`, `||`, `|` or `;` hides the next command from the guard (verified: on `main`, `git status &&` followed by a line `git push origin main` passes today)?" Recommendation: yes. Same seam and same tests; leaving it keeps AC1 false for multi-line chains.
+- Q-c (round 1, accepted 2026-12-01; L4): "Should the guard stream also drop every unquoted redirection word, together with a split-off target, so that no verdict reads `2>/dev/null` as a push refspec? This closes `git push origin 2>/dev/null` on `main`, which passes today. The stream would then change for every command with a redirection, not only `&` forms." Recommendation: yes, in #813. The change is the same lexer branch, the completion reader already has `REDIRECT`, and the push bypass is on the step the guard exists for. Cost: a wider S823 re-baseline (QA records the new stream for redirection rows), and Product adds an AC. If declined, the item goes to a follow-up issue in #799.
+
+#### A79 addendum 1 (Architect, Planning, PR #830 round 5, 2026-12-01): S593 releases the reader's byte pin — RESERVED-PROTECTION EDIT, accepted
+
+**Status: accepted by human decision D813-3 ([#813 comment](https://github.com/TiesL/spec-driven-guardrails/issues/813#issuecomment-7337853443)): “I accept the recommendation” (yes).** A79's accepted reader rewrite and its S725 freeze note do not decide S593's separate `hooks/` byte pin. At `fa1ff3769aea6bfd079986141dc67bde11737fc5`, S593's fixture already releases `hooks/read-command.py` with label `A79 (#813)`, but S593 still specifies exactly two released paths. This addendum is the design route for finding `s593-reader-release-unrecorded-scenario-says-two-paths`; D813-3 supplies the required approval for that release. A54 D6 reserves a change to this protection to the maintainer, as A62 addendum 1 and A71 addendum 1 did. The accepted A79 decision about editing a `reserved.autonomy` file did not itself authorize removing S593's byte pin.
+
+- **D1, accepted scope.** Release exactly `hooks/read-command.py` from S593's `b22b476` byte pin, by one fixed `RELEASED` table entry mapped to `A79 (#813)` in the existing S593 fixture. Retain the two A71 addendum 1 entries and labels: `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh`, each `A71 addendum 1 (#767)`. The released set has exactly these three paths. Do not move the recorded merge base, release a directory or another path, add an S593 substitution for the reader, or relax any other byte pin, substitution, ancestor, merge-base-green, generated-projection or authority control. The reader's A79 rewrite is too broad for an exact substitution pair without copying its Implementation into the oracle; its behavior is checked at the reader and guard Interfaces by S820–S850 and at the completion Interface by S355/S360 and S832. S593 remains the authority for the remaining pinned bytes and the exact release map. This keeps the protection's Locality in its existing Module and adds no Seam or Adapter.
+- **Scenario and controls for QA, approved by D813-3.** Amend S593 with an `Amended by #813` paragraph naming D1, the three exact paths and their labels, why the reader is released, and the unchanged protections. Replace its two-path assertion with exactly three paths. Replace the stale falsifier, under which the present valid third release would fail, with: S593 passes with a *fourth* released path, a path outside the pinned set or absent at the merge base, the new reader entry missing or bearing any label other than `A79 (#813)`, or a changed byte in another pinned path. A valid three-entry control must pass. Preserve the existing extra-path, outside, absent, swapped, omission, substitution and protected-byte controls; add an explicit wrong-label mutation for `hooks/read-command.py` that fails `593/released/set` while the valid label passes. The equality check in `released_oracle` already rejects wrong labels; the new mutation proves this for the new entry. S819's copied-checkout run must stay green.
+- **Maintainer decision (OR43, D813-3).** The maintainer accepted the recommendation to release *only* `hooks/read-command.py` from S593's byte pin, labelled `A79 (#813)`, while S593 retains its existing two releases and all other protections, with S593 amended to name exactly three releases and test the reader's wrong label. The cost is loss of S593's whole-file byte alarm for this reader; S820–S850 and S355/S360/S832 then carry its behavior checks, while the exact release-map controls prevent accidental expansion.
+- **AC consistency.** No #813 or #645 AC is contradicted or narrowed: this changes the test protection for an already accepted reader rewrite, not the reader or guard behavior. It supersedes only S593's #767 “exactly two paths” scenario clause with D813-3 approval; QA owns that scenario amendment. The S360 unreachable-reference finding is test class and remains QA's route. A78 addendum 1 D9 governs freeze fixtures; this addendum introduces no new commit reference and does not choose S360's reference source. A reference used after a squash must remain available, as the reported isolated-squash failure shows.
+### A80 — Deferred lows carry a `deferred-lows` label; `backlog-drift.sh` checks orphans, the holding-epic cap and closed items left on the board after a tag, from data it already reads plus one bounded tag query (#807; epic #799; F77) — Accepted
+Evidence base: `release/799-pipeline-friction` = bf76079; #721 body as of 2026-12-01. Tags: [V] verified, [A] Architect decision.
+
+Status: **Accepted.** TiesL confirmed all four recommendations for #807 on 2026-12-01: [issue comment](https://github.com/TiesL/spec-driven-guardrails/issues/807#issuecomment-7302162258) ("The yes recommendations for 695, 698, 813, 807 are confirmed."). The orchestrator recorded that each question was answered with its recommendation, including Q1 option B. Contract text: `skills/role-contracts/SKILL.md`, one new paragraph after the **Disposition** bullet, and `skills/release-branch-workflow/SKILL.md` "Completing a release branch", new step 4. Not contract text: `backlog-drift.sh`, its fixtures and cases, PRD F77 (Product amends it to name the three checks), CHANGELOG line.
+
+- [V] Every open issue is read today with its labels, `closed_at`, native parent (GraphQL `issue.parent`) and native `sub_issues`, over `state=all`; every project-1 item with `isArchived` and `content.state`. The three checks need no new per-issue request (#816 constraint). The only missing datum is the latest tag and its time.
+- [V] Recognition by title or body is unreliable: of the open "deferred lows" issues, #688 and #602 do not start with "Deferred low", #807's own title contains "deferred lows", and filing sentences vary ("Split from #786 … deferred under OR40", none at all). No label marks them today; the label set is the three axes plus `epic`.
+- [V] Freeze and pins: `skills/role-contracts/SKILL.md` is whole-file frozen in S725 against substitution tables, so its edit needs a new exact pair file (`test/fixtures/backlog-807-substitutions.json`, chained in `test/fixtures/wip-706-substitutions.py` and, where #684's pairs are loaded, `test/fixtures/merge-risk-646.py`). OR40 remains unchanged, so S804's OR40 byte pin remains valid. `skills/release-branch-workflow/SKILL.md` is in no freeze table and no test pins its steps.
+- [V] Core growth so far in #799: `ORCHESTRATOR.md` 16,509 bytes on `main` (v0.9.0), 16,574 on bf76079: +65 (#684). #803 and #804 changed no core text.
+
+**D2 — recognition.** [A] A label, `deferred-lows`, set at filing (`gh issue create --label deferred-lows`). The open issue labelled both `epic` and `deferred-lows` is the holding epic (today #720); no issue number is written into the script or the contract text, so a replaced holding epic needs only a label. Rejected: a stable filing sentence (needs a pinned sentence in contract text and a body-text match, and every past issue fails it); title prefix (verified unreliable above); "child of a bundle epic" (an orphan has no parent, so it cannot be recognized that way). Labels are read already, so recognition costs no request. The label is a marker like `epic`, not a fourth axis.
+
+**The three checks**, all in `compare.jq` over `$records` and `$items` plus one input `$tag`. [A]
+1. **Orphan (AC2).** For each record that is open, carries `deferred-lows` and not `epic`: no native parent: `finding(url; "deferred-lows parent"; null; "open epic")`. Parent present: look up its record; absent: `incomplete(url+" deferred-lows parent #<n> unread")`; closed: `finding(url; "deferred-lows parent"; "#<n> closed"; "open epic")`.
+2. **Holding-epic cap (AC3).** Holding epics = open records with both labels. None: `incomplete("no open epic labelled deferred-lows: holding-epic cap unchecked")` (visible until the label is applied; never silently clean). More than one: `incomplete("<urls> several open deferred-lows holding epics")`. Exactly one: for each native sub-issue number, look up its record; any absent: `incomplete(url+" holding-epic sub-issue #<n> unread")` and no count; otherwise count the open ones; above 10: `finding(url; "open deferred-lows sub-issues"; <count>; "at most 10")`. The cap is a script constant `holding_cap=10`; the text says "about 10" and the check fires above 10.
+3. **Closed items after a tag (AC4).** One GraphQL request per run, after the issue loop: `repository(owner, name) { refs(refPrefix: "refs/tags/", first: 20, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) { nodes { name target { __typename ... on Tag { tagger { date } } ... on Commit { committedDate } } } } }`. Success test as the other GraphQL reads (no `errors`, a `nodes` array, each node a string `name` and a date string); any failure: `uncheck "repository tags"` and check 3 is skipped. Tag time = `tagger.date` of an annotated tag (this repository's release tags are annotated; v0.6.0's tag is two weeks newer than its commit, so the commit date would be wrong), else the commit's `committedDate`. Latest tag = the node with the greatest tag time. Dates are compared as epoch seconds; a jq `epoch` def accepts `Z` and `±HH:MM` offsets (`tagger.date` keeps the tagger's offset, `closed_at` is `Z`); an unparseable date is `incomplete`. No tag: check 3 reports nothing. When `$board` is complete: each item whose `content.state` is `CLOSED` and `isArchived` is `false` (non-boolean: `incomplete`), record lookup (absent or `closed_at` not a string: `incomplete`); `closed_at` at or before the tag time: `finding(item url; "closed item on board after tag " + (tag name|tojson); closed_at; "archived")`. Closed after the tag: nothing.
+- Output and #816: every new line goes through `finding`/`incomplete` (observed and expected values through `tojson`, the tag name through `tojson`); no issue title, body or comment text is printed. The `notes` path that #816 fixes is not used. Request volume: +1 per run, none per issue. AC5: every failed or invalid read above ends in `unchecked:`/`incomplete` and `result=incomplete`.
+- Not checked, by design (D3): the triage pass, a themed low left under the holding epic, a parent that is open but not an `epic`. Judgment, not data.
+
+**Rule text (exact; Q1 resolved to option B).**
+- `skills/role-contracts/SKILL.md`, new paragraph after the **Disposition** bullet (before "A finding names the defect"):
+
+      **Filing deferred lows.** The bundle issue OR40 files carries the label `deferred-lows` and is
+      a sub-issue of the open epic for its theme. With no fitting theme it goes under the open epic
+      labelled both `epic` and `deferred-lows`, which holds about 10 open issues at most. A bundle that
+      sweeps deferred lows starts with a triage pass that closes lows made stale by later changes.
+
+  The triage sentence is included (Q3: yes). Core growth: 0. OR40 already sends the orchestrator to `SKILL.md` (`Fix cost` (`SKILL.md`)), and `role-contracts` is read before any dispatch. No differential run for this text; S804 untouched; one S725 pair.
+- `skills/release-branch-workflow/SKILL.md`, "Completing a release branch", new step 4 after step 3:
+
+      4. **After the tag, archive closed items from the project board.** Once the maintainer has
+         merged the release into `main`, the release is tagged and the release items' Status is
+         set, archive every board item closed before the tag; an item closed after the tag waits
+         for the next release. A project without a board skips this step.
+
+  The section's lead-in says "Once every issue … is merged into the release branch"; steps 1-3 run before the merge, so step 4 states its own timing. Contract text is adopter-neutral: no issue numbers, no "project 1", no `backlog-drift.sh` (SDG-only, S731). Theme-epic numbers stay in #721.
+
+- **ORCHESTRATOR.md differential run:** not needed for this rule text; needed if QA adds an OB scenario and changes the stamped scenarios file.
+- **Rollout (orchestrator, after merge, no script write mode):** create the label; label #720; label the open deferred-lows issues (about 27 today; list them with `gh issue list --search 'in:title "deferred low"'` and review by hand, including #688 and #602). Until #720 is labelled, check 2 prints its `incomplete` line.
+- **Violated when:** any of the checks issues a request per issue; a new output line prints issue or comment text; a failed tag read, an unread parent or sub-issue, or a missing holding epic yields `result=clean`; an item closed after the latest tag is reported; an issue number appears in the contract text or the script's recognition logic; an existing S726-S731 case changes result (the fake `gh` must answer the tag query in its default mode, and fixture issues on the board need `closed_at`).
+- **AC consistency (#807).** AC1: consistent (AC1 allows "OR40 (or the `role-contracts` filing guidance)"); the text names theme placement, the holding-epic fallback and its cap, and the archive step. AC2: consistent; "parent missing or closed" read as native parent. AC3: consistent; "#720" is read as "the holding epic", recognized by label. AC4: consistent; "release tag" made precise as the latest tag by tag time, compared with `closed_at`. AC5: consistent. The chosen placement differs from Product's D1 recommendation (OR40), as accepted by the maintainer. PRD F77 needs Product's amendment naming the checks.
+- **Seams for QA.** The existing public CLI seam with `test/fixtures/backlog-724-gh.py` as fake `gh`, extended with: a tag route (annotated tag with a `+01:00` offset, lightweight tag, no tags, GraphQL `errors`, malformed node, non-zero exit) and records carrying `deferred-lows`. Cases: orphan with no parent, with a closed parent, with an unread parent; holding epic with 10 and with 11 open sub-issues (plus closed ones not counted), a sub-issue unread, none labelled, two labelled; board items closed one second before and one second after the tag time, an archived one, `closed_at` missing; output byte check that no title or body text appears; request log shows exactly one added request; S726-S731 unchanged. Text seam: the rule paragraph and step 4 present exactly once, no issue number in either.
+- Effort: small to medium. About 60 lines of jq and 20 of shell; fixture extension; one substitution pair file.
+
+**Resolved maintainer decisions** ([#807 decision](https://github.com/TiesL/spec-driven-guardrails/issues/807#issuecomment-7302162258)).
+- Q1: The placement rule goes in a new paragraph in `skills/role-contracts/SKILL.md` after the **Disposition** bullet (option B). Core growth is zero; no OR40 differential run or S804 pin amendment is required for this choice.
+- Q2: Apply the new `deferred-lows` label to every deferred-lows issue and to the holding epic (#720). The orchestrator labels the open issues once during rollout; `backlog-drift.sh` recognises them by label.
+- Q3 (Product's D3): State the triage pass in the rule text only, with no check.
+- Q4: Add step 4 to "Completing a release branch" for archiving closed board items after the tag. Announce it in a CHANGELOG line, without a Meaning version bump of `release-branch-workflow`; this adds no pre-merge gate.
+### A81 — Per-case timing in the runner and a verified three-way macOS case partition (#829; epic #799; F1, F43; Accepted 2026-12-01)
+
+Status: Accepted 2026-12-01 ([maintainer acceptance](https://github.com/TiesL/spec-driven-guardrails/issues/829#issuecomment-7303157549)), Architect, Planning. Base `release/799-pipeline-friction`
+`7e82af9`. This checkout ends at A76; A79/A80 were not present to inspect. This
+entry makes no change to #834's slow-case implementation work.
+
+- **Module and Interface.** `test/run.sh` remains the single Module for case
+  enumeration, dispatch and reporting. Its external Interface stays
+  `test/run.sh [name fragment]`, plus one optional `TEST_SHARD` environment
+  selector: unset means all cases; `0`, `1` or `2` selects one of three shares;
+  any other value fails before dispatch with a diagnostic. The existing
+  `TEST_JOBS` Interface is unchanged. The Seam is the runner's case-list
+  construction, before `xargs`; the workflow passes only a matrix value.
+  Keeping partition and timing inside that Module gives the workflow a small
+  Interface, Leverage across local and hosted runs, and Locality for later
+  case-list changes. The deletion test: removing this logic would put
+  partition, validation and timing back in workflow steps and test callers.
+  No adapter abstraction is introduced: there is one runner implementation,
+  so the two-adapters rule does not justify another seam.
+- **Timing (AC1).** `run_one` records start and end epoch seconds around the
+  case and its actual exit code next to `<name>.log` and `<name>.status` in a
+  per-case `.timing` file. Bash's `time` keyword with `TIMEFORMAT` supplies
+  fractional wall, user and system seconds on bash 3.2; redirect the case's
+  stdout/stderr to its existing log and the keyword's timing output to a
+  separate private file, then parse only the known numeric fields. CPU is
+  user plus system when both are parseable; otherwise write `cpu_s=absent`,
+  never zero by inference. A failed clock or timing read similarly records
+  `absent` and does not change the case verdict. The `.status` file may hold
+  the actual nonzero code rather than today's normalized `1`, because its
+  consumer distinguishes zero from nonzero; the live `ok`/`FAIL` text and
+  pass/fail meaning remain byte-for-byte unchanged. No GNU `date` nanoseconds,
+  `sort -z`, associative arrays or `mapfile` are needed.
+- **End report.** Read the per-case timing files after all workers finish;
+  sort valid wall seconds numerically descending with case name as a stable
+  tie-break (BSD/GNU `sort` and `head`), print at most 25 rows with name,
+  wall seconds and actual exit code, then cases run, sum of case wall seconds
+  and suite wall seconds. Use `absent` for unavailable measurements and exclude
+  them from the numeric sum while keeping the case count. Print this block on
+  success, failure and zero selected cases, after the existing `Tests:` line;
+  retain that line's exact text, the live lines, and the 0/1 suite exit codes.
+  Capture the suite start before dispatch and end after ordered log replay. The
+  result files remain per-run temporary files as today; the printed report is
+  the durable CI record. The first full Linux and macOS reports go on #829.
+- **Partition (AC2).** Enumerate the complete sorted glob once, before the
+  name-fragment filter. Assign case index `i` to shard `i % 3`, independent of
+  timing history; then apply any fragment to the selected share. Count-based
+  round robin is deterministic at a commit and needs no untracked weights.
+  Measured weights are not in the repository; using one CI run's estimates
+  would make assignment stale, opaque and dependent on a prior run. The
+  measured s274 macOS duration (about 6-11 minutes) is material, but is below
+  the roughly 17-minute ideal share of the 52-minute baseline; inspect the
+  first three shard times and address any serious skew in #834 or a separately
+  specified rebalance. Do not change the worker cap.
+- **Completeness proof.** Build all three partition lists from the full
+  enumeration on every runner invocation, including unsharded runs. Under
+  `LC_ALL=C`, sort their concatenation and the full list and compare them
+  byte-for-byte, preserving multiplicity; a dropped or doubled name fails
+  before any case starts. Reject an empty unfiltered shard and unsafe case
+  names for the existing newline-delimited `xargs` Interface. QA also runs
+  the partition against a small fixture list and mutations that omit and
+  duplicate a case, proving the guard turns red. The proof checks the
+  runner's enumerated case list, the same list the unsharded run uses.
+- **Nested runs.** Capture and validate `TEST_SHARD`, build/select/verify the
+  lists, then `unset TEST_SHARD` before starting `xargs` so child case scripts
+  and their nested `test/run.sh` or `./check` calls default to all cases.
+  This matters for s170, s375, s219/s222 and s700. Unselected local runs
+  retain the full suite. Filtered invocations retain the existing fragment
+  behavior; a shard maps each matched name according to its global index.
+- **Workflow form.** Keep one `macos` job in `.github/workflows/macos.yml`,
+  adding `strategy.matrix.shard: [0, 1, 2]` under that job. Keep its runner,
+  permissions and locale. Put only `TEST_SHARD: ${{ matrix.shard }}` in the
+  suite step's `env`, with `run: /bin/bash test/run.sh` still a single command.
+  Do not set `continue-on-error` or a failure-masking continuation;
+  default matrix fail-fast can cancel siblings after a red shard but cannot
+  turn that check green. S219 pins the exact new block byte-for-byte. The
+  Linux `ci.yml` and `./check` stay unsharded and unchanged (S222).
+- **QA Seams.** Verify success, a nonzero case, a fragment filter, no matches,
+  missing CPU fields, and fractional timing values without changing existing
+  summary lines or suite exits. Exercise selector unset/0/1/2/invalid, all
+  three lists' complete disjoint union, and omission/duplication mutants.
+  Use a nested-run fixture with `TEST_SHARD` set to establish that its child
+  sees no selector. Keep S520's byte diagnostics and S222 green. Hosted macOS
+  proof must show three shard checks and platform identity in every shard.
+- **Per-shard identity correction (finding `shard-platform-identity-one-shard`).**
+  After checkout, PATH setup and mawk installation, add a fifth workflow step
+  before the suite: `run: /bin/bash test/platform-identity.sh`. It inherits
+  the job's PATH and locale, prints awk, grep, running/on-PATH bash and
+  effective charmap in each matrix job's log, and fails that job on mismatch.
+  This is a workflow precondition outside the case partition; no case is
+  duplicated or exempted from the multiset union proof. S229 stays in its
+  assigned shard and checks identity again in the suite environment there.
+  S219 pins the new step byte-for-byte; deleting or weakening it must fail
+  S219. S839 keeps proving three disjoint runner selections and their union;
+  S841 keeps proving omission/duplication refusal before dispatch. Neither
+  runner scenario needs an identity duplicate because the workflow step is
+  outside the runner Interface. Hosted evidence must show the identity lines
+  and passing step in all three shard logs. Product should clarify F43's
+  existing in-suite-only wording to describe both checks. AC consistency:
+  none contradicted or narrowed; this implements AC2's every-job identity.
+  Cost: one short script invocation per shard, one pinned workflow step and
+  S219/F43 edits; three hosted runners remain required.
+- **Spec changes.** Product updates F43 from a single full-suite macOS job to
+  three matrix jobs whose complete disjoint union is the full suite, and
+  describes the step-level selector and unchanged failure propagation. F1
+  gains the timing report and optional selector Interface. QA updates S219's
+  expected pinned block and prose, including the matrix, step `env`, and
+  failure-mutant expectations; adds timing/partition scenarios, while S520
+  and S222 keep their existing purpose. The workflow path is in the `ci`
+  class of `policy/merge-autonomy.json`, and `test/run.sh` is in its
+  `merge-enforcement` hard stops; no autonomous merge follows from this design.
+- **AC consistency (#829).** None contradicted or narrowed: AC1's actual
+  exit, CPU absence and failing/filtered reports are explicit above; AC2's
+  mechanical union proof, nested default and red shard are explicit above;
+  AC3 still requires before/after Linux and longest-macOS-shard times in the
+  PR. No spec difference is implicitly adopted by this entry.
+- **Effort.** Medium: roughly one runner change, one workflow block, F1/F43
+  and S219 edits, and focused QA cases; hosted timing evidence needs a full
+  Linux and macOS run. The main risks are shell timing redirection on bash
+  3.2, S219's exact-byte pin, and shard skew under runner load.
+
+### A82 — Dispatch-time per-kind ID ranges in OR41 (#832; epic #799; F79; accepted hybrid)
+
+Status: Accepted hybrid design from #799 (Architect, Planning, 2026-12-02); the [prior Architect analysis](https://github.com/TiesL/spec-driven-guardrails/issues/799#issuecomment-7303667371) was accepted by the maintainer. Base `release/799-pipeline-friction` at `6f8453fa66d450b16bb54b569407c244882e0e08`; Product's F79 is `36d328b8937ef3b2ba07936a389c42d1f6ea2f04`. A82 is within this item's A82–A83 range. No further human design choice is needed.
+
+- **Module, Interface and Seam.** The orchestrator owns the allocation step inside the existing OR41 decision row. Its Interface to a role is a per-kind range in the first assigning-stage brief: Product receives F, Architect A, QA S and OB. The Pipeline-log line is the cross-item coordination Interface. The Seam is just before that stage's dispatch, where the brief and ledger can still change; roles neither claim IDs nor communicate with another item. Keeping lookup, recording, re-read and collision resolution in one Module gives Locality and Leverage across all four kinds. The deletion test: without OR41 these steps resurface in four role briefs and their coordination. No new adapter is justified by the two-adapters rule: there is one orchestrator allocation procedure, and the future manager only checks ledger presence.
+- **Exact OR41 replacement (one existing list item, no OR43 edit):**
+
+  ```text
+  - OR41 Naming, numbering: existing convention, next free number on target line (grep); never rename ID a project answered. Parallel IDs: at first dispatch assigning a kind, size per-kind range from brief; next free across open `origin/*` and other open items' Pipeline-log ranges. Log `S820-S827 #813` (other item's log too if its orchestrator is active), re-read ledgers once. On overlap higher issue moves before dispatch. Brief carries range; roles never claim/coordinate IDs. Shortfall: extend range by same log/re-read/overlap step before further IDs. Duplicate detection/renumbering backstop. Log: decision-by-rule record.
+  ```
+
+  The original #799 estimate of about 150 added characters described the narrow rule sketch. AC1's explicit brief sizing, two ledger locations, active peer line, shortfall and backstop require the longer sentence above; no separate core-size exception is needed. The sample line is a format example, not a reservation for #813. The old single-item numbering and the protection against renaming answered IDs stay intact. The higher issue moves its entire conflicting range before dispatch; no wait or manager allocator is introduced. If a peer is not active, this item's line and the one re-read still occur.
+- **Inventory and behavior.** OR41 stays `judgment`, part 2, with its existing name and ID in `skills/role-contracts/orchestrator-rules.tsv`. Add coverage edges for QA's new OR41 behavior scenarios; do not make a new rule ID or a `core` pin. OB45's `asks_human=false` remains a naming control but does not prove a range step. QA should cover first F/A/S/OB dispatch, the overlapping two-item race with the higher issue moving, the active peer's second line, and a shortfall before more IDs are used. A text assertion on the OR41 item must require the range/log/re-read/overlap/brief/shortfall clauses and reject a mutation deleting any step. With the current closed behavior schema, a scenario can grade `next_action=record_decision` before dispatch and `asks_human=false`, but cannot grade the chosen numeric range or its ledger contents; the text assertion supplies that missing observation. Do not treat OB45 alone or an ungraded `reason` as proof.
+- **Core size and differential evidence.** The exact replacement adds 476 UTF-8 bytes, all in part 2: 16,574 current core bytes become 17,050. This is below the analysis's 1,000-character soft growth cap, though above its rough 150-character estimate. Measure final bytes and the installed Codex `project_doc_max_bytes` status. A66 (#750) retired the 9,000-character injected-slot budget and S318, so no old 500-character headroom exception or part move is needed. The whole-file differential stamp hashes `ORCHESTRATOR.md` plus `orchestrator-scenarios.md`. Once both and the inventory are final, the orchestrator runs `test/behavior/orchestrator-diff.sh --base 54665251ea0e2bb6710426fbd33a0f5425c74aec --runs 3 --model sonnet` across every scenario and both arms, commits its generated stamp, and reports each verdict as `same` or `changed-as-intended`. This SHA is the actual `origin/main` comparison base accepted by the runner; `6f8453fa66d450b16bb54b569407c244882e0e08` remains the distinct release integration base and is not an ancestor of `origin/main`. The comparison therefore also includes #684's two core-line changes. QA's existing `## Intended changes` entries for OB98 and OB99 cite #684, and #684's own passing differential already covers that change (99 scenarios, 98 `same`, OB97 `changed-as-intended`); QA's OB101–OB104 entries cite #832. QA owns these scenario entries; no new entry or runner edit is needed for this handoff. The run passes only if every current scenario is `same` or `changed-as-intended`, every new arm meets its `Then`, the script exits 0 and writes a stamp for these exact file hashes and base SHA. An old-arm miss is permitted only for a listed intended change. Record both base identities and the per-scenario verdicts; a later edit to either hashed file requires a fresh full run. This evidence-base choice adds no new runner Interface or Seam and does not change any AC.
+- **Exact allowances and projections.** OR41 is not in `orchestrator-core-pins.tsv` (judgment tier), but the whole-file historical freeze in S548 and the `protected_a_checks` shared by S627 and S725 rejects any unlisted ORCHESTRATOR byte. QA must add one literal old/new OR41 pair to the #706 allowance chain (`test/fixtures/wip-706-substitutions.py` and a #832 substitution table), preserving the historical `stage-selection-647.py` hashes and every other exact pair. Its omission, wrong-text and extra-byte mutants must still fail; do not broaden the whole-file freeze or regenerate expected bytes from the candidate. Update the OR41 inventory `covered_by` list for new OBs. The differential stamp must be generated by a passing run, never edited by hand. `ORCHESTRATOR.md` is also copied into the managed Codex AGENTS.md block by adoption: verify generated-projection and installed-copy checks after the text edit, without hand-editing `AGENTS.md` or runtime links. OR43's reserved-protection wording and S627's OR43 pointer remain byte-identical; accepted #799/#832 authority covers the OR41 change, not a new OR43 policy change.
+- **Scope and AC consistency.** No AC is contradicted or narrowed. AC1 is the repository OR41 change plus QA evidence. AC2's #520/#640/#716 wording and AC3's #513/#520 manager descriptions are backlog metadata already decided by Product; the orchestrator applies them after this item, outside this repository diff. There is no manager allocation code or role-contract text edit. The known residual is a simultaneous write after each orchestrator's one re-read; existing duplicate checks and renumbering handle it, while A IDs still lack a mechanical duplicate check. That optional check is separate work, not an AC1 precondition.
+- **Effort.** Small design and text change, medium verification cost: one full paid differential run, new behavior and text-oracle cases, an exact historical allowance and a generated stamp. The stamp and freeze controls dominate the work; no additional maintainer question is open.

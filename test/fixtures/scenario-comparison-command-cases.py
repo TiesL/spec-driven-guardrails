@@ -75,15 +75,15 @@ with tempfile.TemporaryDirectory(prefix='qa-command-test-') as tmp:
                   body=f'base: {base}\nbase_sha256: {sha(old)}\n'
                        f'result_sha256: {sha(expected)}\nempty: no\n~~~diff\n{patch}~~~\n')
     report_file = directory / 'report.json'
-    report_file.write_text(json.dumps(report))
+    report_file.write_text(json.dumps({'123': report}))
     bindir = directory / 'bin'
     bindir.mkdir()
     gh = bindir / 'gh'
     gh.write_text('#!/bin/sh\n'
                   'if [ "$*" = "repo view --json nameWithOwner --jq .nameWithOwner" ]; then\n'
                   '  echo owner/repo\n'
-                  'elif [ "$*" = "api repos/owner/repo/issues/comments/123" ]; then\n'
-                  '  cat "$QA_COMMAND_REPORT"\n'
+                  'elif [ "$1" = api ]; then\n'
+                  "  python3 -c 'import json,os,sys; print(json.dumps(json.load(open(os.environ[\"QA_COMMAND_REPORT\"]))[sys.argv[1].rsplit(\"/\",1)[-1]]))' \"$2\"\n"
                   'else\n  echo "unexpected gh invocation" >&2\n  exit 97\nfi\n')
     gh.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
@@ -102,18 +102,21 @@ with tempfile.TemporaryDirectory(prefix='qa-command-test-') as tmp:
     before = snapshot(repo)
 
     def check(source, head, status, result, committed=None, applicable=base,
-              base_bytes=old, qa_bytes=expected, body=None, error=None):
+              base_bytes=old, qa_bytes=expected, body=None, error=None,
+              comments=None, ids='123', exact_output=None):
         selected = dict(report)
         if body is not None:
             selected['body'] = body
-        report_file.write_text(json.dumps(selected))
-        script = source.replace(arguments, f'owner/repo 123 {head} {applicable}')
+        report_file.write_text(json.dumps(comments or {'123': selected}))
+        script = source.replace(arguments, f'owner/repo {ids} {head} {applicable}')
         process = subprocess.run([shutil.which('bash'), '-c', script], cwd=repo,
                                  env=env, capture_output=True, text=True, timeout=10)
         assert snapshot(repo) == before, 'comparison wrote to fixture repository'
         assert process.returncode == status, (
             f'expected exit {status}, got {process.returncode}: '
             f'{process.stdout}{process.stderr}')
+        if exact_output is not None:
+            assert process.stdout == exact_output, f'changed single-ID output: {process.stdout!r}'
         if status == 2:
             assert 'exit=2 result=unresolved' in process.stdout + process.stderr, process.stdout + process.stderr
             if error:
@@ -139,8 +142,55 @@ with tempfile.TemporaryDirectory(prefix='qa-command-test-') as tmp:
         else:
             print(f'PASS command/{label}')
 
-    case('match', head=matching, status=0, result='match', committed=expected)
+    # S468/S846: a chain's first comment is the ordinary report plus chunks:N;
+    # continuation bodies have no metadata and each payload ends at a line break.
+    def chain(kind='diff', count=2):
+        import base64
+        payload = patch if kind == 'diff' else '\n'.join(__import__('textwrap').wrap(base64.b64encode(patch.encode()).decode(), 64)) + '\n'
+        lines = payload.splitlines(keepends=True)
+        cuts = [len(lines) * i // count for i in range(count + 1)]
+        pieces = [''.join(lines[cuts[i]:cuts[i + 1]]) for i in range(count)]
+        first = dict(report, body=report['body'].replace('empty: no\n', f'empty: no\nchunks: {count}\n').replace(f'~~~diff\n{patch}~~~', f'~~~{kind}\n{pieces[0]}~~~'))
+        values = {'123': first}
+        for k in range(2, count + 1):
+            values[str(122 + k)] = dict(html_url=f'https://github.com/owner/repo/issues/40#issuecomment-{122+k}', issue_url=report['issue_url'], body=f'qa-chunk: {k}/{count} of 123\n~~~{kind}\n{pieces[k-1]}~~~\n')
+        return values
+
+    single_output = (f'artifact={report_url} original_base={base} '
+                     f'original_base_sha256={sha(old)} original_qa_sha256={sha(expected)} '
+                     f'base={base} base_sha256={sha(old)} qa_sha256={sha(expected)} '
+                     f'head={matching} committed_sha256={sha(expected)} exit=0 result=match\n')
+    case('match', head=matching, status=0, result='match', committed=expected, exact_output=single_output)
     case('one-byte-different', head=differing, status=1, result='different', committed=different)
+    for kind, count in [('diff', 2), ('diff', 3), ('base64', 2), ('base64', 3)]:
+        values = chain(kind, count)
+        ids = ','.join(str(123 + i) for i in range(count))
+        case(f'chain-{kind}-{count}-match', head=matching, status=0, result='match', committed=expected, comments=values, ids=ids)
+        case(f'chain-{kind}-{count}-different', head=differing, status=1, result='different', committed=different, comments=values, ids=ids)
+    values = chain()
+    broken = [
+        ('missing', dict(values), '123,999', 'unresolved'),
+        ('duplicate', values, '123,123', 'malformed or duplicate comment ID'),
+        ('swapped', chain(count=3), '123,125,124', 'chunk out of order or not of this chain'),
+        ('extra', dict(values, **{'125': chain(count=3)['125']}), '123,124,125', 'chain length mismatch'),
+        ('one-id', values, '123', 'chain length mismatch'),
+    ]
+    for label, rows, ids, error in broken:
+        case('chain-'+label, head=matching, status=2, result='unresolved', comments=rows, ids=ids, error=error)
+    for label, change in [
+        ('foreign-issue', lambda v: v['124'].update(issue_url='https://api.github.com/repos/owner/repo/issues/41')),
+        ('other-chain', lambda v: v['124'].update(body=v['124']['body'].replace('of 123', 'of 999'))),
+        ('mixed-kind', lambda v: v['124'].update(body=v['124']['body'].replace('~~~diff', '~~~base64'))),
+        ('wrong-header-count', lambda v: v['124'].update(body=v['124']['body'].replace('2/2', '2/3'))),
+        ('malformed-count', lambda v: v['123'].update(body=v['123']['body'].replace('chunks: 2', 'chunks: two'))),
+        ('wrong-count', lambda v: v['123'].update(body=v['123']['body'].replace('chunks: 2', 'chunks: 3'))),
+        ('oversize', lambda v: v['124'].update(body=v['124']['body'] + 'x'*65536)),
+        ('altered-byte', lambda v: v['124'].update(body=v['124']['body'].replace('+expected: new', '+expected: now'))),
+    ]:
+        rows = json.loads(json.dumps(values))
+        change(rows)
+        diagnostics = {'foreign-issue': 'chunk from another issue', 'other-chain': 'chunk out of order or not of this chain', 'mixed-kind': 'chunk out of order or not of this chain', 'wrong-header-count': 'chunk out of order or not of this chain', 'malformed-count': 'malformed or duplicate chunks', 'wrong-count': 'chain length mismatch', 'oversize': 'comment body over limit'}
+        case('chain-'+label, head=matching, status=2, result='unresolved', comments=rows, ids='123,124', error=diagnostics.get(label))
     crlf = report['body'].replace('\n', '\r\n')
     case('crlf-comment-match', head=matching, status=0, result='match', committed=expected, body=crlf)
     case('crlf-comment-one-byte-different', head=differing, status=1,
@@ -176,6 +226,13 @@ with tempfile.TemporaryDirectory(prefix='qa-command-test-') as tmp:
             print(f'PASS command/{label}-control rejected: {diagnostic}')
         else:
             raise AssertionError(label + ' mutation escaped the byte oracle')
+
+    continuation_anchor = 'for k, cid in enumerate(ids[1:], 2):'
+    if continuation_anchor in command:
+        mutation('drop-continuation-loop', continuation_anchor,
+                 'for k, cid in enumerate([], 2):', rejected_status=2,
+                 head=matching, status=0, result='match', committed=expected,
+                 comments=chain(), ids='123,124')
 
     mutation('unconditional-match', 'status = int(committed != expected)', 'status = 0', rejected_status=0,
              head=differing, status=1, result='different', committed=different)

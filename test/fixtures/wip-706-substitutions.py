@@ -6,7 +6,7 @@ adjacent JSON; counts must be one. Original freezes and historical bases remain.
 from pathlib import Path
 import json
 
-TABLE = json.loads(Path(__file__).with_suffix('.json').read_text())['changes']
+BASE_TABLE = json.loads(Path(__file__).with_suffix('.json').read_text())['changes']
 
 # #724 is an exact extension of the historical #706 pairs, never a new hash
 # learned from candidate bytes. Fold dependent pairs into the earlier literal
@@ -23,16 +23,46 @@ AMENDMENTS_782 = json.loads(Path(__file__).with_name('backlog-782-substitutions.
 # proves a return only with the reported size, and one validation sentence follows the
 # line-author sentence. Both fold into the #726 pair; nothing looser is allowed.
 AMENDMENTS_787 = json.loads(Path(__file__).with_name('backlog-787-substitutions.json').read_text())['changes']
-for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items(), *AMENDMENTS_787.items()]:
-    for old, new in amendments:
-        owners = [i for i, pair in enumerate(TABLE.get(path, [])) if old in pair[1]]
-        if owners:
-            assert len(owners) == 1, '724 amendment overlaps #706 replacements: '+path
-            pair = TABLE[path][owners[0]]
-            assert pair[1].count(old) == 1, '724 amendment source not unique: '+path
-            pair[1] = pair[1].replace(old, new, 1)
-        else:
-            TABLE.setdefault(path, []).append([old, new])
+# #684 (A72 addendum 1 D7) sanctions its literal pairs for the four TABLE paths the same
+# way; its one `fold_into_link2` pair is not loaded here (merge-risk-646.py folds it into
+# the #767 Link 2 pair).
+AMENDMENTS_684 = json.loads(Path(__file__).with_name('backlog-684-substitutions.json').read_text())['changes']
+AMENDMENTS_698 = json.loads(Path(__file__).with_name('backlog-698-substitutions.json').read_text())['changes']
+AMENDMENTS_695 = json.loads(Path(__file__).with_name('backlog-695-substitutions.json').read_text())['changes']
+# D695-2's native hook pair is applied after this table by S593 and S725,
+# retaining their separate whole-file pin controls; the QA-scope pair still folds.
+AMENDMENTS_695 = {path: pairs for path, pairs in AMENDMENTS_695.items()
+                  if path != 'hooks/pre-commit'}
+AMENDMENTS_807 = json.loads(Path(__file__).with_name('backlog-807-substitutions.json').read_text())['changes']
+AMENDMENTS_832 = json.loads(Path(__file__).with_name('backlog-832-substitutions.json').read_text())['changes']
+AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
+                   (782, AMENDMENTS_782), (787, AMENDMENTS_787),
+                   (684, AMENDMENTS_684), (698, AMENDMENTS_698),
+                   (807, AMENDMENTS_807), (832, AMENDMENTS_832),
+                   (695, AMENDMENTS_695))
+
+
+def compose(path, through):
+    """Return the literal pairs for a historical prefix, without altering TABLE."""
+    assert through in (684, 698, 807, 832, 695), 'unsupported #706 amendment prefix'
+    pairs = [pair.copy() for pair in BASE_TABLE.get(path, [])]
+    for number, amendments in AMENDMENT_CHAIN:
+        for old, new in amendments.get(path, []):
+            owners = [i for i, pair in enumerate(pairs) if old in pair[1]]
+            if owners:
+                assert len(owners) == 1, '724 amendment overlaps #706 replacements: '+path
+                pair = pairs[owners[0]]
+                assert pair[1].count(old) == 1, '724 amendment source not unique: '+path
+                pair[1] = pair[1].replace(old, new, 1)
+            else:
+                pairs.append([old, new])
+        if number == through:
+            break
+    return pairs
+
+
+TABLE = {path: compose(path, 695) for path in
+         set(BASE_TABLE).union(*(amendments for _, amendments in AMENDMENT_CHAIN))}
 
 
 def apply(path, data):

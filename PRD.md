@@ -105,6 +105,25 @@ bookkeeping (a single, reused HOME-leak sentinel, now one per test). Cuts
 this repo's own CI wall-clock time roughly in half to two-thirds, depending
 on the runner's core count.
 
+For every run, including a filtered or failing one, `test/run.sh` records
+each case's start and end time, actual exit status, and CPU time when
+available next to its log and status; an unavailable measurement is reported
+as absent, never inferred as zero. After the existing `Tests:` summary it
+prints up to 25 slowest cases (name, wall seconds, exit status), the number
+of cases run, the sum of available case wall times, and the suite wall time.
+The existing live
+`ok`/`FAIL` lines, summary text, pass/fail meaning and suite exit codes stay
+the same. This runs with macOS's bash 3.2 and BSD tools as well as Linux.
+
+The optional `TEST_SHARD` selector is unset for the full case list, including
+`./check` and nested runs; `0`, `1` and `2` each select one of three shares,
+and any other value fails before cases start. A name-fragment filter still
+works within a selected share. The runner verifies before dispatch that the
+three shares contain every case exactly once, with no omission or duplicate;
+an invalid partition fails the run. The selector does not carry into case
+scripts or their nested runs. The existing `TEST_JOBS` worker limit is
+unchanged (#829).
+
 **Do not add a `package.json`** just to reuse `templates/ci.yml`'s npm
 steps — nothing here needs them. CI calls `./check` directly (#248: the
 CI-adoption predicates key on that executable, not on `package.json`) —
@@ -314,6 +333,43 @@ checked out, so `git rev-parse --abbrev-ref HEAD` needs consulting). Keying
 only on the current branch misses the first category. `mattpocock`'s version
 blocks *all* `git push` — adopting that here would break the mandatory
 feature-branch pushes and the existing `SessionEnd` hook.
+
+**The guard judges the repository the command acts on, including after a
+`cd` (A79, #813).** A leading `cd <dir> && git commit ...` (also `;`, and a
+chain of several `cd`s, each relative to the previous one) is judged against
+`<dir>`, exactly as `git -C <dir>` would be. A role agent that commits in its
+own clone from a session checkout on `main` is therefore not refused, and a
+session on a `wip/*` branch that `cd`s into a checkout on `main` before
+committing or pushing is refused. A line break directly after `&&`, `||`,
+`|` or `;` ends the segment, so the next line is judged as its own command
+rather than swallowed into the previous one. Where the guard reads no
+directory (`reset --hard`, `clean -f`, `branch -D`, `checkout .`/`restore .`,
+`push` with an explicit non-`HEAD` refspec), `cd` changes nothing: those stay
+refused as before.
+
+**A `cd` the guard cannot follow** (a variable or command substitution, `cd -`,
+`pushd`, a subshell, a `cd` inside `if`/`while`, a conditional or piped `cd`,
+a directory that does not exist) is never silently judged against the session
+directory. The guard fails closed exactly where the verdict depends on the
+directory: it refuses `git commit`, a `git push` with no refspec or a `HEAD`
+refspec, and `gh pr merge`, and every other command passes. The block message
+names the way out: run it as `git -C <absolute dir> <subcommand> ...`, without
+the `cd`. An absolute `-C` after an unreadable `cd` is not refused. Branch
+creation skips its issue-existence lookup with a visible warning instead of
+judging the wrong repository.
+
+**Line continuations and comments do not hide a command.** A backslash at the
+end of a line (`git status && \` followed by `git push origin main`) joins the
+lines the way the shell does, and a `#` comment ends at its line break; the
+next line is judged as the command it is. **File-descriptor redirections are
+not backgrounding.** `2>&1`, `>&2` and `&>` are read as redirections, so
+`cd <clone> && git commit -m x 2>&1` after a known `cd` is judged in `<clone>`
+and not refused as a `cd` the guard cannot follow.
+**A redirection word is never a push argument.** `2>/dev/null`, `2>&1`, `>file`,
+`<file` and `&>file` are not read as a refspec or any other argument, so
+`git push origin 2>/dev/null` from a session on `main` is refused exactly like
+`git push origin`; a push with a real explicit refspec keeps its verdict with
+or without the redirection.
 
 What this hook by definition *cannot* see is anything outside the agentic
 loop: a command TiesL types himself in his terminal never passes through it.
@@ -545,6 +601,14 @@ turns tennis-invoicing's duplicate IDs into a **reported error** (a real
 latent bug the original design didn't see), and gives a PRD without `F<n>` a
 **warning**, not a hard error. A check that fails on day one in one of the
 four projects is off by day two.
+
+When Product adds a PRD ID before QA can add its covering scenarios, a
+`**Covered by:** pending (#<issue>)` line directly under that heading allows
+the commit-time check to pass with a warning naming the ID and issue. QA
+removes the line when it commits the covering scenarios. Promotion's strict
+`./check --no-tests` and CI reject any remaining marker; the existing merge
+guard refuses a red CI check. In projects without CI, that guard warns and
+passes, while the strict promotion check still rejects the marker.
 
 *What this choice costs*: see "Known limitations" below (the OP5 case).
 
@@ -1308,7 +1372,11 @@ bidirectionally, so `S152` can't resolve without this heading.
 ### F36 — `classify-review-depth.sh` classifies a PR quick/thorough by Reviewer's six trigger categories (issue #328)
 
 Read-only script: given a PR number, reads its changed-file paths and its
-own title+body text, matches both against Reviewer's existing six
+own title+body text, matches the paths always, and the title+body text
+only when the changed-file list holds at least one non-Markdown file
+(`.md`/`.markdown`, any case; an empty list keeps prose; a Markdown-only
+PR such as a template change is classified on paths alone; issue #761,
+A75), against Reviewer's existing six
 security-review trigger categories (`skills/
 role-contracts/SKILL.md`'s "Security review triggers" table — Auth/
 session, Secrets/credentials, Deploy/CI configuration, Infrastructure as
@@ -1784,11 +1852,19 @@ a script can only check that the route left evidence).
 
 CI ran only on Linux, so a defect that shows only on BWK awk, BSD grep or
 bash 3.2 (the locale class of #397) reached review unseen (#405 R8).
-Requirement: `.github/workflows/macos.yml` holds the single `macos-latest`
-job; the file is pinned by S219, so its suite step
-`run: /bin/bash test/run.sh` can neither skip, filter nor swallow the suite's
-exit status. The pin has two parts (A35d). First, a byte alphabet: the file
-may hold only LF and printable ASCII (0x20 to 0x7E), so no CR, NEL, LS, tab,
+Requirement: `.github/workflows/macos.yml` holds one `macos-latest` job
+with three matrix executions, each running a different share of the cases.
+Together the shares run the full suite exactly once; the runner checks this
+before dispatch, and a missing or doubled case fails. The suite step passes
+the matrix value through `TEST_SHARD` in its own environment and still runs
+`/bin/bash test/run.sh` as a single command. A failing shard turns the macOS
+check red; neither the workflow nor the suite step swallows its exit status.
+Each macOS job proves its platform tools, UTF-8 locale and bash 3.2 in a
+platform-identity step before running its share; a failing identity step
+fails that job. The Linux job and unsharded `./check` invocation are
+unchanged (#829). The file is pinned by S219. The pin has two parts (A35d).
+First, a byte alphabet: the
+file may hold only LF and printable ASCII (0x20 to 0x7E), so no CR, NEL, LS, tab,
 form feed, NUL, BOM or other non-ASCII byte can make a YAML reader see a line
 break the text check does not. Second, comments and blank lines are allowed
 only in the leading header before `name:`; from `name:` to the end the
@@ -1797,7 +1873,7 @@ so no comment can sit inside an open YAML structure. Editing the header's
 comments stays free. Edits to `ci.yml` stay free, within S222. `/usr/bin` is
 first on PATH, so BWK awk and BSD grep are the tools in use; mawk is installed
 for S153 only and replaces nothing. The job names a UTF-8 locale. The tool
-identity is checked inside the suite: on the macOS runner
+identity is also checked inside the suite: on the macOS runner
 (`GITHUB_ACTIONS=true`, `RUNNER_OS=macOS`), a suite case runs
 `test/platform-identity.sh` in the suite's own environment. That script checks
 that awk is BWK, grep is BSD, and both the bash on PATH and the running bash
@@ -1825,6 +1901,11 @@ repository or organisation Actions settings, a disabled workflow, and
 required checks (not available on this plan). Runner image drift and future
 BWK or BSD banner wording are not tested. The gate variables are spelled by
 the runner.
+
+The suite's result must not depend on untracked local state: a test that
+copies the repo root copies tracked files only, through the one shared helper
+(A76, issue #687), so a git-ignored `.guardrails/source` symlink or an
+untracked `.codex/` cannot change the result.
 
 ---
 
@@ -2115,10 +2196,12 @@ changes on the work-item issue as a git-format unified diff produced with
 `base_sha256` and `result_sha256`. Reconstruction applies the diff to
 `git show <base>:TEST-SCENARIOS.md` outside the repository and verifies both
 file hashes; any mismatch fails closed. Base64 of the same unified diff is
-the transport fallback if a hash fails in transit. An artifact exceeding the
-65,536-character comment limit leaves the handoff unresolved and triggers
-consideration of the pushed-ref alternative; this entry does not specify that
-alternative. Empty diffs are explicit. A local working tree alone is insufficient.
+the transport fallback if a hash fails in transit. Above the 65,536-character
+comment limit, QA publishes the same scenario diff as an ordered chain of
+comments, with the report first. The comparison takes the comment IDs in order
+and concatenates their payloads to reconstruct the diff. A single-comment
+artifact works as before. Empty diffs are explicit. A local working tree alone
+is insufficient.
 After the Developer returns, the orchestrator performs a read-only OR46(c)
 comparison of the whole committed scenario file byte for byte against the
 reconstructed QA file and logs the command, artifact link, compared identities
@@ -2135,7 +2218,7 @@ artifacts explicitly supersede prior artifacts while retaining their evidence.
 Missing or unusable evidence leaves the handoff unresolved. The Reviewer brief
 links the applicable QA artifact and comparison evidence so Review can verify
 scenario provenance as well as test fidelity. `check-scenario-file-sync.sh`
-retains its existing requirements, and QA gains no test-code scope.
+retains its existing requirements. QA's scope also covers the test code for its own scenarios and the red proof; the artifact above remains scenario-only (#684, A72).
 
 ### F61 — Select stages without skipping protected work (issue #647)
 
@@ -3066,6 +3149,14 @@ missing rank/Horizon without AC2 evidence, label/lifecycle disagreement
 and closed items not Done. Include issue links, observed/expected values
 and exception references. A complete consistent snapshot reports no drift.
 
+For #807, also report open issues labelled `deferred-lows` that have no
+parent or a closed parent, an open holding epic labelled both `epic` and
+`deferred-lows` with more than 10 open sub-issues, and closed Project 1
+items left unarchived after the latest release tag. Do not report items
+closed after that tag as overdue for archiving. If data needed for any of
+these checks is unreadable, report the check as unchecked and the result
+as incomplete, not clean.
+
 For any non-success gh response, inform the human in the AI session of
 the failed operation and affected issue(s), retaining already-established
 findings. Do not classify an ambiguous response as absence, drift or
@@ -3159,6 +3250,23 @@ report waits until its cost is measured.
 duties, with short pointers in the wrap-up and release-merge steps. Existing
 contracts (A11, F76, role write scopes, A2) keep their meaning. QA owns the
 scenarios and their ids.
+
+### F79 — Orchestrator assigns disjoint ID ranges at first assigning dispatch (issue #832; epic #799)
+
+For parallel work items adding F, A, S or OB IDs, each item's orchestrator
+sets a range for each kind before dispatching its first stage that assigns
+that kind (Product for F, Architect for A, QA for S and OB). The range is
+sized from the brief and passed to the role; roles neither claim IDs nor
+coordinate ranges. The orchestrator computes the next free number across
+open `origin/*` branches and other open items' Pipeline-log range lines,
+records a per-kind range line in its item's Pipeline log (for example,
+`S820-S827 #813`), records one line on the other item when another
+orchestrator is active, then re-reads the ledgers once. If ranges overlap,
+the higher-numbered issue moves its range before dispatch. If the role
+reports that its range is too short, the orchestrator extends it by the
+same step before the role uses further IDs. Duplicate detection and
+renumbering remain the backstop. A future manager checks that each item
+has its ledger line; it does not allocate IDs.
 
 ## Non-functional characteristics
 

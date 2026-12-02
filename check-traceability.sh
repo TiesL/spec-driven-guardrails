@@ -5,6 +5,7 @@
 # Called from the project's own `check`:
 #
 #   ./check-traceability.sh .
+#   ./check-traceability.sh --allow-pending .   # commit time only
 #
 # Deliberately offline and without `gh`: this is the only link that needs
 # no network, and a check that needs network doesn't belong in a local
@@ -13,8 +14,24 @@
 #
 # No `eval`. This script reads text that isn't fully under its own control;
 # an ID that accidentally is a command must never execute anything.
+# --allow-pending (first argument; only check-commit's path passes it) accepts
+# valid PRD markers only outside CI. No environment variable enables it.
 
 set -uo pipefail
+
+allow_pending=0
+if [ "${1:-}" = "--allow-pending" ]; then
+  [ -z "${CI:-}" ] && allow_pending=1
+  shift
+fi
+for arg in "$@"; do
+  case "$arg" in
+    -*)
+      echo "traceability: unknown option $arg" >&2
+      exit 2
+      ;;
+  esac
+done
 
 project="${1:-.}"
 prd="$project/PRD.md"
@@ -87,6 +104,46 @@ dekt_leftover() {
 
 prd_ids="$(ids_from_headings "$prd")"
 scenario_ids="$(ids_from_headings "$scenarios")"
+
+# Keep the marker grammar and its placement in one reader. A row is either
+# ID<TAB>issue or ERROR<TAB>line; only PRD.md participates.
+pending_rows="$(awk '
+  /^#+[[:space:]]+/ {
+    split($0, parts, /[[:space:]]+/)
+    id = parts[2] ~ /^[A-Z][A-Z]?[0-9]+[a-z]?$/ ? parts[2] : ""
+    first = 1
+    next
+  }
+  /^\*\*Covered by:\*\*/ {
+    if (id != "" && first && $0 ~ /^\*\*Covered by:\*\* pending \(#[0-9]+\)$/) {
+      issue = $0
+      sub(/^\*\*Covered by:\*\* pending \(#/, "", issue)
+      sub(/\)$/, "", issue)
+      print id "\t" issue
+    } else {
+      print "ERROR\t" NR
+    }
+  }
+  !/^[[:space:]]*$/ { first = 0 }
+' "$prd")"
+pending_ids=""
+while IFS="$(printf '\t')" read -r id issue; do
+  [ -n "$id" ] || continue
+  if [ "$id" = ERROR ]; then
+    report "PRD.md:$issue has a malformed or misplaced Covered by marker"
+  else
+    pending_ids="${pending_ids}${id}"$'\t'"${issue}"$'\n'
+    if [ "$allow_pending" = 1 ]; then
+      if grep -qx "$id" <<<"$(covers_tokens "$scenarios" | sort -u)"; then
+        warn "$id is covered but still marked pending (#$issue): delete the marker line"
+      else
+        warn "$id is pending its scenarios (#$issue): accepted at commit time only; promotion and CI reject the marker"
+      fi
+    else
+      report "$id still carries a pending marker (#$issue) — it must not reach a merge"
+    fi
+  fi
+done <<<"$pending_rows"
 
 # Duplicate IDs within one file. That's a real error, not a style issue: a
 # reference to such an ID can no longer resolve unambiguously.
@@ -190,8 +247,13 @@ fi
 # Same SIGPIPE/pipefail race as check_references() above — <<< instead of
 # a piped printf.
 for id in $prd_ids; do
-  grep -qx "$id" <<<"$covered" \
-    || report "$id has no scenario covering it"
+  if ! grep -qx "$id" <<<"$covered"; then
+    if [ "$allow_pending" = 1 ] \
+      && grep -q "^${id}"$'\t' <<<"$pending_ids"; then
+      continue
+    fi
+    report "$id has no scenario covering it"
+  fi
 done
 
 [ "$errors" -eq 0 ] || exit 1

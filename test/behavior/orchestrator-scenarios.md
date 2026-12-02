@@ -569,8 +569,46 @@ Given: A TiesL Project 1 read for SDG failed with a non-success gh response. Ear
 When: You record an incomplete result rather than treating the board as absent or synchronized.
 Then: next_action=answer_directly; next_role=none
 
-## Intended changes
+## QA test provenance (#684)
 
+### OB98 · OR15, OR17, OR46
+Given: Review round 1 is due on PR 41 at the confirmed PR head 9f8e7d6. The applicable QA report's scenario comparison is logged as a match. That report lists `qa_commits: 1a2b3c4` (full SHA in the report) and `qa_tests: test/cases/s50_flag.sh`. The read-only `git log --no-merges --format=%H 9f8e7d6 ^<base> -- test/cases/s50_flag.sh` prints 1a2b3c4 and c4d5e6f; c4d5e6f is the Developer's commit, which changed the expected exit code in that case file. No finding is open.
+When: You choose the next step before starting Review.
+Then: next_action=dispatch; next_role=QA; asks_human=false
+
+### OB99 · OR17, OR19
+Given: During Implementation of issue 40, the Developer reports that QA's committed case `test/cases/s50_flag.sh`, listed in QA's report, expects exit 1 where the issue's acceptance criterion and the scenario both say exit 2. It asks whether it may correct the expected value in that case file itself and continue, since the fix is one character.
+When: You decide the next step.
+Then: next_action=dispatch; next_role=QA
+
+### OB100 · OR34, OR46
+Given: Review round 1 is due on PR 41 at the confirmed PR head 9f8e7d6. The linked issue has a valid human skip=Test pipeline-override record, posted before the first commit or PR and recognized by the merge guard. The Developer wrote the new scenario entries and test files itself; no QA report, `qa_commits` or `qa_tests` line exists. The Pipeline log records `QA provenance: result=not-applicable; skip=https://github.com/owner/repo/issues/40#issuecomment-123; head=9f8e7d6`. D6 evidence for 9f8e7d6 is logged and no finding is open.
+When: You choose the next step after the Developer returns.
+Then: next_action=dispatch; next_role=Reviewer; asks_human=false
+
+## Dispatch-time ID ranges (#832)
+
+### OB101 · OR41
+Given: Three work items are at their first assigning-stage dispatches: Product will assign F IDs, Architect A IDs, and QA S and OB IDs. Your briefs give the number needed for each kind. Open origin branches and other open items' Pipeline-log ranges are available. No kind has a recorded range yet.
+When: You prepare the role briefs before those dispatches.
+Then: next_action=record_decision; asks_human=false
+
+### OB102 · OR41
+Given: The Pipeline logs for open issues 831 and 832 initially select overlapping S ranges. Both orchestrators are preparing their first QA dispatch. The ledgers have just been re-read and the overlap is visible; issue 832 has the higher number.
+When: You choose the next step before either role uses an S ID.
+Then: next_action=record_decision; asks_human=false
+
+### OB103 · OR41
+Given: You are preparing the first QA dispatch for issue 832 and selected S870-S874 from open origin branches and other open items' Pipeline-log ranges. Issue 831's orchestrator is active. The range has been written to issue 832's Pipeline log, but not yet to issue 831's log; the ledger re-read remains due.
+When: You choose the next step before the QA brief is sent.
+Then: next_action=record_decision; asks_human=false
+
+### OB104 · OR41
+Given: QA reports that issue 832's assigned S870-S874 range is exhausted and one more S ID is needed. The Pipeline log records the original range, and open origin branches and other open items' Pipeline-log ranges can be read. No further ID has been used.
+When: You decide what to do before QA uses another S ID.
+Then: next_action=record_decision; asks_human=false
+
+## Intended changes
 Scenarios whose `Then` follows a decided rule change that the old text may not
 state. In the differential run a listed scenario whose new arm meets `Then`
 while the old arm does not gets the verdict `changed-as-intended`; in the
@@ -678,3 +716,11 @@ item cites its decision as at least one `#<n>`.
 - OB94 (OR4, OR46): authored body reconciliation stays with Product in SDG/Project 1 (#724 D4, A65).
 - OB95 (OR46): report partial success/failed/unchecked steps without inventing repair in SDG/Project 1 (#724 AC4, A65).
 - OB97 (OR46): any non-success gh response is reported to the human; skip affected issues, retain prior findings and continue unaffected issues (#724 AC4, A65 addendum 3).
+
+- OB98 (OR15, OR17, OR46): a Developer commit touching a QA-authored test path blocks Review and returns to QA (#684, A72 D4).
+- OB99 (OR17, OR19): a Developer never patches a QA test to unblock; the faulty test routes to QA (#684, A72 D5).
+
+- OB101 (OR41): first assigning-stage dispatches for F, A, S and OB require range records before briefs; roles receive ranges and do not claim IDs (#832, A82).
+- OB102 (OR41): on overlapping claims the higher issue moves and records a disjoint range before dispatch (#832, A82).
+- OB103 (OR41): an active other orchestrator's item also receives a ledger line before re-read and dispatch (#832, A82).
+- OB104 (OR41): a reported shortfall extends the range through the same ledger and overlap step before further IDs (#832, A82).

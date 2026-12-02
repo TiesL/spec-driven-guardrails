@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S725 — #706 freeze amendments are exact, omissions and extra bytes refuse.
+# S725, S808 — #706 freeze amendments are exact, omissions and extra bytes refuse.
 # #784 D1/D2: #767's Link 2 role-contracts pair; hooks/git-guardrails pair-only.
 # Covers: F19, F38, F60, F76
 set -uo pipefail
@@ -26,7 +26,12 @@ errors=a['protected_a_checks'](root)
 mr=runpy.run_path(str(root/'test/fixtures/merge-risk-646.py'))
 link2=[pair for pair in mr['ROLE_CONTRACTS_SUBSTITUTIONS'] if mr['ROLE_CONTRACTS_LINK2'] in pair[1]]
 assert len(link2)==1, 'S725/D1: exactly one Link 2 pair in ROLE_CONTRACTS_SUBSTITUTIONS'
-AFTER_TABLE={'skills/role-contracts/SKILL.md': link2}
+# D695-2: the hook stays whole-file pinned. Its single literal arm follows
+# the #706 WIP-branch pair and uses the same omission/wrong/extra controls.
+hook695=json.loads((root/'test/fixtures/backlog-695-substitutions.json').read_text())['changes']['hooks/pre-commit']
+assert len(hook695)==1, 'S725/D8: exactly one hook pair'
+AFTER_TABLE={'skills/role-contracts/SKILL.md': link2,
+             'hooks/pre-commit': [(old.encode(),new.encode()) for old,new in hook695]}
 # #784 D2 (maintainer, reserved protection; extends A71 addendum 1 Q5 to S725):
 # hooks/git-guardrails is not compared whole-file. Only #706's wip/* pair is
 # asserted: new text exactly once, old text absent. S718 and S758-S764 guard
@@ -81,6 +86,9 @@ for path in table['changes']:
     else:
         assert not accepts(expected+b'\n'), 'S725/extra byte survived: '+path
         print('KILLED: S725/'+path+'/extra byte')
+        if path == 'hooks/pre-commit':
+            assert not accepts(flip(expected[:1])+expected[1:]), 'S725/D8 one byte elsewhere survived'
+            print('KILLED: S725/hooks/pre-commit/D8 one byte elsewhere')
     if not accepts(actual):
         errors.append('S725/exact-allowance: '+path+' differs from the #706 sanctioned substitutions'
                       +(' (pair-only, D2)' if path in PAIR_ONLY else ''))
