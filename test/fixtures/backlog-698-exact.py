@@ -40,10 +40,21 @@ a80_new = ('**Filing deferred lows.** The bundle issue OR40 files carries the la
 assert a80[path] == [[a80_old, a80_new]], 'S849: A80 pair differs from the accepted paragraph'
 expected = apply_exact(expected_698, a80[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 807)), link2) == expected, 'S849: A80 chain differs from composed prefix'
+# #695 / A77 D4: keep the QA-scope insertion literal and independent of its pair file.
+a77 = json.loads((root / 'test/fixtures/backlog-695-substitutions.json').read_text())['changes']
+assert len(a77[path]) == 1, 'S849: A77 allowance is exactly one QA-scope pair'
+a77_old = 'Developer touching either.\n'
+a77_new = (a77_old + 'In that commit QA also deletes the `**Covered by:** pending (#<issue>)` line under each `PRD.md` heading its scenarios now cover, and nothing else in `PRD.md`.\n')
+assert a77[path] == [[a77_old, a77_new]], 'S849: A77 pair differs from the accepted sentence'
+expected_807 = expected
+expected = apply_exact(expected_807, a77[path])
+assert apply_exact(apply_exact(original, table['compose'](path, 695)), link2) == expected, 'S849: A77 chain differs from composed prefix'
 actual = (root / 'skills/role-contracts/SKILL.md').read_bytes()
-assert actual == expected, 'S849: candidate differs from the four exact A78 substitutions plus the one A80 paragraph'
-assert expected_698 != expected and actual != expected_698, 'S849: A80 paragraph control escaped'
-assert expected.replace(a80_new.encode(), a80_old.encode(), 1) == expected_698, 'S849: A80 reverse control escaped'
+assert actual == expected, 'S849: candidate differs from the A78, A80 and A77 exact allowances'
+assert expected_698 != expected_807 and expected_807 != expected, 'S849: paragraph or QA-scope control escaped'
+assert expected.replace(a80_new.encode(), a80_old.encode(), 1) == apply_exact(expected_698, a77[path]), 'S849: A80 reverse control escaped'
+assert expected.replace(a77_new.encode(), a77_old.encode(), 1) == expected_807, 'S849: A77 reverse control escaped'
+assert expected_807 != actual, 'S849: A77 omission control escaped'
 for omitted in range(len(pairs)):
     mutant = source
     for index, (old, new) in enumerate(pairs):
@@ -53,4 +64,4 @@ for omitted in range(len(pairs)):
 for old, new in pairs:
     assert expected.replace(new.encode(), old.encode(), 1) != expected, 'S849: reverse control escaped'
 assert expected + b'X' != expected, 'S849: extra-byte control escaped'
-print('S849: four exact A78 substitutions plus the one A80 paragraph, all mutation controls passed')
+print('S849: four exact A78 substitutions plus A80 and A77 pairs, all mutation controls passed')
