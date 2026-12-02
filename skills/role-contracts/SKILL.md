@@ -498,6 +498,7 @@ case files and the fixtures those cases need, or the project's equivalent) and i
 no application code. QA commits its scenario entries together with the case files whose header
 claims them, in its own commit, so the scenario/file sync gate passes on that commit without the
 Developer touching either.
+In that commit QA also deletes the `**Covered by:** pending (#<issue>)` line under each `PRD.md` heading its scenarios now cover, and nothing else in `PRD.md`.
 
 **Red proof.** QA runs only its own new or changed cases (OR48 (1)), affected cases only, on its
 own committed head, and records in its Test report, per case: the full QA commit SHA, the exact
