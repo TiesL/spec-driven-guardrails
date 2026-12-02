@@ -57,6 +57,7 @@ for arg in args[1:]:
         endpoint = arg.lstrip('/')
 graphql = endpoint == 'graphql'
 parent_query = None
+tag_query = False
 query = fields.get('query', '')
 with (folder / 'requests.jsonl').open('a') as stream:
     stream.write(json.dumps({'argv': args, 'endpoint': endpoint, 'method': method, 'fields': fields}) + '\n')
@@ -67,9 +68,10 @@ if graphql:
     if not re.search(r'\bquery\b|^\s*\{', query):
         refuse('unrecognized-graphql-query')
     parent_query = re.search(r'\brepository\s*\(', query)
+    tag_query = bool(re.search(r'\brefs\s*\(\s*refPrefix\s*:\s*"refs/tags/"', query))
     if parent_query and not re.search(r'\brepository\s*\(\s*owner\s*:\s*"TiesL"\s*,\s*name\s*:\s*"spec-driven-guardrails"\s*\)', query):
         refuse('unexpected-graphql-repository')
-    if not parent_query and not re.search(r'\bprojectV2\s*\(|\bnode\s*\(', query):
+    if not parent_query and not tag_query and not re.search(r'\bprojectV2\s*\(|\bnode\s*\(', query):
         refuse('unexpected-graphql-resource')
 elif method not in ('', 'GET', 'HEAD') or (fields and method != 'GET'):
     refuse('rest-write')
@@ -93,6 +95,17 @@ def emit(value):
 
 
 ISSUE_PARENT = re.compile(r'\bissue\s*\(\s*number\s*:\s*(\d+)\s*\)')
+if graphql and tag_query:
+    if mode == 'tag-exit-1':
+        print('tag read failed: token=SECRET_724', file=sys.stderr)
+        sys.exit(1)
+    response = {'data': {'repository': {'refs': {'nodes': config.get('tags', [])}}}}
+    if mode == 'tag-errors':
+        response['errors'] = [{'message': 'SERVER_DIAGNOSTIC_724 token=SECRET_724'}]
+    if mode == 'tag-malformed':
+        response['data']['repository']['refs'] = {'nodes': [{'name': 7, 'target': None}]}
+    emit(response)
+    sys.exit(0)
 if graphql and parent_query:
     # Issue-parent read (A65 addendum 7). Live shape provenance:
     # gh-capture-724-sanitized/11 (top-level parent:null; child parent object

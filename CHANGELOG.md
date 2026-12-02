@@ -13,6 +13,8 @@ point.
 
 ## Unreleased
 
+- #807: Label deferred lows at filing, check their parent and holding epic cap,
+  and report closed board items still unarchived after the latest release tag.
 - #698: QA scenario artifacts that exceed GitHub’s comment limit use an ordered
   comment chain. The published comparison command reconstructs diff and base64
   chains from their ordered IDs while retaining single-comment behavior.
