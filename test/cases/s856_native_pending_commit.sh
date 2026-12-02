@@ -41,6 +41,10 @@ out="$(env -u CI git -C "$repo" commit -m pending 2>&1)"; rc=$?
 assert_contains 'S856/pending warning' 'traceability: warning' "$out"
 assert_contains 'S856/pending F13' 'F13' "$out"
 assert_contains 'S856/pending issue' '#695' "$out"
+hook_output="${out%%\[wip/695-*}"
+while IFS= read -r line; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*traceability:\ warning ]] || fail "S856/pending leaked successful output: $line"
+done <<< "$hook_output"
 python3 - "$repo/PRD.md" <<'PY'
 from pathlib import Path
 import sys
