@@ -30,9 +30,11 @@ def issue(n, body, state='open', labels=None):
             'title': 'Fixture ' + str(n), 'labels': [{'name': s} for s in (labels or ['enhancement', 'status:backlog'])]}
 
 
-def snapshot():
+def snapshot(holder=True):
     # 10 is a supported top-level epic; 20 is nested; 30 is closed and on page 2.
-    issues = [issue(10, '**Covers:** F77, S726\n**Blocked by:** none\n**Blocks:** none\n## Work items\n- [ ] #20\n', labels=['epic', 'enhancement', 'status:backlog']),
+    # By default 10 is also the one open holding epic (labels epic + deferred-lows,
+    # A80 check 2), so S726-S731 keep their results; holder=False drops that label.
+    issues = [issue(10, '**Covers:** F77, S726\n**Blocked by:** none\n**Blocks:** none\n## Work items\n- [ ] #20\n', labels=['epic', 'enhancement', 'status:backlog'] + (['deferred-lows'] if holder else [])),
               issue(20, '**Epic:** #10\n**Covers:** F77, S726\n**Blocked by:** #30\n**Blocks:** none\n'),
               issue(30, '**Epic:** #40\n**Covers:** F77, S726\n**Blocked by:** none\n**Blocks:** #20\n', 'closed', ['enhancement']),
               issue(40, '**Covers:** F77, S726\n**Blocked by:** none\n**Blocks:** none\n## Work items\n- [x] #30\n', labels=['epic', 'enhancement', 'status:backlog'])]
@@ -114,7 +116,8 @@ def field(config, n, name, value):
 
 
 def tagged(config, n, *names):
-    config['rest'][PREFIX + '/' + str(n)]['labels'] += [{'name': x} for x in names]
+    have = config['rest'][PREFIX + '/' + str(n)]['labels']
+    have += [{'name': x} for x in names if {'name': x} not in have]
 
 
 def tag(name='v1', date='2026-11-30T01:00:00+01:00', annotated=True):
@@ -510,7 +513,7 @@ elif GROUP == 861:
         check('holding-' + str(count) + '/cap', bool(lines) == (count == 11), 'cap must count open children only')
         if count == 11:
             check('holding-11/count', any('11' in x and '10' in x for x in lines), 'report count and cap')
-    c = snapshot()
+    c = snapshot(holder=False)
     out, _ = run('no-holding', c, 'incomplete')
     check('no-holding/check', bool(named_line(out, 'holding-epic cap unchecked')), 'no labelled epic must be unchecked')
     c = snapshot(); tagged(c, 10, 'deferred-lows'); tagged(c, 40, 'deferred-lows')
