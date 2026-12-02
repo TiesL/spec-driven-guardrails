@@ -11,6 +11,8 @@ committed. For the ongoing list of adoptable changes per project:
 `v0.1.0` (2026-09-29) — see that entry for why `0.y.z`, not `1.0.0`, is the deliberate starting
 point.
 
+## Unreleased
+
 ## v0.10.0 — Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. (2026-12-02)
 
 - #807: Label deferred lows at filing, check their parent and holding epic cap,
