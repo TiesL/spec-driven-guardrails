@@ -281,14 +281,14 @@ with section('S360 line continuation'):
         one_lookup(run(command,reminder),'500')
 
 with section('S360 legacy differential'):
-    # A79 preserves completion mode from the #813 round-1 head, including its
+    # A79 preserves the release base's completion mode, including its
     # redirection tokens. The guard tokenizer deliberately changes under A79.
     import importlib.util, itertools, random
     legacy_spec = importlib.util.spec_from_file_location('reader', root/'hooks/read-command.py')
     reader = importlib.util.module_from_spec(legacy_spec); legacy_spec.loader.exec_module(reader)
-    baseline_path = box / 'round-1-reader.py'
+    baseline_path = box / 'release-base-reader.py'
     baseline_path.write_bytes(subprocess.check_output(
-        ['git', '-C', str(root), 'show', '52af40c:hooks/read-command.py']))
+        ['git', '-C', str(root), 'show', '5d20c4c99eb745575b5c52dc75730f9dacecf792:hooks/read-command.py']))
     baseline_spec = importlib.util.spec_from_file_location('baseline_reader', baseline_path)
     baseline = importlib.util.module_from_spec(baseline_spec); baseline_spec.loader.exec_module(baseline)
     def legacy_tokenize(text):

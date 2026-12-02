@@ -2134,8 +2134,8 @@ SUBSTITUTIONS = {
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
-# EDIT, A54 D6) releases two paths. A79 (#813, accepted 2026-12-01) explicitly
-# changes read-command.py, which is not in its freeze table. Their behavior is
+# EDIT, A54 D6) releases two paths. A79 addendum 1 (#813, D813-3) releases
+# read-command.py from this byte pin. Their behavior is
 # covered by the respective guard, reader and completion scenarios.
 RELEASED = {
     'hooks/git-guardrails': 'A71 addendum 1 (#767)',
@@ -2215,6 +2215,8 @@ def preservation_checks():
     check(bool(released_oracle(absent)), '593/released/set/absent-at-merge-base', 'mutation')
     swapped = {'hooks/git-guardrails': 'A71 addendum 1 (#767)', 'hooks/not-at-merge-base': 'A71 addendum 1 (#767)'}
     check(bool(released_oracle(swapped)), '593/released/set/swapped-for-absent', 'mutation')
+    wrong_reader_label = dict(RELEASED, **{'hooks/read-command.py': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(wrong_reader_label)), '593/released/set/wrong-reader-label', 'mutation')
 
     def expected_bytes(path, subs):
         """Merge-base bytes with the path's SUBSTITUTIONS pairs, then the
