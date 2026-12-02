@@ -3253,11 +3253,15 @@ something new is being added.
   with `LC_ALL=C awk 'started || !/^[[:space:]]*(#|$)/ { started = 1; print }'`,
   and from `name: CI macOS` to the end the file is compared byte for byte with
   the block written inline in the case (triggers `pull_request` and `push` to
-  `main`; one job `macos` on `macos-latest` with `permissions: contents:
-  read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the four steps
+  `main`; one job `macos` on `macos-latest` with `strategy.matrix.shard: [0, 1, 2]`,
+  `permissions: contents: read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the five steps
   checkout (`actions/checkout@v4` with `fetch-depth: 0`, so the release tag
-  is present for S285), platform tools first on PATH, `brew install mawk`, and the suite
-  step `run: /bin/bash test/run.sh`)
+  is present for S285), platform tools first on PATH, `brew install mawk`,
+  `run: /bin/bash test/platform-identity.sh` as a separate step before the suite
+  (after checkout, PATH setup and mawk installation, in every matrix job, with
+  no `continue-on-error`), and the suite step with only
+  `TEST_SHARD: ${{ matrix.shard }}` in its step `env` and
+  `run: /bin/bash test/run.sh` as one command)
 - Then: the file exists, passes D1, and the D2 comparison is identical; any
   other content is red. A D1 failure prints the first three offending lines
   through unfolded `LC_ALL=C sed -n l` (so a `\r`, `\357\273\277` or `\303\251`
@@ -3267,9 +3271,11 @@ something new is being added.
   folded continuations; unfolding precedes the record limit (S520 retains a
   1300-character diff line and its following end marker). No YAML
   is parsed and no list of bad spellings is kept. Red: a skipped or swallowed
-  suite (a `|| true` or `; exit 0` continuation, quoted or `?` keys,
+  suite or any shard (a `|| true` or `; exit 0` continuation, quoted or `?` keys,
   `if`/`continue-on-error`, a top-level `defaults`, a decoy job in a block
-  scalar, an under-indented scalar), a deleted or duplicated job, a step that
+  scalar, an under-indented scalar), a missing or altered three-value matrix, a missing or altered step selector,
+  a deleted or duplicated job, a removed identity step, an identity step moved
+  after the suite, `continue-on-error: true` on the identity step, a step that
   rewrites `test/run.sh` or writes `BASH_ENV`/PATH, a job `env:` that sets
   `S229_INNER` or `PLATFORM_IDENTITY_UNDER_TEST`, a changed trigger, trailing
   whitespace, tab indentation; every byte outside the alphabet (a lone CR
@@ -3299,6 +3305,31 @@ something new is being added.
   permanent arm; it was proven once in a throwaway clone and reported in the
   PR. A hardlink needs no check (git has no hardlink mode; the blob is pinned
   by content)
+
+
+### S838 — case timing and the end report preserve suite verdicts
+**Covers:** F1
+- Given: a temporary runner with a small case directory containing successful and failing cases, including a nonzero exit other than one.
+- When: the runner is invoked on success, failure, a fragment filter, and a fragment matching no cases.
+- Then: each selected case has a timing record beside its log and status with start, end, actual exit, fractional wall seconds and CPU seconds or `absent`; the report after the unchanged `Tests:` line lists at most 25 slowest cases with wall seconds and actual exit, cases run, sum of available wall times and suite wall time. The existing live `ok`/`FAIL` text, summary text and suite exit codes are unchanged on all four paths. Missing CPU fields are reported `absent` and do not change a verdict.
+
+### S839 — shard selection partitions the stable full case list
+**Covers:** F1, F43
+- Given: a temporary runner with six named case files in sorted order.
+- When: it runs with the selector unset, each value `0`, `1`, `2`, a fragment filter, or an invalid value.
+- Then: the unselected run executes all six; each selected run executes the index-modulo-three share of the full sorted list, and their multiset union is exactly the unselected list. Filtering follows assignment. Invalid values fail before any case starts with a diagnostic. An omitted or doubled member in a mutated partition fails the runner's before-dispatch union check.
+
+### S840 — case scripts and nested runners receive no inherited shard
+**Covers:** F1, F43
+- Given: a selected outer run whose fixture case starts a nested runner over two fixture cases.
+- When: the outer runner dispatches its selected case.
+- Then: the case sees no `TEST_SHARD`, and the nested invocation selects both cases by default. The outer summary and exit remain successful.
+
+### S841 — the before-dispatch shard union guard rejects omissions and duplicates
+**Covers:** F1, F43
+- Given: an isolated copy of the runner with three fixture cases, and separate copies whose shard partition omits one case or includes one case twice.
+- When: each copy runs without a shard selector.
+- Then: the unchanged copy runs all three cases successfully; each mutated copy fails before any case starts with a clear partition diagnostic. Neutralizing `verify_shard_union` makes the test fail for both mutations.
 
 ### S520 — long S219 diagnostics retain logical lines on native and folding tools
 **Covers:** F43

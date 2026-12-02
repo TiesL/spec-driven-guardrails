@@ -105,6 +105,25 @@ bookkeeping (a single, reused HOME-leak sentinel, now one per test). Cuts
 this repo's own CI wall-clock time roughly in half to two-thirds, depending
 on the runner's core count.
 
+For every run, including a filtered or failing one, `test/run.sh` records
+each case's start and end time, actual exit status, and CPU time when
+available next to its log and status; an unavailable measurement is reported
+as absent, never inferred as zero. After the existing `Tests:` summary it
+prints up to 25 slowest cases (name, wall seconds, exit status), the number
+of cases run, the sum of available case wall times, and the suite wall time.
+The existing live
+`ok`/`FAIL` lines, summary text, pass/fail meaning and suite exit codes stay
+the same. This runs with macOS's bash 3.2 and BSD tools as well as Linux.
+
+The optional `TEST_SHARD` selector is unset for the full case list, including
+`./check` and nested runs; `0`, `1` and `2` each select one of three shares,
+and any other value fails before cases start. A name-fragment filter still
+works within a selected share. The runner verifies before dispatch that the
+three shares contain every case exactly once, with no omission or duplicate;
+an invalid partition fails the run. The selector does not carry into case
+scripts or their nested runs. The existing `TEST_JOBS` worker limit is
+unchanged (#829).
+
 **Do not add a `package.json`** just to reuse `templates/ci.yml`'s npm
 steps — nothing here needs them. CI calls `./check` directly (#248: the
 CI-adoption predicates key on that executable, not on `package.json`) —
@@ -1825,11 +1844,19 @@ a script can only check that the route left evidence).
 
 CI ran only on Linux, so a defect that shows only on BWK awk, BSD grep or
 bash 3.2 (the locale class of #397) reached review unseen (#405 R8).
-Requirement: `.github/workflows/macos.yml` holds the single `macos-latest`
-job; the file is pinned by S219, so its suite step
-`run: /bin/bash test/run.sh` can neither skip, filter nor swallow the suite's
-exit status. The pin has two parts (A35d). First, a byte alphabet: the file
-may hold only LF and printable ASCII (0x20 to 0x7E), so no CR, NEL, LS, tab,
+Requirement: `.github/workflows/macos.yml` holds one `macos-latest` job
+with three matrix executions, each running a different share of the cases.
+Together the shares run the full suite exactly once; the runner checks this
+before dispatch, and a missing or doubled case fails. The suite step passes
+the matrix value through `TEST_SHARD` in its own environment and still runs
+`/bin/bash test/run.sh` as a single command. A failing shard turns the macOS
+check red; neither the workflow nor the suite step swallows its exit status.
+Each macOS job proves its platform tools, UTF-8 locale and bash 3.2 in a
+platform-identity step before running its share; a failing identity step
+fails that job. The Linux job and unsharded `./check` invocation are
+unchanged (#829). The file is pinned by S219. The pin has two parts (A35d).
+First, a byte alphabet: the
+file may hold only LF and printable ASCII (0x20 to 0x7E), so no CR, NEL, LS, tab,
 form feed, NUL, BOM or other non-ASCII byte can make a YAML reader see a line
 break the text check does not. Second, comments and blank lines are allowed
 only in the leading header before `name:`; from `name:` to the end the
@@ -1838,7 +1865,7 @@ so no comment can sit inside an open YAML structure. Editing the header's
 comments stays free. Edits to `ci.yml` stay free, within S222. `/usr/bin` is
 first on PATH, so BWK awk and BSD grep are the tools in use; mawk is installed
 for S153 only and replaces nothing. The job names a UTF-8 locale. The tool
-identity is checked inside the suite: on the macOS runner
+identity is also checked inside the suite: on the macOS runner
 (`GITHUB_ACTIONS=true`, `RUNNER_OS=macOS`), a suite case runs
 `test/platform-identity.sh` in the suite's own environment. That script checks
 that awk is BWK, grep is BSD, and both the bash on PATH and the running bash

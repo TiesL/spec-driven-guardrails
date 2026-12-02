@@ -12,11 +12,20 @@
 # Usage: ./test/run.sh [name fragment]
 # TEST_JOBS overrides the worker count (default: min(cores, 4), see below).
 # Set TEST_JOBS=1 to force serial execution, e.g. while chasing a flaky test.
+# TEST_SHARD=0, 1 or 2 selects a third of the complete case list.
 
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 filter="${1:-}"
+suite_start="$(date +%s 2>/dev/null || echo absent)"
+shard="${TEST_SHARD:-}"
+if [ "${TEST_SHARD+x}" ]; then
+  case "$shard" in
+    0|1|2) ;;
+    *) echo "Invalid TEST_SHARD: expected 0, 1 or 2" >&2; exit 1 ;;
+  esac
+fi
 
 # nproc (GNU coreutils, present on GitHub's ubuntu-latest) or sysctl (macOS)
 # — whichever this machine has, capped at 4. Not "one worker per core": the
@@ -54,10 +63,58 @@ trap 'rm -rf "$results_dir"' EXIT
 # Collected up front, in the same glob order test/run.sh always used, so
 # the final summary prints in a stable, predictable order regardless of
 # which worker happens to finish first.
-names=()
+all_names=()
+shard_0=()
+shard_1=()
+shard_2=()
 for case_file in "$here"/cases/*.sh; do
   [ -e "$case_file" ] || continue
   name="$(basename "$case_file" .sh)"
+  # xargs consumes one name per line and interprets whitespace; refuse names
+  # that cannot safely cross that existing interface.
+  case "$name" in
+    *[!a-zA-Z0-9._-]*) echo "Unsafe test case name: $name" >&2; exit 1 ;;
+  esac
+  all_names+=("$name")
+  case $(( (${#all_names[@]} - 1) % 3 )) in
+    0) shard_0+=("$name") ;;
+    1) shard_1+=("$name") ;;
+    2) shard_2+=("$name") ;;
+  esac
+done
+
+# Compare multisets, not unique names: sorting preserves a duplicate and
+# catches both a dropped case and a case dispatched by two shards.
+verify_shard_union() {
+  local full="$results_dir/full.list" union="$results_dir/union.list"
+  : > "$full"
+  : > "$union"
+  if [ "${#all_names[@]}" -gt 0 ]; then printf '%s\n' "${all_names[@]}" > "$full"; fi
+  if [ "${#shard_0[@]}" -gt 0 ]; then printf '%s\n' "${shard_0[@]}" >> "$union"; fi
+  if [ "${#shard_1[@]}" -gt 0 ]; then printf '%s\n' "${shard_1[@]}" >> "$union"; fi
+  if [ "${#shard_2[@]}" -gt 0 ]; then printf '%s\n' "${shard_2[@]}" >> "$union"; fi
+  LC_ALL=C sort "$full" -o "$full"
+  LC_ALL=C sort "$union" -o "$union"
+  if ! cmp -s "$full" "$union"; then
+    echo "TEST_SHARD partition omits or duplicates a test case" >&2
+    return 1
+  fi
+}
+verify_shard_union || exit 1
+
+selected=()
+case "$shard" in
+  0) selected=("${shard_0[@]+"${shard_0[@]}"}") ;;
+  1) selected=("${shard_1[@]+"${shard_1[@]}"}") ;;
+  2) selected=("${shard_2[@]+"${shard_2[@]}"}") ;;
+  *) selected=("${all_names[@]+"${all_names[@]}"}") ;;
+esac
+if [ -n "$shard" ] && [ -z "$filter" ] && [ "${#selected[@]}" -eq 0 ]; then
+  echo "TEST_SHARD $shard selects no cases" >&2
+  exit 1
+fi
+names=()
+for name in "${selected[@]+"${selected[@]}"}"; do
   if [ -n "$filter" ]; then
     case "$name" in
       *"$filter"*) ;;
@@ -66,6 +123,7 @@ for case_file in "$here"/cases/*.sh; do
   fi
   names+=("$name")
 done
+unset TEST_SHARD
 
 # Runs one test case into $results_dir/<name>.log (its full stdout/stderr,
 # AC3) and $results_dir/<name>.status (its exit code). Own HOME-leak
@@ -74,14 +132,27 @@ done
 # rm -rf below) covers an interrupted run: without it, Ctrl-C during a
 # parallel batch leaks up to $jobs sentinel directories instead of zero.
 run_one() {
-  local name="$1" case_file="$here/cases/$1.sh" sentinel status
+  local name="$1" case_file="$here/cases/$1.sh" sentinel status start end wall user system cpu
   sentinel="$(mktemp -d)"
   trap 'rm -rf "$sentinel"' EXIT
-  if TEST_REAL_HOME="$real_home" HOME="$sentinel" bash "$case_file" >"$results_dir/$name.log" 2>&1; then
+  start="$(date +%s 2>/dev/null || echo absent)"
+  # The keyword's stderr goes to a private file; the case's streams retain
+  # their old log destination. Bash 3.2 supplies fractional R/U/S values.
+  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$sentinel" bash "$case_file" >"$results_dir/$name.log" 2>&1; } 2>"$results_dir/$name.time-raw"; then
     status=0
   else
-    status=1
+    status=$?
   fi
+  end="$(date +%s 2>/dev/null || echo absent)"
+  wall=absent cpu=absent
+  { IFS= read -r wall || :; IFS= read -r user || :; IFS= read -r system || :; } < "$results_dir/$name.time-raw"
+  case "$wall" in ''|*[!0-9.]*) wall=absent ;; esac
+  if [[ "$wall" != absent && ! "$wall" =~ ^[0-9]+\.[0-9]+$ ]]; then wall=absent; fi
+  if [[ "$user" =~ ^[0-9]+\.[0-9]+$ && "$system" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    cpu="$(awk -v u="$user" -v s="$system" 'BEGIN { printf "%.3f", u+s }')"
+  fi
+  printf 'start_s=%s\nend_s=%s\nexit_code=%s\nwall_s=%s\ncpu_s=%s\n' \
+    "$start" "$end" "$status" "$wall" "$cpu" > "$results_dir/$name.timing"
   if [ -n "$(ls -A "$sentinel" 2>/dev/null)" ]; then
     echo "    warning: $name wrote into HOME without sandbox_create" >>"$results_dir/$name.log"
   fi
@@ -127,12 +198,35 @@ fi
 echo
 if [ "$failed" -gt 0 ]; then
   echo "Tests: $passed passed, $failed failed —$failed_names" >&2
-  exit 1
-fi
-
-if [ "$passed" -eq 0 ]; then
+elif [ "$passed" -eq 0 ]; then
   echo "Tests: not a single test case ran — that's not green." >&2
-  exit 1
+else
+  echo "Tests: $passed passed."
 fi
 
-echo "Tests: $passed passed."
+suite_end="$(date +%s 2>/dev/null || echo absent)"
+timing_rows="$results_dir/timing-rows"
+: > "$timing_rows"
+if [ "${#names[@]}" -gt 0 ]; then
+  for name in "${names[@]}"; do
+    wall="$(sed -n 's/^wall_s=//p' "$results_dir/$name.timing")"
+    status="$(cat "$results_dir/$name.status")"
+    if [ "$wall" != absent ]; then
+      printf '%s\t%s\t%s\n' "$name" "$wall" "$status" >> "$timing_rows"
+    fi
+  done
+fi
+echo "Slowest cases (up to 25):"
+if [ -s "$timing_rows" ]; then
+  LC_ALL=C sort -t "$(printf '\t')" -k2,2nr -k1,1 "$timing_rows" | head -25 | \
+    awk -F '\t' '{ printf "  %s wall_s=%s exit_code=%s\n", $1, $2, $3 }'
+fi
+case_wall_sum="$(awk -F '\t' '{ total += $2 } END { printf "%.3f", total }' "$timing_rows")"
+suite_wall=absent
+if [[ "$suite_start" =~ ^[0-9]+$ && "$suite_end" =~ ^[0-9]+$ ]]; then
+  suite_wall="$((suite_end - suite_start))"
+fi
+echo "Cases run: $((passed + failed))"
+echo "Sum of case wall time: ${case_wall_sum}s"
+echo "Suite wall time: ${suite_wall}s"
+if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ]; then exit 1; fi
