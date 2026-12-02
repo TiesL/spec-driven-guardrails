@@ -1221,7 +1221,13 @@ ROLE_CONTRACTS_SUBSTITUTIONS=(
      b'issue/PR comment (or a `prep/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)'),
     # A71 addendum 1 D2 (#767): the QA-entry Link 2 paragraph, as committed.
     (b'QA writes no test code.\n\n**Evidence / gates it produces:** test strategy',
-     b'QA writes no test code.\n\n'+ROLE_CONTRACTS_LINK2+b'\n\n**Evidence / gates it produces:** test strategy'))
+     b'QA writes no test code.\n\n'+ROLE_CONTRACTS_LINK2+b'\n\n**Evidence / gates it produces:** test strategy'),
+    (b'A finding names the defect, its class and a falsifying check,',
+     b'**Filing deferred lows.** The bundle issue OR40 files carries the label `deferred-lows` and is\n'
+     b'a sub-issue of the open epic for its theme. With no fitting theme it goes under the open epic\n'
+     b'labelled both `epic` and `deferred-lows`, which holds about 10 open issues at most. A bundle that\n'
+     b'sweeps deferred lows starts with a triage pass that closes lows made stale by later changes.\n\n'
+     b'A finding names the defect, its class and a falsifying check,'))
 # A72 addendum 1 D7 (#684, maintainer Q1): the one #684 pair inside the Link 2 pair's
 # new text is folded into it, count 1; the pair's old text (base bytes) is unchanged.
 for _old,_new in json.loads((Path(__file__).with_name('backlog-684-substitutions.json')).read_text())[

@@ -28,14 +28,15 @@ AMENDMENTS_787 = json.loads(Path(__file__).with_name('backlog-787-substitutions.
 # the #767 Link 2 pair).
 AMENDMENTS_684 = json.loads(Path(__file__).with_name('backlog-684-substitutions.json').read_text())['changes']
 AMENDMENTS_698 = json.loads(Path(__file__).with_name('backlog-698-substitutions.json').read_text())['changes']
+AMENDMENTS_807 = json.loads(Path(__file__).with_name('backlog-807-substitutions.json').read_text())['changes']
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (782, AMENDMENTS_782), (787, AMENDMENTS_787),
-                   (684, AMENDMENTS_684), (698, AMENDMENTS_698))
+                   (684, AMENDMENTS_684), (698, AMENDMENTS_698), (807, AMENDMENTS_807))
 
 
 def compose(path, through):
     """Return the literal pairs for a historical prefix, without altering TABLE."""
-    assert through in (684, 698), 'unsupported #706 amendment prefix'
+    assert through in (684, 698, 807), 'unsupported #706 amendment prefix'
     pairs = [pair.copy() for pair in BASE_TABLE.get(path, [])]
     for number, amendments in AMENDMENT_CHAIN:
         for old, new in amendments.get(path, []):
@@ -52,7 +53,7 @@ def compose(path, through):
     return pairs
 
 
-TABLE = {path: compose(path, 698) for path in
+TABLE = {path: compose(path, 807) for path in
          set(BASE_TABLE).union(*(amendments for _, amendments in AMENDMENT_CHAIN))}
 
 

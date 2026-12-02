@@ -949,6 +949,11 @@ implying more rigor than existed. Whether posted as a PR comment or an issue com
   change's own scope (i.e. it gets fixed in this same PR) doesn't need this field — Disposition only
   applies once a finding is judged out of scope for the work at hand.
 
+**Filing deferred lows.** The bundle issue OR40 files carries the label `deferred-lows` and is
+a sub-issue of the open epic for its theme. With no fitting theme it goes under the open epic
+labelled both `epic` and `deferred-lows`, which holds about 10 open issues at most. A bundle that
+sweeps deferred lows starts with a triage pass that closes lows made stale by later changes.
+
 A finding names the defect, its class and a falsifying check, and never gives a fix, a patch or
 code. There is no exception for a typo-level or one-line finding: its falsifying check is a single
 line anyway. The same rule holds for the findings of QA and the Developer. Each class is routed
