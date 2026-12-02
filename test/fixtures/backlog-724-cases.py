@@ -491,10 +491,10 @@ elif GROUP == 731:
         check('reject-' + args[0], p.returncode == 2 and not (BOX / 'calls.jsonl').read_text(),
               'removed scope option must be rejected before gh: ' + p.stdout + p.stderr)
 elif GROUP == 860:
-    c = snapshot(); tagged(c, 20, 'deferred-lows'); c['parents']['20'] = None
+    c = snapshot(); tagged(c, 10, 'deferred-lows'); tagged(c, 20, 'deferred-lows'); c['parents']['20'] = None
     out, _ = run('orphan-no-parent', c, 'drift', (URL + '20',))
     check('orphan-no-parent/check', bool(named_line(out, 'deferred-lows parent')), 'labelled orphan needs its own parent finding')
-    c = snapshot(); tagged(c, 20, 'deferred-lows'); c['parents']['20'] = parent_object(c['rest'][PREFIX + '/30'])
+    c = snapshot(); tagged(c, 10, 'deferred-lows'); tagged(c, 20, 'deferred-lows'); c['parents']['20'] = parent_object(c['rest'][PREFIX + '/30'])
     out, _ = run('orphan-closed-parent', c, 'drift', (URL + '20',))
     check('orphan-closed-parent/check', any('closed' in x for x in named_line(out, 'deferred-lows parent')), 'closed parent needs finding')
     c = snapshot(); tagged(c, 20, 'deferred-lows'); c['parents']['20'] = dict(parent_object(c['rest'][PREFIX + '/10']), number=999)

@@ -16327,7 +16327,7 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 
 ### S860 — labelled deferred lows with no parent or a closed parent are reported; an unread parent is unchecked (#807 AC2, AC5; A80 check 1)
 **Covers:** F77
-- Given: the existing #724 public CLI fixture, with an open non-epic issue labelled `deferred-lows` and respectively a native null parent, a closed native parent, or a native parent whose issue record is absent.
+- Given: the existing #724 public CLI fixture, with an open non-epic issue labelled `deferred-lows` and respectively a native null parent, a closed native parent, or a native parent whose issue record is absent. The first two snapshots also label the open holding epic `deferred-lows` so its cap is checked.
 - When: `backlog-drift.sh` reads the snapshot through fake `gh`.
 - Then: the first two produce a `deferred-lows parent` finding with the issue URL, and the unread parent produces `unchecked:` and `result=incomplete`. Existing body/native relation drift is insufficient evidence for this check.
 - Seam: public CLI and `test/fixtures/backlog-724-gh.py`; case `test/cases/s860_backlog_orphans.sh`.
