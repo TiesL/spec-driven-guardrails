@@ -3243,6 +3243,23 @@ duties, with short pointers in the wrap-up and release-merge steps. Existing
 contracts (A11, F76, role write scopes, A2) keep their meaning. QA owns the
 scenarios and their ids.
 
+### F79 — Orchestrator assigns disjoint ID ranges at first assigning dispatch (issue #832; epic #799)
+
+For parallel work items adding F, A, S or OB IDs, each item's orchestrator
+sets a range for each kind before dispatching its first stage that assigns
+that kind (Product for F, Architect for A, QA for S and OB). The range is
+sized from the brief and passed to the role; roles neither claim IDs nor
+coordinate ranges. The orchestrator computes the next free number across
+open `origin/*` branches and other open items' Pipeline-log range lines,
+records a per-kind range line in its item's Pipeline log (for example,
+`S820-S827 #813`), records one line on the other item when another
+orchestrator is active, then re-reads the ledgers once. If ranges overlap,
+the higher-numbered issue moves its range before dispatch. If the role
+reports that its range is too short, the orchestrator extends it by the
+same step before the role uses further IDs. Duplicate detection and
+renumbering remain the backstop. A future manager checks that each item
+has its ledger line; it does not allocate IDs.
+
 ## Non-functional characteristics
 
 ### Security
