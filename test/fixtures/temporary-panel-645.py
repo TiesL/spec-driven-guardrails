@@ -2134,11 +2134,13 @@ SUBSTITUTIONS = {
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
-# EDIT, A54 D6): the only paths released from the byte pin. Their behaviour is
-# guarded by T3/T5, S759-S764 and the merge-guard scenarios, not here.
+# EDIT, A54 D6) releases two paths. A79 addendum 1 (#813, D813-3) releases
+# read-command.py from this byte pin. Their behavior is
+# covered by the respective guard, reader and completion scenarios.
 RELEASED = {
     'hooks/git-guardrails': 'A71 addendum 1 (#767)',
     'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
+    'hooks/read-command.py': 'A79 (#813)',
 }
 PRESERVATION_BASE = 'b22b4760fa3dcfd79a1c2557899bd735c6fafefc'
 PINNED_DIRS = ('hooks', 'skills/pre-merge-review')
@@ -2160,12 +2162,18 @@ def apply_pairs(data, pairs):
 
 
 def released_oracle(table):
-    """593/released/set: at most the two fixed paths, each a pinned path that
-    exists at the merge base, each mapped to A71 addendum 1. Losing a path is
-    caught by the byte comparison, not here."""
-    ok = (isinstance(table, dict) and len(table) <= 2
+    """593/released/set: only accepted, path-specific releases from the byte pin.
+
+    Losing a path is caught by the byte comparison, not here.
+    """
+    allowed = {
+        'hooks/git-guardrails': 'A71 addendum 1 (#767)',
+        'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
+        'hooks/read-command.py': 'A79 (#813)',
+    }
+    ok = (isinstance(table, dict) and len(table) <= len(allowed)
           and all(any(p.startswith(d + '/') for d in PINNED_DIRS) and at_base(p) is not None
-                  and v == 'A71 addendum 1 (#767)' for p, v in table.items()))
+                  and allowed.get(p) == v for p, v in table.items()))
     return [] if ok else ['593/released/set']
 
 
@@ -2195,9 +2203,9 @@ def preservation_checks():
     candidates += [p.relative_to(ROOT).as_posix() for directory in PINNED_DIRS
                    for p in (ROOT / directory).rglob('*') if p.is_file()]
 
-    # The released table (#767): exactly two fixed paths, with its own controls.
+    # The released table (#767, #813): exactly the three accepted paths.
     check(not released_oracle(RELEASED), '593/released/set/control')
-    check(sorted(RELEASED) == ['hooks/git-guardrails', 'skills/pre-merge-review/scenario-gate.sh'],
+    check(sorted(RELEASED) == ['hooks/git-guardrails', 'hooks/read-command.py', 'skills/pre-merge-review/scenario-gate.sh'],
           '593/released/set/exact-paths')
     third = dict(RELEASED, **{'hooks/agent-dispatch.py': 'A71 addendum 1 (#767)'})
     check(bool(released_oracle(third)), '593/released/set/third-path', 'mutation')
@@ -2207,6 +2215,8 @@ def preservation_checks():
     check(bool(released_oracle(absent)), '593/released/set/absent-at-merge-base', 'mutation')
     swapped = {'hooks/git-guardrails': 'A71 addendum 1 (#767)', 'hooks/not-at-merge-base': 'A71 addendum 1 (#767)'}
     check(bool(released_oracle(swapped)), '593/released/set/swapped-for-absent', 'mutation')
+    wrong_reader_label = dict(RELEASED, **{'hooks/read-command.py': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(wrong_reader_label)), '593/released/set/wrong-reader-label', 'mutation')
 
     def expected_bytes(path, subs):
         """Merge-base bytes with the path's SUBSTITUTIONS pairs, then the

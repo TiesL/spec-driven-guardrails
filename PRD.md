@@ -334,6 +334,43 @@ only on the current branch misses the first category. `mattpocock`'s version
 blocks *all* `git push` — adopting that here would break the mandatory
 feature-branch pushes and the existing `SessionEnd` hook.
 
+**The guard judges the repository the command acts on, including after a
+`cd` (A79, #813).** A leading `cd <dir> && git commit ...` (also `;`, and a
+chain of several `cd`s, each relative to the previous one) is judged against
+`<dir>`, exactly as `git -C <dir>` would be. A role agent that commits in its
+own clone from a session checkout on `main` is therefore not refused, and a
+session on a `wip/*` branch that `cd`s into a checkout on `main` before
+committing or pushing is refused. A line break directly after `&&`, `||`,
+`|` or `;` ends the segment, so the next line is judged as its own command
+rather than swallowed into the previous one. Where the guard reads no
+directory (`reset --hard`, `clean -f`, `branch -D`, `checkout .`/`restore .`,
+`push` with an explicit non-`HEAD` refspec), `cd` changes nothing: those stay
+refused as before.
+
+**A `cd` the guard cannot follow** (a variable or command substitution, `cd -`,
+`pushd`, a subshell, a `cd` inside `if`/`while`, a conditional or piped `cd`,
+a directory that does not exist) is never silently judged against the session
+directory. The guard fails closed exactly where the verdict depends on the
+directory: it refuses `git commit`, a `git push` with no refspec or a `HEAD`
+refspec, and `gh pr merge`, and every other command passes. The block message
+names the way out: run it as `git -C <absolute dir> <subcommand> ...`, without
+the `cd`. An absolute `-C` after an unreadable `cd` is not refused. Branch
+creation skips its issue-existence lookup with a visible warning instead of
+judging the wrong repository.
+
+**Line continuations and comments do not hide a command.** A backslash at the
+end of a line (`git status && \` followed by `git push origin main`) joins the
+lines the way the shell does, and a `#` comment ends at its line break; the
+next line is judged as the command it is. **File-descriptor redirections are
+not backgrounding.** `2>&1`, `>&2` and `&>` are read as redirections, so
+`cd <clone> && git commit -m x 2>&1` after a known `cd` is judged in `<clone>`
+and not refused as a `cd` the guard cannot follow.
+**A redirection word is never a push argument.** `2>/dev/null`, `2>&1`, `>file`,
+`<file` and `&>file` are not read as a refspec or any other argument, so
+`git push origin 2>/dev/null` from a session on `main` is refused exactly like
+`git push origin`; a push with a real explicit refspec keeps its verdict with
+or without the redirection.
+
 What this hook by definition *cannot* see is anything outside the agentic
 loop: a command TiesL types himself in his terminal never passes through it.
 That gap isn't an implementation detail but a property of `PreToolUse`, and
@@ -2151,10 +2188,12 @@ changes on the work-item issue as a git-format unified diff produced with
 `base_sha256` and `result_sha256`. Reconstruction applies the diff to
 `git show <base>:TEST-SCENARIOS.md` outside the repository and verifies both
 file hashes; any mismatch fails closed. Base64 of the same unified diff is
-the transport fallback if a hash fails in transit. An artifact exceeding the
-65,536-character comment limit leaves the handoff unresolved and triggers
-consideration of the pushed-ref alternative; this entry does not specify that
-alternative. Empty diffs are explicit. A local working tree alone is insufficient.
+the transport fallback if a hash fails in transit. Above the 65,536-character
+comment limit, QA publishes the same scenario diff as an ordered chain of
+comments, with the report first. The comparison takes the comment IDs in order
+and concatenates their payloads to reconstruct the diff. A single-comment
+artifact works as before. Empty diffs are explicit. A local working tree alone
+is insufficient.
 After the Developer returns, the orchestrator performs a read-only OR46(c)
 comparison of the whole committed scenario file byte for byte against the
 reconstructed QA file and logs the command, artifact link, compared identities

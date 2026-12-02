@@ -125,6 +125,18 @@ current_branch() {
   fi
 }
 
+# Whether the repository the command acts on has a commit. Reads the same
+# repository as `current_branch`: the command's path options (`-C`,
+# `--git-dir`, `--work-tree`) applied from `$workdir`. Dropping them would
+# judge the directory a `cd` moved to instead (A79 "Violated when").
+head_exists() {
+  if [ "${#path_options[@]}" -gt 0 ]; then
+    git -C "$workdir" "${path_options[@]}" rev-parse --verify HEAD >/dev/null 2>&1
+  else
+    git -C "$workdir" rev-parse --verify HEAD >/dev/null 2>&1
+  fi
+}
+
 block() {
   echo "Blocked by git-guardrails: $1" >&2
   echo "" >&2
@@ -133,6 +145,35 @@ block() {
   echo "If this is really necessary, turn off the guard explicitly for this one command:" >&2
   echo "  CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 <command>" >&2
   exit 2
+}
+
+# A79 (#813): after a `cd` the reader could not follow (a `u` record), or into
+# a directory that does not exist, `dir_unknown` holds the reason and
+# `workdir` is back at the session directory. Only verdicts that read the
+# directory care; they call this immediately before that read. An absolute
+# `-C` or `--git-dir` makes git ignore the cwd, so the verdict stands.
+has_absolute_path_option() {
+  local i=0 count="${#path_options[@]}"
+  while [ "$i" -lt "$count" ]; do
+    case "${path_options[$i]}" in
+      -C|--git-dir)
+        case "${path_options[$((i + 1))]:-}" in /*) return 0 ;; esac
+        i=$((i + 2)) ;;
+      --work-tree) i=$((i + 2)) ;;
+      --git-dir=/*) return 0 ;;
+      *) i=$((i + 1)) ;;
+    esac
+  done
+  return 1
+}
+
+require_known_workdir() {
+  [ -n "$dir_unknown" ] || return 0
+  has_absolute_path_option && return 0
+  block "$1 after a cd the guard cannot follow ($dir_unknown)" \
+"the guard cannot tell which repository this command acts on, so it
+       cannot check for main. Run it as git -C <absolute dir> <subcommand> ...,
+       without the cd."
 }
 
 # Determines the destination of one refspec. `feature:main` yields `main`,
@@ -178,11 +219,24 @@ check_branch_creation() {
     return 0
   fi
 
-  local issue_number state status
+  local issue_number state status lookup_dir
   issue_number="${branch#*/}"
   issue_number="${issue_number%%-*}"
 
-  state="$(gh issue view "$issue_number" --json state --jq .state 2>/dev/null)"
+  # A79 (#813): the issue is looked up in the repository the command acts
+  # on: the cd directory, then the command's own -C/--git-dir/--work-tree.
+  if [ -n "$dir_unknown" ] && ! has_absolute_path_option; then
+    echo "warning: issue-first branch guard can't tell which repository this command acts on after a cd it cannot follow ($dir_unknown) and skips the issue-existence check." >&2
+    return 0
+  fi
+  if [ "${#path_options[@]}" -gt 0 ]; then
+    lookup_dir="$(git -C "$workdir" "${path_options[@]}" rev-parse --show-toplevel 2>/dev/null)"
+  else
+    lookup_dir="$(git -C "$workdir" rev-parse --show-toplevel 2>/dev/null)"
+  fi
+  [ -n "$lookup_dir" ] || lookup_dir="$workdir"
+
+  state="$(cd "$lookup_dir" && gh issue view "$issue_number" --json state --jq .state 2>/dev/null)"
   status=$?
   if [ "$status" -ne 0 ] || [ -z "$state" ]; then
     echo "warning: issue-first branch guard couldn't consult issue #$issue_number (no network or no access) and skips the check." >&2
@@ -305,6 +359,15 @@ judge_gh_segment() {
   done
 
   [ "${positions[0]:-}" = "pr" ] && [ "${positions[1]:-}" = "merge" ] || return 0
+
+  # A79 Q2 (#813): after a cd the guard cannot follow, every merge-guard read
+  # would judge the session repository while gh merges in another one.
+  if [ -n "$dir_unknown" ] && [ "${merge_guard_off:-0}" -ne 1 ]; then
+    block "gh pr merge after a cd the guard cannot follow ($dir_unknown)" \
+"the merge guard cannot tell which repository this merge acts on, so it
+       cannot check that PR's review marker and CI. Run gh pr merge
+       without the cd."
+  fi
 
   if [ "$repo_count" -gt 0 ]; then
     if [ "$repo_count" -ne 1 ] || ! identity="$(merge_repository_identity "$repo")"; then
@@ -675,7 +738,7 @@ check_link2_guard() {
   fi
 
   local output findings warnings
-  output="$("$gate" "$project_root" "$number" 2>/dev/null)"
+  output="$(cd "$workdir" && "$gate" "$project_root" "$number" 2>/dev/null)"
   warnings="$(LC_ALL=C grep '^link2-unchecked: ' <<<"$output")"
   if [ -n "$warnings" ]; then
     printf 'warning: merge-guard link-2 check was unchecked:\n%s\n' "$warnings" >&2
@@ -1265,7 +1328,8 @@ judge_segment() {
       # project is, by definition, on main, and that step is documented that
       # way in the `adopt-workflow` skill under "Setting up a new (related)
       # project" (reached from WORKFLOW.md's routing table).
-      if git -C "$workdir" rev-parse --verify HEAD >/dev/null 2>&1; then
+      require_known_workdir "git commit"
+      if head_exists; then
         if is_main "$(current_branch)"; then
           block "git commit on main" "${REASON_COMMIT_ON_MAIN:-main gets its changes via a PR. Make a branch first.}"
         fi
@@ -1335,6 +1399,7 @@ judge_segment() {
 
       if [ "${#refspecs[@]}" -eq 0 ]; then
         # No refspec: where this goes depends on the current branch.
+        require_known_workdir "git push"
         is_main "$(current_branch)" && block "git push from main" \
           "main is checked out, so this push goes to main. Work on a feature branch."
         return 0
@@ -1343,6 +1408,7 @@ judge_segment() {
       for arg in "${refspecs[@]}"; do
         local target; target="$(refspec_target "$arg")"
         if [ "$target" = "HEAD" ]; then
+          require_known_workdir "git push"
           is_main "$(current_branch)" && block "git push origin HEAD from main" \
             "HEAD points to main here, so this push goes to main."
         elif is_main "$target"; then
@@ -1357,7 +1423,17 @@ judge_segment() {
 # segment. Defaults to the current working directory; the stream overwrites
 # it as the first record. That order is guaranteed, but the fallback belongs
 # before it: a segment is already judged during the loop.
+#
+# A79 (#813): a later `c` is the directory a `cd` moved to, for every
+# following segment; a `u` says that directory is unknown. Both reset
+# command-scoped state: `dir_unknown` is set until the next `c` into an
+# existing directory, and `workdir` falls back to the session directory, so
+# an absolute `-C` can still be judged. The reader never touches the
+# filesystem: whether the directory exists is judged here.
 workdir="$PWD"
+session_workdir=""
+dir_unknown=""
+first_record=1
 tokens=()
 path_options=()
 
@@ -1366,8 +1442,33 @@ while IFS= read -r -d '' record; do
   # characters, and those would make a `%%` construct misfire.
   kind="${record:0:1}"
   value="${record:1}"
+  if [ "$first_record" -eq 1 ]; then
+    first_record=0
+    if [ "$kind" = c ]; then
+      [ -n "$value" ] && workdir="$value"
+      session_workdir="$workdir"
+      continue
+    fi
+    session_workdir="$workdir"
+  fi
   case "$kind" in
-    c) [ -n "$value" ] && workdir="$value" ;;
+    c)
+      # A cd into a directory the shell cannot enter fails; after `;` the
+      # shell runs on in the old directory (A79, R2-c).
+      if [ -d "$value" ] && [ -x "$value" ]; then
+        workdir="$value"
+        dir_unknown=""
+      else
+        workdir="$session_workdir"
+        dir_unknown="missing-directory"
+      fi ;;
+    u)
+      workdir="$session_workdir"
+      case "$value" in
+        expansion|oldpwd|home|cdpath|arguments|subshell|compound|pipeline|conditional|operator|unrecognized)
+          dir_unknown="$value" ;;
+        *) dir_unknown="unrecognized" ;;
+      esac ;;
     t) tokens+=("$value") ;;
     e)
       if [ "${#tokens[@]}" -gt 0 ]; then

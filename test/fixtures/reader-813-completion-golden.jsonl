@@ -1,0 +1,83 @@
+{"command": "git status", "tokens": [["word", "git"], ["word", "status"]]}
+{"command": "git push", "tokens": [["word", "git"], ["word", "push"]]}
+{"command": "git push origin HEAD", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", "HEAD"]]}
+{"command": "git push origin main", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", "main"]]}
+{"command": "git push origin HEAD:main", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", "HEAD:main"]]}
+{"command": "git push --force origin main", "tokens": [["word", "git"], ["word", "push"], ["word", "--force"], ["word", "origin"], ["word", "main"]]}
+{"command": "git push origin +main", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", "+main"]]}
+{"command": "git push origin :main", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", ":main"]]}
+{"command": "git push --all origin", "tokens": [["word", "git"], ["word", "push"], ["word", "--all"], ["word", "origin"]]}
+{"command": "git push --mirror origin", "tokens": [["word", "git"], ["word", "push"], ["word", "--mirror"], ["word", "origin"]]}
+{"command": "FOO=1 git push origin main", "tokens": [["word", "FOO=1"], ["word", "git"], ["word", "push"], ["word", "origin"], ["word", "main"]]}
+{"command": "git push -u origin HEAD", "tokens": [["word", "git"], ["word", "push"], ["word", "-u"], ["word", "origin"], ["word", "HEAD"]]}
+{"command": "git push origin feature/work", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", "feature/work"]]}
+{"command": "git reset --hard", "tokens": [["word", "git"], ["word", "reset"], ["word", "--hard"]]}
+{"command": "git reset --hard HEAD~1", "tokens": [["word", "git"], ["word", "reset"], ["word", "--hard"], ["word", "HEAD~1"]]}
+{"command": "git reset --soft HEAD~1", "tokens": [["word", "git"], ["word", "reset"], ["word", "--soft"], ["word", "HEAD~1"]]}
+{"command": "GIT_TRACE=1 git reset --hard", "tokens": [["word", "GIT_TRACE=1"], ["word", "git"], ["word", "reset"], ["word", "--hard"]]}
+{"command": "CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 git reset --hard", "tokens": [["word", "CLAUDE_WORKFLOW_GUARDRAILS_OFF=1"], ["word", "git"], ["word", "reset"], ["word", "--hard"]]}
+{"command": "FOO=bar GIT_TRACE=1 git clean -fd", "tokens": [["word", "FOO=bar"], ["word", "GIT_TRACE=1"], ["word", "git"], ["word", "clean"], ["word", "-fd"]]}
+{"command": "git clean -n --exclude=foo", "tokens": [["word", "git"], ["word", "clean"], ["word", "-n"], ["word", "--exclude=foo"]]}
+{"command": "git branch -D feature/old", "tokens": [["word", "git"], ["word", "branch"], ["word", "-D"], ["word", "feature/old"]]}
+{"command": "git branch --delete --force oud", "tokens": [["word", "git"], ["word", "branch"], ["word", "--delete"], ["word", "--force"], ["word", "oud"]]}
+{"command": "git branch --format=%(refname:short)-DEV", "tokens": [["word", "git"], ["word", "branch"], ["word", "--format=%(refname:short)-DEV"]]}
+{"command": "git checkout -- .", "tokens": [["word", "git"], ["word", "checkout"], ["word", "--"], ["word", "."]]}
+{"command": "git checkout ./", "tokens": [["word", "git"], ["word", "checkout"], ["word", "./"]]}
+{"command": "git restore ./.", "tokens": [["word", "git"], ["word", "restore"], ["word", "./."]]}
+{"command": "git checkout -b feature/1-new", "tokens": [["word", "git"], ["word", "checkout"], ["word", "-b"], ["word", "feature/1-new"]]}
+{"command": "git switch -c wip/2-x", "tokens": [["word", "git"], ["word", "switch"], ["word", "-c"], ["word", "wip/2-x"]]}
+{"command": "git commit -m '-n' --no-verify", "tokens": [["word", "git"], ["word", "commit"], ["word", "-m"], ["word", "-n"], ["word", "--no-verify"]]}
+{"command": "git commit -m \"\"", "tokens": [["word", "git"], ["word", "commit"], ["word", "-m"], ["word", ""]]}
+{"command": "git commit -m 'a; git push origin main'", "tokens": [["word", "git"], ["word", "commit"], ["word", "-m"], ["word", "a; git push origin main"]]}
+{"command": "git add . && git reset --hard", "tokens": [["word", "git"], ["word", "add"], ["word", "."], ["operator", "&&"], ["word", "git"], ["word", "reset"], ["word", "--hard"]]}
+{"command": "git status; git log --oneline -3", "tokens": [["word", "git"], ["word", "status"], ["operator", ";"], ["word", "git"], ["word", "log"], ["word", "--oneline"], ["word", "-3"]]}
+{"command": "git status || git log", "tokens": [["word", "git"], ["word", "status"], ["operator", "||"], ["word", "git"], ["word", "log"]]}
+{"command": "git log | head -3", "tokens": [["word", "git"], ["word", "log"], ["operator", "|"], ["word", "head"], ["word", "-3"]]}
+{"command": "git status |& cat", "tokens": [["word", "git"], ["word", "status"], ["operator", "|&"], ["word", "cat"]]}
+{"command": "make & git status", "tokens": [["word", "make"], ["operator", "&"], ["word", "git"], ["word", "status"]]}
+{"command": "git status\ngit push origin main", "tokens": [["word", "git"], ["word", "status"], ["operator", "\n"], ["word", "git"], ["word", "push"], ["word", "origin"], ["word", "main"]]}
+{"command": "git status && \ngit log", "tokens": [["word", "git"], ["word", "status"], ["operator", "&&"], ["operator", "\n"], ["word", "git"], ["word", "log"]]}
+{"command": "git commit -m \"line one\nline two && more\"", "tokens": [["word", "git"], ["word", "commit"], ["word", "-m"], ["word", "line one\nline two && more"]]}
+{"command": "git commit -F - <<'EOF'\ngit push origin main\nEOF\ngit status", "tokens": [["word", "git"], ["word", "commit"], ["word", "-F"], ["word", "-"], ["word", "<<EOF"], ["operator", "\n"], ["word", "git"], ["word", "status"]]}
+{"command": "git status # a comment; git push", "tokens": [["word", "git"], ["word", "status"]]}
+{"command": "git -C /path status", "tokens": [["word", "git"], ["word", "-C"], ["word", "/path"], ["word", "status"]]}
+{"command": "git -C ../other push origin HEAD", "tokens": [["word", "git"], ["word", "-C"], ["word", "../other"], ["word", "push"], ["word", "origin"], ["word", "HEAD"]]}
+{"command": "gh pr merge 12 --squash --delete-branch", "tokens": [["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "12"], ["word", "--squash"], ["word", "--delete-branch"]]}
+{"command": "gh pr view --json comments", "tokens": [["word", "gh"], ["word", "pr"], ["word", "view"], ["word", "--json"], ["word", "comments"]]}
+{"command": "case x in a) git status;; esac", "tokens": [["word", "case"], ["word", "x"], ["word", "in"], ["word", "a)"], ["word", "git"], ["word", "status"], ["operator", ";;"], ["word", "esac"]]}
+{"command": "echo 'quoted ; separators && here' && git status", "tokens": [["word", "echo"], ["word", "quoted ; separators && here"], ["operator", "&&"], ["word", "git"], ["word", "status"]]}
+{"command": "for f in a b; do git add \"$f\"; done", "tokens": [["word", "for"], ["word", "f"], ["word", "in"], ["word", "a"], ["word", "b"], ["operator", ";"], ["word", "do"], ["word", "git"], ["word", "add"], ["word", "$f"], ["operator", ";"], ["word", "done"]]}
+{"command": "git commit -m \"$(printf 'x')\"", "tokens": [["word", "git"], ["word", "commit"], ["word", "-m"], ["word", "$(printf 'x')"]]}
+{"command": "printf '%s\\n' x | git hash-object --stdin", "tokens": [["word", "printf"], ["word", "%s\\n"], ["word", "x"], ["operator", "|"], ["word", "git"], ["word", "hash-object"], ["word", "--stdin"]]}
+{"command": "git status\n", "tokens": [["word", "git"], ["word", "status"], ["operator", "\n"]]}
+{"command": "git status && \\\ngit push origin main", "tokens": [["word", "git"], ["word", "status"], ["operator", "&&"], ["word", "git"], ["word", "push"], ["word", "origin"], ["word", "main"]]}
+{"command": "git \\\npush origin main", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", "main"]]}
+{"command": "git status;\\\ngit commit -m x", "tokens": [["word", "git"], ["word", "status"], ["operator", ";"], ["word", "git"], ["word", "commit"], ["word", "-m"], ["word", "x"]]}
+{"command": "git commit -m \"a\\\nb\"", "tokens": [["word", "git"], ["word", "commit"], ["word", "-m"], ["word", "ab"]]}
+{"command": "git commit -m 'a\\\nb'", "tokens": [["word", "git"], ["word", "commit"], ["word", "-m"], ["word", "a\\\nb"]]}
+{"command": "git status # c\ngit push origin main", "tokens": [["word", "git"], ["word", "status"], ["word", "git"], ["word", "push"], ["word", "origin"], ["word", "main"]]}
+{"command": "git status x#; git push origin main", "tokens": [["word", "git"], ["word", "status"], ["word", "x"]]}
+{"command": "echo a#b && git push", "tokens": [["word", "echo"], ["word", "a"]]}
+{"command": "# only a comment\ngit push", "tokens": [["word", "git"], ["word", "push"]]}
+{"command": "git commit -m x 2>&1 && git push", "tokens": [["word", "git"], ["word", "commit"], ["word", "-m"], ["word", "x"], ["redirect", "2>&1"], ["operator", "&&"], ["word", "git"], ["word", "push"]]}
+{"command": "git status >&2; git push", "tokens": [["word", "git"], ["word", "status"], ["redirect", ">&2"], ["operator", ";"], ["word", "git"], ["word", "push"]]}
+{"command": "git status &>/dev/null; git push", "tokens": [["word", "git"], ["word", "status"], ["redirect", "&>/dev/null"], ["operator", ";"], ["word", "git"], ["word", "push"]]}
+{"command": "git status &>>log; git push", "tokens": [["word", "git"], ["word", "status"], ["redirect", "&>>log"], ["operator", ";"], ["word", "git"], ["word", "push"]]}
+{"command": "git status 1<&0; git push", "tokens": [["word", "git"], ["word", "status"], ["word", "1<"], ["operator", "&"], ["word", "0"], ["operator", ";"], ["word", "git"], ["word", "push"]]}
+{"command": "git status >&-; git push", "tokens": [["word", "git"], ["word", "status"], ["word", ">"], ["operator", "&"], ["word", "-"], ["operator", ";"], ["word", "git"], ["word", "push"]]}
+{"command": "git status & git push", "tokens": [["word", "git"], ["word", "status"], ["operator", "&"], ["word", "git"], ["word", "push"]]}
+{"command": "git push origin 2>/dev/null", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["redirect", "2>/dev/null"]]}
+{"command": "git push origin 2> /dev/null", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["redirect", "2> /dev/null"]]}
+{"command": "git push origin >out.log", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["redirect", ">out.log"]]}
+{"command": "git push origin <in.txt", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", "<in.txt"]]}
+{"command": "git push origin >/dev/null 2>&1", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["redirect", ">/dev/null"], ["redirect", "2>&1"]]}
+{"command": "gh pr merge 5 --squash --delete-branch 2>&1", "tokens": [["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"], ["word", "--squash"], ["word", "--delete-branch"], ["redirect", "2>&1"]]}
+{"command": "gh pr merge 5 --squash --delete-branch > out.log", "tokens": [["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"], ["word", "--squash"], ["word", "--delete-branch"], ["redirect", "> out.log"]]}
+{"command": "cd /r 2>/dev/null && gh pr merge 5 --squash", "tokens": [["word", "cd"], ["word", "/r"], ["redirect", "2>/dev/null"], ["operator", "&&"], ["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"], ["word", "--squash"]]}
+{"command": "chdir /r && gh pr merge 5", "tokens": [["word", "chdir"], ["word", "/r"], ["operator", "&&"], ["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"]]}
+{"command": "cd>/dev/null /r && gh pr merge 5", "tokens": [["word", "cd>/dev/null"], ["word", "/r"], ["operator", "&&"], ["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"]]}
+{"command": "cd${IFS}/r && gh pr merge 5", "tokens": [["word", "cd${IFS}/r"], ["operator", "&&"], ["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"]]}
+{"command": "HOME=/x cd && gh pr merge 5", "tokens": [["word", "HOME=/x"], ["word", "cd"], ["operator", "&&"], ["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"]]}
+{"command": "gh pr merge 5 --squash |& tee log", "tokens": [["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"], ["word", "--squash"], ["operator", "|&"], ["word", "tee"], ["word", "log"]]}
+{"command": "gh pr merge 5 --squash; echo done", "tokens": [["word", "gh"], ["word", "pr"], ["word", "merge"], ["word", "5"], ["word", "--squash"], ["operator", ";"], ["word", "echo"], ["word", "done"]]}
+{"command": "git push origin main 2>&1 | tail -3", "tokens": [["word", "git"], ["word", "push"], ["word", "origin"], ["word", "main"], ["redirect", "2>&1"], ["operator", "|"], ["word", "tail"], ["word", "-3"]]}

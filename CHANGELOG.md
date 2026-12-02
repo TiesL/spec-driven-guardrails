@@ -13,6 +13,9 @@ point.
 
 ## Unreleased
 
+- #698: QA scenario artifacts that exceed GitHub’s comment limit use an ordered
+  comment chain. The published comparison command reconstructs diff and base64
+  chains from their ordered IDs while retaining single-comment behavior.
 - #829: Record per-case timing and a slowest-case report in the test runner;
   partition the macOS suite across three verified matrix shards.
 
