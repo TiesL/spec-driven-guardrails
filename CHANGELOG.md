@@ -13,6 +13,12 @@ point.
 
 ## Unreleased
 
+- #698: QA scenario artifacts that exceed GitHub’s comment limit use an ordered
+  comment chain. The published comparison command reconstructs diff and base64
+  chains from their ordered IDs while retaining single-comment behavior.
+- #829: Record per-case timing and a slowest-case report in the test runner;
+  partition the macOS suite across three verified matrix shards.
+
 ## v0.9.0 — Process hygiene: work is checkpointed on `wip/<issue>-<slug>` branches and only checked heads reach the PR; the orchestrator core is always loaded; temporary role resources are removed only after safety checks. (2026-11-30)
 
 - #706: Checkpoint work on a shared `wip/<issue>-<slug>` branch and publish only

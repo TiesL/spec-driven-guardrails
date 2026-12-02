@@ -18,9 +18,13 @@
 # SKILL.md's "Security review triggers" table) — Auth/session, Secrets/
 # credentials, Deploy/CI configuration, Infrastructure as Code,
 # Sensitive/personal data, Untrusted input. Matched against the PR's own
-# changed-file paths AND its title+body text (either signal is enough —
-# a category can be evidenced by a path shape, description language, or
-# both). Matching doesn't short-circuit: every one of the six is checked
+# changed-file paths always, plus its title+body text only when the file
+# list holds at least one non-Markdown file (A75, #761): a PR whose files
+# are all Markdown (.md/.markdown, any case) is documentation, and prose
+# that merely discusses a category is not evidence of one. Paths still
+# count on every PR, Markdown paths included. An EMPTY file list keeps the
+# prose (doubt resolves to the larger corpus), and a lookup failure stays
+# `thorough (lookup-failed)` before any Markdown test. Matching doesn't short-circuit: every one of the six is checked
 # every run, so a PR that matches several is reported with all of them,
 # never just the first hit.
 #
@@ -182,9 +186,17 @@ fi
 
 title_part="${titlebody_out%%$'\001'*}"
 body_part="${titlebody_out#*$'\001'}"
-corpus="$files_out
+
+# A75: prose joins the corpus unless every listed file is Markdown. Blank
+# lines are not files, so an empty list counts as "no Markdown-only proof".
+files_nonblank="$(grep -v '^[[:space:]]*$' <<<"$files_out")"
+if [ -z "$files_nonblank" ] || grep -qviE '\.(md|markdown)$' <<<"$files_nonblank"; then
+  corpus="$files_out
 $title_part
 $body_part"
+else
+  corpus="$files_out"
+fi
 
 matched=""
 i=0

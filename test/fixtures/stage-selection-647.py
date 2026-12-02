@@ -14,6 +14,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'test/fixtures'))
+from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
 # #706: exact QA-owned substitutions; never derive freezes from candidate bytes.
 import runpy
 WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
@@ -575,7 +577,7 @@ def valid_variant_controls(tmp, ident):
     if os.environ.get('STAGE_SELECTION_VALID_VARIANT') == '1':
         return
     copy = tmp / 'valid-variant'
-    shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+    copy_tracked(ROOT, copy)
     variants = {
         534: [('consultation-whitespace', 'policy/WORKFLOW.md',
                r'read\s+Running\s+the\s+pipeline', 'read   Running the pipeline'),
