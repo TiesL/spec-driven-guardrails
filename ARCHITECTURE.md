@@ -16902,6 +16902,130 @@ Tags: [V] verified on `bf76079`, [A] Architect decision.
 
 - Effort: small. About 30 script lines (twice, twin), 1 line in `check-commit`, 2 contract
   passages, one pair file, one case file.
+
+#### A77 addendum 1 (Architect, Planning, PR #844 round 1, 2026-12-02): pending mode is an argument, never an environment value — accepted
+
+Status: **accepted under human decision D695-1**
+([#695 comment](https://github.com/TiesL/spec-driven-guardrails/issues/695#issuecomment-7343116885)):
+"on #695 / PR #844; fix the environment-variable gap now". This addendum is the design route
+(OR17) for finding `pending-env-leaks-into-d6` (PR #844 round 1). It only tightens the gate,
+so it needs no further maintainer decision. It supersedes D2 and the variable wording in D5,
+Contract text, Violated when and Seams (2) and (4). D1, D3 and D4 are unchanged.
+Tags: [V] verified on `439642a`, [A] Architect decision.
+
+- **Measured.** [V] `check-traceability.sh` (root and template) enables pending mode when
+  `TRACEABILITY_ALLOW_PENDING` is `1` and `CI` is empty (lines 120 and 235). [V] `check` runs the
+  script as `"$target/check-traceability.sh" "$target"` (line 321) and passes its own
+  environment through unchanged, so `env -u CI TRACEABILITY_ALLOW_PENDING=1 ./check --no-tests`
+  turns pending mode on in what is meant to be the strict D6 run. Both Lens-Adapter runs and the
+  Reviewer reproduced this. [V] `check-commit` is the only assignment in the repository. A value
+  exported in a shell, a CI-less runner or a parent process still reaches every later
+  `./check --no-tests`. [V] `check` parses `--no-tests` and then an optional directory. Every
+  other caller of `check-traceability.sh` passes the project directory as `$1` or nothing.
+- **Cause.** D2 treats an environment value as proof of which entry point is running. Child
+  processes inherit the environment, so that proof can be forged by accident. An exact fix in
+  code would leave the design flaw in place: any variable name has the same leak. The
+  commit-time fact must travel in something that is not inherited, which is the argument
+  vector.
+- **D2' — the switch is an argument, passed one hop at a time.** [A]
+  - `check-commit` becomes
+    `CHECK_SKIP_SHELLCHECK=1 exec "$(dirname "${BASH_SOURCE[0]}")/check" --no-tests --allow-pending`.
+  - `check` accepts `--allow-pending` only directly after `--no-tests`:
+    `./check --no-tests [--allow-pending] [dir]`. In any other position the existing parse
+    treats it as the target directory and exits 1 (`check: directory does not exist`). `check`
+    passes `--allow-pending` as the first argument to `"$target/check-traceability.sh"` only
+    when it received it itself, and runs the script without it otherwise. Bash 3.2: use an
+    `if`/`else` or an array that is never empty, never an unquoted expansion under `set -u`.
+  - `check-traceability.sh` (root and template, byte-identical) takes
+    `[--allow-pending] [project]`. Pending mode is on only when its first argument is
+    `--allow-pending` and `CI` is unset or empty. A non-empty `CI` keeps the run strict even
+    with the argument, so CI stays strict twice over: `ci.yml` calls `./check` without the
+    argument, and GitHub Actions sets `CI=true`. After the optional switch, any argument that
+    starts with `-` is a usage error, `traceability: unknown option <arg>`, exit 2. A mistyped
+    switch therefore cannot fall through as a missing project directory, which would pass with
+    the "nothing to check" warning.
+  - Neither script reads, sets or clears `TRACEABILITY_ALLOW_PENDING`, and nothing else does.
+    An inherited value of that name, or of any other name, has no effect. The variable has not
+    been released (#695 is still on `release/799-pipeline-friction`), so no adopter depends on
+    it and no migration note is needed.
+  - This reverses D2's rejected alternative. D2 rejected a positional flag because `check`
+    would need commit-awareness. The finding shows that this awareness cannot be avoided: an
+    environment value only hides where it lives. One optional argument in `check` is a small
+    cost. Locality improves: `check-commit` is the only place that says "this is a commit",
+    `check` forwards that fact one hop, and the script decides. The `CHECK_SKIP_SHELLCHECK`
+    environment pattern stays as it is, because it only skips a warn-only step and relaxes no
+    gate.
+  - An adopter's own `check` calls `./check-traceability.sh .`, which stays strict whatever is
+    in its environment. To get commit-time acceptance, an adopter's `check-commit` path must pass
+    the argument through its own `check`. Without that it stays strict, which is today's
+    behavior and the safe default.
+- **D5' — where the marker is rejected.** [A] (1) Promotion: D6 runs exactly
+  `./check --no-tests`, which never carries `--allow-pending`, so a WIP head with a marker
+  cannot be promoted, whatever its environment holds. (2) CI and (3) merge: unchanged from D5.
+- **Residual, stated honestly.** A deliberate caller can still get a pending-mode pass by
+  running `./check-commit` or `./check --no-tests --allow-pending` (with `CI` empty), or by
+  editing the scripts. None of these is the D6 command. D6 evidence records the exact command
+  (WORKFLOW.md D6, OR46(e)), so a substitution shows up in the Pipeline log and is the same
+  class of act as `--no-verify`. In this repo, CI still turns the PR red and `check_ci_guard`
+  refuses the merge. In a CI-less adopter, D6 is the only stop, and it now holds against an
+  inherited environment. Nothing silent or ambient can relax it any longer.
+- **Contract text (exact).** In `check-traceability.sh` and `templates/check-traceability.sh`
+  (byte-identical, 3c4), replace the header line
+  `# TRACEABILITY_ALLOW_PENDING=1 accepts valid PRD markers only outside CI.` with these two lines:
+  `# --allow-pending (first argument; only check-commit's path passes it) accepts`
+  `# valid PRD markers only outside CI. No environment variable enables it.`
+  In the same header, after the line `#   ./check-traceability.sh .`, add the line
+  `#   ./check-traceability.sh --allow-pending .   # commit time only`.
+  The text of `skills/write-spec/SKILL.md` ("Only `check-commit` accepts this marker"),
+  `skills/role-contracts/SKILL.md` and PRD F13 names no variable. It stays true and is unchanged.
+  Not contract text but changed: `check-commit` (the argument replaces the variable) and
+  `check` (parse and forward; add `./check --no-tests --allow-pending [dir]` to its Usage
+  comment with "check-commit only: accept PRD pending markers"). `hooks/`, `ci.yml`,
+  `ORCHESTRATOR.md` and `orchestrator-rules.tsv` are unchanged.
+- **Violated when** (replaces the first three A77 clauses; the rest stand): the twins differ;
+  `check`, `check-commit`, either traceability script, `ci.yml` or any file in `hooks/` contains
+  `TRACEABILITY_ALLOW_PENDING`; anything other than `check-commit` passes `--allow-pending` to
+  `check`; `check` passes it to the script without having received it; pending mode is on with
+  `CI` non-empty; an inherited environment value changes the result of `./check --no-tests` on a
+  marker.
+- **Reviewer's two lows: out of scope, still deferred.** `pending-marker-unchecked-without-scenarios-file`
+  (code) concerns the existing missing-file early exit, a separate code path with no practical
+  impact today. `s851-fixture-comment-misdescribes` (test) is a readability fix. Neither changes
+  this decision. Both stay deferred lows under OR40, bundled in the PR's low issue. A77's
+  Violated-when clause "a marker passes a strict run" still stands, and the first low records
+  where the code departs from it. That departure is not a recorded exception.
+- **AC consistency (#695).** No AC is contradicted or narrowed. AC2 is strengthened: the strict
+  promotion check no longer depends on the caller's environment. The PRD F13 wording stays
+  accurate.
+- **Seams for QA.** These replace A77 Seams (2) and (4); (1), (3) and (5) stand, with every
+  "variable on" probe in (1) becoming the `--allow-pending` argument.
+  - (a) D6 against an inherited value: in a repository copy with a valid
+    `**Covered by:** pending (#695)` under covered F13,
+    `TRACEABILITY_ALLOW_PENDING=1 env -u CI "$repo/check" --no-tests "$repo"` exits non-zero and
+    names `F13` and `#695`. The same run with the variable unset stays red, as S854 does today.
+  - (b) Commit time still works: in the same copy, `env -u CI "$repo/check-commit"` exits 0 and
+    warns with `F13` and `#695`.
+  - (c) CI stays strict: `CI=true "$repo/check-commit"` and
+    `CI=true check-traceability.sh --allow-pending <fixture>` both exit non-zero and name the
+    marker.
+  - (d) The script ignores the environment: `env -u CI TRACEABILITY_ALLOW_PENDING=1
+    check-traceability.sh <fixture>` (no argument) is strict for both covered and uncovered
+    markers.
+  - (e) Argument hygiene: `check-traceability.sh --allow-pendng <fixture>` and
+    `check-traceability.sh <fixture> --x` exit 2 naming the option.
+    `"$repo/check" --allow-pending` (without `--no-tests`) exits non-zero and is not a pending
+    run.
+  - (f) Static ownership (S853 rewritten): `check-commit` contains `--allow-pending` exactly
+    once. `check` mentions it only in its parse, its forward and its Usage comment. No file in
+    `check`, `check-commit`, the two traceability twins, `.github/workflows/ci.yml` or `hooks/`
+    contains `TRACEABILITY_ALLOW_PENDING`. Neither `ci.yml` nor `hooks/` contains
+    `--allow-pending`. Twin bytes are equal.
+  - QA amends S851, S853 and S854 in TEST-SCENARIOS.md: the argument replaces the variable, and
+    S854 gains (a) and (b). S852's commit-mode runs switch to the argument. Red-before-green on
+    `439642a`: (a), (d) and (e) fail there, (f) fails on the old assignment, and (b) and (c) pass
+    on both heads (regression guards).
+- Effort: small. About 10 lines per traceability twin, about 6 in `check`, 1 in
+  `check-commit`, plus QA's case and scenario updates.
 ### A78 — A QA scenario artifact over the comment limit is a chain of ordered comments; the comparison command takes the ordered IDs (#698; epic #799; F60, F13) — Accepted 2026-12-01
 
 Status: **Accepted 2026-12-01** ([maintainer decision](https://github.com/TiesL/spec-driven-guardrails/issues/698#issuecomment-7302160491)). Architect, Planning. Base `release/799-pipeline-friction` `bf76079`. A78 is
