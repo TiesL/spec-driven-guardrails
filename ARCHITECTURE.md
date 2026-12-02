@@ -16627,10 +16627,14 @@ Evidence base: `release/799-pipeline-friction` = 5466525. Tags: [V] verified, [A
 
 ### A77 — A PRD-only pending marker: accepted by `check-commit`, rejected by every other run of link 1 (#695; epic #799; F13, F32, F38)
 
-Status: Architect, Planning, 2026-12-01. Base `release/799-pipeline-friction` `bf76079`. A77 is
-the next free number (heading grep over every remote branch: A75 is #761's, A76 is #687's).
-**Proposed — pending maintainer acceptance of contract text** (`templates/check-traceability.sh`,
-`skills/write-spec/SKILL.md`, `skills/role-contracts/SKILL.md`; listed under Contract text).
+Status: Architect, Planning, accepted 2026-12-01. Base `release/799-pipeline-friction`
+`bf76079`. A77 is the next free number (heading grep over every remote branch: A75 is
+#761's, A76 is #687's). The maintainer confirmed the yes recommendations for #695 in
+[the decision on #695](https://github.com/TiesL/spec-driven-guardrails/issues/695#issuecomment-7302159597):
+"The yes recommendations for 695, 698, 813, 807 are confirmed." That accepts the pending
+marker and its contract text (`templates/check-traceability.sh`, `skills/write-spec/SKILL.md`,
+`skills/role-contracts/SKILL.md`; listed under Contract text). It also accepts the existing
+red-CI refusal in `check_ci_guard` for AC2, with no dedicated merge-guard marker step.
 Tags: [V] verified on `bf76079`, [A] Architect decision.
 
 - **Measured.** [V] `check-commit` is `CHECK_SKIP_SHELLCHECK=1 exec check --no-tests`; `check`
@@ -16690,7 +16694,7 @@ Tags: [V] verified on `bf76079`, [A] Architect decision.
 - **Won't-fix weighed.** [A] The #646 bundled commit (one role commits both artifacts) keeps
   the code unchanged but breaks A4 write scope every time a work item adds an F-number, which
   Product's facts show is the normal path. The marker costs about 30 lines in one script (and
-  its twin), one variable in `check-commit` and two sentences of contract text. Recommendation:
+  its twin), one variable in `check-commit` and two sentences of contract text. Decision:
   build it.
 
 - **Contract text (exact passages).**
@@ -16722,6 +16726,7 @@ Tags: [V] verified on `bf76079`, [A] Architect decision.
 - **AC consistency (#695).** AC1, AC3, AC4: consistent. AC2 first bullet: consistent. AC2
   second bullet: met through `check_ci_guard` (CI is red), not a new merge-guard step; narrowed
   for a project without CI, where the guard warns and passes as today and D6 is the stop.
+  Product must amend AC2's second bullet to state this CI-dependent merge-guard behavior.
 
 - **Seams for QA.** (1) The script on fixture projects, variable on/off and `CI` set/unset:
   marked uncovered (pass + warning naming F and issue / fail), marked covered (pass + delete
