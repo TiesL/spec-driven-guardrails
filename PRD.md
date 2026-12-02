@@ -546,6 +546,14 @@ latent bug the original design didn't see), and gives a PRD without `F<n>` a
 **warning**, not a hard error. A check that fails on day one in one of the
 four projects is off by day two.
 
+When Product adds a PRD ID before QA can add its covering scenarios, a
+`**Covered by:** pending (#<issue>)` line directly under that heading allows
+the commit-time check to pass with a warning naming the ID and issue. QA
+removes the line when it commits the covering scenarios. Promotion's strict
+`./check --no-tests` and CI reject any remaining marker; the existing merge
+guard refuses a red CI check. In projects without CI, that guard warns and
+passes, while the strict promotion check still rejects the marker.
+
 *What this choice costs*: see "Known limitations" below (the OP5 case).
 
 The scope is bounded by decision c itself: the collector only reads headings
