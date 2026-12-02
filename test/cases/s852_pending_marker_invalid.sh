@@ -12,7 +12,7 @@ probe() {
   printf '%s\n' "$prd" > "$project/PRD.md"
   printf '%s\n' "$scenario" > "$project/TEST-SCENARIOS.md"
   for mode in commit strict; do
-    if [ "$mode" = commit ]; then out="$(env -u CI TRACEABILITY_ALLOW_PENDING=1 "$script" "$project" 2>&1)"; rc=$?; else out="$(env -u CI -u TRACEABILITY_ALLOW_PENDING "$script" "$project" 2>&1)"; rc=$?; fi
+    if [ "$mode" = commit ]; then out="$(env -u CI "$script" --allow-pending "$project" 2>&1)"; rc=$?; else out="$(env -u CI "$script" "$project" 2>&1)"; rc=$?; fi
     [ "$rc" -ne 0 ] || fail "S852/$label/$mode unexpectedly passed"
     assert_contains "S852/$label/$mode reason" "$expected" "$out"
   done

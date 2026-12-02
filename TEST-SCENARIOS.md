@@ -16328,26 +16328,26 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 ### S851 — a pending PRD marker is accepted only at commit time, with an actionable warning (#695 AC1, AC2; A77 D1–D3)
 **Covers:** F13, F32, F38
 - Given: a PRD ID heading whose first non-blank line is `**Covered by:** pending (#695)`, first without and then with a covering scenario.
-- When: link 1 runs with `TRACEABILITY_ALLOW_PENDING=1` and no `CI`, then strictly with the variable unset and with `CI=true` despite the variable.
-- Then: commit mode passes and warns with the ID and `#695`; once covered, it warns to delete the marker. Both strict runs fail for either marker, including when a scenario already covers the ID. An uncovered strict run also reports the missing scenario.
+- When: link 1 runs as `check-traceability.sh --allow-pending <dir>` with no `CI`; with `CI=true` despite the argument; and with no argument while an inherited `TRACEABILITY_ALLOW_PENDING=1` is in the environment (A77 addendum 1 seams c, d). Separately, `--allow-pendng <dir>` and `<dir> --x` are run (seam e).
+- Then: the argument run passes and warns with the ID and `#695`; once covered, it warns to delete the marker. The `CI=true` run and the no-argument run fail for either marker, including when a scenario already covers the ID, so an inherited environment value changes nothing. An uncovered strict run also reports the missing scenario. The two mistyped or misplaced options exit 2 and name the option.
 
 ### S852 — pending markers cannot excuse unrelated traceability errors or malformed placement (#695 AC3, AC4; A77 D1, D3)
 **Covers:** F13
 - Given: an unmarked uncovered PRD ID, a scenario covering a missing PRD ID, and separately a malformed `**Covered by:**` line, a valid marker after another non-blank line, or a marker under a non-ID heading.
-- When: link 1 runs in commit and strict modes.
+- When: link 1 runs in commit mode (`--allow-pending`) and in strict mode (no argument).
 - Then: each fixture fails for its named error in both modes. A pending marker is not a `Covers:` reference and cannot make the unrelated checks pass.
 
-### S853 — only check-commit enables pending mode and the template twin stays identical (#695 AC1, AC2; A77 D2)
+### S853 — only check-commit passes the pending argument, no environment variable carries it, and the template twin stays identical (#695 AC1, AC2; A77 addendum 1 D2', seam f)
 **Covers:** F13, F32
 - Given: the repository's check entry points and both traceability script copies.
 - When: their tracked text and bytes are examined.
-- Then: `check-commit` alone assigns `TRACEABILITY_ALLOW_PENDING=1`; `check`, CI and hooks contain no assignment, and the root and template scripts are byte-identical.
+- Then: `check-commit` contains `--allow-pending` exactly once; `check` mentions it only in its parse, its forward and its Usage comment; neither `ci.yml` nor `hooks/` contains it; none of `check`, `check-commit`, the two traceability scripts, `ci.yml` or `hooks/` contains `TRACEABILITY_ALLOW_PENDING`; and the root and template scripts are byte-identical.
 
-### S854 — strict D6 check refuses a pending marker before promotion (#695 AC2; A77 D5)
+### S854 — strict D6 check refuses a pending marker before promotion, whatever the environment holds (#695 AC2; A77 addendum 1 D5', seams a, b, c, e)
 **Covers:** F13, F32, F38
 - Given: an isolated copy of the repository with a valid pending marker under a covered PRD ID, so no unrelated coverage error explains the outcome.
-- When: `./check --no-tests` runs there with no pending-mode variable.
-- Then: it exits nonzero and names the marked ID and issue; removing only that marker makes the same check pass.
+- When: `./check --no-tests` runs there with no variable, and again with `TRACEABILITY_ALLOW_PENDING=1` inherited and `CI` unset; `check-commit` runs with `CI` unset and with `CI=true`; and `./check --allow-pending` runs without `--no-tests`.
+- Then: both `check --no-tests` runs exit nonzero and name the marked ID and issue, so an inherited value never relaxes D6; `check-commit` outside CI exits 0 and warns with `F13` and `#695`; `check-commit` with `CI=true` exits nonzero and names the marker; `check --allow-pending` alone exits nonzero as a missing directory, not a pending run; removing only the marker makes the strict check pass.
 
 ### S855 — A77's QA scope sentence and exact freeze allowance agree (#695 AC1; A77 D4)
 **Covers:** F13, F32
