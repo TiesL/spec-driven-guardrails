@@ -15,6 +15,8 @@
 #   ./check --no-tests [dir]   # only the static checks, optionally on a
 #                              # different directory (used by the test suite
 #                              # itself, which would otherwise call itself)
+#   ./check --no-tests --allow-pending [dir]
+#                              # check-commit only: accept PRD pending markers
 #
 # This repo deliberately has no package.json — that's not what governs the
 # CI-adoption predicates anymore (#248: has-check-command, an executable
@@ -28,9 +30,14 @@ set -uo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
 run_tests=1
+allow_pending=0
 if [ "${1:-}" = "--no-tests" ]; then
   run_tests=0
   shift
+  if [ "${1:-}" = "--allow-pending" ]; then
+    allow_pending=1
+    shift
+  fi
 fi
 
 own_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -318,9 +325,17 @@ fi
 # without assuming anything about an arbitrary external project.
 if [ -x "$target/check-traceability.sh" ]; then
   echo "check: traceability (link 1)"
-  if ! traceability_output="$("$target/check-traceability.sh" "$target" 2>&1)"; then
+  if [ "$allow_pending" = 1 ]; then
+    traceability_output="$("$target/check-traceability.sh" --allow-pending "$target" 2>&1)"
+  else
+    traceability_output="$("$target/check-traceability.sh" "$target" 2>&1)"
+  fi
+  traceability_status=$?
+  if [ "$traceability_status" -ne 0 ]; then
     report_error "check-traceability.sh reported a problem:"
     printf '%s\n' "$traceability_output" | sed 's/^/    /' >&2
+  else
+    printf '%s\n' "$traceability_output" | { grep '^traceability: warning' || true; } | sed 's/^/  /' >&2
   fi
 fi
 

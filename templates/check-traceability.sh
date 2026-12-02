@@ -5,6 +5,7 @@
 # Called from the project's own `check`:
 #
 #   ./check-traceability.sh .
+#   ./check-traceability.sh --allow-pending .   # commit time only
 #
 # Deliberately offline and without `gh`: this is the only link that needs
 # no network, and a check that needs network doesn't belong in a local
@@ -13,9 +14,22 @@
 #
 # No `eval`. This script reads text that isn't fully under its own control;
 # an ID that accidentally is a command must never execute anything.
-# TRACEABILITY_ALLOW_PENDING=1 accepts valid PRD markers only outside CI.
+# --allow-pending (first argument; only check-commit's path passes it) accepts
+# valid PRD markers only outside CI. No environment variable enables it.
 
 set -uo pipefail
+
+allow_pending=0
+if [ "${1:-}" = "--allow-pending" ]; then
+  [ -z "${CI:-}" ] && allow_pending=1
+  shift
+fi
+case "${1:-}" in
+  -*)
+    echo "traceability: unknown option $1" >&2
+    exit 2
+    ;;
+esac
 
 project="${1:-.}"
 prd="$project/PRD.md"
@@ -117,7 +131,7 @@ while IFS="$(printf '\t')" read -r id issue; do
     report "PRD.md:$issue has a malformed or misplaced Covered by marker"
   else
     pending_ids="${pending_ids}${id}"$'\t'"${issue}"$'\n'
-    if [ "${TRACEABILITY_ALLOW_PENDING:-}" = 1 ] && [ -z "${CI:-}" ]; then
+    if [ "$allow_pending" = 1 ]; then
       if grep -qx "$id" <<<"$(covers_tokens "$scenarios" | sort -u)"; then
         warn "$id is covered but still marked pending (#$issue): delete the marker line"
       else
@@ -232,7 +246,7 @@ fi
 # a piped printf.
 for id in $prd_ids; do
   if ! grep -qx "$id" <<<"$covered"; then
-    if [ "${TRACEABILITY_ALLOW_PENDING:-}" = 1 ] && [ -z "${CI:-}" ] \
+    if [ "$allow_pending" = 1 ] \
       && grep -q "^${id}"$'\t' <<<"$pending_ids"; then
       continue
     fi
