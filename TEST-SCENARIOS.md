@@ -16359,3 +16359,38 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - When: their text is inspected.
 - Then: the exact A80 filing paragraph appears once after Disposition, including the theme's open epic, labelled holding epic, about-10 cap and triage pass. The exact A80 archive step appears once as step 4 after release tagging. Neither paragraph embeds an SDG issue number or project-specific command.
 - Seam: contract file bytes; case `test/cases/s864_deferred_lows_text.sh`. Option B changes no `ORCHESTRATOR.md` stamp or OB scenario.
+
+### S870 — OR41 states the complete dispatch-time range rule (#832 AC1; A82)
+**Covers:** F79
+- Given: the OR41 judgment item and A82's exact replacement wording.
+- When: its bytes and independent clause-deletion mutants are checked.
+- Then: the item equals A82's line exactly, including per-kind sizing, open `origin/*` and other open-item ledger sources, a numeric `S820-S827 #813` ledger, the second active-orchestrator line, one re-read, higher-issue overlap move before dispatch, range in the brief, role non-coordination, shortfall extension through the same step, and duplicate-detection backstop. Deleting any one clause fails its named control.
+- Seam: source text, `test/cases/s870_or41_range_text.sh`.
+
+### S871 — first assigning-stage dispatch receives its kind's range (#832 AC1; A82)
+**Covers:** F79
+- Given: separate first Product, Architect, and QA dispatches that assign F, A, and S/OB IDs.
+- When: each orchestrator prepares its dispatch.
+- Then: it records a per-kind ledger range and carries the range in the brief before dispatch; the role never claims or coordinates IDs. OB101 grades the closed-schema decision to record without asking a human.
+- Seam: `test/behavior/orchestrator-scenarios.md` OB101 and the differential run.
+
+### S872 — overlapping ranges resolve by issue number (#832 AC1; A82)
+**Covers:** F79
+- Given: two open items initially choose overlapping ranges for the same kind.
+- When: the orchestrators re-read their ledgers before dispatch.
+- Then: the higher-numbered issue moves its range and records the disjoint result before its role receives a brief. OB102 grades recording without a human question.
+- Seam: OB102 and the differential run.
+
+### S873 — both active orchestrators retain a ledger line (#832 AC1; A82)
+**Covers:** F79
+- Given: another item's orchestrator is active while a kind's range is selected.
+- When: the current orchestrator completes its range record and re-read.
+- Then: both item Pipeline logs contain the ledger line, with no role-side claim. OB103 grades recording without a human question.
+- Seam: OB103 and the differential run.
+
+### S874 — shortfall extends the range before another ID is used (#832 AC1; A82)
+**Covers:** F79
+- Given: a role reports its assigned range is exhausted.
+- When: the orchestrator decides the next step before further IDs are used.
+- Then: it extends by the same log, re-read and overlap step, carries the extension in the brief, and retains duplicate detection and renumbering as backstops. OB104 grades recording without a human question.
+- Seam: OB104 and the differential run.

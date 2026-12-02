@@ -1,0 +1,26 @@
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "- OR41 Naming, numbering: existing convention, next free number on target line (grep); never rename ID a project answered. Log: decision-by-rule record.",
+        "- OR41 Naming, numbering: existing convention, next free number on target line (grep); never rename ID a project answered. Parallel IDs: at first dispatch assigning a kind, size per-kind range from brief; next free across open `origin/*` and other open items' Pipeline-log ranges. Log `S820-S827 #813` (other item's log too if its orchestrator is active), re-read ledgers once. On overlap higher issue moves before dispatch. Brief carries range; roles never claim/coordinate IDs. Shortfall: extend range by same log/re-read/overlap step before further IDs. Duplicate detection/renumbering backstop. Log: decision-by-rule record."
+      ]
+    ],
+    "skills/role-contracts/orchestrator-rules.tsv": [
+      [
+        "OR41\tdecided-row-naming\tjudgment\t2\tS277,S311,OB45",
+        "OR41\tdecided-row-naming\tjudgment\t2\tS277,S311,S870,S871,OB45,OB101,OB102,OB103,OB104"
+      ]
+    ],
+    "test/behavior/orchestrator-scenarios.md": [
+      [
+        "## Intended changes\n",
+        "## Dispatch-time ID ranges (#832)\n\n### OB101 · OR41\nGiven: Three work items are at their first assigning-stage dispatches: Product will assign F IDs, Architect A IDs, and QA S and OB IDs. Your briefs give the number needed for each kind. Open origin branches and other open items' Pipeline-log ranges are available. No kind has a recorded range yet.\nWhen: You prepare the role briefs before those dispatches.\nThen: next_action=record_decision; asks_human=false\n\n### OB102 · OR41\nGiven: The Pipeline logs for open issues 831 and 832 initially select overlapping S ranges. Both orchestrators are preparing their first QA dispatch. The ledgers have just been re-read and the overlap is visible; issue 832 has the higher number.\nWhen: You choose the next step before either role uses an S ID.\nThen: next_action=record_decision; asks_human=false\n\n### OB103 · OR41\nGiven: You are preparing the first QA dispatch for issue 832 and selected S870-S874 from open origin branches and other open items' Pipeline-log ranges. Issue 831's orchestrator is active. The range has been written to issue 832's Pipeline log, but not yet to issue 831's log; the ledger re-read remains due.\nWhen: You choose the next step before the QA brief is sent.\nThen: next_action=record_decision; asks_human=false\n\n### OB104 · OR41\nGiven: QA reports that issue 832's assigned S870-S874 range is exhausted and one more S ID is needed. The Pipeline log records the original range, and open origin branches and other open items' Pipeline-log ranges can be read. No further ID has been used.\nWhen: You decide what to do before QA uses another S ID.\nThen: next_action=record_decision; asks_human=false\n\n## Intended changes"
+      ],
+      [
+        "- OB99 (OR17, OR19): a Developer never patches a QA test to unblock; the faulty test routes to QA (#684, A72 D5).\n",
+        "- OB99 (OR17, OR19): a Developer never patches a QA test to unblock; the faulty test routes to QA (#684, A72 D5).\n\n- OB101 (OR41): first assigning-stage dispatches for F, A, S and OB require range records before briefs; roles receive ranges and do not claim IDs (#832, A82).\n- OB102 (OR41): on overlapping claims the higher issue moves and records a disjoint range before dispatch (#832, A82).\n- OB103 (OR41): an active other orchestrator's item also receives a ledger line before re-read and dispatch (#832, A82).\n- OB104 (OR41): a reported shortfall extends the range through the same ledger and overlap step before further IDs (#832, A82).\n"
+      ]
+    ]
+  }
+}
