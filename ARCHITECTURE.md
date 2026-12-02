@@ -17050,6 +17050,107 @@ Tags: [V] verified on `439642a`, [A] Architect decision.
     argument is parsed and that `CI` overrides it.
 - Effort: small. About 10 lines per traceability twin, about 6 in `check`, 1 in
   `check-commit`, plus QA's case and scenario updates.
+
+#### A77 addendum 2 (Architect, Planning, PR #844 rounds 1–2, 2026-12-02): the native hook shows passing pending warnings — RESERVED-PROTECTION EDIT, proposed
+
+**Status: proposed, awaiting the maintainer's OR43 decision below.** This is the
+OR20 redesign step after both Review rounds reported an open medium-or-higher
+finding, and the OR17 design route for `precommit-hook-hides-pending-warning`
+(Lens-Adapter 2, round 2, design/medium). The redesign review finds no broader
+change necessary: A77's marker grammar, D2' argument carrier, D5' strict D6/CI
+and D7' `check` warning filter remain sound. The missing Interface is the last
+hop from a successful `check-commit` through the native `hooks/pre-commit` to
+the committer. Tags: [V] inspected at `e17201b53e50131ae905b41da9d85d07460a5868`;
+[A] proposed design.
+
+- **Measured and cause.** [V] `hooks/pre-commit` captures both streams from
+  `check-commit` in `cc_out`, but reads that file only if `cc_status` is nonzero.
+  D7' makes a passing pending check print a line beginning with two spaces then
+  `traceability: warning` to stderr; its successful exit causes the native hook
+  to discard that line. S854 calls `check-commit` directly and cannot observe
+  this. The hook is the existing local-substitutable Seam for a real `git
+  commit`; adding a second wrapper would fail the deletion test by scattering
+  output policy across callers. The hook keeps its present Interface and Depth.
+- **D8 — successful output at the native hook.** [A] After the existing timeout
+  and nonzero-status arms, on a completed, zero-status `check-commit` only,
+  forward each captured line matching `^[[:space:]]*traceability: warning` to
+  the hook's stderr, preserving its bytes. Suppress every other successful
+  output, including `traceability: ok` and `check: ok`, so a clean commit stays
+  quiet. No match is success under `set -uo pipefail` and Bash 3.2. The
+  timeout/fail-open warning, nonzero/fail-closed header and full captured
+  failure output, budget, watchdog, and exit statuses are unchanged. The hook
+  does not parse pending markers or pass `--allow-pending`: `check-commit` alone
+  supplies that argument. This is the final forwarding hop of D7', not another
+  traceability decision.
+- **Exact hook change.** [A] Add this arm after the existing nonzero-status arm,
+  before its closing `fi`; leave that arm byte-identical:
+
+  ```bash
+  elif [ ! -e "$cc_flag" ]; then
+    grep -E '^[[:space:]]*traceability: warning' "$cc_out" >&2 || true
+  ```
+
+  The new arm follows the timeout arm, so a stopped run never reports a
+  captured fragment as a completed warning. No contract prose in
+  `skills/write-spec/SKILL.md`, `skills/role-contracts/SKILL.md`, `check` or
+  the traceability twins changes. A77 D7' gains this final hop; its earlier
+  claim that a passing `check-commit` shows the warning remains true.
+- **Claude/Codex path.** [A] The Claude PreToolUse `hooks/git-guardrails` and
+  optional Codex Bash merge guard do not run `check-commit` or consume its
+  output. A `git commit` from either runtime still reaches the installed
+  native pre-commit hook, so this edit needs no guard-bundle, guard-script or
+  adoption change. A direct `./check-commit` invocation retains D7' output.
+- **Protected text and pins.** [A] `hooks/pre-commit` is reserved contract text
+  under OR43 and remains whole-file byte-pinned by S593 at `b22b476`, after
+  its existing #706 WIP-branch pair; S725 also checks that hook's whole file
+  against its historical #706 table. This edit is a **RESERVED-PROTECTION
+  EDIT**, not covered by the earlier #695 yes decision or D695-1, which did not
+  authorize changing `hooks/`. If approved, keep both baselines and the three
+  existing S593 `RELEASED` entries unchanged. Record the exact old/new hook
+  arm as one count-1 literal pair in the existing
+  `test/fixtures/backlog-695-substitutions.json`, applied *after* #706's pair
+  by S593 and S725; do not add `hooks/pre-commit` to `RELEASED` or relax S725
+  to a partial check. The pair's old side is the existing closing `fi` of the
+  `cc_status` dispatch, and its new side is the D8 arm above followed by that
+  same `fi`; anchor the old side with the preceding escape-hatch echo so the
+  count-1 assertion names this dispatch, not another `fi`. QA updates S593
+  and S725 scenario prose; Developer updates their fixtures after QA's
+  scenario step. Both controls reject the omitted pair, one wrong byte and an extra
+  byte while accepting the exact post-#706 plus #695 bytes. No other pin or
+  baseline moves. This small, stable hook arm warrants an exact substitution;
+  releasing the full hook would lose more protection than this change needs.
+- **Maintainer question (OR43, yes/no).** May #695 add exactly the D8 warning
+  forwarding arm to reserved `hooks/pre-commit` and admit that one count-1
+  literal pair under S593 and S725, retaining both whole-file protections?
+  **Recommendation: yes.** Cost: one short hook arm, one shared literal pair,
+  S593/S725 scenario and fixture reconciliation, and a real-commit QA case.
+  A no leaves #695 AC1 unmet at the native commit path; fixing it while
+  preserving both pins without this decision is not an allowed implementation
+  route. The addendum stays proposed until the maintainer answers.
+- **QA Seams.** [A] Extend S854 or add a linked scenario with a scratch Git
+  repository on a numbered WIP branch. Install the candidate native hook as
+  a symlink with its required `rules.sh` and `lib/git-env.sh` layout; supply
+  the candidate `check-commit`, `check`, traceability twins and minimal PRD/
+  scenario files. Run an actual `git commit`, not `check-commit` directly. A
+  valid pending marker under covered F13 exits 0 and the commit's captured
+  stderr contains `traceability: warning`, `F13` and `#695`; an otherwise
+  clean commit exits 0 with no traceability line. A failing `check-commit`
+  still refuses with its existing header and complete output, and a timed-out
+  check retains its present fail-open warning without forwarding fragments.
+  In a separate strict invocation on the same marked fixture, exact
+  `./check --no-tests` and CI-mode `./check` remain red. Red-before-green:
+  the real pending commit succeeds but lacks the warning at `e17201b`; S854's
+  direct-call assertion is green and does not stand in for this case. Exercise
+  S593/S725 omission, wrong-byte and extra-byte controls on the hook pair.
+- **Deferred lows and AC consistency.** The low
+  `check-trailing-allow-pending-ignored` concerns `check` argument parsing and
+  remains deferred with the other recorded lows; D8 does not touch that parse.
+  No #695 AC is contradicted or narrowed. D8 fulfills AC1's visible warning
+  through the native pre-commit path while AC2–AC4 and strict D6 remain as
+  specified. Violated when a successful pending native commit hides the
+  warning, a clean commit gains output, a failure or timeout changes output
+  or exit behavior, or a pin accepts any byte beyond the approved pair.
+
 ### A78 — A QA scenario artifact over the comment limit is a chain of ordered comments; the comparison command takes the ordered IDs (#698; epic #799; F60, F13) — Accepted 2026-12-01
 
 Status: **Accepted 2026-12-01** ([maintainer decision](https://github.com/TiesL/spec-driven-guardrails/issues/698#issuecomment-7302160491)). Architect, Planning. Base `release/799-pipeline-friction` `bf76079`. A78 is
