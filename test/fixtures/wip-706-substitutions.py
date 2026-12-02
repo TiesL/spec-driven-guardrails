@@ -6,7 +6,7 @@ adjacent JSON; counts must be one. Original freezes and historical bases remain.
 from pathlib import Path
 import json
 
-TABLE = json.loads(Path(__file__).with_suffix('.json').read_text())['changes']
+BASE_TABLE = json.loads(Path(__file__).with_suffix('.json').read_text())['changes']
 
 # #724 is an exact extension of the historical #706 pairs, never a new hash
 # learned from candidate bytes. Fold dependent pairs into the earlier literal
@@ -27,16 +27,33 @@ AMENDMENTS_787 = json.loads(Path(__file__).with_name('backlog-787-substitutions.
 # way; its one `fold_into_link2` pair is not loaded here (merge-risk-646.py folds it into
 # the #767 Link 2 pair).
 AMENDMENTS_684 = json.loads(Path(__file__).with_name('backlog-684-substitutions.json').read_text())['changes']
-for path, amendments in [*AMENDMENTS_724.items(), *AMENDMENTS_726.items(), *AMENDMENTS_782.items(), *AMENDMENTS_787.items(), *AMENDMENTS_684.items()]:
-    for old, new in amendments:
-        owners = [i for i, pair in enumerate(TABLE.get(path, [])) if old in pair[1]]
-        if owners:
-            assert len(owners) == 1, '724 amendment overlaps #706 replacements: '+path
-            pair = TABLE[path][owners[0]]
-            assert pair[1].count(old) == 1, '724 amendment source not unique: '+path
-            pair[1] = pair[1].replace(old, new, 1)
-        else:
-            TABLE.setdefault(path, []).append([old, new])
+AMENDMENTS_698 = json.loads(Path(__file__).with_name('backlog-698-substitutions.json').read_text())['changes']
+AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
+                   (782, AMENDMENTS_782), (787, AMENDMENTS_787),
+                   (684, AMENDMENTS_684), (698, AMENDMENTS_698))
+
+
+def compose(path, through):
+    """Return the literal pairs for a historical prefix, without altering TABLE."""
+    assert through in (684, 698), 'unsupported #706 amendment prefix'
+    pairs = [pair.copy() for pair in BASE_TABLE.get(path, [])]
+    for number, amendments in AMENDMENT_CHAIN:
+        for old, new in amendments.get(path, []):
+            owners = [i for i, pair in enumerate(pairs) if old in pair[1]]
+            if owners:
+                assert len(owners) == 1, '724 amendment overlaps #706 replacements: '+path
+                pair = pairs[owners[0]]
+                assert pair[1].count(old) == 1, '724 amendment source not unique: '+path
+                pair[1] = pair[1].replace(old, new, 1)
+            else:
+                pairs.append([old, new])
+        if number == through:
+            break
+    return pairs
+
+
+TABLE = {path: compose(path, 698) for path in
+         set(BASE_TABLE).union(*(amendments for _, amendments in AMENDMENT_CHAIN))}
 
 
 def apply(path, data):

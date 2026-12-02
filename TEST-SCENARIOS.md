@@ -3253,11 +3253,15 @@ something new is being added.
   with `LC_ALL=C awk 'started || !/^[[:space:]]*(#|$)/ { started = 1; print }'`,
   and from `name: CI macOS` to the end the file is compared byte for byte with
   the block written inline in the case (triggers `pull_request` and `push` to
-  `main`; one job `macos` on `macos-latest` with `permissions: contents:
-  read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the four steps
+  `main`; one job `macos` on `macos-latest` with `strategy.matrix.shard: [0, 1, 2]`,
+  `permissions: contents: read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the five steps
   checkout (`actions/checkout@v4` with `fetch-depth: 0`, so the release tag
-  is present for S285), platform tools first on PATH, `brew install mawk`, and the suite
-  step `run: /bin/bash test/run.sh`)
+  is present for S285), platform tools first on PATH, `brew install mawk`,
+  `run: /bin/bash test/platform-identity.sh` as a separate step before the suite
+  (after checkout, PATH setup and mawk installation, in every matrix job, with
+  no `continue-on-error`), and the suite step with only
+  `TEST_SHARD: ${{ matrix.shard }}` in its step `env` and
+  `run: /bin/bash test/run.sh` as one command)
 - Then: the file exists, passes D1, and the D2 comparison is identical; any
   other content is red. A D1 failure prints the first three offending lines
   through unfolded `LC_ALL=C sed -n l` (so a `\r`, `\357\273\277` or `\303\251`
@@ -3267,9 +3271,11 @@ something new is being added.
   folded continuations; unfolding precedes the record limit (S520 retains a
   1300-character diff line and its following end marker). No YAML
   is parsed and no list of bad spellings is kept. Red: a skipped or swallowed
-  suite (a `|| true` or `; exit 0` continuation, quoted or `?` keys,
+  suite or any shard (a `|| true` or `; exit 0` continuation, quoted or `?` keys,
   `if`/`continue-on-error`, a top-level `defaults`, a decoy job in a block
-  scalar, an under-indented scalar), a deleted or duplicated job, a step that
+  scalar, an under-indented scalar), a missing or altered three-value matrix, a missing or altered step selector,
+  a deleted or duplicated job, a removed identity step, an identity step moved
+  after the suite, `continue-on-error: true` on the identity step, a step that
   rewrites `test/run.sh` or writes `BASH_ENV`/PATH, a job `env:` that sets
   `S229_INNER` or `PLATFORM_IDENTITY_UNDER_TEST`, a changed trigger, trailing
   whitespace, tab indentation; every byte outside the alphabet (a lone CR
@@ -3299,6 +3305,31 @@ something new is being added.
   permanent arm; it was proven once in a throwaway clone and reported in the
   PR. A hardlink needs no check (git has no hardlink mode; the blob is pinned
   by content)
+
+
+### S838 — case timing and the end report preserve suite verdicts
+**Covers:** F1
+- Given: a temporary runner with a small case directory containing successful and failing cases, including a nonzero exit other than one.
+- When: the runner is invoked on success, failure, a fragment filter, and a fragment matching no cases.
+- Then: each selected case has a timing record beside its log and status with start, end, actual exit, fractional wall seconds and CPU seconds or `absent`; the report after the unchanged `Tests:` line lists at most 25 slowest cases with wall seconds and actual exit, cases run, sum of available wall times and suite wall time. The existing live `ok`/`FAIL` text, summary text and suite exit codes are unchanged on all four paths. Missing CPU fields are reported `absent` and do not change a verdict.
+
+### S839 — shard selection partitions the stable full case list
+**Covers:** F1, F43
+- Given: a temporary runner with six named case files in sorted order.
+- When: it runs with the selector unset, each value `0`, `1`, `2`, a fragment filter, or an invalid value.
+- Then: the unselected run executes all six; each selected run executes the index-modulo-three share of the full sorted list, and their multiset union is exactly the unselected list. Filtering follows assignment. Invalid values fail before any case starts with a diagnostic. An omitted or doubled member in a mutated partition fails the runner's before-dispatch union check.
+
+### S840 — case scripts and nested runners receive no inherited shard
+**Covers:** F1, F43
+- Given: a selected outer run whose fixture case starts a nested runner over two fixture cases.
+- When: the outer runner dispatches its selected case.
+- Then: the case sees no `TEST_SHARD`, and the nested invocation selects both cases by default. The outer summary and exit remain successful.
+
+### S841 — the before-dispatch shard union guard rejects omissions and duplicates
+**Covers:** F1, F43
+- Given: an isolated copy of the runner with three fixture cases, and separate copies whose shard partition omits one case or includes one case twice.
+- When: each copy runs without a shard selector.
+- Then: the unchanged copy runs all three cases successfully; each mutated copy fails before any case starts with a clear partition diagnostic. Neutralizing `verify_shard_union` makes the test fail for both mutations.
 
 ### S520 — long S219 diagnostics retain logical lines on native and folding tools
 **Covers:** F43
@@ -7625,8 +7656,8 @@ principally the command matrix and the live-evidence assessment.
   positive and negative cases above. #561: the positive cases show red
   against the stopping hook, then green with the reminder. The legacy stream differential
   (`test/completion-hook.py`, "legacy differential") compares the reader's
-  decoded tokens and error result with the pinned shlex tokenizer of
-  `origin/main` over an exhaustive short and a seeded random alphabet that
+  decoded tokens and error result with the pinned `completion=True` reader from
+  main ancestor `b22b476` over an exhaustive short and a seeded random alphabet that
   includes `>`, `<`, `&`, `2`, `$`, quotes, escapes and `#`; it excludes
   backslash-newline, the one input the completion reading may legitimately
   treat differently. No test depends on private lexical records or executes
@@ -8619,8 +8650,9 @@ and S380's #590 live-evidence boundary.
 
 - Given: QA completes a changed or unchanged scenario handoff.
 - When: The QA report contract is read through the loaded skill seam.
-- Then: It requires git diff --full-index of TEST-SCENARIOS.md in a tilde fence before Implementation, full base SHA and both file hashes, raw comment verification, base64 of the same diff as fallback with both hashes checked, explicit equal hashes for empty diff, and unresolved over-limit evidence triggering the pushed-ref alternative.
-- Evidence boundary: No publication contract is invented for the still-unspecified pushed-ref alternative.
+- Then: It requires git diff --full-index of TEST-SCENARIOS.md in a tilde fence before Implementation, full base SHA and both file hashes, raw comment verification, base64 of the same diff as fallback with both hashes checked, explicit equal hashes for empty diff, and a diff above the comment limit published as an ordered comment chain with this report first.
+- Amended by #698 (A78): the `qa-empty-limit` witness says the empty diff keeps equal hashes and the over-limit artifact uses an ordered chain; deleting that sentence fails the pin. The pushed-ref alternative no longer applies to this case.
+- Evidence boundary: The loaded contract pin checks the words; S846 checks the command and S847 checks Link 2 behavior.
 
 ### S465 — Resume and Review use the applicable QA provenance artifact
 
@@ -8660,6 +8692,7 @@ and S380's #590 live-evidence boundary.
 - Then: LF and CRLF comment bodies each reconstruct matching bytes with exit 0 and one-byte-different committed bytes with exit 1. Re-applying to a later applicable base preserves unrelated main changes for both exit 0 and 1. Either hash mismatch, apply conflict, missing or duplicate base field, and original or applicable base not ancestral to the head return exit 2 with result unresolved. Successful comparison output identifies the artifact, original and applicable bases, head and independently expected file hashes. The fixture working tree and Git metadata stay byte-identical.
 - Falsifier: Replacing the extracted command's comparison in memory with an unconditional match must fail the differing-byte assertion with expected exit 1, got 0. Reconstructing from the old base instead of the current base must fail the re-apply match assertion with expected exit 0, got 1. The test fails if either mutation survives; independent cases continue after a failure so all branches report.
 - Evidence boundary: Only gh transport is substituted; Git reads and patch application execute for real. This checks the published command, not live orchestrator obedience or publication. No Git write command or network is required to construct the temporary repository.
+- Amended by #698 (A78): the same fake gh serves ordered two- and three-comment chains in both diff and once-encoded base64 form. For each kind, matching committed bytes return 0 and a one-byte difference returns 1; each malformed chain returns 2. A single ID retains the existing output and status. S846 names the added matrix.
 
 ### S469 — Valid skip=Test record exempts QA provenance with narrow Developer scope
 
@@ -9245,7 +9278,9 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - Amended by #652 (A57 addendum 2): S593 no longer pins `skills/role-contracts/ORCHESTRATOR.md`'s bytes to the recorded merge base (an authorised core edit by a later epic would otherwise break S593 with no real authority change). Instead S593 asserts that S548's `SNAPSHOTS` (`test/fixtures/stage-selection-647.py`) holds a pin entry for `ORCHESTRATOR.md`; drift of the core bytes is guarded by S548, `stamp-check` and `orchestrator-core-pins.tsv`. Mutation control: remove the `ORCHESTRATOR.md` entry from S548's `SNAPSHOTS` (in a scratch copy); S593 is red, naming the missing pin. Valid control: the entry present passes. The other S593 byte pins (`pipeline-override.sh`, `orchestrator-rules.tsv`, `hooks/`, `skills/pre-merge-review/`) and every other S593 assertion stay as written. Falsifier: S593 passes with no `ORCHESTRATOR.md` pin in S548's `SNAPSHOTS`, S593 still compares `ORCHESTRATOR.md` to the recorded merge base after a merge of #652, or another S593 path loses its byte pin.
 - Amended by #706 (A64 addenda 2–3; S725): layer only the shared count-1 #706 hooks/inventory pairs over the existing merge-base substitutions; retain b22b476, every other protected path and S548's sole core pin authority. Omitted pairs and extra bytes still fail. Reconciled with #767 (#784): #767 released `hooks/git-guardrails` from S593's byte pin, so the #706 `wip/*` pair in that file is enforced by S725 (D2 of #784), not by S593; A64 addendum 3's "S593 pins all `hooks/` bytes" now holds for every `hooks/` path except `hooks/git-guardrails`.
 - A64 addendum 3: retain S593's `b22b4760fa3dcfd79a1c2557899bd735c6fafefc` base and every existing allowance. In `hooks/rules.sh`, additionally admit the shared table's exact complete commit-on-main assignment pair and replace the branch-reason prefix allowance with its exact complete assignment pair. Keep the regex pair; require count-1 application, exact reverse restoration and independent omitted/wrong-pair and extra-byte rejection. No baseline replacement or new stamp allowance.
-- Amended by #767 (A71 addendum 1 D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION EDIT, A54 D6): [A] the byte pin releases exactly two paths, `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh`. They are released by a fixed table in the fixture that holds exactly these two paths, each mapped to `A71 addendum 1 (#767)`. Every other pinned path keeps its byte pin, `skills/pre-merge-review/SKILL.md` included (it is compared with its two substitutions above), and the ancestor, merge-base-green and extra-byte controls stay for every pinned path. The `wip/`→`prep/` substitution in `hooks/git-guardrails` leaves the substitution set with it, because a substituted path must be pinned. The released paths' behaviour is guarded by T3/T5, S759-S764 and the existing merge-guard scenarios, not by S593. The recorded merge base does not move. Every existing substitution control applies per substitution pair, so the Link 2 insertion gets its own controls. Mutation controls, each in a scratch copy, each red with its named diagnostic while the valid control passes: the released table gains a third path (an existing pinned path), names a path outside `hooks/` and `skills/pre-merge-review/`, or names a path absent at the merge base, each `593/released/set`; the table loses one of its two paths, so that path is byte-compared again and fails `593/protected-byte/<path>`; the Link 2 insertion is left unapplied, applied with one byte different, or its anchor occurs other than once, each failing the existing per-path substitution diagnostic for `skills/pre-merge-review/SKILL.md`; one byte changes in any other pinned file, `593/protected-byte/<path>`; a substitution is listed for a released path, the existing paths-pinned diagnostic. Valid controls: the recorded merge base with the documented substitutions applied, and the PR head with exactly the two released paths and the applied insertion, both pass. Falsifier: S593 passes with a third released path, a released path outside the pinned set, the Link 2 insertion unapplied or with different bytes, or any other pinned path changed by one byte.
+- Amended by #767 (A71 addendum 1 D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION EDIT, A54 D6), further amended by #813 (A79 addendum 1; D813-3): [A] the byte pin releases exactly three paths, `hooks/git-guardrails`, `skills/pre-merge-review/scenario-gate.sh` and `hooks/read-command.py`. They are released by a fixed table in the fixture that holds exactly these three paths with their approved labels. Every other pinned path keeps its byte pin, `skills/pre-merge-review/SKILL.md` included (it is compared with its two substitutions above), and the ancestor, merge-base-green and extra-byte controls stay for every pinned path. The `wip/`→`prep/` substitution in `hooks/git-guardrails` leaves the substitution set with it, because a substituted path must be pinned. The released paths' behaviour is guarded by T3/T5, S759-S764 and the existing merge-guard scenarios, not by S593. The recorded merge base does not move. Every existing substitution control applies per substitution pair, so the Link 2 insertion gets its own controls. Mutation controls, each in a scratch copy, each red with its named diagnostic while the valid control passes: the released table gains a fourth path (an existing pinned path), names a path outside `hooks/` and `skills/pre-merge-review/`, or names a path absent at the merge base, each `593/released/set`; the table loses one of its three paths, so that path is byte-compared again and fails `593/protected-byte/<path>`; the Link 2 insertion is left unapplied, applied with one byte different, or its anchor occurs other than once, each failing the existing per-path substitution diagnostic for `skills/pre-merge-review/SKILL.md`; one byte changes in any other pinned file, `593/protected-byte/<path>`; a substitution is listed for a released path, the existing paths-pinned diagnostic. Valid controls: the recorded merge base with the documented substitutions applied, and the PR head with exactly the three released paths and the applied insertion, both pass. Falsifier: S593 passes with an unauthorized fourth released path, a released path outside the pinned set, the Link 2 insertion unapplied or with different bytes, or any other pinned path changed by one byte.
+- Amended by #813 (A79 addendum 1; D813-3, accepted 2026-12-02; RESERVED-PROTECTION EDIT, A54 D6): the three and only three released paths are `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh`, each labelled `A71 addendum 1 (#767)`, and `hooks/read-command.py`, labelled `A79 (#813)`. The reader is released because A79 rewrites it; S820–S850, S355/S360 and S832 check its behavior. Every other byte pin, substitution, ancestor, merge-base-green, generated-projection and authority check remains. The existing extra-path, outside, absent, swapped, omission, substitution and protected-byte controls remain. A valid three-entry control passes; changing the reader entry to any other label fails `593/released/set`. An unauthorized fourth path fails `593/released/set`.
+
 
 ## Release-aware epic auto-close (#683; A55)
 
@@ -13934,38 +13969,38 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
   with "S741 — the Temporary role resources subsection names a forbidden
   command: Run `git worktree add ../x` per role and `rm -rf` it."; the clean
   tree is green.
-### S742 — The always-loaded core stays byte-identical; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4, D7; A68)
+### S742 — The always-loaded core does not mention the reporter; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4; A68; amended by #825)
 **Covers:** F78
-- Given: the committed tree; a sandbox copy with one byte appended to
-  `ORCHESTRATOR.md` and one with an edited rule id; Pipeline log bodies with
-  a dispatch line plus `resource:`, `resource-kept:`, `resource-removed:` and
+- Amended by #825 (maintainer Option 1): the byte/size/SHA-256 pin on
+  `skills/role-contracts/ORCHESTRATOR.md` and its two deletion controls are
+  removed (a PR-scope check written as a durable test, same principle as #824).
+  The other arms stay. The core stays guarded by S725, S627, S709, S764 and the
+  behavior-run stamp
+- Given: the committed tree; Pipeline log bodies with a dispatch line plus
+  `resource:`, `resource-kept:`, `resource-removed:` and
   `resource-disposition:` lines, a dispatch line missing fields, and a
   `resource:` line carrying `model=`
-- When: the comparisons and `pipeline-log-fields.sh 726` run with a fake `gh`
-- Then: `skills/role-contracts/ORCHESTRATOR.md` is 16509 bytes with SHA-256
-  `d58f7f647ec76f85b4749e7ae600547b3f9dd14505d5f97c55c6c6b96beb2474`, does not
-  mention `role-resources`, and the two copies fail the same comparison;
-  `session-context.sh`, `check`, `settings/session-hooks.json`, `hooks/`,
-  `adapters/` and `.github/workflows` do not name `role-resources`;
-  `role-resources.sh` exists and is executable; `pipeline-log-fields.sh`
-  exits 0 and reports no missing field for the resource lines; the control
-  (a dispatch line without `continued=`) is reported; a `resource:` line
-  with `model=` is read as a dispatch line, so the documented record format
-  has no `model=`
-- Falsifier: a changed core byte; a hook, check or session-start run
-  invoking the reporter (D4); a record line read as a dispatch line
-- Test seam: byte count and SHA-256 of the file, grep over the wiring files,
-  stdout of `pipeline-log-fields.sh`
+- When: the wiring grep and `pipeline-log-fields.sh 726` run with a fake `gh`
+- Then: `skills/role-contracts/ORCHESTRATOR.md` does not mention
+  `role-resources`; `session-context.sh`, `check`,
+  `settings/session-hooks.json`, `hooks/`, `adapters/` and `.github/workflows`
+  do not name `role-resources`; `role-resources.sh` exists and is executable;
+  `pipeline-log-fields.sh` exits 0 and reports no missing field for the
+  resource lines; the control (a dispatch line without `continued=`) is
+  reported; a `resource:` line with `model=` is read as a dispatch line, so the
+  documented record format has no `model=`
+- Falsifier: a hook, check or session-start run invoking the reporter (D4); an
+  `ORCHESTRATOR.md` mention of the reporter; a record line read as a dispatch
+  line
+- Test seam: grep over the wiring files, stdout of `pipeline-log-fields.sh`
 - Case file: `test/cases/s742_resource_core_unchanged_log_fields.sh` (QA-owned)
 - Red-before-green at `062466c`: first failing line 1 (`role-resources.sh`
-  missing), second line the missing subsection. The `ORCHESTRATOR.md`
-  byte comparison, its deletion controls, the wiring grep and the
+  missing), second line the missing subsection. The wiring grep and the
   `pipeline-log-fields.sh` controls are green on this head and must stay
   green
-- OB scenarios: none added. `ORCHESTRATOR.md` is unchanged, so no corpus
-  behavior of the orchestrator changes; the removal order and the
-  report-on-request rule live in `role-contracts` text and a script, tested
-  above. Behavior over the opt-in core stays with S732-S735
+- OB scenarios: none added. The report-on-request rule lives in
+  `role-contracts` text and a script, tested above. Behavior over the opt-in
+  core stays with S732-S735
 
 ## #685 — the retired-role-name guard covers the whole repository (epic #742; A70; D1, D2)
 
@@ -15459,3 +15494,833 @@ where a bare form is meant to match. No test edits `skills/` or `lib/`.
 - Case file: `test/cases/s816_review_rounds_lens_failopen.sh`. Green today for
   arms A-D (a regression guard); arms E and F are red at df41384 only in that
   they need the lens PR to count 2.
+
+### S817 — classify-review-depth.sh ignores title+body when every changed file is Markdown, and uses it as before once one file is not (#761 AC1, AC2; A75 D1)
+**Covers:** F36
+- Given: the S154 two-call fake `gh` (changed-file paths; title+body), no third call; PR prose
+  that names every category word (session, login, jwt, credentials, password, `secrets.`,
+  api keys, deploy, github actions, webhook, public api, PII, gdpr)
+- When: `classify-review-depth.sh <pr>` runs on (1) a template-copy PR whose files are
+  `WORKFLOW-ADOPTION.md`, `CLAUDE.md` and a `templates/` `.md` file; (2) `README.MD` plus a
+  `.markdown` file; (3) `WORKFLOW-ADOPTION.md` plus `bin/run.sh` with a description of
+  authentication, session token and password; (4) `docs/notes.md` plus `notes.txt` with
+  session prose; (5) `docs/notes.md` plus an extensionless `Makefile` with session prose;
+  (6) one `docs/overview.md` whose prose names deploy, terraform, gdpr, webhook and api key
+- Then: (1), (2) and (6) print `review-depth: quick`, no category named; (3) prints
+  `review-depth: thorough (Auth/session, Secrets/credentials)`; (4) and (5) print
+  `review-depth: thorough (Auth/session)`; every call is one of the two known `gh api`
+  calls (witness file empty)
+- Falsifiers (sandbox copy): prose always matched (1, 2, 6 name categories); prose never
+  matched (3, 4, 5 print quick); a case-sensitive Markdown test (2); "has a dot" as the
+  Markdown test (4); no suffix treated as Markdown (5)
+- Seam: the S154 fake `gh` argv patterns, shared through
+  `test/fixtures/classify-depth-761-helpers.sh`
+- Case file: `test/cases/s817_classify_depth_markdown_only_prose.sh`. Red before the script change for
+  (1), (2), (6); (3), (4), (5) are green today (regression guard for the gate's other side).
+
+### S818 — classify-review-depth.sh still names a category from a Markdown path, keeps prose on an empty file list, fails open on a lookup failure and keeps --force-thorough additive (#761 AC2, AC3; A75 D1)
+**Covers:** F36
+- Given: the S154 two-call fake `gh`, as S817
+- When: the script runs on (1) `docs/session.md` with neutral prose; (2) `docs/session.md`
+  whose prose also names deploy, terraform, gdpr, webhook and api key; (3) an empty
+  changed-file list with `login`/`session` prose; (4) a fake `gh` where every call fails;
+  (5) `docs/overview.md` with session and password prose, run with `--force-thorough`
+- Then: (1) and (2) print `review-depth: thorough (Auth/session)` and nothing more (the
+  path names its category, the prose of a Markdown-only PR adds none); (3) prints
+  `review-depth: thorough (Auth/session)`; (4) prints
+  `review-depth: thorough (lookup-failed)`; (5) prints `review-depth: thorough (forced)`
+  because the prose no longer matches; S154 (`test/cases/s154_review_depth_classifier.sh`)
+  keeps passing as written (its behavior is the check, no diff against a commit)
+- Falsifiers (sandbox copy): dropping Markdown paths with the prose (1, 2 print quick);
+  keeping prose on a Markdown-only PR (2, 5); an empty list counted as all-Markdown (3
+  prints quick); the Markdown test run before the lookup-failure check (4)
+- Seam: as S817
+- Case file: `test/cases/s818_classify_depth_paths_and_failopen.sh`. Red before the script change for (2)
+  and (5); (1), (3), (4) are green today (regression guard).
+
+### S819 — root copies in the suite take tracked files only, through one helper; untracked local state cannot change a result (#687 AC1, AC2, AC3; A76)
+**Covers:** F43
+- Shared seam: the A76 helper `test/fixtures/tracked_copy.py`, as the CLI
+  `tracked_copy.py SRC DST [--exclude NAME]... [--with-git]` and as
+  `copy_tracked(src, dst, *, exclude=(), with_git=False)`. One case file,
+  three lettered arms.
+- **S819a — the helper (A76 behavior; AC3).**
+  - Given: a scratch git repository holding, committed: `tracked.txt`,
+    `edited.txt`, `deleted.txt`, `sub/dir/nested.txt`, an executable
+    `exec.sh`, a symlink `link-file` to `tracked.txt`, a symlink `link-dir`
+    to `sub`, a `.gitignore` naming `ignored.txt` and `/.guardrails/source`,
+    and a gitlink `gl` (mode 160000, empty directory in the work tree); then,
+    not committed: `edited.txt` changed, `deleted.txt` removed from the work
+    tree, `intent.txt` added with `git add -N`, an ignored `ignored.txt`, an
+    untracked `untracked.txt`, an untracked `.guardrails/source` symlink to
+    the repository's own root (a loop) and an untracked `.codex/config.toml`
+  - When: the CLI copies it (A1) by default, (A2) with `GIT_DIR`,
+    `GIT_WORK_TREE` and `GIT_INDEX_FILE` pointing at another repository,
+    (A3) with `--with-git`, (A4) with `--exclude sub`, (A5) into an existing
+    empty directory; (A6) `copy_tracked()` is imported from
+    `test/fixtures` and called without and with `with_git=True`; (A7) the
+    CLI and `copy_tracked()` get a plain directory that is not a git work
+    tree; (A8) the CLI and `copy_tracked()` get `sub`, a subdirectory of the
+    work tree, as the source; (A9) the CLI and `copy_tracked()` copy into a
+    destination that already holds a directory named `tracked.txt`
+  - Then: in A1, A2, A3, A5 and A6 the copy holds exactly `.gitignore`,
+    `edited.txt`, `exec.sh`, `intent.txt`, `link-dir`, `link-file`,
+    `sub/dir/nested.txt` and `tracked.txt` (files and symlinks, `.git` left
+    out of the count), with exit 0; `edited.txt` holds the uncommitted
+    content; `exec.sh` stays executable; `link-file` and `link-dir` are
+    symlinks with their original targets; no `deleted.txt`, `ignored.txt`,
+    `untracked.txt`, `.guardrails`, `.codex` or `gl`. `.git` is absent in
+    A1 and A6 without the flag and present with it (A3, A6), and the A3
+    copy resolves the source's HEAD. A4 is the same set without `sub/`. A7
+    exits non-zero with a message on stderr (the CLI) or raises (the Python
+    call), and copies nothing: no silent fallback to a full copy. A8 is
+    refused the same way (non-zero with a message, or raises) and copies
+    nothing from `sub/`: only the top of a work tree is a valid source. A9
+    fails (non-zero with a message, or raises) and does not write
+    `tracked.txt/tracked.txt`: a directory where a tracked file belongs is
+    never nested into
+  - Falsifiers: a list built with `--others` copies `.codex/` and
+    `untracked.txt`; `git show HEAD:` content loses the `edited.txt` edit;
+    following symlinks recurses through `.guardrails/source` or turns
+    `link-dir` into a directory; a fallback to `copytree` for a non-git
+    source copies `file.txt`; an inherited `GIT_DIR` lists the other
+    repository's files; dropping the top-of-work-tree check copies `sub/`
+    from a subdirectory source (A8); skipping the unlink and `copy2` into
+    an existing directory nests the file with exit 0 (A9)
+- **S819b — the copier-backed cases with untracked local state (AC1, AC3; F43).**
+  - Given: a clone of the checkout under test at its HEAD, with the
+    checkout's uncommitted edits to tracked and intent-to-add files applied
+    (`git diff --binary HEAD`), plus an untracked `.guardrails/source`
+    symlink to the clone's own root and an untracked `.codex/config.toml`
+    (the maintainer's shared-checkout state of #687)
+  - When: the cases `s534_stage_selection`, `s548_stage_selection`,
+    `s587_release_review`, `s593_temporary_panel` and
+    `s626_merge_risk_skill_own_file` run from that clone (one per copier:
+    `stage-selection-647.py`, its S548 oracle reached through
+    `release-663.py`, `temporary-panel-645.py`, `merge-risk-646.py`)
+  - Then: each exits 0, the same result as in a fresh clone
+  - Falsifier: a copier that keeps `shutil.copytree` of the root follows
+    `.guardrails/source` and fails with `shutil.Error` (A76 reproduction)
+  - s274 is left out of this arm: it takes minutes even in a clean clone
+    (A76); arm c and AC1's `./check` run in the maintainer's checkout cover it
+- **S819c — no root copier keeps its own copy (AC2).**
+  - Given: the source of `test/cases/s274_one_definition_lint.sh`,
+    `test/cases/s412_role_stage_dispatch.sh`,
+    `test/fixtures/stage-selection-647.py`,
+    `test/fixtures/temporary-panel-645.py` and
+    `test/fixtures/merge-risk-646.py`, and every file under `test/`
+  - Then: each of the five names `tracked_copy` or `sandbox_copy_tracked`;
+    s274 holds no `copytree(` call; s412 has no `copytree(source, ...)`
+    overlay; no file under `test/` calls `copytree(ROOT, ...)` on the whole
+    root except the four codex fixtures `codex-455.py`, `codex-507.py`,
+    `codex-544.py` and `codex-594.py` (left to #823; when #823 moves them,
+    it shrinks this allowance)
+  - Falsifier: a new or reverted fixture copying the root with its own
+    ignore list
+- Test seams: S819a the helper's CLI and Python interface on a scratch
+  repository; S819b exit status of existing cases in a clone; S819c source
+  text. Red at the QA head: the helper does not exist (S819a), the copiers
+  follow the symlink (S819b) and still call `copytree` on the root (S819c)
+- Case file: `test/cases/s819_tracked_copy_helper.sh`
+
+## #813 — `git-guardrails` follows a leading `cd`: one directory per segment, an explicit unknown record, fail-closed only where the verdict reads the directory (epic #799; A79; F7)
+
+Shared seams for S820-S827. Reader seam (S820-S823): `hooks/read-command.py`
+run on a PreToolUse JSON input with `HOME` and `CDPATH` from the environment;
+`test/fixtures/reader-cd-813.py` checks the stream's structure against the A79
+grammar (the first record is `c`; a later `c` or `u` follows an `e` and is not
+followed by another `c` or `u`; a `u` reason is one word from the fixed set) and
+prints each segment with the last `c`/`u` state seen before its first token.
+Paths in reader rows are invented (`/s`, `/r`): the reader never touches the
+filesystem. Guard seam (S822, S824-S827): `hooks/git-guardrails` end to end on
+scratch repositories, one on `main` and one on `wip/1-x`, helpers in
+`test/fixtures/cd-813-helpers.sh`; a fake `gh` records the directory each call
+runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
+
+### S820 — the command reader records the directory a statically readable cd moves to, between segments, for every following segment (#813 AC1)
+**Covers:** F7
+- Given: the reader with session cwd `/s` (or no `cwd` key), `HOME` set,
+  `CDPATH` unset
+- When: it reads (1) `cd /r && git commit -m x`, `cd /r; git push`,
+  `cd -- /r && …`, `X=1 cd /r && …`, `{ cd /r; git push; }`; (2) relative
+  `cd a`, chains `cd a; cd b`, `cd /r && cd sub && …`, `cd /r && cd sub; …`,
+  a later segment `cd /r && git status; git push`, and `cd $X; cd /r; …`;
+  (3) `cd ..`, `cd -L ../x`, `cd ./x/../y/`, `cd -P ../x` from `/s/a`;
+  (4) bare `cd`, `cd ~`, `cd ~/x`; (5) `cd /r || exit 1`, `|| exit`,
+  `|| return 2`, and a newline after `cd /r`; (6) `git commit -m cd; git push`
+  and `gh pr view cd; git push`; (7) `cd sub && git push` with no `cwd` key;
+  (8) `cd sub && …` from a nonexistent base `/nonexistent-813`
+- Then: the git segment's state is (1) `c:/r` while the `cd` segment itself
+  keeps `c:/s`; (2) `c:/s/a`, `c:/s/a/b`, `c:/r/sub`, `c:/r/sub`, `c:/r`,
+  `c:/r`; (3) `c:/s`, `c:/s/x`, `c:/s/y`, and `c:/s/a/../x` (`-P` joins
+  only); (4) `c:$HOME`, `c:$HOME`, `c:$HOME/x`; (5) `c:/r`; (6) unchanged
+  `c:/s` (a `cd` word inside a git or gh segment is data); (7) the reader's
+  own physical working directory joined with `sub`; (8)
+  `c:/nonexistent-813/sub`; every stream passes the structure check
+- Falsifiers: a reader that ignores `cd` (today); a relative `cd` joined to
+  the session cwd instead of the previous `cd`; `-L` without lexical
+  normalization or `-P` with it; bare `cd` not read as `HOME`; `cd X || exit`
+  dropping X; a `cd` word in a git segment counted; a missing `cwd` key leaving
+  the base empty
+- Case file: `test/cases/s820_reader_follows_known_cd.sh`. Red at the Test
+  merge head for every arm except (1)'s `cd`-segment row and (6), which are
+  regression guards.
+
+### S821 — a cd the reader cannot follow yields a u record with a fixed reason word, never a guess and never command text (#813 AC4; Q1)
+**Covers:** F7
+- Given: the reader with session cwd `/s`, `CDPATH` unset unless stated
+- When: it reads (1) `cd $SECRET_DIR_813`, `cd "$X"`, `cd "$(pwd)"`,
+  backquoted `pwd`, `cd /r*`, `cd -`, `cd ~nobody813`, `cd ~+`, `cd a b`,
+  `cd ''`, bare `cd` with `HOME` unset, `cd ~/x` with a relative `HOME`;
+  (2) with `CDPATH=/z`: `cd sub`, `cd ./sub`, `cd /r`, and with an empty
+  `CDPATH`: `cd sub`; (3) `(cd /r && git push)`, `(cd /r); git push`,
+  `if true; then cd /r; fi; …`, `while false; do cd /r; done; …`, `! cd /r; …`;
+  (4) `test -d /r && cd /r; …`, `cd /r || echo no; …`, `cd /r || git push`,
+  and `cd /r && git status || git log; git push`; (5) `cd /r | cat; …`,
+  `cd /r | git push`, `cd /r |& cat; …`, `cd /r & git push`; (6) `pushd /r`,
+  `popd`, `command cd /r`, `builtin cd /r`; (7) `cd $X; cd sub; git push`
+  each followed by a git segment
+- Then: the git segment's state is (1) `u:expansion` for the first five,
+  `u:oldpwd`, `u:home` (twice), `u:arguments` (twice), `u:home` (twice);
+  (2) `u:cdpath`, `c:/s/sub`, `c:/r`, `c:/s/sub`; (3) `u:subshell` (twice),
+  `u:compound` (three times); (4) `u:conditional` for the first three, and in
+  the last command `git status` is `c:/r`, `git log` and `git push` are
+  `u:conditional`; (5) `u:pipeline`; (6) `u:unrecognized`; (7) a `u` state (a
+  relative `cd` does not recover an unknown directory); (8) no `c` or `u`
+  record contains the text `SECRET_DIR_813`, and every reason is a word from
+  the fixed set (structure check)
+- Falsifiers: a reader that guesses a path for a variable, `-` or `~user`;
+  CDPATH ignored; a `cd` inside a subshell, `if`/`while`, a conditional list
+  or a pipeline followed; `pushd`/`command cd` ignored; a reason copied from
+  the command
+- Case file: `test/cases/s821_reader_marks_unknown_cd.sh`. Red at the Test
+  merge head for every arm except (8), a regression guard.
+
+### S822 — a line break directly after &&, ||, | or ; is a segment boundary, so the next command is judged (#813 AC1; Q3)
+**Covers:** F7
+- Given: the reader with session cwd `/s`; the guard with a session on a
+  scratch repository on `main`
+- When: (1) the reader reads `git status &&`, `;`, `|`, `||` each followed by a
+  line break and `git push origin main` (or `git commit -m x`), `&&` followed
+  by two line breaks, a blank line between two commands, and
+  `cd /r &&` + line break + `git commit -m x`; (2) a line break followed by
+  `&&`, and `;&`; (3) the guard on `main` judges `git status &&` + line break
+  + `git push origin main`, `;` + line break + `git commit -m x`, `||` + line
+  break + push to main, `|` + line break + `git reset --hard`, a blank line
+  before a push to main; controls: the one-line `&&` form on `main`, an
+  innocent multi-line `git push origin HEAD` and a quoted multi-line commit
+  message on `wip/1-x`
+- Then: (1) each command after the operator is its own segment with state
+  `c:/s` (`c:/r` after the `cd`); (2) the following segment is `u:operator`;
+  (3) every hidden command is refused (exit 2); the one-line control is
+  refused; the innocent controls pass
+- Falsifiers: an operator run emitted as one token (today); two newlines read
+  as one token; a malformed run treated as a plain boundary
+- Case file: `test/cases/s822_operator_line_break_boundary.sh`. Red at the
+  Test merge head for (1), (2) and the five hidden commands in (3); the
+  controls are regression guards.
+
+### S823 — a command with no cd/pushd/popd word and no operator run streams byte-identically to the reader before #813 (#813 AC1; A79 seam 2)
+**Covers:** F7
+- Given: `test/fixtures/reader-813-golden.jsonl`, 51 commands (the S11-S14,
+  S50 and S306/S308 guard commands plus quoting, comment-to-end, `;;`, `|&`,
+  `&`, single-newline and `&& ` + newline forms), each with cwd `/repo` and
+  with no `cwd` key: 102 rows whose streams were recorded once from the reader
+  at release/799 `bf76079` (unchanged up to the #813 Test head); and the
+  heredoc command `git commit -F - <<'EOF'` (body `git push origin main`,
+  then `git status`), with and without a cwd
+- When: the current reader reads each row's input, and the heredoc command
+- Then: every exit status and stream equals the recorded bytes; no corpus row
+  holds one of A79's byte-identity exceptions (a `cd`, `pushd`, `popd` or
+  `chdir` word, bare or glued; a backslash-newline; a `#` inside a word or
+  before a newline; a `<` or `>`, which covers the redirection words of Q-c
+  and an `&` next to `<` or `>`); the heredoc command gives exactly two
+  segments, `git commit -F -` (plus at most non-git redirection words) and
+  `git status`, never the body
+- Re-baseline (#813 round 1, Q-c accepted, AC7): the two heredoc rows carry a
+  redirection word, so they left the byte-identical corpus (104 to 102 rows)
+  for the segment check above; whether `<<EOF` stays in the stream is not
+  pinned. No other row and no recorded stream changed
+- Falsifiers: a reader that emits a `c` record for every segment; a rewritten
+  first `c` record (for example `os.getcwd()` when the key is missing); `;;`,
+  `|&`, `&` or a lone newline no longer one `e`; a heredoc body judged
+- Case file: `test/cases/s823_reader_stream_unchanged_without_cd.sh`. Green at
+  the Test merge head (regression guard; the streams are data, not a diff
+  against a commit).
+
+### S824 — a session on a wip branch that cds into a checkout on main is refused a commit and a branch-reading push there (#813 AC1, AC2)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `wip/1-x`; a
+  sibling repository `main-repo` on `main`
+- When: it judges (0) `git commit -m x` and `git push` without a `cd`;
+  (1) `cd <main-repo> && git commit -m x`, the `;` form, `&& git push`,
+  `&& git push origin HEAD`, `cd <main-repo> || exit 1; git commit -m x`;
+  (2) `cd ../main-repo && git commit`, `cd -P ../main-repo && …`,
+  `cd <sandbox> && cd main-repo && git commit`, the `;` chain with `git push`,
+  and `cd <main-repo> && git status && git commit`; (3) `cd ../main-repo &&`
+  + line break + `git commit -m x`; (4) `cd <main-repo> && cd <wip-repo> &&
+  git commit -m x`
+- Then: (0) and (4) pass; every command in (1)-(3) is refused (exit 2), and
+  the commit refusal names `git commit on main`
+- Falsifiers: a guard that judges the session cwd (today); a relative `cd`
+  not joined to the hook cwd; only the first `cd` of a chain followed; `&&` +
+  line break not a boundary
+- Case file: `test/cases/s824_guard_cd_missed_block.sh`. Red at the Test merge
+  head for (1)-(3); (0) and (4) are regression guards.
+
+### S825 — a session on main that cds into a clone on a wip branch may commit and push there (#813 AC1, AC3)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `main`; a
+  sibling repository `wip-repo` on `wip/1-x`
+- When: it judges (0) `git commit -m x` and `git push` without a `cd`;
+  (1) `cd <wip-repo> && git commit -m x`, the `;` form, `&& git push`,
+  `&& git push origin HEAD`, `cd <wip-repo> || exit 1; git commit -m x`, and
+  `cd <wip-repo> && git add -A && git commit -m x && git push origin HEAD`;
+  (2) `cd ../wip-repo && git commit -m x` and the chain through the sandbox;
+  (3) `cd ../wip-repo &&` + line break + `git commit -m x`;
+  (4) `cd <wip-repo> && git push origin main`
+- Then: (0) and (4) are refused (exit 2); every command in (1)-(3) passes
+- Falsifiers: a guard that judges the session cwd (today, the #684 evidence);
+  a guard that stops checking the session repository; an explicit refspec to
+  `main` passing after a `cd`
+- Case file: `test/cases/s825_guard_cd_false_block.sh`. Red at the Test merge
+  head for (1) and (2); (0), (3) and (4) pass today ((3) only because the
+  operator run hides the commit) and are regression guards.
+
+### S826 — after a cd the guard cannot follow, git commit and the branch-reading git push are refused with a message naming git -C; every other command passes; always-refused commands stay refused (#813 AC4; Q1)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `wip/1-x`
+  (a silent fallback to the session directory would pass), a sibling
+  repository on `main`
+- When: it judges (1) `git commit -m x` after `cd "$TARGET_813"`, `cd -`,
+  `pushd <dir>`, `if true; then cd <dir>; fi`, `test -d <dir> && cd <dir>;`,
+  `cd <dir> | true;`, `cd <dir> &`, `cd <dir> || echo no;`, `command cd <dir>`,
+  `cd ~nobody813`, `cd a b`, and `(cd <dir> && git commit -m x)`;
+  (2) `cd <nonexistent dir> && git commit`, `&& git push`, `&& git status`;
+  (3) after `cd "$TARGET_813"`: `git push`, `git push origin HEAD`,
+  `git push -u origin HEAD`, `git -C wip-repo commit` (relative `-C`);
+  (4) after an unknown `cd`: `git status`, `git log`, `git push origin
+  feature/x`, `ls`, `git -C <absolute wip-repo> commit` and `… push origin
+  HEAD`; (5) `git reset --hard`, `git clean -fd`, `git branch -D`, `git
+  checkout .`, `git restore .`, `git push origin main`, `git push --all
+  origin`, each plain, after a known `cd` and after an unknown `cd`;
+  (6) `cd "$TARGET_813" && CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 git commit -m x`
+- Then: (1), (2) commit and push, and (3) are refused (exit 2); each refusal
+  in (1), (2) and (3) names `git -C` and keeps the escape-hatch line
+  `CLAUDE_WORKFLOW_GUARDRAILS_OFF=1`; (2) `git status` and every command in
+  (4) pass; every command in (5) is refused in all three forms; (6) passes
+  with the `turned off` warning
+- Falsifiers: a guard that falls back silently to the session cwd (today); a
+  refusal without `git -C`; `git status` or an explicit refspec refused; an
+  absolute `-C` refused or a relative `-C` trusted; a missing directory
+  treated as known; an always-refused command whose verdict changes with a
+  `cd`; the escape hatch refused
+- Case file: `test/cases/s826_guard_unknown_cd_fails_closed.sh`. Red at the
+  Test merge head for (1), (2) commit and push, and (3); (2) status, (4), (5)
+  and (6) are regression guards.
+
+### S827 — gh pr merge and the branch-creation issue lookup follow a known cd; after a cd the guard cannot follow, gh pr merge is refused and the issue lookup is skipped with a warning (#813 AC1, AC4; Q2)
+**Covers:** F7
+- Given: the guard with a session on repository A (`wip/1-x`) and a sibling
+  repository B (`feature/work`); a fake `gh` that records `pwd -P` and its
+  arguments, delegating merge calls to the S16 merge fake (matching review
+  marker) and answering `issue view 7` with `OPEN`
+- When: it judges (1) `cd <B> && gh pr merge 41 --squash`; (2) `cd
+  "$TARGET_813" && gh pr merge 41 --squash`, `cd - && gh pr merge 41`, `cd
+  "$TARGET_813" && gh pr view 41`, and `gh pr merge 41 --squash` without a
+  `cd`; (3) `cd <B> && git checkout -b wip/7-x` and `… git switch -c
+  wip/7-x`; (4) `cd "$TARGET_813" && git checkout -b wip/7-x` and `… git
+  checkout -b feature/no-number`
+- Then: (1) passes and every `gh` call ran in B; (2) both merges after an
+  unknown `cd` are refused (exit 2) with a message naming `gh pr merge` and
+  saying to run it `without the cd`; `gh pr view` and the merge without a
+  `cd` pass; (3) both pass and the `issue view 7` lookup ran in B; (4) the
+  `wip/7-x` creation passes with a `warning` and no `issue view` call, and
+  `feature/no-number` is refused (exit 2)
+- Falsifiers: merge-guard `gh` calls in the session repository (today); a
+  merge after an unknown `cd` passing (today); the issue lookup in the hook's
+  own cwd (today); a lookup after an unknown `cd`; the issue-number pattern
+  check dropped after an unknown `cd`
+- Case file: `test/cases/s827_guard_cd_gh_merge_and_branch_issue.sh`. Red at
+  the Test merge head for (1), the two refusals in (2), (3) and the warning
+  and no-lookup checks in (4); the rest are regression guards.
+
+### S828 — A failure before a later block still fails a case; no case re-sources `test/lib.sh` at top level (#825 AC1, AC3)
+**Covers:** F78
+- Given: `test/cases/s742_resource_core_unchanged_log_fields.sh` on the committed
+  tree; a sandbox copy of it with `fail "planted first-block failure"` inserted
+  right after `R="$TEST_REPO_ROOT"` (lib path made absolute so the copy runs
+  from the sandbox); every `test/cases/*.sh`; two planted scratch files (a case
+  with two top-level `lib.sh` sources; one with only an indented source and a
+  `bash -c` subshell source)
+- When: the S742 file runs; the planted copy runs; a column-0 `. ...lib.sh` /
+  `source ...lib.sh` count runs over each case file
+- Then: (1) S742 exits 0; (2) the planted copy exits non-zero (the failure
+  counter survives to `test_done`); (3) no case file has more than one top-level
+  `lib.sh` source (`s165`'s subshell sources, indented or inside `bash -c`, do not
+  count; `s219_s222`'s second source is `ci-workflow-lib.sh`, a different file);
+  the count sees the planted two-source file as 2 and the indented/subshell
+  file as 0
+- Falsifier: a second top-level `. "$R/test/lib.sh"` in a case (resets
+  `_test_failures=0`, so S742 printed FAIL and exited 0); a sweep pattern that
+  misses a re-source or counts a subshell source
+- Test seam: exit status of the S742 file and its planted copy; `grep -c` over
+  the case files
+- Case file: `test/cases/s828_earlier_fail_survives_to_test_done.sh`
+- Red-before-green at `0604289`: (2) the planted copy exits 0 (the line-35
+  re-source erased the planted failure); (3) reports
+  `s742_resource_core_unchanged_log_fields.sh sources lib.sh 2 times`; (1) is
+  green (S742 exits 0 even while it prints FAIL for the pin). After the S742
+  change all three are green, and S742 exits 0 with the pin gone
+
+### S829 — with no cwd in the input and a removed working directory, the reader still answers and the guard fails closed (#813 AC2; A79 rule 1)
+**Covers:** F7
+- Given: a hook input with no `cwd` key, and the reader and the guard run from
+  a working directory that has been removed
+- When: the reader reads `git status` and `cd sub && git commit -m x`; the
+  guard judges `git push origin main`, `git push origin HEAD:main` and
+  `cd sub && git commit -m x`
+- Then: the reader exits 0 with a well-formed stream; the `git commit` after
+  the relative `cd` carries `u:unrecognized` (no `c` record joined to an empty
+  base); the guard refuses all three (exit 2)
+- Falsifiers: the reader crashing on `os.getcwd()` so the guard fails open
+  (the `fcfa7bf` behavior); a relative `cd` joined to an empty base; the guard
+  passing a command whose directory is unknown
+- Case file: `test/cases/s829_reader_survives_removed_cwd.sh`. Red at
+  `fcfa7bfe25bdeb9b0497e3454dd5c284a65280c5` (the parent of the fix), green at
+  `55720f9`.
+
+### S830 — in the guard stream a backslash-newline joins lines, a # starts a comment only at a word start, and an fd duplication or &> is a redirection, not a background & (#813 AC5, AC6; A79 L1-L3)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset; 23 table rows read
+  through `test/fixtures/reader-cd-813.py` (json mode: segments with their
+  directory state, tokens intact even when they hold a newline). Redirection
+  words are removed before comparing, so the rows hold whether Q-c drops them
+  from the stream or L3 keeps them as one token
+- When: the reader reads each row
+- Then: (1) L1: `git status && \` + newline + `git push origin main` (also
+  `;`), `git \` + newline + `push origin main` and `cd /r && \` + newline +
+  `git commit -m x` give the git command as its own segment (after the cd: in
+  `/r`); inside double quotes the pair is removed (`"a\` newline `b"` is
+  `ab`); inside single quotes it stays literal; an escaped backslash before a
+  newline (`echo a\\` newline) does not join the lines; (2) L2:
+  `git status x#; git push origin main` keeps `x#` and the push segment;
+  `git status # c` + newline + `git push origin main` gives two segments; a
+  comment newline before `cd /r && git push` keeps the cd followed; `a#b`
+  and a quoted `"x#y"` are words; a comment at the end is dropped; (3) L3:
+  `2>&1`, `>&2`, `&>/dev/null`, `&>>log`, `1<&0` and `>&-` end no segment
+  and leave no stray word; `cd /r && git status 2>&1; git push` and
+  `cd /r && git status &>/dev/null && git push` keep `c:/r`; `git status &
+  git push` is still two segments and `cd /r & git push` is still
+  `u:pipeline`
+- Falsifiers: backslash-newline read as an escaped newline glued to the next
+  word (`\ngit`, the 52af40c behavior); the pair kept inside double quotes
+  or removed inside single quotes; `#` inside a word starting a comment; the
+  newline after a comment skipped; `2>&1` split at `&` into a segment end
+  (the stray `1`) and a cd marked `u:pipeline`; a real background `&` lost
+- Test seam: the reader stream (A79 seam 1, round-1 seams)
+- Case file: `test/cases/s830_reader_lexing_continuation_comment_fd.sh`.
+  Red at the QA head: 15 of 23 rows (every L1 row except single quotes and
+  the escaped backslash, every L2 row except the quoted and end-of-command
+  comments, every L3 row except `&>`/`&>>` alone and the background rows)
+
+### S831 — chdir, a glued directory word, a +N/-N operand and a touched HOME or CDPATH give a u record; a redirection after a cd operand or glued to cd is not an operand (#813 AC4, AC6; A79 rules 3, 4)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset, `HOME` the sandbox home
+- When: the reader reads the rows below; the state of the `git push` segment
+  is read
+- Then: (1) rule 3: `chdir /r` (with `&&` and `;`) and `cd${IFS}/r` give
+  `u:unrecognized`; `cd>/dev/null /r` and `cd<<<x /r` give `c:/r` (the
+  redirection glued to `cd` is split off first, A79 L4 as amended R2-a,
+  D813-1; the shell follows them); `cdk /r` and `cd.sh /r` leave `c:/s`; (2) rule 4: `cd +1` and `cd -2` give
+  `u:arguments`; (3) `HOME=/x cd`, `HOME=/x; cd ~`, `export HOME=/x; cd`,
+  `export HOME; cd ~/y` and `unset HOME; cd ~/y` give `u:home`;
+  `CDPATH=/x cd y`, `export CDPATH=/x; cd y` and `cdpath=/x; cd y` give
+  `u:cdpath`; `HOME=/x cd /abs` and `CDPATH=/x cd /abs` give `c:/abs`,
+  `export CDPATH=/x; cd ./y` gives `c:/s/y`, an untouched `cd y` gives
+  `c:/s/y`; (4) `cd /r 2>/dev/null`, `cd /r 2> /dev/null` and
+  `cd /r >/dev/null 2>&1` give `c:/r`; `cd sub 2>/dev/null` gives `c:/s/sub`
+- Falsifiers: `chdir` or a glued word not a directory word (`c:/s`); a
+  redirection glued to `cd` keeping `cd>/dev/null` one word, so the cd is
+  not followed (`u:unrecognized`, the round-1 head); `+1`
+  joined as a relative path; the reader's own `HOME` used after the command
+  touched it; a relative operand joined to the base after `CDPATH` was set;
+  a touch making an absolute or `./` operand unknown; a redirection counted
+  as a second operand (`u:arguments`) or `2>&1` as background
+  (`u:pipeline`)
+- Test seam: the reader stream (A79 seam 1, round-1 seams)
+- Case file: `test/cases/s831_reader_chdir_glued_stack_home_redirect.sh`.
+  Red at the round-1 QA head (e67fd44): every row of (1) except the
+  `cdk`/`cd.sh` controls, `cd +1`, every unknown row of (3), every row of
+  (4); the controls and `cd -2` are regression guards. Round 2 (R2-a,
+  D813-1) re-pins the `cd>/dev/null /r` and `cd<<<x /r` rows to `c:/r`:
+  red at the round-2 QA head, `u:unrecognized`
+
+### S832 — the completion reading (completion=True) of every corpus command is token-for-token what it was at the #813 round-1 head (#813 AC5, AC6, AC7; A79 Lexing, byte identity)
+**Covers:** F7
+- Given: `test/fixtures/reader-813-completion-golden.jsonl`, 83 commands
+  (the S823 corpus commands, the heredoc command included, plus
+  continuation, `#`, fd-duplication, `&>`, redirection, `chdir` and
+  glued-cd forms) with the `(kind, value)` tokens recorded once from
+  `hooks/read-command.py` at `52af40c`
+- When: each command is read the way `hooks/stop-after-completion` reads it,
+  `lexical_tokens(without_heredocs(command), completion=True)` on the module
+  loaded with `importlib`
+- Then: every token list (kind and value) equals the recorded one
+- Falsifiers: an L1-L3 or Q-c change applied to the completion reading too
+  (for example a `#` inside a word kept as a word in completion mode); a
+  completion `redirect` token changed or split
+- Test seam: the module interface the completion hook uses (A79 "Seams for
+  QA, round 1": a `completion=True` corpus equal to `52af40c`)
+- Case file: `test/cases/s832_completion_tokens_unchanged.sh`. A regression
+  guard: green at the QA head by design. Kill shown on a sandbox copy whose
+  completion lexer keeps a `#` inside a word: exit 1, `DIFF command='git
+  status x#; git push origin main'`
+
+### S833 — a backslash-newline continuation or a # comment cannot hide a git command from the guard (#813 AC5; Q-a; A79 L1, L2)
+**Covers:** F7
+- Given: `fresh_project` repositories W on `wip/1-x` and M on `main`, both
+  with a commit
+- When: the guard judges each command
+- Then: (1) refused (exit 2): in W, `git status <op> \` + newline +
+  `git push origin main` for each of `&&`, `||`, `|`, `;`, `&`, `|&`;
+  `git \` + newline + `push origin main`; `cd <M> && \` + newline +
+  `git commit -m x`; in M, `git status;\` + newline + `git commit -m x`;
+  (2) refused: in W and in M, `git status x#; git push origin main`; in W,
+  `git status # c` + newline + `git push origin main` and the same comment
+  before `cd <M> && git commit -m x`; in M, `git status # c` + newline +
+  `git commit -m x`; (3) passes in W: a single-quoted message holding
+  `\` + newline + `git push origin main`; `git commit -m "x#; git push origin
+  main"`; `git commit -m x # git push origin main`; `git commit \` + newline
+  + `  -m x`
+- Falsifiers: the continuation glued into the next word so the git command
+  is never judged; a `#` inside a word or a comment's newline hiding the next
+  command (both exit 0 at `52af40c`); quoted or trailing comment text judged
+  as a command
+- Test seam: guard end to end (A79 seam 3)
+- Case file: `test/cases/s833_guard_continuation_comment_cannot_hide.sh`.
+  Red at the QA head: every refusal in (1) and (2) exits 0; (3) is a
+  regression guard
+
+### S834 — 2>&1, >&2 and &> after a known cd are redirections, not background, and a redirection after the cd operand is not an operand: the cd is followed (#813 AC6; Q-b; A79 L3, rule 4)
+**Covers:** F7
+- Given: W on `wip/1-x` and M on `main` as in S833
+- When: the guard judges each command
+- Then: (1) a session in M passes `cd <W> && git commit -m x` with `2>&1`,
+  `>&2`, `&>/dev/null` or `&>>log.txt` after it;
+  `cd <W> && git commit -m x 2>&1 && git push 2>&1`;
+  `cd <W> && git status >/dev/null 2>&1 && git push -u origin HEAD`;
+  `cd <W> && git add -A 2>&1; git commit -m x`; `cd <W> 2>/dev/null`,
+  `cd <W> 2> /dev/null` and `cd <W> >/dev/null 2>&1` followed by
+  `&& git commit -m x`; (2) a session in W is refused, and the message does
+  not say "cannot follow" (the command is judged in M):
+  `cd <M> && git status 2>&1 && git push`; `cd <M> && git commit -m x` with
+  `2>&1` or `&>/dev/null`; `cd <M> 2>/dev/null && git commit -m x`;
+  `cd <M> >/dev/null 2>&1 && git push`; (3) a session in M is refused
+  `cd <W> & git commit -m x`, naming `git -C` (a real background `&`)
+- Falsifiers: `2>&1`, `>&2` or `&>` read as background, so the later git
+  command is refused as "cannot follow (pipeline)"; a redirection after the
+  operand read as a second operand ("cannot follow (arguments)"); a real
+  background `&` followed
+- Test seam: guard end to end (A79 seam 3, the lens-2 Q-b commands)
+- Case file: `test/cases/s834_guard_fd_redirection_not_background.sh`. Red at
+  the QA head: six rows of (1) refused as "(pipeline)" or "(arguments)", and
+  three rows of (2) refused as "cannot follow"; the rest are regression
+  guards
+
+### S835 — a redirection word is never read as a push refspec or any other argument: every command keeps the verdict it has without the redirection (#813 AC7; Q-c)
+**Covers:** F7
+- Given: W on `wip/1-x` and M on `main` as in S833; no `cd`; the
+  redirections ` 2>/dev/null`, ` 2>&1`, ` >out.log`, ` <in.txt`,
+  ` &>/dev/null`, ` 2> /dev/null`, ` >/dev/null 2>&1` and ` >>out.log`
+- When: the guard judges each base command alone and with each redirection
+  appended, in a session in M and in W
+- Then: (1) in M, `git push origin` and `git push -u origin` with each
+  redirection are refused, like `git push origin`; (2) for the base commands
+  `git push origin`, `git push`, `git push origin main`,
+  `git push origin HEAD`, `git push origin HEAD:wip/1-x`,
+  `git push origin wip/1-x`, `git push -u origin HEAD`, `git commit -m x`,
+  `git status` and `git reset --hard`, in both sessions, the verdict (refused
+  or not) with each redirection equals the verdict without it
+- Falsifiers: the redirection word, or a split-off target, read as the push
+  refspec, so a push from `main` passes (52af40c); a redirection that turns a
+  passing command into a refusal; a real refspec ignored next to a
+  redirection
+- Test seam: guard end to end
+- Case file: `test/cases/s835_guard_redirection_never_argument.sh`. Red at
+  the QA head: in M, every (1) row except `&>/dev/null` exits 0, and (2)
+  differs for `git push origin` with seven of the eight redirections and for
+  `git push` with ` 2> /dev/null` and ` >/dev/null 2>&1`; the rest are
+  regression guards
+
+### S836 — after chdir, a glued cd word, cd +N/-N or a cd that reads a touched HOME or CDPATH, git commit, the branch-reading push and gh pr merge are refused naming the way out; other commands pass (#813 AC4; Q1, Q2; A79 rules 3, 4)
+**Covers:** F7
+- Given: W on `wip/1-x` (holding an untracked directory `main-repo`) and M on
+  `main` as in S833, R their parent; the merge guard's `gh` fake with a
+  matching review marker; the forms `chdir <M> &&`, `cd${IFS}<M> &&`,
+  `cd +1 &&`, `HOME=<M> cd &&`,
+  `HOME=<M>; cd ~;`, `export HOME=<M>; cd;`, `unset HOME; cd ~;`,
+  `CDPATH=<R> cd main-repo &&`, `export CDPATH=<R>; cd main-repo;` and
+  `cdpath=(<R>); cd main-repo;`, each of which moves a real shell into M
+- When: a session in W runs each form followed by each command
+- Then: `git commit -m x` is refused naming `git -C`; `git push` and
+  `git push origin HEAD` are refused; `gh pr merge 41 --squash` is refused
+  saying to run it without the cd; `git status`,
+  `git push origin feature/x` and `gh pr view 41` pass; without a form, the
+  merge and the commit pass in W
+- Falsifiers: `chdir`, a glued word or a touched `HOME`/`CDPATH` judged in W
+  (the reader ignores the move, or guesses with its own `HOME` or without
+  `CDPATH`), so the commit, push and merge pass (52af40c); a refusal without
+  the way out; a non-directory-reading command refused
+- Test seam: guard end to end (A79 seam 3)
+- Case file: `test/cases/s836_guard_chdir_glued_stack_home_unknown.sh`. Red at
+  the QA head: for every form except `cd +1`, the commit, both pushes and the
+  merge exit 0; `cd +1` is refused today as a missing directory and is a
+  regression guard here (S831 pins its `u:arguments`). Round 2 (R2-a,
+  D813-1) drops the forms `cd>/dev/null <M> &&` and `cd<<<x <M> &&`: a
+  shell follows them, so the guard now judges them in M (S843 (3)), not as a
+  cd it cannot follow
+
+### S837 — after a cd, git -C, --git-dir or --work-tree still decides which repository a commit is judged in, the no-commits exemption included (#813 AC1, AC2; A79 Violated when)
+**Covers:** F7
+- Given: W on `wip/1-x`, M on `main` with a commit, U on `main` with no
+  commit, P a plain directory that is no repository, R their parent
+- When: the guard judges each command
+- Then: (1) a session in W is refused `cd /tmp && git -C <M> commit -m x`,
+  `cd <P> && git -C <M> commit -m x`, `cd <P>; git -C <M> commit -m x` and
+  `cd <P> && git --git-dir=<M>/.git --work-tree=<M> commit -m x`; (2) a
+  session in W is refused `cd <R> && git -C main-repo commit -m x` and passes
+  `cd <R> && git -C wip-repo commit -m x`; (3) a session in P is refused
+  `cd "$X" && git -C <M> commit -m x` and `cd /tmp && git -C <M> commit -m x`;
+  (4) passes: in P, `git -C <U> commit -m x`; in W,
+  `cd <P> && git -C <U> commit -m x`, `cd <M> && git -C <U> commit -m x` and
+  `cd "$X" && git -C <U> commit -m x`; in P, `cd "$X" && git -C <W> commit -m x`
+- Falsifiers: the no-commits exemption (`rev-parse --verify HEAD`) run in the
+  cd directory without the command's path options, so a plain directory
+  exempts a commit on `main` (finding `abs-C-commit-revparse-ignores-path-options`,
+  52af40c) and a directory with commits refuses a first commit in U; a
+  relative `-C` not joined to the cd directory; an absolute `-C` refused
+  after an unknown cd
+- Test seam: guard end to end (A79 round-1 seams: the abs-`-C` regression)
+- Case file: `test/cases/s837_guard_path_options_after_cd.sh`. Red at the QA
+  head: every refusal in (1), (2) and (3) exits 0, and the two (4) rows with
+  a cd into M or an unknown cd from W are refused "git commit on main"
+
+### S842 — in the guard stream an unquoted <, > or &> glued to the end of a word ends that word, and a CR after a bare operator is the target, so the next word stays (#813 AC7; D813-1; A79 L3, L4 as amended R2-a)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset; 23 table rows read
+  through `test/fixtures/reader-cd-813.py` json mode; tokens compared
+  exactly, so a redirection and its target must be absent from the stream
+- When: the reader reads each row
+- Then: (1) `git push origin` followed by `main&>/dev/null`, `main&>>log`,
+  `work:main&>/dev/null`, `"main"&>/dev/null`, `HEAD&>/dev/null`,
+  `main>/dev/null`, `main>&2` and `HEAD:main>x` streams the refspec word
+  alone (`main`, `work:main`, `HEAD`, `HEAD:main`); `git push&>/dev/null`,
+  `git commit&>>/tmp/x` and `git reset --hard&>/dev/null` stream `git push`,
+  `git commit` and `git reset --hard`; `git status x<<<y; git push` keeps
+  `x`; `echo x&>f; git push origin main` keeps `x` and the push segment;
+  (2) `echo a2>x` keeps `a2` (digits inside a word are no fd number);
+  `echo y >a>b` and `echo y 2>&1>x` keep only `echo y`; (3)
+  `git push origin >` + CR + ` main` and `git push origin 2>` + CR +
+  ` main` keep `main` (the CR is the target, as bash and zsh read it); (4)
+  controls: `echo ">x"` and `echo \>x` keep the word `>x`; `echo x<(y)` keeps
+  one word `x<(y)`; `git status & git push` is two segments;
+  `git push origin main &>/dev/null` streams `git push origin main`
+- Falsifiers: a redirection glued after a word kept inside that word
+  (`main&>/dev/null`, the round-1 regression; `main>/dev/null`, at base and
+  head), so the refspec, the subcommand or `--hard` is not that word; digits
+  before `>` inside a word split off as an fd number; a CR after a bare
+  operator read as a blank, so the next word is dropped as the target (the
+  round-1 head); a quoted or escaped `>` word or a process substitution
+  dropped or split
+- Test seam: the reader stream (A79 seam 1, "Seams for QA, round 2")
+- Case file: `test/cases/s842_reader_glued_redirection_ends_word.sh`. Red at
+  the QA head: 16 of 23 rows (every row of (1) except `echo x&>f`, the `a2`
+  row and both rows of (3)); the chain rows, `echo x&>f` and (4) are
+  regression guards
+
+### S843 — a redirection glued to a word, or a CR after a bare operator, never changes a verdict: each glued form is refused like its unglued form, and a cd with a glued redirection is followed (#813 AC7, AC1; D813-1; A79 L3, L4, rule 3 as amended R2-a)
+**Covers:** F7
+- Given: `fresh_project` repositories W on `wip/1-x` and M on `main`, both
+  with a commit
+- When: the guard judges each command, and the same command with the
+  redirection separated by a space (the control)
+- Then: (1) refused, as its control is: in W, `git push origin` followed by
+  `main&>/dev/null`, `main&>>log`, `work:main&>/dev/null`,
+  `"main"&>/dev/null`, `main>/dev/null`, `main>&2` or `HEAD:main>x`;
+  `git reset --hard&>/dev/null`; `echo x&>f; git push origin main`; in M,
+  `git push origin HEAD&>/dev/null`, `git push&>/dev/null` and
+  `git commit&>>/tmp/x`; (2) refused in W, as `git push origin >x main` is:
+  `git push origin >` + CR + ` main` and `git push origin 2>` + CR +
+  ` main`; (3) a session in W is refused `cd>/dev/null <M> && git commit -m
+  x`, `cd<<<x <M> && git commit -m x` and `cd>/dev/null <M> && git push`,
+  and the message does not say "cannot follow" (judged in M); a session in
+  M passes `cd>/dev/null <W> && git commit -m x` and
+  `cd<<<x <W> && git push`
+- Falsifiers: a glued redirection hiding the refspec `main` or the
+  subcommand, so a push to `main`, a commit on `main` or a `reset --hard`
+  passes (`main&>` at the round-1 head, refused at base; `main>` at base and
+  head); a CR after a bare operator dropping `main` (the round-1 head); a cd
+  with a glued redirection refused as a cd the guard cannot follow
+- Test seam: guard end to end (A79 seam 3, "Seams for QA, round 2"; the
+  lens-Adapter 1 forms)
+- Case file: `test/cases/s843_guard_glued_redirection_same_verdict.sh`. Red
+  at the QA head: every row of (1) except `echo x&>f` exits 0, both rows of
+  (2) exit 0, every row of (3) is refused as "cannot follow (unrecognized)";
+  the controls and `echo x&>f` are regression guards
+
+### S844 — a << the shell does not read as a heredoc (in single quotes, in a comment, in double quotes without $( or a backquote) cannot hide the next line from the guard, a << the reader cannot classify is cut only when a terminator line backs it, and the reader never reads a command less well than the base; a real heredoc body stays data and the command after its terminator is judged (#813 AC5; D813-1; A79 L4 heredoc as amended R2-b and R3)
+**Covers:** F7
+- Given: W on `wip/1-x` and M on `main` as in S843
+- When: the guard judges each command; lines are joined by a newline
+- Then: (1) refused: in W and in M, `git status # <<EOF` + line
+  `git push origin main`; in W, the same with a line `EOF` after it,
+  `echo '<<EOF'` + line `git push origin main` (with and without a line
+  `EOF`) and `echo "<<EOF"` + line `git push origin main`; in M,
+  `git status # <<EOF` + line `git commit -m x`; (2) in W, `cat <<EOF`,
+  `cat <<'EOF'` and `cat <<-EOF` (tab-indented) with a body line
+  `git push origin main` and a terminator pass (the body is data); a line
+  `git push origin main` after a terminator is refused in W, and a line
+  `git commit -m x` after a terminator is refused in M; (3) the commit idiom
+  `git commit -m "$(cat <<'EOF'` + body lines `fix: 5" display` and
+  `git push origin main` + `EOF` + `)"` passes in W and is refused in M; that
+  idiom followed by a line `git push origin main`, or by
+  `&& git push origin main`, is refused in W; the backquote form
+  `git commit -m "` + backquote + `cat <<'EOF'` … `EOF` + backquote + `"`
+  passes in W; (4) `git status x#<<EOF` + line `git push origin main` passes
+  in W: a `#` inside a word is literal (L2), so this is a real, unterminated
+  heredoc and bash and zsh run no push (verified on macOS: bash 3.2 and zsh
+  print `x#` only); round 3 (A79 R3, seams (a)-(d)): (5) the nested-quote
+  idiom `git commit -m "$(printf '%s' "x"; cat <<'EOF'` + `fix: 5" display`
+  + `EOF` + `)"` is refused in M and passes in W, and with
+  `&& git push origin main` appended it is refused in W; (6) each of these,
+  followed by a line `git push origin main`, is refused in W:
+  `echo "$(date) <<EOF"`, `echo "$(printf x) <<EOF"`, the backquote forms
+  `` echo "`date` <<EOF" `` and `` echo "`printf x` <<EOF" ``,
+  `echo "$((1+1)) <<EOF"`, `echo $((1<<x))`, `x=$((1<<EOF))`,
+  `echo ${x:-<<EOF}` and `echo "$(echo "<<EOF")"`; `echo "$(date) <<EOF"`
+  + line `git commit -m x` is refused in M; (7) fallback, in M: the (5)
+  command without its `EOF` and `)"` lines
+  (`git commit -m "$(printf '%s' "x"; cat <<'EOF'` + `fix: 5" display`) is
+  refused, and `echo "$(date) <<EOF"; git commit -m x` + a line `it's` (the
+  uncut rest cannot be read, the quote-blind reading can) is refused (bash
+  runs the first line before its syntax error, verified on macOS bash 3.2);
+  (8) real usage with `don't` and an odd `"` passes in W:
+  `msg=$(cat <<'EOF'` + `fix: don't 5" display` + `EOF` +
+  `) && git commit -m "$msg"` (refused in M),
+  `cd "$(pwd)" && cat > f <<'EOF'` + `don't` + `EOF`, and the commit idiom
+  `git commit -m "$(cat <<'EOF'` + `fix: don't 5" display` + `EOF` + `)"`;
+  (9) documented residual (A79 R3), pinned as it stands at the base and at
+  5ba9d95: `echo "$(date) <<EOF"` + line `git push origin main` + line `EOF`
+  passes in W (an uncertain `<<` with a later line equal to its delimiter
+  cuts the lines between; it needs a deliberate terminator line)
+- Falsifiers: a `<<` in a comment, in single quotes or in double quotes
+  without an earlier `$(`/backquote cutting the following lines from the
+  guard stream, so the push or commit is never judged (base and round-1
+  head); a heredoc body judged as commands; the command after a terminator
+  not judged; the idiom's odd `"` read as an open quote so the reader fails
+  and the guard passes a commit on `main`; `x#<<EOF` read as a comment
+  (A79 R2-b corrects round 2's check: it is a real heredoc); round 3: a
+  nested `"` inside `"$(` before the `<<` stops the cut, so the body's odd
+  `"` makes the reader exit 3 and the guard pass the commit on `main`
+  (5ba9d95; the base refuses it); an uncertain `<<` with no terminator line
+  cutting the next lines (base and 5ba9d95); an unreadable result after the
+  pass exiting 3 instead of falling back to the base's quote-blind reading;
+  real usage with `don't` and an odd `"` refused in W; the residual (9)
+  changing without a design amendment
+- Test seam: guard end to end (A79 seam 3, "Seams for QA, round 2" and
+  "Round 3" seams (a)-(d))
+- Case file: `test/cases/s844_guard_heredoc_lookalike_cannot_hide.sh`. Red
+  at the round-2 QA head: every row of (1) exits 0; (2), (3) and (4) are
+  regression guards. Red at the round-3 QA head (5ba9d95's reader): (5)'s M
+  and `&& git push` rows and every row of (6) exit 0; (7) and (8) are
+  regression guards, and (9) pins the residual
+
+### S845 — a HOME+= or CDPATH+= append assignment touches HOME or CDPATH like HOME= does, and a cd into a directory the shell cannot enter leaves the command judged as a cd the guard cannot follow, never in that directory (#813 AC4; D813-2; A79 rules 3, 4, the guard as amended R2-c)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset, `HOME` the sandbox
+  home; W on `wip/1-x` and M on `main` as in S843, R their parent (M is
+  `R/main-repo`); L a directory in the sandbox with mode 000
+- When: the reader reads the rows of (1) (state of the `git push` segment);
+  the guard judges the commands of (2) and (3)
+- Then: (1) `HOME+=/x; cd`, `HOME+=/x; cd ~/y`, `export HOME+=/x; cd` and
+  `HOME+=/x cd` give `u:home`; `CDPATH+=:/x; cd y`,
+  `export CDPATH+=:/x; cd y`, `CDPATH+=:/x cd y` and `cdpath+=(/x); cd y`
+  give `u:cdpath`; `HOME+=/x; cd /abs` and `HOME+=/x cd /abs` give
+  `c:/abs` (the prefix word is skipped like `HOME=`);
+  `CDPATH+=:/x; cd ./y` gives `c:/s/y`; (2) with `HOME=R`, a session in W
+  running `HOME+=/main-repo; cd;`, `export HOME+=/main-repo; cd;` or
+  `HOME+=/main-repo cd &&` is refused `git commit -m x` (naming `git -C`)
+  and `git push`, and passes `git status`;
+  `CDPATH+=:<R>; cd main-repo; git commit -m x` is refused; (3) a session in
+  M is refused `cd <L>; git commit -m x`, `cd <L>; git push` and
+  `cd <L>; git push origin HEAD`, and passes `cd <L>; git status` and
+  `cd <L>; git push origin feature/x`. (3) is skipped with a note when the
+  test user can enter a mode-000 directory (root), because a shell could too
+- Falsifiers: an append assignment not seen as a touch, so the reader
+  resolves the bare `cd` or `~` with its own `HOME`, or joins the operand
+  to the base without `CDPATH` (base and round-1 head); `HOME+=x` as a
+  prefix word not skipped, so `cd /abs` after it is unknown; a cd into L
+  making L the working directory, where the `HEAD` and branch reads fail and
+  the commit passes as a no-commits repository and the push as no branch
+  (the round-1 head)
+- Test seam: the reader stream (A79 seam 1) and guard end to end (seam 3),
+  "Seams for QA, round 2"
+- Case file:
+  `test/cases/s845_reader_guard_append_assignment_unenterable_dir.sh`. Red
+  at the QA head: every row of (1) except the `HOME+=/x; cd /abs` and
+  `./y` controls; in (2) the commit and push for the two `;` forms exit 0;
+  in (3) the commit and both pushes exit 0; `HOME+=/main-repo cd &&` and the
+  `CDPATH+=` guard row are already refused (fallback and missing directory)
+  and are regression guards
+
+### S846 — Ordered QA comment chains reconstruct exact diff and reject broken transport (#698 AC1–AC3; A78)
+
+**Covers:** F60
+
+- Given: the published QA comparison command extracted from the contract, a real scratch Git object graph, and fake gh comments with two or three ordered IDs carrying line-boundary pieces of one diff or one wrapped base64 encoding.
+- When: the command receives the comma-separated IDs.
+- Then: diff and base64 chains return 0 for matching Developer bytes and 1 for a one-byte difference, while preserving the original single-ID output and status. A missing, duplicate, swapped, extra, foreign-issue or other-chain ID; mixed fence kind; wrong header count; malformed `chunks:`; declared count mismatch; one ID with `chunks: 2`; over-limit body; and altered chunk each return 2 unresolved. The first comment URL remains the artifact identity.
+- Falsifier: dropping the continuation processing, accepting a malformed chain, or decoding each base64 piece separately must fail the behavior matrix. Existing unconditional-match and reapplication mutations remain rejected.
+- Seam: the documented four-argument command and raw fake-gh comment responses. Case: `test/cases/s468_scenario_comparison_command.sh` and its fixture.
+
+### S847 — Link 2 reads only the first comment of a QA chain (#698 AC4; A78)
+
+**Covers:** F13, F60
+
+- Given: a QA Test report comment containing `chunks: 2`, one Covers line and one diff fence, plus a continuation containing only its chunk header and fence.
+- When: `covers-apply.sh` receives the first ID and then the continuation ID.
+- Then: the first ID writes the QA Covers line; the continuation returns a QA-routed refusal and leaves the issue byte-identical. The continuation is not another Test report and adds no second Covers line; the loaded QA contract says this explicitly.
+- Preservation: this seam is already supported by the unchanged script; its script behavior assertions are green on the recorded release merge base; the new contract assertion starts red. Case: `test/cases/s847_chain_link2.sh`.
+
+### S848 — The QA contract describes the over-limit chain (#698 AC5; A78)
+
+**Covers:** F60
+
+- Given: the loaded QA section and QA scenario comparison section.
+- When: the S464 text pin and its deletion control run.
+- Then: empty artifacts keep equal hashes; over-limit artifacts use the ordered chain with the report first, and the old unresolved pushed-ref sentence is absent. Removing the chain instruction fails the pin.
+- Seam: loaded `skills/role-contracts/SKILL.md` text. Case: `test/cases/s464_qa_artifact_transport.sh` with `oracle-contract-pins.py`.
+
+### S849 — The four accepted A78 contract edits are exact freeze allowances (#698 AC5; A78)
+
+**Covers:** F60
+
+- Given: the four literal A78 pairs in `backlog-698-substitutions.json` and the `wip-706-substitutions.json` table base on `main`, verified as an ancestor of HEAD. The shared composer applies the literal pair chain through #684 for pre-change bytes and through #698 for expected bytes, followed by S725's imported Link 2 pair. `7e82af9dccb80f3720b72ca012b0bd29c17e7749` is provenance only and is never resolved.
+- When: the pair fixture reconstructs the expected role contract and whole-file freeze consumers load the same pairs.
+- Then: every old side occurs once, only the four replacements are admitted, and omitting or reversing a pair or appending one byte differs from expected. A Git resolution of any commit other than the table base fails the control. Existing historical bases and whole-file freezes remain. The source stays fixed when the release ref advances, is removed, or is squash-merged into `main`, and is not pinned to a PR head.
+- Seam: the contract file bytes and literal pair table. Case: `test/cases/s849_chain_exact_allowance.sh`; affected whole-file consumers: S626, S659, S725, S627, S709, S764, S548/S534.
+
+### S850 — the guard-mode heredoc pass reads a command in one forward scan: 5000 lines of a << lookalike followed by a push line are read in under 1 s, and the push line is still a segment (#813 AC5; A79 R3)
+**Covers:** F7
+- Given: the reader, input cwd `/s`
+- When: the reader reads a command of 5000 lines `echo '<<EOF'` followed by
+  a line `git push origin main`
+- Then: the reader exits 0 within 1 s wall time (reader start included), and
+  the stream holds the segment `git push origin main`
+- Falsifiers: the pass re-lexes the kept text for every `<<` match
+  (quadratic: about 70 s at 5ba9d95, review round 3 of PR #830); the push
+  line cut from the stream
+- Test seam: the reader stream (A79 "Round 3", reader seam)
+- Case file: `test/cases/s850_reader_heredoc_pass_linear.sh`. The reader runs
+  under a 10 s cap. Red at the round-3 QA head: not read within 10 s

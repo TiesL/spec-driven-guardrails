@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S464 — qa artifact transport
+# S464, S848 — qa artifact transport
 # Covers: F60
 # A49 loaded-text seam; per-obligation positive/deletion mutation controls.
 # This pin does not establish live role obedience (shared behavior run required).

@@ -512,9 +512,9 @@ Record the full base SHA, `base_sha256` and `result_sha256`; include deletions a
 whitespace. Read the raw comment body and verify the published artifact before
 handoff using the comparison contract below. The fallback is base64 of the same
 unified diff; both hashes still verify. An explicit empty diff for an unchanged
-file has equal hashes. Above GitHub's 65,536-character comment limit, handoff is
-unresolved and triggers the pushed-ref alternative; its publication contract is
-not settled here, so stop rather than truncate or substitute local evidence.
+file has equal hashes. Above GitHub's 65,536-character comment limit, publish the same diff as an ordered
+chain of comments (QA scenario comparison below), this report first; never truncate or
+substitute local evidence, and name every comment ID in chain order in your handoff.
 Each changed handoff gets a new linked report explicitly superseding and retaining
 prior reports. On resume select the applicable artifact from durable records;
 missing, unreadable, truncated or unusable evidence leaves handoff unresolved.
@@ -666,7 +666,7 @@ pass already earned. A **request-changes** verdict never posts the marker, same 
 Perform this OR46(c) comparison only before starting a Review round. An approved
 Review with passing checks needs no merge-time repeat.
 
-OR46(c) inputs: repository identity (`owner/repo`), selected QA report comment ID,
+OR46(c) inputs: repository identity (`owner/repo`), selected QA report comment ID (for a chain, every comment ID in chain order),
 full promoted PR head SHA (Developer head) and applicable base SHA. Confirm the remote PR head equals the promoted SHA; comparison, Review brief and Pipeline log use that same head. WIP-only or mismatched heads cannot start Review. Select the report from durable
 handoff records, including supersession links; never infer it from the local tree.
 Use `git show <base>:TEST-SCENARIOS.md`, reconstruct outside the repository with
@@ -688,7 +688,15 @@ QA's raw report uses one occurrence of each metadata line `base: <full SHA>`,
 fence opening `~~~diff` (or `~~~base64` for the transport fallback), closing `~~~`.
 The payload is the exact unified diff, with no commentary inside the fence; an
 empty diff uses `empty: yes` and an empty payload. Retain the original report if
-publishing a fallback or superseding artifact. Both file hashes must still verify.
+publishing a fallback or superseding artifact. Both file hashes must still verify. For a chain, the first report also has exactly one
+`chunks: <N>` line with N at least 2; without it the report is one comment. Each continuation
+comment body is exactly `qa-chunk: <k>/<N> of <first-comment-ID>`, a `~~~diff` or
+`~~~base64` fence of the same kind as the first, and its payload; it has no marker, metadata
+or prose. Every payload consists of whole lines ending in a newline, and their concatenation
+is the original diff or once-encoded base64 text. Each raw body is at most 65,536 characters.
+An empty diff does not chain. The first comment retains the one `**Covers:**`, `qa_commits`
+and `qa_tests` lines; continuation comments are never Test reports. A superseding artifact
+starts a new chain and retains the old chain.
 The command below reads the raw published comment, verifies its recorded base and
 result, then compares against the applicable base. Replace the four arguments
 with the recorded identities; run from the project checkout. QA can verify its
@@ -709,17 +717,19 @@ def sha(data):
 try:
     repo, comment, head, applicable = sys.argv[1:]
     assert re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo)
-    assert comment.isdecimal()
+    ids = comment.split(',')
+    assert all(i.isdecimal() for i in ids) and len(set(ids)) == len(ids), 'malformed or duplicate comment ID'
     for value in (head, applicable):
         assert re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', value)
     assert run(['gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq',
                 '.nameWithOwner']).decode().strip().lower() == repo.lower()
-    report = json.loads(run(['gh', 'api', f'repos/{repo}/issues/comments/{comment}']))
+    def fetch(cid):
+        data = json.loads(run(['gh', 'api', f'repos/{repo}/issues/comments/{cid}']))
+        assert len(data['body']) <= 65536, 'comment body over limit'
+        return data, data['body'].replace('\r', '')
+    report, body = fetch(ids[0])
     assert report['issue_url'].lower().startswith(
         f'https://api.github.com/repos/{repo}/issues/'.lower())
-    body = report['body']
-    assert len(body) <= 65536
-    body = body.replace('\r', '')
     def field(name, pattern):
         values = re.findall(r'^' + name + r': (' + pattern + r')$', body, re.M)
         assert len(values) == 1, 'missing or duplicate ' + name
@@ -728,9 +738,18 @@ try:
     base_hash = field('base_sha256', r'[0-9a-f]{64}')
     result_hash = field('result_sha256', r'[0-9a-f]{64}')
     empty = field('empty', r'yes|no') == 'yes'
+    chunks = re.findall(r'^chunks: (.*)$', body, re.M)
+    assert len(chunks) <= 1 and (not chunks or re.fullmatch(r'[1-9][0-9]*', chunks[0])), 'malformed or duplicate chunks'
+    assert int((chunks or ['1'])[0]) == len(ids), 'chain length mismatch'
     fences = re.findall(r'^~~~(diff|base64)\n(.*?)^~~~$', body, re.M | re.S)
     assert len(fences) == 1, 'missing or ambiguous diff fence'
     kind, payload = fences[0]
+    for k, cid in enumerate(ids[1:], 2):
+        part, text = fetch(cid)
+        assert part['issue_url'] == report['issue_url'], 'chunk from another issue'
+        m = re.fullmatch(r'qa-chunk: ([0-9]+)/([0-9]+) of ([0-9]+)\n~~~(diff|base64)\n(.+?\n)~~~\n?', text, re.S)
+        assert m and m.groups()[:4] == (str(k), str(len(ids)), ids[0], kind), 'chunk out of order or not of this chain'
+        payload += m[5]
     patch = (base64.b64decode(''.join(payload.split()), validate=True)
              if kind == 'base64' else payload.encode('utf-8'))
     assert empty == (patch == b''), 'empty diff must be explicit'
