@@ -297,11 +297,11 @@ elif GROUP == 728:
     (BOX / 'witness.jsonl').write_text('')
     p = subprocess.run(['gh', 'api', '--method', 'GET', PREFIX + '/10/parent'], capture_output=True, text=True)
     check('rest-parent-refused-control', p.returncode == 97 and bool((BOX / 'witness.jsonl').read_text()), 'fake must refuse REST /parent')
-    c = snapshot(); c['rest'][PREFIX + '/10']['labels'] = [{'name': 'enhancement'}, {'name': 'status:backlog'}]
+    c = snapshot(); c['rest'][PREFIX + '/10']['labels'] = [{'name': 'enhancement'}, {'name': 'status:backlog'}]; tagged(c, 40, 'deferred-lows')  # 10 stops being an epic, so 40 is the holder
     out, _ = run('top-level-epic-label-removed', c, 'incomplete', (URL + '10',))
     check('top-level-epic-label-removed/drift-line', any(line.startswith(URL + '10 ') and 'observed=' in line for line in out.splitlines()),
           'the checked top-level epic must yield a drift line when its epic label is removed: ' + out)
-    c = snapshot(); c['rest'][PREFIX + '/10']['labels'] = [{'name': 'epic'}, {'name': 'status:backlog'}]
+    c = snapshot(); c['rest'][PREFIX + '/10']['labels'] = [{'name': 'epic'}, {'name': 'deferred-lows'}, {'name': 'status:backlog'}]
     run('top-level-epic-type-label-removed', c, 'drift', (URL + '10 type labels',))
     for name, key, value in (('databaseId', 'databaseId', 9011), ('node-id', 'id', 'ISSUE_11')):
         c = snapshot(); c['parents']['20'][key] = value
