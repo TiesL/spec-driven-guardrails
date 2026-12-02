@@ -3275,8 +3275,6 @@ has its ledger line; it does not allocate IDs.
 
 ### F80 — A local macOS run stands in for the GitHub macOS job when runner capacity fails (issue #855; epic #853)
 
-**Covered by:** pending (#855)
-
 GitHub's macOS runner capacity blocked progress on 2026-12-02: jobs were
 cancelled after about 15 minutes with zero steps on almost every PR, and one
 shard queued more than 30 minutes. The maintainer's direction is that a local
