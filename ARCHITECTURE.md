@@ -17051,9 +17051,9 @@ Tags: [V] verified on `439642a`, [A] Architect decision.
 - Effort: small. About 10 lines per traceability twin, about 6 in `check`, 1 in
   `check-commit`, plus QA's case and scenario updates.
 
-#### A77 addendum 2 (Architect, Planning, PR #844 rounds 1–2, 2026-12-02): the native hook shows passing pending warnings — RESERVED-PROTECTION EDIT, proposed
+#### A77 addendum 2 (Architect, Planning, PR #844 rounds 1–2, 2026-12-02): the native hook shows passing pending warnings — RESERVED-PROTECTION EDIT, accepted
 
-**Status: proposed, awaiting the maintainer's OR43 decision below.** This is the
+**Status: accepted by human decision D695-2 ([#695 comment](https://github.com/TiesL/spec-driven-guardrails/issues/695#issuecomment-7345688946)): “I accept the recommendation (yes) on 695”.** This is the
 OR20 redesign step after both Review rounds reported an open medium-or-higher
 finding, and the OR17 design route for `precommit-hook-hides-pending-warning`
 (Lens-Adapter 2, round 2, design/medium). The redesign review finds no broader
@@ -17061,7 +17061,7 @@ change necessary: A77's marker grammar, D2' argument carrier, D5' strict D6/CI
 and D7' `check` warning filter remain sound. The missing Interface is the last
 hop from a successful `check-commit` through the native `hooks/pre-commit` to
 the committer. Tags: [V] inspected at `e17201b53e50131ae905b41da9d85d07460a5868`;
-[A] proposed design.
+[A] accepted design.
 
 - **Measured and cause.** [V] `hooks/pre-commit` captures both streams from
   `check-commit` in `cc_out`, but reads that file only if `cc_status` is nonzero.
@@ -17105,7 +17105,7 @@ the committer. Tags: [V] inspected at `e17201b53e50131ae905b41da9d85d07460a5868`
   its existing #706 WIP-branch pair; S725 also checks that hook's whole file
   against its historical #706 table. This edit is a **RESERVED-PROTECTION
   EDIT**, not covered by the earlier #695 yes decision or D695-1, which did not
-  authorize changing `hooks/`. If approved, keep both baselines and the three
+  authorize changing `hooks/`. Under D695-2, keep both baselines and the three
   existing S593 `RELEASED` entries unchanged. Record the exact old/new hook
   arm as one count-1 literal pair in the existing
   `test/fixtures/backlog-695-substitutions.json`, applied *after* #706's pair
@@ -17126,7 +17126,7 @@ the committer. Tags: [V] inspected at `e17201b53e50131ae905b41da9d85d07460a5868`
   S593/S725 scenario and fixture reconciliation, and a real-commit QA case.
   A no leaves #695 AC1 unmet at the native commit path; fixing it while
   preserving both pins without this decision is not an allowed implementation
-  route. The addendum stays proposed until the maintainer answers.
+  route. D695-2 accepts the yes recommendation and the exact D8 scope above.
 - **QA Seams.** [A] Extend S854 or add a linked scenario with a scratch Git
   repository on a numbered WIP branch. Install the candidate native hook as
   a symlink with its required `rules.sh` and `lib/git-env.sh` layout; supply
