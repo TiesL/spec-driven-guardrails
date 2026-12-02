@@ -13,6 +13,8 @@ point.
 
 ## Unreleased
 
+## v0.10.0 — Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. (2026-12-02)
+
 - #807: Label deferred lows at filing, check their parent and holding epic cap,
   and report closed board items still unarchived after the latest release tag.
 - #698: QA scenario artifacts that exceed GitHub’s comment limit use an ordered
@@ -20,6 +22,33 @@ point.
   chains from their ordered IDs while retaining single-comment behavior.
 - #829: Record per-case timing and a slowest-case report in the test runner;
   partition the macOS suite across three verified matrix shards.
+- #684: QA writes and runs the test code for its scenarios; Review checks QA test
+  provenance. The QA and Developer role scopes change.
+- #804: Exclude lens-Adapter comments from the Review round count in
+  `review-rounds.sh`.
+- #803: Recognise the dispatch-line forms in use in `pipeline-log-fields.sh`
+  and report when no dispatch line is recognised.
+- #761: Ignore title and body prose when classifying Review depth for a
+  Markdown-only PR; changed-file paths still count.
+- #687: Copy only tracked files into suite root copies through one helper, so
+  local untracked state does not change test results.
+- #825: Restore S742's failure path when a check fails and remove its
+  `ORCHESTRATOR.md` byte pin.
+- #813: Follow a leading `cd` in `git-guardrails` and fail closed for affected
+  commit, push and merge checks when the directory cannot be followed. Codex
+  adopters using `adopt.sh --runtime codex --hooks` must explicitly refresh
+  their `.codex/sdg-guard/` bundle to receive this fix.
+- #832: Reserve per-kind ID ranges when parallel work items first assign new
+  IDs, with overlap resolution by the orchestrator.
+- #695: Accept a pending PRD coverage marker at commit time only; strict D6 and
+  CI checks reject it. Existing adopted projects' scaffolded
+  `check-traceability.sh` and `check-commit` stay strict and do not accept the
+  marker until refreshed so `check-commit` passes `--allow-pending` through
+  `check` to the updated script. `adopt.sh` scaffolds the script only if missing.
+
+Codex adopters with `process-multi-agent-roles` yes must re-run `adopt.sh` to
+refresh the copied orchestrator-core block in `AGENTS.md`. This release needs
+no `CHANGES.md` row or meaning-version bump.
 
 ## v0.9.0 — Process hygiene: work is checkpointed on `wip/<issue>-<slug>` branches and only checked heads reach the PR; the orchestrator core is always loaded; temporary role resources are removed only after safety checks. (2026-11-30)
 

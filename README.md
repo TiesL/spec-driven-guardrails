@@ -12,6 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
+| `v0.10.0` | 2026-12-02 | Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. |
 | `v0.9.0` | 2026-11-30 | Process hygiene: work is checkpointed on `wip/<issue>-<slug>` branches and only checked heads reach the PR; the orchestrator core is always loaded; temporary role resources are removed only after safety checks. |
 | `v0.8.0` | 2026-11-25 | Temporary-decision panel: Product, Architect and the orchestrator settle a question on record while the maintainer is away, pending the maintainer's decision; the merge-risk panel for autonomous merges into main ships inert. |
 | `v0.7.0` | 2026-11-19 | Routed children: Claude and Codex runs launched as separate processes go through the Caveman proxy: opt-in per project, metered, text uncut, and fail-closed. The Orchestrator session stays direct for remote-control. |
@@ -24,6 +25,8 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 | `v0.2.0` | 2026-10-01 | Multi-agent roles as scripts and skills. Five roles become executable: Product, Architect, QA, Fullstack Developer, Reviewer. |
 | `v0.1.0` | 2026-09-29 | Dogfooding, traceability, CI. The repo adopts its own workflow, requirements are traced through to code, and CI enforces it. |
 | `from-md-to-mechanism` | 2026-09-06 | From Markdown to mechanism. Conventions move out of `.md` files into hooks, scripts, check and skills. |
+
+\* **ID ranges.** When work items run in parallel, the orchestrator reserves a range of numbers for each item when it first assigns IDs of that kind, so the items do not claim the same number. `F` names a functional requirement in `PRD.md`, `S` a test scenario in `TEST-SCENARIOS.md`, `A` an architecture decision in `ARCHITECTURE.md`, `OR` an orchestrator run rule, and `D` a decision recorded on an issue.
 
 ## Who it's for, the problem, and the fix
 
