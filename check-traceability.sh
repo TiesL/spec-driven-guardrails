@@ -24,12 +24,14 @@ if [ "${1:-}" = "--allow-pending" ]; then
   [ -z "${CI:-}" ] && allow_pending=1
   shift
 fi
-case "${1:-}" in
-  -*)
-    echo "traceability: unknown option $1" >&2
-    exit 2
-    ;;
-esac
+for arg in "$@"; do
+  case "$arg" in
+    -*)
+      echo "traceability: unknown option $arg" >&2
+      exit 2
+      ;;
+  esac
+done
 
 project="${1:-.}"
 prd="$project/PRD.md"
