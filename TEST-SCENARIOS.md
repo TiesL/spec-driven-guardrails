@@ -16324,3 +16324,33 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - Test seam: the reader stream (A79 "Round 3", reader seam)
 - Case file: `test/cases/s850_reader_heredoc_pass_linear.sh`. The reader runs
   under a 10 s cap. Red at the round-3 QA head: not read within 10 s
+
+### S851 — a pending PRD marker is accepted only at commit time, with an actionable warning (#695 AC1, AC2; A77 D1–D3)
+**Covers:** F13, F32, F38
+- Given: a PRD ID heading whose first non-blank line is `**Covered by:** pending (#695)`, first without and then with a covering scenario.
+- When: link 1 runs with `TRACEABILITY_ALLOW_PENDING=1` and no `CI`, then strictly with the variable unset and with `CI=true` despite the variable.
+- Then: commit mode passes and warns with the ID and `#695`; once covered, it warns to delete the marker. Both strict runs fail for either marker, including when a scenario already covers the ID. An uncovered strict run also reports the missing scenario.
+
+### S852 — pending markers cannot excuse unrelated traceability errors or malformed placement (#695 AC3, AC4; A77 D1, D3)
+**Covers:** F13
+- Given: an unmarked uncovered PRD ID, a scenario covering a missing PRD ID, and separately a malformed `**Covered by:**` line, a valid marker after another non-blank line, or a marker under a non-ID heading.
+- When: link 1 runs in commit and strict modes.
+- Then: each fixture fails for its named error in both modes. A pending marker is not a `Covers:` reference and cannot make the unrelated checks pass.
+
+### S853 — only check-commit enables pending mode and the template twin stays identical (#695 AC1, AC2; A77 D2)
+**Covers:** F13, F32
+- Given: the repository's check entry points and both traceability script copies.
+- When: their tracked text and bytes are examined.
+- Then: `check-commit` alone assigns `TRACEABILITY_ALLOW_PENDING=1`; `check`, CI and hooks contain no assignment, and the root and template scripts are byte-identical.
+
+### S854 — strict D6 check refuses a pending marker before promotion (#695 AC2; A77 D5)
+**Covers:** F13, F32, F38
+- Given: an isolated copy of the repository with a valid pending marker under a covered PRD ID, so no unrelated coverage error explains the outcome.
+- When: `./check --no-tests` runs there with no pending-mode variable.
+- Then: it exits nonzero and names the marked ID and issue; removing only that marker makes the same check pass.
+
+### S855 — A77's QA scope sentence and exact freeze allowance agree (#695 AC1; A77 D4)
+**Covers:** F13, F32
+- Given: the QA write-scope paragraph, its `qa-scope` oracle pin and the historical substitution loader.
+- When: the text and exact allowance are checked.
+- Then: the QA scope names deletion of only the covered heading's pending marker in the covering commit, the pin still matches, and the #695 exact substitution pair is present once and folds with #684 without moving a historical base.
