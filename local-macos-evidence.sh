@@ -134,7 +134,7 @@ verify <pr-number>
       merge.computing record.missing record.stale (the orchestrating session
       runs local-macos-evidence.sh run <pr>; verify never starts it)
     blocked, waiter=continue
-      record.format record.author record.keys record.types record.schema
+      record.format record.keys record.types record.schema
       record.digest record.commands record.environment record.result
       record.platform record.repository record.pr
       record.case-count record.runner-blob record.conflict
@@ -792,8 +792,6 @@ def check_record(c, ctx):
             pass
     bad_unless(well_formed, "record.format",
                "record %s does not hold exactly one canonical one-line JSON block" % c["url"])
-    bad_unless(c["author"] == ctx["login"], "record.author", "record %s is authored by %s, not the authenticated %s"
-               % (c["url"], c["author"], ctx["login"]))
     bad_unless(set(rec) == KEYS, "record.keys", "record %s does not have exactly the v1 keys" % c["url"])
     bad_unless(check_types(rec), "record.types", "record %s has a field of the wrong type or SHA form" % c["url"])
     bad_unless(rec["schema"] == SCHEMA, "record.schema", "record %s has schema %s" % (c["url"], rec["schema"]))
@@ -829,7 +827,10 @@ def check_record(c, ctx):
 def select_record(ctx, comments, covered):
     valid, failed = [], []
     for c in comments:
-        if c["body"].split("\n", 1)[0] != RECORD_MARK:
+        # A candidate is a marker comment by the authenticated login; any other login's marker comment is
+        # dropped here and never gives a code (A88 addendum, D858-6). ctx["by_url"] keeps every comment, so
+        # the log chain walk still sees another login's chunk (log.chunk-author).
+        if c["body"].split("\n", 1)[0] != RECORD_MARK or c["author"] != ctx["login"]:
             continue
         try:
             valid.append((c, check_record(c, ctx)))
