@@ -28,7 +28,7 @@ crl_init
 # after a lone `--`.
 crl_launch_ok "S913/control" --ephemeral -m gpt-x -o "$RC/last.txt" "role prompt"
 [ "$(crl_approvals)" = '"never"' ] || fail "S913/control — the child does not get exactly one approval_policy=\"never\": [$(crl_approvals)]"
-crl_child_args | grep -q -x -e 'approval_policy="never"' || fail "S913/control — approval_policy=\"never\" is not a separate argument"
+grep -q -x -e 'approval_policy="never"' <<<"$(crl_child_args)" || fail "S913/control — approval_policy=\"never\" is not a separate argument"
 crl_launch_ok "S913/control-prompt-text" --ephemeral -- "-C x --add-dir y danger-full-access network_access -c approval_policy=on-request"
 [ "$(crl_approvals)" = '"never"' ] || fail "S913/control-prompt-text — approval is not exactly the inserted \"never\": [$(crl_approvals)]"
 
