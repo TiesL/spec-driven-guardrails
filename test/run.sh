@@ -13,7 +13,7 @@
 # TEST_JOBS overrides the worker count (default: min(cores, 4), see below).
 # Set TEST_JOBS=1 to force serial execution, e.g. while chasing a flaky test.
 # TEST_SHARD=0, 1 or 2 selects one of three cost-balanced parts of the complete
-# case list. Measured cases (test/macos-case-times.tsv) are assigned heaviest
+# case list. Measured cases (test/macos-case-times.tsv, CPU ms) are assigned heaviest
 # first to the least-loaded shard; all other cases are dealt out round robin.
 # The weights file is only a cost hint: a case without a row still runs.
 
@@ -81,7 +81,7 @@ for case_file in "$here"/cases/*.sh; do
   all_names+=("$name")
 done
 
-# Shard assignment (A86). The weights file holds `case_name<TAB>wall_ms` rows
+# Shard assignment (A86). The weights file holds `case_name<TAB>cpu_ms` rows
 # after '#' comment lines; a missing file means no case is measured. Malformed
 # rows and duplicate names are refused before any case starts. Rows for cases
 # that no longer exist are ignored.
