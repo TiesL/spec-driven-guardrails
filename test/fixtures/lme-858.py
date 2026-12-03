@@ -30,6 +30,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -1085,14 +1086,24 @@ def hook_input(project, cmd):
                        "tool_input": {"command": cmd}})
 
 
-def run_caller(w, argv, cwd, data=None, extra=None, timeout=240):
-    w.save()
+def run_caller(w, argv, cwd, data=None, extra=None, timeout=240, save=True):
+    """Run a caller; one that outlives `timeout` is killed with its group and reported (exit 124)."""
+    if save:
+        w.save()
+    else:
+        open(w.calls_path, "w").close()
     t0 = time.time()
-    p = subprocess.run(argv, cwd=cwd, env=w.env(extra), input=data.encode() if data else None,
-                       stdin=None if data else subprocess.DEVNULL,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
-    return Result(p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace"),
-                  w.calls(), time.time() - t0)
+    p = subprocess.Popen(argv, cwd=cwd, env=w.env(extra), stdin=subprocess.PIPE if data else subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        out, err = p.communicate(data.encode() if data else None, timeout=timeout)
+        rc = p.returncode
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        out, err = p.communicate()
+        rc = 124
+        fail("%s did not finish within %d s" % (os.path.basename(argv[0]), timeout))
+    return Result(rc, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), w.calls(), time.time() - t0)
 
 
 def hook(w, project, tree=ROOT, cmd="gh pr merge 7", extra=None):
@@ -1104,7 +1115,7 @@ def preflight(w, project, tree=ROOT, pr=7, extra=None):
     return run_caller(w, [os.path.join(tree, "merge-preflight.sh"), str(pr)], project.dir, extra=extra)
 
 
-def waiter(w, project, tree=ROOT, pr=7, initial="0", poll="0", timeout=240):
+def waiter(w, project, tree=ROOT, pr=7, initial="0", poll="0", timeout=60):
     return run_caller(w, [os.path.join(tree, "wait-for-ci.sh"), str(pr)], project.dir,
                       extra={"WAIT_FOR_CI_INITIAL_WAIT": initial, "WAIT_FOR_CI_POLL_INTERVAL": poll},
                       timeout=timeout)
@@ -1308,12 +1319,8 @@ def dict_pr(H, B, M, pr=7):
 
 def hook_again(w, proj, cmd="gh pr merge 7"):
     """Run the hook again without resetting the fake's counters."""
-    open(w.calls_path, "w").close()
-    p = subprocess.run([os.path.join(ROOT, "hooks", "git-guardrails")], cwd=proj.dir, env=w.env(),
-                       input=hook_input(proj, cmd).encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       timeout=240)
-    return Result(p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace"),
-                  w.calls(), 0)
+    return run_caller(w, [os.path.join(ROOT, "hooks", "git-guardrails")], proj.dir, data=hook_input(proj, cmd),
+                      save=False)
 
 
 def s930():
