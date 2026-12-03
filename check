@@ -456,6 +456,7 @@ elif command -v shellcheck >/dev/null 2>&1; then
   case "$shellcheck_jobs" in ''|*[!0-9]*|0) shellcheck_jobs=4 ;; esac
   if [ -s "$script_list" ]; then
     index=0
+    # shellcheck disable=SC2016 # expanded by the sh -c child, not here
     while IFS= read -r -d '' script; do
       index=$((index + 1))
       printf '%s\0%s\0' "$index" "$script"
@@ -468,7 +469,7 @@ elif command -v shellcheck >/dev/null 2>&1; then
     index=$((index + 1))
     if [ "$(cat "$shellcheck_dir/$index.status" 2>/dev/null)" != 0 ]; then
       echo "  warning: shellcheck on ${script#"$target"/}:" >&2
-      echo "$(cat "$shellcheck_dir/$index" 2>&1)" >&2
+      printf '%s\n' "$(cat "$shellcheck_dir/$index" 2>&1)" >&2
     fi
   done < "$script_list"
 else
