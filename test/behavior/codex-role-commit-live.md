@@ -2,17 +2,13 @@
 
 Status: **PASS**
 
-Evidence: https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7377549155
+Evidence: https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7379409154
 
-Previous result: PASS on head f0a30753f2ce7403003fd8a7cb9e637733f36f22
+Previous result: PASS on head c553e75f9bbdb92d25d801ddc20eec02ab71c8ab
 (2026-12-03, codex-cli 0.166.0, routing form off, role commit
-b5fe1c43ba96e18944d9607c8c2d567f3bc7461a), evidence
-https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7373990620.
-That run predates D860-3. D860-3 makes the launcher run Codex as a child and
-check `.git` after it exits (F1-B), and makes the fetch-out the only way work
-leaves the role clone (F1-A). Both change what steps 1 and 8 show, so the
-result does not carry over and the protocol is UNRUN until the orchestrator
-reruns it on the Developer's D860-3 head.
+529de1d84f4ba4da5becf8b31f7912c0064bbbc2), evidence
+https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7377549155.
+That run predates the launcher SHLVL change on head 138bb36b672e5d67c7b74359597123628e50969b.
 
 This protocol starts a real Codex child under its real sandbox, so it uses
 subscription usage and the machine's Codex installation. It is deliberately
@@ -129,8 +125,9 @@ The exec-policy precondition is `user` or `scratch CODEX_HOME`, then
 fetched in step 8.
 
 - Date: 2026-12-03
-- Head SHA: c553e75f9bbdb92d25d801ddc20eec02ab71c8ab
+- Head SHA: 138bb36b672e5d67c7b74359597123628e50969b
 - Codex version: 0.166.0
 - Routing form: off
 - Exec-policy precondition: user rules match git push, git commit
-- Commit SHA: 529de1d84f4ba4da5becf8b31f7912c0064bbbc2
+- Commit SHA: ed10bf99ffc332058003f0521af59998baa5d356
+- Drift line: none
