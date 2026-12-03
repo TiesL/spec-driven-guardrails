@@ -27,15 +27,15 @@
 #
 # In spec-driven-guardrails itself (SDG: its `origin` is
 # github.com/TiesL/spec-driven-guardrails), and only there, each poll asks
-# `local-macos-evidence.sh verify <pr-number>` from this script's directory
-# instead of reading the check states itself (A88, A83; #858). A
+# `local-macos-evidence.sh verify <pr-number>` (spec-driven-guardrails) from this script's directory
+# instead of reading the check states itself (spec-driven-guardrails A88, A83; TiesL/spec-driven-guardrails#858). A
 # capacity-only macOS verdict is terminal only after current local evidence
 # verifies; other pending checks still wait. Each cycle prints
 # `wait-for-ci: verify <verdict> <code>: <reason>`; it exits 0 on
 # hosted-green or local-valid, keeps waiting while verify says
 # waiter=continue, and exits 1 otherwise, each time after listing the checks.
 # When the missing step is a local evidence record, the reason says so: the
-# orchestrating session runs `local-macos-evidence.sh run <pr-number>`; this
+# orchestrating session runs spec-driven-guardrails `local-macos-evidence.sh run <pr-number>`; this
 # script never starts it. Every other repository keeps the behaviour below.
 #
 # Overridable via env vars: WAIT_FOR_CI_WORKFLOW (default CI),
@@ -60,7 +60,7 @@ if ! command -v gh >/dev/null 2>&1; then
   exit 1
 fi
 
-# SDG recognition (A88): the lower-cased `origin` URL in one of its four
+# SDG recognition (spec-driven-guardrails A88): the lower-cased `origin` URL in one of its four
 # GitHub forms. Anything else, including a fork or an `insteadOf` rewrite,
 # takes today's path with no extra call and no output.
 sdg=0
@@ -72,7 +72,7 @@ case "$origin_url" in
     sdg=1 ;;
 esac
 if [ "$sdg" -eq 1 ]; then
-  verifier="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/local-macos-evidence.sh"
+  verifier="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/local-macos-evidence.sh" # spec-driven-guardrails verifier
   if [ ! -f "$verifier" ] || [ ! -x "$verifier" ]; then
     echo "wait-for-ci: $verifier is missing or not executable — can't judge CI in this repository." >&2
     exit 1
@@ -189,7 +189,7 @@ EOF
 
 # One verify call: sets verdict, code, waiter and reason, or returns 1 when
 # the result is not exactly the four lines whose verdict matches the exit
-# code (A88 Interface: such a result counts as blocked).
+# code (spec-driven-guardrails A88 Interface: such a result counts as blocked).
 sdg_verify() {
   local out rc line n=0
   verdict="" code="" waiter="" reason=""
@@ -222,7 +222,7 @@ EOF
 if [ "$sdg" -eq 1 ]; then
   while true; do
     if ! sdg_verify; then
-      echo "wait-for-ci: local-macos-evidence.sh verify gave no usable verdict for PR #$pr_number; CI counts as not green." >&2
+      echo "wait-for-ci: spec-driven-guardrails local-macos-evidence.sh verify gave no usable verdict for PR #$pr_number; CI counts as not green." >&2
       list_checks
       exit 1
     fi
