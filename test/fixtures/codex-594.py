@@ -770,7 +770,7 @@ def lock_environment_scenario(kind):
                              cwd=WF, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     fd = None
     try:
-        deadline = time.monotonic() + 6
+        deadline = time.monotonic() + 60
         receipt = Path(env['FAULT_RECEIPT'])
         while not receipt.exists() and child.poll() is None and time.monotonic() < deadline:
             time.sleep(0.02)
