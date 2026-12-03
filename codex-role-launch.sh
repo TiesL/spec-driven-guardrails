@@ -79,6 +79,25 @@ while (( i < ${#args[@]} )); do
   (( i += 1 ))
 done
 
+# The sandbox excludes /tmp and $TMPDIR as writable roots (role clones live
+# under /tmp), so the child gets a private temporary directory inside the
+# granted .git. It is never deleted here; it goes away with the clone.
+role_tmp=$clone_git/codex-role-tmp
+[[ ! -L $role_tmp ]] || refuse "role temporary directory is a symlink: $role_tmp"
+if [[ -e $role_tmp ]]; then
+  [[ -d $role_tmp ]] || refuse "role temporary path is not a directory: $role_tmp"
+else
+  mkdir -m 700 "$role_tmp" || refuse "cannot create role temporary directory: $role_tmp"
+fi
+[[ $(cd "$role_tmp" && pwd -P) == "$role_tmp" ]] || refuse "role temporary directory is not canonical: $role_tmp"
+chmod 700 "$role_tmp" || refuse "cannot restrict role temporary directory: $role_tmp"
+export TMPDIR=$role_tmp
+
+# The inserted set (A87): rules are ignored because an exec-policy allow rule
+# runs a command outside the sandbox.
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 exec "$script_dir/route-child.sh" codex -- "$codex" exec \
-  -s workspace-write -c 'approval_policy="never"' --add-dir "$clone_git" "${args[@]}"
+  -s workspace-write -c 'approval_policy="never"' --ignore-rules \
+  -c 'sandbox_workspace_write.exclude_slash_tmp=true' \
+  -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
+  --add-dir "$clone_git" "${args[@]}"
