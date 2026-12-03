@@ -17738,3 +17738,46 @@ Before the switch is turned on, the Developer captures the live JSON shapes the 
 - Product Q3: D858-2's field list is exactly the one used here.
 
 **Open maintainer decisions:** none. D855-1, D853-1, D853-2, D858-1 and D858-2 settle the choices. The SDG block-message wording and the placement of the A83 contract text are OR43 content for the maintainer, with the recommendation above. **Design effort:** large, as A83 item (3) said: `verify` with about 60 reason codes, the adversarial fixture set, the AC14 comparison fixture, and the two OR43 wiring patches. The hook and waiter patches are small; the verifier and fixtures are most of the work.
+
+**A88 addendum — SDG stand-in fixtures and the Codex guard-bundle closure (#858; QA report 2 section (2), comment 7379759146; Developer report F2; 2026-12-03).** QA found nine existing cases red on `c985d02` and green on `cd508b5`. S384, S391, S393, S394, S395, S400, S406 and S407 use `test/fixtures/merge-repo-593.py` or `test/fixtures/codex-594.py`, whose fixture project has the SDG `origin`. The hook now takes the SDG path for them, and their fake `gh` rejects the `verify` reads. S408's closure tripwire finds the hook's literal `$own_dir/../local-macos-evidence.sh`, which `adapters/codex/guard-bundle.list` does not name. Both are A88 omissions: "QA Seams" assumed that only the new cases have an SDG `origin`, and "Guard and waiter wiring Seams" said the bundle list stays unchanged without checking it against S406–S408. The recogniser and the hook placement stand.
+
+1. **The recogniser stays the `origin` identity. Fixtures that stand for an arbitrary repository stop using SDG's identity.** Since A88, SDG's identity is no longer an arbitrary eligible repository: the hook gives it a different CI path, by design. A fixture with an SDG `origin` is SDG to the hook. The #593 and #594 cases test behaviour that every adopted project gets, so a neutral identity is their honest Given. Rejected alternatives:
+   - Gate the SDG path on a file in the checkout, for example the `local-macos-fallback` switch or the Module. A branch that deletes the file would then take today's warn-and-proceed path in SDG, against AC3. Recognition would also depend on which tree is checked out. The switch's authority is the default-branch tip (D858-1), not the working tree.
+   - Add a test-only setting that turns the SDG path off. That is an escape hatch, against AC7, and A88 allows private test settings only inside the Module.
+   - Teach the fixtures' fake `gh` the `verify` reads. The cases would then test A88 instead of #593/#594, and duplicate S928.
+
+   Each case keeps every assertion and every expected output byte. Only the repository literals change. QA chooses one non-SDG identity, with mixed case (for example `github.com/Example-Owner/guard-fixture`), so that the case and transport normalisation arms of S386 still prove lower-casing. That identity applies to `ORIGIN`, `REPO` and `SHORT` in `merge-repo-593.py`, including the derived different-repository values, and to the fixture project's `origin` and the `--repo` value in `codex-594.py`. The fake `gh` already rejects any request outside today's set, so every moved case also proves that `verify` and the switch read are absent outside SDG. That is the AC14 property, at no extra cost. S385's scenario text names `github.com/TiesL/spec-driven-guardrails` and `other.example/TiesL/spec-driven-guardrails` as example values. They become the new identity, which changes example data, not #593 AC4. No other S384–S407 scenario text names SDG. The SDG path stays covered by S927–S933. Recommended, not required: add one S928 arm, `gh pr merge 41 -R TiesL/spec-driven-guardrails` from an SDG-`origin` fixture, which shows that `verify` receives the guard's `GH_REPO` as "Interface" claims.
+
+2. **`local-macos-evidence.sh` is a dependency of the source hook only on the SDG path. It stays outside the bundle. S408 needs a declared exception, which is a spec conflict for the maintainer (OR19, OR43).** The facts:
+   - The Codex guard bundle is installed only by explicit adoption into a project (`adopt.sh --hooks`). SDG has none (A88). In an adopted, non-SDG project the bundled hook never takes the SDG branch, so it never reaches the Module.
+   - If someone ever installs a bundle in SDG, the bundled hook blocks with `guard.verifier-missing`. That fails closed.
+   - S408 is deliberately a literal check, "a regression alarm, not a generated shell dependency analysis". It cannot see that a dependency sits behind the SDG branch.
+
+   No placement honours both S408 as written and #858 AC14:
+   - Listing the Module in `guard-bundle.list` breaks AC14 ("no … Codex guard-bundle file"). It also breaks S407's necessity rule, because removing the Module from a list-only build changes no verdict in a non-SDG project. And it ships a dead file into every adopter's `.codex/sdg-guard`.
+   - Running the verifier from the checkout (`$project_root/local-macos-evidence.sh`) would let a PR's own verifier judge that PR's merge. That crosses the trust boundary: the installed clone next to the hook is the trusted copy, which is why A88 put it there.
+   - Writing the path in a form the tripwire's regex misses is evasion. It is rejected.
+
+   So the hook stays as built. #594 AC9's literal reading, as S408 encodes it, conflicts with #858 AC14 plus the A88 placement. **Recommended resolution (maintainer, OR43; QA writes it, OR19):** amend S408's Then and Falsifiers.
+   - The tripwire keeps every arm.
+   - It accepts exactly one declared SDG-only pair, `('hooks/git-guardrails', 'local-macos-evidence.sh')`, held as a test-side constant, never in the bundle list.
+   - It must still find that pair, so the exception fails once it goes stale.
+   - Any other unlisted dependency still fails.
+   - A compensating arm runs the list-only build's hook in an SDG-`origin` fixture on an eligible `gh pr merge 41`. It must exit 2 with `guard.verifier-missing`, and the fake `gh` must see no `verify` read.
+
+   Then the closure stays complete for every path a bundle can take, and the one path it cannot take is proven to fail closed. #594 AC9's intent ("the bundled guard reaches no missing file and keeps parity") holds. Only its literal test reading narrows, so the maintainer decides. Alternative for the maintainer: none that keeps AC14. Until the decision, S408 stays red. The Developer does not change the hook to turn it green.
+
+**Developer report F2 (concurrence).** The `templates/wait-for-ci.sh` branch and the generated `AGENTS.md` and `adapters/codex/AGENTS.md` paragraph change existing adopted or generated files. They add no adopted file, adoption step or status text. Outside SDG the branch is inert (S933), so this matches AC14 as A88 "AC consistency" reads it. The Reviewer confirms.
+
+**Seams for this addendum.** QA owns every change. The Developer changes no file.
+
+| File | Change | Owner |
+| --- | --- | --- |
+| `test/fixtures/merge-repo-593.py` | Neutral identity for `ORIGIN`, `REPO`, `SHORT` and the derived values; assertions unchanged. Fixes S384, S391, S393, S394, S395 and keeps S385–S390, S392 and S396 green. | QA |
+| `test/fixtures/codex-594.py` | Neutral identity for the fixture project's `origin` and `--repo`. Fixes S400, S406 and S407. After the maintainer's decision: S408's exception and fail-closed arm. | QA |
+| `TEST-SCENARIOS.md` S385 | The example identity literals follow the fixture. | QA |
+| `TEST-SCENARIOS.md` S408 | Then and Falsifiers as above, only after the maintainer's OR43 decision. | QA, maintainer decides |
+| `test/cases/s928_lmv_guard_agree.sh` or its fixture | Optional `-R` arm (point 1). | QA |
+| `hooks/git-guardrails`, `wait-for-ci.sh`, `templates/wait-for-ci.sh`, `adapters/codex/guard-bundle.list` | No change. | none |
+
+QA reruns the 242-case sweep from QA report 2 after the change, with the SDG-branch probe. Only S927–S933 may take the SDG path.
