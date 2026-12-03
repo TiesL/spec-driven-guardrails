@@ -1,6 +1,6 @@
 # Codex role local commit, live check (#860, AC1, S914)
 
-Status: **UNRUN**
+Status: **PASS**
 
 This protocol starts a real Codex child under its real sandbox, so it uses
 subscription usage and the machine's Codex installation. It is deliberately
@@ -97,9 +97,11 @@ The exec-policy precondition is `user` or `scratch CODEX_HOME`, then
 `rules match` and the matched prefixes, for example
 `user rules match git push, git commit`.
 
-- Date: none
-- Head SHA: none
-- Codex version: none
-- Routing form: none
-- Exec-policy precondition: none
-- Commit SHA: none
+- Date: 2026-12-03
+- Head SHA: f0a30753f2ce7403003fd8a7cb9e637733f36f22
+- Codex version: 0.166.0
+- Routing form: off
+- Exec-policy precondition: user rules match git push, git commit
+- Commit SHA: b5fe1c43ba96e18944d9607c8c2d567f3bc7461a
+
+Evidence: https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7373990620
