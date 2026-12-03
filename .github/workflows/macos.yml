@@ -16,6 +16,7 @@ jobs:
   macos:
     runs-on: macos-latest
     strategy:
+      fail-fast: false
       matrix:
         shard: [0, 1, 2]
     permissions:

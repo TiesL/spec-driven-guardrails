@@ -265,16 +265,17 @@ timing_rows="$results_dir/timing-rows"
 if [ "${#names[@]}" -gt 0 ]; then
   for name in "${names[@]}"; do
     wall="$(sed -n 's/^wall_s=//p' "$results_dir/$name.timing")"
+    cpu="$(sed -n 's/^cpu_s=//p' "$results_dir/$name.timing")"
     status="$(cat "$results_dir/$name.status")"
     if [ "$wall" != absent ]; then
-      printf '%s\t%s\t%s\n' "$name" "$wall" "$status" >> "$timing_rows"
+      printf '%s\t%s\t%s\t%s\n' "$name" "$wall" "$status" "${cpu:-absent}" >> "$timing_rows"
     fi
   done
 fi
 echo "Slowest cases (up to 25):"
 if [ -s "$timing_rows" ]; then
   LC_ALL=C sort -t "$(printf '\t')" -k2,2nr -k1,1 "$timing_rows" | head -25 | \
-    awk -F '\t' '{ printf "  %s wall_s=%s exit_code=%s\n", $1, $2, $3 }'
+    awk -F '\t' '{ printf "  %s wall_s=%s cpu_s=%s exit_code=%s\n", $1, $2, $4, $3 }'
 fi
 case_wall_sum="$(awk -F '\t' '{ total += $2 } END { printf "%.3f", total }' "$timing_rows")"
 suite_wall=absent
