@@ -151,12 +151,15 @@ snapshot=$(git_snapshot) || refuse 'cannot snapshot the clone Git metadata'
 # The inserted set (A87): rules are ignored because an exec-policy allow rule
 # runs a command outside the sandbox. The child runs in the background so the
 # check can follow it. The explicit stdin keeps the caller's (a background job
-# would get /dev/null); the subshell's exec keeps SHLVL unchanged; perl
-# restores the default INT disposition, which bash sets to ignored in a
-# background job of a non-interactive shell, so a forwarded INT takes effect.
+# would get /dev/null). perl restores the default INT disposition, which bash
+# sets to ignored in a background job of a non-interactive shell, so a
+# forwarded INT takes effect. perl also sets SHLVL to this shell's level minus
+# one, the value this shell's own top-level exec would pass (as a direct run's
+# exec does). Whether bash decrements SHLVL on an exec inside a ( ) subshell
+# differs between bash versions, so that value is set here, not inherited.
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-( exec perl -e '$SIG{INT} = "DEFAULT"; exec { $ARGV[0] } @ARGV or die "codex-role-launch: cannot run $ARGV[0]: $!\n"' \
-  "$script_dir/route-child.sh" codex -- "$codex" exec \
+( exec perl -e '$SIG{INT} = "DEFAULT"; $ENV{SHLVL} = shift; exec { $ARGV[0] } @ARGV or die "codex-role-launch: cannot run $ARGV[0]: $!\n"' \
+  "$((SHLVL - 1))" "$script_dir/route-child.sh" codex -- "$codex" exec \
   -s workspace-write -c 'approval_policy="never"' --ignore-rules \
   -c 'sandbox_workspace_write.exclude_slash_tmp=true' \
   -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
