@@ -16434,6 +16434,124 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - Then: it extends by the same log, re-read and overlap step, carries the extension in the brief, and retains duplicate detection and renumbering as backstops. OB104 grades recording without a human question.
 - Seam: OB104 and the differential run.
 
+## #857 — local macOS evidence run and record (epic #853; A83 "Run and record", A84; F80, F43)
+
+`local-macos-evidence.sh run <pr-number>` is the public Interface; `--help` is part of it. #857 implements #855 AC7–AC9, so every scenario below traces to #855 AC7–AC9 and A83 "Run and record" as refined by A84. The cases drive it through A84's private adapter Seam, never a `run` flag: `gh` and `sw_vers` resolve from the caller's PATH (a stateful fake `gh` emulating one repository `fixture-owner/fixture-repo` and open PR 7, and a fake `sw_vers` reporting macOS 15.1 build 24B83), and `git` is the real git, whose caller global config maps the GitHub URLs of that repository to a local bare repository holding base B, `refs/pull/7/head` H and `refs/pull/7/merge` M (parents B then H, as GitHub creates it). Two private test settings exist: `LOCAL_MACOS_EVIDENCE_TEST_LOCK_DIR` names the lock directory the run creates with `mkdir` (so parallel cases and the nested suite of a real Mac run never contend with each other or with the outer run's per-user lock), and `LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS` replaces the 90-minute wall deadline. The tested merge tree carries short simulated suites: its `test/platform-identity.sh` and `test/run.sh` record what they observe outside the clone and print five fixed identity lines and the real runner's `Tests:`/`Cases run:` summary; the tree has three `test/cases/*.sh` files and a copy of the running `local-macos-evidence.sh`. The caller exports `TEST_SHARD=1` and puts a `gnubin` directory with an `awk` wrapper first on PATH. A log chunk's base64 payload occupies whole lines of its comment. A record is found as the one comment line that parses as a JSON object with `"schema":"sdg.local-macos-evidence/1"`. Driver: `test/fixtures/lme-857.py`; fake: `test/fixtures/lme-857-gh.py`.
+
+**#857 AC10 is manual evidence, not a case.** Fixtures cannot show the physical Mac's BWK awk, BSD grep, bash 3.2 and UTF-8 identity, the full approximately 45-minute suite on a live PR merge ref, or authenticated publication. The maintainer runs `./local-macos-evidence.sh run <PR>` once on their own Mac, from a checkout of the #857 PR after the Developer's head is promoted and before Review, against that PR's live `refs/pull/<PR>/merge`. Evidence is the run's exit 0, its printed `record_comment_url=` and `log_url=`, and the posted record (case count equal to every `test/cases/*.sh` file of M, both exits 0, H/B/M/tree equal to the PR at that time). The orchestrator links that record comment and the log link in the Pipeline log. Until then AC10 is unverified; passing S875–S890 never counts as AC10.
+
+### S875 — the run tests the exact live merge tree in a newly created clone (#857 AC1; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: live H, B and merge ref M of PR 7, and the run started from a dirty workstation checkout of the same repository whose own suite scripts would leave a marker.
+- When: `run 7` executes.
+- Then: it exits 0; both the identity check and the suite run at revision M with tree `M^{tree}` from the top level of a clone that is neither the workstation checkout nor the bare repository; the workstation checkout's scripts never run; the one posted v1 record names `fixture-owner/fixture-repo`, integer PR 7 and the full H, B, M and tree SHAs.
+- Seam: public `run <pr>` through the adapter Seam; case `test/cases/s875_lme_merge_tree.sh`.
+
+### S876 — a missing, malformed or moving merge identity yields no record (#857 AC1; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: separately, no `refs/pull/7/merge`; a merge ref with M's tree but parents B and an unrelated commit; a merge ref equal to H alone; a head, and separately a base, that the live PR reports as moved after the first lookup; a head that moves once the suite has started; and a merge ref that the suite itself moves.
+- When: `run 7` executes in each.
+- Then: each exits nonzero (not 0) and posts no v1 record comment and prints no `record_comment_url=`; in the first five, neither the identity check nor the suite runs, so H alone is never tested.
+- Seam: public `run <pr>`; case `test/cases/s876_lme_merge_refusals.sh`.
+
+### S877 — malformed arguments exit 2 without lookup side effects (#857 AC1; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: no arguments, `run` alone, `run 7 8`, `run abc`, `run 0`, `run -7`, `run --pr 7` and an unknown subcommand.
+- When: each is invoked.
+- Then: each exits 2, posts no comment and runs neither command.
+- Seam: public Interface; case `test/cases/s877_lme_usage.sh`.
+
+### S878 — identity first, then the unsharded suite, in the fixed environment (#857 AC2; #855 AC7–AC9; A83, A84)
+**Covers:** F80, F43
+- Given: the fixture PR and a caller environment exporting `TEST_SHARD=1`, an injected `gnubin` awk first on PATH and no `TEST_JOBS`.
+- When: `run 7` executes.
+- Then: exactly `test/platform-identity.sh` then `test/run.sh` run, once each, under `/bin/bash`, with no arguments; both see the same HOME, which is empty at the first command and is neither the caller's HOME nor inside the clone; PATH starts with `/usr/bin:/bin:/usr/sbin:/sbin` and holds no caller or `gnubin` directory, so `awk` is not the injected one; `LANG` and `LC_ALL` are `en_US.UTF-8`; `TEST_SHARD` and `TEST_JOBS` are unset in both and `TEST_SHARD` is unset in a process the suite starts; the record's `commands` are exactly `["/bin/bash test/platform-identity.sh","/bin/bash test/run.sh"]` and its `environment` is exactly `HOME` `<temporary>`, the observed PATH, both locales, `TEST_SHARD` `<unset>` and `TEST_JOBS` `<unset>`.
+- Seam: public `run <pr>`; case `test/cases/s878_lme_environment.sh`.
+
+### S879 — a failed identity check stops the run without a record (#857 AC3; #855 AC7–AC9; A83, A84)
+**Covers:** F80, F43
+- Given: the tested tree's identity check reports GNU awk and exits 1, with the caller's `gnubin` awk on PATH.
+- When: `run 7` executes.
+- Then: it exits nonzero with a reason on stderr; only the identity check ran, the suite did not; no v1 record is posted or printed; the identity check did not resolve the caller's injected awk. The detection of real GNU tools stays S224–S227 and S229 on a macOS host and the AC10 Mac run.
+- Seam: public `run <pr>`; case `test/cases/s879_lme_identity_failure.sh`.
+
+### S880 — a mutated tested tree invalidates the run (#857 AC4; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: separately, a suite that creates an untracked file in the clone, one that modifies a tracked file, and one that commits, changing revision and tree; each suite otherwise passes.
+- When: `run 7` executes in each.
+- Then: both commands ran, yet each run exits nonzero and posts or prints no v1 record.
+- Seam: public `run <pr>`; case `test/cases/s880_lme_tree_integrity.sh`.
+
+### S881 — a failing or incomplete suite yields no record (#857 AC5; #855 AC7–AC9; A83, A84)
+**Covers:** F80, F43
+- Given: separately, a suite that prints `Cases run: 3` but exits 1; one that exits 0 with `Cases run: 2` for three case files (a shard list not covered); one that prints its summary twice; and one with no `Cases run:` line.
+- When: `run 7` executes in each.
+- Then: each exits nonzero and posts or prints no v1 record.
+- Seam: public `run <pr>`; case `test/cases/s881_lme_incomplete_suite.sh`.
+
+### S882 — timeout and interruption stop the process group without a record (#857 AC5; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a suite whose background child sleeps 300 seconds; first with a 5-second test deadline, then with the default deadline and SIGINT sent to the run's process group once the suite has started.
+- When: `run 7` executes.
+- Then: the timed-out run exits 124 and the interrupted run exits 130, each well within a minute; neither posts or prints a v1 record; the suite's child process is gone within 10 seconds of the exit and the run's lock directory is removed.
+- Seam: public `run <pr>` and `LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS`; case `test/cases/s882_lme_timeout_signal.sh`.
+
+### S883 — concurrent and stale-locked runs are serialized (#857 AC6; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a first run whose suite blocks, and separately a lock directory left by a crashed run with an owner file in it.
+- When: a second run starts while the first holds the lock, the first is then released, and a third run faces the stale lock.
+- Then: the lock directory exists while the first suite runs; the second run exits 75 within 20 seconds without starting a suite or posting a record; the first run then exits 0 with one record and removes its lock; the third run exits 75, runs neither command and leaves the stale lock and its owner file untouched.
+- Seam: public `run <pr>` and `LOCAL_MACOS_EVIDENCE_TEST_LOCK_DIR`; case `test/cases/s883_lme_lock.sh`.
+
+### S884 — `TEST_JOBS` is bounded and recorded; the duration is documented (#857 AC6; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a caller `TEST_JOBS` of 2, and separately of 7, 0, `abc` and `4x`.
+- When: `run 7` executes, and `--help` is read.
+- Then: with 2 the suite sees `TEST_JOBS=2` and the record's `environment.TEST_JOBS` is `"2"`; each other value either is refused (nonzero exit, no suite, no record) or never reaches the suite, with the record stating `<unset>`; `--help` exits 0 and states the expected duration of about 45 minutes, the 90-minute wall timeout and the `TEST_JOBS` limit.
+- Seam: public Interface; case `test/cases/s884_lme_test_jobs.sh`.
+
+### S885 — the v1 record is canonical, complete and digest-bound (#857 AC7; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a valid fixture run.
+- When: the posted record line is parsed.
+- Then: it equals its own canonical form (sorted keys, no insignificant whitespace, UTF-8) followed by one newline; its keys are exactly A84's 21 v1 keys; `fields_sha256` is the SHA-256 of the canonical record without that key; `schema` is `sdg.local-macos-evidence/1`; `pr`, `case_count` (3, the case files of M) and `log_chunk_count` are integers; SHAs are 40 and digests 64 lowercase hex; times are UTC RFC 3339 seconds with start not after end; `exit_codes` is `[0,0]`; pre- and postflight cleanliness are boolean true; `runner_blob_sha` is the git blob of the running script and of its copy in M; `log_url` is the last log chunk's URL; `platform` holds `macos_version` 15.1, `macos_build` 24B83, `architecture` equal to the host machine, and exactly the five identity lines the check printed.
+- Seam: public `run <pr>` and the posted comment; case `test/cases/s885_lme_record.sh`.
+
+### S886 — a runner absent from or different in M is refused (#857 AC7; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: separately, a merge tree whose `local-macos-evidence.sh` differs from the running script by one comment line, and one without that file.
+- When: `run 7` executes in each.
+- Then: each exits nonzero and posts or prints no v1 record.
+- Seam: public `run <pr>`; case `test/cases/s886_lme_runner_blob.sh`.
+
+### S887 — the complete log is published as a linked chain before the record (#857 AC8; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a valid run whose suite prints 2000 distinct lines (over 120 KB).
+- When: `run 7` publishes.
+- Then: the log spans at least two chunk comments, all posted before the one record comment; every comment is at most 65,536 characters; each chunk after the first contains the previous chunk's URL; the record's `log_url` and the printed `log_url=` are the last chunk's URL, `log_chunk_count` equals the chunks posted, and the printed `record_comment_url=` is the record comment's URL; the record comment shows the log digest and link; the decoded chain's SHA-256 equals `log_sha256` and holds the five identity lines and then all 2000 suite lines once, in order, untruncated.
+- Seam: public `run <pr>` and the fake `gh` comment store; case `test/cases/s887_lme_log_chain.sh`.
+
+### S888 — a lost, altered or foreign chunk or a failed record post yields no record (#857 AC8; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: the 2000-line run with, separately, the second posted comment missing on read-back, the second posted comment returned with the first one's body, every comment authored by `someone-else` while the authenticated login is `fixture-maintainer`, and the record comment's post failing with HTTP 502.
+- When: `run 7` publishes.
+- Then: each exits nonzero, no v1 record comment exists, and stdout has neither `record_comment_url=` nor `log_url=`.
+- Seam: public `run <pr>` and fake `gh` read and write faults; case `test/cases/s888_lme_publication_faults.sh`.
+
+### S889 — help and record comment state the evidence limit (#857 AC9; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: `--help`, and the record comment of a valid run.
+- When: each text is read with whitespace collapsed, case-insensitively.
+- Then: `--help` exits 0 without posting or running anything; both texts state that the record gives auditability and catches accidental edits and stale reuse, and does not prove an honest run, another Mac or macOS version, or protect against a dishonest maintainer.
+- Seam: public Interface and posted comment; case `test/cases/s889_lme_limit_text.sh`.
+
+### S890 — F80 and the F43 capacity note are covered and F80's Interface exists (#857 AC11)
+**Covers:** F80, F43
+- Given: `PRD.md`, `TEST-SCENARIOS.md` and the repository root.
+- When: they are read and strict `check-traceability.sh` runs without `--allow-pending`.
+- Then: F80 and F43 carry no `**Covered by:**` marker; every scenario S875–S890 covers F80 and at least one covers F43; S875–S889 headings trace #857, #855 AC7–AC9 and A83; strict traceability exits 0; `local-macos-evidence.sh` is an executable file at the repository root.
+- Seam: repository files; case `test/cases/s890_lme_traceability.sh`.
+
 ## #860 — a process-launched Codex role commits in its own isolated clone (epic #853; A87; F81, F75)
 
 Seam for S910-S913: the launch Interface `codex-role-launch.sh -- codex exec [args...]` at the repository root, run as a process from the isolated role clone's top level. It validates the clone, adds A87's inserted set after `exec` (`-s workspace-write -c 'approval_policy="never"' --ignore-rules -c 'sandbox_workspace_write.exclude_slash_tmp=true' -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' --add-dir <canonical clone .git>`, D860-2), sets the child's `TMPDIR` to `<canonical clone .git>/codex-role-tmp`, and hands the finished command to `route-child.sh codex --` (F75 keeps routing only). The interface name and argument form are QA's seam choice where A87 names none; the Architect confirms them before Implementation. No case starts a real Codex, reaches a proxy or uses the network: the stub `codex` and probe from `test/fixtures/route-child-helpers.sh` record what the child would get. The live commit under the real sandbox (AC1 end to end) is S914's manual protocol, run by the maintainer-side orchestrator.

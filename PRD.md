@@ -1883,6 +1883,11 @@ fails. A mismatch fails the suite, and so the job, with a message naming the
 tool or the locale, and never skips. The job log shows the identity the suite
 ran on. The Linux job is unchanged. Slice V1 of #411 (A35a, amended by A35b, A35c and A35d).
 
+Capacity fallback (F80, issue #855): the hosted macOS job, its three shards,
+its pin and the identity step stay exactly as above and stay visible and
+non-`continue-on-error`. A local macOS run can stand in for a hosted job only
+under F80's conditions; a hosted cancellation is never turned green.
+
 Acceptance criteria: AC1 and AC2 of issue #422. Mechanically verified: the
 macOS workflow's pinned content (S219), and the identity script's behaviour
 against PATH shims and real locales on a macOS host (S224 to S227, S229). Not
@@ -3267,6 +3272,74 @@ reports that its range is too short, the orchestrator extends it by the
 same step before the role uses further IDs. Duplicate detection and
 renumbering remain the backstop. A future manager checks that each item
 has its ledger line; it does not allocate IDs.
+
+### F80 — A local macOS run stands in for the GitHub macOS job when runner capacity fails (issue #855; epic #853)
+
+GitHub's macOS runner capacity blocked progress on 2026-12-02: jobs were
+cancelled after about 15 minutes with zero steps on almost every PR, and one
+shard queued more than 30 minutes. The maintainer's direction is that a local
+run is a fallback for the macOS job at every stage so that capacity problems
+do not obstruct progress. Requirement (design A83, decision D855-1; this
+replaces the one-time #799 and #850 waivers once the guard below is live):
+
+1. **Stages.** The fallback applies to a work-item PR into a release branch,
+   a release-branch merge, the release PR into `main`, and a direct-to-`main`
+   PR. Linux `check`, every other check, review, up-to-date, QA and the human
+   approval of a merge into `main` keep their normal gates.
+2. **Capacity condition.** A macOS job is coverable only when it is
+   terminally `cancelled` with zero executed steps and a runner-acquisition
+   reason, or has been queued for at least 20 minutes with zero executed
+   steps. A job that started and failed (a test or platform step) is never
+   coverable. All macOS jobs are rechecked at merge time: each is successful
+   or still meets the condition; a later started or failed job removes the
+   cover until it succeeds. A failed or ambiguous job lookup blocks the
+   fallback.
+3. **Local run.** One evidence Module runs `test/platform-identity.sh` and
+   then the unsharded `test/run.sh` (`TEST_SHARD` unset) from a newly
+   created clone of the exact current PR merge tree, with a temporary HOME,
+   a fixed platform-first PATH and a UTF-8 locale. Preflight and postflight
+   check revision, tree and `git status --porcelain`. Both exit codes zero,
+   a complete case count and a clean postflight tree are mandatory. A missing
+   merge ref, a timeout or an interrupted run gives no valid record. A
+   release into `main` and a release-wide review need a run on the release's
+   own current merge tree; work-item records do not substitute.
+4. **Evidence.** The record is a canonical versioned JSON with repository,
+   PR number, head, base, merge and tree SHAs, command and environment
+   allowlist, platform identity, timestamps, case count, exits, the SHA-256
+   of the complete log and a SHA-256 of the canonical fields. It is posted
+   as a PR comment under the maintainer's authenticated GitHub identity,
+   with the complete log retained durably outside the temporary clone. No
+   separate signing key. Stated limit: this gives auditability and catches
+   stale or edited evidence; it does not prove an honest run, another Mac or
+   another macOS version, or protect against a dishonest maintainer.
+5. **One verifier.** `local-macos-evidence.sh run <pr>` and `verify <pr>`;
+   `verify` returns `hosted-green`, `local-valid`, `capacity-pending` or
+   `blocked` with a reason. The merge guard, `merge-preflight.sh` and the CI
+   waiter all call it and agree on every verdict. It rejects a record with
+   edited fields, a missing log or log digest mismatch, a moved head, base
+   or merge tree, a different PR, a conflicting duplicate record, an
+   incomplete suite, a nonzero exit, an invalid identity or an
+   unauthenticated author.
+6. **Guard scope.** The guard identifies the three `CI macOS / macos (0|1|2)`
+   jobs by workflow, run and job IDs, covers only those, and every other red
+   or pending check blocks as today. No guard escape hatch is used. The
+   waiter treats a capacity-only macOS verdict as terminal only after local
+   evidence verifies; other pending checks still wait.
+7. **Branch protection.** Live rules are inspected before rollout. If macOS
+   is a required check on a base, a separately specified required
+   Linux-hosted aggregate verifier check and a repository-rules change come
+   first; until then fallback is unavailable on that base.
+8. **Adopters.** After this repository has proved the path, adopters get an
+   explicit opt-in capability with documentation, migration notes and
+   compatibility tests. Nothing changes silently in an adopted project's
+   checks, branch rules or hooks.
+
+Not changed: deployment behavior, `deploy-guards` production checks,
+`check-convention`'s Linux `./check` convention. Work split: #855 (contract
+and scenarios) and its sibling items under epic #853 (run and evidence,
+verifier and guard wiring, rollout and adopter documentation). Edits to
+`hooks/git-guardrails` and policy text are reserved under OR43; the
+maintainer decides content and merge.
 
 ### F81 — A Codex role launched as a process can commit locally, with no wider write access (issue #860; epic #853)
 
