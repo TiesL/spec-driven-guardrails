@@ -3277,10 +3277,11 @@ with `Operation not permitted` and the orchestrator must commit the role's saved
 patch in a follow-up dispatch (two Architect commits in #853 on 2026-12-03). SDG's
 launch of such a role makes the role's own git directory writable, so the role
 commits on the shared WIP branch (A11) without an orchestrator step. Only that
-clone's git directory is added (for a worktree, the git directories it uses);
-the home directory, the main checkout and other clones stay unwritable. Network
-stays blocked, so there is no push and no `gh`; the role's scope (A2, A4) is
-unchanged. F81 owns the write grant for the git directory; F75 keeps owning
+isolated clone's git directory is added; linked worktrees get no grant (decision
+D860-1), and the home directory, the main checkout and other clones stay
+unwritable. Network stays blocked, and the role rules forbid push and `gh`;
+neither is denied at command level (decision D860-1). The role's scope (A2, A4)
+is unchanged. F81 owns the write grant for the git directory; F75 keeps owning
 routing and does not gain it. #716 (launching roles as processes, PR #770) owns
 which command launches a role; F81 states what that command must grant. Where
 the grant lives (the wrapper, the launch recipe or a Codex config profile) is a
