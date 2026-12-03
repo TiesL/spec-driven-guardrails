@@ -54,6 +54,51 @@ report_error() {
   errors=$((errors + 1))
 }
 
+validator_dir="$(mktemp -d)" || {
+  echo "check: couldn't create a temp directory — check aborted" >&2
+  exit 1
+}
+script_list="$validator_dir/scripts"
+trap 'rm -rf "$validator_dir"' EXIT
+
+# --- 0. Independent validations, started early (A85, #854) -----------------
+# Traceability, the one-definition lint and the scenario-file sync only read
+# the target tree, and no other step writes to it, so each starts here in the
+# background with its full output in a private file. Each is still collected,
+# reported and counted at its own position below (3d, 3d2, 3e), so the output
+# order and the verdict stay as when they ran one after another. Collection
+# waits for the process itself; a validator that fails or leaves no output
+# file counts as a failure, never as green.
+traceability_pid=''
+if [ -x "$target/check-traceability.sh" ]; then
+  if [ "$allow_pending" = 1 ]; then
+    "$target/check-traceability.sh" --allow-pending "$target" >"$validator_dir/traceability" 2>&1 &
+  else
+    "$target/check-traceability.sh" "$target" >"$validator_dir/traceability" 2>&1 &
+  fi
+  traceability_pid=$!
+fi
+lint_pid=''
+if [ -f "$target/lib/one-definition-lint.py" ]; then
+  python3 "$target/lib/one-definition-lint.py" "$target" >"$validator_dir/lint" 2>&1 &
+  lint_pid=$!
+fi
+sync_pid=''
+if [ -x "$target/check-scenario-file-sync.sh" ]; then
+  "$target/check-scenario-file-sync.sh" "$target" >"$validator_dir/sync" 2>&1 &
+  sync_pid=$!
+fi
+
+# collect_validator <pid> <output file>: waits for the validator, then sets
+# validator_output (as a command substitution would) and validator_status.
+collect_validator() {
+  wait "$1"
+  validator_status=$?
+  if ! validator_output="$(cat "$2")"; then
+    [ "$validator_status" -ne 0 ] || validator_status=1
+  fi
+}
+
 # --- 1. Bash syntax ---------------------------------------------------------
 # All *.sh plus the check script itself. .git is left out of consideration.
 echo "check: bash -n"
@@ -62,11 +107,6 @@ echo "check: bash -n"
 # bash/sh shebang also count: the hook guards are named
 # `hooks/git-guardrails` and are exactly the code where a silent syntax
 # error is most costly.
-script_list="$(mktemp)" || {
-  echo "check: couldn't create a temp file — check aborted" >&2
-  exit 1
-}
-trap 'rm -f "$script_list"' EXIT
 {
   find "$target" -type f \( -name '*.sh' -o -name 'check' \) -not -path '*/.git/*' -print0
   find "$target" -type f -not -name '*.sh' -not -name 'check' -not -path '*/.git/*' -print0 \
@@ -323,40 +363,39 @@ fi
 # hand. Gated on the script's own presence, same reasoning as 3c: a
 # sandboxed copy of this repo is checked the same way as the real one,
 # without assuming anything about an arbitrary external project.
-if [ -x "$target/check-traceability.sh" ]; then
+# Started in step 0; strict or pending was forwarded there.
+if [ -n "$traceability_pid" ]; then
   echo "check: traceability (link 1)"
-  if [ "$allow_pending" = 1 ]; then
-    traceability_output="$("$target/check-traceability.sh" --allow-pending "$target" 2>&1)"
-  else
-    traceability_output="$("$target/check-traceability.sh" "$target" 2>&1)"
-  fi
-  traceability_status=$?
-  if [ "$traceability_status" -ne 0 ]; then
+  collect_validator "$traceability_pid" "$validator_dir/traceability"
+  if [ "$validator_status" -ne 0 ]; then
     report_error "check-traceability.sh reported a problem:"
-    printf '%s\n' "$traceability_output" | sed 's/^/    /' >&2
+    printf '%s\n' "$validator_output" | sed 's/^/    /' >&2
   else
-    printf '%s\n' "$traceability_output" | { grep '^traceability: warning' || true; } | sed 's/^/  /' >&2
+    printf '%s\n' "$validator_output" | { grep '^traceability: warning' || true; } | sed 's/^/  /' >&2
   fi
 fi
 
 # A35a T1: private syntax lint, reached through this existing Interface.
-if [ -f "$target/lib/one-definition-lint.py" ]; then
-  if ! lint_output="$(python3 "$target/lib/one-definition-lint.py" "$target" 2>&1)"; then
+# Started in step 0.
+if [ -n "$lint_pid" ]; then
+  collect_validator "$lint_pid" "$validator_dir/lint"
+  if [ "$validator_status" -ne 0 ]; then
     report_error "one-definition syntax lint reported a problem:"
   fi
-  printf '%s\n' "$lint_output"
+  printf '%s\n' "$validator_output"
 fi
 
 # --- 3e. test/cases file <-> TEST-SCENARIOS.md heading, 1:1 (#260) ---------
 # Repo-specific, not something an adopted project carries (its own test
 # suite, if any, doesn't follow this convention) — gated on the script's
 # own presence, same reasoning as 3c/3d: a sandboxed copy of this repo is
-# checked the same way as the real one.
-if [ -x "$target/check-scenario-file-sync.sh" ]; then
+# checked the same way as the real one. Started in step 0.
+if [ -n "$sync_pid" ]; then
   echo "check: test/cases <-> TEST-SCENARIOS.md heading sync"
-  if ! sync_output="$("$target/check-scenario-file-sync.sh" "$target" 2>&1)"; then
+  collect_validator "$sync_pid" "$validator_dir/sync"
+  if [ "$validator_status" -ne 0 ]; then
     report_error "check-scenario-file-sync.sh reported a problem:"
-    printf '%s\n' "$sync_output" | sed 's/^/    /' >&2
+    printf '%s\n' "$validator_output" | sed 's/^/    /' >&2
   fi
 fi
 
