@@ -92,7 +92,7 @@ full_list="$results_dir/full.order"
 if [ "${#all_names[@]}" -gt 0 ]; then printf '%s\n' "${all_names[@]}" > "$full_list"; fi
 if [ -e "$times_file" ]; then
   if ! awk -F '\t' '
-    /^#/ { next }
+    /^#/ || NF == 0 { next }
     {
       if (NF != 2 || $1 !~ /^[a-zA-Z0-9._-]+$/ || $2 !~ /^[0-9]+$/) {
         printf "Malformed row %d in %s\n", NR, FILENAME > "/dev/stderr"; bad = 1; next
