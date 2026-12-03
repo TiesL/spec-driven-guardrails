@@ -37,7 +37,8 @@ annotations{JOB: [annotation]}, switch{REF: text}, branches{REF: object},
 rules{REF: [rule]}, behind_by, marker (default true), now (unused here),
 fail{KIND: {stdout, stderr, exit, sleep}}, phases[{counter, from, set}],
 trees_truncated[SHA]. Every invocation is appended to `calls` as one JSON
-line {argv, kind, unlisted}. Counters: `verify` counts generic GETs of
+line {argv, kind, unlisted, env}; env holds GH_REPO and GH_HOST as gh saw
+them (null when unset). The fake itself ignores both. Counters: `verify` counts generic GETs of
 repos/R/pulls/N without --jq (one per verify call), `checks` counts `gh pr
 checks` calls. A phase whose counter has reached `from` overrides state keys
 with `set` for that call and later ones.
@@ -458,7 +459,8 @@ def main():
         with open(state_path, "w", encoding="utf-8") as f:
             json.dump(state, f)
     eff = effective(state)
-    log = {"argv": argv, "kind": None, "unlisted": False}
+    log = {"argv": argv, "kind": None, "unlisted": False,
+           "env": {k: os.environ.get(k) for k in ("GH_REPO", "GH_HOST")}}
     code = 0
     try:
         dispatch(eff, argv, log)

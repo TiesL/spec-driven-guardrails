@@ -1333,6 +1333,7 @@ def s928():
             check(h.rc == 0 or "checks.red" not in h.err,
                   "URL of another repository, %s: SDG's own red check blocked it (%s): %s"
                   % (label, h.rc, tail(h.err)))
+    s928_repository_binding(proj, url, foreign_red, foreign_green)
     # every other gate is unchanged
     w = valid_world("s928-behind")
     w.s["behind_by"] = 3
@@ -1349,6 +1350,107 @@ def s928():
     check("continue-on-error" not in re.sub(r"(?m)^\s*#.*$", "", wf), "macos.yml sets continue-on-error")
     check(re.search(r"(?m)^name: CI macOS$", wf) and re.search(r"shard: \[0, 1, 2\]", wf),
           "macos.yml no longer runs the visible CI macOS matrix of three shards")
+
+
+def logged_stub(name, lines, rc):
+    """A guard layout whose verifier stub records each invocation's argv in a log, then prints `lines`."""
+    log = os.path.join(SANDBOX, name + ".verify-log")
+    module = ("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> %s\n" % q(log)) + stub_module(lines, rc).split("\n", 1)[1]
+    return mirror(name, module=module), log
+
+
+def stub_calls(log):
+    if not os.path.exists(log):
+        return []
+    with open(log) as f:
+        out = [l.rstrip("\n") for l in f]
+    os.unlink(log)
+    return out
+
+
+STUB_BLOCKED = (["verdict=blocked", "code=record.digest", "waiter=stop", "reason=stub verdict for SDG PR 7"], 5)
+
+
+def s928_repository_binding(proj, url, foreign_red, foreign_green):
+    """A88 addendum (OR20): in SDG, the repository a merge acts on decides whether verify runs (URL target in
+    any http(s) spelling, then GH_REPO in any gh form, then origin); an unidentifiable one is refused."""
+    green_tree, green_log = logged_stub("s928-bind-green", GOOD_HOSTED[0], GOOD_HOSTED[1])
+    blocked_tree, blocked_log = logged_stub("s928-bind-blocked", STUB_BLOCKED[0], STUB_BLOCKED[1])
+    path = url.split("://", 1)[1]
+    sdg_path = "github.com/TiesL/spec-driven-guardrails/pull/7"
+
+    def world(label, targets, foreign=None, sdg_linux="pass"):
+        w = valid_world("s928-bind-" + label, ["success"] * 3)
+        w.set_jobs(["success"] * 3, linux=sdg_linux)
+        for t in targets:
+            w.s["prs"][t] = copy.deepcopy(w.pull())
+            if foreign is not None:
+                w.s["checks"][t] = foreign
+        return w
+
+    # a URL of another repository, in every http(s) spelling: judged there, never by verify on SDG's PR 7
+    for i, scheme in enumerate(("https://", "http://", "HTTPS://", "Http://")):
+        target = scheme + path
+        w = world("red-%d" % i, [target], foreign_red)
+        h = hook(w, proj, tree=green_tree, cmd="gh pr merge " + target)
+        ran = stub_calls(green_log)
+        check(h.rc == 2 and not ran and [c for c in h.calls if c["argv"][:3] == ["pr", "checks", target]],
+              "URL target %s (red there, SDG's PR 7 hosted green): exit %s, verify calls %s; expected exit 2 from "
+              "that PR's own red check and no verify run; stderr: %s" % (target, h.rc, ran, tail(h.err)))
+        w = world("green-%d" % i, [target], foreign_green, sdg_linux="fail")
+        h = hook(w, proj, tree=blocked_tree, cmd="gh pr merge " + target)
+        ran = stub_calls(blocked_log)
+        check(h.rc == 0 and not ran,
+              "URL target %s (green there, SDG's PR 7 blocked): exit %s, verify calls %s; expected exit 0 and no "
+              "verify run; stderr: %s" % (target, h.rc, ran, tail(h.err)))
+    # SDG's own PR as a URL, upper-case scheme or a URL tail: verify 7 runs, and its blocked verdict blocks
+    for i, target in enumerate(("HTTPS://" + sdg_path, "Http://" + sdg_path + "/files")):
+        w = world("own-%d" % i, [target], foreign_green)
+        h = hook(w, proj, tree=blocked_tree, cmd="gh pr merge " + target)
+        ran = stub_calls(blocked_log)
+        check(h.rc == 2 and ran == ["verify 7"] and "record.digest" in h.err,
+              "SDG's own PR as %s: exit %s, verify calls %s; expected `verify 7` and its blocked record.digest to "
+              "block; stderr: %s" % (target, h.rc, ran, tail(h.err)))
+    # a /pull/ target in any other shape cannot be identified: guard.pr-number, no verify run
+    for i, target in enumerate((path, "ftp://" + path, "ftp://" + sdg_path, "https://github.com/pull/7")):
+        w = world("shape-%d" % i, [target], foreign_green)
+        h = hook(w, proj, tree=green_tree, cmd="gh pr merge " + target)
+        ran = stub_calls(green_log)
+        check(h.rc == 2 and "guard.pr-number" in h.err and not ran,
+              "unidentifiable /pull/ target %s: exit %s, verify calls %s; expected exit 2 with guard.pr-number and "
+              "no verify run; stderr: %s" % (target, h.rc, ran, tail(h.err)))
+    # an inherited GH_REPO naming SDG in every gh form: verify 7 runs, and its blocked verdict blocks
+    for i, (repo, host) in enumerate((("TiesL/spec-driven-guardrails", None),
+                                      ("tiesl/spec-driven-guardrails", None),
+                                      ("TiesL/spec-driven-guardrails", "github.com"),
+                                      ("github.com/TiesL/spec-driven-guardrails", None),
+                                      ("https://github.com/TiesL/spec-driven-guardrails", None))):
+        extra = {"GH_REPO": repo}
+        if host:
+            extra["GH_HOST"] = host
+        w = world("ghrepo-%d" % i, [])
+        h = run_caller(w, [os.path.join(blocked_tree, "hooks", "git-guardrails")], proj.dir,
+                       data=hook_input(proj, "gh pr merge 7"), extra=extra)
+        ran = stub_calls(blocked_log)
+        check(h.rc == 2 and ran == ["verify 7"] and "record.digest" in h.err,
+              "inherited %s: exit %s, verify calls %s; expected `verify 7` and its blocked record.digest to block; "
+              "stderr: %s" % (" ".join("%s=%s" % kv for kv in sorted(extra.items())), h.rc, ran, tail(h.err)))
+    # an inherited GH_REPO naming another repository: today's code, no verify run
+    w = world("ghrepo-other", [])
+    h = run_caller(w, [os.path.join(blocked_tree, "hooks", "git-guardrails")], proj.dir,
+                   data=hook_input(proj, "gh pr merge 7"), extra={"GH_REPO": "Example-Owner/other-repo"})
+    ran = stub_calls(blocked_log)
+    check(not ran, "inherited GH_REPO=Example-Owner/other-repo: verify ran (%s); expected today's code" % ran)
+    # an inherited GH_REPO that cannot be identified: guard.pr-number, no verify run
+    for i, repo in enumerate(("TiesL", "ftp://github.com/TiesL/spec-driven-guardrails",
+                              "github.com/TiesL/spec-driven-guardrails/extra")):
+        w = world("ghrepo-bad-%d" % i, [])
+        h = run_caller(w, [os.path.join(green_tree, "hooks", "git-guardrails")], proj.dir,
+                       data=hook_input(proj, "gh pr merge 7"), extra={"GH_REPO": repo})
+        ran = stub_calls(green_log)
+        check(h.rc == 2 and "guard.pr-number" in h.err and not ran,
+              "inherited GH_REPO=%s cannot be identified: exit %s, verify calls %s; expected exit 2 with "
+              "guard.pr-number and no verify run; stderr: %s" % (repo, h.rc, ran, tail(h.err)))
 
 
 
@@ -1587,24 +1689,44 @@ def s933():
         return w
 
     runs = []
+    all_callers = ("hook", "preflight", "waiter")
     for oi, origin in enumerate(origins + near):
         proj = Project("s933-proj%d" % oi, origin)
         for si, (label, spec) in enumerate(states if oi == 0 else states[1:2]):
             w = world(oi * 100 + si, spec)
-            runs.append((origin, label, w, proj))
+            runs.append((origin, label, w, proj, "gh pr merge 7", None, all_callers))
+    # A88 addendum (OR20): a URL target of another repository, and an inherited GH_REPO, behave as at cd508b5,
+    # down to the GH_REPO/GH_HOST that each gh call sees
+    proj = Project("s933-proj-url", origins[0])
+    foreign = "github.com/Other-Owner/other-repo/pull/7"
+    for ui, (label, spec) in enumerate((states[0], states[9])):
+        for scheme in ("https://", "http://"):
+            target = scheme + foreign
+            w = world(500 + ui * 10 + len(scheme), spec)
+            w.s["prs"][target] = copy.deepcopy(w.pull())
+            w.s["checks"][target] = copy.deepcopy(w.s["checks"]["7"])
+            runs.append((origins[0], "%s, gh pr merge %s" % (label, target), w, proj, "gh pr merge " + target,
+                         None, ("hook",)))
+        for gi, repo in enumerate(("Other-Owner/other-repo", "fixture-owner/fixture-repo")):
+            w = world(600 + ui * 10 + gi, spec)
+            runs.append((origins[0], "%s, inherited GH_REPO=%s" % (label, repo), w, proj, "gh pr merge 7",
+                         {"GH_REPO": repo}, all_callers))
     results = {}
     for phase in ("old", "new"):
         (install_prechange if phase == "old" else install_current)(tree)
-        for origin, label, w, proj in runs:
+        for origin, label, w, proj, cmd, extra, callers in runs:
             out = []
-            for caller in ("hook", "preflight", "waiter"):
+            for caller in callers:
                 if caller == "hook":
-                    r = hook(w, proj, tree=tree)
+                    r = run_caller(w, [os.path.join(tree, "hooks", "git-guardrails")], proj.dir,
+                                   data=hook_input(proj, cmd), extra=extra)
                 elif caller == "preflight":
-                    r = preflight(w, proj, tree=tree)
+                    r = run_caller(w, [os.path.join(tree, "merge-preflight.sh"), "7"], proj.dir, extra=extra)
                 else:
-                    r = waiter(w, proj, tree=tree)
-                out.append((caller, r.rc, r.out, r.err, [c["argv"] for c in r.calls]))
+                    r = run_caller(w, [os.path.join(tree, "wait-for-ci.sh"), "7"], proj.dir,
+                                   extra=dict(extra or {}, WAIT_FOR_CI_INITIAL_WAIT="0", WAIT_FOR_CI_POLL_INTERVAL="0"),
+                                   timeout=60)
+                out.append((caller, r.rc, r.out, r.err, [(c["argv"], c.get("env")) for c in r.calls]))
                 if phase == "new":
                     kinds = set(c.get("kind") for c in r.calls)
                     check(not kinds & {"switch", "runs", "jobs", "annotations", "user", "comments", "branches",
@@ -1615,9 +1737,13 @@ def s933():
     for (origin, label), by in results.items():
         for old, new in zip(by["old"], by["new"]):
             caller = old[0]
-            for what, i in (("exit code", 1), ("stdout", 2), ("stderr", 3), ("gh call sequence", 4)):
+            for what, i in (("exit code", 1), ("stdout", 2), ("stderr", 3)):
                 check(old[i] == new[i], "%s, %s: %s %s differs from cd508b5 (old %s, new %s)"
                       % (origin, label, caller, what, tail(str(old[i])), tail(str(new[i]))))
+            first = next((k for k, (a, b) in enumerate(zip(old[4], new[4])) if a != b), min(len(old[4]), len(new[4])))
+            check(old[4] == new[4], "%s, %s: %s gh call sequence with its GH_REPO/GH_HOST differs from cd508b5 at "
+                  "call %d (old %s, new %s)" % (origin, label, caller, first, old[4][first:first + 1],
+                                                new[4][first:first + 1]))
     # positive control: the same layout and state with SDG's origin takes the new path
     proj = Project("s933-sdg", SDG_ORIGIN)
     w = valid_world("s933-control")
