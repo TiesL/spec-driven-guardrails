@@ -102,6 +102,33 @@ while i < len(args):
 PY
 }
 
+# crl_approvals: the approval_policy overrides the child's arguments carry
+# before a lone `--`, one raw value per line (`-c K=V`, `-cK=V`, `--config K=V`,
+# `--config=K=V`).
+crl_approvals() {
+  [ -e "$RC/child.args" ] || return 0
+  python3 -I - "$RC/child.args" <<'PY2'
+import sys
+args = [a.decode("utf-8", "replace") for a in open(sys.argv[1], "rb").read().split(b"\0")[:-1]]
+if "--" in args:
+    args = args[:args.index("--")]  # after a lone --: prompt text, not options
+i = 0
+while i < len(args):
+    a = args[i]
+    v = None
+    if a in ("-c", "--config"):
+        v = args[i + 1] if i + 1 < len(args) else ""
+        i += 1
+    elif a.startswith("--config="):
+        v = a[len("--config="):]
+    elif a.startswith("-c") and not a.startswith("--"):
+        v = a[2:]
+    if v is not None and v.split("=", 1)[0].strip() == "approval_policy":
+        print(v.split("=", 1)[1] if "=" in v else "")
+    i += 1
+PY2
+}
+
 # crl_widening: prints every child argument that widens the sandbox or the
 # network beyond workspace-write plus one grant: a bypass flag, a working-root
 # change, danger-full-access, a writable_roots or network_access override,

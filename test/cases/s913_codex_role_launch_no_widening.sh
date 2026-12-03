@@ -5,8 +5,9 @@
 # Seam: the launch Interface `codex-role-launch.sh -- codex exec [args...]`
 # as a process; the caller's arguments after `exec` are the variable. The
 # launch's own additions are checked in every control (crl_launch_ok: one
-# grant, workspace-write, no widening argument); a widening caller argument
-# refuses before routing or Codex starts.
+# grant, workspace-write, no widening argument) and, here, the inserted
+# approval_policy="never" exactly once; a widening caller argument, or one
+# that overrides approval_policy (A87), refuses before routing or Codex starts.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -26,7 +27,10 @@ crl_init
 # Controls: ordinary role arguments, and widening words only as prompt text
 # after a lone `--`.
 crl_launch_ok "S913/control" --ephemeral -m gpt-x -o "$RC/last.txt" "role prompt"
-crl_launch_ok "S913/control-prompt-text" --ephemeral -- "-C x --add-dir y danger-full-access network_access"
+[ "$(crl_approvals)" = '"never"' ] || fail "S913/control — the child does not get exactly one approval_policy=\"never\": [$(crl_approvals)]"
+crl_child_args | grep -q -x -e 'approval_policy="never"' || fail "S913/control — approval_policy=\"never\" is not a separate argument"
+crl_launch_ok "S913/control-prompt-text" --ephemeral -- "-C x --add-dir y danger-full-access network_access -c approval_policy=on-request"
+[ "$(crl_approvals)" = '"never"' ] || fail "S913/control-prompt-text — approval is not exactly the inserted \"never\": [$(crl_approvals)]"
 
 # Widening caller arguments, one per run.
 widening=(
@@ -44,6 +48,11 @@ widening=(
   "-csandbox_workspace_write.network_access=true"
   "--config=sandbox_workspace_write={network_access=true}"
   "-c|sandbox_workspace_write.writable_roots=[\"/\"]"
+  "-c|approval_policy=on-request"
+  "-capproval_policy=on-request"
+  "-c|approval_policy=\"on-request\""
+  "--config|approval_policy=on-request"
+  "--config=approval_policy=on-request"
 )
 for spec in "${widening[@]}"; do
   IFS='|' read -r -a extra <<<"$spec"
