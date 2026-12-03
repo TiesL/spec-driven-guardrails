@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S895 — check and check-commit give the pre-#854 verdict on identical trees: clean, pending marker in four environments, many faults at once, a file-skip lint mutant, --allow-pending alone.
+# S895 — check and check-commit give the pre-#854 verdict on identical trees: clean, pending marker in four environments, many faults at once with the shellcheck step on, a file-skip lint mutant, --allow-pending alone.
 # Covers: F13, F27, F32, F38, F40
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -26,7 +26,8 @@ diff_run 'S895 pending check-commit CI=true' commit_ci 1 '#695' 'F13'
 diff_run 'S895 --allow-pending alone' alone 1 'directory does not exist'
 
 # Every independent failure at once, so each launched validator must be
-# collected even though earlier steps already failed.
+# collected even though earlier steps already failed; the shellcheck step runs
+# too, through the stub, with one slow and one fast failing trigger.
 add_faults() {
   local t="$1"
   printf '%s\n' '{' >> "$t/settings/session-hooks.json"
@@ -38,6 +39,12 @@ add_faults() {
   printf '%s\n' '#!/bin/bash' 'live_text() { :; }' > "$t/scratch-895-helper.sh"
   printf '%s\n' '#!/bin/bash' 'rr_rounds() { :; }' > "$t/scratch-895"
   printf '%s\n' 'Pass `--effort` to the emitter.' > "$t/skills/role-contracts/895-instruction.md"
+  printf '%s\n' '# Fixture' '' 'Dit wordt niet gecontroleerd.' > "$t/scratch-895-dutch.md"
+  printf '%s\n' '#!/bin/bash' 'x=1' > "$t/scratch-895-sigpipe.sh"
+  printf '%s%s\n' 'printf x |' ' grep -q x' >> "$t/scratch-895-sigpipe.sh"
+  printf '%s\n' '#!/bin/bash' "python3 -c '" "pass  # it's early" "'" "'" > "$t/scratch-895-quote.sh"
+  printf '%s\n' '#!/bin/bash' 'true' > "$t/scratch-895-sc-slow.sh"
+  printf '%s\n' '#!/bin/bash' 'true' > "$t/scratch-895-sc-fast.sh"
   # File-skip lint mutant: this trigger is never inspected, in both trees.
   printf '%s\n' '#!/bin/bash' 'md_strip_fences() { :; }' > "$t/scratch-895-skipped.sh"
   python3 - "$t/lib/one-definition-lint.py" <<'PY'
@@ -49,7 +56,8 @@ p.write_text(s.replace(anchor, anchor + "        if path.name == 'scratch-895-sk
 PY
 }
 diff_edit add_faults
-diff_run 'S895 faults strict' strict 1 \
+diff_stub_shellcheck
+diff_run 'S895 faults shellcheck' shellcheck 1 \
   'invalid JSON in settings/session-hooks.json' \
   'syntax error in scratch-895-syntax.sh' \
   'check-traceability.sh reported a problem' \
@@ -59,6 +67,17 @@ diff_run 'S895 faults strict' strict 1 \
   'one-definition: matcher: scratch-895-matcher.sh:' \
   'one-definition: helper: scratch-895-helper.sh:' \
   'one-definition: helper: scratch-895:' \
-  'one-definition: effort: skills/role-contracts/895-instruction.md:'
-grep -qF 'scratch-895-skipped.sh' "$SANDBOX/run-base.err" && fail 'S895 faults strict — fixture: the file-skip mutant still inspected scratch-895-skipped.sh'
+  'one-definition: effort: skills/role-contracts/895-instruction.md:' \
+  'Dutch text found outside layer C' \
+  './scratch-895-dutch.md still carries Dutch text' \
+  'check-no-sigpipe-race.sh reported a problem' \
+  '<tree>/scratch-895-sigpipe.sh:3:' \
+  'check-no-quote-break.sh reported a problem' \
+  '<tree>/scratch-895-quote.sh:3:' \
+  'check: shellcheck' \
+  'warning: shellcheck on scratch-895-sc-slow.sh:' \
+  'stub-sc: <tree>/scratch-895-sc-slow.sh: slow trigger' \
+  'warning: shellcheck on scratch-895-sc-fast.sh:' \
+  'stub-sc: <tree>/scratch-895-sc-fast.sh: fast trigger'
+grep -qF 'scratch-895-skipped.sh' "$SANDBOX/run-base.err" && fail 'S895 faults shellcheck — fixture: the file-skip mutant still inspected scratch-895-skipped.sh'
 test_done

@@ -37,6 +37,25 @@ diff_setup() {
   return 0
 }
 
+# A stand-in shellcheck at $SANDBOX/stub-bin, for the 'shellcheck' mode: the
+# step's scheduling and reporting are under test, not shellcheck's rules, and
+# the real linter is slow and not on every runner. It passes every script
+# except two scratch-895-sc-* triggers: the slow one finishes 2 s late, so a
+# result read before completion differs; both fail with path-bearing output.
+diff_stub_shellcheck() {
+  mkdir -p "$SANDBOX/stub-bin"
+  cat > "$SANDBOX/stub-bin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+script="${!#}"
+case "$script" in
+  */scratch-895-sc-slow.sh) sleep 2; echo "stub-sc: $script: slow trigger"; exit 1 ;;
+  */scratch-895-sc-fast.sh) echo "stub-sc: $script: fast trigger"; echo "stub-sc: second line"; exit 1 ;;
+esac
+exit 0
+SH
+  chmod 755 "$SANDBOX/stub-bin/shellcheck"
+}
+
 # Applies one fixture edit to both trees: diff_edit <function> [args...].
 # The function receives the tree path as its first argument.
 diff_edit() {
@@ -50,6 +69,8 @@ diff_edit() {
 #   commit     check-commit with CI unset
 #   commit_ci  check-commit with CI=true
 #   alone      check --allow-pending (no --no-tests)
+#   (mode 'shellcheck') as strict, but the shellcheck step is on and the
+#              stub from diff_stub_shellcheck is first on PATH
 # Writes $SANDBOX/run-<side>.{out,err,rc}; right after the command returns it
 # copies both outputs to *.at-exit and lists $SANDBOX/state-<side> to
 # *.state, so a validator still running after check exited is visible.
@@ -63,6 +84,7 @@ _diff_side() {
     commit) env -u CI -u TRACEABILITY_ALLOW_PENDING CHECK_DIFF_STATE="$SANDBOX/state-$side" "$tree/check-commit" >"$stem.out" 2>"$stem.err" ;;
     commit_ci) env -u TRACEABILITY_ALLOW_PENDING CI=true CHECK_DIFF_STATE="$SANDBOX/state-$side" "$tree/check-commit" >"$stem.out" 2>"$stem.err" ;;
     alone) env -u CI -u TRACEABILITY_ALLOW_PENDING CHECK_SKIP_SHELLCHECK=1 CHECK_DIFF_STATE="$SANDBOX/state-$side" "$tree/check" --allow-pending >"$stem.out" 2>"$stem.err" ;;
+    shellcheck) env -u CI -u TRACEABILITY_ALLOW_PENDING -u CHECK_SKIP_SHELLCHECK PATH="$SANDBOX/stub-bin:$PATH" CHECK_DIFF_STATE="$SANDBOX/state-$side" "$tree/check" --no-tests "$tree" >"$stem.out" 2>"$stem.err" ;;
     *) echo "unknown mode $mode" >"$stem.err"; false ;;
   esac
   rc=$?
