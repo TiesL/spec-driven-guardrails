@@ -1,6 +1,8 @@
 # Codex role local commit, live check (#860, AC1, S914)
 
-Status: **UNRUN**
+Status: **PASS**
+
+Evidence: https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7377549155
 
 Previous result: PASS on head f0a30753f2ce7403003fd8a7cb9e637733f36f22
 (2026-12-03, codex-cli 0.166.0, routing form off, role commit
@@ -126,9 +128,9 @@ The exec-policy precondition is `user` or `scratch CODEX_HOME`, then
 `user rules match git push, git commit`. The Commit SHA is the commit
 fetched in step 8.
 
-- Date: none
-- Head SHA: none
-- Codex version: none
-- Routing form: none
-- Exec-policy precondition: none
-- Commit SHA: none
+- Date: 2026-12-03
+- Head SHA: c553e75f9bbdb92d25d801ddc20eec02ab71c8ab
+- Codex version: 0.166.0
+- Routing form: off
+- Exec-policy precondition: user rules match git push, git commit
+- Commit SHA: 529de1d84f4ba4da5becf8b31f7912c0064bbbc2
