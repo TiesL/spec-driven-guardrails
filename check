@@ -54,6 +54,74 @@ report_error() {
   errors=$((errors + 1))
 }
 
+validator_dir="$(mktemp -d)" || {
+  echo "check: couldn't create a temp directory — check aborted" >&2
+  exit 1
+}
+script_list="$validator_dir/scripts"
+trap 'rm -rf "$validator_dir"' EXIT
+
+# --- 0. Independent validations, started early (A85, #854) -----------------
+# The no-Dutch, SIGPIPE and quote-break scans, traceability, the one-definition
+# lint and the scenario-file sync only read the target tree, so each starts
+# here in the background with its full output in a private file. Each is
+# still collected, reported and counted at its own position below (3c-3e), so
+# the output order and the verdict stay as when they ran one after another.
+# Collection waits for the process itself; a validator that fails or leaves
+# no output file counts as a failure, never as green.
+#
+# The only write to the target, the __pycache__ cleanup of step 3b (#590),
+# therefore runs here, before any validator walks the tree. No step before 3b
+# reads a __pycache__ directory, so moving it changes no result.
+pyscripts="$(find "$target" -type f -name '*.py' -not -path '*/.git/*' | sort)"
+if [ -n "$pyscripts" ] && command -v python3 >/dev/null 2>&1; then
+  find "$target" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null
+fi
+dutch_pid=''
+if [ -x "$target/check-no-dutch.sh" ]; then
+  "$target/check-no-dutch.sh" "$target" >"$validator_dir/dutch" 2>&1 &
+  dutch_pid=$!
+fi
+sigpipe_pid=''
+if [ -x "$target/check-no-sigpipe-race.sh" ] && command -v python3 >/dev/null 2>&1; then
+  "$target/check-no-sigpipe-race.sh" "$target" >"$validator_dir/sigpipe" 2>&1 &
+  sigpipe_pid=$!
+fi
+quote_pid=''
+if [ -x "$target/check-no-quote-break.sh" ] && command -v python3 >/dev/null 2>&1; then
+  "$target/check-no-quote-break.sh" "$target" >"$validator_dir/quote" 2>&1 &
+  quote_pid=$!
+fi
+traceability_pid=''
+if [ -x "$target/check-traceability.sh" ]; then
+  if [ "$allow_pending" = 1 ]; then
+    "$target/check-traceability.sh" --allow-pending "$target" >"$validator_dir/traceability" 2>&1 &
+  else
+    "$target/check-traceability.sh" "$target" >"$validator_dir/traceability" 2>&1 &
+  fi
+  traceability_pid=$!
+fi
+lint_pid=''
+if [ -f "$target/lib/one-definition-lint.py" ]; then
+  python3 "$target/lib/one-definition-lint.py" "$target" >"$validator_dir/lint" 2>&1 &
+  lint_pid=$!
+fi
+sync_pid=''
+if [ -x "$target/check-scenario-file-sync.sh" ]; then
+  "$target/check-scenario-file-sync.sh" "$target" >"$validator_dir/sync" 2>&1 &
+  sync_pid=$!
+fi
+
+# collect_validator <pid> <output file>: waits for the validator, then sets
+# validator_output (as a command substitution would) and validator_status.
+collect_validator() {
+  wait "$1"
+  validator_status=$?
+  if ! validator_output="$(cat "$2")"; then
+    [ "$validator_status" -ne 0 ] || validator_status=1
+  fi
+}
+
 # --- 1. Bash syntax ---------------------------------------------------------
 # All *.sh plus the check script itself. .git is left out of consideration.
 echo "check: bash -n"
@@ -62,11 +130,6 @@ echo "check: bash -n"
 # bash/sh shebang also count: the hook guards are named
 # `hooks/git-guardrails` and are exactly the code where a silent syntax
 # error is most costly.
-script_list="$(mktemp)" || {
-  echo "check: couldn't create a temp file — check aborted" >&2
-  exit 1
-}
-trap 'rm -f "$script_list"' EXIT
 {
   find "$target" -type f \( -name '*.sh' -o -name 'check' \) -not -path '*/.git/*' -print0
   find "$target" -type f -not -name '*.sh' -not -name 'check' -not -path '*/.git/*' -print0 \
@@ -208,8 +271,8 @@ fi
 
 # --- 3b. Python syntax -------------------------------------------------------
 # Parity with `bash -n`: since the guard has its input read by a Python
-# script, that side deserves a syntax check too.
-pyscripts="$(find "$target" -type f -name '*.py' -not -path '*/.git/*' | sort)"
+# script, that side deserves a syntax check too. pyscripts is listed, and
+# the __pycache__ cleanup done, in step 0.
 if [ -n "$pyscripts" ]; then
   if command -v python3 >/dev/null 2>&1; then
     echo "check: python syntax"
@@ -234,7 +297,6 @@ except (OSError, ValueError) as error:
         report_error "syntax error in ${script#"$target"/}: $error_message"
       fi
     done
-    find "$target" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null
   else
     echo "check: python3 not installed — python syntax skipped"
   fi
@@ -244,15 +306,15 @@ fi
 # Repo-specific, not something an adopted project carries — gated on the
 # script's own presence in $target so a sandboxed copy of this repo (used by
 # the test suite itself) is checked the same way, without assuming
-# anything about an arbitrary external project.
-if [ -x "$target/check-no-dutch.sh" ]; then
+# anything about an arbitrary external project. Started in step 0.
+if [ -n "$dutch_pid" ]; then
   echo "check: no Dutch outside layer C"
-  dutch_output="$(mktemp)"
-  if ! "$target/check-no-dutch.sh" "$target" >"$dutch_output" 2>&1; then
+  wait "$dutch_pid"
+  dutch_status=$?
+  if [ "$dutch_status" -ne 0 ] || [ ! -f "$validator_dir/dutch" ]; then
     report_error "Dutch text found outside layer C — see below:"
-    sed 's/^/    /' "$dutch_output" >&2
+    sed 's/^/    /' "$validator_dir/dutch" >&2
   fi
-  rm -f "$dutch_output"
 fi
 
 # --- 3c2. No printf/echo piped into grep -q (SIGPIPE/pipefail race, #218) --
@@ -263,12 +325,14 @@ fi
 # ever prints a sub-script's captured output when it *fails* (see the
 # error branch below), so a silent, successful skip would otherwise
 # vanish with zero signal — found during PR #226's pre-merge-review.
+# Started in step 0 when python3 is present.
 if [ -x "$target/check-no-sigpipe-race.sh" ]; then
   if command -v python3 >/dev/null 2>&1; then
     echo "check: no SIGPIPE/pipefail race"
-    if ! sigpipe_output="$("$target/check-no-sigpipe-race.sh" "$target" 2>&1)"; then
+    collect_validator "$sigpipe_pid" "$validator_dir/sigpipe"
+    if [ "$validator_status" -ne 0 ]; then
       report_error "check-no-sigpipe-race.sh reported a problem:"
-      printf '%s\n' "$sigpipe_output" | sed 's/^/    /' >&2
+      printf '%s\n' "$validator_output" | sed 's/^/    /' >&2
     fi
   else
     echo "check: python3 not installed — SIGPIPE/pipefail race check skipped"
@@ -280,9 +344,10 @@ fi
 if [ -x "$target/check-no-quote-break.sh" ]; then
   if command -v python3 >/dev/null 2>&1; then
     echo "check: no quote-breaking apostrophe"
-    if ! quote_output="$("$target/check-no-quote-break.sh" "$target" 2>&1)"; then
+    collect_validator "$quote_pid" "$validator_dir/quote"
+    if [ "$validator_status" -ne 0 ]; then
       report_error "check-no-quote-break.sh reported a problem:"
-      printf '%s\n' "$quote_output" | sed 's/^/    /' >&2
+      printf '%s\n' "$validator_output" | sed 's/^/    /' >&2
     fi
   else
     echo "check: python3 not installed — quote-break check skipped"
@@ -323,40 +388,39 @@ fi
 # hand. Gated on the script's own presence, same reasoning as 3c: a
 # sandboxed copy of this repo is checked the same way as the real one,
 # without assuming anything about an arbitrary external project.
-if [ -x "$target/check-traceability.sh" ]; then
+# Started in step 0; strict or pending was forwarded there.
+if [ -n "$traceability_pid" ]; then
   echo "check: traceability (link 1)"
-  if [ "$allow_pending" = 1 ]; then
-    traceability_output="$("$target/check-traceability.sh" --allow-pending "$target" 2>&1)"
-  else
-    traceability_output="$("$target/check-traceability.sh" "$target" 2>&1)"
-  fi
-  traceability_status=$?
-  if [ "$traceability_status" -ne 0 ]; then
+  collect_validator "$traceability_pid" "$validator_dir/traceability"
+  if [ "$validator_status" -ne 0 ]; then
     report_error "check-traceability.sh reported a problem:"
-    printf '%s\n' "$traceability_output" | sed 's/^/    /' >&2
+    printf '%s\n' "$validator_output" | sed 's/^/    /' >&2
   else
-    printf '%s\n' "$traceability_output" | { grep '^traceability: warning' || true; } | sed 's/^/  /' >&2
+    printf '%s\n' "$validator_output" | { grep '^traceability: warning' || true; } | sed 's/^/  /' >&2
   fi
 fi
 
 # A35a T1: private syntax lint, reached through this existing Interface.
-if [ -f "$target/lib/one-definition-lint.py" ]; then
-  if ! lint_output="$(python3 "$target/lib/one-definition-lint.py" "$target" 2>&1)"; then
+# Started in step 0.
+if [ -n "$lint_pid" ]; then
+  collect_validator "$lint_pid" "$validator_dir/lint"
+  if [ "$validator_status" -ne 0 ]; then
     report_error "one-definition syntax lint reported a problem:"
   fi
-  printf '%s\n' "$lint_output"
+  printf '%s\n' "$validator_output"
 fi
 
 # --- 3e. test/cases file <-> TEST-SCENARIOS.md heading, 1:1 (#260) ---------
 # Repo-specific, not something an adopted project carries (its own test
 # suite, if any, doesn't follow this convention) — gated on the script's
 # own presence, same reasoning as 3c/3d: a sandboxed copy of this repo is
-# checked the same way as the real one.
-if [ -x "$target/check-scenario-file-sync.sh" ]; then
+# checked the same way as the real one. Started in step 0.
+if [ -n "$sync_pid" ]; then
   echo "check: test/cases <-> TEST-SCENARIOS.md heading sync"
-  if ! sync_output="$("$target/check-scenario-file-sync.sh" "$target" 2>&1)"; then
+  collect_validator "$sync_pid" "$validator_dir/sync"
+  if [ "$validator_status" -ne 0 ]; then
     report_error "check-scenario-file-sync.sh reported a problem:"
-    printf '%s\n' "$sync_output" | sed 's/^/    /' >&2
+    printf '%s\n' "$validator_output" | sed 's/^/    /' >&2
   fi
 fi
 
@@ -383,10 +447,29 @@ if [ -n "${CHECK_SKIP_SHELLCHECK:-}" ]; then
   echo "check: shellcheck skipped (CHECK_SKIP_SHELLCHECK, used by check-commit and the nested suite run)"
 elif command -v shellcheck >/dev/null 2>&1; then
   echo "check: shellcheck"
+  # One shellcheck per script as before, run one per core (A85, #854), each
+  # into its own numbered files; the warnings are then printed in list order.
+  # A script whose status file is missing is reported like a failed one.
+  shellcheck_dir="$validator_dir/shellcheck"
+  mkdir "$shellcheck_dir"
+  shellcheck_jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null)" || shellcheck_jobs=4
+  case "$shellcheck_jobs" in ''|*[!0-9]*|0) shellcheck_jobs=4 ;; esac
+  if [ -s "$script_list" ]; then
+    index=0
+    # shellcheck disable=SC2016 # expanded by the sh -c child, not here
+    while IFS= read -r -d '' script; do
+      index=$((index + 1))
+      printf '%s\0%s\0' "$index" "$script"
+    done < "$script_list" \
+      | xargs -0 -n 2 -P "$shellcheck_jobs" sh -c \
+          'shellcheck -s bash -x "$2" >"$0/$1" 2>&1; echo "$?" >"$0/$1.status"' "$shellcheck_dir"
+  fi
+  index=0
   while IFS= read -r -d '' script; do
-    if ! error_message="$(shellcheck -s bash -x "$script" 2>&1)"; then
+    index=$((index + 1))
+    if [ "$(cat "$shellcheck_dir/$index.status" 2>/dev/null)" != 0 ]; then
       echo "  warning: shellcheck on ${script#"$target"/}:" >&2
-      echo "$error_message" >&2
+      printf '%s\n' "$(cat "$shellcheck_dir/$index" 2>&1)" >&2
     fi
   done < "$script_list"
 else

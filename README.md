@@ -487,6 +487,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `lib/` | Shared bash: `changes.sh` (parser/predicates), `nfr.sh` (registry reader). |
 | `pending-changes.sh` | What from `CHANGES.md`/`nfr/` still needs an answer in a given project. |
 | `route-child.sh` | Optional separate-process child routing through Caveman; see `docs/model-routing.md`. |
+| `codex-role-launch.sh` | Launch an isolated-clone Codex role with its own Git directory writable; see `docs/codex-role-launch.md`. |
 | `session-context.sh` | At session start: prints no rule text; warns when the project's `CLAUDE.md` link is gone or its orchestrator-core link doesn't match its answer (Codex: the adoption status warning). |
 
 **This repo's own internals** — not installed anywhere else:
@@ -500,6 +501,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `epic-auto-close.sh` | Closes an epic from CI once every issue naming it is closed. |
 | `pipeline-override.sh` | Posts human waiver records (OR34). From the project checkout run `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh`; first read Running the pipeline in the installed `role-contracts` skill, including Stage-selection panel and Standing human class decisions. |
 | `merge-risk-evidence.sh`, `policy/merge-autonomy.json`, `policy/MODEL-SCORES-2026-11-11.md` | Read-only merge-risk evidence, disabled proposal configuration and tracked model-score source. |
+| `local-macos-evidence.sh` | `run <pr>`: the full suite of a PR's GitHub merge ref on the maintainer's Mac (about 45 minutes, 90-minute timeout), published as a linked log comment chain plus one canonical v1 record comment (A83, A84). Auditability, not proof of an honest run; see `--help`. |
 | `compliance-evidence.sh`, `role-label-staleness.sh`, `classify-review-depth.sh` | The multi-agent evidence scripts described in [Opt-in practices](#opt-in-practices). |
 | `ARCHITECTURE.md`, `PRD.md`, `TEST-SCENARIOS.md`, `CONTEXT.md`, `WORKFLOW-ADOPTION.md`, `CHANGELOG.md` | This repo's own filled-in copies — it adopts the workflow it defines. |
 | `test/` | This repo's own test suite (`run.sh`, `lib.sh`, `cases/`, `fixtures/`). |
