@@ -3325,19 +3325,23 @@ replaces the one-time #799 and #850 waivers once the guard below is live):
    or pending check blocks as today. No guard escape hatch is used. The
    waiter treats a capacity-only macOS verdict as terminal only after local
    evidence verifies; other pending checks still wait.
-7. **Branch protection.** Live rules are inspected before rollout. If macOS
-   is a required check on a base, a separately specified required
-   Linux-hosted aggregate verifier check and a repository-rules change come
-   first; until then fallback is unavailable on that base.
-8. **Adopters.** After this repository has proved the path, adopters get an
-   explicit opt-in capability with documentation, migration notes and
-   compatibility tests. Nothing changes silently in an adopted project's
-   checks, branch rules or hooks.
+7. **Branch protection.** Live rules are inspected before the switch is
+   turned on. If macOS is a required check on a base, a separately specified
+   required Linux-hosted aggregate verifier check and a repository-rules change
+   come first; until then the switch stays off.
+8. **SDG only; switch.** The fallback serves development of this
+   repository by its maintainer (D853-1, D853-2); adopted projects get no
+   opt-in, documentation or change, and every repository other than SDG
+   behaves exactly as before: shared code (merge guard, waiter) proves it.
+   The on/off switch is one versioned file in SDG, read from the default-branch
+   tip, per repository and not per machine (D858-1); it ships off. Records
+   from other contributors are not supported. Duplicate records for the same
+   identity conflict only on result-bearing fields (D858-2).
 
 Not changed: deployment behavior, `deploy-guards` production checks,
 `check-convention`'s Linux `./check` convention. Work split: #855 (contract
 and scenarios) and its sibling items under epic #853 (run and evidence,
-verifier and guard wiring, rollout and adopter documentation). Edits to
+verifier and guard wiring, rollout). Edits to
 `hooks/git-guardrails` and policy text are reserved under OR43; the
 maintainer decides content and merge.
 
