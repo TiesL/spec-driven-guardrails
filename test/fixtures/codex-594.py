@@ -45,7 +45,7 @@ def git_metadata(path, revision=None):
     (g / 'refs/heads').mkdir(parents=True)
     (g / 'HEAD').write_text((revision or 'ref: refs/heads/main') + '\n')
     (g / 'config').write_text('[core]\nrepositoryformatversion = 0\nbare = false\n'
-                             '[remote "origin"]\nurl = https://github.com/TiesL/spec-driven-guardrails.git\n')
+                             '[remote "origin"]\nurl = https://github.com/Example-Owner/Guard-Fixture.git\n')
 
 
 WF = TMP / 'workflow'
@@ -257,7 +257,7 @@ def parity(target, invoke, installed=False):
                'fail': 'ci-593: fail', 'pending': 'ci-593: pending',
                'stale': 'behind its base', 'role': 'role-played run', 'eligible': ''}
     for kind, reason in reasons.items():
-        for cmd in ('gh pr merge 41', 'gh pr merge 41 --repo TiesL/spec-driven-guardrails'):
+        for cmd in ('gh pr merge 41', 'gh pr merge 41 --repo Example-Owner/Guard-Fixture'):
             source = invoke(WF / 'hooks/git-guardrails', kind, cmd)
             require(source[0] == (0 if kind == 'eligible' else 2) and reason in source[2],
                     f'{kind}: source fixture did not reach intended verdict: {source}')

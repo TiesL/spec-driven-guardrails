@@ -8073,7 +8073,7 @@ Integration seam: hook stdin JSON, local remote.origin.url and recording fake gh
 ### S385 — Host participates in repository equality (#593 AC4)
 **Covers:** F8
 - Given: a known github.com origin and the S382 missing-marker fixture.
-- When: explicit github.com/TiesL/spec-driven-guardrails and other.example/TiesL/spec-driven-guardrails are judged.
+- When: explicit github.com/Example-Owner/Guard-Fixture and other.example/Example-Owner/Guard-Fixture are judged.
 - Then: the same host exits 2 for missing review; the other host exits 0 silently with no gh policy calls.
 - Falsifiers: silently bypassed checks, a wrong PR/repository, or a refusal caused by a fixture/lookup failure rather than the policy under test.
 
