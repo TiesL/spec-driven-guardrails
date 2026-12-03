@@ -23,6 +23,34 @@ exclusions, Git metadata redirections, and hooks paths that escape the clone.
 An in-clone hooks path is allowed so a pre-commit hook can run during a local
 commit.
 
+The grant is not contained to the run: the role can write `.git/config` or
+`.git/hooks` entries that git executes later, when an unsandboxed process runs
+git in the same clone (for example `core.fsmonitor` on a plain `git status`,
+or a planted `pre-push` hook). After a Codex run the role clone is therefore
+untrusted for any unsandboxed git use. Work leaves it only by the fetch-out
+below, and the launch's integrity check reports tampering it can see.
+
+Refused caller options (codex-cli 0.166.0), each in every form, before routing
+or Codex starts:
+
+- never `--dangerously-bypass-approvals-and-sandbox` or its alias `--yolo`:
+  they remove the sandbox;
+- `--approve-for-me` and its alias `--not-so-yolo`, which replace approval
+  `never` with automatic review;
+- `--dangerously-bypass-hook-trust`, `--enable` and `--disable`;
+- `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--full-auto`, `--add-dir`,
+  `-C`/`--cd` and `--worktree`;
+- the subcommand words `resume`, `fork`, `review` and `help` before a lone
+  `--`; a prompt that is only such a word goes after `--`.
+
+`-c`/`--config` is an allowlist: the caller may set only `model`,
+`model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity` and
+`project_doc_max_bytes`. F75's selection keys (`profile`, `profiles`,
+`model_provider`, `model_providers`, `openai_base_url`, `chatgpt_base_url`)
+pass to `route-child.sh`, which refuses them with exit 4. Any other key is
+refused. A Codex upgrade re-runs this classification before the version pin
+moves.
+
 `--ignore-rules` stops Codex from loading exec-policy `.rules` files. An
 exec-policy allow rule runs a matching command outside the sandbox, so a user
 rule for `git commit` or `git push` would bypass the grant and the network
@@ -47,4 +75,49 @@ path with `--add-dir`, alongside `workspace-write` and approval `never`.
 Adopters who copy the grant also copy `--ignore-rules` and both
 `sandbox_workspace_write.exclude_slash_tmp=true` and
 `sandbox_workspace_write.exclude_tmpdir_env_var=true`, and set `TMPDIR` to a
-private directory inside the granted `.git`.
+private directory inside the granted `.git`. They also treat the role clone as
+untrusted after the run and use the fetch-out below.
+
+## Integrity check after the run
+
+The launch runs `route-child.sh` as a child, forwards `INT`, `TERM` and `HUP`
+to it and waits. Before the launch it records, by reading files only, the
+bytes of `.git/config`, whether `.git/config.worktree`, `.git/commondir` and
+`.git/worktrees` exist, and every `.git/hooks` entry's name, type, link target
+and content hash (read through a link). After the child exits it compares
+them again without running git. Without a difference it exits with the
+child's own status (`128+n` when the child died by signal `n`). On any
+difference it exits 97 and prints one `codex-role-launch: drift: <path>` line
+on stderr per changed path; it changes nothing, and drift wins over the
+child's status. A child that itself exits 97 prints no `drift:` line.
+
+The check detects and does not contain: a background process the role left
+can still write after it, and surfaces outside the recorded set are not seen.
+The fetch-out rule below is the containment.
+
+## After the run: fetch-out
+
+One clone per launch: create a fresh clone for every Codex launch and never
+launch again into a used one. Run no git, and no tool that runs git (an IDE or
+a shell prompt integration), inside the role clone after the launch. From a
+trusted clone, fetch the role's branch into a remote-tracking ref, without
+checking it out:
+
+```sh
+git fetch file://<role-clone> refs/heads/<wip-branch>:refs/remotes/codex-role/<wip-branch>
+git push origin <sha>:refs/heads/<wip-branch>
+```
+
+`<sha>` is the commit the role reported; it must equal the fetched
+`refs/remotes/codex-role/<wip-branch>`. The push runs from the trusted clone
+with that explicit SHA; nothing is pushed from the role clone. Then remove the
+role clone with `rm -rf`.
+
+When the launch exits 97 with `drift:` lines, remove the role clone with
+`rm -rf` without fetching from it. Report it as a security event, and do not
+launch again into that clone.
+
+The rule is procedural: a human, IDE or shell-prompt git that enters the role
+clone still runs what was planted. Tracked content the role wrote (scripts,
+`.gitattributes`, in-repository hook sources) runs when a later stage executes
+it; that is the normal review risk of any role output.
