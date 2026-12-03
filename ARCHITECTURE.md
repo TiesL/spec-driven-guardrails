@@ -17767,9 +17767,9 @@ Before the switch is turned on, the Developer captures the live JSON shapes the 
 
    Then the closure stays complete for every path a bundle can take, and the one path it cannot take is proven to fail closed. #594 AC9's intent ("the bundled guard reaches no missing file and keeps parity") holds. Only its literal test reading narrows, so the maintainer decides. Alternative for the maintainer: none that keeps AC14. Until the decision, S408 stays red. The Developer does not change the hook to turn it green.
 
-**Developer report F2 (concurrence).** The `templates/wait-for-ci.sh` branch and the generated `AGENTS.md` and `adapters/codex/AGENTS.md` paragraph change existing adopted or generated files. They add no adopted file, adoption step or status text. Outside SDG the branch is inert (S933), so this matches AC14 as A88 "AC consistency" reads it. The Reviewer confirms.
+**Developer report F2 (concurrence).** The `templates/wait-for-ci.sh` branch and the generated `AGENTS.md` and `adapters/codex/AGENTS.md` paragraph change existing adopted or generated files. They add no adopted file, adoption step or status text. Outside SDG the branch is inert (S933), so this matches AC14 as A88 "AC consistency" reads it. The Reviewer confirms. One defect remains in that text. S780 (#758 AC1, adopted-template references) is red on `c985d02` because of `templates/wait-for-ci.sh`. It flags unqualified `local-macos-evidence.sh`, `#858`, `A83` and `A88` tokens on lines 30, 31, 38, 63, 75, 192 and 225. This is an implementation finding, not a design or spec question. The S780 rule already applies to every adopted template. The Developer qualifies each flagged line with `spec-driven-guardrails` (for example `TiesL/spec-driven-guardrails#858`, or "the spec-driven-guardrails Module `local-macos-evidence.sh`"), in both waiter copies, so that `./check` keeps them byte-identical. Line 75 is the verifier call: it gets a trailing comment. Line 225 is an SDG-only stderr message, so its wording may change. Behaviour outside SDG does not change (S933). S780's exemption list is not widened.
 
-**Seams for this addendum.** QA owns every change. The Developer changes no file.
+**Seams for this addendum.** QA owns every test change. The Developer changes only the waiter lines that S780 flags.
 
 | File | Change | Owner |
 | --- | --- | --- |
@@ -17778,6 +17778,7 @@ Before the switch is turned on, the Developer captures the live JSON shapes the 
 | `TEST-SCENARIOS.md` S385 | The example identity literals follow the fixture. | QA |
 | `TEST-SCENARIOS.md` S408 | Then and Falsifiers as above, only after the maintainer's OR43 decision. | QA, maintainer decides |
 | `test/cases/s928_lmv_guard_agree.sh` or its fixture | Optional `-R` arm (point 1). | QA |
-| `hooks/git-guardrails`, `wait-for-ci.sh`, `templates/wait-for-ci.sh`, `adapters/codex/guard-bundle.list` | No change. | none |
+| `wait-for-ci.sh`, `templates/wait-for-ci.sh` | Qualify the S780-flagged lines with `spec-driven-guardrails`; no control-flow change; both copies stay byte-identical. Fixes S780. | Developer |
+| `hooks/git-guardrails`, `adapters/codex/guard-bundle.list` | No change. | none |
 
 QA reruns the 242-case sweep from QA report 2 after the change, with the SDG-branch probe. Only S927–S933 may take the SDG path.
