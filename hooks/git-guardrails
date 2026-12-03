@@ -315,19 +315,6 @@ except (ValueError, IndexError, OSError):
 PY
 }
 
-# Prints host/owner/repo of a `https://host/owner/repo/pull/N...` merge
-# target; fails for every other target (number, branch, other URL shape).
-merge_url_target_repository() {
-  local rest="${1#https://}" host owner repo
-  [ "$rest" != "$1" ] || return 1
-  host="${rest%%/*}"; rest="${rest#*/}"
-  owner="${rest%%/*}"; rest="${rest#*/}"
-  repo="${rest%%/*}"; rest="${rest#*/}"
-  case "$rest" in pull/[0-9]*) ;; *) return 1 ;; esac
-  [ -n "$host" ] && [ -n "$owner" ] && [ -n "$repo" ] || return 1
-  printf '%s/%s/%s' "$host" "$owner" "$repo"
-}
-
 # Judges `gh ...` segments. Only `pr merge` is relevant; everything else
 # passes through untouched.
 #
@@ -392,15 +379,6 @@ judge_gh_segment() {
     # role gate, and are restored before the next command segment.
     local GH_REPO="$identity" GH_HOST="${identity%%/*}"
     export GH_REPO GH_HOST
-  elif url_repo="$(merge_url_target_repository "${positions[2]:-}")"; then
-    # A88 (#858): a `https://host/owner/repo/pull/N` target names its own
-    # repository, so its PR is judged there like -R would, never on the local
-    # repository's PR with the same number. The same repository as origin
-    # (or an unreadable origin) changes nothing.
-    if [ "$(merge_repository_identity "$url_repo" 2>/dev/null)" = "different" ]; then
-      local GH_REPO="$url_repo" GH_HOST="${url_repo%%/*}"
-      export GH_REPO GH_HOST
-    fi
   fi
 
   check_merge_guard "${positions[2]:-}"
@@ -787,6 +765,44 @@ $(printf '%s\n' "$findings" | sed 's/^/       /')
          CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 <command>"
 }
 
+# A88 addendum (#858), "the repository a merge acts on, decided in SDG
+# only": called only after origin has been recognised as SDG. Prints sdg,
+# other or unknown for the repository `gh pr merge $1` acts on, in gh's own
+# order: a PR URL target, else GH_REPO (set by -R or inherited), else origin.
+# Offline, no gh call. Only the scheme and the URL tail are stripped here;
+# merge_repository_identity owns case folding, .git, GH_HOST and the
+# character rules.
+sdg_merge_repository() {
+  local target="$1" named identity
+  local pr_url='^[Hh][Tt][Tt][Pp][Ss]?://([^/]+/[^/]+/[^/]+)/pull/[0-9]+([/?#].*)?$'
+  local repo_url='^[Hh][Tt][Tt][Pp][Ss]?://([^/]+/[^/]+/[^/]+)/?$'
+
+  case "$target" in
+    */pull/*)
+      [[ "$target" =~ $pr_url ]] || { echo unknown; return; }
+      named="${BASH_REMATCH[1]}" ;;
+    *)
+      if [ -z "${GH_REPO:-}" ]; then
+        echo sdg
+        return
+      fi
+      case "$GH_REPO" in
+        *://*)
+          [[ "$GH_REPO" =~ $repo_url ]] || { echo unknown; return; }
+          named="${BASH_REMATCH[1]}" ;;
+        *) named="$GH_REPO" ;;
+      esac ;;
+  esac
+
+  if ! identity="$(merge_repository_identity "$named" 2>/dev/null)"; then
+    echo unknown
+  elif [ "$identity" = "different" ]; then
+    echo other
+  else
+    echo sdg
+  fi
+}
+
 # Found while reviewing PR #80 (issue #81): CI had been systematically
 # failing since PR #76, six runs in a row, and nothing in the merge flow
 # saw it — no branch protection (private repo, no paid plan), and
@@ -801,13 +817,25 @@ check_ci_guard() {
   # A88 (#858): in SDG itself, and only there, the CI verdict comes from
   # local-macos-evidence.sh verify. Every other repository (adopted projects
   # included) takes the unchanged code below: no extra gh call, no output.
-  # A URL target in another repository sets GH_REPO and is not SDG's PR.
+  # In an SDG checkout, sdg_merge_repository decides which repository this
+  # merge acts on (A88 addendum, "decided in SDG only"): SDG's own PR takes
+  # the verifier, another repository's PR takes the code below with the
+  # target unchanged, and an unidentifiable one is refused.
   if [ "$(merge_repository_identity github.com/TiesL/spec-driven-guardrails 2>/dev/null)" = \
-       "github.com/tiesl/spec-driven-guardrails" ] && \
-     [ -z "${GH_REPO:-}" -o "$(printf '%s' "${GH_REPO:-}" | tr 'A-Z' 'a-z')" = \
        "github.com/tiesl/spec-driven-guardrails" ]; then
-    check_ci_guard_sdg "$target"
-    return
+    case "$(sdg_merge_repository "$target")" in
+      sdg)
+        check_ci_guard_sdg "$target"
+        return ;;
+      other) ;;
+      *)
+        block "gh pr merge whose repository the CI check cannot identify (blocked guard.pr-number)" \
+"in this repository the CI verdict depends on which repository the merge
+       acts on, and neither the target '${target:-the current branch}' nor
+       GH_REPO='${GH_REPO:-}' names one in an accepted form. Accepted: a PR
+       number or branch, http(s)://HOST/OWNER/REPO/pull/<number>, and GH_REPO
+       as [HOST/]OWNER/REPO or http(s)://HOST/OWNER/REPO." ;;
+    esac
   fi
 
   local call output status
