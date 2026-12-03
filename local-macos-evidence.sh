@@ -131,12 +131,12 @@ verify <pr-number>
     local-valid       local.valid
     capacity-pending  (waiter=continue)
       checks.pending jobs.run-absent jobs.queued jobs.running
-      merge.computing record.missing (the orchestrating session runs
-      local-macos-evidence.sh run <pr>; verify never starts it)
+      merge.computing record.missing record.stale (the orchestrating session
+      runs local-macos-evidence.sh run <pr>; verify never starts it)
     blocked, waiter=continue
       record.format record.author record.keys record.types record.schema
       record.digest record.commands record.environment record.result
-      record.platform record.repository record.pr record.stale
+      record.platform record.repository record.pr
       record.case-count record.runner-blob record.conflict
       log.url log.chunk-author log.chunk-format log.chunk-run
       log.chunk-order log.chunk-count log.chunk-digest log.chunk-missing
@@ -783,13 +783,14 @@ def check_log_content(rec, log):
 def check_record(c, ctx):
     """The record of candidate comment c, or Bad with the first failing check's code."""
     blocks = RECORD_BLOCK.findall(c["body"])
-    rec = None
+    well_formed = False
     if len(blocks) == 1:
         try:
             rec = json.loads(blocks[0])
-        except ValueError:
-            rec = None
-    bad_unless(isinstance(rec, dict) and canonical(rec) == blocks[0], "record.format",
+            well_formed = isinstance(rec, dict) and canonical(rec) == blocks[0]
+        except (ValueError, RecursionError):  # a third party's comment may nest JSON arbitrarily deep
+            pass
+    bad_unless(well_formed, "record.format",
                "record %s does not hold exactly one canonical one-line JSON block" % c["url"])
     bad_unless(c["author"] == ctx["login"], "record.author", "record %s is authored by %s, not the authenticated %s"
                % (c["url"], c["author"], ctx["login"]))
@@ -844,11 +845,14 @@ def select_record(ctx, comments, covered):
                         % (valid[0][0]["url"], c["url"], ", ".join(diff)))
         raise Result("local-valid", "local.valid", "%s covered by local evidence record %s"
                      % (names, valid[-1][0]["url"]))
-    if failed:
-        blocked(failed[-1].code, failed[-1].reason)
-    pending("record.missing", "%s waits for runner capacity and PR %d has no local evidence record for the "
-            "current merge tree; the orchestrating session runs local-macos-evidence.sh run %d"
-            % (names, PR, PR))
+    # The newest failing candidate that is not merely stale decides; stale-only (a moved head, base or merge
+    # ref) still needs the run step, so it is capacity-pending with the same run-step reason as no record.
+    failing = [e for e in failed if e.code != "record.stale"]
+    if failing:
+        blocked(failing[-1].code, failing[-1].reason)
+    pending("record.stale" if failed else "record.missing",
+            "%s waits for runner capacity and PR %d has no local evidence record for the current merge tree; "
+            "the orchestrating session runs local-macos-evidence.sh run %d" % (names, PR, PR))
 
 
 # --- main -----------------------------------------------------------------------

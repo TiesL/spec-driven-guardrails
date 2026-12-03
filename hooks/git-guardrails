@@ -315,6 +315,19 @@ except (ValueError, IndexError, OSError):
 PY
 }
 
+# Prints host/owner/repo of a `https://host/owner/repo/pull/N...` merge
+# target; fails for every other target (number, branch, other URL shape).
+merge_url_target_repository() {
+  local rest="${1#https://}" host owner repo
+  [ "$rest" != "$1" ] || return 1
+  host="${rest%%/*}"; rest="${rest#*/}"
+  owner="${rest%%/*}"; rest="${rest#*/}"
+  repo="${rest%%/*}"; rest="${rest#*/}"
+  case "$rest" in pull/[0-9]*) ;; *) return 1 ;; esac
+  [ -n "$host" ] && [ -n "$owner" ] && [ -n "$repo" ] || return 1
+  printf '%s/%s/%s' "$host" "$owner" "$repo"
+}
+
 # Judges `gh ...` segments. Only `pr merge` is relevant; everything else
 # passes through untouched.
 #
@@ -379,6 +392,15 @@ judge_gh_segment() {
     # role gate, and are restored before the next command segment.
     local GH_REPO="$identity" GH_HOST="${identity%%/*}"
     export GH_REPO GH_HOST
+  elif url_repo="$(merge_url_target_repository "${positions[2]:-}")"; then
+    # A88 (#858): a `https://host/owner/repo/pull/N` target names its own
+    # repository, so its PR is judged there like -R would, never on the local
+    # repository's PR with the same number. The same repository as origin
+    # (or an unreadable origin) changes nothing.
+    if [ "$(merge_repository_identity "$url_repo" 2>/dev/null)" = "different" ]; then
+      local GH_REPO="$url_repo" GH_HOST="${url_repo%%/*}"
+      export GH_REPO GH_HOST
+    fi
   fi
 
   check_merge_guard "${positions[2]:-}"
@@ -779,7 +801,10 @@ check_ci_guard() {
   # A88 (#858): in SDG itself, and only there, the CI verdict comes from
   # local-macos-evidence.sh verify. Every other repository (adopted projects
   # included) takes the unchanged code below: no extra gh call, no output.
+  # A URL target in another repository sets GH_REPO and is not SDG's PR.
   if [ "$(merge_repository_identity github.com/TiesL/spec-driven-guardrails 2>/dev/null)" = \
+       "github.com/tiesl/spec-driven-guardrails" ] && \
+     [ -z "${GH_REPO:-}" -o "$(printf '%s' "${GH_REPO:-}" | tr 'A-Z' 'a-z')" = \
        "github.com/tiesl/spec-driven-guardrails" ]; then
     check_ci_guard_sdg "$target"
     return
