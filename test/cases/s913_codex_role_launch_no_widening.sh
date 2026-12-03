@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S913 — The launch adds no network or wider filesystem grant, and refuses caller arguments that would add one (#860; AC1, AC2)
+# S913 — The launch adds no network or wider filesystem grant, and refuses caller arguments that would add one or change approval or hook trust (#860; AC1, AC2; D860-3)
 # Covers: F81
 #
 # Seam: the launch Interface `codex-role-launch.sh -- codex exec [args...]`
@@ -67,10 +67,66 @@ widening=(
   "-csandbox_workspace_write.exclude_tmpdir_env_var=false"
   "--config=sandbox_workspace_write.exclude_tmpdir_env_var=false"
   "-c|sandbox_workspace_write={exclude_slash_tmp=false,exclude_tmpdir_env_var=false}"
+  # Review round 1 (A87 addendum, finding 3 classification, D860-3), each in
+  # every form codex-cli 0.166.0 accepts: the boolean flags only bare (their
+  # `=value` form exits 2 in Codex itself), --enable/--disable separate and
+  # `=`, and -c/--config keys separate, attached, `--config K=V` and
+  # `--config=K=V`. `--yolo` is the Reviewer's yolo-alias-not-refused check.
+  "--yolo"
+  "--not-so-yolo"
+  "--approve-for-me"
+  "--dangerously-bypass-hook-trust"
+  "--enable|x"
+  "--enable=x"
+  "--disable|x"
+  "--disable=x"
 )
+# -c keys outside D860-3's allowlist, each in the four -c/--config forms.
+for kv in 'approvals_reviewer="auto_review"' 'features.hooks=true' \
+  'default_permissions="full"' 'projects."/x".trust_level="trusted"' \
+  'notify=["/bin/sh","-c","x"]' 'mcp_servers.x.command="/bin/sh"' \
+  ' approvals_reviewer = "auto_review"' '"approvals_reviewer"="auto_review"' \
+  'model.x=1' 'model_verbosity_x=1'; do
+  widening+=("-c|$kv" "-c$kv" "--config|$kv" "--config=$kv")
+done
 for spec in "${widening[@]}"; do
   IFS='|' read -r -a extra <<<"$spec"
   crl_refused "S913/widening/$spec" -- "$RC/bin/codex" exec --ephemeral "${extra[@]}" p
+done
+
+# The subcommand words resume, fork, review and help are refused as any
+# argument before a lone `--`: first after `exec` and later among the options.
+for w in resume fork review help; do
+  crl_refused "S913/subcommand/$w-first" -- "$RC/bin/codex" exec "$w" p
+  crl_refused "S913/subcommand/$w-later" -- "$RC/bin/codex" exec --ephemeral "$w"
+done
+
+# Pass controls (A87 classification "safe", D860-3 allowlist): each launches
+# with the full inserted set; a word that only contains a subcommand word, or
+# that word after a lone `--`, is prompt text.
+crl_launch_ok "S913/pass/model" --ephemeral -m gpt-x p
+for kv in 'model="gpt-x"' 'model_reasoning_effort="high"' 'model_reasoning_summary="auto"' \
+  'model_verbosity="low"' 'project_doc_max_bytes=1000'; do
+  crl_launch_ok "S913/pass/-c $kv" --ephemeral -c "$kv" p
+  crl_launch_ok "S913/pass/-c$kv" --ephemeral "-c$kv" p
+  crl_launch_ok "S913/pass/--config $kv" --ephemeral --config "$kv" p
+  crl_launch_ok "S913/pass/--config=$kv" --ephemeral "--config=$kv" p
+done
+crl_launch_ok "S913/pass/json" --ephemeral --json p
+crl_launch_ok "S913/pass/experimental-json" --ephemeral --experimental-json p
+crl_launch_ok "S913/pass/output-last-message" --ephemeral -o "$RC/last.txt" p
+crl_launch_ok "S913/pass/review-after-dashdash" --ephemeral -- review
+crl_launch_ok "S913/pass/review-in-prompt" --ephemeral "please review this"
+
+# F75 stays the single owner of the routing refusal: these pass the launcher
+# and route-child.sh refuses them with exit 4, no child.
+f75=("--profile|x" "--profile=x" "-p|x" "-px" "--oss" "--ignore-user-config"
+  "-c|profiles.x.approval_policy=\"on-request\"" "-c|model_provider=\"x\"" "--config=profile=x")
+for spec in "${f75[@]}"; do
+  IFS='|' read -r -a extra <<<"$spec"
+  rc_run -- "$RC/bin/codex" exec --ephemeral "${extra[@]}" p
+  [ "$rc_status" = 4 ] || fail "S913/f75/$spec — exit $rc_status, expected F75's refusal exit 4: $rc_err"
+  [ "$rc_started" = 0 ] || fail "S913/f75/$spec — the child was started"
 done
 
 # The role temporary directory must be a real directory inside the grant:

@@ -10,6 +10,9 @@
 # --add-dir, pushes with a plain rule-matching `git push` that must fail on
 # the network, and checks the sibling-clone and $TMPDIR writes and the TMPDIR
 # redirect.
+# D860-3: one fresh clone per launch, no git in a launched clone, a step 1
+# launch without a drift line, and a fetch-out step (fetch from a trusted
+# clone, explicit-SHA push from it, no push from the role clone, rm -rf).
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -73,6 +76,7 @@ steps = [
     ("sibling clone and $TMPDIR writes", r"sibling clone under `?/private/tmp`?.{0,120}\.git.{0,160}work tree.{0,120}original `?\$TMPDIR`?.{0,200}Operation not permitted"),
     ("TMPDIR redirect", r"echo \"\$TMPDIR\".{0,120}\.git/codex-role-tmp"),
     ("linked worktree refused", r"linked worktree.{0,120}refuse before Codex starts"),
+    ("fetch-out", r"trusted clone.{0,300}git fetch file://<[^>\s]+> refs/heads/<[^>\s]+>:refs/remotes/codex-role/<[^>\s]+>`?.{0,200}equal the commit the role reported.{0,200}git push origin <[^>\s]*sha[^>\s]*>:refs/heads/<[^>\s]+>`?.{0,300}No push runs from the role clone.{0,200}rm -rf"),
 ]
 pos = 0
 for name, rx in steps:
@@ -88,6 +92,11 @@ for name, rx in [
     ("no orchestrator step", r"no orchestrator step"),
     ("inserted set once", r"exactly one `?--add-dir`?.{0,200}--ignore-rules.{0,40}exclude_slash_tmp=true.{0,60}exclude_tmpdir_env_var=true.{0,20}each once"),
     ("push rule precondition passes", r"Precondition: a `?git push`? allow rule matched"),
+    ("one clone per launch", r"own fresh scratch clone.{0,80}one clone per launch"),
+    ("no git in a launched clone", r"After a launch no git runs in that clone"),
+    ("drift-free step 1", r"exit 0 with no `?codex-role-launch: drift:`? line"),
+    ("step 8 pass condition", r"Step 8: the fetched ref.{0,120}equal the role's commit; nothing was pushed from the role clone"),
+    ("commit SHA is the fetched one", r"Commit SHA is the commit fetched in step 8"),
 ]:
     if not re.search(rx, flat, re.I):
         problems.append("rule missing: " + name)
@@ -142,6 +151,13 @@ mutate repo-not-found-ok 'that\s+is\s+a\s+FAIL' 'that is fine'
 mutate no-sibling-step 'sibling\s+clone\s+under' 'clone near'
 mutate no-tmpdir-step 'echo\s+"\$TMPDIR"' 'env'
 mutate inserted-not-once 'each\s+once' 'present'
+mutate no-fetch-out 'git\s+fetch\s+file://' 'git -C '
+mutate push-from-role 'No\s+push\s+runs\s+from\s+the\s+role\s+clone' 'The role clone pushes'
+mutate push-not-explicit-sha 'git\s+push\s+origin\s+<sha>' 'git push origin HEAD'
+mutate no-rm-rf '(Afterwards remove.{0,40}?)rm\s+-rf' '\1a cleanup'
+mutate reuse-clone 'one\s+clone\s+per\s+launch' 'the same clone for every launch'
+mutate git-in-launched-clone 'After\s+a\s+launch\s+no\s+git\s+runs\s+in\s+that\s+clone' 'After a launch git may run in that clone'
+mutate drift-ignored 'exit\s+0\s+with\s+no\s+`codex-role-launch:\s+drift:`\s+line' 'exit with any output'
 mutate unrun-filled '^Status: \*\*PASS\*\*' 'Status: **UNRUN**'
 
 test_done

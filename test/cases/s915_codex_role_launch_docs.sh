@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S915 — The launch recipe and its grant are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries)
+# S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
 # Covers: F81, F75
 #
 # Seam: tracked text. The launch recipe is named in one place under docs/;
@@ -48,6 +48,47 @@ need = [
 for name, rx in need:
     if not re.search(rx, flat, re.I):
         print("missing: " + name)
+# Review round 1 and D860-3. Sentence-level checks: a dot followed by a
+# non-space (paths, file names) is not a sentence end.
+sent = [s for s in re.split(r"\.(?=\s|$)", flat)]
+def in_one_sentence(*rxs, text=None):
+    for s in (text if text is not None else sent):
+        if all(re.search(r, s, re.I) for r in rxs):
+            return True
+    return False
+if not in_one_sentence(r"\bconfig\b|\bhooks?\b", r"unsandboxed|outside the sandbox|without the sandbox", r"\blater\b|\bafter\b|deferred"):
+    print("missing: deferred-execution residual of the .git grant (config or hooks run later by unsandboxed git)")
+if not in_one_sentence(r"\buntrusted\b", r"\bclone\b", r"\bgit\b"):
+    print("missing: the role clone is untrusted for git after the run")
+m = re.search(r"^(#+)\s*After the run: fetch-out\s*$", t, re.M)
+if not m:
+    print("missing: section After the run: fetch-out")
+else:
+    rest = t[m.end():]
+    n = re.search(r"^#{1,%d}\s" % len(m.group(1)), rest, re.M)
+    sec = re.sub(r"\s+", " ", (rest[:n.start()] if n else rest).replace("`", "").replace("**", ""))
+    ssent = re.split(r"\.(?=\s|$)", sec)
+    for name, rx in [
+        ("fetch command", r"git fetch file://<[^>\s]+> refs/heads/<[^>\s]+>:refs/remotes/codex-role/<[^>\s]+>"),
+        ("explicit-SHA push", r"git push origin <[^>\s]*sha[^>\s]*>:refs/heads/<[^>\s]+>"),
+        ("one clone per launch", r"one clone per launch|fresh clone (for )?(every|each) (Codex )?launch"),
+        ("rm -rf removal", r"rm -rf"),
+    ]:
+        if not re.search(rx, sec, re.I):
+            print("missing in fetch-out: " + name)
+    if not (in_one_sentence(r"\b97\b", r"drift", text=ssent)
+            and in_one_sentence(r"remov|rm -rf", r"without fetch|no fetch|not fetch", text=ssent)
+            and re.search(r"security event", sec, re.I)):
+        print("missing in fetch-out: drift rule (exit 97: remove without fetching, report a security event)")
+for o in ["--yolo", "--not-so-yolo", "--approve-for-me", "--dangerously-bypass-hook-trust",
+          "--enable", "--disable", "resume", "fork", "review", "help"]:
+    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(o), flat):
+        print("missing refused option: " + o)
+for k in ["model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity", "project_doc_max_bytes"]:
+    if not re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(k), flat):
+        print("missing -c allowlist key: " + k)
+if not re.search(r"allowlist|allow-list|allowed keys|only (these|the following)", flat, re.I):
+    print("missing: -c/--config is an allowlist")
 PY
 }
 
@@ -74,6 +115,34 @@ t = open(sys.argv[1], encoding="utf-8").read()
 open(sys.argv[2], "w").write(t.replace("--ignore-rules", "--rules"))
 PY
   [ -n "$(s915_doc_problems "$SANDBOX/m2.md")" ] || fail "S915/mutant-rules — --ignore-rules removed and still accepted"
+  # Negative controls (D860-3): each mutant must be rejected. They run once
+  # the doc itself passes, so a mutation always removes a present statement.
+  [ -n "$p" ] || python3 -I - "$docs" "$SANDBOX" <<'PY'
+import re, sys
+t = open(sys.argv[1], encoding="utf-8").read()
+d = sys.argv[2]
+def section_removed(s):
+    m = re.search(r"^(#+)\s*After the run: fetch-out\s*$", s, re.M)
+    if not m:
+        return s
+    rest = s[m.end():]
+    n = re.search(r"^#{1,%d}\s" % len(m.group(1)), rest, re.M)
+    return s[:m.start()] + (rest[n.start():] if n else "")
+muts = {
+    "untrusted": re.sub(r"(?i)\buntrusted\b", "used", t),
+    "section": section_removed(t),
+    "drift-rule": re.sub(r"(?i)security event", "note", re.sub(r"\b97\b", "a status", t)),
+    "yolo": t.replace("--yolo", "--y"),
+    "allowlist": re.sub(r"(?i)allowlist|allow-list", "list", t).replace("model_verbosity", "verbosity"),
+}
+for k, v in muts.items():
+    open("%s/m-%s.md" % (d, k), "w", encoding="utf-8").write(v)
+PY
+  for m in untrusted section drift-rule yolo allowlist; do
+    [ -z "$p" ] || break
+    cmp -s "$docs" "$SANDBOX/m-$m.md" && { fail "S915/mutant-$m — fixture: the mutation changed nothing"; continue; }
+    [ -n "$(s915_doc_problems "$SANDBOX/m-$m.md")" ] || fail "S915/mutant-$m — the mutated doc is still accepted"
+  done
 fi
 
 # F75 keeps routing only: no writable-root grant in the routing wrapper.
