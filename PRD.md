@@ -3341,6 +3341,27 @@ verifier and guard wiring, rollout and adopter documentation). Edits to
 `hooks/git-guardrails` and policy text are reserved under OR43; the
 maintainer decides content and merge.
 
+### F81 — A Codex role launched as a process can commit locally, with no wider write access (issue #860; epic #853)
+
+**Serves:** #860 AC1-AC2.
+A Codex role launched as a separate process (`codex exec ... -s workspace-write`)
+keeps `.git` read-only under Codex's sandbox, so `git add` and `git commit` fail
+with `Operation not permitted` and the orchestrator must commit the role's saved
+patch in a follow-up dispatch (two Architect commits in #853 on 2026-12-03). SDG's
+launch of such a role makes the role's own git directory writable, so the role
+commits on the shared WIP branch (A11) without an orchestrator step. Only that
+isolated clone's git directory is added; linked worktrees get no grant (decision
+D860-1), and the home directory, the main checkout and other clones stay
+unwritable. Network stays blocked, and the role rules forbid push and `gh`;
+neither is denied at command level (decision D860-1). The role's scope (A2, A4)
+is unchanged. F81 owns the write grant for the git directory; F75 keeps owning
+routing and does not gain it. #716 (launching roles as processes, PR #770) owns
+which command launches a role; F81 states what that command must grant. Where
+the grant lives (the wrapper, the launch recipe or a Codex config profile) is a
+design decision for the Architect. An adopter who launches Codex roles by their
+own command or config is not changed by SDG: F81 binds SDG's own launch and its
+documentation.
+
 ## Non-functional characteristics
 
 ### Security
