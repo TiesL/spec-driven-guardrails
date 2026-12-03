@@ -8279,8 +8279,8 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 **Covers:** F8, F47
 - Given: the hand-kept list and its actual source files.
 - When: a test-side tripwire resolves literal file paths through own_dir, dirname of $0 or BASH_SOURCE (including BASH_SOURCE[0]), and BASH_SOURCE directory parameter expansion; mutation arms add an unlisted lib dependency through every form with both source and dot directives.
-- Then: the real closure is complete and each mutation reports hooks/git-guardrails and lib/not-in-bundle.sh. The list remains hand-kept; the tripwire is a regression alarm, not a generated shell dependency analysis.
-- Falsifiers: an undeclared literal dependency, or any mutation escaping detection.
+- Then: the real closure is complete and each mutation reports hooks/git-guardrails and lib/not-in-bundle.sh. The list remains hand-kept; the tripwire is a regression alarm, not a generated shell dependency analysis. The tripwire keeps every arm and accepts exactly one declared SDG-only pair, `('hooks/git-guardrails', 'local-macos-evidence.sh')` (D858-5; A88 addendum), held as a test-side constant and never in the bundle list. It must still find that pair, so the exception fails once it is stale; the same literal from any other file, and any other unlisted dependency, still fails. Fail-closed arm: the list-only build's hook, run in an SDG-origin fixture on an eligible `gh pr merge 41`, exits 2 with `guard.verifier-missing`, and the fake `gh` sees no `verify` read.
+- Falsifiers: an undeclared literal dependency, any mutation escaping detection, an exception wider than the one declared pair or one that is not required to be found (stale), or a bundled hook in an SDG-origin fixture that proceeds without the verifier or reads `verify`.
 
 ### S409 — Machine-local bundle is ignored and its manifest digest is owned (#594 AC10)
 **Covers:** F47
