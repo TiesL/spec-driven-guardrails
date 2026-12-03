@@ -60,7 +60,7 @@ jobs.run-absent jobs.queued jobs.running jobs.started-failed jobs.uncoverable jo
 jobs.ambiguous lookup.repository lookup.pr lookup.checks lookup.runs lookup.jobs lookup.annotations
 lookup.base-rules lookup.merge-ref lookup.tree lookup.login lookup.comments lookup.timeout
 pr.not-open switch.absent switch.off switch.unreadable switch.malformed base.requires-macos
-merge.computing merge.conflict merge.parents merge.no-runner record.format record.author
+merge.computing merge.conflict merge.parents merge.no-runner record.format
 record.keys record.types record.schema record.digest record.commands record.environment
 record.result record.platform record.repository record.pr record.stale record.runner-blob
 record.conflict log.url log.chunk-author log.chunk-run log.chunk-order log.chunk-count
@@ -326,7 +326,7 @@ class World(object):
         for i in range(n):
             self.add("Review note %d: nothing to report." % i, pr=pr)
 
-    def publish(self, log, rec, run="0123456789abcdef", pr=None, chunk_edit=None, record_author=LOGIN,
+    def publish(self, log, rec, run="0123456789abcdef", pr=None, chunk_edit=None,
                 recompute_log=True, recompute_fields=True):
         """Post `log` as an A84 chain and `rec` as its record; chunk_edit(i, spec) may change a chunk."""
         pr = pr or self.pr
@@ -346,7 +346,7 @@ class World(object):
             rec.update(log_sha256=sha256(log), log_url=prev, log_chunk_count=len(parts))
         if recompute_fields:
             rec["fields_sha256"] = fields_digest(rec)
-        r = self.add(record_body(rec), author=record_author, pr=pr)
+        r = self.add(record_body(rec), author=LOGIN, pr=pr)
         return posted, r
 
     def set_jobs(self, kinds, head=None, run_id=300, linux="pass", rerun=None, pr=None, extra_checks=()):
@@ -537,6 +537,16 @@ def expect_stale(r, label, pr=7):
     if ok:
         check("local-macos-evidence.sh run %d" % pr in r.f["reason"],
               "%s: the record.stale reason does not name `local-macos-evidence.sh run %d`: %s"
+              % (label, pr, r.f["reason"][:200]))
+    return ok
+
+
+def expect_missing(r, label, pr=7):
+    """No candidate (A88 selection rule 5): capacity-pending record.missing, exit 4, waiter=continue, `run` named."""
+    ok = expect(r, label, "capacity-pending", "record.missing", waiter="continue")
+    if ok:
+        check("local-macos-evidence.sh run %d" % pr in r.f["reason"],
+              "%s: the record.missing reason does not name `local-macos-evidence.sh run %d`: %s"
               % (label, pr, r.f["reason"][:200]))
     return ok
 
@@ -819,12 +829,11 @@ def s925():
     total = len(chunks)
     check(total >= 3, "setup: the base run has %d log chunks, expected at least 3" % total)
 
-    def case(label, code, chunk_edit=None, log_bytes=None, post=None, record_author=LOGIN):
+    def case(label, code, chunk_edit=None, log_bytes=None, post=None):
         w = World("s925-%d" % len(_seen), ev)
         _seen.append(label)
         w.set_jobs(["capacity", "success", "success"])
-        posted, r = w.publish(log if log_bytes is None else log_bytes, rec, run=run, chunk_edit=chunk_edit,
-                              record_author=record_author)
+        posted, r = w.publish(log if log_bytes is None else log_bytes, rec, run=run, chunk_edit=chunk_edit)
         if post:
             post(w, posted, r)
         expect(verify(w), label, "blocked" if code != "local.valid" else "local-valid", code)
@@ -887,7 +896,14 @@ def s925():
             s["author"] = "someone-else"
         return s
     case("a chunk authored by another login", "log.chunk-author", chunk_edit=other_author)
-    case("the record authored by another login", "record.author", record_author="someone-else")
+
+    def last_chunk_author(i, s):
+        if i == total - 1:
+            s["author"] = "someone-else"
+        return s
+    # the chunk log_url names is by another login: the walk reads the whole list, so this is not log.url
+    case("the last chunk, the one log_url names, authored by another login", "log.chunk-author",
+         chunk_edit=last_chunk_author)
 
     def no_payload(w, posted, r):
         posted[1]["body"] = re.sub(r"~~~base64\n.*?~~~\n", "", posted[1]["body"], flags=re.S)
@@ -935,10 +951,37 @@ def s926():
     w.comments().extend(copy.deepcopy(first["comments"]))
     expect(verify(w), "an invalid record older than a current valid one", "local-valid", "local.valid")
     expect(verify(world("only-invalid", chunks + [bad])), "only an invalid record", "blocked", "record.digest")
+    # two failing records, both by the own login: the older fails record.result, the newer record.digest
+    older_bad = with_record(rc, dict(rec, exit_codes=[0, 1]))
     w = world("newest-code", chunks)
-    w.add(rc["body"], author="someone-else")
+    w.add(older_bad["body"])
     w.add(bad["body"])
     expect(verify(w), "two failing records: the newest one's code applies", "blocked", "record.digest")
+    # marker comments by another login are not candidates (D858-6): beside an invalid own record the
+    # own record's code applies, whichever is newer; beside a valid own record the result is local-valid
+    foreign_copy = rc["body"]
+    foreign_junk = RECORD_MARK + "\nnot mine, and not even a record\n"
+    for label, body in (("a foreign copy of a valid record", foreign_copy),
+                        ("an unparseable foreign marker comment", foreign_junk)):
+        for pos in ("newer", "older"):
+            w = world("foreign-invalid-" + pos, chunks if pos == "newer" else [])
+            if pos == "older":
+                w.add(body, author="someone-else")
+                w.comments().extend(copy.deepcopy(chunks))
+                w.add(bad["body"])
+            else:
+                w.add(bad["body"])
+                w.add(body, author="someone-else")
+            expect(verify(w), "%s, %s than an invalid own record" % (label, pos), "blocked", "record.digest")
+    for pos in ("newer", "older"):
+        w = world("foreign-valid-" + pos, first["comments"] if pos == "newer" else [])
+        if pos == "older":
+            w.add(foreign_copy, author="someone-else")
+            w.comments().extend(copy.deepcopy(first["comments"]))
+        else:
+            w.add(foreign_copy, author="someone-else")
+        expect(verify(w), "a foreign copy of the valid record, %s than the own valid record" % pos,
+               "local-valid", "local.valid")
     w = world("chunks-only", chunks)
     r = verify(w)
     if expect(r, "log chunks without a record", "capacity-pending", "record.missing"):
@@ -996,17 +1039,18 @@ def s926():
         w.set_jobs(["capacity", "success", "success"])
         expect(verify(w), "a stale record beside an invalid current-identity record (%s)" % label,
                "blocked", "record.digest")
-    # a record by another login, alone and beside a stale record
+    # a record by another login is no candidate (D858-6): alone it is no record, beside a stale own
+    # record the result is the stale-only one; both name `run`
     w = world("author-alone", c4chunks)
     w.add(c4rec["body"], author="someone-else")
     w.set_pr(7, h2, b2, m2)
     w.set_jobs(["capacity", "success", "success"])
-    expect(verify(w), "another login's record alone", "blocked", "record.author")
+    expect_missing(verify(w), "another login's record alone")
     w = world("author-beside-stale", first["comments"] + c4chunks)
     w.add(c4rec["body"], author="someone-else")
     w.set_pr(7, h2, b2, m2)
     w.set_jobs(["capacity", "success", "success"])
-    expect(verify(w), "another login's record beside a stale record", "blocked", "record.author")
+    expect_stale(verify(w), "another login's record beside a stale record")
     # tampered and stale: check 10 runs after 1-9, so the tamper code shows
     w = world("tampered-stale", chunks + [bad])
     w.set_pr(7, h2, b2, m2)
@@ -1033,7 +1077,7 @@ def s926():
     r = verify(w)
     check(r.f.get("code") != "lookup.unexpected" and "RecursionError" not in r.out,
           "nested JSON alone: the result is the catch-all %s: %s" % (r.f.get("code"), r.f.get("reason", "")[:200]))
-    expect(r, "a deeply nested marker comment alone", "blocked", "record.format")
+    expect_missing(r, "a deeply nested marker comment alone, by a third party")
 
 
 def s927():
