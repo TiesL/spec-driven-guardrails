@@ -1015,12 +1015,14 @@ def s926():
     # a third party's marker comment with deeply nested JSON must not hide a current valid record
     nested = RECORD_MARK + "\nnot mine\n\n~~~json\n" + "[" * 5000 + "]" * 5000 + "\n~~~\n"
     for label, order in (("newer", "after"), ("older", "before")):
-        w = world("nested-valid-" + label, [] if order == "before" else first["comments"])
+        # the head moved to h2 above: the current valid record is fourth's, not first's
+        w = world("nested-valid-" + label, [] if order == "before" else fourth["comments"])
         if order == "before":
             w.add(nested, author="outsider")
-            w.comments().extend(copy.deepcopy(first["comments"]))
+            w.comments().extend(copy.deepcopy(fourth["comments"]))
         else:
             w.add(nested, author="outsider")
+        w.set_pr(7, h2, b2, m2)
         r = verify(w)
         check("Traceback" not in r.err and "RecursionError" not in r.out,
               "nested JSON (%s than the record): a traceback or RecursionError leaked: %s" % (label, tail(r.err + r.out)))
