@@ -5,7 +5,10 @@
 # Seam: the launch Interface `codex-role-launch.sh -- codex exec [args...]`
 # run as a process from the clone's top level (A87), with the stub `codex`
 # from route-child-helpers.sh recording the arguments and environment it gets.
-# No real Codex, proxy or network.
+# No real Codex, proxy or network. D860-2: every form also gets the full
+# inserted set (--ignore-rules, both sandbox_workspace_write.exclude_* keys)
+# once, and TMPDIR replaced by the clone's .git/codex-role-tmp, so the only
+# environment difference beyond routing's own is exactly TMPDIR.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -36,31 +39,36 @@ rc_env_reset
 rc_direct "$RC/bin/codex" exec x
 crl_launch_ok "S910/routed" --ephemeral "a prompt with spaces"
 [ "$rc_probe_calls" -ge 1 ] || fail "S910/routed — the probe did not run, so the launch was not routed"
-[ "$(rc_env_diff)" = "$(rc_expected_loopback_diff)" ] \
-  || fail "S910/routed — the environment does not differ from a direct run in exactly the loopback: got '$(rc_env_diff)'"
+[ "$(rc_env_diff)" = "$(crl_expected_env_diff "$(rc_expected_loopback_diff)")" ] \
+  || fail "S910/routed — the environment does not differ from a direct run in exactly the loopback and TMPDIR: got '$(rc_env_diff)'"
 has_openai_override && fail "S910/routed — the routed child got the direct-provider override"
 
-# Off: answer yes, SDG_MODEL_ROUTE=off for this run.
+# Off: answer yes, SDG_MODEL_ROUTE=off for this run. From here on the caller
+# also exports its own TMPDIR, which the launch must replace, not inherit.
+mkdir -p "$RC/caller-tmp"
 rc_env_set "SDG_MODEL_ROUTE=off"
+rc_env_set "TMPDIR=$RC/caller-tmp/"
 rc_direct "$RC/bin/codex" exec x
 crl_launch_ok "S910/off" --ephemeral "a prompt with spaces"
 [ "$rc_probe_calls" = 0 ] || fail "S910/off — the probe ran"
 has_openai_override || fail "S910/off — the child lacks -c model_provider=\"openai\": $(crl_child_args | tr '\n' ' ')"
-[ -z "$(rc_env_diff)" ] || fail "S910/off — the environment differs from a direct run: $(rc_env_diff)"
+[ "$(rc_env_diff)" = "$(crl_expected_env_diff)" ] || fail "S910/off — the environment does not differ from a direct run in exactly TMPDIR: $(rc_env_diff)"
 
 # Not yes: answers no and absent; the routing wrapper passes through.
 for answer in no absent; do
   rc_answer "$answer"
   rc_env_reset
+  rc_env_set "TMPDIR=$RC/caller-tmp/"
   rc_direct "$RC/bin/codex" exec x
   crl_launch_ok "S910/not-yes/$answer" --ephemeral "a prompt with spaces"
   [ "$rc_probe_calls" = 0 ] || fail "S910/not-yes/$answer — the probe ran"
   has_openai_override && fail "S910/not-yes/$answer — the child got the direct-provider override"
-  [ -z "$(rc_env_diff)" ] || fail "S910/not-yes/$answer — the environment differs from a direct run: $(rc_env_diff)"
+  [ "$(rc_env_diff)" = "$(crl_expected_env_diff)" ] || fail "S910/not-yes/$answer — the environment does not differ from a direct run in exactly TMPDIR: $(rc_env_diff)"
 done
 
 # A clone whose path has a space, reached through a symlinked parent: the
-# grant is that clone's canonical .git, not the logical path or a parent.
+# grant is that clone's canonical .git, not the logical path or a parent,
+# and TMPDIR is that canonical .git's codex-role-tmp.
 mkdir -p "$RC/real parent"
 git -C "$RC/real parent" init -q -b main spaced
 crl_seed "$RC/real parent/spaced"

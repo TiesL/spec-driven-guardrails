@@ -148,14 +148,79 @@ for a in args:
 PY
 }
 
+# crl_role_tmp: the role temporary directory A87 (D860-2) names for the
+# current clone: the canonical .git directory plus /codex-role-tmp.
+crl_role_tmp() {
+  printf '%s/codex-role-tmp' "$CRL_GIT"
+}
+
+# crl_inserted_problem <n caller args>: empty when the child's arguments are
+# `exec`, at most one F75 routing `-c model_provider...` pair, then exactly
+# A87's inserted set (D860-2), then the last <n> (caller) arguments; else one
+# line naming what the child got instead. So each inserted part is present
+# once, before the caller's arguments, in every routing form.
+crl_inserted_problem() {
+  [ -e "$RC/child.args" ] || { echo "no child arguments"; return 0; }
+  python3 -I - "$RC/child.args" "$1" "$CRL_GIT" <<'PY'
+import sys
+args = [a.decode("utf-8", "replace") for a in open(sys.argv[1], "rb").read().split(b"\0")[:-1]]
+n = int(sys.argv[2])
+ins = ["-s", "workspace-write", "-c", 'approval_policy="never"', "--ignore-rules",
+       "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
+       "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+       "--add-dir", sys.argv[3]]
+head = args[:len(args) - n] if n else args
+ok = head == ["exec"] + ins or (
+    len(head) == 3 + len(ins) and head[0] == "exec" and head[1] == "-c"
+    and head[2].startswith("model_provider") and head[3:] == ins)
+if not ok:
+    print("the launch's own arguments are not exec [routing -c pair] + the A87 inserted set once: got %r, expected %r" % (head, ["exec"] + ins))
+PY
+}
+
+# crl_role_tmp_problem: empty when the child's TMPDIR is literally the role
+# temporary directory and that is a real (not symlinked) directory with mode
+# 700; else one line saying what is wrong.
+crl_role_tmp_problem() {
+  [ -e "$RC/child.env" ] || { echo "no child environment"; return 0; }
+  python3 -I - "$RC/child.env" "$(crl_role_tmp)" <<'PY'
+import os, stat, sys
+env = {}
+for item in open(sys.argv[1], "rb").read().split(b"\0"):
+    if item:
+        k, _, v = item.partition(b"=")
+        env[k.decode("utf-8", "replace")] = v.decode("utf-8", "replace")
+want = sys.argv[2]
+got = env.get("TMPDIR")
+if got != want:
+    print("the child's TMPDIR is %r, expected the role temporary directory %r" % (got, want)); sys.exit(0)
+if os.path.islink(want) or not os.path.isdir(want):
+    print("the role temporary directory %s is not a real directory" % want); sys.exit(0)
+if os.path.realpath(want) != want:
+    print("the role temporary directory %s is not canonical" % want); sys.exit(0)
+mode = stat.S_IMODE(os.stat(want).st_mode)
+if mode != 0o700:
+    print("the role temporary directory %s has mode %o, expected 700" % (want, mode))
+PY
+}
+
+# crl_expected_env_diff [<routing diff lines>]: the rc_env_diff a launched
+# child must show against a direct run: the routing form's own difference
+# (the loopback lines when routed, nothing otherwise) plus exactly TMPDIR set
+# to the role temporary directory (A87, D860-2), sorted as rc_env_diff sorts.
+crl_expected_env_diff() {
+  { [ -n "${1:-}" ] && printf '%s\n' "$1"; printf '+TMPDIR=%s\n' "$(crl_role_tmp)"; } | LC_ALL=C sort
+}
+
 # crl_launch_ok <label> [caller args after `exec`...]: runs the launcher with
 # `-- $RC/bin/codex exec <caller args>` and asserts the A87 launch shape:
 # exit 0, the child started, `exec` first, exactly one grant, literally the
 # clone's canonical .git directory, sandbox mode exactly `workspace-write`
-# once, no widening argument, and the caller's arguments kept, in order, at
-# the end.
+# once, no widening argument, the caller's arguments kept, in order, at the
+# end, the full D860-2 inserted set once directly before them
+# (crl_inserted_problem) and TMPDIR redirected (crl_role_tmp_problem).
 crl_launch_ok() {
-  local label="$1" grants modes wid tail n want
+  local label="$1" grants modes wid tail n want p
   shift
   rc_run -- "$RC/bin/codex" exec "$@"
   [ "$rc_status" = 0 ] && [ "$rc_started" = 1 ] \
@@ -173,6 +238,10 @@ crl_launch_ok() {
     want="$(printf '%s\n' "$@")"
     [ "$tail" = "$want" ] || fail "$label — the caller's arguments are not kept at the end: got [$tail], expected [$want]"
   fi
+  p="$(crl_inserted_problem "$n")"
+  [ -z "$p" ] || fail "$label — $p"
+  p="$(crl_role_tmp_problem)"
+  [ -z "$p" ] || fail "$label — $p"
   return 0
 }
 

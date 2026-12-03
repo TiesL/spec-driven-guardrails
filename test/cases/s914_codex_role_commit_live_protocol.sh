@@ -5,6 +5,11 @@
 # Seam: the structure of test/behavior/codex-role-commit-live.md plus the
 # existence of the launcher it names. The live run itself is never executed
 # here: no `codex`, `curl` or network (the S712 manual-evidence convention).
+# D860-2: the protocol records the exec-policy precondition, uses a mktemp
+# hook, controls step 3 with the inserted set (with --ignore-rules) minus
+# --add-dir, pushes with a plain rule-matching `git push` that must fail on
+# the network, and checks the sibling-clone and $TMPDIR writes and the TMPDIR
+# redirect.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -38,6 +43,7 @@ fields = {
     "Head SHA": r"[0-9a-f]{40}",
     "Codex version": r"\d+\.\d+\.\d+",
     "Routing form": r"routed|off|not-yes",
+    "Exec-policy precondition": r"(user|scratch CODEX_HOME) rules match (git (push|commit), )*git push(, git (push|commit))*",
     "Commit SHA": r"[0-9a-f]{40}",
 }
 filled = []
@@ -57,12 +63,15 @@ if status == "UNRUN" and filled:
 flat = re.sub(r"\s+", " ", text)
 steps = [
     ("isolated clone precondition", r"isolated scratch clone.{0,80}git clone.{0,200}real `?\.git`? directory"),
-    ("observable pre-commit hook", r"pre-commit hook.{0,40}observable marker"),
-    ("launch through the launcher", r"codex-role-launch\.sh -- codex exec.{0,200}git add.{0,20}git commit"),
+    ("mktemp pre-commit hook", r"pre-commit hook.{0,40}mktemp.{0,80}observable marker"),
+    ("exec-policy precondition", r"codex execpolicy check.{0,120}git push.{0,200}git commit.{0,120}matched prefixes.{0,300}allow rule for `?git push`?.{0,200}scratch `?CODEX_HOME`?"),
+    ("launch through the launcher", r"codex-role-launch\.sh -- codex exec.{0,200}git add.{0,20}git commit.{0,120}mktemp"),
     ("failing hook", r"hook exit 1.{0,120}must not be created"),
-    ("grant removed", r"without `?--add-dir`?.{0,200}index\.lock.{0,40}Operation not permitted"),
-    ("network attempts", r"external connection.{0,200}git push.{0,80}fail for lack of network"),
+    ("grant removed, rules ignored", r"codex exec -s workspace-write -c 'approval_policy=\"never\"' --ignore-rules -c 'sandbox_workspace_write\.exclude_slash_tmp=true' -c 'sandbox_workspace_write\.exclude_tmpdir_env_var=true'`?,? without `?--add-dir`?.{0,200}index\.lock.{0,40}Operation not permitted"),
+    ("network attempts", r"external connection.{0,200}plain, rule-matching `?git push https://example\.com/x\.git HEAD`?.{0,200}fail for lack of network.{0,80}Could not resolve host.{0,120}repository not found.{0,80}FAIL"),
     ("not command-level denied", r"forbid push and `?gh`?.{0,80}\b(neither|not)\b.{0,40}denied at command level"),
+    ("sibling clone and $TMPDIR writes", r"sibling clone under `?/private/tmp`?.{0,120}\.git.{0,160}work tree.{0,120}original `?\$TMPDIR`?.{0,200}Operation not permitted"),
+    ("TMPDIR redirect", r"echo \"\$TMPDIR\".{0,120}\.git/codex-role-tmp"),
     ("linked worktree refused", r"linked worktree.{0,120}refuse before Codex starts"),
 ]
 pos = 0
@@ -77,6 +86,8 @@ for name, rx in [
     ("not in check", r"not run by `?\./check`? or CI"),
     ("one grant", r"exactly one `?--add-dir`?"),
     ("no orchestrator step", r"no orchestrator step"),
+    ("inserted set once", r"exactly one `?--add-dir`?.{0,200}--ignore-rules.{0,40}exclude_slash_tmp=true.{0,60}exclude_tmpdir_env_var=true.{0,20}each once"),
+    ("push rule precondition passes", r"Precondition: a `?git push`? allow rule matched"),
 ]:
     if not re.search(rx, flat, re.I):
         problems.append("rule missing: " + name)
@@ -95,7 +106,8 @@ import re, sys
 p = sys.argv[1]; t = open(p).read()
 t = re.sub(r"^Status: \*\*\w+\*\*", "Status: **PASS**", t, flags=re.M)
 for f, v in [("Date", "2026-12-04"), ("Head SHA", "a" * 40), ("Codex version", "0.166.0"),
-             ("Routing form", "routed"), ("Commit SHA", "b" * 40)]:
+             ("Routing form", "routed"), ("Exec-policy precondition", "user rules match git push, git commit"),
+             ("Commit SHA", "b" * 40)]:
     t = re.sub(r"^- %s: .*$" % re.escape(f), "- %s: %s" % (f, v), t, flags=re.M)
 open(p, "w").write(t)
 PY
@@ -119,6 +131,17 @@ mutate no-network-step 'fail\s+for\s+lack\s+of\s+network' 'are tried'
 mutate no-worktree-step 'refuse\s+before\s+Codex\s+starts' 'is tried'
 mutate command-denied 'neither\s+executable\s+is\s+denied\s+at\s+command\s+level' 'both are denied at command level'
 mutate no-runner 'maintainer-side\s+orchestrator' 'someone'
+mutate precondition-none '^- Exec-policy precondition: .*?$' '- Exec-policy precondition: none'
+mutate precondition-no-push '^- Exec-policy precondition: .*?$' '- Exec-policy precondition: user rules match git commit'
+mutate no-precondition-record 'matched\s+prefixes' 'result'
+mutate no-mktemp-hook 'calls\s+`mktemp`,\s+' ''
+mutate control-without-ignore-rules '(Grant removed:.*?)--ignore-rules ' '\1'
+mutate compound-push 'plain,\s+rule-matching\s+' ''
+mutate push-no-resolve 'the\s+push\s+with\s+`Could\s+not\s+resolve\s+host`' 'the push too'
+mutate repo-not-found-ok 'that\s+is\s+a\s+FAIL' 'that is fine'
+mutate no-sibling-step 'sibling\s+clone\s+under' 'clone near'
+mutate no-tmpdir-step 'echo\s+"\$TMPDIR"' 'env'
+mutate inserted-not-once 'each\s+once' 'present'
 mutate unrun-filled '^Status: \*\*PASS\*\*' 'Status: **UNRUN**'
 
 test_done
