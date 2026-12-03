@@ -3253,7 +3253,8 @@ something new is being added.
   with `LC_ALL=C awk 'started || !/^[[:space:]]*(#|$)/ { started = 1; print }'`,
   and from `name: CI macOS` to the end the file is compared byte for byte with
   the block written inline in the case (triggers `pull_request` and `push` to
-  `main`; one job `macos` on `macos-latest` with `strategy.matrix.shard: [0, 1, 2]`,
+  `main`; one job `macos` on `macos-latest` with `strategy.fail-fast: false` immediately before `strategy.matrix.shard: [0, 1, 2]` (D856-2: the only key
+  added to the strategy, so a red shard no longer cancels the others),
   `permissions: contents: read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the five steps
   checkout (`actions/checkout@v4` with `fetch-depth: 0`, so the release tag
   is present for S285), platform tools first on PATH, `brew install mawk`,
@@ -3273,7 +3274,8 @@ something new is being added.
   is parsed and no list of bad spellings is kept. Red: a skipped or swallowed
   suite or any shard (a `|| true` or `; exit 0` continuation, quoted or `?` keys,
   `if`/`continue-on-error`, a top-level `defaults`, a decoy job in a block
-  scalar, an under-indented scalar), a missing or altered three-value matrix, a missing or altered step selector,
+  scalar, an under-indented scalar), a missing or altered three-value matrix, a missing `fail-fast: false`, `fail-fast: true`, `fail-fast: false` placed
+  after `matrix:`, any other new strategy key (`max-parallel`), a job-level `continue-on-error`, a missing or altered step selector,
   a deleted or duplicated job, a removed identity step, an identity step moved
   after the suite, `continue-on-error: true` on the identity step, a step that
   rewrites `test/run.sh` or writes `BASH_ENV`/PATH, a job `env:` that sets
@@ -3311,13 +3313,13 @@ something new is being added.
 **Covers:** F1
 - Given: a temporary runner with a small case directory containing successful and failing cases, including a nonzero exit other than one.
 - When: the runner is invoked on success, failure, a fragment filter, and a fragment matching no cases.
-- Then: each selected case has a timing record beside its log and status with start, end, actual exit, fractional wall seconds and CPU seconds or `absent`; the report after the unchanged `Tests:` line lists at most 25 slowest cases with wall seconds and actual exit, cases run, sum of available wall times and suite wall time. The existing live `ok`/`FAIL` text, summary text and suite exit codes are unchanged on all four paths. Missing CPU fields are reported `absent` and do not change a verdict.
+- Then: each selected case has a timing record beside its log and status with start, end, actual exit, fractional wall seconds and CPU seconds or `absent`; the report after the unchanged `Tests:` line lists at most 25 slowest cases, each line giving wall seconds, then `cpu_s=` with that case's CPU seconds or `absent` (the value of its timing record), then actual exit, and then cases run, sum of available wall times and suite wall time. The existing live `ok`/`FAIL` text, summary text and suite exit codes are unchanged on all four paths. Missing CPU fields are reported `absent` and do not change a verdict.
 
 ### S839 — shard selection balances measured cases by weight over the stable full case list
 **Covers:** F1, F43
-- Given: a temporary runner with eight case files `aa` to `hh` and a `test/macos-case-times.tsv` beside it holding a `#` header comment and the `case_name<TAB>wall_ms` rows `dd 1200`, `bb 500`, `ff 500`, `aa 300` and a stale `zz 700` for which no case exists; `cc`, `ee`, `gg` and `hh` have no row. Separate copies replace the timing file with a malformed or duplicate row: a repeated case name, a repeated stale name, a nonnumeric, decimal, negative or empty weight, a row without a tab, and a row with a third field.
+- Given: a temporary runner with eight case files `aa` to `hh` and a `test/macos-case-times.tsv` beside it holding a `#` header comment naming the unit `cpu_ms`, a `#` comment line saying that `gg` was listed with `cpu_s=absent`, and the `case_name<TAB>cpu_ms` rows `dd 1200`, `bb 500`, `ff 500`, `aa 300` and a stale `zz 700` for which no case exists; `cc`, `ee`, `gg` (listed but `cpu_s=absent`) and `hh` have no row. Separate copies replace the timing file with a malformed or duplicate row: a repeated case name, a repeated stale name, a nonnumeric (including the literal `absent`), decimal, negative or empty weight, a row without a tab, and a row with a third field.
 - When: the valid runner runs with the selector unset, each value `0`, `1`, `2`, value `2` with fragment `g`, and the invalid values `3`, empty, `01` and `x`; then a new case `ii` is added without editing the timing file or the runner and the selector is run unset, `0`, `1` and `2` again; and each malformed copy runs unset and with value `0`.
-- Then: measured present cases are placed in descending `wall_ms`, equal weights by `LC_ALL=C` name, each on the shard with the least accumulated measured time, equal totals toward shard 0, then 1, then 2; the stale row is ignored; unmeasured cases go 0, 1, 2 in turn by an unmeasured-only counter in full-list order. So shard 0 runs exactly `cc dd hh`, shard 1 `aa bb ee` and shard 2 `ff gg`, which differs from the index-modulo-three share `aa dd gg`, `bb ee hh`, `cc ff`; after `ii` is added, shard 1 runs `aa bb ee ii` and shards 0 and 2 are unchanged. The unselected run executes every case once in the stable sorted order, and the multiset union of the three selected runs is exactly the unselected list. Filtering follows assignment: value `2` with fragment `g` runs exactly `gg`. Invalid selector values and every malformed or duplicate timing file fail with a nonzero exit before any case starts and before a summary is printed. An omitted or doubled member in a mutated partition fails the runner's before-dispatch union check (S841).
+- Then: measured present cases are placed in descending `cpu_ms`, equal weights by `LC_ALL=C` name, each on the shard with the least accumulated measured CPU time, equal totals toward shard 0, then 1, then 2; the stale row is ignored; a listed case with `cpu_s=absent` has no row and is unmeasured; unmeasured cases go 0, 1, 2 in turn by an unmeasured-only counter in full-list order. So shard 0 runs exactly `cc dd hh`, shard 1 `aa bb ee` and shard 2 `ff gg`, which differs from the index-modulo-three share `aa dd gg`, `bb ee hh`, `cc ff`; after `ii` is added, shard 1 runs `aa bb ee ii` and shards 0 and 2 are unchanged. The unselected run executes every case once in the stable sorted order, and the multiset union of the three selected runs is exactly the unselected list. Filtering follows assignment: value `2` with fragment `g` runs exactly `gg`. Invalid selector values and every malformed or duplicate timing file fail with a nonzero exit before any case starts and before a summary is printed. An omitted or doubled member in a mutated partition fails the runner's before-dispatch union check (S841).
 
 ### S840 — case scripts and nested runners receive no inherited shard
 **Covers:** F1, F43

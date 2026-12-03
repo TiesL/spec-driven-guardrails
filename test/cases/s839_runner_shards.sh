@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S839 — measured-weight shard assignment, unmeasured round robin, selector and timing-file checks.
+# S839 — CPU-weight shard assignment, unmeasured round robin, selector and timing-file checks.
 # Covers: F1, F43
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -12,10 +12,14 @@ for name in aa bb cc dd ee ff gg hh; do
   runner829_case "$name" "printf 'EXEC:%s\\n' '$name'"
 done
 # Weights are chosen so the greedy result differs from index modulo three:
+# Weights are CPU milliseconds (A86 revision). A case listed in a top-25 report
+# with cpu_s=absent has no row and takes the unmeasured path.
 # dd 1200 > bb 500 = ff 500 (name tie) > aa 300; zz is stale (no case).
 # 1200 vs 500 also separates numeric from lexical ordering.
 write_valid_times() {
-  printf '# fixture: source run 0, commit 0, collected 2026-12-03, three shard top-25 lists\n' > "$times"
+  printf '# fixture: source run 0, commit 0, collected 2026-12-03, unit cpu_ms, three shard top-25 lists\n' > "$times"
+  # gg is listed in a top-25 report with cpu_s=absent: no row, so it is unmeasured.
+  printf '# gg cpu_s=absent: listed, no row\n' >> "$times"
   printf 'dd\t1200\nbb\t500\nff\t500\naa\t300\nzz\t700\n' >> "$times"
 }
 write_valid_times
@@ -98,6 +102,7 @@ bad_row nonnumeric 'cc\tfast'
 bad_row decimal 'cc\t12.5'
 bad_row negative 'cc\t-5'
 bad_row empty_weight 'cc\t'
+bad_row absent_marker 'cc\tabsent'
 bad_row no_tab 'cc 500'
 bad_row third_field 'cc\t500\t1'
 test_done
