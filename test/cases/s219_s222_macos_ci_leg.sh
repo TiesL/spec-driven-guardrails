@@ -62,6 +62,7 @@ jobs:
   macos:
     runs-on: macos-latest
     strategy:
+      fail-fast: false
       matrix:
         shard: [0, 1, 2]
     permissions:
@@ -199,6 +200,30 @@ if [ -z "${S219_ARMS_INNER:-}" ] && [ -f "$SANDBOX/expected.yml" ]; then
          print "        continue-on-error: true" }' \
     "$arm_dir/pinned-copy.yml" > "$arm_dir/identity-continue-on-error.yml"
   s219_pinned_mutant_red "identity step continue-on-error" "$arm_dir/identity-continue-on-error.yml"
+
+  # D856-2: the pin allows exactly `fail-fast: false` on the matrix strategy
+  # (before `matrix:`) and no other new key.
+  awk '$0 == "      fail-fast: false" { next } { print }' \
+    "$arm_dir/pinned-copy.yml" > "$arm_dir/fail-fast-removed.yml"
+  s219_pinned_mutant_red "fail-fast removed" "$arm_dir/fail-fast-removed.yml"
+
+  awk '$0 == "      fail-fast: false" { print "      fail-fast: true"; next } { print }' \
+    "$arm_dir/pinned-copy.yml" > "$arm_dir/fail-fast-true.yml"
+  s219_pinned_mutant_red "fail-fast true" "$arm_dir/fail-fast-true.yml"
+
+  awk '$0 == "      fail-fast: false" { next }
+       { print }
+       $0 == "        shard: [0, 1, 2]" { print "      fail-fast: false" }' \
+    "$arm_dir/pinned-copy.yml" > "$arm_dir/fail-fast-after-matrix.yml"
+  s219_pinned_mutant_red "fail-fast after matrix" "$arm_dir/fail-fast-after-matrix.yml"
+
+  awk '{ print } $0 == "      fail-fast: false" { print "      max-parallel: 1" }' \
+    "$arm_dir/pinned-copy.yml" > "$arm_dir/strategy-max-parallel.yml"
+  s219_pinned_mutant_red "strategy max-parallel added" "$arm_dir/strategy-max-parallel.yml"
+
+  awk '{ print } $0 == "    runs-on: macos-latest" { print "    continue-on-error: true" }' \
+    "$arm_dir/pinned-copy.yml" > "$arm_dir/job-continue-on-error.yml"
+  s219_pinned_mutant_red "job continue-on-error added" "$arm_dir/job-continue-on-error.yml"
 fi
 
 # --- S222: regression, the Linux job is as it was, and ci.yml has no macOS job

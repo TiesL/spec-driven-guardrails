@@ -12,7 +12,10 @@
 # Usage: ./test/run.sh [name fragment]
 # TEST_JOBS overrides the worker count (default: min(cores, 4), see below).
 # Set TEST_JOBS=1 to force serial execution, e.g. while chasing a flaky test.
-# TEST_SHARD=0, 1 or 2 selects a third of the complete case list.
+# TEST_SHARD=0, 1 or 2 selects one of three cost-balanced parts of the complete
+# case list. Measured cases (test/macos-case-times.tsv, CPU ms) are assigned heaviest
+# first to the least-loaded shard; all other cases are dealt out round robin.
+# The weights file is only a cost hint: a case without a row still runs.
 
 set -uo pipefail
 
@@ -76,12 +79,64 @@ for case_file in "$here"/cases/*.sh; do
     *[!a-zA-Z0-9._-]*) echo "Unsafe test case name: $name" >&2; exit 1 ;;
   esac
   all_names+=("$name")
-  case $(( (${#all_names[@]} - 1) % 3 )) in
+done
+
+# Shard assignment (A86). The weights file holds `case_name<TAB>cpu_ms` rows
+# after '#' comment lines; a missing file means no case is measured. Malformed
+# rows and duplicate names are refused before any case starts. Rows for cases
+# that no longer exist are ignored.
+times_file="$here/macos-case-times.tsv"
+assignment="$results_dir/assignment.tsv"
+full_list="$results_dir/full.order"
+: > "$full_list"
+if [ "${#all_names[@]}" -gt 0 ]; then printf '%s\n' "${all_names[@]}" > "$full_list"; fi
+if [ -e "$times_file" ]; then
+  if ! awk -F '\t' '
+    /^#/ || NF == 0 { next }
+    {
+      if (NF != 2 || $1 !~ /^[a-zA-Z0-9._-]+$/ || $2 !~ /^[0-9]+$/) {
+        printf "Malformed row %d in %s\n", NR, FILENAME > "/dev/stderr"; bad = 1; next
+      }
+      if ($1 in seen) {
+        printf "Duplicate case %s in %s\n", $1, FILENAME > "/dev/stderr"; bad = 1
+      }
+      seen[$1] = 1
+    }
+    END { exit bad }
+  ' "$times_file"; then
+    exit 1
+  fi
+  known="$results_dir/known.tsv"
+  awk -F '\t' '
+    FILENAME == ARGV[1] { present[$1] = 1; next }
+    /^#/ { next }
+    ($1 in present) { print $2 "\t" $1 }
+  ' "$full_list" "$times_file" | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2,2 > "$known"
+else
+  known=/dev/null
+fi
+# Least-loaded known shard first (ties to the lowest index), then unknown cases
+# cyclically in full-list order.
+awk -F '\t' '
+  BEGIN { load[0] = load[1] = load[2] = 0 }
+  FILENAME == ARGV[1] {
+    best = 0
+    if (load[1] < load[best]) best = 1
+    if (load[2] < load[best]) best = 2
+    load[best] += $1; shard[$2] = best; next
+  }
+  {
+    if ($1 in shard) print $1 "\t" shard[$1]
+    else { print $1 "\t" (unknown % 3); unknown++ }
+  }
+' "$known" "$full_list" > "$assignment"
+while IFS="$(printf '\t')" read -r name which; do
+  case "$which" in
     0) shard_0+=("$name") ;;
     1) shard_1+=("$name") ;;
     2) shard_2+=("$name") ;;
   esac
-done
+done < "$assignment"
 
 # Compare multisets, not unique names: sorting preserves a duplicate and
 # catches both a dropped case and a case dispatched by two shards.
@@ -210,16 +265,17 @@ timing_rows="$results_dir/timing-rows"
 if [ "${#names[@]}" -gt 0 ]; then
   for name in "${names[@]}"; do
     wall="$(sed -n 's/^wall_s=//p' "$results_dir/$name.timing")"
+    cpu="$(sed -n 's/^cpu_s=//p' "$results_dir/$name.timing")"
     status="$(cat "$results_dir/$name.status")"
     if [ "$wall" != absent ]; then
-      printf '%s\t%s\t%s\n' "$name" "$wall" "$status" >> "$timing_rows"
+      printf '%s\t%s\t%s\t%s\n' "$name" "$wall" "$status" "${cpu:-absent}" >> "$timing_rows"
     fi
   done
 fi
 echo "Slowest cases (up to 25):"
 if [ -s "$timing_rows" ]; then
   LC_ALL=C sort -t "$(printf '\t')" -k2,2nr -k1,1 "$timing_rows" | head -25 | \
-    awk -F '\t' '{ printf "  %s wall_s=%s exit_code=%s\n", $1, $2, $3 }'
+    awk -F '\t' '{ printf "  %s wall_s=%s cpu_s=%s exit_code=%s\n", $1, $2, $4, $3 }'
 fi
 case_wall_sum="$(awk -F '\t' '{ total += $2 } END { printf "%.3f", total }' "$timing_rows")"
 suite_wall=absent
