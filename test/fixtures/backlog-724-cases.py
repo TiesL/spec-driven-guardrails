@@ -172,7 +172,7 @@ def run(label, config, expected, tokens=(), nogh=False, cwd=None, path_prefix=No
         env['PATH'] = path_prefix + os.pathsep + env['PATH']
     try:
         p = subprocess.run(argv, cwd=cwd or ROOT, env=env, capture_output=True, text=True,
-                           timeout=60 if GROUP == 861 else 15)
+                           timeout=60)
         output, code = p.stdout, p.returncode
         diagnostics = p.stderr
     except FileNotFoundError:

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,19 @@ TSV = 'skills/role-contracts/orchestrator-rules.tsv'
 failures = []
 assertions = 0
 TERMINATORS = ['', ';', ',', ')', '`', '"', "'"]
+# A89: a wall-clock bound only detects a hang; speed is judged in CPU time,
+# which does not grow while the hook waits for a core. HOOK_DEADLINE is the
+# hook's production runtime timeout (settings/session-hooks.json). A kill is an
+# explicit failure naming the input, never a denial.
+HOOK_DEADLINE = 10
+HOOK_CPU_LIMIT = 3.0
+
+def child_cpu():
+    # User + system CPU of reaped children, the unit of run.sh's cpu_s (A81).
+    # Read immediately around one hook subprocess; no other fixture child may
+    # end between the two readings (calls are sequential, pools are closed).
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
 
 def check(ok, reason):
     global assertions
@@ -218,28 +232,29 @@ def round7_dispatch():
 
     def expect(text, expected, label, group='prose', data=None, paths=None, timed=False):
         before = len(failures)
-        tick = time.monotonic()
+        tick, cpu = time.monotonic(), child_cpu()
         try:
             if data is not None or paths is not None:
                 result = run(['python3', '-I', ROOT / HOOK] +
                              (paths or [ROOT / ORCH, ROOT / TSV]),
-                             data=data if data is not None else payload(text), timeout=2.5)
+                             data=data if data is not None else payload(text), timeout=HOOK_DEADLINE)
             else:
-                result = hook(text, timeout=2.5)
+                result = hook(text, timeout=HOOK_DEADLINE)
         except subprocess.TimeoutExpired:
-            check(False, label + ': hook exceeded 2.5 s; timeout is not validation')
+            result = None
+        elapsed, cpu = time.monotonic() - tick, child_cpu() - cpu
+        if result is None:
+            check(False, label + ': hook exceeded %d s deadline; timeout is not validation' % HOOK_DEADLINE)
+        elif expected == 'unchecked':
+            unchecked(result, label)
+        elif expected == 'allow':
+            check((result.returncode, result.stdout, result.stderr) == (0, b'', b''),
+                  label + ': expected silent allow, got ' + verdict(result))
         else:
-            if expected == 'unchecked':
-                unchecked(result, label)
-            elif expected == 'allow':
-                check((result.returncode, result.stdout, result.stderr) == (0, b'', b''),
-                      label + ': expected silent allow, got ' + verdict(result))
-            else:
-                denied(text, expected.split(','), label, result=result)
-        elapsed = time.monotonic() - tick
+            denied(text, expected.split(','), label, result=result)
         if timed:
-            print('TIMING: round-7 ' + label + ': %.3f s' % elapsed)
-            check(elapsed < 3, label + ': must finish under 3 s')
+            print('TIMING: round-7 ' + label + ': %.3f s wall, %.3f s CPU' % (elapsed, cpu))
+            check(cpu < HOOK_CPU_LIMIT, label + ': hook CPU time must be under %.1f s (%.3f s)' % (HOOK_CPU_LIMIT, cpu))
         tally = groups.setdefault(group, [0, 0])
         tally[0] += len(failures) > before
         tally[1] += 1
@@ -447,7 +462,7 @@ def round7_dispatch():
             if not check(old in source, 'mutation anchor available: ' + name):
                 continue
             path.write_text(source.replace(old, new, 1))
-        result = hook(text, root, timeout=2.5)
+        result = hook(text, root, timeout=HOOK_DEADLINE)
         if expected == 'unchecked':
             lines = result.stderr.splitlines()
             accepted = (result.returncode == 0 and not result.stdout and len(lines) == 1 and
@@ -513,21 +528,21 @@ def round3_dispatch(baseline):
               ', stdout bytes=' + str(len(result.stdout)) + ', stderr=' + repr(result.stderr.decode()))
     # A48 replaces oversized-role denial with a fast unchecked diagnostic.
     # Ordinary prose still receives a fast missing-command denial. A killed
-    # process is never validation; both probes retain the 2.5 s deadline.
+    # process is never validation; both probes retain HOOK_DEADLINE.
     for label, text in [
         ('million-character invalid role', prompt('Product', '--role ' + 'X' * 1_000_000)),
         ('million-character ordinary line control', 'ROLE SESSION: Product\n' + 'X' * 1_000_000 + '\n'),
     ]:
-        started = time.monotonic()
+        started, cpu = time.monotonic(), child_cpu()
         try:
-            result = hook(text, timeout=2.5)
+            result = hook(text, timeout=HOOK_DEADLINE)
         except subprocess.TimeoutExpired:
             elapsed = time.monotonic() - started
-            check(False, label + ': no effective denial before 2.5 s deadline (%.3f s)' % elapsed)
+            check(False, label + ': no effective denial before %d s deadline (%.3f s)' % (HOOK_DEADLINE, elapsed))
             continue
-        elapsed = time.monotonic() - started
-        print('TIMING: ' + label + ': %.3f s' % elapsed)
-        check(elapsed < 3.0, label + ': wall time must be under 3 s (%.3f s)' % elapsed)
+        elapsed, cpu = time.monotonic() - started, child_cpu() - cpu
+        print('TIMING: ' + label + ': %.3f s wall, %.3f s CPU' % (elapsed, cpu))
+        check(cpu < HOOK_CPU_LIMIT, label + ': hook CPU time must be under %.1f s (%.3f s)' % (HOOK_CPU_LIMIT, cpu))
         if 'invalid role' in label:
             unchecked(result, label + ': over unit cap')
         else:
