@@ -216,7 +216,7 @@ EOF
     continue|stop) ;;
     *) return 1 ;;
   esac
-  printf '%s\n' "$code" | grep -Eq '^[a-z]+(\.[a-z0-9-]+)+$'
+  grep -Eq '^[a-z]+(\.[a-z0-9-]+)+$' <<<"$code"
 }
 
 if [ "$sdg" -eq 1 ]; then
