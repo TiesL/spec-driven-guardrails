@@ -961,10 +961,10 @@ def s926():
     # own record's code applies, whichever is newer; beside a valid own record the result is local-valid
     foreign_copy = rc["body"]
     foreign_junk = RECORD_MARK + "\nnot mine, and not even a record\n"
-    for label, body in (("a foreign copy of a valid record", foreign_copy),
-                        ("an unparseable foreign marker comment", foreign_junk)):
+    for kind, label, body in (("copy", "a foreign copy of a valid record", foreign_copy),
+                              ("junk", "an unparseable foreign marker comment", foreign_junk)):
         for pos in ("newer", "older"):
-            w = world("foreign-invalid-" + pos, chunks if pos == "newer" else [])
+            w = world("foreign-invalid-%s-%s" % (kind, pos), chunks if pos == "newer" else [])
             if pos == "older":
                 w.add(body, author="someone-else")
                 w.comments().extend(copy.deepcopy(chunks))
