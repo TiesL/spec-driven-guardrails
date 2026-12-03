@@ -487,6 +487,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `lib/` | Shared bash: `changes.sh` (parser/predicates), `nfr.sh` (registry reader). |
 | `pending-changes.sh` | What from `CHANGES.md`/`nfr/` still needs an answer in a given project. |
 | `route-child.sh` | Optional separate-process child routing through Caveman; see `docs/model-routing.md`. |
+| `codex-role-launch.sh` | Launch an isolated-clone Codex role with its own Git directory writable; see `docs/codex-role-launch.md`. |
 | `session-context.sh` | At session start: prints no rule text; warns when the project's `CLAUDE.md` link is gone or its orchestrator-core link doesn't match its answer (Codex: the adoption status warning). |
 
 **This repo's own internals** — not installed anywhere else:
