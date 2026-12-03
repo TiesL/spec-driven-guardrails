@@ -60,10 +60,8 @@ forks from the same point those PRs already branched from.
 ## Merging into the release branch
 
 Any role, or an orchestrating session on its own judgment, may merge a
-work-item PR into the release branch once:
-
-- CI is green, and
-- all tests pass.
+work-item PR into the release branch once this holds:
+The CI verdict is green under WORKFLOW.md, including any valid A83 local macOS replacement, and all tests pass.
 
 No separate human confirmation is required per work item here — this is
 deliberately lower-ceremony than the release branch's own merge into `main`
