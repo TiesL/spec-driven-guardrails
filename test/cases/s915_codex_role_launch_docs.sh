@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
+# Covers: F81, F75
+#
+# Seam: tracked text. The launch recipe is named in one place under docs/;
+# route-child.sh (F75) contains no writable-root grant. D860-2: the doc also
+# states --ignore-rules, both sandbox_workspace_write.exclude_* keys, the
+# TMPDIR redirect and why, and that adopters copy them; route-child.sh gains
+# none of them.
+
+set -uo pipefail
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+
+sandbox_create
+trap sandbox_destroy EXIT
+
+R="$TEST_REPO_ROOT"
+
+# s915_doc_problems <file>: one line per missing statement; empty when the
+# file documents the launch.
+s915_doc_problems() {
+  python3 -I - "$1" <<'PY'
+import re, sys
+t = open(sys.argv[1], encoding="utf-8").read()
+flat = re.sub(r"\s+", " ", t.replace("`", "").replace("**", ""))
+need = [
+    ("launcher command", r"codex-role-launch\.sh -- codex exec"),
+    ("grant flag", r"--add-dir"),
+    ("sandbox mode", r"workspace-write"),
+    ("clone .git only", r"\.git directory"),
+    ("linked worktrees refused", r"linked worktree[^.]{0,120}\b(refuse|refused|refuses)\b"),
+    ("network stays blocked", r"network[^.]{0,60}\b(blocked|disabled)\b"),
+    ("role rules forbid push and gh", r"forbid[^.]{0,40}push[^.]{0,20}gh|push[^.]{0,20}gh[^.]{0,60}forbid"),
+    ("not denied at command level", r"(not|neither)[^.]{0,60}command level|command level[^.]{0,60}\bnot\b"),
+    ("adopters opt in", r"adopter[^.]{0,200}(own launch|own command|copy)"),
+    ("exec-policy flag", r"--ignore-rules"),
+    ("why rules are ignored", r"(allow rule|exec-?policy|\.rules).{0,200}(bypass|outside the sandbox)"),
+    ("slash-tmp key", r"sandbox_workspace_write\.exclude_slash_tmp=true"),
+    ("TMPDIR key", r"sandbox_workspace_write\.exclude_tmpdir_env_var=true"),
+    ("temp roots not writable", r"/tmp.{0,200}TMPDIR.{0,200}\bnot\b.{0,40}writable|\bnot\b.{0,40}writable.{0,200}/tmp.{0,200}TMPDIR"),
+    ("why: clones live under /tmp", r"clones?.{0,120}/tmp|/tmp.{0,120}clones?"),
+    ("TMPDIR redirect", r"TMPDIR.{0,120}\.git/codex-role-tmp"),
+    ("redirect removed with the clone", r"codex-role-tmp.{0,200}(removed|deleted|goes away).{0,80}clone"),
+    ("adopters copy the inserted set", r"adopter.{0,400}cop(y|ies).{0,300}--ignore-rules.{0,300}(both|exclude_slash_tmp)"),
+]
+for name, rx in need:
+    if not re.search(rx, flat, re.I):
+        print("missing: " + name)
+# Review round 1 and D860-3. Sentence-level checks: a dot followed by a
+# non-space (paths, file names) is not a sentence end.
+sent = [s for s in re.split(r"\.(?=\s|$)", flat)]
+def in_one_sentence(*rxs, text=None):
+    for s in (text if text is not None else sent):
+        if all(re.search(r, s, re.I) for r in rxs):
+            return True
+    return False
+if not in_one_sentence(r"\bconfig\b|\bhooks?\b", r"unsandboxed|outside the sandbox|without the sandbox", r"\blater\b|\bafter\b|deferred"):
+    print("missing: deferred-execution residual of the .git grant (config or hooks run later by unsandboxed git)")
+if not in_one_sentence(r"\buntrusted\b", r"\bclone\b", r"\bgit\b"):
+    print("missing: the role clone is untrusted for git after the run")
+m = re.search(r"^(#+)\s*After the run: fetch-out\s*$", t, re.M)
+if not m:
+    print("missing: section After the run: fetch-out")
+else:
+    rest = t[m.end():]
+    n = re.search(r"^#{1,%d}\s" % len(m.group(1)), rest, re.M)
+    sec = re.sub(r"\s+", " ", (rest[:n.start()] if n else rest).replace("`", "").replace("**", ""))
+    ssent = re.split(r"\.(?=\s|$)", sec)
+    for name, rx in [
+        ("fetch command", r"git fetch file://<[^>\s]+> refs/heads/<[^>\s]+>:refs/remotes/codex-role/<[^>\s]+>"),
+        ("explicit-SHA push", r"git push origin <[^>\s]*sha[^>\s]*>:refs/heads/<[^>\s]+>"),
+        ("one clone per launch", r"one clone per launch|fresh clone (for )?(every|each) (Codex )?launch"),
+        ("rm -rf removal", r"rm -rf"),
+    ]:
+        if not re.search(rx, sec, re.I):
+            print("missing in fetch-out: " + name)
+    if not (in_one_sentence(r"\b97\b", r"drift", text=ssent)
+            and in_one_sentence(r"remov|rm -rf", r"without fetch|no fetch|not fetch", text=ssent)
+            and re.search(r"security event", sec, re.I)):
+        print("missing in fetch-out: drift rule (exit 97: remove without fetching, report a security event)")
+for o in ["--yolo", "--not-so-yolo", "--approve-for-me", "--dangerously-bypass-hook-trust",
+          "--enable", "--disable", "resume", "fork", "review", "help"]:
+    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(o), flat):
+        print("missing refused option: " + o)
+for k in ["model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity", "project_doc_max_bytes"]:
+    if not re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(k), flat):
+        print("missing -c allowlist key: " + k)
+if not re.search(r"allowlist|allow-list|allowed keys|only (these|the following)", flat, re.I):
+    print("missing: -c/--config is an allowlist")
+PY
+}
+
+docs="$(git -C "$R" ls-files -- 'docs/*.md' | while IFS= read -r f; do
+  grep -l 'codex-role-launch\.sh' "$R/$f" 2>/dev/null
+done)"
+n="$(printf '%s' "$docs" | awk 'NF{c++} END{print c+0}')"
+if [ "$n" != 1 ]; then
+  fail "S915 — expected exactly one docs/*.md naming codex-role-launch.sh, found $n: [$docs]"
+else
+  p="$(s915_doc_problems "$docs")"
+  [ -z "$p" ] || fail "S915/$docs — $p"
+  # Negative control: the same text without the worktree sentence is caught.
+  python3 -I - "$docs" "$SANDBOX/m.md" <<'PY'
+import re, sys
+t = open(sys.argv[1], encoding="utf-8").read()
+open(sys.argv[2], "w").write(re.sub(r"(?i)linked worktree", "checkout", t))
+PY
+  [ -n "$(s915_doc_problems "$SANDBOX/m.md")" ] || fail "S915/mutant — the worktree statement removed and still accepted"
+  # Negative control (D860-2): the same text without --ignore-rules is caught.
+  python3 -I - "$docs" "$SANDBOX/m2.md" <<'PY'
+import sys
+t = open(sys.argv[1], encoding="utf-8").read()
+open(sys.argv[2], "w").write(t.replace("--ignore-rules", "--rules"))
+PY
+  [ -n "$(s915_doc_problems "$SANDBOX/m2.md")" ] || fail "S915/mutant-rules — --ignore-rules removed and still accepted"
+  # Negative controls (D860-3): each mutant must be rejected. They run once
+  # the doc itself passes, so a mutation always removes a present statement.
+  [ -n "$p" ] || python3 -I - "$docs" "$SANDBOX" <<'PY'
+import re, sys
+t = open(sys.argv[1], encoding="utf-8").read()
+d = sys.argv[2]
+def section_removed(s):
+    m = re.search(r"^(#+)\s*After the run: fetch-out\s*$", s, re.M)
+    if not m:
+        return s
+    rest = s[m.end():]
+    n = re.search(r"^#{1,%d}\s" % len(m.group(1)), rest, re.M)
+    return s[:m.start()] + (rest[n.start():] if n else "")
+muts = {
+    "untrusted": re.sub(r"(?i)\buntrusted\b", "used", t),
+    "section": section_removed(t),
+    "drift-rule": re.sub(r"(?i)security event", "note", re.sub(r"\b97\b", "a status", t)),
+    "yolo": t.replace("--yolo", "--y"),
+    "allowlist": re.sub(r"(?i)allowlist|allow-list", "list", t).replace("model_verbosity", "verbosity"),
+}
+for k, v in muts.items():
+    open("%s/m-%s.md" % (d, k), "w", encoding="utf-8").write(v)
+PY
+  for m in untrusted section drift-rule yolo allowlist; do
+    [ -z "$p" ] || break
+    cmp -s "$docs" "$SANDBOX/m-$m.md" && { fail "S915/mutant-$m — fixture: the mutation changed nothing"; continue; }
+    [ -n "$(s915_doc_problems "$SANDBOX/m-$m.md")" ] || fail "S915/mutant-$m — the mutated doc is still accepted"
+  done
+fi
+
+# F75 keeps routing only: no writable-root grant in the routing wrapper.
+grep -n -- '--add-dir\|writable_roots' "$R/route-child.sh" >/dev/null \
+  && fail "S915 — route-child.sh carries a writable-root grant (F75 must not gain it)"
+# Nor the D860-2 inserted parts: they belong to the launch, not to routing.
+grep -n -- '--ignore-rules\|exclude_slash_tmp\|exclude_tmpdir_env_var\|codex-role-tmp' "$R/route-child.sh" >/dev/null \
+  && fail "S915 — route-child.sh carries a D860-2 launch setting (F75 must not gain it)"
+
+test_done
