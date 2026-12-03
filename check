@@ -62,13 +62,36 @@ script_list="$validator_dir/scripts"
 trap 'rm -rf "$validator_dir"' EXIT
 
 # --- 0. Independent validations, started early (A85, #854) -----------------
-# Traceability, the one-definition lint and the scenario-file sync only read
-# the target tree, and no other step writes to it, so each starts here in the
-# background with its full output in a private file. Each is still collected,
-# reported and counted at its own position below (3d, 3d2, 3e), so the output
-# order and the verdict stay as when they ran one after another. Collection
-# waits for the process itself; a validator that fails or leaves no output
-# file counts as a failure, never as green.
+# The no-Dutch, SIGPIPE and quote-break scans, traceability, the one-definition
+# lint and the scenario-file sync only read the target tree, so each starts
+# here in the background with its full output in a private file. Each is
+# still collected, reported and counted at its own position below (3c-3e), so
+# the output order and the verdict stay as when they ran one after another.
+# Collection waits for the process itself; a validator that fails or leaves
+# no output file counts as a failure, never as green.
+#
+# The only write to the target, the __pycache__ cleanup of step 3b (#590),
+# therefore runs here, before any validator walks the tree. No step before 3b
+# reads a __pycache__ directory, so moving it changes no result.
+pyscripts="$(find "$target" -type f -name '*.py' -not -path '*/.git/*' | sort)"
+if [ -n "$pyscripts" ] && command -v python3 >/dev/null 2>&1; then
+  find "$target" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null
+fi
+dutch_pid=''
+if [ -x "$target/check-no-dutch.sh" ]; then
+  "$target/check-no-dutch.sh" "$target" >"$validator_dir/dutch" 2>&1 &
+  dutch_pid=$!
+fi
+sigpipe_pid=''
+if [ -x "$target/check-no-sigpipe-race.sh" ] && command -v python3 >/dev/null 2>&1; then
+  "$target/check-no-sigpipe-race.sh" "$target" >"$validator_dir/sigpipe" 2>&1 &
+  sigpipe_pid=$!
+fi
+quote_pid=''
+if [ -x "$target/check-no-quote-break.sh" ] && command -v python3 >/dev/null 2>&1; then
+  "$target/check-no-quote-break.sh" "$target" >"$validator_dir/quote" 2>&1 &
+  quote_pid=$!
+fi
 traceability_pid=''
 if [ -x "$target/check-traceability.sh" ]; then
   if [ "$allow_pending" = 1 ]; then
@@ -248,8 +271,8 @@ fi
 
 # --- 3b. Python syntax -------------------------------------------------------
 # Parity with `bash -n`: since the guard has its input read by a Python
-# script, that side deserves a syntax check too.
-pyscripts="$(find "$target" -type f -name '*.py' -not -path '*/.git/*' | sort)"
+# script, that side deserves a syntax check too. pyscripts is listed, and
+# the __pycache__ cleanup done, in step 0.
 if [ -n "$pyscripts" ]; then
   if command -v python3 >/dev/null 2>&1; then
     echo "check: python syntax"
@@ -274,7 +297,6 @@ except (OSError, ValueError) as error:
         report_error "syntax error in ${script#"$target"/}: $error_message"
       fi
     done
-    find "$target" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null
   else
     echo "check: python3 not installed — python syntax skipped"
   fi
@@ -284,15 +306,15 @@ fi
 # Repo-specific, not something an adopted project carries — gated on the
 # script's own presence in $target so a sandboxed copy of this repo (used by
 # the test suite itself) is checked the same way, without assuming
-# anything about an arbitrary external project.
-if [ -x "$target/check-no-dutch.sh" ]; then
+# anything about an arbitrary external project. Started in step 0.
+if [ -n "$dutch_pid" ]; then
   echo "check: no Dutch outside layer C"
-  dutch_output="$(mktemp)"
-  if ! "$target/check-no-dutch.sh" "$target" >"$dutch_output" 2>&1; then
+  wait "$dutch_pid"
+  dutch_status=$?
+  if [ "$dutch_status" -ne 0 ] || [ ! -f "$validator_dir/dutch" ]; then
     report_error "Dutch text found outside layer C — see below:"
-    sed 's/^/    /' "$dutch_output" >&2
+    sed 's/^/    /' "$validator_dir/dutch" >&2
   fi
-  rm -f "$dutch_output"
 fi
 
 # --- 3c2. No printf/echo piped into grep -q (SIGPIPE/pipefail race, #218) --
@@ -303,12 +325,14 @@ fi
 # ever prints a sub-script's captured output when it *fails* (see the
 # error branch below), so a silent, successful skip would otherwise
 # vanish with zero signal — found during PR #226's pre-merge-review.
+# Started in step 0 when python3 is present.
 if [ -x "$target/check-no-sigpipe-race.sh" ]; then
   if command -v python3 >/dev/null 2>&1; then
     echo "check: no SIGPIPE/pipefail race"
-    if ! sigpipe_output="$("$target/check-no-sigpipe-race.sh" "$target" 2>&1)"; then
+    collect_validator "$sigpipe_pid" "$validator_dir/sigpipe"
+    if [ "$validator_status" -ne 0 ]; then
       report_error "check-no-sigpipe-race.sh reported a problem:"
-      printf '%s\n' "$sigpipe_output" | sed 's/^/    /' >&2
+      printf '%s\n' "$validator_output" | sed 's/^/    /' >&2
     fi
   else
     echo "check: python3 not installed — SIGPIPE/pipefail race check skipped"
@@ -320,9 +344,10 @@ fi
 if [ -x "$target/check-no-quote-break.sh" ]; then
   if command -v python3 >/dev/null 2>&1; then
     echo "check: no quote-breaking apostrophe"
-    if ! quote_output="$("$target/check-no-quote-break.sh" "$target" 2>&1)"; then
+    collect_validator "$quote_pid" "$validator_dir/quote"
+    if [ "$validator_status" -ne 0 ]; then
       report_error "check-no-quote-break.sh reported a problem:"
-      printf '%s\n' "$quote_output" | sed 's/^/    /' >&2
+      printf '%s\n' "$validator_output" | sed 's/^/    /' >&2
     fi
   else
     echo "check: python3 not installed — quote-break check skipped"
