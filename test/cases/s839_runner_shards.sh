@@ -86,6 +86,15 @@ expect_set added_two ff gg
 expect_union added_all added_zero added_one added_two
 /bin/rm -f "$RUNNER829_DIR/test/cases/ii.sh"
 
+# Blank lines (between rows and a trailing empty line) are tolerated, not malformed.
+write_valid_times
+printf '\n' >> "$times"
+printf 'cc\t100\n\n' >> "$times"
+for selector in unset 0; do runner829_run "blank_$selector" "$selector"; done
+expect_ok blank_unset
+expect_ok blank_0
+expect_set blank_0 dd ee
+
 # Malformed or duplicate timing rows fail before any case starts.
 bad_row() {
   local label="$1" row="$2"
