@@ -531,6 +531,16 @@ def expect(r, label, verdict, code, waiter=None, queued=False):
     return ok
 
 
+def expect_stale(r, label, pr=7):
+    """Stale-only (A88 selection rule 4): capacity-pending record.stale, exit 4, waiter=continue, `run` named."""
+    ok = expect(r, label, "capacity-pending", "record.stale", waiter="continue")
+    if ok:
+        check("local-macos-evidence.sh run %d" % pr in r.f["reason"],
+              "%s: the record.stale reason does not name `local-macos-evidence.sh run %d`: %s"
+              % (label, pr, r.f["reason"][:200]))
+    return ok
+
+
 # --- shared evidence -----------------------------------------------------------
 
 _EV = {}
@@ -956,15 +966,15 @@ def s926():
     w = world("cherry", first["comments"])
     w.set_pr(7, ch, B, cm)
     w.set_jobs(["capacity", "success", "success"])
-    expect(verify(w), "the head replaced by a cherry-pick of H (same tree, new identity)", "blocked", "record.stale")
+    expect_stale(verify(w), "the head replaced by a cherry-pick of H (same tree, new identity)")
     for label, head, base in (("a moved head", ev.H2, B), ("a moved base", H, ev.B2)):
         w = world("stale-" + label.split()[-1], first["comments"])
         w.set_pr(7, head, base, ev.commit(ev.tree, [base, head], "merge"))
         w.set_jobs(["capacity", "success", "success"])
-        expect(verify(w), "record for a stale identity: %s" % label, "blocked", "record.stale")
+        expect_stale(verify(w), "record for a stale identity: %s" % label)
     w = world("stale-merge", first["comments"])
     w.set_pr(7, H, B, ev.M2)
-    expect(verify(w), "record for a merge ref that moved (same parents, other tree)", "blocked", "record.stale")
+    expect_stale(verify(w), "record for a merge ref that moved (same parents, other tree)")
     # stale beside current: a later run for H2 makes the H record stale
     h2, b2, m2 = ev.move(head=ev.H2)
     fourth = ev.run()
@@ -976,6 +986,52 @@ def s926():
     w.set_pr(7, h2, b2, m2)
     w.set_jobs(["capacity", "success", "success"])
     expect(verify(w), "a stale record beside a current valid one (stale newest)", "local-valid", "local.valid")
+    # stale beside a failing record that is not stale: the failing code applies, in both comment orders (rule 3)
+    c4chunks, c4rec = split_run(fourth["comments"])
+    bad4 = with_record(c4rec, dict(record_of(c4rec), exit_codes=[0, 1]), recompute=False)
+    for label, order in (("invalid newer", first["comments"] + c4chunks + [bad4]),
+                         ("invalid older", c4chunks + [bad4] + first["comments"])):
+        w = world("stale-invalid-" + label.split()[1], order)
+        w.set_pr(7, h2, b2, m2)
+        w.set_jobs(["capacity", "success", "success"])
+        expect(verify(w), "a stale record beside an invalid current-identity record (%s)" % label,
+               "blocked", "record.digest")
+    # a record by another login, alone and beside a stale record
+    w = world("author-alone", c4chunks)
+    w.add(c4rec["body"], author="someone-else")
+    w.set_pr(7, h2, b2, m2)
+    w.set_jobs(["capacity", "success", "success"])
+    expect(verify(w), "another login's record alone", "blocked", "record.author")
+    w = world("author-beside-stale", first["comments"] + c4chunks)
+    w.add(c4rec["body"], author="someone-else")
+    w.set_pr(7, h2, b2, m2)
+    w.set_jobs(["capacity", "success", "success"])
+    expect(verify(w), "another login's record beside a stale record", "blocked", "record.author")
+    # tampered and stale: check 10 runs after 1-9, so the tamper code shows
+    w = world("tampered-stale", chunks + [bad])
+    w.set_pr(7, h2, b2, m2)
+    w.set_jobs(["capacity", "success", "success"])
+    expect(verify(w), "a record that is both tampered and stale", "blocked", "record.digest")
+    # a third party's marker comment with deeply nested JSON must not hide a current valid record
+    nested = RECORD_MARK + "\nnot mine\n\n~~~json\n" + "[" * 5000 + "]" * 5000 + "\n~~~\n"
+    for label, order in (("newer", "after"), ("older", "before")):
+        w = world("nested-valid-" + label, [] if order == "before" else first["comments"])
+        if order == "before":
+            w.add(nested, author="outsider")
+            w.comments().extend(copy.deepcopy(first["comments"]))
+        else:
+            w.add(nested, author="outsider")
+        r = verify(w)
+        check("Traceback" not in r.err and "RecursionError" not in r.out,
+              "nested JSON (%s than the record): a traceback or RecursionError leaked: %s" % (label, tail(r.err + r.out)))
+        expect(r, "a deeply nested marker comment by a third party, %s than a current valid record" % label,
+               "local-valid", "local.valid")
+    w = world("nested-only", [])
+    w.add(nested, author="outsider")
+    r = verify(w)
+    check(r.f.get("code") != "lookup.unexpected" and "RecursionError" not in r.out,
+          "nested JSON alone: the result is the catch-all %s: %s" % (r.f.get("code"), r.f.get("reason", "")[:200]))
+    expect(r, "a deeply nested marker comment alone", "blocked", "record.format")
 
 
 def s927():
@@ -1061,6 +1117,12 @@ def s931():
     w.set_comments(ev.runs[0]["comments"], pr=9)
     w.set_jobs(["capacity", "capacity", "success"], pr=9)
     expect(verify(w, pr=9), "release PR 9 carrying only work-item PR 7's record", "blocked", "record.pr")
+    w = valid_world("s931-wi-moved")
+    w.pull()["base"]["ref"] = "release/853-pipeline-friction-2"
+    b2m = ev.commit(ev.tree, [ev.B2, ev.live()[0]], "merge into the moved release base")
+    w.set_pr(7, ev.live()[0], ev.B2, b2m, base_ref="release/853-pipeline-friction-2")
+    w.set_jobs(["capacity", "success", "success"])
+    expect_stale(verify(w), "work-item PR whose release base moved after its record")
     w = valid_world("s931-direct", ["queued:22", "success", "success"])
     expect(verify(w), "direct-to-main PR, shard 0 queued 22 min, own record", "local-valid", "local.valid")
     for label, linux, code, verdict in (("Linux check pending", "pending", "checks.pending", "capacity-pending"),
@@ -1249,6 +1311,26 @@ def s928():
     h = hook(w, proj, cmd="gh pr merge")
     check(h.rc == 2 and "guard.pr-number" in h.err,
           "the PR number cannot be resolved: exit %s, expected 2 with guard.pr-number: %s" % (h.rc, tail(h.err)))
+    # a URL target names another repository's PR: its CI is judged there (or the merge is refused), never on
+    # SDG's PR with the same number
+    url = "https://github.com/Example-Owner/other-repo/pull/7"
+    foreign_red = [{"name": "check", "state": "FAILURE", "bucket": "fail",
+                    "link": "https://github.com/Example-Owner/other-repo/actions/runs/1/job/2"}]
+    foreign_green = [dict(foreign_red[0], state="SUCCESS", bucket="pass")]
+    for label, sdg_linux, foreign in (("red there, SDG's PR 7 hosted green", "pass", foreign_red),
+                                      ("green there, SDG's PR 7 has a red check", "fail", foreign_green)):
+        w = valid_world("s928-url-" + sdg_linux, ["success"] * 3)
+        w.set_jobs(["success"] * 3, linux=sdg_linux)
+        w.s["prs"][url] = copy.deepcopy(w.pull())
+        w.s["checks"][url] = foreign
+        h = hook(w, proj, cmd="gh pr merge " + url)
+        if sdg_linux == "pass":
+            check(h.rc == 2, "URL of another repository, %s: the hook exited %s, expected 2 (that PR's red check, or "
+                  "a refusal); stderr: %s" % (label, h.rc, tail(h.err)))
+        else:
+            check(h.rc == 0 or "checks.red" not in h.err,
+                  "URL of another repository, %s: SDG's own red check blocked it (%s): %s"
+                  % (label, h.rc, tail(h.err)))
     # every other gate is unchanged
     w = valid_world("s928-behind")
     w.s["behind_by"] = 3
@@ -1292,6 +1374,9 @@ def s929():
         h2 = hook_again(w, proj)
         check(h2.rc == 2 and code in h2.err, "%s: the next merge attempt was not blocked with %s: exit %s, %s"
               % (label, code, h2.rc, tail(h2.err)))
+        check("capacity-pending" in h2.err and "local-macos-evidence.sh run 7" in h2.err,
+              "%s: the block does not name capacity-pending and the `local-macos-evidence.sh run 7` step: %s"
+              % (label, tail(h2.err)))
     w = valid_world("s929-job")
     w2 = valid_world("s929-job-later", ["failed", "success", "success"])
     w3 = valid_world("s929-job-green", ["success", "success", "success"])
@@ -1356,6 +1441,30 @@ def s930():
           % (len(checks_calls), len(seen)))
     check(r.elapsed >= 1 + 2 * (len(seen) - 1) - 0.5,
           "the waiter did not keep its cadence (initial 1 s, then 2 s): %d cycles in %.1f s" % (len(seen), r.elapsed))
+    # (a2) the head moved after `run`: a stale record is waiting-with-a-hint, then a new record ends it
+    ev2 = evidence("s930-stale")
+    old = ev2.runs[0]["comments"]
+    h2, b2, m2 = ev2.move(head=ev2.H2)
+    new = ev2.run()["comments"]
+    w = World("s930-stale", ev2)
+    w.set_pr(7, h2, b2, m2)
+    w.set_jobs(["capacity", "success", "success"])
+    w.set_comments(old)
+    w.s["phases"] = [{"counter": "verify", "from": 3, "set": {"comments": {"7": old + new}}}]
+    r = waiter(w, proj, initial="1", poll="2")
+    seen = cycles(r)
+    check(r.rc == 0 and seen[-1:] == [("local-valid", "local.valid")],
+          "stale record then a new one: the waiter exited %s with cycles %s, expected local-valid and exit 0"
+          % (r.rc, seen))
+    check([c for c in seen if c == ("capacity-pending", "record.stale")].__len__() >= 2,
+          "the waiter did not print `wait-for-ci: verify capacity-pending record.stale` on each waiting cycle: %s"
+          % seen)
+    text = norm(r.out + r.err)
+    check("local-macos-evidence.sh run 7" in text and "orchestrat" in text,
+          "the stale-record waiting text does not say that the orchestrating session runs "
+          "`local-macos-evidence.sh run 7`: %s" % tail(r.out + r.err))
+    check(not [c for c in r.calls if c["argv"][:2] in (["pr", "comment"], ["repo", "clone"])
+               or "POST" in c["argv"]], "the waiter started `run` or wrote to GitHub on a stale record")
     # (b) invalid record first, then a valid one
     w = valid_world("s930-b")
     w.set_comments(chunks + [with_record(rc, dict(rec, case_count=4), recompute=False)])
