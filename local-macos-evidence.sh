@@ -3,23 +3,37 @@
 #
 # Interface:
 #   local-macos-evidence.sh run <pr-number>
+#   local-macos-evidence.sh verify <pr-number>
 #   local-macos-evidence.sh --help
 #
 # `run` tests GitHub's merge ref of one PR of the current repository on this
 # Mac, in a newly created clone, and publishes the complete log plus one
 # canonical v1 record as PR comments under the authenticated gh account. See
-# usage() for the evidence limit, the exit codes and the duration. `verify`
-# (#858) belongs to this same Module.
+# usage() for the evidence limit, the exit codes and the duration.
 #
-# Private test settings (never `run` flags; A84 addendum):
+# `verify` (A88; #858) is read-only: from GitHub data alone (no clone, no
+# local git) it gives one typed CI verdict for a PR, the only place that
+# holds the macOS job-state rules, the record and log-chain checks, the SHA
+# comparisons, the repository switch read and the base-rule read. The merge
+# guard (hooks/git-guardrails, and merge-preflight.sh through it) and
+# wait-for-ci.sh call it in SDG only and act on its output.
+#
+# Private test settings (never flags; A84 addendum, A88):
 #   LOCAL_MACOS_EVIDENCE_TEST_LOCK_DIR        lock directory instead of the
 #                                             per-user one under /tmp
-#   LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS wall deadline instead of 5400
+#   LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS `run` wall deadline instead
+#                                             of 5400
+#   LOCAL_MACOS_EVIDENCE_TEST_NOW             `verify` clock (epoch seconds)
+#                                             for the 20-minute queue rule
+#   LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS
+#                                             `verify` wall deadline instead
+#                                             of 45
 # `gh` and `sw_vers` resolve through the caller PATH and git uses the caller
 # global config, so fixtures substitute them at that Seam.
 #
-# Needs: gh (authenticated), git, python3, sw_vers. Bash 3.2 compatible: no
-# declare -A, no mapfile, no ${var,,}, no wait -n.
+# Needs: gh (authenticated), git, python3, sw_vers (`verify`: gh and python3
+# only). Bash 3.2 compatible: no declare -A, no mapfile, no ${var,,}, no
+# wait -n.
 
 set -uo pipefail
 export PYTHONDONTWRITEBYTECODE=1
@@ -29,15 +43,21 @@ SUITE_PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
 IDENTITY_COMMAND="/bin/bash test/platform-identity.sh"
 SUITE_COMMAND="/bin/bash test/run.sh"
 DEFAULT_DEADLINE_SECONDS=5400
+DEFAULT_VERIFY_DEADLINE_SECONDS=45
+# Observed in the annotations of the jobs GitHub cancelled on 2026-12-02 (A83).
+RUNNER_PHRASE="job was not acquired by Runner"
 LIMIT_TEXT="Evidence limit: this record gives auditability and catches accidental edits and stale reuse. It does not prove an honest run, does not prove that another Mac or macOS version would pass, and does not protect against a dishonest maintainer. It is single-maintainer operational evidence, not independent attestation."
 
 usage() {
   cat <<EOF
 Usage: local-macos-evidence.sh run <pr-number>
+       local-macos-evidence.sh verify <pr-number>
        local-macos-evidence.sh --help
 
-Runs the full test suite of a PR's GitHub merge ref on this Mac and publishes
-the evidence as PR comments (A83, A84; F80).
+run: runs the full test suite of a PR's GitHub merge ref on this Mac and
+publishes the evidence as PR comments (A83, A84; F80).
+verify: gives the PR's typed CI verdict, covering a macOS job that GitHub
+could not run for lack of runner capacity with a current local record (A88).
 
 run <pr-number>
   Resolves the repository from the current directory and the PR through the
@@ -70,6 +90,66 @@ Exit codes: 0 record published; 2 usage, prerequisite or malformed lookup;
 124 timeout; 130 interrupted; 1 any other invalid run, failed check or
 publication. Only 0 is evidence. A failed publication may leave log chunk
 comments without a record; they cannot verify.
+
+verify <pr-number>
+  Read-only; needs only gh and python3, no clone and no local git. Reads,
+  in this order, and the first rule that decides gives the result: the
+  repository (gh repo view, honouring GH_REPO) and the live PR; its checks
+  (gh pr checks); the newest .github/workflows/macos.yml run for the PR head
+  and its jobs macos (0), macos (1) and macos (2), identified by run and job
+  ID; the runner-acquisition annotation of a cancelled job; the repository
+  switch; the base branch's protection and rulesets; GitHub's merge commit
+  and its trees; the login; all PR comment pages; then the records.
+
+  A macOS job is coverable only when GitHub cancelled it with zero executed
+  steps and a "$RUNNER_PHRASE" annotation, or it has sat
+  queued for at least 20 minutes with zero executed steps. A started job
+  is never coverable. A coverable job counts as green only with the
+  repository switch on and one current valid v1 record: canonical, by the
+  authenticated login, with the fixed commands, environment, result and
+  platform identity, a complete log chain whose content agrees with it, and
+  the live head, base, merge commit, tree, runner blob and case count.
+
+  Repository switch: the file local-macos-fallback at the root of the
+  repository's default branch tip (never the PR tree), exactly
+  "local-macos-fallback=on" or "local-macos-fallback=off" plus one LF.
+
+  Stdout is exactly four lines:
+    verdict=<hosted-green|local-valid|capacity-pending|blocked>
+    code=<reason code>
+    waiter=<continue|stop>   (whether waiting or a new local run can change it)
+    reason=<one line of prose>
+  Exit codes: 0 hosted-green, 3 local-valid, 4 capacity-pending, 5 blocked,
+  2 usage or a missing prerequisite (no stdout). A 45-second wall deadline
+  covers all reads. Callers accept only exactly these four lines with a
+  verdict matching the exit code and a code matching ^[a-z]+(\.[a-z0-9-]+)+\$;
+  anything else is blocked. Act on verdict, code and waiter, never on the
+  reason prose.
+
+  Reason codes:
+    hosted-green      hosted.green
+    local-valid       local.valid
+    capacity-pending  (waiter=continue)
+      checks.pending jobs.run-absent jobs.queued jobs.running
+      merge.computing record.missing (the orchestrating session runs
+      local-macos-evidence.sh run <pr>; verify never starts it)
+    blocked, waiter=continue
+      record.format record.author record.keys record.types record.schema
+      record.digest record.commands record.environment record.result
+      record.platform record.repository record.pr record.stale
+      record.case-count record.runner-blob record.conflict
+      log.url log.chunk-author log.chunk-format log.chunk-run
+      log.chunk-order log.chunk-count log.chunk-digest log.chunk-missing
+      log.digest log.content merge.parents
+    blocked, waiter=continue only while a coverable job is still queued
+      switch.absent switch.off base.requires-macos
+    blocked, waiter=stop
+      pr.not-open checks.red checks.none jobs.started-failed
+      jobs.uncoverable jobs.unknown-state jobs.ambiguous switch.unreadable
+      switch.malformed merge.conflict merge.no-runner
+      lookup.repository lookup.pr lookup.checks lookup.runs lookup.jobs
+      lookup.annotations lookup.base-rules lookup.merge-ref lookup.tree
+      lookup.login lookup.comments lookup.timeout lookup.unexpected
 EOF
 }
 
@@ -87,6 +167,723 @@ is_sha() {
   [ "${#1}" -eq 40 ]
 }
 
+# --- verify (A88) -----------------------------------------------------------
+# verify_main <pr-number>: usage and prerequisites here (exit 2, no stdout),
+# everything else in verify_py, which prints the four lines and exits
+# 0/3/4/5.
+verify_main() {
+  if [ "$#" -ne 1 ]; then usage >&2; exit 2; fi
+  case "$1" in
+    ''|0*|*[!0-9]*) usage >&2; exit 2 ;;
+  esac
+  local tool
+  for tool in gh python3; do
+    command -v "$tool" >/dev/null 2>&1 || {
+      echo "local-macos-evidence: $tool is not on PATH" >&2
+      exit 2
+    }
+  done
+  local deadline="${LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS:-$DEFAULT_VERIFY_DEADLINE_SECONDS}"
+  case "$deadline" in
+    ''|0*|*[!0-9]*)
+      echo "local-macos-evidence: LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS must be a positive integer" >&2
+      exit 2 ;;
+  esac
+  LME_PR="$1" LME_DEADLINE="$deadline" LME_SCHEMA="$SCHEMA" LME_SUITE_PATH="$SUITE_PATH" \
+    LME_IDENTITY_COMMAND="$IDENTITY_COMMAND" LME_SUITE_COMMAND="$SUITE_COMMAND" \
+    LME_PHRASE="$RUNNER_PHRASE" verify_py
+  exit $?
+}
+
+verify_py() {
+  python3 -I - <<'PY'
+import base64
+import calendar
+import hashlib
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+import urllib.parse
+
+ENV = os.environ
+PR = int(ENV["LME_PR"])
+START = time.time()
+DEADLINE = START + int(ENV["LME_DEADLINE"])
+NOW = int(ENV.get("LOCAL_MACOS_EVIDENCE_TEST_NOW") or START)
+SCHEMA = ENV["LME_SCHEMA"]
+LOG_SCHEMA = "sdg.local-macos-evidence-log/1"
+RECORD_MARK = "<!-- %s -->" % SCHEMA
+COMMANDS = [ENV["LME_IDENTITY_COMMAND"], ENV["LME_SUITE_COMMAND"]]
+PHRASE = ENV["LME_PHRASE"]
+QUEUE_SECONDS = 1200
+MAX_CHUNKS = 64
+SHARDS = ["macos (0)", "macos (1)", "macos (2)"]
+EXIT = {"hosted-green": 0, "local-valid": 3, "capacity-pending": 4, "blocked": 5}
+SHA40 = re.compile(r"^[0-9a-f]{40}$")
+SHA64 = re.compile(r"^[0-9a-f]{64}$")
+KEYS = {"schema", "repository", "pr", "head_sha", "base_sha", "merge_sha", "tree_sha", "commands",
+        "environment", "platform", "started_utc", "ended_utc", "case_count", "exit_codes",
+        "preflight_clean", "postflight_clean", "runner_blob_sha", "log_sha256", "log_url",
+        "log_chunk_count", "fields_sha256"}
+PLATFORM_KEYS = {"identity_lines", "macos_version", "macos_build", "architecture"}
+ENVIRONMENT = {"HOME": "<temporary>", "PATH": ENV["LME_SUITE_PATH"], "LANG": "en_US.UTF-8",
+               "LC_ALL": "en_US.UTF-8", "TEST_SHARD": "<unset>"}
+TEST_JOBS = ("<unset>", "1", "2", "3", "4")
+# D858-2: the fields two records of one identity must agree on.
+RESULT_FIELDS = ("commands", "environment", "platform", "case_count", "exit_codes",
+                 "preflight_clean", "postflight_clean", "runner_blob_sha")
+CHUNK_HEADER = re.compile(r"^<!-- " + re.escape(LOG_SCHEMA) +
+                          r" run=([0-9a-f]{16}) index=([0-9]+) total=([0-9]+) -->$")
+CHUNK_PREVIOUS = re.compile(r"^Previous chunk: (none|https://\S+)$", re.M)
+CHUNK_SIZE = re.compile(r"^Chunk: ([0-9]+) raw bytes, SHA-256 ([0-9a-f]{64})\.", re.M)
+CHUNK_PAYLOAD = re.compile(r"^~~~base64\n((?:[A-Za-z0-9+/=]+\n)*)~~~$", re.M)
+RECORD_BLOCK = re.compile(r"^~~~json\n(.*)\n~~~$", re.M)
+LINK = re.compile(r"/actions/runs/([0-9]+)/job/([0-9]+)(?:[/?#]|$)")
+
+# Codes whose result can still change by waiting or by a new local run.
+CONTINUE_PREFIXES = ("record.", "log.")
+CONTINUE_WHILE_QUEUED = ("switch.absent", "switch.off", "base.requires-macos")
+
+
+class Result(Exception):
+    def __init__(self, verdict, code, reason, queued=False):
+        Exception.__init__(self, code)
+        self.verdict, self.code, self.reason, self.queued = verdict, code, reason, queued
+
+    def waiter(self):
+        if self.verdict in ("hosted-green", "local-valid"):
+            return "stop"
+        if self.verdict == "capacity-pending":
+            return "continue"
+        if self.code.startswith(CONTINUE_PREFIXES) or self.code == "merge.parents":
+            return "continue"
+        if self.code in CONTINUE_WHILE_QUEUED:
+            return "continue" if self.queued else "stop"
+        return "stop"
+
+
+def blocked(code, reason, queued=False):
+    raise Result("blocked", code, reason, queued)
+
+
+def pending(code, reason):
+    raise Result("capacity-pending", code, reason)
+
+
+def one_line(text):
+    return " ".join((text or "").split())[:300]
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+# --- GitHub reads -------------------------------------------------------------
+
+class GhFailed(Exception):
+    def __init__(self, stderr):
+        Exception.__init__(self, stderr)
+        self.stderr = stderr
+
+
+def gh_raw(args):
+    """stdout bytes of one gh call under the wall deadline; GhFailed on a non-zero exit."""
+    remaining = DEADLINE - time.time()
+    if remaining <= 0:
+        blocked("lookup.timeout", "the %d-second verify deadline expired before gh %s"
+                % (int(ENV["LME_DEADLINE"]), " ".join(args[:2])))
+    try:
+        p = subprocess.Popen(["gh"] + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, start_new_session=True)
+    except OSError as e:
+        raise GhFailed(str(e))
+    try:
+        out, err = p.communicate(timeout=remaining)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        p.wait()
+        blocked("lookup.timeout", "the %d-second verify deadline expired during gh %s"
+                % (int(ENV["LME_DEADLINE"]), " ".join(args[:2])))
+    if p.returncode != 0:
+        raise GhFailed(err.decode("utf-8", "replace"))
+    return out
+
+
+def json_values(data):
+    """Every JSON value in data; gh --paginate may print one array per page."""
+    text = data.decode("utf-8")
+    dec = json.JSONDecoder()
+    i, values = 0, []
+    while True:
+        while i < len(text) and text[i] in " \t\r\n":
+            i += 1
+        if i >= len(text):
+            return values
+        value, i = dec.raw_decode(text, i)
+        values.append(value)
+
+
+def gh_json(args, code, what):
+    try:
+        values = json_values(gh_raw(args))
+        if len(values) != 1:
+            raise ValueError()
+        return values[0]
+    except GhFailed as e:
+        blocked(code, "%s failed: %s" % (what, one_line(e.stderr) or "gh exited non-zero"))
+    except (ValueError, UnicodeDecodeError):
+        blocked(code, "%s returned no JSON" % what)
+
+
+def gh_pages(args, code, what):
+    try:
+        values = json_values(gh_raw(args))
+    except GhFailed as e:
+        blocked(code, "%s failed: %s" % (what, one_line(e.stderr) or "gh exited non-zero"))
+    except (ValueError, UnicodeDecodeError):
+        blocked(code, "%s returned no JSON" % what)
+    out = []
+    for v in values:
+        if not isinstance(v, list):
+            blocked(code, "%s returned no list" % what)
+        out.extend(v)
+    return out
+
+
+def need(cond, code, reason):
+    if not cond:
+        blocked(code, reason)
+
+
+def is_str(v):
+    return isinstance(v, str)
+
+
+def is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def get(obj, *keys):
+    for k in keys:
+        obj = obj.get(k) if isinstance(obj, dict) else None
+    return obj
+
+
+def epoch(text):
+    try:
+        return calendar.timegm(time.strptime(text, "%Y-%m-%dT%H:%M:%SZ"))
+    except (TypeError, ValueError):
+        return None
+
+
+def q(text):
+    return urllib.parse.quote(text, safe="/")
+
+
+# --- 1. repository and PR -----------------------------------------------------
+
+def lookup_repository():
+    repo = gh_json(["repo", "view", "--json", "nameWithOwner,defaultBranchRef"],
+                   "lookup.repository", "the repository lookup")
+    name = get(repo, "nameWithOwner")
+    default = get(repo, "defaultBranchRef", "name")
+    need(is_str(name) and re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", name) and is_str(default)
+         and default, "lookup.repository", "the repository lookup returned no name and default branch")
+    return name, default
+
+
+def lookup_pr(repo):
+    pr = gh_json(["api", "repos/%s/pulls/%d" % (repo, PR)], "lookup.pr", "the PR %d lookup" % PR)
+    H, B = get(pr, "head", "sha"), get(pr, "base", "sha")
+    base_ref, state = get(pr, "base", "ref"), get(pr, "state")
+    mergeable, merge = get(pr, "mergeable"), get(pr, "merge_commit_sha")
+    need(is_str(H) and SHA40.match(H) and is_str(B) and SHA40.match(B) and is_str(base_ref) and base_ref
+         and is_str(state) and mergeable in (True, False, None) and (merge is None or is_str(merge)),
+         "lookup.pr", "the PR %d lookup returned no head, base, state or merge fields" % PR)
+    if state != "open":
+        blocked("pr.not-open", "PR %d is %s, not open" % (PR, state))
+    return {"H": H, "B": B, "base_ref": base_ref, "mergeable": mergeable, "merge": merge}
+
+
+# --- 2-3. checks and macOS jobs -------------------------------------------------
+
+def lookup_checks():
+    try:
+        data = json_values(gh_raw(["pr", "checks", str(PR), "--json", "name,state,bucket,link"]))
+    except GhFailed as e:
+        if "no checks reported" in e.stderr:
+            blocked("checks.none", "no checks are reported for PR %d, so nothing can be green" % PR)
+        blocked("lookup.checks", "the checks lookup failed: %s" % (one_line(e.stderr) or "gh exited non-zero"))
+    except (ValueError, UnicodeDecodeError):
+        blocked("lookup.checks", "the checks lookup returned no JSON")
+    need(len(data) == 1 and isinstance(data[0], list), "lookup.checks", "the checks lookup returned no list")
+    checks = data[0]
+    for c in checks:
+        need(isinstance(c, dict) and is_str(c.get("name")) and is_str(c.get("bucket"))
+             and (c.get("link") is None or is_str(c.get("link"))),
+             "lookup.checks", "the checks lookup returned an entry without name and bucket")
+    if not checks:
+        blocked("checks.none", "no checks are reported for PR %d, so nothing can be green" % PR)
+    return checks
+
+
+def lookup_jobs(repo, H):
+    runs = gh_json(["api", "repos/%s/actions/workflows/macos.yml/runs?head_sha=%s&event=pull_request&per_page=100"
+                    % (repo, H)], "lookup.runs", "the macOS workflow run lookup")
+    runs = get(runs, "workflow_runs")
+    need(isinstance(runs, list) and all(isinstance(r, dict) and is_int(r.get("id")) for r in runs),
+         "lookup.runs", "the macOS workflow run lookup returned no run list")
+    runs = [r for r in runs if r.get("head_sha") == H and r.get("event") == "pull_request"]
+    if not runs:
+        return None, None
+    run = max(runs, key=lambda r: r["id"])
+    jobs = gh_json(["api", "repos/%s/actions/runs/%d/jobs?filter=latest&per_page=100" % (repo, run["id"])],
+                   "lookup.jobs", "the macOS job lookup")
+    jobs = get(jobs, "jobs")
+    need(isinstance(jobs, list), "lookup.jobs", "the macOS job lookup returned no job list")
+    for j in jobs:
+        need(isinstance(j, dict) and is_int(j.get("id")) and is_str(j.get("name")) and is_str(j.get("status"))
+             and (j.get("steps") is None or isinstance(j.get("steps"), list)),
+             "lookup.jobs", "the macOS job lookup returned a job without id, name or status")
+    byname = {}
+    for j in jobs:
+        byname.setdefault(j["name"], []).append(j)
+    for name in SHARDS:
+        if len(byname.get(name, [])) != 1:
+            blocked("jobs.ambiguous", "macOS run %d holds %d jobs named %s, not exactly one"
+                    % (run["id"], len(byname.get(name, [])), name))
+    return run, [byname[name][0] for name in SHARDS]
+
+
+def executed(job):
+    return any(isinstance(s, dict) and s.get("status") in ("in_progress", "completed")
+               for s in (job.get("steps") or []))
+
+
+def classify(repo, job):
+    """green, coverable, coverable-queued, or a jobs.* code."""
+    status, conclusion = job["status"], job.get("conclusion")
+    if status == "completed":
+        if conclusion == "success":
+            return "green"
+        if executed(job):
+            return "jobs.started-failed"
+        if conclusion != "cancelled":
+            return "jobs.uncoverable"
+        return "cancelled"  # coverable only with the runner-acquisition annotation
+    if executed(job) or status == "in_progress":
+        return "jobs.running"
+    if status in ("queued", "pending"):
+        created = epoch(job.get("created_at"))
+        need(created is not None, "lookup.jobs", "macOS job %d has no creation time" % job["id"])
+        return "coverable-queued" if NOW - created >= QUEUE_SECONDS else "jobs.queued"
+    return "jobs.unknown-state"
+
+
+def runner_capacity(repo, job):
+    notes = gh_json(["api", "repos/%s/check-runs/%d/annotations" % (repo, job["id"])],
+                    "lookup.annotations", "the annotation lookup of %s" % job["name"])
+    need(isinstance(notes, list) and all(isinstance(n, dict) for n in notes),
+         "lookup.annotations", "the annotation lookup of %s returned no list" % job["name"])
+    return any(is_str(n.get("message")) and PHRASE in n["message"] for n in notes)
+
+
+BLOCKING = ("checks.red", "jobs.started-failed", "jobs.uncoverable", "jobs.unknown-state")
+PENDING = ("checks.pending", "jobs.run-absent", "jobs.queued", "jobs.running")
+REASONS = {
+    "checks.red": "a non-macOS check has not succeeded",
+    "jobs.started-failed": "a macOS job started and did not succeed; it can never be covered",
+    "jobs.uncoverable": "a macOS job ended without steps for a reason other than runner capacity",
+    "jobs.unknown-state": "a macOS job is in a state verify does not know",
+    "checks.pending": "a non-macOS check is still pending",
+    "jobs.run-absent": "no CI macOS run exists for the PR head yet",
+    "jobs.queued": "a macOS job has been queued for less than 20 minutes",
+    "jobs.running": "a macOS job has started and is still running",
+}
+
+
+def evaluate_ci(repo, pr):
+    checks = lookup_checks()
+    run, jobs = lookup_jobs(repo, pr["H"])
+    ids = set(j["id"] for j in jobs) if jobs else set()
+    found = {}
+
+    def note(code, name):
+        found.setdefault(code, []).append(name)
+
+    for c in checks:
+        m = LINK.search(c.get("link") or "")
+        if m and int(m.group(2)) in ids:
+            continue
+        if c["bucket"] in ("pass", "skipping"):
+            continue
+        note("checks.pending" if c["bucket"] == "pending" else "checks.red", c["name"])
+    if jobs is None:
+        note("jobs.run-absent", "CI macOS")
+        jobs = []
+    states, cancelled = {}, []
+    for j in jobs:
+        states[j["name"]] = classify(repo, j)
+        if states[j["name"]] == "cancelled":
+            cancelled.append(j)
+        elif states[j["name"]].startswith(("jobs.", "checks.")):
+            note(states[j["name"]], j["name"])
+    if not any(code in found for code in BLOCKING):
+        for j in cancelled:
+            states[j["name"]] = "coverable" if runner_capacity(repo, j) else "jobs.uncoverable"
+            if states[j["name"]] == "jobs.uncoverable":
+                note("jobs.uncoverable", j["name"])
+    for code in BLOCKING + PENDING:
+        if code in found:
+            reason = "%s: %s" % (REASONS[code], ", ".join(found[code]))
+            if code in BLOCKING:
+                blocked(code, reason)
+            pending(code, reason)
+    covered = [j for j in jobs if states[j["name"]] in ("coverable", "coverable-queued")]
+    if not covered:
+        raise Result("hosted-green", "hosted.green", "every check, including the three macOS jobs, is green")
+    queued = any(states[j["name"]] == "coverable-queued" for j in covered)
+    return jobs, covered, queued
+
+
+# --- 4-5. switch and base rules -----------------------------------------------
+
+def read_switch(repo, default, queued):
+    try:
+        data = gh_raw(["api", "-H", "Accept: application/vnd.github.raw+json",
+                       "repos/%s/contents/local-macos-fallback?ref=%s" % (repo, urllib.parse.quote(default, safe=""))])
+    except GhFailed as e:
+        if "HTTP 404" in e.stderr:
+            blocked("switch.absent", "the local macOS fallback is not enabled: %s has no local-macos-fallback "
+                    "on %s" % (repo, default), queued)
+        blocked("switch.unreadable", "the repository switch local-macos-fallback could not be read: %s"
+                % (one_line(e.stderr) or "gh exited non-zero"))
+    if data == b"local-macos-fallback=on\n":
+        return
+    if data == b"local-macos-fallback=off\n":
+        blocked("switch.off", "the local macOS fallback is not enabled: local-macos-fallback is off on %s"
+                % default, queued)
+    blocked("switch.malformed", "local-macos-fallback on %s is neither exactly 'local-macos-fallback=on' nor "
+            "'local-macos-fallback=off' plus one LF" % default)
+
+
+def check_base_rules(repo, base_ref, jobs, queued):
+    branch = gh_json(["api", "repos/%s/branches/%s" % (repo, q(base_ref))], "lookup.base-rules",
+                     "the protection lookup of %s" % base_ref)
+    rules = gh_json(["api", "repos/%s/rules/branches/%s" % (repo, q(base_ref))], "lookup.base-rules",
+                    "the ruleset lookup of %s" % base_ref)
+    need(isinstance(branch, dict) and isinstance(rules, list), "lookup.base-rules",
+         "the base rule lookups of %s returned unexpected data" % base_ref)
+    contexts = []
+    required = get(branch, "protection", "required_status_checks")
+    if isinstance(required, dict):
+        contexts += [c for c in (required.get("contexts") or []) if is_str(c)]
+        contexts += [get(c, "context") for c in (required.get("checks") or []) if is_str(get(c, "context"))]
+    for rule in rules:
+        if get(rule, "type") == "required_status_checks":
+            for c in (get(rule, "parameters", "required_status_checks") or []):
+                if is_str(get(c, "context")):
+                    contexts.append(get(c, "context"))
+    names = set()
+    for j in jobs:
+        names.update((j["name"], "CI macOS / " + j["name"]))
+    hit = sorted(set(contexts) & names)
+    if hit:
+        blocked("base.requires-macos", "%s requires the macOS check %s, which GitHub enforces; local "
+                "evidence cannot replace it" % (base_ref, ", ".join(hit)), queued)
+
+
+# --- 6. merge identity ------------------------------------------------------------
+
+def tree(repo, sha, what):
+    t = gh_json(["api", "repos/%s/git/trees/%s" % (repo, sha)], "lookup.tree", "the %s tree lookup" % what)
+    need(isinstance(t, dict) and t.get("truncated") is False and isinstance(t.get("tree"), list)
+         and all(isinstance(e, dict) and is_str(e.get("path")) for e in t["tree"]),
+         "lookup.tree", "the %s tree lookup returned no complete, untruncated tree" % what)
+    return t["tree"]
+
+
+def entry(entries, path, kind):
+    for e in entries:
+        if e.get("path") == path and e.get("type") == kind and is_str(e.get("sha")):
+            return e["sha"]
+    return None
+
+
+def merge_identity(repo, pr):
+    if pr["mergeable"] is None:
+        pending("merge.computing", "GitHub has not computed the merge commit of PR %d yet" % PR)
+    if pr["mergeable"] is False:
+        blocked("merge.conflict", "PR %d does not merge cleanly into its base" % PR)
+    M = pr["merge"]
+    need(is_str(M) and SHA40.match(M), "lookup.merge-ref", "PR %d has no merge commit SHA" % PR)
+    commit = gh_json(["api", "repos/%s/git/commits/%s" % (repo, M)], "lookup.merge-ref",
+                     "the merge commit lookup")
+    parents = get(commit, "parents")
+    T = get(commit, "tree", "sha")
+    need(isinstance(parents, list) and all(is_str(get(p, "sha")) for p in parents) and is_str(T)
+         and SHA40.match(T), "lookup.merge-ref", "the merge commit lookup returned no parents and tree")
+    if [get(p, "sha") for p in parents] != [pr["B"], pr["H"]]:
+        blocked("merge.parents", "merge commit %s does not have the live base then the head as its parents" % M)
+    root = tree(repo, T, "merge")
+    blob = entry(root, "local-macos-evidence.sh", "blob")
+    if blob is None:
+        blocked("merge.no-runner", "the merge tree %s has no local-macos-evidence.sh" % T)
+    cases = 0
+    test = entry(root, "test", "tree")
+    if test is not None:
+        sub = entry(tree(repo, test, "test"), "cases", "tree")
+        if sub is not None:
+            cases = sum(1 for e in tree(repo, sub, "test/cases")
+                        if e.get("type") == "blob" and e["path"].endswith(".sh"))
+    return {"M": M, "tree": T, "blob": blob, "cases": cases}
+
+
+# --- 7-8. comments and records --------------------------------------------------
+
+def lookup_comments(repo):
+    login = gh_json(["api", "user"], "lookup.login", "the login lookup")
+    login = get(login, "login")
+    need(is_str(login) and login, "lookup.login", "the login lookup returned no login")
+    items = gh_pages(["api", "--paginate", "repos/%s/issues/%d/comments?per_page=100" % (repo, PR)],
+                     "lookup.comments", "the PR comment lookup")
+    comments = []
+    for c in items:
+        need(isinstance(c, dict) and is_str(c.get("html_url")) and (c.get("body") is None or is_str(c.get("body"))),
+             "lookup.comments", "the PR comment lookup returned a comment without URL or body")
+        comments.append({"url": c["html_url"], "author": get(c, "user", "login"),
+                         "body": (c.get("body") or "").replace("\r\n", "\n")})
+    return login, comments
+
+
+class Bad(Exception):
+    def __init__(self, code, reason):
+        Exception.__init__(self, code)
+        self.code, self.reason = code, reason
+
+
+def bad_unless(cond, code, reason):
+    if not cond:
+        raise Bad(code, reason)
+
+
+def identity_ok(lines):
+    return (isinstance(lines, list) and len(lines) == 5 and all(is_str(l) for l in lines)
+            and lines[0].startswith("awk:    awk version ")
+            and lines[1].startswith("grep:   ") and "BSD grep" in lines[1]
+            and lines[2].startswith("bash:   ") and "version 3.2." in lines[2] and "(running: 3.2." in lines[2]
+            and lines[3].startswith("locale: ")
+            and lines[4] == "locale charmap: UTF-8")
+
+
+def check_types(r):
+    shas = ("head_sha", "base_sha", "merge_sha", "tree_sha", "runner_blob_sha")
+    p = r["platform"]
+    return (all(is_str(r[k]) and SHA40.match(r[k]) for k in shas)
+            and is_str(r["schema"]) and is_str(r["repository"]) and is_int(r["pr"])
+            and isinstance(r["commands"], list) and all(is_str(c) for c in r["commands"])
+            and isinstance(r["environment"], dict) and all(is_str(v) for v in r["environment"].values())
+            and isinstance(p, dict) and set(p) == PLATFORM_KEYS
+            and isinstance(p["identity_lines"], list) and all(is_str(l) for l in p["identity_lines"])
+            and is_str(p["macos_version"]) and is_str(p["macos_build"]) and is_str(p["architecture"])
+            and is_str(r["started_utc"]) and is_str(r["ended_utc"])
+            and is_int(r["case_count"]) and r["case_count"] >= 0
+            and isinstance(r["exit_codes"], list) and all(is_int(c) for c in r["exit_codes"])
+            and isinstance(r["preflight_clean"], bool) and isinstance(r["postflight_clean"], bool)
+            and is_str(r["log_sha256"]) and SHA64.match(r["log_sha256"]) and is_str(r["log_url"])
+            and is_int(r["log_chunk_count"]) and is_str(r["fields_sha256"]) and SHA64.match(r["fields_sha256"]))
+
+
+def parse_chunk(body):
+    lines = body.split("\n", 1)
+    h = CHUNK_HEADER.match(lines[0])
+    rest = lines[1] if len(lines) > 1 else ""
+    prev, size, payload = CHUNK_PREVIOUS.findall(rest), CHUNK_SIZE.findall(rest), CHUNK_PAYLOAD.findall(rest)
+    if not h or len(prev) != 1 or len(size) != 1 or len(payload) != 1:
+        return None
+    try:
+        data = base64.b64decode(payload[0].replace("\n", ""), validate=True)
+    except (ValueError, TypeError):
+        return None
+    return {"run": h.group(1), "index": int(h.group(2)), "total": int(h.group(3)), "prev": prev[0],
+            "size": int(size[0][0]), "digest": size[0][1], "data": data}
+
+
+def walk_log(rec, login, by_url):
+    """The log bytes of the record's chain, walked back from log_url in the fetched comments."""
+    url = rec["log_url"]
+    bad_unless(url in by_url, "log.url", "log_url %s is not a comment on PR %d" % (url, PR))
+    parts, seen, run, total, index = [], set(), None, None, None
+    while True:
+        bad_unless(url not in seen, "log.chunk-order", "the log chain revisits %s" % url)
+        seen.add(url)
+        c = by_url.get(url)
+        bad_unless(c is not None, "log.chunk-missing", "log chunk %s is not a comment on PR %d" % (url, PR))
+        bad_unless(c["author"] == login, "log.chunk-author", "log chunk %s is authored by %s, not %s"
+                   % (url, c["author"], login))
+        ch = parse_chunk(c["body"])
+        bad_unless(ch is not None, "log.chunk-format", "log chunk %s is not in the log chunk format" % url)
+        if run is None:
+            run, total = ch["run"], ch["total"]
+            bad_unless(total == rec["log_chunk_count"] and 1 <= total <= MAX_CHUNKS, "log.chunk-count",
+                       "the log chain has %d chunks; the record says %d (at most %d)"
+                       % (total, rec["log_chunk_count"], MAX_CHUNKS))
+            index = total - 1
+        bad_unless(ch["run"] == run, "log.chunk-run", "log chunk %s belongs to run %s, not %s" % (url, ch["run"], run))
+        bad_unless(ch["total"] == total and ch["index"] == index and (ch["prev"] == "none") == (index == 0),
+                   "log.chunk-order", "log chunk %s is chunk %d of %d, expected %d of %d"
+                   % (url, ch["index"], ch["total"], index, total))
+        bad_unless(len(ch["data"]) == ch["size"] and sha256(ch["data"]) == ch["digest"], "log.chunk-digest",
+                   "log chunk %s does not match its stated size and SHA-256" % url)
+        parts.append(ch["data"])
+        if index == 0:
+            break
+        url, index = ch["prev"], index - 1
+    parts.reverse()
+    log = b"".join(parts)
+    bad_unless(sha256(log) == rec["log_sha256"], "log.digest", "the log chain's SHA-256 is not the record's log_sha256")
+    return log
+
+
+def check_log_content(rec, log):
+    def ok(cond):
+        bad_unless(cond, "log.content", "the log does not agree with the record")
+
+    try:
+        lines = log.decode("utf-8").split("\n")
+    except UnicodeDecodeError:
+        ok(False)
+    ok(len(lines) >= 11 and lines[-1] == "")
+    ok(lines[0].startswith("== local-macos-evidence run: %s PR %d, head %s, base %s, merge %s, tree %s, started "
+                           % (rec["repository"], rec["pr"], rec["head_sha"], rec["base_sha"], rec["merge_sha"],
+                              rec["tree_sha"])))
+    ok(lines[1] == "== local-macos-evidence: " + COMMANDS[0])
+    ok(lines[2:7] == rec["platform"]["identity_lines"])
+    ok(lines[7] == "== exit 0: " + COMMANDS[0])
+    ok(lines[8] == "== local-macos-evidence: " + COMMANDS[1])
+    ok(lines[-2] == "== exit 0: " + COMMANDS[1])
+    suite = lines[9:-2]
+    runs = [l for l in suite if re.match(r"^Cases run: [0-9]+$", l)]
+    passes = [l for l in suite if re.match(r"^Tests: [0-9]+ passed\.$", l)]
+    ok(len(runs) == 1 and len(passes) == 1)
+    ok(int(runs[0].split()[-1]) == rec["case_count"] and int(passes[0].split()[1]) == rec["case_count"])
+
+
+def check_record(c, ctx):
+    """The record of candidate comment c, or Bad with the first failing check's code."""
+    blocks = RECORD_BLOCK.findall(c["body"])
+    rec = None
+    if len(blocks) == 1:
+        try:
+            rec = json.loads(blocks[0])
+        except ValueError:
+            rec = None
+    bad_unless(isinstance(rec, dict) and canonical(rec) == blocks[0], "record.format",
+               "record %s does not hold exactly one canonical one-line JSON block" % c["url"])
+    bad_unless(c["author"] == ctx["login"], "record.author", "record %s is authored by %s, not the authenticated %s"
+               % (c["url"], c["author"], ctx["login"]))
+    bad_unless(set(rec) == KEYS, "record.keys", "record %s does not have exactly the v1 keys" % c["url"])
+    bad_unless(check_types(rec), "record.types", "record %s has a field of the wrong type or SHA form" % c["url"])
+    bad_unless(rec["schema"] == SCHEMA, "record.schema", "record %s has schema %s" % (c["url"], rec["schema"]))
+    rest = dict(rec)
+    del rest["fields_sha256"]
+    bad_unless(sha256(canonical(rest).encode("utf-8")) == rec["fields_sha256"], "record.digest",
+               "record %s does not match its fields_sha256" % c["url"])
+    bad_unless(rec["commands"] == COMMANDS, "record.commands", "record %s ran other commands" % c["url"])
+    env = rec["environment"]
+    bad_unless(set(env) == set(ENVIRONMENT) | {"TEST_JOBS"} and env.get("TEST_JOBS") in TEST_JOBS
+               and all(env.get(k) == v for k, v in ENVIRONMENT.items()), "record.environment",
+               "record %s ran in another environment" % c["url"])
+    bad_unless(rec["exit_codes"] == [0, 0] and rec["preflight_clean"] is True and rec["postflight_clean"] is True,
+               "record.result", "record %s is not a clean passing run" % c["url"])
+    bad_unless(identity_ok(rec["platform"]["identity_lines"]), "record.platform",
+               "record %s does not show BWK awk, BSD grep, bash 3.2 and UTF-8" % c["url"])
+    bad_unless(rec["repository"] == ctx["repo"], "record.repository", "record %s is for %s"
+               % (c["url"], rec["repository"]))
+    bad_unless(rec["pr"] == PR, "record.pr", "record %s is for PR %d" % (c["url"], rec["pr"]))
+    check_log_content(rec, walk_log(rec, ctx["login"], ctx["by_url"]))
+    live = (ctx["H"], ctx["B"], ctx["M"], ctx["tree"])
+    bad_unless((rec["head_sha"], rec["base_sha"], rec["merge_sha"], rec["tree_sha"]) == live, "record.stale",
+               "record %s is for head %s, base %s, merge %s; the PR is now head %s, base %s, merge %s"
+               % (c["url"], rec["head_sha"][:12], rec["base_sha"][:12], rec["merge_sha"][:12],
+                  ctx["H"][:12], ctx["B"][:12], ctx["M"][:12]))
+    bad_unless(rec["case_count"] == ctx["cases"], "record.case-count", "record %s counts %d cases; the merge tree has %d"
+               % (c["url"], rec["case_count"], ctx["cases"]))
+    bad_unless(rec["runner_blob_sha"] == ctx["blob"], "record.runner-blob",
+               "record %s ran another local-macos-evidence.sh than the merge tree's" % c["url"])
+    return rec
+
+
+def select_record(ctx, comments, covered):
+    valid, failed = [], []
+    for c in comments:
+        if c["body"].split("\n", 1)[0] != RECORD_MARK:
+            continue
+        try:
+            valid.append((c, check_record(c, ctx)))
+        except Bad as e:
+            failed.append(e)
+    names = ", ".join(j["name"] for j in covered)
+    if valid:
+        first = valid[0][1]
+        for c, rec in valid[1:]:
+            diff = [k for k in RESULT_FIELDS if rec[k] != first[k]]
+            if diff:
+                blocked("record.conflict", "records %s and %s for the same merge tree disagree on %s; delete one"
+                        % (valid[0][0]["url"], c["url"], ", ".join(diff)))
+        raise Result("local-valid", "local.valid", "%s covered by local evidence record %s"
+                     % (names, valid[-1][0]["url"]))
+    if failed:
+        blocked(failed[-1].code, failed[-1].reason)
+    pending("record.missing", "%s waits for runner capacity and PR %d has no local evidence record for the "
+            "current merge tree; the orchestrating session runs local-macos-evidence.sh run %d"
+            % (names, PR, PR))
+
+
+# --- main -----------------------------------------------------------------------
+
+def verify():
+    repo, default = lookup_repository()
+    pr = lookup_pr(repo)
+    jobs, covered, queued = evaluate_ci(repo, pr)
+    read_switch(repo, default, queued)
+    check_base_rules(repo, pr["base_ref"], jobs, queued)
+    merge = merge_identity(repo, pr)
+    login, comments = lookup_comments(repo)
+    ctx = {"repo": repo, "login": login, "H": pr["H"], "B": pr["B"], "M": merge["M"], "tree": merge["tree"],
+           "blob": merge["blob"], "cases": merge["cases"], "by_url": dict((c["url"], c) for c in comments)}
+    select_record(ctx, comments, covered)
+
+
+def main():
+    try:
+        verify()
+        r = Result("blocked", "lookup.unexpected", "verify reached no verdict")
+    except Result as e:
+        r = e
+    except Exception as e:  # a shape no check anticipated is unknown state: never cover
+        r = Result("blocked", "lookup.unexpected", "unexpected %s: %s" % (type(e).__name__, one_line(str(e))))
+    sys.stdout.write("verdict=%s\ncode=%s\nwaiter=%s\nreason=%s\n"
+                     % (r.verdict, r.code, r.waiter(), one_line(r.reason) or r.code))
+    sys.stdout.flush()
+    sys.exit(EXIT[r.verdict])
+
+
+main()
+PY
+}
+
 # --- arguments --------------------------------------------------------------
 case "${1:-}" in
   -h|--help)
@@ -94,6 +891,7 @@ case "${1:-}" in
     usage
     exit 0
     ;;
+  verify) shift; verify_main "$@" ;;
   run) ;;
   *) usage >&2; exit 2 ;;
 esac
