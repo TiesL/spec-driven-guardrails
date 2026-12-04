@@ -1080,12 +1080,38 @@ def s926():
     expect_missing(r, "a deeply nested marker comment alone, by a third party")
 
 
+def shipped_switch_problem(path):
+    """The shipped switch file's form (#859 AC7, A88 addendum): exactly one of the two valid byte forms.
+    Returns None, or the failure text. It never says which form the file holds: that state is the maintainer's."""
+    if not os.path.isfile(path):
+        return "the switch file local-macos-fallback is absent at the repository root"
+    with open(path, "rb") as f:
+        data = f.read()
+    if data not in (OFF.encode(), ON.encode()):
+        return ("the shipped switch is neither 'local-macos-fallback=off\\n' nor 'local-macos-fallback=on\\n': %r"
+                % data[:80])
+    return None
+
+
 def s927():
-    """AC13: one versioned repository switch, dormant by default; base rules."""
-    path = os.path.join(ROOT, "local-macos-fallback")
-    if check(os.path.isfile(path), "the switch file local-macos-fallback is absent at the repository root"):
-        with open(path, "rb") as f:
-            check(f.read() == OFF.encode(), "the shipped switch is not exactly 'local-macos-fallback=off\\n'")
+    """AC13: one versioned repository switch, read from the default branch; base rules. AC7 (#859): form, not state."""
+    problem = shipped_switch_problem(os.path.join(ROOT, "local-macos-fallback"))
+    check(problem is None, problem or "")
+    # deletion controls: the same check on sandbox copies; both valid forms pass, a malformed form and an absent file fail
+    ctl = os.path.join(SANDBOX, "s927-form")
+    os.makedirs(ctl, exist_ok=True)
+    for label, data, ok in (("off", OFF.encode(), True), ("on", ON.encode(), True),
+                            ("upper case", b"local-macos-fallback=ON\n", False),
+                            ("without LF", b"local-macos-fallback=on", False),
+                            ("CRLF", b"local-macos-fallback=off\r\n", False),
+                            ("empty", b"", False)):
+        cp = os.path.join(ctl, label.replace(" ", "-"))
+        with open(cp, "wb") as f:
+            f.write(data)
+        check((shipped_switch_problem(cp) is None) == ok,
+              "S927 form control (%s): the shipped-bytes check %s it" % (label, "rejected" if ok else "accepted"))
+    check(shipped_switch_problem(os.path.join(ctl, "absent")) is not None,
+          "S927 form control (absent): the shipped-bytes check accepted a missing file")
     cases = [
         ("switch on", {"main": ON}, ["capacity", "success", "success"], "local-valid", "local.valid", None),
         ("switch off", {"main": OFF}, ["capacity", "success", "success"], "blocked", "switch.off", "stop"),
