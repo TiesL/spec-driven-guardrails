@@ -13,9 +13,9 @@ import subprocess
 import sys
 
 HEAD = "1" * 40
-ORIGIN = "https://github.com/TiesL/spec-driven-guardrails.git"
-REPO = "github.com/TiesL/spec-driven-guardrails"
-SHORT = "TiesL/spec-driven-guardrails"
+ORIGIN = "https://github.com/Example-Owner/Guard-Fixture.git"
+REPO = "github.com/Example-Owner/Guard-Fixture"
+SHORT = "Example-Owner/Guard-Fixture"
 DIAGNOSTICS = {
     "missing": "without a review marker for the current commit",
     "fail": "ci-593: fail",
@@ -276,12 +276,12 @@ def main():
         for value, different in ((REPO, False), ("other.example/" + SHORT, True)):
             run(value, command="gh pr merge 41 --repo " + value, different=different)
     elif ac == 5:
-        for remote in ("https://GitHub.com/TiesL/spec-driven-guardrails",
-                       "git@GitHub.com:TiesL/spec-driven-guardrails",
-                       "ssh://git@GitHub.com/TiesL/spec-driven-guardrails"):
+        for remote in ("https://GitHub.com/Example-Owner/Guard-Fixture",
+                       "git@GitHub.com:Example-Owner/Guard-Fixture",
+                       "ssh://git@GitHub.com/Example-Owner/Guard-Fixture"):
             for suffix in ("", ".git"):
                 origin(remote + suffix)
-                for value in ("GITHUB.COM/tIESl/SPEC-DRIVEN-GUARDRAILS", "github.com/TIESL/Spec-Driven-Guardrails.git"):
+                for value in ("GITHUB.COM/eXAMPLE-oWNER/GUARD-FIXTURE", "github.com/EXAMPLE-OWNER/Guard-Fixture.git"):
                     run(remote + suffix + "/" + value, command="gh pr merge 41 --repo " + value)
     elif ac == 6:
         origin("https://enterprise.example/" + SHORT)
@@ -290,7 +290,7 @@ def main():
                 host=host, different=host != "enterprise.example")
             run("explicit/" + str(host), command="gh pr merge 41 -R enterprise.example/" + SHORT, host=host)
     elif ac == 7:
-        for value in ("github.com/Someone/spec-driven-guardrails", "github.com/TiesL/another", "other.example/" + SHORT):
+        for value in ("github.com/Someone/Guard-Fixture", "github.com/Example-Owner/another", "other.example/" + SHORT):
             run(value, command="gh pr merge 41 --repo " + value, different=True)
         text = (root / "PRD.md").read_text()
         expect("this guard provides no merge protection for that other repository" in text,
