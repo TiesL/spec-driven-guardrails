@@ -62,7 +62,10 @@ fallback_detail() {
   local buffer="$1" worker watchdog rc
   command -v ruby >/dev/null 2>&1 || return 1
   set -m
-  ruby - "$buffer" "repos/{owner}/{repo}/pulls/$pr_number" "$pr_jq$metadata_jq" <<'RUBY' >"$buffer/worker-out" 2>"$buffer/worker-error" &
+  # Under load the kernel can refuse a job-control child's own setpgid; bash
+  # then reports it on its stderr before the launch's redirections apply. The
+  # group keeps that diagnostic, and nothing else, off the gate's stderr.
+  { ruby - "$buffer" "repos/{owner}/{repo}/pulls/$pr_number" "$pr_jq$metadata_jq" <<'RUBY' >"$buffer/worker-out" 2>"$buffer/worker-error" &
 require 'fiddle'
 require 'set'
 # Keep a dedicated gh group, plus private pipe identities for children that
@@ -219,7 +222,7 @@ RUBY
     kill -TERM "$worker"
     sleep 2
     kill -KILL -- "-$worker" ) >/dev/null 2>&1 &
-  watchdog=$!
+  watchdog=$!; } 2>/dev/null
   wait "$worker" 2>/dev/null
   rc=$?
   kill -KILL -- "-$worker" >/dev/null 2>&1
@@ -374,14 +377,15 @@ else
     started=$SECONDS
     remaining=$((120 - SECONDS + started))
     set -m
-    python3 -I "$helper" supervise "$own_dir/model-record-gate.sh" "$pr_number" "$epic_tmp" "$remaining" > "$epic_tmp/output" 2> "$epic_tmp/error" &
+    # As in fallback_detail: only bash's launch diagnostics go to /dev/null.
+    { python3 -I "$helper" supervise "$own_dir/model-record-gate.sh" "$pr_number" "$epic_tmp" "$remaining" > "$epic_tmp/output" 2> "$epic_tmp/error" &
     epic_pid=$!
     ( sleep "$remaining" || { : > "$epic_tmp/watchdog-failed"; kill -TERM "$epic_pid"; exit 1; }
       : > "$epic_tmp/timed-out"
       kill -TERM "$epic_pid"
       sleep 2
       kill -KILL -- "-$epic_pid" ) >/dev/null 2>&1 &
-    epic_watchdog=$!
+    epic_watchdog=$!; } 2>/dev/null
     wait "$epic_pid" 2>/dev/null
     epic_rc=$?
     kill -TERM -- "-$epic_watchdog" >/dev/null 2>&1
