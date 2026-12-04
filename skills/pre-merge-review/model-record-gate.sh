@@ -31,6 +31,12 @@ if [ -r "$own_dir/../../lib/changes.sh" ]; then
   . "$own_dir/../../lib/changes.sh"
   answered_yes "$project_root" process-multi-agent-roles && opted_in=1
 fi
+# Copy only the helper's known cause lines; stdout and the verdict stay as they are.
+epic_causes() {
+  grep '^epic traversal incomplete: ' "$epic_tmp/error" >&2
+  [ ! -e "$epic_tmp/timed-out" ] || echo 'epic traversal incomplete: deadline (whole-evaluation watchdog)' >&2
+  [ ! -e "$epic_tmp/watchdog-failed" ] || echo 'epic traversal incomplete: watchdog failed' >&2
+}
 unchecked() {
   echo "warning: model-record-gate $1; skipping the incomplete check." >&2
   [ "$opted_in" -eq 0 ] || echo "role-play-unchecked: $1"
@@ -351,7 +357,7 @@ else
     if [ "$recognition_rc" -ne 2 ]; then
       first="$(head -n 1 "$epic_tmp/recognition-output")"
       if [ "$recognition_rc" -ne 0 ]; then
-        unchecked 'epic recognition incomplete'
+        epic_causes; unchecked 'epic recognition incomplete'
       else
         case "$first" in
           'fetch-error|'*)
@@ -386,7 +392,7 @@ else
     if [ "$epic_rc" -eq 0 ]; then
       cat "$epic_tmp/output"; cat "$epic_tmp/error" >&2
     else
-      unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'
+      epic_causes; unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'
     fi
     rm -rf "$epic_tmp"
     exit 0
