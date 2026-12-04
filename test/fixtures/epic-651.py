@@ -2,6 +2,7 @@
 """Offline REST adapter and CLI assertions for A52. No production imports."""
 import fcntl
 import json
+import resource
 import shutil
 import signal
 import os
@@ -15,6 +16,20 @@ from urllib.parse import parse_qs
 STAMP = '2026-11-03T00:00:00Z'
 REPO = 'fixture/project'
 STAGES = ('Discovery', 'Planning', 'Test', 'Implementation')
+# A89 addendum 1: the published limits are pinned on the production source;
+# copied trees change them only for machine-speed margins (copied_tree below).
+GATE = 'skills/pre-merge-review/model-record-gate.sh'
+HELPER = 'lib/model-record-epic.py'
+READ_PIN = 'READ_SECONDS = 10\n'
+DEADLINE_PIN = 'remaining=$((120 - SECONDS + started))'
+WATCHDOG_SEAM = '( sleep "$remaining" ||'
+# Child CPU (user + system) of one scale-arm gate run; measured 14.2 s unloaded.
+SCALE_CPU_LIMIT = 60
+CAUSE = 'epic traversal incomplete: '
+READ_TIMEOUT = CAUSE + 'subprocess timeout'
+DEADLINE = CAUSE + 'deadline'
+WATCHDOG = CAUSE + 'deadline (whole-evaluation watchdog)'
+TIMEOUT_CAUSES = (READ_TIMEOUT, DEADLINE, WATCHDOG, CAUSE + 'watchdog failed')
 
 
 def marker(stage):
@@ -195,14 +210,36 @@ def respond(data, endpoint, args):
             # Runner starts gh in a separate session/group from the worker.
             # Its child also owns a separate group and must not outlive the gate.
             early_exit = fault.get('early_exit', False)
-            child = subprocess.Popen([sys.executable, '-c',
-                'import pathlib,time; pathlib.Path(' +
-                repr(os.environ['EPIC_LOG'] + '.orphan-ready') +
-                ').write_text(str(time.time())); time.sleep(' + str(fault.get('marker_after', 6)) + '); pathlib.Path(' +
-                repr(os.environ['EPIC_LOG'] + '.orphan-survived') +
-                ').touch(); time.sleep(20)'], start_new_session=True, stdin=subprocess.DEVNULL,
+            # A89 addendum 1 (S570): the child marks survival on an event, not a
+            # timer. It writes orphan-survived only once the fixture has created
+            # gate-returned after the gate returned, then keeps running; a child
+            # the gate's cleanup killed can never see that file. 120 s cap.
+            # A fault with marker_after keeps the timer witness (S583, #874).
+            log = os.environ['EPIC_LOG']
+            child = subprocess.Popen([sys.executable, '-c', '''
+import pathlib, sys, time
+log, after = sys.argv[1], sys.argv[2]
+pathlib.Path(log + '.orphan-ready').write_text(str(time.time()))
+if after:
+    time.sleep(float(after))
+    pathlib.Path(log + '.orphan-survived').touch()
+    time.sleep(20)
+    sys.exit()
+end = time.monotonic() + 120
+while time.monotonic() < end:
+    if pathlib.Path(log + '.gate-returned').exists():
+        pathlib.Path(log + '.orphan-survived').touch()
+        time.sleep(120)
+        break
+    time.sleep(0.1)
+''', log, str(fault.get('marker_after', ''))], start_new_session=True, stdin=subprocess.DEVNULL,
                 stdout=None if early_exit else subprocess.DEVNULL,
                 stderr=None if early_exit else subprocess.DEVNULL)
+            # The receipt (the copied watchdog's trigger) follows the child's
+            # ready event, so injection reached is an event too. Bounded poll.
+            end = time.monotonic() + 60
+            while not Path(log + '.orphan-ready').exists() and time.monotonic() < end:
+                time.sleep(0.05)
             Path(os.environ['EPIC_LOG'] + '.pids').write_text(json.dumps(
                 {'pids': [os.getpid(), child.pid], 'pgid': os.getpgrp(),
                  'child_pgid': os.getpgid(child.pid)}))
@@ -258,7 +295,13 @@ ATTRIBUTED = re.compile(r'(?:role-played|model-record): epic #\d+ (?:release PR 
                         r'model-record: epic #\d+ inherited Discovery, Planning, Test and Implementation checked for \d+ children$')
 
 
-def accepts(out, err, kind, names=(), absent=(), attributed=False, exact=None, line=None):
+def accepts(out, err, kind, names=(), absent=(), attributed=False, exact=None, line=None, causes=None, banned=()):
+    """causes: stderr must hold one of these exact lines (the cause that
+    ended the traversal, AC2 of #828); banned: stderr must hold none."""
+    if causes is not None and not set(causes) & set(err.splitlines()):
+        return False
+    if set(banned) & set(err.splitlines()):
+        return False
     blocks = '\n'.join(x for x in out.splitlines() if x.startswith('role-played: '))
     if attributed and kind != 'unchecked':
         if 'no record found' in out or any(x and not ATTRIBUTED.match(x) for x in out.splitlines()):
@@ -307,8 +350,19 @@ class Check:
         assert not accepts(wanted.replace('9999', '9998') + '\n', 'warning: x', 'unchecked', line=wanted)
         assert not accepts(wanted + '\n', '', 'unchecked', line=wanted)
         assert not accepts(wanted + '\nrole-played: stages missing: Test\n', 'warning: x', 'unchecked', line=wanted)
+        # Cause controls: the named cause line, a missing cause, a cause only as a
+        # substring, and a banned cause beside an accepted one.
+        u = 'role-play-unchecked: epic inheritance incomplete\n'
+        assert accepts(u, 'warning: x\n' + READ_TIMEOUT + '\n', 'unchecked', causes=(READ_TIMEOUT,))
+        assert not accepts(u, 'warning: x\n', 'unchecked', causes=(READ_TIMEOUT,))
+        assert not accepts(u, 'warning: x\n' + READ_TIMEOUT + ' (x)\n', 'unchecked', causes=(READ_TIMEOUT,))
+        assert accepts(u, 'warning: x\n' + DEADLINE + '\n', 'unchecked', causes=(DEADLINE, WATCHDOG), banned=(READ_TIMEOUT,))
+        assert not accepts(u, 'warning: x\n' + WATCHDOG + '\n' + READ_TIMEOUT + '\n', 'unchecked',
+                           causes=(DEADLINE, WATCHDOG), banned=(READ_TIMEOUT,))
 
-    def run(self, d, kind='pass', names=(), label='', gate=None, attributed=True, absent=(), exact=None, line=None):
+    def run(self, d, kind='pass', names=(), label='', gate=None, attributed=True, absent=(), exact=None, line=None,
+            causes=None, banned=(), timeout=135):
+        # timeout is a hang detector only (A89); its default is #874's row 11.
         self.arms += 1
         Path(self.env['EPIC_DATA']).write_text(json.dumps(d))
         for suffix in ('', '.counts', '.detail', '.slow', '.viol', '.conc', '.counts.lock', '.conc.lock'):
@@ -316,17 +370,39 @@ class Check:
         cmd = ['bash', str(gate or self.root / 'skills/pre-merge-review/model-record-gate.sh'), str(getattr(self, 'pr_number', 648))]
         try:
             p = subprocess.run(cmd, cwd=self.sandbox / 'project', env=self.env, text=True,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=135)
-            ok = p.returncode == 0 and accepts(p.stdout, p.stderr, kind, names, absent, attributed, exact, line)
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+            ok = p.returncode == 0 and accepts(p.stdout, p.stderr, kind, names, absent, attributed, exact, line, causes, banned)
             if not ok:
-                self.failures.append(f'{label}: expected {kind} {names}; exit={p.returncode}; stdout={p.stdout[:1500]!r}; stderr={p.stderr[:600]!r}')
+                cause = f' cause in {list(causes)}' if causes else ''
+                cause += f' never {list(banned)}' if banned else ''
+                self.failures.append(f'{label}: expected {kind} {names}{cause}; exit={p.returncode}; stdout={p.stdout[:1500]!r}; stderr={p.stderr[:600]!r}')
             viol = Path(self.env['EPIC_LOG'] + '.viol')
             if viol.exists():
                 self.failures.append(f'{label}: forbidden REST read: ' + '; '.join(sorted(set(viol.read_text().splitlines()))[:3]))
             return p
         except subprocess.TimeoutExpired:
-            self.failures.append(label + ': external 135s watchdog fired; gate did not bound traversal')
+            self.failures.append(f'{label}: external {timeout}s hang detector fired; gate did not bound traversal')
             return None
+
+    def copied_tree(self, name, gate=(), helper=()):
+        """<sandbox>/<name>/ with lib/*.sh symlinked and the gate and the epic
+        helper copied with (old, new) substitutions. Each old text must occur
+        exactly once in production, and the production source must keep the
+        published 10 s read and 120 s evaluation limits (static pins)."""
+        root = self.sandbox / name
+        (root / 'skills/pre-merge-review').mkdir(parents=True)
+        (root / 'lib').mkdir()
+        for lib in (self.root / 'lib').glob('*.sh'):
+            (root / 'lib' / lib.name).symlink_to(lib)
+        for rel, pin, subs in ((GATE, DEADLINE_PIN, gate), (HELPER, READ_PIN, helper)):
+            text = (self.root / rel).read_text()
+            for old in (pin,) + tuple(old for old, _ in subs):
+                if text.count(old) != 1:
+                    self.failures.append(f'{name}: {rel} holds {old!r} {text.count(old)} times, expected once')
+            for old, new in subs:
+                text = text.replace(old, new)
+            (root / rel).write_text(text)
+        return root / GATE
 
     def concurrent(self):
         try:
@@ -718,42 +794,49 @@ def scenario(n, t):
         t.run(a, 'unchecked', label='64 MiB aggregate response budget; each response under 8 MiB')
 
     elif n == 570:
+        # A89 addendum 1: the published 10 s read and 120 s evaluation limits are
+        # pinned statically (copied_tree); each arm's oracle is an event or CPU
+        # reading, and wall time only ends a red path (hang detector).
+        # Delayed timeline, production tree and real 10 s: the stub sleeps 11 s
+        # from its own start and the read timer starts at Popen, so load only
+        # delays the stub. The cause proves the read limit ended the call.
         d['_fault'] = {'key': 'issues/609/timeline', 'mode': 'delay'}
-        start = time.monotonic(); t.run(d, 'unchecked', label='10s subprocess timeout')
-        if time.monotonic() - start > 14: t.failures.append('10s subprocess was not killed promptly')
-        # Use the existing copied-gate seam (S572) to shorten only the
-        # deadline expression; exercise the unchanged production supervisor.
-        short = t.sandbox / 'short-deadline'
-        (short / 'skills/pre-merge-review').mkdir(parents=True)
-        (short / 'lib').symlink_to(t.root / 'lib', target_is_directory=True)
-        gate = short / 'skills/pre-merge-review/model-record-gate.sh'
-        source = (t.root / 'skills/pre-merge-review/model-record-gate.sh').read_text()
-        deadline = 'remaining=$((120 - SECONDS + started))'
-        assert source.count(deadline) == 1, 'deadline injection seam moved'
-        watchdog = '( sleep "$remaining" ||'
-        assert source.count(watchdog) == 1, 'watchdog injection seam moved'
-        # Fire SIGTERM before the collector's own deadline, so cleanup cannot
-        # race with its normal per-call timeout and hide the supervisor defect.
-        gate.write_text(source.replace(deadline, 'remaining=$((8 - SECONDS + started))')
-                        .replace(watchdog, '( sleep 3 ||'))
+        start = time.monotonic()
+        t.run(d, 'unchecked', label='S570 hang detection: delayed timeline ends on the 10 s read limit',
+              causes=(READ_TIMEOUT,))
+        print(f'S570 delayed-timeline arm: {time.monotonic() - start:.1f}s wall (not asserted)')
+        # Hung descendants on a copied tree: 600 s deadline, 60 s read limit, and
+        # a watchdog that fires on the receipt event instead of after a sleep, so
+        # the supervisor's SIGTERM cleanup always runs first, by construction.
+        gate = t.copied_tree('hung-descendant', gate=(
+            (DEADLINE_PIN, 'remaining=$((600 - SECONDS + started))'),
+            (WATCHDOG_SEAM, '( n=0; while [ ! -e "$EPIC_LOG.pids" ] && [ "$n" -lt 600 ]; do sleep 0.1; n=$((n + 1)); done\n'
+                            '      [ -e "$EPIC_LOG.pids" ] ||')),
+            helper=((READ_PIN, 'READ_SECONDS = 60\n'),))
         # Repository detail now belongs to unbounded compatibility recognition.
         # Fault the first bounded epic detail instead, after recognition, so
         # the unchanged early-parent-exit cleanup oracle exercises inheritance.
         for early_exit in (False, True):
             a = world(); a['_fault'] = {'key': 'issues/608' if early_exit else 'issues/609/timeline',
                                       'mode': 'hung-descendant', 'early_exit': early_exit}
-            label = 'early-parent-exit descendant cleanup' if early_exit else 'hung-call descendant cleanup'
+            label = ('S570 early-exit cleanup: early-parent-exit descendant' if early_exit
+                     else 'S570 orphan survival: hung-call descendant')
             receipt = Path(t.env['EPIC_LOG'] + '.pids')
             orphan = Path(t.env['EPIC_LOG'] + '.orphan-survived')
             ready = Path(t.env['EPIC_LOG'] + '.orphan-ready')
-            receipt.unlink(missing_ok=True); orphan.unlink(missing_ok=True); ready.unlink(missing_ok=True)
+            returned = Path(t.env['EPIC_LOG'] + '.gate-returned')
+            for marker_file in (receipt, orphan, ready, returned):
+                marker_file.unlink(missing_ok=True)
             groups = []
             supervisor = (os.getpid(), os.getpgrp())
-            sentinel = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
+            sentinel = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'],
                                         start_new_session=True, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
-                t.run(a, 'unchecked', label=label, gate=gate)
+                # The watchdog cause proves the supervisor's SIGTERM path did the
+                # cleanup; no 60 s read limit may have ended the call instead.
+                t.run(a, 'unchecked', label=label, gate=gate, causes=(WATCHDOG,), banned=(READ_TIMEOUT,))
+                returned.touch()
                 if not receipt.exists():
                     t.failures.append(label + ': injection not reached')
                 else:
@@ -761,26 +844,33 @@ def scenario(n, t):
                     groups = [record['pgid'], record['child_pgid']]
                     assert groups == record['pids'] and groups[0] != groups[1]
                     assert os.getpgrp() not in groups, 'fixture must own separate groups'
-                    # Wall time crosses process boundaries on older macOS Python too.
-                    # Wait past the child's write time, even if the gate returned early.
                     if not ready.exists():
-                        t.failures.append(label + ': child did not reach delay')
-                    else:
-                        time.sleep(max(0, float(ready.read_text()) + 6.5 - time.time()))
-                    alive = []
-                    for pid in record['pids']:
-                        try:
-                            os.kill(pid, 0)
-                            alive.append(pid)
-                        except ProcessLookupError:
-                            pass
-                    live_groups = []
-                    for group in groups:
-                        try:
-                            os.killpg(group, 0)
-                            live_groups.append(group)
-                        except ProcessLookupError:
-                            pass
+                        t.failures.append(label + ': child did not reach its survival watch')
+
+                    def survivors():
+                        alive = []
+                        for pid in record['pids']:
+                            try:
+                                os.kill(pid, 0)
+                                alive.append(pid)
+                            except ProcessLookupError:
+                                pass
+                        live_groups = []
+                        for group in groups:
+                            try:
+                                os.killpg(group, 0)
+                                live_groups.append(group)
+                            except ProcessLookupError:
+                                pass
+                        return alive, live_groups
+                    # Event, not a timer: the gate has returned. Wait until every
+                    # recorded PID and PGID is gone (reaped) or the marker appears.
+                    # 30 s is a hang detector; a survivor at the cap is red.
+                    end = time.monotonic() + 30
+                    alive, live_groups = survivors()
+                    while (alive or live_groups) and not orphan.exists() and time.monotonic() < end:
+                        time.sleep(0.1)
+                        alive, live_groups = survivors()
                     if alive or live_groups:
                         t.failures.append(f'{label}: surviving pids {alive}; '
                                           f'pgids {live_groups}')
@@ -806,7 +896,11 @@ def scenario(n, t):
                         pass
 
         # A shell scan blocks after detail acquisition: the whole-evaluation
-        # watchdog must cover this, independently of Python REST timeouts.
+        # bound must cover this, independently of the per-call read limit. A
+        # copied tree with a 30 s deadline and a 60 s read limit lets only the
+        # deadline end the blocked scan; the 120 s value is pinned statically.
+        gate = t.copied_tree('short-deadline', gate=((DEADLINE_PIN, 'remaining=$((30 - SECONDS + started))'),),
+                             helper=((READ_PIN, 'READ_SECONDS = 60\n'),))
         slow = t.sandbox / 'slow-scan'; slow.mkdir()
         awk = slow / 'awk'
         t.env['EPIC_REAL_AWK'] = shutil.which('awk')
@@ -820,47 +914,65 @@ exec "$EPIC_REAL_AWK" "$@"
         awk.chmod(0o755)
         saved = t.env['PATH']; t.env['PATH'] = str(slow) + os.pathsep + saved
         start = time.monotonic()
-        t.run(world(), 'unchecked', label='120s whole-evaluation watchdog includes shell scans')
-        if time.monotonic() - start > 130:
-            t.failures.append('whole evaluation exceeded 120s plus watchdog cleanup allowance')
+        t.run(world(), 'unchecked', label='S570 watchdog: whole-evaluation deadline includes shell scans', gate=gate,
+              causes=(DEADLINE, WATCHDOG), banned=(READ_TIMEOUT,))
+        print(f'S570 shell-scan arm: {time.monotonic() - start:.1f}s wall (not asserted)')
         if not Path(t.env['EPIC_LOG'] + '.slow').exists():
-            t.failures.append('shell-scan timeout injection was never reached')
+            t.failures.append('S570 watchdog: shell-scan timeout injection was never reached')
         t.env['PATH'] = saved
         # Scale arm: the normalized 19-child fixture, 300 unrelated issues and 0.8 s per gh call
-        # finishes checked inside the 120 s deadline, never reads an unrelated issue and overlaps its reads.
+        # finishes checked, never reads an unrelated issue and overlaps its reads. A copied
+        # 300 s deadline keeps the gate's own 120 s from deciding on a slow runner; speed is
+        # judged in child CPU time (A89), which does not grow while the gate waits for a core.
+        gate = t.copied_tree('scale-deadline', gate=((DEADLINE_PIN, 'remaining=$((300 - SECONDS + started))'),))
         a = normalized_608()
         unrelated = [f'issues/{6000+i}' for i in range(300)]
         for key in unrelated:
             a[key] = issue(int(key.split('/')[1]), 'unrelated'); a[key + '/comments'] = []
         a['_forbidden'] = unrelated + [k + '/comments' for k in unrelated]; a['_delay'] = 0.8
+        # RUSAGE_CHILDREN around the one gate run; no other fixture child ends
+        # between the two readings (the hung-arm sentinels are already reaped).
+        usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = usage.ru_utime + usage.ru_stime
         start = time.monotonic()
-        t.run(a, label='scale: 19 children, 300 unrelated issues, 0.8 s per gh call')
+        t.run(a, label='scale: 19 children, 300 unrelated issues, 0.8 s per gh call', gate=gate, timeout=330)
         elapsed = time.monotonic() - start
-        if elapsed >= 120: t.failures.append(f'scale arm took {elapsed:.0f}s, not under the 120s deadline')
+        usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = usage.ru_utime + usage.ru_stime - cpu
+        if cpu >= SCALE_CPU_LIMIT:
+            t.failures.append(f'scale arm used {cpu:.1f}s child CPU, not under {SCALE_CPU_LIMIT}s')
         peak = t.concurrent()
         if not 1 < peak <= 8: t.failures.append(f'scale arm observed {peak} concurrent gh calls; expected more than 1 and at most 8')
-        print(f'S570 scale arm: {elapsed:.0f}s, peak {peak} concurrent gh calls')
+        print(f'S570 scale arm: {elapsed:.0f}s wall, {cpu:.1f}s child CPU, peak {peak} concurrent gh calls')
 
     elif n == 571:
+        # AC3 of #828: every arm runs on a copied tree whose only difference is a
+        # 60 s per-call read limit, so a starved stub cannot hit the production
+        # 10 s limit (S570 exercises that, and copied_tree pins it). No arm may end
+        # on a timeout cause: a starved run is never green for the wrong reason.
+        gate = t.copied_tree('read-60', helper=((READ_PIN, 'READ_SECONDS = 60\n'),))
+
+        def run(*args, **kwargs):
+            return t.run(*args, gate=gate, banned=TIMEOUT_CAUSES, **kwargs)
         for key in ('', 'issues/608', 'issues/608/comments', 'issues/608/timeline', 'issues/609', 'pulls', 'issues/609/timeline', 'pulls/1609', 'issues/609/comments', 'issues/1609/comments', 'pulls/1609/reviews', 'issues/648/comments', 'pulls/648/reviews', 'pulls/648'):
             for status in (404, 500):
                 a = world(); a['_fault'] = {'key': key, 'status': status}
-                t.run(a, 'unchecked', label=f'{key} HTTP {status}')
+                run(a, 'unchecked', label=f'{key} HTTP {status}')
         # A timeline-only candidate that is gone (404/410) cannot carry a live field; any other failure is unchecked.
         for status, kind in ((404, 'pass'), (410, 'pass'), (500, 'unchecked')):
             a = world(); mention(a, 4400); a['_fault'] = {'key': 'issues/4400', 'status': status}
-            t.run(a, kind, label=f'timeline-only candidate HTTP {status}')
+            run(a, kind, label=f'timeline-only candidate HTTP {status}')
         # An eligible release PR whose closing reference does not exist is unchecked, never the legacy path.
         wanted = 'role-play-unchecked: closing reference #9999 on epic release PR #648 does not exist (HTTP 404)'
         a = world(); a['pulls/648']['body'] += '\nCloses #9999'; a['_missing'] = ['9999']
-        t.run(a, 'unchecked', label='eligible release, covered children, Closes #9999 is 404', line=wanted)
+        run(a, 'unchecked', label='eligible release, covered children, Closes #9999 is 404', line=wanted)
         a = world(); a['pulls/648']['body'] += '\nCloses #9999\nCloses #9998'; a['_missing'] = ['9998', '9999']
-        p = t.run(a, 'unchecked', label='lowest nonexistent closing reference first',
+        p = run(a, 'unchecked', label='lowest nonexistent closing reference first',
                   line=wanted.replace('9999', '9998'))
         if p and not p.stdout.startswith(wanted.replace('9999', '9998') + '\n'):
             t.failures.append('lowest nonexistent closing reference is not reported first: ' + repr(p.stdout))
         a = world(); a['pulls/648']['body'] += '\nCloses #9999'; a['_missing'] = ['9999']; a['issues/609/comments'] = []
-        t.run(a, 'unchecked', label='404 closing reference wins over a missing-child block', line=wanted)
+        run(a, 'unchecked', label='404 closing reference wins over a missing-child block', line=wanted)
     elif n == 572:
         for key in ('issues/608/timeline', 'pulls', 'issues/609/comments', 'pulls/1609/reviews', 'issues/609/timeline', 'issues/608', 'issues/609', 'pulls/1609'):
             a = world(); a['_fault'] = {'key': key, 'mode': 'malformed'}
