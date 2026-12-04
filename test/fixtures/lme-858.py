@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Scenario driver for S920-S934 (#858; A88, A83 addendum, A84).
+"""Scenario driver for S920-S934 (#858; A88, A83 addendum, A84) and S941-S945 (#884; A88 and A84
+addenda).
 
 Usage: python3 -I lme-858.py <repo root> <scenario number>
 Needs $SANDBOX (test/lib.sh sandbox_create). Prints `FAIL:` lines to stderr
@@ -64,7 +65,8 @@ merge.computing merge.conflict merge.parents merge.no-runner record.format
 record.keys record.types record.schema record.digest record.commands record.environment
 record.result record.platform record.repository record.pr record.stale record.runner-blob
 record.conflict log.url log.chunk-author log.chunk-run log.chunk-order log.chunk-count
-log.chunk-digest log.chunk-missing log.digest log.content""".split()
+log.chunk-digest log.chunk-missing log.digest log.content
+pr.not-runnable lookup.commits""".split()
 
 failures = []
 
@@ -296,6 +298,7 @@ class World(object):
         self.s["prs"][str(pr)] = {
             "number": pr, "state": state, "title": "Fixture PR %d" % pr, "body": "",
             "html_url": "https://github.com/%s/pull/%d" % (REPO, pr),
+            "user": {"login": LOGIN, "type": "User"},
             "head": {"sha": H, "ref": "feature/work", "repo": {"full_name": REPO}},
             "base": {"sha": B, "ref": base_ref, "repo": {"full_name": REPO}},
             "merge_commit_sha": M, "mergeable": mergeable}
@@ -1521,6 +1524,55 @@ def s928_repository_binding(proj, url, foreign_red, foreign_green):
         check(h.rc == 2 and "guard.pr-number" in h.err and not ran,
               "inherited GH_REPO=%s cannot be identified: exit %s, verify calls %s; expected exit 2 with "
               "guard.pr-number and no verify run; stderr: %s" % (repo, h.rc, ran, tail(h.err)))
+    s928_url_target_binds_sdg(proj, world, sdg_path)
+
+
+def s928_url_target_binds_sdg(proj, world, sdg_path):
+    """#884 AC19: an SDG URL target with an inherited foreign GH_REPO (and GH_HOST): `verify` judges SDG, the
+    repository the merge acts on. Either hook form of AC19 passes: GH_REPO unset or naming SDG, GH_HOST unset
+    or github.com."""
+    log = os.path.join(SANDBOX, "s928-bind-env.verify-log")
+    module = ("#!/bin/sh\nprintf '%%s|%%s|%%s\\n' \"$*\" \"${GH_REPO-<unset>}\" \"${GH_HOST-<unset>}\" >> %s\n"
+              % q(log)) + stub_module(STUB_BLOCKED[0], STUB_BLOCKED[1]).split("\n", 1)[1]
+    tree = mirror("s928-bind-env", module=module)
+    target = "https://" + sdg_path
+
+    def names_sdg(value):
+        v = value.lower().rstrip("/")
+        for prefix in ("https://", "http://"):
+            if v.startswith(prefix):
+                v = v[len(prefix):]
+        if v.endswith(".git"):
+            v = v[:-4]
+        return v in ("tiesl/spec-driven-guardrails", "github.com/tiesl/spec-driven-guardrails")
+
+    for i, extra in enumerate(({"GH_REPO": "Example-Owner/other-repo"},
+                               {"GH_REPO": "Example-Owner/other-repo", "GH_HOST": "example.invalid"})):
+        w = world("ghrepo-url-%d" % i, [target])
+        h = run_caller(w, [os.path.join(tree, "hooks", "git-guardrails")], proj.dir,
+                       data=hook_input(proj, "gh pr merge " + target), extra=extra)
+        ran = stub_calls(log)
+        inherited = " ".join("%s=%s" % kv for kv in sorted(extra.items()))
+        if not check(h.rc == 2 and "record.digest" in h.err and len(ran) == 1 and ran[0].split("|")[0] == "verify 7",
+                     "AC19 SDG URL target with inherited %s: exit %s, verify calls %s; expected `verify 7` and its "
+                     "blocked record.digest to block; stderr: %s" % (inherited, h.rc, ran, tail(h.err))):
+            continue
+        _, repo, host = ran[0].split("|")
+        check(repo == "<unset>" or names_sdg(repo),
+              "AC19 SDG URL target with inherited %s: verify ran with GH_REPO=%s, not unset or SDG" % (inherited, repo))
+        check(host in ("<unset>", "github.com"),
+              "AC19 SDG URL target with inherited %s: verify ran with GH_HOST=%s" % (inherited, host))
+    # the real verifier: no verify read under the inherited foreign GH_REPO, and SDG's own verdict decides
+    w = valid_world("s928-bind-url-real")
+    w.s["prs"][target] = copy.deepcopy(w.pull())
+    h = run_caller(w, [os.path.join(ROOT, "hooks", "git-guardrails")], proj.dir,
+                   data=hook_input(proj, "gh pr merge " + target), extra={"GH_REPO": "Example-Owner/other-repo"})
+    foreign = [c for c in h.calls if c.get("kind") in VERIFY_KINDS
+               and (c.get("env") or {}).get("GH_REPO") == "Example-Owner/other-repo"]
+    check(not foreign, "AC19 SDG URL target with inherited GH_REPO=Example-Owner/other-repo: verify read %s under "
+          "the foreign GH_REPO" % sorted(set(c.get("kind") for c in foreign)))
+    check(h.rc == 0 and "local.valid" in h.err, "AC19 SDG URL target, SDG PR 7 covered by a valid record: exit %s, "
+          "expected 0 with local.valid; stderr: %s" % (h.rc, tail(h.err)))
 
 
 
@@ -1571,6 +1623,7 @@ def s929():
 def dict_pr(H, B, M, pr=7):
     return {"number": pr, "state": "open", "title": "Fixture PR %d" % pr, "body": "",
             "html_url": "https://github.com/%s/pull/%d" % (REPO, pr),
+            "user": {"login": LOGIN, "type": "User"},
             "head": {"sha": H, "ref": "feature/work", "repo": {"full_name": REPO}},
             "base": {"sha": B, "ref": "main", "repo": {"full_name": REPO}},
             "merge_commit_sha": M, "mergeable": True}
@@ -1880,6 +1933,387 @@ def s934():
                        stderr=subprocess.STDOUT)
     check(r.returncode == 0, "strict check-traceability.sh exited %d: %s"
           % (r.returncode, tail(r.stdout.decode("utf-8", "replace"))))
+
+
+# --- #884: verify does not recommend a run that `run` refuses (A88 addendum) --------------
+
+NOT_RUNNABLE = "PR %d: no local macOS run for this pull request; the hosted macOS job is obligatory."
+OTHER = "someone-else"
+FORK = "someone/spec-driven-guardrails"
+VERIFY_KINDS = {"repo", "pr", "checks", "runs", "jobs", "annotations", "switch", "branches", "rules", "commit",
+                "tree", "user", "comments", "commits"}
+
+
+def run_world(name, kinds, record="none", ev=None):
+    """An own PR (D884-4 conditions hold) whose verdict today names `run`: no record, or only a stale one."""
+    ev = ev or evidence()
+    w = World(name, ev)
+    if record == "stale":
+        w.set_pr(7, ev.H2, ev.B, ev.commit(ev.tree, [ev.B, ev.H2], "merge H2 into B"))
+        w.set_comments(ev.runs[0]["comments"])
+    else:
+        w.set_comments([])
+    w.set_jobs(list(kinds))
+    return w
+
+
+def head_of(w):
+    return w.pull()["head"]["sha"]
+
+
+def commit_reads(r):
+    return [c for c in r.calls if c.get("kind") == "commits"]
+
+
+def expect_not_runnable(r, label, queued=False, pr=7):
+    """#884 AC12: blocked pr.not-runnable, exit 5, the exact D884-6 reason, no run hint."""
+    ok = expect(r, label, "blocked", "pr.not-runnable", waiter="continue" if queued else "stop")
+    if ok:
+        check(r.f["reason"] == NOT_RUNNABLE % pr, "%s: reason %r, expected exactly %r"
+              % (label, r.f["reason"], NOT_RUNNABLE % pr))
+    check("local-macos-evidence.sh run" not in r.out, "%s: the output names `local-macos-evidence.sh run`: %s"
+          % (label, r.out[:300]))
+    return ok
+
+
+FAILS = [
+    ("another repository's head", lambda w: w.pull()["head"].update(repo={"full_name": FORK})),
+    ("another author", lambda w: w.pull().update(user={"login": OTHER, "type": "User"})),
+    ("a commit authored by another account",
+     lambda w: w.s.update(compare={"accounts": {head_of(w): {"author": OTHER}}})),
+    ("a commit committed by another account",
+     lambda w: w.s.update(compare={"accounts": {head_of(w): {"committer": OTHER}}})),
+]
+
+
+def s941():
+    """#884 AC12: verify gives blocked pr.not-runnable where it would give the run hint."""
+    for fi, (flabel, mutate) in enumerate(FAILS):
+        for kinds, queued, jlabel in ((["capacity", "success", "success"], False, "a zero-step capacity cancel"),
+                                      (["queued:25", "success", "success"], True, "a job queued 25 minutes")):
+            for record in ("none", "stale"):
+                w = run_world("s941-%d-%d-%s" % (fi, queued, record), kinds, record)
+                mutate(w)
+                label = "%s, %s, %s" % (flabel, jlabel, "no record" if record == "none" else "only a stale record")
+                expect_not_runnable(verify(w), label, queued=queued)
+
+
+def s942():
+    """#884 AC13, AC14: verify fails closed, reads the commit list only on the run-hint path, and is otherwise
+    unchanged."""
+    ev = evidence()
+    X = ev.fx.X
+    fields = [
+        ("head.repo null", lambda p: p["head"].update(repo=None)),
+        ("head.repo.full_name missing", lambda p: p["head"]["repo"].pop("full_name")),
+        ("base.repo.full_name missing", lambda p: p["base"]["repo"].pop("full_name")),
+        ("user missing", lambda p: p.pop("user")),
+        ("user.login not a string", lambda p: p.update(user={"login": 7})),
+    ]
+    for i, (label, mutate) in enumerate(fields):
+        w = run_world("s942-f%d" % i, ["capacity", "success", "success"])
+        mutate(w.pull())
+        r = verify(w)
+        expect_not_runnable(r, "AC13 " + label)
+        check(not commit_reads(r), "AC13 %s: the commit list was read although the PR lookup refuses" % label)
+    s100 = [L857.centry(L857.synth(i)) for i in range(100)]
+    H = ev.H
+    data = [
+        ("the last commit is not H", {"1": L857.cpage(1, [L857.centry(X)])}),
+        ("ahead_by is not the number of commits", {"1": L857.cpage(2, [L857.centry(H)])}),
+        ("more than 250 commits", {"1": L857.cpage(251, s100)}),
+        ("page 2 is missing (truncated list)", {"1": L857.cpage(101, s100), "2": L857.cpage(101, [])}),
+        ("the pages disagree on ahead_by", {"1": L857.cpage(101, s100), "2": L857.cpage(102, [L857.centry(H)])}),
+        ("a non-final page holds fewer than 100 commits",
+         {"1": L857.cpage(101, s100[:99]), "2": L857.cpage(101, [L857.centry(L857.synth(99)), L857.centry(H)])}),
+        ("a SHA repeats", {"1": L857.cpage(3, [L857.centry(X), L857.centry(X), L857.centry(H)])}),
+        ("commits is missing", {"1": {"status": "ahead", "ahead_by": 1, "total_commits": 1}}),
+        ("commits is not a list", {"1": {"ahead_by": 1, "total_commits": 1, "commits": {"0": L857.centry(H)}}}),
+        ("a commit has author null", {"1": L857.cpage(1, [L857.centry(H, author=None)])}),
+        ("a commit has committer null", {"1": L857.cpage(1, [L857.centry(H, committer=None)])}),
+        ("a commit has no commit.author", {"1": L857.cpage(1, [L857.centry(H, commit_author=False)])}),
+        ("a login is not a string", {"1": L857.cpage(1, [L857.centry(H, author={"login": 7})])}),
+    ]
+    for i, (label, pages) in enumerate(data):
+        w = run_world("s942-d%d" % i, ["capacity", "success", "success"])
+        w.s["compare"] = {"pages": pages}
+        r = verify(w)
+        expect_not_runnable(r, "AC13 " + label)
+        if label == "more than 250 commits":
+            check(len(commit_reads(r)) == 1, "AC13 more than 250 commits: %d commit-list reads, expected page 1 "
+                  "alone" % len(commit_reads(r)))
+    for label, fault, extra, code in (
+            ("the commit-list call fails", {"stderr": "HTTP 502: Bad Gateway (https://api.github.com/)", "exit": 1},
+             None, "lookup.commits"),
+            ("the commit-list output is not JSON", {"stdout": "<html><body>Unicorn!</body></html>\n", "exit": 0},
+             None, "lookup.commits"),
+            ("the commit-list read outlives the 3 s test deadline", {"sleep": 40, "stdout": "{}\n", "exit": 0},
+             {"LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS": "3"}, "lookup.timeout")):
+        w = run_world("s942-x-" + code + str(len(label)), ["capacity", "success", "success"])
+        w.s["fail"] = {"commits": fault}
+        r = verify(w, extra=extra, timeout=90)
+        expect(r, "AC13 " + label, "blocked", code, waiter="stop")
+        check(commit_reads(r), "AC13 %s: the commit list was never requested" % label)
+        check(r.elapsed < 30, "AC13 %s: verify took %.0f s" % (label, r.elapsed))
+    # the commit list is read on the run-hint path only, once, for exactly B...H of the lookup
+    w = run_world("s942-own", ["capacity", "success", "success"])
+    r = verify(w)
+    expect_missing(r, "AC14 an own PR without a record")
+    reads = [c["argv"] for c in commit_reads(r)]
+    want = "repos/%s/compare/%s...%s" % (REPO, ev.B, ev.H)
+    check(len(reads) == 1 and any(a.split("?")[0].lstrip("/").endswith(want) and "per_page=100" in a
+                                  and "page=1" in a for a in reads[0]) and "--paginate" not in reads[0],
+          "AC13 an own PR without a record: commit-list reads %s, expected one read of %s?per_page=100&page=1"
+          % (reads, want))
+    w = run_world("s942-own-stale", ["capacity", "success", "success"], record="stale")
+    r = verify(w)
+    expect_stale(r, "AC14 an own PR with only a stale record")
+    check(len(commit_reads(r)) == 1, "AC13 an own PR with only a stale record: %d commit-list reads, expected 1"
+          % len(commit_reads(r)))
+    no_read = []
+    w = valid_world("s942-n0", ["success"] * 3)
+    w.pull()["head"]["repo"] = None
+    w.pull().pop("user")
+    no_read.append(("a hosted-green PR with malformed origin fields", w, "hosted-green", "hosted.green"))
+    w = valid_world("s942-n1", ["success"] * 3)
+    w.pull()["head"]["repo"] = {"full_name": FORK}
+    no_read.append(("AC14 a hosted-green PR from another repository", w, "hosted-green", "hosted.green"))
+    w = valid_world("s942-n2")
+    w.pull()["head"]["repo"] = {"full_name": FORK}
+    no_read.append(("AC14 a PR from another repository with a current valid record", w, "local-valid", "local.valid"))
+    w = run_world("s942-n3", ["capacity", "success", "success"])
+    w.pull()["head"]["repo"] = {"full_name": FORK}
+    no_read.append(("condition 1 failing", w, "blocked", "pr.not-runnable"))
+    w = run_world("s942-n4", ["capacity", "success", "success"])
+    w.pull()["user"] = {"login": OTHER}
+    no_read.append(("condition 2 failing", w, "blocked", "pr.not-runnable"))
+    w = run_world("s942-n5", ["queued:19", "success", "success"])
+    no_read.append(("no coverable job (queued 19 minutes)", w, "capacity-pending", "jobs.queued"))
+    w = run_world("s942-n6", ["failed", "success", "success"])
+    no_read.append(("no coverable job (a started failure)", w, "blocked", "jobs.started-failed"))
+    for label, w, verdict, code in no_read:
+        r = verify(w)
+        expect(r, label, verdict, code)
+        check(not commit_reads(r), "AC13 %s: the commit list was read off the run-hint path" % label)
+
+
+def s943():
+    """#884 AC15: the waiter and the guard relay pr.not-runnable and start nothing."""
+    proj = Project("s943-proj", SDG_ORIGIN)
+    green = valid_world("s943-green", ["success"] * 3)
+    failed = valid_world("s943-failed", ["failed", "success", "success"])
+
+    def cycles(r):
+        return re.findall(r"(?m)^wait-for-ci: verify (\S+) (\S+):", r.out + r.err)
+
+    def started(r):
+        return [c for c in r.calls if c["argv"][:2] in (["pr", "comment"], ["repo", "clone"]) or "POST" in c["argv"]]
+
+    line = "wait-for-ci: verify blocked pr.not-runnable: " + NOT_RUNNABLE % 7
+    # waiter=stop: one cycle, exit 1 at once (a later phase would end a waiter that keeps polling)
+    w = run_world("s943-stop", ["capacity", "success", "success"])
+    w.pull()["head"]["repo"] = {"full_name": FORK}
+    w.s["phases"] = [{"counter": "verify", "from": 3, "set": {"jobs": failed.s["jobs"], "checks": failed.s["checks"],
+                                                              "annotations": {}}}]
+    r = waiter(w, proj)
+    check(r.rc == 1 and cycles(r) == [("blocked", "pr.not-runnable")],
+          "waiter, waiter=stop: exit %s after cycles %s, expected exit 1 after one blocked pr.not-runnable"
+          % (r.rc, cycles(r)))
+    check(line in (r.out + r.err).split("\n"), "waiter: no line %r; output: %s" % (line, tail(r.out + r.err)))
+    check("local-macos-evidence.sh run" not in r.out + r.err, "waiter: the output still carries the run hint")
+    check(not started(r), "waiter: it started `run` or wrote to GitHub")
+    # waiter=continue while a coverable job is queued: it waits, then the hosted job ends it
+    w = run_world("s943-continue", ["queued:25", "success", "success"])
+    w.pull()["head"]["repo"] = {"full_name": FORK}
+    w.s["phases"] = [{"counter": "verify", "from": 3, "set": {"jobs": green.s["jobs"], "checks": green.s["checks"],
+                                                              "annotations": {}}}]
+    r = waiter(w, proj)
+    seen = cycles(r)
+    check(r.rc == 0 and seen[:2] == [("blocked", "pr.not-runnable")] * 2 and seen[-1:] == [("hosted-green", "hosted.green")],
+          "waiter, waiter=continue: exit %s after cycles %s, expected pr.not-runnable twice, then hosted green"
+          % (r.rc, seen))
+    check("local-macos-evidence.sh run" not in r.out + r.err, "waiter (queued): the output still carries the run hint")
+    check(not started(r), "waiter (queued): it started `run` or wrote to GitHub")
+    # the merge guard and merge-preflight.sh block with the code and the reason
+    w = run_world("s943-guard", ["capacity", "success", "success"])
+    w.pull()["head"]["repo"] = {"full_name": FORK}
+    h = hook(w, proj)
+    p = preflight(w, proj)
+    check(h.rc == 2 and "blocked" in h.err and "pr.not-runnable" in h.err and NOT_RUNNABLE % 7 in h.err,
+          "guard: exit %s, expected 2 naming blocked, pr.not-runnable and the reason: %s" % (h.rc, tail(h.err)))
+    check("local-macos-evidence.sh run" not in h.err, "guard: the block still carries the run hint")
+    check((p.rc, p.out, p.err) == (h.rc, h.out, h.err), "merge-preflight.sh and the hook differ (exit %s vs %s)"
+          % (p.rc, h.rc))
+    check(not started(h) and not started(p), "guard: it started `run` or wrote to GitHub")
+
+
+SDG_ORIGINS = ["https://github.com/TiesL/spec-driven-guardrails", "https://github.com/TiesL/spec-driven-guardrails.git",
+               "git@github.com:TiesL/spec-driven-guardrails", "git@github.com:TiesL/spec-driven-guardrails.git",
+               "ssh://git@github.com/TiesL/spec-driven-guardrails",
+               "ssh://git@github.com/TiesL/spec-driven-guardrails.git"]
+REWRITES = [None, ("url.git@github.com:.insteadOf", "https://github.com/"),
+            ("url.https://github.com/.insteadOf", "git@github.com:"),
+            ("url.https://github.com/.insteadOf", "ssh://git@github.com/"),
+            ("url.git@github.com:.insteadOf", "https://example.invalid/")]
+
+
+def s944():
+    """#884 AC18, AC20: the waiter recognises SDG as the guard does under url.<base>.insteadOf; the origin
+    forms are counted correctly."""
+    stub_tree, stub_log = logged_stub("s944-stub", GOOD_HOSTED[0], GOOD_HOSTED[1])
+    for oi, origin in enumerate(SDG_ORIGINS):
+        for ri, rw in enumerate(REWRITES):
+            proj = Project("s944-p%d-%d" % (oi, ri), origin)
+            if rw:
+                sh(["git", "-C", proj.dir, "config", "--add", rw[0], rw[1]])
+            want = not (rw and origin.startswith(rw[1]))
+            w = valid_world("s944-w%d-%d" % (oi, ri), ["success"] * 3)
+            r = run_caller(w, [os.path.join(stub_tree, "wait-for-ci.sh"), "7"], proj.dir,
+                           extra={"WAIT_FOR_CI_INITIAL_WAIT": "0", "WAIT_FOR_CI_POLL_INTERVAL": "0"}, timeout=60)
+            waiter_sdg = bool(stub_calls(stub_log))
+            h = run_caller(w, [os.path.join(stub_tree, "hooks", "git-guardrails")], proj.dir,
+                           data=hook_input(proj, "gh pr merge 7"))
+            hook_sdg = bool(stub_calls(stub_log))
+            label = "origin %s, rewrite %s" % (origin, "%s %s" % rw if rw else "none")
+            check(waiter_sdg == hook_sdg == want,
+                  "AC18 %s: the waiter says SDG=%s, the hook SDG=%s, expected both %s (the hook's insteadOf rule)"
+                  % (label, waiter_sdg, hook_sdg, want))
+    # the finding's arm: an https origin rewritten to ssh, a coverable job and a valid record
+    proj = Project("s944-finding", "https://github.com/TiesL/spec-driven-guardrails.git")
+    sh(["git", "-C", proj.dir, "config", "--add", "url.git@github.com:.insteadOf", "https://github.com/"])
+    w = valid_world("s944-finding-w")
+    r = waiter(w, proj)
+    check("the CI verdict is green (local-valid)" not in r.out + r.err,
+          "AC18 an insteadOf-rewritten origin: the waiter reported the local-valid green verdict")
+    check(not [c for c in r.calls if c.get("kind") in ("pr", "user", "comments", "switch", "runs", "jobs")],
+          "AC18 an insteadOf-rewritten origin: the waiter called verify (%s)"
+          % sorted(set(c.get("kind") for c in r.calls)))
+    # AC20: no text calls the accepted origin forms "four"; both waiter copies stay byte-identical
+    copies = [os.path.join(ROOT, "wait-for-ci.sh"), os.path.join(ROOT, "templates", "wait-for-ci.sh")]
+    blobs = []
+    for path in copies:
+        with open(path, "rb") as f:
+            blobs.append(f.read())
+        for n, line in enumerate(blobs[-1].decode("utf-8").split("\n"), 1):
+            if re.search(r"\bfour\b", line, re.I):
+                check("four lines" in line, "AC20 %s:%d still counts four forms: %s"
+                      % (os.path.relpath(path, ROOT), n, line.strip()))
+    check(blobs[0] == blobs[1], "AC20/AC18: wait-for-ci.sh and templates/wait-for-ci.sh differ")
+
+
+def collapse(text):
+    return re.sub(r"\s+", " ", text)
+
+
+FORBIDDEN = re.compile(r"\brisks?\b|\bunsafe\b|\bsafety\b|\bsafe\b|\bforg(e|ed|ery|ing)\b|\battacker|\bmalicious|"
+                       r"\buntrusted\b|guards against|execut\w* (\w+ ){0,2}code", re.I)
+WORKFLOW_CLAUSE = ("; when it reports a missing record, the orchestrating session runs "
+                   "`\"$SPEC_DRIVEN_GUARDRAILS_DIR/local-macos-evidence.sh\" run <pr-number>`, only for the "
+                   "maintainer's own pull requests. For any other pull request the hosted macOS job is obligatory.")
+SKILL_SENTENCE = ("Any role, or an orchestrating session on its own judgment, may merge a work-item PR into the "
+                  "release branch once the CI verdict is green under WORKFLOW.md, including any valid A83 local "
+                  "macOS replacement, and all tests pass.")
+PRD_DELTA = [
+    "`run` accepts only the maintainer's own pull requests: its head repository is its base repository, its "
+    "author is the authenticated login, and every commit of the PR that is not on the base has the authenticated "
+    "login as author and as committer (by GitHub account; committer `web-flow` is accepted when the author is "
+    "the login). It refuses any other PR before any clone, and a PR whose origin or commit data is missing, "
+    "incomplete or beyond 250 commits counts as refused (design A84; #884).",
+    "`verify` never names a local run as the next step for a PR that `run` refuses; it reports `blocked` with its "
+    "own reason code.",
+    "Neither are local runs of other contributors' pull requests.",
+]
+
+
+def s945():
+    """#884 AC16, AC17, AC21-AC26: `--help` and the public and reserved texts, in neutral words."""
+    r = subprocess.run([MODULE, "--help"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    text = r.stdout.decode("utf-8", "replace")
+    check(r.returncode == 0, "--help exited %s" % r.returncode)
+    m = re.search(r"(?ms)^run <pr-number>$(.*?)^verify <pr-number>$", text)
+    run_sec = collapse(m.group(1)) if m else ""
+    check(m, "AC16 --help has no `run <pr-number>` section before `verify <pr-number>`")
+    for what, pattern in (("the maintainer's own pull requests", r"maintainer's own pull requests"),
+                          ("condition 1 (head repository is the base repository)", r"head repository.*base repository"),
+                          ("condition 2 (author is the authenticated login)", r"author.*authenticated login"),
+                          ("condition 3 (every commit's author and committer)", r"committer"),
+                          ("the 250-commit bound", r"\b250\b"),
+                          ("the fail-closed rule", r"fails? closed|incomplete"),
+                          ("the exit 2 refusal", r"\bexits? (with )?2\b|\bexit (code )?2\b"),
+                          ("nothing cloned for a refused PR",
+                           r"before (anything|any \w+) is cloned|before any clone|nothing is cloned")):
+        check(re.search(pattern, run_sec), "AC16 --help under `run` does not state %s" % what)
+    ex = re.search(r"2 usage, prerequisite or malformed lookup([^;]*);", collapse(text))
+    check(ex and re.search(r"maintainer|refus", ex.group(1)),
+          "AC16 --help's exit-code line for 2 does not name the refusal: %r" % (ex.group(0) if ex else None))
+    groups = collapse(text)
+    q_grp = re.search(r"blocked, waiter=continue only while a coverable job is still queued(.*?)blocked, waiter=stop",
+                      groups)
+    s_grp = re.search(r"blocked, waiter=stop(.*)$", groups)
+    check(q_grp and "pr.not-runnable" in q_grp.group(1).split(), "AC16 --help does not list pr.not-runnable in "
+          "the blocked group that continues only while a coverable job is queued")
+    check(s_grp and "lookup.commits" in s_grp.group(1).split(), "AC16 --help does not list lookup.commits with "
+          "the blocked, waiter=stop lookup codes")
+    bad = FORBIDDEN.search(text)
+    check(not bad, "AC16 --help carries wording about risk, executing code, safety or forgery: %r"
+          % (bad.group(0) if bad else None))
+    # AC17: WORKFLOW.md and its copies carry D884-5 verbatim
+    for rel in ("WORKFLOW.md", "AGENTS.md", os.path.join("policy", "WORKFLOW.md"),
+                os.path.join("adapters", "codex", "AGENTS.md")):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            body = collapse(f.read())
+        check(body.count(WORKFLOW_CLAUSE) == 1, "AC17 %s does not carry the D884-5 clause verbatim once" % rel)
+    # AC21, AC24: CHANGELOG v0.11.0
+    with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+        log = f.read()
+    unrel = re.search(r"(?ms)^## Unreleased$(.*?)(?=^## )", log)
+    check(unrel and not unrel.group(1).strip(), "AC24 the Unreleased section is not empty")
+    sec = re.search(r"(?ms)^## v0\.11\.0 .*?(?=^## )", log)
+    sec = sec.group(0) if sec else ""
+    check(sec, "CHANGELOG.md has no v0.11.0 section")
+    check(not re.search(r"shipped\s+`?off`?", sec), "AC21 the v0.11.0 section still says the switch shipped off")
+    bullets = re.findall(r"(?ms)^- (#[0-9]+)(.*?)(?=^- |^## |\Z)", sec)
+    order = [b[0] for b in bullets]
+    check(order.count("#884") == 1, "AC24 the v0.11.0 section holds %d #884 entries, expected 1" % order.count("#884"))
+    if "#884" in order and "#860" in order:
+        check(order.index("#884") > order.index("#860"), "AC24 the #884 entry is not after the #860 entry")
+    entry = collapse("".join(b[1] for b in bullets if b[0] == "#884"))
+    for what, pattern in (("the maintainer's own pull requests", r"maintainer's own pull requests"),
+                          ("the exit 2 refusal", r"exit 2"), ("the new code", r"pr\.not-runnable"),
+                          ("the waiter and the guard", r"wait-for-ci\.sh"), ("the insteadOf fix", r"insteadOf"),
+                          ("the GH_REPO fix", r"GH_REPO")):
+        check(re.search(pattern, entry), "AC24 the #884 entry does not state %s" % what)
+    bad = FORBIDDEN.search(entry)
+    check(not bad, "AC24 the #884 entry carries wording about risk, executing code or forgery: %r"
+          % (bad.group(0) if bad else None))
+    # AC22: the release-branch merge condition is one sentence (D884-8)
+    with open(os.path.join(ROOT, "skills", "release-branch-workflow", "SKILL.md"), encoding="utf-8") as f:
+        skill = collapse(f.read())
+    check(SKILL_SENTENCE in skill, "AC22 skills/release-branch-workflow/SKILL.md does not carry D884-8 verbatim")
+    check("once this holds:" not in skill, "AC22 the colon before a stand-alone sentence is still there")
+    # AC23: A83-A89 headings carry `— Accepted <date>`
+    with open(os.path.join(ROOT, "ARCHITECTURE.md"), encoding="utf-8") as f:
+        arch = f.read()
+    heads = re.findall(r"(?m)^### (A8[3-9]) .*$", arch)
+    check(sorted(heads) == ["A83", "A84", "A85", "A86", "A87", "A88", "A89"], "AC23 A83-A89 headings: %s" % heads)
+    for line in re.findall(r"(?m)^### A8[3-9] .*$", arch):
+        check(re.search(r" — Accepted [0-9]{4}-[0-9]{2}-[0-9]{2}$", line) and not re.search(r"Planning|proposed", line),
+              "AC23 heading without the `— Accepted <date>` label: %s" % line)
+    # AC25: PRD F80 carries the delta, in neutral words
+    with open(os.path.join(ROOT, "PRD.md"), encoding="utf-8") as f:
+        prd = f.read()
+    f80 = re.search(r"(?ms)^### F80 — .*?(?=^### |\Z)", prd)
+    f80 = collapse(f80.group(0)) if f80 else ""
+    for i, sentence in enumerate(PRD_DELTA):
+        check(sentence in f80, "AC25 PRD F80 does not carry delta sentence %d (Product): %s..." % (i + 1, sentence[:60]))
+    bad = FORBIDDEN.search(f80)
+    check(not bad, "AC25 PRD F80 carries wording about risk, executing code or forgery: %r"
+          % (bad.group(0) if bad else None))
+    # AC26: ARCHITECTURE.md holds the D884-6 text and the new codes
+    check("PR <n>: no local macOS run for this pull request; the hosted macOS job is obligatory." in arch,
+          "AC26 ARCHITECTURE.md does not carry the D884-6 reason text")
+    for code in ("pr.not-runnable", "lookup.commits"):
+        check(code in arch, "AC26 ARCHITECTURE.md does not name %s" % code)
 
 
 def main():

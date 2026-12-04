@@ -14,7 +14,9 @@ nothing else, against one fixture repository and one open PR:
   gh api [--method M|-X M] PATH [-f k=v] [-F k=v|k=@file] [--input F]
          [--jq|-q EXPR] [--paginate] [-H H] [--silent]
      PATH: user, repos/O/N, repos/O/N/pulls/N, repos/O/N/issues/N/comments
-           (GET, POST), repos/O/N/issues/comments/ID (GET)
+           (GET, POST), repos/O/N/issues/comments/ID (GET),
+           repos/O/N/compare/B...H?per_page=N&page=K (GET; #884, served by
+           lme-884-compare.py from the bare repository's B..H)
 
 `--jq` accepts a pipe of simple paths only (`.a.b`, `.[0]`, `.[]`,
 `.[].a`). Anything else exits 64 naming the invocation, so a Module that
@@ -28,14 +30,45 @@ SHA once that many PR queries were answered), `head_when_file`
 comments), `fail_record_post` (POST of a body holding the v1 schema fails),
 `lost_post`/`swap_post` (1-based post ordinal returned as 404, or returned
 with the body of the post before it).
+
+#884 (A84 addendum "Seams"): the PR object carries `user.login` (the
+fixture login) by default. `pr_edit` ([[dotted path, value], ...]; value
+"__absent__" drops the key) changes the served PR object, `pr_state` its
+`state`, `clone_fail` makes `repo clone` fail, `compare` configures the
+compare pages (see lme-884-compare.py) and `compare_fault` ({exit, stdout,
+stderr, sleep}) replaces every compare answer.
 """
 import fcntl
+import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
+import time
+import urllib.parse
 
 SCHEMA_MARK = '"schema":"sdg.local-macos-evidence/1"'
+_spec = importlib.util.spec_from_file_location(
+    "lme884compare", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lme-884-compare.py"))
+COMPARE = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(COMPARE)
+
+
+def edit_pr(obj, edits):
+    """Apply [[dotted path, value]] edits; "__absent__" drops the key."""
+    for path, value in edits or []:
+        keys = path.split(".")
+        cur = obj
+        for k in keys[:-1]:
+            cur = cur.get(k) if isinstance(cur, dict) else None
+        if not isinstance(cur, dict):
+            continue
+        if value == COMPARE.ABSENT:
+            cur.pop(keys[-1], None)
+        else:
+            cur[keys[-1]] = value
+    return obj
 
 
 def die(msg, code=1):
@@ -247,13 +280,39 @@ def do_api(state, argv, args):
         return emit(argv, repo_obj(state), expr, silent)
     if p == "%s/pulls/%d" % (base, pr) and method == "GET":
         head, basesha, merge = pr_identity(state)
-        return emit(argv, {
-            "number": pr, "state": "open",
+        return emit(argv, edit_pr({
+            "number": pr, "state": state.get("pr_state", "open"),
             "html_url": "https://github.com/%s/pull/%d" % (state["repo"], pr),
+            "user": {"login": state["login"], "type": "User"},
             "head": {"sha": head, "ref": "feature", "repo": {"full_name": state["repo"]}},
             "base": {"sha": basesha, "ref": state["base_ref"], "repo": {"full_name": state["repo"]}},
             "merge_commit_sha": merge, "mergeable": None if merge is None else True,
-        }, expr, silent)
+        }, state.get("pr_edit")), expr, silent)
+    m = re.match(r"^%s/compare/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$" % re.escape(base), p)
+    if m and method == "GET":
+        f = state.get("compare_fault")
+        if f:
+            if f.get("sleep"):
+                time.sleep(f["sleep"])
+            if "stdout" in f:
+                sys.stdout.write(f["stdout"])
+            if f.get("stderr"):
+                sys.stderr.write(f["stderr"] + "\n")
+            sys.exit(f.get("exit", 0))
+        query = urllib.parse.parse_qs(path.partition("?")[2])
+        try:
+            number = int(query.get("page", ["1"])[0])
+            per_page = int(query.get("per_page", ["250"])[0])
+        except ValueError:
+            unsupported(argv)
+        value, missing = COMPARE.page(state.get("compare"), state["bare"], state["repo"], m.group(1),
+                                      m.group(2), number, per_page, state["login"])
+        if missing:
+            die("gh: Not Found (HTTP 404)", 1)
+        if isinstance(value, str):
+            sys.stdout.write(value)
+            return
+        return emit(argv, value, expr, silent)
     if p == "%s/issues/%d/comments" % (base, pr):
         if method == "POST":
             if "body" not in fields:
@@ -341,6 +400,8 @@ def dispatch(state, argv):
         if not rest or len(rest) > 2:
             unsupported(argv)
         check_repo(state, rest[0])
+        if state.get("clone_fail"):
+            die("fatal: could not read from remote repository (fake gh: clone_fail)", 128)
         target = rest[1] if len(rest) == 2 else rest[0].split("/")[-1]
         sys.exit(subprocess.run(["git", "clone", "-q"] + extra + [state["bare"], target]).returncode)
     if cmd == "pr" and args[:1] == ["view"]:

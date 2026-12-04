@@ -14,7 +14,8 @@ and rejects every other invocation with exit 64 (logged as `unlisted`):
   gh api [-H H] [--paginate] [--slurp] [--jq|-q EXPR] PATH   (GET only)
      PATH: user
            repos/R/pulls, repos/R/pulls/N, repos/R/pulls/N/commits
-           repos/R/compare/BASE...HEAD
+           repos/R/compare/BASE...HEAD           (kind guard-compare)
+           repos/R/compare/BASE...HEAD?per_page=&page=   (kind commits; #884)
            repos/R/issues/N/comments[?per_page=&page=]
            repos/R/actions/workflows/macos.yml/runs[?head_sha=&event=&per_page=]
            repos/R/actions/runs/RUN/jobs[?filter=&per_page=]
@@ -36,8 +37,9 @@ jobs_all{RUN: [job]} (older attempts, only with filter=all),
 annotations{JOB: [annotation]}, switch{REF: text}, branches{REF: object},
 rules{REF: [rule]}, behind_by, marker (default true), now (unused here),
 fail{KIND: {stdout, stderr, exit, sleep}}, phases[{counter, from, set}],
-trees_truncated[SHA]. Every invocation is appended to `calls` as one JSON
-line {argv, kind, unlisted, env}; env holds GH_REPO and GH_HOST as gh saw
+trees_truncated[SHA], compare (the #884 commit-list pages, served by
+lme-884-compare.py from the bare repository; fault kind `commits`).
+Every invocation is appended to `calls` as one JSON line {argv, kind, unlisted, env}; env holds GH_REPO and GH_HOST as gh saw
 them (null when unset). The fake itself ignores both. Counters: `verify` counts generic GETs of
 repos/R/pulls/N without --jq (one per verify call), `checks` counts `gh pr
 checks` calls. A phase whose counter has reached `from` overrides state keys
@@ -45,6 +47,7 @@ with `set` for that call and later ones.
 """
 import base64
 import fcntl
+import importlib.util
 import json
 import os
 import re
@@ -52,6 +55,11 @@ import subprocess
 import sys
 import time
 import urllib.parse
+
+_spec = importlib.util.spec_from_file_location(
+    "lme884compare", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lme-884-compare.py"))
+COMPARE = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(COMPARE)
 
 
 def die(msg, code=1):
@@ -303,6 +311,21 @@ def do_api(state, args, log):
         pr = state["prs"].get(m.group(1)) or not_found()
         return emit([{"sha": g(pr, "head", "sha"), "commit": {"message": "fixture change"}}], expr)
     m = re.match(r"^compare/(.+)\.\.\.([0-9a-f]{40})$", rest)
+    if m and "page" in query:
+        kind("commits"); fault(state, "commits")
+        try:
+            number = int(query["page"][0])
+            per_page = int(query.get("per_page", ["250"])[0])
+        except ValueError:
+            raise Unlisted("compare page " + qs)
+        value, missing = COMPARE.page(state.get("compare"), state["bare"], state["repo"], m.group(1),
+                                      m.group(2), number, per_page, state["login"])
+        if missing:
+            not_found()
+        if isinstance(value, str):
+            sys.stdout.write(value)
+            return
+        return emit(value, expr)
     if m:
         kind("guard-compare")
         return emit({"behind_by": state.get("behind_by", 0), "ahead_by": 1}, expr)

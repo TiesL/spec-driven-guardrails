@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Scenario driver for S875-S890 (#857; A83 "Run and record", A84).
+"""Scenario driver for S875-S890 (#857; A83 "Run and record", A84) and S936-S940 (#884; A84 addendum
+"`run` executes only the maintainer's own code").
 
 Usage: python3 -I lme-857.py <repo root> <scenario number>
 Needs $SANDBOX (test/lib.sh sandbox_create). Prints `FAIL:` lines to stderr
@@ -852,6 +853,322 @@ def s890():
           % (r.returncode, tail(r.stdout.decode("utf-8", "replace"))))
     check(os.path.isfile(MODULE) and os.access(MODULE, os.X_OK),
           "F80's Interface local-macos-evidence.sh is not an executable file at the repository root")
+
+
+# --- #884: `run` accepts only the maintainer's own pull requests (A84 addendum) ---------
+
+SHARED = "PR %d: no local macOS run for this pull request; the hosted macOS job is obligatory."
+OTHER = "someone-else"
+FORK = "someone/fixture-repo"
+PERSONAL = "fixture-maintainer@example.invalid"
+NOREPLY = "fixture-maintainer@users.noreply.github.com"
+
+
+def gh_set(fx, **kw):
+    """Change the fake gh state of a fixture after it was built."""
+    st = fx.state()
+    st.update(kw)
+    with open(fx.state_path, "w") as f:
+        json.dump(st, f)
+
+
+def gh_calls(fx):
+    if not os.path.exists(fx.calls):
+        return []
+    with open(fx.calls) as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def compare_arg(argv):
+    for a in argv:
+        if "/compare/" in a:
+            return a
+    return None
+
+
+def is_lookup(argv):
+    return argv[:1] == ["api"] and any(re.search(r"(^|/)repos/[^/]+/[^/]+/pulls/%d$" % PR, a.split("?")[0])
+                                       for a in argv[1:])
+
+
+def is_write(argv):
+    return argv[:2] == ["pr", "comment"] or "POST" in argv or any(a.lower() == "post" for a in argv)
+
+
+def grow(fx, n, merge_base=False):
+    """Give PR 7 a head of H plus n further commits (and, with merge_base, a merge of B into the branch);
+    GitHub's merge ref follows (parents B then the new head). Returns the new head."""
+    work = os.path.join(fx.dir, "work")
+    g = lambda *a: sh(["git", "-C", work] + list(a), env=fx.gitenv)
+    tree = g("rev-parse", fx.H + "^{tree}")
+    head = fx.H
+    for i in range(n):
+        head = g("commit-tree", tree, "-p", head, "-m", "lme884 extra %d" % i)
+    if merge_base:
+        head = g("commit-tree", fx.tree, "-p", head, "-p", fx.B, "-m", "Merge main into feature")
+    merge = g("commit-tree", fx.tree, "-p", fx.B, "-p", head, "-m", "Merge head into B")
+    g("push", "-q", "-f", fx.bare, "%s:refs/pull/%d/head" % (head, PR), "%s:refs/heads/feature" % head,
+      "%s:refs/pull/%d/merge" % (merge, PR))
+    return head
+
+
+def synth(i):
+    return hashlib.sha1(("lme884-%d" % i).encode()).hexdigest()
+
+
+def centry(sha, author=LOGIN, committer=LOGIN, commit_author=True):
+    who = lambda w: {"login": w, "type": "User"} if isinstance(w, str) else w
+    commit = {"author": {"name": "Fixture Maintainer", "email": NOREPLY, "date": "2026-12-04T10:00:00Z"},
+              "committer": {"name": "Fixture Maintainer", "email": NOREPLY, "date": "2026-12-04T10:00:00Z"},
+              "message": "fixture commit"}
+    if not commit_author:
+        commit.pop("author")
+    return {"sha": sha, "commit": commit, "author": who(author), "committer": who(committer)}
+
+
+def cpage(ahead, commits):
+    return {"status": "ahead", "ahead_by": ahead, "behind_by": 0, "total_commits": ahead, "commits": commits}
+
+
+def refusal_line(err):
+    """The stderr line that leads with the shared sentence (after the usual `local-macos-evidence: ` prefix)."""
+    for line in err.splitlines():
+        text = line[len("local-macos-evidence: "):] if line.startswith("local-macos-evidence: ") else line
+        if text.startswith(SHARED % PR):
+            return text
+    return None
+
+
+def expect_not_runnable(fx, rc, out, err, label, names=(), compare_read=None, sentence=True):
+    """A refused PR (#884 AC1-AC10): exit 2, the reason, and the shared call-log assertions."""
+    check(rc == 2, "%s: exit %s, expected 2 (a refused pull request); stderr: %s" % (label, rc, tail(err)))
+    line = refusal_line(err)
+    if sentence:
+        if check(line, "%s: no stderr line starts with the shared sentence %r; stderr: %s"
+                 % (label, SHARED % PR, tail(err))):
+            for name in names:
+                alts = name if isinstance(name, tuple) else (name,)
+                check(any(a in line for a in alts), "%s: the refusal does not name %s: %s"
+                      % (label, " or ".join(repr(a) for a in alts), line))
+    else:
+        check(line is None, "%s: a failed commit-list lookup carries the shared sentence: %s" % (label, line))
+        check(err.strip() != "", "%s: no reason on stderr" % label)
+    calls = gh_calls(fx)
+    if compare_read is False:
+        check(not [c for c in calls if compare_arg(c)], "%s: the commit list was read (%s) although the PR "
+              "lookup alone refuses" % (label, [compare_arg(c) for c in calls if compare_arg(c)]))
+    check(not [c for c in calls if c[:2] == ["repo", "clone"]], "%s: `gh repo clone` ran for a refused PR" % label)
+    check(not [c for c in calls if is_write(c)], "%s: a PR comment was posted for a refused PR: %s"
+          % (label, [c for c in calls if is_write(c)][:2]))
+    check(not fx.order(), "%s: the identity check or the suite ran (%s)" % (label, " ".join(fx.order())))
+    check(not fx.records(), "%s: a v1 record comment was posted" % label)
+    check(not stdout_urls(out)[0], "%s: stdout printed record_comment_url=" % label)
+
+
+def expect_commit_list_read(fx, label, base, head, pages=1):
+    """The commit list B...H of the lookup's SHAs, explicit pages of 100, after the lookup and before the clone."""
+    calls = gh_calls(fx)
+    idx = [i for i, c in enumerate(calls) if compare_arg(c)]
+    got = []
+    for i in idx:
+        raw = compare_arg(calls[i])
+        for prefix in ("https://api.github.com/", "/"):
+            if raw.startswith(prefix):
+                raw = raw[len(prefix):]
+        path, _, qs = raw.partition("?")
+        query = dict((k, v) for k, v in [kv.partition("=")[::2] for kv in qs.split("&") if kv])
+        got.append((path, query.get("per_page"), query.get("page"), "--paginate" in calls[i]))
+    want = [("repos/%s/compare/%s...%s" % (REPO, base, head), "100", str(k), False) for k in range(1, pages + 1)]
+    check(got == want, "%s: commit-list reads %s, expected %s (gh api \"repos/<r>/compare/<B>...<H>?per_page=100"
+          "&page=<k>\", once per page, never --paginate)" % (label, got, want))
+    lookups = [i for i, c in enumerate(calls) if is_lookup(c)]
+    clones = [i for i, c in enumerate(calls) if c[:2] == ["repo", "clone"]]
+    if idx and lookups and clones:
+        check(lookups[0] < idx[0] and idx[-1] < clones[0],
+              "%s: the commit list is not read after the first PR lookup and before `repo clone` (lookup %s, "
+              "compare %s, clone %s)" % (label, lookups[0], idx, clones[0]))
+
+
+def expect_runs(fx, rc, out, err, label, base, head, pages=1):
+    expect_ok(fx, rc, out, err, label)
+    expect_commit_list_read(fx, label, base, head, pages)
+
+
+def s936():
+    """#884 AC1, AC2, AC8: the PR lookup alone refuses another repository's head, another author and
+    missing or malformed origin fields, before any commit-list read."""
+    arms = [
+        ("AC1 head in another repository", [["head.repo.full_name", FORK]], [FORK, REPO]),
+        ("AC2 PR by another author", [["user.login", OTHER]], [OTHER, LOGIN]),
+        ("AC8 head.repo null (a deleted fork)", [["head.repo", None]], [("head.repo", "head repository")]),
+        ("AC8 head.repo.full_name missing", [["head.repo.full_name", "__absent__"]], ["head.repo.full_name"]),
+        ("AC8 base.repo.full_name missing", [["base.repo.full_name", "__absent__"]], ["base.repo.full_name"]),
+        ("AC8 user missing", [["user", "__absent__"]], ["user"]),
+        ("AC8 user.login not a string", [["user.login", 7]], ["user.login"]),
+    ]
+    for i, (label, edits, names) in enumerate(arms):
+        fx = Fixture("s936-%d" % i, gh={"pr_edit": edits})
+        rc, out, err = fx.run()
+        expect_not_runnable(fx, rc, out, err, label, names=names, compare_read=False)
+
+
+def s937():
+    """#884 AC3, AC4, AC6, AC7: every commit of B...H by the login as author and committer, by account."""
+    def fixture(name, accounts):
+        fx = Fixture(name)
+        e1 = grow(fx, 1)
+        gh_set(fx, compare={"accounts": accounts(fx.H, e1)})
+        return fx, e1
+
+    refusals = [
+        ("AC3 a commit authored by another account", lambda h, e: {h: {"author": OTHER}}, lambda h, e: [h[:7], "author", OTHER]),
+        ("AC4 a commit committed by another account", lambda h, e: {e: {"committer": OTHER}},
+         lambda h, e: [e[:7], "committer", OTHER]),
+        ("AC6 committer web-flow, author another account", lambda h, e: {e: {"author": OTHER, "committer": "web-flow"}},
+         lambda h, e: [e[:7], OTHER]),
+        ("AC7 the maintainer's email text, another mapped account",
+         lambda h, e: {e: {"author": OTHER, "author_email": PERSONAL, "committer_email": PERSONAL}},
+         lambda h, e: [e[:7], OTHER]),
+    ]
+    for i, (label, accounts, names) in enumerate(refusals):
+        fx, e1 = fixture("s937-r%d" % i, accounts)
+        rc, out, err = fx.run()
+        expect_not_runnable(fx, rc, out, err, label, names=names(fx.H, e1))
+    runs = [
+        ("AC6 committer web-flow, author the login", lambda h, e: {h: {"committer": "web-flow"},
+                                                                   e: {"committer": "web-flow"}}),
+        ("AC7 email text differs in form, accounts are the login",
+         lambda h, e: {h: {"author_email": PERSONAL, "committer_email": NOREPLY},
+                       e: {"author_email": NOREPLY, "committer_email": PERSONAL}}),
+    ]
+    for i, (label, accounts) in enumerate(runs):
+        fx, e1 = fixture("s937-ok%d" % i, accounts)
+        rc, out, err = fx.run()
+        expect_runs(fx, rc, out, err, label, fx.B, e1)
+    # AC7: no script, spec or fixture text holds an email address other than the fixture-only forms (the
+    # git@github.com of an ssh remote or a url.git@github.com: config key is no address)
+    texts = [MODULE] + [os.path.join(ROOT, "test", "fixtures", f) for f in
+                        ("lme-857.py", "lme-857-gh.py", "lme-858.py", "lme-858-gh.py", "lme-884-compare.py")]
+    with open(os.path.join(ROOT, "TEST-SCENARIOS.md"), encoding="utf-8") as f:
+        scen = f.read()
+    m = re.search(r"(?ms)^## #884 .*?(?=^## |\Z)", scen)
+    check(m, "TEST-SCENARIOS.md has no ## #884 section")
+    bodies = [(t, open(t, encoding="utf-8").read()) for t in texts if os.path.exists(t)]
+    bodies.append(("TEST-SCENARIOS.md #884 section", m.group(0) if m else ""))
+    for name, body in bodies:
+        for addr in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", body):
+            check(addr.endswith("git@github.com") or addr.endswith("@example.invalid")
+                  or addr.endswith("@users.noreply.github.com"),
+                  "AC7: %s holds the email address %r; fixture text uses only @example.invalid or the "
+                  "users.noreply.github.com form" % (os.path.basename(name), addr))
+
+
+def s938():
+    """#884 AC5: the scope is B...H of the lookup: the base's commits are not the PR's code, a merge of the
+    base into the branch is."""
+    for i, (label, merge_author) in enumerate((("the merge commit by the login", None),
+                                               ("the merge commit authored by another account", OTHER))):
+        fx = Fixture("s938-%d" % i)
+        head = grow(fx, 0, merge_base=True)
+        accounts = {fx.B: {"author": OTHER, "committer": OTHER}}
+        if merge_author:
+            accounts[head] = {"author": merge_author}
+        gh_set(fx, compare={"accounts": accounts})
+        rc, out, err = fx.run()
+        if merge_author:
+            expect_not_runnable(fx, rc, out, err, "AC5 " + label, names=[head[:7], OTHER])
+        else:
+            expect_runs(fx, rc, out, err, "AC5 " + label + " (the base's commit B by another account)",
+                        fx.B, head)
+
+
+def s939():
+    """#884 AC9: the commit list fails closed; a failed read is a failed lookup."""
+    synth100 = [centry(synth(i)) for i in range(100)]
+    data = [
+        ("the last commit is not H", lambda fx: {"1": cpage(1, [centry(fx.X)])}, []),
+        ("ahead_by is not the number of commits", lambda fx: {"1": cpage(2, [centry(fx.H)])}, []),
+        ("page 2 is missing (truncated list)", lambda fx: {"1": cpage(101, synth100), "2": cpage(101, [])}, []),
+        ("the pages disagree on ahead_by", lambda fx: {"1": cpage(101, synth100), "2": cpage(102, [centry(fx.H)])}, []),
+        ("a non-final page holds fewer than 100 commits",
+         lambda fx: {"1": cpage(101, synth100[:99]), "2": cpage(101, [centry(synth(99)), centry(fx.H)])}, []),
+        ("a SHA repeats", lambda fx: {"1": cpage(3, [centry(fx.X), centry(fx.X), centry(fx.H)])},
+         [lambda fx: fx.X[:7]]),
+        ("commits is missing", lambda fx: {"1": {"status": "ahead", "ahead_by": 1, "total_commits": 1}}, []),
+        ("commits is not a list", lambda fx: {"1": {"ahead_by": 1, "total_commits": 1, "commits": {"0": centry(fx.H)}}},
+         []),
+        ("a commit has author null", lambda fx: {"1": cpage(1, [centry(fx.H, author=None)])}, [lambda fx: fx.H[:7]]),
+        ("a commit has committer null", lambda fx: {"1": cpage(1, [centry(fx.H, committer=None)])},
+         [lambda fx: fx.H[:7]]),
+        ("a commit has no commit.author", lambda fx: {"1": cpage(1, [centry(fx.H, commit_author=False)])},
+         [lambda fx: fx.H[:7]]),
+        ("a login is not a string", lambda fx: {"1": cpage(1, [centry(fx.H, author={"login": 7})])},
+         [lambda fx: fx.H[:7]]),
+    ]
+    for i, (label, pages, names) in enumerate(data):
+        fx = Fixture("s939-d%d" % i)
+        gh_set(fx, compare={"pages": pages(fx)})
+        rc, out, err = fx.run()
+        expect_not_runnable(fx, rc, out, err, "AC9 " + label, names=[n(fx) for n in names])
+    failed = [
+        ("the commit-list call fails", {"exit": 1, "stderr": "HTTP 502: Bad Gateway (https://api.github.com/)"}, None),
+        ("the commit-list output is not JSON", {"exit": 0, "stdout": "<html><body>Unicorn!</body></html>\n"}, None),
+        ("the read deadline expires", {"sleep": 40, "exit": 0, "stdout": "{}\n"},
+         {"LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS": "3"}),
+    ]
+    for i, (label, fault, extra) in enumerate(failed):
+        fx = Fixture("s939-f%d" % i, gh={"compare_fault": fault})
+        t0 = time.time()
+        rc, out, err = fx.run(extra=extra)
+        expect_not_runnable(fx, rc, out, err, "AC9 " + label, sentence=False)
+        check([c for c in gh_calls(fx) if compare_arg(c)],
+              "AC9 %s: the commit list was never requested" % label)
+        if extra:
+            check(time.time() - t0 < 30, "AC9 %s: the 3 s read deadline took %.0f s" % (label, time.time() - t0))
+    # the bound: 250 commits run (three explicit pages); 251 refuse from page 1 with no further read
+    fx = Fixture("s939-250")
+    head = grow(fx, 249)
+    rc, out, err = fx.run()
+    expect_runs(fx, rc, out, err, "AC9 250 commits", fx.B, head, pages=3)
+    fx = Fixture("s939-251")
+    head = grow(fx, 250)
+    rc, out, err = fx.run()
+    expect_not_runnable(fx, rc, out, err, "AC9 251 commits", names=["251"])
+    reads = [compare_arg(c) for c in gh_calls(fx) if compare_arg(c)]
+    check(len(reads) == 1 and "page=1" in reads[0],
+          "AC9 251 commits: commit-list reads %s, expected page 1 alone (ahead_by above 250 ends the read)" % reads)
+
+
+def s940():
+    """#884 AC10: lock, PR lookup, conditions 1 and 2, the closed check, condition 3, then `repo clone`."""
+    for i, (label, gh) in enumerate((
+            ("a closed PR from another repository", {"pr_state": "closed", "pr_edit": [["head.repo.full_name", FORK]]}),
+            ("a closed PR by another author", {"pr_state": "closed", "pr_edit": [["user.login", OTHER]]}),
+            ("a PR from another repository whose clone would fail",
+             {"clone_fail": True, "pr_edit": [["head.repo.full_name", FORK]]}))):
+        fx = Fixture("s940-r%d" % i, gh=gh)
+        rc, out, err = fx.run()
+        expect_not_runnable(fx, rc, out, err, "AC10 " + label, compare_read=False)
+        check("closed" not in (refusal_line(err) or ""), "AC10 %s: the refusal reports the closed state" % label)
+    fx = Fixture("s940-closed", gh={"pr_state": "closed"})
+    rc, out, err = fx.run()
+    check(rc == 1 and "closed" in err, "AC10 a closed own PR: exit %s, expected 1 \"is closed\" as today; stderr: %s"
+          % (rc, tail(err)))
+    check(not [c for c in gh_calls(fx) if compare_arg(c)], "AC10 a closed own PR: the commit list was read")
+    check(not [c for c in gh_calls(fx) if c[:2] == ["repo", "clone"]] and not fx.order(),
+          "AC10 a closed own PR: a clone or the suite ran")
+    fx = Fixture("s940-lock", gh={"pr_edit": [["head.repo.full_name", FORK]]})
+    os.makedirs(fx.lock)
+    write(os.path.join(fx.lock, "owner"), "pid 99999 from another run\n")
+    rc, out, err = fx.run(timeout=60)
+    calls = gh_calls(fx)
+    check(rc == 75, "AC10 a held lock: exit %s, expected 75 as today" % rc)
+    check(not [c for c in calls if is_lookup(c) or compare_arg(c)],
+          "AC10 a held lock: the PR lookup or the commit list was read before the lock (%s)" % calls[:4])
+    fx = Fixture("s940-run")
+    head = grow(fx, 149)
+    rc, out, err = fx.run()
+    expect_runs(fx, rc, out, err, "AC10 an own PR of 150 commits", fx.B, head, pages=2)
 
 
 def main():
