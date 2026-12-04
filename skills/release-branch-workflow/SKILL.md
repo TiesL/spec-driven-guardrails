@@ -150,6 +150,7 @@ above is clean and CI is green:
   the reset; it is not detected and gives no reminder of its own. A work-item
   merge into `release/*` continues without a reminder. Complete durable
   reporting before the merge; context reset stays human.
+- The release PR may use A83 on its own current merge tree; work-item records do not substitute for a release-wide run. The same human confirmation and holistic review are required. This applies in spec-driven-guardrails only.
 
 After the merge, release-scope temporary resources become due (role-contracts, Temporary role resources).
 
