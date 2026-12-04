@@ -22,21 +22,28 @@ point.
   comment chain plus one canonical v1 record comment. The design from #855
   (A83, F80) merged in the same PR. Applies to spec-driven-guardrails only;
   every other repository keeps the plain rule that CI is green.
-- #858: Add `local-macos-evidence.sh verify <pr>`, a typed CI verdict from
-  GitHub data. In spec-driven-guardrails only, the merge guard
-  (`hooks/git-guardrails`), `merge-preflight.sh` and `wait-for-ci.sh` take
-  their CI verdict from it, so a macOS job cancelled or queued for lack of
-  runner capacity can be covered by a current local record. A started failing
-  macOS job is never covered. Every other repository runs the unchanged code,
-  with no extra call and keeps the plain rule that CI is green. Shipped with
-  the repository switch `local-macos-fallback` off.
-- #859: State the CI-green rule with the local macOS fallback in `WORKFLOW.md`
-  (and its generated Codex copies) and in the `release-branch-workflow` skill,
-  for spec-driven-guardrails only; every other repository keeps the plain rule
-  that CI is green. This supersedes the one-time #799 and #850 interim
-  decisions on macOS runner capacity. Turn the switch on; it takes effect only
-  once this release is on `main` and the installed clone is updated. S927 now
-  checks the switch file's form, not its state.
+- #858: Add `local-macos-evidence.sh verify <pr>`, which prints a pull
+  request's typed CI verdict. In spec-driven-guardrails only, the merge guard
+  (`hooks/git-guardrails`, which `merge-preflight.sh` also runs) and
+  `wait-for-ci.sh` take their CI verdict from it, so a macOS job cancelled or
+  queued for lack of runner capacity can be covered by a current local record.
+  A started failing macOS job is never covered. Add the paragraph "CI green
+  with the local macOS fallback" to `WORKFLOW.md` and its copies `AGENTS.md`,
+  `policy/WORKFLOW.md` and `adapters/codex/AGENTS.md`; it supersedes the
+  one-time #799 and #850 interim decisions on macOS runner capacity. Change the
+  merge condition in the `release-branch-workflow` skill to "the CI verdict is
+  green under WORKFLOW.md". Add the switch file `local-macos-fallback`, shipped
+  `off`. The fallback applies to spec-driven-guardrails only; every other
+  repository runs the unchanged code, with no extra call, and keeps the plain
+  rule that CI is green.
+- #859: Turns the switch `local-macos-fallback` on, for spec-driven-guardrails
+  only. It takes effect only once this release is on `main` and the installed
+  clone is updated. Adds to the `release-branch-workflow` skill that the
+  release PR may use the local macOS evidence on its own current merge tree
+  (spec-driven-guardrails only; the same human confirmation and holistic review
+  apply). S927 now checks that the switch file holds a valid form (`off` or
+  `on`), not which state. Every other repository keeps the plain rule that CI
+  is green.
 - #860: Add `codex-role-launch.sh` and `docs/codex-role-launch.md`: a Codex
   role launched from an isolated clone can commit locally, with only that
   clone's `.git` writable. The launch refuses sandbox, approval and
@@ -57,8 +64,9 @@ Claude Code adopters need no action: the changed `WORKFLOW.md`, `git-guardrails`
 hook and `release-branch-workflow` skill reach them through the symlinked
 checkout. The new text and code act only in spec-driven-guardrails. Codex
 adopters (`adopt.sh --runtime codex`) should re-run `adopt.sh --runtime codex`:
-until then their managed `AGENTS.md` block is reported stale, because #859
-added a paragraph to `adapters/codex/AGENTS.md`. Codex adopters using
+until then their managed `AGENTS.md` block is reported stale, because #858
+added the paragraph "CI green with the local macOS fallback" to
+`adapters/codex/AGENTS.md`. Codex adopters using
 `adopt.sh --runtime codex --hooks` should also run
 `adopt.sh --runtime codex --hooks` again to clear the `guard bundle: stale
 (warning)` report, because #858 changed `hooks/git-guardrails`, which is in the
