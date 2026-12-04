@@ -17628,7 +17628,7 @@ The runner emits a canonical versioned JSON record with repository, PR number, H
 
 **A83 addendum — SDG only and one repository switch (D853-1, D853-2, D858-1; #858, #859; 2026-12-03).** Human decision D853-1 supersedes D855-1 Q5 for epic #853, and D853-2 narrows it: the fallback serves development of this repository (SDG) by its maintainer on the maintainer's own Mac only. Trusted evidence stays a record and log chain under the maintainer's own authenticated login (D855-1 Q3); there is no design for other contributors' records, other machines or non-macOS machines. The following A83 text is superseded: Q5 under "Resolved maintainer decisions"; in "Work split, authority and effort", "and adopter documentation" and "and migration" in item (4), and the two sentences from "Existing native/optional Codex guard installs are adoption-managed" through "do not silently change". Item (4) now reads "Release/main rollout: live branch-rule inspection and turning the repository switch on (#859)". Wherever A83 implies a per-base enabled state, the enabled state is one versioned repository switch read from SDG's default-branch tip, not per base and not per machine (D858-1); A88 gives its path, format and read location. Every repository other than SDG keeps the merge guard, `merge-preflight.sh` and the CI waiter exactly as before (A88 "Recognising SDG"). The rest of A83 stands, including D855-1 Q1–Q4, the capacity condition, the evidence limit and the accepted contract text.
 
-### A84 — Local macOS run-and-record Interface and evidence format (#857; epic #853) — Planning 2026-12-03
+### A84 — Local macOS run-and-record Interface and evidence format (#857; epic #853) — Accepted 2026-12-03
 
 **Scope and placement.** This is an Implementation refinement of accepted A83, not a new merge rule. Put the single Module at repository root as `local-macos-evidence.sh`, matching F80's `run <pr-number>` and future `verify <pr-number>` Interface. Its implementation owns GitHub lookup, clone, execution, evidence publication and, in #858, verification. Keep test fakes behind one internal command adapter for `gh` and git; production resolves real commands, while fixtures substitute controlled executables through a private runner setting or sourced test adapter, never a public `run` flag. This is a real Seam because live and fixture command adapters both exist. Keep record parsing in the Module so the future guard, preflight and waiter gain Leverage from one Interface; deleting it would recreate that logic in three callers, establishing its Depth and Locality.
 
@@ -17712,10 +17712,9 @@ The accepted `TEST_JOBS` alternatives in the revised execution paragraph are QA 
    - AC10: a closed fork-head PR gives exit 2 with S; a fork-head PR whose `repo clone` would fail gives exit 2 and no clone call; a closed own PR gives exit 1 "is closed" and no `compare` call. For a passing run, the order in the log is the PR lookup, then 1 to 3 compare pages, then `repo clone`.
    - AC16: QA may pin `--help` text.
 
-**AC consistency (#884 AC1–AC11, AC16, AC25).** No AC is contradicted. Three clarifications, none a narrowing of intent:
+**AC consistency (#884 AC1–AC11, AC16, AC25).** No AC is contradicted. Two clarifications, none a narrowing of intent:
 
 - AC1/AC2/AC10: the lock is still taken before the lookup, so with another run holding it a foreign PR exits 75 before the precondition; no code runs either way. AC1's Given has no held lock.
-- AC9: inside refinement 4's "truncated, mismatched or incomplete" this design also refuses a repeated SHA, a page whose `ahead_by` differs from page 1's, and a short non-final page. A response that is not JSON is a failed call, not a data refusal. Recommend Product name these in AC9, or read them as covered.
 - AC25: A84 now states the three conditions, the commit-list read and its bounds.
 
 **Effort (#884 as a whole, re-estimated).** Medium, not the Review's "small".
@@ -17723,7 +17722,7 @@ The accepted `TEST_JOBS` alternatives in the revised execution paragraph are QA 
 - Developer: small to medium. One precondition function of about 60 lines with the run mode, the run wiring, the `verify` insertion, `--help`, the waiter rewrite rule in both copies, the comment and CHANGELOG lines, and the one hook line once the maintainer authorises it.
 - QA: medium. Two fake endpoints and the `user.login` default, about 20 `run` arms, about 15 `verify` arms, the AC18 parity table, one S928 arm, pin-list and scenario texts.
 
-### A87 — A Codex role launch grants only its resolved Git directories for local commits (#860; epic #853; F81)
+### A87 — A Codex role launch grants only its resolved Git directories for local commits (#860; epic #853; F81) — Accepted 2026-12-03
 
 Status: Proposed, with the write-grant and command-denial decisions resolved by [D860-1](https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7370304013) and the exec-policy and temporary-directory decisions resolved by [D860-2](https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7373059014) (option A and T1; the GitHub tunnel is out of #860). Amended after D860-2 at `ac98b28ce3501c455c3ca9445f2916dd49b710fa`. Addendum after PR #865 Review round 1 at `d8d6ba5a2b2916c76fcab35944e511490f27b5bd` (see "Addendum: Review round 1"); the containment of the `.git` grant and the `-c` allowlist are resolved by [D860-3](https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7376340649) (F1-A plus F1-B; allowlist). Planning on `wip/860-codex-roles-commit` at `1ba29253fac5b877ce924e2c5043fdf5689f4067`, narrowed after Product's AC1/AC2 update at `8f5a1c2d014449f71361eb541bbd59f085de1534`. A69 for #716/PR #770 is absent from this clone, so integration with that pending launch decision is stated as an Interface requirement rather than an edit to its text.
 
@@ -17795,7 +17794,7 @@ Status: Proposed, with the write-grant and command-denial decisions resolved by 
 <!-- model-record: stage=Planning model="gpt-6-sol" -->
 <!-- model-record: stage=Planning model="claude-opus-5-5" -->
 
-### A85 — Overlap independent static validations inside `check` while retaining its verdict (#854; epic #853)
+### A85 — Overlap independent static validations inside `check` while retaining its verdict (#854; epic #853) — Accepted 2026-12-03
 
 Status: Architect, Planning, 2026-12-03. Base `release/853-pipeline-friction-2` via `wip/854-speed-up-slow-scenarios` at `871c8758ebf51392ec4d7fc0e2114b96bdf18a55`. Human D854-2 permits speeding the shipped `check` only with identical verdicts. This entry chooses the implementation route; it changes no scenario meaning.
 
@@ -17809,7 +17808,7 @@ Status: Architect, Planning, 2026-12-03. Base `release/853-pipeline-friction-2` 
 
 **A85 addendum — implemented overlap set is wider than the text above (#854; Architect, Planning, 2026-12-03).** The Developer's `check` overlaps six validators (no-Dutch, SIGPIPE race, quote-break, traceability, one-definition lint, scenario-file sync), runs the per-script `shellcheck` calls one per core, and moves the step-3b `__pycache__` cleanup to step 0. Verdict: this is within A85, not a design defect. A85 chose "bounded internal overlap of independent static validations" inside the `check` Module and named traceability and scenario-file sync as the first two. It also made the Performance gate binding: a miss needs fresh measured attribution before further optimization. The Developer's round 1 (three validators plus shellcheck) missed the 0.5 ratio, and step timestamps showed the remaining sequential scans on the critical path. That is the attribution A85 asks for, so the other four overlaps follow from the gate. Interface, Seam and verdict rules are unchanged: same CLI, same report positions, same `report_error` counts, each launched validator is waited on, and a failed `wait` or missing output file counts as a failure. The sequence stays serial per script for `shellcheck` (one process per script, warnings printed in list order), and no test suites run in parallel. The cleanup move is the one change that is not a pure overlap. It is safe because it is `check`'s only write to the target, now made before any background walk starts, and no earlier step reads `__pycache__`. It runs under the same condition as before. Rules that bind the implementation: every overlapped validator runs on every invocation where it ran before, and any later change to the early-start set needs the same identical-verdict proof. This addendum decides nothing about S895's fault coverage (QA's note 2) or scenario text.
 
-### A88 — `verify`: typed verdict from GitHub data without a clone, one repository switch, SDG-only wiring of guard and waiter (#858; epic #853; F80, F43) — Planning 2026-12-03
+### A88 — `verify`: typed verdict from GitHub data without a clone, one repository switch, SDG-only wiring of guard and waiter (#858; epic #853; F80, F43) — Accepted 2026-12-04
 
 **Scope and placement.** Implementation refinement of accepted A83 (with its D853-1/D853-2 addendum) and A84; no new merge rule. `verify <pr-number>` is the second subcommand of the one Module `local-macos-evidence.sh`. It owns every job-state rule, record and log-chain parse, SHA comparison, switch read and base-rule read. The merge guard and the CI waiter only call it and act on its output; `merge-preflight.sh` already pipes into the guard, so hook and preflight agree by construction (AC7). Deletion test: without `verify`, these rules would reappear in the hook and the waiter. Depth: a one-argument Interface hides about a dozen GitHub reads and the whole v1 evidence check. `verify` needs only `gh` and `python3`: no clone, no fetch and no local git, because it runs inside the PreToolUse hook and must finish within that hook's timeout. The Developer confirms the current default timeout, since `settings/session-hooks.json` sets none for `git-guardrails`. The internal Seam stays A84's: a fake `gh` on the caller PATH. Private test settings, never flags: `LOCAL_MACOS_EVIDENCE_TEST_NOW` (epoch seconds for the 20-minute rule) and `LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS`.
 
@@ -18075,13 +18074,11 @@ Depth and Locality: no new Module, Interface or Seam. The invariant stays in S92
 
 **AC consistency (#884 AC12–AC20, AC25).** No AC is contradicted.
 - AC12 and AC13: the code is `pr.not-runnable`, and the failed-call code is `lookup.commits` (stop), as AC13 asks the Architect to name.
-- AC19: the hook line Product proposed is replaced by the binding in point 3. The Then clause stands, and the wording is the maintainer's (OR43).
-- AC17 (OR43 text, a recommendation only): Product's sentence "with every commit authored and committed by that login" omits the accepted `web-flow` committer. Adding "(GitHub's own `web-flow` committer is accepted for the maintainer's web edits)" would make it exact.
-- AC18 confirmed. AC20 is done in this entry. AC23 is left to the Developer after D5. AC25: A88 now lists the new code in its blocked group.
+- AC18 confirmed. AC20 is done in this entry. AC25: A88 now lists the new code in its blocked group.
 
-**Open maintainer decisions:** the AC19 hook wording (OR43), together with Product's D5 and OR43 items. No other decision is needed.
+**Open maintainer decisions:** none. D5 is decided (D884-9), and the AC19 hook line in point 3 applies as written unless the maintainer says otherwise (#884 authorisation).
 
-### A86 — Balance three macOS case shards from measured slow cases (#856; epic #853; F43; proposed 2026-12-03)
+### A86 — Balance three macOS case shards from measured slow cases (#856; epic #853; F43) — Accepted 2026-12-03
 
 Status: proposed, Architect, Planning. Base `release/853-pipeline-friction-2` at `871c8758ebf51392ec4d7fc0e2114b96bdf18a55`. The weights and acceptance measurement must come from complete hosted macOS runs after #854 is integrated; the earlier `9d1bd99` measurements demonstrate skew but are not the weights for this change.
 
@@ -18098,7 +18095,7 @@ Status: proposed, Architect, Planning. Base `release/853-pipeline-friction-2` at
   - **A complete run must not depend on every shard passing.** The macOS matrix gets `fail-fast: false`, so a failing shard still lets the other two finish and print their sums; a failed shard that ran to its summary counts as ran, a cancelled one does not. The job stays red and blocking. This edits `.github/workflows/macos.yml`, so S219's pin changes with it, and it contradicts AC4's Given clause ("the unchanged `macos.yml`") and the "remain unchanged" sentence above: it needs the maintainer's decision (OR43) before the Developer edits the workflow. Without it, a complete run is only the latest attempt of each shard after re-running failed jobs, as for source run 47135050713.
   - **Load-sensitive cases are a separate `test` defect.** S412 (a 2.5 s hook deadline in `test/fixtures/role-stage-599.py`), S442 (a 6 s wait for the paused writer in `test/fixtures/codex-594.py`) and S860 (a 15 s subprocess timeout in `test/fixtures/backlog-724-cases.py`) assert fixed wall-clock bounds that a busy three-core runner can exceed. They predate #856; its assignment exposed them by co-locating the heaviest CPU users. The runner does not learn which cases are fragile. They route as `test` class findings to QA, then the Developer, as their own item that #856's acceptance run waits for.
   - **Acceptance order.** Land the report change and `fail-fast: false`; take one complete hosted run on that head and refresh the 75 CPU weights from it; then take the AC1 run on the committed head with the refreshed weights. D856-1 still governs a near-miss. If AC1 misses with CPU weights by more than a near-miss, the residual sits in the roughly 600 count-balanced unknown cases (about 1,900 s against 1,430 s in this run); the remaining lever is complete per-case timings, which the epic placed out of scope.
-### A89 — Contention-independent bounds for S412, S442 and S860 (#873; epic #853; blocks #856) — Planning 2026-12-03
+### A89 — Contention-independent bounds for S412, S442 and S860 (#873; epic #853; blocks #856) — Accepted 2026-12-03
 
 Status: **Planning**, Architect, on `wip/873-flaky-bounds` at base `0b34773`. Decisions in force: [D873-1](https://github.com/TiesL/spec-driven-guardrails/issues/873#issuecomment-7387382670) (S412's scenario text may restate its bound if AC2 and AC7 hold; every wall bound in S412's own fixture is in scope, other scenarios' bounds are out; 10 load runs per case) and D856-2(3). A86 is used on the #856 branch and A88 on the #858 branch, so this entry is A89. Class `test` (A28): only QA's fixtures and S412's scenario text change. No production code, runner, shard or workflow change.
 
