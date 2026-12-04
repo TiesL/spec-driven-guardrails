@@ -30,6 +30,53 @@ READ_TIMEOUT = CAUSE + 'subprocess timeout'
 DEADLINE = CAUSE + 'deadline'
 WATCHDOG = CAUSE + 'deadline (whole-evaluation watchdog)'
 TIMEOUT_CAUSES = (READ_TIMEOUT, DEADLINE, WATCHDOG, CAUSE + 'watchdog failed')
+# S571 (#828 finding s571-setpgid-stderr-under-load): under load the kernel can
+# refuse a job-control child's own setpgid. This preload library makes that
+# refusal deterministic without changing the process groups: in a forked,
+# not yet exec'd child, setpgid(own pid, ...) is performed for real and then
+# reported as EPERM, and each such report is appended to $S571_SETPGID_LOG.
+# Every other setpgid call passes through unchanged.
+EPERM_SOURCE = r'''
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#ifndef __APPLE__
+#include <dlfcn.h>
+#endif
+static pid_t loaded_in;
+__attribute__((constructor)) static void remember(void) { loaded_in = getpid(); }
+#ifdef __APPLE__
+#define REAL_SETPGID setpgid
+#else
+static int REAL_SETPGID(pid_t pid, pid_t pgid) {
+  static int (*real)(pid_t, pid_t);
+  if (!real) real = (int (*)(pid_t, pid_t))dlsym(RTLD_NEXT, "setpgid");
+  return real(pid, pgid);
+}
+#endif
+static int forced(pid_t pid, pid_t pgid) {
+  pid_t self = getpid();
+  int rc = REAL_SETPGID(pid, pgid);
+  if (pid != self || self == loaded_in) return rc;
+  const char *log = getenv("S571_SETPGID_LOG");
+  if (log) {
+    char line[64];
+    int fd = open(log, O_WRONLY | O_APPEND | O_CREAT, 0600);
+    if (fd >= 0) { snprintf(line, sizeof line, "%ld\n", (long)self); write(fd, line, strlen(line)); close(fd); }
+  }
+  errno = EPERM;
+  return -1;
+}
+#ifdef __APPLE__
+__attribute__((used)) static struct { const void *replacement, *replacee; } interpose[]
+  __attribute__((section("__DATA,__interpose"))) = {{(const void *)forced, (const void *)setpgid}};
+#else
+int setpgid(pid_t pid, pid_t pgid) { return forced(pid, pgid); }
+#endif
+'''
 
 
 def marker(stage):
@@ -973,6 +1020,50 @@ exec "$EPIC_REAL_AWK" "$@"
             t.failures.append('lowest nonexistent closing reference is not reported first: ' + repr(p.stdout))
         a = world(); a['pulls/648']['body'] += '\nCloses #9999'; a['_missing'] = ['9999']; a['issues/609/comments'] = []
         run(a, 'unchecked', label='404 closing reference wins over a missing-child block', line=wanted)
+        # Finding s571-setpgid-stderr-under-load (#828): a job-control child whose
+        # own setpgid is refused (EPERM_SOURCE) changes nothing the gate prints, at
+        # either background launch: the supervised traversal and, where Ruby
+        # exists, the dependency-failure fallback. A control run without the
+        # preload gives the expected output; the forced run must match it exactly.
+        darwin = sys.platform == 'darwin'
+        lib = t.sandbox / ('s571-eperm.dylib' if darwin else 's571-eperm.so')
+        source = t.sandbox / 's571-eperm.c'
+        source.write_text(EPERM_SOURCE)
+        try:
+            built = subprocess.run(['cc'] + (['-dynamiclib'] if darwin else ['-shared', '-fPIC']) + ['-o', str(lib), str(source)]
+                                   + ([] if darwin else ['-ldl']), capture_output=True, text=True).returncode == 0
+        except OSError:
+            built = False
+        if not built:
+            t.failures.append('S571 job-control EPERM: could not build the setpgid preload library with cc')
+            return
+
+        def gone_candidate():
+            a = world(); mention(a, 4400); a['_fault'] = {'key': 'issues/4400', 'status': 404}
+            return a
+        launches = [('supervised traversal', gate, 'pass')]
+        if shutil.which('ruby'):
+            fallback = t.copied_tree('no-helper')
+            (fallback.parents[2] / HELPER).unlink()
+            launches.append(('dependency-failure fallback', fallback, 'unchecked'))
+        else:
+            print('S571 job-control EPERM: Ruby is absent, so the fallback launch is unreachable here; that arm did not run')
+        preload = 'DYLD_INSERT_LIBRARIES' if darwin else 'LD_PRELOAD'
+        log = t.sandbox / 's571-setpgid'
+        for name, launch_gate, kind in launches:
+            label = 'S571 job-control EPERM: ' + name
+            control = t.run(gone_candidate(), kind, label=label + ' (control)', gate=launch_gate, banned=TIMEOUT_CAUSES)
+            log.unlink(missing_ok=True)
+            t.env[preload] = str(lib); t.env['S571_SETPGID_LOG'] = str(log)
+            try:
+                forced = t.run(gone_candidate(), kind, label=label, gate=launch_gate, banned=TIMEOUT_CAUSES)
+            finally:
+                del t.env[preload], t.env['S571_SETPGID_LOG']
+            if not (log.exists() and log.read_text().split()):
+                t.failures.append(f'{label}: no job-control setpgid was refused, so the injection never reached a launch')
+            if control and forced and (forced.returncode, forced.stdout, forced.stderr) != (control.returncode, control.stdout, control.stderr):
+                t.failures.append(f'{label}: a refused setpgid changed the gate output; control exit={control.returncode} '
+                                  f'stderr={control.stderr[:600]!r}; forced exit={forced.returncode} stderr={forced.stderr[:600]!r}')
     elif n == 572:
         for key in ('issues/608/timeline', 'pulls', 'issues/609/comments', 'pulls/1609/reviews', 'issues/609/timeline', 'issues/608', 'issues/609', 'pulls/1609'):
             a = world(); a['_fault'] = {'key': key, 'mode': 'malformed'}
