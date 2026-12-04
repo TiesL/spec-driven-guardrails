@@ -18023,3 +18023,78 @@ The fixtures change only at bounds, their messages and the measurement lines tha
 3. **AC4 "the wait still ends in a failure, not a hang".** It holds at 60 s. No conflict. AC6 and AC7 have no conflict.
 
 **Effort.** Design share: small (done here). Implementation: small (QA, about 15 changed lines in three fixtures plus two scenario sentences). Verification: medium, about 30 loaded runs (S412 at about 1–2 min each under load, S442 and S860 under 1 min each) plus 6 red runs. Roughly 1.5 to 2 hours of machine time.
+
+#### A89 addendum 1 (Architect, Planning, 2026-12-04): S570 and S571 under A89, and a timeout that names itself (#828; epic #853)
+
+Status: **Planning**, Architect, on `wip/828-slow-runner-timeouts` at base `1ab34cb`. Applies A89's principle to the three S570 bounds, S571's production per-call limit and the cause the gate drops. #874 rows 8-10 (S570) are owned here, not by the audit; row 11 (the shared `timeout=135` cap) stays with #874. Class: `test` for the fixtures and scenario text (QA), plus a small `code` change in production stderr (AC2, Developer). No production limit, runner, shard or workflow changes.
+
+**Rule for this item: contract and margin are two different checks.** Each S570 bound mixes a published contract (10 s per subprocess, 120 s per evaluation) with a margin for machine speed (the extra 4 s, 10 s or 0 s). From now on the contract value is pinned by a byte assertion on the production source, which no load can change. The mechanism is exercised by an event: the cause the helper reports, or the gate having returned. Wall time only ends the red path, as a hang detector. The wall time an arm takes is printed, not asserted.
+
+**Unloaded measurement (8-core Mac, this head, scratch probe `/tmp/claude-501/a828probe/`, outside the clone).** S570, per arm: delayed timeline 11.2 s wall / 1.4 s child CPU; hung-call cleanup 3.6 s; early-parent-exit cleanup 3.6 s; shell scan 11.0 s; scale 25.4 s wall / 14.2 s child CPU, 155 gh calls, peak 8 concurrent. S571 arms: 0.2-1.7 s each. Every failing epic arm printed only `epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)` on stderr, with no cause.
+
+**Two facts that change the issue's picture (CONFIRMED by reading and by the probe).**
+1. *The shell-scan arm does not test the whole-evaluation watchdog.* The injected `awk` runs inside a shell scan that the helper starts through `Runner.shell` (`lib/model-record-epic.py:390`), which has the same 10 s `READ_SECONDS` limit as a REST call. The arm ends at 11.0 s on the per-call limit. `> 130` can never fail on the green path, and a disabled 120 s watchdog (AC4(d)) stays green. That is a `test` defect inside #828's scope: AC4(d) needs this arm to go red.
+2. *The cause is dropped twice, not once.* The collector prints `epic traversal incomplete: subprocess timeout` to the worker's stderr. `supervise()` (`lib/model-record-epic.py:866-873`) discards that stderr when the worker fails and raises its own `worker failed`. The gate (`model-record-gate.sh:383-389`) then discards that too. If only the gate is fixed, a slow S571 stub would report `worker failed`, which says nothing. Also, `Runner.process` raises `subprocess timeout` when the timer it armed was the evaluation deadline (`remaining = min(limit, self.deadline - now)`, line 265), so today the two timeouts cannot be told apart. The recognition branch (`model-record-gate.sh:354`, `epic recognition incomplete`) drops `$epic_tmp/error` in the same way.
+
+**AC2: production design (Developer; stderr only, stdout and verdict unchanged).**
+- `Runner.process`: when the evaluation deadline set the timer (`self.deadline - now < limit` at the moment the timer is armed), a timeout raises `Incomplete('deadline')`. Otherwise it raises `Incomplete('subprocess timeout')`, as today. Both literals already exist. The supervisor's own call for the worker (`limit=remaining`) then reports `deadline` too.
+- `supervise()`: when the worker fails, write the worker's captured stderr to its own stderr before it raises `worker failed`. The innermost cause comes first.
+- Gate, both failure branches (`:354` recognition and `:389` traversal): before `unchecked`, copy only the lines of `$epic_tmp/error` that start with `epic traversal incomplete: ` to stderr. Nothing else from that file is copied, so the gate's stderr only gets lines in this known format. If `$epic_tmp/timed-out` exists, also print `epic traversal incomplete: deadline (whole-evaluation watchdog)`. If `$epic_tmp/watchdog-failed` exists, print `epic traversal incomplete: watchdog failed`. Stdout stays the one `role-play-unchecked:` line it is today.
+- Why the filter is in the gate and not in the helper: the gate owns its stderr contract, and the helper's stderr on the success path is already copied as is.
+- *Preservation:* S565 compares the gate byte for byte with base `626694…`, on arms that never reach the supervised traversal (they pass today, so neither gate takes that branch). S565 must stay green. If it does not, that is an OR19 stop, not a reason to edit the test.
+
+**S570 (`test/fixtures/epic-651.py`), per bound (QA).**
+1. *Delayed-timeline arm (`:722-723`, production tree, real 10 s).* Remove `time.monotonic() - start > 14`. Instead, require the verdict `unchecked` and a stderr line `epic traversal incomplete: subprocess timeout`. The stub sleeps 11 s from its own start, and the 10 s timer starts at `Popen`. Load only delays the stub, so the per-call timer always fires first. The cause proves that the read limit ended the call, not the deadline and not a cap. Mutant (a), with the read limit removed, finishes the call, gives a checked pass, and is red on the verdict. A mutant that hangs ends with `deadline` and is red on the cause.
+2. *Hung-descendant arms (`:725-806`).* Replace "dead before a 6 s marker" with "nothing outlives the gate's return":
+   - The copied tree (see Seams) raises the copied deadline to 600 s and `READ_SECONDS` to 60. The copied watchdog does not use `sleep 3`. It waits for the receipt event (`$EPIC_LOG.pids` exists, polled about every 0.1 s, cap 60 s) and then runs the production kill sequence unchanged. The order (watchdog first, collector never) is now built into the setup, not won in a race.
+   - The `serve()` stub writes the receipt only after the child's `orphan-ready` file exists (bounded poll), so "injection reached" is an event too.
+   - The child no longer writes `orphan-survived` after a fixed 6 s. It polls for `$EPIC_LOG.gate-returned`. If it sees that file, it writes `orphan-survived` and keeps running. If it never sees it, it exits by itself after a long cap (120 s).
+   - After `t.run` returns, the fixture creates `gate-returned` and polls until either the marker exists (red) or no recorded PID and no recorded PGID is alive (green, which waits for reaping). The poll is capped at 30 s, and at the cap any survivor is red. The supervised processes were SIGSTOPped and then SIGKILLed before the gate returned, so a correctly killed child can never see the file.
+   - Each arm also requires the stderr line `epic traversal incomplete: deadline (whole-evaluation watchdog)`. This proves that the supervisor's SIGTERM path did the cleanup.
+   - The sentinel, supervisor-identity, group-separation and `finally` cleanup checks are unchanged.
+3. *Shell-scan arm (`:808-828`).* Run it on a copied tree whose deadline expression is 30 s and whose `READ_SECONDS` is 60, so that only the whole-evaluation deadline can end the blocked scan. Replace `> 130` with two requirements: the verdict `unchecked`, and a stderr cause of `deadline` or `deadline (whole-evaluation watchdog)`, never `subprocess timeout`. The `.slow` injection-reached check stays. 30 s is a hang detector against the work before the first shell scan (under 2 s unloaded). The arm now takes about 30 s instead of 11 s. Running it on the real 120 s would add about 110 s to every S570 run in the slowest shard, and the 120 s value is pinned statically instead (Seams).
+4. *Scale arm (`:829-842`).* Run it on a copied tree with the deadline raised to 300 s and the production `READ_SECONDS`. Pass `t.run` a hang-detector cap of 330 s for this arm only. `t.run` gets an optional `timeout` argument whose default stays 135, so the other arms keep row 11's bound for #874. Replace `elapsed >= 120` with a child CPU limit, `SCALE_CPU_LIMIT = 60` s: the `resource.getrusage(RUSAGE_CHILDREN)` user+system difference around the one `t.run` call, as in A89 S412, under the same invariant (no other child of the fixture ends between the two readings). Measured: 14.2 s, about 4× margin. The verdict `pass` (checked), no unrelated read, and `1 < peak <= 8` are unchanged. The printed line reports wall, CPU and peak.
+
+**S571 seam (AC3): a copied lib, not a production override.** All S571 arms run on a copied tree whose only difference is `READ_SECONDS = 60`. Every other limit stays at the production value, including the 120 s deadline (S571 arms take 0.2-1.7 s unloaded). A failure already prints the gate's stderr (`t.run` message, first 600 characters), so with AC2 the message now carries the cause. *Rejected:* an environment override of the read limit in `lib/model-record-epic.py`. That would be a new production surface on a merge guard, with one real variation only (tests), and any caller's environment could lift a guard's limit. That is the two-adapters rule, and it fails the deletion test. Precedent for the copy: S570's copied gate and S572's `missing-helper` tree.
+
+**Seams and owners.**
+
+| Seam | Owner | What |
+|---|---|---|
+| One copied-tree helper in `epic-651.py` | QA | Builds `<sandbox>/<name>/` with `lib/*.sh` symlinked, and the gate and `lib/model-record-epic.py` copied with substitutions. Each substituted text must occur exactly once (`count == 1`, as at `:731-735`). It also asserts the contract literals `READ_SECONDS = 10` and `remaining=$((120 - SECONDS + started))` in the production source. These two static pins are what now keep the published 10 s and 120 s. |
+| Stderr cause lines `^epic traversal incomplete: (subprocess timeout\|deadline\|deadline \(whole-evaluation watchdog\)\|watchdog failed\|<cap or snapshot cause>)$` | QA tests, Developer implements | The AC2 oracle at the gate's CLI (the existing seam). Red at `1ab34cb`, because no such line reaches the gate's stderr. |
+| `serve()` hung-descendant protocol: ready before receipt; `gate-returned` file; child cap | QA | Fixture only. |
+| `t.run(..., timeout=135)` optional argument | QA | Default unchanged. 330 s for the scale arm only. |
+| `backlog-724-cases.py:181` | QA | The message becomes `report timed out after 60 s`. Code 124 and the check are unchanged. |
+| `TEST-SCENARIOS.md` S570, S571 | QA (wording) | Replace "within fourteen seconds", "after six seconds", "three seconds with an eight-second worker deadline", "130 seconds" and "under 120 seconds" with the A89 wording: the pinned contract values, the cause and gate-returned events, the CPU limit and the hang detectors. S571 names its copied tree and its one difference. |
+| Helper `process` cause, `supervise()` forwarding, gate forwarding at `:354` and `:389` | Developer | As in AC2 above. About 10 lines. |
+
+**Falsifiers (AC4), each run against a scratch copy of the repository outside the clone, under the load below. Each must be red and name the arm and the cause.**
+- (a) Read limit removed (`Runner.process` ignores `limit`): red in the delayed-timeline arm, with verdict `pass`.
+- (b) `kill_descendants` skips the recorded groups: red in the hung-call arm, with `orphan-survived` written or a surviving PID or PGID.
+- (c) The `pipe_writers(readers)` step removed: red in the early-parent-exit arm, in the same way.
+- (d) The whole-evaluation bound disabled. The gate watchdog's `kill` lines become `:`, and `Runner` ignores `remaining`, while the seam texts stay intact. Red in both hung arms (the watchdog cause is missing: the live arm returns a checked pass after the stub's 30 s, and the early-exit arm ends on `subprocess timeout` at 60 s). Also red in the shell-scan arm (`subprocess timeout` at 60 s instead of `deadline`).
+- AC2 has its own red: the current head, with no cause line.
+
+No existing check is deleted. Each of the four wall bounds is replaced by an event, a CPU reading or a larger hang detector.
+
+**Load evidence (AC1, AC3, AC4).** Use A89's recipe unchanged, and only on an otherwise idle machine: 5 busy loops, S274 and S400 in restart loops, then `TEST_JOBS=3 bash test/run.sh <target>`, run 10 times one after the other. Record the UTC start and end, the exit code, `sysctl -n vm.loadavg`, and that S274 and S400 were alive at both ends. Targets: `s570_timeouts` (about 75 s unloaded after the change) and `s571_endpoint_failures` (about 35 s), 10 runs each, plus the 4 mutants and the AC2 red under the same load. One unloaded run of S726 shows the new label with a scratch `backlog-drift.sh` that hangs. Each S570 run also prints the scale arm's CPU, so the margin is on record. Hosted confirmation: the PR's own macOS run, with S570 in shard 2 per #856. Accepting local load runs as the 10-run evidence is the same call that D873-1 already made, so no new decision is needed.
+
+**AC consistency (OR43).**
+1. *AC2 "the cause the helper already prints … reaches the gate's stderr".* This needs two more changes in the helper: the supervisor must forward the cause, and a deadline-bound timer must say `deadline`. A gate-only change would surface `worker failed`. The design also forwards the cause on the recognition branch (`:354`), which has the same dropped-stderr defect. **Recommendation:** read AC2 to include both. This widens the work and does not change the AC. Product confirms.
+2. *AC1 "the shell-scan arm".* The arm moves to a 30 s copied deadline, and the 120 s value becomes a static pin. Today the arm does not exercise the watchdog at all, so this makes the test stronger. It is named so that the change is not implicit.
+3. *AC1 "the scale arm … finishes checked inside the 120 s deadline" (scenario text).* This becomes a CPU limit plus a pinned 120 s value. Accepted narrowing, within AC1's "measured on CPU time": a mutant that keeps `1 < peak <= 8` and the CPU low, but serializes most reads, is no longer red on time. The old outer check did not catch a partly serial mutant under 120 s either.
+4. AC3 and AC4: no conflict.
+
+**Rejected alternatives.**
+- Raising the 6 s marker to 60 s: the green path pays the wait, and it is still a race.
+- Keeping the production deadline for the scale arm and dropping only the outer check: the gate's own 120 s still decides the verdict when the runner is slow.
+- Running the shell-scan arm on the real 120 s: costs time, and the static pin covers the value.
+- A baseline-scaled deadline: rejected in A89.
+- Production environment overrides: see S571.
+
+**Effort.**
+- Design: small, done here.
+- Developer: small, about 10 lines in two production files.
+- QA: medium. About 80-120 changed fixture lines in `epic-651.py`, one line in `backlog-724-cases.py`, and two scenario paragraphs.
+- Verification: about 20 loaded runs (S570 at about 2-3 min under load, S571 at about 1 min) plus 5 red runs. Roughly 1-1.5 hours of machine time.
