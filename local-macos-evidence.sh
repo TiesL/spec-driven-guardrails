@@ -219,9 +219,9 @@ verify_deadline() {
 
 # verify_py [runnable <pr-json-file> <login>]: the Module's GitHub reader.
 # Without arguments it is `verify`. With `runnable` it is `run`'s private
-# precondition mode (A84 addendum "`run` executes only the maintainer's own
-# code", point 5): exit 0 and no output when the PR may run (or passes
-# conditions 1 and 2 and is not open), otherwise exit 1 and one stdout line.
+# precondition mode (A84 addendum, point 5): exit 0 and no output when the PR
+# may run (or passes conditions 1 and 2 and is not open), otherwise exit 1 and
+# one stdout line.
 # The caller sets LME_PR and LME_DEADLINE, and for `runnable` LME_REPO.
 verify_py() {
   LME_SCHEMA="$SCHEMA" LME_SUITE_PATH="$SUITE_PATH" LME_IDENTITY_COMMAND="$IDENTITY_COMMAND" \
@@ -898,7 +898,7 @@ def select_record(ctx, comments, covered, queued):
             "the orchestrating session runs local-macos-evidence.sh run %d" % (names, PR, PR))
 
 
-# --- run's precondition (A84 addendum "`run` executes only the maintainer's own code"; #884) ---------
+# --- run's precondition (A84 addendum; #884) ---------------------------------------------------------
 
 class NotRunnable(Exception):
     """The PR is not wholly the maintainer's; the message names the first failed rule for the operator."""
