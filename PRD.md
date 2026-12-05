@@ -3297,7 +3297,14 @@ replaces the one-time #799 and #850 waivers once the guard below is live):
 3. **Local run.** One evidence Module runs `test/platform-identity.sh` and
    then the unsharded `test/run.sh` (`TEST_SHARD` unset) from a newly
    created clone of the exact current PR merge tree, with a temporary HOME,
-   a fixed platform-first PATH and a UTF-8 locale. Preflight and postflight
+   a fixed platform-first PATH and a UTF-8 locale. `run` accepts only the
+   maintainer's own pull requests: its head repository is its base
+   repository, its author is the authenticated login, and every commit of the
+   PR that is not on the base has the authenticated login as author and as
+   committer (by GitHub account; committer `web-flow` is accepted when the
+   author is the login). It refuses any other PR before any clone, and a PR
+   whose origin or commit data is missing, incomplete or beyond 250 commits
+   counts as refused (design A84; #884). Preflight and postflight
    check revision, tree and `git status --porcelain`. Both exit codes zero,
    a complete case count and a clean postflight tree are mandatory. A missing
    merge ref, a timeout or an interrupted run gives no valid record. A
@@ -3314,7 +3321,9 @@ replaces the one-time #799 and #850 waivers once the guard below is live):
    another macOS version, or protect against a dishonest maintainer.
 5. **One verifier.** `local-macos-evidence.sh run <pr>` and `verify <pr>`;
    `verify` returns `hosted-green`, `local-valid`, `capacity-pending` or
-   `blocked` with a reason. The merge guard, `merge-preflight.sh` and the CI
+   `blocked` with a reason. `verify` never names a local run as the next step
+   for a PR that `run` refuses; it reports `blocked` with its own reason
+   code. The merge guard, `merge-preflight.sh` and the CI
    waiter all call it and agree on every verdict. It rejects a record with
    edited fields, a missing log or log digest mismatch, a moved head, base
    or merge tree, a different PR, a conflicting duplicate record, an
@@ -3335,7 +3344,8 @@ replaces the one-time #799 and #850 waivers once the guard below is live):
    behaves exactly as before: shared code (merge guard, waiter) proves it.
    The on/off switch is one versioned file in SDG, read from the default-branch
    tip, per repository and not per machine (D858-1); it ships off. Records
-   from other contributors are not supported. Duplicate records for the same
+   from other contributors are not supported. Neither are local runs of other
+   contributors' pull requests. Duplicate records for the same
    identity conflict only on result-bearing fields (D858-2).
 
 Not changed: deployment behavior, `deploy-guards` production checks,

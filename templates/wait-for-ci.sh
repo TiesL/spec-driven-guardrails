@@ -60,17 +60,39 @@ if ! command -v gh >/dev/null 2>&1; then
   exit 1
 fi
 
-# SDG recognition (spec-driven-guardrails A88): the lower-cased `origin` URL in one of its four
-# GitHub forms. Anything else, including a fork or an `insteadOf` rewrite,
-# takes today's path with no extra call and no output.
+# SDG recognition (spec-driven-guardrails A88): the lower-cased `origin` URL in one of its three
+# GitHub forms, each with or without `.git` (six strings). Anything else, including a fork or an
+# `insteadOf` rewrite, takes today's path with no extra call and no output.
 sdg=0
-origin_url="$(git config --get remote.origin.url 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+origin_raw="$(git config --get remote.origin.url 2>/dev/null)"
+origin_url="$(printf '%s' "$origin_raw" | tr '[:upper:]' '[:lower:]')"
 case "$origin_url" in
   git@github.com:tiesl/spec-driven-guardrails|git@github.com:tiesl/spec-driven-guardrails.git|\
   ssh://git@github.com/tiesl/spec-driven-guardrails|ssh://git@github.com/tiesl/spec-driven-guardrails.git|\
   https://github.com/tiesl/spec-driven-guardrails|https://github.com/tiesl/spec-driven-guardrails.git)
     sdg=1 ;;
 esac
+# The merge guard's rewrite rule (merge_repository_identity): a failing
+# config read, or any `url.<base>.insteadOf` value that is a literal prefix
+# of the raw (not lower-cased) URL, takes today's path.
+if [ "$sdg" -eq 1 ]; then
+  rewrites="$(git config --get-regexp '^url\..*\.insteadof$' 2>/dev/null)"
+  case "$?" in
+    0|1) ;;
+    *) sdg=0 ;;
+  esac
+  while [ "$sdg" -eq 1 ] && IFS= read -r row; do
+    [ -n "$row" ] || continue
+    row="${row#"${row%%[![:space:]]*}"}"
+    rewrite="${row#"${row%%[[:space:]]*}"}"
+    rewrite="${rewrite#"${rewrite%%[![:space:]]*}"}"
+    case "$origin_raw" in
+      "$rewrite"*) sdg=0 ;;
+    esac
+  done <<EOF
+$rewrites
+EOF
+fi
 if [ "$sdg" -eq 1 ]; then
   verifier="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/local-macos-evidence.sh" # spec-driven-guardrails verifier
   if [ ! -f "$verifier" ] || [ ! -x "$verifier" ]; then

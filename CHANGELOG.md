@@ -32,10 +32,10 @@ point.
   `policy/WORKFLOW.md` and `adapters/codex/AGENTS.md`; it supersedes the
   one-time #799 and #850 interim decisions on macOS runner capacity. Change the
   merge condition in the `release-branch-workflow` skill to "the CI verdict is
-  green under WORKFLOW.md". Add the switch file `local-macos-fallback`, shipped
-  `off`. The fallback applies to spec-driven-guardrails only; every other
-  repository runs the unchanged code, with no extra call, and keeps the plain
-  rule that CI is green.
+  green under WORKFLOW.md". Add the switch file `local-macos-fallback` (#859
+  turns it on). The fallback applies to spec-driven-guardrails only; every
+  other repository runs the unchanged code, with no extra call, and keeps the
+  plain rule that CI is green.
 - #859: Turns the switch `local-macos-fallback` on, for spec-driven-guardrails
   only. It takes effect only once this release is on `main` and the installed
   clone is updated. Adds to the `release-branch-workflow` skill that the
@@ -50,6 +50,22 @@ point.
   writable-root overrides, allows only listed `-c` keys, ignores exec-policy
   rules, excludes `/tmp` and `$TMPDIR`, and checks `.git` integrity after the
   run. Adopters' own Codex launch commands and configuration are unchanged.
+- #884: `local-macos-evidence.sh run <pr>` now accepts only the maintainer's
+  own pull requests: the head is a branch of this repository, the author is
+  the authenticated login, and every commit of the PR is authored and
+  committed by that login (committer `web-flow` is accepted when the author is
+  that login). It refuses any other pull request with exit 2 before it clones
+  anything. `verify` reports such a PR as `blocked` with the new code
+  `pr.not-runnable` and the reason "no local macOS run for this pull request;
+  the hosted macOS job is obligatory" instead of asking for a local run, and
+  the merge guard and `wait-for-ci.sh` relay it. Also: `wait-for-ci.sh` no
+  longer treats an `origin` rewritten by `url.<base>.insteadOf` as
+  spec-driven-guardrails, as the merge guard does not; the merge guard's
+  `verify` call no longer follows a foreign `GH_REPO` when the merge target is
+  a spec-driven-guardrails PR URL; and the count of `origin` forms in the
+  waiter comment and A88, the `release-branch-workflow` merge sentence and the
+  A83-A89 headings are corrected. Applies to spec-driven-guardrails only; every other repository
+  keeps the plain rule that CI is green.
 - #854: `check` runs its independent validators in parallel and prints their
   output in the existing order, with the same verdict. S274 and S854 run in
   0.45x and 0.30x of their former time (local macOS, median of 3).
@@ -66,11 +82,11 @@ checkout. The new text and code act only in spec-driven-guardrails. Codex
 adopters (`adopt.sh --runtime codex`) should re-run `adopt.sh --runtime codex`:
 until then their managed `AGENTS.md` block is reported stale, because #858
 added the paragraph "CI green with the local macOS fallback" to
-`adapters/codex/AGENTS.md`. Codex adopters using
+`adapters/codex/AGENTS.md` and #884 extended it. Codex adopters using
 `adopt.sh --runtime codex --hooks` should also run
 `adopt.sh --runtime codex --hooks` again to clear the `guard bundle: stale
-(warning)` report, because #858 changed `hooks/git-guardrails`, which is in the
-ten-file bundle. Neither refresh changes a merge verdict in their own
+(warning)` report, because #858 and #884 changed `hooks/git-guardrails`, which
+is in the ten-file bundle. Neither refresh changes a merge verdict in their own
 repositories. Already scaffolded `wait-for-ci.sh` copies are not refreshed
 (`adopt.sh` scaffolds it only when missing) and need no refresh. This release
 needs no `CHANGES.md` row and no meaning-version bump.
