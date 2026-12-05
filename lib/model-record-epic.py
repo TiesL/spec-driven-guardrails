@@ -265,6 +265,8 @@ class Runner:
         remaining = min(limit, self.deadline - time.monotonic())
         if remaining <= 0:
             raise Incomplete('deadline')
+        # Name the bound that armed the timer: this call's limit or the deadline.
+        timeout = 'deadline' if remaining < limit else 'subprocess timeout'
         # A file for stdin avoids an unbounded pipe write before the read timer.
         with tempfile.TemporaryFile() as incoming:
             if data is not None:
@@ -289,7 +291,7 @@ class Runner:
                 while selector.get_map():
                     left = end - time.monotonic()
                     if left <= 0:
-                        raise Incomplete('subprocess timeout')
+                        raise Incomplete(timeout)
                     if self.abort.is_set():
                         raise Incomplete('aborted')
                     for key, _ in selector.select(min(left, 1)):
@@ -303,7 +305,7 @@ class Runner:
                 p.wait(timeout=max(.001, end - time.monotonic()))
                 return p.returncode, bytes(result[0]), result[1].decode('utf-8', errors='surrogateescape')
             except subprocess.TimeoutExpired:
-                raise Incomplete('subprocess timeout')
+                raise Incomplete(timeout)
             finally:
                 if selector.get_map() or p.poll() is None or p.returncode:
                     kill_descendants([p.pid], self.readers[p.pid])
@@ -870,6 +872,7 @@ def supervise(gate, number, root, remaining):
     r = Runner(gate, remaining)
     rc, raw, err = r.process(['bash', gate, '--epic-worker', str(root), number, str(remaining)], limit=remaining)
     if rc:
+        sys.stderr.write(err)  # the worker's own cause comes first
         raise Incomplete('worker failed')
     sys.stdout.buffer.write(raw)
     sys.stderr.write(err)

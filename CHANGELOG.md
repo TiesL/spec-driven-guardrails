@@ -13,6 +13,89 @@ point.
 
 ## Unreleased
 
+## v0.11.0 — Less waiting on CI: two of the slowest test scenarios run in under half the time, and the macOS CI job's three parallel shards are now balanced by measured test time. (2026-12-05)
+
+- #857: Add `local-macos-evidence.sh run <pr>`: it runs the identity check and
+  the full suite of a PR's GitHub merge ref in a new clone on the maintainer's
+  Mac (temporary HOME, fixed PATH, 90-minute deadline). Only a complete passing
+  run on an unchanged tree publishes, as a linked, read-back-verified log
+  comment chain plus one canonical v1 record comment. The design from #855
+  (A83, F80) merged in the same PR. Applies to spec-driven-guardrails only;
+  every other repository keeps the plain rule that CI is green.
+- #858: Add `local-macos-evidence.sh verify <pr>`, which prints a pull
+  request's typed CI verdict. In spec-driven-guardrails only, the merge guard
+  (`hooks/git-guardrails`, which `merge-preflight.sh` also runs) and
+  `wait-for-ci.sh` take their CI verdict from it, so a macOS job cancelled or
+  queued for lack of runner capacity can be covered by a current local record.
+  A started failing macOS job is never covered. Add the paragraph "CI green
+  with the local macOS fallback" to `WORKFLOW.md` and its copies `AGENTS.md`,
+  `policy/WORKFLOW.md` and `adapters/codex/AGENTS.md`; it supersedes the
+  one-time #799 and #850 interim decisions on macOS runner capacity. Change the
+  merge condition in the `release-branch-workflow` skill to "the CI verdict is
+  green under WORKFLOW.md". Add the switch file `local-macos-fallback` (#859
+  turns it on). The fallback applies to spec-driven-guardrails only; every
+  other repository runs the unchanged code, with no extra call, and keeps the
+  plain rule that CI is green.
+- #859: Turns the switch `local-macos-fallback` on, for spec-driven-guardrails
+  only. It takes effect only once this release is on `main` and the installed
+  clone is updated. Adds to the `release-branch-workflow` skill that the
+  release PR may use the local macOS evidence on its own current merge tree
+  (spec-driven-guardrails only; the same human confirmation and holistic review
+  apply). S927 now checks that the switch file holds a valid form (`off` or
+  `on`), not which state. Every other repository keeps the plain rule that CI
+  is green.
+- #860: Add `codex-role-launch.sh` and `docs/codex-role-launch.md`: a Codex
+  role launched from an isolated clone can commit locally, with only that
+  clone's `.git` writable. The launch refuses sandbox, approval and
+  writable-root overrides, allows only listed `-c` keys, ignores exec-policy
+  rules, excludes `/tmp` and `$TMPDIR`, and checks `.git` integrity after the
+  run. Adopters' own Codex launch commands and configuration are unchanged.
+- #884: `local-macos-evidence.sh run <pr>` now accepts only the maintainer's
+  own pull requests; it refuses any other with exit 2 before it clones
+  anything. `verify` reports such a PR as `blocked` (`pr.not-runnable`: "no
+  local macOS run for this pull request; the hosted macOS job is
+  obligatory"), and the merge guard and `wait-for-ci.sh` relay it. Also:
+  `wait-for-ci.sh` no longer treats an `origin` rewritten by
+  `url.<base>.insteadOf` as spec-driven-guardrails, as the merge guard does
+  not; the merge guard's `verify` call no longer follows a foreign `GH_REPO`
+  when the merge target is a spec-driven-guardrails PR URL; the count of
+  `origin` forms in A88 and the A83-A89 headings are corrected. Applies to
+  spec-driven-guardrails only.
+- #854: `check` runs its independent validators in parallel and prints their
+  output in the existing order, with the same verdict. S274 and S854 run in
+  0.45x and 0.30x of their former time (local macOS, median of 3).
+- #873: S412, S442 and S860 use bounds that do not depend on machine load: hang
+  detectors and a CPU-time oracle for S412, event-based 60-second waits for
+  S442 and S860 (also used by S726 and S863).
+- #828: S570 and S571 decide on events and CPU time, not on wall-clock
+  bounds, so slow runners no longer fail them. When the model-record gate
+  reports `role-play-unchecked` for an epic, it now prints the cause
+  (`epic traversal incomplete: ...`) on stderr, and tells a deadline from a
+  per-call timeout; the verdict is unchanged. Under load, bash's job-control
+  `setpgid` message no longer reaches the gate's stderr. Refresh
+  `test/macos-case-times.tsv` for five slow cases.
+- #856: Assign macOS CI cases to the three shards by measured CPU time
+  (`test/macos-case-times.tsv`); slowest-case lines report `cpu_s`; one failing
+  shard no longer cancels the others.
+
+Claude Code adopters need no action: the changed `WORKFLOW.md`, `git-guardrails`
+hook and `release-branch-workflow` skill reach them through the symlinked
+checkout, as do the gate and helper changed by #828. Apart from #828's
+stderr lines, the new text and code act only in spec-driven-guardrails. Codex
+adopters (`adopt.sh --runtime codex`) should re-run `adopt.sh --runtime codex`:
+until then their managed `AGENTS.md` block is reported stale, because #858
+added the paragraph "CI green with the local macOS fallback" to
+`adapters/codex/AGENTS.md` and #884 extended it. Codex adopters using
+`adopt.sh --runtime codex --hooks` should also run
+`adopt.sh --runtime codex --hooks` again to clear the `guard bundle: stale
+(warning)` report, because #858 and #884 changed `hooks/git-guardrails`, and
+#828 changed `lib/model-record-epic.py` and
+`skills/pre-merge-review/model-record-gate.sh`, which are in the ten-file
+bundle. Neither refresh changes a merge verdict in their own
+repositories. Already scaffolded `wait-for-ci.sh` copies are not refreshed
+(`adopt.sh` scaffolds it only when missing) and need no refresh. This release
+needs no `CHANGES.md` row and no meaning-version bump.
+
 ## v0.10.0 — Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. (2026-12-02)
 
 - #807: Label deferred lows at filing, check their parent and holding epic cap,
