@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Scenario driver for S875-S890 (#857; A83 "Run and record", A84) and S936-S940 (#884; A84 addendum
-"`run` executes only the maintainer's own code").
+"""Scenario driver for S875-S890 (#857; A83 "Run and record", A84) and S936-S940 (#884; A84 addendum).
 
 Usage: python3 -I lme-857.py <repo root> <scenario number>
 Needs $SANDBOX (test/lib.sh sandbox_create). Prints `FAIL:` lines to stderr
