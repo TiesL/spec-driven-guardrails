@@ -960,7 +960,7 @@ check_ci_guard_sdg() {
   fi
 
   error_file="$(mktemp)" 2>/dev/null || error_file=/dev/null
-  output="$(cd "$workdir" && "$verifier" verify "$number" 2>"$error_file" </dev/null)"
+  output="$(cd "$workdir" && env -u GH_HOST GH_REPO=github.com/TiesL/spec-driven-guardrails "$verifier" verify "$number" 2>"$error_file" </dev/null)"
   status=$?
   error_text="$(cat "$error_file" 2>/dev/null)"
   [ "$error_file" = /dev/null ] || rm -f "$error_file"

@@ -8,7 +8,8 @@
 #
 # `run` tests GitHub's merge ref of one PR of the current repository on this
 # Mac, in a newly created clone, and publishes the complete log plus one
-# canonical v1 record as PR comments under the authenticated gh account. See
+# canonical v1 record as PR comments under the authenticated gh account. It
+# accepts only the maintainer's own pull requests (A84 addendum, #884). See
 # usage() for the evidence limit, the exit codes and the duration.
 #
 # `verify` (A88; #858) is read-only: from GitHub data alone (no clone, no
@@ -74,6 +75,16 @@ run <pr-number>
   the canonical v1 record ($SCHEMA). On success it prints
   record_comment_url=<url> and log_url=<url>.
 
+  run accepts only the maintainer's own pull requests: the PR's head
+  repository is its base repository, its author is the authenticated login,
+  and every commit of B...H (the PR's commits that are not on the base) has
+  the authenticated login as author and as committer, matched by GitHub
+  account (committer web-flow is accepted when the author is the login).
+  The commit list is read in at most three pages of 100. A PR of more than
+  250 commits, or with missing or incomplete PR or commit-list data, is not
+  accepted (fails closed). Any other PR is refused with exit 2 after the PR
+  lookup and before anything is cloned; nothing runs and nothing is posted.
+
 Duration: a full run takes about 45 minutes. A 90-minute wall timeout
 covers clone through the suite; a timed-out or interrupted run leaves no
 record and must be redone. One run at a time per macOS user (8 GB Mac): a
@@ -85,7 +96,8 @@ other non-empty value is refused before anything runs.
 
 $LIMIT_TEXT
 
-Exit codes: 0 record published; 2 usage, prerequisite or malformed lookup;
+Exit codes: 0 record published; 2 usage, prerequisite or malformed lookup,
+or a PR that is not the maintainer's own (refused before any clone);
 75 another run holds the lock (or a stale lock needs manual inspection);
 124 timeout; 130 interrupted; 1 any other invalid run, failed check or
 publication. Only 0 is evidence. A failed publication may leave log chunk
@@ -99,7 +111,8 @@ verify <pr-number>
   and its jobs macos (0), macos (1) and macos (2), identified by run and job
   ID; the runner-acquisition annotation of a cancelled job; the repository
   switch; the base branch's protection and rulesets; GitHub's merge commit
-  and its trees; the login; all PR comment pages; then the records.
+  and its trees; the login; all PR comment pages; then the records; and,
+  only where the result would ask for a local run, the PR's commit list.
 
   A macOS job is coverable only when GitHub cancelled it with zero executed
   steps and a "$RUNNER_PHRASE" annotation, or it has sat
@@ -132,7 +145,8 @@ verify <pr-number>
     capacity-pending  (waiter=continue)
       checks.pending jobs.run-absent jobs.queued jobs.running
       merge.computing record.missing record.stale (the orchestrating session
-      runs local-macos-evidence.sh run <pr>; verify never starts it)
+      runs local-macos-evidence.sh run <pr>; verify never starts it; a PR
+      that run does not accept gets pr.not-runnable instead)
     blocked, waiter=continue
       record.format record.keys record.types record.schema
       record.digest record.commands record.environment record.result
@@ -142,14 +156,15 @@ verify <pr-number>
       log.chunk-order log.chunk-count log.chunk-digest log.chunk-missing
       log.digest log.content merge.parents
     blocked, waiter=continue only while a coverable job is still queued
-      switch.absent switch.off base.requires-macos
+      switch.absent switch.off base.requires-macos pr.not-runnable
     blocked, waiter=stop
       pr.not-open checks.red checks.none jobs.started-failed
       jobs.uncoverable jobs.unknown-state jobs.ambiguous switch.unreadable
       switch.malformed merge.conflict merge.no-runner
       lookup.repository lookup.pr lookup.checks lookup.runs lookup.jobs
       lookup.annotations lookup.base-rules lookup.merge-ref lookup.tree
-      lookup.login lookup.comments lookup.timeout lookup.unexpected
+      lookup.login lookup.comments lookup.commits lookup.timeout
+      lookup.unexpected
 EOF
 }
 
@@ -183,20 +198,34 @@ verify_main() {
       exit 2
     }
   done
-  local deadline="${LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS:-$DEFAULT_VERIFY_DEADLINE_SECONDS}"
-  case "$deadline" in
-    ''|0*|*[!0-9]*)
-      echo "local-macos-evidence: LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS must be a positive integer" >&2
-      exit 2 ;;
-  esac
-  LME_PR="$1" LME_DEADLINE="$deadline" LME_SCHEMA="$SCHEMA" LME_SUITE_PATH="$SUITE_PATH" \
-    LME_IDENTITY_COMMAND="$IDENTITY_COMMAND" LME_SUITE_COMMAND="$SUITE_COMMAND" \
-    LME_PHRASE="$RUNNER_PHRASE" verify_py
+  local deadline
+  deadline="$(verify_deadline)" || {
+    echo "local-macos-evidence: LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS must be a positive integer" >&2
+    exit 2
+  }
+  LME_PR="$1" LME_DEADLINE="$deadline" verify_py
   exit $?
 }
 
+# The read deadline of verify_py in seconds: 45, or the private test setting;
+# fails when the setting is not a positive integer.
+verify_deadline() {
+  local deadline="${LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS:-$DEFAULT_VERIFY_DEADLINE_SECONDS}"
+  case "$deadline" in
+    ''|0*|*[!0-9]*) return 1 ;;
+  esac
+  printf '%s\n' "$deadline"
+}
+
+# verify_py [runnable <pr-json-file> <login>]: the Module's GitHub reader.
+# Without arguments it is `verify`. With `runnable` it is `run`'s private
+# precondition mode (A84 addendum "`run` executes only the maintainer's own
+# code", point 5): exit 0 and no output when the PR may run (or passes
+# conditions 1 and 2 and is not open), otherwise exit 1 and one stdout line.
+# The caller sets LME_PR and LME_DEADLINE, and for `runnable` LME_REPO.
 verify_py() {
-  python3 -I - <<'PY'
+  LME_SCHEMA="$SCHEMA" LME_SUITE_PATH="$SUITE_PATH" LME_IDENTITY_COMMAND="$IDENTITY_COMMAND" \
+    LME_SUITE_COMMAND="$SUITE_COMMAND" LME_PHRASE="$RUNNER_PHRASE" python3 -I - "$@" <<'PY'
 import base64
 import calendar
 import hashlib
@@ -243,10 +272,15 @@ CHUNK_SIZE = re.compile(r"^Chunk: ([0-9]+) raw bytes, SHA-256 ([0-9a-f]{64})\.",
 CHUNK_PAYLOAD = re.compile(r"^~~~base64\n((?:[A-Za-z0-9+/=]+\n)*)~~~$", re.M)
 RECORD_BLOCK = re.compile(r"^~~~json\n(.*)\n~~~$", re.M)
 LINK = re.compile(r"/actions/runs/([0-9]+)/job/([0-9]+)(?:[/?#]|$)")
+# run's precondition (A84 addendum; D884-4, D884-6).
+NOT_RUNNABLE = "PR %d: no local macOS run for this pull request; the hosted macOS job is obligatory." % PR
+MAX_COMMITS = 250
+PER_PAGE = 100
+WEB_FLOW = "web-flow"
 
 # Codes whose result can still change by waiting or by a new local run.
 CONTINUE_PREFIXES = ("record.", "log.")
-CONTINUE_WHILE_QUEUED = ("switch.absent", "switch.off", "base.requires-macos")
+CONTINUE_WHILE_QUEUED = ("switch.absent", "switch.off", "base.requires-macos", "pr.not-runnable")
 
 
 class Result(Exception):
@@ -413,7 +447,8 @@ def lookup_pr(repo):
          "lookup.pr", "the PR %d lookup returned no head, base, state or merge fields" % PR)
     if state != "open":
         blocked("pr.not-open", "PR %d is %s, not open" % (PR, state))
-    return {"H": H, "B": B, "base_ref": base_ref, "mergeable": mergeable, "merge": merge}
+    # "raw" keeps head.repo, base.repo and user unvalidated: only run's precondition reads them (A88 addendum).
+    return {"H": H, "B": B, "base_ref": base_ref, "mergeable": mergeable, "merge": merge, "raw": pr}
 
 
 # --- 2-3. checks and macOS jobs -------------------------------------------------
@@ -824,7 +859,7 @@ def check_record(c, ctx):
     return rec
 
 
-def select_record(ctx, comments, covered):
+def select_record(ctx, comments, covered, queued):
     valid, failed = [], []
     for c in comments:
         # A candidate is a marker comment by the authenticated login; any other login's marker comment is
@@ -851,9 +886,147 @@ def select_record(ctx, comments, covered):
     failing = [e for e in failed if e.code != "record.stale"]
     if failing:
         blocked(failing[-1].code, failing[-1].reason)
+    # Never name a local run that run refuses (A88 addendum point 1).
+    try:
+        check_runnable(ctx["repo"], ctx["pr"], ctx["login"])
+    except NotRunnable:
+        blocked("pr.not-runnable", NOT_RUNNABLE, queued)
+    except CommitsFailed as e:
+        blocked("lookup.commits", "the commit list lookup failed: %s" % e)
     pending("record.stale" if failed else "record.missing",
             "%s waits for runner capacity and PR %d has no local evidence record for the current merge tree; "
             "the orchestrating session runs local-macos-evidence.sh run %d" % (names, PR, PR))
+
+
+# --- run's precondition (A84 addendum "`run` executes only the maintainer's own code"; #884) ---------
+
+class NotRunnable(Exception):
+    """The PR is not wholly the maintainer's; the message names the first failed rule for the operator."""
+
+
+class CommitsFailed(Exception):
+    """The commit-list call failed or printed no JSON: a failed lookup, not a refusal."""
+
+
+def check_origin(pr, login):
+    """Conditions 1 and 2, from the PR lookup alone."""
+    head_repo = get(pr, "head", "repo")
+    if not isinstance(head_repo, dict):
+        raise NotRunnable("Its PR lookup has no valid head.repo.")
+    head, base = head_repo.get("full_name"), get(pr, "base", "repo", "full_name")
+    for field, value in (("head.repo.full_name", head), ("base.repo.full_name", base)):
+        if not is_str(value):
+            raise NotRunnable("Its PR lookup has no valid %s." % field)
+    if head != base:
+        raise NotRunnable("Its head repository %s is not its base repository %s." % (head, base))
+    user = get(pr, "user")
+    if not isinstance(user, dict):
+        raise NotRunnable("Its PR lookup has no valid user.")
+    if not is_str(user.get("login")):
+        raise NotRunnable("Its PR lookup has no valid user.login.")
+    if user["login"] != login:
+        raise NotRunnable("Its author %s is not the authenticated login %s." % (user["login"], login))
+
+
+def commit_page(repo, B, H, k):
+    try:
+        values = json_values(gh_raw(["api", "repos/%s/compare/%s...%s?per_page=%d&page=%d"
+                                     % (repo, B, H, PER_PAGE, k)]))
+    except GhFailed as e:
+        raise CommitsFailed(one_line(e.stderr) or "gh exited non-zero")
+    except (ValueError, UnicodeDecodeError):
+        values = None
+    if not values or len(values) != 1:
+        raise CommitsFailed("page %d is not one JSON value" % k)
+    return values[0]
+
+
+def check_commits(repo, B, H, login):
+    """Condition 3: every commit of B...H has login as author and as committer, by GitHub account; committer
+    web-flow counts when the author is login. Explicit pages of 100, at most 3, never --paginate; the list must
+    be complete and end at H (A84 addendum point 2). The first failure decides."""
+    def bad(problem):
+        raise NotRunnable("Its commit list %s...%s %s." % (B[:7], H[:7], problem))
+
+    commits, ahead, k, last = [], None, 1, 1
+    while k <= last:
+        page = commit_page(repo, B, H, k)
+        if not isinstance(page, dict):
+            bad("page %d is not a JSON object" % k)
+        if k == 1:
+            ahead = page.get("ahead_by")
+            if not is_int(ahead) or ahead < 0:
+                bad("has no valid ahead_by")
+            if ahead > MAX_COMMITS:
+                bad("has %d commits, more than %d" % (ahead, MAX_COMMITS))
+            last = max(1, -(-ahead // PER_PAGE))
+        elif not is_int(page.get("ahead_by")) or page["ahead_by"] != ahead:
+            bad("page %d says ahead_by %r, page 1 says %d" % (k, page.get("ahead_by"), ahead))
+        if not isinstance(page.get("commits"), list):
+            bad("has no commits list on page %d" % k)
+        if k < last and len(page["commits"]) != PER_PAGE:
+            bad("page %d holds %d commits, not %d" % (k, len(page["commits"]), PER_PAGE))
+        commits.extend(page["commits"])
+        k += 1
+    if len(commits) != ahead:
+        bad("has %d commits, but ahead_by is %d" % (len(commits), ahead))
+    seen = set()
+    for c in commits:
+        sha = get(c, "sha")
+        if not (is_str(sha) and SHA40.match(sha)):
+            bad("holds a commit without a valid sha")
+        if sha in seen:
+            bad("repeats commit %s" % sha[:7])
+        seen.add(sha)
+    if not commits:
+        bad("has no commits")
+    if commits[-1]["sha"] != H:
+        bad("ends at %s, not at the head" % commits[-1]["sha"][:7])
+    for c in commits:
+        x7 = c["sha"][:7]
+        if not isinstance(get(c, "commit", "author"), dict):
+            raise NotRunnable("Commit %s has no commit.author." % x7)
+        account = {}
+        for role in ("author", "committer"):
+            account[role] = get(c, role, "login")
+            if not is_str(account[role]):
+                raise NotRunnable("Commit %s has no mapped %s account." % (x7, role))
+        if account["author"] != login:
+            raise NotRunnable("Commit %s has author %s, not %s." % (x7, account["author"], login))
+        if account["committer"] not in (login, WEB_FLOW):
+            raise NotRunnable("Commit %s has committer %s, not %s." % (x7, account["committer"], login))
+
+
+def check_runnable(repo, pr, login):
+    """run's precondition, the one implementation for run and verify (A84 addendum point 5). Raises NotRunnable,
+    CommitsFailed, or Result lookup.timeout from the read deadline. A PR that is not open passes after conditions
+    1 and 2: run then refuses it as closed with no commit-list read; verify never asks for one."""
+    check_origin(pr, login)
+    if get(pr, "state") != "open":
+        return
+    H, B = get(pr, "head", "sha"), get(pr, "base", "sha")
+    if not (is_str(H) and SHA40.match(H) and is_str(B) and SHA40.match(B)):
+        raise NotRunnable("Its PR lookup has no valid head.sha and base.sha.")
+    check_commits(repo, B, H, login)
+
+
+def runnable(path, login):
+    """run's private mode: 0 when the PR may run, else 1 with one stdout line."""
+    repo = ENV["LME_REPO"]
+    try:
+        with open(path, encoding="utf-8") as f:
+            check_runnable(repo, json.load(f), login)
+        return 0
+    except NotRunnable as e:
+        line = "%s %s" % (NOT_RUNNABLE, e)
+    except CommitsFailed as e:
+        line = "PR %d commit list lookup in %s failed: %s" % (PR, repo, e)
+    except Result as e:  # the read deadline expired
+        line = "PR %d commit list lookup in %s failed: %s" % (PR, repo, e.reason)
+    except Exception as e:  # a shape no rule anticipated: fail closed
+        line = "PR %d precondition check failed: unexpected %s: %s" % (PR, type(e).__name__, one_line(str(e)))
+    sys.stdout.write(" ".join(line.split()) + "\n")
+    return 1
 
 
 # --- main -----------------------------------------------------------------------
@@ -867,8 +1040,9 @@ def verify():
     merge = merge_identity(repo, pr)
     login, comments = lookup_comments(repo)
     ctx = {"repo": repo, "login": login, "H": pr["H"], "B": pr["B"], "M": merge["M"], "tree": merge["tree"],
-           "blob": merge["blob"], "cases": merge["cases"], "by_url": dict((c["url"], c) for c in comments)}
-    select_record(ctx, comments, covered)
+           "blob": merge["blob"], "cases": merge["cases"], "by_url": dict((c["url"], c) for c in comments),
+           "pr": pr["raw"]}
+    select_record(ctx, comments, covered, queued)
 
 
 def main():
@@ -885,6 +1059,11 @@ def main():
     sys.exit(EXIT[r.verdict])
 
 
+if len(sys.argv) == 4 and sys.argv[1] == "runnable":
+    sys.exit(runnable(sys.argv[2], sys.argv[3]))
+if len(sys.argv) != 1:
+    sys.stderr.write("local-macos-evidence: internal: unknown reader mode\n")
+    sys.exit(2)
 main()
 PY
 }
@@ -916,6 +1095,9 @@ DEADLINE_SECONDS="${LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS:-$DEFAULT_DEADLIN
 case "$DEADLINE_SECONDS" in
   ''|0*|*[!0-9]*) die 2 "LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS must be a positive integer" ;;
 esac
+# The precondition's commit-list read runs under verify's read deadline.
+READ_DEADLINE_SECONDS="$(verify_deadline)" ||
+  die 2 "LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS must be a positive integer"
 
 for tool in gh git python3 sw_vers uname mktemp; do
   command -v "$tool" >/dev/null 2>&1 || die 2 "$tool is not on PATH"
@@ -1036,7 +1218,11 @@ cgit() {
 }
 
 # Live H, B and state of the PR, from one lookup: sets PR_HEAD PR_BASE.
+# `lookup_pr precondition` (the first lookup only) also applies run's
+# precondition before the open check (A84 addendum points 3-5): a PR that is
+# not wholly the maintainer's exits 2 before anything is cloned.
 lookup_pr() {
+  local mode="${1:-}" refusal
   gh api "repos/$REPO/pulls/$PR" >"$WORK/pr.json" 2>"$WORK/pr.err" ||
     die 2 "PR $PR lookup in $REPO failed: $(cat "$WORK/pr.err")"
   fields="$(lme_py pr "$WORK/pr.json")" || die 2 "PR $PR lookup returned malformed data"
@@ -1044,6 +1230,11 @@ lookup_pr() {
   # shellcheck disable=SC2086
   set -- $fields
   [ "$#" -eq 3 ] && is_sha "$1" && is_sha "$2" || die 2 "PR $PR lookup returned no head and base SHA"
+  if [ "$mode" = precondition ]; then
+    refusal="$(LME_PR="$PR" LME_DEADLINE="$READ_DEADLINE_SECONDS" LME_REPO="$REPO" \
+      verify_py runnable "$WORK/pr.json" "$LOGIN")" ||
+      die 2 "${refusal:-PR $PR precondition check failed}"
+  fi
   [ "$3" = "open" ] || die 1 "PR $PR is $3, not open"
   PR_HEAD="$1"
   PR_BASE="$2"
@@ -1257,7 +1448,7 @@ ARCH="$(uname -m)"
 [ -n "$MACOS_VERSION" ] && [ -n "$MACOS_BUILD" ] && [ -n "$ARCH" ] ||
   die 2 "cannot read the macOS version, build and architecture"
 
-lookup_pr
+lookup_pr precondition
 H="$PR_HEAD"
 B="$PR_BASE"
 echo "local-macos-evidence: $REPO PR $PR, head $H, base $B" >&2
