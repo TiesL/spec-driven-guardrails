@@ -252,7 +252,55 @@ else
 fi
 if [ -n "$base_ref" ]; then
   for f in skills/role-contracts/ORCHESTRATOR.md test/behavior/orchestrator-scenarios.md skills/role-contracts/orchestrator-rules.tsv; do
-    git -C "$R" diff --quiet "$base_ref" -- "$f" || fail "S709 — $f changed against the merge base"
+    python3 -I - "$R" "$base_ref" "$f" <<'PY706'
+from pathlib import Path
+import json,runpy,subprocess,sys
+root,base,path=sys.argv[1:]
+a=runpy.run_path(str(Path(root)/'test/fixtures/wip-706-substitutions.py'))
+before=subprocess.check_output(['git','-C',root,'show',base+':'+path])
+def reconstructed(baseline):
+    # A dynamic base may already contain every sanctioned pair. Undo those
+    # exact pairs first; fixed historical consumers keep strict apply().
+    pairs=a['TABLE'].get(path, [])
+    if pairs and all(baseline.count(new.encode()) == 1 for old,new in pairs):
+        baseline=a['restore'](path,baseline)
+    elif pairs and any(baseline.count(new.encode()) == 1 for old,new in pairs):
+        # A base holding only the earlier sanctioned pairs (a later amendment,
+        # e.g. #684, is not yet on main): compare against the fixed historical
+        # base plus the whole table, as S725/S627 do. Never looser.
+        baseline=subprocess.check_output(['git','-C',root,'show',json.loads(
+            (Path(root)/'test/fixtures/wip-706-substitutions.json').read_text())['base']+':'+path])
+    return a['controls'](path,baseline)
+
+def accepts(baseline, data):
+    return data == reconstructed(baseline)
+
+# Exercise the same comparison in both base states, including HEAD == main.
+# Expected bytes come from the unchanged historical table, never the candidate.
+import json
+historical_ref=json.loads((Path(root)/'test/fixtures/wip-706-substitutions.json').read_text())['base']
+historical=subprocess.check_output(['git','-C',root,'show',historical_ref+':'+path])
+sanctioned=a['controls'](path,historical)
+states=[('pre-integration',historical),('post-integration',sanctioned)]
+base_pairs=a['TABLE'].get(path, [])
+if any(before.count(n.encode()) == 1 for o,n in base_pairs) and not all(before.count(n.encode()) == 1 for o,n in base_pairs):
+    states.append(('partial-integration',before))
+for state,baseline in states:
+    assert accepts(baseline, sanctioned), 'S709/'+state+'/unchanged sanctioned bytes: '+path
+    mutants=[('extra byte',sanctioned+b'\n')]
+    for index,(old,new) in enumerate(a['TABLE'][path]):
+        mutants += [('omitted pair '+str(index+1),sanctioned.replace(new.encode(),old.encode(),1)),
+                    ('wrong pair '+str(index+1),sanctioned.replace(new.encode(),b'UNAUTHORIZED',1))]
+    for label,mutant in mutants:
+        assert not accepts(baseline, mutant), 'S709/'+state+'/'+label+' survived: '+path
+        print('KILLED: S709/'+state+'/'+label+': '+path)
+    print('CONTROL: S709/'+state+'/unchanged sanctioned bytes PASS: '+path)
+actual=(Path(root)/path).read_bytes()
+if not accepts(before,actual):
+    print('FAIL: S709/#706 exact core allowance mismatch: '+path)
+    sys.exit(1)
+PY706
+    [ "$?" -eq 0 ] || fail "S709 — $f differs from historical bytes plus exact #706 allowances"
   done
 else
   echo "S709 — origin/main is not available; the merge-base comparison was skipped (stamp-check still ran)" >&2

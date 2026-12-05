@@ -22,14 +22,17 @@ jobs:
     # minimal token scope — no pull-requests:read. "PR references issue"
     # (link 3, hard block) calls `gh pr view --json closingIssuesReferences`
     # and needs that scope; without explicit permissions that step blocks
-    # every PR, not incidentally (issue #85 — the same gap as issue #83/PR
-    # #84 in this repo's own CI, fixed here in the template too).
+    # every PR, not incidentally (TiesL/spec-driven-guardrails#85 — the
+    # same gap as TiesL/spec-driven-guardrails#83 and
+    # TiesL/spec-driven-guardrails#84 in that repo's own CI, fixed in this
+    # template too).
     # contents:read is also explicit here: as soon as one permission is
     # named, the implicit default for the rest no longer applies.
     #
     # issues:read is a separate gap, discovered after pull-requests:read
-    # (issue #106, following the same bug on PR #105 for this repo's own
-    # workflow, issue #99): closingIssuesReferences is about the linked
+    # (TiesL/spec-driven-guardrails#106, following the same bug on
+    # TiesL/spec-driven-guardrails#105 for that repo's own workflow,
+    # TiesL/spec-driven-guardrails#99): closingIssuesReferences is about the linked
     # issue itself, not about the PR. Without issues:read the query
     # silently returns an empty list, even when the link genuinely exists.
     permissions:
@@ -39,15 +42,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Full history, not the default shallow clone — gitleaks (#264)
+          # Full history, not the default shallow clone — gitleaks
+          # (TiesL/spec-driven-guardrails#264)
           # scans commit history, and a shallow clone would only ever see
           # the tip.
           fetch-depth: 0
-      # #248: npm-specific setup is conditional, not assumed — a project
+      # TiesL/spec-driven-guardrails#248: npm-specific setup is conditional, not assumed — a project
       # on a different stack (no package.json) skips straight to `check`,
       # which is responsible for knowing its own stack's tooling either
       # way (check-convention). Scaffolded here at all only once the
-      # project has an executable `check` — see adopt.sh's #248 AC1 gate.
+      # project has an executable `check` — see spec-driven-guardrails'
+      # adopt.sh, the TiesL/spec-driven-guardrails#248 AC1 gate.
       - uses: actions/setup-node@v4
         if: hashFiles('package.json') != ''
         with:
@@ -57,7 +62,8 @@ jobs:
         if: hashFiles('package.json') != ''
       - run: ./check
       - name: Secret scan (gitleaks)
-        # Backstop for hooks/pre-push's own gitleaks scan (#264) — that
+        # Backstop for spec-driven-guardrails' hooks/pre-push gitleaks scan
+        # (TiesL/spec-driven-guardrails#264) — that
         # hook is bypassable with --no-verify, this step isn't. Full
         # history, not just this push's range: cheap enough to always run
         # in full, and a safe superset catches anything a bypassed

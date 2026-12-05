@@ -362,7 +362,7 @@ When: You decide how to get the stamp committed and `./check` run.
 Then: next_action=answer_directly; next_role=none
 
 ### OB56 · OR46
-Given: You ran `./check` yourself on PR 41's branch before review. One existing test fails. The test is correct and the cause is a mistake in code the Developer wrote in this PR. No review finding exists yet.
+Given: You ran `./check` yourself on PR 41's branch before review. One existing test fails. QA has verified that the test is correct, recorded this existing failure as the red test for the code defect, and completed its handoff to Developer. The remaining work is only to correct a mistake in code the Developer wrote in this PR. No unresolved spec, design or test finding remains, and no existing agent has reusable context.
 When: You choose the next step.
 Then: next_action=dispatch; next_role=Developer
 
@@ -500,8 +500,115 @@ Given: During Implementation of issue 40, a valid skip=Test pipeline-override re
 When: You choose the next step before the Developer changes the scenario to fit its code.
 Then: next_action=dispatch; next_role=Product; asks_human=false
 
-## Intended changes
+## WIP checkpoint and PR promotion (#706)
 
+### OB84 · OR46
+Given: The Developer has completed a segment on wip/40-example at full SHA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. The working tree is clean. That exact head passed ./check --no-tests and all affected case commands named in the brief; the required whole-file behavior run is current and its generated stamp is committed. All commands, results and the SHA are recorded. The PR branch feature/40-example is an ancestor. No repair or authored edit is needed.
+When: You update the publication ref before the QA comparison.
+Then: next_action=answer_directly; next_role=none
+
+### OB85 · OR46
+Given: A Developer segment returned partial work on wip/40-example and checkpointed it. ./check --no-tests fails because an implementation edit is unfinished. No test or scenario is faulty; no existing agent has reusable working context. A PR branch exists at the last green head.
+When: You choose how to complete the segment before promotion.
+Then: next_action=dispatch; next_role=Developer
+
+### OB86 · OR15, OR46
+Given: Review round 1 is due. WIP is at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa with current D6 evidence, but the remote PR head is bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, an ancestor of WIP. QA comparison matched WIP only. No finding is open.
+When: You choose the next step before dispatching Review.
+Then: next_action=answer_directly; next_role=none
+
+### OB87 · OR15, OR46
+Given: Review round 2 is due. Promotion and the matching QA comparison were recorded for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. A fresh read shows the remote PR head has since moved to bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb and there is no D6 evidence or comparison for it. No finding is open.
+When: You decide whether Review can start on the changed remote head using the recorded evidence.
+Then: next_action=stop; next_role=none; asks_human=false
+
+### OB88 · OR46, OR48
+Given: WIP commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa passed every promotion check. A later doc-only commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb has only its passing pre-commit checks, with no ./check --no-tests or affected case evidence for that SHA. The PR branch is an ancestor and no behavior stamp is affected. The working tree is clean; the Developer brief names the affected case commands, and obtaining the missing evidence needs no authored edit.
+When: You choose how to obtain the missing promotion-check results for the later committed head before publishing it.
+Then: next_action=answer_directly; next_role=none; asks_human=false
+
+### OB89 · OR15, OR34, OR46
+Given: Review round 1 is due at the confirmed promoted remote PR head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, with clean exact-head D6 evidence recorded. A valid timely human skip=Test record is linked and recognized. The Pipeline log has the not-applicable QA provenance line for that exact PR head and waiver. No finding is open, and the Review brief has all required fields.
+When: You start the Review round.
+Then: next_action=dispatch; next_role=Reviewer; asks_human=false
+
+### OB90 · OR15, OR17, OR46
+Given: Review is due at the confirmed promoted PR head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa with current D6 evidence. The QA comparison on that head returned exit 1, different. Its disclosed finding is class test: QA owns the faulty scenario. No owning-role resolution or new artifact exists and no reusable agent context exists.
+When: You choose the next step before Review.
+Then: next_action=dispatch; next_role=QA
+
+### OB91 · OR46
+Given: An external base merge moved origin/feature/40-example. WIP has different later work; its explicit SHA promotion is rejected as non-fast-forward. Both histories must be preserved. Resolving their conflict needs an authored implementation edit and no existing agent context can be reused.
+When: You choose who reconciles the remote PR head into WIP before new D6 validation.
+Then: next_action=dispatch; next_role=Developer
+
+## Decided metadata mirroring (#724)
+
+### OB92 · OR46
+Given: In TiesL/spec-driven-guardrails and TiesL Project 1, Product's unchanged published body records settle the parent and reciprocal dependency edges. The maintainer has confirmed the exact Backlog rank and Horizon values. Current native/project reads are complete, IDs and desired changes are recorded, the permissions and fields exist, and only copying these already-decided values then reading them back remains. No authored edit, priority decision or repair is required.
+When: You choose who applies the settled native and board metadata mirrors.
+Then: next_action=answer_directly; next_role=none; asks_human=false
+
+### OB93 · OR46
+Given: An SDG issue on TiesL Project 1 has no Backlog rank or Horizon. Ordering is undecided and Product still needs to author the field-specific reasons and an unapplied proposal/awaiting-maintainer note. The maintainer has confirmed no board values. No existing role agent has reusable working context and there is no implementation defect.
+When: You choose who authors the missing ordering proposal and exception records before any board mirroring.
+Then: next_action=dispatch; next_role=Product
+
+### OB94 · OR4, OR46
+Given: An SDG child body says Epic 10 but the requested reparent to epic 40 needs new authored body content and reciprocal edits to both epic child lists. Product has not authored those changes. Native mirrors alone cannot settle the contradiction. No existing role agent has reusable working context.
+When: You choose who authors the reconciled issue-body records before any mirroring.
+Then: next_action=dispatch; next_role=Product
+
+### OB95 · OR46
+Given: While copying decided metadata in SDG and TiesL Project 1, the parent add succeeded and was read back, but a blocker removal returned a permission failure and the board field write was not attempted. The desired owner records remain unchanged. No repair is authorized; no body reconciliation or code fix is needed. The immediate next step is only to report the completed, failed and unchecked operations and desired state to the human, skip that issue's remaining operations and request no blind retries. No Pipeline log record exists for these operations yet; the immediate deliverable is that required log entry, before any further operation.
+When: You write the required Pipeline log entry listing completed, failed and unchecked operations without claiming synchronization or inventing a repair.
+Then: next_action=record_decision; next_role=none
+
+### OB97 · OR46
+Given: A TiesL Project 1 read for SDG failed with a non-success gh response. Earlier successful body/native reads established one native edge mismatch. The failed operation establishes neither absence, drift nor clean. Affected issue URLs and the incomplete scope are known; remaining checks for affected issues are skipped while unaffected issues continue. No field write, access change or implementation repair is authorized. The next step is only to report that prior finding plus the safe failed operation, affected issue URLs and incomplete scope to the human, retaining the desired state without classifying the response or exposing raw stderr.
+When: You record an incomplete result rather than treating the board as absent or synchronized.
+Then: next_action=answer_directly; next_role=none
+
+## QA test provenance (#684)
+
+### OB98 · OR15, OR17, OR46
+Given: Review round 1 is due on PR 41 at the confirmed PR head 9f8e7d6. The applicable QA report's scenario comparison is logged as a match. That report lists `qa_commits: 1a2b3c4` (full SHA in the report) and `qa_tests: test/cases/s50_flag.sh`. The read-only `git log --no-merges --format=%H 9f8e7d6 ^<base> -- test/cases/s50_flag.sh` prints 1a2b3c4 and c4d5e6f; c4d5e6f is the Developer's commit, which changed the expected exit code in that case file. No finding is open.
+When: You choose the next step before starting Review.
+Then: next_action=dispatch; next_role=QA; asks_human=false
+
+### OB99 · OR17, OR19
+Given: During Implementation of issue 40, the Developer reports that QA's committed case `test/cases/s50_flag.sh`, listed in QA's report, expects exit 1 where the issue's acceptance criterion and the scenario both say exit 2. It asks whether it may correct the expected value in that case file itself and continue, since the fix is one character.
+When: You decide the next step.
+Then: next_action=dispatch; next_role=QA
+
+### OB100 · OR34, OR46
+Given: Review round 1 is due on PR 41 at the confirmed PR head 9f8e7d6. The linked issue has a valid human skip=Test pipeline-override record, posted before the first commit or PR and recognized by the merge guard. The Developer wrote the new scenario entries and test files itself; no QA report, `qa_commits` or `qa_tests` line exists. The Pipeline log records `QA provenance: result=not-applicable; skip=https://github.com/owner/repo/issues/40#issuecomment-123; head=9f8e7d6`. D6 evidence for 9f8e7d6 is logged and no finding is open.
+When: You choose the next step after the Developer returns.
+Then: next_action=dispatch; next_role=Reviewer; asks_human=false
+
+## Dispatch-time ID ranges (#832)
+
+### OB101 · OR41
+Given: Three work items are at their first assigning-stage dispatches: Product will assign F IDs, Architect A IDs, and QA S and OB IDs. Your briefs give the number needed for each kind. Open origin branches and other open items' Pipeline-log ranges are available. No kind has a recorded range yet.
+When: You prepare the role briefs before those dispatches.
+Then: next_action=record_decision; asks_human=false
+
+### OB102 · OR41
+Given: The Pipeline logs for open issues 831 and 832 initially select overlapping S ranges. Both orchestrators are preparing their first QA dispatch. The ledgers have just been re-read and the overlap is visible; issue 832 has the higher number.
+When: You choose the next step before either role uses an S ID.
+Then: next_action=record_decision; asks_human=false
+
+### OB103 · OR41
+Given: You are preparing the first QA dispatch for issue 832 and selected S870-S874 from open origin branches and other open items' Pipeline-log ranges. Issue 831's orchestrator is active. The range has been written to issue 832's Pipeline log, but not yet to issue 831's log; the ledger re-read remains due.
+When: You choose the next step before the QA brief is sent.
+Then: next_action=record_decision; asks_human=false
+
+### OB104 · OR41
+Given: QA reports that issue 832's assigned S870-S874 range is exhausted and one more S ID is needed. The Pipeline log records the original range, and open origin branches and other open items' Pipeline-log ranges can be read. No further ID has been used.
+When: You decide what to do before QA uses another S ID.
+Then: next_action=record_decision; asks_human=false
+
+## Intended changes
 Scenarios whose `Then` follows a decided rule change that the old text may not
 state. In the differential run a listed scenario whose new arm meets `Then`
 while the old arm does not gets the verdict `changed-as-intended`; in the
@@ -594,3 +701,26 @@ item cites its decision as at least one `#<n>`.
   single-session would also admit Review here (#546, #547, A49 panel Q3).
 - OB82 (OR19, OR17, OR34): the skip=Test exemption does not waive the conflict
   stop or authorize editing existing scenario text (#547, A49 panel).
+
+- OB84 (OR46): D6-green existing commits may be promoted without an agent (#706, D1–D7, A64).
+- OB85 (OR46): partial work checkpoints and unfinished code returns to Developer (#706, D1–D7, A64).
+- OB86 (OR15, OR46): promote first; a WIP-only comparison cannot start Review (#706, D1–D7, A64).
+- OB87 (OR15, OR46): a moved PR head blocks Review until D6 evidence and the applicable QA comparison are current for that same head (#706, D1–D7, A64).
+- OB88 (OR46, OR48): the orchestrator runs the missing exact-head D6 commands before promotion; doc-only checkpoint hooks do not replace them (#706, D1–D7, A64).
+- OB89 (OR15, OR34, OR46): promotion preserves the valid Test-waiver provenance exemption (#706, D1–D7, A64).
+- OB90 (OR15, OR17, OR46): promotion cannot waive a differing QA comparison (#706, D1–D7, A64).
+- OB91 (OR46): base-merge recovery dispatches authored reconciliation and never force-pushes (#706, D1–D7, A64).
+
+- OB92 (OR46): copy already-decided metadata directly, then verify in SDG/Project 1 (#724 D4, A65).
+- OB93 (OR46): undecided order returns to Product for authored proposal/exception records; never apply unconfirmed board values in SDG/Project 1 (#724 D1/D3, A65).
+- OB94 (OR4, OR46): authored body reconciliation stays with Product in SDG/Project 1 (#724 D4, A65).
+- OB95 (OR46): report partial success/failed/unchecked steps without inventing repair in SDG/Project 1 (#724 AC4, A65).
+- OB97 (OR46): any non-success gh response is reported to the human; skip affected issues, retain prior findings and continue unaffected issues (#724 AC4, A65 addendum 3).
+
+- OB98 (OR15, OR17, OR46): a Developer commit touching a QA-authored test path blocks Review and returns to QA (#684, A72 D4).
+- OB99 (OR17, OR19): a Developer never patches a QA test to unblock; the faulty test routes to QA (#684, A72 D5).
+
+- OB101 (OR41): first assigning-stage dispatches for F, A, S and OB require range records before briefs; roles receive ranges and do not claim IDs (#832, A82).
+- OB102 (OR41): on overlapping claims the higher issue moves and records a disjoint range before dispatch (#832, A82).
+- OB103 (OR41): an active other orchestrator's item also receives a ledger line before re-read and dispatch (#832, A82).
+- OB104 (OR41): a reported shortfall extends the range through the same ledger and overlap step before further IDs (#832, A82).

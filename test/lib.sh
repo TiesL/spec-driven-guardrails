@@ -125,6 +125,18 @@ sandbox_copy_repo() {
   echo "$target"
 }
 
+# Copies the tracked files of this repo into $SANDBOX/<name> (default
+# "tree") through the one helper test/fixtures/tracked_copy.py (A76, #687)
+# and echoes the path. Extra arguments go to the helper (--exclude NAME,
+# --with-git). Untracked local state such as the self-adoption symlink
+# .guardrails/source never reaches the copy.
+sandbox_copy_tracked() {
+  local target="$SANDBOX/${1:-tree}"
+  [ "$#" -gt 0 ] && shift
+  python3 "$TEST_REPO_ROOT/test/fixtures/tracked_copy.py" "$TEST_REPO_ROOT" "$target" "$@" >&2 || return 1
+  echo "$target"
+}
+
 # Creates a fresh, empty git project in the sandbox and echoes the path.
 # adopt.sh refuses without .git, so that init belongs to the setup.
 #

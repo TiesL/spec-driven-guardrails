@@ -27,13 +27,13 @@ if grep -q 'five non-functional questions' "$readme"; then
   fail "S34 — README.md still mentions 'five non-functional questions' (outdated since 4821bac)"
 fi
 
-# #585: the releases section sits before the problem section and holds a table.
-rel="$(grep -n -m1 '^## Releases and their themes$' "$readme" | cut -d: -f1)"
-prob="$(grep -n -m1 '^## The problem, and the shape of the fix$' "$readme" | cut -d: -f1)"
-[ -n "$rel" ] || fail "S34 — README.md has no '## Releases and their themes' section"
-[ -n "$prob" ] || fail "S34 — README.md has no '## The problem, and the shape of the fix' section"
-[ -z "$rel" ] || [ "$rel" -lt "$prob" ] || fail "S34 — '## Releases and their themes' (line $rel) is not before '## The problem, and the shape of the fix' (line $prob)"
-section="$(sed -n "$((${rel:-0} + 1)),$((${prob:-1} - 1))p" "$readme")"
+# #585, re-anchored by #791: the releases heading is the first '## ' heading of
+# README.md and its section (to the next '## ' heading) holds a table.
+first="$(grep -m1 '^## ' "$readme")"
+[ "$first" = '## Releases and their themes' ] \
+  || fail "S34 — the first '## ' heading of README.md is '${first:-none}', expected '## Releases and their themes'"
+section="$(awk '/^## Releases and their themes$/{f=1; next} f && /^## /{exit} f' "$readme")"
+[ -n "$section" ] || fail "S34 — README.md has no '## Releases and their themes' section"
 grep -qE '^\|[ -]*---' <<<"$section" \
   || fail "S34 — the releases section has no table"
 

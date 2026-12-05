@@ -125,6 +125,18 @@ current_branch() {
   fi
 }
 
+# Whether the repository the command acts on has a commit. Reads the same
+# repository as `current_branch`: the command's path options (`-C`,
+# `--git-dir`, `--work-tree`) applied from `$workdir`. Dropping them would
+# judge the directory a `cd` moved to instead (A79 "Violated when").
+head_exists() {
+  if [ "${#path_options[@]}" -gt 0 ]; then
+    git -C "$workdir" "${path_options[@]}" rev-parse --verify HEAD >/dev/null 2>&1
+  else
+    git -C "$workdir" rev-parse --verify HEAD >/dev/null 2>&1
+  fi
+}
+
 block() {
   echo "Blocked by git-guardrails: $1" >&2
   echo "" >&2
@@ -133,6 +145,35 @@ block() {
   echo "If this is really necessary, turn off the guard explicitly for this one command:" >&2
   echo "  CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 <command>" >&2
   exit 2
+}
+
+# A79 (#813): after a `cd` the reader could not follow (a `u` record), or into
+# a directory that does not exist, `dir_unknown` holds the reason and
+# `workdir` is back at the session directory. Only verdicts that read the
+# directory care; they call this immediately before that read. An absolute
+# `-C` or `--git-dir` makes git ignore the cwd, so the verdict stands.
+has_absolute_path_option() {
+  local i=0 count="${#path_options[@]}"
+  while [ "$i" -lt "$count" ]; do
+    case "${path_options[$i]}" in
+      -C|--git-dir)
+        case "${path_options[$((i + 1))]:-}" in /*) return 0 ;; esac
+        i=$((i + 2)) ;;
+      --work-tree) i=$((i + 2)) ;;
+      --git-dir=/*) return 0 ;;
+      *) i=$((i + 1)) ;;
+    esac
+  done
+  return 1
+}
+
+require_known_workdir() {
+  [ -n "$dir_unknown" ] || return 0
+  has_absolute_path_option && return 0
+  block "$1 after a cd the guard cannot follow ($dir_unknown)" \
+"the guard cannot tell which repository this command acts on, so it
+       cannot check for main. Run it as git -C <absolute dir> <subcommand> ...,
+       without the cd."
 }
 
 # Determines the destination of one refspec. `feature:main` yields `main`,
@@ -162,7 +203,7 @@ check_branch_creation() {
   [ -n "$branch" ] || return 0
 
   case "$branch" in
-    feature/*|fix/*) ;;
+    feature/*|fix/*|wip/*) ;;
     *) return 0 ;;
   esac
 
@@ -178,11 +219,24 @@ check_branch_creation() {
     return 0
   fi
 
-  local issue_number state status
+  local issue_number state status lookup_dir
   issue_number="${branch#*/}"
   issue_number="${issue_number%%-*}"
 
-  state="$(gh issue view "$issue_number" --json state --jq .state 2>/dev/null)"
+  # A79 (#813): the issue is looked up in the repository the command acts
+  # on: the cd directory, then the command's own -C/--git-dir/--work-tree.
+  if [ -n "$dir_unknown" ] && ! has_absolute_path_option; then
+    echo "warning: issue-first branch guard can't tell which repository this command acts on after a cd it cannot follow ($dir_unknown) and skips the issue-existence check." >&2
+    return 0
+  fi
+  if [ "${#path_options[@]}" -gt 0 ]; then
+    lookup_dir="$(git -C "$workdir" "${path_options[@]}" rev-parse --show-toplevel 2>/dev/null)"
+  else
+    lookup_dir="$(git -C "$workdir" rev-parse --show-toplevel 2>/dev/null)"
+  fi
+  [ -n "$lookup_dir" ] || lookup_dir="$workdir"
+
+  state="$(cd "$lookup_dir" && gh issue view "$issue_number" --json state --jq .state 2>/dev/null)"
   status=$?
   if [ "$status" -ne 0 ] || [ -z "$state" ]; then
     echo "warning: issue-first branch guard couldn't consult issue #$issue_number (no network or no access) and skips the check." >&2
@@ -305,6 +359,15 @@ judge_gh_segment() {
   done
 
   [ "${positions[0]:-}" = "pr" ] && [ "${positions[1]:-}" = "merge" ] || return 0
+
+  # A79 Q2 (#813): after a cd the guard cannot follow, every merge-guard read
+  # would judge the session repository while gh merges in another one.
+  if [ -n "$dir_unknown" ] && [ "${merge_guard_off:-0}" -ne 1 ]; then
+    block "gh pr merge after a cd the guard cannot follow ($dir_unknown)" \
+"the merge guard cannot tell which repository this merge acts on, so it
+       cannot check that PR's review marker and CI. Run gh pr merge
+       without the cd."
+  fi
 
   if [ "$repo_count" -gt 0 ]; then
     if [ "$repo_count" -ne 1 ] || ! identity="$(merge_repository_identity "$repo")"; then
@@ -464,6 +527,7 @@ print("STALE")
   check_ci_guard "$target"
   check_stray_closes_guard "$target"
   check_role_play_guard "$target"
+  check_link2_guard "$target"
 }
 
 # #516 (A43, F8 extended): refuse a PR whose base tip is not an ancestor of
@@ -643,6 +707,102 @@ $(printf '%s\n' "$findings" "$context" | sed 's/^/       /')
          CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 <command>"
 }
 
+# #767 (A71, F13): in a project answering traceability-link-2 yes, refuse a
+# PR that adds a scenario heading no issue's **Covers:** line names. One
+# owner for the rule: the installed scenario-gate.sh decides, run with the
+# PR number; this step only reads its `link2-new: ` prefix and relays
+# `link2-unchecked: ` lines as a warning (the role-played pattern above).
+# answered_yes comes first, so a project that did not answer yes makes no
+# extra call. Fails open on everything uncertain: no lib or gate in this
+# clone, an unresolvable PR, no gh or network (the gate then prints
+# link2-unchecked and no link2-new). Part of the same gate: the `no` on
+# quality-review-before-merge and the escape hatch turn it off too.
+# $1 is the same optional target (number/url/branch) as the other checks.
+check_link2_guard() {
+  local target="$1"
+  local lib="$own_dir/../lib/changes.sh"
+  local gate="$own_dir/../skills/pre-merge-review/scenario-gate.sh"
+  [ -r "$lib" ] && [ -x "$gate" ] || return 0
+
+  local project_root
+  project_root="$(git -C "$workdir" rev-parse --show-toplevel 2>/dev/null)"
+  [ -n "$project_root" ] || project_root="$workdir"
+  # shellcheck source=../lib/changes.sh
+  . "$lib"
+  answered_yes "$project_root" traceability-link-2 || return 0
+
+  local number
+  if ! number="$(resolve_stray_closes_pr_number "$target")"; then
+    echo "warning: merge-guard couldn't determine the PR number and skips the link-2 check." >&2
+    return 0
+  fi
+
+  local output findings warnings
+  output="$(cd "$workdir" && "$gate" "$project_root" "$number" 2>/dev/null)"
+  warnings="$(LC_ALL=C grep '^link2-unchecked: ' <<<"$output")"
+  if [ -n "$warnings" ]; then
+    printf 'warning: merge-guard link-2 check was unchecked:\n%s\n' "$warnings" >&2
+  fi
+  findings="$(LC_ALL=C grep '^link2-new: ' <<<"$output")"
+  [ -n "$findings" ] || return 0
+
+  block "gh pr merge on a scenario no issue covers (link 2)" \
+"this project answers traceability-link-2 yes, and scenario-gate.sh
+       finds scenario headings this PR adds that no issue's **Covers:**
+       line names:
+
+$(printf '%s\n' "$findings" | sed 's/^/       /')
+
+       Only adding each ID to an issue's **Covers:** line clears this: QA's
+       Test report (or a report that supersedes it) carries the work item's
+       whole **Covers:** line, and the orchestrator applies it with
+
+         \$SPEC_DRIVEN_GUARDRAILS_DIR/covers-apply.sh <issue> <qa-report-comment>
+
+       Is this deliberate, use the explicit escape hatch — and report which
+       check is being skipped:
+
+         CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 <command>"
+}
+
+# A88 addendum (#858), "the repository a merge acts on, decided in SDG
+# only": called only after origin has been recognised as SDG. Prints sdg,
+# other or unknown for the repository `gh pr merge $1` acts on, in gh's own
+# order: a PR URL target, else GH_REPO (set by -R or inherited), else origin.
+# Offline, no gh call. Only the scheme and the URL tail are stripped here;
+# merge_repository_identity owns case folding, .git, GH_HOST and the
+# character rules.
+sdg_merge_repository() {
+  local target="$1" named identity
+  local pr_url='^[Hh][Tt][Tt][Pp][Ss]?://([^/]+/[^/]+/[^/]+)/pull/[0-9]+([/?#].*)?$'
+  local repo_url='^[Hh][Tt][Tt][Pp][Ss]?://([^/]+/[^/]+/[^/]+)/?$'
+
+  case "$target" in
+    */pull/*)
+      [[ "$target" =~ $pr_url ]] || { echo unknown; return; }
+      named="${BASH_REMATCH[1]}" ;;
+    *)
+      if [ -z "${GH_REPO:-}" ]; then
+        echo sdg
+        return
+      fi
+      case "$GH_REPO" in
+        *://*)
+          [[ "$GH_REPO" =~ $repo_url ]] || { echo unknown; return; }
+          named="${BASH_REMATCH[1]}" ;;
+        *) named="$GH_REPO" ;;
+      esac ;;
+  esac
+
+  if ! identity="$(merge_repository_identity "$named" 2>/dev/null)"; then
+    echo unknown
+  elif [ "$identity" = "different" ]; then
+    echo other
+  else
+    echo sdg
+  fi
+}
+
 # Found while reviewing PR #80 (issue #81): CI had been systematically
 # failing since PR #76, six runs in a row, and nothing in the merge flow
 # saw it — no branch protection (private repo, no paid plan), and
@@ -653,6 +813,30 @@ $(printf '%s\n' "$findings" "$context" | sed 's/^/       /')
 # $1 is the same optional target (number/url/branch) as the marker check.
 check_ci_guard() {
   local target="$1"
+
+  # A88 (#858): in SDG itself, and only there, the CI verdict comes from
+  # local-macos-evidence.sh verify. Every other repository (adopted projects
+  # included) takes the unchanged code below: no extra gh call, no output.
+  # In an SDG checkout, sdg_merge_repository decides which repository this
+  # merge acts on (A88 addendum, "decided in SDG only"): SDG's own PR takes
+  # the verifier, another repository's PR takes the code below with the
+  # target unchanged, and an unidentifiable one is refused.
+  if [ "$(merge_repository_identity github.com/TiesL/spec-driven-guardrails 2>/dev/null)" = \
+       "github.com/tiesl/spec-driven-guardrails" ]; then
+    case "$(sdg_merge_repository "$target")" in
+      sdg)
+        check_ci_guard_sdg "$target"
+        return ;;
+      other) ;;
+      *)
+        block "gh pr merge whose repository the CI check cannot identify (blocked guard.pr-number)" \
+"in this repository the CI verdict depends on which repository the merge
+       acts on, and neither the target '${target:-the current branch}' nor
+       GH_REPO='${GH_REPO:-}' names one in an accepted form. Accepted: a PR
+       number or branch, http(s)://HOST/OWNER/REPO/pull/<number>, and GH_REPO
+       as [HOST/]OWNER/REPO or http(s)://HOST/OWNER/REPO." ;;
+    esac
+  fi
 
   local call output status
   if [ -n "$target" ]; then
@@ -746,6 +930,86 @@ for item in data:
        check is being skipped:
 
          CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 <command>"
+}
+
+# A88 (#858; A83, F80): the CI check in SDG. One call of
+# local-macos-evidence.sh verify, the installed SDG clone next to this hook
+# (as lib/markdown.sh is), decides; the job-state rules, record checks and
+# SHA comparisons live there, not here. hosted-green passes silently,
+# local-valid passes with one note, everything else blocks with its verdict
+# and reason code, including an unavailable lookup (no warn-and-proceed in
+# SDG) and any result callers must not accept. merge-preflight.sh pipes into
+# this same hook, so both give the same verdict.
+#
+# $1 is the same optional target (number/url/branch) as the other checks.
+check_ci_guard_sdg() {
+  local target="$1" number verifier output status error_file error_text parsed
+
+  if ! number="$(resolve_stray_closes_pr_number "$target")"; then
+    block "gh pr merge whose PR the CI check cannot resolve (blocked guard.pr-number)" \
+"in this repository the CI verdict comes from
+       local-macos-evidence.sh verify <pr-number>, and '${target:-the current branch}'
+       resolves to no single open PR. Name the PR: gh pr merge <number>."
+  fi
+
+  verifier="$own_dir/../local-macos-evidence.sh"
+  if [ ! -f "$verifier" ] || [ ! -x "$verifier" ]; then
+    block "gh pr merge without the CI verifier (blocked guard.verifier-missing)" \
+"in this repository the CI verdict comes from local-macos-evidence.sh verify,
+       and $verifier is missing or not executable."
+  fi
+
+  error_file="$(mktemp)" 2>/dev/null || error_file=/dev/null
+  output="$(cd "$workdir" && env -u GH_HOST GH_REPO=github.com/TiesL/spec-driven-guardrails "$verifier" verify "$number" 2>"$error_file" </dev/null)"
+  status=$?
+  error_text="$(cat "$error_file" 2>/dev/null)"
+  [ "$error_file" = /dev/null ] || rm -f "$error_file"
+
+  # Accepted only as exactly four lines whose verdict matches the exit code
+  # and whose code has the documented form (A88 Interface); anything else is
+  # blocked.
+  parsed="$(printf '%s' "$output" | python3 -c '
+import re, sys
+exits = {"hosted-green": "0", "local-valid": "3", "capacity-pending": "4", "blocked": "5"}
+lines = sys.stdin.read().split("\n")
+keys = ["verdict", "code", "waiter", "reason"]
+if len(lines) != 4 or any(not l.startswith(k + "=") for l, k in zip(lines, keys)):
+    sys.exit(1)
+verdict, code, waiter, reason = [l.split("=", 1)[1] for l in lines]
+if (exits.get(verdict) != sys.argv[1] or not re.fullmatch(r"[a-z]+(\.[a-z0-9-]+)+", code)
+        or waiter not in ("continue", "stop")):
+    sys.exit(1)
+print(verdict + "\t" + code + "\t" + reason)
+' "$status")" || parsed=""
+
+  if [ -z "$parsed" ]; then
+    block "gh pr merge with no usable CI verdict (blocked guard.verifier-output)" \
+"local-macos-evidence.sh verify $number exited $status without the four lines
+       verdict=, code=, waiter=, reason= that match its exit code, so CI
+       counts as not green.${error_text:+
+
+       $error_text}"
+  fi
+
+  local verdict code reason
+  IFS="$(printf '\t')" read -r verdict code reason <<EOF
+$parsed
+EOF
+  case "$verdict" in
+    hosted-green) return 0 ;;
+    local-valid)
+      echo "merge-guard: CI verdict local-valid ($code): $reason" >&2
+      return 0 ;;
+  esac
+
+  block "gh pr merge while CI isn't green (verify: $verdict $code)" \
+"local-macos-evidence.sh verify $number gives $verdict $code:
+
+       $reason
+
+       Wait for CI (wait-for-ci.sh $number), or resolve the cause above and
+       merge again; the guard rechecks jobs, head, base and evidence on
+       every attempt."
 }
 
 # Found via issue #223: `gh pr merge --squash` composes its squash commit's
@@ -1206,7 +1470,8 @@ judge_segment() {
       # project is, by definition, on main, and that step is documented that
       # way in the `adopt-workflow` skill under "Setting up a new (related)
       # project" (reached from WORKFLOW.md's routing table).
-      if git -C "$workdir" rev-parse --verify HEAD >/dev/null 2>&1; then
+      require_known_workdir "git commit"
+      if head_exists; then
         if is_main "$(current_branch)"; then
           block "git commit on main" "${REASON_COMMIT_ON_MAIN:-main gets its changes via a PR. Make a branch first.}"
         fi
@@ -1276,6 +1541,7 @@ judge_segment() {
 
       if [ "${#refspecs[@]}" -eq 0 ]; then
         # No refspec: where this goes depends on the current branch.
+        require_known_workdir "git push"
         is_main "$(current_branch)" && block "git push from main" \
           "main is checked out, so this push goes to main. Work on a feature branch."
         return 0
@@ -1284,6 +1550,7 @@ judge_segment() {
       for arg in "${refspecs[@]}"; do
         local target; target="$(refspec_target "$arg")"
         if [ "$target" = "HEAD" ]; then
+          require_known_workdir "git push"
           is_main "$(current_branch)" && block "git push origin HEAD from main" \
             "HEAD points to main here, so this push goes to main."
         elif is_main "$target"; then
@@ -1298,7 +1565,17 @@ judge_segment() {
 # segment. Defaults to the current working directory; the stream overwrites
 # it as the first record. That order is guaranteed, but the fallback belongs
 # before it: a segment is already judged during the loop.
+#
+# A79 (#813): a later `c` is the directory a `cd` moved to, for every
+# following segment; a `u` says that directory is unknown. Both reset
+# command-scoped state: `dir_unknown` is set until the next `c` into an
+# existing directory, and `workdir` falls back to the session directory, so
+# an absolute `-C` can still be judged. The reader never touches the
+# filesystem: whether the directory exists is judged here.
 workdir="$PWD"
+session_workdir=""
+dir_unknown=""
+first_record=1
 tokens=()
 path_options=()
 
@@ -1307,8 +1584,33 @@ while IFS= read -r -d '' record; do
   # characters, and those would make a `%%` construct misfire.
   kind="${record:0:1}"
   value="${record:1}"
+  if [ "$first_record" -eq 1 ]; then
+    first_record=0
+    if [ "$kind" = c ]; then
+      [ -n "$value" ] && workdir="$value"
+      session_workdir="$workdir"
+      continue
+    fi
+    session_workdir="$workdir"
+  fi
   case "$kind" in
-    c) [ -n "$value" ] && workdir="$value" ;;
+    c)
+      # A cd into a directory the shell cannot enter fails; after `;` the
+      # shell runs on in the old directory (A79, R2-c).
+      if [ -d "$value" ] && [ -x "$value" ]; then
+        workdir="$value"
+        dir_unknown=""
+      else
+        workdir="$session_workdir"
+        dir_unknown="missing-directory"
+      fi ;;
+    u)
+      workdir="$session_workdir"
+      case "$value" in
+        expansion|oldpwd|home|cdpath|arguments|subshell|compound|pipeline|conditional|operator|unrecognized)
+          dir_unknown="$value" ;;
+        *) dir_unknown="unrecognized" ;;
+      esac ;;
     t) tokens+=("$value") ;;
     e)
       if [ "${#tokens[@]}" -gt 0 ]; then

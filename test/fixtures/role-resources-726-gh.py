@@ -1,0 +1,221 @@
+"""#726 gh adapter: read-only fake with an argv log and a write witness.
+
+Only a test fake. It serves the reads role-resources.sh may need and refuses
+every write (witness.jsonl, exit 97). A read it does not serve is logged in
+unsupported.jsonl and exits 1, so the Developer sees which read to change.
+World: $RR726_FIXTURE/world.json
+  repo, pages {issue: [[comment...], ...]}, issues {n: {state}}, prs [...],
+  failure: "" | "all" | "pulls" | "issues"
+  login: what `gh api user` reports as the authenticated account ("" = empty)
+  user_failure: true makes `gh api user` exit 1
+Every comment carries user.login (A68 Addendum 1, #779): the comment's own
+"login", defaulting to the world's login.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.parse
+from pathlib import Path
+
+args = sys.argv[1:]
+folder = Path(os.environ['RR726_FIXTURE'])
+with (folder / 'calls.jsonl').open('a') as stream:
+    stream.write(json.dumps(args) + '\n')
+
+
+def log(name, **kw):
+    with (folder / name).open('a') as stream:
+        stream.write(json.dumps(dict(kw, argv=args)) + '\n')
+
+
+def refuse(reason):
+    log('witness.jsonl', reason=reason)
+    print('fake gh: write refused: ' + reason, file=sys.stderr)
+    sys.exit(97)
+
+
+def unsupported(reason):
+    log('unsupported.jsonl', reason=reason)
+    print('fake gh: read not served: ' + reason, file=sys.stderr)
+    sys.exit(1)
+
+
+def option(*names):
+    for i, arg in enumerate(args):
+        for name in names:
+            if arg == name and i + 1 < len(args):
+                return args[i + 1]
+            if arg.startswith(name + '='):
+                return arg[len(name) + 1:]
+    return None
+
+
+world = json.loads((folder / 'world.json').read_text())
+failure = world.get('failure', '')
+if failure == 'all':
+    print('fixture network unavailable', file=sys.stderr)
+    sys.exit(1)
+repo = world['repo']
+
+
+def emit(value, jq=None):
+    if jq:
+        # bytes, not text: universal newlines would turn a CR in a log line into a line break (#787 C3)
+        done = subprocess.run(['jq', '-r', jq], input=json.dumps(value).encode(),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        sys.stdout.flush()
+        sys.stdout.buffer.write(done.stdout)
+        sys.stdout.buffer.flush()
+        if done.returncode:
+            sys.stderr.write(done.stderr.decode())
+            sys.exit(done.returncode)
+    else:
+        print(json.dumps(value))
+
+
+def pr_rest(p):
+    return {'number': p['number'], 'state': p['state'], 'merged': p['merged'],
+            'merged_at': '2026-11-28T10:00:00Z' if p['merged'] else None,
+            'html_url': 'https://github.com/%s/pull/%d' % (repo, p['number']),
+            'title': 'fixture', 'draft': False,
+            'head': {'ref': p['head'], 'label': 'Fixture:' + p['head']},
+            'base': {'ref': p['base']}}
+
+
+def pr_cli(p):
+    state = 'MERGED' if p['merged'] else p['state'].upper()
+    return {'number': p['number'], 'state': state,
+            'mergedAt': '2026-11-28T10:00:00Z' if p['merged'] else None,
+            'url': 'https://github.com/%s/pull/%d' % (repo, p['number']),
+            'title': 'fixture', 'isDraft': False,
+            'headRefName': p['head'], 'baseRefName': p['base']}
+
+
+def pr_filter(state, head, base):
+    out = []
+    for p in world['prs']:
+        if state == 'open' and p['state'] != 'open':
+            continue
+        if state == 'closed' and p['state'] != 'closed':
+            continue
+        if head and p['head'] != head:
+            continue
+        if base and p['base'] != base:
+            continue
+        out.append(p)
+    return out
+
+
+if not args:
+    unsupported('no arguments')
+cmd = args[0]
+jq = option('--jq', '-q')
+if cmd == 'api':
+    method = (option('--method', '-X') or '').upper()
+    has_fields = any(a in ('-f', '-F', '--field', '--raw-field', '--input') for a in args)
+    if method not in ('', 'GET', 'HEAD') or (has_fields and method != 'GET'):
+        refuse('rest-write')
+    valued = ('--method', '-X', '--header', '-H', '-f', '-F', '--field', '--raw-field',
+              '--jq', '-q', '--input', '--hostname', '--template', '-t', '--cache')
+    skip, endpoint = False, None
+    for arg in args[1:]:
+        if skip:
+            skip = False
+        elif arg in valued:
+            skip = True
+        elif not arg.startswith('-') and endpoint is None:
+            endpoint = arg.lstrip('/')
+    if endpoint is None:
+        unsupported('no endpoint')
+    if endpoint.startswith('graphql'):
+        unsupported('graphql')
+    path, _, query = endpoint.partition('?')
+    params = dict(urllib.parse.parse_qsl(query))
+    for i, arg in enumerate(args):
+        if arg in ('-f', '-F', '--field', '--raw-field') and i + 1 < len(args):
+            k, _, v = args[i + 1].partition('=')
+            params[k] = v
+    if path == 'user':
+        if world.get('user_failure'):
+            print('fake gh: user read failed', file=sys.stderr)
+            sys.exit(1)
+        emit({'login': world.get('login', 'orch-maintainer')}, jq)
+        sys.exit(0)
+    path = path.replace('{owner}/{repo}', repo)
+    prefix = 'repos/' + repo + '/'
+    if not path.startswith(prefix):
+        unsupported('endpoint ' + path)
+    rest = path[len(prefix):]
+    m = re.fullmatch(r'issues/(\d+)/comments', rest)
+    if m:
+        pages = world['pages'].get(m[1], [[]])
+        pages = [[dict(c, user={'login': c.get('login', world.get('login', 'orch-maintainer'))})
+                  for c in page] for page in pages]
+        if '--paginate' not in args:
+            emit(pages[0], jq)
+        elif '--slurp' in args:
+            emit(pages, jq)
+        else:
+            for page in pages:
+                emit(page, jq)
+        sys.exit(0)
+    m = re.fullmatch(r'issues/(\d+)', rest)
+    if m:
+        if failure == 'issues':
+            sys.exit(1)
+        issue = world['issues'].get(m[1])
+        if issue is None:
+            sys.exit(1)
+        emit({'number': int(m[1]), 'state': issue['state'],
+              'state_reason': issue.get('reason'),
+              'html_url': 'https://github.com/%s/issues/%s' % (repo, m[1])}, jq)
+        sys.exit(0)
+    if rest == 'pulls' or re.fullmatch(r'pulls/\d+', rest):
+        if failure == 'pulls':
+            sys.exit(1)
+        if rest == 'pulls':
+            head = params.get('head', '').split(':')[-1] or None
+            emit([pr_rest(p) for p in pr_filter(params.get('state', 'open'), head,
+                                                params.get('base'))], jq)
+        else:
+            n = int(rest.split('/')[1])
+            found = [p for p in world['prs'] if p['number'] == n]
+            if not found:
+                sys.exit(1)
+            emit(pr_rest(found[0]), jq)
+        sys.exit(0)
+    unsupported('endpoint ' + rest)
+elif cmd == 'pr' and len(args) > 1 and args[1] in ('list', 'view'):
+    if failure == 'pulls':
+        sys.exit(1)
+    state = (option('--state', '-s') or 'open').lower()
+    head = option('--head', '-H')
+    base = option('--base', '-B')
+    items = [pr_cli(p) for p in pr_filter(state, head, base)]
+    if args[1] == 'view':
+        target = [a for a in args[2:] if not a.startswith('-')]
+        sel = [p for p in world['prs'] if target and (str(p['number']) == target[0] or p['head'] == target[0])]
+        if not sel:
+            sys.exit(1)
+        emit(pr_cli(sel[0]), jq)
+    else:
+        emit(items, jq)
+    sys.exit(0)
+elif cmd == 'issue' and len(args) > 1 and args[1] == 'view':
+    n = [a for a in args[2:] if a.isdigit()]
+    issue = world['issues'].get(n[0]) if n else None
+    if failure == 'issues' or issue is None:
+        sys.exit(1)
+    emit({'number': int(n[0]), 'state': issue['state'].upper(), 'stateReason': issue.get('reason')}, jq)
+    sys.exit(0)
+elif cmd == 'repo' and len(args) > 1 and args[1] == 'view':
+    emit({'nameWithOwner': repo, 'owner': {'login': repo.split('/')[0]}, 'name': repo.split('/')[1]}, jq)
+    sys.exit(0)
+elif cmd == 'auth':
+    sys.exit(0)
+elif cmd in ('pr', 'issue', 'repo', 'release', 'label', 'workflow', 'run', 'project'):
+    refuse('write-or-unlisted-command: ' + ' '.join(args[:2]))
+else:
+    unsupported('command ' + cmd)

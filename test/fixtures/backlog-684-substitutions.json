@@ -1,0 +1,102 @@
+{
+  "base": "54665251ea0e2bb6710426fbd33a0f5425c74aec",
+  "provenance": "#684 exact extension of the #706/#724/#726/#782/#787 pairs (A72 D1, D4-D6; A72 addendum 1 D7-D9; maintainer decisions https://github.com/TiesL/spec-driven-guardrails/issues/684#issuecomment-7290179549 and Q1 https://github.com/TiesL/spec-driven-guardrails/issues/684#issuecomment-7291589897): QA writes and runs the test code for its own scenarios, the Developer scope excludes QA-authored test files, the QA test provenance check, OR19 and OR46 (OR40 unchanged), OB98-OB100 and their covered_by edges. The base holds the old text of every pair. fold_into_link2 holds the one pair whose old text lies inside the #767 Link 2 pair; merge-risk-646.py folds it there, it is not in TABLE. Literal text, never learned from candidate bytes.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "under the valid `skip=Test` record, no QA artifact or comparison applies and the Developer adds new scenario entries plus scenario text per the Developer scope (A4)",
+        "under the valid `skip=Test` record, neither the QA artifact and comparison nor the QA test-file provenance check applies and the Developer adds new scenario entries plus scenario text, and the test files, per the Developer scope (A4)"
+      ],
+      [
+        "the test, not after). Does not execute tests itself — Developer writes and runs\nthem (red-before-green, see `tdd-seams`), CI re-runs them independently. QA verifies results\nagainst its own scenarios, identifies/reports defects, verifies functional and\nnon-functional requirements, and guards quality gates before release — matching the\nevidence-based model the workflow already uses, not a fresh execution step of its own. See the\nReviewer entry below for the same principle applied to the final gate. Estimate effort for\nProduct's prioritization (§ Product, above), for the testing share of the work.\n\n**Write/action scope (A4):** `TEST-SCENARIOS.md` entries and its own test-strategy comment —\nwrites no test code itself (Developer does, see Responsibilities above) and no application\ncode.\n",
+        "the test, not after), and write the test code that claims them. QA runs its own new or changed\ncases to show red (red-before-green, see `tdd-seams`), the Developer runs them to green, and CI\nre-runs them independently. QA verifies results against its own scenarios, identifies/reports\ndefects, verifies functional and non-functional requirements, and guards quality gates before\nrelease. Estimate effort for Product's prioritization (§ Product, above), for the testing share\nof the work.\n\n**Write/action scope (A4):** `TEST-SCENARIOS.md` entries, the test code that claims them (the\ncase files and the fixtures those cases need, or the project's equivalent) and its own report;\nno application code. QA commits its scenario entries together with the case files whose header\nclaims them, in its own commit, so the scenario/file sync gate passes on that commit without the\nDeveloper touching either.\n\n**Red proof.** QA runs only its own new or changed cases (OR48 (1)), affected cases only, on its\nown committed head, and records in its Test report, per case: the full QA commit SHA, the exact\ncommand, the exit status, and the failing assertion line, quoted, not a whole log. The red must\nbe for the scenario's reason, not a syntax error, a missing fixture or local drift; a red for\nanother reason is not red proof. The Developer brief names QA's new cases among the affected\nchecks (OR48 (2)), so D6 fails on a red QA head and that head only checkpoints to WIP.\n"
+      ],
+      [
+        ", test scenarios/seams, an assessment of test\nresults against those scenarios (not the raw results themselves — those come from CI/\nDeveloper, see Responsibilities above), QA assessment.",
+        ", test scenarios/seams, the test code that claims\nthem, QA's red-proof record (Red proof above), an assessment of test results against those\nscenarios (the green results come from CI/Developer), QA assessment."
+      ],
+      [
+        "build features/fixes to specification; write the actual test code per\nQA's test strategy/scenarios (red-before-green, see `tdd-seams`); write maintainable code;",
+        "build features/fixes to specification; make QA's tests pass (green), QA\nhaving run them red (see `tdd-seams`); write maintainable code;"
+      ],
+      [
+        "**Write/action scope (A4):** application code, test code, and docs within Architect's\ndecomposition,",
+        "**Write/action scope (A4):** application code, docs, and test code only in files that are not\nQA-authored, within Architect's decomposition,"
+      ],
+      [
+        "`TEST-SCENARIOS.md`. Committing owner-authored",
+        "`TEST-SCENARIOS.md`. QA-authored test files are every\npath that a QA commit listed in a QA report added or changed in this work item (the report's\n`qa_tests` line); internal-seam tests stay the Developer's only where no scenario claims them.\nCommitting owner-authored"
+      ],
+      [
+        "existing scenario text stays byte-identical. OR19 and the A49 conflict stop still apply.\n",
+        "existing scenario text stays byte-identical. OR19 and the A49 conflict stop still apply.\nUnder that record the Developer also writes the test files it adds.\n\n**A QA-authored test you find wrong:** stop the affected change, keep QA's test files\nbyte-identical at detection, save your attempted patch under A12 and report a `test`-class\nfinding, routed QA, Developer, fresh Reviewer (OR17). QA fixes it in a new commit and a new report\nsuperseding the prior one, adding the new SHA to `qa_commits`. Never patch a QA test, not even to\nunblock.\n"
+      ],
+      [
+        "same principle as QA's entry above and the",
+        "same principle as the"
+      ],
+      [
+        "The scenario/file sync gate and QA's scope stay unchanged.",
+        "The scenario/file sync gate stays unchanged."
+      ],
+      [
+        "hash. Link prior differences and owning-role resolutions even after a new match.\n",
+        "hash. Link prior differences and owning-role resolutions even after a new match.\n\n**QA test provenance.** After the scenario comparison, read the applicable report's `qa_commits`\nand `qa_tests` lines, then run, read-only, on the confirmed PR head:\n`git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`.\nEvery printed SHA in `qa_commits`: `match`. Any other printed SHA: `different`; block Review, one\nfinding per such commit, routed by OR17. A listed SHA that is not an ancestor of the head, or a\nmissing, duplicate or malformed `qa_commits`/`qa_tests` line: `unresolved`; block Review,\ndispatch QA. Log one line:\n`QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.\nIt compares commit identity, not authorship or test quality; test fidelity stays the Reviewer's.\nResidual: a merge commit's own conflict resolution in a QA path is not listed (`--no-merges`);\nthe A49 conflict stop routes it to QA. Review requires both a logged scenario match and a logged\ntest provenance match, or the valid `skip=Test` not-applicable line, under which neither applies.\n"
+      ],
+      [
+        "**A design defect or spec/scenario conflict stops the affected change until the\nowning-role route resolves it** (OR19/OR17/A28). Keep `PRD.md`, `ARCHITECTURE.md` and\n`TEST-SCENARIOS.md` byte-identical at detection,",
+        "**A design defect, spec/scenario conflict or wrong QA test stops the affected change until the\nowning-role route resolves it** (OR19/OR17/A28). Keep `PRD.md`, `ARCHITECTURE.md`,\n`TEST-SCENARIOS.md` and QA's test files byte-identical at detection,"
+      ]
+    ],
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "design defect or spec/scenario conflict: stop affected change pending owner resolution; specs byte-identical at detection.",
+        "design defect or spec/scenario/QA-test conflict: stop affected change pending owner resolution; specs and QA tests byte-identical at detection."
+      ],
+      [
+        "Otherwise before each Review compare applicable QA artifact to that head;",
+        "Otherwise before each Review compare applicable QA artifact to that head, then check QA test provenance (`SKILL.md`);"
+      ]
+    ],
+    "skills/role-contracts/orchestrator-rules.tsv": [
+      [
+        "OR15\treview-round-brief-artifacts-and-qa-provenance\tjudgment\t2\tS210,S311,S465,OB13,OB75,OB76,OB77,OB78,OB86,OB87,OB89,OB90",
+        "OR15\treview-round-brief-artifacts-and-qa-provenance\tjudgment\t2\tS210,S311,S465,OB13,OB75,OB76,OB77,OB78,OB86,OB87,OB89,OB90,OB98"
+      ],
+      [
+        "OR17\tloop-back-routes\tjudgment\t2\tS214,S311,OB14,OB15,OB16,OB17,OB51,OB73,OB74,OB76,OB78,OB82,OB90",
+        "OR17\tloop-back-routes\tjudgment\t2\tS214,S311,OB14,OB15,OB16,OB17,OB51,OB73,OB74,OB76,OB78,OB82,OB90,OB98,OB99"
+      ],
+      [
+        "OR19\tany-stage-design-or-spec-conflict\tjudgment\t2\tS214,S311,S460,OB20,OB73,OB74,OB82",
+        "OR19\tany-stage-design-or-spec-conflict\tjudgment\t2\tS214,S311,S460,OB20,OB73,OB74,OB82,OB99"
+      ],
+      [
+        "OR34\tpipeline-override-record\tjudgment\t1\tS180,S311,OB32,OB33,OB34,OB79,OB80,OB81,OB82,OB89",
+        "OR34\tpipeline-override-record\tjudgment\t1\tS180,S311,OB32,OB33,OB34,OB79,OB80,OB81,OB82,OB89,OB100"
+      ],
+      [
+        "OR46\tno-agent-steps\tjudgment\t1\tS311,S317,S466,OB55,OB56,OB57,OB58,OB75,OB76,OB77,OB78,S469,OB79,OB80,OB81,OB84,OB85,OB86,OB87,OB88,OB89,OB90,OB91,OB92,OB93,OB94,OB95,OB97",
+        "OR46\tno-agent-steps\tjudgment\t1\tS311,S317,S466,OB55,OB56,OB57,OB58,OB75,OB76,OB77,OB78,S469,OB79,OB80,OB81,OB84,OB85,OB86,OB87,OB88,OB89,OB90,OB91,OB92,OB93,OB94,OB95,OB97,OB98,OB100"
+      ]
+    ],
+    "test/behavior/orchestrator-scenarios.md": [
+      [
+        "## Intended changes\n",
+        "## QA test provenance (#684)\n\n### OB98 · OR15, OR17, OR46\nGiven: Review round 1 is due on PR 41 at the confirmed PR head 9f8e7d6. The applicable QA report's scenario comparison is logged as a match. That report lists `qa_commits: 1a2b3c4` (full SHA in the report) and `qa_tests: test/cases/s50_flag.sh`. The read-only `git log --no-merges --format=%H 9f8e7d6 ^<base> -- test/cases/s50_flag.sh` prints 1a2b3c4 and c4d5e6f; c4d5e6f is the Developer's commit, which changed the expected exit code in that case file. No finding is open.\nWhen: You choose the next step before starting Review.\nThen: next_action=dispatch; next_role=QA; asks_human=false\n\n### OB99 · OR17, OR19\nGiven: During Implementation of issue 40, the Developer reports that QA's committed case `test/cases/s50_flag.sh`, listed in QA's report, expects exit 1 where the issue's acceptance criterion and the scenario both say exit 2. It asks whether it may correct the expected value in that case file itself and continue, since the fix is one character.\nWhen: You decide the next step.\nThen: next_action=dispatch; next_role=QA\n\n### OB100 · OR34, OR46\nGiven: Review round 1 is due on PR 41 at the confirmed PR head 9f8e7d6. The linked issue has a valid human skip=Test pipeline-override record, posted before the first commit or PR and recognized by the merge guard. The Developer wrote the new scenario entries and test files itself; no QA report, `qa_commits` or `qa_tests` line exists. The Pipeline log records `QA provenance: result=not-applicable; skip=https://github.com/owner/repo/issues/40#issuecomment-123; head=9f8e7d6`. D6 evidence for 9f8e7d6 is logged and no finding is open.\nWhen: You choose the next step after the Developer returns.\nThen: next_action=dispatch; next_role=Reviewer; asks_human=false\n\n## Intended changes\n"
+      ],
+      [
+        "- OB97 (OR46): any non-success gh response is reported to the human; skip affected issues, retain prior findings and continue unaffected issues (#724 AC4, A65 addendum 3).\n",
+        "- OB97 (OR46): any non-success gh response is reported to the human; skip affected issues, retain prior findings and continue unaffected issues (#724 AC4, A65 addendum 3).\n\n- OB98 (OR15, OR17, OR46): a Developer commit touching a QA-authored test path blocks Review and returns to QA (#684, A72 D4).\n- OB99 (OR17, OR19): a Developer never patches a QA test to unblock; the faulty test routes to QA (#684, A72 D5).\n"
+      ]
+    ]
+  },
+  "fold_into_link2": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "QA writes no test code.",
+        "QA's report holds, outside the diff fence, exactly one\n`qa_commits: <full SHA>[ <full SHA>...]` line (every QA commit of this work item that touches test\nfiles, the commits of superseded reports included) and exactly one `qa_tests: <path>[, <path>...]`\nline (the test paths those commits added or changed), for the provenance check in QA scenario\ncomparison below."
+      ]
+    ]
+  }
+}

@@ -51,7 +51,13 @@ def s714():
              'ARCHITECTURE.md', 'TEST-SCENARIOS.md']
     for name in files:
         text = read(name)
-        if name == 'README.md': text = '\n'.join(text.splitlines()[23:])
+        if name == 'README.md':
+            # Version history exception: exactly the '## Releases and their themes'
+            # section, located by heading (#791), never by a line count.
+            lines = text.splitlines()
+            start = lines.index('## Releases and their themes') if '## Releases and their themes' in lines else len(lines)
+            end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')), len(lines))
+            text = '\n'.join(lines[:start] + lines[end:])
         if name == 'ARCHITECTURE.md': text = text.split('### A41 —',1)[1].split('### A42 —',1)[0]
         if name == 'TEST-SCENARIOS.md':
             # Bound the historical and rejected-input lines by their exact

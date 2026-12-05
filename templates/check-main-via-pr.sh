@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# templates/check-main-via-pr.sh — CI detects commits on main that didn't
-# come from a PR (W27, F17). Detection, not prevention: the command has
-# already run by then. The local hooks (W10, W26) prevent; this catches
-# what slips through on a different machine or with a different tool — the
+# check-main-via-pr.sh — CI detects commits on main that didn't come from a
+# PR (spec-driven-guardrails W27, F17). Detection, not prevention: the
+# command has already run by then. The local hooks
+# (spec-driven-guardrails W10, W26) prevent; this catches what slips
+# through on a different machine or with a different tool — the
 # only mechanism that works without GitHub Pro/a public repo (server-side
 # branch protection is then unavailable).
 #
@@ -11,14 +12,15 @@
 #   ./check-main-via-pr.sh "$GITHUB_SHA"
 #
 # Judges only *this* push, no audit over history — same reason as
-# check-pr-issue-link.sh (W19b): a retrofit that's red on day one teaches
-# you to ignore the message.
+# check-pr-issue-link.sh (spec-driven-guardrails W19b): a retrofit that's
+# red on day one teaches you to ignore the message.
 #
 # No fail-open: if the origin can't be established (no API answer, missing
 # permissions), the check fails with the reason attached. That's
-# deliberately the opposite of the local git hooks (S58): a local hook that
-# fails blocks work that could already be entirely legitimate, a CI check
-# that silently turns green reports "nothing wrong" while it knows nothing.
+# deliberately the opposite of the local git hooks
+# (spec-driven-guardrails S58): a local hook that fails blocks work that
+# could already be entirely legitimate, a CI check that silently turns
+# green reports "nothing wrong" while it knows nothing.
 #
 # Requires gh + a token with read access; on GitHub Actions, GITHUB_TOKEN is
 # available for free.

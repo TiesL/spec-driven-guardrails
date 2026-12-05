@@ -57,7 +57,7 @@ the dispatching prompt's own job to state.
 ## Running the pipeline
 
 Every role takes part in every change: there is no phase skipping in v1 (A3) other than the human override of `ORCHESTRATOR.md` OR34. Roles work
-sequentially on one shared branch per work item. The run rules live in one file,
+sequentially on one shared WIP branch per work item. The run rules live in one file,
 [`ORCHESTRATOR.md`](ORCHESTRATOR.md), next to this one: what is a work item, the stage order
 with each stage's label and `model-record` `stage=` value, fresh dispatch (a fresh Reviewer for every Review round), the
 loop-back route for a finding by its class, the human override record, what to do when dispatch isn't available, and how to resume. In a
@@ -65,7 +65,7 @@ project that answers `process-multi-agent-roles` yes, the `SessionStart` hook pr
 into every session, so the orchestrating session gets it without being asked. The `model-record` marker's format and the model choice behind it are defined once, in
 the `model-choice` skill.
 
-**Abbreviated workflow.** The one named short track: `skip=Planning` and `skip=Test`. Discovery, Implementation and Review still run, and Review is still a fresh Reviewer; under the valid `skip=Test` record, no QA artifact or comparison applies and the Developer adds new scenario entries plus scenario text per the Developer scope (A4) in the role contracts. Only the human grants it, in their own words, and those words are the `reason` of the record. The orchestrator posts it before the work item's first commit or PR open (never after the merge guard fires) with `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh <issue> --scope skip=Planning --scope skip=Test --decided-by <human> --reason '<their words>'`, run from the project's checkout, with `--reason` in single quotes. The script posts one record line per scope and refuses a value it cannot record as given (full list: `pipeline-override.sh --help`): the orchestrator then asks the human for other words and never edits theirs. The record is read only if the PR title or body carries the literal `Closes #<issue>`. Any other waiver is not this track and still needs the human's explicit words and its own record (OR34).
+**Abbreviated workflow.** The one named short track: `skip=Planning` and `skip=Test`. Discovery, Implementation and Review still run, and Review is still a fresh Reviewer; under the valid `skip=Test` record, neither the QA artifact and comparison nor the QA test-file provenance check applies and the Developer adds new scenario entries plus scenario text, and the test files, per the Developer scope (A4) in the role contracts. Only the human grants it, in their own words, and those words are the `reason` of the record. The orchestrator posts it before the work item's first commit or PR open (never after the merge guard fires) with `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh <issue> --scope skip=Planning --scope skip=Test --decided-by <human> --reason '<their words>'`, run from the project's checkout, with `--reason` in single quotes. The script posts one record line per scope and refuses a value it cannot record as given (full list: `pipeline-override.sh --help`): the orchestrator then asks the human for other words and never edits theirs. The record is read only if the PR title or body carries the literal `Closes #<issue>`. Any other waiver is not this track and still needs the human's explicit words and its own record (OR34).
 
 ### Temporary-decision panel
 
@@ -247,7 +247,8 @@ there is no new gate, parser, hook or script check. A reference does not prove l
 loading, applicability, human authorship or obedience.
 
 Both the completed panel decision and waiver posting must precede both the first
-work-item commit and PR creation. Count spec-only, test-only, empty and later-squashed
+work-item commit and PR creation. Commits on WIP are work-item commits for the first-commit deadline.
+Count spec-only, test-only, empty and later-squashed
 commits across sessions; inherited base/release commits are excluded. In the Pipeline
 log retain the initial base SHA, first work-item commit identity (or `none yet`),
 decision/waiver comment identities and creation times, and PR identity/creation time
@@ -304,6 +305,88 @@ guardrails clone (`$SPEC_DRIVEN_GUARDRAILS_DIR`), with your project's checkout a
 directory, as `"$SPEC_DRIVEN_GUARDRAILS_DIR/<script>" <number>`. They address your project's
 repo, need `gh`, and never write. In a checkout with several git remotes, run
 `gh repo set-default` first, or they may report on a different repo.
+
+### Temporary role resources
+
+A temporary role resource is a clone, a worktree, a scratch directory or a stash that a role or the
+orchestrator creates. Shared work-item refs (`wip/<issue>-<slug>`, the PR branch) keep their own
+lifecycle in the workflow policy, Wrapping up step 6. This subsection adds no branch and no
+resource per role or stage. Only the orchestrator removes a temporary role resource, report first;
+a dispatched role never does.
+
+**Ownership record.** When the orchestrator creates a resource at dispatch, or copies the entry from
+a role's stage report, it writes one line in the work item's Pipeline log comment (OR22):
+
+```
+resource: kind=<clone|worktree|scratch|stash> path=<absolute path | stash commit SHA> session=<creating session id> [agent=<agent id>] item=#<n> scope=<item|release> base=<ref> head=<40-hex SHA> created=<YYYY-MM-DDThh:mm:ssZ>
+```
+
+`scope=release` marks a resource serving the release as a whole (holistic QA or Review clone,
+release-head clone); `item=` then names the epic. The line has no `model=`, so the
+`pipeline-log-fields.sh` field check (in the guardrails clone, `$SPEC_DRIVEN_GUARDRAILS_DIR`) does
+not read it as a dispatch line. Follow-up lines in the same comment:
+`resource-kept: path=<…> reason=<reporter reasons>`,
+`resource-removed: path=<…> head=<SHA> report=<reporter line>` and
+`resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`.
+`discard` requires the URL of the maintainer's explicit words. A resource found but not named by a
+`resource:` line of the read issues is `unrecorded`: reported, never removed by this rule.
+Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the
+authenticated gh account (`gh api user`); any other comment counts for nothing.
+Every field is one `key=value` word with no space. The reporter rejects a record that does not
+validate and lists it with the reason as `result=incomplete`, never as removable: `path=` is
+absolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the home
+directory or an ancestor of it (a path under it may be); a clone or scratch directory lies under the
+temporary directory or a `--scan` directory and is not, does not contain and does not lie inside the
+checkout or any of its worktrees; a worktree is a linked worktree of this checkout, not the main one
+and not the current one; a stash is a 40-hex SHA; `item=` is `#` and digits; `agent=` is in
+`A-Za-z0-9._-`. A follow-up line that does not validate counts for nothing.
+
+**Due events.** `scope=item`: the item's PR merged into its base (the release branch or `main`).
+`scope=release`: the release PR merged into `main`, not before. Work closed without a merge, or an
+issue closed with no PR: the resource is kept (`closed-unmerged`) until a `resource-disposition:`
+line exists. A disposition never waives the checks below. Anything else is `not-due`.
+
+**Checks.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
+from the main checkout (the script lives in the guardrails clone). It is read-only: no fetch, no ref update, no removal, no log write. It
+prints one line per resource, `due <path> item=#n`, `keep <path> item=#n reason=<r1,r2,…>` or
+`unrecorded <path>`, then `result=complete|incomplete`. It exits 0 (advisory), 2 on a usage error,
+1 on an internal error. Any failed or unreadable check adds a reason and keeps the resource:
+
+1. `no-record`: no `resource:` line.
+2. `dirty`: `git status --porcelain` is not empty.
+3. `local-commits`: a local commit is on no `git ls-remote origin` tip (heads and `archive/` refs)
+   that exists locally. The reporter does not fetch, so a tip absent locally excludes nothing.
+4. `open-pr`: an open PR whose head is a local branch of the resource or `feature|fix/<issue>-*`.
+5. `stash`: a stash entry whose SHA has no `resource-disposition:` line (a stash may be dropped by
+   its verified SHA after a patch or archive disposition).
+6. `active`: active-session evidence. A process whose working directory is at or under the path
+   (`lsof -a -d cwd`); an `index.lock`, `HEAD.lock` or other `*.lock` under the git directory; or a
+   `session=` that is not the current session while no dispatch line for the recorded `agent=` carries the reported size
+   (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`). An unreadable source counts as in use. There is no
+   modification-time window: it would guess at inactivity, and absence of evidence is not proof.
+   Removing a foreign session's resource needs the maintainer's word that the session ended,
+   logged as an OR44-style line.
+7. `unverifiable:<check>`: gh, the network, git or lsof failed or is absent.
+
+Scratch directories get checks 1, 6 and 7 and the due event; stashes get 1, 5 and 7.
+
+**Removal.** Only for a `due` line, and only after re-running the reporter for that issue
+immediately before removing:
+
+- worktree: `git worktree remove <path>`, never `--force`; git refuses a dirty tree;
+- clone or scratch directory: `rm -r <path>`, no `-f`;
+- stash: `git stash drop stash@{k}` only after confirming its SHA equals the recorded one.
+
+Then write `resource-removed:`. For each `keep`, write `resource-kept:` with the reasons.
+
+**Order at a child's merge.** (1) The reporter and the removals for that item's `scope=item`
+resources; (2) the unchanged WIP ref deletion of Wrapping up step 6. Running first lets check 3 see
+the clone's commits on `origin/wip/...`. The WIP ref deletion does not wait on a kept resource: a
+kept clone still holds its commits.
+
+**Leftover report.** On request, for example after a finished bundle, run the reporter with the
+bundle's issues and its scratchpad parent as `--scan`. It is not a hook, check or session-start
+step.
 
 ---
 
@@ -403,17 +486,26 @@ see the note above.
 **Responsibilities:** determine test strategy (which kind of test fits —
 unit/integration/end-to-end/penetration/performance/load/etc.) and work out test
 scenarios/seams (seam placement itself is a decision, see `tdd-seams`: agree the seam before
-the test, not after). Does not execute tests itself — Developer writes and runs
-them (red-before-green, see `tdd-seams`), CI re-runs them independently. QA verifies results
-against its own scenarios, identifies/reports defects, verifies functional and
-non-functional requirements, and guards quality gates before release — matching the
-evidence-based model the workflow already uses, not a fresh execution step of its own. See the
-Reviewer entry below for the same principle applied to the final gate. Estimate effort for
-Product's prioritization (§ Product, above), for the testing share of the work.
+the test, not after), and write the test code that claims them. QA runs its own new or changed
+cases to show red (red-before-green, see `tdd-seams`), the Developer runs them to green, and CI
+re-runs them independently. QA verifies results against its own scenarios, identifies/reports
+defects, verifies functional and non-functional requirements, and guards quality gates before
+release. Estimate effort for Product's prioritization (§ Product, above), for the testing share
+of the work.
 
-**Write/action scope (A4):** `TEST-SCENARIOS.md` entries and its own test-strategy comment —
-writes no test code itself (Developer does, see Responsibilities above) and no application
-code.
+**Write/action scope (A4):** `TEST-SCENARIOS.md` entries, the test code that claims them (the
+case files and the fixtures those cases need, or the project's equivalent) and its own report;
+no application code. QA commits its scenario entries together with the case files whose header
+claims them, in its own commit, so the scenario/file sync gate passes on that commit without the
+Developer touching either.
+In that commit QA also deletes the `**Covered by:** pending (#<issue>)` line under each `PRD.md` heading its scenarios now cover, and nothing else in `PRD.md`.
+
+**Red proof.** QA runs only its own new or changed cases (OR48 (1)), affected cases only, on its
+own committed head, and records in its Test report, per case: the full QA commit SHA, the exact
+command, the exit status, and the failing assertion line, quoted, not a whole log. The red must
+be for the scenario's reason, not a syntax error, a missing fixture or local drift; a red for
+another reason is not red proof. The Developer brief names QA's new cases among the affected
+checks (OR48 (2)), so D6 fails on a red QA head and that head only checkpoints to WIP.
 
 **Before Implementation**, publish `git diff --full-index <base> -- TEST-SCENARIOS.md`
 against the base in a tilde fence in your own work-item issue report comment.
@@ -421,17 +513,31 @@ Record the full base SHA, `base_sha256` and `result_sha256`; include deletions a
 whitespace. Read the raw comment body and verify the published artifact before
 handoff using the comparison contract below. The fallback is base64 of the same
 unified diff; both hashes still verify. An explicit empty diff for an unchanged
-file has equal hashes. Above GitHub's 65,536-character comment limit, handoff is
-unresolved and triggers the pushed-ref alternative; its publication contract is
-not settled here, so stop rather than truncate or substitute local evidence.
+file has equal hashes. Above GitHub's 65,536-character comment limit, publish the same diff as an ordered
+chain of comments (QA scenario comparison below), this report first; never truncate or
+substitute local evidence, and name every comment ID in chain order in your handoff.
 Each changed handoff gets a new linked report explicitly superseding and retaining
 prior reports. On resume select the applicable artifact from durable records;
 missing, unreadable, truncated or unusable evidence leaves handoff unresolved.
-Apply `write-spec`'s historical-claim checks and evidence; QA writes no test code.
+Apply `write-spec`'s historical-claim checks and evidence; QA's report holds, outside the diff fence, exactly one
+`qa_commits: <full SHA>[ <full SHA>...]` line (every QA commit of this work item that touches test
+files, the commits of superseded reports included) and exactly one `qa_tests: <path>[, <path>...]`
+line (the test paths those commits added or changed), for the provenance check in QA scenario
+comparison below.
 
-**Evidence / gates it produces:** test strategy, test scenarios/seams, an assessment of test
-results against those scenarios (not the raw results themselves — those come from CI/
-Developer, see Responsibilities above), QA assessment.
+**Link 2 (only when this project's `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes).**
+QA's Test-stage report, and every report that supersedes it, holds exactly one column-0
+`**Covers:**` line for the work item's issue. That line keeps every token of the issue's current
+`**Covers:**` line and adds every scenario ID QA assigned or changed, each as a single token, with
+no ranges and no prose (the `write-spec` grammar). After each such report, the orchestrator runs
+`$SPEC_DRIVEN_GUARDRAILS_DIR/covers-apply.sh <issue> <qa-report-comment>` from the project's
+checkout as an OR46 (a) step, before it dispatches the Developer. A refusal is reported and routed
+as the script's `route=` says, never repaired; exit 6 (the body changed between its reads) is
+rerun. In any other project this paragraph does not apply.
+
+**Evidence / gates it produces:** test strategy, test scenarios/seams, the test code that claims
+them, QA's red-proof record (Red proof above), an assessment of test results against those
+scenarios (the green results come from CI/Developer), QA assessment.
 
 ---
 
@@ -442,8 +548,8 @@ Developer, see Responsibilities above), QA assessment.
 Scoped input for this role is a floor by default unless its dispatch prompt states otherwise —
 see the note above.
 
-**Responsibilities:** build features/fixes to specification; write the actual test code per
-QA's test strategy/scenarios (red-before-green, see `tdd-seams`); write maintainable code;
+**Responsibilities:** build features/fixes to specification; make QA's tests pass (green), QA
+having run them red (see `tdd-seams`); write maintainable code;
 manage code quality and technical debt; deliver working software. Estimate effort for
 Product's prioritization (§ Product, above), for the implementation share of the work.
 
@@ -453,15 +559,25 @@ module boundaries Architect already decided; don't introduce a new shallow modul
 to avoid touching an existing one. Internal seams — private to your own implementation, used
 by your own tests — are yours to add freely; the external seam is Architect's call.
 
-**Write/action scope (A4):** application code, test code, and docs within Architect's
-decomposition, on the work item's shared branch, and the pull request itself — opens/updates
-it as the vehicle for the other three; never introduces a new *external* seam Architect didn't
+**Write/action scope (A4):** application code, docs, and test code only in files that are not
+QA-authored, within Architect's decomposition, on the work item's shared WIP branch, and the pull request itself — opens/updates
+it as the vehicle for the other three. The Developer promotes a completed segment only after D6 passes; partial or failing segments only checkpoint; never introduces a new *external* seam Architect didn't
 decide (internal seams stay its own call, as above). Developer-authored docs edits
-exclude `PRD.md`, `ARCHITECTURE.md` and `TEST-SCENARIOS.md`. Committing owner-authored
+exclude `PRD.md`, `ARCHITECTURE.md` and `TEST-SCENARIOS.md`. QA-authored test files are every
+path that a QA commit listed in a QA report added or changed in this work item (the report's
+`qa_tests` line); internal-seam tests stay the Developer's only where no scenario claims them.
+Committing owner-authored
 text with implementing tests does not transfer authorship or permission to rewrite it.
 Only under a valid `skip=Test` record (OR34), the Developer may append new
 `### <ID>` entries and scenario text for test files it adds in this work item;
 existing scenario text stays byte-identical. OR19 and the A49 conflict stop still apply.
+Under that record the Developer also writes the test files it adds.
+
+**A QA-authored test you find wrong:** stop the affected change, keep QA's test files
+byte-identical at detection, save your attempted patch under A12 and report a `test`-class
+finding, routed QA, Developer, fresh Reviewer (OR17). QA fixes it in a new commit and a new report
+superseding the prior one, adding the new SHA to `qa_commits`. Never patch a QA test, not even to
+unblock.
 
 **Evidence / gates it produces:** implementation, red/green tests, documentation, pull
 request.
@@ -484,7 +600,7 @@ self-certified; judge code quality (abstractions, reuse, efficiency) alongside s
 traceability — same scope as the `pre-merge-review` and `code-review` skills. Stays a
 distinct role, never merged into QA or Developer. Does not re-run tests itself —
 checks CI's actual result (the independent, mechanical re-execution) and judges whether the
-test *strategy* was adequate, same principle as QA's entry above and the
+test *strategy* was adequate, same principle as the
 `pre-merge-review` skill, which reviews evidence rather than re-executing it. Estimate effort for
 Product's prioritization (§ Product, above), for the review share of the work — the gate
 itself takes time and belongs in the total, same as every other role's share.
@@ -551,8 +667,8 @@ pass already earned. A **request-changes** verdict never posts the marker, same 
 Perform this OR46(c) comparison only before starting a Review round. An approved
 Review with passing checks needs no merge-time repeat.
 
-OR46(c) inputs: repository identity (`owner/repo`), selected QA report comment ID,
-full Developer head SHA and applicable base SHA. Select the report from durable
+OR46(c) inputs: repository identity (`owner/repo`), selected QA report comment ID (for a chain, every comment ID in chain order),
+full promoted PR head SHA (Developer head) and applicable base SHA. Confirm the remote PR head equals the promoted SHA; comparison, Review brief and Pipeline log use that same head. WIP-only or mismatched heads cannot start Review. Select the report from durable
 handoff records, including supersession links; never infer it from the local tree.
 Use `git show <base>:TEST-SCENARIOS.md`, reconstruct outside the repository with
 `git apply`, and verify both hashes before comparing the whole committed file.
@@ -566,14 +682,22 @@ Every differing hunk needs a disclosed finding and owning-role resolution. Any
 scenario change resolved after Developer requires a new QA artifact explicitly
 superseding the prior one and a matching comparison before Review. Resolution
 alone is insufficient. Unexplained or unauthorized differences stop handoff and
-follow OR17/A28. The scenario/file sync gate and QA's scope stay unchanged.
+follow OR17/A28. The scenario/file sync gate stays unchanged.
 
 QA's raw report uses one occurrence of each metadata line `base: <full SHA>`,
 `base_sha256: <hash>`, `result_sha256: <hash>`, `empty: yes|no`, plus one tilde
 fence opening `~~~diff` (or `~~~base64` for the transport fallback), closing `~~~`.
 The payload is the exact unified diff, with no commentary inside the fence; an
 empty diff uses `empty: yes` and an empty payload. Retain the original report if
-publishing a fallback or superseding artifact. Both file hashes must still verify.
+publishing a fallback or superseding artifact. Both file hashes must still verify. For a chain, the first report also has exactly one
+`chunks: <N>` line with N at least 2; without it the report is one comment. Each continuation
+comment body is exactly `qa-chunk: <k>/<N> of <first-comment-ID>`, a `~~~diff` or
+`~~~base64` fence of the same kind as the first, and its payload; it has no marker, metadata
+or prose. Every payload consists of whole lines ending in a newline, and their concatenation
+is the original diff or once-encoded base64 text. Each raw body is at most 65,536 characters.
+An empty diff does not chain. The first comment retains the one `**Covers:**`, `qa_commits`
+and `qa_tests` lines; continuation comments are never Test reports. A superseding artifact
+starts a new chain and retains the old chain.
 The command below reads the raw published comment, verifies its recorded base and
 result, then compares against the applicable base. Replace the four arguments
 with the recorded identities; run from the project checkout. QA can verify its
@@ -594,17 +718,19 @@ def sha(data):
 try:
     repo, comment, head, applicable = sys.argv[1:]
     assert re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo)
-    assert comment.isdecimal()
+    ids = comment.split(',')
+    assert all(i.isdecimal() for i in ids) and len(set(ids)) == len(ids), 'malformed or duplicate comment ID'
     for value in (head, applicable):
         assert re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', value)
     assert run(['gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq',
                 '.nameWithOwner']).decode().strip().lower() == repo.lower()
-    report = json.loads(run(['gh', 'api', f'repos/{repo}/issues/comments/{comment}']))
+    def fetch(cid):
+        data = json.loads(run(['gh', 'api', f'repos/{repo}/issues/comments/{cid}']))
+        assert len(data['body']) <= 65536, 'comment body over limit'
+        return data, data['body'].replace('\r', '')
+    report, body = fetch(ids[0])
     assert report['issue_url'].lower().startswith(
         f'https://api.github.com/repos/{repo}/issues/'.lower())
-    body = report['body']
-    assert len(body) <= 65536
-    body = body.replace('\r', '')
     def field(name, pattern):
         values = re.findall(r'^' + name + r': (' + pattern + r')$', body, re.M)
         assert len(values) == 1, 'missing or duplicate ' + name
@@ -613,9 +739,18 @@ try:
     base_hash = field('base_sha256', r'[0-9a-f]{64}')
     result_hash = field('result_sha256', r'[0-9a-f]{64}')
     empty = field('empty', r'yes|no') == 'yes'
+    chunks = re.findall(r'^chunks: (.*)$', body, re.M)
+    assert len(chunks) <= 1 and (not chunks or re.fullmatch(r'[1-9][0-9]*', chunks[0])), 'malformed or duplicate chunks'
+    assert int((chunks or ['1'])[0]) == len(ids), 'chain length mismatch'
     fences = re.findall(r'^~~~(diff|base64)\n(.*?)^~~~$', body, re.M | re.S)
     assert len(fences) == 1, 'missing or ambiguous diff fence'
     kind, payload = fences[0]
+    for k, cid in enumerate(ids[1:], 2):
+        part, text = fetch(cid)
+        assert part['issue_url'] == report['issue_url'], 'chunk from another issue'
+        m = re.fullmatch(r'qa-chunk: ([0-9]+)/([0-9]+) of ([0-9]+)\n~~~(diff|base64)\n(.+?\n)~~~\n?', text, re.S)
+        assert m and m.groups()[:4] == (str(k), str(len(ids)), ids[0], kind), 'chunk out of order or not of this chain'
+        payload += m[5]
     patch = (base64.b64decode(''.join(payload.split()), validate=True)
              if kind == 'base64' else payload.encode('utf-8'))
     assert empty == (patch == b''), 'empty diff must be explicit'
@@ -671,6 +806,19 @@ Unknown identities use `unavailable`. For a main merge also retain the original
 base/result identities and log the applicable new base and reconstructed result
 hash. Link prior differences and owning-role resolutions even after a new match.
 
+**QA test provenance.** After the scenario comparison, read the applicable report's `qa_commits`
+and `qa_tests` lines, then run, read-only, on the confirmed PR head:
+`git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`.
+Every printed SHA in `qa_commits`: `match`. Any other printed SHA: `different`; block Review, one
+finding per such commit, routed by OR17. A listed SHA that is not an ancestor of the head, or a
+missing, duplicate or malformed `qa_commits`/`qa_tests` line: `unresolved`; block Review,
+dispatch QA. Log one line:
+`QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+It compares commit identity, not authorship or test quality; test fidelity stays the Reviewer's.
+Residual: a merge commit's own conflict resolution in a QA path is not listed (`--no-merges`);
+the A49 conflict stop routes it to QA. Review requires both a logged scenario match and a logged
+test provenance match, or the valid `skip=Test` not-applicable line, under which neither applies.
+
 ## Shared, across all five roles
 
 **When your recommendation is not accepted (TiesL/spec-driven-guardrails#415).** Before the decision is recorded,
@@ -711,8 +859,8 @@ or a dispatched sub-agent, never asked of the decision-maker. Only a genuine dec
 preference, a trade-off, a judgment call only that person can make) goes to them, and several
 open decisions get batched in one round rather than trickled out one at a time.
 
-**Commit and push per logical step on the work item's shared branch, without asking** (A11).
-One branch per work item, not per role: roles already work sequentially on the same branch, no worktree-per-role. Never merge into
+**Commit and push per logical step on the work item's shared WIP branch, without asking** (A11).
+One shared working branch per work item, `wip/<issue>-<slug>`, not per role: checkpoint logical steps to its same-named remote. The PR branch is `feature/<issue>-<slug>` or `fix/<issue>-<slug>`; never check it out for work or attach a PR (including a draft) to WIP. The Developer promotes completed D6-green segments; the orchestrator promotes existing already-green commits before Review. Use explicit fast-forward SHA pushes; partial or failing work only checkpoints. D6 requires a clean exact committed head, `./check --no-tests`, every affected case named in the brief, and current OR48(1) behavior evidence. Record the full SHA, exact commands and results. No worktree-per-role. A role that creates a clone, worktree, scratch directory or stash names it in its stage report (path or stash SHA, base ref, head SHA); it never removes one — removal is the orchestrator's (see Running the pipeline, Temporary role resources). Never merge into
 `main`, release, force-push, or run a destructive git operation — that stays human-only (A2).
 Merging a work-item PR into a release branch follows the `release-branch-workflow` skill; in
 the five-role pipeline the orchestrating session does that, never a dispatched role.
@@ -722,9 +870,9 @@ added 2026-09-29) — never committed or pushed, alongside the work item's own t
 artifact, so a human or resumed session can find and act on it. Covers the halted path A11
 doesn't: an unresolved dispute, a blocked gate, or an ambiguity nothing in scope can settle.
 
-**A design defect or spec/scenario conflict stops the affected change until the
-owning-role route resolves it** (OR19/OR17/A28). Keep `PRD.md`, `ARCHITECTURE.md` and
-`TEST-SCENARIOS.md` byte-identical at detection, including earlier legitimate owner
+**A design defect, spec/scenario conflict or wrong QA test stops the affected change until the
+owning-role route resolves it** (OR19/OR17/A28). Keep `PRD.md`, `ARCHITECTURE.md`,
+`TEST-SCENARIOS.md` and QA's test files byte-identical at detection, including earlier legitimate owner
 edits. Save the attempted patch under A12 before any revert; report the finding
 class, falsifying check and evidence. Disclosure does not authorize an oracle edit.
 Wrong or ambiguous requirements are `spec`, faulty tests are `test`, structural
@@ -801,6 +949,11 @@ implying more rigor than existed. Whether posted as a PR comment or an issue com
   and never fixed inline without a scope-expansion decision. A finding within the current
   change's own scope (i.e. it gets fixed in this same PR) doesn't need this field — Disposition only
   applies once a finding is judged out of scope for the work at hand.
+
+**Filing deferred lows.** The bundle issue OR40 files carries the label `deferred-lows` and is
+a sub-issue of the open epic for its theme. With no fitting theme it goes under the open epic
+labelled both `epic` and `deferred-lows`, which holds about 10 open issues at most. A bundle that
+sweeps deferred lows starts with a triage pass that closes lows made stale by later changes.
 
 A finding names the defect, its class and a falsifying check, and never gives a fix, a patch or
 code. There is no exception for a typo-level or one-line finding: its falsifying check is a single

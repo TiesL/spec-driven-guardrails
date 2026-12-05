@@ -28,11 +28,12 @@ python3 -I - "$TEST_REPO_ROOT" "$SANDBOX" <<'PY_CHECK' || fail "S412 — checkou
 import hashlib
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 
 source, scratch = map(Path, sys.argv[1:])
+sys.path.insert(0, str(source / 'test/fixtures'))
+from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
 pin = '2d93c255f06c3f89afde70b2625c1926a09754a5'
 snapshot = 'test/fixtures/role-stage-599-previous.py'
 digest = 'de151be376dacf6ac1dde3807bc85ae6537af5afabda98b8a8566394fbbc5e71'
@@ -65,8 +66,9 @@ for name in ['without-pin', 'with-pin']:
         raise RuntimeError(cloned.stderr.decode())
     # Overlay the same uncommitted QA/Developer bytes; never copy .git or links
     # into the originating checkout's installed runtime configuration.
-    shutil.copytree(source, root, dirs_exist_ok=True, symlinks=True,
-                    ignore=shutil.ignore_patterns('.git', '.agents', '.claude', '.codex', '__pycache__'))
+    # Tracked files only (A76): untracked runtime configuration such as
+    # .claude/, .agents/, .codex/ or .guardrails/source never reaches the copy.
+    copy_tracked(source, root)
     check(not (root / '.git/objects/info/alternates').exists(), name + ': no alternates')
     check(git(root, 'rev-parse', '--verify', pin + '^{commit}').returncode != 0,
           name + ': ref-only transfer cannot resolve historical pin')

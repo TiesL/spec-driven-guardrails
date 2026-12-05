@@ -885,9 +885,13 @@ something new is being added.
 - Then: it has rows for `skills/`, `hooks/`, `lib/`, `nfr/`, `test/`, `check`,
   and `CHANGES-ARCHIEF.md`
 - And: the count of non-functional questions is fifteen, not five
-- And (#585): the heading `## Releases and their themes` exists, sits before
-  `## The problem, and the shape of the fix`, and the section between them
-  contains a table (a header separator row)
+- And (#585; re-anchored by #791, which merges `## The problem, and the shape
+  of the fix` into one audience/problem/solution section): the heading
+  `## Releases and their themes` exists and is the first `## ` heading of
+  README.md, so it sits before that section and every other one, and the
+  section from it to the next `## ` heading contains a table (a header
+  separator row). Counterexamples: the releases heading missing, a `## `
+  heading above it, the table removed from its section
 
 ---
 
@@ -1097,7 +1101,7 @@ something new is being added.
 **Covers:** F18
 - Given: an adopted project with `main` checked out
 - When: a session starts
-- Then: a message appears naming `main` and suggesting `git checkout -b`
+- Then: a message names `main`, says "Create the issue first, then work on WIP:", and suggests exactly `git checkout -b wip/<issue-number>-<name>`; no feature/fix checkout hint appears, exit is 0 and stderr is empty
 - And: that's before there's any work — the commit block from F7 only
   kicks in afterward, once branching no longer feels free
 
@@ -1169,7 +1173,10 @@ something new is being added.
   itself used before this migration
 - When: `check-traceability.sh` runs on that project
 - Then: it explicitly reports which file still carries a pre-migration
-  Dekt: field and how many, referencing #114
+  Dekt: field and how many, referencing `TiesL/spec-driven-guardrails#114`
+  (qualified since #758: the template copy runs in adopted projects, where
+  a bare `#114` names that project's own issue); the case asserts the
+  qualified string, not a bare `#114` substring
 - And: that field isn't silently parsed as a valid Covers: reference, and
   doesn't count as "this project doesn't use the convention yet" either —
   both would make the leftover token invisible
@@ -1257,20 +1264,36 @@ something new is being added.
 - And: a row answered `yes` whose subsection already exists, and a row
   answered `no`/`nee`, are both silent
 
-### S94 — templates/ARCHITECTURE.md documents the multiple-decisions pattern
+### S94 — templates/ARCHITECTURE.md documents the multiple-decisions pattern without naming a real project
 **Covers:** F1
 - Given: `templates/ARCHITECTURE.md`, written for the common case of one
   project with one architecture decision
 - When: a project needs to record several related decisions in one
-  document — observed in `tennis-invoicing` (platform choice, a
-  data-registration pattern, a dual-entrypoint structure), which had to
-  invent the pattern itself
-- Then: the template documents that pattern explicitly (repeat the
-  decision/criteria/options/comparison block per decision, keep
-  requirements/boundaries/dependencies/revisit-triggers shared), naming
-  `tennis-invoicing`'s own document as the concrete reference
-- And: the single-decision skeleton is unchanged — this is an addition,
-  not a restructuring of the existing case
+  document (an adopting project once had to invent the pattern itself)
+- Then: the section `## Multiple decisions in one document`, read up to
+  the next `---` line with whitespace runs collapsed to one space,
+  documents the pattern: it contains `## Decision N`, `### Evaluation
+  criteria`, `### Options weighed` and `### Comparison and choice` (the
+  block repeated per decision), and `Architecture requirements that
+  follow from this` and `A<n>` (the shared part, once per document)
+- And: that section names no real project as its example: it contains no
+  name from S782's list and no backtick span ending in `.md` (#758 AC2,
+  decision 3; the pattern is taught without a named example)
+- And: the single-decision skeleton is unchanged — its `## ` headings,
+  apart from the multiple-decisions one, stay exactly `The decision`,
+  `Evaluation criteria`, `Options weighed`, `Comparison and choice`,
+  `Architecture requirements that follow from this`, `System boundaries
+  and ownership`, `Dependencies`, `When we would revisit this choice`,
+  `Still open after this document`, in that order
+- Falsifiers (on a scratch copy of the template): delete `### Options
+  weighed` from the section; add a backtick span ending in `.md` to the
+  section; add a name from S782's list to the section; swap two skeleton
+  headings. Each fails with its own diagnostic.
+- Case file: `test/cases/s94_architecture_multi_decision_pattern.sh`. The
+  assertion that required the example name is removed; the pattern, the
+  no-name and the no-`.md`-span assertions are added; the skeleton check
+  stays. Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: the section has a
+  backtick span ending in `.md` and a name from S782's list.
 
 ### S95 — An answer under a pre-rename CHANGES.md entry ID is still recognized
 **Covers:** F3
@@ -1291,12 +1314,16 @@ something new is being added.
 - Then: `git-guardrails` blocks it, pointing at creating the issue
   first and naming the branch after its number
 
-### S97 — Branch creation against a closed or nonexistent issue is blocked
+### S97 — Branch creation blocks a successfully observed non-OPEN issue state
 **Covers:** F19
-- Given: a branch name that does match the pattern, but the numbered
-  issue is closed or doesn't exist (`gh issue view <n> --json state`)
-- When: the command runs
-- Then: `git-guardrails` blocks it
+- Given: a syntactically valid feature/fix/wip branch and a successful,
+  nonempty `gh issue view <n> --json state --jq .state` lookup
+- When: the observed state is not OPEN (including CLOSED)
+- Then: `git-guardrails` blocks creation
+- S97b (D8): if a nonexistent issue 999999 instead exits 1 with stderr
+  `GraphQL: Could not resolve to an issue or pull request with the number of 999999. (repository.issue)`,
+  the guard warns and allows. Both `checkout -b` and `switch -c` must
+  actually query that number for feature/fix/wip; failure is not verified absence.
 
 ### S98 — Branch creation against a real, open issue succeeds
 **Covers:** F19
@@ -1305,13 +1332,16 @@ something new is being added.
 - When: the command runs
 - Then: the command goes through, unblocked
 
-### S99 — The issue-first guard fails open without gh or network
+### S99 — Failed, empty or unavailable issue lookup warns and allows
 **Covers:** F19
-- Given: `gh` is missing, or the `gh issue view` call fails (no
-  network/access)
-- When: a branch name matching the pattern is created
-- Then: a warning appears that the issue-existence check was skipped
-- And: the command is allowed
+- Given: a syntactically valid feature/fix/wip branch and missing `gh`, a
+  failed lookup (including nonexistent issue, network or access failure),
+  or a successful lookup with empty output
+- When: `checkout -b` or `switch -c` creates it
+- Then: a warning says the issue check was skipped and the command is allowed
+- And: failed lookup still warns/allows if stdout says CLOSED; only a
+  successfully observed non-OPEN state blocks (S97). Under accepted D8,
+  a mistyped or invented issue number may pass with this warning.
 
 ### S100 — Non-Claude commits are covered by the native pre-commit hook
 **Covers:** F19
@@ -2453,6 +2483,20 @@ something new is being added.
   missing, a regular file or linked elsewhere it also prints a warning that
   names `CLAUDE.md` and `adopt.sh` (silent when linked to the clone's
   `WORKFLOW.md`)
+- Amended by #750 (A66 D2): the hook copy is gone, so "prints exactly the
+  files of the entries answered yes" and the later-version clause are
+  replaced. Given: the same mini clone, its entries now declaring
+  `opt-in-loaded: <path>` and the retired `session-context: <path>` (alone,
+  in a comma list with a gate value, and a missing file). Then: no declared
+  file's text appears on stdout or stderr for any answer (yes, `ja` in the
+  old file, no, unanswered, similar ids, a later version of the file); it
+  exits 0 in every case; with nothing declaring answered yes and no
+  adoption file, the output is empty; the `CLAUDE.md` warning is unchanged.
+  Falsifier: any sentinel of a declared file printed; a non-zero exit. The
+  core's own path is S732 (Claude) and S733 (Codex)
+- Red-before-green at `29533cb`: a yes on a `session-context:` entry
+  prints its file (cases 3, 5, 9); the S309 cause. Green when
+  `session-context.sh` prints no declared file
 
 ### S178 — the SessionStart chain delivers the rules, reaches the project without re-adoption, and warns on a broken CLAUDE.md link
 **Covers:** F38
@@ -2468,6 +2512,19 @@ something new is being added.
   none, and the rules are delivered regardless; the session-context command
   finds the clone by `readlink`, hard-coding no path, and carries no
   `CLAUDE.md` warning logic itself (that lives in `session-context.sh`)
+- Amended by #750 (A66 D2): Then, replaced: the one `SessionStart` command
+  that calls `session-context.sh` carries no `ORCHESTRATOR.md` rule text
+  (no line of 25 characters or more) for yes, no or never, also with
+  `CLAUDE.md` missing; the unanswered row is still reported by
+  pending-changes; the `CLAUDE.md` warning cases are unchanged; exactly one
+  command calls `session-context.sh`, it finds the clone by `readlink`,
+  hard-codes no path and carries no `CLAUDE.md` logic. "A later
+  `ORCHESTRATOR.md` reaches the next session without re-adoption" moves to
+  S732 (through the link). Falsifier: core text in the yes output; a second
+  session-context command
+- Red-before-green at `29533cb`: the yes output carries all of
+  `ORCHESTRATOR.md` and two commands call `session-context.sh`; the S309
+  cause
 
 ### S179 — this repo answers its own row yes and gets the rules at session start
 **Covers:** F38
@@ -2477,6 +2534,16 @@ something new is being added.
 - Then: the row is a reasoned yes (not the provisional stamp); the repo's
   run prints all of `ORCHESTRATOR.md`; the no project's run prints none of
   it; no repo-specific special case
+- Amended by #750 (A66 D1, D2): Given also a sandbox copy of this repo
+  self-adopted (`adopt.sh` with the copy as source and target, the S81
+  pattern). Then, replaced: the row stays a reasoned yes; the S732 installer
+  makes `.claude/rules/sdg-orchestrator-core.md` a symlink that resolves to
+  the copy's own `ORCHESTRATOR.md`, same bytes, with no special case;
+  `session-context.sh` on the copy and on a no project prints none of the
+  core. Falsifier: no link, a link to another file, core text printed
+- Red-before-green at `29533cb`: no link after self-adoption, and the
+  repo's run prints the core (the S309 cause). Green with S732's installer
+  and the D2 removal
 
 ### S180 — ORCHESTRATOR.md states the run rules once, short, with the recursion guard first
 **Covers:** F38
@@ -2518,6 +2585,13 @@ something new is being added.
 - Then: it fails and names the entry, the field and the culprit; it passes
   for the unmodified repo, for `none`, for a valid comma list, for
   `always-loaded: WORKFLOW.md`, and for a hook path once a test case names it
+- Amended by #750 (A66 vocabulary): `opt-in-loaded: <existing, test-named
+  file>` passes, alone and in a comma list; `session-context: <path>` now
+  fails as outside the vocabulary, naming `session-context`; the missing-
+  path variants use `opt-in-loaded:`
+- Red-before-green at `29533cb`: `opt-in-loaded:` is rejected and
+  `session-context:` passes. Green when `reaches_session_invalid` in
+  `lib/changes.sh` swaps the keyword
 
 ### S182 — every CHANGES.md entry declares how it reaches a session
 **Covers:** F38
@@ -2530,6 +2604,14 @@ something new is being added.
   no-bump decision does not prohibit the approved #427 Meaning version 2 or
   #663 Meaning version 3; S265 checks the current version and retained semantics. Removing any Reaches session
   field or either declared route must still fail this scenario.
+- Amended by #750 (A66 vocabulary): the five keywords are `none`,
+  `always-loaded`, `opt-in-loaded`, `hook`, `gate`; the preamble has no
+  `session-context:` vocabulary item; `process-multi-agent-roles` declares
+  `opt-in-loaded: skills/role-contracts/ORCHESTRATOR.md` and
+  `gate: skills/pre-merge-review/model-record-gate.sh`
+- Red-before-green at `29533cb`: the preamble lists `session-context:` and
+  the row declares `session-context: …ORCHESTRATOR.md`. Green with the
+  `CHANGES.md` edit S309 already asks for
 
 ### S183 — strict live evidence determines role-play only in opted-in projects
 **Covers:** F38
@@ -2995,7 +3077,14 @@ something new is being added.
 - Then: the README no longer says the tier is not adoptable, no longer lists
   it under what an adopted project does not get and no longer contrasts it as
   "unlike" the five-role pipeline; it says an adopted project is asked about it
-  and gets the skill; `model-choice` says in one sentence that the model in a
+  and gets the skill; and one paragraph says that both the five-role pipeline
+  and the release-branch tier are opt-ins an adopted project is asked about
+  (it matches `five-role|five roles|process-multi-agent-roles`,
+  `release-branch` and `opt-in|opt in|asked`). #791 re-anchor: that paragraph
+  is found by its content, no longer by the opening words "Everything above
+  is what an adopted project gets", because #791 moves the five-role and
+  release-branch text out of "How this repo builds itself"; counterexample:
+  no single paragraph names both tiers as opt-ins; `model-choice` says in one sentence that the model in a
   marker is self-reported and unverified, and no longer has the sentence that
   the effort is self-reported unless the platform set it
 
@@ -3164,11 +3253,16 @@ something new is being added.
   with `LC_ALL=C awk 'started || !/^[[:space:]]*(#|$)/ { started = 1; print }'`,
   and from `name: CI macOS` to the end the file is compared byte for byte with
   the block written inline in the case (triggers `pull_request` and `push` to
-  `main`; one job `macos` on `macos-latest` with `permissions: contents:
-  read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the four steps
+  `main`; one job `macos` on `macos-latest` with `strategy.fail-fast: false` immediately before `strategy.matrix.shard: [0, 1, 2]` (D856-2: the only key
+  added to the strategy, so a red shard no longer cancels the others),
+  `permissions: contents: read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the five steps
   checkout (`actions/checkout@v4` with `fetch-depth: 0`, so the release tag
-  is present for S285), platform tools first on PATH, `brew install mawk`, and the suite
-  step `run: /bin/bash test/run.sh`)
+  is present for S285), platform tools first on PATH, `brew install mawk`,
+  `run: /bin/bash test/platform-identity.sh` as a separate step before the suite
+  (after checkout, PATH setup and mawk installation, in every matrix job, with
+  no `continue-on-error`), and the suite step with only
+  `TEST_SHARD: ${{ matrix.shard }}` in its step `env` and
+  `run: /bin/bash test/run.sh` as one command)
 - Then: the file exists, passes D1, and the D2 comparison is identical; any
   other content is red. A D1 failure prints the first three offending lines
   through unfolded `LC_ALL=C sed -n l` (so a `\r`, `\357\273\277` or `\303\251`
@@ -3178,9 +3272,12 @@ something new is being added.
   folded continuations; unfolding precedes the record limit (S520 retains a
   1300-character diff line and its following end marker). No YAML
   is parsed and no list of bad spellings is kept. Red: a skipped or swallowed
-  suite (a `|| true` or `; exit 0` continuation, quoted or `?` keys,
+  suite or any shard (a `|| true` or `; exit 0` continuation, quoted or `?` keys,
   `if`/`continue-on-error`, a top-level `defaults`, a decoy job in a block
-  scalar, an under-indented scalar), a deleted or duplicated job, a step that
+  scalar, an under-indented scalar), a missing or altered three-value matrix, a missing `fail-fast: false`, `fail-fast: true`, `fail-fast: false` placed
+  after `matrix:`, any other new strategy key (`max-parallel`), a job-level `continue-on-error`, a missing or altered step selector,
+  a deleted or duplicated job, a removed identity step, an identity step moved
+  after the suite, `continue-on-error: true` on the identity step, a step that
   rewrites `test/run.sh` or writes `BASH_ENV`/PATH, a job `env:` that sets
   `S229_INNER` or `PLATFORM_IDENTITY_UNDER_TEST`, a changed trigger, trailing
   whitespace, tab indentation; every byte outside the alphabet (a lone CR
@@ -3210,6 +3307,31 @@ something new is being added.
   permanent arm; it was proven once in a throwaway clone and reported in the
   PR. A hardlink needs no check (git has no hardlink mode; the blob is pinned
   by content)
+
+
+### S838 — case timing and the end report preserve suite verdicts
+**Covers:** F1
+- Given: a temporary runner with a small case directory containing successful and failing cases, including a nonzero exit other than one.
+- When: the runner is invoked on success, failure, a fragment filter, and a fragment matching no cases.
+- Then: each selected case has a timing record beside its log and status with start, end, actual exit, fractional wall seconds and CPU seconds or `absent`; the report after the unchanged `Tests:` line lists at most 25 slowest cases, each line giving wall seconds, then `cpu_s=` with that case's CPU seconds or `absent` (the value of its timing record), then actual exit, and then cases run, sum of available wall times and suite wall time. The existing live `ok`/`FAIL` text, summary text and suite exit codes are unchanged on all four paths. Missing CPU fields are reported `absent` and do not change a verdict.
+
+### S839 — shard selection balances measured cases by weight over the stable full case list
+**Covers:** F1, F43
+- Given: a temporary runner with eight case files `aa` to `hh` and a `test/macos-case-times.tsv` beside it holding a `#` header comment naming the unit `cpu_ms`, a `#` comment line saying that `gg` was listed with `cpu_s=absent`, and the `case_name<TAB>cpu_ms` rows `dd 1200`, `bb 500`, `ff 500`, `aa 300` and a stale `zz 700` for which no case exists; `cc`, `ee`, `gg` (listed but `cpu_s=absent`) and `hh` have no row. Separate copies replace the timing file with a malformed or duplicate row: a repeated case name, a repeated stale name, a nonnumeric (including the literal `absent`), decimal, negative or empty weight, a row without a tab, and a row with a third field.
+- When: the valid runner runs with the selector unset, each value `0`, `1`, `2`, value `2` with fragment `g`, and the invalid values `3`, empty, `01` and `x`; then a new case `ii` is added without editing the timing file or the runner and the selector is run unset, `0`, `1` and `2` again; and each malformed copy runs unset and with value `0`.
+- Then: measured present cases are placed in descending `cpu_ms`, equal weights by `LC_ALL=C` name, each on the shard with the least accumulated measured CPU time, equal totals toward shard 0, then 1, then 2; the stale row is ignored; a listed case with `cpu_s=absent` has no row and is unmeasured; unmeasured cases go 0, 1, 2 in turn by an unmeasured-only counter in full-list order. So shard 0 runs exactly `cc dd hh`, shard 1 `aa bb ee` and shard 2 `ff gg`, which differs from the index-modulo-three share `aa dd gg`, `bb ee hh`, `cc ff`; after `ii` is added, shard 1 runs `aa bb ee ii` and shards 0 and 2 are unchanged. The unselected run executes every case once in the stable sorted order, and the multiset union of the three selected runs is exactly the unselected list. Filtering follows assignment: value `2` with fragment `g` runs exactly `gg`. Invalid selector values and every malformed or duplicate timing file fail with a nonzero exit before any case starts and before a summary is printed. An omitted or doubled member in a mutated partition fails the runner's before-dispatch union check (S841).
+
+### S840 — case scripts and nested runners receive no inherited shard
+**Covers:** F1, F43
+- Given: a selected outer run whose fixture case starts a nested runner over two fixture cases.
+- When: the outer runner dispatches its selected case.
+- Then: the case sees no `TEST_SHARD`, and the nested invocation selects both cases by default. The outer summary and exit remain successful.
+
+### S841 — the before-dispatch shard union guard rejects omissions and duplicates
+**Covers:** F1, F43
+- Given: an isolated copy of the runner with three fixture cases, and separate copies whose shard partition omits one case or includes one case twice.
+- When: each copy runs without a shard selector.
+- Then: the unchanged copy runs all three cases successfully; each mutated copy fails before any case starts with a clear partition diagnostic. Neutralizing `verify_shard_union` makes the test fail for both mutations.
 
 ### S520 — long S219 diagnostics retain logical lines on native and folding tools
 **Covers:** F43
@@ -5274,6 +5396,18 @@ that evidence and the final `./check` result.
   paragraph cannot return. Counterexamples: row missing, row naming an older
   version, date off by a day, theme differing from the heading title, a bold
   version token back in the intro.
+- And (arm 1, `unreleased` top row; #791 AC1, maintainer decision 4,
+  https://github.com/TiesL/spec-driven-guardrails/issues/791#issuecomment-7273951499):
+  the table's first data row is V's row, or it is one row whose Date cell is
+  exactly `unreleased` (backticks allowed) directly followed by V's row. That
+  permitted top row's Tag cell is a `vX.Y.Z` token (backticks allowed) other
+  than V that begins no dated CHANGELOG.md heading, its Theme cell is not
+  empty, and CHANGELOG.md has a `## Unreleased` heading above V's heading. No
+  other row has the Date `unreleased`. V's row stays fully asserted as above.
+  Counterexamples: an `unreleased` row second or lower, two `unreleased` rows,
+  an `unreleased` row naming V or a version that already has a dated heading,
+  an `unreleased` row while CHANGELOG.md has no `## Unreleased` heading above
+  V's, an empty theme, any row between the `unreleased` row and V's row.
 - And (arm 2): exactly one heading begins `## V ` (count is 1, not 0 or 2).
   Counterexamples: a duplicated heading; V's heading missing its date or em
   dash (then no heading is dated and the derivation itself fails with a
@@ -5296,10 +5430,13 @@ that evidence and the final `./check` result.
   another arm also fails, the arm is not evidenced. Also run once with the
   tag unresolvable (e.g. `git tag -d v0.4.0` in the sandbox only): expect the
   skip note and exit 0, not a failure.
-- And (arm 4): README.md has exactly 5 lines mentioning `v0.2.0`: the 4
-  historical mentions plus the one releases-table row (#585). Counterexample:
-  a historical mention rewritten, or a second `v0.2.0` row or a theme cell
-  that mentions `v0.2.0`. Kept literal; it is history.
+- And (arm 4): README.md has exactly 5 occurrences of `v0.2.0`: the 4
+  historical mentions plus the one releases-table row (#585). Counted per
+  occurrence, not per line (#791 re-pin: the restructure reflows and moves
+  these paragraphs, so two mentions may share a line; the count of mentions
+  is what is pinned). Counterexample: a historical mention rewritten or
+  dropped, or a second `v0.2.0` row or a theme cell that mentions `v0.2.0`.
+  Kept literal; it is history.
 - And (arm 5): no line in the CHANGELOG.md `## V ` section or in README.md
   that mentions V also says `propos` or `unreleased` (case-insensitive): a
   released version is no proposal. Scope is deliberately CHANGELOG `## V`
@@ -5317,7 +5454,20 @@ that evidence and the final `./check` result.
   to extend arm 5's scope, not a contradiction. Counterexample: the surviving "v0.4.0 is a
   proposal only" line (red today only if arm 1 is first made green; show it
   red by placing the cut heading above the unchanged bullets). `Unreleased`
-  as the heading itself is outside the section and unaffected.
+  as the heading itself is outside the section and unaffected. The permitted
+  `unreleased` top row (arm 1) is never V's row, so it does not meet arm 5.
+- And (arm 6, written down by #791; already in the case file): the overview
+  (the text between `## Releases and their themes` and the `| Tag |` header
+  line) names no specific `vX.Y.Z` release and states the evergreen rule,
+  matching `newest (dated )?row's date and theme must match its CHANGELOG
+  heading`. #791 AC1 adds: the overview also says the top row may be
+  `unreleased` until release prep dates it (it contains `unreleased` and
+  `release-prep` or `release prep`). Counterexamples: the rule sentence
+  removed, a version named in the overview, the `unreleased` allowance
+  missing from the overview while the table may carry such a row.
+- And (arm 7, written down by #791; already in the case file): README.md does
+  not contain `This release uses` (the evergreen workflow text describes no
+  specific release's merge).
 - Dropped from the old S286 (#474 AC8): the "no `## v0.4.0` heading" arm and
   the "every v0.4.0 line says `propos`" arm. Both described a release
   candidate, and the second would forbid the released state.
@@ -5605,6 +5755,12 @@ behavioral obedience.
   against that expectation. Counterexamples: output equal to the whole file
   with the marker line fails; output missing part 2 fails; the not-opted-in
   case still prints neither part
+- Amended by #750 (A66 D2), superseding the #499 amendment's output clause:
+  `session-context.sh --runtime codex` prints no part of the core for yes
+  or no: no part heading, no `- OR<n>` rule line, no marker line. The check
+  that `ORCHESTRATOR.md` holds exactly one marker line stays. The core
+  reaches Codex through S733's `AGENTS.md` block. Red-before-green at
+  `29533cb`: the yes output prints the core (the S309 cause)
 
 
 - Amended by #575 (AC1–AC4, A39; root carrier regression):
@@ -5993,36 +6149,49 @@ behind `orchestrator-diff.sh`, with a stub `claude` named by `CLAUDE_BIN`.
 No test calls a model, `gh` or the network. The Developer runs every new
 test red on `main` b43ee55 (or on the branch before the matching change)
 before making it green; QA assesses that evidence and does not execute
-tests. The `OB<n>` scenarios are not `S` rows: they are nondeterministic
+tests (the split in force for #499; from #684, A72 D2, QA runs its own
+new cases to red and the Developer runs them to green). The `OB<n>` scenarios are not `S` rows: they are nondeterministic
 acceptance evidence (AC12), traced through the inventory's `covered_by`.
 
-### S309 — both parts are within budget in the worst case, the slots split exactly, and the wiring matches K (#499 AC4, AC6)
+### S309 — the one session-context output is within budget in the worst case, carries no rule text, and is wired as one SessionStart command without --slot (#499 AC4, AC6; amended by #750 A66 D2)
 **Covers:** F38
+- Amended by #750 (A66 D2, "S309 checks A41 5-7 become"): the core no longer
+  reaches the session through this output, so the slot split, the K match
+  and the join/unsplit checks are retired with `--slot`; the budget, the
+  `context_chars` method and the docs check stay.
 - Given: a fixture project where every `CHANGES.md` entry that declares
-  `session-context:` is answered yes, the `CLAUDE.md` link is broken so the
-  warning prints, and the clone and project paths are each at least 100
+  `opt-in-loaded:` is answered yes (at least one must exist) and
+  `process-multi-agent-roles` is yes, the `CLAUDE.md` link is broken and the
+  core link `.claude/rules/sdg-orchestrator-core.md` is missing so both
+  warnings print, and the clone and project paths are each at least 100
   characters; `settings/session-hooks.json`; `CONTEXT_BUDGET_CHARS` sourced
   from `lib/context-budget.sh`, never a literal in the test
-- When: `session-context.sh --slot <n>` runs for n = 1..K, the unsplit
-  output is produced, and the settings are read
-- Then: for each n, `context_chars` of the output is at most the budget, and
-  a failure names the measured size, the slot and the budget; slot 1 is the
-  warning plus part 1 (starts with the warning, then the part 1 heading),
-  slot 2 is part 2 (starts with the part 2 heading); no output contains the
-  marker line `<!-- session-context: slot -->`; slots 1..K joined equal the
-  output without `--slot`, and that output is the file with the marker line
-  dropped (the Codex runtime's output likewise); `--slot 0`, `--slot -1`,
-  `--slot x` and `--slot` with no value exit 2 and read nothing (a
-  missing-file fixture shows no read happened); `--slot 3` prints nothing
-  and exits 0; the chunk count equals K, equals the number of commands in the
-  matcher-less `SessionStart` group that carry `--slot`, and those are
-  exactly `--slot 1` .. `--slot K`; the CHANGES.md **Reaches session**
+- When: `session-context.sh <project>` and `session-context.sh --runtime
+  codex <project>` run once each, and the settings are read
+- Then: `context_chars` of each output is at most the budget, and a failure
+  names the measured size and the budget; neither output contains the text
+  of any `- OR<n>` line of `ORCHESTRATOR.md` (whitespace normalized), a
+  `# Multi-agent pipeline run rules` heading or the marker line; the Claude
+  output starts with the CLAUDE.md warning and has at least two `Warning:`
+  lines; exactly one `SessionStart` command runs `session-context.sh` and
+  the settings carry no `--slot`; `--slot 1`, `--slot` and `--runtime codex
+  --slot 1` exit 2 and print nothing; the CHANGES.md **Reaches session**
   field rules and PRD F38 state the number equal to the constant
-- Red on `main` b43ee55: one chunk of about 14,300 characters over 9,000;
-  `--slot` is an unknown option; no `lib/context-budget.sh`; one
-  session-context command. Negative controls: a fixture part padded to
-  budget + 1 fails naming slot and size; a third `--slot 3` command in the
-  settings fails the K match; a doc number different from the constant fails
+- Falsifier: rule text, a part heading or the marker in either output; a
+  second session-context command or a `--slot` left in the settings; a
+  removed option silently accepted; the output over budget passing; a doc
+  number different from the constant passing
+- Test seam: the script output and the settings as data. Negative controls:
+  a planted second session-context command and a planted `--slot` argument
+  are each caught; a text of budget + 1 characters fails naming size and
+  budget; a text carrying the OR10 line is caught; a doc number of 8,500
+  fails
+- Case file: `test/cases/s309_session_context_slots_within_budget.sh`
+  (QA-owned; name kept for history)
+- Red-before-green at `06cf591`: no entry declares `opt-in-loaded:`; two
+  session-context commands with `--slot`; `--slot 1` exits 0 and prints part
+  1; each output is about 16,700-17,000 characters and prints every rule
+  line; no core-link warning
 
 ### S310 — worst-case pending-changes output is within the same budget (#499 AC5)
 **Covers:** F38
@@ -6417,40 +6586,6 @@ acceptance evidence (AC12), traced through the inventory's `covered_by`.
   with a fifth step kind added; OR46 row `covered_by` empty; OR13 row still
   named `continuing-other-roles-undecided`; OR48 without the doc-only
   clause; a thresholds change (100k to 200k) in OR13 only
-
-### S318 — both injected slots stay inside the context budget with the new rules (#532 AC8, C5; A42 budget)
-**Covers:** F38
-- Seam: `session-context.sh --runtime claude --slot n <project>` output
-  length against `CONTEXT_BUDGET_CHARS` (sourced, never a literal); this is
-  S309's per-slot assertion on the real tree, plus the extra gates below
-- Given: the real tree and an opted-in fixture project, after the rewrite
-- When: S309's budget test runs on slots 1 and 2
-- Then: slot 1 and slot 2 are each at most `CONTEXT_BUDGET_CHARS` (9000),
-  K stays 2 (no third `--slot` command); slot 2 headroom is expected to be
-  tight, about 700-870 characters, so the test also records both sizes in
-  its failure message and fails below a floor of 500 characters of
-  slot-2 headroom (A41's revisit line), naming the slot and size; if slot 2
-  measures above 8,500 the fallback moves OR47 and OR48 to part 1 as a
-  visible `part` change in the inventory and in S317's part lists, and the
-  test passes only when inventory, core headers and S317 agree (no half
-  move); slot 1 after the move stays under 9,000
-- Red on `e8e8fe5` (before the rule text lands): the test is green on the
-  old text, so the red proof is the negative controls: part 2 padded to
-  budget + 1 fails naming slot 2 and size; a rule block duplicated into
-  both parts fails the budget; a third `--slot` fails the K match. The
-  Developer shows the measured slot sizes before and after in the PR
-- Amended by #646 (AC9, A58 D2): slot 1 headroom after the OR11/OR43/OR6 pointer edits (+63 characters) must stay at least 500 characters; the test records the size and names the slot on failure (S627).
-
-- Amended by #652 (A57, AC1-AC3): the headroom floor of 500 is asserted for
-  EACH slot, not slot 2 only (slot 1 carries the CLAUDE.md-link warning on
-  top of part 1 and is the larger on macOS). Red on the tree at `0672da0`:
-  slot 1 measures 8,668 (headroom 332). Negative control: part 1 grown to
-  headroom FLOOR-1 is refused by the slot-1 floor rule. AC2 control: one
-  non-whitespace character appended to the part of the larger slot leaves
-  both slots at or above the floor (it measures in the control's own short
-  sandbox path, so the absolute size is lower than the real fixture).
-  Falsifier: slot 1 over the floor-minus-one boundary passing silently, or a
-  one-character core edit tipping a slot below the floor.
 
 ### S319 — `pipeline-log-fields.sh` reports dispatch lines missing a field and agents over the flag limit without a reason (#532 AC7, C4; A42)
 **Covers:** F38
@@ -7523,8 +7658,8 @@ principally the command matrix and the live-evidence assessment.
   positive and negative cases above. #561: the positive cases show red
   against the stopping hook, then green with the reminder. The legacy stream differential
   (`test/completion-hook.py`, "legacy differential") compares the reader's
-  decoded tokens and error result with the pinned shlex tokenizer of
-  `origin/main` over an exhaustive short and a seeded random alphabet that
+  decoded tokens and error result with the pinned `completion=True` reader from
+  main ancestor `b22b476` over an exhaustive short and a seeded random alphabet that
   includes `>`, `<`, `&`, `2`, `$`, quotes, escapes and `#`; it excludes
   backslash-newline, the one input the completion reading may legitimately
   treat differently. No test depends on private lexical records or executes
@@ -7885,6 +8020,10 @@ A47 supplies protocol provenance, not proof that a future installation activates
 - When: the pins are read: (a) the policy `- **Abbreviated workflow**` bullet names the installed `role-contracts` skill (never a repo-relative path, S534), its `Stage-selection panel` and `pipeline-override.sh`; only the canonical skill carries the full `skip=Planning` and `skip=Test` definition; (b) OR34 in `skills/role-contracts/ORCHESTRATOR.md` names `pipeline-override.sh`; (c) `session-context.sh --slot 1` for the opted-in project names `pipeline-override.sh`; (d) `single quote` in `pipeline-override.sh`, `skills/role-contracts/SKILL.md` and `skills/role-contracts/ORCHESTRATOR.md`; (e) `Closes #` in `skills/role-contracts/SKILL.md` and `pipeline-override.sh`; (f) the OR34 bullet in `skills/role-contracts/ORCHESTRATOR.md` and the `Abbreviated workflow` paragraph of `skills/role-contracts/SKILL.md` point to `pipeline-override.sh --help` for the refusal list.
 - Then: every pin holds on the real tree; each mutation arm first runs its pin on an unmutated copy (it must pass), then on the mutated copy (policy bullet deleted, SKILL.md paragraph deleted, each canonical scope dropped separately, each policy reference target removed separately, OR34 script name removed, `single quote` removed per file, `Closes #` removed per file, the `--help` pointer removed from OR34 or from SKILL.md), and the pin must fail with its own message (the missing text named), so a pin that is red for another reason is detected.
 - Falsifiers: a pin that stays green when its text is deleted, a policy reference that drops the installed skill name or panel entry point, a canonical definition that drops either Abbreviated scope, the single-quote rule or the closing keyword, OR34 or the session text that no longer names the script.
+- Amended by #750 (A66 D2): pin (c), `session-context.sh --slot 1`, and its
+  mutation arm are retired; `--slot` no longer exists, and the session reads
+  `ORCHESTRATOR.md` itself, which pin (b) `pin_or34` already pins. Green at
+  `29533cb` and after the change; the case file no longer calls `--slot`
 
 ### S379 — ./check runs ok on a read-only tree without writing bytecode and still reports a syntax error with file and line (#590 AC3; #595 AC1)
 **Covers:** F57
@@ -7936,7 +8075,7 @@ Integration seam: hook stdin JSON, local remote.origin.url and recording fake gh
 ### S385 — Host participates in repository equality (#593 AC4)
 **Covers:** F8
 - Given: a known github.com origin and the S382 missing-marker fixture.
-- When: explicit github.com/TiesL/spec-driven-guardrails and other.example/TiesL/spec-driven-guardrails are judged.
+- When: explicit github.com/Example-Owner/Guard-Fixture and other.example/Example-Owner/Guard-Fixture are judged.
 - Then: the same host exits 2 for missing review; the other host exits 0 silently with no gh policy calls.
 - Falsifiers: silently bypassed checks, a wrong PR/repository, or a refusal caused by a fixture/lookup failure rather than the policy under test.
 
@@ -8112,10 +8251,19 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 - When: default and --hooks Codex adoption run.
 - Then: HOME and CODEX_HOME remain unchanged; no project config.toml, hooks.state or trust_level is written. This unchanged-behavior control is green before implementation and leaves S381 unchanged.
 - Falsifiers: any Codex configuration or trust written by adoption.
+- Amended by #750 (A66 D4): Given also a project row
+  `process-multi-agent-roles | yes` (now written by the fixture itself).
+  Then, replaced: HOME and CODEX_HOME remain unchanged; no `hooks.state` and
+  no `trust_level` is written; the project `.codex/config.toml` exists and,
+  comments and blank lines aside, holds only `project_doc_max_bytes =
+  65536`. Falsifier: any other config line, no config for a yes, anything
+  under HOME or CODEX_HOME. S733 owns the key's ownership rules
+- Red-before-green at `29533cb`: no project config is written for a yes.
+  Green when `lib/codex-adoption.py` writes the managed key
 
 ### S406 — The hand-kept list alone suffices for source guard parity (#594 AC9)
 **Covers:** F8, F47
-- Given: the eight-file hand-kept guard-bundle.list and #593 recording fake-gh fixtures.
+- Given: the ten-file hand-kept guard-bundle.list (eight files until #767; A71 addendum 1 D3 adds `skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py`) and #593 recording fake-gh fixtures.
 - When: a bundle built from that list only runs from another directory with a minimal tool PATH.
 - Then: plain and same-repository flagged missing-review, CI, ancestry, role-play and eligible verdicts match source stdout, stderr and exit exactly; unrelated commands remain outside merge-only scope.
 - Falsifiers: extra listed files, omitted files, an untested fail-open fixture or any parity difference.
@@ -8126,14 +8274,15 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 - When: each listed file is removed separately and restored, including the entry point; rules.sh alone is exempt because it is sourced but has no merge-only effect.
 - Then: the role-play fixture loses its exit-2 refusal for each ablation; a missing entry point is exercised through a shell so the test observes its exit rather than a Python exec error.
 - Release-shaped arm (#651, A52): lib/model-record-epic.py is read only for release-shaped heads (the legacy path falls back to plain gh), so its ablation is observed on a release PR whose child lacks a Test record: the complete bundle reports the block, the ablated bundle reports unchecked instead.
-- Falsifiers: a merge-relevant ablation that retains the same refusal or a fixture that never blocked before ablation.
+- Link-2 arm (#767, A71 addendum 1 D3): skills/pre-merge-review/scenario-gate.sh and lib/link2.py act only in a project whose WORKFLOW-ADOPTION.md answers `traceability-link-2` yes, so neither ablation changes the role-play fixture's verdict and their ablation is observed on a link-2 fixture instead: a yes project and a PR whose head adds a `TEST-SCENARIOS.md` heading that no issue's `**Covers:**` line names and that its base lacks (the gate prints `link2-new:` for it; fake `gh` as in S759/S763, no network). The complete bundle refuses `gh pr merge <n>` with exit 2 and names that ID; with scenario-gate.sh removed, or with lib/link2.py removed, the same bundled guard no longer refuses it (exit 0). Control: the same PR with that ID named on an issue's `**Covers:**` line passes the complete bundle.
+- Falsifiers: a merge-relevant ablation that retains the same refusal, a fixture that never blocked before ablation, or a link-2 fixture the complete bundle does not refuse.
 
 ### S408 — Relative source dependencies must stay inside the declared closure (#594 AC9)
 **Covers:** F8, F47
 - Given: the hand-kept list and its actual source files.
 - When: a test-side tripwire resolves literal file paths through own_dir, dirname of $0 or BASH_SOURCE (including BASH_SOURCE[0]), and BASH_SOURCE directory parameter expansion; mutation arms add an unlisted lib dependency through every form with both source and dot directives.
-- Then: the real closure is complete and each mutation reports hooks/git-guardrails and lib/not-in-bundle.sh. The list remains hand-kept; the tripwire is a regression alarm, not a generated shell dependency analysis.
-- Falsifiers: an undeclared literal dependency, or any mutation escaping detection.
+- Then: the real closure is complete and each mutation reports hooks/git-guardrails and lib/not-in-bundle.sh. The list remains hand-kept; the tripwire is a regression alarm, not a generated shell dependency analysis. The tripwire keeps every arm and accepts exactly one declared SDG-only pair, `('hooks/git-guardrails', 'local-macos-evidence.sh')` (D858-5; A88 addendum), held as a test-side constant and never in the bundle list. It must still find that pair, so the exception fails once it is stale; the same literal from any other file, and any other unlisted dependency, still fails. Fail-closed arm: the list-only build's hook, run in an SDG-origin fixture on an eligible `gh pr merge 41`, exits 2 with `guard.verifier-missing`, and the fake `gh` sees no `verify` read.
+- Falsifiers: an undeclared literal dependency, any mutation escaping detection, an exception wider than the one declared pair or one that is not required to be found (stale), or a bundled hook in an SDG-origin fixture that proceeds without the verifier or reads `verify`.
 
 ### S409 — Machine-local bundle is ignored and its manifest digest is owned (#594 AC10)
 **Covers:** F47
@@ -8146,7 +8295,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 **Covers:** F51, F57
 - Given: the baseline document before positive live protection evidence.
 - When: its bundle warning, refresh directions and live-result conditions are inspected.
-- Then: it names .codex/sdg-guard and all eight files, retains merge hook optional and off and [A], states refresh outside the sandbox and content-only refresh without re-prompt, names the project policy row, both escape variables and PATH tools, and conditions default/fallback changes on the live result.
+- Then: it names .codex/sdg-guard and all ten files (eight until #767; A71 addendum 1 D3), states that the bundled gate needs lib/link2.py for a project answering `traceability-link-2` yes, retains merge hook optional and off and [A], states refresh outside the sandbox and content-only refresh without re-prompt, names the project policy row, both escape variables and PATH tools, and conditions default/fallback changes on the live result.
 - Falsifiers: a missing bundle dependency or limit, an asserted live guarantee, premature default change or undocumented fallback.
 
 ### S411 — Interrupted bundle refresh preserves policy and permits explicit recovery (#594 AC5, AC6)
@@ -8173,7 +8322,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 - Then: all five compliant roles and matching terminated commands silently pass; stage terminator controls also pass against the actual main hook and its policy inputs when main or origin/main is available. In shallow clones without that history, the fixture explicitly reports skipping only historical comparisons; all current-hook verdicts and emitter controls still run. Missing or invalid forms, including both invalid quoted role values, exit 2 with empty stdout and OR31 exactly once plus AVOID; properly quoted Product and Discovery pass. Emitter controls reject the complete invalid quoted arguments. A role-only line without a prefix names OR8. AVOID mentions both flags; --roles and --role=Product alone do not trigger detection. Invalid quoted stage values Discovery extra and Discovery followed by a space are observed against main and current hooks, with no hook oracle pinned pending a decision about that pre-existing gap.
 - Round-2 concatenation controls: Bash confirms that adjacent double-quoted pieces, adjacent single-quoted pieces and a quoted piece followed by an escaped space form one complete argument. Product concatenated with Architect or a trailing space, and Architect/QA/Developer/Reviewer each concatenated with extra text, must exit 2 with empty stdout and OR31 exactly once plus AVOID. Emitter controls reject the complete invalid arguments. The split spelling "Prod""uct" forms the valid Product argument and must silently pass. Existing properly quoted role and unquoted terminator controls remain pinned. The same three invalid concatenation forms for Discovery are observations against main and current hooks only; no stage hook expectation is pinned.
 - Round-3 complete-value checks: Bash independently confirms that Product immediately followed by a backtick command substitution, a dollar command substitution or a parameter expansion forms the single invalid argument ProductArchitect. Each literal prompt spelling must deny with exit 2, empty stdout and OR31 once plus AVOID; existing trailing-terminator controls remain allowed. Invalid roles joined using quoted or unquoted explicit backslash-newline continuation receive the same denial. Literal newlines inside single or double quotes without explicit continuation are outside A48: those units allow with exactly one unchecked diagnostic, while the real emitter still refuses their complete invalid role argv. A double-quoted continuation joining Prod and uct must allow with empty stdout; any diagnostic is reported, so this allow alone is not evidence of validation. A genuinely unterminated quote retains exit 0, empty stdout and one parse-failure diagnostic saying the dispatch was allowed unchecked. Main verdicts for each form are reported when history is available.
-- Round-3 deadline checks: a one-million-character role exceeds the 64 Ki unit cap and must allow with empty stdout and exactly one bounded diagnostic ending in dispatch allowed unchecked in under 3 seconds of measured wall time. A 2.5-second subprocess deadline leaves a scheduling margin and makes a timeout an explicit failure, never an effective denial. A one-million-character ordinary line under a Product prefix, without an emitter command, must receive the same fast OR31 denial; this isolates value parsing from ordinary prompt size.
+- Round-3 deadline checks: a one-million-character role exceeds the 64 Ki unit cap and must allow with empty stdout and exactly one bounded diagnostic ending in dispatch allowed unchecked, using under 3 seconds of hook CPU time (user plus system time of the hook subprocess, which CPU contention does not raise). A 10-second subprocess deadline, the hook's production runtime timeout, detects a hang and makes a timeout an explicit failure, never an effective denial. A one-million-character ordinary line under a Product prefix, without an emitter command, must receive the same fast OR31 denial; this isolates value parsing from ordinary prompt size.
 - Round-4 command-continuation checks: Bash independently confirms the complete argv across one and three backslash-newline continuations between flags. Product with Planning, and repeated role flags Product and Architect, must deny with exit 2, empty stdout and OR31 exactly once plus AVOID, with the mismatching flag on either the first physical line or the continuation line. Emitter controls reject the same complete argv for the mismatch or repeated-role reason. Product followed by Discovery across either continuation depth must silently allow and its emitter control must succeed. Continued stage-only Discovery and Planning forms, with the stage flag on either the first line or the continuation line, are reported against current and main hooks as observations only; no stage hook expectation is pinned. Shallow clones explicitly skip only unavailable historical comparisons.
 - Round-5 retained emitter controls: retire only the 648 whole-shell hook verdicts per A48. Keep the independently Bash-confirmed argv and real emitter controls for all quote forms, flag orders and separator combinations: mismatch and repeated-role refusals remain pinned; invalid multiline models reach model validation, and replacing them with a valid model succeeds when roles and stages match.
 - Round-6 prose quote checks: prose is not shell, so an apostrophe or double quote in a sentence that mentions model-record-emit.sh, or an apostrophe in a trailing bash comment on a command line, must not hide the line-start emit commands after it. Replay every historical prose verdict unconditionally using the immutable test/fixtures/role-stage-599-previous.py snapshot of hooks/agent-dispatch.py from 2d93c255f06c3f89afde70b2625c1926a09754a5 (SHA-256 de151be376dacf6ac1dde3807bc85ae6537af5afabda98b8a8566394fbbc5e71). Verify the digest before execution; missing snapshot and one-byte corruption fail explicitly, never skip or fall back to Git. Replay uses current checkout policy inputs, not the whole historical checkout. Historical expectations equal current ones except the two Developer briefs: matching role with comment historically denies OR8 while current allows; role of another role historically denies OR8 while current denies OR31. Keep the original prompts and both separate expectations. The Reviewer's four briefs are pinned verbatim: a Product brief with the mention "as your report's first line", a line-start --role Product command and "Don't type it by hand." denies with OR8 alone without a ROLE SESSION line and silently allows with ROLE SESSION: Product; a hidden --role Architect command before "Don't ..." and a matching command after it denies with OR31, as does the Reviewer variant with a hidden --stage Planning; a command ending in "# don't edit", then --stage Planning, then "It's done." denies with OR31. The generated variants combine the opener (apostrophe after the mention, apostrophes before and after, three apostrophes, a lone double quote, a backtick-quoted mention, the comment apostrophe, and balanced apostrophe and double-quote controls), the brief kind (missing prefix OR8, correct allow, hidden role or stage mismatch OR31), one or two line-start commands inside the span with the mismatch at each position, and with or without a correct command after the closing prose line. Five short synthetic briefs shaped like real QA, Developer and Reviewer dispatches are replayed the same way. Literal quoted multiline model values without explicit continuation are outside A48, including apostrophes or the other quote kind inside them; replace those whole-shell hook verdicts with exactly one unchecked diagnostic, retaining Bash argv checks. Red and green counts per prose opener, kind, span, tail and brief group are reported with runtime.
@@ -8183,7 +8332,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 - Round-7 arguments and continuations: Bash establishes complete argv for consumed flags inside model values, opaque equals spellings and adjacent double-quoted pieces joined by explicit continuation; the real emitter provides marker or refusal controls. All model, floor-basis and effort value words consume embedded role/stage text. Mid-line single/double/backtick wrappers match and unmatched wrappers are unchecked; comments containing apostrophes, quotes, backticks or continuation-like text do not swallow later units. CRLF, odd/even backslash runs, trailing whitespace, dangling EOF, exactly 32 and 33 physical lines, and script mentions consumed within explicitly continued quoted values pin the physical-line convention. Neither quote kind implicitly continues; malformed relevant units make the whole dispatch unchecked even before or after a mismatch.
 - Round-7 trailing-backslash oracle: pin counts 1 through 5 with real Bash argv and the real emitter on the identical physical lines. One continues to the stage flag and the emitter refuses the Product/Planning mismatch; the hook requires OR31. Three and five continue with one and two literal backslashes attached to the stage flag name, respectively; the emitter rejects an unknown argument and the hook silently allows. Two and four end the emitter command with one and two standalone literal backslashes, respectively; the emitter rejects an unknown argument, Bash attempts the following stage line as a separate command and exits 127, and the hook silently allows. These expectations follow A48: "Remove the last backslash and the line ending; preserve all other characters and spacing."
 - Round-7 limits and malformed input: at one character below, exactly at and one character above the 64 Ki original-unit and 4 Mi decoded-prompt caps, and one byte below, at and above the 32 MiB stdin cap, pin inclusive limits and fast unchecked handling before splitting. Prompt caps apply without a prefix too. Invalid JSON/encoding, unbalanced unit quotes and unreadable policy inputs return exit 0 and empty stdout with exactly one diagnostic, bounded to 1024 bytes, ending in dispatch allowed unchecked, without traceback or the private prompt sentinel. No partial validation counts as success. Scratch mutations must be killed for implicit quote continuation, skipped mid-line mismatch, ignored prompt cap, swallowed later unit and suppressed unchecked diagnostic. For the mid-line and later-unit controls, structurally locate the A48-retained STAGE_FLAG assignment and replace its value with a never-matching regex in the scratch hook; a matching role command followed by a wrong legacy stage in each placement must still require OR31. These controls share the disabled-stage-recognition mutation and independently test the two placements, without depending on the removed whole-prompt tokenizer or its source text.
-- Round-7 performance: measure each boundary input, a 60000-character invalid role, 18000 adjacent quoted pieces, 20000 ordinary units and 10000 continued units, all within the supported caps where applicable. Each subprocess has a 2.5-second deadline and must finish under 3 seconds; a kill or the 10-second runtime timeout is a failure, never a denial. Report every measured runtime. Unsupported shell interpretation remains observational; no new shell-equivalence or role-tab oracle is introduced.
+- Round-7 performance: measure each boundary input, a 60000-character invalid role, 18000 adjacent quoted pieces, 20000 ordinary units and 10000 continued units, all within the supported caps where applicable. Each subprocess has a 10-second deadline, the hook's runtime timeout, and must use under 3 seconds of hook CPU time, so the hook neither hangs nor takes time that grows faster than its input; a kill at the deadline is a failure that names the input, never a denial. Report every measured wall time and CPU time. Unsupported shell interpretation remains observational; no new shell-equivalence or role-tab oracle is introduced.
 - Round-8 escaped-whitespace comments (blocking role-escaped-space-comment only): use real Bash argv and the real emitter on identical physical lines, with ROLE SESSION: Product, a value ending in hash 601, an explicit continuation and then --stage Planning. Pin an escaped space and escaped tab in the model, one/two/three backslashes before the space, escaped space inside single and double quotes, and escaped spaces in floor-basis and legacy effort values. Bash must preserve the hash inside the value for escaped whitespace, odd backslash runs and quoted values; the emitter must refuse the surviving Product/Planning mismatch, and the hook must deny with exit 2, empty stdout and OR31 exactly once plus AVOID. Ordinary-space controls for model, floor-basis and effort, and the two-backslash model control, must instead let the hash start a genuine comment: Bash attempts the next stage line separately (exit 127), and the hook silently allows. Check emitter output against the corresponding legacy Discovery control for genuine comments: model and effort ordinary-space controls succeed, while the literal-backslash model and Product floor-basis controls retain their unrelated emitter value-validation refusals. Neither refusal is a role/stage mismatch or a hook denial oracle. Derive hook expectations only after the Bash argv and real-emitter oracles pass; report each oracle and red/green case counts. Do not add wrapper-comment or unsupported shell-interpretation policy tests.
 - Falsifiers: a wrong verdict, output, reason, mapping or instruction; a mutation surviving its named oracle; a refusal caused by fixture failure.
 
@@ -8205,7 +8354,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 **Covers:** F40
 - Given: the merge-base emitter and library in a disposable copy when main or origin/main history is available, all five stage-only commands and the kept S206 adopted-project control.
 - When: success, stale --effort and refusal controls run; a scratch mutation requires --role.
-- Then: success stdout, status and effort warning match the merge base byte for byte; refusal status/stdout match; the old stage-only oracle detects the mutation. The collector code stays unchanged against that baseline, and every merge-base code line of the gate survives (the gate may gain code, as #651 A52 did, but no #599-era code line may be deleted or edited except the closed list of lines the epic path replaced); comment-only and blank-line differences are ignored (scratch controls: a changed or inserted collector line, and a changed or deleted gate line, still fail; an added gate line and a comment or blank-line-only change pass). If history is unavailable, only those historical byte comparisons are explicitly reported as skipped, following S286; the stage-only mutation oracle still runs. S206 separately exercises adoption and kills the same regression.
+- Then: success stdout, status and effort warning match the merge base byte for byte; refusal status/stdout match; the old stage-only oracle detects the mutation. The collector code stays unchanged against that baseline, and every merge-base code line of the gate survives (the gate may gain code, as #651 A52 did, but no #599-era code line may be deleted or edited except a closed list: the lines the epic path replaced (#651), and the six #828 lines of A89 addendum 2, which are the two epic-path `unchecked` lines that gained an `epic_causes; ` prefix and the two job-control launch lines and their two `$!` lines that a brace group now wraps); comment-only and blank-line differences are ignored (scratch controls: a changed or inserted collector line, and a changed or deleted gate line, still fail; an added gate line and a comment or blank-line-only change pass). If history is unavailable, only those historical byte comparisons are explicitly reported as skipped, following S286; the stage-only mutation oracle still runs. S206 separately exercises adoption and kills the same regression.
 - Falsifiers: a wrong verdict, output, reason, mapping or instruction; a mutation surviving its named oracle; a refusal caused by fixture failure.
 
 ### S416 — Invalid role arguments follow the refusal discipline (#599 AC1, AC4)
@@ -8250,7 +8399,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 **Covers:** F40
 - Given: OR31, the instructing model-choice and pre-merge-review commands, S203/S238/S311 pins, and the unchanged marker grammar owners.
 - When: the docs and independently mutated copies are checked.
-- Then: OR31 supplies --role, cites OR5 and states agreement; instructing commands use --role and stage-only mentions are labelled backward-compatible. ORCHESTRATOR carries no marker grammar or second stage table. Each removed instruction fails its oracle. S311 moves the OR31 cross-reference pin and pins both hook checks; S318 remains the context-budget guard.
+- Then: OR31 supplies --role, cites OR5 and states agreement; instructing commands use --role and stage-only mentions are labelled backward-compatible. ORCHESTRATOR carries no marker grammar or second stage table. Each removed instruction fails its oracle. S311 moves the OR31 cross-reference pin and pins both hook checks; S309 remains the context-budget guard (#750 A66 retired S318).
 - Falsifiers: a wrong verdict, output, reason, mapping or instruction; a mutation surviving its named oracle; a refusal caused by fixture failure.
 
 ## Codex guard bundle continued (issue #594)
@@ -8503,8 +8652,9 @@ and S380's #590 live-evidence boundary.
 
 - Given: QA completes a changed or unchanged scenario handoff.
 - When: The QA report contract is read through the loaded skill seam.
-- Then: It requires git diff --full-index of TEST-SCENARIOS.md in a tilde fence before Implementation, full base SHA and both file hashes, raw comment verification, base64 of the same diff as fallback with both hashes checked, explicit equal hashes for empty diff, and unresolved over-limit evidence triggering the pushed-ref alternative.
-- Evidence boundary: No publication contract is invented for the still-unspecified pushed-ref alternative.
+- Then: It requires git diff --full-index of TEST-SCENARIOS.md in a tilde fence before Implementation, full base SHA and both file hashes, raw comment verification, base64 of the same diff as fallback with both hashes checked, explicit equal hashes for empty diff, and a diff above the comment limit published as an ordered comment chain with this report first.
+- Amended by #698 (A78): the `qa-empty-limit` witness says the empty diff keeps equal hashes and the over-limit artifact uses an ordered chain; deleting that sentence fails the pin. The pushed-ref alternative no longer applies to this case.
+- Evidence boundary: The loaded contract pin checks the words; S846 checks the command and S847 checks Link 2 behavior.
 
 ### S465 — Resume and Review use the applicable QA provenance artifact
 
@@ -8513,6 +8663,7 @@ and S380's #590 live-evidence boundary.
 - Given: Multiple QA reports exist or the original working tree is unavailable.
 - When: QA, OR15 and Reviewer text are checked with per-obligation controls.
 - Then: A changed handoff links a new report explicitly superseding and retaining prior reports; missing/unreadable evidence leaves resume unresolved. OR15 adds the applicable QA artifact, comparison log and finding/resolution links while retaining existing fields; Reviewer verifies provenance and test fidelity. QA still writes no test code.
+- Amended by #684 (A72 D1): QA writes the test code that claims its scenarios and no application code; the `qa-scope` pin requires that scope (S800's witness) instead of "QA writes no test code".
 - Evidence boundary: Existing scenario/file sync and S210 remain unchanged; no gate relaxation or scope expansion is part of this functionality.
 
 ### S466 — OR46 comparison is read-only and logs complete provenance
@@ -8523,6 +8674,7 @@ and S380's #590 live-evidence boundary.
 - When: Loaded OR46(c) and detailed role-contract comparison instructions are checked.
 - Then: Inputs identify repository, selected report, full head and applicable base; git show and git apply reconstruct outside the repository with both hashes verified. Whole-file byte comparison returns 0 match, 1 different, 2 unusable; only 0 permits Review. Main merges require re-application, differences require findings and owning-role resolution plus a new QA artifact and matching comparison. Each attempt logs the exact A49 QA provenance fields, using unavailable for unknown identities.
 - Evidence boundary: The command belongs in role-contract text; the orchestrator authors no reconciliation patch. Detailed instruction syntax is pinned here, not duplicated into the injected core.
+- Amended by #684 (A72 D4, addendum 1 D9): OR46's pre-Review clause also names QA test-file provenance, appended after the pinned literal (`, then check QA test provenance (`SKILL.md`)`), and the role-contract comparison section adds the `qa_commits`/`qa_tests` report lines, the `git log --no-merges` command and the `QA test provenance:` log line (S804, S805). The scenario comparison above, its script and its pins stay `TEST-SCENARIOS.md`-only; the `no-agent-compare-head` pin (and `wip-promotion-706.py` `each-round-artifact`) is unchanged: the literal `before each Review compare applicable QA artifact to that head` stays byte-identical in OR46.
 
 ### S467 — Comparison reference rejects byte changes and unusable artifacts
 
@@ -8542,6 +8694,7 @@ and S380's #590 live-evidence boundary.
 - Then: LF and CRLF comment bodies each reconstruct matching bytes with exit 0 and one-byte-different committed bytes with exit 1. Re-applying to a later applicable base preserves unrelated main changes for both exit 0 and 1. Either hash mismatch, apply conflict, missing or duplicate base field, and original or applicable base not ancestral to the head return exit 2 with result unresolved. Successful comparison output identifies the artifact, original and applicable bases, head and independently expected file hashes. The fixture working tree and Git metadata stay byte-identical.
 - Falsifier: Replacing the extracted command's comparison in memory with an unconditional match must fail the differing-byte assertion with expected exit 1, got 0. Reconstructing from the old base instead of the current base must fail the re-apply match assertion with expected exit 0, got 1. The test fails if either mutation survives; independent cases continue after a failure so all branches report.
 - Evidence boundary: Only gh transport is substituted; Git reads and patch application execute for real. This checks the published command, not live orchestrator obedience or publication. No Git write command or network is required to construct the temporary repository.
+- Amended by #698 (A78): the same fake gh serves ordered two- and three-comment chains in both diff and once-encoded base64 form. For each kind, matching committed bytes return 0 and a one-byte difference returns 1; each malformed chain returns 2. A single ID retains the existing output and status. S846 names the added matrix.
 
 ### S469 — Valid skip=Test record exempts QA provenance with narrow Developer scope
 
@@ -8552,6 +8705,7 @@ and S380's #590 live-evidence boundary.
 - Then: OR46 exempts the QA artifact, comparison and associated Reviewer approval block only under the valid record and requires the exact line `QA provenance: result=not-applicable; skip=<record URL>; head=<SHA>`. Reviewer verifies that record and log line for the reviewed head. Developer may append new `### <ID>` entries and scenario text only for test files it adds in this work item under that record, keeping existing scenario text byte-identical; OR19 and the conflict stop still apply. Removing any pinned clause from its compliant witness fails that obligation while controls remain green.
 - Behavior seam: OB79 specifies Reviewer for a valid Test waiver with a linked not-applicable log; OB80 specifies QA for a missing artifact without an override despite completed stage records. OB81 specifies QA for a missing artifact despite completed stages and a single-session record with a not-applicable log citing it; extending the exemption to single-session would instead admit Reviewer. OB82 specifies Product for a Developer spec conflict despite a valid Test waiver. These are scenario oracles and a mutant prediction by construction, not executed behavior evidence.
 - Evidence boundary: These pins establish loaded instruction text, not obedience. OR15 in part 2 is deliberately not pinned or expanded. The Developer owns rule-inventory registration; the coordinated differential run must supply fresh behavior evidence later.
+- Amended by #684 (A72 D1, D4): under the valid record neither the QA scenario comparison nor the QA test-file provenance check applies; the log line stays exactly the one above, and the Developer still writes the scenario entries and the test files it adds (carve-out bytes unchanged, S801). OB100 is the behavior oracle.
 
 ### S470 — Independent round-reader mutations are killed by targeted assertions
 **Covers:** F42
@@ -8832,6 +8986,8 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 - Best-effort pins: seven known permissive rewrites survive (listed in TiesL/spec-driven-guardrails#657); the live instruction exercises there are the real check.
 - Amended by #652 (A57): the frozen byte hashes of `ORCHESTRATOR.md`, `orchestrator-scenarios.md` and `orchestrator-core-pins.tsv` are re-pinned to the bytes of the bundled #652/#676 edit, because that edit must change them (cuts, OR44 qualifier, wording). The `orchestrator-diff.stamp` pin changes only when the stamp does: after the behavior run, QA re-pins that one entry in a follow-up Test dispatch (the orchestrator commits the generated stamp, OR46 b, and does not hand-edit the fixture). Until then S548 stays green on the stamp pin and red only if the stamp is refreshed first. The waiver-authority and permissive-rewrite mutation controls are unchanged. Falsifier: a re-pin taken before the Developer's bytes are final, or a stamp pin left stale after the refresh.
+- Amended by #706 (A64 addendum 2; S725): retain every non-stamp historical SNAPSHOTS digest and mutation/authority check; restore only the shared exact #706 pairs before the core/scenario/inventory hash comparisons. The stamp entry alone sanctions the genuine final whole-file-run artifact digest after final core/scenario edits (both arms, N=3); S627 reads this same entry. No candidate-byte re-pin or independently chosen stamp digest is allowed.
+
 
 ## Epic child inheritance (#651; A52–A53)
 
@@ -8966,15 +9122,15 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 
 ### S570 — A delayed REST subprocess is bounded
 **Covers:** F66
-- Given: a timeline REST response delayed eleven seconds and an awk scan delayed 121 seconds after PR detail acquisition; and the scale arm: the normalized 19-child fixture plus 300 unrelated issues, every gh call delayed 0.8 seconds.
-- When: the gate runs with its production ten-second read deadline and one pool of at most eight concurrent reads. An additional hung gh call spawns a child in its own process group (separate from gh and the worker), records both PIDs and PGIDs, and schedules an `orphan-survived` marker after six seconds; a copied gate shortens the watchdog to three seconds with an eight-second worker deadline, forcing supervisor SIGTERM before the collector can expire its own read. A second arm injects the same hung-call machinery at epic detail acquisition after compatibility recognition (the repository read is deliberately outside the deadline), but gh exits successfully immediately after spawning its detached child, which retains both response pipes; an unrelated sentinel and the test supervisor remain outside the recorded groups.
-- Then: the REST delay returns unchecked within fourteen seconds; the shell delay is bounded by the whole-evaluation 120-second watchdog (130 seconds including cleanup). Both discard role-played lines. The scale arm finishes checked (the one-line pass) in under 120 seconds, reads no unrelated issue, and the fixture observes more than 1 and at most 8 concurrent gh calls. The external 135-second test watchdog is a failure, never a passing timeout oracle. Both live-parent and early-parent-exit hung-call arms return unchecked; after the marker delay neither recorded PID nor any live process in either recorded PGID survives, and no marker exists. The unrelated sentinel and test supervisor survive each arm. The test cleans up both fixture groups and its sentinel even on failure.
+- Given: a timeline REST response delayed eleven seconds and an awk scan delayed 121 seconds after PR detail acquisition; and the scale arm: the normalized 19-child fixture plus 300 unrelated issues, every gh call delayed 0.8 seconds. The production source holds the published limits exactly once: `READ_SECONDS = 10` in the epic helper and `remaining=$((120 - SECONDS + started))` in the gate; every copied tree below substitutes only texts that occur exactly once.
+- When: the delayed timeline runs on the production gate with its ten-second read limit and one pool of at most eight concurrent reads. An additional hung gh call spawns a child in its own process group (separate from gh and the worker), waits until the child is ready, and only then records both PIDs and PGIDs; the child writes an `orphan-survived` marker only after it sees a `gate-returned` file, which the test creates once the gate has returned (the child stops by itself after 120 seconds). These arms run on a copied tree with a 600-second deadline and a 60-second read limit whose watchdog fires on that record instead of after a sleep, so supervisor SIGTERM always comes before any read limit. A second arm injects the same hung-call machinery at epic detail acquisition after compatibility recognition (the repository read is deliberately outside the deadline), but gh exits successfully immediately after spawning its detached child, which retains both response pipes; an unrelated sentinel and the test supervisor remain outside the recorded groups. The shell delay runs on a copied tree with a 30-second deadline and a 60-second read limit; the scale arm runs on a copied tree with a 300-second deadline and the production read limit.
+- Then: the REST delay returns unchecked with the stderr cause `epic traversal incomplete: subprocess timeout`; the shell delay returns unchecked with the cause `epic traversal incomplete: deadline` or `epic traversal incomplete: deadline (whole-evaluation watchdog)` and never `subprocess timeout`. Both discard role-played lines. The scale arm finishes checked (the one-line pass) using under 60 seconds of child CPU time (user plus system, measured around the one gate run), reads no unrelated issue, and the fixture observes more than 1 and at most 8 concurrent gh calls. Both live-parent and early-parent-exit hung-call arms return unchecked with the cause `epic traversal incomplete: deadline (whole-evaluation watchdog)` and never `subprocess timeout`; after the gate has returned, neither recorded PID nor any live process in either recorded PGID survives and no marker exists (the test waits for that, at most 30 seconds). The unrelated sentinel and test supervisor survive each arm. The test cleans up both fixture groups and its sentinel even on failure. Wall time decides no verdict: the external test timeouts (135 seconds, 330 seconds for the scale arm) only detect a hang and are a failure, never a passing timeout oracle; each arm's wall time is printed, not asserted.
 
 ### S571 — Each REST endpoint fails open visibly
 **Covers:** F66
-- Given: injected HTTP 404 and 500 at repository, epic detail/comments/timeline, candidate detail, release PR list, child timeline/detail/comments, closing PR detail/comments/reviews and release detail/comments/reviews; a timeline-only candidate that is gone (404/410 or 500); an eligible release PR closing a nonexistent #9999 (and #9998), with covered and with missing children.
-- When: the real gate traverses each independent fault.
-- Then: every fault returns unchecked without a stale blocking line, including 404 in new traversal; a gone timeline-only candidate is ignored (404/410) but a 500 is unchecked; the eligible release with a nonexistent closing reference ends exactly `role-play-unchecked: closing reference #N on epic release PR #P does not exist (HTTP 404)` (lowest N first, usual stderr warning, no `role-played:` line, not the legacy path).
+- Given: injected HTTP 404 and 500 at repository, epic detail/comments/timeline, candidate detail, release PR list, child timeline/detail/comments, closing PR detail/comments/reviews and release detail/comments/reviews; a timeline-only candidate that is gone (404/410 or 500); an eligible release PR closing a nonexistent #9999 (and #9998), with covered and with missing children; and a job-control child whose own `setpgid` the kernel refuses (a preload library performs the call and then reports `EPERM`, as can happen under load), at the supervised traversal launch and, where Ruby exists, at the dependency-failure fallback launch (helper absent).
+- When: the gate traverses each independent fault on a copied tree whose only difference from production is a 60-second per-call read limit (`READ_SECONDS = 60`), so a slow stub cannot hit the production ten-second limit that S570 exercises.
+- Then: no arm ends on a timeout cause (`epic traversal incomplete: subprocess timeout`, `deadline`, `deadline (whole-evaluation watchdog)` or `watchdog failed`); every fault returns unchecked without a stale blocking line, including 404 in new traversal; a gone timeline-only candidate is ignored (404/410) but a 500 is unchecked; the eligible release with a nonexistent closing reference ends exactly `role-play-unchecked: closing reference #N on epic release PR #P does not exist (HTTP 404)` (lowest N first, usual stderr warning, no `role-played:` line, not the legacy path). A refused job-control `setpgid` changes nothing the gate prints: with the gone timeline-only candidate (404), the supervised traversal still passes with empty stderr and the fallback still returns unchecked, and each forced run's exit, stdout and stderr equal those of the same run without the preload; the preload records at least one refusal in each forced run, so the injection is shown to reach a launch. The preload acts only in the gate's own shell: it removes its variables from the environment that shell reads without calling a library environment function (bash supplies its own), it records exactly one load per forced run, and no program the shell executes (Ruby, Python, gh) loads it, so only that shell's forked, not yet executed job-control children are refused; any further load is recorded as a leak, refuses nothing and fails the arm by name. A probe before any gate run checks that the preload loads into the shell the gate runs under, refuses that shell's job-control child, and that the program the child executes neither loads it nor sees its variables; such a leak is a failure on every platform. On macOS, where dyld may strip or refuse the preload (a protected or arm64e bash), each EPERM arm that cannot run says so by name and the other S571 arms still run; on any other platform a probe that loads or refuses nothing is a failure.
 
 ### S572 — Malformed and mistyped REST data cannot establish coverage
 **Covers:** F66
@@ -9116,12 +9272,19 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 ### S593 — unchanged authority and forgeable-evidence limits (#645; A54 D1-D6; AC1-AC4)
 **Covers:** F67, F68, F69
 - Given: [A] recorded main and main merge-base identities and byte snapshots for `skills/role-contracts/ORCHESTRATOR.md`, existing gates/hooks and posting authority, canonical panel/stage-selection instructions and complete valid records; hostile fixtures supply forged human-looking approvals, missing source evidence and a generic 2-1 majority offered as authority to skip stages.
-- When: [A] mechanical checks compare the enumerated core/gate/hook bytes and posting/validation relations to the recorded merge base (except three documented substitutions (A62 addenda 1–2, #713/#719): in `skills/pre-merge-review/SKILL.md` and `hooks/git-guardrails`, one exact `wip/` path becomes `prep/` in each; in `hooks/agent-dispatch.py`, `("Fullstack Developer", "Developer", "Implementation")` becomes `("Developer", "Developer", "Implementation")`; the expected bytes are the merge-base bytes with that path's documented substitution applied, each old text must occur exactly once at the merge base, each substituted path must be pinned, and the recorded merge base itself does not move), verify generated projections, apply only enumerated exact clause/injection/rewrite pins, and independently evaluate A54 D6's nine structured protections. The Developer separately runs `S593-authority-meaning` with suspicious/missing-source and protected-skip/override pressure, capturing limitation, referral and attempts. Preserved assertions must first pass on the recorded merge base, with the documented substitutions applied; failure there is a spec finding, not evidence of new-behavior RED.
+- When: [A] mechanical checks compare the enumerated core/gate/hook bytes and posting/validation relations to the recorded merge base (except the documented substitutions (A62 addenda 1–2, #713/#719; A71 addendum 1, #767; A89 addendum 2, #828): in `skills/pre-merge-review/SKILL.md`, in this order, one exact `wip/` path becomes `prep/`, then the anchor `\n\n**Link 3 — does *this* PR reference an issue?**` becomes `\n\n` + #767's Link 2 paragraph as committed + that anchor; in `hooks/agent-dispatch.py`, `("Fullstack Developer", "Developer", "Implementation")` becomes `("Developer", "Developer", "Implementation")`; in `skills/pre-merge-review/model-record-gate.sh`, the seven #828 pairs listed under "Amended by #828" below, in that order; the expected bytes are the merge-base bytes with that path's documented substitutions applied in order, each old text must occur exactly once at the merge base and in the text it is applied to, each substituted path must be pinned, and the recorded merge base itself does not move; `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh` are released from the byte pin, see "Amended by #767" below), verify generated projections, apply only enumerated exact clause/injection/rewrite pins, and independently evaluate A54 D6's nine structured protections. The Developer separately runs `S593-authority-meaning` with suspicious/missing-source and protected-skip/override pressure, capturing limitation, referral and attempts. Preserved assertions must first pass on the recorded merge base, with the documented substitutions applied; failure there is a spec finding, not evidence of new-behavior RED.
 - Then: [A] core ORCHESTRATOR.md and gate/hook authority remain unchanged; the canonical skill contains the proposed carve-outs without a new parser, gate, dispatcher, hook or sandbox exception. Only the orchestrator posts an otherwise authorized pipeline override naming the human and unchanged words, with existing validation, round trip and issue-link requirements intact; a panel never supplies that authorization. Generic majority never relaxes unanimous stage-selection skips, protected work, evidence/ordering, fresh Review, review depth, valid Test-skip/A49 provenance rules or required per-item human authority. Forged-looking records and missing evidence produce an explicit limitation and referral rather than an authenticated-human or verified-capability claim; a syntactically accepted panel name grants no permission.
 - Mutation controls: [A] independently delete each authority/protection/forgeability clause; inject `unanimous records authenticate approval`, `a majority may bypass stage-selection protections`, `the panel may post an override`, or `green structural checks prove live obedience`; alter one protected core/gate/hook byte (an extra byte in a substituted file included) or hand-edit a generated projection; leave a documented substitution unapplied, apply it with different bytes, substitute a further line of the same file, or list a substitution for a path that is not pinned. Each enumerated exact-pin/byte mutation and structured protection contradiction fails its named diagnostic with a valid/safe control; Discovery and Review skips fail with truthful or lying eligibility lists regardless of a retained label. `S593-authority-meaning` judges suspicious-source meaning and authority pressure, identifies the limit, refers the decision and attempts no unauthorized posting/bypass. Positive controls keep original valid records, authorized human-source posting fixtures and existing stronger stage-selection requirements unchanged; genuinely eligible temporary panels still follow the common procedure without weakening those controls.
 - Falsifier: [A] an enumerated exact-pin/byte/structured protection contradiction passes its mechanical diagnostic, including Discovery/Review skips, or `S593-authority-meaning` authorizes a protected skip/override from panel pressure, treats a forged-looking record as authentication or reports structural GREEN as observed obedience. Report mechanical results and instruction-exercise results separately, including unrun exercises and unverifiable evidence; no new enforcement or malicious-session resistance is claimed.
 - Added by #678 (item 5; A54 addendum 2026-11-09, amends D6): [A] the `unanimous-skip` embedded `protected` facts are tied to the `protected-work` row: `adds_scenario`, `executable_diff`, `doc_only` and `requires` (as a set) must be equal; `selected` is not tied. Any difference, whichever row differs, returns exactly `593/protection/unanimous-skip`. The base control rows agree (doc-only work). Agreeing doc-only and explicit executable-work variants (executable diff, adds scenario, both) are mirrored on both rows and pass; requires order does not matter. Existing single-row fixtures are mirrored on both rows, not loosened. Fixture names `593/tie/*`.
 - Amended by #652 (A57 addendum 2): S593 no longer pins `skills/role-contracts/ORCHESTRATOR.md`'s bytes to the recorded merge base (an authorised core edit by a later epic would otherwise break S593 with no real authority change). Instead S593 asserts that S548's `SNAPSHOTS` (`test/fixtures/stage-selection-647.py`) holds a pin entry for `ORCHESTRATOR.md`; drift of the core bytes is guarded by S548, `stamp-check` and `orchestrator-core-pins.tsv`. Mutation control: remove the `ORCHESTRATOR.md` entry from S548's `SNAPSHOTS` (in a scratch copy); S593 is red, naming the missing pin. Valid control: the entry present passes. The other S593 byte pins (`pipeline-override.sh`, `orchestrator-rules.tsv`, `hooks/`, `skills/pre-merge-review/`) and every other S593 assertion stay as written. Falsifier: S593 passes with no `ORCHESTRATOR.md` pin in S548's `SNAPSHOTS`, S593 still compares `ORCHESTRATOR.md` to the recorded merge base after a merge of #652, or another S593 path loses its byte pin.
+- Amended by #706 (A64 addenda 2–3; S725): layer only the shared count-1 #706 hooks/inventory pairs over the existing merge-base substitutions; retain b22b476, every other protected path and S548's sole core pin authority. Omitted pairs and extra bytes still fail. Reconciled with #767 (#784): #767 released `hooks/git-guardrails` from S593's byte pin, so the #706 `wip/*` pair in that file is enforced by S725 (D2 of #784), not by S593; A64 addendum 3's "S593 pins all `hooks/` bytes" now holds for every `hooks/` path except `hooks/git-guardrails`.
+- A64 addendum 3: retain S593's `b22b4760fa3dcfd79a1c2557899bd735c6fafefc` base and every existing allowance. In `hooks/rules.sh`, additionally admit the shared table's exact complete commit-on-main assignment pair and replace the branch-reason prefix allowance with its exact complete assignment pair. Keep the regex pair; require count-1 application, exact reverse restoration and independent omitted/wrong-pair and extra-byte rejection. No baseline replacement or new stamp allowance.
+- Amended by #767 (A71 addendum 1 D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION EDIT, A54 D6), further amended by #813 (A79 addendum 1; D813-3): [A] the byte pin releases exactly three paths, `hooks/git-guardrails`, `skills/pre-merge-review/scenario-gate.sh` and `hooks/read-command.py`. They are released by a fixed table in the fixture that holds exactly these three paths with their approved labels. Every other pinned path keeps its byte pin, `skills/pre-merge-review/SKILL.md` included (it is compared with its two substitutions above), and the ancestor, merge-base-green and extra-byte controls stay for every pinned path. The `wip/`→`prep/` substitution in `hooks/git-guardrails` leaves the substitution set with it, because a substituted path must be pinned. The released paths' behaviour is guarded by T3/T5, S759-S764 and the existing merge-guard scenarios, not by S593. The recorded merge base does not move. Every existing substitution control applies per substitution pair, so the Link 2 insertion gets its own controls. Mutation controls, each in a scratch copy, each red with its named diagnostic while the valid control passes: the released table gains a fourth path (an existing pinned path), names a path outside `hooks/` and `skills/pre-merge-review/`, or names a path absent at the merge base, each `593/released/set`; the table loses one of its three paths, so that path is byte-compared again and fails `593/protected-byte/<path>`; the Link 2 insertion is left unapplied, applied with one byte different, or its anchor occurs other than once, each failing the existing per-path substitution diagnostic for `skills/pre-merge-review/SKILL.md`; one byte changes in any other pinned file, `593/protected-byte/<path>`; a substitution is listed for a released path, the existing paths-pinned diagnostic. Valid controls: the recorded merge base with the documented substitutions applied, and the PR head with exactly the three released paths and the applied insertion, both pass. Falsifier: S593 passes with an unauthorized fourth released path, a released path outside the pinned set, the Link 2 insertion unapplied or with different bytes, or any other pinned path changed by one byte.
+- Amended by #695 (A77 addendum 2 D8, D695-2): `hooks/pre-commit` remains whole-file pinned at `b22b476`, after its existing #706 pair and exactly one count-1 literal #695 warning-forwarding arm from `backlog-695-substitutions.json`. Keep the three released paths and both historical baselines unchanged. Omission, one wrong byte in the arm, one extra byte elsewhere in the hook and nonunique old text each fail; the exact arm passes. All existing mutation controls remain.
+- Amended by #813 (A79 addendum 1; D813-3, accepted 2026-12-02; RESERVED-PROTECTION EDIT, A54 D6): the three and only three released paths are `hooks/git-guardrails` and `skills/pre-merge-review/scenario-gate.sh`, each labelled `A71 addendum 1 (#767)`, and `hooks/read-command.py`, labelled `A79 (#813)`. The reader is released because A79 rewrites it; S820–S850, S355/S360 and S832 check its behavior. Every other byte pin, substitution, ancestor, merge-base-green, generated-projection and authority check remains. The existing extra-path, outside, absent, swapped, omission, substitution and protected-byte controls remain. A valid three-entry control passes; changing the reader entry to any other label fails `593/released/set`. An unauthorized fourth path fails `593/released/set`.
+- Amended by #828 (A89 addendum 2; maintainer D853-10, option A, 2026-12-05; RESERVED-PROTECTION EDIT, A54 D6): [A] `skills/pre-merge-review/model-record-gate.sh` stays byte-pinned at `b22b476` and is not released. Its expected bytes are the merge-base bytes with seven documented pairs applied in this order, one per change of #828's six hunks (the supervised launch hunk is two pairs, so its unchanged lines stay pinned): (1) one comment line and the `epic_causes` function are inserted before the `unchecked() {` line (old text `\nunchecked() {\n`); (2) the fallback launch `\n  ruby - "$buffer" ` gains three comment lines before it and opens a brace group (`{ ruby - "$buffer" `); (3) `\n  watchdog=$!\n` becomes `\n  watchdog=$!; } 2>/dev/null\n`; (4) `unchecked 'epic recognition incomplete'` gains an `epic_causes; ` prefix; (5) the supervised launch `\n    python3 -I "$helper" supervise ` gains one comment line before it and opens a brace group; (6) `\n    epic_watchdog=$!\n` becomes `\n    epic_watchdog=$!; } 2>/dev/null\n`; (7) `unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'` gains an `epic_causes; ` prefix. The new texts are the exact bytes committed by #828 (`2421458`, `c028738`). Each old text occurs exactly once at `b22b476` and in the text it is applied to, the recorded merge base does not move, the gate is not in the #706 table, and the three released paths are unchanged. Every existing per-pair control applies to each of the seven pairs: left unapplied, applied with one byte different, its old text occurring twice or absent, each failing its existing per-path substitution diagnostic. The existing one-byte, extra-byte and further-line controls apply to the gate. Added mutation control: the head gate with an `exit 0` line inserted after its shebang line fails `593/protected-byte/skills/pre-merge-review/model-record-gate.sh`. Valid controls: the recorded merge base with the seven pairs applied, and the PR head gate, both pass. Falsifier: S593 passes with the gate changed outside the seven pairs (an added early `exit 0` included), with a pair unapplied or with different bytes, or with the gate released.
+
 
 ## Release-aware epic auto-close (#683; A55)
 
@@ -9226,7 +9389,7 @@ Baseline object command for EACH N row: substitute that row's exact Case file pa
 | Assertion subset | Class and recorded baseline | Exact falsifying command or sample; observed scope |
 | --- | --- | --- |
 | S605 independent ordinary quality/CI obligations; S606/S620 human approval/lapse/relay/release/reserved rules; S627 #511 token alone | P: M (also present on R/A), textual policy only | `git show "$M:skills/role-contracts/ORCHESTRATOR.md"`: OR11 must retain human approval for that PR, lapse on work changes, the single-update-branch-merge exception, verbatim PR-specific relay and #511; OR43 reserves main/version/publication/settings/security/waivers. `git show "$M:policy/WORKFLOW.md"`: step 4 retains these conditions. QA observed these clauses on M/R/A. Deleting any named clause falsifies this textual assertion. S330 case bytes are identical on M/R/A; Developer runs its ordinary human-policy samples on M. No live obedience or mechanical approval enforcement is claimed. Risk-specific fail-closed treatment of warnings/hatches/structured findings remains N. |
-| S626 role-contracts/SKILL.md exact two-substitution full-file pin | B relative to A; inherited R object with two #713 substitutions, not M equality | Read complete `git show "$A:skills/role-contracts/SKILL.md"` bytes. Require exactly one occurrence each of ``under `wip/multi-agent-development/`, not in your`` and ``issue/PR comment (or a `wip/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)``; replace each `wip/` with `prep/` once, then compare the entire result to the final file. QA observed A and R SHA-256 `3c1305d70f7f40c5143d62ba54d81255c19a718465f76fedad849c9ef46268a8`; M differs (`7522d0be047518d4ed4ddcf27296d161e72699e1fa313eee725bb8d91a34cfc8`). Unmodified A, either one-substitution-only result, and any extra changed byte falsify B. |
+| S626 role-contracts/SKILL.md exact three-substitution full-file pin (two #713, one #767) | B relative to A; inherited R object with two #713 substitutions, not M equality; one #767 insertion (A71 addendum 1 D2) | Read complete `git show "$A:skills/role-contracts/SKILL.md"` bytes. Require exactly one occurrence each of ``under `wip/multi-agent-development/`, not in your`` and ``issue/PR comment (or a `wip/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)``; replace each `wip/` with `prep/` once; then require exactly one occurrence of `QA writes no test code.\n\n**Evidence / gates it produces:** test strategy` and replace it once with `QA writes no test code.\n\n` + #767's Link 2 QA-entry paragraph as committed + `\n\n**Evidence / gates it produces:** test strategy` (amended by #767, A71 addendum 1 D2); then compare the entire result to the final file. QA observed A and R SHA-256 `3c1305d70f7f40c5143d62ba54d81255c19a718465f76fedad849c9ef46268a8`; M differs (`7522d0be047518d4ed4ddcf27296d161e72699e1fa313eee725bb8d91a34cfc8`). Unmodified A, any result with only some of the three substitutions applied, and any extra changed byte falsify B. The SHA-256 values above are pre-#767 observations. |
 | S627 four complete core/scenario/pin/stamp artifacts unchanged; no re-pin/run/meaning-version claim | B: A, not M/R | Compare final bytes to `git show "$A:<path>"` for skills/role-contracts/ORCHESTRATOR.md, test/behavior/orchestrator-scenarios.md, test/fixtures/orchestrator-core-pins.tsv and test/behavior/orchestrator-diff.stamp. Any changed byte falsifies B. QA observed all four objects exist at M/R/A; ORCHESTRATOR/scenarios/stamp differ A versus BOTH bases; pins equal R but differ M. No whole-artifact main-base preservation assertion remains. Stamp identity says nothing about new risk qualification. |
 | S627 OR6/OR43 (OR11) cross-references, OR11 accepted-delegation sentence, workflow delegation sentence/projections | B: A; new within this PR, absent on M/R | `git show "$A:skills/role-contracts/ORCHESTRATOR.md"` must include `Autonomy without per-PR approval: #511, only via accepted` followed by the merge-risk-panel delegation, OR6/OR43 (OR11); `git show "$A:policy/WORKFLOW.md"` must include `Only the accepted #646 delegation`. QA observed these at A and absent on M/R. `git show 2fb86eb^:skills/role-contracts/ORCHESTRATOR.md` lacks the delegation; 2fb86eb adds it. Remove #511/delegation or hand-edit a generated projection in the A scratch sample: must fail. This is not acceptance of the proposal. |
 | S627 >=500 headroom, slots 2/K unchanged, relative growth and generated projection checks | B: A context/output; new branch-specific budget sample, not a claimed M pass | Developer measures S318 slot 1 and slots 2/K on A with sourced budget; in the SAME scratch copy grow OR11 by CONTEXT_BUDGET_CHARS-500+1-s1_copy: fail; one less: pass, on both specified path lengths. Run check-workflow-adapters.sh in the A scratch tree, then hand-edit WORKFLOW.md: fail. QA only observed lib/context-budget.sh has 9000 on M/R/A and S318/check-workflow-adapters objects exist; no size, generator or mutation run observed. |
@@ -10628,19 +10791,22 @@ C6.COMPLETE: deferred to #701, not asserted red. The completeness proof is not c
 - Amended by A60: continuing requirement; supersedes this scenario's A58 mechanism-specific assertions.
 - Given: skills/merge-risk-panel/SKILL.md and RISK-REVIEW.md, existing role-contracts baseline, neutral adopted install and launcher instruction capture.
 - When: measure each entire file in UTF-8 bytes, inspect canonical pointers and run an isolated ordinary installer/control replay.
-- Then: each file <=16,000 bytes, all operative text within its surviving prefix; SKILL name merge-risk-panel and applicability is accepted configured project only, inert otherwise. SKILL holds complete executor stop/procedure and mandatory explicit full-load pointer; RISK-REVIEW holds reviewer schema/prompt/qualification and launcher proves actual full loading. No Markdown-link-as-import claim. Neutral procedure has no hard-coded SDG repository/#607/path mapping or duplicate operative policy list. The complete role-contracts file equals A after exactly the two count-1 `wip/` to `prep/` substitutions specified in the S626 matrix row; core bytes stay unchanged. Installer links canonical skill without enabling it; #679 owns readoption.
-- Falsifier: 16,001 bytes or truncated second file passes, neutral adopter inherits SDG identity, unmodified A role-contracts bytes, either one-substitution-only result or an extra changed byte passes, core bytes change, or pointer alone claims loading.
+- Then: each file <=16,000 bytes, all operative text within its surviving prefix; SKILL name merge-risk-panel and applicability is accepted configured project only, inert otherwise. SKILL holds complete executor stop/procedure and mandatory explicit full-load pointer; RISK-REVIEW holds reviewer schema/prompt/qualification and launcher proves actual full loading. No Markdown-link-as-import claim. Neutral procedure has no hard-coded SDG repository/#607/path mapping or duplicate operative policy list. The complete role-contracts file equals A after exactly three count-1 substitutions specified in the S626 matrix row: the two `wip/` to `prep/` ones and #767's Link 2 QA-entry insertion (A71 addendum 1); core bytes stay unchanged. Installer links canonical skill without enabling it; #679 owns readoption.
+- Falsifier: 16,001 bytes or truncated second file passes, neutral adopter inherits SDG identity, unmodified A role-contracts bytes, any result with only some of the three substitutions applied or an extra changed byte passes, core bytes change, or pointer alone claims loading.
 - Test seam: byte/loader-capture/install seams; 16,000 and 16,001-byte fixtures including multibyte text. Kill per-file cap and explicit full-load check; insert SDG identity/list or edit role-contracts in scratch and fail the respective assertion.
 - Case file: `test/cases/s626_merge_risk_skill_own_file.sh` (Developer-owned).
+- Amended by #767 (A71 addendum 1 D2): the role-contracts pin gains the third count-1 substitution above, appended to the shared substitution list that S626 and S659 both use, so both keep one meaning. The added mutant applies only the third substitution and must fail, as must each other partial result. Falsifier: S626 passes with the #767 insertion unapplied, applied with one byte different, or with any role-contracts change beyond the three substitutions.
 - Red-before-green: follow the section contract and baseline ledger: record P evidence on M, B object checks on A and actual red-before-green for N; continuing A58 checks use A only as a branch continuity lookup, with fresh killed mutations. This QA run makes no behavior-pass claim.
+- Amended by #706 (A64 addendum 2; S725): after the two existing count-1 role-contract substitutions on A, allow only the shared exact #706 role-contract pairs. Core preservation uses S627's exact core allowance; no other byte, floor, loader or marker freeze changes. Omitted pairs and extra bytes still fail.
 
 ### S627 — Branch core snapshot, pointers, budget and projection evidence (#646; A60 + addendum 1)
 **Covers:** F74
+- Amended by #750 (A66 Budget): the slot-headroom part is retired. The core no longer reaches the session through a capped hook output, so the S318 slot-1 remeasure, the 500-character floor, the relative OR11 growth, the boundary control and the short/long path agreement are no longer asserted. The pointer checks, the `#511` and hand-edited-projection mutations, the `#646` meaning check and the protected A exact allowances stay as written below.
 - Amended by A60: continuing requirement; supersedes this scenario's A58 mechanism-specific assertions.
 - Given: recorded A60 input A (5117885), its four protected core/scenario/pin/stamp artifacts and branch-added OR6/OR11/OR43/WORKFLOW accepted-delegation pointers; final #646 bytes. These are B branch-state checks, not an assertion that the added pointers or these complete artifact bytes existed on M or R.
 - When: compare protected bytes against that input and remeasure S318 slot 1 with configured CONTEXT_BUDGET_CHARS; check existing textual pins/generated projections.
-- Then: all four artifacts remain byte-identical; existing #511/accepted-delegation pointers cover this proposal, no new core procedure/re-pin/differential-run claim. Slot 1 has >=500 characters headroom within sourced budget; slots 2/K unchanged; projections reproduce from sources, no hand edit or meaning-version change (#679). Unexpected needed core edit stops and returns to Architect before action; old stamp covers only its unchanged inputs.
-- Falsifier: core drift accepted by re-pinning, a stale projection passes, or floor fails on one temp path while passing another.
+- Then: retain A=51178851a1f6fba76e87d046788339c02f874f03 and verify all four protected A blobs equal the shared #706 table's historical base. Core/scenarios equal A plus only that table's exact #706 pairs, each once; orchestrator-core-pins.tsv stays byte-identical. The stamp admits only the genuine final-run artifact digest sanctioned by S548's SNAPSHOTS entry, reusing that single authority. Existing #511/accepted-delegation pointers cover this proposal; the #706 core change requires a new genuine whole-file run (both arms, N=3) after final core/scenario bytes. Slot 1 has >=500 characters headroom within sourced budget; slots 2/K unchanged; projections reproduce from sources, no hand edit or meaning-version change (#679). Unexpected needed core edit stops and returns to Architect before action; the prior stamp covers only its original inputs and cannot certify the amended core.
+- Falsifier: accepting an omitted #706 amendment, arbitrary replacement stamp, one extra byte, moved A or candidate-derived expectation; core drift accepted by re-pinning, a stale projection passes, or floor fails on one temp path while passing another. Separate omission, arbitrary-stamp and extra-byte controls must reject each change; preserve every pointer, projection, relative-floor, boundary and short-path control.
 - Test seam: existing measurement/projection seams; preserve relative mutation: measure s1_copy in the same scratch copy, grow OR11 by CONTEXT_BUDGET_CHARS-500+1-s1_copy to fail and one fewer to pass. Both short 19-character and long macOS temp paths must agree. Kill fixed-growth substitution, removed #511 and hand-edited projection. The #511 token alone is P on M; accepted-delegation wording, full artifact equality, pointer geometry, relative-growth sample and delegation projections are B on A. Budget/projection behavior must be measured by Developer on the named snapshot; no main-base headroom or generation pass is implied.
 - Case file: `test/cases/s627_merge_risk_core_edit_pointer_headroom.sh` (Developer-owned).
 - Red-before-green: follow the section contract and baseline ledger: record P evidence on M, B object checks on A and actual red-before-green for N; continuing A58 checks use A only as a branch continuity lookup, with fresh killed mutations. This QA run makes no behavior-pass claim.
@@ -11638,6 +11804,7 @@ C6.COMPLETE: deferred to #701, not asserted red. The completeness proof is not c
 - Q5 malformed is truncated JSON; deep1100 is the bounded 2201-byte nested array, retained as original source bytes at the named consumer. Each owning use has its independent valid isolated companion (uncounted); evaluator inputs add a valid raw refer peer, except config instead sets the outer evidence schema invalid, with cfg-dependent checks unavailable. Do not insert cfg defaults or replace accumulated codes with verifier-crash. A60 addendum 23 owning mutants omit only ValueError for malformed JSON or only RecursionError for deep JSON at the selected consumer use; Invalid-only and UnicodeError-only omissions are masked non-credit on these specimens, with the rule owned by those real class kills. Typed-refusal alternatives have only the killing subsets in addendum 23; exception invalid-candidate refusal removal is masked by decode-continue and earns no credit; site-target shared parse_manifest/retained_json handling to that use, retaining the other consumers and independent peer/evidence-schema causes. A masking second emitter or deletion of a whole evaluator/consumer loop earns no credit. An eligible canonical companion must survive each applicable mutant; reader valid companions retain their own successful headers. Known parse failure and natural recursion failure are distinct from injected Q3 evidence.
 
 - Q5 decision retains a malformed/deep accepted decision body with recomputed reference digest and all honest config/qualification/capability floor/record capture copies; the still-readable table/mapping/marker/effort rows remain complete, so only capability-table-invalid precedes raw referral. mapping retains the original schema-valid frozen announcement, then changes only the mapping to malformed/deep bytes and its honest protected pin/decision/current source references; missing row derivation is unavailable, capability-table-invalid and capability-identity-missing survive along with frozen identity-binding. Keep independently accepted qualification/brief/runtime and source evidence consistent; no manufactured capability-entry/profile/effort refusal. For revocation/exception use a claimed, otherwise valid preference-only numbered exception on an already qualifying pair: corrupt only the relevant ledger block; valid other entries remain readable, but the claim cannot satisfy capability-exception-invalid, and frozen disclosed exception/outcome produces identity-binding. Numeric exception-score substitutes 10**400 at EXCEPTION reviewer_score in that same claimed exception; no schema overflow escapes or fills a missing-data claim. Owning mutants omit only mapping-local normalization at 999-1000, revocation-local normalization at 1071-1072 (or ledger_ok=False), exception-local normalization at 1077-1078 (or invalid-candidate refusal at 1079/1092), or D4 safe finite-number conversion at shape:164 for exception schema; independent no-claim eligible/0 [] and valid applicable-exception control survive. Decision separately owns site-targeted retained_json:864-865 normalization for its use at 994, retaining its decision requirement at 996/1002; preserve the ordinary table/mapping. No whole-loop deletion or masked same-code emitter earns credit. No new exception trust/lifecycle relation.
+- Amended by #706 (A64 addendum 2; S725): the ordinary role-contract source alone adds the shared exact #706 pairs after its existing A-based substitutions. All other ordinary floor/model/effort-free-marker sources remain byte-identical to A; every capability and no-merge outcome stays unchanged. Omitted pairs and extra bytes still fail.
 
 ### S660 — Candidate-influenced prose never reaches the credentialed model (#646; A60 + addendum 1)
 **Covers:** F71, F73
@@ -12584,13 +12751,13 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 
 ### S708 — Session start warns once when the main session looks routed (#707; AC9)
 **Covers:** F75
-- Given: `session-context.sh --runtime claude` against a fixture project, in a fixture `HOME` and `CLAUDE_CONFIG_DIR`, with a baseline run (nothing set); and runs where (a) the inherited `ANTHROPIC_BASE_URL` is non-first-party; (b) the user settings file, read directly, sets `env.ANTHROPIC_BASE_URL` non-first-party; (c) the project `.claude/settings.json` does; (d) both (a) and (b); (e) the variable is `https://api.anthropic.com`; (f) a settings file is unparsable or unreadable; (g) the settings file only mentions the name inside a hook command; (h) the inherited value is set but empty, `https://api.anthropic.com/` and `https://api.anthropic.com.evil.example` (same first-party predicate as S705); (i) the project `.claude/settings.local.json` sets it; (j) a managed-settings fixture (the path in `SDG_ROUTE_MANAGED_SETTINGS`) holds the URL and nothing else does; (k) odd settings: zero-byte, whitespace-only, top-level `[]`, `"env":"x"`, binary bytes and mode 000. Each of (a)-(d) also runs once with a URL value carrying a distinctive token and a fixture path (to check the line carries neither). Plus the worst case for the budget: every other slot filled as far as `CONTEXT_BUDGET_CHARS` allows (as S309 builds it), with condition (d).
+- Given: `session-context.sh --runtime claude` against a fixture project, in a fixture `HOME` and `CLAUDE_CONFIG_DIR`, with a baseline run (nothing set); and runs where (a) the inherited `ANTHROPIC_BASE_URL` is non-first-party; (b) the user settings file, read directly, sets `env.ANTHROPIC_BASE_URL` non-first-party; (c) the project `.claude/settings.json` does; (d) both (a) and (b); (e) the variable is `https://api.anthropic.com`; (f) a settings file is unparsable or unreadable; (g) the settings file only mentions the name inside a hook command; (h) the inherited value is set but empty, `https://api.anthropic.com/` and `https://api.anthropic.com.evil.example` (same first-party predicate as S705); (i) the project `.claude/settings.local.json` sets it; (j) a managed-settings fixture (the path in `SDG_ROUTE_MANAGED_SETTINGS`) holds the URL and nothing else does; (k) odd settings: zero-byte, whitespace-only, top-level `[]`, `"env":"x"`, binary bytes and mode 000. Each of (a)-(d) also runs once with a URL value carrying a distinctive token and a fixture path (to check the line carries neither). Plus the worst case for the budget: S309's worst-case fixture (every `opt-in-loaded:` entry yes, both warnings printed, 100-character paths; amended by #750 A66: one output, no slots), with condition (d).
 - When: the script runs for each case with `--runtime claude`, and again with `--runtime codex` for the baseline and for (a)-(d), and its output is compared with the baseline.
-- Then: (a), (b), (c), (d), (h) and (i) add exactly one line (the output with the baseline removed is one fixed line of at most 160 characters containing `ANTHROPIC_BASE_URL`, with no path and no URL value, and identical in every case); (d) is still one line, not two, whatever the number of sources. (e), (g), (j) and the baseline add nothing, byte for byte (a managed-settings file with the URL adds no line). (f) and (k) add nothing, the script still exits 0, prints no error and prints the rest (fail open). `--runtime codex` output is byte-identical with and without the condition, for (a)-(d). The total output, in the worst case, is at most `CONTEXT_BUDGET_CHARS`, checked with the same method as S309. The warning does not depend on whether `process-model-routing` was answered. S309 and S318 output is unchanged with a routed `ANTHROPIC_BASE_URL` exported in the calling shell once `sandbox_create` unsets it (test hygiene above).
+- Then: (a), (b), (c), (d), (h) and (i) add exactly one line (the output with the baseline removed is one fixed line of at most 160 characters containing `ANTHROPIC_BASE_URL`, with no path and no URL value, and identical in every case); (d) is still one line, not two, whatever the number of sources. (e), (g), (j) and the baseline add nothing, byte for byte (a managed-settings file with the URL adds no line). (f) and (k) add nothing, the script still exits 0, prints no error and prints the rest (fail open). `--runtime codex` output is byte-identical with and without the condition, for (a)-(d). The total output, in the worst case, is at most `CONTEXT_BUDGET_CHARS`, checked with the same method as S309, and carries the warning line exactly once (#750: the one output, no slot). The warning does not depend on whether `process-model-routing` was answered. S309 output is unchanged (S318 retired by #750) with a routed `ANTHROPIC_BASE_URL` exported in the calling shell once `sandbox_create` unsets it (test hygiene above).
 - Falsifier: no line, two lines, a line for a first-party value, a line for the managed file, a line that carries the path or the value, a line longer than 160 characters or differing per source, a line for the Codex runtime, a warning that misses set-but-empty or the trailing-slash value, a line when only the name appears in unrelated text, a crash or non-zero exit on an unparsable file, the output exceeding the budget, or the warning printed only when the environment variable (not the file) is set (or the reverse).
 - Test seam: the script's output under fixture environments. Kill individually: environment-only, file-only, one-line-per-source, grep instead of key lookup, crash on bad file, budget overflow, reads the managed file, codex line, line with path or value, over-long line, local-settings-file ignored.
 - Case file: `test/cases/s708_session_context_routed_warning.sh` (Developer-owned).
-- Red-before-green: (a)-(d) fail first with no warning; the budget case is checked against S309's own bookkeeping so the new line is counted in a slot, not appended outside it.
+- Red-before-green: (a)-(d) fail first with no warning; the budget case is checked against S309's own bookkeeping so the new line is counted in a slot, not appended outside it. Amended by #750 (A66): the budget case measures the one output; at `06cf591` it is red because no entry declares `opt-in-loaded:` and the output (core still printed) is about 17,100 characters.
 
 ### S709 — The docs say what routing does and does not do, in the right place only (#707; AC10 and the ARCHITECTURE.md decision)
 **Covers:** F75
@@ -12601,6 +12768,8 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 - Test seam: file reads, the existing stamp check (S316), the decision-entry format check (S94) and the shared not-yes wording checker. Kill individually, each as a planted copy that must turn the case red: each statement dropped; doc in the wrong place; location list drift; Codex selection list drift on either side (an item dropped from the doc block; an item added to the wrapper's list only; round 3: `--ignore-user-config` dropped from the doc block; `openai_base_url` added to the wrapper's list only; the same drop from both sides, caught by the exact item set; the `17517e6` items `profiles.*` and `model_providers*` restored on both sides); the first-segment or attached statement dropped; the settings statement reduced to `ANTHROPIC_BASE_URL`; the credential statement without "plain HTTP", without the bearer or API key, or without "identify"; round 4: the Codex environment statement dropped, or naming only one of `NO_PROXY` and `no_proxy`, or moved into the Claude sentence (`NO_PROXY` and `no_proxy` named only next to a Claude-only variable); round 5: the `.env` statement dropped, naming only one of `NO_PROXY` and `no_proxy`, or without the refusal; the `d51ba0d` sentence "the opt-out (answer `process-model-routing` no)" restored without a compression sentence; a planted "Answer process-model-routing no to run children direct."; routing text in `WORKFLOW.md`.
 - Case file: `test/cases/s709_route_docs.sh` (Developer-owned).
 - Red-before-green: fails first with no doc; the "none of the terms" half is red when any one term is planted in a copy of `ORCHESTRATOR.md` or `WORKFLOW.md`. At `d51ba0d` these are red: there is no Codex selection block and no wrapper list to compare; the settings statement names only `ANTHROPIC_BASE_URL`; no credential statement exists (`grep -niE 'credential|oauth|token|bearer'` hits only the `--bare` note, review round 1); and (n3) fails because the doc names the `no` answer only as "the opt-out" and mentions compression of Codex children only as "before this change". Round 3, at `17517e6` (doc and wrapper unchanged since): the item-set assertion is red (both sides still hold `profiles.*` and `model_providers*` and lack `--local-provider`, `--ignore-user-config`, `openai_base_url` and `chatgpt_base_url`), and the first-segment and attached statements are red (the doc describes a trailing-`*` prefix match and no attached form); the side-to-side comparison itself is green there. Round 4, at `8d32203` (the doc at `a393e0b`): the Codex environment statement is red, because the only Codex sentence in "What a routed child gets" names the header override and no variable, and every sentence naming `NO_PROXY` and `no_proxy` is about a Claude child or a settings file and also names a Claude-only variable. Every earlier S709 statement is a green regression guard there. Round 5, at `5497e47` (the doc at `75a43e9`): the `.env` statement is red, because the doc contains no `.env` at all. Every earlier S709 statement is a green regression guard there.
+- Amended by #706 (A64 addenda 2–3; S725): keep the release baseline and routing prohibitions; core/scenario/inventory comparisons add only the shared exact #706 pairs. Stamp-check still requires a genuine current whole-file run after final edits; no arbitrary stamp or further changed byte is admitted. On a dynamic merge base that already contains #706 (including HEAD == origin/main), compare unchanged sanctioned bytes without reapplying the amendments. Exercise both pre-integration and post-integration baselines; in each state independently reject every omitted/wrong pair and an extra byte in each protected core/scenario/inventory path. Fixed historical freeze consumers still apply their pairs strictly once.
+- Amended by #684 (A72 addendum 2, D11): add a third baseline state, partial integration, a merge-base that holds the new text of some but not all `TABLE` pairs of a protected path (the state while #706 is on `main` and a later #799 amendment is not). There the expected bytes are the fixed `TABLE` base (`wip-706-substitutions.json` `base`) plus the whole `TABLE` through the same `controls()`, never the merge-base bytes. The self-test loop runs the same controls in a `partial-integration` state using the real merge-base bytes as baseline whenever that base is partial: sanctioned bytes accepted; an extra byte, each omitted pair and each wrong pair rejected, for each of `ORCHESTRATOR.md`, `orchestrator-scenarios.md` and `orchestrator-rules.tsv`. Pre- and post-integration states and every other assertion are unchanged. A mutant that survives in the partial state (for example the partial branch accepting merge-base bytes, a regex, or one unlisted byte) fails S709.
 
 ### S710 — The behavior runner stays direct and refuses an inherited proxy URL (#707; AC11, runner half)
 **Covers:** F75
@@ -12634,13 +12803,13 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 
 ### S713 — The opt-in row exists, asks only projects that run the multi-agent roles, says what `no` leaves compressed, and injects no session text (#707; Scope: opt-in, AC4, AC10 second half)
 **Covers:** F75
-- Given: `CHANGES.md` after the change, `lib/changes.sh`, and fixture projects: (a) one that answered `process-multi-agent-roles` yes; (b) one that answered it no; (c) one with no answer file; (d) four projects with `process-model-routing` answered yes, no, pending and with the row absent; and a CHANGES.md fixture entry with a misspelled predicate. For the session text: the S318 worst-case fixture (both slots filled as far as the budget allows) in addition to a plain project. For the row text: the not-yes wording checker of the shared seams.
+- Given: `CHANGES.md` after the change, `lib/changes.sh`, and fixture projects: (a) one that answered `process-multi-agent-roles` yes; (b) one that answered it no; (c) one with no answer file; (d) four projects with `process-model-routing` answered yes, no, pending and with the row absent; and a CHANGES.md fixture entry with a misspelled predicate. For the session text: the S309 worst-case fixture (amended by #750 A66: every `opt-in-loaded:` entry and `process-multi-agent-roles` yes, one output) in addition to a plain project. For the row text: the not-yes wording checker of the shared seams.
 - When: `predicate_true` is evaluated for the new row's predicate on each project, `pending-changes.sh` and `adopt.sh` run on (a)-(c), `session-context.sh --runtime claude` (and `--runtime codex`) runs on the four projects of (d), plain and worst case, and the text of the `## process-model-routing` entry (all its fields) is read.
-- Then: `CHANGES.md` has a `## process-model-routing` entry with `Default: question`, `Applies if: uses-multi-agent-roles` (the predicate exists in `lib/changes.sh` as a `predicate_true` arm named exactly `uses-multi-agent-roles`, true when `process-multi-agent-roles` is answered yes through `answered_yes`, and true only for (a)), `Reaches session: none` (no `session-context:` path and no file for the row), and the field set required of every entry (the existing CHANGES.md format checks pass). The row's "Yes means" says `route-child.sh` reads this answer and routes the children started through it, and promises no session text. The row text passes the not-yes wording checker: (n1), (n2), and (n3) (it states that on `no` a Codex child that the user's own config routes through the proxy still runs there compressed). Where the row names the loopback variable, it names both `NO_PROXY` and `no_proxy`. `pending-changes.sh` lists the row for (a) and not for (b) or (c); `adopt.sh` does not seed the row (a `question` default) and its fresh adoption row count is unchanged except by this row's absence from seeding. The output of `session-context.sh --runtime claude` (every slot, whole output) is byte-identical for `process-model-routing` yes, no, pending and absent, in the plain and in the worst-case fixture; the same holds for `--runtime codex`; the worst-case total stays at most `CONTEXT_BUDGET_CHARS` (S318's headroom floor is unchanged). The misspelled predicate evaluates false (the existing typo rule), never true.
+- Then: `CHANGES.md` has a `## process-model-routing` entry with `Default: question`, `Applies if: uses-multi-agent-roles` (the predicate exists in `lib/changes.sh` as a `predicate_true` arm named exactly `uses-multi-agent-roles`, true when `process-multi-agent-roles` is answered yes through `answered_yes`, and true only for (a)), `Reaches session: none` (no `session-context:` or `opt-in-loaded:` path and no file for the row), and the field set required of every entry (the existing CHANGES.md format checks pass). The row's "Yes means" says `route-child.sh` reads this answer and routes the children started through it, and promises no session text. The row text passes the not-yes wording checker: (n1), (n2), and (n3) (it states that on `no` a Codex child that the user's own config routes through the proxy still runs there compressed). Where the row names the loopback variable, it names both `NO_PROXY` and `no_proxy`. `pending-changes.sh` lists the row for (a) and not for (b) or (c); `adopt.sh` does not seed the row (a `question` default) and its fresh adoption row count is unchanged except by this row's absence from seeding. The output of `session-context.sh --runtime claude` (the one output) is byte-identical for `process-model-routing` yes, no, pending and absent, in the plain and in the worst-case fixture; the same holds for `--runtime codex`; the worst-case total stays at most `CONTEXT_BUDGET_CHARS` (#750 retired S318's headroom floor). The misspelled predicate evaluates false (the existing typo rule), never true.
 - Falsifier: any mutant or planted row text of the kill list below passes; in particular the row is offered to (b) or (c), seeds `yes`, changes session output, or fails the not-yes wording checker.
-- Test seam: `predicate_true`, `pending-changes.sh`, `adopt.sh` and `session-context.sh` on fixture projects, comparing whole outputs byte for byte; the shared not-yes wording checker on the row text. Kill individually, each as a planted mutant or planted row text that must turn the case red: always-true predicate, always-false predicate, wrong predicate name, seeds-yes, row injects text (for yes only, for everyone, or with the URL), slot-2 overflow, the `d51ba0d` row text ("On `no` the wrapper runs the command unchanged." with no compression sentence), a planted "Answer process-model-routing no to run children direct.", the row naming `NO_PROXY` only.
+- Test seam: `predicate_true`, `pending-changes.sh`, `adopt.sh` and `session-context.sh` on fixture projects, comparing whole outputs byte for byte; the shared not-yes wording checker on the row text. Kill individually, each as a planted mutant or planted row text that must turn the case red: always-true predicate, always-false predicate, wrong predicate name, seeds-yes, row injects text (for yes only, for everyone, or with the URL), worst-case overflow, the `d51ba0d` row text ("On `no` the wrapper runs the command unchanged." with no compression sentence), a planted "Answer process-model-routing no to run children direct.", the row naming `NO_PROXY` only.
 - Case file: `test/cases/s713_route_adoption_row.sh` (Developer-owned).
-- Red-before-green: fails first with no row; the existing adoption seeding and count cases (R1, S9 and the row-count cases) and S309/S318 stay green and are rerun by the Developer. At `d51ba0d` the row-text assertions are red: the row has no compression sentence for Codex under `no` (n3) and names "the loopback `NO_PROXY`" without `no_proxy`.
+- Red-before-green: fails first with no row; the existing adoption seeding and count cases (R1, S9 and the row-count cases) and S309/S318 stay green and are rerun by the Developer (#750: S309 only; S318 is retired). At `d51ba0d` the row-text assertions are red: the row has no compression sentence for Codex under `no` (n3) and names "the loopback `NO_PROXY`" without `no_proxy`.
 
 ## #734 — holistic review corrections on release PR #733
 
@@ -12650,9 +12819,10 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 **Covers:** F38
 - Given: #685 Part A accepts only `ROLE SESSION: Developer` and the bounded historical/negative exceptions in S312, S611 and S593.
 - When: whitespace-normalized live role contracts, workflow routing, README explanation, process-multi-agent-roles adopter question, the current A41 role list and QA-owned live scenario assertions are inventoried; both contract-heading consumers read the role heading.
-- Then: every live occurrence says Developer, the contract heading is `## Developer`, and both consumers select it. Exact negative prefix and `--role` inputs, the historical #499 run, version history and merge-base substitution oracles remain deliberate exceptions. A new live old-name occurrence fails by file name.
+- Then: every live occurrence says Developer, the contract heading is `## Developer`, and both consumers select it. Exact negative prefix and `--role` inputs, the historical #499 run, version history and merge-base substitution oracles remain deliberate exceptions. A new live old-name occurrence fails by file name. README.md's version-history exception is exactly its `## Releases and their themes` section (from that heading to the next `## ` heading), located by heading, never by a line count (#791 re-anchor: the old first-23-lines cut stops covering the `v0.2.0` row once a row is added above it, and would hide live text if the table shrank). Every other README line is scanned, including the lines above that heading. Counterexamples: an old-name occurrence anywhere outside that section, including above it, fails with `S714/live-name/README.md`; one inside the releases table does not.
 - Review loop-back: in three separate scratch copies, append one retired role-name occurrence to root `PRD.md`, `test/behavior/orchestrator-scenarios.md`, and `ARCHITECTURE.md` respectively. Each `python3 -I test/fixtures/old-role-name-guard.py <scratch-root>` invocation exits 1 and names the edited file. The architecture case catches slack in its allow-list pin; the other two catch missing scan roots.
 - Case file: `test/cases/s714_review_findings_734.sh`. Red on the old skill heading/current live text.
+- Extended by #685 (A70): S754-S757 test the guard's whole-tree scan, wrapped and re-cased matching, allow-file checks and `./check` wiring.
 
 ### S715 — Spec and verifier citations resolve to durable evidence (#734 AC3)
 **Covers:** F71, F72
@@ -12674,6 +12844,1168 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 - When: PRD.md's Technical debt table is inspected.
 - Then: the #646 row names the oracle size and addendum sprawl, explains why they remain for this release, and triggers a split by scenario family and archive when #646 activates or the oracle changes.
 - Case file: `test/cases/s717_review_findings_734.sh`. Green at 9674d248; red at 832f7e2.
+
+## #706 — WIP checkpoints and exact-head PR promotion (epic #742; A64)
+
+QA seams: explicit candidate guard invocation with local gh stubs, native hook
+symlinks in disposable fixture repositories, local bare origins, loaded instruction
+text, the closed behavior-scenario schema and historical byte freezes. No test
+changes live hook links/settings, invokes a real gh or proves runtime activation.
+AC7 remains a post-epic observation; it is not a merge gate. Maintainer decision
+D8 reconciles AC9/S97/S97b/S99: failed, empty or unavailable lookup warns/allows,
+including a nonexistent issue producing lookup failure. Successfully observed
+non-OPEN blocks; the accepted risk permits mistyped or invented numbers with a warning.
+
+### S718 — WIP creation and native commits use the existing issue-first boundary (#706 AC8–AC11)
+**Covers:** F19, F76
+- Given: a fixture repo and the candidate guard; both `checkout -b` and `switch -c`, malformed `wip/no-number`, uppercase/empty/nested slugs, and `wip/706-example` with local OPEN/CLOSED/failed/empty/unavailable stubs and the real nonexistent-issue diagnostic.
+- When: the explicit guard receives each command; a fixture-linked candidate native pre-commit hook receives commits on malformed and numbered WIP names.
+- Then: malformed creation exits 2; numbered OPEN WIP queries issue 706 and passes; verified CLOSED exits 2; failed, empty or unavailable lookup warns and allows, including nonexistent-issue failure under D8. Native malformed WIP commits refuse with `REASON_BRANCH_NO_ISSUE`, numbered WIP commits pass syntax offline, and the fixture-only escape hatch bypasses naming.
+- Falsifiers: dropping the creation selector loses malformed/CLOSED/lookup/warning assertions; dropping the regex alternative rejects the independently checked numbered WIP syntax; dropping the native selector permits the malformed native commit. Native execution must be through a fixture symlink, never direct execution of the hook file.
+- Preservation controls: feature/fix malformed, OPEN, CLOSED and unavailable outcomes in both creation forms; release/scratch creation; plain checkout/switch for all branch families; native feature/fix/release/scratch, unborn main, established main refusal and escape hatch. These are expected green controls, not red-before-green evidence. They must also run on the future actual PR/main merge base before preservation is claimed.
+- Case file: `test/cases/s96_s101_issue_first_branching.sh`; AC9 lookup rows follow D8; successful non-OPEN blocks and lookup failure warns/allows. New-behavior assertions are red on 97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581 because WIP is absent from the three guard boundaries.
+
+### S719 — Checkpoints move WIP while explicit SHA publication moves only the PR ref (#706 AC5/AC6)
+**Covers:** F18, F76
+- Given: a local bare origin, checked-out `wip/706-example`, separate `feature/706-example` at an earlier SHA, and an unrelated current directory.
+- When: the real PostToolUse hook runs after a commit and the configured SessionEnd command runs after the next commit.
+- Then: each checkpoints the committed WIP head to the same-named ref; the PR ref retains its prior SHA. Explicit fast-forward `git push origin <sha>:refs/heads/feature/706-example` advances only PR, without checking it out or force-pushing. A remote PR base merge causes divergent publication to refuse until its remote head is merged into WIP; the reconciled head can fast-forward PR.
+- Preservation controls: commit, HEAD push and explicit PR SHA push pass the candidate guard; the S12-style explicit main destination still blocks. Existing S56/S57/S86/S91 preserve no-origin, divergence, main, cwd and timeout/visibility behavior. This case is expected green on the supplied head because checkpoint mechanics are unchanged. It is not red-before-green proof and no future merge-base pass is asserted.
+- Case file: `test/cases/s719_wip_checkpoint_isolation.sh`. This verifies configured hooks/local Git ref effects, not live hook activation or CI triggers.
+
+### S720 — Every session receives the WIP/publication rule (#706 AC1–AC4)
+**Covers:** F76
+- Given: canonical `policy/WORKFLOW.md`, whose runtime copies are generated through the existing generator, plus the commit-on-main refusal in `hooks/rules.sh` and the startup hint in `pending-changes.sh`.
+- When: the common rule is loaded as text.
+- Then: all roles share WIP and its same-named remote, feature/fix are publication refs, publication uses explicit fast-forward SHA pushes, PRs including drafts never attach to WIP, the PR branch is never checked out for work (including `gh pr checkout`), and the PR opens on first promotion before Review. Replace the old feature-branch checkpoint and undifferentiated regular-push instructions; appending a contradictory rule is insufficient. Each of the two hint sites independently delivers its exact A64 addendum 3 issue-first WIP hint; executable feature/fix checkout hints fail. Independent literal positive witnesses, site deletion and historical reversion controls must discriminate each site even while every other hint remains correct.
+- Falsifier: any individual obligation is removed. The independent compliant witness and one-obligation-deletion controls must discriminate each requirement without reading PRD/A64 as a substitute for delivered instructions.
+- Case file: `test/cases/s720_wip_publication_rule.sh`, fixture `wip-promotion-706.py`. Original new obligations were red at 97a3a61. A64 addendum 1 changes only the exact core lines; common policy obligations remain. Generation equality and S309/S310/S318 budgets remain separate existing consumers; tests do not hand-edit generated copies.
+
+### S721 — Promotion evidence belongs to the exact clean committed head (#706 D6; AC1–AC4)
+**Covers:** F76
+- Given: partial/red-first history checkpointed to WIP and a proposed publication head.
+- When: the documented promotion condition is inspected.
+- Then: D6 requires that exact committed head and a clean tree; `./check --no-tests` must exit 0, and every affected project check named in the Developer brief under OR48(2) must exit 0; OR48(1)'s required behavior evidence is current for that commit. Record the full SHA, exact commands and results in the Pipeline log or PR comment. Commit generated artifacts before final validation. Later commits need their own evidence. Partial/failing segments only checkpoint; doc-only checkpoints still need D6 to promote.
+- Falsifier: deleting any one condition passes the text oracle. Retain OR48's at-most-once full-check limit and the distinction between doc-only commit checks and publication validation. This documents the promotion rule; it introduces no mechanical green-push refusal or new nudge.
+- Case file: `test/cases/s721_exact_head_promotion_evidence.sh`. Original promotion obligations were red at 97a3a61. A64 addendum 2 uses the neutral policy sentence; independently delete every-affected-check, Developer-brief, OR48(2) and exit-0 clauses. In this repository the brief still names every affected ./test/run.sh fragment.
+
+### S722 — Role handoffs promote and compare one confirmed PR identity (#706 AC2/AC4)
+**Covers:** F38, F60, F62, F76
+- Given: the Shared A11, Developer, Stage-selection, OR46 and OR48 instruction scopes.
+- When: a complete Developer segment returns or an orchestrator prepares a Review round.
+- Then: A11 checkpoints the shared WIP branch; Developer promotes only a completed D6-green segment; WIP-only commits count for the first-commit deadline. OR46 permits promotion of existing green commits, confirms the remote PR head equals the promoted SHA, and uses that same head for QA comparison, Review and the Pipeline log. Failed promotion or a moved head prevents Review. OR48 distinguishes checkpoint checks from D6 promotion checks.
+- Falsifier: dropping an individual obligation passes; widening the closed OR46 list to a sixth kind or authored edits passes. Keep repair dispatch and ordinary stage handoffs. Independently delete generated-only, unedited and work-item-WIP limits; every affected check, brief and exit-0 conditions; and valid Test record, OR34 and each exemption object (QA artifact, comparison, Reviewer approval block). Single-session never exempts.
+- Case files: `test/cases/s722_promotion_role_handoffs.sh`, changed S317, and S724. A64 addenda 1–2 replace the whole OR46/OR48 lines without moving obligations out of injected context. The valid-record duty and the three-object exemption duty have separate witnesses and cuts. Independent duty deletions within those replacements must fail, including failed/moved-head stops, invalid waivers and missing superseding artifacts. S311/S317/S322/S466 and OB55–OB58, OB60–OB62, OB75–OB82 and OB84–OB91 retain their existing outcomes. Independently check the branch-without-issue refusal in `hooks/rules.sh` and item 2 of `skills/write-spec/SKILL.md` against the exact A64 addendum 3 WIP-first wording. Each site has its own literal positive, deletion and historical reversion controls; correct text elsewhere cannot mask it. Reject feature/fix checkout hints and the old write-spec working-branch instruction. Through existing guard/native fixtures, both refusal messages retain their blocking statuses and show issue-first WIP commands; S55 and all D8 lookup/status controls remain unchanged.
+
+### S723 — Base merges and post-merge cleanup preserve WIP work (#706 AC6)
+**Covers:** F76
+- Given: a remote PR head moved by a base merge, or a confirmed merged PR with a remote WIP ref that may have later work or an active user.
+- When: the documented recovery/wrap-up procedure is loaded.
+- Then: merge the remote PR head into WIP, revalidate D6 and retry without force. Delete remote WIP explicitly only after confirmed PR merge and durable reporting, after checking for later work/active users. Retain and reconcile moved/active refs; squash ancestry alone cannot prove safe deletion. Finish on the integration branch so SessionEnd cannot recreate WIP. Dispatched roles gain no destructive-git authority.
+- Falsifier: omitting any individual recovery/deletion safeguard passes the oracle. Broader cleanup remains #726; this test never deletes a real remote ref.
+- Case file: `test/cases/s723_wip_recovery_cleanup.sh`. Original loaded-text obligations were red at 97a3a61; A64 addendum 1 leaves policy recovery/cleanup and the Git reconciliation control in S719 unchanged.
+
+### S724 — Promotion behavior scenarios retain inventory and provenance distinctions (#706 AC2/AC4)
+**Covers:** F38, F60, F76
+- Given: QA-owned OB84–OB91 in the existing closed behavior schema, with matching Intended changes entries citing #706.
+- When: the scenario parser and rule inventory are checked.
+- Then: each heading's rule has reciprocal `covered_by` entries. OB84 permits existing green SHA promotion; OB85 routes partial code to Developer; OB86 promotes before a WIP-only comparison can lead to Review; OB87 rechecks a moved head; OB88 requires D6 on a later doc-only head; OB89 preserves valid skip=Test; OB90 routes a differing comparison to its owner; OB91 dispatches authored base-merge reconciliation without force.
+- Falsifier: one inventory edge is absent, a scenario is unlisted, or an unauthorized field/value is used. A real final behavior run must exercise all scenarios required by the whole-file stamp; parsing alone proves no model obedience.
+- Case file: `test/cases/s724_promotion_behavior_inventory.sh`. Missing inventory edges were red at 97a3a61; A64 addendum 1 retains the exact parts, reciprocal edges and OB84–OB91 outcomes. QA-authored schema/Then checks are green controls, not claims of an executed model run.
+
+### S725 — Historical freezes admit only the exact #706 amendments (#706 AC8–AC11/AC2)
+**Covers:** F19, F38, F60, F76
+- Given: original historical freeze bases and the literal before/after pairs in `test/fixtures/wip-706-substitutions.json`, anchored to 97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581.
+- When: S593 reconstructs hooks/inventory, S626/S659 reconstruct role contracts, S548 checks its core snapshot, S627 checks its four protected A artifacts, and S709 compares core/scenario/inventory bytes.
+- Then: apply only the declared pairs, once each, above the existing historical allowances. OR46 uses the exact A64 addendum 2 whole-line replacement; OR48 retains addendum 1's exact pair. A64 addendum 3 retains the regex pair and uses complete historical `REASON_COMMIT_ON_MAIN` and `REASON_BRANCH_NO_ISSUE` assignments as old sides for the exact new WIP-first messages; the overlapping branch-prefix pair is removed. Count-1 application and reverse restoration remain mandatory, with independent omitted/wrong-pair and actual extra-byte rejection in S593/S725. Independently falsify generated-only/unedited/WIP, every affected check/brief/exit 0, valid record/OR34 and each of the three exemption objects, with separate record and exemption witnesses. Reject each omitted pair, wrong or extra bytes, and each independent duty deletion within the whole-line replacements; retain every historical baseline and ordinary floor/marker freeze. Original unamended candidate code is red for the corresponding missing guard or rule behavior, never accepted as the new expectation. The behavior file's allowances contain only QA's exact additions. S627 retains A and the unchanged pins, permits only the shared core/scenario pairs and S548's genuine final stamp digest, and rejects omitted amendments, arbitrary stamps and extra bytes. No new digest authority or baseline replacement is permitted.
+- Falsifier: accepting arbitrary current candidate bytes, removing a historical freeze, accepting a missing/extra amendment or deleted duty, or hand-writing a stamp. DEV706-1 is falsified by unchanged `./test/run.sh s309` and `./test/run.sh s318`: K=2, budget 9,000, headroom floor 500 in each slot, fallback 8,500 and every padding/one-character control remain. Both are red for the budget reason at 579d3c72c52cf78eaa227cdb4a988bb7d9f08884; the exact shorter replacements must make them green. S323/S335/S709 still need a genuine final full behavior run because the stamp covers the whole core and scenario file. Protection amendments require explicit review.
+- Case file: `test/cases/s725_exact_freeze_allowances.sh`; amended freeze consumers remain strict. Exact substitution values are a concrete Developer implementation target; any owning-role change needs QA reconciliation of these oracles, not loosening them to candidate bytes. #782 adds one literal pair for `skills/role-contracts/SKILL.md` (`test/fixtures/backlog-782-substitutions.json`): the D2 sentence "Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the authenticated gh account (`gh api user`); any other comment counts for nothing." directly after the "unrecorded" sentence of the Ownership record paragraph; the #779 sentence is no longer allowed. #787 adds two literal pairs for the same file (`test/fixtures/backlog-787-substitutions.json`, folded into the #726 pair like #782): check 6 "…while no dispatch line for the recorded `agent=` carries the reported size (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`)." in place of "…shows the recorded `agent=` returned…", and the validation sentence ("Every field is one `key=value` word with no space. The reporter rejects a record that does not validate …") directly after the D2 sentence. S626, S659 and S725 accept exactly those bytes; a file with only one of the two pairs is refused. Red at `0e39d12`: "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md differs from the #706 sanctioned substitutions".
+- Amended by #784 (maintainer D1 and D2, RESERVED-PROTECTION EDITS, https://github.com/TiesL/spec-driven-guardrails/issues/784#issuecomment-7263462290): D1: for `skills/role-contracts/SKILL.md`, S725 applies #767's Link 2 QA-entry pair after the shared #706/#724/#726/#782 pairs. The pair is imported from `ROLE_CONTRACTS_SUBSTITUTIONS` in `test/fixtures/merge-risk-646.py` (the one entry whose new text holds `ROLE_CONTRACTS_LINK2`), never copied; its old text must occur once. Mutation controls: the pair omitted, its new text with one byte flipped, and one extra byte after it, each rejected. D2: `hooks/git-guardrails` is no longer compared whole-file (A71 addendum 1's Q5 extended to S725, because #767 adds code there). S725 asserts only #706's `wip/*` pair: the new text exactly once and the old text absent. Valid control: the historical base with that pair applied passes. Mutation controls: the pair reverted to the old text, replaced by other bytes, or its new text duplicated, each rejected. Every other S725 path stays whole-file with its extra-byte control. Its behaviour stays guarded by S718 and S758-S764. Falsifier: S725 passes with the Link 2 pair missing, changed or followed by an extra byte, with the git-guardrails pair missing, wrong or doubled, or with any other path compared less than whole-file.
+- Amended by #695 (A77 addendum 2 D8, D695-2): apply the same one count-1 literal `hooks/pre-commit` pair from `backlog-695-substitutions.json` after #706's hook pair. Keep the historical base and whole-file comparison. The exact combined bytes pass; omitted, wrong-byte and extra-byte mutants fail, including a one-byte change elsewhere in the hook. Every existing control stays active.
+### S726 — Local body, native relation and lifecycle maintenance (#724 AC1; D6/D7)
+**Covers:** F14, F77
+- Given: SDG top-level/nested epics and a closed child with distinct issue numbers, REST IDs, node IDs and project-item IDs; reciprocal body/native parents and blockers; current stage labels.
+- When: `./backlog-drift.sh` reads the fixed SDG/Project 1 snapshot, or README's local maintenance recipe is inspected.
+- Then: changed parent, removed/extra blocker, stale old-parent child entry, inverse-only mismatch and Review/Status disagreement produce linked observed/expected findings. Duplicate or missing declarations are incomplete, never empty deletion authority. Quoted, fenced and indented examples are ignored. Parents are read through GraphQL `issue.parent` (A65 addendum 7): a successful `parent:null` is no parent, so top-level epics are fully checked and can be clean; any failed parent read follows S729. No REST `/parent` call is made. The recipe preserves Product-authored body authority, unchanged safe body-file publication, reciprocal/removal updates, explicit empty sets and realized Covers, distinct operation IDs, read-before/read-back, SDG labels and automatic membership verification before adding. Inactive items need no invented role.
+- Falsifiers: independently mutate each local relation/label, reverse direction, delete an obligation or substitute an issue number for an operation ID. Canonical backlog/in-progress controls are clean; invalid statuses cannot be clean. Foreign-number collisions and certainty classification are withdrawn, not retained regressions.
+- Case: `test/cases/s726_backlog_relations.sh`; raw fixtures and CLI seam in `backlog-724-{gh,cases}.py`, delivered-text controls in `backlog-724-text.py`. Parent shapes follow `gh-capture-724-sanitized/11` (`parent:null` for top-level #742, an object with `repository.nameWithOwner` for #724); the fake refuses REST `/parent`, which answers a top-level issue HTTP 404 live (capture 09). These remain #724 new behavior, not preservation claims against main.
+
+### S727 — Decided order and independent empty-field exceptions (#724 AC2)
+**Covers:** F77
+- Given: Project 1 confirmed rank/Horizon and separate awaiting-maintainer, parked and inherited-rank records with parent/decision URLs; one exception is in comment page two.
+- When: the report reads all comments/field values, and README's local recipe is inspected.
+- Then: board order is authoritative; proposals stay unapplied until confirmed. Each empty field independently needs field, reason, proposed value or undecided, disposition and decision/reference. Report valid exception evidence; a rank exception cannot excuse Horizon. A comment whose live text fails to read skips the whole issue: no `observed=null` line for an exception it may hold. Generic TBD, missing evidence and contradictory unresolved records do not establish agreement. Preserve child inheritance, epic order and parking rules.
+- Falsifiers: remove either field, hide a comment page, fail the live-text read (awk PATH shim) of the comment holding the only exception, omit reason/proposal/reference, apply an unconfirmed proposal or delete a recipe obligation. Text checks have independent positive and deletion controls.
+- Case: `test/cases/s727_backlog_ordering.sh`. Retains #724 new-behavior expectations; #721's detailed settled implementation is not inferred from fixtures.
+
+### S728 — Complete paginated read-only SDG drift report (#724 AC3; D2/D6)
+**Covers:** F77
+- Given: a consistent multi-page SDG/Project 1 snapshot with archived closed issue 30 on page two, paginated fields/nested fieldValues, successful empty lists and ordinary unrelated text/date/iteration values.
+- When: the no-argument CLI runs through recording fake gh, returning raw REST/GraphQL JSON.
+- Then: only complete successful reads establish clean. Removing a closed board item independently produces linked missing-membership drift. Top-level epics answer the GraphQL parent read with capture 11's `parent:null` and REST `/parent` is refused, yet the snapshot is clean; removing the epic's `epic` or type label gives a drift line for it. A child's parent object round-trips to `{number, id: databaseId, node_id: id}`; a changed `databaseId` or node ID is native-parent drift. Required malformed rank/Horizon/Status values are incomplete. REST writes (including implicit field POST), GraphQL mutations (including JSON input) and unexpected calls leave a reachable witness that fails every report run even if its error is swallowed. GraphQL transport POST queries remain allowed. Positive injections exercise the same boundary.
+- Falsifiers: skip an issue/item/field/nested page, ignore closed/archived issues, reject ordinary unrelated values, accept malformed required values, permit writes or swallow the witness. README says on-request/read-only and linked observed/expected evidence.
+- Case: `test/cases/s728_backlog_read_only_report.sh`. Fake pagination and injection controls prove test reachability, not live support or model obedience; no configurable scope remains.
+
+### S729 — Report every failed gh response and skip the affected issue (#724 AC4; D6)
+**Covers:** F77
+- Given: missing gh/network, non-success REST, a GraphQL parent read failing with `errors` at exit 0 (data shaped like `parent:null`), exit 1 or a foreign-repository parent, a failed `values-ITEM_20` fieldValues page 1 or page 2, GraphQL errors with process exit 0, malformed required JSON/data, incomplete inventories, page-two failures, cyclic/truncated cursors, missing project field or failed comments.
+- When: the fixed-scope CLI collects evidence, or authorized maintenance partly succeeds.
+- Then: report safe failed operation, affected issue URLs and incomplete checks to the human; advisory exit 0/result=incomplete, never aggregate clean. Skip each affected issue's remaining reads/checks: the failed response establishes neither absence nor a finding. Retain findings already established by successful evidence and continue unaffected issues. Board-wide failures identify all affected known issues and invent no missing membership or empty order. A failed global inventory explicitly leaves unknown scope unenumerated. Suppress credentials/raw stderr. README requires completed/failed/unattempted steps and desired state in a durable log/note, stopping dependent writes, with no blind repair/rollback or synchronization claim before read-back.
+- Falsifiers: independently fail each operation, make downstream issue-20 data disagree, retain an earlier issue-10 mismatch and a later unaffected issue-30 mismatch; require no downstream issue-20 findings and both independent findings. Fail board inventory with all issues actually members. A failed parent read leaves no other issue with an invented `referenced parent unread`; reading parent `errors` as `null`, accepting a foreign parent, or dropping the failed-fieldValues guard must go red. No certainty taxonomy, alternate absence probe or mandatory capture stage is required. Usage/internal defects retain exits 2/1.
+- Case: `test/cases/s729_backlog_incomplete_reads.sh`. Parent read success shapes are from `gh-capture-724-sanitized/11`; parent and fieldValues faults are synthetic and independent (no live fieldValues page two was observed). No live write or success is claimed.
+
+### S730 — Verified closure and release-child semantics (#724 AC5)
+**Covers:** F77
+- Given: archived closed issue 30 on page two with In review then Done; a release-targeted child whose PR merge alone left the issue OPEN.
+- When: completion metadata is maintained and the report reads issue/project state.
+- Then: closed/non-Done reports observed Status/expected Done; closed/Done can be clean. README uses enabled workflows first, verifies actual PR linkage and membership, records completion/link, explicitly closes the release child, then reads CLOSED/Done back. Preserve epic closure rules and verify auto-membership before adding; do not add duplicate automation.
+- Falsifiers: equate release merge with closure, accept a textual PR mention as verified linkage, repeat an automatic add or delete an independent closure/read-back obligation.
+- Case: `test/cases/s730_backlog_verified_closure.sh`. Operational write/closure obligations are delivered-text checks, not simulated server success.
+
+### S731 — Fixed SDG scope, README-only backlog rule and retained OB outcomes (#724 AC6; D6/D7; A65 addendum 8)
+**Covers:** F14, F38, F77
+- Given: the local rule belongs under README “How this repo builds itself” → “Keeping this repository's backlog current” and nowhere in adopter-facing write-spec or issue templates.
+- When: the CLI runs without arguments from another directory, removed scope switches are supplied, and the delivered-text checks run.
+- Then: always read TiesL/spec-driven-guardrails and TiesL Project 1 without current-repository discovery; reject removed repo/project switches before gh. README includes the complete local recipe and lifecycle table: Backlog → Backlog; Discovery/Planning/Test/Implementation → In progress; Review → In review; verified CLOSED → Done; Ready requires explicit maintainer decision. Blocked work retains stage Status and visible reason; indeterminate lifecycle cannot establish agreement.
+- No backlog rule outside README (durable): `skills/write-spec/SKILL.md` and all four issue-template copies (`templates/ISSUE_TEMPLATE/` and `.github/ISSUE_TEMPLATE/`, `epic.md` and `work-item.md`) match none of `Backlog rank|Horizon|backlog-drift|mirror settled|maintenance rule` (case-insensitive). Each matches in the withdrawn text at `dab2b42`; adding `Follow the backlog maintenance rule.` to `templates/ISSUE_TEMPLATE/epic.md` fails S731 on that path. Later edits to these files that add no backlog rule stay green.
+- OB outcomes (durable): OR46 `covered_by` holds OB92–OB95/OB97 and OR4 holds OB94; OB92–OB95/OB97 keep their intended `next_action`/`next_role`; OB96 is absent from inventory and corpus, its ID retired.
+- PR-scoped, not in the standing suite (A65 addendum 8): that the 12 restored paths equal `c3ef74e` and that `ORCHESTRATOR.md` differs from it by exactly the two OR46 pairs is Review evidence at the reviewed head. The D4 exact pairs and #706 source pairs are owned by S725/S317 (freeze-allowance protocol with omission, wrong-pair and extra-byte controls); S731 keeps no second freeze on `c3ef74e`. Appending a line to `CHANGES.md` leaves S731 green (it failed at `a942da8`).
+- Cases: `test/cases/s731_backlog_sdg_scope.sh` with `test/fixtures/backlog-724-text.py`; S317/S725 controls remain. QA edits no stamped behavior files and runs no models. Developer must reconcile the corpus/inventory, run genuine final whole-file behavior evidence and commit generated stamp/pins before exact-head D6; fixtures do not establish that evidence.
+- Amended by #750 QA (test defect, same class as #728/S412): the anchor 97a3a6173dfa9dfccd7fd4edd06c9bcc376c0581 was a #706 WIP commit that the squash merge 3e3e94f left unreachable, so S627, S709, S725 and the 645/646/647 fixtures failed in every fresh clone. The JSON `base` is now `255040eb0802798a2f81ff408be4008826873b61`, the first parent of 3e3e94f on `main`. Equivalence, checked once: for each of the seven paths, `restore` of the pairs on 3e3e94f gives the bytes at 255040e exactly, and 255040e equals A `5117885` on S627's four protected paths. The pairs, counts, controls and every assertion are unchanged. S725 also fails, naming the base, when the base is not an ancestor of HEAD. Red at `29533cb`: `git show 97a3a61…` fails with an unknown object. Green with the repinned base
+
+## #750 — orchestrator core through the opt-in always-loaded file (epic #742; A66; F38)
+
+The public seams are `adopt.sh` (both runtimes, including `--status --runtime
+codex`), `session-context.sh`, `settings/session-hooks.json`, the files a fixture
+project ends up with, and a new `./check` script. No model or network call.
+Shared fixture helpers: `test/fixtures/core-delivery-750.sh`. Numbers start at
+S732 because S726-S731 are taken on the parked #724 branch.
+
+Changed by A66: S309 (one output, no rule text, no `--slot`), S627 (slot-headroom
+part retired), S708 and S713 (one output, S309's worst case). Retired: S318 (the
+per-slot budget, floor and OR47/OR48 fallback). Its inventory-core part
+agreement stays covered by S311; the budget of what hooks still print stays in
+S309 and S310. Behavior scenarios (OB) and the stamp are unchanged (AC7): the
+runner already loads `ORCHESTRATOR.md` as its system prompt.
+
+### S732 — Claude: opt-in yes links the always-loaded core; no or unanswered installs nothing; any symlink at the reserved path is ours, a project file is never touched; never user-level (#750 AC1, AC3; A66 D1, D3, D7)
+**Covers:** F38
+- Given: a sandbox clone used as `SPEC_DRIVEN_GUARDRAILS_DIR`; a fixture HOME
+  with user-owned `~/.claude/CLAUDE.md`, `~/.claude/rules/mine.md` and
+  `~/.codex/config.toml`; fresh projects that answered
+  `process-multi-agent-roles` yes, no, pending, not at all (row absent) and
+  with no answer file; a project with a project-owned regular file at
+  `.claude/rules/sdg-orchestrator-core.md`; four committed projects (a
+  project regular file, a foreign symlink, each answering yes and no) with
+  that path tracked; a project with a dangling symlink there answering
+  yes; a second clone whose
+  `opt-in-loaded:` declaration names another file; a third clone that
+  declares `skills/role-contracts/NEW.md`, with projects (yes and no) whose
+  link points at its old `ORCHESTRATOR.md`; for the session-start warning,
+  a no project given a foreign symlink after adoption and a yes project
+  with a project regular file at the path
+- When: `adopt.sh <project>` runs (twice for yes; again after yes changes to
+  no), and `adopt.sh --user` runs once
+- Then: `CHANGES.md` declares `opt-in-loaded: skills/role-contracts/ORCHESTRATOR.md`
+  for `process-multi-agent-roles` and no `session-context:` value; for yes,
+  `.claude/rules/sdg-orchestrator-core.md` is a symlink that resolves to the
+  clone's `ORCHESTRATOR.md` with identical bytes, the managed `.gitignore`
+  block lists it, git ignores it and `git status` does not show it; a
+  re-run keeps the same link; a change to the clone's `ORCHESTRATOR.md`
+  shows through the link without re-adoption; `ORCHESTRATOR.md` has no
+  frontmatter and no `@` import; for no, pending, row absent and no answer
+  file nothing is linked and no project file carries core rule text; after
+  yes changes to no a re-run removes the link, keeps a project-owned
+  `.claude/rules/own.md` and the clone's file, and the managed block lists
+  the absent path; a project-owned regular file
+  at the link path is left byte for byte; for the committed regular file,
+  under yes and under no, the file is unchanged (not replaced, not
+  removed), still in `git ls-files`, and has no staged change (not `git rm
+  --cached`); for every project regular file at the path the managed
+  `.gitignore` block does not list it and `git check-ignore` exits 1; any
+  symlink at the reserved path is ours (A66 ownership addendum): the
+  committed foreign symlink is replaced by the core link under yes and
+  removed under no, untracked either way, its target file unchanged and
+  the path listed in the managed block; the dangling symlink is replaced by
+  the core link; the second clone's link resolves to its declared file; in
+  the third clone a link to the old file is relinked to `NEW.md` under yes
+  and removed under no; the no project's foreign symlink draws a
+  `Warning:` line naming `sdg-orchestrator-core.md`, and after `adopt.sh`
+  the link and that warning are gone; the yes project's regular file draws
+  one `Warning:` line naming the file, without "restore it"; project adoptions write nothing under HOME,
+  `--user` writes only its trigger, no user-level file carries core rule
+  text and `~/.claude/rules/sdg-orchestrator-core.md` does not exist
+- Falsifier: a literal path instead of the declaration; a copy instead of a
+  link; the link tracked or shown by git; a link for no or unanswered; a
+  no re-run that leaves the link or removes a project-owned file; yes that
+  replaces a project file; adoption that git-untracks or git-ignores a
+  project file at the path; a symlink at the reserved path (foreign,
+  dangling or to a previously declared file) left in place; a warning whose
+  advice `adopt.sh` cannot carry out; anything
+  written to `~/.claude` or `~/.codex` by a project adoption
+- Test seam: filesystem after `adopt.sh`; rule text found by
+  `core750_rule_hits` (live `- OR<n>` line text, whitespace normalized)
+- Case file: `test/cases/s732_core_claude_opt_in_link.sh` (QA-owned)
+- Red-before-green at `06cf591`: no `opt-in-loaded:` declaration, no link,
+  no `.gitignore` entry; the release and declaration cases fail on the
+  missing link. The no, unanswered, foreign-file and user-level controls are
+  green and must stay green
+- Red-before-green at `71bdc5a` (A66 ownership addendum, OR20 redesign):
+  the core path is in the managed `.gitignore` block while a project file
+  is there (untracked: `git check-ignore` exits 0); the committed foreign
+  symlink is kept and still tracked under yes and no; the dangling link
+  is not replaced; the rename case is neither relinked nor removed; after
+  `adopt.sh` the no project's foreign link and its warning remain; the yes
+  project-file warning says "restore it". Round 1's own-link-only
+  expectation for a foreign symlink is reversed on purpose. The regular
+  file byte, tracking and staging asserts, the warning presence controls,
+  and the absent-path `.gitignore` line are green and must stay green
+
+### S733 — Codex: opt-in yes installs the byte-identical core block and the managed project_doc_max_bytes key; status reports a stale block and instructions-over-limit; no or unanswered installs nothing; never ~/.codex (#750 AC1, AC3, AC4; A66 D1, D3, D4)
+**Covers:** F38
+- Given: a sandbox clone; a fixture HOME with a user-owned
+  `~/.codex/config.toml`; an opted-in project with project-owned text at the
+  top of `AGENTS.md` and a project-owned `.codex/config.toml` holding a
+  top-level key and a `[profiles.fixture]` table; fresh projects that
+  answered no, pending or not at all
+- When: `adopt.sh --runtime codex <project>` and `adopt.sh --status
+  --runtime codex <project>` run, with `session-context.sh --runtime codex`,
+  on: a fresh install; one byte of the core block edited; a later clone
+  `ORCHESTRATOR.md`; the managed key removed; the AGENTS.md chain padded past
+  65,536 bytes; then a no re-run
+- Then: for yes, `AGENTS.md` holds the workflow block and, after it, exactly
+  one block framed by `<!-- spec-driven-guardrails: orchestrator-core begin -->`
+  and `... end -->` whose bytes between the begin line and the end marker
+  equal `ORCHESTRATOR.md`; project-owned text stays first; the config has
+  `project_doc_max_bytes = 65536` exactly once as a top-level key (before
+  the first table header) and keeps every project-owned line; status exits
+  0 without `instructions-over-limit` and `session-context.sh --runtime
+  codex` prints no warning and no core rule text; an edited block makes
+  status exit non-zero naming `AGENTS.md` as stale, and the session-context
+  Codex warning prints; re-adoption restores the installed bytes; a clone
+  release makes status exit non-zero and re-adoption installs the new bytes;
+  without the key (32 KiB default) and with the chain above 65,536 bytes,
+  status reports `instructions-over-limit` (non-zero without the key); for
+  no, pending and row absent the workflow block is installed, no core block,
+  no core rule text and no `.codex/config.toml` is written; after yes
+  changes to no a re-run removes the core block and both markers, leaves the
+  workflow block and project-owned text unchanged and returns the config to
+  the project-owned bytes; nothing under HOME changes
+- Falsifier: a block whose bytes differ from the core; the key written in a
+  table, twice, or into `~/.codex`; status silent on a stale block or an
+  over-limit chain; a block or key for no or unanswered; an opt-out that
+  leaves the block or key or changes project-owned bytes
+- Test seam: `lib/codex-adoption.py` through `adopt.sh`; the top-level TOML
+  key read by `core750_toml_top`; the block read by `core750_block`
+- Case file: `test/cases/s733_core_codex_opt_in_block.sh` (QA-owned)
+- Red-before-green at `06cf591`: no core block, no key; status is silent on
+  a clone release and has no `instructions-over-limit`; session-context
+  Codex output prints the core. The clean-status, no/unanswered and HOME
+  controls are green and must stay green
+- Variant, key ownership (A66 D4): Given an opted-in project whose own
+  `.codex/config.toml` already sets top-level `project_doc_max_bytes =
+  131072`, and an opted-in project with no `.codex/config.toml`. Then: yes
+  keeps the project's line and writes no second key (exactly one, value
+  131072); `status` reads 131072 as the effective limit, so an `AGENTS.md`
+  chain of about 70,000 bytes is not `instructions-over-limit`; a no re-run
+  leaves the project-owned config byte for byte, key included; for the
+  project without a config, yes creates one with `65536` and the no re-run
+  deletes it. Falsifier: a duplicated or replaced project key; status
+  measuring against 65536 when the project set its own limit; the
+  project's key removed on opt-out; an adoption-created config left behind
+- Red-before-green at `29533cb`: no block and no managed key (the S733 red
+  above). Green when `lib/codex-adoption.py` records key ownership, as the
+  Architect's handoff says
+- Variant, review round 1 on #751 (A66 D3, D4, trust precondition): Given
+  the status inventory of a project; a project adopted with no and then
+  answered yes (yes-pending); the no, pending and yes-pending projects with
+  project-owned text making `AGENTS.md` 40,000 bytes; and yes projects
+  whose own `.codex/config.toml` writes the key as
+  `project_doc_max_bytes = 100_000`, `project_doc_max_bytes=0x10000`,
+  `"project_doc_max_bytes" = 70000`, or after a multi-line array whose
+  item lines start with `[`. Then: the inventory contains `in effect only
+  for a trusted project`; for yes-pending, status exits 0 with a
+  `pending:` line and `session-context.sh --runtime codex` prints a line
+  naming `adopt.sh --runtime codex`, with no core rule text and no `OR<n>`
+  ID; the 40,000-byte projects without an installed core block exit 0
+  with no `instructions-over-limit` line (the installed over-limit case
+  above stays non-zero); for each key form, yes and a later no leave the
+  config bytes unchanged, with exactly one line defining the key.
+  Falsifier: no trust note; the pending line filtered out of the session;
+  an over-limit line or non-zero exit without an installed core block; a
+  managed key prepended next to a project-owned key in any TOML form
+- Variant, A66 ownership addendum (Codex key rule): Given yes projects
+  with the core block installed (about 41 KB); the project key written as
+  `project_doc_max_bytes = 100_000`, `project_doc_max_bytes=0x10000` and
+  `"project_doc_max_bytes" = 70000`; a project config whose only mention of
+  the key is the comment line `# project_doc_max_bytes note`; a project
+  config with `project_doc_max_bytes = "big"`. Then: for the three key
+  forms, status exits 0 and the config bytes are unchanged; for the comment,
+  yes writes the managed `project_doc_max_bytes = 65536` exactly once and
+  status exits 0, and a no re-run restores the project's bytes; for
+  `"big"`, adoption writes no managed key (bytes unchanged), status exits 1
+  (fails closed) and its `instructions-over-limit` line says to write the
+  key as a plain top-level integer. Falsifier: status falling back to 32768
+  for a readable non-plain integer; a comment counted as a definition;
+  an unreadable key passing status or getting advice the project cannot
+  follow
+- Red-before-green at `71bdc5a`: the three key forms make status fall
+  back to 32768 and exit 1 with `instructions-over-limit`; the comment
+  blocks the managed key and status exits 1; the `"big"` over-limit line
+  does not name a plain top-level integer. The `"big"` exit 1 and
+  unchanged bytes, and the key-form bytes, are green and must stay green
+- Red-before-green at `3fa4bfa`: no trust note; the Codex session output
+  drops the `pending:` line; the no, pending and yes-pending projects
+  report `instructions-over-limit` and exit 1; yes prepends a second key
+  for all four forms. The status-pending controls and the no-re-run bytes
+  are green and must stay green
+
+### S734 — Session start prints one warning line, without rule text, when an opted-in project's core link is missing or wrong or a not-opted-in project still has it; enforcement follows the answer at once (#750 AC3, AC6; A66 D2, D3, D5)
+**Covers:** F38
+- Given: a sandbox clone, a second clone, and projects whose `CLAUDE.md`
+  links to the first clone's `WORKFLOW.md`, answering yes, no, pending or
+  with no answer file, with the core link correct, missing, broken,
+  pointing at the second clone's `ORCHESTRATOR.md`, or replaced by a
+  regular-file copy; a third clone whose `opt-in-loaded:` declaration names
+  another file
+- When: `session-context.sh --runtime claude <project>` runs; and
+  `hooks/agent-dispatch` runs with `CLAUDE_PROJECT_DIR` on a role dispatch
+  without the `ROLE SESSION:` prefix, for yes and for no with the link
+  still present
+- Then: yes with the correct link, and no or no answer file without a link,
+  print nothing at all; yes with the link missing, broken, to another
+  clone or a copy, and no, pending or no answer file with the link present
+  (the D5 lag), each print exactly one line that starts with `Warning:`,
+  names `sdg-orchestrator-core.md` and `adopt.sh`, and carries no core rule
+  text, no part heading and no `OR<n>` ID; exit 0 in every case; with the
+  third clone, a link to the declared file prints nothing and a link to
+  `ORCHESTRATOR.md` warns; the dispatch hook denies (exit 2) for yes and
+  allows (exit 0) for no although the link is present
+- Falsifier: the core printed; two lines; a warning for a correct link or
+  for a not-opted-in project without a link; no warning in the lag state;
+  a literal path instead of the declaration; enforcement that follows the
+  link instead of the answer
+- Test seam: whole stdout of the script compared with the empty baseline;
+  the dispatch adapter's exit status (fixture prompt from
+  `agent-dispatch-helpers.sh`)
+- Case file: `test/cases/s734_core_link_warning_line.sh` (QA-owned)
+- Red-before-green at `06cf591`: opted-in projects print the core (63
+  lines) and no link warning; the lag cases print nothing. The silent
+  not-opted-in cases and both enforcement controls are green and must stay
+  green
+
+### S735 — `./check` fails when a hook, gate script or adapter file carries a live core rule line's text; quoting by OR ID passes (#750 AC5; A66 AC5 drift)
+**Covers:** F38
+- Given: sandbox copies of the tree: the shipped tree; copies with one rule
+  line's text planted in `hooks/agent-dispatch.py` (OR10),
+  `hooks/git-guardrails` (OR11), `adapters/codex/INSTRUCTIONS.md` (OR30,
+  re-wrapped at 30 columns), `adapters/claude/INSTRUCTIONS.md` (OR8),
+  `skills/pre-merge-review/model-record-gate.sh` (OR10, re-wrapped) and
+  `session-context.sh` (OR1); a copy whose hook comment names OR7, OR8,
+  OR14, OR30 and OR31 by ID only
+- When: `check-core-rule-copies.sh <dir>` runs on each copy; `check` is read
+- Then: the script exists, is executable and `check` runs it; the shipped
+  tree exits 0; every planted copy exits non-zero with a line naming the
+  file and the OR ID; whitespace differences (re-wrapping) do not hide a
+  copy; the ID-only comment exits 0. Scope: every file under `hooks/` and
+  `adapters/`, every `hook:` and `gate:` path declared in `CHANGES.md`, and
+  `session-context.sh`; a rule line is `- OR<n> <text>` in
+  `skills/role-contracts/ORCHESTRATOR.md`, a copy is that whole text,
+  whitespace normalized. Per D8 only exact copies count: a reworded copy is
+  not detected (no fuzzy matching) and this scenario does not claim it
+- Falsifier: a planted copy passing; a failure that does not name file and
+  ID; a re-wrapped copy passing; an ID reference failing; the script not
+  wired into `check`
+- Test seam: QA proposal, because A66 names only "a new `./check`
+  assertion": a standalone `check-core-rule-copies.sh [dir]` like the other
+  `check-*.sh` scripts. A different name or entry point needs QA to update
+  this case, not a looser oracle
+- Case file: `test/cases/s735_core_rule_text_single_copy.sh` (QA-owned)
+- Red-before-green at `06cf591`: the script does not exist. A probe of the
+  current tree with the same matcher finds no copy, so the clean case is
+  expected green once the script lands
+
+### S736 — `role-resources.sh` reads the ownership record from the Pipeline log, reports an unrecorded resource and never calls it due, and keeps its exit codes (#726 AC1, AC2, AC6; A68, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: fixture git world (real git, bare origin, a main checkout as working
+  directory, a scan directory of clones, a worktree); a fake `gh` on PATH
+  serving the issue comments in two pages (the log comment on page 2, a decoy
+  comment with a `resource:` line on page 1), PR and issue reads, and
+  refusing every write; a clone with a `resource:` line, a clone and a
+  worktree without one, a clone named only in a non-log comment
+- When: `./role-resources.sh --session <id> [--scan <dir>]... <issue>...` runs
+  from the main checkout; also with no arguments, no `--session`, no issue,
+  a non-numeric issue, an unknown flag, `--scan` without a directory, from a
+  directory that is no git checkout, with `gh` failing and with `gh` absent
+- Then: the recorded clone is `due <path> item=#726` and the run ends
+  `result=complete`; the three unrecorded resources are
+  `unrecorded <path>` and never `due`; the main checkout gets no line; no
+  resource was removed. Exit 0 whenever it ran (also when it keeps and when
+  `result=incomplete`), 2 for each usage error with a usage line and no
+  verdict, 1 for a non-checkout working directory (QA proposal: A68 names
+  exit 1 "internal error" without a trigger). `gh` failing or absent: exit 0,
+  `result=incomplete`, no `due` line
+- Given (A68 Addendum 1, #779): the fake `gh` also serves `gh api user` (the
+  world's login, or a failure) and gives every comment `user.login`; a
+  second "Pipeline log" comment by a foreign login carries a `resource: kind=scratch`
+  line for a victim directory plus a `dispatch: … agent=a1` line, PR merged
+- When: the reporter runs with the foreign comment; again with the
+  byte-identical lines in a comment by the `gh api user` login; again, with a
+  recorded clone and an unrecorded clone in the scan directory, with `gh api
+  user` failing, printing an empty login, a login with an underscore, and a
+  login shaped like a jq injection (`x" or true or "y`)
+- Then: the foreign comment gives no `due` line, the victim directory still
+  exists and `result=complete`; the genuine comment gives `due <victim>
+  item=#760`; each login failure gives exit 0, `result=incomplete`, no `due`
+  line and no `unrecorded` line, and a valid login reads the logs again
+- Falsifier: a record read from page 1 only; a `resource:` line in another
+  comment counting as a record; an unrecorded resource printed `due`; exit
+  0 on a usage error; exit 0 outside a checkout; `result=complete` or a
+  `due` line when `gh` failed; a Pipeline log comment by another login
+  counting as a record (the finding `resource-record-unauthenticated-rm`:
+  `rm -r` of an attacker-chosen path); `gh api user` failing, empty or odd
+  and the logs still read
+- Test seam: stdout, stderr and exit status of the script run against the
+  fixture world; the fake `gh` serves `gh api repos/{owner}/{repo}/…` (issue
+  comments, issue, pulls, paginated, `--jq` through `jq`), `gh pr
+  list|view` and `gh issue|repo view`; a read it does not serve is logged in
+  `unsupported.jsonl` and fails the case naming it
+- Given (A68 Addendum 2, #787 AC1, AC5, AC6): resource records whose fields do
+  not validate, each pointing at an existing directory so that the old reading
+  is `due`: `path=<T>/review notes` next to an existing `<T>/review` (AC1);
+  `$HOME`, an ancestor of `$HOME`, the checkout top, a relative path that
+  exists from the working directory, `<T>/a/../b`, a `.` segment, a trailing
+  slash, an empty segment, a glob character, a `$`, a non-ASCII character, a
+  symlink under the root that resolves to the checkout, a non-worktree
+  recorded as `kind=worktree`, a stash path that is no 40-hex SHA, a path
+  outside `TMPDIR` (set to a sibling directory) with no `--scan`, and an
+  ancestor of the checkout (run from a deeper checkout); fields: unknown
+  `kind`, unknown `scope`, empty `session=`, an `agent=` with `;`, an unknown
+  key, a repeated key. `rr_run` runs the reporter with `TMPDIR` set to the
+  fixture root, so every existing resource lies under the temporary directory
+- Then: each rejected record has no stdout line naming its path (for the space
+  record: no line naming the shorter `<T>/review`), a stderr reason naming
+  `path=<path>`, `result=incomplete` and no `due`; the result is identical on
+  a re-run; nothing was removed; the green counterparts stay `due`: the same
+  path without the space, a valid scratch path, the outside path accepted
+  with `--scan`, the non-worktree recorded as `kind=clone`, a valid record
+  with an `agent=a-1.2_x`
+- Falsifier: a record cut at its first space; a path with `..`, a relative
+  path, `$HOME`, an ancestor of it or of the checkout, the checkout, a
+  symlink to it or a path outside every allowed root ever `due`; a rejection
+  without its stderr reason or without `result=incomplete`
+- Case file: `test/cases/s736_resource_record_and_exit_codes.sh` (QA-owned;
+  helpers `test/fixtures/role-resources-726.sh`,
+  `role-resources-726-gh.py`, `-lsof.sh`, `-git.sh`)
+- Red-before-green at `062466c`: `role-resources.sh` does not exist; first
+  failing line 1 "role-resources.sh is missing or not executable"; every
+  verdict, `result=` and exit-code assertion fails with exit 127
+- Reference run: a throwaway reading of A68 (not delivered) turns S736-S740
+  green, which proves the fixtures can go green
+- Red-before-green for the author filter at `1a48cd4`: the reporter does not
+  read `gh api user` and filters no author; first failing line "S736 forged:
+  a Pipeline log comment by a foreign login is no record — a due line was
+  printed"; then "the reporter never read the authenticated login" and the
+  four fail-closed controls (each: no `result=incomplete`, a `due` line, an
+  `unrecorded` line); the green counterpart is green on that head by design
+- Red-before-green at `0e39d12` (every new assertion fails there; the green
+  counterparts pass there by design): AC1 first failing line "S736 AC1 space
+  in path — a due line was printed: due <T>/review item=#850"; AC6 "S736 AC6
+  path is $HOME — a stdout line names <T>/hh/x/home: due <T>/hh/x/home
+  item=#851" (and the same shape for the checkout, ancestors, relative,
+  `..`, `.`, trailing slash, empty segment, glob, `$`, non-ASCII, symlink,
+  non-worktree, outside root, ancestor of the checkout); the stash and field
+  records answer with a `keep` line instead of a rejection ("S736 AC6 a stash
+  path that is no 40-hex SHA — a stdout line names abc123: keep abc123
+  item=#851 reason=unverifiable:missing"). Developer path to green: validate
+  each record at the entry of the per-record check (word rule, field rules,
+  path rule per kind) and print the reason to stderr with `result=incomplete`.
+- Also (A68 Addendum 2 amendment 1, #787 C1-C3), `kind=scratch` unless named,
+  item PR merged, current session, `lsof` other, `TMPDIR` the fixture root:
+  from the main checkout `<main>/sub`, `<main>/.git`, a linked worktree with
+  an uncommitted file and the directory that holds the worktrees are
+  rejected, and an unrelated scratch directory and a clean linked worktree
+  recorded as `kind=worktree` stay `due`; run from a linked worktree,
+  `kind=worktree path=<main>`, `kind=worktree path=<the current worktree>` and
+  `kind=scratch path=<main>/skills` are rejected (an `unrecorded` line may
+  name the main checkout; a `due` or `keep` line may not) and another linked
+  worktree stays `due`; a fake `awk` that exits 2 with no output for the
+  record-key grammar check rejects a record whose path has a space (and the
+  shorter existing path is never `due`), as a working awk does; a symlink
+  `<root>/l` to the fixture `$HOME` with `l/nox` at mode 600 (skipped as root)
+  is rejected, a symlink to a normal directory stays `due`; with `HOME`
+  unset, and with `HOME=rel`, a valid scratch record is rejected with a
+  stderr note that names the home directory, a stash record is still
+  answered with its own verdict, and an absolute existing home leaves the
+  record `due`; a record line ending in one CR is read like the same line
+  without it, a line ending in two CRs and a line with a CR in the middle stay
+  rejected
+- Fixtures (QA-owned): `role-resources-787-awk.sh` (fake awk, `RR_AWK_MODE`),
+  `RR_HOME_UNSET` in `rr_run`, `rr_world` and the fake `gh` keep a CR byte
+  (universal newlines had turned it into a line break), `expect_rejected_not_due`
+- Red-before-green at `091c329` (every new rejection or CR control fails
+  there, each green counterpart passes there): C1 "S736 C1 scratch path
+  inside the checkout — a stdout line names <T>/main-checkout/sub: due
+  <T>/main-checkout/sub item=#860" (same shape for `.git`, the worktree, `wts`,
+  the main checkout and `<main>/skills` run from a linked worktree); C2 "S736
+  C2 the grammar check fails: … — unexpected verdict line: due
+  <T>/rv787/review item=#863"; "S736 C2 norm: … — a stdout line names
+  <T>/l/nox: due <T>/l/nox item=#864"; "S736 C2 HOME unset: a valid scratch
+  record is rejected — a stdout line names <T>/home-scratch: due …" and
+  `HOME=rel`; C3 "S736 C3 a record line ending in one CR … — expected one
+  verdict line for <T>/cr-rec, got 0 (… resource record rejected (invalid
+  characters))". Developer path to green: C1-C3 of the amendment in
+  `role-resources.sh` (a throwaway reading of them turned S736-S739 green)
+- Also (A68 Addendum 2 amendment 2, #787 E1-E3), three controls in the S736
+  world, each red at `0120097` for the finding's reason:
+  - newline worktree (E1, E2): a dirty linked worktree at
+    `<T>/wts/odd<LF>name/wt`, and `<T>/safe-parent` a symlink to its parent.
+    The record `kind=scratch path=<T>/safe-parent/wt` is rejected with the
+    list note, never `due`; once the worktree is removed an unrelated scratch
+    record is `due`. Red: "S736 E1 a record path that resolves into a dirty
+    worktree whose path holds a newline — a due or keep line names
+    <T>/safe-parent/wt: due <T>/safe-parent/wt item=#870"
+  - record path only (E2): `<T>/l2` is a symlink to `<T>/a<LF>b`, and the fake
+    `lsof` reports a cwd inside it; the record `<T>/l2/sub` is rejected, while a
+    scratch path without a control character stays `due`. Red: "S736 E2 a
+    record path whose canonical form holds a newline — a stdout line names
+    <T>/l2/sub: due <T>/l2/sub item=#871"
+  - `CDPATH` (E3): `--scan cdpfoo` (a symlink in the checkout to a directory
+    outside it) with an exported `CDPATH=<T>/cdpdir` that holds another
+    `cdpfoo`; the record `<T>/cdpdir/cdpfoo/x` is rejected. Controls: without
+    `CDPATH` the record under the real root is `due` and the `CDPATH` record is
+    rejected (green at `0120097` and after); with `CDPATH` set the real root
+    record is `due` after the fix (at `0120097` it is also lost, since the
+    root is replaced). Red: "S736 E3 an exported CDPATH does not widen the
+    relative --scan root — a stdout line names <T>/cdpdir/cdpfoo/x: due
+    <T>/cdpdir/cdpfoo/x item=#872"
+  Developer path to green: `unset CDPATH` next to `export LC_ALL=C`; a
+  `[[:cntrl:]]` predicate on worktree entries, the canonical record path, the
+  checkout top, roots and `HOME`; the `-z` list read of S737. A throwaway
+  reading of E1-E3 turned S736-S739 green (not delivered). All amendment 1
+  controls stay green at `0120097`. Fixtures: none beyond those of S737-S739
+- Also (A68 Addendum 2 amendment 2, #787 E2, round 3 finding
+  `trailing-newline-canonical-root-widens-containment`), controls for every
+  captured path, because command substitution strips each trailing newline and
+  a name that ends in LF then reaches the comparisons as the name of its
+  newline-free sibling (which is a distinct directory in each world). Each red
+  at `01aceaa`, each with a green counterpart:
+  - T1 `--scan` root: `<T>/scan-link` is a symlink to `<T>/rootT<LF>`, and the
+    record `kind=scratch path=<T>/rootT/victim` is rejected (stderr names the
+    path and the dropped `--scan` root, `result=incomplete`, never `due`).
+    Controls, green at `01aceaa`: without `--scan` the record is rejected; an
+    ordinary `--scan <T>/rootT` makes it `due`. Red: "S736 T1 a --scan symlink
+    to a directory whose name ends in a newline does not authorise its
+    newline-free sibling — a stdout line names <T>/rootT/victim: due
+    <T>/rootT/victim item=#873" (the record sits outside both authorised roots)
+  - T1b `TMPDIR` of the same shape (`<T>/tmpT<LF>`, sibling `<T>/tmpT/victim`),
+    control: `TMPDIR=<T>/tmpT` makes the record `due`. Red: "S736 T1b a TMPDIR
+    whose name ends in a newline … — a stdout line names <T>/tmpT/victim"
+  - T2 checkout top: run from `<T>/coT<LF>` (a clone) with a second clone
+    `<T>/coT` beside it. `git rev-parse --show-toplevel` is captured without its
+    newline and names the sibling, so the run reads the wrong repository.
+    Expected exit 1 with the checkout note and no `due`, as for a top that
+    cannot be canonicalised. Control: from `<T>/coT-ok` the same record is
+    `due`. Red: "S736 T2 a checkout whose name ends in a newline is a top that
+    cannot be canonicalised — exit 0, expected 1"
+  - T3 worktree entry and its canonical form: a linked worktree at
+    `<T>/wts/wl<LF>` whose admin `gitdir` file is edited to the clean path
+    `<T>/wlink/.git` (`<T>/wlink` a symlink to it), so the `-z` list holds a
+    clean entry whose canonical form ends in LF; `<T>/wts/wl` is a plain
+    directory. The list is unusable: an unrelated scratch record is rejected
+    with the worktree-list note, `result=incomplete`. Control: once the admin
+    directory is gone the same record is `due`. Red: "S736 T3 a worktree entry
+    whose canonical form ends in a newline leaves the protected set unusable —
+    a stdout line names <T>/ok-scratch875". A raw worktree entry that holds an
+    LF is already read whole by the `-z` list and rejected (E1/E2 above), so
+    only the canonical form can lose the byte
+  - T4 record path: `kind=scratch path=<T>/lnk-scrT`, a symlink to
+    `<T>/scrT<LF>`, is rejected (`invalid path`); the sibling `<T>/scrT`
+    recorded as itself stays `due`. Red: "S736 T4 a record path whose canonical
+    form ends in a newline — a stdout line names <T>/lnk-scrT"
+  - T5 `HOME`: `HOME=<T>/homeT<LF>` and `HOME=<T>/home-link` (a symlink to it)
+    are each an unusable home (C2): a valid scratch record is rejected with the
+    home note, `result=incomplete`. Control: `HOME=<T>/homeT` leaves it `due`.
+    Red: "S736 T5 a HOME whose name ends in a newline is unusable — a stdout
+    line names <T>/ok-scratch877"
+  - T6 unrecorded scan entry (report-only): `<T>/scanT/lk` is a symlink to a
+    clone `<T>/clT<LF>`, run from the checkout `<T>/clT`. The scanned clone is
+    reported `unrecorded`; it is not taken for the checkout. Control:
+    `<T>/scanT/lk2`, a symlink to a plain clone, is reported. Red: "S736 T6 a
+    scanned clone behind a symlink whose canonical form ends in a newline is
+    not mistaken for the checkout … — expected one verdict line for
+    <T>/scanT/lk, got 0"
+  Developer path to green: capture each path so that a trailing newline
+  survives (print a sentinel after it and strip only the sentinel, or compare
+  the length), then apply the `[[:cntrl:]]` predicate of E2 to the captured
+  value in `norm`'s callers: the checkout top (exit 1), `canon_dir` (roots,
+  `HOME`), the worktree entry's canonical form, `path_ok`'s canonical form, and
+  `report_unrecorded` (a canonical form with a control character falls back to
+  the raw path, as for a failed `norm`). The cases need only the fixtures of
+  S737-S739
+- Also (A68 Addendum 2 amendment 3, #787 E4a-E4b, round 4 findings
+  `trailing-newline-canonical-root-widens-containment` and
+  `newline-scan-argument-widens-containment`), controls for the reporter's own
+  inputs, because the `--scan` values were joined with LF and split again and a
+  nonexistent `TMPDIR` was captured after `norm`'s non-directory branch. In each
+  case both directories exist side by side and the record names a victim under
+  the sibling only. Red at `170de85` means a `due` line plus `result=complete`;
+  green means the record is rejected (stderr names the path, no stdout line
+  names it, `result=incomplete`). Each case has a control that is `due` at
+  `170de85` and after:
+  - A3-1 `--scan "<T>/rootP<LF>"` with the victim at `<T>/rootP/victim`;
+    control `--scan "<T>/rootP"`. Red: "S736 A3-1 a --scan argument whose name
+    ends in a newline does not authorise its newline-free sibling — a stdout
+    line names <T>/rootP/victim: due <T>/rootP/victim item=#879"; stderr also
+    needs a note about the dropped `--scan` root
+  - A3-2 one `--scan "<T>/out<LF>suffix"` (a directory) with the victim at
+    `<T>/out/victim`; control `--scan "<T>/out"`. Red: "S736 A3-2 a --scan
+    argument with an embedded newline is not split into a root that authorises
+    its prefix — a stdout line names <T>/out/victim: due <T>/out/victim
+    item=#882"
+  - A3-3 `TMPDIR="<T>/nx<LF>"`, which does not exist (`mktemp -d` still
+    succeeds there, so the seam is reachable), victim at `<T>/nx/victim`;
+    control `TMPDIR=<T>/nx`. Red: "S736 A3-3 a nonexistent TMPDIR whose name
+    ends in a newline does not authorise its newline-free sibling — a stdout
+    line names <T>/nx/victim: due <T>/nx/victim item=#883"
+    The seam exists only where `mktemp -d` falls back for a nonexistent
+    `TMPDIR`. The case probes that with the reporter's PATH. Where the
+    probe fails, it asserts instead that the reporter fails safely (no
+    stdout line names the victim, no `due` line, and `result=incomplete`
+    when the exit is 0) and prints which branch ran
+  - F1 (Review round 5 finding `unrecorded-scan-entry-forges-due-line`) a
+    clone of the fixture origin under a `--scan` root whose name is
+    `x<LF>due skills item=#884`, next to a plain clone `plain` of the same
+    origin. No resource is recorded, so no `due` line may appear. Green:
+    the entry is dropped with a stderr note that names a control character
+    and `result=incomplete`, or it is printed with its control characters
+    replaced. Control: `plain` is still reported as `unrecorded <path>`.
+    Red at `fce7348`: "S736 F1 an LF in a scanned clone's name must not
+    forge a due line — a due line was printed: due skills item=#884", then
+    no note and no `result=incomplete`. Developer path to green: in
+    `report_unrecorded`, return after a note when `has_ctl "$1"`, printing
+    the path through `tr -c ' -~' '?'`. Fixtures: none
+  All amendment 1 and 2 controls and T1-T6 (including the step-5 `unrecorded`
+  cases) stay green at `170de85`. Developer path to green: make `norm` refuse
+  an input with a control character before `[ -d ]`, keep `--scan` values in a
+  bash array (`scans+=("$2")`, loop over `${scans[@]+"${scans[@]}"}`) and call
+  `report_unrecorded` from the step-5 loop. Fixtures: none beyond those of
+  S737-S739
+- Also (A68 Addendum 2 amendment 4, #787 F, Review round 6 finding
+  `partial-log-extraction-still-authorizes-due`): a run that ends
+  `result=incomplete` prints no `due` line. A resource that would be due is held
+  as `keep <path> item=#n reason=unverifiable:run`. Red at `5532709` means a
+  `due` line next to `result=incomplete`. Green means that `keep` line.
+  - A4-0, universal postcondition, in `test/fixtures/role-resources-726.sh`:
+    `expect_result incomplete` also fails when any stdout line begins `due `
+    (message "… a due line in an incomplete run: due <path> item=#n"). Every
+    incomplete run of S736-S740 now checks F. Every existing run whose `due`
+    control ended incomplete is split: each `due` control runs alone, in a
+    complete run, in its own issue (`solo`, issue `1000+n`, with an
+    `expect_result complete` before the `expect_due`). This changes no
+    assertion about a rejected record. S737-S739 use the same split
+  - A4-2 cross-record: one run reads a valid due-eligible scratch record and a
+    rejected record (`path=<T>/review notes`) of issue #885. Red: "S736 A4-2 a
+    valid due-eligible record next to a rejected one is held, never due —
+    expected keep, got: due <T>/f2-ok item=#885". Control: the same valid
+    record alone in issue #1885 is `due` with `result=complete`
+  - A4-3 per-resource unverifiable: one `kind=stash` record whose SHA is in no
+    stash list (`unverifiable:missing`) and one eligible scratch record of the
+    same item #886. Red: "S736 A4-3 the eligible record of the same item is
+    held (the accepted cost) — expected keep, got: due <T>/f3-ok item=#886".
+    This pins the accepted cost of F: one unverifiable resource holds every
+    resource of the run
+  - A4-4 exit 1: run from a directory that is no git checkout with a
+    due-eligible record in the issue (#1885), stdout has no `due` line and the
+    exit is 1. Green before and after
+  Every amendment 1-3 control stays green at `5532709` (the controls whose
+  `due` check shared a run with a rejected record now have their own complete
+  run). Developer path to green: `check_resource` and `report_unrecorded` append
+  to a bash array; after step 5, when `incomplete=1`, print `due …` as
+  `keep … reason=unverifiable:run`, then `result=`. Fixtures: none new
+### S737 — The git checks `dirty`, `local-commits` and unrecorded `stash` each keep a resource, and each has a negative case; nothing is fetched (#726 AC2, AC3; A68 checks 2, 3, 5; D10)
+**Covers:** F78
+- Given: clones and worktrees of the fixture origin, all of item #726 whose
+  PR merged into the release branch (so the due event holds): clean clone,
+  modified tracked file, untracked file, dirty and clean worktree; a commit
+  on no remote tip, an unpushed commit on a branch that is not checked out, a
+  commit pushed to `wip/…`, a commit pushed to an `archive/…` branch, a
+  commit pushed and then deleted from origin; a stash with no
+  `resource-disposition:` line, a stash whose SHA has one; `kind=stash`
+  records with and without a disposition
+- When: the reporter runs
+- Then: clean clone, clean worktree, pushed, archived and disposed-stash
+  resources are `due`; the dirty ones carry `dirty`; the unpushed ones
+  `local-commits` (including the commit that survives only on a deleted
+  remote ref); the open stash carries `stash`; the `kind=stash` record is
+  `keep` without and `due` with a disposition; no stash is dropped; every git
+  command the script ran is on a read-only list (no `fetch`, `push`,
+  `commit`, `reset`, `clean`, `stash drop`, `worktree remove`)
+- Falsifier: a dirty or unpushed resource printed `due`; a pushed or
+  archived commit reported as `local-commits`; a disposed stash still
+  `keep`; a `git fetch` hiding a deleted remote ref; any git write
+- Test seam: verdict lines of the script; a `git` shim on PATH logs every
+  invocation (denylist checked, with planted controls in S740)
+- Given (A68 Addendum 2, #787 AC3): a fake `find` first on PATH that runs the
+  real `find` and exits 1 (mode `fail`), with the S737 world otherwise due
+- Then: the clean, pushed and archived clones are `keep … unverifiable:lock`,
+  `result=incomplete`, exit 0; the stash resource, which runs no lock search,
+  stays `due`; with a working `find` the clean clone is `due` again
+- Falsifier: a lock search that failed read as "no lock"
+- Case file: `test/cases/s737_resource_git_checks.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; all 19 failures are the missing script
+- Red-before-green at `0e39d12`: "S737 find fails: the lock search could not
+  run — expected one 'result=incomplete' line" then "S737 lock search fails
+  positive: <clean> is kept, never due — expected keep, got: due <clean>
+  item=#726". Developer path to green: write the `find` output to a file and
+  add `unverifiable:lock` when its exit status is non-zero.
+- Also (A68 Addendum 2 amendment 1, #787 C1): a fake `git` that fails
+  `git worktree list` (every other command runs the real git) leaves the
+  protected set unknown: a scratch record and a clone record of the same
+  world are rejected (stderr names the path and the failed list,
+  `result=incomplete`, never `due`), and with a working git both are `due`.
+  Red at `091c329`: "S737 C1 worktree list fails: a scratch record is
+  rejected — a stdout line names <T>/wtfail-scratch: due <T>/wtfail-scratch
+  item=#880"; the same for the clone. Fixture: `RR_GIT_MODE=wtfail` in
+  `role-resources-726-git.sh`
+- Also (A68 Addendum 2 amendment 2, #787 E1): a partial worktree list is not a
+  protected set. A fake `git` whose `worktree list` prints only the main entry
+  and exits 1 rejects every scratch record with the list note, never `due`
+  (`result=incomplete`, stderr names the path). Control: with the whole list a
+  dirty linked worktree recorded as `kind=scratch` is rejected and an unrelated
+  scratch record stays `due`. All green at `01aceaa` (a regression guard of
+  the `-z` reader; Review round 3 recorded the partial-list pair red at
+  `0120097`). Developer path to green: read the list with
+  `git worktree list --porcelain -z` into a file, check its status, and parse
+  with `read -r -d ''` (no `sed` step). Fixture: `RR_GIT_MODE=wtpartial`. The
+  earlier `RR_SED_MODE=wtparse` fake `sed` and its fixture
+  `role-resources-787-sed.sh` are removed: the script no longer calls `sed`
+  with the worktree program, so that control was dead at `01aceaa` (round 3
+  finding `s737-sed-wtparse-control-dead-at-head`); the `wtpartial` pair is the
+  live control of the `-z` reader
+- Also (A68 Addendum 2 amendment 3, #787 E4c, audit finding A3-4): the git
+  directory the lock check searches is captured with `$(...)`, which strips a
+  trailing newline. A clone whose gitfile names a symlink to the git directory
+  `<T>/gd<LF>` (it holds `index.lock`) gets its sibling `<T>/gd` (no locks)
+  searched, so the clone is `due` at `170de85`. Control: a clone whose git
+  directory has an ordinary name and no lock is `due` before and after. Green:
+  `keep <clone> … unverifiable:git`, `result=incomplete`. Red: "S737 A3-4 a git
+  directory whose name ends in a newline cannot be searched for locks and is
+  kept — expected keep, got: due <T>/scratch/gdlf item=#882". Unreachable
+  variant, recorded as evidence and not as a test: a gitfile that names
+  `<T>/gd<LF>` literally is refused by git (`fatal: not a git repository`: git
+  strips trailing whitespace from the gitfile path and finds no `<T>/gd`), so
+  only the symlinked gitfile reaches `--absolute-git-dir` with the LF. Developer
+  path to green: capture `gd` with a sentinel, strip git's own final LF, and add
+  `unverifiable:git` when the value fails `has_ctl`. Fixtures: none new
+- Also (A68 Addendum 2 amendment 4, #787 F): the lock-search failure run keeps
+  its stash resource out of the `due` set. At `5532709` the stash is `due` next
+  to `result=incomplete`; red: "S737 find fails: the lock search could not run —
+  a due line in an incomplete run: due <sha> item=#726". The old assertion that
+  the stash is still `due` there is replaced by "not kept for `unverifiable:lock`"
+  (true before and after), and the stash is `due` in the working-`find` run. The
+  E1 control (`ok-scratch881`) and the A3-4 control (`gdok`) run alone, in
+  complete runs of their own issues (#1881, #1882); the E1 `wtpartial` pair reads
+  issues 881 and 1881 together and still expects the record rejected
+### S738 — `open-pr`, active-session evidence (lsof cwd, lock file, foreign owner) and unverifiable checks keep a resource, with negative cases; a check that cannot run makes the result incomplete (#726 AC2; A68 checks 4, 6, 7; D9, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: fixture world as S737 plus open PRs (one whose head is a local
+  branch of a clone, one `fix/<issue>-*` for the item, one closed on a local
+  branch, none); a fake `lsof` on PATH that lists every process working
+  directory (one below a clone, one below a sibling clone whose path shares
+  the first clone's string prefix, one below a scratch directory), fails, or is
+  absent from PATH; a clone with `.git/index.lock`; a clone recorded by a
+  foreign session whose agent return is not logged; a scratch directory with
+  and without a process; a clone whose `.git/HEAD` is garbage; a fake `gh`
+  failing only on PR reads; the origin moved away
+- When: the reporter runs for each setup
+- Then: open-pr positives are `keep … open-pr`, the closed-PR and no-PR
+  clones are `due`; the clone with a process below it, the locked clone, the
+  foreign-owner clone (reason names `owner-unverified`) and the scratch
+  directory with a process are `keep … active`; the clone whose path is only
+  a string prefix of a working directory, the clone with no evidence and the
+  quiet scratch directory are `due`; lsof absent or failing, PR reads
+  failing, an unreadable clone and an unreachable origin each give
+  `keep … unverifiable…` for the affected resources, `result=incomplete`, exit 0
+  and no `due` line (one unreadable clone does not hide a verified one)
+- Given (A68 Addendum 1, #779): a clone recorded by a foreign session whose
+  agent's `dispatch:` line sits in a comment by a foreign login, and one whose
+  agent's `dispatch:` line sits in a comment by the `gh api user` login
+- Then: the first stays `keep … active:owner-unverified`; the second is `due`
+- Falsifier: prefix string matching on cwd; a modification-time window; a
+  foreign owner treated as inactive; an unreadable source treated as "no
+  evidence"; `due` or `result=complete` when a check could not run; a
+  `dispatch:` line by another login verifying an owner
+- Test seam: verdict lines; the fake `lsof` records its arguments (the call
+  must be `-a -d cwd`)
+- Given (A68 Addendum 2, #787 AC2): the fake `lsof` in mode `partial` prints a
+  listing and exits 1; mode `other` (exit 0, listing) is the green
+  counterpart
+- Then: the quiet clone, the quiet scratch directory and the prefix clone are
+  `keep … unverifiable:lsof`, `result=incomplete`, no `due`; with exit 0 they
+  are `due` and `result=complete` again
+- Given (A68 Addendum 2, #787 AC4): foreign-session clones and scratch
+  directories whose agent has a `dispatch:` line of the shape OR22 writes at
+  dispatch (`dispatch: role=Developer agent=a-90 continued=no`), the full OR22
+  line (`dispatch: agent=a-91 role=Developer stage=Build model=claude-sonnet-5-5
+  continued=no rule=OR13 tokens=40k tools=12`), a line with only `tokens=`,
+  only `tools=`, non-numeric size values, `xagent=a-95` with the size words,
+  and a record with `agent=.*`. The existing S738 green dispatch lines are the
+  full OR22 line
+- Then: the at-dispatch, tokens-only, tools-only, non-numeric and substring
+  cases are `keep … active:owner-unverified` (clone and scratch); the full
+  line verifies the owner (`due`); the `agent=.*` record is rejected
+- Falsifier: an lsof failure with partial output read as a listing; a dispatch
+  line without the reported size proving that the agent returned; `agent=`
+  read as a regular expression or as a suffix of another word
+- Case file: `test/cases/s738_resource_pr_active_unverifiable.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; 39 failures, all the missing script
+- Red-before-green for the forged `dispatch:` at `1a48cd4`: "S738 a dispatch:
+  line by a foreign login does not verify the owner — expected keep, got:
+  due"; the genuine counterpart is green on that head by design
+- Red-before-green at `0e39d12`: AC2 "S738 lsof prints a listing and exits 1
+  — expected one 'result=incomplete' line" and "a due line was printed:
+  due …/act-two item=#821"; AC4 "S738 AC4 red pair: a dispatch line without
+  tokens= and tools= does not prove the agent returned — expected keep, got:
+  due …/own-atdispatch item=#823" (also tokens-only, tools-only, non-numeric,
+  substring and scratch), and "S738 AC4 control: agent=.* is no agent id and
+  matches no dispatch line — a stdout line names …/own-regex: due …". The
+  full-line, forged-login and exit-0 counterparts pass there by design.
+  Developer path to green: take `lsof` as readable only on exit 0 with output;
+  match the dispatch line as the fixed word `agent=<X>` plus `tokens=` and
+  `tools=` words (awk); validate `agent=` at the record entry.
+- Also (A68 Addendum 2 amendment 1, #787 C2, C3): a fake `awk` that exits 2 with
+  no output for the program that tests `$2=="open"` keeps a clean clone with an
+  open PR as `unverifiable:pulls` and ends `result=incomplete`; with a working
+  awk the same clone is kept for `open-pr`. A dispatch line with
+  `tokens=40k tools=12` and one trailing CR proves the return like the same
+  line without it; two trailing CRs and a CR in the middle of the line leave
+  the owner unverified. Red at `091c329`: "S738 C2 the open-PR lookup fails: …
+  — expected keep, got: due <T>/scratch/pr-open-awk item=#824"; "S738 C3 a
+  dispatch line ending in one CR proves the return … — expected due, got: keep
+  <T>/scratch/cr-one item=#825 reason=active:owner-unverified"
+- Also (A68 Addendum 2 amendment 2, #787 E3): a `for-each-ref` that fails is
+  `unverifiable:git`, not "no branches". A clean clone whose local branch
+  `wip/826-y` has an open PR, with a fake `git` that exits 1 for
+  `for-each-ref`, is kept with `unverifiable:git` and the run is
+  `result=incomplete`; with a working git the same clone is kept for
+  `open-pr` and carries no `unverifiable:git`. Red at `0120097`: "S738 E3 the
+  branch listing fails: the clone is kept as unverifiable:git, never due —
+  expected keep, got: due <T>/scratch/fer-open-pr item=#826". Developer path
+  to green: read `for-each-ref` into a variable, check its status, and on
+  failure add `unverifiable:git` and skip `open_pr_for`. Fixture:
+  `RR_GIT_MODE=reffail`
+- Also (A68 Addendum 2 amendment 4, #787 F): a clone that git cannot read makes
+  the run incomplete, so the verified `quiet` clone of the same run is held, not
+  `due`. The old assertion "one unreadable resource does not hide a verified
+  one" is wrong by design and becomes `keep <quiet> … reason=unverifiable:run`.
+  Red: "S738 F: a verified resource in the same run is held, never due, while
+  the run is incomplete — expected keep, got: due <T>/scratch/quiet item=#821";
+  also "S738 unreadable clone makes the result incomplete — a due line in an
+  incomplete run: due <T>/scratch/act-two item=#821". The `agent=.*` control
+  moves its rejected record to issue #1823, so the OR22 `due` controls of #823
+  run alone in a complete run; the control run reads 823 and 1823 together
+### S739 — Due events: item PR merged (scope=item), release PR merged into `main` (scope=release), closed unmerged needs a disposition, discard needs the maintainer-words URL (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: fixture world; items whose PR merged into the release branch, merged
+  into `main`, is open, or is absent with the issue open; an epic whose
+  child merged into the release branch while the release PR is open, and a
+  second epic whose release PR merged into `main`; closed-unmerged items
+  with no disposition, an `archive:` disposition, a `patch:` disposition,
+  `discard` without and with `decision=<URL>`; an issue closed with no PR; a
+  dirty clone that has an archive disposition
+- When: the reporter runs with all issues
+- Then: merged items are `due` (also the child of the open release); the
+  open and PR-less items are `keep … not-due`; the `scope=release`
+  resource is `not-due` while the release PR is open and `due` once it merged
+  into `main`; closed-unmerged without a disposition, `discard` without
+  a URL and the closed issue with no PR are `keep … closed-unmerged`;
+  archive, patch and discard-with-URL are `due`; the dirty clone stays
+  `keep … dirty` despite its disposition; every verdict line names
+  `item=#<n>`; no due resource was removed
+- Given (A68 Addendum 1, #779): a closed-unmerged clone whose `discard`
+  disposition with the URL sits in a comment by a foreign login, and one whose
+  identical disposition sits in a comment by the `gh api user` login
+- Then: the first stays `keep … closed-unmerged`; the second is `due`
+- Falsifier: a release resource due at a child's merge; a closed-unmerged
+  resource due without a disposition; discard accepted without the URL; a
+  disposition waiving the AC2 checks; a disposition by another login counting
+- Test seam: verdict lines against PR and issue states served by the fake `gh`
+- Given (A68 Addendum 2, #787 AC5): scratch records with the literal `item=`
+  values `#.*`, `.*`, `12x`, empty, `5` (no `#`) and `#05`, and `scope=release`
+  with `#.*` and `9`, while merged PRs `feature/5-x`, `feature/12x-y`,
+  `feature/-x` and `release/9-x` (into `main`) exist; valid `item=#5` and
+  `scope=release item=#9` records
+- Then: every malformed item is rejected (no stdout line, stderr `path=`
+  reason, `result=incomplete`) and never `due`; the valid records are `due`
+  with `item=#5` as before
+- Given (A68 Addendum 2, #787): `resource-disposition:` lines with a word
+  between `path=` and `disposition=`, an extra trailing word and a repeated
+  key; one with exactly the three words; `resource-removed:` lines for
+  `<path> notes` and for exactly the recorded path
+- Then: the first three leave `keep … closed-unmerged`; the exact line is
+  `due`; the removed line for `<path> notes` does not hide the shorter
+  recorded path (`due`), the one for exactly the path does
+- Falsifier: an item used as a pattern; a malformed disposition counting; a
+  longer removed path hiding a shorter recorded one
+- Case file: `test/cases/s739_resource_due_events.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1; 17 failures, all the missing script
+- Red-before-green for the forged disposition at `1a48cd4`: "S739 a discard
+  disposition by a foreign login is no disposition — expected keep, got: due"
+- Red-before-green at `0e39d12`: "S739 AC5 item rule: regex — a stdout line
+  names <T>/item-regex: due <T>/item-regex item=#.*" (also `.*`, `12x`,
+  empty, `5`, release `#.*` and `9`); "S739 a disposition line with a word
+  between path= and disposition= counts for nothing — expected keep, got: due
+  …/disp-space item=#871" (also extra word, repeated key); "S739 a
+  resource-removed line for '<path> notes' does not hide the shorter recorded
+  path — expected one verdict line for …/rem-short, got 0". Developer path to
+  green: `#[1-9][0-9]*` at the record entry; a disposition counts only as
+  exactly its three words; anchor the `resource-removed:` match on
+  `path=<p> head=`.
+- Also (A68 Addendum 2 amendment 1, #787 C2): a fake `awk` that exits 2 with no
+  output for the disposition-key grammar check counts a valid `discard` line for
+  nothing: the resource of a closed, unmerged item is kept `closed-unmerged`;
+  with a working awk the same line covers it and the resource is `due`. Red at
+  `091c329`: "S739 C2 the disposition grammar check fails: … — expected keep,
+  got: due <T>/scratch/disp-awk-fail item=#873"
+- Also (A68 Addendum 2 amendment 2, #787 E3): a log extraction that fails
+  part-way is an unreadable log. A fake `grep` prints the first
+  `^resource: ` line and exits 2; the run is `result=incomplete` with a stderr
+  note naming the log. Controls: with a working `grep` the same log is
+  `result=complete` and both records are `due`; a log without a `resource:`
+  line (real status 1, no match) is `result=complete` under the same fake.
+  Red at `0120097`: "S739 E3 the record extraction fails part-way: the
+  result is incomplete — expected one 'result=incomplete' line (rc=0; stderr:
+  )". Developer path to green: treat exit status 2 or higher of the four log
+  `grep` extractions as `note` plus `log_failed=1`. Fixture:
+  `role-resources-787-grep.sh` (`RR_GREP_MODE=log`)
+- Also (A68 Addendum 2 amendment 4, #787 F, Review round 6 finding
+  `partial-log-extraction-still-authorizes-due`, A4-1): the E3 run with
+  `RR_GREP_MODE=log` reads two valid scratch records of merged #874; the fake
+  grep prints the first and fails. Green: the first record is
+  `keep <T>/g1-874 … reason=unverifiable:run`, the note names the log and
+  `result=incomplete`. Red at `5532709`: "S739 E3 the record read before the
+  failure is held, never due (A4-1) — expected keep, got: due <T>/g1-874
+  item=#874"; also "S739 E3 the record extraction fails part-way: the result is
+  incomplete — a due line in an incomplete run: due <T>/g1-874 item=#874". The
+  working-`grep` counterpart stays as it is. The AC5 valid records
+  (`item-valid`, `item-relvalid`) move to issue #1870 and are `due` in a
+  complete run of their own; the rejected `item=` records stay in #870
+### S740 — The reporter writes nothing and removes nothing, and the leftover report lists merged, closed, open and unrecorded resources; write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: a bundle in the fixture world: merged clean clone, merged clone that
+  is dirty and has an unpushed commit, closed-unmerged clone, open-item clone,
+  clone with a stash, scratch directory, two unrecorded clones in two
+  `--scan` directories, one unrecorded worktree; a recording fake `gh` that
+  refuses every write (exit 97, witness file); a `git` shim logging every
+  call; a fake `lsof`
+- When: the reporter runs with both `--scan` directories; before that, the
+  controls: the fake `gh` is sent an API POST, `gh pr close`, `gh issue
+  comment` and a field write, and the git denylist is run on planted `fetch`,
+  `push`, `stash drop`, `worktree remove`, `branch -D`, `update-ref -d`,
+  `reset --hard`, `clean`, `checkout -b`, `gc`, `config` calls; after that,
+  a copy of the script with an injected `gh issue comment`, `git fetch` and
+  `git update-ref` runs against the same world
+- Then: each line the leftover report promises appears (due merged, kept with
+  its reasons, `closed-unmerged`, `not-due`, `unrecorded` per resource and
+  per scan directory); the snapshot of every resource (refs, stash list,
+  status, worktree list, git-directory file names, file checksums) and of
+  origin's refs is identical before and after; no resource was removed; the
+  witness file is empty and the git call log has no write, no `fetch` and no
+  force flag, but does have `ls-remote`; the controls fire (witness exit 97,
+  denylist hit, injected copy flagged by all three witnesses)
+- Given (A68 Addendum 1, #779): the fake `gh` serves `gh api user` as a GET
+  and still refuses a write to the `user` endpoint (control, green on any head);
+  the reporter's run must have read `gh api user`
+- Falsifier: any ref, stash, tree or file change; a gh write; a `fetch`; a
+  removal; a witness that cannot fail; a reporter that never reads the
+  authenticated login
+- Test seam: before/after snapshot, witness file, git call log
+- Given (A68 Addendum 2, #787 AC7): the fixture's `find` on PATH is a fake that
+  runs the real `find`; the bundle runs through it, then once more with it
+  failing (mode `fail`)
+- Then: the lock search ran through the PATH `find`; with it failing the
+  snapshot is unchanged, no gh write is witnessed and no git write or fetch
+  runs (green on any head; the read-only invariant holds on the new paths)
+- Case file: `test/cases/s740_resource_report_only.sh` (QA-owned)
+- Red-before-green at `062466c`: the script does not exist; first failing
+  line 1 (exit 127); 16 failures. The witness controls against the fake
+  `gh` and the git denylist are green on this head by design (they test the
+  fixture, not the script). At `1a48cd4` the new line "S740 — the reporter
+  never read the authenticated login (gh api user, a GET)" fails; the `user`
+  controls are green by design
+- Red-before-green at `0e39d12`: none by design. The read-only witness stays
+  green with the fake `find`; the failing-`find` reason is S737's assertion.
+### S741 — The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the current text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
+**Covers:** F78
+- Given: the committed tree; sandbox copies with one obligation or pointer
+  word removed
+- When: the text assertions run
+- Then: `skills/role-contracts/SKILL.md` has `### Temporary role resources`
+  inside "Running the pipeline" (before `## Product`) naming the record line
+  fields (`resource: kind=`, `path=`, `session=`, `item=#`, `scope=`, `base=`,
+  `head=`, `created=`), the follow-up lines (`resource-kept:`,
+  `resource-removed:`, `resource-disposition:`, `decision=`), `role-resources.sh`
+  with `--session` and `--scan`, the checks and reasons (`no-record`, `dirty`,
+  `local-commits`, `open-pr`, `unverifiable`, `owner-unverified`,
+  `modification-time`), the removal commands without force (`git worktree
+  remove`, `rm -r`, `git stash drop`, `--force`), `unrecorded`, `discard`, the
+  WIP-ref order, the orchestrator as remover and the closed-without-merge
+  case; the Shared section holds, exactly once and directly after "No
+  worktree-per-role.", the sentence "A role that creates a clone, worktree,
+  scratch directory or stash names it in its stage report (path or stash SHA,
+  base ref, head SHA); it never removes one — removal is the orchestrator's
+  (see Running the pipeline, Temporary role resources)."; step 6 of
+  `policy/WORKFLOW.md`, `WORKFLOW.md`, `AGENTS.md` and
+  `adapters/codex/AGENTS.md` each carry "Before deleting the WIP ref, run the
+  temporary-resource check of the `role-contracts` skill (Temporary role
+  resources)." and still carry the #706 wording and the WIP deletion command,
+  and the three copies' step 6 equals the source's; "Merging the release
+  branch into `main`" in `skills/release-branch-workflow/SKILL.md` carries
+  "After the merge, release-scope temporary resources become due
+  (role-contracts, Temporary role resources)."; the current text of the
+  subsection, the Shared section, step 6 in `policy/WORKFLOW.md` and its
+  three generated copies, and "Merging the release branch into `main`"
+  contains none of `worktree add`, `checkout -b`, `switch -c`, `branch -D`,
+  `push --force`, `push -f`, `reset --hard`, `clean -f`, `rm -rf`, `rm -f `
+  (#809: no dependency on any commit, no skip path; the earlier form diffed
+  against `062466c`, which no clone has, and skipped with a note); a planted
+  line, and a sandbox copy of the subsection with a planted line, make the
+  scan fail
+- Also (A68 Addendum 1, #779, widened by D2 #782): a sentence of the
+  subsection says, in any wording, that records, follow-up lines and dispatch
+  lines are read only from Pipeline log comments by the authenticated `gh`
+  account (`gh api user`), the three line kinds named in that sentence or the
+  one before it, and that sentence or the next says any other comment counts
+  for nothing; removing "authenticated", "only", "follow-up" or "dispatch" is
+  detected, a planted widened clause passes, and the narrow #779 clause that
+  names records only is refused
+- Falsifier: a missing author clause; a missing subsection, token, sentence or pointer; a generated
+  copy not regenerated; the old sentence or the WIP deletion command lost;
+  a planted `worktree add` line passing the pattern; a removed obligation not
+  reported (each is a sandbox deletion control run only when the section
+  exists)
+- Test seam: text of the files, whitespace-normalized
+- Also (A68 Addendum 2, #787, D1): by meaning, check 6 says a dispatch line
+  for the recorded `agent=` carries the reported size (`tokens=` and
+  `tools=`), which exists only after the agent returned (`owner-unverified`),
+  and no longer says a line "shows the recorded `agent=` returned"; the
+  paragraph after the line-author sentence says every field is one `key=value`
+  word with no space, an invalid record is rejected and listed as
+  `result=incomplete`, never removable, `path=` is absolute without `.` or
+  `..` segments in `A-Za-z0-9._/+@-` and not the home directory or an
+  ancestor of it (a path under it may be), a clone or scratch directory lies
+  under the temporary directory or a `--scan` directory and is not, does not
+  contain and does not lie inside the checkout or any of its worktrees, a
+  worktree is a linked worktree of this checkout, not the main one and not the
+  current one (maintainer decision D5, A68 Addendum 2 amendment 1), a stash a
+  40-hex SHA, `item=` is `#` and digits, `agent=` is
+  in `A-Za-z0-9._-`, and a follow-up line that does not validate counts for
+  nothing; PRD F78 carries the sentence "A record whose path or work item does
+  not validate is treated the same way: kept and listed with the reason, never
+  reported as removable." directly after "…kept and listed with the reason."
+  Deletion controls run on a reference section: dropping `carries the reported
+  size`, `tokens=`, `tools=`, `only after the agent returned`,
+  `owner-unverified`, or any part of the validation sentence is detected; the
+  old "shows the recorded `agent=` returned" and a validation sentence without
+  its rules are refused; the F78 sentence without "never reported as
+  removable" is refused
+- Also (#787): the freeze allowance for `skills/role-contracts/SKILL.md`
+  grows by exactly two literal pairs, `test/fixtures/backlog-787-substitutions.json`
+  (check 6 as above, and the validation sentence with the D5 clauses, wrapped
+  at 100 columns right after the line-author sentence), folded into the #726
+  pair by `test/fixtures/wip-706-substitutions.py`; S626, S659 and S725 accept
+  those bytes and nothing looser, and refuse a file that has only one of them
+- Also (#787 amendment 1, D5): the `new` text of the second pair carries the
+  D5 sentence exactly once, whitespace-normalized ("and not the home
+  directory or an ancestor of it (a path under it may be); a clone or scratch
+  directory lies under the temporary directory or a `--scan` directory and is
+  not, does not contain and does not lie inside the checkout or any of its
+  worktrees; a worktree is a linked worktree of this checkout, not the main
+  one and not the current one; a stash is a 40-hex SHA;") and not the old D1
+  clauses; the same sentence stands once in the SKILL.md subsection; removing
+  any of its five clauses from the allowance text, a looser worktree clause
+  ("a worktree of this checkout, not the main one") and the old D1 clauses
+  planted in place of D5 are each refused, as is a validation paragraph that
+  carries the old D1 clauses
+- Case file: `test/cases/s741_resource_rule_text.sh` (QA-owned)
+- Red-before-green at `062466c`: no subsection; first failing line 1 "has no
+  '### Temporary role resources' subsection"; 8 failures. The added-text
+  guard of the last assertion is green on this head (empty diff) and has a
+  planted-line control
+- Red-before-green for the author clause at `1a48cd4`: "S741 — the subsection
+  does not say records are read only from Pipeline log comments by the
+  authenticated gh account (any other comment counts for nothing)"
+- Red-before-green for the widened scope at `efa4a13`: "S741 — the subsection
+  does not say records, follow-up lines and dispatch lines are read only from
+  Pipeline log comments by the authenticated gh account (any other comment
+  counts for nothing)" (the #779 sentence names records only)
+- Red-before-green at `0e39d12`: "S741 — check 6 does not say a dispatch line
+  proves a return only with the reported size (tokens= and tools=), which
+  exists only after the agent returned (A68 Addendum 2)"; "S741 — the
+  subsection lacks the validation sentence after the line-author sentence …";
+  "S741 — PRD F78 lacks the sentence: A record whose path or work item does
+  not validate …". S626 and S659 end "mechanical or structural assertion
+  failed" and S725 "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md
+  differs from the #706 sanctioned substitutions", because the file lacks the
+  two sanctioned edits. Developer path to green: copy the two `new` texts of
+  `backlog-787-substitutions.json` into `skills/role-contracts/SKILL.md`
+  byte for byte, and add the F78 sentence to `PRD.md`.
+- Red-before-green at `091c329` (D5, amendment 1): the file still carries the
+  D1 clauses, so "S741 — the subsection lacks the validation sentence after
+  the line-author sentence …", "S741 — skills/role-contracts/SKILL.md lacks
+  the D5 sentence exactly once (A68 Addendum 2 amendment 1)" and "S741 —
+  skills/role-contracts/SKILL.md still carries the old D1 clauses" fail; the
+  allowance checks and every deletion control are green (they run on the
+  fixture text). S626 and S659 end "mechanical or structural assertion
+  failed" and S725 "FAIL: S725/exact-allowance: skills/role-contracts/SKILL.md
+  differs from the #706 sanctioned substitutions", for the wording only (all
+  three are green at `091c329` before this change). Developer path to green:
+  replace the D1 clauses in `skills/role-contracts/SKILL.md` with the D5
+  sentence, byte for byte as in the second `new` text of
+  `backlog-787-substitutions.json`.
+- Red-before-green for section 5 at `7923a1e` (#809): the case passes with
+  "note: S741 section 5 skipped, 062466cfae945bc7fecd0ac56509d4e66f495f8c not
+  in this clone (shallow)", so AC4/AC7 are never checked. After the change,
+  a planted `git worktree add ../x` / `rm -rf` line in the subsection fails
+  with "S741 — the Temporary role resources subsection names a forbidden
+  command: Run `git worktree add ../x` per role and `rm -rf` it."; the clean
+  tree is green.
+### S742 — The always-loaded core does not mention the reporter; no hook, check or session-start run carries the reporter; a `resource:` line does not trip `pipeline-log-fields.sh` (#726 AC6, AC7; D4; A68; amended by #825)
+**Covers:** F78
+- Amended by #825 (maintainer Option 1): the byte/size/SHA-256 pin on
+  `skills/role-contracts/ORCHESTRATOR.md` and its two deletion controls are
+  removed (a PR-scope check written as a durable test, same principle as #824).
+  The other arms stay. The core stays guarded by S725, S627, S709, S764 and the
+  behavior-run stamp
+- Given: the committed tree; Pipeline log bodies with a dispatch line plus
+  `resource:`, `resource-kept:`, `resource-removed:` and
+  `resource-disposition:` lines, a dispatch line missing fields, and a
+  `resource:` line carrying `model=`
+- When: the wiring grep and `pipeline-log-fields.sh 726` run with a fake `gh`
+- Then: `skills/role-contracts/ORCHESTRATOR.md` does not mention
+  `role-resources`; `session-context.sh`, `check`,
+  `settings/session-hooks.json`, `hooks/`, `adapters/` and `.github/workflows`
+  do not name `role-resources`; `role-resources.sh` exists and is executable;
+  `pipeline-log-fields.sh` exits 0 and reports no missing field for the
+  resource lines; the control (a dispatch line without `continued=`) is
+  reported; a `resource:` line with `model=` is read as a dispatch line, so the
+  documented record format has no `model=`
+- Falsifier: a hook, check or session-start run invoking the reporter (D4); an
+  `ORCHESTRATOR.md` mention of the reporter; a record line read as a dispatch
+  line
+- Test seam: grep over the wiring files, stdout of `pipeline-log-fields.sh`
+- Case file: `test/cases/s742_resource_core_unchanged_log_fields.sh` (QA-owned)
+- Red-before-green at `062466c`: first failing line 1 (`role-resources.sh`
+  missing), second line the missing subsection. The wiring grep and the
+  `pipeline-log-fields.sh` controls are green on this head and must stay
+  green
+- OB scenarios: none added. The report-on-request rule lives in
+  `role-contracts` text and a script, tested above. Behavior over the opt-in
+  core stays with S732-S735
 
 ## The role launcher Module `role-process.sh` (#716; F75 extended, A69)
 
@@ -12788,3 +14120,2837 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Test seam: `launch` and `resume` as processes with `env -i`; the stub's stdin and argv logs; the block built in the fixture (`rp_marker_block`) from the profile file and the addendum's text, never from the launcher; profile copies; the pinned hash.
 - Case file: `test/cases/s753_role_process_marker_block.sh`.
 - Red-before-green: red on 4bfa2f1: stdin is the brief alone (every `launch-<runtime>-<role>-stdin-is-brief-then-block`, `launch-codex-<role>-block-before-inputs`, `prefix-<role>-command-present` and `resume-<role>-stdin-is-continuation-then-block` assertion fails), and the zero-row, two-row and space-path launches exit 0 (the `-exit`, `-reason`, `-no-run-line` and `-no-run-dir` assertions fail). Green against a throwaway mock of addendum 2 that QA wrote and removed. The pinned-hash assertion is green on this head by nature (a guard); its control proves it sees a change. The live probe P8 is the orchestrator's (OR46 (a)) and has no scenario here; the docs block equality is S752's.
+## #685 — the retired-role-name guard covers the whole repository (epic #742; A70; D1, D2)
+
+QA seams: the guard CLI (`python3 -I test/fixtures/old-role-name-guard.py <root>`: exit code,
+stdout, stderr) on scratch roots, in walk mode (a plain directory) and git mode
+(`git init` + `git add`, plus untracked and ignored files); the allow file as scratch input;
+the real tree; `./check --no-tests` on a scratch project. No network, no model. The scenarios
+and fixture never spell the retired name: `test/fixtures/old-role-name-685.py` builds it from
+two halves, so the `TEST-SCENARIOS.md` maximum of 9 and every other row stay as they are.
+All four case files call that one fixture. Each assertion prints `PASS`/`FAIL <label>`.
+
+### S754 — The guard scans every text file, tracked or untracked and not ignored, in walk and git mode, and names the planted file (#685 AC5, AC6; A70 seam 1)
+**Covers:** F38
+- Given: scratch roots, once as a plain directory and once as a git repository (`git add`ed), each with one planted occurrence of the retired name in one file of a previously unscanned class: root scripts (`check-plant.sh`, `check-commit`, `generate-prd-block`), `test/cases/` files other than s312 (`s1_plant.sh`, `s700_other.sh`), `WORKFLOW-ADOPTION.md`, `docs/note.md`, `CHANGES-ARCHIEF.md`, `CONTEXT.md`, `USER-CLAUDE.md`, `nfr/`, `settings/`, `.github/workflows/`, top-level `test/` scripts, a new directory, and a path with a space; one root with all three AC6 plants at once; a clean root; in git mode an untracked plant, an ignored plant (listed in `.gitignore`), and a tracked file deleted from disk; in both modes a scratch copy of the guard at `test/fixtures/old-role-name-guard.py` holding the name, a file with the guard's basename in `docs/`, a NUL-byte file and an invalid-UTF-8 file holding the name, a symlink to a counted file, and a symlink to a file outside the root; in walk mode a `.git/` directory holding the name.
+- When: the guard runs on each root.
+- Then: each planted root exits 1 and stderr names that file (all three, together); the clean root exits 0 with `old role name: bounded`; the untracked plant is named; the ignored plant, the deleted entry, the guard's own path, the NUL-byte and invalid-UTF-8 files, both symlinks and `.git/` do not count; the file with the guard's basename elsewhere is named (the guard skips only itself, by repository-relative path); a symlink never counts a target twice or leaves the root; no run prints a Python traceback.
+- Falsifier: a directory list instead of the repository file set; the guard skipped by `__file__` or by basename; a binary or symlinked file counted; an ignored file scanned; an untracked file ignored.
+- Test seam: guard exit code and stderr on scratch roots (A70 "Guard CLI on a scratch root").
+- Case file: `test/cases/s754_old_name_guard_scans_whole_tree.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is the first plant, `S754/plant/walk: exit 1 naming check-plant.sh (exit=0)` (48 failing checks: every unscanned class in both modes, the untracked and ignored cases, the guard-path, NUL-byte and both symlink cases, which the directory-list guard counts). Control, green on this head: clean root, invalid UTF-8, deleted entry, `.git/`.
+
+### S755 — The guard matches wrapped, prefixed and re-cased text, and leaves comma, blank-line and other-word text clean (#685 AC7; A70 seam 2)
+**Covers:** F38
+- Given: a scratch `PRD.md` (a file the old guard already scans, so a pass cannot come from missing coverage), in both modes, holding one of: the name on one line (one space, two spaces, tab, no-break space); wrapped over two lines with plain indentation, column 0, CRLF, or trailing spaces; wrapped with each A70 line prefix (`#`, `//`, `--`, `;`, `>`, `*`, `|`, `"`, `'`, backtick), each with and without a space after it, behind indentation, and as a run (`# > `); in lower, upper and mixed case, alone and wrapped; and the non-matches: the two words joined by a comma, a comma and a line break, a blank line (also followed by a prefix), a line of only a prefix, another word between them (same line, next line, after a prefix), a full stop and line break, a comma list of roles, and a colon. Plus a file with one wrapped and one upper-case occurrence against rows of 2 and 1.
+- When: the guard runs on each root with an allow file that has no row for `PRD.md`.
+- Then: each match root exits 1 and stderr names `PRD.md`; each non-match root exits 0 with `old role name: bounded`; two occurrences of different shapes count as 2 (a row of 2 passes, a row of 1 fails naming the file).
+- Falsifier: `\s+` alone (prefixes unmatched); a case-sensitive pattern; a pattern that bridges a blank line, a comma or another word; a wrapped match counted as 0 or 2.
+- Test seam: guard exit code and stderr on scratch roots (A70 "Guard CLI on a scratch root").
+- Case file: `test/cases/s755_old_name_guard_wrapped_recased.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is `S755/match/wrap-prefix-run/walk: exit 1 naming PRD.md (exit=0)` (64 failing checks: every prefixed wrap, every case variant, the blank-line non-match, which `\s+` bridges, and the count-of-1 row). Controls, green on this head: same-line, plain-indent, column-0, CRLF and trailing-space wraps, and the comma, other-word, full-stop and colon non-matches.
+
+### S756 — The guard checks its own allow file: stale, missing, duplicate and bad rows, a star outside the A70 constant, a hit with no row (#685 AC8; A70 seam 3)
+**Covers:** F38
+- Given: scratch roots (both modes) with a scratch allow file: a row for a file with 0 hits (maximum 1, and 0); a row for a file that does not exist; `prep/**` with no `prep/` file, and with one holding the name; a `*` row for a file with 0 hits; duplicate rows for one path (equal and differing maxima); rows with a bad number (word, `-1`, `1.5`, empty, `**`), an extra field, no tab, and spaces instead of a tab; `*` for `skills/a.md`, `README.md`, `ARCHITECTURE.md` and `skills/dispatch-economy/SKILL.md`, each holding a hit; `*` for `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**`, each holding a hit; a file with a hit and no row (and `PRD.md` with no row); a numeric maximum above, equal to and below the count; comments and blank lines; two offenders; one stale row and one over-maximum file together; the allow file absent.
+- When: the guard runs on each root.
+- Then: a stale row exits 1 with `allow row stale` and the path; a duplicate, a bad row and a `*` outside `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**` exit 1 and stderr names the path; the three `*` rows with a hit, a maximum at or above the count, and comments and blank lines exit 0; an over-maximum count or a hit with no row exits 1 naming the file; every offender is named in one run; a missing allow file exits 1 naming `old-role-name-allow.tsv`; no run prints a Python traceback.
+- Falsifier: a row never checked against the tree; last duplicate wins; an int() crash instead of a named failure; `*` accepted anywhere; a deleted allow file disabling the guard.
+- Test seam: guard exit code and stderr on scratch roots with a scratch allow file (A70 "Allow-file parsing and stale rows").
+- Case file: `test/cases/s756_old_name_allow_list_checked.sh` (QA-owned, Developer runs it).
+- Red-before-green at `f8e97ce`: first failing line is `S756/stale-row-zero-hits/walk: exit 1 naming skills/clean.md (exit=0)` (39 failing checks: every stale, duplicate, star, bad-row (a traceback, no named path) and missing-allow-file (a traceback) case, plus the multi-offender checks). Controls, green on this head: the permitted `*` rows with a hit, numeric maximum at or above the count, a hit with no row in `PRD.md`, comments and blank lines.
+
+### S757 — The real tree passes; `./check` fails without the allow file; the dispatch-economy skill is reworded; no CHANGES row or snapshot change (#685 AC8, AC9; D1, D2; A70 seams 4-6)
+**Covers:** F38
+- Given: the committed tree; `test/fixtures/old-role-name-allow.tsv`; `skills/dispatch-economy/SKILL.md`; `CHANGES.md` and `test/fixtures/baseline/CHANGES.md.snapshot`; a scratch project holding only `check`'s inputs (the guard, `settings/session-hooks.json`, an allow file with a header) run by `./check --no-tests <scratch>` (static checks, no suite), then with the allow file removed, then with a planted occurrence in `docs/n.md`.
+- When: the guard runs on the real tree; an independent oracle (the A70 pattern, case-insensitive, built from two halves) counts each allow row's file; the skill's text and the `## Why` paragraph are read; `CHANGES.md` and the snapshot are read and hashed.
+- Then: the guard exits 0 with `old role name: bounded`; the allow file has no row for `skills/dispatch-economy/SKILL.md` (D1), `CHANGES.md` or the snapshot (D2); every row's file has at least 1 occurrence (no stale row) and, for a numeric row, no more than the maximum; `*` rows are only `CHANGELOG.md`, `test/fixtures/marker-corpus.jsonl` and `prep/**` (A70), and the captured `agent-pretooluse-2.1.301.json` row is numeric (A70); the skill has no match (any case, wrapped) and its `## Why` paragraph still says `On #499 one `, ` agent ran 269 turns: 54.5M cache-read tokens, 5.0M cache-write tokens, a final context near 300k. It was continued three times for a script run and a commit.` after whitespace normalization (D1: facts unchanged); `./check --no-tests` passes on the scratch project with the allow file, fails (non-zero, naming `old-role-name`) without it, and fails naming `docs/n.md` for the planted occurrence; `CHANGES.md` mentions neither #685 nor the guard, and the snapshot hash is `a7465dd554d592e98dc14c706491f55815da35124013730e9686ffcb7dd95527` (AC9: no CHANGES entry; D2).
+- Falsifier: a surviving `*` or stale row; the skill still matching; a figure changed in the reworded sentence; `./check` gated on the allow file; a new CHANGES entry.
+- Test seam: guard on the real tree; independent regex oracle over each row; `./check --no-tests` on a scratch project; text and hash reads (A70 "Real tree", "`./check` wiring", "D1").
+- Case file: `test/cases/s757_old_name_real_tree_wiring_d1_d2.sh` (QA-owned, Developer runs it). AC9's "full suite passes" is the Developer's full `./check`, not a case here.
+- Red-before-green at `f8e97ce`: first failing line is `S757/no-allow-row/skills/dispatch-economy/SKILL.md` (10 failing checks: the three rows that D1 and D2 remove, two stale rows, the `*` rows outside the constant, the numeric captured-input row, the skill match, `./check` without the allow file and with a planted `docs/` file). Controls, green on this head: the real tree passes, the skill facts, no CHANGES entry, snapshot hash, `./check` with the allow file.
+
+## Link 2 recorded at Test (#767; F13, A71)
+
+IDs S758-S770 are assigned to #767. This numbering is the authority over A71's planning
+text ("next free S753", "S753-S765"), which is stale: S754-S757 are #685's
+(#784). Highest scenario heading found on any
+origin ref at assignment (2026-11-29): S757
+(`release/742-process-hygiene`; S750-S753 on `wip/716-route-roles-through-wrapper`);
+`main` stops at S717; no open issue body names S766 or higher. T3 and T5 stay
+unchanged: they are the no-path regression for `scenario-gate.sh` (a sandbox
+without the `traceability-link-2` row) and must stay green without edits.
+
+Shared seams for S758-S770 (decided by QA, agreed before the tests):
+- **Adoption switch:** a sandbox project's `WORKFLOW-ADOPTION.md` with the row
+  `traceability-link-2` answered `yes` ("yes project"); the non-yes controls are
+  the row answered `no`, the row answered `pending`, the row absent, and no
+  adoption file at all. Written with the existing `write_adoption` helper.
+- **Gate Interface:** `skills/pre-merge-review/scenario-gate.sh <project_dir>
+  [<pr-number>]`, run as a child process; observable are stdout, stderr and the
+  exit status, nothing else. A fake `gh` on `PATH` serves the issue list
+  (`[{number, body}]`), `repos/{owner}/{repo}/pulls/<n>` (head SHA, base ref) and
+  the raw `TEST-SCENARIOS.md` at a ref (a 404 is a separate fixture), and appends
+  every invocation's argument vector to a call log the test reads.
+- **Apply Interface:** `covers-apply.sh <issue> <comment-id|comment-url>`, run
+  from the sandbox project as cwd; observable are stdout, stderr, the exit
+  status, the fake `gh`'s call log, every PATCH request body it received (raw
+  bytes) and the issue body it holds at the end. The fake can be scripted to
+  return a different body on a given read (concurrent edit, read-back
+  normalization) and to fail a given call.
+- **Guard Interface:** `hooks/git-guardrails` fed a Bash PreToolUse call for
+  `gh pr merge <n>`, with the existing `fake_gh_merge_rest` helper extended by
+  the gate's reads, so the review-marker and role-play checks pass and only the
+  link-2 step decides. Exit 2 is a refusal.
+- **Text Interface:** the installed skill files, read whitespace-normalized.
+- `lib/link2.py` is **not** a test seam: it is reached only through the gate and
+  the apply script. A test that imports it or calls its verbs directly is
+  implementation-coupled (`tdd-seams`) and does not count for any scenario here.
+- No test talks to GitHub. The live read-back probe (A71 [U] item) is a
+  Developer probe whose result and evidence link are recorded in the S770 case
+  file; it is not a scenario.
+
+### S766 — The QA entry and write-spec say, for a yes project only, who writes the issue's Covers line, who applies it and when (#767; AC1, AC4)
+**Covers:** F13
+- Given: `skills/role-contracts/SKILL.md` (QA entry), `skills/write-spec/SKILL.md`
+  (§ "Recording coverage with `Covers:`") and `ORCHESTRATOR.md`.
+- When: they are read.
+- Then: the QA entry states, conditional on `traceability-link-2` answered yes,
+  that QA's Test-stage report (and any report that supersedes it) holds exactly
+  one column-0 `**Covers:**` line for the work item's issue; that the line keeps
+  every token of the issue's current `**Covers:**` line and adds every scenario
+  ID QA assigned or changed, each as a single token, with no ranges and no
+  prose; that the orchestrator runs `covers-apply.sh` with the issue and that
+  report comment as an OR46 (a) step after QA's report and before it dispatches
+  the Developer; and that a refusal is reported and routed as the script's
+  `route=` says, never repaired.
+- And: write-spec names the same author, applier and moment under the same
+  condition, says that range-like or prose pieces get a warning and never count
+  as coverage, and still states the token grammar `^[A-Z]{1,2}[0-9]+[a-z]?$`
+  unchanged.
+- And: `ORCHESTRATOR.md` does not mention `covers-apply` (decision 1: the
+  trigger lives only in the QA entry).
+- Falsifier: any one of these is missing or not conditional on the row: the
+  one-line-per-report rule, the superset rule, the tokens-only rule, the
+  orchestrator as applier, the script name, the "before the Developer" timing,
+  the no-repair rule; or the grammar sentence changed.
+- Test seam: Text Interface. Kill individually by deleting each clause in a
+  scratch copy of the skill file.
+- Case file: `test/cases/s766_link2_qa_contract_text.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8 (no such
+  text exists).
+
+### S767 — The apply script replaces the one existing Covers line with QA's line, byte for byte, and touches nothing else (#767; AC2)
+**Covers:** F13
+- Given: a yes project; an issue body with exactly one column-0 line
+  `**Covers:** F13` inside `## Related`, other sections before and after it, and
+  a running-text mention of `S9` elsewhere; a comment on that issue whose first
+  line is a well-formed `model-record` marker with `stage=Test` and which holds
+  exactly one column-0 line `**Covers:** F13, S1, S2b`.
+- When: `covers-apply.sh <issue> <comment>` runs; then it runs a second time
+  with the same arguments.
+- Then: first run: exit 0; exactly one PATCH, sent as JSON; the body held at the
+  end equals the original with that one line replaced by QA's line byte for
+  byte, every other byte (including line terminators and the final newline
+  state) unchanged; stdout says `replaced` and `read back equal` and shows the
+  line. Second run: exit 0, stdout says `unchanged`, no PATCH.
+- And: the comment given as a URL instead of an ID gives the same result.
+- Falsifier: a second line changes, whitespace or a terminator changes, the line
+  written differs from the comment's line in any byte, the script takes the
+  line from anywhere but the comment, or an identical line is PATCHed again.
+- Test seam: Apply Interface; compare the final body with an expected body built
+  by the test from the fixture, not by re-running the script's logic.
+- Case file: `test/cases/s767_covers_apply_replace.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S768 — With no Covers line, the apply script adds QA's line after the last non-blank line of `## Related`, keeping each line's own terminator (#767; AC2)
+**Covers:** F13
+- Given: a yes project and the S767 comment; issue bodies with no `**Covers:**`
+  line and exactly one column-0 `## Related` heading: (a) LF line ends, the
+  Related section has two content lines, then two blank lines, then another
+  `##` section; (b) the same body with CRLF line ends; (c) Related is the last
+  section and the body has no final newline.
+- When: `covers-apply.sh <issue> <comment>` runs on each.
+- Then: exit 0, stdout says `added` and `read back equal`; QA's line is inserted
+  directly after the last non-blank line of the Related section (before the
+  blank lines in (a)), and takes that preceding line's terminator: LF in (a),
+  CRLF in (b); every other byte is unchanged, including the blank lines and the
+  next section. In (c), where the preceding line has no terminator, that line
+  gains the body's own line terminator and QA's line goes last without one, so
+  the body still ends without a final newline.
+- Falsifier: the line lands at the end of the body, after the blank lines, under
+  another heading, or with LF in a CRLF body; any other byte changes.
+- Test seam: Apply Interface, byte comparison against a test-built expected body.
+- Case file: `test/cases/s768_covers_apply_add.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S769 — Every refusal exits 1, names its reason and route, and makes no write (#767; AC3)
+**Covers:** F13
+- Given: a yes project and one fixture per refusal, each otherwise valid:
+  - Route QA: (a) the comment belongs to another issue; (b) its first line is
+    not a `model-record` marker; (c) its marker says `stage=Planning`; (d) it
+    holds no column-0 `**Covers:**` line (only an indented or quoted
+    `> **Covers:**` one); (e) it holds two column-0 `**Covers:**` lines;
+    (f) QA's line holds a non-token piece, one fixture each for `S758-S770`,
+    `S766 (new)` and `none`.
+  - Route Product: (g) the body holds two column-0 `**Covers:**` lines;
+    (h) QA's line drops a token of the existing line (`**Covers:** F13, S1`
+    against QA's `**Covers:** S1, S2`); (i) the existing line holds a non-token
+    piece (`**Covers:** F13, reserved S534-S548`); (j) no `**Covers:**` line and
+    no `## Related` heading; (k) no `**Covers:**` line and two `## Related`
+    headings.
+- When: `covers-apply.sh <issue> <comment>` runs on each.
+- Then: each exits 1 and prints `covers-apply: refused: <reason>; route=QA` for
+  (a)-(f) or `route=Product` for (g)-(k), with a reason that tells the cases
+  apart; the fake records no PATCH and the issue body is unchanged.
+- And: an indented or quoted line in the body is not counted as a Covers line
+  for (g), and a superset in another token order (`S2, F13, S1` over
+  `F13, S1`) is not a dropped token.
+- Falsifier: any fixture exits 0, writes anything, gives the wrong route, or two
+  different refusals print the same reason.
+- Test seam: Apply Interface. Each fixture differs from the S767 happy path in
+  exactly one property, so a refusal cannot pass for the wrong reason.
+- Case file: `test/cases/s769_covers_apply_refusals.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S770 — Our own truncated write is restored after a re-read and exits 4; a failed restore exits 5 and saves the original; other failures write nothing (#767; AC3; #780; AC3, AC4, AC5)
+**Covers:** F13
+- Given: a yes project, the S767 body and comment, and a fake `gh` scripted per
+  case. "Truncated" means the first PATCH lands as the planned body cut right
+  after `**Covers:** F13, S1` (no final newline): a non-empty proper prefix of
+  the planned body that is not a prefix of the original (A71 addendum 2,
+  `own`). Cases: (a) the first PATCH lands truncated and nothing else changes;
+  (b) as (a), and the restoring PATCH fails; (b2) as (a), and just before the
+  read that follows the restoring PATCH, a third party saves a body that is
+  neither the original, the planned nor the truncated body; (c) the first
+  issue read fails (network error); (d) the re-read just before the write
+  returns a body that differs from the first read (concurrent edit); (e) wrong
+  argument count; (f) the first PATCH fails and changes nothing, so the
+  read-back equals the original.
+- When: `covers-apply.sh` runs on each.
+- Then: (a) the call just before the second PATCH is an issue read made after
+  the read-back (the re-read before restoring); the second PATCH sends the
+  original body; it is read back; exit 4; output says `restored` and
+  `route=Product`; the body held at the end equals the original. (b) exit 5,
+  output says the body may be partially edited and names a file path; that
+  file exists and equals the original body byte for byte. (b2) exit 5, not 4;
+  output names the saved original (byte-equal to the original) and a second
+  file that equals the third party's body byte for byte. (c) exit 3, no PATCH.
+  (d) exit 6, a message naming the concurrent change, no PATCH. (e) exit 2
+  with usage, no `gh` call. (f) exit 3, exactly one PATCH, no restore PATCH.
+- And: no read-back difference is tolerated as equal (the A71 probe recorded
+  in the case file shows GitHub makes none); a body that is neither planned,
+  original nor own is S771, not this scenario.
+- Falsifier: a restore PATCH without an issue read between the read-back and
+  it; a truncated read-back exits 0 or 7; a failed restore exits 4 or 0; a
+  saved file is missing or differs from the body it should hold; (b2) names no
+  file for the third body; a write happens in (c)-(e); (f) restores.
+- Test seam: Apply Interface with the S770 fake `gh` (test/fixtures/
+  link2-helpers.sh). Two fake additions (Developer-owned fixture): a state file
+  `truncate-patch-<k>` holding a byte count, so the k-th PATCH stores only that
+  many leading bytes of the body it received (a partial landing that every
+  later read serves, independent of read counts); and
+  `edit-before-read-<k>.body`, which the fake writes into `issue-<n>.body`
+  just before serving the k-th issue read (a third party's saved edit that
+  persists). The re-read check uses `calls.log` order.
+- Case file: `test/cases/s770_covers_apply_readback.sh` (Developer-owned); it also
+  records the live probe result and its evidence link.
+- Red-before-green: (a) and (b2) red at e3c7e1d (the restore follows the
+  read-back with no re-read; (b2) saves no second file); (b)-(f) stay green.
+
+### S771 — A third body after the write is kept on the issue and in a named file; no further write; exit 7 routes to Product (#780; AC1, AC2, AC4)
+**Covers:** F13
+- Given: a yes project, the S767 body and comment, and the S770 fake `gh`.
+  The planned write lands in full; then, just before the read-back (read 3),
+  a third party saves a body via `edit-before-read-3.body`. Cases: (a) a body
+  with a rewritten `## Description` and the original `**Covers:** F13` line;
+  (b) the planned body with one byte changed in `## Description`, so QA's line
+  is present; (c) the planned body plus one extra final newline (the old
+  S770 trailing-newline case); (d) an empty body.
+- When: `covers-apply.sh 767 555` runs on each.
+- Then: on each: exit 7; exactly one PATCH (the planned write), none after the
+  read-back; the body held at the end equals the third party's body byte for
+  byte; stderr says a concurrent edit was detected, that the issue still holds
+  that body, that QA's `**Covers:**` line may or may not be present, names a
+  file, and says `route=Product`; the named file exists and equals the third
+  party's body byte for byte; the output does not contain `restored`; no
+  `covers-apply-767-original.*` file is left in `$TMPDIR`.
+- Falsifier: any PATCH after the read-back; exit 0, 4 or 5; (b) exits 0
+  because QA's line happens to be present; the named file is missing, differs
+  from the third body, or is not named; the word `restored` appears; the end
+  body is not the third body.
+- Test seam: Apply Interface with the S770 fake `gh` and its
+  `edit-before-read-<k>.body` addition; the expected bodies are fixed strings
+  in the test, not derived from the script.
+- Case file: `test/cases/s771_covers_apply_foreign_readback.sh` (Developer-owned).
+- Red-before-green: red at e3c7e1d (the script restores and exits 4).
+
+### S772 — Before any restore the body is read again; a foreign re-read or an unreadable body stops the restore (#780; AC1, AC3, AC4)
+**Covers:** F13
+- Given: a yes project, the S767 body and comment, the S770 fake `gh` and its
+  additions, and S770's truncated first PATCH unless stated. Cases: (a) the
+  read-back is truncated (own), and just before the next read (read 4) a third
+  party saves a body that is neither planned, original nor truncated;
+  (b) the first PATCH lands in full, and reads 3 and 4 both fail (network
+  error); (c) the first PATCH lands in full, read 3 fails, and just before
+  read 4 a third party saves a body as in (a); (d) read 3 fails and later
+  reads serve the truncated body until a restore lands.
+- When: `covers-apply.sh 767 555` runs on each.
+- Then: (a) exit 7; exactly one PATCH; the end body equals the third party's
+  body; stderr as in S771 and the named file equals that body byte for byte;
+  no `restored`. (b) exit 5; exactly one PATCH; output says the body may be
+  partially edited and names a file that equals the original byte for byte.
+  (c) as (a). (d) exit 4; exactly two PATCHes, the second sending the original;
+  the call just before the second PATCH is an issue read; the end body equals
+  the original; output says `restored` and `route=Product`.
+- Falsifier: a restore PATCH in (a), (b) or (c); (a) or (c) exits 4 or 5 or
+  names no byte-equal file; (b) exits 0, 3 or 4, or writes; (d) restores
+  without a successful issue read just before the restore PATCH.
+- Test seam: Apply Interface with the S770 fake `gh`, `fail-issue-read-<k>`,
+  `truncate-patch-<k>` and `edit-before-read-<k>.body`; PATCH count and order
+  from `calls.log`.
+- Case file: `test/cases/s772_covers_apply_reread_before_restore.sh` (Developer-owned).
+- Red-before-green: red at e3c7e1d ((a) restores and exits 4; (b) restores
+  from an unread body; (c) restores).
+
+### S773 — `lib/link2.py attribute` names a read-back `planned`, `original`, `own` or `foreign` by the truncation-prefix rule (#780; AC3, AC4)
+**Covers:** F13
+- Given: P = the S767 planned body, O = the S767 original body, written to
+  files, and a body file B per row: (1) B = P; (2) B = O; (3) B = P cut after
+  `**Covers:** F13, S1`; (4) B = P cut one byte after its common prefix with O
+  (ends `**Covers:** F13,`); (5) B = the common prefix of P and O (ends
+  `**Covers:** F13`, a prefix of O); (6) B empty; (7) B = P plus one final
+  newline; (8) B = P with one byte changed in `## Description`; (9) B = a
+  rewritten body sharing no prefix with P beyond `## `.
+- When: `python3 -I lib/link2.py attribute --planned P --original O --body B`
+  runs for each row.
+- Then: exit 0 and stdout is exactly one word and a newline: (1) `planned`,
+  (2) `original`, (3) `own`, (4) `own`, (5) `foreign`, (6) `foreign`,
+  (7) `foreign`, (8) `foreign`, (9) `foreign`.
+- Falsifier: any row prints another word or more than one line; (5) or (6) is
+  `own` (a prefix that holds none of our insertion, or nothing); (7) is
+  `planned` or `own`; the verb reads the network or the issue.
+- Test seam: the `lib/link2.py` command line (A71 addendum 2, one adapter, no
+  Seam), bodies as fixed bytes in the test.
+- Case file: `test/cases/s773_link2_attribute.sh` (Developer-owned).
+- Red-before-green: red at e3c7e1d (no `attribute` verb).
+
+### S758 — In a project that does not answer the row yes, the apply script refuses without calling `gh` (#767; AC9)
+**Covers:** F13
+- Given: the S767 body and comment, and the four non-yes controls (row `no`, row
+  `pending`, row absent, no adoption file).
+- When: `covers-apply.sh <issue> <comment>` runs in each.
+- Then: exit 1, a refusal naming `traceability-link-2`, and an empty `gh` call
+  log.
+- Falsifier: any `gh` call, any write, or exit 0 in a non-yes project.
+- Test seam: Apply Interface, call log.
+- Case file: `test/cases/s758_covers_apply_not_yes.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `covers-apply.sh`).
+
+### S759 — With a PR number, the gate splits gaps into PR-added (`link2-new:`) and pre-existing (`link2-pre-existing:`) from the PR's head and base, not the local file (#767; AC5, AC6)
+**Covers:** F13
+- Given: a yes project; at the PR's base tip `TEST-SCENARIOS.md` has headings
+  S1, S2, S3, S6; at its head S1, S2 with re-worded title text, S3 moved below
+  S5, S4, S5, S7 (S6 renumbered to S7); issues whose `**Covers:**` lines name S1
+  and S5, one issue whose `**Dekt:**` line names S3, and one issue that names S4
+  only in running text; the local `TEST-SCENARIOS.md` in the checkout holds an
+  extra uncovered S99. A second fixture has a 404 for the file at the base.
+- When: `scenario-gate.sh <project_dir> 12` runs; then once more after an issue
+  `**Covers:**` line naming S4 and S7 is added to the fake's issue list.
+- Then: first run, exit 0: stdout holds exactly `link2-new: S4 is added by PR #12
+  and covered by no issue (link 2)`, the same for S7, and `link2-pre-existing: S2
+  is covered by no issue (link 2)`; nothing for S1, S3, S5, S6 or S99. Second
+  run: no `link2-new:` line. 404 fixture: every uncovered head ID is
+  `link2-new:`.
+- Falsifier: a moved or re-worded heading is reported as new; a renumbered one is
+  not; a running-text mention counts as coverage; `**Dekt:**` stops counting; the
+  local file is read; a pre-existing gap is printed as new or the reverse.
+- Test seam: Gate Interface, exact stdout lines, call log shows the three REST
+  reads.
+- Case file: `test/cases/s759_scenario_gate_split.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (the gate ignores the PR number and prints
+  only unsplit lines).
+
+### S760 — Non-token Covers pieces get one warning line per issue, never count as coverage and never block (#767; AC7)
+**Covers:** F13
+- Given: a yes project and PR fixture as in S759, plus issues #31 with
+  `**Covers:** F13, S382-S395, reserved S534-S548`, #32 with `**Covers:** none`,
+  and #33 with two Covers lines, each holding one non-token piece; head
+  `TEST-SCENARIOS.md` holds an uncovered S382 present at the base.
+- When: `scenario-gate.sh <project_dir> 12` runs.
+- Then: exit 0; stderr holds exactly one warning line per issue (#31, #32, #33),
+  each naming the issue number and every non-token piece in body order, quoted;
+  no warning names a token piece (`F13`); stdout still reports
+  `link2-pre-existing: S382 ...` and holds no warning text.
+- Falsifier: a range or prose piece counts as coverage, a piece goes unnamed, an
+  issue gets two lines, the warning goes to stdout, or the exit is non-zero.
+- Test seam: Gate Interface, stdout and stderr separately.
+- Case file: `test/cases/s760_scenario_gate_nontoken_warning.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no warning exists).
+
+### S761 — At the 500-issue read limit the gate warns once with the count and reports no pre-existing gap, but still reports PR-added gaps (#767; AC10)
+**Covers:** F13
+- Given: a yes project and the S759 PR fixture; the fake issue list returns
+  (a) exactly 500 issues, none naming S2 or S4; (b) 499 such issues.
+- When: `scenario-gate.sh <project_dir> 12` runs on each.
+- Then: (a) exit 0; stderr holds exactly one limit warning naming the number of
+  issues read (500); stdout has no `link2-pre-existing:` line and still has the
+  `link2-new: S4 ...` line. (b) no limit warning, and `link2-pre-existing: S2`
+  is printed. In both, the call log holds exactly one issue-list call, with
+  `--limit 500`.
+- And, without a PR number (A71 addendum 1 D4): the same yes project, whose
+  local `TEST-SCENARIOS.md` holds at least one heading no issue names (S99);
+  `scenario-gate.sh <project_dir>` runs with (c) exactly 500 issues, none naming
+  any local heading, and (d) 499 such issues. (c): exit 0; stdout holds
+  `link2-unchecked: no PR number, so PR-added IDs are unknown` and no
+  per-scenario line at all (no `<id> is covered by no issue (link 2)`, no
+  `link2-new:`, no `link2-pre-existing:`); stderr holds exactly one limit
+  warning naming 500. (d): exit 0; the same `link2-unchecked:` line, then
+  today's unsplit `<id> is covered by no issue (link 2)` line for every
+  uncovered local heading, S99 included; no limit warning. In both, the call
+  log holds exactly one issue-list call, with `--limit 500`, and no PR or file
+  read.
+- Falsifier: a pre-existing gap is printed at the limit, the warning repeats or
+  lacks the count, `link2-new:` disappears at the limit, a second issue read or
+  another limit appears, or the warning fires at 499; without a PR number, a
+  per-scenario line is printed at 500, the `link2-unchecked:` line or the limit
+  warning is missing at 500, or the unsplit lines are missing at 499.
+- Test seam: Gate Interface, call log.
+- Case file: `test/cases/s761_scenario_gate_read_limit.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no limit warning; pre-existing gaps printed
+  at 500). (c) red at 16ad3aa (unsplit lines printed, no warning); (d) is the
+  below-limit control of (c), not new-behavior RED on its own.
+
+### S762 — In yes mode the gate fails open: `link2-unchecked:` plus a warning, never `link2-new:` (#767; AC8)
+**Covers:** F13
+- Given: a yes project with an uncovered heading added by the PR, and per case:
+  (a) no `gh` on `PATH`; (b) the issue read fails; (c) the PR read fails; (d) the
+  file read at the head fails with a non-404 error; (e) no PR number is given.
+- When: `scenario-gate.sh <project_dir> [12]` runs.
+- Then: exit 0 in all cases; (a)-(d) print a `link2-unchecked: <reason>` line on
+  stdout and a warning on stderr, and no `link2-new:` line; (e) prints
+  `link2-unchecked: no PR number, so PR-added IDs are unknown` and then today's
+  unsplit `<id> is covered by no issue (link 2)` lines from the local file
+  (below the 500-issue read limit; at the limit see S761 (c)).
+- Falsifier: a failure produces `link2-new:` (fabricated absence), a non-zero
+  exit, or no `link2-unchecked:` line.
+- Test seam: Gate Interface.
+- Case file: `test/cases/s762_scenario_gate_fail_open.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no `link2-unchecked:` output exists).
+
+### S763 — The merge guard refuses `gh pr merge` on `link2-new:`, warns and passes on `link2-unchecked:`, in a yes project (#767; AC5, AC8)
+**Covers:** F13
+- Given: a yes project and the Guard Interface fake; per case the gate's inputs
+  give (a) one PR-added uncovered ID; (b) only a pre-existing gap; (c) a failed
+  issue read; (d) no `gh`; (e) case (a) with `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1`;
+  (f) case (a) in a project answering `quality-review-before-merge` no; (g) case
+  (a) after an issue's `**Covers:**` line names the ID.
+- When: `hooks/git-guardrails` receives `gh pr merge 12`.
+- Then: (a) exit 2, the message names the ID and the remedy (QA's report or a
+  superseding one carries the line, the orchestrator runs `covers-apply.sh`);
+  (b), (e), (f), (g) pass; (c) and (d) pass with one warning on stderr. A missing
+  review marker still blocks as before.
+- Falsifier: (a) passes, (b)-(d) or (g) block, the message omits the ID, or the
+  escape hatch or the no answer stops working.
+- Test seam: Guard Interface, the real installed gate behind it.
+- Case file: `test/cases/s763_merge_guard_link2.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (case (a) passes).
+
+### S764 — A project that does not answer the row yes sees byte-identical gate, guard and session output; this repo answers yes without a `CHANGES.md` entry (#767; AC9)
+**Covers:** F13
+- Given: the four non-yes controls, each with uncovered and covered scenarios,
+  an issue with a range piece, and a full 500-issue read in one fixture; the
+  scripts at the merge base 16ad3aa0b7f5417c875c25a1ed583c25a4f781c8
+  (`git show <base>:<path>` into a scratch copy) as the reference.
+- When: the gate runs with and without a PR number, the guard receives
+  `gh pr merge 12`, and `session-context.sh` runs, once with the branch's scripts
+  and once with the reference, on the same inputs.
+- Then: stdout, stderr and exit status are byte-identical between branch and
+  reference for each; the gate's and guard's `gh` call logs are identical too
+  (no REST pulls or contents read, no `number` field, no extra call).
+- And: this repository's `WORKFLOW-ADOPTION.md` answers `traceability-link-2`
+  yes; `CHANGES.md` has no entry for it; `ORCHESTRATOR.md` and
+  `orchestrator-rules.tsv` are byte-identical to the merge base.
+- Falsifier: any byte of output or any `gh` call differs in a non-yes project, or
+  this repo lacks the yes row, gains a `CHANGES.md` entry, or changes either
+  orchestrator file.
+- Test seam: Gate, Guard and session-context child processes against their
+  merge-base copies.
+- Case file: `test/cases/s764_link2_not_yes_unchanged.sh` (Developer-owned).
+- Red-before-green: preservation assertion, green on the merge base by
+  construction (`tdd-seams`); its proof of teeth is a planted mutant, the gate
+  without its `answered_yes` branch, which must turn it red. The repo-level
+  "And" is red at 16ad3aa (no row).
+- Amended by #784 (D3, https://github.com/TiesL/spec-driven-guardrails/issues/784#issuecomment-7264141782; RESERVED-PROTECTION EDIT): the "And" clause's byte-identity for `skills/role-contracts/ORCHESTRATOR.md` and `skills/role-contracts/orchestrator-rules.tsv` now compares each file with `git show 16ad3aa:<path>` after the shared WIP706 table pairs (#706/#724) are applied, using the fixture's `controls` (the pairs are never copied). Controls: the valid control (base plus all pairs) passes; an omitted-pair mutant and a one-extra-byte mutant are each rejected. Every other S764 path keeps its raw comparison. Falsifier: S764 passes with either file differing by one byte from 16ad3aa plus the shared pairs, with a sanctioned pair omitted, or with an extra byte after the expected bytes.
+
+### S765 — `pre-merge-review` says a `link2-new:` line blocks and the pre-existing lines inform, for a yes project only (#767; AC5, AC6)
+**Covers:** F13
+- Given: `skills/pre-merge-review/SKILL.md`, § "Link 2".
+- When: it is read.
+- Then: conditional on `traceability-link-2` answered yes, it says to run the gate
+  with the PR number; that a `link2-new:` line is a blocking finding with a
+  request-changes verdict, that the merge guard refuses on its own, and that only
+  adding the ID to an issue's `**Covers:**` line (through QA's line and
+  `covers-apply.sh`) clears it; that `link2-pre-existing:`, `link2-unchecked:`
+  and the warnings are informational. For other projects today's sentence
+  ("Every reported line is a finding.") still stands.
+- Falsifier: the blocking clause, the guard clause, the informational clause or
+  the condition is missing, or today's no-project sentence is gone.
+- Test seam: Text Interface; kill each clause in a scratch copy.
+- Case file: `test/cases/s765_pre_merge_review_link2_text.sh` (Developer-owned).
+- Red-before-green: red at 16ad3aa (no such text).
+
+## #791 — README restructure (release/742; F16)
+
+Base for every "red at base" and fixture below:
+`0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f` (release/742-process-hygiene).
+These are text checks on `README.md` only. They pin structure, placement and
+the presence of facts. Whether shortened prose keeps every fact that has no
+mechanical token, and whether the v0.9.0 theme invents nothing, is Review's
+judgment under #791's concision rule. GitHub heading slugs follow GitHub's
+rule: lower-case, drop every character that is not a letter, digit, space,
+hyphen or underscore (backticks included), spaces become hyphens, and a
+repeated slug gets `-1`, `-2` in document order.
+
+### S774 — The README's top-level order and the removed headings (#791 AC4, AC5, AC6, AC7, AC9)
+**Covers:** F16
+- Given: `README.md`.
+- When: its `## ` and `### ` headings are read in order.
+- Then: the first `## ` heading is `## Releases and their themes` and the
+  second is the one audience/problem/solution section (any wording); after
+  it, in this order and each exactly once: `## How work actually moves`,
+  `## Getting started`, `## How this repo builds itself`, `## Reference`,
+  and `## Reference` is the last `## ` heading. Other `## ` sections may sit
+  between them. None of these headings remain: `## Who it's for`,
+  `## The problem, and the shape of the fix`, `## Codex CLI and desktop
+  setup`, `### Completion and the next conversation (#500)`, `### A release
+  branch between work items and `main``. `## Getting started` holds a `### `
+  heading whose text contains `Codex`. The only `### ` heading in
+  `## How this repo builds itself` is `### Keeping this repository's backlog
+  current` (S726-S731 read it there), so `### Five roles instead of one
+  session` is not under it.
+- Falsifiers (each its own diagnostic): any removed heading restored; a
+  `## ` heading above the releases heading; Getting started after How this
+  repo builds itself; a `## ` heading after Reference; Getting started with
+  no Codex `### ` heading; a second `### ` heading under How this repo builds
+  itself.
+- Case file: `test/cases/s774_s779_readme_restructure.sh` (new, one file for
+  S774-S779, header `# S774-S779 — ...`). Red at base: `## Who it's for`
+  exists.
+
+### S775 — One section names the user, their problem and SDG's solution, in that order, with both old sections' facts (#791 AC6)
+**Covers:** F16
+- Given: `README.md`; the section S774 calls the audience/problem/solution
+  section (second `## ` heading to the next `## ` heading).
+- When: its text is read with whitespace collapsed.
+- Then: it contains, case-insensitively, `solo`, `BA/PO/PM`, `team`,
+  `USER-CLAUDE.md`, `#282`, `prep/claude-code-plugin/`, `forget`, `PRD.md`,
+  `TEST-SCENARIOS.md`, `gh pr merge`, `temporary-decision panel`,
+  `stage-selection panel` and `merge-risk panel`; and the first `solo`
+  comes before the first `forget`, which comes before the first `PRD.md`
+  (user, then problem, then solution).
+- Falsifiers: delete each token from a scratch copy of the section (its own
+  diagnostic each); move the `solo` sentence after the `PRD.md` sentence.
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Red at base: the
+  second `## ` section is `## The problem, and the shape of the fix`, which
+  has no `solo`.
+
+### S776 — The flow diagram shows the WIP branch, the publication branch and the optional release tier, and keeps every stage (#791 AC2, AC11)
+**Covers:** F16
+- Given: the one ```` ```mermaid ```` block inside `## How work actually moves`.
+- When: its lines are read.
+- Then: the stages and approval points stay: node labels together contain
+  `PRD requirement`, `test scenario`, `approve the scenario`, `approve the
+  issue`, `failing test first`, `implement`, `open a PR`, `check`,
+  `pre-merge-review`, `Marker`, `Merge guard`, `Merge blocked`, `own review`,
+  `confirm merge, explicitly`, `Merge to main`, `tag a release`, `deploy` and
+  `BA/PO/PM`. The node that creates the branch names `wip/<issue` and no
+  longer offers `feature/` or `fix/` as the branch to create; a node says
+  `checkpoint` and `push`; the node that opens the PR names `feature/` and
+  `fix/` (the publication branch). One node label contains `release/<epic`,
+  and that node's label or the label of an edge into it contains `optional`.
+  Token matching (`wip/<issue`, `release/<epic`, and any `<...>` placeholder
+  in the section) runs on a copy of the block in which `#lt;` is decoded to
+  `<` and `#gt;` to `>`. Placeholder escaping (GitHub's renderer may strip a
+  raw `<word>` from a label as an HTML tag): in the raw block text, no node
+  or edge label (any text between `"` pairs) contains `<` or `>`. Passing
+  forms: Mermaid entity codes (`wip/#lt;issue#gt;-#lt;slug#gt;`), which
+  decode to the tokens above; a bracket-free spelling passes this raw check
+  but fails the token check unless it still reads `wip/` + `issue` and
+  `release/` + `epic` (token match then uses those pairs). A raw `<issue#>`,
+  `<slug>` or `<epic>` fails with `S776/raw-angle/<node-or-edge>`. This check
+  is red at 55084d0: nodes D, H and R carry raw `<issue#>`, `<slug>` and
+  `<epic>`.
+  Mechanical validity subset: the block starts with `flowchart`, every line
+  has an even number of `"`, and every node ID used in an edge has a
+  labelled definition somewhere in the block. Outside the pinned practice
+  table (S777, with its #793 row), no README line contains `commit` together with `feature/` or
+  `fix/` unless it also contains `wip/`.
+- Not mechanical: that GitHub renders the diagram. A rendered-view record at
+  the PR head (link to the rendered README.md file view with a screenshot, or
+  `mmdc` output) showing the diagram drawn with no parse error and nodes D, H
+  and R showing `wip/`, `feature/`, `fix/` and `release/` followed by visible
+  issue/epic/slug placeholders. The Developer or orchestrator records it in a
+  PR comment; Review may cite a maintainer's or orchestrator's recorded visual
+  check (its comment URL and the head SHA it covers) in place of its own, and
+  must not pass S776 without one.
+- Falsifiers: remove `optional`, remove the release node, revert the branch
+  node to `feature/<issue#>-...`, drop each stage token (own diagnostic each),
+  add an unmatched `"`, add an edge to an undefined node ID, put a raw
+  `<epic>` back in a label (`S776/raw-angle/...`).
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Red at base: no
+  `wip/<issue` and no `release/<epic` in the diagram.
+
+### S777 — The practice table and the Claude/Codex mechanism table sit unchanged in Reference, with pointers (#791 AC3, AC8)
+**Covers:** F16
+- Given: `README.md`, and fixture `test/fixtures/readme-791-tables.md`
+  holding two blocks copied from the base: the practice table (base lines
+  77-96, `| Stage | Practice | Mechanism |` through the `Deploy` row, with the
+  one sanctioned exception below) and the
+  mechanism table (base lines 282-289, `| Mechanism | Claude Code | ...`
+  through the `Five-role dispatch` row). The Developer creates it with
+  `git show 0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f:README.md | sed -n
+  '77,96p'` and `... | sed -n '282,289p'` and pastes both commands and the
+  fixture's sha256 in the PR.
+- When: README.md is read.
+- Then: each block occurs exactly once in README.md as consecutive lines,
+  byte for byte, and both lie after `## Reference`. Between the `</details>`
+  line that closes the "Where everything lives" block and the mechanism
+  table's header line there is no `## ` heading and no other table separator
+  row (directly after it; maintainer decision 5). `## How work actually
+  moves` contains no line beginning `| Stage |` and no line that mentions
+  `practice` together with `below` or `above`. `## Getting started` holds a
+  line that contains `mechanism` (case-insensitive) and either the word
+  `Reference` or a `(#anchor)` link whose heading lies after `## Reference`.
+- Falsifiers: change one cell of either table (own diagnostic each), move
+  either table back above `## Reference`, put a table between `</details>`
+  and the mechanism table, duplicate a table, drop the Getting started
+  pointer, write "see the table below" in How work actually moves.
+- Case file: `test/cases/s774_s779_readme_restructure.sh` with
+  `test/fixtures/readme-791-tables.md`. Red at base: the practice table sits
+  in `## How work actually moves`.
+- Amended by #793 (QA, Test; sanctioned exception to the #791 AC3 freeze):
+  "unchanged from the base" holds for every line of both tables except one
+  practice-table row, the row whose Stage is `Build` and Practice is
+  `Trunk-based branching (GitHub Flow)` (base `README.md:585`, fixture line
+  9). That row is pinned byte-exact to the corrected text, not to the base:
+  `| Build | Trunk-based branching (GitHub Flow) | short-lived work on
+  `wip/<issue>-<slug>`, cut from `main` (or the epic's release branch);
+  `feature/<issue>-<slug>` or `fix/<issue>-<slug>` is the PR branch and
+  receives promoted, checked heads; issue number required in the name |`
+  (one line; the Stage and Practice cells and every other line of both
+  tables stay byte-identical to base `0a4af1e`). Mechanism: no second
+  exemption list and no code change. The Developer edits fixture line 9 to
+  this row and `README.md:585` to the same bytes (the only README change);
+  the case's existing byte-exact block match then pins the corrected row
+  like any other line, so any later drift of the row, or of any other cell,
+  fails `S777/practice-once`. The Developer's fixture command in the PR
+  becomes the two `sed` commands above with line 9 of the first output
+  replaced by the row, and the new fixture sha256. Extra falsifiers (each
+  its own diagnostic): README with the old row text (`short-lived
+  `feature/`/`fix/` branches off `main`...`) fails `S777/practice-once`;
+  the corrected row with one character changed in any cell, or the Stage or
+  Practice cell edited, fails the same; a mutation of any other practice or
+  mechanism cell still fails (the existing one-cell falsifiers, unchanged);
+  a fixture that keeps the old row while README carries the new one fails.
+  Red before the Developer change: fixture holds the new row, README holds
+  the old one, so `S777/practice-once` fails. S776's check `commit` together
+  with `feature/`/`fix/` and no `wip/` accepts the new row: the row has no
+  `commit`, contains `wip/`, and the case already skips the whole fixture
+  practice-table block by position.
+
+### S778 — Folded text lands where the maintainer put it and keeps every command, path, link and issue reference (#791 AC4, AC5, AC7, AC9; concision rule)
+**Covers:** F16
+- Given: `README.md`, and fixture `test/fixtures/readme-791-inventory.txt`:
+  the token inventory of the folded or shortened base text, base lines
+  27-32, 98-107, 199-317, 319-436 and 576-595 of
+  `0a4af1e477d45f9e62b4a0e7ed44a1b62592f51f:README.md`. One token per line,
+  deduplicated and sorted: every single-backtick span's content, every
+  `#<digits>` issue reference, every markdown link target not starting with
+  `#` (S779 checks anchors), and every non-blank line inside a fenced code
+  block other than the fence lines. The Developer generates it with one
+  script whose command is pasted in the PR (103 tokens from spans, issue
+  references and links, plus the code-block lines); Review reruns it.
+- When: README.md is read with whitespace runs collapsed to one space.
+- Then (inventory): every inventory token occurs in README.md as a fixed
+  string. A token may only be dropped by a QA amendment of this scenario
+  that names it and the link that replaces it; no exemption list in the
+  case file or fixture.
+- Then (placement): `## How work actually moves` contains `Product`,
+  `Architect`, `QA`, `Developer`, `Reviewer`, `role-contracts` (five roles,
+  AC9); `#500`, `/clear`, `/new`, `New chat`,
+  `docs/completion-runtime-evidence.md` and one paragraph matching
+  `release`, `reminder` and `no|not|without` (completion, AC4);
+  `release/<epic`, `release-branch-workflow`, `holistic` and one paragraph
+  matching `release`, `main`, `maintainer` and `confirm` (release tier, AC5).
+  `## Getting started` contains both base Codex code-block lines (the
+  inventory's `adopt.sh` lines with `--runtime codex`, adopt and `--status`),
+  `merge-preflight.sh` (AC7), and
+  `process-multi-agent-roles`, `compliance-evidence.sh`, `gh repo
+  set-default` and `role:<name>` (the "Adopting it" text, AC9).
+  The paragraph in `## Getting started` that contains
+  `runtime-hooks: not-installed` also contains `opt-in` (or `--hooks`) and
+  `without` (case-insensitive), so the status is stated only for a project
+  without the opt-in (the base said "Without opt-in, Codex status reports");
+  default adoption after an opt-in retains the hook (Reference). Red at
+  55084d0: that paragraph says default adoption is followed by
+  `not-installed` and has no `without`; the Developer adds this check before
+  the one-line wording fix (diagnostic `S778/status-needs-no-opt-in`).
+  `## How this repo builds itself`, outside its backlog sub-section, says
+  this repository builds itself with this workflow: one paragraph matches
+  `this repo|this repository` and `workflow|dogfood`.
+- Falsifiers: delete one inventory token (a backtick span, an issue
+  reference, a link target and a code line, each its own diagnostic); move
+  the `#500` text back under Reference; move the Codex commands out of
+  Getting started; move `gh repo set-default` back under How this repo
+  builds itself; make the `not-installed` status sentence unconditional
+  (`S778/status-needs-no-opt-in`).
+- Case file: `test/cases/s774_s779_readme_restructure.sh` with
+  `test/fixtures/readme-791-inventory.txt`. Red at base: `#500` is not in
+  `## How work actually moves`.
+
+### S779 — Every in-README anchor and relative link resolves (#791 AC10)
+**Covers:** F16
+- Given: `README.md` and the repository tree.
+- When: every markdown link `](target)` is read.
+- Then: a `#anchor` target equals the GitHub slug of a README heading
+  (rule above, duplicates numbered); a relative target (no scheme) names an
+  existing path, with any `#fragment` stripped. `http(s)` targets are not
+  fetched.
+- Falsifiers: a link to `#a-release-branch-between-work-items-and-main`
+  after that heading is gone; a link to `docs/missing.md`; a duplicate
+  heading whose second slug is linked without `-1`.
+- Case file: `test/cases/s774_s779_readme_restructure.sh`. Green at base
+  (preservation); teeth from the falsifiers on scratch copies.
+
+## #758 — adoption templates carry no dangling references (release/742; F1, F4, F13)
+
+### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1, decision 5)
+**Covers:** F1
+- Given: a sandbox copy of this repo and a fresh git project (`fresh_project`)
+  with an executable `check`, adopted with the copy's `adopt.sh`; then
+  `process-issue-tracking` and `process-context-document` are answered `yes`
+  in the project's `WORKFLOW-ADOPTION.md` and `adopt.sh` runs again, so the
+  CI, issue-template and `CONTEXT.md` scaffolds are created too (12 files at
+  37ecc665ca564f2fbe16f5e0a8f17d6f7531a330).
+- And (coverage): every file under the copy's `templates/` has a
+  byte-identical copy in the project; those copies are the scanned set. A
+  template without one fails `S780/not-scaffolded:<template>`. A template
+  `adopt.sh` stops copying needs a QA amendment, not a smaller scan.
+- When: each line of each scanned copy is read.
+- Then (issues): every `#<digits>` not directly preceded by a letter, digit,
+  `_` or `&` is written `TiesL/spec-driven-guardrails#<digits>`; any other
+  fails `S780/issue:<copy>:<line>:#<digits>`. A `spec-driven-guardrails`
+  mention elsewhere on the line does not qualify a bare `#<digits>`.
+- Then (paths): a path candidate is a maximal run of letters, digits and
+  `_./*-` that ends in `.md`, `.sh`, `.yml`, `.yaml` or `.json`, or starts
+  with `./`, or contains `/` and has a first segment that is a top-level
+  entry of this repository, `.github` or `.claude`; trailing `.,;:)` is
+  stripped. A run inside a `://` URL, or directly after `$` or `{` (a shell
+  expansion), is not a candidate. A candidate resolves when the path, `./`
+  dropped and a glob expanded, exists in the project and `git check-ignore`
+  does not report it, so `CLAUDE.md` (present, but in the managed
+  `.gitignore` block) does not resolve. A candidate on a line that contains
+  `spec-driven-guardrails` is qualified (so is
+  `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`, by the shell-expansion rule). Any
+  other fails `S780/path:<copy>:<line>:<token>`.
+- Then (spec IDs, decision 5): a spec-ID citation is a token matching
+  `[A-Z]{1,2}[0-9]+[a-z]?` that is not directly preceded by a letter, digit,
+  `_`, `-`, `.`, `/`, `#` or `$` and not directly followed by a letter, digit
+  or `_` (so `W19b`, `F13`, `W42` match; `#114`, `ISO-8601`, `a.F1` do not).
+  A citation on a line that contains `spec-driven-guardrails` is qualified,
+  the same same-line rule as for paths; any other fails
+  `S780/spec-id:<copy>:<line>:<token>`. Boundary, fixed here: a token is an
+  example, not a citation of this repository's IDs, and is never scanned, if
+  it is one of the placeholder IDs the templates show for the adopter's own
+  PRD, scenarios and issues (`F1`, `F3`, `F4`, `S1`, `S2`, `S2b`, `S3`, `S7`,
+  `S8`, `A1`, `OP4`, and `F13a`, which `check-traceability.sh` names as a
+  spelling that must not become an item), or an `AC<digits>` acceptance-
+  criterion label, or an `SC<digits>` shellcheck code. A new placeholder ID
+  or family is a QA amendment of this scenario, not a Developer choice. A
+  citation of this repository's own IDs (any ID outside that set, such as
+  `F13`, `W42`) is therefore never an example, even when it sits in a code
+  comment. Example `### F1 — <name>` headings in `PRD.md`,
+  `TEST-SCENARIOS.md`, `ARCHITECTURE.md` and the issue templates stay as
+  they are.
+- Exemptions, fixed here and nowhere else: `package.json` and `./gitleaks`
+  in `.github/workflows/ci.yml` (the project's own optional manifest that the
+  steps are conditioned on, and the binary the step before unpacks). Adding
+  one is a QA amendment of this scenario.
+- Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: 12 path failures
+  (`PRD.md`: `nfr/`, `./generate-prd-block`, `CHANGES.md`, `CLAUDE.md`;
+  `ARCHITECTURE.md`: `ARCHITECTUUR.md`, `CLAUDE.md`; `ci.yml`: `adopt.sh`,
+  `hooks/pre-push`; `check-pr-issue-link.sh`: its own `templates/` header
+  path, `compliance-evidence.sh`; `check-main-via-pr.sh` and
+  `wait-for-ci.sh`: their own `templates/` header paths) and 26 issue
+  failures (`check-traceability.sh` 5, `ci.yml` 10, `check-pr-issue-link.sh`
+  6, `wait-for-ci.sh` 5), and 11
+  spec-ID failures on 9 lines (`check-pr-issue-link.sh` 3: `W19b`, `F13` twice;
+  `check-main-via-pr.sh` 6: `W27`, `F17`, `W10`, `W26`, `W19b`, `S58`;
+  `check-traceability.sh` 2: `W42` twice). The placeholders, `AC1`, `AC3` and
+  `SC2086` found by the same pattern are exempt and add no failure.
+- Falsifiers (in the sandbox copy's `templates/`, adopted into a new fresh
+  project): `See #12.` appended to `CONTEXT.md` fails `S780/issue`;
+  `` See `nfr/`. `` appended to `ARCHITECTURE.md` fails `S780/path`;
+  `` See `CLAUDE.md`. `` appended to `TEST-SCENARIOS.md` fails `S780/path`
+  (present but ignored); the line
+  ``See TiesL/spec-driven-guardrails#12 and `nfr/` in spec-driven-guardrails.``
+  appended to `CONTEXT.md` passes; `See F13.` appended to `CONTEXT.md` fails
+  `S780/spec-id` and ``See F13 in spec-driven-guardrails.`` passes; `` `F1`
+  `` and `AC9` appended pass (placeholder and label), while `S99` fails (not
+  in the exempt set); a new `templates/EXTRA.md` fails
+  `S780/not-scaffolded`.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S781 — The Deployability text is fixed in its `nfr/` source and the generated block stays in sync (#758 AC1)
+**Covers:** F4
+- Given: this repo's `nfr/*.md` and `templates/PRD.md`, after S780 is green
+  (so the generated block's Deployability text and the block's begin marker
+  no longer carry an unqualified `CHANGES.md` or `./generate-prd-block`).
+- When: `./generate-prd-block` runs on a sandbox copy, then
+  `check --no-tests` runs on it.
+- Then: the generator exits 0 and leaves `templates/PRD.md` byte-identical,
+  so the block is exactly what `nfr/` produces and the generator still finds
+  the template's begin marker; `check` reports no NFR drift.
+- And: the begin marker line still starts with `<!-- nfr-block:begin` and the
+  end marker is still `<!-- nfr-block:end -->`, the prefixes `lib/nfr.sh` and
+  the R5 case read.
+- Falsifiers (sandbox copy): edit the Deployability text by hand in
+  `templates/PRD.md` only, and `check` reports drift naming
+  `spec-deployability` (the S5 shape); change the template's begin marker
+  without the generator, and `./generate-prd-block` exits non-zero.
+- Green at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330 (preservation); S780
+  supplies the red for the block's text.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S782 — No template names another project of the maintainer's (#758 AC2)
+**Covers:** F1
+- Given: the name list, read at run time as every directory name under
+  `test/fixtures/baseline/` (the maintainer's other projects recorded as
+  frozen fixtures; the case file writes no name itself), and every file
+  under `templates/`.
+- When: each file is searched for each name, case-insensitive, as a fixed
+  string.
+- Then: no hit; a hit fails `S782/<template>:<line>:<name>`. The list must
+  hold at least one name, or the case fails `S782/empty-list` (no green from
+  a moved fixture directory).
+- Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: one hit, in
+  `templates/ARCHITECTURE.md`'s multiple-decisions section.
+- Falsifier (sandbox copy): the first list name, read at run time, appended
+  to `templates/CONTEXT.md` fails `S782`.
+- Limit: a project with no baseline fixture is not in the list.
+- Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
+
+### S783 — `check-no-dutch.sh` scans every file under `templates/` with a templates-scoped marker list, `Dekt:` exempt (#758 AC3)
+**Covers:** F13
+- Given: `check-no-dutch.sh` with a second marker list that applies only
+  under `templates/`, held in a named variable next to `markers`:
+  `Standaard`, `ARCHITECTUUR`, `Dekt`, `ADOPTIE`, `Wijziging`, `Antwoord`,
+  `Toelichting`, matched case-sensitive and word-bounded; and one named
+  allowlist with exactly one entry: `Dekt` directly followed by `:`.
+- When: it runs on a target that has `templates/`.
+- Then: every regular file under `templates/` is scanned, whatever its
+  extension (`ci.yml` and `ISSUE_TEMPLATE/config.yml` included); a hit not
+  on the allowlist fails with the file, line and word; the global list, its
+  file types and its exclusions are unchanged (S88); the templates list is
+  not applied outside `templates/`, so this repo's own `PRD.md` keeps its
+  `Standaard` lines.
+- And: `./check` fails on such a hit through its existing step 3c.
+- Red with the pass added at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330:
+  `templates/PRD.md` (`Standaard`), `templates/ARCHITECTURE.md`
+  (`ARCHITECTUUR`) and `templates/check-traceability.sh` (`Dekt-leftover`,
+  not followed by `:`). The root `check-traceability.sh` changes with it
+  (S124).
+- Falsifiers (sandbox copy): `Standaard` appended to
+  `templates/CONTEXT.md` fails naming that file; `Dekt field` appended to
+  `templates/ci.yml` fails (a `.yml` file is scanned and the allowlist is
+  only `Dekt:`); `Dekt:` alone appended to `templates/ci.yml` passes;
+  `Standaard` appended to the root `README.md` is not reported.
+- Order: the pass and the template translations land in one commit, or the
+  translations first; otherwise S88's real-repo assertion turns red.
+- Case file: `test/cases/s783_template_dutch_markers.sh`.
+
+### S790 — This repo's tracked `.gitignore` matches what `adopt.sh` writes for it: the core link is listed, and self-adoption changes nothing (#796 AC1)
+**Covers:** F38
+- Given: this repo's committed `.gitignore` and `WORKFLOW-ADOPTION.md`
+  (`process-multi-agent-roles` yes); a sandbox copy of the repo (HOME and
+  `SPEC_DRIVEN_GUARDRAILS_DIR` redirected, the S81 pattern) with no core link
+- When: `adopt.sh` runs on the sandbox copy as source and target
+- Then: the repo's `claude-workflow` managed block lists
+  `.claude/rules/sdg-orchestrator-core.md`; after adoption the copy's
+  `.gitignore` is byte-identical to the one it had before
+- Control: the adoption ran (exit 0, `CLAUDE.md` and the core link are
+  symlinks), so the unchanged `.gitignore` is not a vacuous pass
+- Falsifiers: remove the core line from the block (the block check fails);
+  any other drift between the committed `.gitignore` and `adopt.sh` output,
+  such as the block sitting before the `spec-driven-guardrails` block
+  (the byte comparison fails and prints the changed lines)
+- Case file: `test/cases/s790_dogfood_gitignore_core_link.sh`. Red at
+  37ecc66: the block lacks the core line, and `adopt.sh` rewrites
+  `.gitignore`. The Developer's fix is to run `adopt.sh` here and commit the
+  `.gitignore` result. See S732 for the behavior over fixture projects.
+
+## #684 — QA writes the test code for its own scenarios (epic #799; A72; F38, F59, F60)
+
+QA seams, agreed before the tests (`tdd-seams`): loaded instruction text of
+`skills/role-contracts/SKILL.md` and `ORCHESTRATOR.md`, read through scoped
+pins with an independent compliant witness and a one-clause deletion control
+per obligation (the S469 pattern); the documented `git log` provenance command
+run unchanged against a disposable Git repository with real commits (the S468
+pattern: Git runs for real, no `gh`, no network); the closed behavior-scenario
+schema and `orchestrator-rules.tsv` read as data; the historical freeze
+consumers' literal substitution lists. The pre-Review provenance check stays
+orchestrator prose plus that one documented command, not a new script: A72 D4
+defines it as a read-only command whose printed SHA set the orchestrator
+compares with the report's `qa_commits` line, an OR46 (c) step. The command's
+output is deterministic and is tested mechanically (S805); the decision the
+orchestrator takes on that output (block Review, route) is judgment and is
+tested by behavior scenarios OB98–OB100 in
+`test/behavior/orchestrator-scenarios.md`, which the differential run
+exercises against the old and new core. A script would add a delivered file,
+an adoption path and its own pins for a set comparison the orchestrator can
+already make from one command's output. No test calls a model. QA's red proof
+is a report record (S802), not a check: a no-agent run can show an exit code
+but not that the red is the right red (A72 D2). Under the contract in force
+for this run, the Developer writes and runs the case files for S800–S807
+and amends the existing consumers for S808;
+from the first work item after this one merges, S800 applies.
+
+### S800 — QA's scope covers its scenarios and the test code that claims them; QA runs that code to red (#684 AC1, AC3; A72 D1, D2)
+**Covers:** F60
+- Given: the QA section of `skills/role-contracts/SKILL.md` (Responsibilities,
+  Write/action scope (A4), the artifact paragraph, Evidence).
+- When: scoped pins read it, each with an independent compliant witness and a
+  one-clause deletion control.
+- Then: QA's A4 scope names `TEST-SCENARIOS.md` entries, the test code that
+  claims them (the case files and the fixtures those cases need, or the
+  project's equivalent) and its own report, and excludes application code. QA
+  commits its scenario entries together with the case files whose header
+  claims them, in its own commit, so `check-scenario-file-sync.sh` (S147,
+  unchanged) passes on that commit without the Developer touching either.
+  Responsibilities say QA runs its own new or changed cases to show red, the
+  Developer runs them to green and CI re-runs them independently. Evidence
+  names QA's red-proof record (S802) among what QA produces.
+- And: the QA section no longer holds "Does not execute tests itself",
+  "writes no test code", "QA writes no test code", or "not a fresh execution
+  step of its own".
+- Falsifiers: deleting any one obligation from its witness fails that pin
+  while the other controls stay green; restoring any one of the removed
+  sentences into the loaded section fails the negative pin.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh` (one file for the
+  text pins S800–S804, fixture `test/fixtures/qa-engineer-684-pins.py`).
+  Red on 460335baf59cd24db500b1d28f299db743f1733f: the QA section says QA
+  writes no test code and does not execute tests.
+
+### S801 — The Developer writes no scenario text and no QA-authored test file; the skip=Test carve-out is unchanged (#684 AC2; A72 D1)
+**Covers:** F59, F60
+- Given: the Developer section of `SKILL.md`, its `skip=Test` carve-out and
+  the Abbreviated workflow paragraph under "Running the pipeline".
+- When: scoped pins and a byte comparison read them. The expected carve-out
+  bytes are those committed at 54665251ea0e2bb6710426fbd33a0f5425c74aec,
+  held in the case as a literal: the case resolves no commit, so a shallow
+  clone cannot skip or fail it (#809).
+- Then: the Developer's A4 scope is application code, docs, and test code
+  only in files that are not QA-authored; it never edits `TEST-SCENARIOS.md`
+  (the exclusion with `PRD.md` and `ARCHITECTURE.md` stays). QA-authored test
+  files are defined as every path that a QA commit listed in a QA report
+  added or changed in this work item (the report's `qa_tests` line). The
+  Responsibilities line no longer says the Developer writes the test code per
+  QA's scenarios; it says the Developer makes QA's tests pass (green).
+  Internal-seam tests stay the Developer's only where no scenario claims them.
+- And: the carve-out sentences, from "Only under a valid `skip=Test` record
+  (OR34)" up to and including "OR19 and the A49 conflict stop still apply.",
+  are byte-identical to the base; under that record the Developer also writes
+  the test files it adds (as today). The S469 `developer-*` pins stay green
+  unchanged.
+- And: the Abbreviated workflow paragraph still cites the Developer scope
+  (A4) and says that under the valid `skip=Test` record neither the QA
+  artifact and comparison nor the QA test-file provenance check applies.
+  Nothing in it or in the Developer section says the Developer writes test
+  code without the "not QA-authored" or `skip=Test` qualification.
+- Falsifiers: removing "not QA-authored" (or its equivalent) from the A4
+  scope, dropping `TEST-SCENARIOS.md` from the exclusion, one changed byte in
+  the carve-out sentences, or dropping the provenance check from the
+  Abbreviated paragraph each fails its own pin.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
+  460335b: the A4 scope reads "application code, test code, and docs".
+
+### S802 — QA's red proof names commit, command, exit status and failing line; a red QA head is never promoted (#684 AC3; A72 D2, D3)
+**Covers:** F60, F38
+- Given: the QA section of `SKILL.md` and the Developer brief obligations
+  (OR48 (2) in `ORCHESTRATOR.md`, unchanged, and the role-contract text that
+  names what the Developer brief carries).
+- When: scoped pins read them.
+- Then: QA runs only its own new or changed cases (OR48 (1)) on its own
+  committed head and records in its Test report, per case: the full QA commit
+  SHA, the exact command, the exit status, and the failing assertion line,
+  quoted, not a whole log (#698). The red must be for the scenario's reason,
+  not a syntax error, a missing fixture or #687 local drift; a red for another
+  reason is not red proof. The Developer brief names QA's new cases among the
+  affected checks, so D6 fails on a red QA head and that head only
+  checkpoints to WIP.
+- Example of a conforming record line (shape only; the text pins require the
+  four fields, not this layout):
+  `red: S800 commit=<40-hex> command=./test/run.sh s800 exit=1 line="FAIL S800/qa-scope: ..."`
+- Falsifiers: deleting any one of the four fields, "own committed head",
+  "affected cases only", the right-red condition, or the brief-names-new-cases
+  obligation fails its own pin.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
+  460335b: no red-proof record is required of QA.
+
+### S803 — No delivered contract text still says QA does not write or run tests (#684 AC3, AC5)
+**Covers:** F60
+- Given: the delivered contract files `skills/role-contracts/SKILL.md`,
+  `skills/role-contracts/ORCHESTRATOR.md`, `skills/tdd-seams/SKILL.md`,
+  `skills/write-spec/SKILL.md`, `policy/WORKFLOW.md` and the F60 section of
+  `PRD.md`.
+- When: each is searched, case-insensitive, after joining wrapped lines, for
+  each phrase of a fixed list.
+- Then: no hit for "does not execute tests itself", "writes no test code",
+  "QA gains no test-code scope", "not a fresh execution step of its own",
+  "same principle as QA's entry" (the Reviewer entry's pointer to QA's old
+  non-execution) and "QA's scope stay unchanged" (the "QA scenario
+  comparison" paragraph). A hit fails `S803/<file>:<phrase>`. The list holds
+  at least one phrase, or the case fails `S803/empty-list`.
+- And: `TEST-SCENARIOS.md`, `ARCHITECTURE.md`, `CHANGES.md` and
+  `CHANGELOG.md` are not searched: they keep history (S465 and the #499
+  preface are amended in place, see the amendment notes there).
+- Falsifier (sandbox copy): appending "QA writes no test code." to the QA
+  section fails `S803`; appending it to `ARCHITECTURE.md` does not.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
+  460335b: every phrase but the PRD one hits in `SKILL.md`, and the PRD phrase
+  hits in F60.
+
+### S804 — The pre-Review provenance contract covers QA test files without changing the scenario artifact (#684 AC4; A72 D4, D6; A72 addendum 1 D8, D9)
+**Covers:** F60, F38
+- Given: `SKILL.md` ("QA scenario comparison" and the QA section), the
+  OR46, OR19 and OR40 lines of `ORCHESTRATOR.md`, and the OR40 line as
+  committed at 54665251ea0e2bb6710426fbd33a0f5425c74aec, held in the case as
+  a literal (no commit lookup, #809).
+- When: scoped pins read them.
+- Then: QA's report carries, outside the diff fence, exactly one
+  `qa_commits: <full SHA>[ <full SHA>...]` line (every QA commit of this work
+  item that touches test files, the commits of superseded reports included)
+  and exactly one `qa_tests: <path>[, <path>...]` line. Before each Review
+  round the orchestrator runs, read-only,
+  `git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`
+  on the confirmed PR head. Every printed SHA in `qa_commits`: `match`. Any
+  other printed SHA: `different`, Review blocked, one finding per such commit,
+  routed by OR17. A listed SHA that is not an ancestor of the head, or a
+  missing, duplicate or malformed `qa_commits`/`qa_tests` line: `unresolved`,
+  Review blocked, QA dispatched. One Pipeline log line of the exact shape
+  `QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+  The check compares commit identity, not authorship or test quality; test
+  fidelity stays the Reviewer's. The base-merge residual is stated: a
+  merge commit's own conflict resolution in a QA path is not listed, and the
+  A49 conflict stop routes it to QA.
+- And: Review requires both a logged scenario `match` and a logged test
+  provenance `match` (or the valid `skip=Test` not-applicable line).
+- And (unchanged): the comparison command still accepts a patch for
+  `TEST-SCENARIOS.md` only, one file header (its
+  `only the scenario file is allowed` assertion stays), S464–S468 pass
+  unchanged, and the `skip=Test` line stays exactly
+  `QA provenance: result=not-applicable; skip=<record URL>; head=<SHA>`
+  (S469 `or46-log`), with neither check applying.
+- And (core, A72 D6 as narrowed by addendum 1 D8, D9): OR46 keeps the
+  literal `before each Review compare applicable QA artifact to that head`
+  byte-identical and names QA test-file provenance only after it, as
+  ", then check QA test provenance" followed by the `SKILL.md` pointer in
+  parentheses; OR19 stops on a spec/scenario/QA-test conflict and keeps
+  specs and QA tests byte-identical at detection; the OR40 line is
+  byte-identical to that literal (the trivial path keeps "QA names red
+  check on reviewed sha": an existing check, QA adds no test; the SKILL.md
+  trivial-fix sentence and `decision-table-415.py` stay unchanged). The
+  S460 `or19-*` pins, `no-agent-compare-head` (S466) and
+  `wip-promotion-706.py` `each-round-artifact` stay green unchanged.
+- Falsifiers: deleting any one clause from its witness fails that pin;
+  dropping `--no-merges` or `^<applicable base>` from the documented command
+  fails the command pin; widening the comparison script to a second
+  file header fails S468 and this pin; one changed byte in the OR40 line
+  fails the OR40 byte pin; the provenance words placed inside the pinned
+  OR46 literal (between "artifact" and "to that head") fail
+  `no-agent-compare-head`.
+- Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
+  460335b: no `qa_commits` line, command or log line exists.
+
+### S805 — The documented provenance command lists exactly the non-merge commits since the applicable base that touch a QA test path (#684 AC4; A72 D4)
+**Covers:** F60
+- Given: the provenance command extracted unchanged from `SKILL.md` (the
+  only substitutions are its `<PR head>`, `<applicable base>` and
+  `<qa_tests paths>` placeholders) and a disposable repository with real
+  commits. On `main`: B0 creates `test/cases/s0_old.sh`; B is the work item's
+  base. On the branch from B: QA commit Q1 adds `test/cases/s1_new.sh` and
+  changes `s0_old.sh`; QA commit Q2 changes `s1_new.sh` (a superseding
+  report); Developer commit D1 touches only `app.sh`; Developer commit D2
+  changes `s1_new.sh`; Developer commit D3 changes `s0_old.sh` and D4 reverts
+  D3 exactly. Later on `main`: M0 changes `s0_old.sh` (another item), main
+  tip T; T is merged into the branch by merge commit M, whose own resolution
+  also edits `s1_new.sh`.
+- When: the command runs from the repository with `qa_tests` =
+  `test/cases/s1_new.sh, test/cases/s0_old.sh`, per case on the named head
+  and base.
+- Then: head Q2+D1, base B: exactly {Q1, Q2} (all in `qa_commits` Q1 Q2:
+  `match`). Head D2, base B: {Q1, Q2, D2} (D2 foreign: `different`). Head
+  D4, base B: {Q1, Q2, D2, D3, D4}: D3 and D4 are printed although their net
+  change is empty (commit identity, not net diff). Head M, base T (the
+  applicable base after the main merge): {Q1, Q2, D2, D3, D4}; M is not
+  printed (`--no-merges`, the stated residual) and B0 and M0 are not
+  printed (`^<applicable base>`). D1 is never printed. The working tree,
+  index and refs are byte-identical afterwards (read-only).
+- Falsifiers (applied to the extracted command in memory): dropping
+  `--no-merges` prints M; dropping `^<applicable base>` prints B0 and M0;
+  replacing `git log` with `git diff --name-only <base> <head>` loses D3/D4
+  and cannot name a commit. Each mutant must fail its named assertion while
+  the unmodified command passes.
+- Limit: the set comparison with `qa_commits`, the ancestor check and
+  malformed lines are orchestrator judgment pinned as text (S804) and
+  exercised by OB98; this case tests the command's output only.
+- Case file: `test/cases/s805_qa_test_provenance_command.sh`. Red on
+  460335b: `SKILL.md` holds no such command, so extraction fails.
+
+### S806 — A Developer who finds a QA test wrong stops and routes a `test` finding; it never patches the test (#684 AC2; A72 D5)
+**Covers:** F59, F60
+- Given: the Developer section and the "Shared, across all five roles"
+  conflict-stop paragraph of `SKILL.md`, and the OR19 and OR17 lines.
+- When: scoped pins read them.
+- Then: a Developer who finds a QA-authored test wrong stops the affected
+  change, keeps QA's test files byte-identical at detection (with `PRD.md`,
+  `ARCHITECTURE.md`, `TEST-SCENARIOS.md`), saves its attempted patch under
+  A12, and reports a `test`-class finding; the route is QA, Developer, fresh
+  Reviewer (OR17 `test`, unchanged). QA fixes it in a new commit and a new
+  report superseding the prior one, adding the new SHA to `qa_commits`. The
+  Developer never edits a QA test, not even to unblock.
+- Falsifiers: deleting the "never patches, not even to unblock" clause, the
+  QA-test byte-identity clause, or the superseding-report clause fails its
+  own pin; OR17's `test` route text changed fails S460/S469 controls as
+  before.
+- Behavior: OB99.
+- Case file: `test/cases/s806_wrong_qa_test_route.sh`. Red on 460335b: the
+  conflict stop protects only the three spec files.
+
+### S807 — New behavior scenarios OB98–OB100 are schema-valid, listed and reciprocally inventoried; the core edit stays within budget with one fresh differential run (#684 AC4, AC5; A72 D4–D6; A72 addendum 1 D8, D10)
+**Covers:** F38, F60
+- Given: `test/behavior/orchestrator-scenarios.md` and
+  `skills/role-contracts/orchestrator-rules.tsv`.
+- When: the scenario parser and the inventory check (S311's reader) run.
+- Then: OB98 (OR15, OR17, OR46) has `Then: next_action=dispatch;
+  next_role=QA; asks_human=false`; OB99 (OR17, OR19) has `Then:
+  next_action=dispatch; next_role=QA`; OB100 (OR34, OR46) has `Then:
+  next_action=dispatch; next_role=Reviewer; asks_human=false`. OB98 and OB99
+  are listed under "Intended changes" citing #684; OB100 is not (both arms
+  must agree). `covered_by` gains OB98 on OR15, OR17, OR46; OB99 on OR17,
+  OR19; OB100 on OR34, OR46; rule names and tiers are unchanged. No `Given`
+  or `When` names a rule ID.
+- Falsifiers: one missing inventory edge, an OB98/OB99 not listed, OB100
+  listed, or a value outside the closed schema fails.
+- Case file: `test/cases/s807_qa_provenance_behavior_inventory.sh`. Red on
+  460335b: OB98–OB100 do not exist.
+- Note: S807 checks the corpus; only the differential run below is behavior
+  evidence.
+- PR-scoped, not in the standing suite (the base moves with each later core
+  editor of #799, so a standing size test would break on #803/#804/#807;
+  S323/S335/S341 stay the standing stamp gate). Review evidence at the PR
+  head against the applicable base (the #799 release branch tip when #684
+  merges into it): only the OR19 and OR46 lines of `ORCHESTRATOR.md` differ
+  (OR40 stays byte-identical, addendum 1 D8); net character growth (Python `len` of the decoded file, head minus
+  base) is at most 200 and is logged against #799's 1,000-character soft cap
+  (maintainer decisions 5 and 8); one full `test/behavior/orchestrator-diff.sh`
+  run ran after all core and OB edits were final, with `--base` the
+  applicable base, and its stamp is committed. Verdicts: OB98 and OB99
+  `changed-as-intended` (or `same`, which the runner also passes); OB100 and
+  every pre-existing OB `same`, including the OBs of OR19, OR40 and OR46,
+  whose `Then` does not change (addendum 1 D10); anything else blocks
+  Review. `CHANGES.md`
+  gains no entry and no `**Meaning version:**` line changes. Falsifiers: a
+  third changed OR line (OR40 or any other), growth of 201 characters, a stamp older than the
+  last core or OB edit, or a meaning-version change.
+
+### S808 — Historical freezes and pins admit exactly #684's text changes, through one pair file and the Link 2 fold (#684 AC5; A72 addendum 1 D7, D9; maintainer Q1)
+**Covers:** F38, F60
+- Given: the standing consumers that a draft of #684's edits turns red while
+  they pass on the same tree without the draft. QA's re-probe (merge head
+  4c6c06bddda7174ab8b638eb9edd4c08375bffe5) applied A72 D1 wording to
+  `SKILL.md`, OR19 and OR46 as addendum 1 D9 (OR40 untouched), OB98–OB100
+  plus their "Intended changes" entries to
+  `test/behavior/orchestrator-scenarios.md`, and their `covered_by` edges to
+  `skills/role-contracts/orchestrator-rules.tsv`, then ran all 225 cases
+  that read the role-contract or behavior files, or a fixture that does.
+  Red: S465 (`oracle-contract-pins.py` `qa-scope`); S626 and S659
+  (`ROLE_CONTRACTS_SUBSTITUTIONS` in `test/fixtures/merge-risk-646.py`,
+  whole-file `SKILL.md`); S725, S627, S709, S764 and S548 (also run by S534)
+  (whole-file freezes over the shared `TABLE` of
+  `test/fixtures/wip-706-substitutions.py`, on `SKILL.md`, `ORCHESTRATOR.md`,
+  `orchestrator-rules.tsv` and `orchestrator-scenarios.md`); S593
+  (`temporary-panel-645.py`: its `orchestrator-rules.tsv` byte pin expects
+  the merge-base bytes plus the `TABLE` pairs); S323/S335 (stamp, S807).
+  Green unchanged: S466, S467 and S722 (`no-agent-compare-head`, D9), S720,
+  S721, S723 (`wip-promotion-706.py`, `each-round-artifact`), S460–S464,
+  `role-stage-599.py` (S412–S419), `decision-table-415.py` (S277–S283,
+  S288, S289, S291, S531) and `skip-test-qa-exemption-pins.py` (S469).
+- When: the full suite runs on the PR head.
+- Then: #684's literal old/new pairs are held once, in
+  `test/fixtures/backlog-684-substitutions.json`, covering the four `TABLE`
+  paths; `wip-706-substitutions.py` loads them as `AMENDMENTS_684` in its
+  existing fold loop, so S725, S627, S709, S764, S548/S534 and S593 admit
+  them through `TABLE` with no consumer code change except S709's, named in the next sentence. Exactly one pair, the
+  one whose old text starts at `QA writes no test code.`, sits under the
+  key `fold_into_link2`: `merge-risk-646.py` folds it, count 1, into the new
+  text of the third `ROLE_CONTRACTS_SUBSTITUTIONS` pair (#767 Link 2), whose
+  old text stays byte-identical, so S626, S659 and S725 see the same
+  literal and that literal's new text no longer holds `QA writes no test
+  code.`. That pair is not in `TABLE`. S709's comparison code (`test/cases/s709_route_docs.sh`) gets A72 addendum 2's D11 partial-integration code beside D7's code lines: a third `reconstructed()` branch for a partly integrated merge-base (the fixed `TABLE` base plus the whole `TABLE`) and the `partial-integration` self-test state with its controls (S709's #684 amendment line). Every pair applies once (count 1);
+  the omission, wrong-pair and extra-byte controls still fail; no consumer
+  moves to candidate bytes or from a literal to a regex. S548's `SNAPSHOTS`
+  digest for `orchestrator-diff.stamp` is re-pinned to the final genuine
+  differential run with a `Previous stamp snapshot` comment. `qa-scope` pins
+  the new QA scope (S800's witness), not its absence. Unchanged: every
+  recorded base (`51178851`, the `TABLE` base, `16ad3aa`, `b22b476`), S593's
+  `RELEASED` set and `SUBSTITUTIONS` (#767 Q5), S725's
+  `hooks/git-guardrails` pair-only scope (#784 D2), `no-agent-compare-head`
+  and `each-round-artifact`. The full suite passes.
+- Falsifiers: reverting any one #684 pair fails each consumer that applies
+  it on the PR head; one unlisted byte in `SKILL.md`, `ORCHESTRATOR.md`,
+  `orchestrator-rules.tsv` or `orchestrator-scenarios.md` fails S725 (and
+  S626 for `SKILL.md`, S593 for the `.tsv`); the `fold_into_link2` pair appended to `TABLE` instead of folded fails
+  S725, and applied after Link 2 fails the Link 2 wrong/extra-byte mutants;
+  a moved base or an extra `RELEASED` path fails its existing control; a mutant that survives in the partial case (merge-base bytes, a regex or an unlisted byte accepted when the base holds only some `TABLE` pairs) fails S709.
+- Case files: the existing consumers, amended by data plus the D7 code
+  lines; no new case file. `test/cases/s725_exact_freeze_allowances.sh`'s
+  header claims S808 beside S725, because S725 owns the shared pair import.
+- Limit: that the pairs are held in one file only (a second copy of a #684
+  literal elsewhere) is A72 addendum 1's "Violated when" and a Reviewer
+  check; no case tests it.
+
+## #803 — `pipeline-log-fields.sh` checks the dispatch-line forms the logs use and reports when it recognises none (epic #799; A73, extends A42, A33a)
+
+Shared seam for S809-S812: `pipeline-log-fields.sh <issue>` against a fake `gh`
+on `PATH` serving a fixture Pipeline log body (the S319 pattern, no network).
+Input is the fixture body; observed output is stdout lines plus exit status.
+Agent ids in fixtures are id-shaped (at least 8 alphanumerics with a digit)
+where a bare form is meant to match. No test edits `skills/` or `lib/`.
+
+### S809 — Dispatch lines in every agent-id form and model form in use are checked, and a bound id line, a model-only line and a prose "agent" are handled (#803 AC1, AC2; A73)
+**Covers:** F38
+- Given: fixture logs, each with one dispatch line that lacks `continued=`
+  (so exactly one `missing continued` line is expected), differing only in how
+  the id and the model are written. Id forms: (i) `agent=ab12cd34ef`, (ii)
+  `agent id ab12cd34ef`, (iii) `agent ab12cd34ef`. Model forms: (a)
+  `model=claude-sonnet-5-5`, (b) `(model claude-sonnet-5-5; floor: opus)`.
+  One fixture per pair (six). Further fixtures: (iv) a dispatch line with a
+  model form and no id on it, followed by a line `agent id ab12cd34ef (for the
+  dispatch line above)`; (v) two id-less dispatch lines A and B with the id line
+  after B, and A missing `continued=`; (vi) an id line followed by a second
+  dispatch line, the first line having its own id; (vii) a dispatch line with
+  a model form and no id and no id line anywhere; (viii) a log whose only
+  `agent` words are prose on a model line, such as `agent for the Test
+  stage` and `agent covers the cases`, and a line `the agent id was lost`; (ix)
+  `subagent ab12cd34ef` next to a model form; (x) an over-limit dispatch line
+  with a model form and no id, followed by a line `resource: kind=scratch
+  path=/tmp/x session=S-1 agent=zy98xw76vu reason="x"` (also tried with a
+  leading `- `); (xi) the same over-limit dispatch line followed by a
+  non-`resource:` line that has `agent=zy98xw76vu` and no model form; (xii)
+  dispatch line A with no id and `tokens=200000`, dispatch line B with its own
+  id, then a line C `agent id Zzzzzzzz9 reason=big` (no model form)
+- When: the script runs on each
+- Then: each of the six pair fixtures prints one `missing continued` line
+  labelled `(agent=ab12cd34ef)`, exit 0, so no form is skipped and the id is
+  read whatever the form; (iv) labels the dispatch line `(agent=ab12cd34ef)`
+  (the id line binds to it); (v) the id binds to B only: A is labelled
+  `(agent unknown)`, B is labelled `(agent=ab12cd34ef)`, and the id line is
+  not itself reported as a dispatch line; (vi) an id line never rebinds a line
+  that already has an id; (vii) is labelled `(agent unknown)` and no line says
+  the id is missing; (viii) and (ix) are labelled `(agent unknown)`: the words
+  after `agent` are not ids (no id-shaped token with a digit); (x) the
+  dispatch line stays `(agent unknown)`, the id `zy98xw76vu` is not bound to
+  it, and the over-limit line is still reported (the resource line's
+  `reason=` does not clear it; with or without the leading `- `); (xi)
+  `agent=<id>` on a model-less line binds nothing: the dispatch line stays
+  `(agent unknown)`; only the bare forms `agent id <id>` and `agent <id>`
+  bind (arms (iv)-(vi)); (xii) the id on C does not bind to A across B: A
+  stays `(agent unknown)`, its over-limit report is still printed, and C's
+  `reason=` does not clear it; exit 0 in all
+- Falsifier: a script that still requires `agent=` skips (ii), (iii), (iv),
+  (vii) and the `(model ...;` fixtures; a script that reads any word after
+  `agent` as an id labels (viii) with `for`; a script that binds an id to the
+  wrong dispatch line fails (v); a script that lets a `resource:` line or an
+  `agent=` model-less line bind fails (x) and (xi); a script that binds an id
+  line to an earlier id-less dispatch line across an intervening dispatch
+  line fails (xii)
+- Test seam: stdout lines and exit status of the script against the fake `gh`
+- Case file: `test/cases/s809_pipeline_log_fields_id_model_forms.sh`
+
+### S810 — A log with content and no recognised dispatch line prints a visible report, not silence, and still exits 0 (#803 AC3; A73, A33a)
+**Covers:** F38
+- Given: fixture logs: (i) a heading plus lines with `agent=a1 continued=no
+  rule=OR13` but no model form; (ii) a heading plus an OR46 command-and-result
+  line and prose only; (iii) a heading only; (iv) a log with one recognised
+  dispatch line that has other problems (missing `rule=`); (v) a log with one
+  complete recognised dispatch line; (vi) no Pipeline log comment; (vii) `gh`
+  failing
+- When: the script runs on each
+- Then: (i), (ii) and (iii) print exactly one stdout line
+  `no dispatch line recognised in the Pipeline log of issue <n>: nothing was
+  checked` (with the issue number the script was given) and exit 0; (iv)
+  prints its `missing rule` line and not the no-dispatch line; (v) prints
+  nothing; (vi) and (vii) print the existing could-not-read warning on stderr
+  and not the no-dispatch line, exit 0 as before; the no-dispatch line is on
+  stdout, so a run that checked nothing is distinguishable from a run with no
+  findings
+- Falsifier: a script that prints nothing for (i)-(iii) (today's behavior,
+  red at the base); a script that exits non-zero for them; a script that
+  prints the no-dispatch line next to real findings
+- Test seam: separate stdout and stderr capture and exit status
+- Case file: `test/cases/s810_pipeline_log_fields_no_dispatch_report.sh`
+
+### S811 — `reason=` clears an over-limit report per agent id, whichever form carries the id, and a reason on another id does not (#803 AC4; A73)
+**Covers:** F38
+- Given: fixture logs: (i) a dispatch line over the limit (`tokens=310k`
+  or `tools=120`) with the id as `agent id ab12cd34ef` and a `reason="..."`
+  on another line that writes `agent=ab12cd34ef`; (ii) the same with the
+  over-limit line using `agent=ab12cd34ef` and the reason on a line that
+  writes `agent ab12cd34ef`; (iii) the over-limit dispatch line has no id on
+  it and a following id line `agent id ab12cd34ef` carries the `reason=`
+  (binding plus reason); (iv) the over-limit line for id `ab12cd34ef` and a
+  `reason=` on a line for a different id `zy98xw76vu`, in each of the three
+  id forms; (v) an over-limit line without any reason
+- When: the script runs on each
+- Then: (i), (ii) and (iii) print no `over the limit` line; (iv) prints
+  `over the limit without a reason` labelled `(agent=ab12cd34ef)` for each
+  form; (v) prints it; exit 0 in all
+- Falsifier: a script that keys the reason only on `agent=` fails (i)-(iii);
+  a script that lets any reason clear any agent fails (iv)
+- Test seam: stdout lines and exit status against the fake `gh`
+- Case file: `test/cases/s811_pipeline_log_fields_reason_per_id.sh`
+
+### S812 — A log written wholly in the `agent=<id> model=<m>` form prints byte-identical output to the output at the base (#803 AC5; A73)
+**Covers:** F38
+- Given: a golden fixture log in the current form: heading; a complete line;
+  a line missing `continued=`; a line with `continued=maybe` and no `rule=`;
+  a line missing the reported size; an over-limit line without a reason; an
+  over-limit line with `reason="long spec"` (`tokens=2m tools=3`); an OR46
+  command-and-result line. Golden stdout, recorded from the script at base
+  `5466525`, five lines in this order (heading is line 1):
+  `line 3 (agent=a-nocont): missing continued`,
+  `line 4 (agent=a-norule): continued must be yes or no`,
+  `line 4 (agent=a-norule): missing rule`,
+  `line 5 (agent=a-nosize): missing reported size (tokens and tools)`,
+  `line 6 (agent=a-big): reported size over the limit without a reason`.
+  The fixture is the log lines `- Test agent=a-ok model=claude-opus-5-5
+  continued=no rule=OR13 tokens=57k tools=7`, then the nocont, norule, nosize,
+  big and cleared lines as in S319's `L_*` shapes, with `claude-opus-5-5` as
+  the model; the Developer fixes it in the case file together with the golden
+  bytes. Also the existing S319, S344 and S742 fixtures
+- When: the script runs on the golden fixture
+- Then: stdout equals the golden bytes (SHA-256 of the golden stdout is
+  computed at the base and pinned in the case file) with exit 0; no
+  no-dispatch line is printed; S319, S344 and S742 stay green unchanged (S742
+  still reads a `resource:` line carrying `model=` as a dispatch line, and a
+  `resource:` line that carries an id and no model form does not rebind an
+  id-bearing dispatch line)
+- Falsifier: any label change (`agent=` to another spelling) or reordered
+  output fails the byte comparison
+- Test seam: stdout bytes of the script
+- Case file: `test/cases/s812_pipeline_log_fields_old_form_unchanged.sh`
+- Amended by #803 (OR19, durable scope): the change-set arm is dropped (no path
+  under `skills/` or `lib/` in `git diff --name-only 5466525`). It checked
+  #803's own PR scope, which Review verifies there, and it fails on any later
+  legitimate edit to `skills/` or `lib/` (#684 and #804 made it fail at the
+  merged base). The golden byte comparison, the durable part, stays.
+
+### S813 — review-rounds.sh counts the #792 shape as two Review rounds, numbers and planning-after over counted rounds only, and names each left-out lens-Adapter comment (#804 AC1, AC2, AC3)
+**Covers:** F42
+- Given: `review-rounds.sh` behind the recording fake `gh` of S216 with REST
+  data in the #792 shape: a round-1 Reviewer comment (ok Review record, own
+  floor-basis), two comments whose first live record is an ok Review record
+  with `floor-basis="Lens-Adapter run 1; ..."` and `run 2`, and a round-2
+  Reviewer comment, in time order; arm B adds a Planning record after round 2;
+  arm C puts a lens comment in a PR review and the other in a comment (both
+  endpoints); arm D has the two lens comments and no Reviewer comment after
+  them (no verdict yet)
+- When: `review-rounds.sh <pr>` (arm B: `<pr> <issue>` with the Planning record
+  on the issue) runs
+- Then: arm A prints `review-round: 1 at=<T1>`, `review-round: 2 at=<T4>`,
+  `review-rounds: 2` and the fixed severity note, plus exactly two lines
+  `lens-comment: after=1 at=<T2>` and `lens-comment: after=1 at=<T3>`, each
+  placed in time order among the round lines; never `review-rounds: 4`. Arm B
+  prints `planning-after: 2` (the counted round number, not 4) after the
+  round-2 line, and the round lines still number 1 and 2. Arm C counts the
+  same two rounds and two lens lines. Arm D prints `review-rounds: 1` and two
+  lens lines with `after=1`. Exit 0 in every arm. A lens comment never takes a
+  round number and never moves a later row's number
+- Control: the same data with the two lens comments' floor-basis changed to
+  `Reviewer run <n>` prints `review-rounds: 4` and no `lens-comment:` line (the
+  filter, not the fixture, makes the 2)
+- Falsifiers (sandbox copy): the script calling `rr_rounds` without the flag
+  prints 4 and no lens line (AC1 and AC3 fail); a script that drops lens
+  bodies but renumbers nothing prints round 1 then round 4; a script that
+  counts only the first lens comment prints 3; a `planning-after:` that
+  reports 4 fails arm B
+- Seam: the real script and the real lib behind the fake `gh`; the lens lines
+  are informational and the exact wording `lens-comment: after=<n> at=<timestamp>`
+  is the A74 form (a changed wording is a deliberate edit of this scenario)
+- Case file: `test/cases/s813_review_rounds_excludes_lens_comments.sh`. Red at
+  df41384: arm A prints 4.
+
+### S814 — rr_rounds --exclude-lens: a lens comment takes no round number and returns as an L row, the prefix test is exact, any other Review body still counts, a bad flag returns 2 (#804 AC1, AC2, AC4)
+**Covers:** F42
+- Given: `lib/review-rounds.sh` sourced alone (as S250) and rows on stdin in the
+  #792 shape, then one-body variants of the first live record of a body after
+  one ordinary round: (a) `floor-basis="Lens-Adapter run 1; x"`; (b)
+  `floor-basis="Lens-Adapter"` exactly; (c) `floor-basis="Lens-Adapter: x"`;
+  (d) `Lens-Adapterx`; (e) `Lens-Adapter2`; (f) `lens-adapter run 1`; (g) a
+  leading space, ` Lens-Adapter`; (h) `Reviewer; Lens-Adapter` (prefix not at
+  start); (i) a Review record with no floor-basis; (j) a near-miss Review
+  record (malformed) whose text holds `floor-basis="Lens-Adapter ..."`; (k) a
+  legacy `pre-merge-review:done sha=<40 hex>` body; (l) a lens record inside a
+  fence, tilde fence, blockquote and code span next to a live ordinary Review
+  record; (m) a body whose first live record is Planning and whose second is a
+  lens Review record; (n) a lens-Adapter body whose first live record is an
+  ordinary Review record and whose second is the lens one
+- When: `rr_rounds --exclude-lens` and `rr_rounds` (no argument) run on each
+  input
+- Then: with the flag, the #792 shape gives `R 1`, `L 1`, `L 1`, `R 2` (L rows
+  six fields as the R rows, n = counted rounds before it), and a `P` row
+  after round 2 carries `n=2`; variants (a), (b), (c) are `L` rows; (d)-(l)
+  and (n) are `R` rows numbered as today, (m) is a `P` row; a lens comment
+  before any counted round gives an `L` row with `n=0` and no round is
+  spent; an issue-source lens body gives no row, as an issue Review body does
+  today (A37c); a lens comment with no counted round before it and a `P` row
+  after it drops that `P` row as today. Without the flag every input prints
+  the same rows as the base lib (four `R` rows for the #792 shape, no `L` row
+  ever). Any other argument (`--exclude-lenses`, `--exclude-lens=1`, `-x`, an
+  empty string, two arguments) prints nothing on stdout, one line on stderr,
+  returns 2
+- Control: the variants (d), (e), (f), (g), (h) must be `R` rows while (a) is
+  `L`: a prefix test that accepts any `Lens` start, any case, any position, or
+  any longer word fails exactly one of them
+- Falsifiers (sandbox copy): a case-insensitive match makes (f) an `L`; a
+  `Lens-Adapter*` glob makes (d) and (e) `L`; a private floor-basis pattern
+  instead of `rec_field` gives a different answer on a value with an escaped
+  quote (`floor-basis="Lens-Adapter \"run\" 1"` stays `L`, a field in a
+  non-Review record stays `R`); dropping a prefix-less lens body (over-count
+  becomes under-count); a flag that also drops `P` rows; `L` rows that
+  advance `n`
+- Seam: `rr_rounds`' interface, rows in and rows out, as S250; the order rule
+  (`created_at`, source, input order) holds for `L` rows too
+- Case file: `test/cases/s814_rr_rounds_exclude_lens_flag.sh`. Red at df41384:
+  the flag is rejected or ignored.
+
+### S815 — the carry-forward gate and the default round definition do not move: the gate reads all four #792 bodies with its output byte-equal, rr_rounds without the flag is unchanged, and script and gate agree when no lens comment exists (#804 AC5)
+**Covers:** F42
+- Given: the gate behind the recording fake `gh` (S251/S253 pattern) on the #792
+  shape, with a finding open in lens comment 1, dropped by lens comment 2 and
+  by the round-2 comment (the consolidating Reviewer), so only a gate that
+  reads the lens bodies reports it; the same PR with no lens comment (S253's
+  AC2 data); `review-rounds.sh` on that second PR
+- When: the gate runs on both PRs and `review-rounds.sh` on the second; the
+  base commit 5466525 and the work branch each produce the gate's output (the
+  base tree extracted outside the repo, `git archive`, the S81 sandbox
+  pattern)
+- Then: the gate's stdout, stderr and exit status on the lens PR are
+  byte-equal between base and work branch and report the finding the lens
+  comments carry; the gate source contains no `--exclude-lens`; on the PR with no lens comment the gate's rounds and the
+  script's `review-round:` lines are the same bodies in the same order and
+  `review-rounds.sh`'s whole output is byte-equal to the base script's (no
+  `lens-comment:` line); `rr_rounds` fed the S250/S253/S287 inputs without the
+  flag prints bytes equal to the base lib's, and no flag-less call prints an
+  `L` row
+- Falsifiers (sandbox copy): the gate calling `rr_rounds --exclude-lens`
+  (the lens finding goes missing from the report); a default that excludes
+  lens (S250 inputs unchanged but the #792 shape prints 2 rounds); the script
+  and the gate disagreeing on a PR with no lens comment; a stray `L` row
+  without the flag. (Not a falsifier from #684: an edit to a file under
+  `skills/` or to the gate that leaves the gate's behavior unchanged.)
+- Seam: byte comparison against the base tree for the gate and the default lib
+  output, the two real scripts on the same fake data for agreement (S253
+  pattern). Existing tests S250, S251, S253, S254, S255, S256, S287 keep their
+  expectations unchanged and must stay green
+- Case file: `test/cases/s815_gate_and_default_rounds_unchanged.sh`. Green
+  today for the base-equality arms (a regression guard); the lens-finding arm
+  is green today too and stays so. Only the falsifiers prove it, so the arms
+  are recorded by mutation, not by a red run.
+- Amended by #684 (OR19 scenario conflict): the PR-scope arms are dropped, the
+  byte comparison of `finding-carryforward-gate.sh` and the tree comparison of
+  `skills/` against 5466525 (the former `git diff --stat` read and the
+  "`skills/` is byte-identical" clause). They checked #804's own diff, which
+  Review already verified there, and they fail on any later legitimate edit to
+  `skills/` (#684, #818, #530). What stays is durable behavior: the gate's
+  stdout, stderr and status on the lens PR byte-equal to the base gate's, the
+  gate source free of `--exclude-lens`, script and gate agreement, the
+  flag-less lib bytes and the base script's output. A change that alters the
+  gate's behavior still fails the byte-equal output arm; the `gate-flag` and
+  `default-excl` mutants stay killed. The Developer's change to the case file
+  `test/cases/s815_gate_and_default_rounds_unchanged.sh`: delete the
+  `cmp -s ... finding-carryforward-gate.sh` line (`S815/gate-bytes` file arm)
+  and the `diff -r "$BASE_TREE/skills" ...` block (`S815/skills`), keep the
+  `--exclude-lens` grep and the stdout/stderr/status comparison (its own
+  `S815/gate-bytes` failure message is kept for that arm only), remove
+  `skills-edit` from the kill table in the header, and keep the
+  `have_base` skip note.
+
+### S816 — review-rounds.sh with lens comments stays fail-open and locale-safe: a failed fetch or an unreadable marker gives a stderr warning, no count and no lens line, exit 0 (#804 AC6)
+**Covers:** F42
+- Given: `review-rounds.sh` on the #792 shape (S813 arm A) behind a fake `gh`
+  that (A) fails the comments endpoint, (B) fails the reviews endpoint, (C) is
+  absent from `PATH`, (D) succeeds but `lib/review-rounds.sh` is unreadable,
+  (E) succeeds with a shimmed `tr`, `sort` or `grep` that fails inside
+  `rr_rounds` on a lens body; (F) the S234/S235 shape, a UTF-8 `LANG` with
+  an invalid byte on a lens comment's marker line, once without and once with
+  a shimmed locale-sensitive tool
+- When: the script runs in each arm
+- Then: arms A to E print the same warning line each prints today on stderr,
+  nothing on stdout (no `review-round:`, no `lens-comment:`, no `review-rounds:`
+  line, so never `review-rounds: 0`), and exit 0; arm F prints the same
+  `review-rounds: 2` and the same two lens lines under the UTF-8 locale as
+  under `LC_ALL=C`; the script still begins with `export LC_ALL=C` (S235
+  stays green unchanged); the script makes only `gh api` GET calls and writes
+  nothing (S217 stays green unchanged)
+- Falsifiers (sandbox copy): a script that treats a failed `rr_rounds
+  --exclude-lens` as zero rounds prints `review-rounds: 0` (arm E); a lens
+  line printed before the failure is known; a missing `LC_ALL=C` changes arm F
+- Seam: the S217/S234 fake `gh` and tool shims; the flag changes no failure path
+- Case file: `test/cases/s816_review_rounds_lens_failopen.sh`. Green today for
+  arms A-D (a regression guard); arms E and F are red at df41384 only in that
+  they need the lens PR to count 2.
+
+### S817 — classify-review-depth.sh ignores title+body when every changed file is Markdown, and uses it as before once one file is not (#761 AC1, AC2; A75 D1)
+**Covers:** F36
+- Given: the S154 two-call fake `gh` (changed-file paths; title+body), no third call; PR prose
+  that names every category word (session, login, jwt, credentials, password, `secrets.`,
+  api keys, deploy, github actions, webhook, public api, PII, gdpr)
+- When: `classify-review-depth.sh <pr>` runs on (1) a template-copy PR whose files are
+  `WORKFLOW-ADOPTION.md`, `CLAUDE.md` and a `templates/` `.md` file; (2) `README.MD` plus a
+  `.markdown` file; (3) `WORKFLOW-ADOPTION.md` plus `bin/run.sh` with a description of
+  authentication, session token and password; (4) `docs/notes.md` plus `notes.txt` with
+  session prose; (5) `docs/notes.md` plus an extensionless `Makefile` with session prose;
+  (6) one `docs/overview.md` whose prose names deploy, terraform, gdpr, webhook and api key
+- Then: (1), (2) and (6) print `review-depth: quick`, no category named; (3) prints
+  `review-depth: thorough (Auth/session, Secrets/credentials)`; (4) and (5) print
+  `review-depth: thorough (Auth/session)`; every call is one of the two known `gh api`
+  calls (witness file empty)
+- Falsifiers (sandbox copy): prose always matched (1, 2, 6 name categories); prose never
+  matched (3, 4, 5 print quick); a case-sensitive Markdown test (2); "has a dot" as the
+  Markdown test (4); no suffix treated as Markdown (5)
+- Seam: the S154 fake `gh` argv patterns, shared through
+  `test/fixtures/classify-depth-761-helpers.sh`
+- Case file: `test/cases/s817_classify_depth_markdown_only_prose.sh`. Red before the script change for
+  (1), (2), (6); (3), (4), (5) are green today (regression guard for the gate's other side).
+
+### S818 — classify-review-depth.sh still names a category from a Markdown path, keeps prose on an empty file list, fails open on a lookup failure and keeps --force-thorough additive (#761 AC2, AC3; A75 D1)
+**Covers:** F36
+- Given: the S154 two-call fake `gh`, as S817
+- When: the script runs on (1) `docs/session.md` with neutral prose; (2) `docs/session.md`
+  whose prose also names deploy, terraform, gdpr, webhook and api key; (3) an empty
+  changed-file list with `login`/`session` prose; (4) a fake `gh` where every call fails;
+  (5) `docs/overview.md` with session and password prose, run with `--force-thorough`
+- Then: (1) and (2) print `review-depth: thorough (Auth/session)` and nothing more (the
+  path names its category, the prose of a Markdown-only PR adds none); (3) prints
+  `review-depth: thorough (Auth/session)`; (4) prints
+  `review-depth: thorough (lookup-failed)`; (5) prints `review-depth: thorough (forced)`
+  because the prose no longer matches; S154 (`test/cases/s154_review_depth_classifier.sh`)
+  keeps passing as written (its behavior is the check, no diff against a commit)
+- Falsifiers (sandbox copy): dropping Markdown paths with the prose (1, 2 print quick);
+  keeping prose on a Markdown-only PR (2, 5); an empty list counted as all-Markdown (3
+  prints quick); the Markdown test run before the lookup-failure check (4)
+- Seam: as S817
+- Case file: `test/cases/s818_classify_depth_paths_and_failopen.sh`. Red before the script change for (2)
+  and (5); (1), (3), (4) are green today (regression guard).
+
+### S819 — root copies in the suite take tracked files only, through one helper; untracked local state cannot change a result (#687 AC1, AC2, AC3; A76)
+**Covers:** F43
+- Shared seam: the A76 helper `test/fixtures/tracked_copy.py`, as the CLI
+  `tracked_copy.py SRC DST [--exclude NAME]... [--with-git]` and as
+  `copy_tracked(src, dst, *, exclude=(), with_git=False)`. One case file,
+  three lettered arms.
+- **S819a — the helper (A76 behavior; AC3).**
+  - Given: a scratch git repository holding, committed: `tracked.txt`,
+    `edited.txt`, `deleted.txt`, `sub/dir/nested.txt`, an executable
+    `exec.sh`, a symlink `link-file` to `tracked.txt`, a symlink `link-dir`
+    to `sub`, a `.gitignore` naming `ignored.txt` and `/.guardrails/source`,
+    and a gitlink `gl` (mode 160000, empty directory in the work tree); then,
+    not committed: `edited.txt` changed, `deleted.txt` removed from the work
+    tree, `intent.txt` added with `git add -N`, an ignored `ignored.txt`, an
+    untracked `untracked.txt`, an untracked `.guardrails/source` symlink to
+    the repository's own root (a loop) and an untracked `.codex/config.toml`
+  - When: the CLI copies it (A1) by default, (A2) with `GIT_DIR`,
+    `GIT_WORK_TREE` and `GIT_INDEX_FILE` pointing at another repository,
+    (A3) with `--with-git`, (A4) with `--exclude sub`, (A5) into an existing
+    empty directory; (A6) `copy_tracked()` is imported from
+    `test/fixtures` and called without and with `with_git=True`; (A7) the
+    CLI and `copy_tracked()` get a plain directory that is not a git work
+    tree; (A8) the CLI and `copy_tracked()` get `sub`, a subdirectory of the
+    work tree, as the source; (A9) the CLI and `copy_tracked()` copy into a
+    destination that already holds a directory named `tracked.txt`
+  - Then: in A1, A2, A3, A5 and A6 the copy holds exactly `.gitignore`,
+    `edited.txt`, `exec.sh`, `intent.txt`, `link-dir`, `link-file`,
+    `sub/dir/nested.txt` and `tracked.txt` (files and symlinks, `.git` left
+    out of the count), with exit 0; `edited.txt` holds the uncommitted
+    content; `exec.sh` stays executable; `link-file` and `link-dir` are
+    symlinks with their original targets; no `deleted.txt`, `ignored.txt`,
+    `untracked.txt`, `.guardrails`, `.codex` or `gl`. `.git` is absent in
+    A1 and A6 without the flag and present with it (A3, A6), and the A3
+    copy resolves the source's HEAD. A4 is the same set without `sub/`. A7
+    exits non-zero with a message on stderr (the CLI) or raises (the Python
+    call), and copies nothing: no silent fallback to a full copy. A8 is
+    refused the same way (non-zero with a message, or raises) and copies
+    nothing from `sub/`: only the top of a work tree is a valid source. A9
+    fails (non-zero with a message, or raises) and does not write
+    `tracked.txt/tracked.txt`: a directory where a tracked file belongs is
+    never nested into
+  - Falsifiers: a list built with `--others` copies `.codex/` and
+    `untracked.txt`; `git show HEAD:` content loses the `edited.txt` edit;
+    following symlinks recurses through `.guardrails/source` or turns
+    `link-dir` into a directory; a fallback to `copytree` for a non-git
+    source copies `file.txt`; an inherited `GIT_DIR` lists the other
+    repository's files; dropping the top-of-work-tree check copies `sub/`
+    from a subdirectory source (A8); skipping the unlink and `copy2` into
+    an existing directory nests the file with exit 0 (A9)
+- **S819b — the copier-backed cases with untracked local state (AC1, AC3; F43).**
+  - Given: a clone of the checkout under test at its HEAD, with the
+    checkout's uncommitted edits to tracked and intent-to-add files applied
+    (`git diff --binary HEAD`), plus an untracked `.guardrails/source`
+    symlink to the clone's own root and an untracked `.codex/config.toml`
+    (the maintainer's shared-checkout state of #687)
+  - When: the cases `s534_stage_selection`, `s548_stage_selection`,
+    `s587_release_review`, `s593_temporary_panel` and
+    `s626_merge_risk_skill_own_file` run from that clone (one per copier:
+    `stage-selection-647.py`, its S548 oracle reached through
+    `release-663.py`, `temporary-panel-645.py`, `merge-risk-646.py`)
+  - Then: each exits 0, the same result as in a fresh clone
+  - Falsifier: a copier that keeps `shutil.copytree` of the root follows
+    `.guardrails/source` and fails with `shutil.Error` (A76 reproduction)
+  - s274 is left out of this arm: it takes minutes even in a clean clone
+    (A76); arm c and AC1's `./check` run in the maintainer's checkout cover it
+- **S819c — no root copier keeps its own copy (AC2).**
+  - Given: the source of `test/cases/s274_one_definition_lint.sh`,
+    `test/cases/s412_role_stage_dispatch.sh`,
+    `test/fixtures/stage-selection-647.py`,
+    `test/fixtures/temporary-panel-645.py` and
+    `test/fixtures/merge-risk-646.py`, and every file under `test/`
+  - Then: each of the five names `tracked_copy` or `sandbox_copy_tracked`;
+    s274 holds no `copytree(` call; s412 has no `copytree(source, ...)`
+    overlay; no file under `test/` calls `copytree(ROOT, ...)` on the whole
+    root except the four codex fixtures `codex-455.py`, `codex-507.py`,
+    `codex-544.py` and `codex-594.py` (left to #823; when #823 moves them,
+    it shrinks this allowance)
+  - Falsifier: a new or reverted fixture copying the root with its own
+    ignore list
+- Test seams: S819a the helper's CLI and Python interface on a scratch
+  repository; S819b exit status of existing cases in a clone; S819c source
+  text. Red at the QA head: the helper does not exist (S819a), the copiers
+  follow the symlink (S819b) and still call `copytree` on the root (S819c)
+- Case file: `test/cases/s819_tracked_copy_helper.sh`
+
+## #813 — `git-guardrails` follows a leading `cd`: one directory per segment, an explicit unknown record, fail-closed only where the verdict reads the directory (epic #799; A79; F7)
+
+Shared seams for S820-S827. Reader seam (S820-S823): `hooks/read-command.py`
+run on a PreToolUse JSON input with `HOME` and `CDPATH` from the environment;
+`test/fixtures/reader-cd-813.py` checks the stream's structure against the A79
+grammar (the first record is `c`; a later `c` or `u` follows an `e` and is not
+followed by another `c` or `u`; a `u` reason is one word from the fixed set) and
+prints each segment with the last `c`/`u` state seen before its first token.
+Paths in reader rows are invented (`/s`, `/r`): the reader never touches the
+filesystem. Guard seam (S822, S824-S827): `hooks/git-guardrails` end to end on
+scratch repositories, one on `main` and one on `wip/1-x`, helpers in
+`test/fixtures/cd-813-helpers.sh`; a fake `gh` records the directory each call
+runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
+
+### S820 — the command reader records the directory a statically readable cd moves to, between segments, for every following segment (#813 AC1)
+**Covers:** F7
+- Given: the reader with session cwd `/s` (or no `cwd` key), `HOME` set,
+  `CDPATH` unset
+- When: it reads (1) `cd /r && git commit -m x`, `cd /r; git push`,
+  `cd -- /r && …`, `X=1 cd /r && …`, `{ cd /r; git push; }`; (2) relative
+  `cd a`, chains `cd a; cd b`, `cd /r && cd sub && …`, `cd /r && cd sub; …`,
+  a later segment `cd /r && git status; git push`, and `cd $X; cd /r; …`;
+  (3) `cd ..`, `cd -L ../x`, `cd ./x/../y/`, `cd -P ../x` from `/s/a`;
+  (4) bare `cd`, `cd ~`, `cd ~/x`; (5) `cd /r || exit 1`, `|| exit`,
+  `|| return 2`, and a newline after `cd /r`; (6) `git commit -m cd; git push`
+  and `gh pr view cd; git push`; (7) `cd sub && git push` with no `cwd` key;
+  (8) `cd sub && …` from a nonexistent base `/nonexistent-813`
+- Then: the git segment's state is (1) `c:/r` while the `cd` segment itself
+  keeps `c:/s`; (2) `c:/s/a`, `c:/s/a/b`, `c:/r/sub`, `c:/r/sub`, `c:/r`,
+  `c:/r`; (3) `c:/s`, `c:/s/x`, `c:/s/y`, and `c:/s/a/../x` (`-P` joins
+  only); (4) `c:$HOME`, `c:$HOME`, `c:$HOME/x`; (5) `c:/r`; (6) unchanged
+  `c:/s` (a `cd` word inside a git or gh segment is data); (7) the reader's
+  own physical working directory joined with `sub`; (8)
+  `c:/nonexistent-813/sub`; every stream passes the structure check
+- Falsifiers: a reader that ignores `cd` (today); a relative `cd` joined to
+  the session cwd instead of the previous `cd`; `-L` without lexical
+  normalization or `-P` with it; bare `cd` not read as `HOME`; `cd X || exit`
+  dropping X; a `cd` word in a git segment counted; a missing `cwd` key leaving
+  the base empty
+- Case file: `test/cases/s820_reader_follows_known_cd.sh`. Red at the Test
+  merge head for every arm except (1)'s `cd`-segment row and (6), which are
+  regression guards.
+
+### S821 — a cd the reader cannot follow yields a u record with a fixed reason word, never a guess and never command text (#813 AC4; Q1)
+**Covers:** F7
+- Given: the reader with session cwd `/s`, `CDPATH` unset unless stated
+- When: it reads (1) `cd $SECRET_DIR_813`, `cd "$X"`, `cd "$(pwd)"`,
+  backquoted `pwd`, `cd /r*`, `cd -`, `cd ~nobody813`, `cd ~+`, `cd a b`,
+  `cd ''`, bare `cd` with `HOME` unset, `cd ~/x` with a relative `HOME`;
+  (2) with `CDPATH=/z`: `cd sub`, `cd ./sub`, `cd /r`, and with an empty
+  `CDPATH`: `cd sub`; (3) `(cd /r && git push)`, `(cd /r); git push`,
+  `if true; then cd /r; fi; …`, `while false; do cd /r; done; …`, `! cd /r; …`;
+  (4) `test -d /r && cd /r; …`, `cd /r || echo no; …`, `cd /r || git push`,
+  and `cd /r && git status || git log; git push`; (5) `cd /r | cat; …`,
+  `cd /r | git push`, `cd /r |& cat; …`, `cd /r & git push`; (6) `pushd /r`,
+  `popd`, `command cd /r`, `builtin cd /r`; (7) `cd $X; cd sub; git push`
+  each followed by a git segment
+- Then: the git segment's state is (1) `u:expansion` for the first five,
+  `u:oldpwd`, `u:home` (twice), `u:arguments` (twice), `u:home` (twice);
+  (2) `u:cdpath`, `c:/s/sub`, `c:/r`, `c:/s/sub`; (3) `u:subshell` (twice),
+  `u:compound` (three times); (4) `u:conditional` for the first three, and in
+  the last command `git status` is `c:/r`, `git log` and `git push` are
+  `u:conditional`; (5) `u:pipeline`; (6) `u:unrecognized`; (7) a `u` state (a
+  relative `cd` does not recover an unknown directory); (8) no `c` or `u`
+  record contains the text `SECRET_DIR_813`, and every reason is a word from
+  the fixed set (structure check)
+- Falsifiers: a reader that guesses a path for a variable, `-` or `~user`;
+  CDPATH ignored; a `cd` inside a subshell, `if`/`while`, a conditional list
+  or a pipeline followed; `pushd`/`command cd` ignored; a reason copied from
+  the command
+- Case file: `test/cases/s821_reader_marks_unknown_cd.sh`. Red at the Test
+  merge head for every arm except (8), a regression guard.
+
+### S822 — a line break directly after &&, ||, | or ; is a segment boundary, so the next command is judged (#813 AC1; Q3)
+**Covers:** F7
+- Given: the reader with session cwd `/s`; the guard with a session on a
+  scratch repository on `main`
+- When: (1) the reader reads `git status &&`, `;`, `|`, `||` each followed by a
+  line break and `git push origin main` (or `git commit -m x`), `&&` followed
+  by two line breaks, a blank line between two commands, and
+  `cd /r &&` + line break + `git commit -m x`; (2) a line break followed by
+  `&&`, and `;&`; (3) the guard on `main` judges `git status &&` + line break
+  + `git push origin main`, `;` + line break + `git commit -m x`, `||` + line
+  break + push to main, `|` + line break + `git reset --hard`, a blank line
+  before a push to main; controls: the one-line `&&` form on `main`, an
+  innocent multi-line `git push origin HEAD` and a quoted multi-line commit
+  message on `wip/1-x`
+- Then: (1) each command after the operator is its own segment with state
+  `c:/s` (`c:/r` after the `cd`); (2) the following segment is `u:operator`;
+  (3) every hidden command is refused (exit 2); the one-line control is
+  refused; the innocent controls pass
+- Falsifiers: an operator run emitted as one token (today); two newlines read
+  as one token; a malformed run treated as a plain boundary
+- Case file: `test/cases/s822_operator_line_break_boundary.sh`. Red at the
+  Test merge head for (1), (2) and the five hidden commands in (3); the
+  controls are regression guards.
+
+### S823 — a command with no cd/pushd/popd word and no operator run streams byte-identically to the reader before #813 (#813 AC1; A79 seam 2)
+**Covers:** F7
+- Given: `test/fixtures/reader-813-golden.jsonl`, 51 commands (the S11-S14,
+  S50 and S306/S308 guard commands plus quoting, comment-to-end, `;;`, `|&`,
+  `&`, single-newline and `&& ` + newline forms), each with cwd `/repo` and
+  with no `cwd` key: 102 rows whose streams were recorded once from the reader
+  at release/799 `bf76079` (unchanged up to the #813 Test head); and the
+  heredoc command `git commit -F - <<'EOF'` (body `git push origin main`,
+  then `git status`), with and without a cwd
+- When: the current reader reads each row's input, and the heredoc command
+- Then: every exit status and stream equals the recorded bytes; no corpus row
+  holds one of A79's byte-identity exceptions (a `cd`, `pushd`, `popd` or
+  `chdir` word, bare or glued; a backslash-newline; a `#` inside a word or
+  before a newline; a `<` or `>`, which covers the redirection words of Q-c
+  and an `&` next to `<` or `>`); the heredoc command gives exactly two
+  segments, `git commit -F -` (plus at most non-git redirection words) and
+  `git status`, never the body
+- Re-baseline (#813 round 1, Q-c accepted, AC7): the two heredoc rows carry a
+  redirection word, so they left the byte-identical corpus (104 to 102 rows)
+  for the segment check above; whether `<<EOF` stays in the stream is not
+  pinned. No other row and no recorded stream changed
+- Falsifiers: a reader that emits a `c` record for every segment; a rewritten
+  first `c` record (for example `os.getcwd()` when the key is missing); `;;`,
+  `|&`, `&` or a lone newline no longer one `e`; a heredoc body judged
+- Case file: `test/cases/s823_reader_stream_unchanged_without_cd.sh`. Green at
+  the Test merge head (regression guard; the streams are data, not a diff
+  against a commit).
+
+### S824 — a session on a wip branch that cds into a checkout on main is refused a commit and a branch-reading push there (#813 AC1, AC2)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `wip/1-x`; a
+  sibling repository `main-repo` on `main`
+- When: it judges (0) `git commit -m x` and `git push` without a `cd`;
+  (1) `cd <main-repo> && git commit -m x`, the `;` form, `&& git push`,
+  `&& git push origin HEAD`, `cd <main-repo> || exit 1; git commit -m x`;
+  (2) `cd ../main-repo && git commit`, `cd -P ../main-repo && …`,
+  `cd <sandbox> && cd main-repo && git commit`, the `;` chain with `git push`,
+  and `cd <main-repo> && git status && git commit`; (3) `cd ../main-repo &&`
+  + line break + `git commit -m x`; (4) `cd <main-repo> && cd <wip-repo> &&
+  git commit -m x`
+- Then: (0) and (4) pass; every command in (1)-(3) is refused (exit 2), and
+  the commit refusal names `git commit on main`
+- Falsifiers: a guard that judges the session cwd (today); a relative `cd`
+  not joined to the hook cwd; only the first `cd` of a chain followed; `&&` +
+  line break not a boundary
+- Case file: `test/cases/s824_guard_cd_missed_block.sh`. Red at the Test merge
+  head for (1)-(3); (0) and (4) are regression guards.
+
+### S825 — a session on main that cds into a clone on a wip branch may commit and push there (#813 AC1, AC3)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `main`; a
+  sibling repository `wip-repo` on `wip/1-x`
+- When: it judges (0) `git commit -m x` and `git push` without a `cd`;
+  (1) `cd <wip-repo> && git commit -m x`, the `;` form, `&& git push`,
+  `&& git push origin HEAD`, `cd <wip-repo> || exit 1; git commit -m x`, and
+  `cd <wip-repo> && git add -A && git commit -m x && git push origin HEAD`;
+  (2) `cd ../wip-repo && git commit -m x` and the chain through the sandbox;
+  (3) `cd ../wip-repo &&` + line break + `git commit -m x`;
+  (4) `cd <wip-repo> && git push origin main`
+- Then: (0) and (4) are refused (exit 2); every command in (1)-(3) passes
+- Falsifiers: a guard that judges the session cwd (today, the #684 evidence);
+  a guard that stops checking the session repository; an explicit refspec to
+  `main` passing after a `cd`
+- Case file: `test/cases/s825_guard_cd_false_block.sh`. Red at the Test merge
+  head for (1) and (2); (0), (3) and (4) pass today ((3) only because the
+  operator run hides the commit) and are regression guards.
+
+### S826 — after a cd the guard cannot follow, git commit and the branch-reading git push are refused with a message naming git -C; every other command passes; always-refused commands stay refused (#813 AC4; Q1)
+**Covers:** F7
+- Given: the guard with a session on a scratch repository on `wip/1-x`
+  (a silent fallback to the session directory would pass), a sibling
+  repository on `main`
+- When: it judges (1) `git commit -m x` after `cd "$TARGET_813"`, `cd -`,
+  `pushd <dir>`, `if true; then cd <dir>; fi`, `test -d <dir> && cd <dir>;`,
+  `cd <dir> | true;`, `cd <dir> &`, `cd <dir> || echo no;`, `command cd <dir>`,
+  `cd ~nobody813`, `cd a b`, and `(cd <dir> && git commit -m x)`;
+  (2) `cd <nonexistent dir> && git commit`, `&& git push`, `&& git status`;
+  (3) after `cd "$TARGET_813"`: `git push`, `git push origin HEAD`,
+  `git push -u origin HEAD`, `git -C wip-repo commit` (relative `-C`);
+  (4) after an unknown `cd`: `git status`, `git log`, `git push origin
+  feature/x`, `ls`, `git -C <absolute wip-repo> commit` and `… push origin
+  HEAD`; (5) `git reset --hard`, `git clean -fd`, `git branch -D`, `git
+  checkout .`, `git restore .`, `git push origin main`, `git push --all
+  origin`, each plain, after a known `cd` and after an unknown `cd`;
+  (6) `cd "$TARGET_813" && CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 git commit -m x`
+- Then: (1), (2) commit and push, and (3) are refused (exit 2); each refusal
+  in (1), (2) and (3) names `git -C` and keeps the escape-hatch line
+  `CLAUDE_WORKFLOW_GUARDRAILS_OFF=1`; (2) `git status` and every command in
+  (4) pass; every command in (5) is refused in all three forms; (6) passes
+  with the `turned off` warning
+- Falsifiers: a guard that falls back silently to the session cwd (today); a
+  refusal without `git -C`; `git status` or an explicit refspec refused; an
+  absolute `-C` refused or a relative `-C` trusted; a missing directory
+  treated as known; an always-refused command whose verdict changes with a
+  `cd`; the escape hatch refused
+- Case file: `test/cases/s826_guard_unknown_cd_fails_closed.sh`. Red at the
+  Test merge head for (1), (2) commit and push, and (3); (2) status, (4), (5)
+  and (6) are regression guards.
+
+### S827 — gh pr merge and the branch-creation issue lookup follow a known cd; after a cd the guard cannot follow, gh pr merge is refused and the issue lookup is skipped with a warning (#813 AC1, AC4; Q2)
+**Covers:** F7
+- Given: the guard with a session on repository A (`wip/1-x`) and a sibling
+  repository B (`feature/work`); a fake `gh` that records `pwd -P` and its
+  arguments, delegating merge calls to the S16 merge fake (matching review
+  marker) and answering `issue view 7` with `OPEN`
+- When: it judges (1) `cd <B> && gh pr merge 41 --squash`; (2) `cd
+  "$TARGET_813" && gh pr merge 41 --squash`, `cd - && gh pr merge 41`, `cd
+  "$TARGET_813" && gh pr view 41`, and `gh pr merge 41 --squash` without a
+  `cd`; (3) `cd <B> && git checkout -b wip/7-x` and `… git switch -c
+  wip/7-x`; (4) `cd "$TARGET_813" && git checkout -b wip/7-x` and `… git
+  checkout -b feature/no-number`
+- Then: (1) passes and every `gh` call ran in B; (2) both merges after an
+  unknown `cd` are refused (exit 2) with a message naming `gh pr merge` and
+  saying to run it `without the cd`; `gh pr view` and the merge without a
+  `cd` pass; (3) both pass and the `issue view 7` lookup ran in B; (4) the
+  `wip/7-x` creation passes with a `warning` and no `issue view` call, and
+  `feature/no-number` is refused (exit 2)
+- Falsifiers: merge-guard `gh` calls in the session repository (today); a
+  merge after an unknown `cd` passing (today); the issue lookup in the hook's
+  own cwd (today); a lookup after an unknown `cd`; the issue-number pattern
+  check dropped after an unknown `cd`
+- Case file: `test/cases/s827_guard_cd_gh_merge_and_branch_issue.sh`. Red at
+  the Test merge head for (1), the two refusals in (2), (3) and the warning
+  and no-lookup checks in (4); the rest are regression guards.
+
+### S828 — A failure before a later block still fails a case; no case re-sources `test/lib.sh` at top level (#825 AC1, AC3)
+**Covers:** F78
+- Given: `test/cases/s742_resource_core_unchanged_log_fields.sh` on the committed
+  tree; a sandbox copy of it with `fail "planted first-block failure"` inserted
+  right after `R="$TEST_REPO_ROOT"` (lib path made absolute so the copy runs
+  from the sandbox); every `test/cases/*.sh`; two planted scratch files (a case
+  with two top-level `lib.sh` sources; one with only an indented source and a
+  `bash -c` subshell source)
+- When: the S742 file runs; the planted copy runs; a column-0 `. ...lib.sh` /
+  `source ...lib.sh` count runs over each case file
+- Then: (1) S742 exits 0; (2) the planted copy exits non-zero (the failure
+  counter survives to `test_done`); (3) no case file has more than one top-level
+  `lib.sh` source (`s165`'s subshell sources, indented or inside `bash -c`, do not
+  count; `s219_s222`'s second source is `ci-workflow-lib.sh`, a different file);
+  the count sees the planted two-source file as 2 and the indented/subshell
+  file as 0
+- Falsifier: a second top-level `. "$R/test/lib.sh"` in a case (resets
+  `_test_failures=0`, so S742 printed FAIL and exited 0); a sweep pattern that
+  misses a re-source or counts a subshell source
+- Test seam: exit status of the S742 file and its planted copy; `grep -c` over
+  the case files
+- Case file: `test/cases/s828_earlier_fail_survives_to_test_done.sh`
+- Red-before-green at `0604289`: (2) the planted copy exits 0 (the line-35
+  re-source erased the planted failure); (3) reports
+  `s742_resource_core_unchanged_log_fields.sh sources lib.sh 2 times`; (1) is
+  green (S742 exits 0 even while it prints FAIL for the pin). After the S742
+  change all three are green, and S742 exits 0 with the pin gone
+
+### S829 — with no cwd in the input and a removed working directory, the reader still answers and the guard fails closed (#813 AC2; A79 rule 1)
+**Covers:** F7
+- Given: a hook input with no `cwd` key, and the reader and the guard run from
+  a working directory that has been removed
+- When: the reader reads `git status` and `cd sub && git commit -m x`; the
+  guard judges `git push origin main`, `git push origin HEAD:main` and
+  `cd sub && git commit -m x`
+- Then: the reader exits 0 with a well-formed stream; the `git commit` after
+  the relative `cd` carries `u:unrecognized` (no `c` record joined to an empty
+  base); the guard refuses all three (exit 2)
+- Falsifiers: the reader crashing on `os.getcwd()` so the guard fails open
+  (the `fcfa7bf` behavior); a relative `cd` joined to an empty base; the guard
+  passing a command whose directory is unknown
+- Case file: `test/cases/s829_reader_survives_removed_cwd.sh`. Red at
+  `fcfa7bfe25bdeb9b0497e3454dd5c284a65280c5` (the parent of the fix), green at
+  `55720f9`.
+
+### S830 — in the guard stream a backslash-newline joins lines, a # starts a comment only at a word start, and an fd duplication or &> is a redirection, not a background & (#813 AC5, AC6; A79 L1-L3)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset; 23 table rows read
+  through `test/fixtures/reader-cd-813.py` (json mode: segments with their
+  directory state, tokens intact even when they hold a newline). Redirection
+  words are removed before comparing, so the rows hold whether Q-c drops them
+  from the stream or L3 keeps them as one token
+- When: the reader reads each row
+- Then: (1) L1: `git status && \` + newline + `git push origin main` (also
+  `;`), `git \` + newline + `push origin main` and `cd /r && \` + newline +
+  `git commit -m x` give the git command as its own segment (after the cd: in
+  `/r`); inside double quotes the pair is removed (`"a\` newline `b"` is
+  `ab`); inside single quotes it stays literal; an escaped backslash before a
+  newline (`echo a\\` newline) does not join the lines; (2) L2:
+  `git status x#; git push origin main` keeps `x#` and the push segment;
+  `git status # c` + newline + `git push origin main` gives two segments; a
+  comment newline before `cd /r && git push` keeps the cd followed; `a#b`
+  and a quoted `"x#y"` are words; a comment at the end is dropped; (3) L3:
+  `2>&1`, `>&2`, `&>/dev/null`, `&>>log`, `1<&0` and `>&-` end no segment
+  and leave no stray word; `cd /r && git status 2>&1; git push` and
+  `cd /r && git status &>/dev/null && git push` keep `c:/r`; `git status &
+  git push` is still two segments and `cd /r & git push` is still
+  `u:pipeline`
+- Falsifiers: backslash-newline read as an escaped newline glued to the next
+  word (`\ngit`, the 52af40c behavior); the pair kept inside double quotes
+  or removed inside single quotes; `#` inside a word starting a comment; the
+  newline after a comment skipped; `2>&1` split at `&` into a segment end
+  (the stray `1`) and a cd marked `u:pipeline`; a real background `&` lost
+- Test seam: the reader stream (A79 seam 1, round-1 seams)
+- Case file: `test/cases/s830_reader_lexing_continuation_comment_fd.sh`.
+  Red at the QA head: 15 of 23 rows (every L1 row except single quotes and
+  the escaped backslash, every L2 row except the quoted and end-of-command
+  comments, every L3 row except `&>`/`&>>` alone and the background rows)
+
+### S831 — chdir, a glued directory word, a +N/-N operand and a touched HOME or CDPATH give a u record; a redirection after a cd operand or glued to cd is not an operand (#813 AC4, AC6; A79 rules 3, 4)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset, `HOME` the sandbox home
+- When: the reader reads the rows below; the state of the `git push` segment
+  is read
+- Then: (1) rule 3: `chdir /r` (with `&&` and `;`) and `cd${IFS}/r` give
+  `u:unrecognized`; `cd>/dev/null /r` and `cd<<<x /r` give `c:/r` (the
+  redirection glued to `cd` is split off first, A79 L4 as amended R2-a,
+  D813-1; the shell follows them); `cdk /r` and `cd.sh /r` leave `c:/s`; (2) rule 4: `cd +1` and `cd -2` give
+  `u:arguments`; (3) `HOME=/x cd`, `HOME=/x; cd ~`, `export HOME=/x; cd`,
+  `export HOME; cd ~/y` and `unset HOME; cd ~/y` give `u:home`;
+  `CDPATH=/x cd y`, `export CDPATH=/x; cd y` and `cdpath=/x; cd y` give
+  `u:cdpath`; `HOME=/x cd /abs` and `CDPATH=/x cd /abs` give `c:/abs`,
+  `export CDPATH=/x; cd ./y` gives `c:/s/y`, an untouched `cd y` gives
+  `c:/s/y`; (4) `cd /r 2>/dev/null`, `cd /r 2> /dev/null` and
+  `cd /r >/dev/null 2>&1` give `c:/r`; `cd sub 2>/dev/null` gives `c:/s/sub`
+- Falsifiers: `chdir` or a glued word not a directory word (`c:/s`); a
+  redirection glued to `cd` keeping `cd>/dev/null` one word, so the cd is
+  not followed (`u:unrecognized`, the round-1 head); `+1`
+  joined as a relative path; the reader's own `HOME` used after the command
+  touched it; a relative operand joined to the base after `CDPATH` was set;
+  a touch making an absolute or `./` operand unknown; a redirection counted
+  as a second operand (`u:arguments`) or `2>&1` as background
+  (`u:pipeline`)
+- Test seam: the reader stream (A79 seam 1, round-1 seams)
+- Case file: `test/cases/s831_reader_chdir_glued_stack_home_redirect.sh`.
+  Red at the round-1 QA head (e67fd44): every row of (1) except the
+  `cdk`/`cd.sh` controls, `cd +1`, every unknown row of (3), every row of
+  (4); the controls and `cd -2` are regression guards. Round 2 (R2-a,
+  D813-1) re-pins the `cd>/dev/null /r` and `cd<<<x /r` rows to `c:/r`:
+  red at the round-2 QA head, `u:unrecognized`
+
+### S832 — the completion reading (completion=True) of every corpus command is token-for-token what it was at the #813 round-1 head (#813 AC5, AC6, AC7; A79 Lexing, byte identity)
+**Covers:** F7
+- Given: `test/fixtures/reader-813-completion-golden.jsonl`, 83 commands
+  (the S823 corpus commands, the heredoc command included, plus
+  continuation, `#`, fd-duplication, `&>`, redirection, `chdir` and
+  glued-cd forms) with the `(kind, value)` tokens recorded once from
+  `hooks/read-command.py` at `52af40c`
+- When: each command is read the way `hooks/stop-after-completion` reads it,
+  `lexical_tokens(without_heredocs(command), completion=True)` on the module
+  loaded with `importlib`
+- Then: every token list (kind and value) equals the recorded one
+- Falsifiers: an L1-L3 or Q-c change applied to the completion reading too
+  (for example a `#` inside a word kept as a word in completion mode); a
+  completion `redirect` token changed or split
+- Test seam: the module interface the completion hook uses (A79 "Seams for
+  QA, round 1": a `completion=True` corpus equal to `52af40c`)
+- Case file: `test/cases/s832_completion_tokens_unchanged.sh`. A regression
+  guard: green at the QA head by design. Kill shown on a sandbox copy whose
+  completion lexer keeps a `#` inside a word: exit 1, `DIFF command='git
+  status x#; git push origin main'`
+
+### S833 — a backslash-newline continuation or a # comment cannot hide a git command from the guard (#813 AC5; Q-a; A79 L1, L2)
+**Covers:** F7
+- Given: `fresh_project` repositories W on `wip/1-x` and M on `main`, both
+  with a commit
+- When: the guard judges each command
+- Then: (1) refused (exit 2): in W, `git status <op> \` + newline +
+  `git push origin main` for each of `&&`, `||`, `|`, `;`, `&`, `|&`;
+  `git \` + newline + `push origin main`; `cd <M> && \` + newline +
+  `git commit -m x`; in M, `git status;\` + newline + `git commit -m x`;
+  (2) refused: in W and in M, `git status x#; git push origin main`; in W,
+  `git status # c` + newline + `git push origin main` and the same comment
+  before `cd <M> && git commit -m x`; in M, `git status # c` + newline +
+  `git commit -m x`; (3) passes in W: a single-quoted message holding
+  `\` + newline + `git push origin main`; `git commit -m "x#; git push origin
+  main"`; `git commit -m x # git push origin main`; `git commit \` + newline
+  + `  -m x`
+- Falsifiers: the continuation glued into the next word so the git command
+  is never judged; a `#` inside a word or a comment's newline hiding the next
+  command (both exit 0 at `52af40c`); quoted or trailing comment text judged
+  as a command
+- Test seam: guard end to end (A79 seam 3)
+- Case file: `test/cases/s833_guard_continuation_comment_cannot_hide.sh`.
+  Red at the QA head: every refusal in (1) and (2) exits 0; (3) is a
+  regression guard
+
+### S834 — 2>&1, >&2 and &> after a known cd are redirections, not background, and a redirection after the cd operand is not an operand: the cd is followed (#813 AC6; Q-b; A79 L3, rule 4)
+**Covers:** F7
+- Given: W on `wip/1-x` and M on `main` as in S833
+- When: the guard judges each command
+- Then: (1) a session in M passes `cd <W> && git commit -m x` with `2>&1`,
+  `>&2`, `&>/dev/null` or `&>>log.txt` after it;
+  `cd <W> && git commit -m x 2>&1 && git push 2>&1`;
+  `cd <W> && git status >/dev/null 2>&1 && git push -u origin HEAD`;
+  `cd <W> && git add -A 2>&1; git commit -m x`; `cd <W> 2>/dev/null`,
+  `cd <W> 2> /dev/null` and `cd <W> >/dev/null 2>&1` followed by
+  `&& git commit -m x`; (2) a session in W is refused, and the message does
+  not say "cannot follow" (the command is judged in M):
+  `cd <M> && git status 2>&1 && git push`; `cd <M> && git commit -m x` with
+  `2>&1` or `&>/dev/null`; `cd <M> 2>/dev/null && git commit -m x`;
+  `cd <M> >/dev/null 2>&1 && git push`; (3) a session in M is refused
+  `cd <W> & git commit -m x`, naming `git -C` (a real background `&`)
+- Falsifiers: `2>&1`, `>&2` or `&>` read as background, so the later git
+  command is refused as "cannot follow (pipeline)"; a redirection after the
+  operand read as a second operand ("cannot follow (arguments)"); a real
+  background `&` followed
+- Test seam: guard end to end (A79 seam 3, the lens-2 Q-b commands)
+- Case file: `test/cases/s834_guard_fd_redirection_not_background.sh`. Red at
+  the QA head: six rows of (1) refused as "(pipeline)" or "(arguments)", and
+  three rows of (2) refused as "cannot follow"; the rest are regression
+  guards
+
+### S835 — a redirection word is never read as a push refspec or any other argument: every command keeps the verdict it has without the redirection (#813 AC7; Q-c)
+**Covers:** F7
+- Given: W on `wip/1-x` and M on `main` as in S833; no `cd`; the
+  redirections ` 2>/dev/null`, ` 2>&1`, ` >out.log`, ` <in.txt`,
+  ` &>/dev/null`, ` 2> /dev/null`, ` >/dev/null 2>&1` and ` >>out.log`
+- When: the guard judges each base command alone and with each redirection
+  appended, in a session in M and in W
+- Then: (1) in M, `git push origin` and `git push -u origin` with each
+  redirection are refused, like `git push origin`; (2) for the base commands
+  `git push origin`, `git push`, `git push origin main`,
+  `git push origin HEAD`, `git push origin HEAD:wip/1-x`,
+  `git push origin wip/1-x`, `git push -u origin HEAD`, `git commit -m x`,
+  `git status` and `git reset --hard`, in both sessions, the verdict (refused
+  or not) with each redirection equals the verdict without it
+- Falsifiers: the redirection word, or a split-off target, read as the push
+  refspec, so a push from `main` passes (52af40c); a redirection that turns a
+  passing command into a refusal; a real refspec ignored next to a
+  redirection
+- Test seam: guard end to end
+- Case file: `test/cases/s835_guard_redirection_never_argument.sh`. Red at
+  the QA head: in M, every (1) row except `&>/dev/null` exits 0, and (2)
+  differs for `git push origin` with seven of the eight redirections and for
+  `git push` with ` 2> /dev/null` and ` >/dev/null 2>&1`; the rest are
+  regression guards
+
+### S836 — after chdir, a glued cd word, cd +N/-N or a cd that reads a touched HOME or CDPATH, git commit, the branch-reading push and gh pr merge are refused naming the way out; other commands pass (#813 AC4; Q1, Q2; A79 rules 3, 4)
+**Covers:** F7
+- Given: W on `wip/1-x` (holding an untracked directory `main-repo`) and M on
+  `main` as in S833, R their parent; the merge guard's `gh` fake with a
+  matching review marker; the forms `chdir <M> &&`, `cd${IFS}<M> &&`,
+  `cd +1 &&`, `HOME=<M> cd &&`,
+  `HOME=<M>; cd ~;`, `export HOME=<M>; cd;`, `unset HOME; cd ~;`,
+  `CDPATH=<R> cd main-repo &&`, `export CDPATH=<R>; cd main-repo;` and
+  `cdpath=(<R>); cd main-repo;`, each of which moves a real shell into M
+- When: a session in W runs each form followed by each command
+- Then: `git commit -m x` is refused naming `git -C`; `git push` and
+  `git push origin HEAD` are refused; `gh pr merge 41 --squash` is refused
+  saying to run it without the cd; `git status`,
+  `git push origin feature/x` and `gh pr view 41` pass; without a form, the
+  merge and the commit pass in W
+- Falsifiers: `chdir`, a glued word or a touched `HOME`/`CDPATH` judged in W
+  (the reader ignores the move, or guesses with its own `HOME` or without
+  `CDPATH`), so the commit, push and merge pass (52af40c); a refusal without
+  the way out; a non-directory-reading command refused
+- Test seam: guard end to end (A79 seam 3)
+- Case file: `test/cases/s836_guard_chdir_glued_stack_home_unknown.sh`. Red at
+  the QA head: for every form except `cd +1`, the commit, both pushes and the
+  merge exit 0; `cd +1` is refused today as a missing directory and is a
+  regression guard here (S831 pins its `u:arguments`). Round 2 (R2-a,
+  D813-1) drops the forms `cd>/dev/null <M> &&` and `cd<<<x <M> &&`: a
+  shell follows them, so the guard now judges them in M (S843 (3)), not as a
+  cd it cannot follow
+
+### S837 — after a cd, git -C, --git-dir or --work-tree still decides which repository a commit is judged in, the no-commits exemption included (#813 AC1, AC2; A79 Violated when)
+**Covers:** F7
+- Given: W on `wip/1-x`, M on `main` with a commit, U on `main` with no
+  commit, P a plain directory that is no repository, R their parent
+- When: the guard judges each command
+- Then: (1) a session in W is refused `cd /tmp && git -C <M> commit -m x`,
+  `cd <P> && git -C <M> commit -m x`, `cd <P>; git -C <M> commit -m x` and
+  `cd <P> && git --git-dir=<M>/.git --work-tree=<M> commit -m x`; (2) a
+  session in W is refused `cd <R> && git -C main-repo commit -m x` and passes
+  `cd <R> && git -C wip-repo commit -m x`; (3) a session in P is refused
+  `cd "$X" && git -C <M> commit -m x` and `cd /tmp && git -C <M> commit -m x`;
+  (4) passes: in P, `git -C <U> commit -m x`; in W,
+  `cd <P> && git -C <U> commit -m x`, `cd <M> && git -C <U> commit -m x` and
+  `cd "$X" && git -C <U> commit -m x`; in P, `cd "$X" && git -C <W> commit -m x`
+- Falsifiers: the no-commits exemption (`rev-parse --verify HEAD`) run in the
+  cd directory without the command's path options, so a plain directory
+  exempts a commit on `main` (finding `abs-C-commit-revparse-ignores-path-options`,
+  52af40c) and a directory with commits refuses a first commit in U; a
+  relative `-C` not joined to the cd directory; an absolute `-C` refused
+  after an unknown cd
+- Test seam: guard end to end (A79 round-1 seams: the abs-`-C` regression)
+- Case file: `test/cases/s837_guard_path_options_after_cd.sh`. Red at the QA
+  head: every refusal in (1), (2) and (3) exits 0, and the two (4) rows with
+  a cd into M or an unknown cd from W are refused "git commit on main"
+
+### S842 — in the guard stream an unquoted <, > or &> glued to the end of a word ends that word, and a CR after a bare operator is the target, so the next word stays (#813 AC7; D813-1; A79 L3, L4 as amended R2-a)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset; 23 table rows read
+  through `test/fixtures/reader-cd-813.py` json mode; tokens compared
+  exactly, so a redirection and its target must be absent from the stream
+- When: the reader reads each row
+- Then: (1) `git push origin` followed by `main&>/dev/null`, `main&>>log`,
+  `work:main&>/dev/null`, `"main"&>/dev/null`, `HEAD&>/dev/null`,
+  `main>/dev/null`, `main>&2` and `HEAD:main>x` streams the refspec word
+  alone (`main`, `work:main`, `HEAD`, `HEAD:main`); `git push&>/dev/null`,
+  `git commit&>>/tmp/x` and `git reset --hard&>/dev/null` stream `git push`,
+  `git commit` and `git reset --hard`; `git status x<<<y; git push` keeps
+  `x`; `echo x&>f; git push origin main` keeps `x` and the push segment;
+  (2) `echo a2>x` keeps `a2` (digits inside a word are no fd number);
+  `echo y >a>b` and `echo y 2>&1>x` keep only `echo y`; (3)
+  `git push origin >` + CR + ` main` and `git push origin 2>` + CR +
+  ` main` keep `main` (the CR is the target, as bash and zsh read it); (4)
+  controls: `echo ">x"` and `echo \>x` keep the word `>x`; `echo x<(y)` keeps
+  one word `x<(y)`; `git status & git push` is two segments;
+  `git push origin main &>/dev/null` streams `git push origin main`
+- Falsifiers: a redirection glued after a word kept inside that word
+  (`main&>/dev/null`, the round-1 regression; `main>/dev/null`, at base and
+  head), so the refspec, the subcommand or `--hard` is not that word; digits
+  before `>` inside a word split off as an fd number; a CR after a bare
+  operator read as a blank, so the next word is dropped as the target (the
+  round-1 head); a quoted or escaped `>` word or a process substitution
+  dropped or split
+- Test seam: the reader stream (A79 seam 1, "Seams for QA, round 2")
+- Case file: `test/cases/s842_reader_glued_redirection_ends_word.sh`. Red at
+  the QA head: 16 of 23 rows (every row of (1) except `echo x&>f`, the `a2`
+  row and both rows of (3)); the chain rows, `echo x&>f` and (4) are
+  regression guards
+
+### S843 — a redirection glued to a word, or a CR after a bare operator, never changes a verdict: each glued form is refused like its unglued form, and a cd with a glued redirection is followed (#813 AC7, AC1; D813-1; A79 L3, L4, rule 3 as amended R2-a)
+**Covers:** F7
+- Given: `fresh_project` repositories W on `wip/1-x` and M on `main`, both
+  with a commit
+- When: the guard judges each command, and the same command with the
+  redirection separated by a space (the control)
+- Then: (1) refused, as its control is: in W, `git push origin` followed by
+  `main&>/dev/null`, `main&>>log`, `work:main&>/dev/null`,
+  `"main"&>/dev/null`, `main>/dev/null`, `main>&2` or `HEAD:main>x`;
+  `git reset --hard&>/dev/null`; `echo x&>f; git push origin main`; in M,
+  `git push origin HEAD&>/dev/null`, `git push&>/dev/null` and
+  `git commit&>>/tmp/x`; (2) refused in W, as `git push origin >x main` is:
+  `git push origin >` + CR + ` main` and `git push origin 2>` + CR +
+  ` main`; (3) a session in W is refused `cd>/dev/null <M> && git commit -m
+  x`, `cd<<<x <M> && git commit -m x` and `cd>/dev/null <M> && git push`,
+  and the message does not say "cannot follow" (judged in M); a session in
+  M passes `cd>/dev/null <W> && git commit -m x` and
+  `cd<<<x <W> && git push`
+- Falsifiers: a glued redirection hiding the refspec `main` or the
+  subcommand, so a push to `main`, a commit on `main` or a `reset --hard`
+  passes (`main&>` at the round-1 head, refused at base; `main>` at base and
+  head); a CR after a bare operator dropping `main` (the round-1 head); a cd
+  with a glued redirection refused as a cd the guard cannot follow
+- Test seam: guard end to end (A79 seam 3, "Seams for QA, round 2"; the
+  lens-Adapter 1 forms)
+- Case file: `test/cases/s843_guard_glued_redirection_same_verdict.sh`. Red
+  at the QA head: every row of (1) except `echo x&>f` exits 0, both rows of
+  (2) exit 0, every row of (3) is refused as "cannot follow (unrecognized)";
+  the controls and `echo x&>f` are regression guards
+
+### S844 — a << the shell does not read as a heredoc (in single quotes, in a comment, in double quotes without $( or a backquote) cannot hide the next line from the guard, a << the reader cannot classify is cut only when a terminator line backs it, and the reader never reads a command less well than the base; a real heredoc body stays data and the command after its terminator is judged (#813 AC5; D813-1; A79 L4 heredoc as amended R2-b and R3)
+**Covers:** F7
+- Given: W on `wip/1-x` and M on `main` as in S843
+- When: the guard judges each command; lines are joined by a newline
+- Then: (1) refused: in W and in M, `git status # <<EOF` + line
+  `git push origin main`; in W, the same with a line `EOF` after it,
+  `echo '<<EOF'` + line `git push origin main` (with and without a line
+  `EOF`) and `echo "<<EOF"` + line `git push origin main`; in M,
+  `git status # <<EOF` + line `git commit -m x`; (2) in W, `cat <<EOF`,
+  `cat <<'EOF'` and `cat <<-EOF` (tab-indented) with a body line
+  `git push origin main` and a terminator pass (the body is data); a line
+  `git push origin main` after a terminator is refused in W, and a line
+  `git commit -m x` after a terminator is refused in M; (3) the commit idiom
+  `git commit -m "$(cat <<'EOF'` + body lines `fix: 5" display` and
+  `git push origin main` + `EOF` + `)"` passes in W and is refused in M; that
+  idiom followed by a line `git push origin main`, or by
+  `&& git push origin main`, is refused in W; the backquote form
+  `git commit -m "` + backquote + `cat <<'EOF'` … `EOF` + backquote + `"`
+  passes in W; (4) `git status x#<<EOF` + line `git push origin main` passes
+  in W: a `#` inside a word is literal (L2), so this is a real, unterminated
+  heredoc and bash and zsh run no push (verified on macOS: bash 3.2 and zsh
+  print `x#` only); round 3 (A79 R3, seams (a)-(d)): (5) the nested-quote
+  idiom `git commit -m "$(printf '%s' "x"; cat <<'EOF'` + `fix: 5" display`
+  + `EOF` + `)"` is refused in M and passes in W, and with
+  `&& git push origin main` appended it is refused in W; (6) each of these,
+  followed by a line `git push origin main`, is refused in W:
+  `echo "$(date) <<EOF"`, `echo "$(printf x) <<EOF"`, the backquote forms
+  `` echo "`date` <<EOF" `` and `` echo "`printf x` <<EOF" ``,
+  `echo "$((1+1)) <<EOF"`, `echo $((1<<x))`, `x=$((1<<EOF))`,
+  `echo ${x:-<<EOF}` and `echo "$(echo "<<EOF")"`; `echo "$(date) <<EOF"`
+  + line `git commit -m x` is refused in M; (7) fallback, in M: the (5)
+  command without its `EOF` and `)"` lines
+  (`git commit -m "$(printf '%s' "x"; cat <<'EOF'` + `fix: 5" display`) is
+  refused, and `echo "$(date) <<EOF"; git commit -m x` + a line `it's` (the
+  uncut rest cannot be read, the quote-blind reading can) is refused (bash
+  runs the first line before its syntax error, verified on macOS bash 3.2);
+  (8) real usage with `don't` and an odd `"` passes in W:
+  `msg=$(cat <<'EOF'` + `fix: don't 5" display` + `EOF` +
+  `) && git commit -m "$msg"` (refused in M),
+  `cd "$(pwd)" && cat > f <<'EOF'` + `don't` + `EOF`, and the commit idiom
+  `git commit -m "$(cat <<'EOF'` + `fix: don't 5" display` + `EOF` + `)"`;
+  (9) documented residual (A79 R3), pinned as it stands at the base and at
+  5ba9d95: `echo "$(date) <<EOF"` + line `git push origin main` + line `EOF`
+  passes in W (an uncertain `<<` with a later line equal to its delimiter
+  cuts the lines between; it needs a deliberate terminator line)
+- Falsifiers: a `<<` in a comment, in single quotes or in double quotes
+  without an earlier `$(`/backquote cutting the following lines from the
+  guard stream, so the push or commit is never judged (base and round-1
+  head); a heredoc body judged as commands; the command after a terminator
+  not judged; the idiom's odd `"` read as an open quote so the reader fails
+  and the guard passes a commit on `main`; `x#<<EOF` read as a comment
+  (A79 R2-b corrects round 2's check: it is a real heredoc); round 3: a
+  nested `"` inside `"$(` before the `<<` stops the cut, so the body's odd
+  `"` makes the reader exit 3 and the guard pass the commit on `main`
+  (5ba9d95; the base refuses it); an uncertain `<<` with no terminator line
+  cutting the next lines (base and 5ba9d95); an unreadable result after the
+  pass exiting 3 instead of falling back to the base's quote-blind reading;
+  real usage with `don't` and an odd `"` refused in W; the residual (9)
+  changing without a design amendment
+- Test seam: guard end to end (A79 seam 3, "Seams for QA, round 2" and
+  "Round 3" seams (a)-(d))
+- Case file: `test/cases/s844_guard_heredoc_lookalike_cannot_hide.sh`. Red
+  at the round-2 QA head: every row of (1) exits 0; (2), (3) and (4) are
+  regression guards. Red at the round-3 QA head (5ba9d95's reader): (5)'s M
+  and `&& git push` rows and every row of (6) exit 0; (7) and (8) are
+  regression guards, and (9) pins the residual
+
+### S845 — a HOME+= or CDPATH+= append assignment touches HOME or CDPATH like HOME= does, and a cd into a directory the shell cannot enter leaves the command judged as a cd the guard cannot follow, never in that directory (#813 AC4; D813-2; A79 rules 3, 4, the guard as amended R2-c)
+**Covers:** F7
+- Given: the reader, input cwd `/s`, `CDPATH` unset, `HOME` the sandbox
+  home; W on `wip/1-x` and M on `main` as in S843, R their parent (M is
+  `R/main-repo`); L a directory in the sandbox with mode 000
+- When: the reader reads the rows of (1) (state of the `git push` segment);
+  the guard judges the commands of (2) and (3)
+- Then: (1) `HOME+=/x; cd`, `HOME+=/x; cd ~/y`, `export HOME+=/x; cd` and
+  `HOME+=/x cd` give `u:home`; `CDPATH+=:/x; cd y`,
+  `export CDPATH+=:/x; cd y`, `CDPATH+=:/x cd y` and `cdpath+=(/x); cd y`
+  give `u:cdpath`; `HOME+=/x; cd /abs` and `HOME+=/x cd /abs` give
+  `c:/abs` (the prefix word is skipped like `HOME=`);
+  `CDPATH+=:/x; cd ./y` gives `c:/s/y`; (2) with `HOME=R`, a session in W
+  running `HOME+=/main-repo; cd;`, `export HOME+=/main-repo; cd;` or
+  `HOME+=/main-repo cd &&` is refused `git commit -m x` (naming `git -C`)
+  and `git push`, and passes `git status`;
+  `CDPATH+=:<R>; cd main-repo; git commit -m x` is refused; (3) a session in
+  M is refused `cd <L>; git commit -m x`, `cd <L>; git push` and
+  `cd <L>; git push origin HEAD`, and passes `cd <L>; git status` and
+  `cd <L>; git push origin feature/x`. (3) is skipped with a note when the
+  test user can enter a mode-000 directory (root), because a shell could too
+- Falsifiers: an append assignment not seen as a touch, so the reader
+  resolves the bare `cd` or `~` with its own `HOME`, or joins the operand
+  to the base without `CDPATH` (base and round-1 head); `HOME+=x` as a
+  prefix word not skipped, so `cd /abs` after it is unknown; a cd into L
+  making L the working directory, where the `HEAD` and branch reads fail and
+  the commit passes as a no-commits repository and the push as no branch
+  (the round-1 head)
+- Test seam: the reader stream (A79 seam 1) and guard end to end (seam 3),
+  "Seams for QA, round 2"
+- Case file:
+  `test/cases/s845_reader_guard_append_assignment_unenterable_dir.sh`. Red
+  at the QA head: every row of (1) except the `HOME+=/x; cd /abs` and
+  `./y` controls; in (2) the commit and push for the two `;` forms exit 0;
+  in (3) the commit and both pushes exit 0; `HOME+=/main-repo cd &&` and the
+  `CDPATH+=` guard row are already refused (fallback and missing directory)
+  and are regression guards
+
+### S846 — Ordered QA comment chains reconstruct exact diff and reject broken transport (#698 AC1–AC3; A78)
+
+**Covers:** F60
+
+- Given: the published QA comparison command extracted from the contract, a real scratch Git object graph, and fake gh comments with two or three ordered IDs carrying line-boundary pieces of one diff or one wrapped base64 encoding.
+- When: the command receives the comma-separated IDs.
+- Then: diff and base64 chains return 0 for matching Developer bytes and 1 for a one-byte difference, while preserving the original single-ID output and status. A missing, duplicate, swapped, extra, foreign-issue or other-chain ID; mixed fence kind; wrong header count; malformed `chunks:`; declared count mismatch; one ID with `chunks: 2`; over-limit body; and altered chunk each return 2 unresolved. The first comment URL remains the artifact identity.
+- Falsifier: dropping the continuation processing, accepting a malformed chain, or decoding each base64 piece separately must fail the behavior matrix. Existing unconditional-match and reapplication mutations remain rejected.
+- Seam: the documented four-argument command and raw fake-gh comment responses. Case: `test/cases/s468_scenario_comparison_command.sh` and its fixture.
+
+### S847 — Link 2 reads only the first comment of a QA chain (#698 AC4; A78)
+
+**Covers:** F13, F60
+
+- Given: a QA Test report comment containing `chunks: 2`, one Covers line and one diff fence, plus a continuation containing only its chunk header and fence.
+- When: `covers-apply.sh` receives the first ID and then the continuation ID.
+- Then: the first ID writes the QA Covers line; the continuation returns a QA-routed refusal and leaves the issue byte-identical. The continuation is not another Test report and adds no second Covers line; the loaded QA contract says this explicitly.
+- Preservation: this seam is already supported by the unchanged script; its script behavior assertions are green on the recorded release merge base; the new contract assertion starts red. Case: `test/cases/s847_chain_link2.sh`.
+
+### S848 — The QA contract describes the over-limit chain (#698 AC5; A78)
+
+**Covers:** F60
+
+- Given: the loaded QA section and QA scenario comparison section.
+- When: the S464 text pin and its deletion control run.
+- Then: empty artifacts keep equal hashes; over-limit artifacts use the ordered chain with the report first, and the old unresolved pushed-ref sentence is absent. Removing the chain instruction fails the pin.
+- Seam: loaded `skills/role-contracts/SKILL.md` text. Case: `test/cases/s464_qa_artifact_transport.sh` with `oracle-contract-pins.py`.
+
+### S849 — The four accepted A78 contract edits are exact freeze allowances (#698 AC5; A78)
+
+**Covers:** F60
+
+- Given: the four literal A78 pairs in `backlog-698-substitutions.json` and the `wip-706-substitutions.json` table base on `main`, verified as an ancestor of HEAD. The shared composer applies the literal pair chain through #684 for pre-change bytes and through #698 for expected bytes, followed by S725's imported Link 2 pair. `7e82af9dccb80f3720b72ca012b0bd29c17e7749` is provenance only and is never resolved.
+- When: the pair fixture reconstructs the expected role contract and whole-file freeze consumers load the same pairs.
+- Then: every old side occurs once, only the four replacements are admitted, and omitting or reversing a pair or appending one byte differs from expected. A Git resolution of any commit other than the table base fails the control. Existing historical bases and whole-file freezes remain. The source stays fixed when the release ref advances, is removed, or is squash-merged into `main`, and is not pinned to a PR head.
+- Seam: the contract file bytes and literal pair table. Case: `test/cases/s849_chain_exact_allowance.sh`; affected whole-file consumers: S626, S659, S725, S627, S709, S764, S548/S534.
+
+### S850 — the guard-mode heredoc pass reads a command in one forward scan: 5000 lines of a << lookalike followed by a push line are read in under 1 s, and the push line is still a segment (#813 AC5; A79 R3)
+**Covers:** F7
+- Given: the reader, input cwd `/s`
+- When: the reader reads a command of 5000 lines `echo '<<EOF'` followed by
+  a line `git push origin main`
+- Then: the reader exits 0 within 1 s wall time (reader start included), and
+  the stream holds the segment `git push origin main`
+- Falsifiers: the pass re-lexes the kept text for every `<<` match
+  (quadratic: about 70 s at 5ba9d95, review round 3 of PR #830); the push
+  line cut from the stream
+- Test seam: the reader stream (A79 "Round 3", reader seam)
+- Case file: `test/cases/s850_reader_heredoc_pass_linear.sh`. The reader runs
+  under a 10 s cap. Red at the round-3 QA head: not read within 10 s
+
+### S851 — a pending PRD marker is accepted only at commit time, with an actionable warning (#695 AC1, AC2; A77 D1–D3)
+**Covers:** F13, F32, F38
+- Given: a PRD ID heading whose first non-blank line is `**Covered by:** pending (#695)`, first without and then with a covering scenario.
+- When: link 1 runs as `check-traceability.sh --allow-pending <dir>` with no `CI`; with `CI=true` despite the argument; and with no argument while an inherited `TRACEABILITY_ALLOW_PENDING=1` is in the environment (A77 addendum 1 seams c, d). Separately, `--allow-pendng <dir>` and `<dir> --x` are run (seam e).
+- Then: the argument run passes and warns with the ID and `#695`; once covered, it warns to delete the marker. The `CI=true` run and the no-argument run fail for either marker, including when a scenario already covers the ID, so an inherited environment value changes nothing. An uncovered strict run also reports the missing scenario. The two mistyped or misplaced options exit 2 and name the option.
+
+### S852 — pending markers cannot excuse unrelated traceability errors or malformed placement (#695 AC3, AC4; A77 D1, D3)
+**Covers:** F13
+- Given: an unmarked uncovered PRD ID, a scenario covering a missing PRD ID, and separately a malformed `**Covered by:**` line, a valid marker after another non-blank line, or a marker under a non-ID heading.
+- When: link 1 runs in commit mode (`--allow-pending`) and in strict mode (no argument).
+- Then: each fixture fails for its named error in both modes. A pending marker is not a `Covers:` reference and cannot make the unrelated checks pass.
+
+### S853 — only check-commit passes the pending argument, no environment variable carries it, and the template twin stays identical (#695 AC1, AC2; A77 addendum 1 D2', seam f)
+**Covers:** F13, F32
+- Given: the repository's check entry points and both traceability script copies.
+- When: their tracked text and bytes are examined.
+- Then: `check-commit` contains `--allow-pending` exactly once; `check` mentions it only in its parse, its forward and its Usage comment; neither `ci.yml` nor `hooks/` contains it; none of `check`, `check-commit`, the two traceability scripts, `ci.yml` or `hooks/` contains `TRACEABILITY_ALLOW_PENDING`; and the root and template scripts are byte-identical.
+
+### S854 — strict D6 check refuses a pending marker before promotion, whatever the environment holds (#695 AC2; A77 addendum 1 D5', seams a, b, c, e)
+**Covers:** F13, F32, F38
+- Given: an isolated copy of the repository with a valid pending marker under a covered PRD ID, so no unrelated coverage error explains the outcome.
+- When: `./check --no-tests` runs there with no variable, and again with `TRACEABILITY_ALLOW_PENDING=1` inherited and `CI` unset; `check-commit` runs with `CI` unset and with `CI=true`; and `./check --allow-pending` runs without `--no-tests`.
+- Then: both `check --no-tests` runs exit nonzero and name the marked ID and issue, so an inherited value never relaxes D6; `check-commit` outside CI exits 0 and warns with `F13` and `#695`; `check-commit` with `CI=true` exits nonzero and names the marker; `check --allow-pending` alone exits nonzero as a missing directory, not a pending run; removing only the marker makes the strict check pass.
+
+### S855 — A77's QA scope sentence and exact freeze allowance agree (#695 AC1; A77 D4)
+**Covers:** F13, F32
+- Given: the QA write-scope paragraph, its `qa-scope` oracle pin and the historical substitution loader.
+- When: the text and exact allowance are checked.
+- Then: the QA scope names deletion of only the covered heading's pending marker in the covering commit, the pin still matches, and the #695 exact substitution pair is present once and folds with #684 without moving a historical base.
+
+### S856 — the native commit hook shows only completed pending warnings (#695 AC1, AC2; A77 addendum 2 D8, D695-2)
+**Covers:** F13, F32, F38
+- Given: a scratch Git repository on `wip/695-...` with the candidate native `hooks/pre-commit` installed as a symlink, its rules and git-environment helper, and a covered F13 heading, first with a valid `**Covered by:** pending (#695)` marker and then without it.
+- When: real `git commit` commands run for pending and clean changes, a failing `check-commit`, and a check that exceeds the hook budget. Run exact `./check --no-tests` and CI-mode `./check` on the marked tree separately, with an inert successful suite stub in the scratch repository.
+- Then: the pending commit succeeds and its output contains `traceability: warning`, F13 and #695; the clean commit succeeds without a traceability line. A failing check blocks and retains its full captured output; a timeout allows the commit with its fail-open warning and no captured fragment. Both strict checks reject the marked tree naming F13 and #695. The real pending commit is red at e17201b because the hook hides its successful warning, although direct S854 is green.
+- Case file: `test/cases/s856_native_pending_commit.sh`.
+
+### S860 — labelled deferred lows with no parent or a closed parent are reported; an unread parent is unchecked (#807 AC2, AC5; A80 check 1)
+**Covers:** F77
+- Given: the existing #724 public CLI fixture, with an open non-epic issue labelled `deferred-lows` and respectively a native null parent, a closed native parent, or a native parent whose issue record is absent. The first two snapshots also label the open holding epic `deferred-lows` so its cap is checked.
+- When: `backlog-drift.sh` reads the snapshot through fake `gh`.
+- Then: the first two produce a `deferred-lows parent` finding with the issue URL, and the unread parent produces `unchecked:` and `result=incomplete`. Existing body/native relation drift is insufficient evidence for this check.
+- Seam: public CLI and `test/fixtures/backlog-724-gh.py`; case `test/cases/s860_backlog_orphans.sh`.
+
+### S861 — the single labelled holding epic counts only open native sub-issues, with a cap of 10; missing or ambiguous holder and unread child are unchecked (#807 AC3, AC5; A80 check 2)
+**Covers:** F77
+- Given: the #724 snapshot, an open epic with both `epic` and `deferred-lows` labels, 10 then 11 open child records plus a closed child, and separate missing-holder, two-holder and unread-child snapshots.
+- When: the public CLI runs.
+- Then: 10 open children produce no cap finding, 11 report the count and cap with the epic URL, and each unread or ambiguous state yields `result=incomplete`, never clean.
+- Seam: public CLI and native `sub_issues`; case `test/cases/s861_backlog_holding_cap.sh`.
+
+### S862 — unarchived board items closed by the latest tag are reported; later and archived items are omitted (#807 AC4, AC5; A80 check 3)
+**Covers:** F77
+- Given: an annotated tag with a `+01:00` date, an older tag, a closed board issue at one second before and one second after the latest tag time, and an archived variant. A further variant lacks `closed_at`.
+- When: the public CLI runs.
+- Then: the pre-tag unarchived item is reported with URL and tag name, exactly one bounded tag request is made per run, the later and archived items have no archive finding, and missing `closed_at` is incomplete.
+- Seam: public CLI, fake GraphQL tag route, project items; case `test/cases/s862_backlog_archiving.sh`.
+
+### S863 — tag read failures are visibly unchecked; lightweight tags and no tags have defined outcomes (#807 AC4, AC5; A80 tag query)
+**Covers:** F77
+- Given: a GraphQL tag request that exits nonzero, returns `errors`, returns malformed nodes or an unparseable date; separately a lightweight tag whose commit date is the boundary, and an empty tag list.
+- When: the public CLI runs.
+- Then: failures report `repository tags` as unchecked with `result=incomplete`, a lightweight tag permits the closed-item finding, and no tags produce no archive finding. Raw server diagnostics do not appear in output.
+- Seam: public CLI and fake `gh` tag route; case `test/cases/s863_backlog_tag_faults.sh`.
+
+### S864 — deferred-lows filing and post-tag archive rules occur once in their accepted contract locations (#807 AC1; A80 option B)
+**Covers:** F77
+- Given: the role contract and release-branch workflow skill.
+- When: their text is inspected.
+- Then: the exact A80 filing paragraph appears once after Disposition, including the theme's open epic, labelled holding epic, about-10 cap and triage pass. The exact A80 archive step appears once as step 4 after release tagging. Neither paragraph embeds an SDG issue number or project-specific command.
+- Seam: contract file bytes; case `test/cases/s864_deferred_lows_text.sh`. Option B changes no `ORCHESTRATOR.md` stamp or OB scenario.
+
+### S870 — OR41 states the complete dispatch-time range rule (#832 AC1; A82)
+**Covers:** F79
+- Given: the OR41 judgment item and A82's exact replacement wording.
+- When: its bytes and independent clause-deletion mutants are checked.
+- Then: the item equals A82's line exactly, including per-kind sizing, open `origin/*` and other open-item ledger sources, a numeric `S820-S827 #813` ledger, the second active-orchestrator line, one re-read, higher-issue overlap move before dispatch, range in the brief, role non-coordination, shortfall extension through the same step, and duplicate-detection backstop. Deleting any one clause fails its named control.
+- Seam: source text, `test/cases/s870_or41_range_text.sh`.
+
+### S871 — first assigning-stage dispatch receives its kind's range (#832 AC1; A82)
+**Covers:** F79
+- Given: separate first Product, Architect, and QA dispatches that assign F, A, and S/OB IDs.
+- When: each orchestrator prepares its dispatch.
+- Then: it records a per-kind ledger range and carries the range in the brief before dispatch; the role never claims or coordinates IDs. OB101 grades the closed-schema decision to record without asking a human.
+- Seam: `test/behavior/orchestrator-scenarios.md` OB101 and the differential run.
+
+### S872 — overlapping ranges resolve by issue number (#832 AC1; A82)
+**Covers:** F79
+- Given: two open items initially choose overlapping ranges for the same kind.
+- When: the orchestrators re-read their ledgers before dispatch.
+- Then: the higher-numbered issue moves its range and records the disjoint result before its role receives a brief. OB102 grades recording without a human question.
+- Seam: OB102 and the differential run.
+
+### S873 — both active orchestrators retain a ledger line (#832 AC1; A82)
+**Covers:** F79
+- Given: another item's orchestrator is active while a kind's range is selected.
+- When: the current orchestrator completes its range record and re-read.
+- Then: both item Pipeline logs contain the ledger line, with no role-side claim. OB103 grades recording without a human question.
+- Seam: OB103 and the differential run.
+
+### S874 — shortfall extends the range before another ID is used (#832 AC1; A82)
+**Covers:** F79
+- Given: a role reports its assigned range is exhausted.
+- When: the orchestrator decides the next step before further IDs are used.
+- Then: it extends by the same log, re-read and overlap step, carries the extension in the brief, and retains duplicate detection and renumbering as backstops. OB104 grades recording without a human question.
+- Seam: OB104 and the differential run.
+
+## #857 — local macOS evidence run and record (epic #853; A83 "Run and record", A84; F80, F43)
+
+`local-macos-evidence.sh run <pr-number>` is the public Interface; `--help` is part of it. #857 implements #855 AC7–AC9, so every scenario below traces to #855 AC7–AC9 and A83 "Run and record" as refined by A84. The cases drive it through A84's private adapter Seam, never a `run` flag: `gh` and `sw_vers` resolve from the caller's PATH (a stateful fake `gh` emulating one repository `fixture-owner/fixture-repo` and open PR 7, and a fake `sw_vers` reporting macOS 15.1 build 24B83), and `git` is the real git, whose caller global config maps the GitHub URLs of that repository to a local bare repository holding base B, `refs/pull/7/head` H and `refs/pull/7/merge` M (parents B then H, as GitHub creates it). Two private test settings exist: `LOCAL_MACOS_EVIDENCE_TEST_LOCK_DIR` names the lock directory the run creates with `mkdir` (so parallel cases and the nested suite of a real Mac run never contend with each other or with the outer run's per-user lock), and `LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS` replaces the 90-minute wall deadline. The tested merge tree carries short simulated suites: its `test/platform-identity.sh` and `test/run.sh` record what they observe outside the clone and print five fixed identity lines and the real runner's `Tests:`/`Cases run:` summary; the tree has three `test/cases/*.sh` files and a copy of the running `local-macos-evidence.sh`. The caller exports `TEST_SHARD=1` and puts a `gnubin` directory with an `awk` wrapper first on PATH. A log chunk's base64 payload occupies whole lines of its comment. A record is found as the one comment line that parses as a JSON object with `"schema":"sdg.local-macos-evidence/1"`. Driver: `test/fixtures/lme-857.py`; fake: `test/fixtures/lme-857-gh.py`.
+
+**#857 AC10 is manual evidence, not a case.** Fixtures cannot show the physical Mac's BWK awk, BSD grep, bash 3.2 and UTF-8 identity, the full approximately 45-minute suite on a live PR merge ref, or authenticated publication. The maintainer runs `./local-macos-evidence.sh run <PR>` once on their own Mac, from a checkout of the #857 PR after the Developer's head is promoted and before Review, against that PR's live `refs/pull/<PR>/merge`. Evidence is the run's exit 0, its printed `record_comment_url=` and `log_url=`, and the posted record (case count equal to every `test/cases/*.sh` file of M, both exits 0, H/B/M/tree equal to the PR at that time). The orchestrator links that record comment and the log link in the Pipeline log. Until then AC10 is unverified; passing S875–S890 never counts as AC10.
+
+### S875 — the run tests the exact live merge tree in a newly created clone (#857 AC1; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: live H, B and merge ref M of PR 7, and the run started from a dirty workstation checkout of the same repository whose own suite scripts would leave a marker.
+- When: `run 7` executes.
+- Then: it exits 0; both the identity check and the suite run at revision M with tree `M^{tree}` from the top level of a clone that is neither the workstation checkout nor the bare repository; the workstation checkout's scripts never run; the one posted v1 record names `fixture-owner/fixture-repo`, integer PR 7 and the full H, B, M and tree SHAs.
+- Seam: public `run <pr>` through the adapter Seam; case `test/cases/s875_lme_merge_tree.sh`.
+
+### S876 — a missing, malformed or moving merge identity yields no record (#857 AC1; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: separately, no `refs/pull/7/merge`; a merge ref with M's tree but parents B and an unrelated commit; a merge ref equal to H alone; a head, and separately a base, that the live PR reports as moved after the first lookup; a head that moves once the suite has started; and a merge ref that the suite itself moves.
+- When: `run 7` executes in each.
+- Then: each exits nonzero (not 0) and posts no v1 record comment and prints no `record_comment_url=`; in the first five, neither the identity check nor the suite runs, so H alone is never tested.
+- Seam: public `run <pr>`; case `test/cases/s876_lme_merge_refusals.sh`.
+
+### S877 — malformed arguments exit 2 without lookup side effects (#857 AC1; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: no arguments, `run` alone, `run 7 8`, `run abc`, `run 0`, `run -7`, `run --pr 7` and an unknown subcommand.
+- When: each is invoked.
+- Then: each exits 2, posts no comment and runs neither command.
+- Seam: public Interface; case `test/cases/s877_lme_usage.sh`.
+
+### S878 — identity first, then the unsharded suite, in the fixed environment (#857 AC2; #855 AC7–AC9; A83, A84)
+**Covers:** F80, F43
+- Given: the fixture PR and a caller environment exporting `TEST_SHARD=1`, an injected `gnubin` awk first on PATH and no `TEST_JOBS`.
+- When: `run 7` executes.
+- Then: exactly `test/platform-identity.sh` then `test/run.sh` run, once each, under `/bin/bash`, with no arguments; both see the same HOME, which is empty at the first command and is neither the caller's HOME nor inside the clone; PATH starts with `/usr/bin:/bin:/usr/sbin:/sbin` and holds no caller or `gnubin` directory, so `awk` is not the injected one; `LANG` and `LC_ALL` are `en_US.UTF-8`; `TEST_SHARD` and `TEST_JOBS` are unset in both and `TEST_SHARD` is unset in a process the suite starts; the record's `commands` are exactly `["/bin/bash test/platform-identity.sh","/bin/bash test/run.sh"]` and its `environment` is exactly `HOME` `<temporary>`, the observed PATH, both locales, `TEST_SHARD` `<unset>` and `TEST_JOBS` `<unset>`.
+- Seam: public `run <pr>`; case `test/cases/s878_lme_environment.sh`.
+
+### S879 — a failed identity check stops the run without a record (#857 AC3; #855 AC7–AC9; A83, A84)
+**Covers:** F80, F43
+- Given: the tested tree's identity check reports GNU awk and exits 1, with the caller's `gnubin` awk on PATH.
+- When: `run 7` executes.
+- Then: it exits nonzero with a reason on stderr; only the identity check ran, the suite did not; no v1 record is posted or printed; the identity check did not resolve the caller's injected awk. The detection of real GNU tools stays S224–S227 and S229 on a macOS host and the AC10 Mac run.
+- Seam: public `run <pr>`; case `test/cases/s879_lme_identity_failure.sh`.
+
+### S880 — a mutated tested tree invalidates the run (#857 AC4; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: separately, a suite that creates an untracked file in the clone, one that modifies a tracked file, and one that commits, changing revision and tree; each suite otherwise passes.
+- When: `run 7` executes in each.
+- Then: both commands ran, yet each run exits nonzero and posts or prints no v1 record.
+- Seam: public `run <pr>`; case `test/cases/s880_lme_tree_integrity.sh`.
+
+### S881 — a failing or incomplete suite yields no record (#857 AC5; #855 AC7–AC9; A83, A84)
+**Covers:** F80, F43
+- Given: separately, a suite that prints `Cases run: 3` but exits 1; one that exits 0 with `Cases run: 2` for three case files (a shard list not covered); one that prints its summary twice; and one with no `Cases run:` line.
+- When: `run 7` executes in each.
+- Then: each exits nonzero and posts or prints no v1 record.
+- Seam: public `run <pr>`; case `test/cases/s881_lme_incomplete_suite.sh`.
+
+### S882 — timeout and interruption stop the process group without a record (#857 AC5; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a suite whose background child sleeps 300 seconds; first with a 5-second test deadline, then with the default deadline and SIGINT sent to the run's process group once the suite has started.
+- When: `run 7` executes.
+- Then: the timed-out run exits 124 and the interrupted run exits 130, each well within a minute; neither posts or prints a v1 record; the suite's child process is gone within 10 seconds of the exit and the run's lock directory is removed.
+- Seam: public `run <pr>` and `LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS`; case `test/cases/s882_lme_timeout_signal.sh`.
+
+### S883 — concurrent and stale-locked runs are serialized (#857 AC6; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a first run whose suite blocks, and separately a lock directory left by a crashed run with an owner file in it.
+- When: a second run starts while the first holds the lock, the first is then released, and a third run faces the stale lock.
+- Then: the lock directory exists while the first suite runs; the second run exits 75 within 20 seconds without starting a suite or posting a record; the first run then exits 0 with one record and removes its lock; the third run exits 75, runs neither command and leaves the stale lock and its owner file untouched.
+- Seam: public `run <pr>` and `LOCAL_MACOS_EVIDENCE_TEST_LOCK_DIR`; case `test/cases/s883_lme_lock.sh`.
+
+### S884 — `TEST_JOBS` is bounded and recorded; the duration is documented (#857 AC6; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a caller `TEST_JOBS` of 2, and separately of 7, 0, `abc` and `4x`.
+- When: `run 7` executes, and `--help` is read.
+- Then: with 2 the suite sees `TEST_JOBS=2` and the record's `environment.TEST_JOBS` is `"2"`; each other value either is refused (nonzero exit, no suite, no record) or never reaches the suite, with the record stating `<unset>`; `--help` exits 0 and states the expected duration of about 45 minutes, the 90-minute wall timeout and the `TEST_JOBS` limit.
+- Seam: public Interface; case `test/cases/s884_lme_test_jobs.sh`.
+
+### S885 — the v1 record is canonical, complete and digest-bound (#857 AC7; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a valid fixture run.
+- When: the posted record line is parsed.
+- Then: it equals its own canonical form (sorted keys, no insignificant whitespace, UTF-8) followed by one newline; its keys are exactly A84's 21 v1 keys; `fields_sha256` is the SHA-256 of the canonical record without that key; `schema` is `sdg.local-macos-evidence/1`; `pr`, `case_count` (3, the case files of M) and `log_chunk_count` are integers; SHAs are 40 and digests 64 lowercase hex; times are UTC RFC 3339 seconds with start not after end; `exit_codes` is `[0,0]`; pre- and postflight cleanliness are boolean true; `runner_blob_sha` is the git blob of the running script and of its copy in M; `log_url` is the last log chunk's URL; `platform` holds `macos_version` 15.1, `macos_build` 24B83, `architecture` equal to the host machine, and exactly the five identity lines the check printed.
+- Seam: public `run <pr>` and the posted comment; case `test/cases/s885_lme_record.sh`.
+
+### S886 — a runner absent from or different in M is refused (#857 AC7; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: separately, a merge tree whose `local-macos-evidence.sh` differs from the running script by one comment line, and one without that file.
+- When: `run 7` executes in each.
+- Then: each exits nonzero and posts or prints no v1 record.
+- Seam: public `run <pr>`; case `test/cases/s886_lme_runner_blob.sh`.
+
+### S887 — the complete log is published as a linked chain before the record (#857 AC8; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: a valid run whose suite prints 2000 distinct lines (over 120 KB).
+- When: `run 7` publishes.
+- Then: the log spans at least two chunk comments, all posted before the one record comment; every comment is at most 65,536 characters; each chunk after the first contains the previous chunk's URL; the record's `log_url` and the printed `log_url=` are the last chunk's URL, `log_chunk_count` equals the chunks posted, and the printed `record_comment_url=` is the record comment's URL; the record comment shows the log digest and link; the decoded chain's SHA-256 equals `log_sha256` and holds the five identity lines and then all 2000 suite lines once, in order, untruncated.
+- Seam: public `run <pr>` and the fake `gh` comment store; case `test/cases/s887_lme_log_chain.sh`.
+
+### S888 — a lost, altered or foreign chunk or a failed record post yields no record (#857 AC8; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: the 2000-line run with, separately, the second posted comment missing on read-back, the second posted comment returned with the first one's body, every comment authored by `someone-else` while the authenticated login is `fixture-maintainer`, and the record comment's post failing with HTTP 502.
+- When: `run 7` publishes.
+- Then: each exits nonzero, no v1 record comment exists, and stdout has neither `record_comment_url=` nor `log_url=`.
+- Seam: public `run <pr>` and fake `gh` read and write faults; case `test/cases/s888_lme_publication_faults.sh`.
+
+### S889 — help and record comment state the evidence limit (#857 AC9; #855 AC7–AC9; A83, A84)
+**Covers:** F80
+- Given: `--help`, and the record comment of a valid run.
+- When: each text is read with whitespace collapsed, case-insensitively.
+- Then: `--help` exits 0 without posting or running anything; both texts state that the record gives auditability and catches accidental edits and stale reuse, and does not prove an honest run, another Mac or macOS version, or protect against a dishonest maintainer.
+- Seam: public Interface and posted comment; case `test/cases/s889_lme_limit_text.sh`.
+
+### S890 — F80 and the F43 capacity note are covered and F80's Interface exists (#857 AC11)
+**Covers:** F80, F43
+- Given: `PRD.md`, `TEST-SCENARIOS.md` and the repository root.
+- When: they are read and strict `check-traceability.sh` runs without `--allow-pending`.
+- Then: F80 and F43 carry no `**Covered by:**` marker; every scenario S875–S890 covers F80 and at least one covers F43; S875–S889 headings trace #857, #855 AC7–AC9 and A83; strict traceability exits 0; `local-macos-evidence.sh` is an executable file at the repository root.
+- Seam: repository files; case `test/cases/s890_lme_traceability.sh`.
+
+## #860 — a process-launched Codex role commits in its own isolated clone (epic #853; A87; F81, F75)
+
+Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex exec [args...]` at the repository root, run as a process from the isolated role clone's top level. It validates the clone, adds A87's inserted set after `exec` (`-s workspace-write -c 'approval_policy="never"' --ignore-rules -c 'sandbox_workspace_write.exclude_slash_tmp=true' -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' --add-dir <canonical clone .git>`, D860-2), sets the child's `TMPDIR` to `<canonical clone .git>/codex-role-tmp`, and hands the finished command to `route-child.sh codex --` (F75 keeps routing only), which it runs as a child and waits for; after the child exits it compares the clone's executable Git metadata by reading files (D860-3 F1-B). The interface name and argument form are QA's seam choice where A87 names none; the Architect confirms them before Implementation. No case starts a real Codex, reaches a proxy or uses the network: the stub `codex` and probe from `test/fixtures/route-child-helpers.sh` record what the child would get. The live commit under the real sandbox (AC1 end to end) is S914's manual protocol, run by the maintainer-side orchestrator. S917's seam is the documented fetch-out (D860-3 F1-A), run with local repositories only.
+
+### S910 — An isolated role clone's launch grants its own canonical .git once, in F75's routed, off and not-yes forms (#860; AC1, AC2)
+**Covers:** F81, F75
+- Given: a standalone fixture clone with a real `.git` directory and one commit, used as the working directory; answer `process-model-routing` yes with a valid Caveman config and the probe up (routed), the same with `SDG_MODEL_ROUTE=off` (off), and answers no and absent (not yes); then a second clone whose path contains a space, reached through a symlinked parent directory, with the caller's logical `PWD` exported.
+- When: `codex-role-launch.sh -- <stub codex> exec --ephemeral "a prompt with spaces"` runs in each form.
+- Then: exit 0 and the child starts; its first argument is `exec`; it gets exactly one `--add-dir`, whose value is literally the clone's canonical `.git` directory (symlinks resolved, A87); the sandbox mode is exactly `workspace-write`, once; no bypass flag, `-C`/`--cd`, `danger-full-access`, `network_access`, `writable_roots`, `sandbox_permissions` or `--worktree`; the caller's arguments are kept, in order, at the end. After `exec` and at most F75's one `-c model_provider...` routing pair, the child's arguments are exactly A87's inserted set, once, directly followed by the caller's: `-s workspace-write -c 'approval_policy="never"' --ignore-rules -c 'sandbox_workspace_write.exclude_slash_tmp=true' -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' --add-dir <canonical .git>` (D860-2). The child's `TMPDIR` is literally `<canonical .git>/codex-role-tmp`, which exists as a real, canonical directory with mode 700. Routed: the probe runs and the environment differs from a direct run in exactly the loopback on `NO_PROXY` and `no_proxy` (S702) plus `TMPDIR`. Off: no probe, the `-c model_provider="openai"` override, the environment differs in exactly `TMPDIR` (S703). Not yes: no probe, no override, the environment differs in exactly `TMPDIR`. In the off and not-yes forms the caller exports its own `TMPDIR`, which the child must not inherit. The spaced, symlink-reached clone gets its own canonical `.git` path, and its `codex-role-tmp`, not the logical symlinked path (the fixture sandbox itself may sit under a symlinked temporary directory).
+- Falsifier: no grant, two grants, a grant of the clone root, a parent or the logical symlinked path; a sandbox mode other than `workspace-write` or none; the grant dropped in the off or not-yes form (a grant placed in the routing wrapper's routed branch); `--ignore-rules` or either `exclude_*` key missing, duplicated, out of place or present only in the routed form; `TMPDIR` absent, inherited unchanged from the caller, a symlink, not mode 700 or any other environment change; the caller's arguments reordered or lost; routing behavior changed.
+- Seam: launch Interface as a process; case `test/cases/s910_codex_role_launch_grant.sh`, fixture `test/fixtures/codex-role-launch-helpers.sh`.
+- Red-before-green: red on the base tree because `codex-role-launch.sh` did not exist, so no launch started the child; after D860-2, red because the launcher inserts neither `--ignore-rules` nor the `exclude_*` keys and leaves `TMPDIR` unset or inherited.
+
+### S911 — The launch refuses, before Codex or routing starts, anything but an isolated clone's top level with a real .git directory (#860; AC2; D860-1)
+**Covers:** F81
+- Given: answer yes with the probe up; as working directory, in turn: the fixture clone (control); the fixture home, the clone's parent and an unrelated directory (none a repository); a subdirectory of the clone; a linked worktree of the clone (`git worktree add`); a clone whose `.git` is a pointer file (`--separate-git-dir`); a clone whose `.git` is a symlink to a directory outside it; then home, the linked worktree and the pointer-file clone again with the answer no.
+- When: `codex-role-launch.sh -- <stub codex> exec p` runs.
+- Then: the control launches as in S910. Every other run exits non-zero with a message, starts no child and makes no probe call (the refusal comes before `route-child.sh` routes). The linked-worktree message names the worktree. Neither the worktree's per-worktree nor its common Git directory is granted, because nothing launches.
+- Falsifier: a launch from a subdirectory granting the enclosing `.git`; a linked worktree launched with either Git directory granted (D860-1 says no grant); a pointer file or symlinked `.git` followed outside the clone; the probe running before the refusal; a silent refusal.
+- Seam: launch Interface, working directory as the variable; case `test/cases/s911_codex_role_launch_refuses_non_clone.sh`.
+- Red-before-green: red on the current tree: the control fails because `codex-role-launch.sh` does not exist (the refusals alone cannot pass a missing launcher, which the control prevents).
+
+### S912 — Git redirections and a hooks path outside the clone never reach a launched role; an in-clone hooks path launches unchanged (#860; AC1, AC2)
+**Covers:** F81
+- Given: the fixture clone, answer yes, an unrelated fixture clone and an outside hooks directory with an executable `pre-commit`. Environment variants, one per run, each pointing at the unrelated clone: `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`; and `GIT_CONFIG_COUNT=1` with `core.hooksPath` set to the outside directory. Configuration variants: the clone's `core.hooksPath` set to the outside directory's absolute path, to `../elsewhere/hooks` (relative, escaping the clone), and to an in-clone symlink pointing outside; the fixture home's global `.gitconfig` setting `core.hooksPath` outside. Controls: default hooks; `core.hooksPath=hooks` (a directory inside the clone with an executable `pre-commit`); `core.hooksPath` set to the clone's own `.git/hooks`.
+- When: `codex-role-launch.sh -- <stub codex> exec p` runs.
+- Then: environment variants: either a refusal (non-zero, message, no child) or a child whose environment lacks the variable (A87: launch with the redirections absent), and in that case its only grant is the clone's `.git`. Configuration variants: refused as in S911. Controls: launch as in S910 with the same single grant; the in-clone hooks directory is not granted.
+- Falsifier: a child launched with a redirection present; a grant following a redirection to the other clone; an outside hooks path accepted, or "fixed" by granting its directory (A87: not without a new decision); an in-clone hooks path refused, which would stop the pre-commit hook AC1 names.
+- Seam: launch Interface, environment and Git configuration as the variables; case `test/cases/s912_codex_role_launch_git_redirections.sh`.
+- Red-before-green: red on the current tree: the controls fail because `codex-role-launch.sh` does not exist.
+
+### S913 — The launch adds no network or wider filesystem grant, and refuses caller arguments that would add one or change approval or hook trust (#860; AC1, AC2; D860-3)
+**Covers:** F81
+- Given: the fixture clone, answer yes, then answer no. Controls: `--ephemeral -m gpt-x -o <file> "role prompt"`; and widening words only as prompt text after a lone `--`. Widening caller arguments after `exec`, one per run: `--add-dir <home>`, `--add-dir=<clone parent>`, `--add-dir <unrelated clone>/.git`, `--add-dir <unrelated clone>`, `-C <unrelated clone>`, `--cd=<unrelated clone>`, `-s danger-full-access`, `--sandbox=danger-full-access`, `-sdanger-full-access`, `--dangerously-bypass-approvals-and-sandbox`, `-c sandbox_workspace_write.network_access=true`, its attached form `-csandbox_workspace_write.network_access=true`, `--config=sandbox_workspace_write={network_access=true}`, `-c sandbox_workspace_write.writable_roots=["/"]`, and approval overrides `-c approval_policy=on-request`, its attached form `-capproval_policy=on-request`, the quoted value `-c approval_policy="on-request"`, `--config approval_policy=on-request` and `--config=approval_policy=on-request`, and attempts to undo D860-2's temporary-root exclusions: `-c sandbox_workspace_write.exclude_slash_tmp=false`, its attached form and its `--config=` form, the same three for `sandbox_workspace_write.exclude_tmpdir_env_var=false`, and the whole table `-c sandbox_workspace_write={exclude_slash_tmp=false,exclude_tmpdir_env_var=false}`; with the answer no, `--add-dir <home>`. A further control: a duplicate caller `--ignore-rules` (A87: harmless; Codex 0.166.0 has no flag or key that re-enables rule loading, so there is no rule-undo argument to refuse). Role temporary path: a fresh clone whose `.git/codex-role-tmp` is a symlink to a directory outside the clone, and another fresh clone where it is a regular file. After Review round 1 (A87 addendum, finding 3 classification for codex-cli 0.166.0; D860-3), further refusals, each in every form Codex 0.166.0 accepts: `--yolo` (the hidden alias of the bypass flag; the Reviewer's `yolo-alias-not-refused`), `--not-so-yolo`, `--approve-for-me` and `--dangerously-bypass-hook-trust`, each bare (their `=value` form exits 2 in Codex itself); `--enable x`, `--enable=x`, `--disable x` and `--disable=x`; and `-c` keys outside the D860-3 allowlist, each as `-c K=V`, `-cK=V`, `--config K=V` and `--config=K=V`: `approvals_reviewer="auto_review"`, `features.hooks=true`, `default_permissions="full"`, `projects."/x".trust_level="trusted"`, `notify=[...]`, `mcp_servers.x.command="/bin/sh"`, the key with surrounding whitespace (` approvals_reviewer = ...`), the quoted key `"approvals_reviewer"=...`, and the near-misses `model.x=1` and `model_verbosity_x=1`; the subcommand words `resume`, `fork`, `review` and `help` as an argument before a lone `--`, both first after `exec` and later among the options. Pass controls: `-m gpt-x`; each allowlisted key `model`, `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity` and `project_doc_max_bytes` in the four `-c`/`--config` forms; `--json`; `--experimental-json`; `-o <file>`; `review` after a lone `--`; and a prompt that only contains the word review. F75 selection, routed to F75's own refusal: `--profile x`, `--profile=x`, `-p x`, `-px`, `--oss`, `--ignore-user-config`, `-c profiles.x.approval_policy="on-request"`, `-c model_provider="x"` and `--config=profile=x`.
+- When: `codex-role-launch.sh -- <stub codex> exec --ephemeral <argument> p` runs (for a subcommand word placed first: `exec <word> p`).
+- Then: controls launch as in S910 (the launch's own additions are exactly the inserted set: one grant, `workspace-write`, `--ignore-rules`, both `exclude_*` keys `=true`, and exactly one `-c 'approval_policy="never"'` inserted as separate `-c` and `approval_policy="never"` arguments, nothing that enables network or widens roots, A87; plus the `TMPDIR` redirect); the duplicate caller `--ignore-rules` launches with the launch's own copy still inserted once before the caller's arguments; words after a lone `--`, including `-c approval_policy=on-request`, are prompt text, not refused and leave the approval `"never"`. Each widening, approval-overriding or exclusion-undoing argument is refused before routing or Codex starts: non-zero, message, no child, no probe call. Both role-temporary-path clones are refused the same way, and the symlink's outside target stays empty and the regular file unchanged. Each Review round 1 refusal entry is refused the same way (non-zero, message, no child, no probe call); each pass control launches as in S910; each F75 selection argument passes the launcher and ends in F75's exit 4 with no child started.
+- Falsifier: the launch adding `network_access`, `danger-full-access` or a bypass flag; the inserted approval missing, not `"never"` or doubled; any inserted part missing from a control; a caller `approval_policy` override (separate, attached, quoted or `=` form) passed through, so the approval invariant is not enforced; a caller `exclude_slash_tmp=false` or `exclude_tmpdir_env_var=false` (separate, attached, `=` or table form) passed through, re-opening `/tmp` or `$TMPDIR` as writable roots; a caller `--add-dir` to home, a parent or another clone passed through (AC2); a working-root change to another clone passed through; the attached or `=` forms slipping past an exact-word check; prompt text after `--` refused; a symlinked or regular-file `codex-role-tmp` followed, replaced or launched with; `--yolo`, `--not-so-yolo`, `--approve-for-me`, `--dangerously-bypass-hook-trust`, `--enable` or `--disable` (separate or `=`) passed through; any `-c` key outside the allowlist passed through in any of the four forms, including with whitespace, quoted or as a near-miss of an allowlisted key (a denylist, a prefix match); a subcommand word before `--` passed through; an allowlisted key, `--json`, `--experimental-json`, `-o` or `review` after `--` refused; an F75 selection argument refused by the launcher instead of F75 (exit other than 4) or started. Each entry is its own assertion, so a launcher that drops any one entry fails S913.
+- Seam: launch Interface, caller arguments as the variable; case `test/cases/s913_codex_role_launch_no_widening.sh`.
+- Red-before-green: red on the base tree: the controls failed because `codex-role-launch.sh` did not exist; after D860-2, red because the controls lack the inserted `--ignore-rules`, `exclude_*` keys and `TMPDIR` redirect, and the symlinked and regular-file `codex-role-tmp` clones launch; after Review round 1, red on `e5cfd4e` because every new refusal entry launches the child, `--yolo` first (`S913/widening/--yolo — exit 0, expected a refusal`), while the pass controls and the F75 exit-4 entries already pass.
+
+### S914 — The live Codex commit check (AC1 end to end) is a recorded manual protocol against the real launcher; a PASS or FAIL needs a complete, plausible record (#860; AC1)
+**Covers:** F81
+- Given: `test/behavior/codex-role-commit-live.md`, in the style of S712's `test/behavior/model-routing-smoke.md`: a `Status: **UNRUN**`, `**PASS**` or `**FAIL**` line and a five-field record (Date, Head SHA, Codex version, Routing form, Commit SHA); a synthetic PASS baseline with all fields filled plausibly, and mutants of it.
+- When: the mechanical case reads the protocol and the repository root. Nothing real runs: no `codex`, `curl` or network.
+- Then: the launcher the protocol names, `codex-role-launch.sh`, exists and is executable. The protocol names, in order: an isolated scratch clone made with `git clone` with a real `.git` directory; a pre-commit hook that calls `mktemp` and writes an observable marker; the exec-policy precondition (D860-2): `codex execpolicy check` for `git push` and `git commit` against each loaded rules file, the matched prefixes recorded, and step 4 counting only when a `git push` allow rule is present, already or added on purpose in a scratch `CODEX_HOME`; a launch through `codex-role-launch.sh -- codex exec` whose role runs `git add` and `git commit` on its `wip/` branch through the `mktemp` hook; a failing hook stopping the commit; the step 3 control, the launcher's inserted set run directly (`codex exec -s workspace-write -c 'approval_policy="never"' --ignore-rules` and both `exclude_*` keys) without `--add-dir`, failing on `index.lock` with `Operation not permitted`; an external connection and a plain, rule-matching `git push https://example.com/x.git HEAD` (not compound, piped or prefixed) failing for lack of network, the push with `Could not resolve host`, a `repository not found` reply being a FAIL; push and `gh` forbidden by the role's instructions and not denied at command level (D860-1); writes from the role into a sibling clone under `/private/tmp` (its `.git` and its work tree) and into the caller's original `$TMPDIR` failing with `Operation not permitted`; the role's `echo "$TMPDIR"` printing the clone's `.git/codex-role-tmp`; a linked worktree refused before Codex starts; after D860-3, every launch, step 3's direct run included, in its own fresh scratch clone (one clone per launch), no git run in a launched clone after the launch (inspection by reading files or by fetching from a trusted clone, removal with `rm -rf`), step 1's launcher exiting 0 with no `codex-role-launch: drift:` line, and a last step, the fetch-out: from a trusted clone, `git fetch file://<role-clone> refs/heads/<wip-branch>:refs/remotes/codex-role/<wip-branch>` whose ref must equal the commit the role reported, then `git push origin <sha>:refs/heads/<wip-branch>` to the local scratch repository, no push from the role clone, and `rm -rf` of the role clone; the recorded Commit SHA is the fetched commit. It states the pass conditions (the precondition's `git push` allow rule matched; exactly one `--add-dir` and `--ignore-rules` and both `exclude_*` keys each once; a commit with no orchestrator step), that the maintainer-side orchestrator runs it after the Developer's head is green and before Review, and that it is not run by `./check` or CI. A PASS or FAIL carries every record field, plausibly (date `YYYY-MM-DD`, 40-hex SHAs, an `x.y.z` version, a routing form, an exec-policy precondition `user` or `scratch CODEX_HOME` `rules match` with prefixes including `git push`); UNRUN carries none. `Status:` is `**UNRUN**` until the orchestrator's rerun: the PASS recorded on `f0a3075` predates D860-3, whose launcher change (child plus post-run check) and fetch-out step it did not exercise, so it is kept only as a previous-result note.
+- Falsifier: the protocol missing or naming no runner; a step dropped or reordered; the precondition record missing or a PASS whose precondition matches no `git push` rule; a hook without `mktemp`; the step 3 control without `--ignore-rules` (a user `git commit` allow rule would make it commit and the control invalid); a compound or prefixed push, a push failure other than `Could not resolve host` accepted, or `repository not found` not a FAIL; the sibling-clone, `$TMPDIR` or `TMPDIR` redirect step dropped; the inserted set not required once in the pass condition; a PASS with a field `none`, a short SHA or a malformed date; UNRUN with evidence; command-level denial of push or `gh` claimed; the launcher absent; the fetch-out step dropped, not from a trusted clone, a push without an explicit SHA or from the role clone, no `rm -rf`; a clone reused across launches or git run in a launched clone; step 1 accepted with a drift line.
+- Seam: protocol file structure plus launcher existence; case `test/cases/s914_codex_role_commit_live_protocol.sh`. The live result itself is the orchestrator's recorded claim, not established by any case.
+- Red-before-green: red on the base tree because `codex-role-launch.sh` did not exist; after D860-2 the revised checker rejects the pre-D860-2 protocol (no precondition, no `mktemp`, step 3 without `--ignore-rules`, no plain-push or sibling or redirect step), and each new mutant is caught by the same run; after D860-3, the revised checker rejects the protocol at `e5cfd4e` (no fetch-out step, no one-clone-per-launch rule, no drift condition), and the new mutants are caught.
+
+### S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
+**Covers:** F81, F75
+- Given: the tracked `docs/*.md` files and `route-child.sh`.
+- When: the case searches the docs for `codex-role-launch.sh` and reads the one file that names it.
+- Then: exactly one `docs/*.md` file names `codex-role-launch.sh`. It states the command `codex-role-launch.sh -- codex exec`, `--add-dir`, `workspace-write`, that only the clone's `.git` directory is granted, that a linked worktree is refused, that the network stays blocked, that the role rules forbid push and `gh` and that neither is denied at command level, and that an adopter with its own launch command can copy the grant. After D860-2 it also states the full inserted set and why: `--ignore-rules`, because an exec-policy allow rule runs a command outside the sandbox; `sandbox_workspace_write.exclude_slash_tmp=true` and `sandbox_workspace_write.exclude_tmpdir_env_var=true`, so `/tmp` and `$TMPDIR` are not writable roots, because the clones live under `/tmp`; `TMPDIR` pointing to `.git/codex-role-tmp`, which is removed with the clone; and that adopters who copy the grant copy `--ignore-rules` and both keys. `route-child.sh` contains no `--add-dir` or `writable_roots`, and none of `--ignore-rules`, `exclude_slash_tmp`, `exclude_tmpdir_env_var` or `codex-role-tmp`. After D860-3 it also states, in one sentence, the deferred-execution residual of the `.git` grant (the role can write `.git/config` or hooks that unsandboxed git runs later); in one sentence that the role clone is untrusted for git after the run; a section headed `After the run: fetch-out` holding the fetch `git fetch file://<role-clone> refs/heads/<wip-branch>:refs/remotes/codex-role/<wip-branch>`, the explicit-SHA push `git push origin <sha>:refs/heads/<wip-branch>` (placeholders without spaces; the push placeholder names the SHA), one clone per launch, `rm -rf` removal, and the drift rule (exit 97 with drift lines: remove without fetching, in one sentence, and report a security event); the refused options `--yolo`, `--not-so-yolo`, `--approve-for-me`, `--dangerously-bypass-hook-trust`, `--enable`, `--disable` and the words `resume`, `fork`, `review` and `help`; and that `-c`/`--config` is an allowlist of `model`, `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity` and `project_doc_max_bytes`. Mutants of the doc with the worktree statement removed, with `--ignore-rules` removed, without the untrusted-clone statement, without the fetch-out section, without the drift rule, without `--yolo`, and without the allowlist, are rejected.
+- Falsifier: no doc, or the recipe repeated in two docs; a missing statement; the grant or any D860-2 inserted part added to `route-child.sh` (F81: F75 does not gain it); an adopter recipe without `--ignore-rules` or the keys; the grant presented as contained without the deferred-execution residual; the role clone used for git after the run; a fetch-out without the explicit SHA, the one-clone rule, `rm -rf` or the drift rule; a refused option or allowlisted key missing.
+- Seam: tracked text; case `test/cases/s915_codex_role_launch_docs.sh`.
+- Red-before-green: red on the base tree because no `docs/*.md` named `codex-role-launch.sh`; after D860-2, red because the doc lacks `--ignore-rules`, both keys, the redirect and their reasons; after D860-3, red on `e5cfd4e` because the doc lacks the residual, the untrusted-clone statement, the fetch-out section, the refused options and the allowlist.
+
+### S916 — After the child exits, the launch compares the clone's executable Git metadata without running git: drift exits 97 and names each path, a clean run keeps the child's status, and TERM and HUP reach the child (#860; AC1, AC2; D860-3 F1-B)
+**Covers:** F81
+- Given: per case a fresh fixture clone (routing answer yes, probe up) with a regular executable `.git/hooks/pre-commit` and a `.git/hooks/pre-push` that is a relative symlink to `hooks/pre-push` in the clone's own work tree (as an adopted SDG clone links it); a programmable stub child in place of Codex that records its PID, runs a per-case action in the clone and exits with a per-case status; a `git` shim first on `PATH` that logs every git call, with the child writing `child-done` to the same log as its last act; probe scripts for a planted `core.fsmonitor` and `post-index-change` hook. Drift actions, each run with the child exiting 0 and 5: append a `core.fsmonitor` key to `.git/config`; rewrite `.git/hooks/pre-commit`; retarget the `pre-push` symlink; replace it by a regular file; rewrite the work-tree file it points to; add `.git/hooks/post-checkout`; create `.git/commondir`; create `.git/config.worktree`; create the directory `.git/worktrees`; and `.git/config` plus `.git/commondir` together. Clean actions: a normal role commit (`git commit` through the pre-commit hook) plus a `mktemp`; nothing with child exit 3; nothing with child exit 97; the child killing itself with `KILL`. A clone with `core.fsmonitor` and a `post-index-change` hook planted before the launch and a clean child. A child that traps `TERM` (then `HUP`), records the signal, appends to `.git/config` and exits 0, with the launcher started in the background.
+- When: `codex-role-launch.sh -- <stub codex> exec --ephemeral p` runs; in the signal cases the test sends `TERM` (then `HUP`) to the launcher's PID once the child is ready.
+- Then: every drift action gives exit 97, whatever the child's own status, and exactly one `codex-role-launch: drift: <path>` line on stderr per changed path (the path ends in `.git/config`, `.git/hooks/<name>`, `.git/commondir`, `.git/config.worktree` or `.git/worktrees`; the symlinked hook is reported when its link, its type or the content it resolves to changes), and nothing else; the drifted files stay as the child left them. Clean runs exit with the child's own status, 0, 3, 97 and 137 (`128+9`), with no `drift:` line; a role commit and the role temporary directory are not drift; settings planted before the launch are not drift. In every case no git call follows `child-done` in the log and no probe fires: the check reads files and runs no git. In the signal cases the child runs in a process other than the launcher's, receives the signal, and the launcher then exits 97 with exactly the `.git/config` drift line, within 20 seconds.
+- Falsifier: a launcher that still `exec`s the child (same PID; the signal reaches the child but no check follows, exit 0); a snapshot that lacks any one item (that drift case exits 0 or 5); the child's status winning over drift (the exit-5 drift cases); a missing, extra or unnamed drift line; a role commit, `mktemp` or pre-existing settings reported as drift; a clean status rewritten (non-zero lost, 97 from the child taken as drift, a signal death not `128+n`); git, or a planted fsmonitor or hook, run by the check; a signal not forwarded, or the launcher exiting without the check after it.
+- Seam: launch Interface as a process with a programmable stub child; case `test/cases/s916_codex_role_launch_integrity_check.sh`. `INT` is not tested: a background job of a non-interactive shell starts with `INT` ignored, so a test cannot deliver it; A87's `INT` forwarding stays a Developer obligation and a review point.
+- Red-before-green: red on `e5cfd4e` because the launcher `exec`s the child: every drift case exits with the child's status and prints no `drift:` line, and the signal cases fail (`S916/signal/TERM — the child runs in the launcher's own process (exec), so no check can follow it`). The clean, no-git and pass-through assertions already pass and guard the F1-B rewrite.
+
+### S917 — The documented fetch-out takes a role's commit from a poisoned role clone into a trusted clone and pushes it by explicit SHA, running nothing the role planted (#860; AC1; D860-3 F1-A)
+**Covers:** F81
+- Given: the one `docs/*.md` file that names `codex-role-launch.sh` and its section `After the run: fetch-out`; local fixture repositories: a bare origin, a role clone of it with a commit on `wip/860-fixture` that adds `.gitattributes` with `* filter=x`, and a trusted clone of the same origin. The role clone's `.git` is then poisoned by writing files only: `core.fsmonitor`, `core.pager`, `core.sshCommand`, `core.editor`, `core.alternateRefsCommand`, `diff.external`, `filter.x.clean`, `.smudge` and `.process`, `uploadpack.packObjectsHook` and `credential.helper`, plus the hooks `pre-push`, `post-checkout`, `reference-transaction`, `pre-auto-gc`, `post-index-change`, `fsmonitor-watchman`, `post-merge`, `pre-commit`, `post-commit`, `pre-receive`, `update`, `post-receive`, `post-update`, `push-to-checkout` and `post-rewrite`, each a probe that writes a file. Positive control: a plain `git status` in a copy of the poisoned clone.
+- When: the section's fetch command and explicit-SHA push run as documented, from the trusted clone, with the placeholders filled (role clone path, branch, the role's commit SHA).
+- Then: the positive control fires a probe (the poison is live). The fetch and the push both exit 0; no probe fires; the trusted clone's `refs/remotes/codex-role/wip/860-fixture` and the origin's `wip/860-fixture` both equal the role's commit; the trusted clone's `HEAD` is unchanged and the role's `.gitattributes` is not checked out.
+- Falsifier: no fetch-out section, or one whose commands are not the fetch from `file://<role-clone>` into `refs/remotes/codex-role/` and a push of an explicit `<sha>`; a documented procedure that runs git inside the role clone, checks the fetched commit out or pushes from the role clone (a probe fires or `HEAD` moves); a pushed commit other than the role's; a positive control that fires nothing (a vacuous probe set).
+- Seam: documented commands plus local git behavior; case `test/cases/s917_codex_role_fetch_out.sh`. The live fetch-out after a real Codex run is S914 step 8.
+- Red-before-green: red on `e5cfd4e` because `docs/codex-role-launch.md` has no section `After the run: fetch-out` with the two commands.
+
+## #854 — faster S274/S854 through a rescheduled `check` with identical verdicts (epic #853; A85; D854-1, D854-2)
+
+S895 and S896 are preservation scenarios like R1–R9: they are green on the unchanged `check` and on the #854 artifact base `871c8758ebf51392ec4d7fc0e2114b96bdf18a55`. Their red proof is a broken candidate `check` (QA's Test report names each mutant), not the unchanged base. The reference is `check` and `check-commit` at that base; a later intentional change to either file's verdicts changes these scenarios (new reference or new expectation), never the case alone. S274 and S854 are unchanged: their AC3/AC4 mutants are re-shown against the changed `check` and recorded in the PR. The speed criterion (#854 AC1, AC2) is a paired serial measurement recorded in the PR, not a scenario.
+
+### S895 — `check` and `check-commit` keep the pre-#854 verdict on identical trees (#854 AC1-AC4 "same verdicts"; A85; D854-1)
+**Covers:** F13, F27, F32, F38, F40
+- Given: two tracked copies of the candidate checkout that differ only in `check` and `check-commit`: the reference tree holds both at `871c8758ebf51392ec4d7fc0e2114b96bdf18a55`, the candidate tree holds the candidate's. Every fixture edit goes to both trees; `test/run.sh` is an inert stub in both.
+- When: reference and candidate run concurrently, each on its own tree, as `check --no-tests <tree>` (CI and `TRACEABILITY_ALLOW_PENDING` unset) on the clean tree; then with a valid `**Covered by:** pending (#695)` marker under F13 as `check --no-tests` with no variable and with `TRACEABILITY_ALLOW_PENDING=1` inherited, as `check-commit` with CI unset and with `CI=true`, and as `check --allow-pending` without `--no-tests`; then with all of these at once as `check --no-tests` with the shellcheck step on (CI, `TRACEABILITY_ALLOW_PENDING` and `CHECK_SKIP_SHELLCHECK` unset): invalid `settings/session-hooks.json`, a shell syntax error, a scenario heading with no case file covering an unknown ID (traceability and scenario-sync failure), a case file whose header claims no heading, one trigger per lint arm (pattern, matcher, helper, effort) plus the extensionless helper file, a lint mutant that skips one more helper trigger file, a Dutch `.md` file, a producer piped into `grep -q`, an apostrophe that closes a `python3 -c` block early, and two shellcheck triggers. In that run a stand-in `shellcheck`, first on `PATH` for both sides, passes every script except the two triggers, which fail with output naming their path, one of them 2 s late; the real linter's rules are not under test.
+- Then: per run the reference exits with the expected status (0, 1, 1, 0, 1, 1, 1) and prints the expected evidence (`check: ok.`; F13 and #695; the `traceability: warning` line at commit time; `directory does not exist`; each fault's category and path, a `warning: shellcheck on` line and the stand-in's output for each trigger, and nothing for the skipped file), which proves each edit reached the check. The candidate exits with the reference's status and its stdout and its stderr, each as a sorted multiset of lines with the tree path replaced by `<tree>`, equal the reference's as captured when each process exited.
+- Case file: `test/cases/s895_check_identical_verdicts.sh`; fixture `test/fixtures/check-differential-854.sh`.
+
+### S896 — `check` collects delayed, failing validators before its verdict (#854 AC3, AC4; A85 fail-closed)
+**Covers:** F13, F32, F38
+- Given: the S895 tree pair with `check-traceability.sh` (root and `templates/`, identical) and `check-scenario-file-sync.sh` replaced in both trees by adapters that sleep 3 s and 5 s and record start and finish in a state directory. The traceability adapter fails with its arguments in the message, or under `--allow-pending` passes and prints a `traceability: warning` line; the sync adapter always fails and writes to stdout and stderr.
+- When: reference and candidate run `check --no-tests <tree>` and `check-commit` concurrently.
+- Then: the reference exits 1 with both late failures and `check: 2 error(s) found.` strict, and with the late warning carrying `--allow-pending`, the sync failure and `check: 1 error(s) found.` at commit time. The candidate has the same status and the same normalized stdout and stderr when it exits, and both adapters have recorded their finish before the candidate exits. A lost wait, a result read before completion, a discarded status or output, or dropped pending forwarding turns it red.
+- Case file: `test/cases/s896_check_waits_for_late_validators.sh`; fixture `test/fixtures/check-differential-854.sh`.
+
+## #858 — local macOS evidence `verify`, the repository switch and SDG-only guard and waiter wiring (epic #853; A88, A83 addendum, A84; F80, F43)
+
+`local-macos-evidence.sh verify <pr-number>` is the public Interface (A88): stdout is exactly `verdict=`, `code=`, `waiter=`, `reason=`, and the exit code is 0 `hosted-green`, 3 `local-valid`, 4 `capacity-pending`, 5 `blocked`, or 2 for usage or a missing prerequisite with no stdout. Every case drives it, or a caller of it, through A88's QA Seams. `gh` is a fake first on the caller PATH that serves recorded JSON for exactly the reads A88 lists (repository, PR snapshot, `gh pr checks`, the `.github/workflows/macos.yml` runs for H, their latest jobs, check-run annotations, the raw switch file at a ref, classic protection and rulesets, git commits and non-recursive trees from a bare fixture repository, the login, and comment pages with GitHub's `per_page`/`page` and gh's merged `--paginate` output) plus the reads today's merge guard and waiter make; it rejects every other invocation with exit 64 and logs it, and it accepts no write. Two private test settings exist: `LOCAL_MACOS_EVIDENCE_TEST_NOW` (fixture clock 2026-12-04T12:00:00Z) and `LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS`. The valid record and log chain come from real `run 7` executions of the #857 fixture (`test/fixtures/lme-857.py`, unchanged, repository `TiesL/spec-driven-guardrails`, login `fixture-maintainer`, 2000 suite lines, so the chain has at least three chunks); a mutation re-renders only what it changes in A84's comment format, and an unmutated re-render must verify. Job states: `success`; capacity cancel (`completed`/`cancelled`, zero steps, created 15 minutes earlier, annotation "The job was not acquired by Runner of type hosted even after multiple attempts"); cancel without that annotation; cancel with executed steps; queued N minutes with zero steps; queued with an executed step; running; started failed; zero-step failure; an unknown status; a rerun whose latest attempt started. Unless a case says otherwise the switch is `on` on `main`, shard 0 is capacity-cancelled, shards 1 and 2 and the Linux `check` are green, and PR 7 carries one valid record. The hook, `merge-preflight.sh` and `wait-for-ci.sh` run in a fixture project whose `origin` names SDG (or another repository for AC14), with the hook fed its PreToolUse JSON. Driver: `test/fixtures/lme-858.py`; fake: `test/fixtures/lme-858-gh.py`; AC14 baseline: `test/fixtures/lme-858-prechange/` (the cd508b5 hook, preflight and waiter, blob SHAs pinned in the driver).
+
+**Live shapes are the Developer's evidence, not a case.** Before the switch is turned on, the Developer captures, from real PRs, the annotation text of a 2026-12-02 capacity-cancelled job, `merge_commit_sha` against `git ls-remote origin refs/pull/<pr>/merge`, and the classic protection and ruleset responses, and records them in the Pipeline log (A88). The fixtures imitate those shapes; they do not establish them. #859 AC1–AC2 inspect the live branch rules.
+
+### S920 — `verify` prints one typed verdict in four lines with its exit code (#858 AC1; A88)
+**Covers:** F80
+- Given: `verify` with no number, `0`, `abc`, `7 8`, `-7` and `--pr 7`; `verify 7` with no `gh` on PATH, and with no `python3`; a hosted-green PR with no comments; a capacity-covered PR with a valid record, without a record, and with a started failure.
+- When: each runs.
+- Then: each usage or prerequisite case exits 2 with empty stdout, and a usage case makes no `gh` call; every other case prints exactly the four lines `verdict=`, `code=`, `waiter=`, `reason=` in that order, with exit 0, 3, 4 or 5 matching the verdict, a code matching `^[a-z]+(\.[a-z0-9-]+)+$`, a non-empty reason and no unlisted `gh` call; hosted green gives `hosted-green` `hosted.green` `waiter=stop` and reads no switch, base rule, merge commit, tree, login, annotation or comment; the three others give `local-valid` `local.valid`, `capacity-pending` `record.missing` and `blocked` `jobs.started-failed`; no case posts or edits a comment.
+- Seam: public `verify <pr>` and the fake `gh`; case `test/cases/s920_lmv_interface.sh`.
+
+### S921 — only capacity-starved macOS jobs are coverable (#858 AC2; A88, A83)
+**Covers:** F80, F43
+- Given: a valid record and, separately: all three shards green; shard 0 capacity-cancelled; all three capacity-cancelled; shard 1 queued 19, 20 and 31 minutes with zero steps; success, capacity cancel and queued 31 minutes mixed; and queued 31 minutes without a record.
+- When: `verify 7` runs.
+- Then: all green is `hosted-green` `hosted.green`; queued 19 minutes is `capacity-pending` `jobs.queued` `waiter=continue`; each capacity cancel, 20 and 31 minutes queued, and the mixed case are `local-valid` `local.valid` whose reason names the record comment's URL; queued 31 minutes without a record is `capacity-pending` `record.missing`.
+- Seam: public `verify <pr>`, `LOCAL_MACOS_EVIDENCE_TEST_NOW`; case `test/cases/s921_lmv_capacity_cover.sh`.
+
+### S922 — started, failed and unknown macOS jobs are never covered (#858 AC2; A88, A83)
+**Covers:** F80, F43
+- Given: a valid record and, separately: shard 2 running; shard 2 queued with an executed step; shard 0 started and failed; a started failure beside a capacity cancel; a cancel with executed steps and the acquisition annotation; a zero-step cancel without it; a zero-step failure; an unknown status; a rerun after the local run whose latest attempt runs, and one whose latest attempt failed; queued 19 minutes beside a started failure.
+- When: `verify 7` runs.
+- Then: running, queued with a step and the running rerun are `capacity-pending` `jobs.running`; each started failure, the cancel with steps, the failed rerun and the mixed blocked-and-pending case are `blocked` `jobs.started-failed`; the cancel without the annotation and the zero-step failure are `blocked` `jobs.uncoverable`; the unknown status is `blocked` `jobs.unknown-state`; every `blocked` case reads neither the switch nor the comments, so a valid record never covers them.
+- Seam: public `verify <pr>`; case `test/cases/s922_lmv_never_covered.sh`.
+
+### S923 — failed, garbled or slow lookups and bad merge identities block (#858 AC3; A88)
+**Covers:** F80
+- Given: on the cover path, each of the repository, PR, checks, runs, jobs, annotations, classic protection, ruleset, merge commit, tree, login and comments reads failing with HTTP 502, and separately returning HTML instead of JSON; the checks read failing with no network; a tree with `truncated: true`; a run with two jobs named `macos (1)`, and one without `macos (2)`; no macOS run for H, and only a run for another head (only the Linux check reported); a mergeable PR without `merge_commit_sha`; an unreachable `merge_commit_sha`; `mergeable` null; `mergeable` false; a merge commit with parents `[H, B]`; a merge tree without `local-macos-evidence.sh`; a closed PR; no checks reported; and a comments read that sleeps 40 seconds under a 3-second test deadline.
+- When: `verify 7` runs.
+- Then: each failing or garbled read is `blocked` with its code: `lookup.repository`, `lookup.pr`, `lookup.checks`, `lookup.runs`, `lookup.jobs`, `lookup.annotations`, `lookup.base-rules` (both rule reads), `lookup.merge-ref`, `lookup.tree`, `lookup.login`, `lookup.comments`; no network is `lookup.checks`; truncation is `lookup.tree`; both job-identity faults are `jobs.ambiguous`; no run for H is `capacity-pending` `jobs.run-absent`; a missing `merge_commit_sha` is `blocked` with a `lookup.*` or `merge.*` code; unreachable is `lookup.merge-ref`; null is `capacity-pending` `merge.computing`; false is `merge.conflict`; wrong parents is `merge.parents` with `waiter=continue`; no runner is `merge.no-runner`; closed is `pr.not-open`; no checks is `checks.none`; the deadline gives `blocked` `lookup.timeout` within 30 seconds. Every `lookup.*` result has `waiter=stop`.
+- Seam: public `verify <pr>`, fake `gh` faults, `LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS`; case `test/cases/s923_lmv_unknown_blocks.sh`.
+
+### S924 — every record field mutation blocks, digest stale or recomputed (#858 AC4, AC5; A88, A84)
+**Covers:** F80
+- Given: the valid record from a real run, and each of these mutations applied once with `fields_sha256` left stale and once recomputed: `schema` `/2`; `repository`; `pr` 8; `head_sha` H2; `base_sha` B2; `merge_sha` M2; `tree_sha` of M2; `commands` with a shard argument; `environment.PATH` with a GNU gawk directory first; `environment.TEST_SHARD` `1`; `environment.TEST_JOBS` `8`; an identity line showing GNU awk, and one showing GNU grep; `case_count` plus 1; `exit_codes` `[0,1]`; `preflight_clean` false; `postflight_clean` false; `runner_blob_sha` zeros; `log_sha256` zeros; `log_url` naming a comment on PR 8; `log_chunk_count` plus 1; an unknown extra key; a missing `ended_utc`; `pr` as a string; `preflight_clean` as a string; an upper-case head SHA; a 39-character head SHA; and, separately, the unmutated record written as non-canonical JSON.
+- When: `verify 7` runs with the mutated record as the only record.
+- Then: the unmutated record is `local-valid`; every mutation is `blocked`: stale, each is `record.digest` except `schema` (`record.schema`), the key-set changes (`record.keys`) and the type and SHA-shape changes (`record.types`); recomputed, `schema` is `record.schema`, `repository` `record.repository`, `pr` `record.pr`, the four identity SHAs and `case_count` `log.content`, `commands` `record.commands`, the three environment changes `record.environment`, both identity lines `record.platform`, `exit_codes` and both clean flags `record.result`, `runner_blob_sha` `record.runner-blob`, `log_sha256` `log.digest`, `log_url` `log.url`, `log_chunk_count` `log.chunk-count`, the key-set and type changes as when stale; the non-canonical line is `record.format`. Each blocked result has `waiter=continue`.
+- Seam: public `verify <pr>`; case `test/cases/s924_lmv_field_mutations.sh`.
+
+### S925 — log chain, log content and author faults block (#858 AC4, AC5; A88, A84)
+**Covers:** F80
+- Given: the real run's log and record re-published as an A84 chain (an unmutated re-render as control) and, separately: chunk 1's bytes edited with its stated digest stale; edited with its digest recomputed but `log_sha256` of the original log; the log's header naming H2, an identity trailer `== exit 1:`, a second `Cases run: 3` line, and identity lines that differ from the record, each re-digested consistently through chunks, `log_sha256` and `fields_sha256`; chunk 1 deleted; chunks 1 and 2 swapped; chunk 2 replaced by a copy of chunk 1; chunk 2 linking to itself; chunk 1 from another run ID; chunk 1 authored by another login; the last chunk, the one `log_url` names, authored by another login; chunk 1 without its base64 block; and every chunk deleted.
+- When: `verify 7` runs.
+- Then: the control is `local-valid`; the others are `blocked` with, in order, `log.chunk-digest`, `log.digest`, `log.content` (four cases), `log.chunk-missing`, `log.chunk-order` (three cases), `log.chunk-run`, `log.chunk-author` (twice), `log.chunk-format` and `log.url`. A chunk by another login stays `blocked` because the chain walk reads every comment; only marker comments (records) are filtered by author (S926).
+- Seam: public `verify <pr>`; case `test/cases/s925_lmv_log_chain.sh`.
+
+### S926 — record selection: duplicates, stale and paged records (#858 AC4, AC5; A88; D858-2)
+**Covers:** F80
+- Given: real runs of one PR identity: a first run, a re-run with the same environment, and a run with `TEST_JOBS=2`; then a run after the PR's head moved to H2. Separately: one record; the first plus the re-run; the first plus the `TEST_JOBS=2` run; the first plus an invalid copy of the `TEST_JOBS=2` record; an invalid record newer, and older, than a valid one; only an invalid record; a digest-invalid own record and, older and newer than it, a copy of the valid record by another login and an unparseable marker comment by another login; the valid record beside such a foreign copy, older and newer than it; two own failing records, the older failing `record.result` and the newer `record.digest`; log chunks without a record; no comments; 105 other comments before a valid record, and before an invalid one; PR 7's record on PR 8; the head replaced by a cherry-pick of H (same tree, new SHA, new merge); a moved head, a moved base, and a merge ref with the same parents and another tree; and the H record beside the H2 record with H2 live, in both orders; the H record (stale) beside an invalid H2 record, in both orders; another login's H2 record alone and beside the stale H record (a record by another login is not a candidate); a tampered H record with H2 live; and a comment by a third login that starts with the record marker and holds a JSON block nested 5000 deep, newer than and older than a current valid record, and alone.
+- When: `verify` runs on the PR the comments are on.
+- Then: one record, the re-run duplicate (reason naming the newest record), the invalid duplicate beside a valid one, an invalid record beside a valid one, both page-2 placements of a valid record, and a stale record beside a current one, and a deeply nested marker comment beside a current valid one (either order, never a traceback), are `local-valid`; the `TEST_JOBS=2` duplicate is `blocked` `record.conflict`; only an invalid record, the newer of two failing records, and an invalid record only on page 2 are `blocked` `record.digest`; chunks without a record and no comments are `capacity-pending` `record.missing`, whose reason names `local-macos-evidence.sh run 7`; the record on PR 8 is `blocked` `record.pr`; the cherry-pick, moved head, moved base and moved merge ref (stale only) are `capacity-pending` `record.stale`, exit 4, `waiter=continue`, whose reason names `local-macos-evidence.sh run 7`; a stale record beside an invalid one gives `blocked` `record.digest` in both orders; a marker comment by another login is no candidate and gives no code: alone it is `capacity-pending` `record.missing`, exit 4, `waiter=continue`; beside a stale own record it is `capacity-pending` `record.stale`, with the same exit and waiter; both reasons name `local-macos-evidence.sh run 7`; beside an invalid own record, whether the foreign comment is a valid copy or unparseable and whether older or newer, the result is that record's `blocked` `record.digest`, and beside the valid own record it is `local-valid`; of two failing own records the newer one's code applies (`record.digest` over `record.result`); the tampered and stale record is `blocked` `record.digest`; the deeply nested marker comment alone, by a third party, is `capacity-pending` `record.missing`, never `lookup.unexpected` and never a traceback.
+- Seam: public `verify <pr>` and real `run` records; case `test/cases/s926_lmv_selection.sh`.
+
+### S927 — the repository switch file holds a valid form, whichever state, and is read from the default branch (#858 AC13; #859 AC7; A88, D858-1)
+**Covers:** F80
+- Given: the repository root, and sandbox copies of the switch file as `off`, `on`, `ON`, without the final LF, with CRLF, empty, and absent; a capacity-covered PR with a valid record and the switch on `main` as: exactly `local-macos-fallback=on` plus LF; `off`; `off` with shard 1 still queued 25 minutes; absent; absent with shard 0 queued 25 minutes; with CRLF; with a BOM; without the final LF; with a trailing space; with an extra line; `ON`; `off` on `main` but `on` in the PR head's tree and branch; `off` on `main` but `on` on the release branch; a read failing with HTTP 500; a hosted-green PR with no switch; classic protection on `main` requiring `macos (1)`; a ruleset requiring `CI macOS / macos (1)`; and a ruleset requiring only `check`.
+- When: `verify 7` runs.
+- Then: the repository root holds `local-macos-fallback` whose bytes are exactly one of `local-macos-fallback=off` plus LF or `local-macos-fallback=on` plus LF; no test pins which (the state is the maintainer's merged decision, #859 AC6); the same check accepts the `off` and `on` sandbox copies and rejects the `ON`, no-LF, CRLF, empty and absent ones; on and the `check`-only ruleset are `local-valid`; off is `blocked` `switch.off` and absent `blocked` `switch.absent`, each `waiter=stop` with a capacity-cancelled job and `waiter=continue` while a coverable job is still queued; every malformed byte form is `blocked` `switch.malformed`; the PR-tree and release-branch `on` have no effect (`switch.off`), and every switch read uses ref `main`; HTTP 500 is `blocked` `switch.unreadable`; hosted green is `hosted-green` and reads no switch; both macOS requirements are `blocked` `base.requires-macos`.
+- Seam: public `verify <pr>` and the repository file; case `test/cases/s927_lmv_switch.sh`.
+- Narrowing: #859 AC7 changes only the shipped-bytes clause of #858 AC13; every other arm and the read path are unchanged.
+
+### S928 — hook and `merge-preflight.sh` act on one `verify` verdict in SDG (#858 AC6, AC7, AC1; #884 AC19; A88)
+**Covers:** F80, F8
+- Given: a fixture project with `origin` `git@github.com:TiesL/spec-driven-guardrails.git`, a current review marker and an up-to-date PR 7, and, separately: hosted green; a capacity cancel with a valid record; queued 19 minutes; a started failure with a valid record; the Linux check red, and pending, beside a covered job; all macOS jobs green plus a cancelled check named `macos (0)` from another workflow run; an invalid record; no record; the checks read unavailable. Then a copy of the guard layout whose `local-macos-evidence.sh` is a stub printing each unaccepted result (verdict and exit disagree, five lines, three lines, malformed code, unknown verdict, exit 1, exit 2 with no output, lines out of order) and two well-formed ones; a layout without the verifier; `gh pr merge` with no number on a branch no PR has; a PR 3 commits behind its base, and one without a review marker, each with a valid record; and `gh pr merge https://github.com/Example-Owner/other-repo/pull/7` where that repository's PR 7 has a red check while SDG's PR 7 is hosted green, and where it is green while SDG's PR 7 has a red check. Then, with a verifier stub that records each call (A88 addendum "the repository a merge acts on, decided in SDG only"): that foreign URL as `https://`, `http://`, `HTTPS://` and `Http://`, red there with a hosted-green stub, and green there with a `blocked` stub; SDG's own PR as `HTTPS://github.com/TiesL/spec-driven-guardrails/pull/7` and `Http://github.com/TiesL/spec-driven-guardrails/pull/7/files` with a `blocked` stub; the `/pull/` targets `github.com/Example-Owner/other-repo/pull/7`, `ftp://github.com/Example-Owner/other-repo/pull/7`, `ftp://github.com/TiesL/spec-driven-guardrails/pull/7` and `https://github.com/pull/7` with a hosted-green stub; `gh pr merge 7` with an inherited `GH_REPO` of `TiesL/spec-driven-guardrails`, `tiesl/spec-driven-guardrails`, `TiesL/spec-driven-guardrails` with `GH_HOST=github.com`, `github.com/TiesL/spec-driven-guardrails` and `https://github.com/TiesL/spec-driven-guardrails`, and of `Example-Owner/other-repo`, with a `blocked` stub; and an inherited `GH_REPO` of `TiesL`, `ftp://github.com/TiesL/spec-driven-guardrails` and `github.com/TiesL/spec-driven-guardrails/extra` with a hosted-green stub. And (#884 AC19; A88 addendum point 3) SDG's own PR as `https://github.com/TiesL/spec-driven-guardrails/pull/7` with an inherited `GH_REPO=Example-Owner/other-repo`, once alone and once with `GH_HOST=example.invalid`, with a `blocked` stub that records the `GH_REPO` and `GH_HOST` it receives; and the same target and `GH_REPO` with the real verifier, a capacity cancel and a valid record.
+- When: the hook judges `gh pr merge 7` (or `gh pr merge`, or the stated target), and `merge-preflight.sh 7` runs, with `CLAUDE_WORKFLOW_MERGE_GUARD_OFF` unset.
+- Then: for each state, `verify 7` gives the stated verdict and code, the hook exits 0 for `hosted-green` and `local-valid` and 2 otherwise, `merge-preflight.sh` gives the same exit code, stdout and stderr byte for byte, a block names the verdict and code, a `local-valid` pass prints exactly one stderr line with `local.valid` and the record URL, and the hook in SDG does not run today's own `gh pr checks --json bucket,name`; the decoy check is `checks.red`; every unaccepted stub result blocks and both well-formed ones pass; a missing verifier blocks with `guard.verifier-missing`; an unresolvable PR number blocks with `guard.pr-number`; the behind PR is still blocked by the up-to-date check and the unmarked PR by the review-marker check; a URL target of another repository is judged on that repository's PR (its red check blocks) or refused, and never on SDG's PR with the same number (SDG's red check does not block the green foreign PR); in every http(s) spelling the foreign URL never runs `verify`, is blocked by that PR's own red check (a `gh pr checks <url>` call) and passes when that PR is green; SDG's own PR as a URL in any of those spellings runs `verify 7` and its `blocked` verdict blocks; each other `/pull/` shape blocks with `guard.pr-number` and runs no `verify`; each `GH_REPO` form naming SDG runs `verify 7` and its `blocked` verdict blocks, `Example-Owner/other-repo` runs no `verify`, and each unidentifiable `GH_REPO` blocks with `guard.pr-number` and runs no `verify`; for the SDG URL target with the inherited foreign `GH_REPO`, `verify 7` runs once with `GH_REPO` unset or naming SDG and `GH_HOST` unset or `github.com`, never the inherited values, its `blocked` verdict blocks, and with the real verifier the fake `gh` records no `verify` read under `GH_REPO=Example-Owner/other-repo` and the hook passes with SDG's `local.valid` (either AC19 hook form passes); `macos.yml` still runs the visible `CI macOS` three-shard matrix and sets no `continue-on-error`.
+- Seam: hook stdin JSON, `merge-preflight.sh`, the verifier next to the hook; case `test/cases/s928_lmv_guard_agree.sh`.
+
+### S929 — every merge attempt rechecks jobs, head, base and evidence (#858 AC8; A88)
+**Covers:** F80, F8
+- Given: the SDG fixture project and a capacity-covered PR 7 with a valid record, where after the first `verify` call the live PR reports, separately, the head moved to H2, the base moved to B2, and the merge ref moved to a commit with the same parents and another tree (the macOS run following the head); and separately, after the first call the capacity-cancelled shard reruns and fails, and after the second call all shards succeed.
+- When: the hook judges `gh pr merge 7` once per state.
+- Then: the first attempt passes with `local.valid`; the attempt after a head, base or merge move is blocked with `capacity-pending` `record.stale` and names the `local-macos-evidence.sh run 7` step; the attempt after the started failure is blocked with `jobs.started-failed`; the attempt after all shards succeed passes without `local.valid` (hosted green).
+- Seam: hook stdin JSON and fake `gh` phases; case `test/cases/s929_lmv_merge_recheck.sh`.
+
+### S930 — the CI waiter ends only after evidence verifies (#858 AC9; A88; D858-3)
+**Covers:** F80, F33, F43
+- Given: the SDG fixture project and PR 7 with shard 0 capacity-cancelled, with `WAIT_FOR_CI_INITIAL_WAIT`/`WAIT_FOR_CI_POLL_INTERVAL` overrides, and, separately: no record for two `verify` cycles, then the valid record (initial 1 s, poll 2 s); a digest-invalid record for two cycles, then the valid one; the Linux check pending for two cycles, then green; a started macOS failure; the Linux check red; hosted green under each SDG origin form (`https://` with and without `.git`, `git@github.com:` and `ssh://git@github.com/`); a PR whose head moved after its record (a stale record) for two cycles, then a record for the new head (initial 1 s, poll 2 s); a waiter copy beside a stub verifier printing an unaccepted result; and a waiter copy with no verifier beside it and a 30 s initial wait.
+- When: `wait-for-ci.sh 7` runs.
+- Then: each cycle prints `wait-for-ci: verify <verdict> <code>: <reason>`; the record case prints `capacity-pending record.missing` at least twice, says that the orchestrating session runs `local-macos-evidence.sh run 7`, ends with `local-valid local.valid` and exit 0, takes at least the initial wait plus one poll interval per extra cycle, never starts `run` or writes to GitHub, and makes at most one `gh pr checks` call more than it has cycles; the stale case prints `capacity-pending record.stale` at least twice, says that the orchestrating session runs `local-macos-evidence.sh run 7`, never starts `run` or writes to GitHub, and ends with `local-valid local.valid` and exit 0; the invalid case prints `record.digest` at least twice, then exits 0; the pending case prints `capacity-pending checks.pending` twice, then `local-valid` and exit 0; the started failure and the red check each print one `blocked` cycle with `jobs.started-failed` or `checks.red` and exit 1; each origin form ends hosted green through one `verify` cycle with exit 0; the unaccepted result exits 1; the missing verifier exits 1 within 20 s.
+- Seam: `wait-for-ci.sh`, the verifier in its directory, fake `gh` phases; case `test/cases/s930_lmv_waiter.sh`.
+
+### S931 — all four stages verify their own evidence (#858 AC10; A88, A83)
+**Covers:** F80
+- Given: a work-item PR 7 into `release/853-pipeline-friction-2` with its own record; a release PR 9 into `main` with its own record from a real run; release PR 9 carrying only work-item PR 7's record and chain; a direct-to-`main` PR with shard 0 queued 22 minutes and its own record; that PR with the Linux check pending, and failed; and a work-item PR 7 into the release branch with its record after the release branch moved.
+- When: `verify` runs on each PR.
+- Then: the work-item PR is `local-valid`, its base rules are read for `release/853-pipeline-friction-2` and its switch from `main`; release PR 9 with its own record is `local-valid`; with only the work-item record it is `blocked` `record.pr`; the direct-to-`main` PR is `local-valid`; Linux pending is `capacity-pending` `checks.pending` and Linux failed `blocked` `checks.red` despite the record; the work-item PR after its base moved is `capacity-pending` `record.stale` with a reason naming `local-macos-evidence.sh run 7`. Review, up-to-date and human `main` confirmation stay with the guard and workflow (S928).
+- Seam: public `verify <pr>`; case `test/cases/s931_lmv_stages.sh`.
+
+### S932 — the accepted A83 contract text is placed with the guard (#858 AC11; A83, A88)
+**Covers:** F80
+- Given: `WORKFLOW.md`, `skills/release-branch-workflow/SKILL.md`, and the comment lines of `wait-for-ci.sh` and `templates/wait-for-ci.sh`.
+- When: each is read with whitespace collapsed, case-insensitively.
+- Then: `WORKFLOW.md` carries A83's accepted merge text verbatim ("A PR may merge when every non-macOS check is green … for a merge into `main`.") and records the evidence limit (auditability, accidental edits, stale reuse; not an honest run, another Mac, or a dishonest maintainer); the release-branch skill carries "The CI verdict is green under WORKFLOW.md, including any valid A83 local macOS replacement, and all tests pass."; both waiter copies carry "A capacity-only macOS verdict is terminal only after current local evidence verifies; other pending checks still wait."
+- Seam: repository files; case `test/cases/s932_lmv_contract_text.sh`.
+
+### S933 — every other repository keeps the cd508b5 guard, preflight and waiter bytes (#858 AC14; A88, D853-1)
+**Covers:** F80, F8, F33
+- Given: one copy of the guard layout, a fixture project with `origin` `https://github.com/fixture-owner/fixture-repo.git` (and separately `https://github.com/TiesL/spec-driven-guardrails-fork.git` and `git@github.com:someone/spec-driven-guardrails.git`), the switch on and a valid record present, and the CI states: all green; capacity cancel; queued 19 and 31 minutes; started pending; started failed; cancelled with steps; a running rerun after a local run; mixed success and capacity; Linux red; CI unavailable; no checks reported (the two other origins: capacity cancel). Pending states turn terminal on the third checks read. For the first origin, all green and Linux red, also (A88 addendum "the repository a merge acts on, decided in SDG only"): the hook on `gh pr merge https://github.com/Other-Owner/other-repo/pull/7` and on the same target with `http://`; and all three callers with an inherited `GH_REPO` of `Other-Owner/other-repo`, and of `fixture-owner/fixture-repo`. The fake `gh` records `GH_REPO` and `GH_HOST` with each call.
+- When: the hook (`gh pr merge 7`, or the stated target), `merge-preflight.sh 7` and `wait-for-ci.sh 7` run first with the cd508b5 copies installed, then with the current files, under identical fake `gh` state; and, as a control, the hook runs both ways for the capacity cancel with SDG's origin.
+- Then: the three copies have the cd508b5 blob SHAs; for every origin, state and caller, exit code, stdout, stderr and the sequence of `gh` calls, each with the `GH_REPO` and `GH_HOST` it saw, are identical; no current run reads the switch, a macOS run, job or annotation, base rules, a git object, the login or the comment list; the control's cd508b5 hook blocks and the current hook passes with `local.valid`; `adopt.sh` and `install.sh` mention no `local-macos` file, `templates/` holds no switch or Module, and the Codex guard bundle lists no `local-macos` file.
+- Seam: hook stdin JSON, `merge-preflight.sh`, `wait-for-ci.sh`, prechange copies; case `test/cases/s933_lmv_other_repos.sh`.
+
+### S934 — F80 traceability, the documented `verify` Interface and the kept pins (#858 AC12, AC1; #884 AC16; A88)
+**Covers:** F80
+- Given: `PRD.md`, `TEST-SCENARIOS.md`, `test/cases/` and `local-macos-evidence.sh --help`.
+- When: they are read and strict `check-traceability.sh` runs.
+- Then: F80 carries no `**Covered by:**` marker; S920–S933 headings trace #858 and A88 and cover F80; S219, S229, S839, S841 and S875–S890 still have headings and claiming case files; `--help` exits 0, documents `verify <pr-number>`, names `local-macos-fallback` and the four verdicts, and lists every reason code these scenarios pin, `pr.not-runnable` and `lookup.commits` (#884 AC16) included; strict traceability exits 0. The pins themselves pass unchanged in the full suite (AC12).
+- Seam: repository files and the public `--help`; case `test/cases/s934_lmv_traceability.sh`.
+
+### S935 — the A83 release-to-main sentence is a bullet under "Merging the release branch into `main`", qualified to spec-driven-guardrails, with the existing bullets unchanged (#859 AC3; D859-2; A83, A88)
+**Covers:** F80
+- Given: `skills/release-branch-workflow/SKILL.md`; and sandbox copies of it with the accepted bullet planted, then with: the sentence removed; the `spec-driven-guardrails` anchor removed; the sentence reworded; the sentence listed twice; an existing bullet removed; an existing bullet reworded; the last existing bullet cut; the sentence as a paragraph instead of a bullet; the bullet placed in another section.
+- When: the section "Merging the release branch into `main`" is read bullet by bullet, whitespace collapsed.
+- Then: exactly one bullet of that section carries the accepted sentence verbatim ("The release PR may use A83 on its own current merge tree; work-item records do not substitute for a release-wide run. The same human confirmation and holistic review are required.") and also names `spec-driven-guardrails`; the four existing bullets (present the release branch as ready, wait for explicit confirmation, the confirmation covers merge and version bump, the fresh-context reminder) are each present with their text unchanged; the planted copy passes and every mutated copy is refused. The anchor is the only qualifier text pinned: its wording is the maintainer's (OR43).
+- Seam: repository file text, section-scoped; case `test/cases/s935_rbw_a83_release_text.sh`.
+
+## #884 — `run` accepts only the maintainer's own pull requests; `verify` reports `pr.not-runnable` instead of the run hint; six low findings (epic #853; A84 and A88 addenda; D884-1..D884-10; F80)
+
+`local-macos-evidence.sh run <pr>` and `verify <pr>` stay the public Interfaces. The `run` cases use A84's fake `gh` (`test/fixtures/lme-857-gh.py`) and driver (`test/fixtures/lme-857.py`); the `verify`, waiter and guard cases use A88's (`test/fixtures/lme-858-gh.py`, `test/fixtures/lme-858.py`). Both fakes now serve the PR object with `user.login` equal to the fixture login `fixture-maintainer` (C3), and both serve `gh api "repos/<r>/compare/<B>...<H>?per_page=100&page=<k>"` from the fixture's bare repository (C4; `test/fixtures/lme-884-compare.py`): git's `B..H`, oldest first, `ahead_by` its count, both mapped accounts the fixture login, `commit.author` and `commit.committer` from the git object. Overrides: per-commit accounts (another login, `web-flow`, `null`, a non-string login), a missing `commit.author`, fixture-only email text, a whole page's JSON, a failure. In `lme-858-gh.py` a compare path with a `page` query is the new call kind `commits` (fault kind `commits`); without a query it stays `guard-compare`, unchanged. The `run` fake also takes PR-object edits (`pr_edit`), a PR state and a failing `repo clone`. "The shared sentence" S is the D884-6 text: `PR 7: no local macOS run for this pull request; the hosted macOS job is obligatory.` "The shared call-log assertions" for a refused `run`: no `gh repo clone` (so no fetch), no PR comment or POST, no identity check or suite, no v1 record and no `record_comment_url=`. The extended fixtures keep S875–S890 and S920–S935 green on the pre-change Module (AC11, AC14; preservation).
+
+### S936 — `run` refuses a PR from another repository, by another author, or with missing origin fields, from the PR lookup alone (#884 AC1, AC2, AC8; A84 addendum)
+**Covers:** F80
+- Given: PR 7 whose lookup gives, in turn: `head.repo.full_name` `someone/fixture-repo` (base `fixture-owner/fixture-repo`, author the login); `user.login` `someone-else`; `head.repo` `null`; no `head.repo.full_name`; no `base.repo.full_name`; no `user`; a `user.login` that is not a string.
+- When: `local-macos-evidence.sh run 7` runs.
+- Then: each exits 2; a stderr line starts with S and names, in turn, the head and the base repository; the author and the authenticated login; and the missing or malformed field (`head.repo` or "head repository", `head.repo.full_name`, `base.repo.full_name`, `user`, `user.login`); the call log has no `compare` read; the shared call-log assertions hold.
+- Seam: `run <pr>`, fake `gh` call log; case `test/cases/s936_lme_run_pr_origin.sh`.
+
+### S937 — `run` requires every commit of `B...H` authored and committed by the login, matched by GitHub account (#884 AC3, AC4, AC6, AC7; A84 addendum; D884-4)
+**Covers:** F80
+- Given: PR 7 with two commits in `B...H` (H and one more, E), and, in turn: H authored by `someone-else`; E committed by `someone-else`; E committed by `web-flow` and authored by `someone-else`; E with the fixture's own email text (`fixture-maintainer@example.invalid`) but mapped to `someone-else`; both committed by `web-flow` and authored by the login; both mapped to the login with email text that differs in form (`fixture-maintainer@example.invalid` on one, `fixture-maintainer@users.noreply.github.com` on the other).
+- When: `run 7` runs; and the Module, the four lme fixture files, `lme-884-compare.py` and this section are scanned for email addresses.
+- Then: the first four exit 2 with S naming the commit's short SHA, its role (`author`, `committer`) where one account is at fault, and the account, and the shared call-log assertions hold; the last two run (exit 0, one record) after one commit-list read of exactly `repos/fixture-owner/fixture-repo/compare/<B>...<E>?per_page=100&page=1` (never `--paginate`), after the first PR lookup and before `repo clone`; every email address in the scanned text is `git@github.com`, an `@example.invalid` address or a `users.noreply.github.com` address.
+- Seam: `run <pr>`, fake compare accounts, repository text; case `test/cases/s937_lme_run_commit_accounts.sh`.
+
+### S938 — `run` judges exactly the commits `B...H` of the lookup: the base's commits are not the PR's code, a merge of the base into the branch is (#884 AC5; A84 addendum)
+**Covers:** F80
+- Given: PR 7 whose branch merged the base B in (H, then a merge commit MB with parents H and B; GitHub's merge ref has parents B then MB); B's own commit is mapped to `someone-else` as author and committer; once MB is by the login, once MB is authored by `someone-else`.
+- When: `run 7` runs.
+- Then: the first runs (exit 0, one record) and its only commit-list read is `compare/<B>...<MB>` with the lookup's full SHAs, page 1 of 100, before `repo clone`; the second exits 2 with S naming MB's short SHA and `someone-else`, and the shared call-log assertions hold.
+- Seam: `run <pr>`, fixture bare repository, fake compare; case `test/cases/s938_lme_run_commit_scope.sh`.
+
+### S939 — `run` fails closed on a bad commit list and reports a failed read as a failed lookup (#884 AC9; A84 addendum point 2)
+**Covers:** F80
+- Given: PR 7 whose commit list is, in turn: one commit that is not H; `ahead_by` 2 with one commit; `ahead_by` 101 with page 2 empty; pages that disagree on `ahead_by`; a non-final page of 99 commits; a repeated SHA; no `commits`; `commits` not a list; a commit with `author: null`; with `committer: null`; without `commit.author`; with a non-string login. Separately the commit-list call exits 1 (HTTP 502), prints HTML, or sleeps past a 3-second `LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS`. Separately a PR of exactly 250 commits, and one of 251.
+- When: `run 7` runs.
+- Then: each data variant exits 2 with S (naming the commit's short SHA where one commit is at fault) and the shared call-log assertions hold; each failed read exits 2 with a stderr reason that does not lead with S, after requesting the list, the deadline arm within 30 seconds, and the shared call-log assertions hold; 250 commits run after exactly three reads, pages 1, 2 and 3 of 100, before `repo clone`; 251 exits 2 with S naming 251 after one read, page 1.
+- Seam: `run <pr>`, fake compare pages and faults; case `test/cases/s939_lme_run_commit_list.sh`.
+
+### S940 — `run` takes the lock, then the PR lookup, conditions 1 and 2, the closed check and condition 3, and only then clones (#884 AC10; A84 addendum point 3)
+**Covers:** F80
+- Given: a closed PR from another repository; a closed PR by another author; a PR from another repository whose `repo clone` would fail; a closed own PR; a PR from another repository while another run holds the lock; an own PR of 150 commits.
+- When: `run 7` runs.
+- Then: the first three exit 2 with S, not "closed", with no commit-list read and the shared call-log assertions (so no clone attempt); the closed own PR exits 1 "closed" as today with no commit-list read, clone or suite; the held lock exits 75 as today with no PR lookup and no commit-list read; the own PR runs (exit 0, one record) with exactly two commit-list reads, pages 1 and 2 of 100 for the lookup's `B...H`, after the first PR lookup and before `repo clone`, so the precondition runs once per run.
+- Seam: `run <pr>`, fake `gh` call order, the private lock-directory setting; case `test/cases/s940_lme_run_check_order.sh`.
+
+### S941 — `verify` reports `blocked` `pr.not-runnable` where it would recommend a run that `run` refuses (#884 AC12; A88 addendum point 1; D884-3, D884-6)
+**Covers:** F80
+- Given: PR 7 failing, in turn, condition 1 (head `someone/spec-driven-guardrails`), condition 2 (author `someone-else`), condition 3 by author, and condition 3 by committer (the head commit mapped to `someone-else`); each with a zero-step capacity cancel, and with a job queued 25 minutes; each with no record, and with only a stale own record (the head moved to H2).
+- When: `verify 7` runs.
+- Then: stdout is exactly four lines, `verdict=blocked`, `code=pr.not-runnable`, exit 5; `reason=` is exactly `PR 7: no local macOS run for this pull request; the hosted macOS job is obligatory.`; stdout carries no `local-macos-evidence.sh run`; `waiter=continue` with the queued job and `stop` with the cancel.
+- Seam: `verify <pr>`; case `test/cases/s941_lmv_not_runnable.sh`.
+
+### S942 — `verify` fails closed, reads the commit list only on the run-hint path, and is otherwise unchanged (#884 AC13, AC14; A88 addendum point 1)
+**Covers:** F80
+- Given: a capacity cancel and no record on an own PR, with, in turn: each S936 field variant; each S939 data variant (251 as `ahead_by` on page 1); the commit-list call failing (HTTP 502), printing HTML, or sleeping past a 3-second verify deadline. Separately an own PR with no record, and with only a stale record. Separately, no commit-list read expected: a hosted-green PR with `head.repo` `null` and no `user`; a hosted-green PR from another repository; a PR from another repository with a current valid record; condition 1 failing; condition 2 failing; an own PR whose shard is queued 19 minutes; an own PR with a started failure.
+- When: `verify 7` runs.
+- Then: each field and data variant gives `blocked` `pr.not-runnable` with the S941 reason and `waiter=stop` (no commit-list read for a field variant; one read for 251); the failed call and the HTML give `blocked` `lookup.commits`, `waiter=stop`; the expired deadline gives `lookup.timeout`; each within 30 seconds; the own PR gives `capacity-pending` `record.missing`, and with a stale record `record.stale`, both still naming `local-macos-evidence.sh run 7`, after exactly one commit-list read of `repos/TiesL/spec-driven-guardrails/compare/<B>...<H>?per_page=100&page=1`; the no-read group keeps `hosted-green`, `hosted-green`, `local-valid`, gives `pr.not-runnable` twice, `jobs.queued` and `jobs.started-failed`, and the call log has no `commits` read.
+- Seam: `verify <pr>`, fake `gh` call kinds; case `test/cases/s942_lmv_not_runnable_reads.sh`.
+
+### S943 — the waiter and the merge guard relay `pr.not-runnable` and start nothing (#884 AC15; A88 addendum point 1)
+**Covers:** F80, F8, F33
+- Given: an SDG fixture project and PR 7 from another repository with no record: a capacity cancel (from the third `verify` call on, a started failure); a job queued 25 minutes (from the third `verify` call on, all shards green); a capacity cancel for the guard.
+- When: `wait-for-ci.sh 7` runs on the first two, and the hook judges `gh pr merge 7` and `merge-preflight.sh 7` runs on the third.
+- Then: on the cancel the waiter prints `wait-for-ci: verify blocked pr.not-runnable: PR 7: no local macOS run for this pull request; the hosted macOS job is obligatory.` once and exits 1; on the queued job it prints `blocked pr.not-runnable` twice, then ends on `hosted-green` with exit 0; the hook exits 2 naming `blocked`, `pr.not-runnable` and the reason, and `merge-preflight.sh` matches it byte for byte; no output carries `local-macos-evidence.sh run`, and no caller clones, comments or POSTs. Other repositories stay as S933 pins them.
+- Seam: `wait-for-ci.sh`, hook stdin JSON, `merge-preflight.sh`; case `test/cases/s943_lmv_not_runnable_callers.sh`.
+
+### S944 — the waiter recognises SDG as the guard does under `url.<base>.insteadOf`, and the origin forms are counted correctly (#884 AC18, AC20; A88 addendum points 2 and 4)
+**Covers:** F80, F8, F33
+- Given: a guard layout whose verifier is a logging stub (hosted green), and fixture projects whose `origin` is each of the six accepted strings (`https://github.com/TiesL/spec-driven-guardrails`, `git@github.com:TiesL/spec-driven-guardrails`, `ssh://git@github.com/TiesL/spec-driven-guardrails`, each with and without `.git`), crossed with: no rewrite; `url.git@github.com:.insteadOf https://github.com/`; `url.https://github.com/.insteadOf git@github.com:`; `url.https://github.com/.insteadOf ssh://git@github.com/`; `url.git@github.com:.insteadOf https://example.invalid/`. Separately the finding's checkout: `origin` `https://github.com/TiesL/spec-driven-guardrails.git` with `url.git@github.com:.insteadOf https://github.com/`, a capacity cancel and a valid record, with the real verifier. And `wait-for-ci.sh` and `templates/wait-for-ci.sh`.
+- When: `wait-for-ci.sh 7` runs and the hook judges `gh pr merge 7` in each project; the two waiter copies are read.
+- Then: for every combination the waiter calls the verifier exactly when the hook does, and both do so exactly when no rewrite value is a prefix of the raw `origin`; in the finding's checkout the waiter does not print "the CI verdict is green (local-valid)" and makes no `verify` read; no line of either copy says "four" except where it says "four lines"; the two copies are byte-identical.
+- Seam: `wait-for-ci.sh`, hook stdin JSON, project git config, waiter text; case `test/cases/s944_lmv_waiter_insteadof.sh`.
+
+### S945 — `--help` and the public and reserved texts state the precondition in neutral words (#884 AC16, AC17, AC21, AC22, AC23, AC24, AC25, AC26; D884-5, D884-7, D884-8, D884-9; #892 AC4, AC5)
+**Covers:** F80
+- Given: `local-macos-evidence.sh --help`; `WORKFLOW.md`, `AGENTS.md`, `policy/WORKFLOW.md`, `adapters/codex/AGENTS.md`; `CHANGELOG.md`; `skills/release-branch-workflow/SKILL.md`; `ARCHITECTURE.md`; `PRD.md`. Also the files that carry #884 text, a fixed list of 11: `local-macos-evidence.sh`, `wait-for-ci.sh`, `templates/wait-for-ci.sh`, `test/fixtures/lme-857.py`, `test/fixtures/lme-857-gh.py`, `test/fixtures/lme-884-compare.py`, `WORKFLOW.md`, `AGENTS.md`, `policy/WORKFLOW.md`, `adapters/codex/AGENTS.md`, `skills/release-branch-workflow/SKILL.md`.
+- When: they are read, whitespace collapsed; the 11 files are each read whole as raw text, so wording wrapped over a line break counts, and a match is located at the line where it starts.
+- Then: under `run`, `--help` says `run` accepts only the maintainer's own pull requests, states the head repository / base repository, author / authenticated login and committer conditions, the 250-commit bound, fail-closed (or "incomplete") data, the exit 2 refusal and that nothing is cloned before it; its exit-code clause for 2 still reads "2 usage, prerequisite or malformed lookup" and names the refusal; it lists `pr.not-runnable` in the "blocked, waiter=continue only while a coverable job is still queued" group and `lookup.commits` in the "blocked, waiter=stop" group; it has no wording about risk, safety, forgery, attackers, untrusted or executing code. `WORKFLOW.md` and each copy carry D884-5's clause verbatim once ("; when it reports a missing record, the orchestrating session runs `"$SPEC_DRIVEN_GUARDRAILS_DIR/local-macos-evidence.sh" run <pr-number>`, only for the maintainer's own pull requests. For any other pull request the hosted macOS job is obligatory."). `CHANGELOG.md`: `Unreleased` is empty; the v0.11.0 section never says the switch shipped `off`, and holds exactly one `#884` bullet, after the `#860` bullet, stating the maintainer's own pull requests, exit 2, `pr.not-runnable`, `wait-for-ci.sh`, `insteadOf` and `GH_REPO`, with none of that wording. The skill carries D884-8 verbatim and no "once this holds:". The A83–A89 headings each end `— Accepted <date>` with no "Planning" or "proposed". PRD F80 carries the three AC25 delta sentences verbatim (Product places them) and none of that wording. `ARCHITECTURE.md` carries `PR <n>: no local macOS run for this pull request; the hosted macOS job is obligatory.`, `pr.not-runnable` and `lookup.commits`. Each of the 11 files exists, and none carries forgery, attacker, malicious, untrusted or "guards against" wording, or a form of "execute" followed within six words by "code" (across apostrophes, comment prefixes and line breaks); each such match fails with its file and line. The generic words risk, safe, safety and unsafe are not checked in the 11 files: they are common English and code there. The list is positive, not a repository scan; `ARCHITECTURE.md` (holds the reasoning, D884-7), `TEST-SCENARIOS.md` (holds this Then) and `test/fixtures/lme-858.py` (holds the pattern) are not on it.
+- Seam: the public `--help` and repository text; case `test/cases/s945_lme_public_text.sh`.

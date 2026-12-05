@@ -20,7 +20,10 @@ SCENARIO = int(sys.argv[2])
 TMP = Path(os.environ['SANDBOX']).resolve()
 FILES = ('hooks/git-guardrails', 'hooks/read-command.py', 'hooks/rules.sh',
          'lib/markdown.sh', 'lib/changes.sh', 'lib/model-record.sh', 'lib/model-record-epic.py',
-         'skills/pre-merge-review/model-record-gate.sh')
+         'skills/pre-merge-review/model-record-gate.sh',
+         # A71 addendum 1 D3 (#767): the link-2 step of the bundled guard.
+         'skills/pre-merge-review/scenario-gate.sh', 'lib/link2.py')
+LINK2_FILES = ('skills/pre-merge-review/scenario-gate.sh', 'lib/link2.py')
 OLD_REV = '1' * 40
 NEW_REV = '2' * 40
 
@@ -42,7 +45,7 @@ def git_metadata(path, revision=None):
     (g / 'refs/heads').mkdir(parents=True)
     (g / 'HEAD').write_text((revision or 'ref: refs/heads/main') + '\n')
     (g / 'config').write_text('[core]\nrepositoryformatversion = 0\nbare = false\n'
-                             '[remote "origin"]\nurl = https://github.com/TiesL/spec-driven-guardrails.git\n')
+                             '[remote "origin"]\nurl = https://github.com/Example-Owner/Guard-Fixture.git\n')
 
 
 WF = TMP / 'workflow'
@@ -113,7 +116,7 @@ def list_files():
     require(len(candidates) == 1, 'multiple candidate guard bundle lists')
     path, names = candidates[0]
     require(len(names) == len(set(names)) and set(names) == set(FILES),
-            f'bundle list must contain exactly the eight accepted paths: {names}')
+            f'bundle list must contain exactly the ten accepted paths: {names}')
     return names
 
 
@@ -219,12 +222,42 @@ def epic_release_fixture():
     return run_gate
 
 
+def link2_fixture():
+    """#767 link-2 arm (S407, A71 addendum 1 D3): the fake gh from
+    test/fixtures/link2-helpers.sh (built by the case file, passed as
+    LINK2_FAKEBIN), a yes project (LINK2_PROJECT) and PR 12, whose head adds
+    S9, a heading its base lacks. No network."""
+    state = Path(os.environ['FAKE_LINK2'])
+    project = Path(os.environ['LINK2_PROJECT'])
+    head = os.environ['LINK2_HEAD_SHA']
+    env = dict(ENV, FAKE_LINK2=str(state),
+               PATH=os.environ['LINK2_FAKEBIN'] + os.pathsep + os.environ['PATH'])
+    def invoke(guard, covered=False):
+        for old in state.iterdir():
+            old.unlink()
+        (state / 'calls.log').write_text('')
+        (state / 'pr-12.json').write_text(json.dumps(
+            {'number': 12, 'head': {'sha': head}, 'base': {'ref': 'main'}}))
+        (state / 'ts-main.md').write_text('### S1 \u2014 one\n\n### S2 \u2014 two\n')
+        (state / ('ts-' + head + '.md')).write_text(
+            '### S1 \u2014 one\n\n### S2 \u2014 two\n\n### S9 \u2014 added by the PR\n')
+        issues = [{'number': 1, 'body': '**Covers:** S1, S2'}]
+        if covered:
+            issues.append({'number': 767, 'body': '## Related\n**Covers:** F13, S9'})
+        (state / 'issues.json').write_text(json.dumps(issues))
+        payload = json.dumps(dict(tool_name='Bash', cwd=str(project),
+                                  tool_input=dict(command='gh pr merge 12')))
+        result = run(guard, '--merge-only', cwd=project, env=env, input=payload)
+        return result.returncode, result.stdout, result.stderr
+    return invoke
+
+
 def parity(target, invoke, installed=False):
     reasons = {'missing': 'without a review marker for the current commit',
                'fail': 'ci-593: fail', 'pending': 'ci-593: pending',
                'stale': 'behind its base', 'role': 'role-played run', 'eligible': ''}
     for kind, reason in reasons.items():
-        for cmd in ('gh pr merge 41', 'gh pr merge 41 --repo TiesL/spec-driven-guardrails'):
+        for cmd in ('gh pr merge 41', 'gh pr merge 41 --repo Example-Owner/Guard-Fixture'):
             source = invoke(WF / 'hooks/git-guardrails', kind, cmd)
             require(source[0] == (0 if kind == 'eligible' else 2) and reason in source[2],
                     f'{kind}: source fixture did not reach intended verdict: {source}')
@@ -737,7 +770,7 @@ def lock_environment_scenario(kind):
                              cwd=WF, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     fd = None
     try:
-        deadline = time.monotonic() + 6
+        deadline = time.monotonic() + 60
         receipt = Path(env['FAULT_RECEIPT'])
         while not receipt.exists() and child.poll() is None and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -1235,10 +1268,21 @@ elif SCENARIO == 404:
         require('conflict' in (result.stdout + result.stderr).lower(), f'{variant}: missing conflict diagnostic')
         require(snapshot(q) == before, f'{variant}: conflict wrote adoption files')
 elif SCENARIO == 405:
+    # Amended by #750 (A66 D4): the project answers yes, so the only config
+    # adoption may write is the managed project_doc_max_bytes line in the
+    # project .codex/config.toml (comments and blank lines aside).
+    (PROJECT / 'WORKFLOW-ADOPTION.md').write_text(
+        '| process-multi-agent-roles | yes | date | fixture |\n')
     home = Path(ENV['HOME']); before = snapshot(home)
     adopt(); adopt('--hooks')
     require(snapshot(home) == before, 'adoption wrote HOME/Codex config')
-    require(not (PROJECT / '.codex/config.toml').exists(), 'adoption wrote project Codex config')
+    config = PROJECT / '.codex/config.toml'
+    require(config.is_file(), 'a yes adoption wrote no project .codex/config.toml')
+    if config.is_file():
+        lines = [l.strip() for l in config.read_text().splitlines()
+                 if l.strip() and not l.strip().startswith('#')]
+        require(lines == ['project_doc_max_bytes = 65536'],
+                f'project Codex config holds more than the managed key line: {lines}')
     require(not list(PROJECT.rglob('hooks.state')), 'adoption wrote hooks.state')
     for p in PROJECT.rglob('*'):
         if p.is_file() and not p.is_symlink() and '.git' not in p.parts:
@@ -1261,8 +1305,26 @@ elif SCENARIO in (406, 407):
         full = epic_arm(gate)
         require('role-played' in full and '#609' in full and 'Test' in full,
                 f'epic release control did not block with the complete bundle: {full!r}')
+        # Link-2 arm (#767): the gate and lib/link2.py act only in a yes
+        # project, so their ablation is observed on the link-2 fixture.
+        link2 = link2_fixture()
+        guard = built / 'hooks/git-guardrails'
+        full = link2(guard)
+        require(full[0] == 2 and 'S9' in full[1] + full[2],
+                f'link-2 control: the complete bundle did not refuse the PR-added S9: {full!r}')
+        covered = link2(guard, covered=True)
+        require(covered[0] == 0, f'link-2 control: a covered S9 still refused: {covered!r}')
         for name in names:
             if name == 'hooks/rules.sh': continue  # sourced but unused by merge-only
+            if name in LINK2_FILES:
+                target = built / name; saved = target.read_bytes(); mode = target.stat().st_mode
+                target.unlink()
+                try:
+                    actual = link2(guard)
+                    require(actual[0] == 0, f'{name}: ablation left the link-2 refusal unchanged: {actual!r}')
+                finally:
+                    target.write_bytes(saved); target.chmod(mode)
+                continue
             target = built / name; saved = target.read_bytes(); mode = target.stat().st_mode
             target.unlink()
             try:
@@ -1300,7 +1362,16 @@ elif SCENARIO == 408:
                 resolved = os.path.normpath(str(Path(name).parent / ref))
                 if resolved not in names: unknown.append((name, resolved))
         return unknown
-    require(not tripwire(), f'closure tripwire found unlisted source dependency: {tripwire()}')
+    # D858-5 (A88 addendum): the one declared SDG-only pair. A test-side constant,
+    # never in the bundle list; it must still be found, so it fails once stale.
+    SDG_ONLY = ('hooks/git-guardrails', 'local-macos-evidence.sh')
+    def closure_problems():
+        found = tripwire()
+        problems = [f'unlisted source dependency: {pair}' for pair in found if pair != SDG_ONLY]
+        if SDG_ONLY not in found:
+            problems.append(f'stale SDG-only exception, no longer found: {SDG_ONLY}')
+        return problems
+    require(not closure_problems(), f'closure tripwire: {closure_problems()}')
     anchors = ('$own_dir', '${own_dir}', '$(dirname "${BASH_SOURCE[0]}")',
                '$(dirname "$0")', '$(dirname "$BASH_SOURCE")',
                '$(dirname "${BASH_SOURCE}")', '$(dirname "$BASH_SOURCE[0]")',
@@ -1313,10 +1384,46 @@ elif SCENARIO == 408:
                 found = tripwire()
                 require(('hooks/git-guardrails', 'lib/not-in-bundle.sh') in found,
                         f'tripwire mutation survived: {directive} {anchor}: lib/not-in-bundle.sh')
+                require(any('lib/not-in-bundle.sh' in p for p in closure_problems()),
+                        f'declared exception swallowed an undeclared dependency: {directive} {anchor}')
                 print(f'S408: rejected {directive} {anchor}: {found}')
             finally:
                 target.write_text(original)
-    list_files()
+    # The exception is exactly one pair: the same literal from another file still fails.
+    other = WF / 'lib/markdown.sh'; original = other.read_text()
+    try:
+        other.write_text(original + '\n. "${BASH_SOURCE[0]%/*}/../local-macos-evidence.sh"\n')
+        require(any('lib/markdown.sh' in p for p in closure_problems()),
+                'declared exception covered another file than hooks/git-guardrails')
+    finally:
+        other.write_text(original)
+    # Stale exception: the hook no longer names the verifier, so the pair is not found.
+    target = WF / 'hooks/git-guardrails'; original = target.read_text()
+    try:
+        require('$own_dir/../local-macos-evidence.sh' in original, 'hook no longer names the verifier literal')
+        target.write_text(original.replace('$own_dir/../local-macos-evidence.sh', '$verifier_path'))
+        require(any('stale' in p for p in closure_problems()), 'stale SDG-only exception was not reported')
+    finally:
+        target.write_text(original)
+    names = list_files()
+    # Fail-closed arm: the list-only build lacks the verifier. In an SDG-origin
+    # fixture its hook must refuse an eligible merge, and gh must see no verify read.
+    built = TMP / 'list-only-bundle'
+    for name in names:
+        target = built / name; target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(WF / name, target)
+    require(not (built / 'local-macos-evidence.sh').exists(), 'list-only build carries the verifier')
+    invoke = guard_fixture()
+    config = PROJECT / '.git/config'
+    config.write_text(config.read_text().replace('https://github.com/Example-Owner/Guard-Fixture.git',
+                                                  'https://github.com/TiesL/spec-driven-guardrails.git'))
+    actual = invoke(built / 'hooks/git-guardrails', 'eligible', 'gh pr merge 41')
+    require(actual[0] == 2 and 'guard.verifier-missing' in actual[2],
+            f'bundled hook in an SDG fixture did not fail closed with guard.verifier-missing: {actual}')
+    calls = [json.loads(l) for l in (TMP / 'calls').read_text().splitlines()]
+    require(not any('verify' in ' '.join(c['argv']) for c in calls),
+            f'fake gh saw a verify read: {calls}')
+    print('S408: bundled hook fails closed in an SDG fixture:', actual[0])
 elif SCENARIO == 409:
     adopt('--hooks')
     ignore = (PROJECT / '.gitignore').read_text()
@@ -1335,6 +1442,10 @@ elif SCENARIO == 410:
     require('.codex/sdg-guard' in text, 'baseline omits installed .codex/sdg-guard bundle')
     for name in FILES:
         require(name in text, f'baseline warning omits {name}')
+    require(re.search(r'\bten files\b', text), 'baseline does not say the bundle has ten files')
+    require(not re.search(r'\beight files\b', text), 'baseline still says the bundle has eight files')
+    require(re.search(r'traceability-link-2[\s\S]{0,200}needs `lib/link2\.py`', text),
+            'baseline does not state that the bundled gate needs lib/link2.py for traceability-link-2 yes')
     for token in ('merge hook optional and off', '[A]', 'quality-review-before-merge',
                   'WORKFLOW-ADOPTION.md', 'PATH', 'CLAUDE_WORKFLOW_GUARDRAILS_OFF',
                   'CLAUDE_WORKFLOW_MERGE_GUARD_OFF'):

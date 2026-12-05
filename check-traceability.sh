@@ -5,6 +5,7 @@
 # Called from the project's own `check`:
 #
 #   ./check-traceability.sh .
+#   ./check-traceability.sh --allow-pending .   # commit time only
 #
 # Deliberately offline and without `gh`: this is the only link that needs
 # no network, and a check that needs network doesn't belong in a local
@@ -13,8 +14,24 @@
 #
 # No `eval`. This script reads text that isn't fully under its own control;
 # an ID that accidentally is a command must never execute anything.
+# --allow-pending (first argument; only check-commit's path passes it) accepts
+# valid PRD markers only outside CI. No environment variable enables it.
 
 set -uo pipefail
+
+allow_pending=0
+if [ "${1:-}" = "--allow-pending" ]; then
+  [ -z "${CI:-}" ] && allow_pending=1
+  shift
+fi
+for arg in "$@"; do
+  case "$arg" in
+    -*)
+      echo "traceability: unknown option $arg" >&2
+      exit 2
+      ;;
+  esac
+done
 
 project="${1:-.}"
 prd="$project/PRD.md"
@@ -76,7 +93,8 @@ covers_invalid() {
   covers_raw "$1" | grep -vE '^[A-Z]{1,2}[0-9]+[a-z]?$' | grep -v '<'
 }
 
-# W42/#114: a **Dekt:** field left over from before the Covers: cutover
+# spec-driven-guardrails W42, TiesL/spec-driven-guardrails#114: a
+# **Dekt:** field left over from before the Covers: cutover
 # must not silently vanish (AC3) — neither treated as a valid Covers:
 # reference nor silently ignored as if the file carried no coverage field
 # at all.
@@ -86,6 +104,46 @@ dekt_leftover() {
 
 prd_ids="$(ids_from_headings "$prd")"
 scenario_ids="$(ids_from_headings "$scenarios")"
+
+# Keep the marker grammar and its placement in one reader. A row is either
+# ID<TAB>issue or ERROR<TAB>line; only PRD.md participates.
+pending_rows="$(awk '
+  /^#+[[:space:]]+/ {
+    split($0, parts, /[[:space:]]+/)
+    id = parts[2] ~ /^[A-Z][A-Z]?[0-9]+[a-z]?$/ ? parts[2] : ""
+    first = 1
+    next
+  }
+  /^\*\*Covered by:\*\*/ {
+    if (id != "" && first && $0 ~ /^\*\*Covered by:\*\* pending \(#[0-9]+\)$/) {
+      issue = $0
+      sub(/^\*\*Covered by:\*\* pending \(#/, "", issue)
+      sub(/\)$/, "", issue)
+      print id "\t" issue
+    } else {
+      print "ERROR\t" NR
+    }
+  }
+  !/^[[:space:]]*$/ { first = 0 }
+' "$prd")"
+pending_ids=""
+while IFS="$(printf '\t')" read -r id issue; do
+  [ -n "$id" ] || continue
+  if [ "$id" = ERROR ]; then
+    report "PRD.md:$issue has a malformed or misplaced Covered by marker"
+  else
+    pending_ids="${pending_ids}${id}"$'\t'"${issue}"$'\n'
+    if [ "$allow_pending" = 1 ]; then
+      if grep -qx "$id" <<<"$(covers_tokens "$scenarios" | sort -u)"; then
+        warn "$id is covered but still marked pending (#$issue): delete the marker line"
+      else
+        warn "$id is pending its scenarios (#$issue): accepted at commit time only; promotion and CI reject the marker"
+      fi
+    else
+      report "$id still carries a pending marker (#$issue) — it must not reach a merge"
+    fi
+  fi
+done <<<"$pending_rows"
 
 # Duplicate IDs within one file. That's a real error, not a style issue: a
 # reference to such an ID can no longer resolve unambiguously.
@@ -103,8 +161,8 @@ done
 # existing projects is exactly this case; failing hard there would disable
 # the script immediately, and then it checks nothing anywhere.
 #
-# No early exit here (#275): this used to return immediately, which
-# silently dropped the Dekt-leftover check, the malformed-Covers-field
+# No early exit here (TiesL/spec-driven-guardrails#275): this used to
+# return immediately, which silently dropped the leftover Dekt: field check, the malformed-Covers-field
 # check, and PRD.md's own Covers-token resolution below — none of which
 # actually depend on PRD.md having ID headings at all. Only the one check
 # that genuinely can't be evaluated without prd_ids (scenario Covers:
@@ -116,12 +174,13 @@ fi
 
 # A leftover Dekt: field, in either file, is reported explicitly rather
 # than silently parsed as prose or silently treated as "no coverage field
-# at all" — see AC3, W42/#114.
+# at all" — see AC3, spec-driven-guardrails W42,
+# TiesL/spec-driven-guardrails#114.
 for pair in "PRD.md:$prd" "TEST-SCENARIOS.md:$scenarios"; do
   name="${pair%%:*}"
   count="$(dekt_leftover "${pair#*:}")"
   if [ "${count:-0}" -gt 0 ]; then
-    report "$name still carries $count pre-migration Dekt: field(s) — convert them to Covers: (see #114)"
+    report "$name still carries $count pre-migration Dekt: field(s) — convert them to Covers: (see TiesL/spec-driven-guardrails#114)"
   fi
 done
 
@@ -133,7 +192,8 @@ done
 # non-zero SIGPIPE exit, not grep's real (successful) one, and a token that
 # genuinely does exist gets wrongly reported as missing. Rare enough on a
 # quiet machine to go unnoticed; found because this repo's own test suite
-# started running its cases in parallel (issue #216) and the resulting CPU
+# started running its cases in parallel (TiesL/spec-driven-guardrails#216)
+# and the resulting CPU
 # contention made the race far likelier to actually land.
 check_references() {
   local file="$1" name="$2" targets="$3" target_name="$4" token
@@ -187,8 +247,13 @@ fi
 # Same SIGPIPE/pipefail race as check_references() above — <<< instead of
 # a piped printf.
 for id in $prd_ids; do
-  grep -qx "$id" <<<"$covered" \
-    || report "$id has no scenario covering it"
+  if ! grep -qx "$id" <<<"$covered"; then
+    if [ "$allow_pending" = 1 ] \
+      && grep -q "^${id}"$'\t' <<<"$pending_ids"; then
+      continue
+    fi
+    report "$id has no scenario covering it"
+  fi
 done
 
 [ "$errors" -eq 0 ] || exit 1

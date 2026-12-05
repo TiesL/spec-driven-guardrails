@@ -59,6 +59,20 @@ target="$(cd "$target" 2>/dev/null && pwd)" || {
 # Catching sentence-initial Dutch remains manual-review territory.
 markers='wordt niet geen moet dus eigen worden bijvoorbeeld toch zoals vanuit gebruikt draait controleert bestaat wachten waarschuwing melding'
 
+# The templates-scoped list (#758 AC3). adopt.sh copies templates/ byte for
+# byte into adopted projects, so Dutch there spreads beyond this repo. These
+# capitalized words are the legacy vocabulary (headings, IDs, field names)
+# the lowercase list above cannot see. Applied only under templates/, to
+# every file type there (ci.yml and ISSUE_TEMPLATE/config.yml included):
+# this repo's own PRD.md legitimately quotes `Standaard` lines. Matched
+# case-sensitive and word-bounded, like the list above.
+template_markers='Standaard ARCHITECTUUR Dekt ADOPTIE Wijziging Antwoord Toelichting'
+
+# The one exemption from template_markers: `Dekt` directly followed by `:`,
+# the legacy field check-traceability.sh detects and reports by name. Any
+# other `Dekt` (prose, `Dekt field`, `Dekt-...`) is still reported.
+template_allowed='Dekt:'
+
 # Permanent exclusions — layer C (this repo's own self-adopted, frozen
 # copies, same treatment as the three external projects' equivalent
 # files), historical records, and TiesL's
@@ -103,6 +117,31 @@ done < <(find . -type f \( -name '*.sh' -o -name '*.md' \) \
   -not -path './test/fixtures/*' \
   -not -path './test/cases/*' \
   -print0)
+
+# The templates-scoped pass (#758 AC3): every regular file under
+# templates/, whatever its extension. A hit counts unless it is exactly the
+# allowlisted spelling: the word followed by the rest of an allowed entry.
+if [ -d ./templates ]; then
+  template_pattern="\\b($(echo "$template_markers" | tr ' ' '|'))\\b"
+  while IFS= read -r -d '' file; do
+    matches="$(TEMPLATE_PATTERN="$template_pattern" TEMPLATE_ALLOWED="$template_allowed" python3 -c '
+import os, re, sys
+pattern = re.compile(os.environ["TEMPLATE_PATTERN"])
+allowed = os.environ["TEMPLATE_ALLOWED"].split()
+with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
+    for number, line in enumerate(f, 1):
+        for m in pattern.finditer(line):
+            if any(line.startswith(a, m.start()) for a in allowed):
+                continue
+            print("%d: %s: %s" % (number, m.group(0), line.rstrip("\n")))
+' "$file")"
+    if [ -n "$matches" ]; then
+      echo "check-no-dutch: $file still carries Dutch text (templates list):" >&2
+      printf '%s\n' "$matches" | sed 's/^/    /' >&2
+      error=1
+    fi
+  done < <(find ./templates -type f -print0)
+fi
 
 if [ "$error" -eq 0 ]; then
   echo "check-no-dutch: no Dutch found outside layer C and the tracked pending exclusions."

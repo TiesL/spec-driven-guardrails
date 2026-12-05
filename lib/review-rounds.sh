@@ -6,7 +6,8 @@
 #
 # Source, don't execute. Sourcing this file alone gives rr_rounds.
 #
-#   rr_rounds        reads rows on STDIN, one per body, tab separated:
+#   rr_rounds [--exclude-lens]
+#                    reads rows on STDIN, one per body, tab separated:
 #                        <created_at> TAB <source> TAB <url> TAB <body>
 #                    source is comment | issue | review; url is "-" when unknown;
 #                    the body holds its newlines as U+0001. A blank line is ignored.
@@ -26,6 +27,16 @@
 #                    input order. Status 0, also for no round. A failed read (an
 #                    external tool, a `[[ =~ ]]` of 2) prints nothing on stdout, one
 #                    line on stderr and returns non-zero: never "no round".
+#   --exclude-lens (A74, #804): default off, and without it the output is exactly as above.
+#                    With it, a body that would be an R row and is a lens-Adapter comment
+#                    takes no round number and is printed as
+#                        L TAB <n> TAB <created_at> TAB <source> TAB <url> TAB <body>
+#                    n = the counted rounds before it (0 before any). It never moves a later
+#                    row's number; P rows refer to counted rounds only. A lens comment: the
+#                    first non-quoted candidate is an ok Review record whose floor-basis (read
+#                    through rec_field) starts with `Lens-Adapter` and then ends or goes on
+#                    with a non-alphanumeric byte; case-sensitive. Anything else stays a round.
+#                    Any other argument: nothing on stdout, one line on stderr, return 2.
 #   A round: one body whose first candidate (an ok or near-miss model-record line,
 #   read through rec_scan model-record; a quoted one is not a candidate) is
 #   stage=Review, or a body with no candidate and a live
@@ -44,7 +55,25 @@ rr_rows_jq() {
   printf '.[] | select(.%s != null) | [.%s, "%s", ((.html_url // "") | if . == "" then "-" else . end), ((.body // "") | gsub("\\u0001"; " ") | gsub("\\r"; "") | gsub("\\t"; " ") | gsub("\\n"; "\\u0001"))] | join("\\t")' "$1" "$1" "$2"
 }
 
+# _rr_is_lens <floor-basis value>: success when it starts with `Lens-Adapter` and the value ends
+# there or goes on with a non-alphanumeric byte (A74).
+_rr_is_lens() {
+  local LC_ALL=C
+  case "${1-}" in
+    Lens-Adapter) return 0 ;;
+    Lens-Adapter[!A-Za-z0-9]*) return 0 ;;
+  esac
+  return 1
+}
+
 rr_rounds() {
+  local excl=0
+  case $# in
+    0) ;;
+    1) if [ "$1" = --exclude-lens ]; then excl=1; else echo "lib/review-rounds.sh: rr_rounds: unknown argument '$1' (only --exclude-lens)" >&2; return 2; fi ;;
+    *) echo "lib/review-rounds.sh: rr_rounds: too many arguments (only --exclude-lens)" >&2; return 2 ;;
+  esac
+  local fcls ftext fb
   local tab=$'\t' line ts rest src url body text live scan row cls stage first kind rank seq=0 keyed="" n=0
   local rc k1 k3 k4 out="" rowsarr_seq hit
   local rows
@@ -66,12 +95,13 @@ rr_rounds() {
     # substitution (no pipe) returns 0 with an empty value, so empty is a failure here.
     if [ -z "$text" ] && [ -n "${body//$'\001'/}" ]; then _rr_fail tr "0 (printed nothing)"; return 2; fi
     scan="$(rec_scan model-record "$text")" || return $?
-    first=""
+    first="" fcls="" ftext=""
     while IFS= read -r row; do
       [ -n "$row" ] || continue
-      IFS=$'\t' read -r _ cls stage _ <<<"$row"
+      IFS=$'\t' read -r _ cls stage ftext <<<"$row"
       [ "$cls" != quoted ] || continue
       first="$stage"
+      fcls="$cls"
       break
     done <<<"$scan"
     kind=""
@@ -106,6 +136,13 @@ rr_rounds() {
     # A37c: source issue is Planning-only; an issue Review is no PR round (and no P row either)
     if [ "$kind" = R ] && [ "$src" = issue ]; then kind=""; fi
     [ -n "$kind" ] || continue
+    # A74: a lens-Adapter comment is no counted round when asked (ok Review record only)
+    if [ "$excl" -eq 1 ] && [ "$kind" = R ] && [ "$fcls" = ok ]; then
+      fb="$(rec_field "$ftext" floor-basis)"
+      rc=$?
+      [ "$rc" -eq 0 ] || { _rr_fail rec_field "$rc"; return "$rc"; }
+      if _rr_is_lens "$fb"; then kind=L; fi
+    fi
     case "$src" in
       issue) rank=0 ;;
       review) rank=2 ;;
@@ -124,6 +161,8 @@ rr_rounds() {
     rowsarr_seq=$((10#$k3))
     if [ "$k4" = R ]; then
       n=$((n + 1))
+    elif [ "$k4" = L ]; then
+      :
     elif [ "$n" -eq 0 ]; then
       continue
     fi

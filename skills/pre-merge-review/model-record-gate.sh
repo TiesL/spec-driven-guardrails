@@ -31,6 +31,12 @@ if [ -r "$own_dir/../../lib/changes.sh" ]; then
   . "$own_dir/../../lib/changes.sh"
   answered_yes "$project_root" process-multi-agent-roles && opted_in=1
 fi
+# Copy only the helper's known cause lines; stdout and the verdict stay as they are.
+epic_causes() {
+  grep '^epic traversal incomplete: ' "$epic_tmp/error" >&2
+  [ ! -e "$epic_tmp/timed-out" ] || echo 'epic traversal incomplete: deadline (whole-evaluation watchdog)' >&2
+  [ ! -e "$epic_tmp/watchdog-failed" ] || echo 'epic traversal incomplete: watchdog failed' >&2
+}
 unchecked() {
   echo "warning: model-record-gate $1; skipping the incomplete check." >&2
   [ "$opted_in" -eq 0 ] || echo "role-play-unchecked: $1"
@@ -56,7 +62,10 @@ fallback_detail() {
   local buffer="$1" worker watchdog rc
   command -v ruby >/dev/null 2>&1 || return 1
   set -m
-  ruby - "$buffer" "repos/{owner}/{repo}/pulls/$pr_number" "$pr_jq$metadata_jq" <<'RUBY' >"$buffer/worker-out" 2>"$buffer/worker-error" &
+  # Under load the kernel can refuse a job-control child's own setpgid; bash
+  # then reports it on its stderr before the launch's redirections apply. The
+  # group keeps that diagnostic, and nothing else, off the gate's stderr.
+  { ruby - "$buffer" "repos/{owner}/{repo}/pulls/$pr_number" "$pr_jq$metadata_jq" <<'RUBY' >"$buffer/worker-out" 2>"$buffer/worker-error" &
 require 'fiddle'
 require 'set'
 # Keep a dedicated gh group, plus private pipe identities for children that
@@ -213,7 +222,7 @@ RUBY
     kill -TERM "$worker"
     sleep 2
     kill -KILL -- "-$worker" ) >/dev/null 2>&1 &
-  watchdog=$!
+  watchdog=$!; } 2>/dev/null
   wait "$worker" 2>/dev/null
   rc=$?
   kill -KILL -- "-$worker" >/dev/null 2>&1
@@ -351,7 +360,7 @@ else
     if [ "$recognition_rc" -ne 2 ]; then
       first="$(head -n 1 "$epic_tmp/recognition-output")"
       if [ "$recognition_rc" -ne 0 ]; then
-        unchecked 'epic recognition incomplete'
+        epic_causes; unchecked 'epic recognition incomplete'
       else
         case "$first" in
           'fetch-error|'*)
@@ -368,14 +377,15 @@ else
     started=$SECONDS
     remaining=$((120 - SECONDS + started))
     set -m
-    python3 -I "$helper" supervise "$own_dir/model-record-gate.sh" "$pr_number" "$epic_tmp" "$remaining" > "$epic_tmp/output" 2> "$epic_tmp/error" &
+    # As in fallback_detail: only bash's launch diagnostics go to /dev/null.
+    { python3 -I "$helper" supervise "$own_dir/model-record-gate.sh" "$pr_number" "$epic_tmp" "$remaining" > "$epic_tmp/output" 2> "$epic_tmp/error" &
     epic_pid=$!
     ( sleep "$remaining" || { : > "$epic_tmp/watchdog-failed"; kill -TERM "$epic_pid"; exit 1; }
       : > "$epic_tmp/timed-out"
       kill -TERM "$epic_pid"
       sleep 2
       kill -KILL -- "-$epic_pid" ) >/dev/null 2>&1 &
-    epic_watchdog=$!
+    epic_watchdog=$!; } 2>/dev/null
     wait "$epic_pid" 2>/dev/null
     epic_rc=$?
     kill -TERM -- "-$epic_watchdog" >/dev/null 2>&1
@@ -386,7 +396,7 @@ else
     if [ "$epic_rc" -eq 0 ]; then
       cat "$epic_tmp/output"; cat "$epic_tmp/error" >&2
     else
-      unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'
+      epic_causes; unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'
     fi
     rm -rf "$epic_tmp"
     exit 0

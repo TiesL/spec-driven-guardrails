@@ -13,6 +13,209 @@ point.
 
 ## Unreleased
 
+## v0.11.0 — Less waiting on CI: two of the slowest test scenarios run in under half the time, and the macOS CI job's three parallel shards are now balanced by measured test time. (2026-12-05)
+
+- #857: Add `local-macos-evidence.sh run <pr>`: it runs the identity check and
+  the full suite of a PR's GitHub merge ref in a new clone on the maintainer's
+  Mac (temporary HOME, fixed PATH, 90-minute deadline). Only a complete passing
+  run on an unchanged tree publishes, as a linked, read-back-verified log
+  comment chain plus one canonical v1 record comment. The design from #855
+  (A83, F80) merged in the same PR. Applies to spec-driven-guardrails only;
+  every other repository keeps the plain rule that CI is green.
+- #858: Add `local-macos-evidence.sh verify <pr>`, which prints a pull
+  request's typed CI verdict. In spec-driven-guardrails only, the merge guard
+  (`hooks/git-guardrails`, which `merge-preflight.sh` also runs) and
+  `wait-for-ci.sh` take their CI verdict from it, so a macOS job cancelled or
+  queued for lack of runner capacity can be covered by a current local record.
+  A started failing macOS job is never covered. Add the paragraph "CI green
+  with the local macOS fallback" to `WORKFLOW.md` and its copies `AGENTS.md`,
+  `policy/WORKFLOW.md` and `adapters/codex/AGENTS.md`; it supersedes the
+  one-time #799 and #850 interim decisions on macOS runner capacity. Change the
+  merge condition in the `release-branch-workflow` skill to "the CI verdict is
+  green under WORKFLOW.md". Add the switch file `local-macos-fallback` (#859
+  turns it on). The fallback applies to spec-driven-guardrails only; every
+  other repository runs the unchanged code, with no extra call, and keeps the
+  plain rule that CI is green.
+- #859: Turns the switch `local-macos-fallback` on, for spec-driven-guardrails
+  only. It takes effect only once this release is on `main` and the installed
+  clone is updated. Adds to the `release-branch-workflow` skill that the
+  release PR may use the local macOS evidence on its own current merge tree
+  (spec-driven-guardrails only; the same human confirmation and holistic review
+  apply). S927 now checks that the switch file holds a valid form (`off` or
+  `on`), not which state. Every other repository keeps the plain rule that CI
+  is green.
+- #860: Add `codex-role-launch.sh` and `docs/codex-role-launch.md`: a Codex
+  role launched from an isolated clone can commit locally, with only that
+  clone's `.git` writable. The launch refuses sandbox, approval and
+  writable-root overrides, allows only listed `-c` keys, ignores exec-policy
+  rules, excludes `/tmp` and `$TMPDIR`, and checks `.git` integrity after the
+  run. Adopters' own Codex launch commands and configuration are unchanged.
+- #884: `local-macos-evidence.sh run <pr>` now accepts only the maintainer's
+  own pull requests; it refuses any other with exit 2 before it clones
+  anything. `verify` reports such a PR as `blocked` (`pr.not-runnable`: "no
+  local macOS run for this pull request; the hosted macOS job is
+  obligatory"), and the merge guard and `wait-for-ci.sh` relay it. Also:
+  `wait-for-ci.sh` no longer treats an `origin` rewritten by
+  `url.<base>.insteadOf` as spec-driven-guardrails, as the merge guard does
+  not; the merge guard's `verify` call no longer follows a foreign `GH_REPO`
+  when the merge target is a spec-driven-guardrails PR URL; the count of
+  `origin` forms in A88 and the A83-A89 headings are corrected. Applies to
+  spec-driven-guardrails only.
+- #854: `check` runs its independent validators in parallel and prints their
+  output in the existing order, with the same verdict. S274 and S854 run in
+  0.45x and 0.30x of their former time (local macOS, median of 3).
+- #873: S412, S442 and S860 use bounds that do not depend on machine load: hang
+  detectors and a CPU-time oracle for S412, event-based 60-second waits for
+  S442 and S860 (also used by S726 and S863).
+- #828: S570 and S571 decide on events and CPU time, not on wall-clock
+  bounds, so slow runners no longer fail them. When the model-record gate
+  reports `role-play-unchecked` for an epic, it now prints the cause
+  (`epic traversal incomplete: ...`) on stderr, and tells a deadline from a
+  per-call timeout; the verdict is unchanged. Under load, bash's job-control
+  `setpgid` message no longer reaches the gate's stderr. Refresh
+  `test/macos-case-times.tsv` for five slow cases.
+- #856: Assign macOS CI cases to the three shards by measured CPU time
+  (`test/macos-case-times.tsv`); slowest-case lines report `cpu_s`; one failing
+  shard no longer cancels the others.
+
+Claude Code adopters need no action: the changed `WORKFLOW.md`, `git-guardrails`
+hook and `release-branch-workflow` skill reach them through the symlinked
+checkout, as do the gate and helper changed by #828. Apart from #828's
+stderr lines, the new text and code act only in spec-driven-guardrails. Codex
+adopters (`adopt.sh --runtime codex`) should re-run `adopt.sh --runtime codex`:
+until then their managed `AGENTS.md` block is reported stale, because #858
+added the paragraph "CI green with the local macOS fallback" to
+`adapters/codex/AGENTS.md` and #884 extended it. Codex adopters using
+`adopt.sh --runtime codex --hooks` should also run
+`adopt.sh --runtime codex --hooks` again to clear the `guard bundle: stale
+(warning)` report, because #858 and #884 changed `hooks/git-guardrails`, and
+#828 changed `lib/model-record-epic.py` and
+`skills/pre-merge-review/model-record-gate.sh`, which are in the ten-file
+bundle. Neither refresh changes a merge verdict in their own
+repositories. Already scaffolded `wait-for-ci.sh` copies are not refreshed
+(`adopt.sh` scaffolds it only when missing) and need no refresh. This release
+needs no `CHANGES.md` row and no meaning-version bump.
+
+## v0.10.0 — Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. (2026-12-02)
+
+- #807: Label deferred lows at filing, check their parent and holding epic cap,
+  and report closed board items still unarchived after the latest release tag.
+- #698: QA scenario artifacts that exceed GitHub’s comment limit use an ordered
+  comment chain. The published comparison command reconstructs diff and base64
+  chains from their ordered IDs while retaining single-comment behavior.
+- #829: Record per-case timing and a slowest-case report in the test runner;
+  partition the macOS suite across three verified matrix shards.
+- #684: QA writes and runs the test code for its scenarios; Review checks QA test
+  provenance. The QA and Developer role scopes change.
+- #804: Exclude lens-Adapter comments from the Review round count in
+  `review-rounds.sh`.
+- #803: Recognise the dispatch-line forms in use in `pipeline-log-fields.sh`
+  and report when no dispatch line is recognised.
+- #761: Ignore title and body prose when classifying Review depth for a
+  Markdown-only PR; changed-file paths still count.
+- #687: Copy only tracked files into suite root copies through one helper, so
+  local untracked state does not change test results.
+- #825: Restore S742's failure path when a check fails and remove its
+  `ORCHESTRATOR.md` byte pin.
+- #813: Follow a leading `cd` in `git-guardrails` and fail closed for affected
+  commit, push and merge checks when the directory cannot be followed. Codex
+  adopters using `adopt.sh --runtime codex --hooks` must explicitly refresh
+  their `.codex/sdg-guard/` bundle to receive this fix.
+- #832: Reserve per-kind ID ranges when parallel work items first assign new
+  IDs, with overlap resolution by the orchestrator.
+- #695: Accept a pending PRD coverage marker at commit time only; strict D6 and
+  CI checks reject it. Existing adopted projects' scaffolded
+  `check-traceability.sh` and `check-commit` stay strict and do not accept the
+  marker until refreshed so `check-commit` passes `--allow-pending` through
+  `check` to the updated script. `adopt.sh` scaffolds the script only if missing.
+
+Codex adopters with `process-multi-agent-roles` yes must re-run `adopt.sh` to
+refresh the copied orchestrator-core block in `AGENTS.md`. This release needs
+no `CHANGES.md` row or meaning-version bump.
+
+## v0.9.0 — Process hygiene: work is checkpointed on `wip/<issue>-<slug>` branches and only checked heads reach the PR; the orchestrator core is always loaded; temporary role resources are removed only after safety checks. (2026-11-30)
+
+- #706: Checkpoint work on a shared `wip/<issue>-<slug>` branch and publish only
+  exact heads with recorded passing D6 checks to the PR branch by fast-forward
+  SHA push. Document Review identity, base-merge recovery and safe WIP cleanup.
+  `WORKFLOW.md` now makes `wip/<issue>-<slug>` the working branch and
+  `feature/` or `fix/` the publication-only PR branch. The `git-guardrails` and
+  `pre-commit` hooks apply the issue-number rule to `wip/*`, and the main-branch
+  refusal and the session-start message on `main` now say to branch `wip/…`.
+  Checkpoint hooks stay unchanged. Opted-in adopters also get new OR46(e) and
+  OR48 text through the core file. Adopted projects receive all of this through
+  the symlinked checkout; no adopter action, no meaning bump, no `CHANGES.md`
+  entry (A64 D4). New work uses `wip/`.
+- #750: Deliver the orchestrator core as an opt-in always-loaded file, not the
+  size-capped `SessionStart` hook, so no rule is cut to fit a size limit
+  (PR #751). Claude Code gets the symlink
+  `.claude/rules/sdg-orchestrator-core.md` to `ORCHESTRATOR.md`; Codex gets an
+  orchestrator-core block in `AGENTS.md` and `project_doc_max_bytes = 65536` in
+  `.codex/config.toml`. Only projects answering `process-multi-agent-roles` yes
+  get it. **Existing opted-in adopters must re-run `adopt.sh`:** the hook no
+  longer prints the core, so until then the project loads no core rules and
+  the hook prints only a warning. Claude Code may ask once to approve the
+  external import. A yes-to-no change keeps loading the core until `adopt.sh`
+  runs again. #750 changes no rule text and no meaning version (v4); #706 and
+  #724 change OR46 and OR48 text in this release.
+- #726: Add the temporary-role-resource rule to `role-contracts` (clones,
+  worktrees, scratch directories, stashes: ownership record in the Pipeline log,
+  removal only after safety checks, kept when safety cannot be verified) and the
+  on-request, read-only report `role-resources.sh` (PR #768). It reaches adopted
+  projects through the symlinked checkout; no adopter action is needed.
+- #779: `role-resources.sh` now reads records, follow-up lines and dispatch lines
+  only from Pipeline log comments written by the authenticated gh account
+  (`gh api user`). A record posted by any other account no longer counts. If
+  the login cannot be read (the `gh api user` call fails, or `gh` is missing)
+  or contains a character outside `A-Za-z0-9-` (for example the underscore in
+  a GitHub Enterprise managed-user login), the report prints `result=incomplete`
+  on every run. That is intended: it fails closed and removes nothing. No
+  adopter action.
+- #787: `role-resources.sh` no longer reports these cases as `due`: a record
+  whose `path=`, `item=`, `agent=` or other field does not validate (for
+  example a path with a space, a relative path, or a path outside the
+  temporary directory or the `--scan` directories, a clone or scratch path inside
+  or containing the checkout or one of its worktrees, or a worktree record that
+  does not name a linked worktree that is neither the main one nor the current
+  one) is rejected with the reason and `result=incomplete`; a log line ending in
+  one CR is read normally; paths from tool output, arguments and the environment are read exactly (NUL-delimited
+  worktree list, no control characters); an `lsof` or lock search
+  that exits non-zero keeps the resource as `unverifiable`; a foreign-session
+  agent counts as returned only when its dispatch line carries `tokens=` and
+  `tools=`. Where `lsof` always exits non-zero, every clone and scratch
+  directory is kept. A run that ends `result=incomplete` prints no `due` line;
+  such resources are kept (`unverifiable:run`). It still removes nothing. No
+  adopter action.
+- #724: Keep issue and board metadata current, with an on-request, read-only
+  backlog drift report, for this repository and its Project 1 only (PR #747).
+  OR46(d) now also allows mirroring decided metadata, which opted-in adopters
+  load through the core file. No meaning bump, no adopter action: the
+  adopter-facing `write-spec` and template changes were withdrawn (D7).
+- #685: Old-role-name guard now scans the whole tree and wrapped text against a
+  checked allow-list; the `dispatch-economy` anecdote no longer names the old
+  role (PR #773). Checks and wording only: no meaning bump, no `CHANGES.md` entry,
+  no adopter action.
+- #767: Recorded link 2 (PR #778), opt-in through `traceability-link-2`. QA's
+  Test report carries a `**Covers:**` line; the new `covers-apply.sh` (with
+  `lib/link2.py`) copies it into the issue body. `scenario-gate.sh` is split, the
+  merge guard gains a link-2 step, and the Codex guard bundle grows from 8 to 10
+  files. No adopter action.
+- #780: `covers-apply.sh` restores only its own partial write; an issue body
+  that changed concurrently is left alone and the script exits 7 (PR #788).
+- #791: The README is restructured (PR #792): one section for who it is for,
+  the problem and the fix; the "How work actually moves" diagram shows the
+  `wip/` working branch and the optional release tier; "Getting started" gains
+  Codex setup and opt-in practices; a releases-and-themes table leads.
+- #793: The Build row of the README practice table matches WIP-first branching
+  (PR #797).
+- #758: Template references to this repository's files, skills and `CHANGES.md`
+  now name spec-driven-guardrails instead of a project-local `CLAUDE.md` or an
+  unrelated project's file; the Dutch marker `Standaard` is gone from
+  `templates/PRD.md` (PR #805).
+- #796: This repo's `.gitignore` lists the orchestrator core link
+  `.claude/rules/sdg-orchestrator-core.md` (PR #798).
+- #809: S741 section 5 scans the current contract text and never skips (PR #810).
+
 ## v0.8.0 — Temporary-decision panel: Product, Architect and the orchestrator settle a question on record while the maintainer is away, pending the maintainer's decision; the merge-risk panel for autonomous merges into main ships inert. (2026-11-25)
 
 - #645: Document the temporary-decision panel proposal, limited allow-list,

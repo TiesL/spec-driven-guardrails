@@ -60,10 +60,9 @@ forks from the same point those PRs already branched from.
 ## Merging into the release branch
 
 Any role, or an orchestrating session on its own judgment, may merge a
-work-item PR into the release branch once:
-
-- CI is green, and
-- all tests pass.
+work-item PR into the release branch once the CI verdict is green under
+WORKFLOW.md, including any valid A83 local macOS replacement, and all tests
+pass.
 
 No separate human confirmation is required per work item here — this is
 deliberately lower-ceremony than the release branch's own merge into `main`
@@ -100,6 +99,10 @@ release branch:
    `CHANGELOG.md` entries and propose a SemVer bump type (patch/minor/major)
    under the project's existing versioning rules. This is a proposal, not a
    decision — see below.
+4. **After the tag, archive closed items from the project board.** Once the maintainer has
+   merged the release into `main`, the release is tagged and the release items' Status is
+   set, archive every board item closed before the tag; an item closed after the tag waits
+   for the next release. A project without a board skips this step.
 
 ## Epic evidence and ledger bookkeeping
 
@@ -148,6 +151,9 @@ above is clean and CI is green:
   the reset; it is not detected and gives no reminder of its own. A work-item
   merge into `release/*` continues without a reminder. Complete durable
   reporting before the merge; context reset stays human.
+- The release PR may use A83 on its own current merge tree; work-item records do not substitute for a release-wide run. The same human confirmation and holistic review are required. This applies in spec-driven-guardrails only.
+
+After the merge, release-scope temporary resources become due (role-contracts, Temporary role resources).
 
 ## GitHub won't auto-close issues for you here
 

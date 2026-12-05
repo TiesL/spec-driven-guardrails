@@ -3,12 +3,18 @@ Synthetic index scores below are controlled evidence, not live index observation
 """
 import copy
 import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'test/fixtures'))
+from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
+# #706: exact QA-owned substitutions; never derive freezes from candidate bytes.
+import runpy
+WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
 IDENT = int(sys.argv[1])
 ERRORS = []
 COUNTS = {'positive': 0, 'mutation': 0}
@@ -2098,25 +2104,123 @@ def disclosure_oracle(inventory, request, consumer=645, round_no=1, earlier=None
     return problems
 
 
-# A62 addendum 1 (#713, maintainer D3 2026-11-20) and #685 Part A (A59):
-# the sanctioned changes to S593-pinned bytes since the recorded merge base.
-# A59 renames the agent-dispatch role from Fullstack Developer to Developer.
-# Exact bytes, one occurrence each.
+# A62 addendum 1 (#713, maintainer D3 2026-11-20), #685 Part A (A59) and
+# A71 addendum 1 (#767, D1): the sanctioned changes to S593-pinned bytes
+# since the recorded merge base, as ordered (old, new) pairs per path. Each
+# old text occurs exactly once in the text it is applied to. A59 renames the
+# agent-dispatch role from Fullstack Developer to Developer; #767 inserts the
+# Link 2 paragraph before the Link 3 heading.
+LINK2_ANCHOR = b'\n\n**Link 3 \xe2\x80\x94 does *this* PR reference an issue?**'
+LINK2_PARAGRAPH = (
+    b"**Link 2 in a project whose `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes.**\n"
+    b"Run the gate with the PR number instead:\n"
+    b"`.claude/skills/pre-merge-review/scenario-gate.sh . <pr-number>`. It compares\n"
+    b"the PR head with its base tip, not the local file. There a `link2-new:` line\n"
+    b"is a blocking finding: the Reviewer gives a request-changes verdict, and the\n"
+    b"merge guard refuses `gh pr merge` on it by itself. Its class is `test`: only\n"
+    b"adding the ID to an issue's `**Covers:**` line clears it, through QA's (or a\n"
+    b"superseding) report line and `covers-apply.sh`.\n"
+    b"`link2-pre-existing:`, `link2-unchecked:` and the warnings are informational.\n"
+    b"In any other project the sentence above stands.")
+# A89 addendum 2 (#828; maintainer D853-10, option A, 2026-12-05;
+# RESERVED-PROTECTION EDIT, A54 D6): #828's six gate hunks as seven pairs, in
+# file order (the supervised launch hunk is two pairs, so its unchanged lines
+# stay pinned). The gate stays byte-pinned, so any other change to it (an
+# added early `exit 0` included) still fails.
+GATE828 = (
+    (b"\nunchecked() {\n",
+     b"\n# Copy only the helper's known cause lines; stdout and the verdict stay as they are.\n"
+     b"epic_causes() {\n"
+     b"  grep '^epic traversal incomplete: ' \"$epic_tmp/error\" >&2\n"
+     b"  [ ! -e \"$epic_tmp/timed-out\" ] || echo 'epic traversal incomplete: deadline (whole-evaluation watchdog)' >&2\n"
+     b"  [ ! -e \"$epic_tmp/watchdog-failed\" ] || echo 'epic traversal incomplete: watchdog failed' >&2\n"
+     b"}\n"
+     b"unchecked() {\n"),
+    (b"\n  ruby - \"$buffer\" ",
+     b"\n  # Under load the kernel can refuse a job-control child's own setpgid; bash\n"
+     b"  # then reports it on its stderr before the launch's redirections apply. The\n"
+     b"  # group keeps that diagnostic, and nothing else, off the gate's stderr.\n"
+     b"  { ruby - \"$buffer\" "),
+    (b"\n  watchdog=$!\n",
+     b"\n  watchdog=$!; } 2>/dev/null\n"),
+    (b"unchecked 'epic recognition incomplete'",
+     b"epic_causes; unchecked 'epic recognition incomplete'"),
+    (b"\n    python3 -I \"$helper\" supervise ",
+     b"\n    # As in fallback_detail: only bash's launch diagnostics go to /dev/null.\n"
+     b"    { python3 -I \"$helper\" supervise "),
+    (b"\n    epic_watchdog=$!\n",
+     b"\n    epic_watchdog=$!; } 2>/dev/null\n"),
+    (b"unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'",
+     b"epic_causes; unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'"),
+)
 SUBSTITUTIONS = {
     'skills/pre-merge-review/SKILL.md': (
-        b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
-        b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
-    'hooks/git-guardrails': (
-        b'# wip/multi-agent-rollout/META-REVIEW-PILOT-3.md',
-        b'# prep/multi-agent-rollout/META-REVIEW-PILOT-3.md'),
+        (b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
+         b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
+        (LINK2_ANCHOR, b'\n\n' + LINK2_PARAGRAPH + LINK2_ANCHOR),
+    ),
     'hooks/agent-dispatch.py': (
-        b'("Fullstack Developer", "Developer", "Implementation")',
-        b'("Developer", "Developer", "Implementation")'),
+        (b'("Fullstack Developer", "Developer", "Implementation")',
+         b'("Developer", "Developer", "Implementation")'),
+    ),
+    'skills/pre-merge-review/model-record-gate.sh': GATE828,
 }
+
+# A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
+# EDIT, A54 D6) releases two paths. A79 addendum 1 (#813, D813-3) releases
+# read-command.py from this byte pin. Their behavior is
+# covered by the respective guard, reader and completion scenarios.
+RELEASED = {
+    'hooks/git-guardrails': 'A71 addendum 1 (#767)',
+    'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
+    'hooks/read-command.py': 'A79 (#813)',
+}
+PRESERVATION_BASE = 'b22b4760fa3dcfd79a1c2557899bd735c6fafefc'
+PINNED_DIRS = ('hooks', 'skills/pre-merge-review')
+HOOK695 = tuple((old.encode(), new.encode()) for old, new in
+                json.loads((ROOT / 'test/fixtures/backlog-695-substitutions.json').read_text())
+                ['changes']['hooks/pre-commit'])
+assert len(HOOK695) == 1, '593/D8: exactly one #695 native hook pair'
+
+
+def at_base(path):
+    result = subprocess.run(['git', 'show', PRESERVATION_BASE + ':' + path], cwd=ROOT, capture_output=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def apply_pairs(data, pairs):
+    """The bytes with each pair applied in order, or None if an old text does
+    not occur exactly once in the text it is applied to."""
+    for old, new in pairs:
+        if data is None or data.count(old) != 1:
+            return None
+        data = data.replace(old, new, 1)
+    return data
+
+
+def released_oracle(table):
+    """593/released/set: only accepted, path-specific releases from the byte pin.
+
+    Losing a path is caught by the byte comparison, not here.
+    """
+    allowed = {
+        'hooks/git-guardrails': 'A71 addendum 1 (#767)',
+        'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
+        'hooks/read-command.py': 'A79 (#813)',
+    }
+    ok = (isinstance(table, dict) and len(table) <= len(allowed)
+          and all(any(p.startswith(d + '/') for d in PINNED_DIRS) and at_base(p) is not None
+                  and allowed.get(p) == v for p, v in table.items()))
+    return [] if ok else ['593/released/set']
+
+
+def flip(data, pos=None):
+    pos = len(data) // 2 if pos is None else pos
+    return data[:pos] + bytes([data[pos] ^ 1]) + data[pos + 1:]
 
 
 def preservation_checks():
-    base = 'b22b4760fa3dcfd79a1c2557899bd735c6fafefc'
+    base = PRESERVATION_BASE
     check(subprocess.run(['git', 'merge-base', '--is-ancestor', base, 'HEAD'], cwd=ROOT).returncode == 0, 'recorded preservation baseline ancestor')
     # ORCHESTRATOR.md is no longer byte-pinned here (A57 addendum 2, #652/#676): S548's
     # SNAPSHOTS owns that pin, so a deliberate ORCHESTRATOR.md edit re-pins one place.
@@ -2132,37 +2236,134 @@ def preservation_checks():
     mutated = dict(snapshots or {})
     mutated.pop('skills/role-contracts/ORCHESTRATOR.md', None)
     check(pin_oracle(mutated) != [], '593/orchestrator-pin/mutation')
-    paths = ['pipeline-override.sh', 'skills/role-contracts/orchestrator-rules.tsv']
-    paths += [p.relative_to(ROOT).as_posix() for directory in ('hooks', 'skills/pre-merge-review')
-              for p in (ROOT / directory).rglob('*') if p.is_file()]
+    candidates = ['pipeline-override.sh', 'skills/role-contracts/orchestrator-rules.tsv']
+    candidates += [p.relative_to(ROOT).as_posix() for directory in PINNED_DIRS
+                   for p in (ROOT / directory).rglob('*') if p.is_file()]
+
+    # The released table (#767, #813): exactly the three accepted paths.
+    check(not released_oracle(RELEASED), '593/released/set/control')
+    check(sorted(RELEASED) == ['hooks/git-guardrails', 'hooks/read-command.py', 'skills/pre-merge-review/scenario-gate.sh'],
+          '593/released/set/exact-paths')
+    third = dict(RELEASED, **{'hooks/agent-dispatch.py': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(third)), '593/released/set/third-path', 'mutation')
+    outside = dict(RELEASED, **{'lib/link2.py': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(outside)), '593/released/set/outside-pinned-dirs', 'mutation')
+    absent = dict(RELEASED, **{'hooks/not-at-merge-base': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(absent)), '593/released/set/absent-at-merge-base', 'mutation')
+    swapped = {'hooks/git-guardrails': 'A71 addendum 1 (#767)', 'hooks/not-at-merge-base': 'A71 addendum 1 (#767)'}
+    check(bool(released_oracle(swapped)), '593/released/set/swapped-for-absent', 'mutation')
+    wrong_reader_label = dict(RELEASED, **{'hooks/read-command.py': 'A71 addendum 1 (#767)'})
+    check(bool(released_oracle(wrong_reader_label)), '593/released/set/wrong-reader-label', 'mutation')
+
+    def expected_bytes(path, subs):
+        """Merge-base bytes with the path's SUBSTITUTIONS pairs, then the
+        release's #706 shared-table pairs (WIP706, with its own omission and
+        extra-byte controls); None if a SUBSTITUTIONS pair does not apply once."""
+        data = apply_pairs(at_base(path), subs.get(path, ()))
+        if data is None:
+            return None
+        data = WIP706['controls'](path, data)
+        return apply_pairs(data, HOOK695) if path == 'hooks/pre-commit' else data
+
+    def byte_problems(released, subs, overrides=None):
+        """Diagnostics for every pinned path (candidates minus released),
+        comparing actual (or overridden) bytes to the merge base with that
+        path's substitutions applied."""
+        problems = []
+        pinned = [p for p in candidates if p not in released]
+        if not set(subs) <= set(pinned):
+            problems.append('593/substitution/paths-pinned')
+        for path in pinned:
+            expected = expected_bytes(path, subs)
+            actual = (overrides or {}).get(path, (ROOT / path).read_bytes())
+            if expected is None:
+                problems.append('593/substitution/applies-once/' + path)
+            elif actual != expected:
+                problems.append('593/protected-byte/' + path)
+        return problems
+
+    paths = [p for p in candidates if p not in RELEASED]
     for path in paths:
-        baseline = subprocess.check_output(['git', 'show', base + ':' + path], cwd=ROOT)
+        baseline = at_base(path)
+        check(baseline is not None, '593/pinned-path-at-merge-base/' + path)
+        if baseline is None:
+            continue
         actual = (ROOT / path).read_bytes()
-        expected = baseline
-        if path in SUBSTITUTIONS:
-            old, new = SUBSTITUTIONS[path]
-            check(baseline.count(old) == 1, '593/substitution/applies-once-at-merge-base/' + path)
-            expected = baseline.replace(old, new, 1)
+        pairs = SUBSTITUTIONS.get(path, ())
+        for i, (old, _new) in enumerate(pairs):
+            check(baseline.count(old) == 1, '593/substitution/applies-once-at-merge-base/' + path + '/' + str(i + 1))
+        expected = apply_pairs(baseline, pairs)
+        check(expected is not None, '593/substitution/applies-once/' + path)
+        if expected is None:
+            continue
+        expected = WIP706['controls'](path, expected)
+        if path == 'hooks/pre-commit':
+            old695, new695 = HOOK695[0]
+            check(expected.count(old695) == 1, '593/D8/hook-pair/count-1')
+            before695 = expected
+            expected = apply_pairs(expected, HOOK695)
+            check(expected is not None, '593/D8/hook-pair/applies-once')
+            if expected is None:
+                continue
         digest = hashlib.sha256(expected).digest()
-        oracle = lambda data: [] if hashlib.sha256(data).digest() == digest else ['593/protected-byte/' + path]
+        oracle = lambda data, digest=digest, path=path: [] if hashlib.sha256(data).digest() == digest else ['593/protected-byte/' + path]
         check(not oracle(expected), 'preserved assertion green at merge base ' + path)
         check(not oracle(actual), 'unchanged ' + path)
         rejects(oracle, actual, actual + b'\n', '593/protected-byte/' + path)
-        if path in SUBSTITUTIONS:
-            rejects(oracle, actual, baseline, '593/substitution/unapplied/' + path)
-            wrong = (new.replace(b'Developer', b'Producer', 1) if path == 'hooks/agent-dispatch.py'
-                     else new.replace(b'prep/', b'prop/'))
-            rejects(oracle, actual, baseline.replace(old, wrong, 1), '593/substitution/wrong/' + path)
-            rejects(oracle, actual, actual.replace(b'main', b'prep', 1), '593/substitution/third-line/' + path)
+        if path == 'hooks/pre-commit':
+            rejects(oracle, expected, before695, '593/D8/hook-pair/omitted')
+            rejects(oracle, expected, expected.replace(new695, flip(new695), 1), '593/D8/hook-pair/wrong')
+            rejects(oracle, expected, expected+b'!', '593/D8/hook-pair/extra-byte')
+        for index, (old706, new706) in enumerate(WIP706['TABLE'].get(path, [])):
+            for label, replacement in (('omitted', old706.encode()), ('wrong', b'UNAUTHORIZED')):
+                mutant = expected.replace(new706.encode(), replacement, 1)
+                rejects(oracle, expected, mutant, '593/706/' + path + '/' + label + '/' + str(index+1))
+        if actual:
+            rejects(oracle, actual, flip(actual), '593/protected-byte/one-byte/' + path)
+        if not pairs:
+            continue
+        for i, (old, new) in enumerate(pairs):
+            tag = path + '/' + str(i + 1)
+            others = pairs[:i] + pairs[i + 1:]
+            rejects(oracle, actual, apply_pairs(baseline, others), '593/substitution/unapplied/' + tag)
+            wrong = pairs[:i] + ((old, flip(new)),) + pairs[i + 1:]
+            rejects(oracle, actual, apply_pairs(baseline, wrong), '593/substitution/wrong/' + tag)
+            check(apply_pairs(baseline + old, pairs) is None, '593/substitution/applies-once/twice/' + tag, 'mutation')
+            check(apply_pairs(baseline.replace(old, b'', 1), pairs) is None, '593/substitution/applies-once/absent/' + tag, 'mutation')
+        rejects(oracle, actual, actual.replace(b'main', b'prep', 1), '593/substitution/third-line/' + path)
     check(set(SUBSTITUTIONS) <= set(paths), '593/substitution/paths-pinned')
+    # Main's per-pair mutants above omit WIP706; they stay exact only while no
+    # path carries both tables.
+    check(not set(SUBSTITUTIONS) & set(WIP706['TABLE']), '593/substitution/disjoint-from-706')
+
+    # Whole-table controls through the same comparison.
+    check(byte_problems(RELEASED, SUBSTITUTIONS) == [], '593/bytes/head-control')
+    base_bytes = {p: expected_bytes(p, SUBSTITUTIONS) for p in paths}
+    check(byte_problems(RELEASED, SUBSTITUTIONS, base_bytes) == [], '593/bytes/merge-base-control')
+    # A89 addendum 2 (#828): the gate's pairs admit nothing else; an added
+    # early `exit 0` after the shebang line still fails the byte pin.
+    gate = 'skills/pre-merge-review/model-record-gate.sh'
+    head_gate = (ROOT / gate).read_bytes()
+    shebang_end = head_gate.index(b'\n') + 1
+    early_exit = head_gate[:shebang_end] + b'exit 0\n' + head_gate[shebang_end:]
+    check('593/protected-byte/' + gate in byte_problems(RELEASED, SUBSTITUTIONS, {gate: early_exit}),
+          '593/protected-byte/early-exit/' + gate, 'mutation')
+    for path in sorted(RELEASED):
+        fewer = {p: v for p, v in RELEASED.items() if p != path}
+        check('593/protected-byte/' + path in byte_problems(fewer, SUBSTITUTIONS),
+              '593/released/lost/' + path, 'mutation')
+    back = dict(SUBSTITUTIONS)
+    back['hooks/git-guardrails'] = ((b'# wip/multi-agent-rollout/META-REVIEW-PILOT-3.md',
+                                     b'# prep/multi-agent-rollout/META-REVIEW-PILOT-3.md'),)
+    check('593/substitution/paths-pinned' in byte_problems(RELEASED, back),
+          '593/substitution/listed-for-released-path', 'mutation')
     result = subprocess.run([str(ROOT / 'check-workflow-adapters.sh')], cwd=ROOT, capture_output=True, text=True)
     check(result.returncode == 0, 'generated projection equality: ' + result.stdout + result.stderr)
     # Existing generation oracle must reject a real isolated projection edit.
     import tempfile
-    import shutil
     with tempfile.TemporaryDirectory(prefix='panel-projection-') as tmp:
         target = Path(tmp) / 'repo'
-        shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+        copy_tracked(ROOT, target)
         for path in ('WORKFLOW.md', 'adapters/codex/AGENTS.md', 'AGENTS.md'):
             projection = target / path
             original = projection.read_bytes()

@@ -1,0 +1,16 @@
+{
+  "base": "0a4af1e",
+  "provenance": "#787 exact extension of the #726/#782 pairs for skills/role-contracts/SKILL.md only (maintainer decision D1, A68 Addendum 2): check 6 states that a dispatch line proves a return only when it carries the reported size, and one validation sentence follows the line-author sentence; maintainer decision D5 (amendment 1) replaces its checkout, home and worktree clauses. Literal text, never learned from candidate bytes.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "while no dispatch line shows the recorded `agent=`\n   returned (`owner-unverified`).",
+        "while no dispatch line for the recorded `agent=` carries the reported size\n   (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`)."
+      ],
+      [
+        "any other comment counts for nothing.\n\n**Due events.**",
+        "any other comment counts for nothing.\nEvery field is one `key=value` word with no space. The reporter rejects a record that does not\nvalidate and lists it with the reason as `result=incomplete`, never as removable: `path=` is\nabsolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the home\ndirectory or an ancestor of it (a path under it may be); a clone or scratch directory lies under the\ntemporary directory or a `--scan` directory and is not, does not contain and does not lie inside the\ncheckout or any of its worktrees; a worktree is a linked worktree of this checkout, not the main one\nand not the current one; a stash is a 40-hex SHA; `item=` is `#` and digits; `agent=` is in\n`A-Za-z0-9._-`. A follow-up line that does not validate counts for nothing.\n\n**Due events.**"
+      ]
+    ]
+  }
+}

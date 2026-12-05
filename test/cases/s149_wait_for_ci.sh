@@ -13,6 +13,10 @@ script="$TEST_REPO_ROOT/wait-for-ci.sh"
 
 sandbox_create
 trap sandbox_destroy EXIT
+# The waiter takes its SDG-only verify path when the current directory's
+# origin is spec-driven-guardrails (A88, #858; S930 covers that path). This
+# case pins the generic cadence, so it runs outside any checkout.
+cd "$SANDBOX" || exit 1
 
 jq_expr='.[] | "\(.name)\t\(.state)"'
 
