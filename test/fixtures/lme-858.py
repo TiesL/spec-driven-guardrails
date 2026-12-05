@@ -389,6 +389,15 @@ class World(object):
         with open(self.state_path, "w") as f:
             json.dump(s, f)
         open(self.calls_path, "w").close()
+        open(self.calls_path + ".started", "w").close()
+
+    def started(self):
+        """Calls the fake recorded before a sleep fault, so also those a deadline killed."""
+        path = self.calls_path + ".started"
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
 
     def calls(self):
         out = []
@@ -2053,7 +2062,9 @@ def s942():
         w.s["fail"] = {"commits": fault}
         r = verify(w, extra=extra, timeout=90)
         expect(r, "AC13 " + label, "blocked", code, waiter="stop")
-        check(commit_reads(r), "AC13 %s: the commit list was never requested" % label)
+        # a call the deadline kills never reaches the fake's call log; its pre-sleep record shows the request
+        requested = commit_reads(r) or [c for c in w.started() if c.get("kind") == "commits"]
+        check(requested, "AC13 %s: the commit list was never requested" % label)
         check(r.elapsed < 30, "AC13 %s: verify took %.0f s" % (label, r.elapsed))
     # the commit list is read on the run-hint path only, once, for exactly B...H of the lookup
     w = run_world("s942-own", ["capacity", "success", "success"])

@@ -179,6 +179,12 @@ def fault(state, kind):
     if not f:
         return
     if f.get("sleep"):
+        # The call log is written after dispatch, which a killed call never reaches. Record the request first,
+        # in a separate file, so a test can see that a call the deadline killed was made (#884 S942).
+        with open(state["calls"] + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with open(state["calls"] + ".started", "a", encoding="utf-8") as out:
+                out.write(json.dumps({"argv": sys.argv[2:], "kind": kind}) + "\n")
         time.sleep(f["sleep"])
     if "stdout" in f:
         sys.stdout.write(f["stdout"])
