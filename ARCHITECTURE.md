@@ -15994,6 +15994,211 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
 - **Effort.** Developer S (one helper, two appends, two refusals; docs S).
   QA S (S753, two scenario edits). Orchestrator S (probe P8, wall time).
   Review S. Product none.
+
+#### A69 addendum 3 — a Codex run goes through `codex-role-launch.sh` in a fresh role clone; Codex runs are never resumed (#716; composes A69 with A87, D860-1, D860-2, D860-3)
+
+Status: Architect, Planning, 2026-12-05, on the base merge of `main` da9682f
+into this work item (617db0f). A87 and its Review-round-1 addendum are
+accepted and bind this entry; nothing here changes A87, `codex-role-launch.sh`
+or `route-child.sh`. The Claude runtime is unchanged: D860-3 applies to Codex
+role runs only, and Claude parity is a separate backlog item.
+
+- **What A87 contradicts in A69's Codex path.** Verified on 617db0f by
+  help-only calls (codex-cli 0.166.0, no model call) and by reading the code.
+  - A69 starts Codex as `route-child.sh codex -- codex exec -m <id> -s
+    workspace-write [--ephemeral] -C <top> --json -o <run>/report.md -`. That
+    bypasses A87's inserted set: no `--ignore-rules` (an exec-policy `allow`
+    rule runs `git push` outside the sandbox, D860-2), no `/tmp` and `$TMPDIR`
+    exclusions (a role could write sibling clones), no `approval_policy="never"`,
+    no `.git` grant (a role cannot commit, A87 open fact), and no F1-B check.
+    A69's sentence "the Codex sandbox is a real boundary (no network: no `gh`,
+    no push)" is false for that command line.
+  - Routed through the launcher as it is, the line is refused: the profile's
+    X1 `-s workspace-write` gives `caller cannot override sandbox or approval:
+    -s`, and `-C <top>` gives `caller option is not allowed: -C` (both exit 2,
+    observed).
+  - The child works in the orchestrator's own checkout. A87 requires an
+    isolated clone with a real `.git`, one clone per launch, and treats that
+    clone as untrusted for unsandboxed git after the run (F1-A).
+  - After the child, the supervisor runs `git rev-parse HEAD` and `git status`
+    in that tree (`tree-after`). `git status` runs a planted `core.fsmonitor`
+    (A87 fact). That is the deferred execution F1-A forbids.
+  - `resume` runs `codex exec resume`. The launcher refuses the subcommand word
+    `resume` (observed: `caller subcommand is not allowed: resume`), and
+    D860-3 refuses it because a saved session's settings are unreviewed. A
+    resumed run would also relaunch into a used clone.
+  - The run directory, the input export, the brief check, `wait`'s other
+    states, `post` and the Claude path contradict nothing.
+
+- **Decision: the Codex launch.** The supervisor starts a Codex child only as
+  `codex-role-launch.sh -- codex exec -m <id> <profile flags> --json -o
+  <run>/report.md -`, working directory the role clone's top level, prompt on
+  stdin from `prompt.md`. Every item is on A87's pass list (`-m`, `--json`,
+  `-o`, `--ephemeral`; `-` is the prompt). The launcher itself execs
+  `route-child.sh codex --`, so `role-process.sh` calls `route-child.sh`
+  directly for Claude only; `SDG_MODEL_ROUTE=off` for `--route-off` reaches
+  the wrapper through the launcher's environment. `role-process.sh` never
+  passes `-s`, `--sandbox`, `-C`, `--cd`, `--add-dir`, `-c`, `resume` or
+  `fork` for Codex; the sandbox, the grant and the temporary directory are the
+  launcher's. A69's never-passed list reads accordingly: `--add-dir` appears
+  in the child's argv only from `codex-role-launch.sh` (A87's one grant).
+
+- **Decision: the profile's Codex rows.** X1 (`-s workspace-write`) leaves the
+  profile; every role gets one Codex row, `--ephemeral` (X2 for all five).
+  The sandbox comes from A87's inserted set, which holds `-s workspace-write`
+  and is stricter. `--ephemeral` matches A87's "pipeline launches are fresh
+  `--ephemeral` runs". Nothing widens. This changes the approved list, so it
+  ships only with the maintainer's approval (#716 D4, AC7); until then the
+  Codex runtime cannot launch (the launcher refuses `-s`).
+
+- **Decision: one fresh role clone per Codex launch, made by the Module.**
+  After `seal_run`, `launch` runs, from the invoking clone,
+  `git clone --no-local --branch <current branch> -- <top> <run>/clone`.
+  - `--no-local` is required. A plain local clone hardlinks object files
+    (observed: 2 of 3 object files with a link count above 1; none with
+    `--no-local`). The role has its `.git` writable through the grant, so a
+    hardlinked object would let it rewrite the invoking clone's objects.
+    `--shared`, `--reference` and alternates are never used.
+  - The clone is a real repository whose `.git` is a directory, inside the run
+    directory, so the run names it and its location needs no new ledger.
+    Observed: in such a nested clone `git rev-parse` gives the clone as top
+    level and its own `.git` as both Git directories, and
+    `codex-role-launch.sh` accepts the full argv above (help-only, exit 0)
+    and creates `.git/codex-role-tmp` mode 700.
+  - The active hooks of the invoking clone (each `.git/hooks` entry without a
+    `.sample` suffix; a symlink as the same symlink, a file as a copy) are
+    installed in the clone before launch, so the role's commit runs the
+    pre-commit hook (#860 AC1). A symlink target outside the clone is not a
+    writable root, so the role cannot change it through the link; F1-B
+    snapshots the entries.
+  - The route answer for `meta` is read from the clone's top level, the
+    directory where the wrapper reads it.
+  - Never into a used clone: every `launch` makes a new one; `resume` makes
+    none (below).
+  - The Module never deletes the clone. Removal is the orchestrator's, as in
+    A87 and the role contracts' temporary role resources.
+
+- **Decision: the run directory stays where A69 put it, and is now out of the
+  Codex child's reach.** `<run>` lies in the invoking clone's common Git
+  directory. The child's writable roots are the role clone and the role
+  clone's `.git` only; `/tmp` and `$TMPDIR` are excluded. So `meta`,
+  `prompt.md`, `inputs/`, `stream.jsonl`, `stderr.log`, `exit` and the
+  `tree-*` files are not writable by a Codex child. `report.md` is written by
+  the unsandboxed Codex harness through `-o`, which A87 classifies as safe;
+  its content stays role-controlled and is never executed, only posted.
+  Addendum 1's digest stays for both runtimes; for Codex it is a second
+  barrier. Inputs stay readable: `workspace-write` restricts writes, not
+  reads.
+
+- **Decision: no git in the role clone after the launch.** After the child
+  starts, no `role-process.sh` code runs git, or a program that runs git,
+  with the role clone as working directory or `-C` target. The one exception
+  is F1-A's fetch, run in the invoking clone. Concretely, for Codex:
+  - `tree-before` and `tree-after` are written by reading files, never by git:
+    a walk of the clone's work tree without `.git`, one line per path with
+    type and SHA-256 (a symlink by its target, never followed). The head is
+    `git -C <clone> rev-parse HEAD` before the launch (the clone is still
+    trusted), and after the child the fetched commit below.
+  - **Fetch (F1-A, first half).** When the launcher exits with any status
+    other than 97, the supervisor runs, in the invoking clone,
+    `git fetch file://<run>/clone refs/heads/<branch>:refs/remotes/codex-role/<issue>/<run name>`
+    and records the fetched SHA as the after-head. A failed fetch is
+    `failed reason=fetch`. The commit is never checked out. Pushing stays the
+    orchestrator's: `git push origin <sha>:refs/heads/<wip-branch>` from a
+    trusted clone, where `<sha>` is the role's reported commit and equals the
+    fetched ref, then `rm -rf <run>/clone` (A87 "After the run: fetch-out").
+    The Module still never commits or pushes (D9).
+  - **Drift (F1-B).** Launcher exit 97 is classified `failed reason=drift`,
+    with the `codex-role-launch: drift:` lines as evidence; no fetch, nothing
+    postable. A child that itself exits 97 is also classified as drift: the
+    `drift:` line sits in `stderr.log`, which the child shares, so exit 97
+    alone decides, failing safe. The orchestrator removes the clone without
+    fetching and reports a security event.
+  - `wait`, `post` and `resume` read the run directory and the invoking clone
+    only. `wait` prints `clone=<path>` and, on `done`, the fetched ref and SHA
+    in its evidence lines; line 2 (the fields) is unchanged.
+  - The Reviewer check (D2, D7) keeps its meaning: a changed work-tree file,
+    or an after-head that differs from the before-head, gives
+    `failed reason=tree-changed` with the paths and both heads.
+
+- **Decision: Codex runs are never resumed.** `resume` refuses every Codex run
+  first, with one line naming A87 and D860-3, before any other check and
+  without creating a run directory. The constant `CODEX_RESUME_PROBED` and
+  the `codex exec resume` command line are removed. #716 D3 and D8 are
+  subsumed: their outcome (Codex stays fresh) is now unconditional. Claude
+  `resume` is unchanged.
+
+- **Docs (AC11).** The "Codex children" section of `docs/model-routing.md`
+  states: launch through `codex-role-launch.sh` and a link to
+  `docs/codex-role-launch.md`; one fresh `--no-local` role clone per launch in
+  `<run>/clone`; the clone is untrusted for git after the run; the Module
+  fetches into `refs/remotes/codex-role/<issue>/<run name>`, the orchestrator
+  pushes the explicit SHA and removes the clone; drift (97) means remove
+  without fetching and report; the role commits itself (#860); Codex is never
+  resumed. The two "probe-dependent Codex behaviors" are replaced by these
+  settled ones; `tokens=n/a` for Codex stays until P4 gives a figure. A Codex
+  orchestrator under `workspace-write` cannot create the run directory, since
+  its own `.git` is read-only unless granted (A87 open fact): stated as a
+  limit, with the direct start command as before. The profile block changes
+  with the Codex rows.
+
+- **Probes.** P1 is settled by #860: S914 commits through the pre-commit hook
+  with A87's grant and fails with `index.lock` without it; its worktree half
+  is moot, since linked worktrees are refused. P2 and P3 are moot: Codex is
+  never resumed. P5's Codex half is settled as the limit above. P5's Claude
+  half, P6, P7 and P8 passed. P4 stays (agent id and tool events for AC9, now
+  under the launcher's set and `--ephemeral`). New P9, after Implementation:
+  one live Codex launch through `role-process.sh` shows the end-to-end path,
+  that the child cannot write `<run>/meta` or the invoking `.git`, that its
+  commit arrives in the fetched ref, and that a planted `core.fsmonitor`
+  gives `failed reason=drift` and never fires. Exact commands are in the
+  Planning report.
+
+- **Seams for QA (stubs; the real `codex-role-launch.sh` and `route-child.sh`
+  with a PATH stub `codex`, as S910 does).** New S946-S950; QA amends the
+  Codex lines of S743, S745, S746, S748, S750, S752 and S753's profile pin.
+  - S946: the Codex child's argv and working directory as above; the clone is
+    new per launch, made with `--no-local` (every object file has link count
+    1), on the invoking branch at its HEAD, with the active hooks installed;
+    `role-process.sh` passes none of the never-passed Codex items.
+  - S947: a PATH `git` wrapper that logs its working directory and arguments
+    shows no git call inside the role clone after the launch starts, except
+    the fetch from the invoking clone; a clean stub child that commits gives
+    `done` and a fetched ref equal to its commit.
+  - S948: a stub child that writes `.git/config` (a planted `core.fsmonitor`)
+    gives `failed reason=drift`, no `codex-role/` ref, and the fsmonitor
+    probe file stays absent after `wait`; a child that exits 97 alone is also
+    drift.
+  - S949: `resume` refuses every Codex run, finished and within limits
+    included, naming A87 and D860-3, and creates no run directory.
+  - S950: a Codex Reviewer that edits a tracked file without committing, or
+    commits, gives `tree-changed` with the path or both heads; an unchanged
+    one gives `done`.
+
+- **AC consistency.** AC1: the Codex child starts through `route-child.sh`
+  indirectly (`codex-role-launch.sh` execs it); "calls no route logic of its
+  own" holds. Proposed wording: "through `route-child.sh <runtime> --`
+  (for Codex, through `codex-role-launch.sh`, which execs it)". AC5 is
+  narrowed: no Codex run ever continues; proposed: "a Codex run is refused
+  (A87, D860-3)". AC7: the approved list changes (D4 approval needed); the
+  clause "any later change needs approval again" covers it. AC2, AC3, AC4,
+  AC6, AC8, AC9, AC11: none contradicted. Scope item 2's "Children never
+  write there" becomes true for Codex and stays corrected for Claude
+  (addendum 1).
+
+- **Violated when:** a Codex child starts other than through
+  `codex-role-launch.sh -- codex exec`, or in a clone that is not a fresh
+  `--no-local` clone made for that launch; `role-process.sh` runs git with a
+  role clone as working directory or target after the launch started, except
+  the fetch from the invoking clone; a fetch follows launcher exit 97; any
+  Codex run is resumed; the Module deletes a role clone, pushes, or checks out
+  a fetched commit.
+
+- **Effort.** Developer M (clone and hooks, the launch line, file-read tree
+  states, fetch, drift class, resume refusal, profile rows; docs S). QA M
+  (S946-S950, six amended scenarios). Product S (AC1, AC5 wording).
+  Orchestrator S (P4 now, P9 after Implementation, wall time). Review M.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
