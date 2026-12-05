@@ -2216,8 +2216,23 @@ def collapse(text):
     return re.sub(r"\s+", " ", text)
 
 
-FORBIDDEN = re.compile(r"\brisks?\b|\bunsafe\b|\bsafety\b|\bsafe\b|\bforg(e|ed|ery|ing)\b|\battacker|\bmalicious|"
-                       r"\buntrusted\b|guards against|execut\w* (\w+ ){0,2}code", re.I)
+# The reserved wording (D884-7) in two parts. The generic words are common English and code
+# (`safe=` in urllib), so only the public texts below are held to them. The specific part
+# steps over apostrophes, comment prefixes and line breaks (#892 AC4): up to six words between
+# a form of "execute" and "code".
+FORBIDDEN_GENERIC = r"\brisks?\b|\bunsafe\b|\bsafety\b|\bsafe\b"
+FORBIDDEN_SPECIFIC = (r"\bforg(e|ed|ery|ing)\b|\battacker|\bmalicious|\buntrusted\b|guards against|"
+                      r"execut\w*\W+(\w+\W+){0,6}code")
+FORBIDDEN = re.compile(FORBIDDEN_GENERIC + "|" + FORBIDDEN_SPECIFIC, re.I)
+FORBIDDEN_IN_FILES = re.compile(FORBIDDEN_SPECIFIC, re.I)
+# #892 AC4: the files that carry #884 text, each read whole so a wrapped quote is found.
+# A positive list, not a repository scan. Not listed, by D884-7: ARCHITECTURE.md (holds the
+# reasoning), TEST-SCENARIOS.md (holds S945's own Then) and this file (holds the pattern).
+NEUTRAL_FILES = ("local-macos-evidence.sh", "wait-for-ci.sh", os.path.join("templates", "wait-for-ci.sh"),
+                 os.path.join("test", "fixtures", "lme-857.py"), os.path.join("test", "fixtures", "lme-857-gh.py"),
+                 os.path.join("test", "fixtures", "lme-884-compare.py"), "WORKFLOW.md", "AGENTS.md",
+                 os.path.join("policy", "WORKFLOW.md"), os.path.join("adapters", "codex", "AGENTS.md"),
+                 os.path.join("skills", "release-branch-workflow", "SKILL.md"))
 WORKFLOW_CLAUSE = ("; when it reports a missing record, the orchestrating session runs "
                    "`\"$SPEC_DRIVEN_GUARDRAILS_DIR/local-macos-evidence.sh\" run <pr-number>`, only for the "
                    "maintainer's own pull requests. For any other pull request the hosted macOS job is obligatory.")
@@ -2237,7 +2252,7 @@ PRD_DELTA = [
 
 
 def s945():
-    """#884 AC16, AC17, AC21-AC26: `--help` and the public and reserved texts, in neutral words."""
+    """#884 AC16, AC17, AC21-AC26 and #892 AC4: `--help` and the public and reserved texts, in neutral words."""
     r = subprocess.run([MODULE, "--help"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     text = r.stdout.decode("utf-8", "replace")
     check(r.returncode == 0, "--help exited %s" % r.returncode)
@@ -2325,6 +2340,16 @@ def s945():
           "AC26 ARCHITECTURE.md does not carry the D884-6 reason text")
     for code in ("pr.not-runnable", "lookup.commits"):
         check(code in arch, "AC26 ARCHITECTURE.md does not name %s" % code)
+    # #892 AC4: each covered file, whole, against the specific part; a missing file fails.
+    for rel in NEUTRAL_FILES:
+        path = os.path.join(ROOT, rel)
+        if not check(os.path.isfile(path), "AC4 %s is missing from the files S945 reads" % rel):
+            continue
+        with open(path, encoding="utf-8") as f:
+            body = f.read()
+        for m in FORBIDDEN_IN_FILES.finditer(body):
+            check(False, "AC4 %s:%d carries wording that D884-7 keeps to ARCHITECTURE.md"
+                  % (rel, body.count("\n", 0, m.start()) + 1))
 
 
 def main():
