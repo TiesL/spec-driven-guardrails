@@ -2122,6 +2122,37 @@ LINK2_PARAGRAPH = (
     b"superseding) report line and `covers-apply.sh`.\n"
     b"`link2-pre-existing:`, `link2-unchecked:` and the warnings are informational.\n"
     b"In any other project the sentence above stands.")
+# A89 addendum 2 (#828; maintainer D853-10, option A, 2026-12-05;
+# RESERVED-PROTECTION EDIT, A54 D6): #828's six gate hunks as seven pairs, in
+# file order (the supervised launch hunk is two pairs, so its unchanged lines
+# stay pinned). The gate stays byte-pinned, so any other change to it (an
+# added early `exit 0` included) still fails.
+GATE828 = (
+    (b"\nunchecked() {\n",
+     b"\n# Copy only the helper's known cause lines; stdout and the verdict stay as they are.\n"
+     b"epic_causes() {\n"
+     b"  grep '^epic traversal incomplete: ' \"$epic_tmp/error\" >&2\n"
+     b"  [ ! -e \"$epic_tmp/timed-out\" ] || echo 'epic traversal incomplete: deadline (whole-evaluation watchdog)' >&2\n"
+     b"  [ ! -e \"$epic_tmp/watchdog-failed\" ] || echo 'epic traversal incomplete: watchdog failed' >&2\n"
+     b"}\n"
+     b"unchecked() {\n"),
+    (b"\n  ruby - \"$buffer\" ",
+     b"\n  # Under load the kernel can refuse a job-control child's own setpgid; bash\n"
+     b"  # then reports it on its stderr before the launch's redirections apply. The\n"
+     b"  # group keeps that diagnostic, and nothing else, off the gate's stderr.\n"
+     b"  { ruby - \"$buffer\" "),
+    (b"\n  watchdog=$!\n",
+     b"\n  watchdog=$!; } 2>/dev/null\n"),
+    (b"unchecked 'epic recognition incomplete'",
+     b"epic_causes; unchecked 'epic recognition incomplete'"),
+    (b"\n    python3 -I \"$helper\" supervise ",
+     b"\n    # As in fallback_detail: only bash's launch diagnostics go to /dev/null.\n"
+     b"    { python3 -I \"$helper\" supervise "),
+    (b"\n    epic_watchdog=$!\n",
+     b"\n    epic_watchdog=$!; } 2>/dev/null\n"),
+    (b"unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'",
+     b"epic_causes; unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'"),
+)
 SUBSTITUTIONS = {
     'skills/pre-merge-review/SKILL.md': (
         (b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
@@ -2132,6 +2163,7 @@ SUBSTITUTIONS = {
         (b'("Fullstack Developer", "Developer", "Implementation")',
          b'("Developer", "Developer", "Implementation")'),
     ),
+    'skills/pre-merge-review/model-record-gate.sh': GATE828,
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
@@ -2308,6 +2340,14 @@ def preservation_checks():
     check(byte_problems(RELEASED, SUBSTITUTIONS) == [], '593/bytes/head-control')
     base_bytes = {p: expected_bytes(p, SUBSTITUTIONS) for p in paths}
     check(byte_problems(RELEASED, SUBSTITUTIONS, base_bytes) == [], '593/bytes/merge-base-control')
+    # A89 addendum 2 (#828): the gate's pairs admit nothing else; an added
+    # early `exit 0` after the shebang line still fails the byte pin.
+    gate = 'skills/pre-merge-review/model-record-gate.sh'
+    head_gate = (ROOT / gate).read_bytes()
+    shebang_end = head_gate.index(b'\n') + 1
+    early_exit = head_gate[:shebang_end] + b'exit 0\n' + head_gate[shebang_end:]
+    check('593/protected-byte/' + gate in byte_problems(RELEASED, SUBSTITUTIONS, {gate: early_exit}),
+          '593/protected-byte/early-exit/' + gate, 'mutation')
     for path in sorted(RELEASED):
         fewer = {p: v for p, v in RELEASED.items() if p != path}
         check('593/protected-byte/' + path in byte_problems(fewer, SUBSTITUTIONS),

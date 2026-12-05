@@ -1018,10 +1018,20 @@ def compatibility():
     # The gate was changed on purpose later (#651, A52: epic inheritance), so it is pinned
     # as "every merge-base code line survives" instead of "identical": additions are
     # allowed, any deletion or edit of a baseline code line fails unless the exact line is
-    # in the closed #651 allowlist below (the legacy fetch/closing-scan lines the epic path
-    # replaced, and three lines that gained a child-context condition).
+    # in the closed allowlist below: #651 (the legacy fetch/closing-scan lines the epic path
+    # replaced, and three lines that gained a child-context condition) and #828 (A89
+    # addendum 2: two epic-path unchecked lines that gained an `epic_causes; ` prefix, and
+    # the two job-control launches with their `$!` lines, now inside a brace group).
     from collections import Counter
     allow=Counter(l.encode() for l in [
+        # #828 (A89 addendum 2): exact merge-base bytes.
+        "        unchecked 'epic recognition incomplete'",
+        "      unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'",
+        '  ruby - "$buffer" "repos/{owner}/{repo}/pulls/$pr_number" "$pr_jq$metadata_jq" <<\'RUBY\' >"$buffer/worker-out" 2>"$buffer/worker-error" &',
+        '  watchdog=$!',
+        '    python3 -I "$helper" supervise "$own_dir/model-record-gate.sh" "$pr_number" "$epic_tmp" "$remaining" > "$epic_tmp/output" 2> "$epic_tmp/error" &',
+        '    epic_watchdog=$!',
+        # #651 (A52).
         'comments="$(gh api "repos/{owner}/{repo}/issues/$pr_number/comments" --paginate --jq "$comments_jq")" || { unchecked "couldn\'t consult PR #$pr_number\'s comments"; exit 0; }',
         'reviews="$(gh api "repos/{owner}/{repo}/pulls/$pr_number/reviews" --paginate --jq "$reviews_jq")" || { unchecked "couldn\'t consult PR #$pr_number\'s reviews"; exit 0; }',
         'pr_jq="((.title // \\"\\") | gsub(\\"[\\\\u0000-\\\\u001f]\\"; \\" \\")), ((.created_at // \\"\\") + \\"\\t\\" + $body_filter)"',

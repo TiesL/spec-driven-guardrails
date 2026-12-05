@@ -179,7 +179,7 @@ def run(label, config, expected, tokens=(), nogh=False, cwd=None, path_prefix=No
         output, code = 'backlog-drift.sh absent on supplied head', 127
         diagnostics = ''
     except subprocess.TimeoutExpired:
-        output, code = 'report did not terminate on incomplete/cyclic input', 124
+        output, code = 'report timed out after 60 s', 124
         diagnostics = ''
     check(label, code == 0 and f'result={expected}' in output,
           f'expected advisory exit 0/result={expected}; got exit {code}: {output[:240]}')
