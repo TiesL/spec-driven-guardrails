@@ -9,6 +9,10 @@
 # profile files (an extra allow, a dropped marker-emit allow, a Reviewer Edit
 # allow, a bypass flag, a widened push, danger-full-access, acceptEdits, a
 # dropped deny) must each turn the checker red against the approved baseline.
+# The Codex rows of the baseline (-s workspace-write, --ephemeral for the Reviewer)
+# are A69's first list: A69 addendum 3 drops X1 and gives every role --ephemeral,
+# which needs the maintainer's decision M1 (#716), so the file check, the two
+# Codex mutants and S753's hash pin wait on it. The Codex argv check does not.
 # The docs half of AC7 is S752. Red on this head: the profile file and
 # role-process.sh do not exist.
 
@@ -99,9 +103,12 @@ for role in Product Architect QA Developer Reviewer; do
   rp_until 10 rp_have_codex_call "$nx" || fail "S748/$role-codex-started — no Codex child for $role"
   a="$RP/stub/codex.$nx.argv"
   if [ -f "$a" ]; then
-    out="$(python3 -I "$PF" argv "$role" codex "$RP_SDG" "$a")"
+    # A69 addendum 3: the argv is codex-role-launch.sh's inserted set (-s workspace-write, --ignore-rules,
+    # one --add-dir) followed by the caller's words, which are the profile file's own Codex rows. The content
+    # of those rows is pinned above (decision M1); this checks the argv is built from the file, and only so.
+    out="$(python3 -I "$PF" codex-argv "$role" "$RP_SDG" "$a" "$(rp_real "$RP_RUN/clone/.git")" "$RP_CODEX_MODEL" "$RP_RUN/report.md")"
     [ -z "$out" ] || fail "S748/$role-codex-argv-is-the-profile — $(printf '%s' "$out" | head -n 4 | tr '\n' ';')"
-    for bad in --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust danger-full-access --add-dir --worktree --ignore-rules --ignore-user-config --last fork --full-auto --yolo; do
+    for bad in --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust danger-full-access --worktree --ignore-user-config --last fork --full-auto --yolo -C --cd --sandbox resume; do
       grep -qx -- "$bad" "$a" && fail "S748/$role-codex-never-$bad — the Codex child got $bad"
     done
   else

@@ -185,10 +185,17 @@ first_err="$(sed -n 1p "$RP_RUN/stderr.log" 2>/dev/null)"
 before_calls="$(rp_claude_calls)"
 echo 0 >"$RC/probe.exit"
 rc_codex_config openai
+# a Codex child runs in a fresh clone (A69 addendum 3), where the wrapper reads the adoption answer from the
+# committed tree: the answer set above must be committed to reach it
+git -C "$RP_PROJ" add -A
+git -C "$RP_PROJ" commit -q --allow-empty -m "answer yes for the Codex halt"
 rp_env_set "STUB_RESULT=$(rp_report Developer "$RP_CODEX_MODEL")"
 rp_launch Developer codex "issue:$RP_WORK_ITEM"
 rp_until 20 test -e "$RP_RUN/exit"
 state_is halt-exit-4 "$RP_RUN" "halt wrapper-exit=4"
+[ "$rp_l1" = "halt wrapper-exit=4" ] || fail "S745/halt-exit-4-line-exact — line 1 is '$rp_l1' (the launcher passes the wrapper's exit 4 through; it is neither drift nor a fetch failure)"
+first_err="$(sed -n 1p "$RP_RUN/stderr.log" 2>/dev/null)"
+[ -n "$first_err" ] && grep -qF -- "$first_err" <<<"$rp_out" || fail "S745/halt-exit-4-wrapper-line — the wrapper's first stderr line is not printed for the Codex halt"
 [ "$(rp_codex_calls)" = 0 ] || fail "S745/halt-starts-no-child — the Codex child ran after the wrapper refused"
 [ "$(rp_claude_calls)" = "$before_calls" ] || fail "S745/halt-starts-no-claude-child — a Claude child ran after the wrapper refused"
 

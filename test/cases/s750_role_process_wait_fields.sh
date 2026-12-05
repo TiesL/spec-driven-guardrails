@@ -99,6 +99,7 @@ rp_wait "$RP_RUN"
 has_all codex "$rp_l2"
 [ "$(rp_field "$rp_l2" runtime)" = codex ] || fail "S750/codex-runtime — runtime= is not codex"
 [ "$(rp_field "$rp_l2" model)" = "$RP_CODEX_MODEL" ] || fail "S750/codex-model — model= is not the --model argument"
+[ "$(rp_field "$rp_l2" continued)" = "no" ] && [ "$(rp_field "$rp_l2" rule)" = "OR13" ] || fail "S750/codex-continued-no — a Codex run is never continued, so continued=no rule=OR13: '$rp_l2'"
 [ "$(rp_field "$rp_l2" tokens)" = "n/a" ] || fail "S750/codex-tokens-na — tokens= is not n/a for a Codex child (A69, until probe P4)"
 case "$(rp_field "$rp_l2" tools)" in n/a | [0-9]*) ;; *) fail "S750/codex-tools — tools= is neither a number nor n/a: '$rp_l2'" ;; esac
 [ -n "$(rp_field "$rp_l2" agent)" ] && [ "$(rp_field "$rp_l2" agent)" != "n/a" ] || fail "S750/codex-agent — agent= is empty or n/a after the run ended (the id of the first --json event)"

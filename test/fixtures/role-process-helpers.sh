@@ -145,6 +145,16 @@ if [ -t 0 ]; then : >"$d/codex.$n.stdin"; else cat >"$d/codex.$n.stdin"; fi
 pwd >"$d/codex.$n.cwd"
 env >"$d/codex.$n.env"
 [ -s "$d/codex.$n.stdin" ] || echo "Warning: no stdin data received in 3s, proceeding without it." >&2
+# the state of the clone this child was started in (A69 addendum 3), read before it changes anything
+if [ -d .git ] && [ -n "${GIT_REAL:-}" ]; then
+  "$GIT_REAL" rev-parse HEAD >"$d/codex.$n.head" 2>/dev/null
+  "$GIT_REAL" rev-parse --abbrev-ref HEAD >"$d/codex.$n.branch" 2>/dev/null
+  find .git/objects -type f -links +1 2>/dev/null | wc -l | tr -d ' ' >"$d/codex.$n.hardlinked"
+  find .git/objects -type f 2>/dev/null | wc -l | tr -d ' ' >"$d/codex.$n.objects"
+  if [ -e .git/objects/info/alternates ]; then echo yes; else echo no; fi >"$d/codex.$n.alternates"
+fi
+# the marker after which no git may run in this clone: every later git call is in $LOG_DIR/git.cwd.log
+printf 'CHILD-START\t%s\n' "$PWD" >>"${LOG_DIR:?}/git.cwd.log"
 if [ -n "${STUB_HOLD:-}" ]; then
   while [ ! -e "$STUB_HOLD" ]; do sleep 0.1; done
 fi
@@ -158,6 +168,16 @@ if [ -n "$out" ] && [ -n "${STUB_RESULT:-}" ] && [ -z "${STUB_NOREPORT:-}" ]; th
   cp "$STUB_RESULT" "$out"
 fi
 [ -z "${STUB_STDERR:-}" ] || printf '%b' "$STUB_STDERR" >&2
+# what the role does in its clone (all through the real git, never the shim)
+[ -z "${STUB_TOUCH:-}" ] || echo changed >"$PWD/$STUB_TOUCH"
+[ -z "${STUB_NEWFILE:-}" ] || echo new >"$PWD/$STUB_NEWFILE"
+[ -z "${STUB_TMPFILE:-}" ] || { mkdir -p "$PWD/.git/codex-role-tmp" && echo scratch >"$PWD/.git/codex-role-tmp/scratch.txt"; }
+[ -z "${STUB_COMMIT_FILE:-}" ] || { echo "from child $n" >"$PWD/$STUB_COMMIT_FILE"; "$GIT_REAL" add -A && "$GIT_REAL" commit -q -m "stub codex commit"; }
+[ -z "${STUB_COMMIT:-}" ] || "$GIT_REAL" commit -q --allow-empty -m "stub codex commit"
+{ [ -z "${STUB_COMMIT_FILE:-}${STUB_COMMIT:-}" ] || "$GIT_REAL" rev-parse HEAD >"$d/codex.$n.commit"; } 2>/dev/null
+[ -z "${STUB_CONFIG_PLANT:-}" ] || "$GIT_REAL" config core.fsmonitor "$STUB_CONFIG_PLANT"
+[ -z "${STUB_HOOK_PLANT:-}" ] || { printf '#!/bin/sh\nexit 0\n' >".git/hooks/$STUB_HOOK_PLANT"; chmod +x ".git/hooks/$STUB_HOOK_PLANT"; }
+[ -z "${STUB_DELETE_BRANCH:-}" ] || "$GIT_REAL" update-ref -d "refs/heads/$(cat "$d/codex.$n.branch")"
 if [ -z "${STUB_NOSTREAM:-}" ]; then
   printf '%s\n' '{"type":"thread.started","thread_id":"cdx-thread-0001"}'
   i=0
@@ -258,11 +278,14 @@ STUB
 first=1
 for a in "$@"; do [ "$first" = 1 ] || printf '\t' >>"$LOG_DIR/git.log"; printf '%s' "$a" >>"$LOG_DIR/git.log"; first=0; done
 printf '\n' >>"$LOG_DIR/git.log"
+# the same call with the working directory first, for the cases that need to know where git ran
+{ printf '%s' "$PWD"; for a in "$@"; do printf '\t%s' "$a"; done; printf '\n'; } >>"$LOG_DIR/git.cwd.log"
 exec "$GIT_REAL" "$@"
 STUB
   chmod +x "$RP/bin/claude" "$RP/bin/codex" "$RP/bin/gh" "$RP/bin/git"
   : >"$RP/log/gh.log"
   : >"$RP/log/git.log"
+  : >"$RP/log/git.cwd.log"
 }
 
 # rp_fake_route_child: replaces the guardrails clone's route-child.sh with a
@@ -401,7 +424,9 @@ rp_gh_witness() {
 }
 
 # rp_git_witness: prints each recorded git call whose verb writes history or
-# pushes (commit, push, add, merge, rebase, reset, tag, cherry-pick, ...).
+# pushes (commit, push, add, merge, rebase, reset, tag, cherry-pick, ...) or
+# fetches, except a Codex run's fetch-out of its role clone into
+# refs/remotes/codex-role (A69 addendum 3).
 rp_git_witness() {
   local line v
   [ -f "$RP/log/git.log" ] || return 0
@@ -411,9 +436,28 @@ rp_git_witness() {
       -C | -c) v="$(printf '%s' "$line" | cut -f3)" ;;
     esac
     case "$v" in
-      commit | push | add | merge | rebase | reset | tag | cherry-pick | am | apply | stash | rm | mv | checkout | switch | restore | fetch | pull | clean | update-ref | symbolic-ref | worktree) printf '%s\n' "$line" ;;
+      fetch)
+        # the one fetch a Codex run's fetch-out makes (A69 addendum 3, A87 F1-A): the role clone into refs/remotes/codex-role
+        case "$line" in
+          *"file://"*"/clone"*"refs/remotes/codex-role/"*) continue ;;
+        esac
+        printf '%s\n' "$line" ;;
+      commit | push | add | merge | rebase | reset | tag | cherry-pick | am | apply | stash | rm | mv | checkout | switch | restore | pull | clean | update-ref | symbolic-ref | worktree) printf '%s\n' "$line" ;;
     esac
   done <"$RP/log/git.log"
+}
+
+# rp_run_name <run>: the run directory's name, which a Codex run's fetched ref ends in.
+rp_run_name() { basename "$1"; }
+
+# rp_codex_ref <run>: the ref the fetch-out of A69 addendum 3 writes in the invoking clone.
+rp_codex_ref() { printf 'refs/remotes/codex-role/%s/%s' "$RP_WORK_ITEM" "$(rp_run_name "$1")"; }
+
+# rp_gitlog <mode> <run>: reads $RP/log/git.cwd.log (every git call with its working
+# directory, plus the stub codex's CHILD-START marker) through
+# test/fixtures/role-process-gitlog.py. Modes: after, violations, fetches, verbs.
+rp_gitlog() {
+  python3 -I "$TEST_REPO_ROOT/test/fixtures/role-process-gitlog.py" "$1" "$RP/log/git.cwd.log" "$(rp_real "$2/clone")" "$(rp_real "$RP_PROJ")"
 }
 
 # rp_supervisor_pids <run>: pids of the detached supervisor of that run.
@@ -442,6 +486,7 @@ rp_src_code() {
 rp_reset_logs() {
   : >"$RP/log/gh.log"
   : >"$RP/log/git.log"
+  : >"$RP/log/git.cwd.log"
   rm -f "$RP"/stub/* "$RP"/state/* "$RP"/log/route-child.* 2>/dev/null
   return 0
 }

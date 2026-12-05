@@ -16,7 +16,25 @@ To start a Codex orchestrator direct, pass `-c model_provider="openai"` when you
 
 A Codex launch exports its inputs/ files with read-only gh calls before the child starts.
 
-Two Codex behaviors depend on a probe: whether resume works and whether a child can commit.
+A Codex launch goes through `codex-role-launch.sh`, never straight to the wrapper.
+
+The launch is described in `docs/codex-role-launch.md`.
+
+Each Codex launch gets a fresh `--no-local` clone of the invoking branch in its own run directory.
+
+That clone is untrusted for git after the run, so nothing runs git in it.
+
+After the run the Module fetches the role's branch into `refs/remotes/codex-role` of the invoking clone.
+
+The orchestrator pushes the explicit SHA from a trusted clone and removes the clone itself.
+
+On drift (exit 97) the orchestrator removes the clone without fetching it and reports a security event.
+
+The Codex role commits itself, through the hooks installed in its clone.
+
+A Codex run is never resumed: A87 and D860-3 forbid it.
+
+A Codex orchestrator under workspace-write cannot create the run directory, because its own .git is read-only.
 
 The Claude profile prevents accidents and is not a security boundary.
 

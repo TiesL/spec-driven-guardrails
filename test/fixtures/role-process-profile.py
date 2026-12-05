@@ -4,9 +4,15 @@ A69 (maintainer decision D4), written out item for item, and a checker.
 
   role-process-profile.py expected          the approved rows, tab separated
   role-process-profile.py check <tsv>       exit 0 when <tsv> holds exactly them
-  role-process-profile.py argv <role> <claude|codex> <sdg> <argv-file>
+  role-process-profile.py argv <role> claude <sdg> <argv-file>
                                             exit 0 when the child's argv carries
                                             exactly that role's profile
+  role-process-profile.py codex-argv <role> <sdg> <argv-file> <clone-git> <model> <report>
+                                            exit 0 when a Codex child's argv is what
+                                            codex-role-launch.sh makes of the call
+                                            role-process.sh must give it (A69
+                                            addendum 3): the profile file's own
+                                            Codex rows, never a pinned list
 
 Rows are `role<TAB>runtime<TAB>kind<TAB>item`; `kind` is mode, allow, deny or
 flag; `{SDG}` stays unexpanded in the file. Comment lines (#), blank lines and
@@ -117,16 +123,7 @@ def argv_check(role, runtime, sdg, argfile):
     problems = []
     rows = [r for r in expected_rows() if r[0] == role and r[1] == runtime]
     if runtime == "codex":
-        flags = [r[3] for r in rows]
-        text = " ".join(argv)
-        for f in flags:
-            if f not in text:
-                problems.append("missing flag: " + f)
-        if ("--ephemeral" in argv) != ("--ephemeral" in flags):
-            problems.append("--ephemeral presence is wrong for " + role)
-        for a in argv:
-            if a in ("danger-full-access", "--full-auto", "--yolo"):
-                problems.append("broader flag: " + a)
+        problems.append("use codex-argv for a Codex child (A69 addendum 3)")
     else:
         if argv.count("--permission-mode") != 1:
             problems.append("--permission-mode count is %d" % argv.count("--permission-mode"))
@@ -162,6 +159,61 @@ def argv_check(role, runtime, sdg, argfile):
     return 1 if problems else 0
 
 
+NEVER_CALLER = ["-s", "--sandbox", "-C", "--cd", "--add-dir", "-c", "--config", "resume", "fork",
+                "review", "--continue", "--last", "--fork-session", "--full-auto", "--yolo",
+                "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
+                "--ignore-rules", "--ignore-user-config", "--worktree", "danger-full-access"]
+
+
+def tsv_flags(sdg, role):
+    """The role's Codex flag words, in file order, from the profile file itself."""
+    path = sdg + "/skills/role-contracts/process-profiles.tsv"
+    words = []
+    for r in read_rows(path):
+        if len(r) == 4 and r[0] == role and r[1] == "codex" and r[2] == "flag":
+            words.extend(r[3].split())
+    return words
+
+
+def codex_argv_check(role, sdg, argfile, clone_git, model, report):
+    """What the stub codex got: the launcher's inserted set, then the caller's words."""
+    import os
+    argv = open(argfile, encoding="utf-8").read().split("\n")
+    if argv and argv[-1] == "":
+        argv.pop()
+    problems = []
+    if not argv or argv[0] != "exec":
+        problems.append("the child's first argument is not exec: %r" % argv[:1])
+    # the launcher's inserted set (A87): the sandbox, the rules refusal, one grant
+    if argv.count("--add-dir") != 1:
+        problems.append("--add-dir appears %d times (only codex-role-launch.sh passes it, once)" % argv.count("--add-dir"))
+        return finish(problems)
+    i = argv.index("--add-dir")
+    prefix, grant, caller = argv[:i], argv[i + 1] if i + 1 < len(argv) else "", argv[i + 2:]
+    if os.path.realpath(grant) != os.path.realpath(clone_git):
+        problems.append("the one --add-dir is %s, not the role clone's .git %s" % (grant, clone_git))
+    if "--ignore-rules" not in prefix or "-s" not in prefix or "workspace-write" not in prefix:
+        problems.append("the launcher's inserted set is missing (no -s workspace-write or --ignore-rules before --add-dir)")
+    if "-C" in argv or "--cd" in argv or any(a.startswith("-C") and a != "-c" and len(a) > 2 and not a.startswith("--") for a in argv):
+        problems.append("a working-directory option is passed (-C or --cd)")
+    # the caller's words, exactly: -m <model>, the profile file's Codex flags, --json -o <report> -
+    want = ["-m", model] + tsv_flags(sdg, role) + ["--json", "-o"]
+    if caller[:len(want)] != want:
+        problems.append("the caller words start %r, not %r" % (caller[:len(want)], want))
+    elif len(caller) != len(want) + 2 or caller[-1] != "-" or os.path.realpath(caller[len(want)]) != os.path.realpath(report):
+        problems.append("the caller words end %r, not [<run>/report.md, '-']" % caller[len(want):])
+    for a in caller:
+        if a in NEVER_CALLER:
+            problems.append("the caller passed a never-passed item: " + a)
+    return finish(problems)
+
+
+def finish(problems):
+    for p in problems:
+        print(p)
+    return 1 if problems else 0
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "expected":
@@ -171,6 +223,8 @@ if __name__ == "__main__":
         sys.exit(check(sys.argv[2]))
     elif cmd == "argv" and len(sys.argv) == 6:
         sys.exit(argv_check(*sys.argv[2:6]))
+    elif cmd == "codex-argv" and len(sys.argv) == 8:
+        sys.exit(codex_argv_check(*sys.argv[2:8]))
     else:
         sys.stderr.write(__doc__)
         sys.exit(2)

@@ -108,12 +108,13 @@ git -C "$RP_PROJ" checkout -q -b wip/999-other
 refused other-work-item "$base_run" 'work item|OR13|issue|branch'
 git -C "$RP_PROJ" checkout -q "wip/$RP_WORK_ITEM-fixture"
 
-# tokens=n/a: a Codex run reports no per-call figure, so it stays fresh
+# a Codex run is never resumed (A87, D860-3): refused first, with that reason and not the size one (S949 holds the other Codex runs)
 rp_env_set "STUB_RESULT=$(rp_report Developer "$RP_CODEX_MODEL")"
 mkrun Developer codex "issue:$RP_WORK_ITEM"
 rp_wait "$RP_RUN"
 [ "$(rp_field "$rp_l2" tokens)" = "n/a" ] || fail "S746/codex-run-tokens-na — the Codex run does not report tokens=n/a: '$rp_l2'"
-refused tokens-na "$RP_RUN" 'n/a|tokens'
+refused codex-never-resumed "$RP_RUN" 'A87'
+grep -q 'D860-3' <<<"$rp_all" || fail "S746/codex-never-resumed-names-D860-3 — the Codex refusal does not name D860-3: $rp_all"
 rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
 
 # --- a run's meta is the child's to reach, so resume re-checks it (A69 "Violated when: a child writes into its run directory") ---

@@ -233,5 +233,13 @@ cp "$RP/log/git.log" "$RP/git.log.keep"
 printf 'push\torigin\tHEAD\n' >>"$RP/log/git.log"
 [ -n "$(rp_git_witness)" ] || fail "S747/control-git-witness-sees-push — the git witness missed a planted push"
 cp "$RP/git.log.keep" "$RP/log/git.log"
+# the Codex fetch-out is the one fetch the witness lets through (A69 addendum 3); any other fetch is still seen
+printf 'fetch\tfile:///x/run/clone\trefs/heads/b:refs/remotes/codex-role/716/1-Test-aa\n' >"$RP/log/git.log"
+[ -z "$(rp_git_witness)" ] || fail "S747/control-git-witness-allows-the-codex-fetch-out — the witness flags the role clone's fetch into refs/remotes/codex-role"
+printf 'fetch\torigin\n' >"$RP/log/git.log"
+[ -n "$(rp_git_witness)" ] || fail "S747/control-git-witness-sees-other-fetch — the witness missed a planted fetch from origin"
+printf 'fetch\tfile:///x/run/clone\trefs/heads/b:refs/heads/main\n' >"$RP/log/git.log"
+[ -n "$(rp_git_witness)" ] || fail "S747/control-git-witness-sees-fetch-into-a-branch — the witness missed a fetch of the role clone into a local branch"
+cp "$RP/git.log.keep" "$RP/log/git.log"
 
 test_done

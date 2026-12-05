@@ -5,7 +5,8 @@
 # Seam: `role-process.sh launch` as a process, with PATH stubs for claude,
 # codex and gh, a recording copy of route-child.sh (and the real one for the
 # routed/off pair), and a fixture project on a work-item branch. Nothing here
-# starts a real model. Red on this head: role-process.sh does not exist.
+# starts a real model. The Codex child runs through the real codex-role-launch.sh
+# in <run>/clone (A69 addendum 3). Red on this head: role-process.sh does not exist.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -100,9 +101,12 @@ d="$(rp_stdin_eq Developer "$RP_PROMPT" "$RP/stub/codex.1.stdin" S743/codex-stdi
 grep -qx -- '--json' "$a" || fail "S743/codex-json — no --json"
 grep -qx -- '-o' "$a" || fail "S743/codex-output-file — no -o <report>"
 grep -qx -- "$RP_CODEX_MODEL" "$a" || fail "S743/codex-model — the model id is not passed"
-for bad in --continue --last --fork-session fork resume; do
+for bad in --continue --last --fork-session fork resume -C --cd --sandbox; do
   [ "$a" != /dev/null ] && grep -qx -- "$bad" "$a" && fail "S743/codex-never-$bad — the Codex launch got $bad"
 done
+# A69 addendum 3: through codex-role-launch.sh, in the role clone, never in the invoking checkout
+[ "$(cat "$RP/stub/codex.1.cwd" 2>/dev/null)" = "$(rp_real "$RP_RUN/clone")" ] || fail "S743/codex-child-cwd-is-the-role-clone — the Codex child ran in '$(cat "$RP/stub/codex.1.cwd" 2>/dev/null)', not in <run>/clone"
+[ "$a" != /dev/null ] && [ "$(grep -cx -- '--add-dir' "$a")" = 1 ] && grep -qx -- '--ignore-rules' "$a" || fail "S743/codex-through-the-launcher — the Codex argv lacks the launcher's one --add-dir or its --ignore-rules"
 rp_until 20 test -e "$RP_RUN/exit" || fail "S743/codex-run-ends — no exit sentinel"
 grep -q 'no stdin data received' "$RP_RUN/stderr.log" 2>/dev/null && fail "S743/codex-no-stdin-stall — stdin warning in the log"
 
