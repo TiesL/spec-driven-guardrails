@@ -36,19 +36,24 @@ TIMEOUT_CAUSES = (READ_TIMEOUT, DEADLINE, WATCHDOG, CAUSE + 'watchdog failed')
 # not yet exec'd child, setpgid(own pid, ...) is performed for real and then
 # reported as EPERM, and each such report is appended to $S571_SETPGID_LOG.
 # Every other setpgid call passes through unchanged.
-# The library loads only into the first process started with the preload, the
+# The library acts only in the first process started with the preload, the
 # gate's own shell (#828 findings s571-eperm-preload-reaches-ruby-spawn and
 # s571-eperm-preload-unloadable-hosted-macos): its constructor removes the
-# preload and log variables from that process's environment before main()
-# reads it, so no program the shell executes (ruby, python3, gh, sleep) loads
-# the library or sees a changed environment. Only the shell's forked, not yet
-# exec'd children, which inherit it, refuse their own setpgid. Each load is
-# logged as `loaded <pid>`, each refusal as `refused <pid>`.
+# preload and log variables from the environment array that main() receives,
+# by editing that array in place, so no program the shell executes (ruby,
+# python3, gh, sleep) inherits them. No libc environment call is used: bash
+# exports its own getenv/unsetenv, and under ELF (Linux) symbol lookup the
+# library's unsetenv bound to bash's, which is a no-op before the shell has
+# read its environment, so the preload reached every program the gate ran.
+# Only the shell's forked, not yet exec'd children, which inherit the library,
+# refuse their own setpgid. The first load creates the log and writes
+# `loaded <pid>`; any later load is a leak: it writes `leaked <pid>` and refuses
+# nothing, so a leak is named by the fixture and never changes what the gate
+# prints. Each refusal is logged as `refused <pid>`.
 EPERM_SOURCE = r'''
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #ifndef __APPLE__
@@ -57,21 +62,40 @@ EPERM_SOURCE = r'''
 #else
 #define PRELOAD "DYLD_INSERT_LIBRARIES"
 #endif
+#define LOG "S571_SETPGID_LOG"
 static pid_t loaded_in;
+static int active;
 static char log_path[4096];
-static void note(const char *what, pid_t pid) {
+static void note(const char *what, pid_t pid, int flags) {
   char line[64];
   if (!log_path[0]) return;
-  int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT, 0600);
-  if (fd >= 0) { snprintf(line, sizeof line, "%s %ld\n", what, (long)pid); write(fd, line, strlen(line)); close(fd); }
+  int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT | flags, 0600);
+  if (fd < 0) return;
+  snprintf(line, sizeof line, "%s %ld\n", what, (long)pid); write(fd, line, strlen(line)); close(fd);
+  if (flags) active = 1;
 }
-__attribute__((constructor)) static void remember(void) {
-  const char *log = getenv("S571_SETPGID_LOG");
+static void drop(char **envp, const char *name) {
+  size_t n = strlen(name);
+  char **r, **w;
+  for (r = w = envp; *r; r++) {
+    if (strncmp(*r, name, n) == 0 && (*r)[n] == '=') {
+      if (!strcmp(name, LOG) && strlen(*r + n + 1) < sizeof log_path) strcpy(log_path, *r + n + 1);
+      continue;
+    }
+    *w++ = *r;
+  }
+  *w = 0;
+}
+/* ELF and Mach-O both pass (argc, argv, envp) to constructors; envp is the
+   array main() receives. */
+__attribute__((constructor)) static void remember(int argc, char **argv, char **envp) {
+  (void)argc; (void)argv;
   loaded_in = getpid();
-  if (log && strlen(log) < sizeof log_path) strcpy(log_path, log);
-  unsetenv(PRELOAD);
-  unsetenv("S571_SETPGID_LOG");
-  note("loaded", loaded_in);
+  if (!envp) return;
+  drop(envp, PRELOAD);
+  drop(envp, LOG);
+  note("loaded", loaded_in, O_EXCL);
+  if (!active) note("leaked", loaded_in, 0);
 }
 #ifdef __APPLE__
 #define REAL_SETPGID setpgid
@@ -85,8 +109,8 @@ static int REAL_SETPGID(pid_t pid, pid_t pgid) {
 static int forced(pid_t pid, pid_t pgid) {
   pid_t self = getpid();
   int rc = REAL_SETPGID(pid, pgid);
-  if (pid != self || self == loaded_in) return rc;
-  note("refused", self);
+  if (!active || pid != self || self == loaded_in) return rc;
+  note("refused", self, 0);
   errno = EPERM;
   return -1;
 }
@@ -1081,25 +1105,38 @@ exec "$EPIC_REAL_AWK" "$@"
 
         def events():
             lines = log.read_text().splitlines() if log.exists() else []
-            return [l for l in lines if l.startswith('loaded ')], [l for l in lines if l.startswith('refused ')]
+            return tuple([l for l in lines if l.startswith(k + ' ')] for k in ('loaded', 'refused', 'leaked'))
         # Before any gate run: does the preload load into the shell the gate runs
-        # under, and refuse that shell's job-control child? On macOS dyld may
-        # strip the preload from a protected bash or refuse to load it (arm64e);
-        # each arm then reports by name that it did not run. Elsewhere the
-        # preload must load, so a probe failure is a failure.
+        # under, refuse that shell's job-control child, and stay out of the
+        # program that child executes? The probe's job execs a second bash that
+        # prints the log variable; it must see neither variable nor load the
+        # library. A leak is a failure on every platform (on Linux it is how the
+        # preload reached Ruby's own spawn). On macOS dyld may strip the preload
+        # from a protected bash or refuse to load it (arm64e); each arm then
+        # reports by name that it did not run. Elsewhere the preload must load
+        # and refuse, so a probe failure is a failure.
         log.unlink(missing_ok=True)
+        seen = ''
         try:
-            probe = subprocess.run(['bash', '-c', 'set -m; : & wait'], cwd=t.sandbox, capture_output=True, text=True, timeout=30,
+            probe = subprocess.run(['bash', '-c', 'set -m; "$BASH" -c \'printf "%s %s" "${S571_SETPGID_LOG-unset}" "${' + preload + '-unset}"\' & wait'],
+                                   cwd=t.sandbox, capture_output=True, text=True, timeout=30,
                                    env=dict(t.env, **{preload: str(lib), 'S571_SETPGID_LOG': str(log)}))
+            seen = probe.stdout
             # The dyld pid prefix is dropped: no `dyld[` text in S571 output.
             probe_err = re.sub(r'dyld\[[0-9]+\]: ', 'dyld: ', probe.stderr)
-            probe_out = f'exit={probe.returncode} stderr={probe_err[:300]!r}'
+            probe_out = f'exit={probe.returncode} stdout={seen!r} stderr={probe_err[:300]!r}'
         except subprocess.TimeoutExpired:
             probe_out = 'the probe hung for 30 seconds'
-        loads, refusals = events()
+        loads, refusals, leaks = events()
+        probe_out = f'probe: {len(loads)} loads, {len(leaks)} leaks, {len(refusals)} refusals, {probe_out}'
+        if loads and (len(loads) != 1 or leaks or seen != 'unset unset'):
+            for name, _, _ in launches:
+                t.failures.append(f'S571 job-control EPERM: {name}: the setpgid preload reached a program the shell executed, '
+                                  f'not only the shell\'s job-control children ({probe_out})')
+            return
         if not (len(loads) == 1 and refusals):
             why = (f'the setpgid preload does not load into {shutil.which("bash")} here or refuses no job-control setpgid there '
-                   f'(probe: {len(loads)} loads, {len(refusals)} refusals, {probe_out})')
+                   f'({probe_out})')
             for name, _, _ in launches:
                 if darwin:
                     print(f'S571 job-control EPERM: {name}: {why}; that arm did not run')
@@ -1115,11 +1152,13 @@ exec "$EPIC_REAL_AWK" "$@"
                 forced = t.run(gone_candidate(), kind, label=label, gate=launch_gate, banned=TIMEOUT_CAUSES)
             finally:
                 del t.env[preload], t.env['S571_SETPGID_LOG']
-            loads, refusals = events()
+            loads, refusals, leaks = events()
             if not refusals:
                 t.failures.append(f'{label}: no job-control setpgid was refused, so the injection never reached a launch')
             if len(loads) != 1:
                 t.failures.append(f'{label}: the preload loaded into {len(loads)} processes, expected only the gate\'s shell: {loads[:4]}')
+            if leaks:
+                t.failures.append(f'{label}: the preload reached {len(leaks)} programs the gate\'s shell executed, expected none: {leaks[:4]}')
             if control and forced and (forced.returncode, forced.stdout, forced.stderr) != (control.returncode, control.stdout, control.stderr):
                 t.failures.append(f'{label}: a refused setpgid changed the gate output; control exit={control.returncode} '
                                   f'stderr={control.stderr[:600]!r}; forced exit={forced.returncode} stderr={forced.stderr[:600]!r}')
