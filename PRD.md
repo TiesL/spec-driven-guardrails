@@ -3016,11 +3016,15 @@ the `hooks/agent-dispatch.py` core and fails closed, and keeps each run in an
 untracked local run directory that children never write. `wait` classifies the
 end of a run as `done`, `halt wrapper-exit=<n>` or `failed` (including a lost
 supervisor and, for a Reviewer, a changed working tree or HEAD) and prints the
-Pipeline log fields. `resume` continues a run's own session only within OR12
-and OR13 and refuses a run whose `tokens` is `n/a`. `post` posts the report
-unaltered only when its marker, size and target pass, reads the comment back,
-and is the launcher's only outward action: it never commits or pushes. A Codex
-child gets its issue or PR inputs as files exported by read-only `gh`. One
+Pipeline log fields. `resume` continues a Claude run's own session only within
+OR12 and OR13; it refuses every Codex run (A87, D860-3). `post` posts the
+report unaltered only when its marker, size and target pass, reads the comment
+back, and is the launcher's only outward action: it never commits or pushes. A
+Codex child starts through `codex-role-launch.sh` (F81) in a fresh per-launch
+clone; the Module runs no git in that clone afterwards and fetches the child's
+commits into the invoking clone, and a changed config or hook file in the clone
+fails the run as drift. A Codex child gets its issue or PR inputs as files
+exported by read-only `gh`, and its `tokens` field is `n/a`. One
 permission profile per role and runtime, approved by the maintainer and stated
 item for item in `docs/model-routing.md`, runs Claude children in `dontAsk`
 mode; the docs say it prevents accidents and is not a security boundary. The
