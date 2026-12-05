@@ -36,6 +36,14 @@ TIMEOUT_CAUSES = (READ_TIMEOUT, DEADLINE, WATCHDOG, CAUSE + 'watchdog failed')
 # not yet exec'd child, setpgid(own pid, ...) is performed for real and then
 # reported as EPERM, and each such report is appended to $S571_SETPGID_LOG.
 # Every other setpgid call passes through unchanged.
+# The library loads only into the first process started with the preload, the
+# gate's own shell (#828 findings s571-eperm-preload-reaches-ruby-spawn and
+# s571-eperm-preload-unloadable-hosted-macos): its constructor removes the
+# preload and log variables from that process's environment before main()
+# reads it, so no program the shell executes (ruby, python3, gh, sleep) loads
+# the library or sees a changed environment. Only the shell's forked, not yet
+# exec'd children, which inherit it, refuse their own setpgid. Each load is
+# logged as `loaded <pid>`, each refusal as `refused <pid>`.
 EPERM_SOURCE = r'''
 #include <errno.h>
 #include <fcntl.h>
@@ -45,9 +53,26 @@ EPERM_SOURCE = r'''
 #include <unistd.h>
 #ifndef __APPLE__
 #include <dlfcn.h>
+#define PRELOAD "LD_PRELOAD"
+#else
+#define PRELOAD "DYLD_INSERT_LIBRARIES"
 #endif
 static pid_t loaded_in;
-__attribute__((constructor)) static void remember(void) { loaded_in = getpid(); }
+static char log_path[4096];
+static void note(const char *what, pid_t pid) {
+  char line[64];
+  if (!log_path[0]) return;
+  int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT, 0600);
+  if (fd >= 0) { snprintf(line, sizeof line, "%s %ld\n", what, (long)pid); write(fd, line, strlen(line)); close(fd); }
+}
+__attribute__((constructor)) static void remember(void) {
+  const char *log = getenv("S571_SETPGID_LOG");
+  loaded_in = getpid();
+  if (log && strlen(log) < sizeof log_path) strcpy(log_path, log);
+  unsetenv(PRELOAD);
+  unsetenv("S571_SETPGID_LOG");
+  note("loaded", loaded_in);
+}
 #ifdef __APPLE__
 #define REAL_SETPGID setpgid
 #else
@@ -61,12 +86,7 @@ static int forced(pid_t pid, pid_t pgid) {
   pid_t self = getpid();
   int rc = REAL_SETPGID(pid, pgid);
   if (pid != self || self == loaded_in) return rc;
-  const char *log = getenv("S571_SETPGID_LOG");
-  if (log) {
-    char line[64];
-    int fd = open(log, O_WRONLY | O_APPEND | O_CREAT, 0600);
-    if (fd >= 0) { snprintf(line, sizeof line, "%ld\n", (long)self); write(fd, line, strlen(line)); close(fd); }
-  }
+  note("refused", self);
   errno = EPERM;
   return -1;
 }
@@ -1029,11 +1049,19 @@ exec "$EPIC_REAL_AWK" "$@"
         lib = t.sandbox / ('s571-eperm.dylib' if darwin else 's571-eperm.so')
         source = t.sandbox / 's571-eperm.c'
         source.write_text(EPERM_SOURCE)
-        try:
-            built = subprocess.run(['cc'] + (['-dynamiclib'] if darwin else ['-shared', '-fPIC']) + ['-o', str(lib), str(source)]
-                                   + ([] if darwin else ['-ldl']), capture_output=True, text=True).returncode == 0
-        except OSError:
-            built = False
+        # On Apple silicon the library also gets an arm64e slice, so a host whose
+        # bash is an arm64e system binary that dyld does not protect can load it.
+        builds = ([['-dynamiclib', '-arch', 'arm64', '-arch', 'arm64e'], ['-dynamiclib']] if darwin and os.uname().machine == 'arm64'
+                  else [['-dynamiclib']] if darwin else [['-shared', '-fPIC']])
+        built = False
+        for flags in builds:
+            try:
+                built = subprocess.run(['cc'] + flags + ['-o', str(lib), str(source)] + ([] if darwin else ['-ldl']),
+                                       capture_output=True, text=True).returncode == 0
+            except OSError:
+                built = False
+            if built:
+                break
         if not built:
             t.failures.append('S571 job-control EPERM: could not build the setpgid preload library with cc')
             return
@@ -1050,6 +1078,34 @@ exec "$EPIC_REAL_AWK" "$@"
             print('S571 job-control EPERM: Ruby is absent, so the fallback launch is unreachable here; that arm did not run')
         preload = 'DYLD_INSERT_LIBRARIES' if darwin else 'LD_PRELOAD'
         log = t.sandbox / 's571-setpgid'
+
+        def events():
+            lines = log.read_text().splitlines() if log.exists() else []
+            return [l for l in lines if l.startswith('loaded ')], [l for l in lines if l.startswith('refused ')]
+        # Before any gate run: does the preload load into the shell the gate runs
+        # under, and refuse that shell's job-control child? On macOS dyld may
+        # strip the preload from a protected bash or refuse to load it (arm64e);
+        # each arm then reports by name that it did not run. Elsewhere the
+        # preload must load, so a probe failure is a failure.
+        log.unlink(missing_ok=True)
+        try:
+            probe = subprocess.run(['bash', '-c', 'set -m; : & wait'], cwd=t.sandbox, capture_output=True, text=True, timeout=30,
+                                   env=dict(t.env, **{preload: str(lib), 'S571_SETPGID_LOG': str(log)}))
+            # The dyld pid prefix is dropped: no `dyld[` text in S571 output.
+            probe_err = re.sub(r'dyld\[[0-9]+\]: ', 'dyld: ', probe.stderr)
+            probe_out = f'exit={probe.returncode} stderr={probe_err[:300]!r}'
+        except subprocess.TimeoutExpired:
+            probe_out = 'the probe hung for 30 seconds'
+        loads, refusals = events()
+        if not (len(loads) == 1 and refusals):
+            why = (f'the setpgid preload does not load into {shutil.which("bash")} here or refuses no job-control setpgid there '
+                   f'(probe: {len(loads)} loads, {len(refusals)} refusals, {probe_out})')
+            for name, _, _ in launches:
+                if darwin:
+                    print(f'S571 job-control EPERM: {name}: {why}; that arm did not run')
+                else:
+                    t.failures.append(f'S571 job-control EPERM: {name}: {why}')
+            return
         for name, launch_gate, kind in launches:
             label = 'S571 job-control EPERM: ' + name
             control = t.run(gone_candidate(), kind, label=label + ' (control)', gate=launch_gate, banned=TIMEOUT_CAUSES)
@@ -1059,8 +1115,11 @@ exec "$EPIC_REAL_AWK" "$@"
                 forced = t.run(gone_candidate(), kind, label=label, gate=launch_gate, banned=TIMEOUT_CAUSES)
             finally:
                 del t.env[preload], t.env['S571_SETPGID_LOG']
-            if not (log.exists() and log.read_text().split()):
+            loads, refusals = events()
+            if not refusals:
                 t.failures.append(f'{label}: no job-control setpgid was refused, so the injection never reached a launch')
+            if len(loads) != 1:
+                t.failures.append(f'{label}: the preload loaded into {len(loads)} processes, expected only the gate\'s shell: {loads[:4]}')
             if control and forced and (forced.returncode, forced.stdout, forced.stderr) != (control.returncode, control.stdout, control.stderr):
                 t.failures.append(f'{label}: a refused setpgid changed the gate output; control exit={control.returncode} '
                                   f'stderr={control.stderr[:600]!r}; forced exit={forced.returncode} stderr={forced.stderr[:600]!r}')
