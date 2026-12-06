@@ -1590,10 +1590,12 @@ something new is being added.
   placeholder) is reported; a well-formed issue produces no findings;
   without `gh`, the gate fails open with a warning
 - Amended by #759 (A90 addendum 3, D1): the gate's `issues/<n>` read is
-  `gh api "repos/{owner}/{repo}/issues/$issue_num" --jq '[(if has("pull_request") then "pull-request" else "issue" end), (.labels|map(.name)|join(",")), (.body//"")] | join("\u0001")'`;
-  the fakes match that exact argv and serve the kind first (`issue` or
-  `pull-request`), then labels, then body, each separated by `\u0001`. The
-  assertions are unchanged.
+  `gh api "repos/{owner}/{repo}/issues/$issue_num" --jq '[(if has("pull_request") then "pull-request" else "issue" end), (.labels|map(.name)|join(",")), (.body//"")] | join("<SEP>")'`,
+  where `<SEP>` stands for the jq string escape of the U+0001 control
+  character (backslash, `u`, then the four digits 0001), exactly as the gate
+  source writes it; the fakes match that exact argv and serve the kind first
+  (`issue` or `pull-request`), then labels, then body, each separated by the
+  U+0001 control character. The assertions are unchanged.
 
 ### S133 — The native commit-msg hook rejects a Co-Authored-By trailer
 **Covers:** F17
