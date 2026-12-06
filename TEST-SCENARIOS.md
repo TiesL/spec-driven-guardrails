@@ -17151,5 +17151,5 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 **Covers:** F13
 - Given: a PRD (and, separately, a scenarios file) with a backtick or tilde fence that is opened and never closed, headings after it, and no ID heading inside it; a four-backtick fence closed only by a three-backtick run; and a balanced fence.
 - When: the script runs on each.
-- Then: each unclosed case exits 1 with a stderr line naming the file and the opening line (`PRD.md:2`, `TEST-SCENARIOS.md:4`) and saying the fence is `never closed`; the balanced fence exits 0.
+- Then: each unclosed case exits 1 with a stderr line naming the file and the opening line (`PRD.md:2`, `TEST-SCENARIOS.md:3`) and saying the fence is `never closed`; the balanced fence exits 0.
 - Seam: the script's command line, exit status and stderr; case `test/cases/s971_unclosed_fence_is_an_error.sh`.

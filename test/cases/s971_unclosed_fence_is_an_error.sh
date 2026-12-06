@@ -64,7 +64,7 @@ $f
 text")"
   run "$p"
   [ "$RC" -eq 1 ] || fail "S971 [$f] — unclosed fence in scenarios: expected exit 1, got $RC: $OUT"
-  names TEST-SCENARIOS.md 4 "" || fail "S971 [$f] — no finding names TEST-SCENARIOS.md:4: $OUT"
+  names TEST-SCENARIOS.md 3 "" || fail "S971 [$f] — no finding names TEST-SCENARIOS.md:3: $OUT"
 done
 
 # A closing run shorter than the opening run does not close it.
