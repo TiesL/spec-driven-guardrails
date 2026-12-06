@@ -1014,7 +1014,9 @@ def compatibility():
     check(r.returncode==2 and not r.stdout and r.stderr==b'MUTANT role required\n','stage-only oracle must kill role-required mutation')
     # AC7 (#599): the work changed only the emitter and dispatch hook, so the record
     # reader/classifier code of the gate and the collector must stay as it was.
-    # compliance-evidence.sh is still pinned byte-for-byte (comment/blank lines ignored).
+    # compliance-evidence.sh takes the same form (#735, A97 addendum 1, A89 addendum 2):
+    # every merge-base code line survives, except the closed #735 list below, which holds
+    # exactly the merge-base lines #735 edits (comment/blank lines ignored).
     # The gate was changed on purpose later (#651, A52: epic inheritance), so it is pinned
     # as "every merge-base code line survives" instead of "identical": additions are
     # allowed, any deletion or edit of a baseline code line fails unless the exact line is
@@ -1041,35 +1043,39 @@ def compatibility():
         'if [ "${latest_class[4]}" = ok ]; then',
         '[ -z "$waived" ] || echo "model-record: a pipeline-override waived stage absence:$waived"',
     ])
-    def survives(base,cur):
-        return not ((Counter(code_only(base))-Counter(code_only(cur)))-allow)
+    # #735 (A97 addendum 1): exact merge-base bytes of the compliance-evidence.sh lines #735
+    # edits. Empty until the Developer's edited lines are listed from merge-base bytes.
+    allow_evidence=Counter(l.encode() for l in [
+    ])
+    def survives(base,cur,allowed=allow):
+        return not ((Counter(code_only(base))-Counter(code_only(cur)))-allowed)
     for f in ['skills/pre-merge-review/model-record-gate.sh','compliance-evidence.sh']:
         gate=f.endswith('model-record-gate.sh')
         real=(ROOT/f).read_bytes()
-        pin=(lambda base,cur:survives(base,cur)) if gate else (lambda base,cur:code_only(base)==code_only(cur))
+        allowed=allow if gate else allow_evidence
+        pin=lambda base,cur:survives(base,cur,allowed)
         if baseline is not None:
-            check(pin((baseline/f).read_bytes(),real),'AC7 '+('baseline code lines survive ' if gate else 'unchanged code ')+f)
+            check(pin((baseline/f).read_bytes(),real),'AC7 baseline code lines survive '+f)
             base=(baseline/f).read_bytes()
         else:
             base=real  # controls still run against the working copy
         # Mutation controls on a scratch copy (working tree untouched).
         lines=real.splitlines(keepends=True)
         basecode=Counter(code_only(base))
-        code=[i for i,l in enumerate(lines) if l.strip() and not l.lstrip().startswith(b'#') and basecode[l.rstrip(b'\r\n')]>0 and l.rstrip(b'\r\n') not in allow]
+        code=[i for i,l in enumerate(lines) if l.strip() and not l.lstrip().startswith(b'#') and basecode[l.rstrip(b'\r\n')]>0 and l.rstrip(b'\r\n') not in allowed]
         i=code[-1]
         muts=[('changed code line',lines[:i]+[lines[i].rstrip(b'\n')+b' MUTANT\n']+lines[i+1:]),
               ('added trailing comment on code line',lines[:i]+[lines[i].rstrip(b'\n')+b' # x\n']+lines[i+1:])]
-        muts.append(('deleted code line',lines[:i]+lines[i+1:]) if gate else ('inserted code line',lines[:i]+[b'echo MUTANT\n']+lines[i:]))
+        muts.append(('deleted code line',lines[:i]+lines[i+1:]))
         for label,mut in muts:
             m=TMP/('ac7-'+label.replace(' ','-')+'-'+Path(f).name); m.write_bytes(b''.join(mut))
             check(not pin(base,m.read_bytes()),'AC7 control: '+label+' in '+f+' must FAIL the pin')
         extra=[lines[0],b'# added comment\n',b'\n',b'   # indented comment\n']+lines[1:]+[b'\n',b'# tail comment\n']
         m=TMP/('ac7-comment-only-'+Path(f).name); m.write_bytes(b''.join(extra))
         check(pin(base,m.read_bytes()),'AC7 control: comment/blank-only change in '+f+' must PASS the pin')
-        if gate:
-            added=lines[:i]+[b'echo ADDED-BY-A-LATER-FEATURE\n']+lines[i:]
-            m=TMP/'ac7-added-gate'; m.write_bytes(b''.join(added))
-            check(pin(base,m.read_bytes()),'AC7 control: an added code line in the gate must PASS (later features may extend it)')
+        added=lines[:i]+[b'echo ADDED-BY-A-LATER-FEATURE\n']+lines[i:]
+        m=TMP/('ac7-added-'+Path(f).name); m.write_bytes(b''.join(added))
+        check(pin(base,m.read_bytes()),'AC7 control: an added code line in '+f+' must PASS (later features may extend it)')
 
 def bad_inputs():
     for value in ['product','Fullstack','Fullstack Developer','Discovery','Planning','Test','Implementation','Review','']:
