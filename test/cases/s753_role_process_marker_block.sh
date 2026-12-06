@@ -166,10 +166,10 @@ rp_launch QA claude "issue:$RP_WORK_ITEM"
 [ "$rp_st" = 0 ] || fail "S753/control-plain-path-launches — a launch from the plain path was refused: $rp_all"
 rp_until 20 test -e "$RP_RUN/exit"
 
-# --- the profile file is byte-identical to 4bfa2f1 (D4 stays) ---------------------------------------------
-PINNED=0b274bba1e91ed1033a79928c85b131b59ee35d4e5d611c040decb1f3af18aa5
+# --- the profile file is the 4bfa2f1 bytes less the X1 rows, plus --ephemeral for four roles (D4 + D16) ---------------------------------------------
+PINNED=03faedbed36dc76556b361dad3337f15cd25e05921a12a1f9537264f7a5274a8
 [ "$(rp_sha256 "$TEST_REPO_ROOT/skills/role-contracts/process-profiles.tsv")" = "$PINNED" ] \
-  || fail "S753/profile-unchanged — process-profiles.tsv differs from its 4bfa2f1 bytes (sha256 $PINNED)"
+  || fail "S753/profile-unchanged — process-profiles.tsv differs from the approved D16 bytes (sha256 $PINNED)"
 # control: a one-byte change is not the pinned file
 printf '#' >>"$RP/profile.orig"
 [ "$(rp_sha256 "$RP/profile.orig")" != "$PINNED" ] || fail "S753/profile-pin-control — the pin does not see a one-byte change"

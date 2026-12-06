@@ -9,7 +9,7 @@
 # codex records its argv, working directory and the state of the clone it
 # started in; the Codex argv is checked against the profile file's own Codex
 # rows (role-process-profile.py codex-argv), so this case pins no profile
-# content (decision M1 settles that, S748). Red on 7634028: the child runs in
+# content (maintainer decision D16 settles that, S748). Red on 7634028: the child runs in
 # the invoking checkout, with -s and -C, straight through route-child.sh.
 
 # shellcheck disable=SC2154,SC2034

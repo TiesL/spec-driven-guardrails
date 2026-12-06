@@ -81,9 +81,7 @@ def expected_rows():
         if role == "Reviewer":
             for i in D5:
                 c("deny", i)
-        rows.append((role, "codex", "flag", "-s workspace-write"))
-        if role == "Reviewer":
-            rows.append((role, "codex", "flag", "--ephemeral"))
+        rows.append((role, "codex", "flag", "--ephemeral"))
     return rows
 
 
