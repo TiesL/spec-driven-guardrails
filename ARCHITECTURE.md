@@ -19396,3 +19396,149 @@ Two durable arms stay unchanged: `session-text-silent-<path>` (no session text n
 **Order.** QA makes these changes red-first where a control exists, and keeps the six oracle mutants and the S849 omission control as the red proof. Then the Developer applies the held patch, with the `docs/model-routing.md` sentence above, and re-runs the 24 cases. The re-pins after Review are unchanged (addendum 3).
 
 **Violated when:** `role-process.sh` passes a `-c` other than the one pair, a second pair, `--config`, or the pair somewhere other than right after `-m <id>`; the oracle reads the expected effort from the argv; the docs keep "never passes … `-c`"; S849 trusts the #735 pair file instead of the written-out pair; S751 keeps a change-set arm; S241 keeps the effort-word arm; a retired pin above is re-derived from the candidate's wording instead of from the design text cited.
+
+#### A97 addendum 5 (Architect, Planning, 2026-12-06): the Codex guard bundle carries the score lookup; the gate-v2 cases run a fixture clone; the pin audit re-run on the head
+
+Design step on Review round 1 of PR #911 (https://github.com/TiesL/spec-driven-guardrails/pull/911#issuecomment-7464062336), for the two design findings `codex-guard-bundle-closure` and `gate-v2-cases-red-on-real-policy`, at `d4dc66b`. It re-opens no decision. It corrects the pin audit of addenda 3 and 4, which was wrong twice. Measurements: [V] means a case was run alone with `./test/run.sh <case>`. "On the head" means this worktree at `d4dc66b`. "Patched" means a scratch clone of `d4dc66b`, outside the worktree, with the changes below applied and the after-Review re-pins simulated (section "Deferred pins"). Findings 3 to 6 of that round are not designed here: 3 and 4 are test and code findings, 5 and 6 are deferred under OR40 (6 is answered for information below).
+
+**Finding `codex-guard-bundle-closure`: the bundle carries the Module and both policy files.** [A]
+
+*Facts.*
+- `adopt.sh --runtime codex --hooks` copies exactly the files of `adapters/codex/guard-bundle.list` into `<project>/.codex/sdg-guard/` (`lib/codex-adoption.py`, `bundle_plan`). The bundled hook runs the bundled `model-record-gate.sh`.
+- Since #735 that gate sources `$own_dir/../../lib/model-scores.sh`, and the Module reads `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` next to it. None of the three is listed. A refreshed bundle therefore prints `model-record: stage=Review floor not checked: lib/model-scores.sh is missing or unreadable` for every PR with both records, so the pair is never checked there.
+- The Review-pair lines are `model-record:` lines. The guard blocks only on `role-played:` and shows `model-record:` lines as context of a block (`check_role_play_guard`; A18, A97). So the pair changes no guard exit code, in the clone or in the bundle.
+- S408's tripwire finds `('skills/pre-merge-review/model-record-gate.sh', 'lib/model-scores.sh')`. With only the Module listed it would also find `('lib/model-scores.sh', '.')`: the Module's root expression `$(dirname "${BASH_SOURCE[0]}")/..` reads as a dependency on `.`. It never sees the two policy files, because the Module builds their paths from `$_ms_root`.
+
+*Decision.* The bundled gate checks the Review pair exactly as the clone's gate does, against the bundle's own copy of the table and mapping. `adapters/codex/guard-bundle.list` gains three lines after `lib/link2.py`, in this order: `lib/model-scores.sh`, `policy/MODEL-SCORES.md`, `policy/model-ids.tsv`. The bundle has thirteen files and a sibling `policy/` directory. This is the form #651 (A52) used for `lib/model-record-epic.py` and #767 (A71 addendum 1, D3) used for the link-2 step.
+
+*The Module's paths, written where the tripwire reads them.* `lib/model-scores.sh` lines 34-36 become exactly these two lines, and `_ms_root` goes:
+
+~~~bash
+MS_TABLE="$(dirname "${BASH_SOURCE[0]}")/../policy/MODEL-SCORES.md"
+MS_MAPPING="$(dirname "${BASH_SOURCE[0]}")/../policy/model-ids.tsv"
+~~~
+
+- S408 then reads `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` as the Module's dependencies, which they are. A dependency the tripwire cannot see would be the evasion that the A88 addendum rejects.
+- The values stay absolute and inside the resolved clone or bundle. Both callers source the Module by an absolute physical path: the gate by `$own_dir/../../lib/model-scores.sh`, `compliance-evidence.sh` by `$collector_dir/lib/model-scores.sh`, each directory from `pwd -P`. `lib/model-record.sh` finds `markdown.sh` the same way.
+- This amends A95 "Lookup Module": the paths resolve from the directory the caller sourced the Module from, not from a second `pwd -P` inside the Module. The header sentence "Callers pass MS_TABLE and MS_MAPPING, which resolve from this clone's real directory (as lib/model-record.sh does)" becomes "Callers pass MS_TABLE and MS_MAPPING, which resolve next to this file as the caller sourced it; both callers source it by their own physical directory." Nothing else in the Module changes. No environment override is added (A95).
+
+*What the bundled gate does, stated.* For the same PR and the same table, the bundled gate prints the same Review-pair line as the clone's gate:
+- nothing on `pass`;
+- `floor not met` on `fail`;
+- `floor not established` on `gap`;
+- `floor not checked` only when a bundled file is unreadable, which needs tampering, and then `adopt.sh --runtime codex --status` also reports the bundle `corrupt`.
+
+The bundled table is the one at the last refresh. A table or mapping refresh in the clone changes the source manifest. `--status` then reports the bundle `stale` until TiesL refreshes it outside the sandbox, as for every source change. A71 addendum 1 D3's runtime consequences hold unchanged: a non-yes project sees no change, a content-only refresh does not re-prompt hook trust, and the merge hook stays optional and off.
+
+*Rejected.*
+- The bundled gate states that it does not check the pair (today's `floor not checked` line as the designed result). Every role-play block in a Codex session would then carry a line the clone's guard does not print, so parity is lost. The bundle would also reach a missing file, against #594 AC9. And S408 would need a second declared exception, which weakens it.
+- An S408 exception like D858-5's `SDG_ONLY`. That exception is sound only because the verifier sits behind the SDG branch. The Module is reached on every PR with both records.
+- Moving the pair check out of the gate. A97 makes the gate and gate 2 the Module's only two callers. A third script would add an owner for one verdict.
+
+*Not affected.* D858-5's `SDG_ONLY` pair and every S408 mutation control stay as they are. The lme-858 check "the bundle lists no local-macos file" holds. `policy/**` is a contracts hard stop in `policy/merge-autonomy.json`: the bundle copies those files and does not edit them, and the list itself is in no hard stop. `compliance-evidence.sh` is not bundled and does not change.
+
+*Security.* The trusted hook runs outside the sandbox. The bundle now sources one more shell file, `lib/model-scores.sh`, which the clone's guard already sources. It also reads two data files through awk with values passed in `ENVIRON` (A95). This changes `adapters/codex/guard-bundle.list`, so the next Review runs the classifier again on the new head, as round 1 asked.
+
+*Changes.*
+
+| File | Change | Owner |
+|---|---|---|
+| `lib/model-scores.sh` | The two path lines above; `_ms_root` goes; the header sentence above. | Developer |
+| `adapters/codex/guard-bundle.list` | Three lines, as above. | Developer |
+| `adapters/codex/permission-baseline.md` | "Its ten files are" becomes "Its thirteen files are", naming the three new paths; the sibling directories become `hooks/`, `lib/`, `policy/` and `skills/pre-merge-review/`. One sentence says that the bundled gate checks the Review pair against the bundled `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` through the bundled `lib/model-scores.sh`, and that a score or mapping refresh reaches the installed guard only with the next explicit refresh (`--status` reports `stale` until then). The wording is the Developer's: S410 checks tokens. | Developer |
+| `README.md` line 535 | "The ten-file copy" becomes "The thirteen-file copy". No test pins it. | Developer |
+| `test/fixtures/codex-594.py` | `FILES` gains the three paths; the message "exactly the ten accepted paths" says thirteen; the S407 and S400 arms and the S410 patterns below. | QA |
+| `TEST-SCENARIOS.md` S400, S406, S407, S408, S410 | The Givens say "the thirteen-file hand-kept guard-bundle.list (ten until #735; A97 addendum 5 adds `lib/model-scores.sh`, `policy/MODEL-SCORES.md` and `policy/model-ids.tsv`)". S410's Then says "all thirteen files". S400 and S407 gain the arms below. | QA |
+
+*The tests.*
+- *S408:* no test change. It turns green once the list and the Module's two lines change. The tripwire, the nine anchors times two directives, the `lib/markdown.sh` control and the stale-exception control are unchanged, so a planted `lib/not-in-bundle.sh` still fails it.
+- *S407 (necessity):* the three new names cannot be observed at the guard's exit code, because the pair lines never block. Like `lib/model-record-epic.py`, they are observed at the built gate's output. The arm runs the list-only build's gate directly on a fixture PR with ok Implementation and Review records. The Review record carries `launch-effort`, and no other finding of the gate gets in the way. With the complete bundle, the output holds no `floor not checked` line. For each of the three names, removing it gives `model-record: stage=Review floor not checked:` and a line that names the removed path. The loop sends the three names to this arm before the guard-exit arm, with `continue`. The arm checks checked versus not checked and never a score, so a table refresh cannot change it.
+- *S400 (parity), the Reviewer's falsifier:* before `adopt('--hooks')`, the case writes a fixture table and mapping into `WF/policy/`. `WF` is the fixture's sandbox copy, never the real tree. They hold a pair the table fails, for example the `ms_legacy_*` rows with Implementation `opus` and Review `sonnet` at `high`. After installation:
+  - the installed bundle's gate prints `model-record: stage=Review floor not met:` for that PR, and the line equals the `WF` gate's line;
+  - after the case deletes `WF/policy/MODEL-SCORES.md` and `WF/policy/model-ids.tsv`, the installed gate's line is unchanged, while the `WF` gate prints `floor not checked`. So the bundle reads its own copy (permission-baseline: "The copy runs independently of `.guardrails/source`").
+- *S410:* `\bthirteen files\b` is required and `\bten files\b` is forbidden, as `eight files` is today. The `FILES` loop already requires the three names. Recommended: one pattern that the baseline names the bundled table, for example `bundled[\s\S]{0,300}policy/MODEL-SCORES\.md`.
+- *S406, S401, S403, S411:* they read `FILES` and need no other change.
+
+**Finding `gate-v2-cases-red-on-real-policy`: the helper runs a fixture clone.** [A]
+
+*Seam.* A95 gives exactly one: the Module resolves the table and mapping next to itself, and there is no environment override. `ms_legacy_clone` in `test/fixtures/model-score-helpers.sh` already builds such a clone. It holds the legacy fixture table and mapping: `sonnet`, `Sonnet`, `sonnet-x` and `claude-sonnet-5` map to Fixture Lo, 35 at `high`; `opus`, `Opus`, `claude-opus-5` and `claude-opus-5-5` map to Fixture Hi, 50 at `high`. The 13 legacy-fixture scenarios of addendum 3 use it, and so does S202, which already sets its own `v2_gate` that way.
+
+*Rejected.*
+- Real ids (`claude-sonnet-5-5`, `claude-opus-5-5`). The verdict would then follow the live rows. A refresh that put Sonnet's highest row at or above Opus at `high`, or that dropped either model, would flip `clean`. That is the dependency the finding names.
+- An environment override. A95 rejects it, as A89 addendum 1 did for a guard input.
+- Fixture paths as arguments. The gate's interface takes only a PR number.
+
+*Change, `test/fixtures/gate-v2-helpers.sh` only (QA).* After it sources `review-floor-helpers.sh`, it also sources `model-score-helpers.sh`. Then:
+
+~~~bash
+v2_clone="$(ms_legacy_clone v2clone)"
+cp -R "$TEST_REPO_ROOT/hooks" "$v2_clone/hooks"
+v2_gate="$v2_clone/skills/pre-merge-review/model-record-gate.sh"
+v2_hook="$v2_clone/hooks/git-guardrails"
+~~~
+
+- `v2_hook` moves too, because `v2_merge` runs the hook, and the hook runs the gate next to it. Without the copy, a hook arm would read the live table again.
+- `mr` in `pipeline-371-helpers.sh` does not change. Implementation `sonnet` without an effort counts at Fixture Lo's highest row (35, D2-ii). Review `opus` at `high` counts 50. So the pair passes under `>=`, and under #699's strict-and-different predicate as well.
+- Every passing arm keeps `clean`, which requires empty output. A `floor not` line for the case's bundle still fails it.
+- The users of the helper are S130, S202 and S257-S266. S202's own assignment overrides the helper's, so it is unaffected.
+
+*Two cases also carry their own Review markers (QA).* With the clone, the real-mapping gap no longer hides them. On the head they fail first on `Implementation sonnet: id-unmapped`. With the clone they fail on their own markers.
+- *S264, the loop "Regression model-only floor"* (4 legacy `effort` values times `sonnet` and `opus`, each expecting `clean`). The Review marker gains `launch-effort="high"` before the legacy `effort` value: `<!-- model-record: stage=Review model="$model" launch-effort="high" $effort floor-basis="…" -->`. This is addendum 3's D2-ii rule for every arm that expects a passing pair. The arm then also shows that a legacy `effort="low"` next to `launch-effort` changes nothing (A95, Violated when). `sonnet` on both sides passes only under #735's `>=`. #699's QA revisits that arm, as `model-score-helpers.sh` already notes for the same-model pairs.
+- *S266, the injected-basis arm* (`model="m${RS}m"`, expecting `clean`). Its id becomes `op${RS}us` and it gains `launch-effort="high"`: `<!-- model-record: stage=Review model="op${RS}us" launch-effort="high" floor-basis="ade${RS}quate" -->`. The arm keeps its purpose, a separator inside a model value and inside the basis. The sanitised id `opus` is now also the id that the lookup receives. Mapping `mm` in the legacy fixture was rejected: it would add a fixture id that only exists because of a sanitising artefact.
+- `TEST-SCENARIOS.md` S264 and S266: one sentence each, saying that the Review markers of their passing arms carry `launch-effort` (A95, D2-ii).
+
+*Control (S130, QA).* Two arms show that the clone's pair check is live, so `clean` does not pass because the check is off:
+1. The base bundle with the Review marker's `launch-effort` removed prints `model-record: stage=Review floor not established: Review opus: effort-unrecorded`.
+2. With `$v2_clone/lib/model-scores.sh` removed, the gate prints `model-record: stage=Review floor not checked:`.
+
+Recommended, a third arm: Implementation `opus` and Review `sonnet` at `high` print `model-record: stage=Review floor not met:`. S130's scenario text gains one sentence: the gate runs in a clone with the fixture table and mapping, so no row of `policy/` decides its result. The Givens of S258, S264 and S266 do not name the table, so they need no text change.
+
+**Verification of both designs.** [V] Patched means: the two Module lines; the three list lines; `FILES` and the S410 patterns in `codex-594.py`; the baseline sentence; the `gate-v2-helpers.sh` change; the S264 and S266 markers.
+- Green when patched: S130, S202, S257-S266, S183, S186, S189, S190, S237, S400, S401, S403, S404, S406, S408, S410, S411, and S972-S983.
+- S407 is red when patched, as expected: `AssertionError: lib/model-scores.sh: ablation left role-play block unchanged`. That is the reason for its gate-output arm above.
+- A scratch probe ran a list-only build of the thirteen files, with the legacy fixture table in its `policy/`, through the gate-v2 fake `gh`:
+  - complete: `model-record: stage=Review floor not met: Review sonnet (Fixture Lo, high, 35) against Implementation opus (Fixture Hi, unrecorded, 50): score below`. The real mapping does not hold `sonnet`, so the bundle read its own copy.
+  - `lib/model-scores.sh` removed: `… floor not checked: lib/model-scores.sh is missing or unreadable`;
+  - `policy/MODEL-SCORES.md` removed: `… floor not checked: the score table policy/MODEL-SCORES.md is missing or unreadable`;
+  - `policy/model-ids.tsv` removed: `… floor not checked: the id mapping policy/model-ids.tsv is missing or unreadable`.
+- In the same probe, the helper's clone prints `floor not established: Review opus: effort-unrecorded` for a Review without `launch-effort`, and `floor not met` for Implementation `opus` against Review `sonnet` at `high`. These are the S130 controls.
+
+
+**Pin audit, re-run on the head (corrects addenda 3 and 4).** [V]
+- *Set.* Every case under `test/cases/` that names one of these: `model-record-gate`, `model-scores`, `guard-bundle`, `policy/`, `MODEL-SCORES` or `model-ids`. Or a case that uses a fixture or helper which names one of them, or which sources such a helper:
+  - helpers: `gate-v2-`, `pipeline-371-`, `review-floor-`, `model-score-`, `ce-review-`, `epic-651-`, `fresh-reviewer-`, `link2-` and `review-rounds-helpers.sh`;
+  - fixtures: `codex-594.py`, `codex-455.py`, `epic-651.py`, `lme-858.py`, `merge-repo-593.py`, `merge-risk-646.py`, `release-663.py`, `review-findings-734.py`, `role-stage-599.py`, `stage-selection-647.py`, `temporary-panel-645.py`, `wip-promotion-706.py`, `adopter-docs-622.py`, `qa-engineer-684-pins.py`, `backlog-698-exact.py`, `wip-706-substitutions.py` and `locale-lint.sh`;
+  - S336, the one other case that runs the hook in an opted-in project.
+- *Result.* 338 cases, each run alone with `./test/run.sh <case>` on `d4dc66b` (macOS). 324 are green and 14 are red:
+
+| Case | Cause at the head | Cleared by |
+|---|---|---|
+| S130, S258, S264, S266 | `expected clean gate: model-record: stage=Review floor not established: Implementation sonnet: id-unmapped; refer to the maintainer` (the real gate on the real mapping) | this addendum (fixture clone; S264 and S266 markers) |
+| S408 | `closure tripwire: ["unlisted source dependency: ('skills/pre-merge-review/model-record-gate.sh', 'lib/model-scores.sh')", …]` | this addendum (bundle list, Module lines) |
+| S548 | `S548/unchanged lib/model-record.sh`, `S548/unchanged test/behavior/orchestrator-diff.stamp` | after-Review re-pin (S548 `SNAPSHOTS`) |
+| S534, S587 | they run S548: `S548/unchanged lib/model-record.sh` | after-Review re-pin (S548) |
+| S819 | its arm B runs S534, S548, S587, S593 and S626 from a copy: `s534_stage_selection fails …`, and with S548 re-pinned `s593_temporary_panel fails …` | after-Review re-pin (S548 and S593) |
+| S593 | `unchanged skills/pre-merge-review/model-record-gate.sh`, `… model-record-emit.sh`, `… SKILL.md` | after-Review re-pin (D8 pairs) |
+| S659 | `ordinary floor/marker source changed: lib/model-record.sh` | after-Review re-pin (D9 `ORDINARY_SOURCE_SHA256`) |
+| S588 | `CHANGES.md must match approved process v4 / release v2 snapshot` | after-Review re-pin (`CHANGES.md.snapshot`) |
+| S627, S725 | `protected A plus exact #706 allowance mismatch: test/behavior/orchestrator-diff.stamp` | after-Review re-pin (S548's stamp digest) |
+
+- *Outside the set.* S90 (red in CI on the `CHANGES.md` snapshot) does not name the gate, the Module, the list or `policy/`. Its cause and its re-pin are S588's. S972 is green on macOS. Its Linux failure is test finding `s972-tab-escape-fails-on-linux`, not a pin.
+- *Corrected statements.*
+  - Addendum 3 said: "No other test reads the real `policy/MODEL-SCORES.md` or `policy/model-ids.tsv`". This is false. S978 and S979 read them directly. Every case that runs the repository's own gate or collector on ok Implementation and Review records reads them through the Module. At the head, only S130, S258, S264 and S266 depend on that verdict. After this addendum all gate-v2 users run the clone.
+  - Addendum 4 said: "No other test trips". This is false. It missed S408, the four gate-v2 cases, and S588, S627 and S725. S534, S587 and S819 trip only through the deferred S548 and S593 pins.
+
+
+**Deferred pins (finding `deferred-red-list-incomplete`, for information; OR40).** Confirmed. The after-Review re-pin step of addendum 3 clears S588, S627 and S725, and no new pin is needed. [V] In the scratch clone, three re-pins were simulated: S548's `SNAPSHOTS` for the stamp and `lib/model-record.sh` set to the head's bytes, and `test/fixtures/baseline/CHANGES.md.snapshot` set to the head's `CHANGES.md`. With them, S588, S627, S725, S548, S534 and S587 are green. S819 then still fails only through S593, whose D8 pairs were not simulated.
+- S588 reads the `CHANGES.md` snapshot, so its cause is S90's.
+- S627 and S725 accept the stamp only by S548's `SNAPSHOTS` digest (`protected_a_checks`).
+- The complete list for the orchestrator's re-pin check: S548, S534, S587, S819, S593, S659, S90, S588, S627 and S725, all cleared by the one step.
+- None of this addendum's changes touches a re-pinned byte. `lib/model-scores.sh`, the list, the baseline and README are in no pin of that step. The re-pins are still taken from the bytes that the next Review approves (X), never earlier.
+
+**AC consistency.** No AC is contradicted. #594 AC9 ("the bundled guard reaches no missing file and keeps parity") is what the bundle decision restores. Stale text, for Product (not caused by #735): PRD line 1985 says the bundle has "the seven guard files". It has had ten since #767, and has thirteen after this addendum.
+
+**Decisions.** Two Architect decisions, inside the decided A95-A97. Neither needs a new maintainer answer, and no ID is assigned.
+- The bundle carries the Module and both policy files, and the Module writes its paths in the literal form. *Reserved*: it changes what the trusted Codex merge-guard bundle carries in every adopted project. It reaches `main` only through the maintainer's merge, with the rest of #735's reserved text.
+- The gate-v2 cases run the legacy fixture clone. *Panel-eligible*: test isolation only, no contract text.
+
+**Violated when:** `adapters/codex/guard-bundle.list` lacks `lib/model-scores.sh`, `policy/MODEL-SCORES.md` or `policy/model-ids.tsv` while the bundled gate sources the Module; the Module builds a policy path in a form S408's tripwire cannot read; S408 gains an exception for the Module or a policy file; the bundled gate's pair line differs from the clone gate's line for the same PR and table; a gate-v2 arm reads the live `policy/` files; S407's arm for the three files asserts a score or a model row.
