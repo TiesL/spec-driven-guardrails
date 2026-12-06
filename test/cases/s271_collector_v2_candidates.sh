@@ -45,7 +45,8 @@ for payload in "$(cv_mark Review)
 $bad" "$bad
 $(cv_mark Review)"; do
  cv_base; cv_rows comments "$cv_early" "$bad"; cv_rows reviews "$cv_early" "$payload"; cv_run
- case "$payload" in *'model="claude-sonnet-5" -->') cv_status 2 evidenced;; *) cv_status 2 indeterminate;; esac
+ # #735 (A97, D2-ii): the Review marker now ends in launch-effort, so the old model-suffix pattern never matched. The latest line wins: a payload whose last line is the Review marker is evidenced.
+ if [ "${payload##*$'\n'}" = "$(cv_mark Review)" ]; then cv_status 2 evidenced; else cv_status 2 indeterminate; fi
 done
 # Description creation date wins over its edited date; issue precedes description in ties.
 cv_base; cv_pr "$(cv_mark Discovery)

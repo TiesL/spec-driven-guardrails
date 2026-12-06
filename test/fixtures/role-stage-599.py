@@ -1043,9 +1043,27 @@ def compatibility():
         'if [ "${latest_class[4]}" = ok ]; then',
         '[ -z "$waived" ] || echo "model-record: a pipeline-override waived stage absence:$waived"',
     ])
-    # #735 (A97 addendum 1): exact merge-base bytes of the compliance-evidence.sh lines #735
-    # edits. Empty until the Developer's edited lines are listed from merge-base bytes.
+    # #735 (A97 addendum 1 item 5, addendum 4 finding 9): exact merge-base bytes (388e8f7) of the
+    # 15 compliance-evidence.sh code lines #735 removes: the model-alone gate 2 (same-model and
+    # different-model texts, the floor-basis lines and the old row label). One entry per removed
+    # line; the Counter admits no more. A later change to any other merge-base code line turns the
+    # arm red, on purpose.
     allow_evidence=Counter(l.encode() for l in [
+        '    fi',
+        '    else',
+        '  local impl_model review_model impl_norm review_norm',
+        '  local attrs_ok=1 fb=""',
+        '  fb="$(rec_field "$review_line" floor-basis)" || attrs_ok=0',
+        '  impl_norm="$(normalize_model "$impl_model")"',
+        '  review_norm="$(normalize_model "$review_model")"',
+        '  if [ "$impl_norm" != "$review_norm" ]; then',
+        '    local fb_text',
+        '    if [ -n "$fb" ]; then',
+        '      fb_text="floor-basis: \\"$fb\\""',
+        '      fb_text="no floor-basis recorded"',
+        '    printf \'%s\\t%s\\n\' "unverifiable-from-artifacts" "Review (\\`$review_model\\`) and Implementation (\\`$impl_model\\`) on PR #$pr_number record different models; their capability ordering isn\'t machine-checked. $fb_text"',
+        '  printf \'%s\\t%s\\n\' "evidenced" "same model \\`$review_model\\`; the floor is judged on the model alone, on self-reported model strings (effort is not compared)"',
+        '  row "Review at least as capable as Implementation (same model: the floor is met on the model alone; different models: recorded judgment, not machine-checked)" "$status" "$evidence"',
     ])
     def survives(base,cur,allowed=allow):
         return not ((Counter(code_only(base))-Counter(code_only(cur)))-allowed)

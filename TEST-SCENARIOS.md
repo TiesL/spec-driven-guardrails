@@ -710,6 +710,12 @@ something new is being added.
   appears as part of a floor instruction
 - And: every floor is stated as what the stage's output has to survive,
   not as a model name
+- Amendment #735 (A95, A97 addendum 4 finding 4): the section is titled
+  "Never fix a model, tier or score in a floor" (a floor names neither a model, a tier nor a
+  number); the heading "Never name a model or tier" is gone. The phrase "never as a" is
+  no longer required (QA's choice, the design takes no position): the heading, the tier-label
+  scan of the floor table and S981 hold what it protected. The floor table still names no tier
+  label.
 
 ### S128 — `model-choice` covers every pipeline stage, with the first stage floored on task demands
 **Covers:** F26
@@ -722,6 +728,10 @@ something new is being added.
   the stage before it
 - And: it states that Discovery, having no predecessor, floors on the
   task's own demands instead
+- Amendment #735 (A95, A97 addendum 4 finding 4): "the stage before it" is retired. Only
+  Review's floor is anchored to a predecessor, Implementation: the per-stage floor section names
+  that anchor in Review's row and says Review is the only stage that has one. "no predecessor"
+  for Discovery stays.
 
 ### S129 — `pre-merge-review` cross-references `model-choice` instead of restating it
 **Covers:** F26
@@ -730,6 +740,10 @@ something new is being added.
 - Then: it refers to the `model-choice` skill for the canonical principle
 - And: it still states the reviewer≥author floor and the always-record
   requirement for its own stage
+- Amendment #735 (A95, A97 addendum 4 finding 4): the floor is stated as Review's table score
+  against Implementation's looked-up table score; "at least as capable" and "on the model" are
+  retired, and the model-and-effort pairing ban is retired (a score belongs to a (model, effort)
+  entry). "not only when" stays.
 
 ---
 
@@ -1683,6 +1697,11 @@ something new is being added.
   under meaning v2, now v4" / "answered under meaning v3, now v4" in the
   "meaning has changed" block (not in the never-answered list), and only a
   `(meaning v4)` row is quiet; the `process-model-choice` equivalent is S239
+- Amendment #735 (A97 "Meaning versions", addendum 4 finding 3): `quality-review-before-merge`
+  is now at meaning v5. Every "now v4" above reads "now v5": a row answered with no marker
+  reports "answered under meaning v1, now v5", a row re-confirmed at `(meaning v2)`, `(meaning v3)`
+  or `(meaning v4)` reports "answered under meaning v2, now v5", "... v3, now v5" and
+  "... v4, now v5" in the "meaning has changed" block, and only a `(meaning v5)` row is quiet.
 
 ### S142 — changes_meaning_version's field extraction, edge cases
 **Covers:** F3
@@ -2797,6 +2816,17 @@ something new is being added.
   a row on short model aliases; the adopter-facing re-surfacing is S141, the
   `process-model-choice` equivalent is S239 and the snapshot sync is S90
 
+- Amendment #735 (A95 "The limit, restated", A97 "Meaning versions", addendum 4 finding 3): the
+  entry is at Meaning version 5 and also cites #735; this repo's own row may end in
+  `(meaning v4)` or `(meaning v5)` (as S239). The v4 text of "Yes means" is retired and refused:
+  "judged on the model", effort "neither chosen nor checked", the revisit trigger "when the
+  dispatch tool gains an effort parameter" (it fired), "the same model at a lower effort meets
+  the floor ... an accepted risk", and "two different models stay the Reviewer's judgment" (A97's
+  checked/judged split replaces it); "Yes means" states the Review floor as a table score. The
+  pairing ban ("no longer pairs the model with effort") is retired: a score belongs to a
+  (model, effort) entry. Kept: the other parts of the entry, the A24, A25 and A33 checks of
+  `ARCHITECTURE.md` (A33 is history; the addenda supersede it) and the PRD debt row.
+
 - Amendment #427 AC10 (S265): keep meaning v4, add the grammar sentence:
   only a record on its own column-0 line counts, and values may contain no
   double quote, `<`, `>` or control character. Update the S191 document-test
@@ -2844,6 +2874,16 @@ something new is being added.
   count as different models (without an effort comparison being skipped); the
   correlated-blind-spots caveat stays; the accepted limit and its revisit
   trigger are S238
+- Amendment #735 (A95, A97 addendum 4 finding 4): the Review row and the
+  pre-merge-review "Model choice" paragraph state the floor as Review's table score
+  against Implementation's looked-up table score (the Implementation anchor and "no
+  different-model requirement" stay); "at least as capable", "on the model" and the
+  model-and-effort pairing bans are retired (a score belongs to a (model, effort) entry);
+  "two different models have no ordering a script can check" is retired (S980 forbids it).
+  The template ban narrows to the legacy attribute: no template holds `effort="` unless
+  `launch-` comes right before it (`launch-effort="<label>"` is the one attribute shown,
+  S238), and no `effort="unknown"` is documented; the alias statement stays (an alias and its
+  full id are different ids, one table model only when the mapping lists both).
 
 ### S195 — Collector normalized conflict and missing-library contract
 **Covers:** F39, F87
@@ -2946,6 +2986,12 @@ something new is being added.
   produced with the wrapper and never typed; `role-contracts` says a report's
   first line is the wrapper's output, never typed, and that a role whose prompt
   has no command runs the wrapper itself and says so
+- Amendment #735 (A95, A97 addendum 4 finding 4): the Review template `model-choice` keeps
+  is `<!-- model-record: stage=Review model="<model>" launch-effort="<label>" floor-basis="<one sentence>" -->`,
+  in `marker_emit`'s attribute order (a Review without `launch-effort` refers, so the template a
+  role copies shows it); the plain template without `launch-effort` stays, for a stage whose
+  dispatcher set no effort. The `ORCHESTRATOR.md` arms stay: OR31 names the flag
+  `--launch-effort <label>`, not a quoted attribute.
 
 ### S204 — model-record-emit.sh prints the one valid marker line, which rec_scan and rec_field read back field by field, or prints nothing (E1 and E2)
 **Covers:** F40
@@ -4911,6 +4957,7 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   New file test/cases/s271_collector_v2_candidates.sh.
 
 - Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). A newest different-model good Review is now gate 2 `evidenced` (opus 50 against sonnet 35 in the fixture), naming both models, and no text says `their capability ordering isn't machine-checked`; the base arm no longer asserts the words "model alone" but that the evidence names the model. What the arm still guards is that the latest Review (opus, not the older sonnet) is the one quoted. The remaining arms are unchanged.
+- Amendment #735 (A97 addendum 4, finding 2; D2-ii): the Review marker now ends in `launch-effort="high"`, so the equal-timestamp arm no longer matches a payload by its model suffix. For the payload pair (a valid Review marker then a missing-model Review marker, and the reverse), gate 2 is `evidenced` exactly when the payload's last line is the valid Review marker (the latest line wins) and `indeterminate` otherwise.
 
 ### S272 — Collector normalized conflict keeps closing issues distinct
 **Covers:** F34, F39, F87
@@ -7031,6 +7078,11 @@ S119 fail open as before.
   fresh-adoption pending list contains the new ID, and the expected list in
   `r2_pending_after_fresh_adoption.sh` is updated in the same commit, one
   consistent outcome
+- Amendment #735 (A97 "Meaning versions", addendum 4 finding 3): two more meaning-version
+  moves are approved, each with exactly one Meaning-version line and once only:
+  `quality-review-before-merge` 4 -> 5 and `process-model-choice` 2 -> 3 (so
+  "`quality-review-before-merge` unchanged" above no longer holds). Every other entry keeps
+  its Meaning-version lines unchanged.
 - Red on `b1b5c43`: no entry
 
 ### Test strategy summary for S324-S336 (#516)
@@ -8396,7 +8448,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 **Covers:** F40
 - Given: the merge-base emitter and library in a disposable copy when main or origin/main history is available, all five stage-only commands and the kept S206 adopted-project control.
 - When: success, stale --effort and refusal controls run; a scratch mutation requires --role.
-- Then: success stdout, status and effort warning match the merge base byte for byte; refusal status/stdout match; the old stage-only oracle detects the mutation. Every merge-base code line of the collector survives, except a closed list labelled #735 (A97 addendum 1) of exactly the merge-base lines #735 edits, which is empty until the Developer's edited lines are listed from merge-base bytes (additions are allowed, as for the gate), and every merge-base code line of the gate survives (the gate may gain code, as #651 A52 did, but no #599-era code line may be deleted or edited except a closed list: the lines the epic path replaced (#651), and the six #828 lines of A89 addendum 2, which are the two epic-path `unchecked` lines that gained an `epic_causes; ` prefix and the two job-control launch lines and their two `$!` lines that a brace group now wraps); comment-only and blank-line differences are ignored (scratch controls: a changed or deleted collector or gate line still fails; an added collector or gate line and a comment or blank-line-only change pass). If history is unavailable, only those historical byte comparisons are explicitly reported as skipped, following S286; the stage-only mutation oracle still runs. S206 separately exercises adoption and kills the same regression.
+- Then: success stdout, status and effort warning match the merge base byte for byte; refusal status/stdout match; the old stage-only oracle detects the mutation. Every merge-base code line of the collector survives, except a closed list labelled #735 (A97 addendum 1 item 5 and addendum 4 finding 9) of exactly the 15 merge-base code lines #735 removes (the model-alone gate 2: the same-model and different-model texts, the floor-basis lines and the old row label), each written out from merge-base bytes (388e8f7) once per removal (additions are allowed, as for the gate), and every merge-base code line of the gate survives (the gate may gain code, as #651 A52 did, but no #599-era code line may be deleted or edited except a closed list: the lines the epic path replaced (#651), and the six #828 lines of A89 addendum 2, which are the two epic-path `unchecked` lines that gained an `epic_causes; ` prefix and the two job-control launch lines and their two `$!` lines that a brace group now wraps); comment-only and blank-line differences are ignored (scratch controls: a changed or deleted collector or gate line still fails; an added collector or gate line and a comment or blank-line-only change pass). If history is unavailable, only those historical byte comparisons are explicitly reported as skipped, following S286; the stage-only mutation oracle still runs. S206 separately exercises adoption and kills the same regression.
 - Falsifiers: a wrong verdict, output, reason, mapping or instruction; a mutation surviving its named oracle; a refusal caused by fixture failure.
 
 ### S416 — Invalid role arguments follow the refusal discipline (#599 AC1, AC4)
@@ -14097,6 +14149,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Case file: `test/cases/s746_role_process_resume.sh`.
 - Red-before-green: the launcher cases are green on 12f620d; the `meta` rewrite cases are red there (resume exits 0 and starts a child on every rewritten run), the controls green. D11 update (4bfa2f1): the `S746/<name>-stdin-is-the-continuation-then-block` assertions (renamed from `-stdin-is-the-prompt-file`) are red on 4bfa2f1 and green against the removed mock. A69 addendum 3: the Codex case is now refused naming A87 and D860-3, not for `tokens=n/a` (`S746/codex-never-resumed-reason` and `-names-D860-3` are red on 7634028, which refuses it for the size and names neither, and green against the removed mock).
 - Amendment #735 (N1; A97 addendum 3): a resume copies the old run's effort as it copies the model: the resumed Claude child's argv holds the old run's `--effort <label>` once (a run launched at `low` resumes at `low`, whatever the case's value is by then), and the new run's `meta` holds `effort=<label>`; `resume --effort <label>` is refused (exit 1 or 2) with nothing started and no run directory; a run whose `effort` line was edited after the seal is refused by resume, with the reason.
+- Amendment #735 (A97 addendum 4, finding 8): the resumed child's stdin is compared with the continuation prompt then a marker block built from the run's own effort (read from the old run's `meta`: `low`), not from the case's `RP_EFFORT` of the moment (`max` in the effort arm). An extra assertion names the block's command: it ends in `--launch-effort low`, never `max`.
 
 ### S747 — `post` posts the report unaltered or posts nothing, and the launcher never commits or pushes (#716; AC6)
 **Covers:** F75
@@ -16529,7 +16582,7 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 
 - Given: the four literal A78 pairs in `backlog-698-substitutions.json` and the `wip-706-substitutions.json` table base on `main`, verified as an ancestor of HEAD. The shared composer applies the literal pair chain through #684 for pre-change bytes and through #698 for expected bytes, followed by S725's imported Link 2 pair. `7e82af9dccb80f3720b72ca012b0bd29c17e7749` is provenance only and is never resolved.
 - When: the pair fixture reconstructs the expected role contract and whole-file freeze consumers load the same pairs.
-- Then: every old side occurs once, only the four replacements are admitted, and omitting or reversing a pair or appending one byte differs from expected. A Git resolution of any commit other than the table base fails the control. Existing historical bases and whole-file freezes remain. The source stays fixed when the release ref advances, is removed, or is squash-merged into `main`, and is not pinned to a PR head.
+- Then: every old side occurs once, only the four replacements are admitted, and omitting or reversing a pair or appending one byte differs from expected. A Git resolution of any commit other than the table base fails the control. Existing historical bases and whole-file freezes remain. The source stays fixed when the release ref advances, is removed, or is squash-merged into `main`, and is not pinned to a PR head. Amendment #735 (A97 addendum 4, finding 5): the chain continues after A80 and A77 with one more allowance, the #735 model-record sentence pair of `skills/role-contracts/SKILL.md` (A97 addendum 2). The fixture writes the pair out and asserts that `backlog-735-substitutions.json` holds exactly that pair, so the pin does not trust the pair file; the composed prefix through 735 must equal the chain; the file must equal the result; reversing the pair gives the bytes through #695, and omitting it differs from expected. The A80 and A77 reverse controls start from the bytes through #695.
 - Seam: the contract file bytes and literal pair table. Case: `test/cases/s849_chain_exact_allowance.sh`; affected whole-file consumers: S626, S659, S725, S627, S709, S764, S548/S534.
 
 ### S850 — the guard-mode heredoc pass reads a command in one forward scan: 5000 lines of a << lookalike followed by a push line are read in under 1 s, and the push line is still a segment (#813 AC5; A79 R3)

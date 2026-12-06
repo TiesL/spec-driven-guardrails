@@ -68,7 +68,8 @@ allowed() {
   for bad in --continue --fork-session --last fork; do
     grep -qx -- "$bad" "$a" && fail "S746/$name-never-$bad — resume passed $bad"
   done
-  d="$(rp_stdin_eq "$(sed -n 's/^role=//p' "$run/meta" | head -n 1)" "$RP/prompts/cont.md" "$RP/stub/claude.$((n + 1)).stdin" "S746/$name-stdin-is-the-continuation-then-block")"
+  # #735 (N1): the block's command ends in the run's own effort ($eff, read from the old run's meta), never the case's RP_EFFORT of the moment.
+  d="$(RP_EFFORT="$eff" rp_stdin_eq "$(sed -n 's/^role=//p' "$run/meta" | head -n 1)" "$RP/prompts/cont.md" "$RP/stub/claude.$((n + 1)).stdin" "S746/$name-stdin-is-the-continuation-then-block")"
   [ -z "$d" ] || fail "$d (the resumed child's stdin is the continuation prompt then the marker block, D11)"
   RESUMED_RUN="$new"
 }
@@ -100,6 +101,7 @@ RP_EFFORT=max
 allowed effort-is-the-runs-own "$RP_RUN"
 [ "$(awk '$0 == "--effort" { getline; print; exit }' "$RP/stub/claude.$(rp_claude_calls).argv")" = low ] || fail "S746/effort-copied-from-the-old-run — the resumed child must run at the old run's low"
 [ "$(sed -n 's/^effort=//p' "$RESUMED_RUN/meta" | head -n 1)" = low ] || fail "S746/effort-in-the-new-meta — the new run's meta must hold effort=low"
+grep -q -- ' --launch-effort low$' "$RP/stub/claude.$(rp_claude_calls).stdin" && ! grep -q -- ' --launch-effort max$' "$RP/stub/claude.$(rp_claude_calls).stdin" || fail "S746/effort-in-the-resumed-block — the resumed child's marker block must end in --launch-effort low (the run's own), not max"
 # resume takes no --effort: one is refused, nothing starts
 calls="$(rp_claude_calls)"; dirs="$(rp_run_dirs)"
 rp_run resume --effort max "$RP_RUN" "$RP/prompts/cont.md"
