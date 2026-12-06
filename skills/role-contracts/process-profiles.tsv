@@ -67,7 +67,7 @@ Product	claude	deny	Bash(git push --delete *)
 Product	claude	deny	Bash(git push --mirror *)
 Product	claude	deny	WebFetch
 Product	claude	deny	WebSearch
-Product	codex	flag	-s workspace-write
+Product	codex	flag	--ephemeral
 Architect	claude	mode	dontAsk
 Architect	claude	allow	Read
 Architect	claude	allow	Glob
@@ -130,7 +130,7 @@ Architect	claude	deny	Bash(git push --delete *)
 Architect	claude	deny	Bash(git push --mirror *)
 Architect	claude	deny	WebFetch
 Architect	claude	deny	WebSearch
-Architect	codex	flag	-s workspace-write
+Architect	codex	flag	--ephemeral
 QA	claude	mode	dontAsk
 QA	claude	allow	Read
 QA	claude	allow	Glob
@@ -199,7 +199,7 @@ QA	claude	deny	Bash(git push --delete *)
 QA	claude	deny	Bash(git push --mirror *)
 QA	claude	deny	WebFetch
 QA	claude	deny	WebSearch
-QA	codex	flag	-s workspace-write
+QA	codex	flag	--ephemeral
 Developer	claude	mode	dontAsk
 Developer	claude	allow	Read
 Developer	claude	allow	Glob
@@ -268,7 +268,7 @@ Developer	claude	deny	Bash(git push --delete *)
 Developer	claude	deny	Bash(git push --mirror *)
 Developer	claude	deny	WebFetch
 Developer	claude	deny	WebSearch
-Developer	codex	flag	-s workspace-write
+Developer	codex	flag	--ephemeral
 Reviewer	claude	mode	dontAsk
 Reviewer	claude	allow	Read
 Reviewer	claude	allow	Glob
@@ -337,5 +337,4 @@ Reviewer	claude	deny	Bash(git add *)
 Reviewer	claude	deny	Bash(git commit *)
 Reviewer	claude	deny	Bash(git push)
 Reviewer	claude	deny	Bash(git push *)
-Reviewer	codex	flag	-s workspace-write
 Reviewer	codex	flag	--ephemeral

@@ -14,13 +14,20 @@
 #
 # Every child starts through route-child.sh (the routing lives there only),
 # with its prompt on stdin from the run directory's prompt.md, under the
-# permission profile of skills/role-contracts/process-profiles.tsv. The run
-# directory is <git-common-dir>/sdg-runs/<issue>/<seq>-<stage>-<digest>/: inside the git
+# permission profile of skills/role-contracts/process-profiles.tsv. A Claude
+# child starts in the invoking top level. A Codex child starts only through
+# codex-role-launch.sh (which execs route-child.sh) in <run>/clone, a fresh
+# `git clone --no-local` of the invoking branch made for that launch; after
+# the launch no git runs in that clone, and the role's branch is fetched into
+# refs/remotes/codex-role/<issue>/<run name> of the invoking clone (A69
+# addendum 3, A87). A Codex run is never resumed. The run directory is
+# <git-common-dir>/sdg-runs/<issue>/<seq>-<stage>-<digest>/: inside the git
 # directory, so untracked and local only. The detached supervisor
 # (`role-process.sh _supervise <run>`) and, for Codex, the CLI's own -o file
-# write into it; a child could too, so the digest in the name (of the launch
-# fields in meta) is checked by `post` and `resume`. `post` is the only outward action; the launcher never commits
-# or pushes.
+# write into it; a Claude child could too, so the digest in the name (of the
+# launch fields in meta) is checked by `post` and `resume`. `post` is the only
+# outward action; the launcher never commits or pushes, and never deletes a
+# role clone.
 #
 # Test seam: SDG_RUN_WAIT_SECONDS replaces the wait bound (WAIT_BOUND).
 #
@@ -39,6 +46,7 @@ SDG="${SDG%/}"
 . "$SDG/lib/changes.sh" || { echo "role-process: cannot read $SDG/lib/changes.sh" >&2; exit 1; }
 
 ROUTE_CHILD="$SDG/route-child.sh"
+CODEX_LAUNCH="$SDG/codex-role-launch.sh"
 DISPATCH_CORE="$SDG/hooks/agent-dispatch.py"
 ORCH_RULES="$SDG/skills/role-contracts/ORCHESTRATOR.md"
 RULE_INVENTORY="$SDG/skills/role-contracts/orchestrator-rules.tsv"
@@ -50,10 +58,6 @@ WAIT_BOUND=90
 # OR13 continuation limits: a run over either is never resumed.
 MAX_TOKENS=100000
 MAX_TOOLS=60
-# Probe P2/P3 (#716 D3): no recorded result shows `codex exec resume` routed
-# and sandboxed, so a Codex run is never resumed. Set to yes only from a
-# recorded passing probe.
-CODEX_RESUME_PROBED=no
 # GitHub's comment limit, in characters; a longer report is refused, never cut.
 MAX_COMMENT_CHARS=65536
 
@@ -126,6 +130,42 @@ branch_issue() { # the issue number of the current branch (<type>/<n>-<slug>)
 tree_state() { # HEAD and the porcelain status of the current directory's tree
   git rev-parse HEAD 2>/dev/null || echo "no-HEAD"
   git status --porcelain=v1 --untracked-files=all 2>/dev/null
+}
+
+# tree_walk <dir>: the state of a role clone's work tree read from files only,
+# never by git (a role could plant config that git would run). One line per
+# path outside the top-level .git, sorted: escaped path, type, SHA-256 (of
+# the content, or of a symlink's target, never followed).
+tree_walk() {
+  python3 -I - "$1" <<'PY'
+import hashlib, json, os, stat, sys
+top = sys.argv[1]
+out = []
+for root, dirs, files in os.walk(top):
+    if root == top:
+        dirs[:] = [d for d in dirs if d != ".git"]
+        files = [f for f in files if f != ".git"]
+    dirs.sort()
+    for name in sorted(files) + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
+        p = os.path.join(root, name)
+        rel = json.dumps(os.path.relpath(p, top), ensure_ascii=False)[1:-1]
+        st = os.lstat(p)
+        h = hashlib.sha256()
+        if stat.S_ISLNK(st.st_mode):
+            kind = "link"
+            h.update(os.fsencode(os.readlink(p)))
+        elif stat.S_ISREG(st.st_mode):
+            kind = "file"
+            with open(p, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+        else:
+            kind = "other"
+        out.append("%s\t%s\t%s" % (rel, kind, h.hexdigest()))
+    dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+for line in sorted(out):
+    print(line)
+PY
 }
 
 sha256_of() {
@@ -262,7 +302,7 @@ supervisor_alive() { # <pid>
 
 # classify <run>: sets STATE (line 1) and EVIDENCE (lines after the fields).
 classify() {
-  local run="$1" rc pid stage
+  local run="$1" rc pid stage runtime
   EVIDENCE=""
   if [ ! -e "$run/exit" ]; then
     pid="$(meta_get "$run" supervisor)"
@@ -278,18 +318,41 @@ classify() {
   fi
   rc="$(head -n 1 "$run/exit")"
   stage="$(meta_get "$run" stage)"
+  runtime="$(meta_get "$run" runtime)"
+  if [ "$runtime" = codex ] && [ "$rc" = 97 ]; then
+    # F1-B: drift in the role clone's Git metadata (or a child that exits 97
+    # itself; the stderr is shared, so exit 97 alone decides). Nothing was
+    # fetched; the orchestrator removes the clone and reports a security event.
+    STATE="failed reason=drift"
+    EVIDENCE="$(grep '^codex-role-launch: drift:' "$run/stderr.log" 2>/dev/null)"
+    codex_evidence "$run"
+    return
+  fi
   case "$rc" in
     2 | 3 | 4)
       if [ ! -s "$run/stream.jsonl" ]; then
         STATE="halt wrapper-exit=$rc"
         EVIDENCE="$(head -n 1 "$run/stderr.log" 2>/dev/null)"
+        codex_evidence "$run"
         return
       fi
       ;;
   esac
   EVIDENCE="$(tail -n 5 "$run/stderr.log" 2>/dev/null)"
+  classify_rest "$run" "$rc" "$stage" "$runtime"
+  codex_evidence "$run"
+}
+
+# classify_rest <run> <rc> <stage> <runtime>: the states after a child ran.
+classify_rest() {
+  local run="$1" rc="$2" stage="$3" runtime="$4"
   if [ "$rc" != 0 ]; then
     STATE="failed reason=exit"
+    return
+  fi
+  if [ "$runtime" = codex ] && [ "$(sed -n 1p "$run/fetch" 2>/dev/null)" != ok ]; then
+    STATE="failed reason=fetch"
+    EVIDENCE="$(tail -n 5 "$run/fetch.log" 2>/dev/null)"
     return
   fi
   if [ ! -s "$run/report.md" ]; then
@@ -307,6 +370,18 @@ $(diff <(tail -n +2 "$run/tree-before" 2>/dev/null) <(tail -n +2 "$run/tree-afte
     return
   fi
   STATE="done"
+}
+
+# codex_evidence <run>: for a Codex run, appends the role clone's path and, on
+# done, the fetched ref and SHA to EVIDENCE.
+codex_evidence() {
+  local run="$1" add
+  [ "$(meta_get "$run" runtime)" = codex ] || return 0
+  add="clone=$run/clone"
+  [ "$STATE" != "done" ] || add="$add
+fetched=$(sed -n 2p "$run/fetch" 2>/dev/null) sha=$(sed -n 3p "$run/fetch" 2>/dev/null)"
+  if [ -n "$EVIDENCE" ]; then EVIDENCE="$EVIDENCE
+$add"; else EVIDENCE="$add"; fi
 }
 
 # fields <run>: the Pipeline log fields (line 2 of `wait`); sets TOKENS_RAW and
@@ -372,38 +447,23 @@ cmd_supervise() {
   model="$(meta_get "$run" model)"
   session="$(meta_get "$run" session)"
   resumes="$(meta_get "$run" resumes)"
-  cd -P "$top" || { echo 1 >"$run/exit.tmp"; mv -f "$run/exit.tmp" "$run/exit"; exit 1; }
   while IFS= read -r a; do args+=("$a"); done < <(profile_args "$role" "$runtime")
   unset SDG_MODEL_ROUTE
   [ -z "$(meta_get "$run" route_off)" ] || export SDG_MODEL_ROUTE=off
-  if [ "$runtime" = claude ]; then
-    if [ -n "$resumes" ]; then
-      set -- claude -p --resume "$session" --model "$model" --output-format stream-json --verbose
-    else
-      set -- claude -p --model "$model" --session-id "$session" --output-format stream-json --verbose
-    fi
-    "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
-    rc=$?
-  elif [ -n "$resumes" ]; then
-    # `codex exec resume` has no -s and no -C: the sandbox goes in as config,
-    # the working directory is the top level (cd above).
-    local sandbox=""
-    set -- ${args[@]+"${args[@]}"}
-    while [ "$#" -gt 0 ]; do
-      [ "$1" = -s ] && [ "$#" -ge 2 ] && sandbox="$2"
-      shift
-    done
-    "$ROUTE_CHILD" codex -- codex exec resume "$session" -m "$model" -c "sandbox_mode=\"$sandbox\"" \
-      --json -o "$run/report.md" - <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
-    rc=$?
-  else
-    "$ROUTE_CHILD" codex -- codex exec -m "$model" ${args[@]+"${args[@]}"} -C "$top" --json -o "$run/report.md" - \
-      <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
-    rc=$?
+  if [ "$runtime" = codex ]; then
+    supervise_codex "$run" "$top" "$model" ${args[@]+"${args[@]}"}
+    return
   fi
+  cd -P "$top" || { echo 1 >"$run/exit.tmp"; mv -f "$run/exit.tmp" "$run/exit"; exit 1; }
+  if [ -n "$resumes" ]; then
+    set -- claude -p --resume "$session" --model "$model" --output-format stream-json --verbose
+  else
+    set -- claude -p --model "$model" --session-id "$session" --output-format stream-json --verbose
+  fi
+  "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
+  rc=$?
   tree_state >"$run/tree-after"
-  if [ "$runtime" = claude ]; then
-    python3 -I - "$run/stream.jsonl" "$run/report.md" <<'PY'
+  python3 -I - "$run/stream.jsonl" "$run/report.md" <<'PY'
 import json, sys
 text = None
 for line in open(sys.argv[1], encoding="utf-8", errors="replace").read().split("\n"):
@@ -417,12 +477,69 @@ if text is not None:
     with open(sys.argv[2], "w", encoding="utf-8", newline="") as f:
         f.write(text)
 PY
+  printf '%s\n' "$rc" >"$run/exit.tmp"
+  mv -f "$run/exit.tmp" "$run/exit"
+}
+
+# supervise_codex <run> <top> <model> <profile flags...>: the Codex child
+# through codex-role-launch.sh in the role clone, then (A87 F1-A) the fetch of
+# the role's branch from the invoking clone, unless the launcher reported
+# drift (97). After the child starts, no git runs in or on the role clone.
+supervise_codex() {
+  local run="$1" top="$2" model="$3" clone="$1/clone" branch ref rc sha
+  shift 3
+  branch="$(meta_get "$run" branch)"
+  ref="refs/remotes/codex-role/$(meta_get "$run" issue)/$(basename "$run")"
+  if cd -P "$clone" 2>/dev/null; then
+    "$CODEX_LAUNCH" -- codex exec -m "$model" "$@" --json -o "$run/report.md" - \
+      <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
+    rc=$?
+  else
+    echo "role-process: cannot enter the role clone $clone" >"$run/stderr.log"
+    rc=1
+  fi
+  cd -P "$top" 2>/dev/null || cd /
+  if [ "$rc" = 97 ]; then
+    printf 'skipped\n' >"$run/fetch"
+  else
+    { head -n 1 "$run/tree-before"; tree_walk "$clone"; } >"$run/tree-after.tmp" 2>/dev/null
+    if (cd -P "$top" && git fetch --no-tags --no-write-fetch-head "file://$clone" "refs/heads/$branch:$ref") \
+      >"$run/fetch.log" 2>&1 \
+      && sha="$(cd -P "$top" && git rev-parse -q --verify "$ref^{commit}")" && [ -n "$sha" ]; then
+      printf 'ok\n%s\n%s\n' "$ref" "$sha" >"$run/fetch"
+    else
+      sha=fetch-failed
+      printf 'failed\n' >"$run/fetch"
+    fi
+    { printf '%s\n' "$sha"; tail -n +2 "$run/tree-after.tmp"; } >"$run/tree-after"
+    rm -f "$run/tree-after.tmp"
   fi
   printf '%s\n' "$rc" >"$run/exit.tmp"
   mv -f "$run/exit.tmp" "$run/exit"
 }
 
 # --- verbs -------------------------------------------------------------------
+
+# make_role_clone <top> <common-dir> <branch> <dest> <log>: one fresh role
+# clone for a Codex launch (A69 addendum 3, A87). --no-local, so no object file
+# is hardlinked to the invoking clone (the role's .git is writable through the
+# launcher's grant); never --shared, --reference or alternates. Then the
+# invoking clone's active hooks: every hooks entry without a .sample suffix, a
+# symlink as the same symlink, a file as a copy.
+make_role_clone() {
+  local top="$1" common="$2" branch="$3" dest="$4" log="$5" h n
+  git clone -q --no-local --branch "$branch" -- "$top" "$dest" >"$log" 2>&1 || return 1
+  [ -d "$dest/.git" ] && [ ! -L "$dest/.git" ] || return 1
+  for h in "$common"/hooks/*; do
+    n="${h##*/}"
+    case "$n" in *.sample | '*') continue ;; esac
+    if [ -L "$h" ]; then
+      rm -f "$dest/.git/hooks/$n" && ln -s "$(readlink "$h")" "$dest/.git/hooks/$n" || return 1
+    elif [ -f "$h" ]; then
+      rm -f "$dest/.git/hooks/$n" && cp -p "$h" "$dest/.git/hooks/$n" || return 1
+    fi
+  done
+}
 
 # brief_check <prompt-file> <model>: the agent-dispatch core on a synthesized
 # Agent call, failing closed: a deny, a note or a usage line is a refusal.
@@ -447,7 +564,7 @@ print(json.dumps({"tool_name": "Agent", "tool_input": {
 
 cmd_launch() {
   local runtime="" model="" have_model=0 target="" route_off="" have_off=0 prompt=""
-  local top common issue role stage run tnum tkind session="" route f cmd
+  local top common issue role stage run tnum tkind session="" route f cmd branch="" route_top
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --runtime) [ "$#" -ge 2 ] || usage; runtime="$2"; shift 2 ;;
@@ -483,7 +600,7 @@ cmd_launch() {
 
   run="$(claim_run "$common" "$issue" "$stage")" || refuse "cannot create the run directory under $common/sdg-runs/$issue"
   cp "$prompt" "$run/prompt.md" || { rm -rf "$run"; refuse "cannot copy the prompt file"; }
-  (cd "$top" && tree_state) >"$run/tree-before"
+  route_top="$top"
 
   if [ "$runtime" = codex ]; then
     mkdir -p "$run/inputs"
@@ -500,15 +617,24 @@ cmd_launch() {
         || { cat "$run/inputs.err" >&2; rm -rf "$run"; refuse "Codex input export failed: gh pr diff $tnum; nothing started"; }
     fi
     rm -f "$run/inputs.err"
+    branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" || { rm -rf "$run"; refuse "cannot read the current branch; nothing started"; }
+    make_role_clone "$top" "$common" "$branch" "$run/clone" "$run/clone.log" \
+      || { cat "$run/clone.log" >&2 2>/dev/null; rm -rf "$run"; refuse "cannot make the role clone (git clone --no-local of $branch); nothing started"; }
+    rm -f "$run/clone.log"
+    # the clone is trusted until the child starts: its HEAD by git, its tree by the file walk
+    { git -C "$run/clone" rev-parse HEAD 2>/dev/null || echo "no-HEAD"; tree_walk "$run/clone"; } >"$run/tree-before"
+    route_top="$run/clone" # where the wrapper reads the adoption answer for this child
   else
+    (cd "$top" && tree_state) >"$run/tree-before"
     session="$(python3 -I -c 'import uuid;print(uuid.uuid4())')" || { rm -rf "$run"; refuse "cannot create a session id"; }
   fi
 
-  route="$(route_of "$top" "$route_off")"
+  route="$(route_of "$route_top" "$route_off")"
   {
     printf 'runtime=%s\nrole=%s\nstage=%s\nmodel=%s\ntarget=%s\nissue=%s\n' \
       "$runtime" "$role" "$stage" "$(one_line "$model")" "$target" "$issue"
     printf 'session=%s\nroute=%s\nroute_off=%s\nresumes=\ntop=%s\n' "$session" "$route" "$(one_line "$route_off")" "$top"
+    [ "$runtime" != codex ] || printf 'branch=%s\n' "$branch"
   } >"$run/meta"
   run="$(seal_run "$run")" || refuse "cannot seal the run directory"
   marker_block "$role" "$cmd" >>"$run/prompt.md"
@@ -551,6 +677,8 @@ cmd_resume() {
   [ "$#" = 2 ] || usage
   local run prompt issue new top common runtime session cmd
   run="$(run_arg "$1")" || exit 1
+  [ "$(meta_get "$run" runtime)" != codex ] \
+    || refuse "a Codex run is never resumed (A87, D860-3): a saved session's settings are unreviewed and its role clone is used; start a fresh run"
   prompt="$2"
   [ -f "$prompt" ] && [ -r "$prompt" ] || usage
   verify_run "$run" "nothing started"
@@ -569,13 +697,7 @@ cmd_resume() {
   [ "$TOKENS_RAW" -le "$MAX_TOKENS" ] || refuse "the run is over 100k tokens ($TOKENS_RAW); OR13 says start fresh"
   [ "$TOOLS_N" -le "$MAX_TOOLS" ] || refuse "the run is over 60 tool uses ($TOOLS_N); OR13 says start fresh"
   runtime="$(meta_get "$run" runtime)"
-  [ "$runtime" != codex ] || [ "$CODEX_RESUME_PROBED" = yes ] \
-    || refuse "Codex runs stay fresh: no recorded probe shows a routed, sandboxed Codex resume (#716 D3)"
   session="$(meta_get "$run" session)"
-  if [ "$runtime" = codex ]; then
-    session="$(stream_stats codex "$run/stream.jsonl" | cut -f1)"
-    [ "$session" != n/a ] || refuse "the Codex run's stream names no session id"
-  fi
   top="$(git_top)" || refuse "not inside a git repository"
   common="$(git_common_dir)" || refuse "no git directory found"
   cmd="$(emit_command "$(meta_get "$run" role)")" || exit 1

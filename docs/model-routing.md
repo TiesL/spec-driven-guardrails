@@ -290,16 +290,19 @@ usage error.
 - **`wait <run>`** blocks for at most 90 seconds, then prints the state on line
   1: `running`, `done`, `halt wrapper-exit=<n>` (the wrapper's exit 2, 3 or 4
   with no stream event, followed by the wrapper's line) or `failed
-  reason=exit|no-report|marker|tree-changed|supervisor-gone` (followed by the
-  last five lines of the child's stderr, or by the changed paths and both HEAD
-  values). Line 2 holds the Pipeline log fields `agent= model= continued=
+  reason=exit|no-report|marker|tree-changed|supervisor-gone|drift|fetch`
+  (followed by the last five lines of the child's stderr, the launcher's
+  `drift:` lines, the fetch's output, or the changed paths and both HEAD
+  values). For a Codex run the evidence also names `clone=<path>`, and on
+  `done` the fetched ref and its SHA. Line 2 holds the Pipeline log fields `agent= model= continued=
   rule=OR13 tokens= tools= runtime= route=`, where `tokens` is the context size
   at the child's last model call and `n/a` while it is unknown. The state is
   read from files only, so a `wait` after a restart gives the same answer, and
   `wait` never changes the run. A Reviewer run whose working tree or HEAD
   changed is `failed reason=tree-changed`, and nothing of it can be posted.
-- **`resume <run> <prompt-file>`** continues that run's own session as a new
-  routed run (`continued=yes`). It refuses a Reviewer run (OR12), a run of
+- **`resume <run> <prompt-file>`** continues a Claude run's own session as a
+  new routed run (`continued=yes`). It refuses every Codex run first (below),
+  a Reviewer run (OR12), a run of
   another work item, a run that is still running or halted, and a run over 100k
   tokens or 60 tool uses or whose `tokens` is `n/a` (OR13). It appends the same block to
   the continuation's `prompt.md`, with role and stage read from the old run, and
@@ -316,14 +319,15 @@ usage error.
 
 The run directory is `$(git rev-parse --git-common-dir)/sdg-runs/<issue>/<seq>-<stage>-<digest>/`,
 with `prompt.md`, `meta`, `stream.jsonl`, `stderr.log`, `report.md`,
-`tree-before`, `tree-after`, `inputs/` (Codex), `posted/` (once posted) and
-`exit`, written last as the completion sentinel. The run directory is local
+`tree-before`, `tree-after`, `inputs/` and `clone/` (Codex), `posted/` (once
+posted) and `exit`, written last as the completion sentinel. The run directory is local
 only: it lives inside the git directory, so it is never committed, and nothing
 in it is posted except `report.md` through `post`, although it holds the child
 transcripts. The supervisor extracts a Claude report from the stream's final
-result, and the Codex CLI writes its report through `-o`. Children can write
-there too: Claude writing roles hold unscoped `Edit` and `Write`, and QA and
-Developer also `bash test/*`. So the launcher detects a change instead of
+result, and the Codex CLI writes its report through `-o`. Claude children can
+write there too: Claude writing roles hold unscoped `Edit` and `Write`, and QA
+and Developer also `bash test/*`. A Codex child cannot: its writable roots are
+its role clone and that clone's `.git` only. So the launcher detects a change instead of
 assuming none. `<digest>` is the first 16 hex digits of the SHA-256 of the
 launch fields in `meta` (runtime, role, stage, model, target, issue, session,
 route, route_off, resumes, top). `launch` and `resume` write them before any
@@ -349,12 +353,34 @@ the work item's issue body and comments (also the target issue's, and for a
 PR target the PR's body, comments and diff) into the run's `inputs/` files with read-only `gh` calls
 (`gh issue view`, `gh pr view`, `gh pr diff`), and the brief gets a block
 naming those files. If an export call fails, the launch removes the run
-directory, starts nothing and names the call. Two Codex behaviors depend on a
-live probe: whether `codex exec resume` runs routed and sandboxed, and whether a
-child can commit under `workspace-write`. Until a recorded probe shows that
-resume works, Codex runs stay fresh and `resume` refuses them, and a Codex run
-reports `tokens=n/a`. Committing and pushing a Codex child's work is the
-orchestrator's step, never the launcher's.
+directory, starts nothing and names the call.
+
+A Codex launch goes through `codex-role-launch.sh`: the Module starts the
+child only as `codex-role-launch.sh -- codex exec -m <id> <profile flags>
+--json -o <run>/report.md -`, and that launcher execs `route-child.sh codex --`
+with its own sandbox, grant and temporary directory, as
+[`docs/codex-role-launch.md`](codex-role-launch.md) describes. The Module never
+passes `-s`, `-C`, `--add-dir`, `-c`, `resume` or `fork` to a Codex child.
+Each Codex launch gets a fresh `git clone --no-local` of the invoking branch
+in `<run>/clone`, with the invoking clone's active hooks installed, so no
+object file is shared with the invoking clone and no launch reuses a clone.
+That clone is untrusted for git after the launch starts: the Module runs no
+git in it after that, and reads its tree states from files.
+After the run the Module fetches the role's branch from the invoking clone
+into `refs/remotes/codex-role/<issue>/<run name>` and never checks it out.
+The orchestrator then pushes the explicit SHA from a trusted clone
+(`git push origin <sha>:refs/heads/<wip-branch>`) and removes the clone.
+On drift, launcher exit 97, the run is `failed reason=drift`: the
+orchestrator removes the clone without fetching it and reports a security
+event.
+The Codex role commits itself in its clone, through the installed hooks
+(#860); the Module never commits or pushes.
+A Codex run is never resumed (A87, D860-3): a saved session's settings are
+unreviewed, and its clone is used.
+A Codex run reports `tokens=n/a` until a live probe gives a per-call figure.
+A Codex orchestrator under `workspace-write` cannot create the run directory,
+because its own `.git` is read-only unless granted, so it starts the Module
+through the direct start command below.
 
 To start a Codex orchestrator direct, run it as `codex -c model_provider="openai"`,
 so the orchestrator itself goes past the proxy while the children it launches
@@ -369,9 +395,9 @@ approved exactly these items (#716 D4), and any change needs that approval
 again. Claude children run in `dontAsk` mode with explicit `Edit` and `Write`
 allows for the writing roles, so anything not allowed is denied and the profile
 is the whole grant. Each `allow` item becomes one `--allowedTools` argument and
-each `deny` item one `--disallowedTools` argument. A Codex child runs with
-`-s workspace-write`, network off, and a Codex Reviewer also with
-`--ephemeral`. No profile holds a `gh` write verb or `gh api`, and every Claude
+each `deny` item one `--disallowedTools` argument. Every Codex child runs
+with `--ephemeral` from its profile row; its sandbox (`workspace-write`,
+network off, `/tmp` and `$TMPDIR` excluded) is `codex-role-launch.sh`'s. No profile holds a `gh` write verb or `gh api`, and every Claude
 profile allows `model-record-emit.sh`.
 
 The Claude profile prevents accidents but is not a security boundary.
@@ -381,8 +407,8 @@ over any allow. A child that wrote a script under `test/` can run it through an
 allowed check command, and that script can do what the profile does not list.
 Because no settings source is cut off, the project's hooks (git-guardrails, the
 merge guard) still run in every Claude child, and they stay the push and merge
-guards. The Codex sandbox is a real boundary for the network, but inside the
-workspace a Codex child may run any command; the Reviewer's no-edit property is
+guards. The Codex sandbox is a real boundary for the network, but inside its
+role clone a Codex child may run any command; the Reviewer's no-edit property is
 checked from outside, by the tree check of `wait`.
 
 <!-- BEGIN process-profiles -->
@@ -449,7 +475,7 @@ Product	claude	deny	Bash(git push --delete *)
 Product	claude	deny	Bash(git push --mirror *)
 Product	claude	deny	WebFetch
 Product	claude	deny	WebSearch
-Product	codex	flag	-s workspace-write
+Product	codex	flag	--ephemeral
 Architect	claude	mode	dontAsk
 Architect	claude	allow	Read
 Architect	claude	allow	Glob
@@ -512,7 +538,7 @@ Architect	claude	deny	Bash(git push --delete *)
 Architect	claude	deny	Bash(git push --mirror *)
 Architect	claude	deny	WebFetch
 Architect	claude	deny	WebSearch
-Architect	codex	flag	-s workspace-write
+Architect	codex	flag	--ephemeral
 QA	claude	mode	dontAsk
 QA	claude	allow	Read
 QA	claude	allow	Glob
@@ -581,7 +607,7 @@ QA	claude	deny	Bash(git push --delete *)
 QA	claude	deny	Bash(git push --mirror *)
 QA	claude	deny	WebFetch
 QA	claude	deny	WebSearch
-QA	codex	flag	-s workspace-write
+QA	codex	flag	--ephemeral
 Developer	claude	mode	dontAsk
 Developer	claude	allow	Read
 Developer	claude	allow	Glob
@@ -650,7 +676,7 @@ Developer	claude	deny	Bash(git push --delete *)
 Developer	claude	deny	Bash(git push --mirror *)
 Developer	claude	deny	WebFetch
 Developer	claude	deny	WebSearch
-Developer	codex	flag	-s workspace-write
+Developer	codex	flag	--ephemeral
 Reviewer	claude	mode	dontAsk
 Reviewer	claude	allow	Read
 Reviewer	claude	allow	Glob
@@ -719,7 +745,6 @@ Reviewer	claude	deny	Bash(git add *)
 Reviewer	claude	deny	Bash(git commit *)
 Reviewer	claude	deny	Bash(git push)
 Reviewer	claude	deny	Bash(git push *)
-Reviewer	codex	flag	-s workspace-write
 Reviewer	codex	flag	--ephemeral
 ```
 <!-- END process-profiles -->
