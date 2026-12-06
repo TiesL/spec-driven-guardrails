@@ -19083,3 +19083,48 @@ Loop-back from QA's Test report (finding F1, OR17/OR18). Class confirmed: `desig
 If the Developer's D6 finds any of the four files must change, the QA re-pin is stale. That is a loop-back to QA, not a Developer re-pin.
 
 **Violated when:** S548 accepts a `case "$scope"` outside the selector position, with a non-`whole` literal or with an arm that sets anything but `waived_single`/`waived_other`; mutant 8, 8a or 8b passes; the SNAPSHOTS or S593 pairs are taken from bytes other than the final ones.
+
+#### A90 addendum 3 (Architect, Planning loop-back, 2026-12-06): link 4 marks only an issue, never a pull request
+
+Loop-back from Review round 1 on PR #910 (finding `lens-link4-pr-number-marks-via-pr-comments`, medium, CONFIRMED, OR17). Class confirmed: `design`. Decision 4 names the marking source as `issues/<n>/comments` of "the closing issue `<n>`" and does not decide what happens when `<n>` is a pull request. GitHub serves a pull request on `issues/<n>` (with a `pull_request` key) and its conversation comments on `issues/<n>/comments`. So the code follows Decision 4 (`code` excluded), and a correct code fix of Decision 4 as written would leave the gap. The tests check what A90 asked (`test` excluded). AC2 already excludes PR comments (`spec` excluded). Evidence: head `05c43ac`, `skills/pre-merge-review/issue-structure-gate.sh:107` (the comments read) and `:131` (the `issues/<n>` read). Tags: [V] verified, [A] Architect decision. A90 and addenda 1 and 2 are not edited; this addendum amends Decision 4 and Decision 5 only.
+
+- **The fact.** [V] `issues/<n>` already returns the whole object that the gate reads labels and body from. For a pull request that object has a `pull_request` key; for an issue the key is absent. The gate never asks for it, so it cannot tell the two apart.
+- **D1: the kind comes from the existing `issues/<n>` read.** [A] No new call. The one per-reference read gains a leading kind field. Exact call, so fakes can match argv:
+  `gh api "repos/{owner}/{repo}/issues/$issue_num" --jq '[(if has("pull_request") then "pull-request" else "issue" end), (.labels|map(.name)|join(",")), (.body//"")] | join("\u0001")'`
+  The gate splits off the kind at the first U+0001, then reads labels and body from the rest exactly as today. A `pull_request` key that is present but `null` counts as `pull-request`.
+- **D2: only an issue can be marked.** [A] Decision 4's "Marked" gains a precondition: the kind is exactly `issue`. For any other kind (`pull-request`, empty, or anything else) the gate:
+  - makes no `issues/<n>/comments` call for that reference;
+  - prints the normal link-4 findings on stdout, exactly as at the base `d67812f` for that reference;
+  - prints one stderr line, only when the reference has a link-4 gap (where the comment read would have happened): `warning: issue-structure-gate: #<n> is not an issue (pull request or unknown type), so a not-a-work-item record can't apply; link 4 is still reported.`
+  - exits 0, as every finding of this gate does.
+  This covers the PR under review (`Closes #<own number>`) and any other PR. An issue (kind `issue`) behaves exactly as A90 Decisions 4 and 5 state; S956's marked case stays green.
+- **Failure handling: toward reporting.** [A] A failed `issues/<n>` read skips that reference with the existing warning (unchanged, pre-existing fail-open; it never marks). A kind other than the exact string `issue` never marks. Lazy reading, the epic path, the three finding lines, the skip line and the AC7 warning lines are unchanged.
+- **Rejected.**
+  - A second `issues/<n>` or `pulls/<n>` call to test the kind: a duplicate read of the same object.
+  - Comparing `<n>` with the PR's own number: misses every other PR.
+  - Inferring the kind from comment URLs (`/pull/` in `html_url`): depends on URL format, and an empty comment list says nothing.
+  - A new stdout finding "closes a pull request": not asked by any AC, and it would change link 4's output set. The stderr line explains why the finding stays.
+- **Not changed here.** `model-record-gate.sh` reading a record from a pull request's comments stays inside the recorded Q2 accepted risk ("from every source the gate reads"); Q2 does not cover link 4, and this addendum does not touch Q2. `templates/check-pr-issue-link.sh` (link 3) accepting any `#<n>` on a non-default base is pre-existing and outside #759; with D2 a PR-number reference can no longer clear link 4, so the "one PR comment clears links 3 and 4" path is closed at link 4.
+
+**AC consistency.** None of #759 AC1-AC7 is contradicted or narrowed. D2 makes AC2 ("only the issue's own comments") hold when the closing reference is a pull request.
+
+**Seams for QA (falsifying check).**
+1. The `issues/<n>` fake must evaluate the gate's own `--jq` with real `jq` over a JSON object, as the comments fake already does, so a test proves that the expression detects `pull_request` and not only that the gate parses a pre-baked field. Pre-baked text for `issues/<n>` cannot falsify D1.
+2. Cases (S957 is AC2's home; QA's call where they land):
+   - (a) PR body `Closes #<P>`; `issues/<P>` carries `pull_request`; `<P>`'s comments hold a valid `not-a-work-item` record (also: `<P>` is the PR under review). Expected: no `link 4 skipped` line for `#<P>`; both link-4 findings on stdout; the D2 stderr line once; no `issues/<P>/comments` call in the recorded argv; exit 0.
+   - (b) Same, with `"pull_request": null`: same result.
+   - (c) An issue object without `pull_request`, record in its own comments: the skip line, as S956 (unchanged).
+   - (d) A PR number with AC heading and Covers in its body: no output and no comments call (lazy path unchanged).
+   - (e) Mutation control: with `has("pull_request")` replaced by `false` in the gate, case (a) goes red.
+3. S132's fakes match exact argv. Its six `issues/<n>` argv strings change to the D1 call and each served value gains the leading `issue` field. Assertions are otherwise unchanged. The S956-S959 helper (`isg_issue` and the `issues/*` arm of `isg_fake_gh`) changes to serve JSON. These are test-code edits, QA's.
+
+**Effect on pins.** [V]
+- S593: `issue-structure-gate.sh` is released, labelled `A90 (#759)` (Q1). D1 and D2 change only that file, so no pair, label, released-set path or `PRESERVATION_BASE` changes. Not a reserved-protection edit.
+- S548: `issue-structure-gate.sh` is not in SNAPSHOTS; no re-pin. S415 and S659 do not pin it; S587's oracle does not describe it. No change.
+- `skills/pre-merge-review/SKILL.md`: its link-4 paragraph already says "not the PR description, a PR comment or review", so it needs no change and S593's `SKILL759` pairs stay.
+
+**Files.** Developer: `skills/pre-merge-review/issue-structure-gate.sh` only (code and its header comment). QA: `TEST-SCENARIOS.md` (S957 and S132 amendment text), `test/cases/s132_issue_structure_gate.sh`, `test/fixtures/issue-structure-759-helpers.sh`, and the S956-S959 cases the helper change touches.
+
+**Route (OR17, `design`).** Architect (this addendum), QA (red test per Seams 2a, 2b and 2e on `05c43ac`; S132 and helper updated to the D1 argv and shape), Developer (D1 and D2; D6 on one clean committed head: `./check --no-tests` plus S132, S548, S593, S956-S963 and the cases QA names, all green), fresh Reviewer. The three deferred lows of round 1 are not designed here (OR40). No maintainer decision is needed: this narrows a marking source, touches no reserved protection, and adds no accepted risk.
+
+**Violated when:** a reference whose `issues/<n>` object has a `pull_request` key (present or `null`) yields a `link 4 skipped` line or an `issues/<n>/comments` call; a kind other than `issue` removes a link-4 finding; a marked issue (no `pull_request` key) stops skipping; the gate gains a second read of `issues/<n>` or `pulls/<n>` per reference.
