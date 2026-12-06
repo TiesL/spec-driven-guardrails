@@ -292,10 +292,9 @@ if [ "$pr_number" = --epic-overrides ]; then
   scan="$(rec_scan_bundle pipeline-override "$input")" || exit 1
   while IFS=$'\t' read -r idx cls stage line; do
     [ "$cls" = ok ] || continue
-    who="$(rec_field "$line" decided-by)" && reason="$(rec_field "$line" reason)" && scope="$(rec_field "$line" scope)" || exit 1
-    case "$who" in *[![:space:]]*) :;; *) continue;; esac
-    case "$reason" in *[![:space:]]*) :;; *) continue;; esac
-    case "$scope" in single-session|skip=Discovery|skip=Planning|skip=Test|skip=Implementation|skip=Review) printf '%s\n' "$scope";; esac
+    scope="$(rec_override_scope "$line")"; rc=$?
+    [ "$rc" -lt 2 ] || exit 1
+    [ "$rc" -ne 0 ] || printf '%s\n' "$scope"
   done <<<"$scan"
   exit 0
 fi
@@ -535,7 +534,7 @@ if [ "${latest_class[4]}" = ok ] && [ "$child_context" -eq 0 ]; then
   case "$basis" in *[![:space:]]*) :;; *) findings="$findings""model-record: stage=Review marker has no floor-basis (why Review's model clears Implementation's)"$'\n';; esac
 fi
 
-waive_all=0
+waive_all=0 waived_single=0 waived_other=0
 skipped=' '
 while IFS= read -r row; do
   [ -n "$row" ] || continue
@@ -544,13 +543,13 @@ while IFS= read -r row; do
   [ "$cls" != quoted ] || continue
   if [ "$epic_mode" -eq 1 ] && [ "$kind" != release ] && [ "$kind" != legacy ] && [ "${body_labels[$idx]}" != 'issue comment' ]; then continue; fi
   if [ "$cls" = ok ]; then
-    who="$(rec_field "$line" decided-by)" && reason="$(rec_field "$line" reason)" && scope="$(rec_field "$line" scope)" || reader_failed
-    valid=1
-    case "$who" in *[![:space:]]*) :;; *) valid=0;; esac
-    case "$reason" in *[![:space:]]*) :;; *) valid=0;; esac
-    case "$scope" in single-session|skip=Discovery|skip=Planning|skip=Test|skip=Implementation|skip=Review) :;; *) valid=0;; esac
-    if [ "$valid" -eq 1 ]; then
-      if [ "$scope" = single-session ]; then waive_all=1; else skipped="$skipped${scope#skip=} "; fi
+    scope="$(rec_override_scope "$line")"; rc=$?
+    [ "$rc" -lt 2 ] || reader_failed
+    if [ "$rc" -eq 0 ]; then
+      if [ "$(po_scope_class "$scope")" = whole ]; then
+        waive_all=1
+        case "$scope" in single-session) waived_single=1;; *) waived_other=1;; esac
+      else skipped="$skipped${scope#skip=} "; fi
       continue
     fi
     line="non-blank decided-by and reason, and a valid scope are required: $line"
@@ -569,13 +568,20 @@ if [ "$epic_mode" -eq 1 ] && [ "$kind" != legacy ]; then
       for s in 0 1 2 3; do present[$s]=0; done
     fi
     # Single-session never supplies a child's missing stage coverage.
-    child_single="$waive_all"
+    child_single="$waive_all" child_single_scopes="$waived_single$waived_other"
     waive_all=0
     skipped="$skipped $(cat "$context/release-skips") "
   fi
 fi
 printf '%s' "$findings"
 [ "$opted_in" -eq 1 ] || exit 0
+
+# echo_waiver <single><other> (two 0/1 digits): one waiver line per whole
+# scope present, single-session first.
+echo_waiver() {
+  [ "${1:0:1}" != 1 ] || echo 'model-record: a pipeline-override (scope=single-session) waived the role-play findings'
+  [ "${1:1:1}" != 1 ] || echo 'model-record: a pipeline-override (scope=not-a-work-item) waived the role-play findings'
+}
 
 in_one_text=''
 for ((idx=1; idx<=body_count; idx++)); do
@@ -587,7 +593,7 @@ for ((idx=1; idx<=body_count; idx++)); do
   if [ "$n" -ge 2 ]; then in_one_text="$in_one_text$names (${body_labels[$idx]})"$'\n'; fi
 done
 if [ "$child_context" -eq 1 ] && [ "${child_single:-0}" -eq 1 ] && [ -n "$in_one_text" ]; then
-  echo 'model-record: a pipeline-override (scope=single-session) waived the role-play findings'
+  echo_waiver "${child_single_scopes:-00}"
   in_one_text=''
 fi
 missing=''; waived=''
@@ -597,7 +603,7 @@ for s in 0 1 2 3 4; do
   case "$skipped" in *" $stage "*) waived="$waived skip=$stage";; *) missing="$missing${missing:+, }$stage";; esac
 done
 if [ "$waive_all" -eq 1 ]; then
-  if [ -n "$in_one_text$missing$waived" ]; then echo 'model-record: a pipeline-override (scope=single-session) waived the role-play findings'; fi
+  if [ -n "$in_one_text$missing$waived" ]; then echo_waiver "$waived_single$waived_other"; fi
   exit 0
 fi
 while IFS= read -r text; do

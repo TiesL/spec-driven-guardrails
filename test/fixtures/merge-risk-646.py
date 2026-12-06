@@ -1344,6 +1344,33 @@ def role_contracts_wiring_mutant(scenario):
         print('KILLED S'+scenario+'/role-contracts wiring-deleted mutant')
 
 
+def lib_code_lines(data):
+    # Code lines only: blank lines and lines whose first non-blank byte is '#' are ignored.
+    return [l for l in data.splitlines() if l.strip() and not l.lstrip().startswith(b'#')]
+
+
+def lib_code_survives(original,current):
+    """A90 addendum 1 D3: every code line of lib/model-record.sh at A survives unchanged; additions pass."""
+    from collections import Counter
+    return not (Counter(lib_code_lines(original))-Counter(lib_code_lines(current)))
+
+
+def lib_survival_controls(original,current):
+    from collections import Counter
+    lines=current.splitlines(keepends=True)
+    # A code line that occurs as often in A as now, so one edit or deletion is a real loss.
+    was,now=Counter(lib_code_lines(original)),Counter(lib_code_lines(current))
+    i=[n for n,l in enumerate(lines) if l.strip() and not l.lstrip().startswith(b'#') and
+       was[l.rstrip(b'\r\n')]>0 and was[l.rstrip(b'\r\n')]==now[l.rstrip(b'\r\n')]][-1]
+    changed=lines[:i]+[lines[i].rstrip(b'\n')+b' MUTANT\n']+lines[i+1:]
+    deleted=lines[:i]+lines[i+1:]
+    added=lines+[b'\nlater_feature() {\n  printf \'added\\n\'\n}\n']
+    check(not lib_code_survives(original,b''.join(changed)),'S659/D3 control: a changed lib code line must FAIL the survival pin')
+    check(not lib_code_survives(original,b''.join(deleted)),'S659/D3 control: a deleted lib code line must FAIL the survival pin')
+    check(lib_code_survives(original,b''.join(added)),'S659/D3 control: an added lib function must PASS the survival pin')
+    print('CONTROL: S659/D3 lib/model-record.sh survival pin: changed and deleted fail, added function passes')
+
+
 def structure_assert(root,scenario):
     skill=(root/'skills/merge-risk-panel/SKILL.md').read_bytes()
     review=(root/'skills/merge-risk-panel/RISK-REVIEW.md').read_bytes()
@@ -1361,6 +1388,12 @@ def structure_assert(root,scenario):
         for path in ('skills/role-contracts/SKILL.md','lib/model-record.sh','skills/pre-merge-review/model-record-emit.sh','skills/model-choice/SKILL.md'):
             if path=='skills/role-contracts/SKILL.md':
                 role_contracts_assert((root/path).read_bytes(),scenario)
+            elif path=='lib/model-record.sh':
+                # A90 addendum 1 D3 (#759): the marker code survives; the lib may gain code.
+                original=subprocess.check_output(['git','-C',str(ROOT),'show',A+':'+path])
+                current=(root/path).read_bytes()
+                check(lib_code_survives(original,current),'ordinary floor/marker source changed: '+path)
+                lib_survival_controls(original,current)
             else:
                 original=subprocess.check_output(['git','-C',str(ROOT),'show',A+':'+path])
                 check((root/path).read_bytes()==original,'ordinary floor/marker source changed: '+path)

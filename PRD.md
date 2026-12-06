@@ -1187,6 +1187,16 @@ piece); an epic whose Work items list has no real `#<n>` entry (only the
 unfilled template placeholder) is a finding. A well-formed issue produces
 none. Fails open without `gh`.
 
+An issue that is not a work item (OR3), such as the adoption PR's issue
+(#759), is exempt when its own comments carry a valid `pipeline-override`
+record with `scope="not-a-work-item"`, posted with `pipeline-override.sh`.
+The gate then prints one line instead of the link-4 findings:
+`issue-structure: #<n> is marked not-a-work-item by a pipeline-override record; link 4 skipped`.
+Only the issue's own comments count, never the PR description, PR comments,
+reviews or another issue. A `single-session` record does not exempt. If the
+comments cannot be read, the findings are still printed and the failure is
+warned about (A90).
+
 ### F30 — `adopt.sh` untracks a managed path already tracked before adoption (issue #243 AC2)
 
 `CLAUDE.md` committed as a real, tracked file before `adopt.sh` ever ran
@@ -1531,8 +1541,10 @@ in one body are role-played; repeated records of one stage alone are not.
 A near-miss-only stage, including an inline Planning record, is missing
 and yields `role-played: stages missing: ...` in an opted-in project.
 Only a live strict `pipeline-override` waives the checks within its stated
-scope: `single-session` waives role-play; `skip=<Stage>` waives only that
-stage's absence. Quoted or malformed overrides waive nothing. Values,
+scope: `single-session` waives role-play; `not-a-work-item` (#759) waives
+it the same way and also exempts its issue from link 4 (F29); `skip=<Stage>`
+waives only that stage's absence. `pipeline-override.sh` refuses
+`single-session` or `not-a-work-item` combined with any other scope. Quoted or malformed overrides waive nothing. Values,
 including `reason`, may contain no double quote, `<`, `>` or control byte;
 a live near-miss override is named once. Authorship cannot be verified.
 
