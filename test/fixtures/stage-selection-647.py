@@ -136,54 +136,177 @@ SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e383
  'test/fixtures/orchestrator-core-pins.tsv': '2e1a30b503bd1c294db97e50111fc2759777592b8fffb8597b1cda3a514228d7'}
 errors = []
 
-SIX_SCOPES = ('single-session', 'skip=Discovery', 'skip=Planning', 'skip=Test', 'skip=Implementation', 'skip=Review')
+# A90 addendum 1 D1 (#759): the closed list lives once in lib/model-record.sh.
+WHOLE_SCOPES = ('single-session', 'not-a-work-item')
+SKIP_SCOPES = ('skip=Discovery', 'skip=Planning', 'skip=Test', 'skip=Implementation', 'skip=Review')
+REJECTED_SCOPES = ('panel-vote', 'skip=Panel', 'Not-a-work-item', 'skip=', '')
+PANEL = re.compile(r'panel|orchestrator|vote', re.I)
+WHOLE_CONDITION = re.compile(r'if \[ "\$\(po_scope_class "\$scope"\)" = whole \]; then')
+SCOPE_CASE = re.compile(r'\bcase\s+"?\$\{?scope\}?"?\s+in\b')
 
-def waiver_authority_problems(text):
-    """Structural waiver authority of the gate: exactly six scopes, non-blank
-    decided-by and reason for every override read, and no panel authority."""
+def code_lines(text):
+    return [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith('#')]
+
+def lib_function(text, name):
+    found = re.findall(r'^' + re.escape(name) + r'\(\) \{\n(.*?)^\}', text, re.M | re.S)
+    return found[0] if len(found) == 1 else None
+
+def lib_behavior(lib_text, tmp):
+    """Source the (possibly mutated) lib and call the two functions."""
+    path = tmp / 'model-record-under-test.sh'
+    path.write_text(lib_text)
+    values = WHOLE_SCOPES + SKIP_SCOPES + REJECTED_SCOPES
+    record = '<!-- pipeline-override: decided-by="{}" scope="{}" reason="{}" -->'
+    lines = ([('valid ' + v, record.format('human', v, 'words')) for v in WHOLE_SCOPES + SKIP_SCOPES] +
+             [('rejected scope ' + repr(v), record.format('human', v, 'words')) for v in REJECTED_SCOPES] +
+             [('blank decided-by', record.format('', 'skip=Test', 'words')),
+              ('whitespace decided-by', record.format('  ', 'skip=Test', 'words')),
+              ('blank reason', record.format('human', 'skip=Test', '')),
+              ('whitespace reason', record.format('human', 'single-session', ' \t '))])
+    script = ('. "$1" || exit 9; shift; n="$1"; shift; i=0\n'
+              'for v in "$@"; do\n'
+              '  if [ "$i" -lt "$n" ]; then out="$(po_scope_class "$v")"; else out="$(rec_override_scope "$v")"; fi\n'
+              '  printf "%s\\x1f%s\\x1e" "$?" "$out"; i=$((i + 1))\n'
+              'done\n')
+    result = subprocess.run(['bash', '-c', script, 'lib', str(path), str(len(values))] +
+                            list(values) + [line for _, line in lines], capture_output=True, text=True)
+    if result.returncode:
+        return ['lib does not source or run: ' + result.stderr.strip()]
+    got = [tuple(item.split('\x1f', 1)) for item in result.stdout.split('\x1e')[:-1]]
+    if len(got) != len(values) + len(lines):
+        return ['lib behavior output is incomplete']
     problems = []
-    lines = text.splitlines()
-    code = [l for l in lines if not l.lstrip().startswith('#')]
-    for field, token in (('decided-by', '$who'), ('reason', '$reason'), ('scope', '$scope')):
-        reads = [l for l in code if 'rec_field "$line" ' + field in l]
-        if not reads:
-            problems.append('no override read of ' + field)
-    cases = [l.strip() for l in code if re.match(r'\s*case "\$scope" in ', l)]
-    reads = [l for l in code if 'rec_field "$line" scope' in l]
-    if not cases or len(cases) < len(reads):
-        problems.append('a scope read lacks its scope case')
-    for line in cases:
-        alts = re.match(r'case "\$scope" in (.*?)\)', line)
-        found = tuple(sorted(alts[1].split('|'))) if alts else ()
-        if found != tuple(sorted(SIX_SCOPES)):
-            problems.append('scope set is not exactly the six override scopes: ' + repr(found))
+    for value, (rc, out) in zip(values, got):
+        want = (('0', 'whole') if value in WHOLE_SCOPES else ('0', 'skip') if value in SKIP_SCOPES else ('1', ''))
+        if (rc, out) != want:
+            problems.append(f'po_scope_class behavior: {value!r} gave status {rc} output {out!r}, want {want!r}')
+    for (label, line), (rc, out) in zip(lines, got[len(values):]):
+        if label.startswith('valid '):
+            want = ('0', label[len('valid '):])
+        else:
+            want = ('1', '')
+        if (rc, out) != want:
+            problems.append(f'rec_override_scope behavior: {label} gave status {rc} output {out!r}, want {want!r}')
+    return problems
+
+def lib_problems(lib_text, tmp):
+    """Closed list, guards and no panel authority in lib/model-record.sh."""
+    problems = []
+    psc = lib_function(lib_text, 'po_scope_class')
+    ros = lib_function(lib_text, 'rec_override_scope')
+    if psc is None:
+        problems.append('lib defines po_scope_class not exactly once')
+    if ros is None:
+        problems.append('lib defines rec_override_scope not exactly once')
+    if problems:
+        return problems
+    arms = [re.match(r'\s*([^()\s][^()]*?)\)\s*(.*?)\s*;;\s*$', l) for l in code_lines(psc)]
+    arms = [(tuple(sorted(p.strip() for p in m[1].split('|'))), m[2]) for m in arms if m]
+    want = [(tuple(sorted(WHOLE_SCOPES)), "printf 'whole\\n'"),
+            (tuple(sorted(SKIP_SCOPES)), "printf 'skip\\n'"),
+            (('*',), 'return 1')]
+    if sorted(arms) != sorted(want):
+        problems.append('po_scope_class case arms are not exactly whole=' + repr(WHOLE_SCOPES) +
+                        ', skip=' + repr(SKIP_SCOPES) + ', *) return 1: ' + repr(arms))
+    body = code_lines(ros)
+    for field in ('decided-by', 'reason', 'scope'):
+        if not any(re.search(r'rec_field \S+ ' + field + r'\)', l) for l in body):
+            problems.append('rec_override_scope does not read ' + field + ' through rec_field')
+    for field, var in (('decided-by', 'who'), ('reason', 'reason')):
+        if not any(re.search(r'case "\$' + var + r'" in \*\[!\[:space:\]\]\*\) : ;; \*\) return 1 ;; esac', l)
+                   for l in body):
+            problems.append('rec_override_scope lacks the non-blank ' + field + ' guard')
+    if not any('po_scope_class "$scope"' in l for l in body):
+        problems.append('rec_override_scope does not check the scope through po_scope_class')
+    if any(PANEL.search(l) for l in code_lines(psc) + body):
+        problems.append('a lib override function code line recognizes panel authority')
+    return problems + lib_behavior(lib_text, tmp)
+
+def gate_problems(text):
+    """The gate holds no scope list and reads overrides only through the lib."""
+    problems = []
+    code = code_lines(text)
+    sites = [l for l in code if 'rec_scan_bundle pipeline-override' in l]
+    calls = [l for l in code if re.search(r'rec_override_scope "\$line"', l)]
+    if not calls or len(calls) < len(sites):
+        problems.append('an override read does not go through rec_override_scope')
+    # Fallback (the pre-#759 per-read rule): a direct read keeps the old guards.
     for field, var in (('decided-by', 'who'), ('reason', 'reason')):
         reads = [l for l in code if 'rec_field "$line" ' + field in l]
         guards = [l for l in code if re.search(r'case "\$' + var + r'" in \*\[!\[:space:\]\]\*\)', l)]
         if len(guards) < len(reads):
-            problems.append('non-blank ' + field + ' guard missing for a read')
-    if any(re.search(r'panel|orchestrator|vote', l, re.I) for l in code):
-        problems.append('code line recognizes panel authority')
+            problems.append('direct ' + field + ' read without its non-blank guard')
+    reads = [l for l in code if 'rec_field "$line" scope' in l]
+    full = [l for l in code if (re.match(r'\s*case "\$scope" in (.*?)\)', l) and
+            tuple(sorted(re.match(r'\s*case "\$scope" in (.*?)\)', l)[1].split('|'))) ==
+            tuple(sorted(WHOLE_SCOPES + SKIP_SCOPES)))]
+    if len(full) < len(reads):
+        problems.append('direct scope read without a seven-scope case')
+    for line in code:
+        if SCOPE_CASE.search(line):
+            problems.append('gate case "$scope" lists a scope literal: ' + line.strip())
+    for i, line in enumerate(code):
+        if re.search(r'\bwaive_all=1\b', line):
+            here = WHOLE_CONDITION.search(line.split('waive_all=1')[0])
+            above = i > 0 and WHOLE_CONDITION.search(code[i - 1])
+            if not (here or above):
+                problems.append('waive_all=1 not under po_scope_class ... = whole: ' + line.strip())
+    if any(PANEL.search(l) for l in code):
+        problems.append('gate code line recognizes panel authority')
     return problems
 
+def one_definition_problems(root):
+    """S960's one-definition rule, reused: no scope list in the writer or the epic helper."""
+    problems = []
+    alternation = re.compile(r'skip=Discovery\s*\|\s*skip=Planning')
+    for path in ('pipeline-override.sh', 'lib/model-record-epic.py'):
+        if any(alternation.search(l) for l in code_lines((root / path).read_text())):
+            problems.append(path + ' holds a scope list')
+    if any(re.search(r'single-session|not-a-work-item', l)
+           for l in code_lines((root / 'lib/model-record-epic.py').read_text())):
+        problems.append('lib/model-record-epic.py names a scope')
+    return problems
+
+def waiver_authority_problems(gate_text, lib_text, tmp):
+    return gate_problems(gate_text) + lib_problems(lib_text, tmp)
+
 def waiver_authority(tmp):
-    gate = ROOT / 'skills/pre-merge-review/model-record-gate.sh'
-    text = gate.read_text()
-    check(not waiver_authority_problems(text), 'S548/unchanged waiver authority: ' + '; '.join(waiver_authority_problems(text)))
-    one = 'skip=Test'
-    mutants = {
-        'scope deleted': lambda t: t.replace('|' + one, '', 1),
-        'scope added': lambda t: t.replace('|' + one, '|' + one + '|skip=Panel', 1),
-        'panel scope added': lambda t: t.replace('single-session|', 'single-session|panel-vote|', 1),
-        'decided-by guard deleted': lambda t: re.sub(r'.*case "\$who" in \*\[!\[:space:\]\]\*\).*\n', '', t, count=1),
-        'reason guard deleted': lambda t: re.sub(r'.*case "\$reason" in \*\[!\[:space:\]\]\*\).*\n', '', t, count=1),
-        'panel authority code': lambda t: t + '\n[ "$who" = panel ] && waive_all=1\n',
-    }
-    for label, mutate in mutants.items():
-        mutated = mutate(text)
-        check(mutated != text, 'S548/waiver control did not change the source: ' + label)
-        check(bool(waiver_authority_problems(mutated)), 'S548/waiver authority mutant survived: ' + label)
-    print('CONTROL: S548 waiver authority structural assertion and six mutants PASS')
+    gate = (ROOT / 'skills/pre-merge-review/model-record-gate.sh').read_text()
+    lib = (ROOT / 'lib/model-record.sh').read_text()
+    problems = waiver_authority_problems(gate, lib, tmp) + one_definition_problems(ROOT)
+    check(not problems, 'S548/unchanged waiver authority: ' + '; '.join(problems))
+    guard_line = lambda var: r'.*case "\$' + var + r'" in \*\[!\[:space:\]\]\*\).*\n'
+    mutants = [
+        ('lib skip= scope deleted', 'lib', lambda t: t.replace(' | skip=Test', '', 1),
+         'po_scope_class behavior: \'skip=Test\''),
+        ('lib skip=Panel added', 'lib', lambda t: t.replace('skip=Review)', 'skip=Review | skip=Panel)', 1),
+         'po_scope_class behavior: \'skip=Panel\''),
+        ('lib panel-vote added to whole', 'lib',
+         lambda t: t.replace('single-session | not-a-work-item)', 'single-session | not-a-work-item | panel-vote)', 1),
+         'po_scope_class case arms'),
+        ('lib skip= value moved into whole', 'lib',
+         lambda t: t.replace(' | skip=Test', '', 1).replace('| not-a-work-item)', '| not-a-work-item | skip=Test)', 1),
+         'po_scope_class behavior: \'skip=Test\''),
+        ('lib decided-by guard deleted', 'lib', lambda t: re.sub(guard_line('who'), '', t, count=1),
+         'non-blank decided-by guard'),
+        ('lib reason guard deleted', 'lib', lambda t: re.sub(guard_line('reason'), '', t, count=1),
+         'non-blank reason guard'),
+        ('gate panel authority line', 'gate', lambda t: t + '\n[ "$who" = panel ] && waive_all=1\n',
+         'gate code line recognizes panel authority'),
+        ('gate scope case bypassing the lib', 'gate', lambda t: t + '\ncase "$scope" in panel-vote) waive_all=1;; esac\n',
+         'gate case "$scope" lists a scope literal'),
+        ('gate direct unguarded scope read', 'gate', lambda t: t + '\nscope="$(rec_field "$line" scope)"\n',
+         'direct scope read without a seven-scope case'),
+    ]
+    for label, target, mutate, diagnostic in mutants:
+        source = lib if target == 'lib' else gate
+        mutated = mutate(source)
+        check(mutated != source, 'S548/waiver control did not change the source: ' + label)
+        found = (waiver_authority_problems(gate, mutated, tmp) if target == 'lib'
+                 else waiver_authority_problems(mutated, lib, tmp))
+        check(any(diagnostic in p for p in found),
+              'S548/waiver authority mutant survived (no "' + diagnostic + '"): ' + label)
+    print('CONTROL: S548 waiver authority (lib definition, gate reads, nine mutants) exercised')
 
 def check(ok, label):
     if not ok:
