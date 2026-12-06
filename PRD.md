@@ -3400,7 +3400,7 @@ documentation.
 
 ### F87 — The maintainer's score table drives every role's model choice (issue #735; epic #907)
 
-**Serves:** #735 AC1-AC2; A95, A97.
+**Serves:** #735 AC1-AC3; A95, A97.
 **Status: PROPOSED.** Contract text under `skills/` and `policy/` is
 maintainer-reserved, so this reaches `main` only through the maintainer's
 merge, on the epic's release branch `release/907-score-driven-model-choice`.
@@ -3408,9 +3408,11 @@ merge, on the epic's release branch `release/907-score-driven-model-choice`.
 Model choice used to be qualitative only: every stage's floor was stated in
 words and never named a model or tier, the Review floor was judged on the
 model alone, and effort was neither chosen nor checked. The maintainer's score
-table (`policy/MODEL-SCORES-2026-11-11.md`, tracked since #734) is keyed by
-model and effort, and the maintainer decided on 2026-11-24 that it drives the
-choice for every role. F87 states the resulting rule once, in `model-choice`
+table (tracked since #734 as `policy/MODEL-SCORES-2026-11-11.md`, kept as
+F71's frozen snapshot) is keyed by model and effort. The live table is
+`policy/MODEL-SCORES.md`, which carries a Read date and an Index version on
+each row. The maintainer decided on 2026-11-24 that it drives the choice for
+every role. F87 states the resulting rule once, in `model-choice`
 and `pre-merge-review`, and removes the contradicting text.
 
 1. **Floor, evidence, cost.** For Product, Architect, QA, Developer and
@@ -3431,9 +3433,13 @@ and `pre-merge-review`, and removes the contradicting text.
    the table, are supplied or confirmed by the maintainer, each with its source
    date and exact model and effort identity. The work does not invent or copy
    a value. Until a needed score is supplied, that combination cannot be
-   selected through a score-based floor. Which efforts count as routed depends
-   on how an unrecorded effort is handled (pending D2), and which file or
-   section holds the new rows is pending D7; the scores themselves are D1.
+   selected through a score-based floor. The rows are the maintainer's
+   confirmed D1 tables. An unrecorded effort selects among them by one rule:
+   an author without a recorded effort counts at its model's highest-scoring
+   row, and a candidate without one is a gap (`effort-unrecorded`) that sends
+   the Review back for dispatch with an explicit effort. The runtime-id
+   mapping rows (`policy/model-ids.tsv`) are identity claims that need the
+   maintainer's confirmation (D10).
 4. **Recording.** The role contracts and `model-choice` require each stage's
    report to record the applicable floor, the selected entry and its score and
    the cost reason. This is contract text a reviewer can check for presence.
@@ -3446,6 +3452,10 @@ and `pre-merge-review`, and removes the contradicting text.
    instruction contradicts the new one.
 6. **#646 F71 stays intact.** F71's diversity preference and its numbered
    exception are not changed: F87 adds no veto and no exception.
+7. **A launch records its effort.** A process launch through `role-process.sh`
+   requires an effort label, sets it on the child and records it as
+   `--launch-effort` in the marker command. This adds only an effort field to
+   the existing launcher (#735 AC3).
 
 **Out of scope for F87:** the strictly-higher-and-different Review comparison,
 the diversity preferences and the per-job estimate (F88, #699), and the F71
