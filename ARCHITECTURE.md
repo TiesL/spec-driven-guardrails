@@ -18347,3 +18347,141 @@ Status: **Planning**, Architect, 2026-12-06. This answers #699 AC7's design call
 **D1 is not a start blocker.** #735's Implementation can start before D1 is answered: without a 6.2 row, a 6.2 id gives `entry-missing`, which refers. Only the commit that adds the 6.2 rows waits for D1. #735's PR cannot be marked ready until those rows exist (AC1).
 
 **Violated when:** the gate or collector compares models without the Module; a gap or an unreadable policy file prints nothing; a Review floor line uses the `role-played:` prefix; the gate reads `floor-basis` text; a meaning version moves twice in this release.
+
+#### A97 addendum 1 (Architect, Planning, 2026-12-06): the exact OR28, OR29 and OR31 text, the OR29 rename and the literal re-pins; every byte pin that #735's PR trips
+
+Loop-back from QA's second pass (#735, issue comment 7448800113, section 3). S627 goes red on any edit of `skills/role-contracts/ORCHESTRATOR.md`. The fix is a literal-pair `test/fixtures/backlog-735-substitutions.json` in `AMENDMENT_CHAIN`, and `test/fixtures/wip-706-substitutions.py`'s header forbids learning expected bytes from the candidate. So this addendum stipulates the new text byte for byte before the Developer writes it. Everything here is reserved contract text and reaches `main` only through the maintainer's merge. No decision on #907 (D1-D5, D7) is taken here.
+
+**No open decision changes these sentences.** [A] OR29 does not restate the unrecorded-effort rule. It points to `model-choice`, which states it once (A95, Effort). So D2-a, D2-b and D2-c give the same bytes, and nothing is re-pinned when D2 is answered. The text names no table or mapping path (D5, D7), no row (D1) and no panel (D3). One variant per D2 answer is therefore not needed. This is a deliberate choice: per-answer variants would put a second copy of the D2 rule in the core, and would make the D2 answer a re-pin.
+
+**#735's PR: the three rule lines, exactly.** Each is one line of `ORCHESTRATOR.md` part 2, at depth 0, ending in one LF. Only the line changes: the surrounding lines and the "Models and markers" heading do not.
+
+~~~text
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Choose cheapest clearing it per stage, never one model for whole run. Review floor score: Implementation's looked-up table score; Review's table score at least that. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+- OR29 Dispatch tool takes no effort argument, so in-session dispatch records no effort. Effort counts only where launch command set it; marker records it as `launch-effort`. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your launch command set that effort. Emit role and stage must match the prefix role.
+~~~
+
+**#735's PR: `orchestrator-rules.tsv`.** OR29 is renamed `effort-from-launch` (S980, S983: the name follows the text; it says no "no effort"). S983 joins `covered_by` on all three rows, and S187 joins it on OR29 (S187 arm 3 now tests OR29's text). Fields are separated by one TAB, written `<TAB>` here. The JSON below holds the exact bytes.
+
+~~~text
+OR28<TAB>model-per-stage<TAB>judgment<TAB>2<TAB>S187,S311,S983,OB28,OB29,OB59
+OR29<TAB>effort-from-launch<TAB>core<TAB>2<TAB>S187,S238,S240,S311,S983
+OR31<TAB>marker-command-stage<TAB>hook:marker-command,role-stage<TAB>2<TAB>S203,S312,S311,S983
+~~~
+
+**#735's PR: the shared model-record paragraph of `skills/role-contracts/SKILL.md`.** This file is also a #706 `TABLE` path. S725 compares it whole-file, and S626 and S659 compare it through `role_contracts_assert`. So its edit (A97 PR split: "No effort is recorded" goes) needs a literal pair too. Old and new, as the JSON gives them: the sentence `No effort is recorded (TiesL/spec-driven-guardrails#424).` is replaced by three sentences inside the existing paragraph. The block below is the pair's new text, from `pasted unchanged.` to `If your`, wrapped as shown; the JSON is authoritative. This satisfies S980, S238 and S981 (`first line`, `model-record-emit`, `launch-effort`; `record`, `floor score`, `entry`, `score`, `cost`).
+
+~~~text
+pasted unchanged. It carries
+`--launch-effort <label>` only when your launcher set that effort; never add it from your own
+guess. The line after the marker records the choice from your dispatch prompt: the floor, the
+floor score, the selected table entry (model and effort, or `unrecorded`), its score and the
+cost reason (`model-choice`). If your
+~~~
+
+**The re-pin files, exactly.** [A] `test/fixtures/backlog-735-substitutions.json` has this content (sha256 `230bc00a9826d41e4bc889ec30a28a2bdbf30de1b4cdb93b83e7a76b39c2a246`, with one final LF):
+
+~~~json
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? Choose cheapest clearing it per stage, never one model for whole run. Review at least as capable as Implementation's recorded model. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).",
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Choose cheapest clearing it per stage, never one model for whole run. Review floor score: Implementation's looked-up table score; Review's table score at least that. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39)."
+      ],
+      [
+        "- OR29 Dispatch tool takes no effort argument: effort neither chosen nor recorded in markers. Same model at lower effort meets floor: accepted risk (\"The limit\", `model-choice`).",
+        "- OR29 Dispatch tool takes no effort argument, so in-session dispatch records no effort. Effort counts only where launch command set it; marker records it as `launch-effort`. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`."
+      ],
+      [
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5). Emit role and stage must match the prefix role.",
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your launch command set that effort. Emit role and stage must match the prefix role."
+      ]
+    ],
+    "skills/role-contracts/SKILL.md": [
+      [
+        "pasted unchanged. No\neffort is recorded (TiesL/spec-driven-guardrails#424). If your\n",
+        "pasted unchanged. It carries\n`--launch-effort <label>` only when your launcher set that effort; never add it from your own\nguess. The line after the marker records the choice from your dispatch prompt: the floor, the\nfloor score, the selected table entry (model and effort, or `unrecorded`), its score and the\ncost reason (`model-choice`). If your\n"
+      ]
+    ],
+    "skills/role-contracts/orchestrator-rules.tsv": [
+      [
+        "OR28\tmodel-per-stage\tjudgment\t2\tS187,S311,OB28,OB29,OB59",
+        "OR28\tmodel-per-stage\tjudgment\t2\tS187,S311,S983,OB28,OB29,OB59"
+      ],
+      [
+        "OR29\tno-effort-argument\tcore\t2\tS238,S240,S311",
+        "OR29\teffort-from-launch\tcore\t2\tS187,S238,S240,S311,S983"
+      ],
+      [
+        "OR31\tmarker-command-stage\thook:marker-command,role-stage\t2\tS203,S312,S311",
+        "OR31\tmarker-command-stage\thook:marker-command,role-stage\t2\tS203,S312,S311,S983"
+      ]
+    ],
+    "test/fixtures/orchestrator-core-pins.tsv": [
+      [
+        "OR29\t27d348ce008af45ad696257fbab8f99d31df514bdae40ec77587e8d3fe8bf404",
+        "OR29\t79876276c655928af63fc5c55ff308a6484f9106e6b2c4d25f3024bf2256da4f"
+      ]
+    ]
+  }
+}
+~~~
+
+- The OR29 pin is S311's own hash definition applied to the stipulated line: SHA-256 of `depth=0`, LF, then the text from `OR29 ` to the end of the line. Old `27d348ce…f404` (it equals today's committed pin), new `79876276c655928af63fc5c55ff308a6484f9106e6b2c4d25f3024bf2256da4f`. Nothing is learned from candidate bytes: the hash is a function of the text above.
+- `test/fixtures/wip-706-substitutions.py` changes in four places. It loads `AMENDMENTS_735` like `AMENDMENTS_832`. It appends `(735, AMENDMENTS_735)` to `AMENDMENT_CHAIN` after `(695, AMENDMENTS_695)`. It adds `735` to `compose`'s allowed `through` values. `TABLE` composes `through` 735 instead of 695. Without the last change the chain stops at 695 and the new pairs never apply. The header comment gains one line that cites this addendum.
+- OR29 keeps its first words `Dispatch tool takes no effort`. S311's one-character mutation control (`sed 's/^- OR29 Dispatch tool takes no effort/…efforts/'`) needs them; if they changed, that control would become a no-op.
+- Owner: QA writes the JSON and the `.py` lines (test fixtures); the Developer writes the three contract files. Both copy the bytes above. Neither derives them.
+
+**Measured.** [V] A scratch clone of `2400559` (outside the worktree) got these exact bytes applied to `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `role-contracts/SKILL.md` and `orchestrator-core-pins.tsv`, plus the JSON and the four `.py` lines, all committed. Green there: S627, S725, S626, S659, S548, S593, S311, S187. Also green on the uncommitted sim: S180 and S240. S983's ORCHESTRATOR and TSV arms pass; it fails only on the dispatch-economy example, which is outside this text. S238 and S980 fail only on files this addendum does not touch (`model-choice`, `pre-merge-review`, the gate, the collector). Without the pairs, S627 fails exactly as QA reported. Byte sizes: OR28 381 to 509, OR29 178 to 266, OR31 126 to 203. No size gate applies: S318's per-part budget is retired (#750), and the Codex core (`AGENTS.md`, 26,264 bytes) is far under `project_doc_max_bytes` 65,536 (S733).
+- Part 2 bans the words `above` and `below` (`orchestrator-core.py`, `above-below`). The text says "higher than".
+
+**#699's PR: exact text, recommended now.** [A] #699's design step may confirm this text or replace it. If it replaces it, it re-derives the pin the same way. OR31 and the TSV do not change in #699 (A97 PR split). The lines are:
+
+~~~text
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where launch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+- OR29 Dispatch tool takes no effort argument, so in-session dispatch records no effort. Effort counts only where launch command set it; marker records it as `launch-effort`. Choose effort per job where launch takes it; effort differentiation and parallelism situational for now. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+~~~
+
+`test/fixtures/backlog-699-substitutions.json` (sha256 `5180490bdce0e8cd8f4b25f16c8458f9c946470c2f4fa700da58705c08a76ebc`): each old text is #735's new text, so `compose` folds it into the #735 pair. New OR29 pin `a50369f1bf60653d145064fa7ee5d98945dd218d1e15f0727e27570b415e6f55`.
+
+~~~json
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Choose cheapest clearing it per stage, never one model for whole run. Review floor score: Implementation's looked-up table score; Review's table score at least that. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).",
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where launch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39)."
+      ],
+      [
+        "- OR29 Dispatch tool takes no effort argument, so in-session dispatch records no effort. Effort counts only where launch command set it; marker records it as `launch-effort`. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.",
+        "- OR29 Dispatch tool takes no effort argument, so in-session dispatch records no effort. Effort counts only where launch command set it; marker records it as `launch-effort`. Choose effort per job where launch takes it; effort differentiation and parallelism situational for now. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`."
+      ]
+    ],
+    "test/fixtures/orchestrator-core-pins.tsv": [
+      [
+        "OR29\t79876276c655928af63fc5c55ff308a6484f9106e6b2c4d25f3024bf2256da4f",
+        "OR29\ta50369f1bf60653d145064fa7ee5d98945dd218d1e15f0727e27570b415e6f55"
+      ]
+    ]
+  }
+}
+~~~
+
+- OR28 under #699 names effort, so it carries `launch-effort` (S240's mark). It drops "Different model not required.". S187's "no different-model rule" arm is then #699 QA's to re-derive. The sentence is D3-independent: it governs ordinary Review dispatch, and the A54 panel's floor is stated in `model-choice` (A96). Green in the scratch tree: S187, S180, S240, S311 (with the new pin).
+
+**Every other byte pin that #735's PR trips.** [V] Searched: every `*-substitutions.json`, `wip-706-substitutions.py`, `stage-selection-647.py` (S548), `temporary-panel-645.py` (S593), `role-stage-599.py` (S415), `merge-risk-646.py` (S626, S659), `review-findings-734.py` (S715), `old-role-name-685.py` (S757), `orchestrator-core-pins.tsv` (S311), the behaviour stamp (S323, S335), and every sha256 or whole-file comparison under `test/fixtures` that names a file in A97's PR split. Only these trip:
+
+1. S627, S725, S626, S311: covered by the pairs above. No further stipulation.
+2. **S323, S335 (behaviour stamp) and S548's stamp digest.** Any `ORCHESTRATOR.md` edit makes the stamp stale. This is not stipulable: it needs a genuine run. [A] Use the established order (A58 addendum, A72 addendum 1): (1) final rule bytes; (2) the orchestrator runs `test/behavior/orchestrator-diff.sh` once and commits the stamp; (3) S548's `SNAPSHOTS` stamp entry is re-pinned to that digest, with a `Previous stamp snapshot` comment. OB28 (`same_or_stronger`) stays valid under `>=`. #699 re-runs the same order.
+3. **S548 `SNAPSHOTS['lib/model-record.sh']`.** This is a whole-file hash frozen by #647, and `lib/model-record.sh` is not a #706 path. `marker_emit` gains the `launch-effort` argument (A95), so it trips. It is code, so it is not stipulated. [A] Re-pin once from the final reviewed bytes, in the same step (3) as the stamp. This is A57 addendum precedent: SNAPSHOTS re-pins are test data in the PR, and the Developer owns them.
+4. **S593 `preservation_checks` (`temporary-panel-645.py`).** It byte-pins every file under `skills/pre-merge-review/` against `b22b476` plus `SUBSTITUTIONS` plus #706 `TABLE`. #735 edits `SKILL.md` ("Model choice"), `model-record-gate.sh` and `model-record-emit.sh`, so all three trip. `orchestrator-rules.tsv` is covered by the pairs. **Reserved [M]**: this is the same RESERVED-PROTECTION EDIT as A89 addendum 2 (A54 D6). The recommendation is the same as there: option A, documented `SUBSTITUTIONS` pairs per path, keeping byte-exact protection of a merge guard. The pairs are written from the reviewed final bytes under the maintainer's decision, as for #828 (D853-10). Option B releases the three paths. Panel-ineligible: protection decision.
+5. **S415 AC7 (`role-stage-599.py` `compatibility`).** `compliance-evidence.sh` is pinned as code lines identical to the merge base, so gate 2 through the Module trips it. The gate is pinned as "every merge-base code line survives", so the additive pair check passes, but any edited merge-base code line trips. [A] As A89 addendum 2 did for the gate: move `compliance-evidence.sh` to the same "survives plus closed allowlist" form, with an allowlist of the exact merge-base lines that #735 edits, labelled `#735`. Add any edited gate line to the gate's list. The allowlist entries are merge-base bytes, not candidate bytes. The emitter arm (stage-only output unchanged without `--launch-effort`) holds as is.
+6. **S659 B subset (`merge-risk-646.py`).** `skills/model-choice/SKILL.md`, `lib/model-record.sh` and `model-record-emit.sh` are pinned byte-identical to A `5117885` ("ordinary floor/marker source changed"). #735 rewrites all three by design (F87). **Reserved [M]**: this is #646's protected proposal suite. Recommendation: release these three paths from the B-subset byte check, labelled `#735 (A95, A97)`. Keep the emitter-output arm, which still pins the effort-free marker without `--launch-effort`. S981 and S980 now guard `model-choice`'s content. Alternative: literal pairs for a whole-section rewrite. That is large, so it is not recommended. Panel-ineligible: protection decision.
+7. **S757 (`old-role-name-685.py`) and S90.** S90 requires `test/fixtures/baseline/CHANGES.md.snapshot` to equal `CHANGES.md`, and S757 pins the snapshot's sha256 (`a7465dd5…`, unchanged since v0.9.0). #735 moves two meaning versions in `CHANGES.md`, so both the snapshot and the hash move. [A] Refresh the snapshot in the same PR and re-pin S757's hash from the final `CHANGES.md` bytes. That hash only witnessed that #685 itself added no entry. The text arm (`#685` absent) keeps that intent. The `CHANGES.md` text is not stipulated here. If the maintainer wants it stipulated before the Developer writes it, that is one more Architect step.
+8. **S715 (`review-findings-734.py`).** It pins the sha256 of `policy/MODEL-SCORES-2026-11-11.md`. Under D7's recommendation (same file, new section) it trips when the D1 rows land. Under the alternative (a new dated file) it does not. **Reserved [M]**: D1 and D7. The new hash is a function of the maintainer's own rows and is re-pinned in the commit that adds them (A60 P2 step 1: table updates are protected maintainer decisions).
+
+Not tripped: `check-core-rule-copies.sh` (no rule text is copied); the S774-S779 README inventory (a token list, not bytes; under D7's alternative the old table path token needs a decision with D7); `hooks/agent-dispatch.py` (its `KNOWN_FLAGS` lacks `--launch-effort`, but under OR31 an in-session dispatch prompt never carries it: only process launches set an effort).
+
+**Violated when:** the Developer or QA writes OR28, OR29, OR31, the OR29 TSV row, the role-contracts sentence or the OR29 pin with any byte other than the ones above; a pin is computed from the candidate file instead of from this text; `TABLE` still composes through 695; a reserved item (4, 6, 8) is settled without the maintainer.
