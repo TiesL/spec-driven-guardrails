@@ -57,7 +57,7 @@ for file in "$prd" "$scenarios"; do
 done
 [ "$errors" -eq 0 ] || exit 1
 
-# The one reader of a spec file (A91). It runs once per file and prints one
+# The one reader of a spec file. It runs once per file and prints one
 # tab-separated row per finding, in file order: kind, line number, free text.
 #
 #   id <line> <ID>                    an ID heading outside a code fence
