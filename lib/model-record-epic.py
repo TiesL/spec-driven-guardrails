@@ -625,7 +625,7 @@ def recognize(gate, number, root):
         return legacy()
     epic = int(m[1])
     manual, scopes = r.all(r.overrides, [epic_rows, issues + pr_rows])
-    if (manual or 'single-session' in scopes) and epic not in notes:
+    if (manual or any(not x.startswith('skip=') for x in scopes)) and epic not in notes:
         return legacy()
     repository = r.api(repo)
     if not isinstance(repository, dict) or repository.get('full_name') != repo or not isinstance(repository.get('default_branch'), str):
