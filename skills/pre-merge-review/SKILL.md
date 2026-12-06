@@ -100,22 +100,26 @@ evidence is the wrong way to guess).
 
 ## Model choice
 
-See the `model-choice` skill for the canonical principle (floor + cost,
-stated qualitatively, never a model name) and how it applies across every
-pipeline stage. This review is that skill's Review-stage instance: choose
-a model that is **at least as capable as the model that did
-Implementation** (#392). A different model is not required, and a legacy
-`same-model-exception` is ignored. Within that floor, the cheapest model
-that clears it. The floor is judged on the model alone: effort is neither
-chosen nor checked (#424; the limit is stated in `model-choice`). Record
-which model reviewed, always, not only when it deviates from what's obvious, as a
-Review marker with `floor-basis`. Produce it with
+See the `model-choice` skill for the canonical principle (a task-specific
+floor stated as a floor score, the score table as evidence, cost among the
+choices that clear it) and how it applies across every pipeline stage. This
+review is that skill's Review-stage instance: choose a model and effort whose
+table score is **at least Implementation's looked-up table score** (#735).
+The score table is `policy/MODEL-SCORES.md`, read through the id mapping
+`policy/model-ids.tsv` at the effort each marker records as `launch-effort`.
+A different model is not required, and a legacy `same-model-exception` is
+ignored. Within that floor, take the cheapest choice that clears it. When no
+entry is found or nothing available clears it, refer the choice to the
+maintainer. Record which model reviewed, always, not only when it deviates
+from what's obvious, as a Review marker with `floor-basis`. Produce it with
 `.claude/skills/pre-merge-review/model-record-emit.sh --role Reviewer --model <your
-exact model id> --floor-basis '<sentence>'` and paste the output unchanged; never
+exact model id> --floor-basis '<sentence>'`, plus `--launch-effort <label>`
+when your dispatch set that effort (the dispatch prompt's command carries
+it; never add it from your own guess), and paste the output unchanged; never
 type a marker by hand. Run it from the project root: the path goes through
 the project's installed skill (the guardrails repo installs its own skills
 the same way). `floor-basis` is required on every Review marker:
-one sentence on why this model clears Implementation's. The format and its
+one sentence on why this choice clears Implementation's. The format and its
 grammar are owned by `model-choice` ("Machine-readable form", "Marker
 grammar"). The gate checks that `floor-basis` is present, never what it
 says.
@@ -124,8 +128,13 @@ Run `skills/pre-merge-review/model-record-gate.sh <pr-number>` to check
 that every stage — not only this one — has a matching marker somewhere in
 the PR or the issue(s) it closes. A missing stage is a finding, the same
 non-blocking shape as every other gate here. The gate also flags a
-Review marker without `floor-basis`. It can't rank two different models,
-so for those the capability ordering stays your recorded judgment.
+Review marker without `floor-basis`. The gate and `compliance-evidence.sh`
+(gate 2) check the Review pair through the score table: Review's table score
+against Implementation's. A pair below it is a `floor not met` finding (gate
+2 `not-evidenced`); a lookup that finds no entry, or a Review marker without
+`launch-effort`, is `floor not established` (gate 2 `indeterminate`). These
+lines are `model-record:` findings and never block a merge. Whether a
+self-reported model or effort is true stays your recorded judgment.
 
 In a project that answers `process-multi-agent-roles` yes, the gate also
 prints a `role-played: ` line when one session played the pipeline's roles
