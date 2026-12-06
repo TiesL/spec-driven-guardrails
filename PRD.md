@@ -3376,6 +3376,61 @@ design decision for the Architect. An adopter who launches Codex roles by their
 own command or config is not changed by SDG: F81 binds SDG's own launch and its
 documentation.
 
+### F87 — The maintainer's score table drives every role's model choice (issue #735; epic #907)
+
+**Covered by:** pending (#735)
+
+**Serves:** #735 AC1-AC2; A95, A97.
+**Status: PROPOSED.** Contract text under `skills/` and `policy/` is
+maintainer-reserved, so this reaches `main` only through the maintainer's
+merge, on the epic's release branch `release/907-score-driven-model-choice`.
+
+Model choice used to be qualitative only: every stage's floor was stated in
+words and never named a model or tier, the Review floor was judged on the
+model alone, and effort was neither chosen nor checked. The maintainer's score
+table (`policy/MODEL-SCORES-2026-11-11.md`, tracked since #734) is keyed by
+model and effort, and the maintainer decided on 2026-11-24 that it drives the
+choice for every role. F87 states the resulting rule once, in `model-choice`
+and `pre-merge-review`, and removes the contradicting text.
+
+1. **Floor, evidence, cost.** For Product, Architect, QA, Developer and
+   Reviewer, the chooser judges what this job's output has to survive (the
+   floor stays task-specific), takes the capability evidence from the table's
+   exact model and effort entry, and still picks the cheapest choice among
+   those that clear the floor. No skill, rule, template or prompt fixes a
+   model, tier or score as a floor; "Never name a model or tier" is restated
+   so that it no longer contradicts a score lookup (A95).
+2. **Review against Implementation.** Review's comparison with Implementation
+   is a table lookup, not a judgment on the model name. A missing or ambiguous
+   author or candidate entry never establishes that the floor is met: the
+   choice is referred to the maintainer. In #735 the Review floor is at least
+   Implementation's score; F88 (#699) tightens the comparison. No score is
+   read from a model name, a neighboring model or effort, or an external index.
+3. **Scores come from the maintainer.** The rows for the current Codex 6.2
+   models, and for any other routed model and effort combination missing from
+   the table, are supplied or confirmed by the maintainer, each with its source
+   date and exact model and effort identity. The work does not invent or copy
+   a value. Until a needed score is supplied, that combination cannot be
+   selected through a score-based floor. Which efforts count as routed depends
+   on how an unrecorded effort is handled (pending D2), and which file or
+   section holds the new rows is pending D7; the scores themselves are D1.
+4. **Recording.** The role contracts and `model-choice` require each stage's
+   report to record the applicable floor, the selected entry and its score and
+   the cost reason. This is contract text a reviewer can check for presence.
+   Whether a floor was set well is a judgment and is not gated. Review's pair
+   is the one comparison a script checks: `model-record-gate.sh` and
+   `compliance-evidence.sh` read it through one lookup Module (A97).
+5. **One consistent rule.** `model-choice`, `pre-merge-review`, the role
+   contracts, the orchestrator's rules and the scenarios that state the old
+   qualitative-only and model-only rules are changed together, so no live
+   instruction contradicts the new one.
+6. **#646 F71 stays intact.** F71's diversity preference and its numbered
+   exception are not changed: F87 adds no veto and no exception.
+
+**Out of scope for F87:** the strictly-higher-and-different Review comparison,
+the diversity preferences and the per-job estimate (F88, #699), and the F71
+text.
+
 ## Non-functional characteristics
 
 ### Security
