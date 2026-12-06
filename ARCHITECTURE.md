@@ -19043,3 +19043,43 @@ Loop-back from D6 (finding `d6-s548-waiver-authority-pins`, OR18). Class confirm
   **Recommendation: yes.** Record it as an accepted risk. It adds no mechanical capability beyond `single-session`, AC4 asks for it, and the record is visible to the Reviewer. Early signal: a `not-a-work-item` record on an issue that has `### AC<n>` headings. Alternative: the gate honours `not-a-work-item` only from the closing issue's own comments, the same rule as link 4. That is tighter and consistent with AC2, but it costs a per-source distinction in `model-record-gate.sh` and a new design round.
 
 **Violated when:** S548 or S593 is re-pinned before the final bytes; S593's pin changes without the Q1 answer; any D1 mutant survives; S415 or S659 accept a deleted or changed protected line outside the named #759 lines.
+
+#### A90 addendum 2 (Architect, Planning loop-back, 2026-12-06): F1, D1's gate scope-`case` rule against its own route
+
+Loop-back from QA's Test report (finding F1, OR17/OR18). Class confirmed: `design`. Addendum 1 D1 says "no `case "$scope"` lists a scope literal" with no qualifier, and its route says "no Developer code change". The head gate breaks the rule at `skills/pre-merge-review/model-record-gate.sh:551`, `case "$scope" in single-session) waived_single=1;; *) waived_other=1;; esac`. QA implemented the rule as written; the test is not wrong (`test` excluded). The gate follows A90 Decision 3 (`code` excluded). No AC is affected (`spec` excluded). The two clauses of one design entry disagree, so the fix starts at the design. Evidence: head `c6fe0f8`; `lib/model-record.sh`, `pipeline-override.sh` and `skills/pre-merge-review/` are byte-identical to `b599b87`. Tags: [V] verified, [A] Architect decision. Addendum 1's text above is not edited; this addendum amends D1's gate clause and the Route.
+
+- **The rule gives way, not the gate.** [A] The protection D1 exists for is waiver authority: only the lib decides whether a scope is accepted and in which class, and only the `whole` class sets `waive_all`. Line 551 decides neither. It runs only after `waive_all=1`, inside `if [ "$(po_scope_class "$scope")" = whole ]; then`, and only chooses which waiver line is printed. A90 Decision 3 requires that line to name the scope, one line per distinct `whole` scope, in closed-list order (`single-session` first; S962 asserts the order).
+  - [V] `po_scope_class` prints only the class, not a position in the list, so the gate cannot get closed-list order from the lib.
+  - A literal-free gate would need one of two things. The first is a second ordered `whole` list in the lib, which is a second definition (against P1/A1) and breaks the three-arm structure S548 and S960 pin. The second is a change to Decision 3's order, which changes S962. Both cost more than the defect.
+  - A Developer rewrite of line 551 as a non-`case` test (`[ "$scope" = single-session ] && ...`) passes the rule's letter, as QA showed on a scratch text, and keeps the same knowledge. That is cosmetic, and it shows the unqualified rule is a syntactic proxy, not the invariant.
+- **D1's gate clause, restated.** [A] Replace "no `case "$scope"` lists a scope literal" with the following. A gate code line that opens a `case` on `$scope` is allowed only when all three hold. Otherwise it is the defect, with the existing diagnostic `gate case "$scope" lists a scope literal`.
+  1. *Position.* It is the waiver-line selector. Its preceding code line is exactly `waive_all=1`, and the code line before that matches `if [ "$(po_scope_class "$scope")" = whole ]; then`.
+  2. *Literals.* Each arm pattern is `*` or a single value that the sourced lib's `po_scope_class` classes `whole`.
+  3. *Effect.* Each arm body is only `waived_single=1` or `waived_other=1`. No arm sets `waive_all`, `skipped`, `findings`, `child_single` or any other variable, and no arm runs a command.
+- **The fallback for a direct `scope` read.** [V] With the unqualified rule, addendum 1's fallback (a direct `rec_field "$line" scope` read with a seven-scope `case`) could never pass, because that `case` lists literals. Under the restated clause it still cannot pass: it is outside the selector position. [A] This is intended. A direct scope read in the gate is always a defect, because a seven-scope `case` in the gate is a second definition. The `decided-by`/`reason` fallback (a non-blank `case` per read) stays as written. Mutant 9 keeps its own diagnostic.
+- **Nothing is weakened.** [A] Every other D1 clause stands unchanged: the closed list, the guards, every override read through `rec_override_scope`, `waive_all=1` only on or directly under the `whole` condition, one definition (S960), no panel authority, and the nine mutants.
+  - [V] Mutant 8 is appended at the end of the gate, so it fails Position and is still rejected with its own diagnostic.
+  - QA adds two boundary controls. Each must change the source and be rejected with the same diagnostic:
+    - (8a) line 551 replaced by `case "$scope" in panel-vote) waive_all=1;; esac`, which fails Literals and Effect;
+    - (8b) line 551 with an extra arm `skip=Test) waived_other=1;;`, which fails Literals.
+  - Control: the head gate gives no `lists a scope literal` line.
+- **Accepted coupling.** [A] The gate's waiver text knows the two `whole` names: the selector and the two `echo_waiver` lines (Decision 3). A third `whole` scope added to the lib without a gate change would be printed with the `not-a-work-item` text through `*)`. A new scope is a design change (an A90-style entry), and that entry must change the selector, `echo_waiver` and S962. Revisit when a third `whole` scope is proposed.
+- **Falsifying check (F1).** On the head, `bash test/cases/s548_stage_selection.sh` prints no `gate case "$scope" lists a scope literal` line. Mutant 8, 8a and 8b each still print that diagnostic.
+
+**Route (replaces addendum 1's Route; Q1 and Q2 answered "as recommended", 2026-12-06).** QA, then Developer, then a fresh Reviewer. The Developer makes no code change, so the bytes of `lib/model-record.sh`, `pipeline-override.sh`, `skills/pre-merge-review/model-record-gate.sh` and `skills/pre-merge-review/SKILL.md` at `c6fe0f8` are final. [V] They are byte-identical to `b599b87`.
+1. **QA, one Test dispatch.**
+   - *F1.* Narrow S548's gate scope-`case` check to the restated clause. Add controls 8a and 8b and the head-gate control. Update S548's "Amended by #759" bullet to the restated wording, and record the direct-scope-read note.
+   - *SNAPSHOTS (D1, after Q2).* Re-pin `lib/model-record.sh` and `pipeline-override.sh` to their bytes at `c6fe0f8`. The other six entries, the byte-mutation controls and the eight-entry count stay.
+   - *D4 (Q1).* In S593 and `test/fixtures/temporary-panel-645.py`:
+     - keep `pipeline-override.sh`, `model-record-gate.sh` and `SKILL.md` pinned through exact count-1 #759 substitution pairs from these bytes;
+     - release `issue-structure-gate.sh`, labelled `A90 (#759)`;
+     - keep base `b22b476`;
+     - keep the per-pair and released-set controls (four released paths).
+   - *Q2.* No oracle changes, so no scenario text changes. The accepted risk is recorded here: a `not-a-work-item` record waives every role-play finding, also when posted after link 4 fired, from every source the gate reads, and whether or not the issue has ACs. Early signal: such a record on an issue with `### AC<n>` headings.
+   - QA reports S548, S593 and S415 green, with S587 red only on the exercise-document clauses.
+2. **Developer.** Change `test/behavior/stage-selection-scenarios.md:190` to QA's S587 strategy text (A51 split). Make no code change. Then run D6 on one clean committed head: `./check --no-tests`, plus S548, S587, S593, S415, S659, S534, S819 and S956-S963, all green. Promote per A11.
+3. **Fresh Reviewer.** Review A90 with addenda 1 and 2, and Q1 and Q2 as recorded decisions. Check that S593's pin changed only as Q1 states.
+
+If the Developer's D6 finds any of the four files must change, the QA re-pin is stale. That is a loop-back to QA, not a Developer re-pin.
+
+**Violated when:** S548 accepts a `case "$scope"` outside the selector position, with a non-`whole` literal or with an arm that sets anything but `waived_single`/`waived_other`; mutant 8, 8a or 8b passes; the SNAPSHOTS or S593 pairs are taken from bytes other than the final ones.
