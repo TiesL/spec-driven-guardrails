@@ -17027,3 +17027,59 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - When: `pending-changes.sh <project>` runs.
 - Then: stdout contains "Record a ja/nee answer per change in WORKFLOW-ADOPTIE.md." and is byte-identical to the output of da9682f, committed as `test/fixtures/pending-531-old-file.golden` (the `ja/nee` instruction, the substantiation notice and the pre-migration notice, each naming `WORKFLOW-ADOPTIE.md`); stderr is empty. Preservation: green on the base.
 - Seam: `pending-changes.sh <project>`, stdout and stderr; case `test/cases/s954_pending_old_file_unchanged.sh`.
+
+### S956 — a closing issue marked `not-a-work-item` in its own comments skips link 4 with one line, and removing the record brings the findings back (#759 AC1, AC3)
+**Covers:** F29, F38
+- Given: PR 246 closing #100, whose body has no `### AC<n>` heading and no `**Covers:**` field; a fake `gh` serving `pulls/246`, `issues/100` and `issues/100/comments`. Comments, in turn: three comments, one of them the writer's own post (a valid `pipeline-override` record with `scope="not-a-work-item"`, a blank line, plain text); the same comments without the record; the record posted again.
+- When: `issue-structure-gate.sh 246` runs on each.
+- Then: with the record, stdout is exactly `issue-structure: #100 is marked not-a-work-item by a pipeline-override record; link 4 skipped`, stderr is empty, exit 0, and the gate read `issues/100/comments`; without it, both link-4 findings for #100 are printed (no AC heading, no `Covers:` field) and no skip line; with the record posted again, the skip line is back and no finding.
+- Seam: `issue-structure-gate.sh <pr>`, stdout, stderr and the fake `gh` call log; case `test/cases/s956_link4_skip_marked_issue.sh`.
+
+### S957 — a `not-a-work-item` record anywhere but the closing issue's own comments never marks it (#759 AC2)
+**Covers:** F29
+- Given: PR 246 closing #100 (no AC heading, no `Covers:` field, no record in its own comments), a fake `gh` that answers every place a record could sit. The record is put, in turn: in the PR description; in a PR comment (`issues/246/comments`); in a PR review (`pulls/246/reviews`); in the comments of an unrelated issue #555; in #100's own body. Separately, a PR closing #100 and #101, where only #100's own comments hold the record.
+- When: `issue-structure-gate.sh 246` runs on each.
+- Then: for every misplaced record, both link-4 findings for #100 are printed, there is no skip line, exit 0, and the call log has no read of `issues/246/comments`, `pulls/246/reviews` or `issues/555/comments`; for the two-issue PR, #100 gets the skip line and no finding, and #101 gets both findings and no skip line.
+- Seam: `issue-structure-gate.sh <pr>`, stdout and the fake `gh` call log; case `test/cases/s957_link4_record_elsewhere_never_marks.sh`.
+
+### S958 — only a live, valid `not-a-work-item` record marks an issue: a quoted record, another scope, a near-miss or a blank value does not, and an epic or a well-formed issue is unaffected (#759 AC1, AC2; A90 decision 4)
+**Covers:** F29, F38
+- Given: closing issue #100 with no AC heading and no `Covers:` field. Its own comments hold, one kind at a time: the record inside a backtick fence, a tilde fence, a blockquote, an indented code block and a code span; the record with text before it and after it on its line; `scope="single-session"`; `scope="skip=Test"`; `skip=`; `Not-a-work-item`; `not-a-work-items`; an empty scope; a blank `decided-by`; a blank `reason`; a reason holding double quotes; no scope attribute; a `model-record` marker. Separately: a fenced record followed by a live one; the record on an issue labelled `epic` with an unfilled Work items list; the record on a well-formed work item.
+- When: `issue-structure-gate.sh 246` runs on each.
+- Then: each look-alike leaves both link-4 findings and prints no skip line, exit 0; a live record after a fenced one still gives exactly the skip line; the epic still gets its "epic with no linked work items" finding and no skip line, and its comments are not read; the well-formed work item prints nothing and its comments are not read.
+- Seam: `issue-structure-gate.sh <pr>`, stdout and the fake `gh` call log; case `test/cases/s958_link4_look_alikes_never_mark.sh`.
+
+### S959 — a failed comment read never hides a link-4 finding: the finding stays, a warning names the issue and the cause, and the exit stays 0 (#759 AC7)
+**Covers:** F29
+- Given: closing issue #100 with no AC heading and no `Covers:` field, whose comments hold a valid `not-a-work-item` record that a working read would honour. In turn: the comments call fails (HTTP 403); the gate runs from a copy with no `lib/` beside it (the record reader is missing); a PR closing #100 and #101 where only #100's comments are unreadable and #101 carries the record.
+- When: `issue-structure-gate.sh 246` runs on each.
+- Then: both link-4 findings for #100 are printed on stdout, no skip line for #100, exit 0; stderr carries `warning: issue-structure-gate couldn't read issue #100's comments (no network or no access), so a not-a-work-item record can't apply; link 4 is still reported.` for the failed call, and the same line with the cause `record reader not found` for the missing reader; in the two-issue run #101 still gets its skip line and #100 its findings and its warning.
+- Seam: `issue-structure-gate.sh <pr>`, stdout, stderr, exit status, a fake `gh` and a sandbox copy of the gate; case `test/cases/s959_link4_failed_read_keeps_findings.sh`.
+
+### S960 — `lib/model-record.sh` owns the closed scope list: `po_scope_class` and `rec_override_scope` accept exactly the seven scopes, and no other file holds the list (#759 AC4; A90 decisions 2, 3)
+**Covers:** F38
+- Given: `lib/model-record.sh` sourced; the seven scopes (`single-session`, `not-a-work-item`, `skip=` plus each of the five stage names); near-miss values (`not-a-work-items`, `Not-a-work-item`, `NOT-A-WORK-ITEM`, trailing or leading blanks, `skip=`, `skip=planning`, `skip=Deploy`, `skip=Test|skip=Review`, the empty string, no argument); valid and invalid override lines (blank `decided-by`, blank `reason`, unknown scope, empty scope, a missing attribute, a different attribute order); the code lines (comments excluded) of `pipeline-override.sh`, `skills/pre-merge-review/model-record-gate.sh` and `lib/model-record-epic.py`.
+- When: `po_scope_class` and `rec_override_scope` run on each, and the three files are searched.
+- Then: `po_scope_class` prints `whole` for `single-session` and `not-a-work-item` and `skip` for each stage scope, exit 0; for every other value it prints nothing and returns 1; `rec_override_scope` prints the scope and returns 0 for a valid line of any of the seven scopes, and prints nothing and returns 1 for every invalid line; none of the three files holds a `skip=Discovery|skip=Planning` alternation in code, and the epic helper names neither `single-session` nor `not-a-work-item`.
+- Seam: the two functions' stdout and status, and the source text of the three files; case `test/cases/s960_scope_list_one_definition_in_lib.sh`.
+
+### S961 — `pipeline-override.sh` writes the `not-a-work-item` record, and refuses it combined with any other scope in either order (#759 AC5)
+**Covers:** F38
+- Given: `pipeline-override.sh` with an injected `gh` that records its argv and stdin (`PIPELINE_OVERRIDE_GH`), and the record reader.
+- When: it runs `42 --scope not-a-work-item --decided-by human --reason 'adoption setup, not a work item'`, also with `--dry-run`, with no `--decided-by`, with no `--reason`; with `--scope not-a-work-item` and each of `single-session` and the five `skip=<Stage>` scopes in both orders; with the scope twice; with three scopes; with an unknown scope; and `--help`.
+- Then: the comment posted by one `issue comment 42 --body-file -` call starts with exactly `<!-- pipeline-override: decided-by="human" scope="not-a-work-item" reason="adoption setup, not a work item" -->` and holds that one record, a blank line and a plain-text line; `--dry-run` prints the same record and calls nothing; a missing `--decided-by` or `--reason` exits 2 and posts nothing; each combination exits 2, prints nothing on stdout and one line on stderr, `pipeline-override: --scope not-a-work-item stands alone; do not combine it with another --scope.` (the same form with `single-session` for that scope), and posts nothing; the unknown-scope refusal and `--help` name `not-a-work-item`.
+- Seam: `pipeline-override.sh` stdout, stderr, exit status and the stub's call log and stdin; case `test/cases/s961_override_writes_not_a_work_item.sh`.
+
+### S962 — `model-record-gate.sh` accepts `not-a-work-item` like `single-session`: no near-miss, no stage records expected, a waiver line naming the scope, in the main path and in `--epic-overrides` (#759 AC4)
+**Covers:** F38
+- Given: a project opted in to `process-multi-agent-roles` (and one not opted in), PR 246 closing #239, a fake `gh` serving the PR, its comments and reviews and #239's comments. Worlds: #239 holds a valid `not-a-work-item` record and no stage record exists anywhere; the same with all five stage markers in one PR comment; both a `not-a-work-item` and a `single-session` record; a `not-a-work-item` record with a blank reason; the not-opted-in project. Separately, the `--epic-overrides` filter fed records of `single-session`, `not-a-work-item`, `skip=Test`, an unknown scope, a blank reason and a quoted record.
+- When: the gate runs on PR 246 from the project, and `model-record-gate.sh --epic-overrides` reads the records on stdin.
+- Then: for the first world the output equals the gate's output on the same world with a `single-session` record, with the scope name swapped; it holds `model-record: a pipeline-override (scope=not-a-work-item) waived the role-play findings`, no `role-played:` line and no near-miss; the five-markers world gives the same; with both records the output has the `single-session` waiver line and then the `not-a-work-item` one, one each; the blank reason is a near-miss and waives nothing; the not-opted-in project gets no role-play or waiver line; `--epic-overrides` prints `single-session`, `not-a-work-item` and `skip=Test`, one per line in that order, and nothing for the unknown scope, the blank reason or the quoted record.
+- Seam: `model-record-gate.sh <pr>` and `--epic-overrides` stdin and stdout; case `test/cases/s962_gate_accepts_not_a_work_item_scope.sh`.
+
+### S963 — the `pre-merge-review` skill tells an adopter how to resolve the link-4 finding on an issue that is not a work item (#759 AC6)
+**Covers:** F29, F38
+- Given: `skills/pre-merge-review/SKILL.md`, whitespace collapsed.
+- When: its link-4 paragraph and the scope list of its role-play paragraph are read.
+- Then: the link-4 paragraph names the `not-a-work-item` scope, gives the command `pipeline-override.sh <issue> --scope not-a-work-item --decided-by <name> --reason '<words>'`, says the record counts only in the issue's own comments, and says the PR must name the issue with a closing keyword; the role-play paragraph's scope list names `not-a-work-item` beside `single-session` and `skip=<Stage>`.
+- Seam: the published skill text; case `test/cases/s963_skill_names_not_a_work_item.sh`.
