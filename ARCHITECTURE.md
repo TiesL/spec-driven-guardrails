@@ -967,7 +967,7 @@ A29 #415, A30 #409); each is recorded in its own item's PR.
 - **Violated when:** a script, skill or the orchestrator tells a role to pass `--effort`, or a finding or verdict reads an `effort` attribute.
 
 #### A33 addendum (2026-12-06) — a launcher-recorded effort, and the limit replaced (#735, #699; epic #907)
-Proposed with A95. Under every D2 answer that records an effort, a new attribute `launch-effort`, set only by the launcher, carries the effort (A95, Effort). The legacy `effort` attribute and the `--effort` flag stay as A33 states: read and ignored, with the one stderr line. A33's "Violated when" stands for those two names. The limit (A33a), "effort is neither chosen nor checked, so the same model at a lower effort meets the floor", is replaced by A95's D2 rule once #735's PR lands. That holds for every branch designed there: under D2-c the effort is still unrecorded, but an unrecorded effort then refers instead of passing.
+Proposed with A95. Under every D2 answer that records an effort, a new attribute `launch-effort`, set only by the launcher, carries the effort (A95, Effort). The legacy `effort` attribute and the `--effort` flag stay as A33 states: read and ignored, with the one stderr line. A33's "Violated when" stands for those two names. The limit (A33a), "effort is neither chosen nor checked, so the same model at a lower effort meets the floor", is replaced by A95's D2 rule once #735's PR lands. That holds for every branch designed there: under D2-c the effort is still unrecorded, but an unrecorded effort then refers instead of passing. A33a's own trigger, "Revisit when the dispatch tool gains an effort parameter", fired on 2026-12-06: the in-session dispatch tool takes an `effort` argument (#907, issue comment 7457761742; A95, Effort; A97 addendum 2).
 
 ### A31 — The record grammar v2 reader, initially beside the former parser (#425, slice V4 of #411; A31a, A32a)
 - **Why (at V4):** the former walker (`former stage lookup`, `former classification scan`, `former attribute tokenizer`) tokenizes quotes, `-->` and `<!--` across lines, which is where the #405 defect classes (a `>` or odd quote in a value, an open quote, a split record) came from. A record is now one whole line from a closed value set, so there is nothing to tokenize and nothing that can swallow a later record.
@@ -18244,7 +18244,7 @@ Loop-back from CI on PR #889 head `c028738` (finding class `design`, OR18; findi
 
 Status: **Planning**, Architect, 2026-12-06, on `wip/735-score-table-drives-model-choice` at base `da9682f`. One design pass for #735 (this entry and A97) and #699 (A96, the A54 addendum). Open maintainer decisions D1-D5 are on #907 (https://github.com/TiesL/spec-driven-guardrails/issues/907#issuecomment-7447951955); this entry adds D7. Where an open answer changes the design, each branch is designed below and none is decided here. Everything this entry proposes under `skills/`, `policy/`, `CHANGES.md` and `ORCHESTRATOR.md` is reserved contract text and reaches `main` only through the maintainer's merge.
 
-**The collision.** Two live rules cannot both stand. `model-choice` says a floor is qualitative and never names a model or tier, and the Review floor is judged on the model alone with effort neither chosen nor checked (A24, A33, A33a, OR28, OR29). #735 makes the maintainer's table, keyed by model and effort, the decision source for every role. The runtime records no effort, and in-session dispatch cannot set one.
+**The collision.** Two live rules cannot both stand. `model-choice` says a floor is qualitative and never names a model or tier, and the Review floor is judged on the model alone with effort neither chosen nor checked (A24, A33, A33a, OR28, OR29). #735 makes the maintainer's table, keyed by model and effort, the decision source for every role. No marker records an effort today. (As first written this entry also said that in-session dispatch cannot set one; the 2026-12-06 runtime findings show it can. See Effort, below, and A97 addendum 2.)
 
 **Rule: three parts, three owners.** This replaces the floor-plus-cost principle in `model-choice` and is stated there once.
 1. *Floor: task-specific, judged per job.* The chooser judges what this job's output has to survive, exactly as today (the per-stage table in `model-choice` keeps its qualitative rows). It then states that judgment as a **floor score**: the lowest score in the tracked table it judges enough for this job. A floor score is a number chosen at dispatch time against the current table. No skill, rule, template or prompt fixes a floor score, a model or a tier. That is what survives new model releases: the instruction names nothing that ages; the table, which does age, is maintained data.
@@ -18257,7 +18257,7 @@ Review is the only stage whose floor is anchored to a predecessor: its floor com
 **Lookup Module: `lib/model-scores.sh` (new, sourced, bash 3.2).** It owns the table and mapping paths (one relative-path constant each, resolved from the symlink-resolved clone like `lib/model-record.sh`), parsing, the unrecorded-effort rule and the comparison. Interface:
 - `ms_lookup <table> <mapping> <runtime-id> <launch-effort-or-empty> <side>`, where `<side>` is `author` or `candidate`. Prints `ok TAB <table-model> TAB <provider> TAB <effort-used> TAB <score>` or `gap TAB <code> TAB <detail>`.
 - `ms_compare <table> <mapping> <author-id> <author-effort> <reviewer-id> <reviewer-effort>`. Prints `pass`, `fail` or `gap`, each with one detail line that names both models, the rows used and both scores (or the gap code).
-- Closed gap codes: `table-missing`, `table-invalid`, `id-unmapped`, `id-ambiguous`, `entry-missing`, `entry-ambiguous`, and under D2-c only `effort-unrecorded`.
+- Closed gap codes: `table-missing`, `table-invalid`, `id-unmapped`, `id-ambiguous`, `entry-missing`, `entry-ambiguous`, and under D2-c only `effort-unrecorded` (the recommended answer since A97 addendum 2).
 - The paths are parameters, so a test passes fixture files. There is no environment override: callers pass the two constants. (A89 addendum 1 rejected an environment override of a guard input for the same reason.)
 - Callers: `model-record-gate.sh` and `compliance-evidence.sh` gate 2 (A97). Deletion test: without the Module both scripts would each parse a Markdown table and a mapping and each own the effort rule, so the complexity would reappear in two places.
 - Text commands carry the `LC_ALL=C` prefix and `grep -a` (A32c form), although the inputs are repository files, not GitHub text.
@@ -18268,14 +18268,29 @@ Review is the only stage whose floor is anchored to a predecessor: its floor com
 
 **Where new rows go (D7, new, reserved).** Recommendation: the same file, `policy/MODEL-SCORES-2026-11-11.md`, gets a new section per supply, for example `## OpenAI GPT 6.2 models`. Each new section has its own `Source:` line with the date the maintainer supplied or confirmed the values and the exact model/effort identity (#735 AC1). This keeps one path for the skills, the Module, #699 AC2 and F71, which names the file. Cost: the date in the file name is no longer the date of every row. F71's inert pin would need re-pinning on acceptance anyway (A60 P2 step 1: table updates are protected maintainer decisions). Alternative: a new dated file that replaces the old one as the source. Then the path constant, the skills, README and #699 AC2's named path all move, and F71 keeps naming the old file.
 
-**Effort (D2).** Facts: in-session dispatch takes no effort argument (OR29). `codex-role-launch.sh` lets the caller set `-c model_reasoning_effort=...`. A Claude process child has an effort only if its launch command sets one explicitly. #405 W2 found the efforts claimed in markers were wrong (A33). The table's Claude scores depend heavily on effort (one model spans 35-59), so an unrecorded effort cannot simply be ignored.
-- *Carrier, for every D2 answer that records an effort:* a new optional marker attribute `launch-effort="<label>"`, emitted by `model-record-emit.sh --launch-effort <label>` (and the matching optional argument of `marker_emit`). `<label>` is one of the table's Effort labels: `max`, `xhigh`, `high`, `medium`, `low`, `non-reasoning`. The emitter refuses any other value. The record grammar does not change: `_REC_ATTR` already admits the attribute. The legacy `effort` attribute and the `--effort` flag stay ignored exactly as A33 promised (S236), because stale prompts in adopted projects still pass guessed values. A new name keeps those guesses out of every lookup.
-- *Who supplies it:* the launcher, never the role's own guess. The orchestrator adds `--launch-effort <label>` to the emit command it gives the role (OR31) only when its own launch command set that effort. In a single-session project, the session adds it only when its own launch set it. Like `model`, the value is self-reported and unverified. The orchestrator translates between the table's label and the runtime's setting when it launches.
-- *D2-a (Product's recommendation):* an unrecorded effort uses the mapping row's `default-effort`, which the maintainer declares per runtime id. A missing default is `entry-missing`.
-- *D2-b (Architect's refined recommendation):* no declared default. An unrecorded effort uses the bracket: as `author`, the model's highest-scoring row; as `candidate` (a Reviewer, or any role being chosen against a floor score), the model's lowest-scoring row. This is one stated rule for #699 AC6.
-- *D2-c:* nothing is recorded, and every lookup without an effort is `effort-unrecorded`, so it refers. This is listed for completeness. Ignoring effort in lookups contradicts #735 AC1 and is not designed.
-- *Why D2-b over D2-a.* A declared default is the same unverifiable claim that A33 removed: the harness default can change with no change in the repository, and W2 showed that a declared value was wrong. The bracket uses only the maintainer's table. It can never pass a pair that the real efforts would fail, so it is sound, and a new model needs no extra maintained value. Cost: Claude brackets are wide, so an in-session pair usually refers. Example: Implementation `claude-sonnet-5-5` unrecorded (author side 55) against Review `claude-fable-5-2` unrecorded (candidate side 54) refers. With `launch-effort` `high` on both (42 against 62), it passes. A Review that should pass therefore has to be process-launched with an explicit effort, or referred. The pipeline already launches roles as `claude -p` or `codex exec` processes (#907's Pipeline log), so the cost falls on how the launch is written, not on how roles are run.
-- The Interface is the same under every branch: only `ms_lookup`'s handling of an empty effort differs.
+**Effort (D2).** Reworked 2026-12-06 from the maintainer-requested runtime findings (#907, issue comment 7457761742) and D1's routing answer (#735, issue comment 7456739601). The first version of this paragraph rested on "in-session dispatch takes no effort argument (OR29)", which no longer matches the tool. D2 stays open; this states the options and a recommendation.
+
+*Facts.*
+- Claude Code (`claude` 2.1.337): the effort is the `--effort` flag, else the `effortLevel` setting, else `medium`. `CLAUDE_EFFORT` is not an input. Each request records `output_config.effort` in the session transcript, subagent transcripts included. The in-session dispatch tool (Agent) takes an `effort` argument (`low` to `max`); without it the subagent runs at the session's effort.
+- Codex (`codex-cli` 0.166.0): `-c model_reasoning_effort=...`, else `~/.codex/config.toml`, else the model's `default_reasoning_level` from `~/.codex/models_cache.json`, which differs per model (`low` or `medium` today) and can change with a model version. Each rollout's `turn_context` records model and effort. Under Caveman Auto it records only the requested values (`caveman-auto`, `low`), not what Auto picked per turn.
+- D1's routing: every process launch pins model and effort. The maintainer's words name the Codex form `-c model=... -c model_reasoning_effort=...`; a Claude child takes `--model` and its effort flag. A maintainer-driven Codex session runs on Caveman Auto.
+- So an unset effort is determined, but by state outside the repository: a user setting, a config file, a per-model cache. The runtime's own record is on the local machine, not in the PR, so the gate and the collector cannot read it. A role's own claim is still the claim #405 W2 found wrong (A33). The table's Claude rows span widely (Opus 5.5: 35 to 59), so an unrecorded effort cannot be ignored (#735 AC1).
+- `role-process.sh` (#716, on `main` at `388e8f7`, not yet on this branch) launches with `--model` only and sets no effort, so D1's effort pin is not implemented yet. It writes the role's model-record command block itself.
+
+*Carrier, for every D2 answer.* A new optional marker attribute `launch-effort="<label>"`, emitted by `model-record-emit.sh --launch-effort <label>` (and the matching optional argument of `marker_emit`). `<label>` is one of the table's Effort labels: `max`, `xhigh`, `high`, `medium`, `low`, `non-reasoning`. The emitter refuses any other value. The record grammar does not change: `_REC_ATTR` already admits the attribute. The legacy `effort` attribute and the `--effort` flag stay ignored exactly as A33 promised (S236), because stale prompts in adopted projects still pass guessed values. A new name keeps those guesses out of every lookup. Codex's `ultra` has no table label (D1), so a launch at `ultra` records no `launch-effort` and is unrecorded.
+
+*Who supplies it, for every D2 answer.* The dispatcher that set the effort, never the role's own guess and never a session default. "Set" means one of two places: the launch command of a process child, or the dispatch tool's `effort` argument. The orchestrator adds `--launch-effort <label>` to the emit command it gives the role (OR31) only when its dispatch set that effort. A launcher that writes the command block itself (`role-process.sh`) writes the flag itself. In a single-session project, the session adds it only when its own launch set it. Like `model`, the value is self-reported and unverified. The dispatcher translates between the table's label and the runtime's setting.
+
+*D2 now has two parts.* Part (i) decides whether a dispatch must set the effort. Part (ii) is the rule for an unrecorded effort. The OR29 bytes depend on part (i) only (A97 addendum 2).
+- *D2-i yes (recommended):* every dispatch sets the effort. For a process launch, D1 already requires it. For an in-session dispatch, the dispatch tool's `effort` argument carries it; this extends D1 from process launches to in-session dispatch. A runtime whose in-session tool takes no effort argument (Codex `spawn_agent` was not part of the findings) process-launches a stage whose effort matters.
+- *D2-i no:* an in-session dispatch may leave the effort unset; it is then unrecorded.
+- *D2-a (Product's original):* an unrecorded effort uses the mapping row's `default-effort`, a third column the maintainer declares per runtime id. A missing default is `entry-missing`. The findings make the default knowable, but only per machine and per model version: a Claude `effortLevel` other than `medium`, a Codex `config.toml` value, or a new models cache changes it with no change in the repository, and an adopter's value cannot be known at all.
+- *D2-b (the earlier recommendation):* no declared default. An unrecorded effort uses the bracket: as `author`, the model's highest-scoring row; as `candidate`, the model's lowest-scoring row. It is sound: it never passes a pair that the real efforts would fail. It needs the `<side>` logic and its fixtures for a case that D2-i yes turns into a mistake case.
+- *D2-c (recommended, with D2-i yes):* no default and no bracket. A lookup without an effort is `gap effort-unrecorded`, so the pair refers.
+- *Why D2-i yes with D2-c.* D1 already pins the effort on every process launch, and the dispatch tool now takes one, so the pipeline never needs an unrecorded effort. An unrecorded effort then means a dispatch skipped the rule, or a run outside the pipeline. Refer is the only answer that claims nothing: a default is true for one machine and one model version (A33's objection, narrowed by the findings but not removed), and the bracket adds side logic for a mistake case. The Module is smallest under D2-c: no default column and no bracket. Cost: an in-session dispatch must pass `effort`; a single-session project, or any session started without an explicit effort, refers at the Review pair; `role-process.sh` must carry the effort (decision N1, A97 addendum 2) before a process-launched pair can pass; a runtime without an in-session effort argument must process-launch.
+- *Caveman Auto, under every answer.* `caveman-auto` is not a table model, and no mapping row may name it: a mapping row is an identity claim, and Auto's model changes per turn. So its lookup is `id-unmapped` before the effort is read, and the pair refers. The recorded `low` is the requested value and is never written as `launch-effort`. Under D1 a launched role always gets an explicit model, so this concerns only a stage the maintainer runs in a Codex session.
+- *Not proposed:* reading the effort back from the runtime's transcript or rollout. It would ground the self-report, but only on the launching machine, and not under Caveman Auto. A launcher-side read-back is a possible later verification, not an unrecorded-effort rule.
+- The Interface is the same under every answer: only `ms_lookup`'s handling of an empty effort differs. `<side>` matters only under D2-b. Under D2-a and D2-c it is accepted and not used, so no test call changes with the answer.
 
 **Recording the choice (#735 AC2).** Every stage's report adds one line after its marker: the qualitative floor, the floor score, the selected row and effort (or `unrecorded`, with the rule applied), its score, and the cost reason. In the orchestrated pipeline, the orchestrator's dispatch line in the Pipeline log carries `model=`, `effort=<label|unrecorded>`, `score=` and `floor-score=` next to its existing fields. This is documented, not gated (A97): a floor score is a judgment, and there is no oracle for it. Review records its comparison in `floor-basis` (A96).
 
@@ -18295,7 +18310,7 @@ Status: **Planning**, Architect, 2026-12-06, same branch and base as A95. This l
 
 **Diversity preferences (#699 AC5).** `model-choice` states them as preferences, not floors: authors (Developer, QA) should run on a less capable model than the Review; when an author already runs on a capable model of one provider, a more capable model of the other provider reviews. Each stage's own floor and the cheapest-clearing rule are unchanged. Provider choice follows availability: either provider when it clears; the other provider when the same provider has nothing that clears (AC4).
 
-**Per-job estimate (#699 AC6).** `model-choice`, OR28 and OR29 state that model and effort are an estimate for each job, trading quality against token efficiency, not a fixed value per role. Parallelism and effort differentiation are situational in the current period. Effort is chosen where the launch takes it (A95, D2) and is otherwise the unrecorded case under the D2 rule.
+**Per-job estimate (#699 AC6).** `model-choice`, OR28 and OR29 state that model and effort are an estimate for each job, trading quality against token efficiency, not a fixed value per role. Parallelism and effort differentiation are situational in the current period. Effort is chosen per job on the dispatch that sets it, the launch command or the dispatch tool's `effort` argument (A95, D2), and is otherwise the unrecorded case under the D2 rule.
 
 **Scope against F71 (D3; #699 AC10; #735 AC2).** The F71 text and `skills/merge-risk-panel/` are not edited.
 - *D3-a (Product's recommendation):* strict and different applies to ordinary Review and to the A54 D3 panel. F71 keeps `>=`, its same-model higher-score route and its numbered exception.
@@ -18349,6 +18364,8 @@ Status: **Planning**, Architect, 2026-12-06. This answers #699 AC7's design call
 **Violated when:** the gate or collector compares models without the Module; a gap or an unreadable policy file prints nothing; a Review floor line uses the `role-played:` prefix; the gate reads `floor-basis` text; a meaning version moves twice in this release.
 
 #### A97 addendum 1 (Architect, Planning, 2026-12-06): the exact OR28, OR29 and OR31 text, the OR29 rename and the literal re-pins; every byte pin that #735's PR trips
+
+*Superseded in part by A97 addendum 2 (2026-12-06): the OR29 and OR31 lines, the JSON, the OR29 pin, the first-words constraint, the #699 OR28 and OR29 text and its JSON. The rest stands.*
 
 Loop-back from QA's second pass (#735, issue comment 7448800113, section 3). S627 goes red on any edit of `skills/role-contracts/ORCHESTRATOR.md`. The fix is a literal-pair `test/fixtures/backlog-735-substitutions.json` in `AMENDMENT_CHAIN`, and `test/fixtures/wip-706-substitutions.py`'s header forbids learning expected bytes from the candidate. So this addendum stipulates the new text byte for byte before the Developer writes it. Everything here is reserved contract text and reaches `main` only through the maintainer's merge. No decision on #907 (D1-D5, D7) is taken here.
 
@@ -18485,3 +18502,121 @@ cost reason (`model-choice`). If your
 Not tripped: `check-core-rule-copies.sh` (no rule text is copied); the S774-S779 README inventory (a token list, not bytes; under D7's alternative the old table path token needs a decision with D7); `hooks/agent-dispatch.py` (its `KNOWN_FLAGS` lacks `--launch-effort`, but under OR31 an in-session dispatch prompt never carries it: only process launches set an effort).
 
 **Violated when:** the Developer or QA writes OR28, OR29, OR31, the OR29 TSV row, the role-contracts sentence or the OR29 pin with any byte other than the ones above; a pin is computed from the candidate file instead of from this text; `TABLE` still composes through 695; a reserved item (4, 6, 8) is settled without the maintainer.
+
+#### A97 addendum 2 (Architect, Planning, 2026-12-06): D2 reworked from the runtime findings; OR29 and OR31 restated; the pins that move
+
+Design step on a maintainer request: rework the D2 recommendation from the runtime findings (#907, issue comment 7457761742) and D1's routing answer (#735, issue comment 7456739601). D2 is not decided here, and neither is any other open decision (D3-D5, D7-D9). The options and the recommendation are in A95, Effort. This addendum supersedes the parts of addendum 1 named below. Everything here is reserved contract text and reaches `main` only through the maintainer's merge.
+
+**Why addendum 1's OR29 cannot stand.** Its first sentence, "Dispatch tool takes no effort argument, so in-session dispatch records no effort", is false: the in-session dispatch tool takes an `effort` argument. OR31's "only when your launch command set that effort" then excludes a legitimate setter. Both change under every D2 answer.
+
+**What still holds from addendum 1.** The OR28 line for #735's PR. The three `orchestrator-rules.tsv` rows: the name `effort-from-launch` still fits, because the attribute is `launch-effort` and OR29 defines a dispatch's effort as launch-set. The role-contracts sentence pair: "your launcher" covers both dispatch forms. The four `wip-706-substitutions.py` changes. Items 2-8 of "Every other byte pin". The principle that OR29 points to `model-choice` for the unrecorded rule, so D2-a, D2-b and D2-c give the same bytes.
+
+**What D2 now changes in the bytes.** Only part (i) of D2 (A95, Effort): whether every dispatch must set the effort. Part (ii), the unrecorded rule (D2-a, D2-b or D2-c), changes no stipulated byte. So there are two variants, labelled by part (i). Each holds for D2-a, D2-b and D2-c alike.
+
+**#735's PR, variant E: D2-i yes, every dispatch sets the effort (recommended).**
+
+~~~text
+- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+~~~
+
+**#735's PR, variant P: D2-i no, an in-session dispatch may leave the effort unset.**
+
+~~~text
+- OR29 Effort counts only where dispatch set it: launch command (every process launch sets it) or dispatch tool's `effort` argument. Marker records it as `launch-effort` only then; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+~~~
+
+**#735's PR, OR31, both variants.**
+
+~~~text
+- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your dispatch set that effort (OR29). Emit role and stage must match the prefix role.
+~~~
+
+Constraints kept: one line each, depth 0, one LF. No `above` or `below` (part 2). No `--effort` (S187), no `unknown` (S238), no "no effort is recorded" or "neither chosen" (S980). Effort is named with `launch-effort` (S240). `self-reported` stays (S983). Sizes: OR29 293 bytes (E) or 313 (P); OR31 204.
+
+**The re-pin file.** `test/fixtures/backlog-735-substitutions.json` is addendum 1's file with three strings replaced: the OR29 new text, the OR31 new text and the OR29 new pin. Variant E, in full (sha256 `6b922e75a90821e50edd21d0055cb3de48663ec9abc30e9e4c035613941d0614`, one final LF):
+
+~~~json
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? Choose cheapest clearing it per stage, never one model for whole run. Review at least as capable as Implementation's recorded model. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).",
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Choose cheapest clearing it per stage, never one model for whole run. Review floor score: Implementation's looked-up table score; Review's table score at least that. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39)."
+      ],
+      [
+        "- OR29 Dispatch tool takes no effort argument: effort neither chosen nor recorded in markers. Same model at lower effort meets floor: accepted risk (\"The limit\", `model-choice`).",
+        "- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`."
+      ],
+      [
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5). Emit role and stage must match the prefix role.",
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your dispatch set that effort (OR29). Emit role and stage must match the prefix role."
+      ]
+    ],
+    "skills/role-contracts/SKILL.md": [
+      [
+        "pasted unchanged. No\neffort is recorded (TiesL/spec-driven-guardrails#424). If your\n",
+        "pasted unchanged. It carries\n`--launch-effort <label>` only when your launcher set that effort; never add it from your own\nguess. The line after the marker records the choice from your dispatch prompt: the floor, the\nfloor score, the selected table entry (model and effort, or `unrecorded`), its score and the\ncost reason (`model-choice`). If your\n"
+      ]
+    ],
+    "skills/role-contracts/orchestrator-rules.tsv": [
+      [
+        "OR28\tmodel-per-stage\tjudgment\t2\tS187,S311,OB28,OB29,OB59",
+        "OR28\tmodel-per-stage\tjudgment\t2\tS187,S311,S983,OB28,OB29,OB59"
+      ],
+      [
+        "OR29\tno-effort-argument\tcore\t2\tS238,S240,S311",
+        "OR29\teffort-from-launch\tcore\t2\tS187,S238,S240,S311,S983"
+      ],
+      [
+        "OR31\tmarker-command-stage\thook:marker-command,role-stage\t2\tS203,S312,S311",
+        "OR31\tmarker-command-stage\thook:marker-command,role-stage\t2\tS203,S312,S311,S983"
+      ]
+    ],
+    "test/fixtures/orchestrator-core-pins.tsv": [
+      [
+        "OR29\t27d348ce008af45ad696257fbab8f99d31df514bdae40ec77587e8d3fe8bf404",
+        "OR29\t6ab52bea2e5b16da5f24e86708f16dc6723693f1b1923fac9d26a568262b5cf2"
+      ]
+    ]
+  }
+}
+~~~
+
+Variant P is the same file with the variant P OR29 line as the second string of the OR29 pair, and `OR29\ta530ef39ab62b593ab028babd2d701f5e0e74aedcc6560335dd3446762a67381` as the new pin (sha256 `ad8ceb2aaf91a4beea79fdb73b81c226fdff32ce922a6e07ce259f6f4f6722c1`). The pins are S311's hash definition applied to the lines above: SHA-256 of `depth=0`, LF, then the text from `OR29 ` to the end of the line. Nothing is learned from candidate bytes.
+
+**#699's PR, recommended now (supersedes addendum 1's #699 text).** #699's design step may confirm or replace it. OR28's only change from addendum 1 is "where launch sets it" to "where dispatch sets it", the same in both variants:
+
+~~~text
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+~~~
+
+OR29, variant E (pin `cd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77`):
+
+~~~text
+- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Choose it per job, like model; effort differentiation and parallelism situational for now. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+~~~
+
+OR29, variant P (pin `7b0d747dbf5f59686a7004c981b5d39caf6cf490b53da480c78c54dbd7b3e86a`):
+
+~~~text
+- OR29 Effort counts only where dispatch set it: launch command (every process launch sets it) or dispatch tool's `effort` argument. Choose it per job where dispatch sets it; effort differentiation and parallelism situational for now. Marker records it as `launch-effort` only then; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+~~~
+
+`test/fixtures/backlog-699-substitutions.json` keeps addendum 1's form: the OR28 pair (old: #735's OR28), the OR29 pair (old: #735's OR29 of the same variant) and the OR29 pin pair (old: #735's pin of the same variant). sha256: variant E `8e92b3f17951a7d3f084ef29c097270dee801a799a1bd335edefe66608fa7a45`, variant P `4c0c8d18e9bd6c37349818925995014f74e43c4ef77bcf4be8af987b6888f0fd`. The generator reproduces addendum 1's `5180490b…` from addendum 1's strings, so the form is the same.
+
+**Every pin that moves.** [V] Measured in a scratch clone of `2f62fcf` (outside the worktree), with each variant's bytes applied to `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `role-contracts/SKILL.md`, `orchestrator-core-pins.tsv` and the JSON. Green under both variants: S627, S725, S626, S659, S548, S593, S240, S180. Red only where a test pins the false sentence:
+1. `test/fixtures/backlog-735-substitutions.json`: sha256 `230bc00a…a246` becomes `6b922e75…0614` (E) or `ad8ceb2a…22c1` (P).
+2. `test/fixtures/orchestrator-core-pins.tsv`, OR29: `79876276…da4f` (committed by QA) becomes `6ab52bea…5cf2` (E) or `a530ef39…7381` (P).
+3. S311's one-character mutation control (`test/cases/s311_orchestrator_inventory_and_parts.sh`, the `sed 's/^- OR29 Dispatch tool takes no effort/…efforts/'` line) becomes a no-op and fails (`neg-pin-or29-or44-one-char`, measured). Addendum 1's "OR29 keeps its first words" constraint is dropped, because those words are false. QA re-points the control to the new first words: `^- OR29 Set effort on every dispatch` (E) or `^- OR29 Effort counts only where dispatch` (P), each changed by one character.
+4. S187 arm 3 (`test/cases/s187_orchestrator_stage_floor.sh`) requires `(takes|has|exposes|accepts) no effort|no effort (parameter|argument|setting)` in OR29's paragraph and fails (measured). QA re-derives it: OR29 names the dispatch tool's `effort` argument and `launch-effort`, and no OR29 text says the tool takes no effort. The S187 amendment text in `TEST-SCENARIOS.md` changes with it.
+5. S983's arm `need "OR29 dispatch tool" OR29 'dispatch tool' 'no effort'` fails (measured). The same re-derivation applies, and S983's scenario text changes with it.
+6. `test/fixtures/backlog-699-substitutions.json` (not yet written): `5180490b…6ebc` becomes `8e92b3f1…7a45` (E) or `4c0c8d18…f0fd` (P). #699's OR29 pin: `a50369f1…6f55` becomes `cd4cc41f…6d77` (E) or `7b0d747d…e86a` (P).
+7. S973 is not a byte pin. Its header names the bracket as the recommendation, and `d2_expectations` already lists the D2-c expectations. It changes only when D2 is answered.
+
+**Not tripped, reason restated.** `hooks/agent-dispatch.py`: under OR31 an in-session dispatch prompt now can carry `--launch-effort`, so addendum 1's reason ("only process launches set an effort") is gone. The conclusion holds: `KNOWN_FLAGS` only decides whether a known flag consumes the next word. An unknown `--launch-effort` consumes nothing, and its value is no role or stage flag, so no check changes. Adding it to `KNOWN_FLAGS` is optional hygiene.
+
+**New decisions this rework creates.**
+- **N1, panel-eligible: where D1's effort pin reaches `role-process.sh`.** `role-process.sh` (#716, on `main`) launches with `--model` only, so a process-launched child runs at the user's `effortLevel` or the Codex config. Until it gains an effort launch field (Claude: the effort flag; Codex: `-c model_reasoning_effort=`) and writes `--launch-effort <label>` into the model-record command block it already appends, no process-launched pair records an effort. Recommendation: in #735's PR, after the release branch takes `main`, because #735 introduces `launch-effort`, and without the field every process-launched pair refers under D2-c. Cost: `role-process.sh`, `docs/model-routing.md` and its pinned baseline (`test/fixtures/role-process-docs-baseline.md`) join #735's file list, and the launch-block sentence "The role adds `--model <id>`" changes. Alternative: a follow-up issue; then every pair launched through `role-process.sh` refers under D2-c until it lands. Panel-eligible: it is scope and order, not a policy value or a protection.
+- **N2, reserved: does the dispatch hook check the `effort` argument?** Only meaningful under D2-i yes. A blocking hook check, beside the `model` check (OR30), would enforce OR29 in-session. Recommendation: no check now. Under D2-c a skipped effort already surfaces as `effort-unrecorded` at the Review pair, and a new blocking check changes every adopter's Agent dispatch and the OR29 `hook` column. Reserved: it changes what blocks a dispatch.
+
+**Violated when:** OR29 or OR31 is written with any byte other than one variant above; the variant does not match the maintainer's D2-i answer; a pin is computed from candidate bytes; S311's control still matches the old first words; `caveman-auto` gets a mapping row; a requested Caveman Auto effort is written as `launch-effort`.
