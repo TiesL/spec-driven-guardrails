@@ -2,7 +2,8 @@
 # S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
 # Covers: F81, F75
 #
-# Seam: tracked text. The launch recipe is named in one place under docs/;
+# Seam: tracked text. The launch recipe is documented in one fixed place,
+# docs/codex-role-launch.md, and not repeated in another doc;
 # route-child.sh (F75) contains no writable-root grant. D860-2: the doc also
 # states --ignore-rules, both sandbox_workspace_write.exclude_* keys, the
 # TMPDIR redirect and why, and that adopters copy them; route-child.sh gains
@@ -92,13 +93,54 @@ if not re.search(r"allowlist|allow-list|allowed keys|only (these|the following)"
 PY
 }
 
-docs="$(git -C "$R" ls-files -- 'docs/*.md' | while IFS= read -r f; do
-  grep -l 'codex-role-launch\.sh' "$R/$f" 2>/dev/null
-done)"
-n="$(printf '%s' "$docs" | awk 'NF{c++} END{print c+0}')"
-if [ "$n" != 1 ]; then
-  fail "S915 — expected exactly one docs/*.md naming codex-role-launch.sh, found $n: [$docs]"
+# The recipe lives in one fixed file. Other docs may name the launcher and link
+# to it (A69 addendum 3: docs/model-routing.md does), but must not repeat the
+# recipe: s915_repeat_parts lists the recipe's distinctive parts a file carries.
+# A bare name or a "never passes --add-dir" mention is not a repeat.
+RECIPE=docs/codex-role-launch.md
+s915_repeat_parts() {
+  python3 -I - "$1" <<'PY'
+import re, sys
+t = open(sys.argv[1], encoding="utf-8").read()
+for name, rx in [
+    ("fetch-out heading", r"^#+\s*After the run: fetch-out\s*$"),
+    ("fetch command", r"git fetch file://<[^>\s]+> refs/heads/<[^>\s]+>:refs/remotes/codex-role/<[^>\s]+>"),
+    ("grant command", r"--add-dir\s+<"),
+    ("--ignore-rules", r"--ignore-rules"),
+    ("exclude_slash_tmp", r"exclude_slash_tmp"),
+    ("exclude_tmpdir_env_var", r"exclude_tmpdir_env_var"),
+    ("codex-role-tmp", r"codex-role-tmp"),
+]:
+    if re.search(rx, t, re.M):
+        print(name)
+PY
+}
+
+docs=""
+git -C "$R" ls-files --error-unmatch -- "$RECIPE" >/dev/null 2>&1 && docs="$R/$RECIPE"
+if [ -z "$docs" ]; then
+  fail "S915 — $RECIPE is not a tracked file"
 else
+  # No other tracked docs/*.md carries the recipe's distinctive parts.
+  while IFS= read -r f; do
+    [ "$f" = "$RECIPE" ] && continue
+    r="$(s915_repeat_parts "$R/$f" | paste -sd, -)"
+    [ -z "$r" ] || fail "S915 — $f repeats the recipe ($r); document it once in $RECIPE"
+  done < <(git -C "$R" ls-files -- 'docs/*.md')
+  # Negative controls: the repeat detector sees each part when another doc
+  # carries it, and nothing in a bare name or an --add-dir mention.
+  printf 'See codex-role-launch.sh, never passes --add-dir.\n' >"$SANDBOX/r0.md"
+  [ -z "$(s915_repeat_parts "$SANDBOX/r0.md")" ] || fail "S915/repeat-clean — a bare name or an --add-dir mention is flagged"
+  i=0
+  for part in '## After the run: fetch-out' \
+    'git fetch file://<role-clone> refs/heads/<wip-branch>:refs/remotes/codex-role/<wip-branch>' \
+    'codex-role-launch.sh -- codex exec --add-dir <canonical clone .git>' '--ignore-rules' \
+    'sandbox_workspace_write.exclude_slash_tmp=true' 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
+    '.git/codex-role-tmp'; do
+    i=$((i + 1))
+    { cat "$R/docs/model-routing.md"; printf '\n%s\n' "$part"; } >"$SANDBOX/r$i.md"
+    [ -n "$(s915_repeat_parts "$SANDBOX/r$i.md")" ] || fail "S915/repeat-$i — a doc repeating [$part] is still accepted"
+  done
   p="$(s915_doc_problems "$docs")"
   [ -z "$p" ] || fail "S915/$docs — $p"
   # Negative control: the same text without the worktree sentence is caught.

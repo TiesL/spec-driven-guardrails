@@ -2,8 +2,8 @@
 # S917 — The documented fetch-out takes a role's commit from a poisoned role clone into a trusted clone and pushes it by explicit SHA, running nothing the role planted (#860; AC1; D860-3 F1-A)
 # Covers: F81
 #
-# Seam: the two commands of the "After the run: fetch-out" section in the one
-# docs/*.md file that names codex-role-launch.sh, run as documented from a
+# Seam: the two commands of the "After the run: fetch-out" section in
+# docs/codex-role-launch.md (read by its fixed name), run as documented from a
 # trusted clone against a fixture role clone whose .git carries executing
 # configuration and hooks that write probe files. A positive control runs a
 # plain `git status` in a copy of the poisoned clone to show the probes are
@@ -21,11 +21,9 @@ R="$TEST_REPO_ROOT"
 F="$SANDBOX/fo"
 mkdir -p "$F/fired"
 
-doc="$(git -C "$R" ls-files -- 'docs/*.md' | while IFS= read -r f; do
-  grep -l 'codex-role-launch\.sh' "$R/$f" 2>/dev/null
-done)"
-[ "$(printf '%s' "$doc" | awk 'NF{c++} END{print c+0}')" = 1 ] \
-  || { fail "S917 — expected exactly one docs/*.md naming codex-role-launch.sh: [$doc]"; test_done; }
+doc="$R/docs/codex-role-launch.md"
+git -C "$R" ls-files --error-unmatch -- docs/codex-role-launch.md >/dev/null 2>&1 \
+  || { fail "S917 — docs/codex-role-launch.md is not a tracked file"; test_done; }
 
 # The fetch and push command lines of the fetch-out section, placeholders
 # kept: line 1 the fetch, line 2 the push; nothing when either is missing.
