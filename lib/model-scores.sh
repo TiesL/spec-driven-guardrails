@@ -23,7 +23,8 @@
 #
 # The paths are parameters, so a test passes fixture files; there is no
 # environment override. Callers pass MS_TABLE and MS_MAPPING, which resolve
-# from this clone's real directory (as lib/model-record.sh does).
+# next to this file as the caller sourced it; both callers source it by their
+# own physical directory.
 #
 # Exact bytes only: no case folding, no prefix match, no normalising of ids,
 # no interpolation and no ordering of effort labels. Read and Index are checked
@@ -31,9 +32,8 @@
 #
 # Bash 3.2-compatible: no declare -A, no mapfile.
 
-_ms_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-MS_TABLE="$_ms_root/policy/MODEL-SCORES.md"
-MS_MAPPING="$_ms_root/policy/model-ids.tsv"
+MS_TABLE="$(dirname "${BASH_SOURCE[0]}")/../policy/MODEL-SCORES.md"
+MS_MAPPING="$(dirname "${BASH_SOURCE[0]}")/../policy/model-ids.tsv"
 
 # The table parse and the row choice, in one awk pass over the table. Reads the
 # table-model (empty when the mapping gave none), the label, the side and the
