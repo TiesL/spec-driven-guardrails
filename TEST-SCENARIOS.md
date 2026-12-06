@@ -17097,3 +17097,59 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - When: its link-4 paragraph and the scope list of its role-play paragraph are read.
 - Then: the link-4 paragraph names the `not-a-work-item` scope, gives the command `pipeline-override.sh <issue> --scope not-a-work-item --decided-by <name> --reason '<words>'`, says the record counts only in the issue's own comments, and says the PR must name the issue with a closing keyword; the role-play paragraph's scope list names `not-a-work-item` beside `single-session` and `skip=<Stage>`.
 - Seam: the published skill text; case `test/cases/s963_skill_names_not_a_work_item.sh`.
+
+### S964 — a heading ID followed by `:`, `.` or an em dash is read as an ID by link 1 (#760 AC1; A91 decision 2)
+**Covers:** F13
+- Given: a PRD with `### F1 — a` and one more heading for F2, and scenarios whose only `**Covers:**` field is `**Covers:** F1`; the F2 heading is, one fixture each, `### F2: b`, `### F2. b`, `### F2—b` (dash directly after the ID) and `### F2 b`; non-ID headings `### Fix 2: x`, `### F2.1 x`, `### F2:b` and `### F1-name`; and a variant where `**Covers:** F1, F2` covers `### F2: b`.
+- When: `templates/check-traceability.sh <project>` runs on each fixture.
+- Then: each of the four F2 headings exits non-zero and names `F2 has no scenario covering it`; each non-ID heading adds no ID, gives no finding and exits 0; the covered variant exits 0 and prints `traceability: ok`.
+- Seam: the script's command line, exit status and stderr on fixture directories; case `test/cases/s964_heading_id_punctuation.sh`.
+
+### S965 — a heading inside a fenced code block is not an ID, a duplicate, a `Covers:` target or a marker scope (#760 AC2; A91 decisions 2, 4)
+**Covers:** F13
+- Given: fixtures, each with a backtick fence and again with a tilde fence: a PRD whose only `### F9` is fenced; a PRD with a real `### F9` and a fenced one; a PRD with a fenced `### F9` and a scenario `**Covers:** F9`; a scenarios file with a real `### S9` and a fenced one; a heading after a closed fence; a four-backtick fence holding a three-backtick line and a `### F9`; a marker `**Covered by:** pending (#760)` under `### F2: b`; a marker under a fenced `### F9`.
+- When: the script runs on each (the marker fixtures with `--allow-pending` and `CI` unset).
+- Then: the fenced F9 is not reported as uncovered (exit 0, no mention of F9); there is no `more than once` line for F9 or S9; the `Covers: F9` token is refused as `refers to F9`; the heading after a closed fence is read (`F2 has no scenario covering it`); the four-backtick fence stays open at the three-backtick line (exit 0); the marker under `### F2: b` is accepted (`F2 is pending its scenarios (#760)`, exit 0, no `malformed or misplaced` row); the marker under the fenced F9 attaches to no ID (no `F9 is pending` line) and is reported as `PRD.md:4 has a malformed or misplaced Covered by marker`.
+- Seam: the script's command line, exit status and stderr; case `test/cases/s965_fenced_heading_is_not_an_id.sh`.
+
+### S966 — a malformed `Covers:` field is reported by file, line and text, and the run fails (#760 AC3; A91 decisions 3, 5)
+**Covers:** F13
+- Given: scenarios (and in two fixtures the PRD) with a fully covering valid field, then one malformed line per fixture: `**Covers**: F2`, `Covers: F2`, `- **Covers:** F2`, `**Covers:** F1,` followed by a line `F2`, `**Covers:** F<1>`, `**Covers:** <F1> and F2`, and the near-misses `  **Covers:** F2` (indented), `> **Covers:** F2` (quoted), `**covers:** F2` (lower case); a fixture whose only mention is running text (`Notes mention Covers: F2 in running text.`).
+- When: the script runs on each fixture.
+- Then: each malformed fixture exits non-zero without `traceability: ok`, and one stderr line holds the file name, the line number and the offending text (for the continued list, the line that holds the comma and the text `F1,`); the running-text fixture exits 0.
+- Seam: the script's command line, exit status and stderr; case `test/cases/s966_malformed_covers_reported_by_name.sh`.
+
+### S967 — a `Covers:` piece that is entirely one `<…>` placeholder stays skipped, and any other piece with `<` is reported (#760 AC3, maintainer decision A3; A91 decision 3)
+**Covers:** F13
+- Given: a PRD with `### F1 — a` and scenarios with real coverage of F1 plus a second field whose value is one of `<F1>`, `<F1, S2>`, `<F1>, <S2>`, `<F<n>>`, `F1, <F2>`; and the same with `<F1> <F2>`, `<F1> and F2`, `x<F1>`, `F<1>`, `<F1`, `F1>`, `<F1>x`.
+- When: the script runs on each.
+- Then: the placeholder forms give no `Covers: field` finding, exit 0 and `traceability: ok`; each other form exits non-zero with a stderr line naming `TEST-SCENARIOS.md`, the line number and the piece.
+- Seam: the script's command line, exit status and stderr; case `test/cases/s967_placeholder_piece_skipped.sh`.
+
+### S968 — a missing `PRD.md`, a missing `TEST-SCENARIOS.md` or a missing project path exits 1 and names it (#760 AC4; A91 decision 5)
+**Covers:** F13
+- Given: a project directory with no `PRD.md`; one with no `TEST-SCENARIOS.md`; an empty directory; the path `/nonexistent`; and a project with both files and no `Covers:` field.
+- When: the script runs on each.
+- Then: the first two exit 1 and name the missing file; the empty directory exits 1 and names both files; `/nonexistent` exits 1 and names the path; the last exits 0 with the existing warning that the scenarios file carries no `Covers:` fields yet.
+- Seam: the script's command line, exit status and stderr; case `test/cases/s968_missing_input_is_an_error.sh`.
+
+### S969 — a fresh scaffold, this repository's own spec files and the twin copy stay green (#760 AC5; regression pin of S63 and S124)
+**Covers:** F13
+- Given: a freshly adopted project (`adopt.sh` on an empty repo, whose scaffold carries `**Covers:** <F<n>>`); this repository's `PRD.md` and `TEST-SCENARIOS.md`; the template and the repo-root `check-traceability.sh`.
+- When: the scaffolded copy, the template and the root copy run on those projects, and the two copies are compared.
+- Then: the fresh project exits 0 with `traceability: ok` or the usual warning and no finding; this repository exits 0 with `traceability: ok` under both copies; the root copy is byte-identical to the template. This case passes on the script before #760 and stays as a pin while the reader is replaced.
+- Seam: the script's command line on a fresh adopted project and on the repository; case `test/cases/s969_scaffold_and_repo_stay_green.sh`.
+
+### S970 — the refresh steps for an adopter's `check-traceability.sh` exist, work, and say that local edits are lost (#760 AC6; A91 decision 7)
+**Covers:** F13
+- Given: a freshly adopted project whose scaffolded copy has a sentinel local edit and mode 644, and the AC1 fixture in the project; the template's header comment.
+- When: the steps run as written (`diff -u <template> check-traceability.sh`, then `cp <template> check-traceability.sh && chmod +x check-traceability.sh`; and the alternative `rm check-traceability.sh` plus re-running `adopt.sh`).
+- Then: the diff exits 1 and shows the sentinel; after the copy the file is byte-identical to the template, executable and without the sentinel, and it reports `F2 has no scenario covering it` on the AC1 fixture; the alternative path gives the same result; the template's header comment mentions refreshing, `diff`, `chmod +x` and local edits.
+- Seam: a fresh adopted project in a sandbox and the template's header; case `test/cases/s970_refresh_steps_work.sh`.
+
+### S971 — a code fence that never closes is an error naming the line where it opened (#760 A91 decision 4; AC2)
+**Covers:** F13
+- Given: a PRD (and, separately, a scenarios file) with a backtick or tilde fence that is opened and never closed, headings after it, and no ID heading inside it; a four-backtick fence closed only by a three-backtick run; and a balanced fence.
+- When: the script runs on each.
+- Then: each unclosed case exits 1 with a stderr line naming the file and the opening line (`PRD.md:2`, `TEST-SCENARIOS.md:4`) and saying the fence is `never closed`; the balanced fence exits 0.
+- Seam: the script's command line, exit status and stderr; case `test/cases/s971_unclosed_fence_is_an_error.sh`.
