@@ -115,8 +115,12 @@ RULES = {534: [('canonical panel subsection', '### Stage-selection panel'),
         'posting|without.{0,30}posting|before.{0,20}skip)'),
        ('panel-name acceptance not permission', 'panel name.{0,160}not permission')]}
 SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e3837105d5bb9faa64505',
- 'lib/model-record.sh': '0348c95cd8f1347cf893b688c65dec9e2ba2d6dbe65826d72e40d7144875e870',
- 'pipeline-override.sh': 'a107b7379b33e5f25225a9f8c5bce54fd93727f85f9c496d1e590d7bdb4b4998',
+ # Previous lib/model-record.sh snapshot: 0348c95cd8f1347cf893b688c65dec9e2ba2d6dbe65826d72e40d7144875e870
+ # #759 (A90 addenda 1 D1 and 2): re-pinned to the final bytes at c6fe0f8 (= b599b87).
+ 'lib/model-record.sh': 'f906f2e42f254438fd83adecc5819ce39a6a699689f54755ce540f61bb67d6ea',
+ # Previous pipeline-override.sh snapshot: a107b7379b33e5f25225a9f8c5bce54fd93727f85f9c496d1e590d7bdb4b4998
+ # #759 (A90 addenda 1 D1 and 2): re-pinned to the final bytes at c6fe0f8 (= b599b87).
+ 'pipeline-override.sh': '644be1b06ee5ec51040d3e80803017f63c5697633b65c78f57c31ad803f66132',
  'skills/role-contracts/ORCHESTRATOR.md': '7f9e938a251c1c8f67dc57d4bb65d6dfff14873c7fa5b7e17fdab0231cadd56e',
  'skills/role-contracts/orchestrator-rules.tsv': 'a41764d85b4392adcf557389d5d69d84fb8445750cff7bcfe8a1ad4771cd3f99',
  # Previous stamp snapshot: ef833815d861b434a555f19c302a97f52c82dca39ce524bda2b404ce406b4928
@@ -222,7 +226,47 @@ def lib_problems(lib_text, tmp):
         problems.append('a lib override function code line recognizes panel authority')
     return problems + lib_behavior(lib_text, tmp)
 
-def gate_problems(text):
+def lib_classes(lib_text, tmp, values):
+    """The sourced lib's po_scope_class output for each value ('' when it returns 1)."""
+    path = tmp / 'model-record-classes.sh'
+    path.write_text(lib_text)
+    script = ('. "$1" || exit 9; shift\n'
+              'for v in "$@"; do printf "%s\\x1e" "$(po_scope_class "$v")"; done\n')
+    result = subprocess.run(['bash', '-c', script, 'lib', str(path)] + list(values),
+                            capture_output=True, text=True)
+    out = result.stdout.split('\x1e')[:-1]
+    if result.returncode or len(out) != len(values):
+        return {}
+    return dict(zip(values, out))
+
+SELECTOR = re.compile(r'\s*case "\$scope" in (.*)\besac\s*$')
+SELECTOR_ARM = re.compile(r'\s*(\*|[A-Za-z0-9=_-]+)\)\s*(waived_single=1|waived_other=1)\s*$')
+
+def selector_problems(code, i, classes):
+    """A90 addendum 2: a gate case on $scope is allowed only as the waiver-line selector."""
+    # Position: directly under waive_all=1, which is directly under the whole condition.
+    if not (i >= 2 and code[i - 1].strip() == 'waive_all=1' and WHOLE_CONDITION.search(code[i - 2])):
+        return False
+    m = SELECTOR.match(code[i])
+    if not m:
+        return False
+    arms = [a for a in m[1].split(';;')]
+    if arms[-1].strip():
+        return False
+    arms = arms[:-1]
+    if not arms:
+        return False
+    for arm in arms:
+        a = SELECTOR_ARM.match(arm)
+        # Effect: each arm body is only waived_single=1 or waived_other=1 (no command, no other variable).
+        if not a:
+            return False
+        # Literals: '*' or one value the sourced lib classes whole.
+        if a[1] != '*' and classes.get(a[1]) != 'whole':
+            return False
+    return True
+
+def gate_problems(text, classes):
     """The gate holds no scope list and reads overrides only through the lib."""
     problems = []
     code = code_lines(text)
@@ -242,8 +286,8 @@ def gate_problems(text):
             tuple(sorted(WHOLE_SCOPES + SKIP_SCOPES)))]
     if len(full) < len(reads):
         problems.append('direct scope read without a seven-scope case')
-    for line in code:
-        if SCOPE_CASE.search(line):
+    for i, line in enumerate(code):
+        if SCOPE_CASE.search(line) and not selector_problems(code, i, classes):
             problems.append('gate case "$scope" lists a scope literal: ' + line.strip())
     for i, line in enumerate(code):
         if re.search(r'\bwaive_all=1\b', line):
@@ -268,13 +312,21 @@ def one_definition_problems(root):
     return problems
 
 def waiver_authority_problems(gate_text, lib_text, tmp):
-    return gate_problems(gate_text) + lib_problems(lib_text, tmp)
+    literals = sorted({tok for l in code_lines(gate_text) if SCOPE_CASE.search(l)
+                       for tok in re.findall(r'([^\s;()|]+)\)', l) if tok != '*'})
+    classes = lib_classes(lib_text, tmp, literals)
+    return gate_problems(gate_text, classes) + lib_problems(lib_text, tmp)
 
 def waiver_authority(tmp):
     gate = (ROOT / 'skills/pre-merge-review/model-record-gate.sh').read_text()
     lib = (ROOT / 'lib/model-record.sh').read_text()
     problems = waiver_authority_problems(gate, lib, tmp) + one_definition_problems(ROOT)
     check(not problems, 'S548/unchanged waiver authority: ' + '; '.join(problems))
+    # A90 addendum 2 head control: the waiver-line selector is not a scope list.
+    check(not any('lists a scope literal' in p for p in gate_problems(gate, lib_classes(lib, tmp, list(WHOLE_SCOPES + SKIP_SCOPES)))),
+          'S548/head gate waiver-line selector reported as a scope list')
+    selector = '        case "$scope" in single-session) waived_single=1;; *) waived_other=1;; esac\n'
+    check(gate.count(selector) == 1, 'S548/head gate waiver-line selector found once')
     guard_line = lambda var: r'.*case "\$' + var + r'" in \*\[!\[:space:\]\]\*\).*\n'
     mutants = [
         ('lib skip= scope deleted', 'lib', lambda t: t.replace(' | skip=Test', '', 1),
@@ -295,6 +347,12 @@ def waiver_authority(tmp):
          'gate code line recognizes panel authority'),
         ('gate scope case bypassing the lib', 'gate', lambda t: t + '\ncase "$scope" in panel-vote) waive_all=1;; esac\n',
          'gate case "$scope" lists a scope literal'),
+        ('gate selector replaced by a panel-vote case (8a)', 'gate',
+         lambda t: t.replace(selector, '        case "$scope" in panel-vote) waive_all=1;; esac\n', 1),
+         'gate case "$scope" lists a scope literal'),
+        ('gate selector with an extra skip=Test arm (8b)', 'gate',
+         lambda t: t.replace(selector, '        case "$scope" in single-session) waived_single=1;; skip=Test) waived_other=1;; *) waived_other=1;; esac\n', 1),
+         'gate case "$scope" lists a scope literal'),
         ('gate direct unguarded scope read', 'gate', lambda t: t + '\nscope="$(rec_field "$line" scope)"\n',
          'direct scope read without a seven-scope case'),
     ]
@@ -306,7 +364,7 @@ def waiver_authority(tmp):
                  else waiver_authority_problems(mutated, lib, tmp))
         check(any(diagnostic in p for p in found),
               'S548/waiver authority mutant survived (no "' + diagnostic + '"): ' + label)
-    print('CONTROL: S548 waiver authority (lib definition, gate reads, nine mutants) exercised')
+    print('CONTROL: S548 waiver authority (lib definition, gate reads, nine mutants, selector controls 8a/8b, head selector control) exercised')
 
 def check(ok, label):
     if not ok:
