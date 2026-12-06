@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""test/fixtures/role-process-docs.py — the statements docs/model-routing.md
+must make about role-process.sh (#716, AC11 and the docs half of AC7), checked
+sentence by sentence with the S709 rules, plus the profile block and the launch
+example.
+
+  role-process-docs.py missing <doc>          labels of statements no sentence holds
+  role-process-docs.py block <doc>            the profile rows between the markers
+  role-process-docs.py example <doc>          the launch command of the first example
+
+A statement is one sentence of the prose (fences removed) that holds every
+term, case-insensitively; `a OR b` inside a term matches either. A test
+fixture: run with python3 -I.
+"""
+import re
+import sys
+
+SDG_WORDS = "Module OR role-process.sh OR launcher"
+STATEMENTS = [
+    ("verbs", ["role-process.sh", "launch", "wait", "resume", "post"]),
+    ("run-directory-local", ["run directory", "local", "never OR not",
+                             "posted OR committed OR transcripts"]),
+    ("metered-uncut", [SDG_WORDS, "metered", "uncut"]),
+    ("no-savings-claim", ["savings", "no savings claim OR no claim OR does not claim OR makes no claim"]),
+    ("orchestrator-not-told", [SDG_WORDS, "Orchestrator", "not yet OR no session text OR does not tell"]),
+    ("codex-orchestrator-direct", ["Codex", "orchestrator", "direct", "model_provider", "start OR starting OR run"]),
+    ("codex-input-export", ["Codex", "inputs/", "read-only", "gh"]),
+    # A69 addendum 3 replaces the two probe-dependent behaviors with settled ones (one statement each)
+    ("codex-launcher", ["Codex", "codex-role-launch.sh", "launch"]),
+    ("codex-launcher-doc", ["docs/codex-role-launch.md"]),
+    ("codex-fresh-clone", ["Codex", "--no-local", "clone", "fresh OR new OR each launch OR every launch"]),
+    ("codex-clone-untrusted", ["clone", "untrusted", "git", "after"]),
+    ("codex-fetch-ref", ["fetch", "refs/remotes/codex-role"]),
+    ("codex-orchestrator-pushes-and-removes", ["orchestrator", "push OR pushes", "SHA", "remove OR removes", "clone"]),
+    ("codex-drift", ["drift", "97", "remove OR removes", "without fetching OR no fetch OR not fetch"]),
+    ("codex-role-commits", ["Codex", "role", "commits itself OR commit itself OR commits its own"]),
+    ("codex-never-resumed", ["Codex", "never", "resum", "A87"]),
+    ("codex-orchestrator-limit", ["Codex", "orchestrator", "workspace-write", "run directory", "cannot OR can not OR unable"]),
+    ("not-a-security-boundary", ["not a security boundary", "accident"]),
+    ("settings-allow-merged", ["settings", "allow", "merged OR merge"]),
+    ("children-run-scripts", ["script", "wrote OR write OR written", "child"]),
+    ("dontask-explicit-edit-write", ["dontAsk", "Edit", "Write"]),
+]
+
+
+def prose(path):
+    text = open(path, encoding="utf-8").read()
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    flat = re.sub(r"\s+", " ", text)
+    return re.split(r"(?<=[.!?])\s+(?=[A-Z`*(\-])|\s-\s(?=\*\*)", flat)
+
+
+def has(term, sentence):
+    if " OR " in term:
+        return any(has(t, sentence) for t in term.split(" OR "))
+    return term.lower() in sentence.lower()
+
+
+def missing(path):
+    sentences = prose(path)
+    return [label for label, terms in STATEMENTS
+            if not any(all(has(t, s) for t in terms) for s in sentences)]
+
+
+def block(path):
+    text = open(path, encoding="utf-8").read()
+    b, e = "<!-- BEGIN process-profiles -->", "<!-- END process-profiles -->"
+    if text.count(b) != 1 or text.count(e) != 1 or text.index(b) > text.index(e):
+        return None
+    inner = text[text.index(b) + len(b):text.index(e)]
+    rows = []
+    for line in inner.split("\n"):
+        if not line.strip() or line.strip().startswith("```"):
+            continue
+        if line.split("\t")[0] == "role":
+            continue
+        rows.append(line)
+    return rows
+
+
+def example(path):
+    text = open(path, encoding="utf-8").read()
+    for fence in re.findall(r"```[^\n]*\n(.*?)```", text, flags=re.S):
+        joined = re.sub(r"\\\n\s*", " ", fence)
+        for line in joined.split("\n"):
+            if "role-process.sh" in line and re.search(r"\blaunch\b", line):
+                return line.strip()
+    return None
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "missing" and len(sys.argv) == 3:
+        for label in missing(sys.argv[2]):
+            print(label)
+    elif cmd == "block" and len(sys.argv) == 3:
+        rows = block(sys.argv[2])
+        if rows is None:
+            sys.exit(1)
+        print("\n".join(rows))
+    elif cmd == "example" and len(sys.argv) == 3:
+        line = example(sys.argv[2])
+        if line is None:
+            sys.exit(1)
+        print(line)
+    else:
+        sys.stderr.write(__doc__)
+        sys.exit(2)
