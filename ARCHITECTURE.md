@@ -572,6 +572,9 @@ the next free numbers after A23.
 - **Violated when:** a script ranks two different models, a script verifies
   the `floor-basis` text, or a #392 finding uses the `role-played: ` prefix.
 
+#### A24 addendum (2026-12-06) — ranking moves to the score table (#735, #699; epic #907)
+Proposed with A95-A97. Once #735's PR lands, the gate and collector rank the Review and Implementation pair only through `lib/model-scores.sh` and the tracked table (A97). A24's "Violated when: a script ranks two different models" then reads "a script ranks two models by any means but that Module". Its collector bullet ("different models are `unverifiable-from-artifacts`; the same model is `evidenced`") is replaced by A97's verdicts. The rest stands: `floor-basis` is required on every Review marker, the gate never verifies its text, and the `model-record:` prefix is kept.
+
 ### A25 — Effort scale and the shared model-record module
 - **Status: superseded by A33 (#424).** Effort left the marker and the floor; the scale, `effort_rank` and the effort comparisons below are history. The shared `lib/model-record.sh` module itself stays.
 - **Scale:** low < medium < high, case-insensitive on the quoted
@@ -962,6 +965,9 @@ A29 #415, A30 #409); each is recorded in its own item's PR.
 - **The limit (A33a):** the floor is judged on the model, and effort is neither chosen nor checked, so the same model at a lower effort meets the floor. This is an accepted risk. Revisit when the dispatch tool gains an effort parameter.
 - **Meaning versions:** `quality-review-before-merge` goes to 4 and `process-model-choice` to 2, once, in this slice.
 - **Violated when:** a script, skill or the orchestrator tells a role to pass `--effort`, or a finding or verdict reads an `effort` attribute.
+
+#### A33 addendum (2026-12-06) — a launcher-recorded effort, and the limit replaced (#735, #699; epic #907)
+Proposed with A95. Under every D2 answer that records an effort, a new attribute `launch-effort`, set only by the launcher, carries the effort (A95, Effort). The legacy `effort` attribute and the `--effort` flag stay as A33 states: read and ignored, with the one stderr line. A33's "Violated when" stands for those two names. The limit (A33a), "effort is neither chosen nor checked, so the same model at a lower effort meets the floor", is replaced by A95's D2 rule once #735's PR lands. That holds for every branch designed there: under D2-c the effort is still unrecorded, but an unrecorded effort then refers instead of passing.
 
 ### A31 — The record grammar v2 reader, initially beside the former parser (#425, slice V4 of #411; A31a, A32a)
 - **Why (at V4):** the former walker (`former stage lookup`, `former classification scan`, `former attribute tokenizer`) tokenizes quotes, `-->` and `<!--` across lines, which is where the #405 defect classes (a `>` or odd quote in a value, an open quote, a split record) came from. A record is now one whole line from a closed value set, so there is nothing to tokenize and nothing that can swallow a later record.
@@ -3746,6 +3752,14 @@ fields) needs no design decision beyond the diagnostics fixed at the end.
   control's meaning of `protected-work` row 1 to doc-only, which weakens the
   executable-work coverage of the loops at ~1031-1056 unless QA keeps explicit
   executable variants (C2-C5 style) mirrored on both rows.
+
+### A54 addendum (2026-12-06) — The D3 panel floor reads the tracked score table (#699 AC9; epic #907; amends A54 D3; lands in #699's PR)
+- **What changes.** A54 D3's floor evidence was a temporary maintainer direction (2026-11-05): the live Artificial Analysis Intelligence Index, cited with the date read. It becomes the tracked table `policy/MODEL-SCORES-2026-11-11.md`, read through the mapping and the rules of `lib/model-scores.sh` (A95). Effort is the recorded `launch-effort`, otherwise the D2 rule. Nothing is fetched, and no score is read from a name. The panel's `skills/role-contracts/SKILL.md` text ("Independent brief and model floor") drops the index URL and the "date read" citation. It cites the table rows and scores instead.
+- **Members.** The floor applies to all three members, as today: the Product member, the Architect member and the orchestrator. Each is compared with the recorded work author.
+- **Strength, per D3.** Under D3-b (the Architect's refined recommendation), each member's score must be at least the author's (`>=`), as today, and a different model is not required. Under D3-a, each member must score strictly higher than the author and be a different table model (A96's comparison). Either way the skill states the rule once and names the three members.
+- **Unresolved, as today.** A missing author or member record, an unmapped id, a missing or ambiguous row, or a comparison that fails leaves the panel unresolved: obtain the evidence or escalate. Under D2-b, the in-session orchestrator's effort is unrecorded, so its lowest row counts. Today an unknown reasoning level already leaves the panel unresolved, so this is no stricter than now.
+- **Check.** A documented procedure with no script, as today (A97).
+- **Unchanged.** D1, D2, D4-D6, the independence brief, read-only experiments, 2-of-3 settlement and the reserved classes.
 
 ### A57 — Core headroom by redundancy cuts, OR44 qualifier restored, "paid" wording retired, one stamp (#652, #676; F38; amends A41 "#620 amendment" Budget note and A42 Budget)
 
@@ -18225,3 +18239,111 @@ Loop-back from CI on PR #889 head `c028738` (finding class `design`, OR18; findi
 - **Owners.** QA: `role-stage-599.py` allowlist and S415 wording; `temporary-panel-645.py` `SUBSTITUTIONS` (or `RELEASED`, plus the `released_oracle` allowed set and the exact-paths check) and S593 wording, only after the maintainer decides. Developer: none expected. The production gate stays as at `c028738`.
 - **Falsifiers.** On the new head: `s415_role_stage_compatibility`, `s593_temporary_panel` and `s819_tracked_copy_helper` are green. A gate copy with any other merge-base code line edited still fails S415 AC7. Under option A, a one-byte change to the gate outside the pairs, or a pair left unapplied, still fails S593.
 - **AC consistency.** No #828 AC is contradicted or narrowed. The scope line "no change to production limits" is unaffected. The pins change only to accept the gate change that AC2 and AC3 require.
+
+### A95 — The score table is every role's capability evidence; floors stay task-specific; one lookup Module, an explicit id mapping and a recorded launch effort (#735; epic #907; F87)
+
+Status: **Planning**, Architect, 2026-12-06, on `wip/735-score-table-drives-model-choice` at base `da9682f`. One design pass for #735 (this entry and A97) and #699 (A96, the A54 addendum). Open maintainer decisions D1-D5 are on #907 (https://github.com/TiesL/spec-driven-guardrails/issues/907#issuecomment-7447951955); this entry adds D7. Where an open answer changes the design, each branch is designed below and none is decided here. Everything this entry proposes under `skills/`, `policy/`, `CHANGES.md` and `ORCHESTRATOR.md` is reserved contract text and reaches `main` only through the maintainer's merge.
+
+**The collision.** Two live rules cannot both stand. `model-choice` says a floor is qualitative and never names a model or tier, and the Review floor is judged on the model alone with effort neither chosen nor checked (A24, A33, A33a, OR28, OR29). #735 makes the maintainer's table, keyed by model and effort, the decision source for every role. The runtime records no effort, and in-session dispatch cannot set one.
+
+**Rule: three parts, three owners.** This replaces the floor-plus-cost principle in `model-choice` and is stated there once.
+1. *Floor: task-specific, judged per job.* The chooser judges what this job's output has to survive, exactly as today (the per-stage table in `model-choice` keeps its qualitative rows). It then states that judgment as a **floor score**: the lowest score in the tracked table it judges enough for this job. A floor score is a number chosen at dispatch time against the current table. No skill, rule, template or prompt fixes a floor score, a model or a tier. That is what survives new model releases: the instruction names nothing that ages; the table, which does age, is maintained data.
+2. *Evidence: the table, by lookup.* A choice is eligible when its exact table entry, found through the mapping below, scores at least the floor score. The score comes only from that entry. No score is read from a model name, a neighbouring model or effort, or an external index.
+3. *Cost: judged among eligible choices.* Take the cheapest eligible choice. The repository holds no price table and gets none: cost stays a recorded judgment (a smaller model and a lower effort are usually cheaper).
+Review is the only stage whose floor is anchored to a predecessor: its floor comes from Implementation's looked-up score (A96 defines the comparison; #735's PR states it as "at least Implementation's score", #699's PR tightens it). The other stages' floors stay independent of each other, as today.
+
+**"Never name a model or tier" is resolved once, in #735's PR.** The section becomes "Never fix a model, tier or score in a floor": a floor names neither a model nor a number; the table is the evidence; a record names the concrete model and effort used, as today. The resolved-contradiction note (#244, #392) gets one sentence: #392's "a more capable model, not a rule about model identity" is superseded by A96 when #699 lands. #699 does not rewrite this section again (#699 AC8).
+
+**Lookup Module: `lib/model-scores.sh` (new, sourced, bash 3.2).** It owns the table and mapping paths (one relative-path constant each, resolved from the symlink-resolved clone like `lib/model-record.sh`), parsing, the unrecorded-effort rule and the comparison. Interface:
+- `ms_lookup <table> <mapping> <runtime-id> <launch-effort-or-empty> <side>`, where `<side>` is `author` or `candidate`. Prints `ok TAB <table-model> TAB <provider> TAB <effort-used> TAB <score>` or `gap TAB <code> TAB <detail>`.
+- `ms_compare <table> <mapping> <author-id> <author-effort> <reviewer-id> <reviewer-effort>`. Prints `pass`, `fail` or `gap`, each with one detail line that names both models, the rows used and both scores (or the gap code).
+- Closed gap codes: `table-missing`, `table-invalid`, `id-unmapped`, `id-ambiguous`, `entry-missing`, `entry-ambiguous`, and under D2-c only `effort-unrecorded`.
+- The paths are parameters, so a test passes fixture files. There is no environment override: callers pass the two constants. (A89 addendum 1 rejected an environment override of a guard input for the same reason.)
+- Callers: `model-record-gate.sh` and `compliance-evidence.sh` gate 2 (A97). Deletion test: without the Module both scripts would each parse a Markdown table and a mapping and each own the effort rule, so the complexity would reappear in two places.
+- Text commands carry the `LC_ALL=C` prefix and `grep -a` (A32c form), although the inputs are repository files, not GitHub text.
+
+**Table parsing.** A data row is a line `| <Provider> | <Model> | <Effort> | <Score> |` with exactly four cells after trimming, and a Score of decimal digits only. Header and separator rows are skipped, and so is any line that does not start with `|`. The key is the exact (Model, Effort) bytes. If a key appears twice, the result is `entry-ambiguous`, even when both scores are equal (as in A60 P2 step 1). A line that starts with `|` but is not a header, a separator or a valid data row makes the whole table `table-invalid`, so it fails closed. Sections and Source lines are not read. The Module does not interpolate, assume monotonic effort order, or compare labels.
+
+**Mapping from runtime id to table row (A60's requirement; D5).** Under D5's recommendation the mapping is `policy/model-ids.tsv`, beside the table: a header line, then `runtime-id TAB table-model` (under D2-a, a third column, `default-effort`). The marker's `model` value is matched byte for byte: no case folding, no prefix match, no `normalize_model`. Several runtime ids may map to one table model. That is how a short alias and its full id become the same model, which retires the PRD's alias debt row (Product owns that row). A runtime id on two lines is `id-ambiguous`; an absent id is `id-unmapped`; a table-model with no row in the table is `entry-missing`. If D5 puts the mapping elsewhere, only the path constant moves. It must not go into `policy/merge-autonomy.json`: ordinary Review must not depend on the configuration of a disabled, unaccepted proposal. The mapping is maintainer data, like the table. A mapping row is an identity claim, not a score, so #735 AC1's no-invention rule applies to it too: the PR adds a row only for an id that the maintainer names or confirms.
+
+**Where new rows go (D7, new, reserved).** Recommendation: the same file, `policy/MODEL-SCORES-2026-11-11.md`, gets a new section per supply, for example `## OpenAI GPT 6.2 models`. Each new section has its own `Source:` line with the date the maintainer supplied or confirmed the values and the exact model/effort identity (#735 AC1). This keeps one path for the skills, the Module, #699 AC2 and F71, which names the file. Cost: the date in the file name is no longer the date of every row. F71's inert pin would need re-pinning on acceptance anyway (A60 P2 step 1: table updates are protected maintainer decisions). Alternative: a new dated file that replaces the old one as the source. Then the path constant, the skills, README and #699 AC2's named path all move, and F71 keeps naming the old file.
+
+**Effort (D2).** Facts: in-session dispatch takes no effort argument (OR29). `codex-role-launch.sh` lets the caller set `-c model_reasoning_effort=...`. A Claude process child has an effort only if its launch command sets one explicitly. #405 W2 found the efforts claimed in markers were wrong (A33). The table's Claude scores depend heavily on effort (one model spans 35-59), so an unrecorded effort cannot simply be ignored.
+- *Carrier, for every D2 answer that records an effort:* a new optional marker attribute `launch-effort="<label>"`, emitted by `model-record-emit.sh --launch-effort <label>` (and the matching optional argument of `marker_emit`). `<label>` is one of the table's Effort labels: `max`, `xhigh`, `high`, `medium`, `low`, `non-reasoning`. The emitter refuses any other value. The record grammar does not change: `_REC_ATTR` already admits the attribute. The legacy `effort` attribute and the `--effort` flag stay ignored exactly as A33 promised (S236), because stale prompts in adopted projects still pass guessed values. A new name keeps those guesses out of every lookup.
+- *Who supplies it:* the launcher, never the role's own guess. The orchestrator adds `--launch-effort <label>` to the emit command it gives the role (OR31) only when its own launch command set that effort. In a single-session project, the session adds it only when its own launch set it. Like `model`, the value is self-reported and unverified. The orchestrator translates between the table's label and the runtime's setting when it launches.
+- *D2-a (Product's recommendation):* an unrecorded effort uses the mapping row's `default-effort`, which the maintainer declares per runtime id. A missing default is `entry-missing`.
+- *D2-b (Architect's refined recommendation):* no declared default. An unrecorded effort uses the bracket: as `author`, the model's highest-scoring row; as `candidate` (a Reviewer, or any role being chosen against a floor score), the model's lowest-scoring row. This is one stated rule for #699 AC6.
+- *D2-c:* nothing is recorded, and every lookup without an effort is `effort-unrecorded`, so it refers. This is listed for completeness. Ignoring effort in lookups contradicts #735 AC1 and is not designed.
+- *Why D2-b over D2-a.* A declared default is the same unverifiable claim that A33 removed: the harness default can change with no change in the repository, and W2 showed that a declared value was wrong. The bracket uses only the maintainer's table. It can never pass a pair that the real efforts would fail, so it is sound, and a new model needs no extra maintained value. Cost: Claude brackets are wide, so an in-session pair usually refers. Example: Implementation `claude-sonnet-5-5` unrecorded (author side 55) against Review `claude-fable-5-2` unrecorded (candidate side 54) refers. With `launch-effort` `high` on both (42 against 62), it passes. A Review that should pass therefore has to be process-launched with an explicit effort, or referred. The pipeline already launches roles as `claude -p` or `codex exec` processes (#907's Pipeline log), so the cost falls on how the launch is written, not on how roles are run.
+- The Interface is the same under every branch: only `ms_lookup`'s handling of an empty effort differs.
+
+**Recording the choice (#735 AC2).** Every stage's report adds one line after its marker: the qualitative floor, the floor score, the selected row and effort (or `unrecorded`, with the rule applied), its score, and the cost reason. In the orchestrated pipeline, the orchestrator's dispatch line in the Pipeline log carries `model=`, `effort=<label|unrecorded>`, `score=` and `floor-score=` next to its existing fields. This is documented, not gated (A97): a floor score is a judgment, and there is no oracle for it. Review records its comparison in `floor-basis` (A96).
+
+**The limit, restated (replaces A33a in `model-choice`).** An effort counts only where the launch set it and the marker records it. Otherwise the D2 rule applies. The model and the effort are both self-reported. The text "effort is neither chosen nor checked" leaves every live file in #735's PR (#699 AC6 requires this unless D2 keeps it, and no branch above keeps it).
+
+**Violated when:** a skill, rule, template or prompt fixes a model, tier or score as a floor; a script reads a score from anything but the one table through the mapping; a lookup folds case, matches a prefix or normalizes a model id; the Module interpolates or orders efforts; the legacy `effort` attribute or `--effort` affects any verdict; a role supplies `launch-effort` that its launcher did not set; a second copy of the table, the mapping or the comparison exists outside `lib/model-scores.sh` (F71's inert `lib/merge-risk.py` is a separate proposal; see A96).
+
+### A96 — Review needs a strictly higher score and a different model; diversity preferences; model and effort estimated per job; scope against F71 (#699; epic #907; F88)
+
+Status: **Planning**, Architect, 2026-12-06, same branch and base as A95. This lands in #699's PR, after #735's, on the release branch.
+
+**The comparison (#699 AC1, AC2).** `ms_compare` returns `pass` only when both lookups are `ok`, the reviewer's score (on the candidate side) is strictly greater than the author's (on the author side), and the two table-model names differ. Equal scores fail. The same table model at another effort fails, whatever the scores. Two runtime ids that map to one table model are the same model. Every gap is `gap`, which means not met and refer. In #735's PR the predicate is `>=` with no identity condition. #699's PR changes only this predicate and its detail texts, in the one Module. The cost rule stays: among the models that clear, choose the cheapest.
+
+**Referral (#699 AC3).** When no available model clears the comparison, or a lookup gaps, the choice goes to the maintainer. A Reviewer never falls back silently to the same model, a lower model or a higher effort of the same model. A Review that proceeds on the maintainer's decision states that decision in `floor-basis` (the decision link or number). The gate's finding stays (A97): it never reads `floor-basis` (A24), and the finding next to the recorded decision is the visible record.
+
+**`floor-basis` content (#699 AC4).** One sentence that names the author's and reviewer's runtime ids, their table rows and efforts (or `unrecorded`), both scores, and `same provider` or `other provider` (the table's Provider column). The grammar and the emitter's refusals are unchanged.
+
+**Diversity preferences (#699 AC5).** `model-choice` states them as preferences, not floors: authors (Developer, QA) should run on a less capable model than the Review; when an author already runs on a capable model of one provider, a more capable model of the other provider reviews. Each stage's own floor and the cheapest-clearing rule are unchanged. Provider choice follows availability: either provider when it clears; the other provider when the same provider has nothing that clears (AC4).
+
+**Per-job estimate (#699 AC6).** `model-choice`, OR28 and OR29 state that model and effort are an estimate for each job, trading quality against token efficiency, not a fixed value per role. Parallelism and effort differentiation are situational in the current period. Effort is chosen where the launch takes it (A95, D2) and is otherwise the unrecorded case under the D2 rule.
+
+**Scope against F71 (D3; #699 AC10; #735 AC2).** The F71 text and `skills/merge-risk-panel/` are not edited.
+- *D3-a (Product's recommendation):* strict and different applies to ordinary Review and to the A54 D3 panel. F71 keeps `>=`, its same-model higher-score route and its numbered exception.
+- *D3-b (Architect's refined recommendation):* strict and different applies to ordinary Review only. The A54 D3 panel moves to the tracked table with its existing `>=` (A54 addendum, below). F71 is unchanged. Why: a panel member is not a reviewer of the author's code. More decisively, the orchestrator member is the running session, so it cannot choose its own model. Under D3-a, a panel about Opus-authored design work with an Opus orchestrator could never settle, and Architect and orchestrator often run the same model. Cost: two comparison strengths (`>` and different for Review; `>=` for the panel and F71) until #646 is decided.
+- *D3-c:* #699 also applies to F71. That edits F71's text, so it is outside #699 (AC10) and needs the #646 rewrite.
+The skills state the scope once, in `model-choice`: "this comparison governs ordinary Review [and the A54 D3 panel, under D3-a]; the #646 merge-risk panel (F71) has its own floor". F71's sentence "A54 and ordinary quality Review floors remain unchanged", and A60 P6's matching sentence, then describe the state before #907. They are left to the #646 rewrite (AC10). This entry records the difference. No F71 exception is added or removed, so #735 AC2's last clause holds. `lib/merge-risk.py` does not call `lib/model-scores.sh`: the panel is inert and has its own evidence binding (A60 P2/P3). When #646 resumes, `policy/model-ids.tsv` is a candidate for its pinned mapping. That is a #646 design question.
+
+**Violated when:** a Review passes on an equal score, on the same table model at another effort, or on any gap; a skill states the comparison for F71; F71's text or `skills/merge-risk-panel/` changes in #699's PR; a diversity preference is written as a floor for Developer or QA.
+
+### A97 — What is checked and what is judged: the Review pair in the gate and the collector; the PR split (#735, #699; epic #907)
+
+Status: **Planning**, Architect, 2026-12-06. This answers #699 AC7's design call.
+
+**Mechanical: the Review pair (in #735's PR, tightened by #699's).** `model-record-gate.sh <pr>`, right after its existing `floor-basis` check, reads the latest ok Review record and the latest ok Implementation record. These are the existing reader rules: a latest near-miss skips the dependent checks, and a missing stage is the existing finding with no comparison. The gate then calls `ms_compare`. Every new line uses the `model-record:` prefix, never `role-played:`, so it is non-blocking and the merge guard (A18) is unaffected:
+- `pass` prints nothing (#699 AC7: a passing pair adds no finding).
+- `fail` prints `model-record: stage=Review floor not met: Review <id> (<table-model>, <effort or unrecorded>, <score>) against Implementation <id> (<table-model>, <effort or unrecorded>, <score>): <reason>`. `<reason>` is a closed text: `score below` (#735), or `score not higher` or `same model` (#699).
+- `gap` prints `model-record: stage=Review floor not established: <Review|Implementation> <id>: <gap-code>; refer to the maintainer`.
+- If the Module or a policy file cannot be read, the gate prints `model-record: stage=Review floor not checked: <reason>`. Unlike the gate's fail-open on a missing `lib/model-record.sh`, this is never silent: AC2 forbids treating a gap as a pass.
+- The gate still never reads the `floor-basis` text (A24).
+`compliance-evidence.sh` gate 2 calls the same Module on the same pair: `pass` gives `evidenced` (both rows and scores quoted); `fail` gives `not-evidenced`; `gap` gives `indeterminate` (the gap code is quoted). `normalize_model` is no longer used for this verdict. Its other uses stay. The verdict texts at lines 347 and 528 that say "judged on the model alone" go.
+
+**Judged and documented, not checked.** Every non-Review stage's floor score and cost choice (A95, Recording). The truth of a self-reported `model` or `launch-effort`. Whether a maintainer referral was granted (`floor-basis`, A96). The A54 D3 panel floor: a documented procedure with no script, as today. The diversity preferences. The `model-choice` text that "no script can rank two models", and `pre-merge-review`'s "It can't rank two different models", change to say exactly this split.
+
+**Supersession (addenda, append-only).** A24's "Violated when: a script ranks two different models" and its collector bullet, and A33's and A33a's "effort is neither chosen nor checked", are superseded as stated in the A24 and A33 addenda. A33's emitter rule for `--effort` stays.
+
+**Meaning versions.** `process-model-choice` and `quality-review-before-merge` in `CHANGES.md` move up one version each, once, in #735's PR. #699's PR changes the entry text, not the version again, because both PRs ship in one release. Adopters re-confirm once. This is the Architect's main reason for the release branch.
+
+**PR split.**
+
+| File | #735 PR (F87) | #699 PR (F88) |
+|---|---|---|
+| `policy/MODEL-SCORES-2026-11-11.md` | GPT 6.2 section(s), maintainer values only (D1, D7) | no change (AC11) |
+| `policy/model-ids.tsv` (new; D5) | mapping rows named or confirmed by the maintainer | none |
+| `lib/model-scores.sh` (new) | Module, `>=` predicate, D2 rule | predicate becomes strict and different; detail texts |
+| `lib/model-record.sh`, `model-record-emit.sh` | `launch-effort` argument and flag, label refusal | `--floor-basis` help text (AC4 content) |
+| `model-record-gate.sh` | Review pair check, header comment line 20 | reason texts |
+| `compliance-evidence.sh` | gate 2 through the Module | reason texts |
+| `skills/model-choice/SKILL.md` | principle (three parts), "Never fix a model, tier or score in a floor", Review row `>=` on the table, first-stage section, recording, the limit, `floor-basis`, what is checked | Review row strict and different, referral, diversity preferences, per-job estimate, scope against F71 |
+| `skills/pre-merge-review/SKILL.md` "Model choice" | table and `>=`, `launch-effort`, what the gate checks | strict and different, referral, `floor-basis` content |
+| `skills/role-contracts/SKILL.md` | shared model-record paragraph ("No effort is recorded" goes) | Reviewer section; panel "Independent brief and model floor" per D3 |
+| `skills/role-contracts/ORCHESTRATOR.md` | OR28 (table-driven floor score), OR29 (effort per D2), OR31 (`--launch-effort`) | OR28 (strict and different, per-job), OR29 (per-job, situational) |
+| `skills/role-contracts/orchestrator-rules.tsv` | OR29's name `no-effort-argument` follows its new text | none |
+| `skills/dispatch-economy/SKILL.md` | dispatch-line example gains `effort=` and `floor-score=` | none (it restates neither rule; #699 AC8) |
+| `CHANGES.md` | both meaning versions up one | entry text only |
+| `README.md` | Reference row (line 504): the table, mapping and Module listed as model-choice's source | none |
+| `PRD.md` F87/F88, `TEST-SCENARIOS.md`, tests | Product, QA | Product, QA |
+| `ARCHITECTURE.md` | this commit | this commit (A54 addendum included) |
+
+**D1 is not a start blocker.** #735's Implementation can start before D1 is answered: without a 6.2 row, a 6.2 id gives `entry-missing`, which refers. Only the commit that adds the 6.2 rows waits for D1. #735's PR cannot be marked ready until those rows exist (AC1).
+
+**Violated when:** the gate or collector compares models without the Module; a gap or an unreadable policy file prints nothing; a Review floor line uses the `role-played:` prefix; the gate reads `floor-basis` text; a meaning version moves twice in this release.
