@@ -460,6 +460,9 @@ from shipping as prose no session loads. Continues A14/A15 (#369).
   list. Searched in the same sources as stage records. `single-session`
   waives every role-play finding; `skip=<Stage>` waives only that stage's
   absence. Invalid live overrides give one near-miss and waive nothing.
+  Amended by #759 (A90): a third scope, `not-a-work-item`, waives like
+  `single-session` and also exempts its issue from link 4; the closed list
+  lives once, in `lib/model-record.sh`.
 - **Detection (AC9):** `model-record-gate.sh`, only when `answered_yes`
   holds for the project it runs in, prints one line per finding starting
   `role-played: `: several different stages' live markers in one text
@@ -18907,3 +18910,221 @@ Loop-back from CI on PR #889 head `c028738` (finding class `design`, OR18; findi
 - **Owners.** QA: `role-stage-599.py` allowlist and S415 wording; `temporary-panel-645.py` `SUBSTITUTIONS` (or `RELEASED`, plus the `released_oracle` allowed set and the exact-paths check) and S593 wording, only after the maintainer decides. Developer: none expected. The production gate stays as at `c028738`.
 - **Falsifiers.** On the new head: `s415_role_stage_compatibility`, `s593_temporary_panel` and `s819_tracked_copy_helper` are green. A gate copy with any other merge-base code line edited still fails S415 AC7. Under option A, a one-byte change to the gate outside the pairs, or a pair left unapplied, still fails S593.
 - **AC consistency.** No #828 AC is contradicted or narrowed. The scope line "no change to production limits" is unaffected. The pins change only to accept the gate change that AC2 and AC3 require.
+
+### A90 — `scope="not-a-work-item"` on the `pipeline-override` record, one closed scope list in `lib/model-record.sh`, and link 4 reads only the issue's own comments (#759; epic #800; F29, F38; amends A18 AC6) — Proposed 2026-12-06
+
+Status: **Planning**, Architect, on `wip/759-not-a-work-item-override` at `d67812f`. Decision in force: maintainer decision P1/A1, option B (issue #800, Architect decision 1).
+
+**Problem.** An adoption PR is not a work item (OR3), but `issue-structure-gate.sh` reports its closing issue at link 4 (no `### AC<n>`, no `**Covers:**`). The gate reads only the issue's labels and body. The closed scope list of the override record exists three times (`pipeline-override.sh:224`, `model-record-gate.sh:298` and `:551`), and the epic path tests `single-session` by name (`lib/model-record-epic.py:628`). A new scope added in fewer than all of them is an unknown-scope near-miss in `model-record-gate.sh` (R5).
+
+**Decision 1: the record.** The A18 AC6 record gains a third scope, `not-a-work-item`. It is the one fact "this issue is not a work item" for both gates. Grammar, value rules, `decided-by` and `reason` are unchanged (A31a). Authority is unchanged: process (OR34) decides who runs the writer; nothing here checks authorship.
+
+**Decision 2: two scope classes, one definition.** `lib/model-record.sh` owns the closed list and the meaning of a valid override. Its Interface gains two functions; no caller holds a scope literal list any more.
+- `po_scope_class <scope>`: prints `whole` for `single-session` or `not-a-work-item` (the record covers the whole item: every stage is waived) and `skip` for `skip=<Stage>` (the five stage names), status 0. Any other value prints nothing and returns 1. The refusal and help texts that name the list read it from the same definition (one exported text variable, for example `PO_SCOPE_TEXT`), not from a copy.
+- `rec_override_scope <ok-line>`: for a line that `rec_scan_bundle` returned as `ok`, prints its scope and returns 0 when `decided-by` and `reason` are non-blank and `po_scope_class` accepts the scope. Returns 1 (prints nothing) for any other ok line. Returns 2 or more when `rec_field` fails (reader failure, never "not valid").
+- Depth: three readers today repeat "non-blank decided-by, non-blank reason, scope in the list" (`model-record-gate.sh:294-298`, `:546-551`). After A90 they ask one function. Deletion test: delete `rec_override_scope` and the rule resurfaces in three places, so it earns its place.
+
+**Decision 3: the callers.**
+- `pipeline-override.sh` (writer). Locating and sourcing `lib/model-record.sh` and `lib/markdown.sh` moves above `# BEGIN field-checks` (S376's mutation region keeps its name and contents: the per-field and scope checks). The scope loop asks `po_scope_class`. New rule: a `whole` scope stands alone. `--scope not-a-work-item` or `--scope single-session` together with any other `--scope` is refused, exit 2, one stderr line naming `--scope`. The existing single-session-plus-skip refusal becomes this rule. Repeated scopes are still refused first. Header comment and `--help` name `not-a-work-item`. Side effect, accepted: with the lib missing *and* an invalid argument, exit is now 3, not 2 (environment is checked before validation); S376 tests exit 3 only with valid arguments.
+- `model-record-gate.sh`, both sites (`--epic-overrides` and the main override loop) call `rec_override_scope`, then `po_scope_class`. `whole` sets `waive_all`, exactly as `single-session` does today: no stage records are expected (AC4). The waiver line names the scope that waived: one line `model-record: a pipeline-override (scope=<scope>) waived the role-play findings` per distinct `whole` scope present, in the closed-list order (`single-session` first). For a lone `single-session` the output is byte-identical to today (S183, S230, S377 unchanged). The child-context line (`:590`) follows the same rule.
+- `lib/model-record-epic.py:628`. `--epic-overrides` already prints only scopes the lib accepts. Line 628 tests "any printed scope that does not start with `skip=`" instead of `'single-session' in scopes`. Python then holds no scope name; the lib's two-class rule is the only definition. Consequence: a `not-a-work-item` record on a closing issue of an epic release PR sends it to legacy evaluation, as `single-session` does.
+- `issue-structure-gate.sh`: Decision 4.
+
+**Decision 4: link 4 reads the issue's own comments.**
+- Source: only `repos/{owner}/{repo}/issues/<n>/comments` of the closing issue `<n>`. Not the issue body (agent-edited), not the PR description, PR comments or reviews, not another issue's comments (AC2). Each issue is read separately, so a PR closing #A (marked) and #B (not marked) still reports #B.
+- Exact call, so fakes can match argv: `gh api "repos/{owner}/{repo}/issues/$n/comments" --paginate --jq '.[] | ((.body // "") | gsub("\u001e"; "")) + "\u001e"'`. The output is a `rec_scan_bundle pipeline-override` bundle (U+001E removed inside each body, then appended; fence state resets per body).
+- Lazy: the call runs only for a non-epic issue that has at least one link-4 gap. A well-formed issue costs no extra call, and S132's existing fakes (exact argv, `exit 1` otherwise) stay valid. Epic issues ignore the record.
+- Marked: at least one `ok` row for which `rec_override_scope` prints `not-a-work-item`. Quoted rows (fences, spans, blockquotes, indented code) and near-misses never mark. `single-session` and `skip=` records never mark (a work item run in one session keeps link 4).
+- The read is independent of `process-multi-agent-roles`: link 4 runs in every project, so its exemption does too.
+- Reader: the gate sources `$own_dir/../../lib/model-record.sh` (own_dir via `pwd -P`, as `model-record-gate.sh` does, which S206 proves for adopted paths). The lib is optional for the gate: if it or `lib/markdown.sh` is not readable, the gate still runs and every read counts as failed.
+
+```mermaid
+flowchart TD
+  A[closing issue #n, not epic] --> B{AC heading and Covers present?}
+  B -- yes --> Z[no output, no comment read]
+  B -- no --> C[read #n's own comments]
+  C -- failed: gh, lib missing, reader failed --> W[stderr warning] --> F[print the link-4 findings]
+  C -- read --> D{ok record, valid, scope = not-a-work-item?}
+  D -- yes --> S[print the one skip line; no finding]
+  D -- no --> F
+```
+
+**Decision 5: the lines adopters see.**
+- Skip (stdout, exact, AC1): `issue-structure: #<n> is marked not-a-work-item by a pipeline-override record; link 4 skipped`. One line per marked issue, replacing both link-4 lines.
+- Read failure (stderr, AC7): `warning: issue-structure-gate couldn't read issue #<n>'s comments (<cause>), so a not-a-work-item record can't apply; link 4 is still reported.` `<cause>` is one of `no network or no access` (gh failed; gh's stderr follows on stderr, as the gate's other warnings do), `record reader not found`, `record reader failed`. Then the normal link-4 findings print on stdout. Exit stays 0, as for every finding and fail-open path of this gate: a failure never reads as "marked", and it never turns into a block either.
+- `model-record-gate.sh` (opted-in projects): `model-record: a pipeline-override (scope=not-a-work-item) waived the role-play findings` (Decision 3). No unknown-scope near-miss.
+- Writer refusal: `pipeline-override: --scope not-a-work-item stands alone; do not combine it with another --scope.` (the same form for `single-session`).
+
+**Decision 6: documentation.** `skills/pre-merge-review/SKILL.md` only (AC6). The link-4 paragraph says how to resolve the finding on an issue that is not a work item, such as the adoption PR's issue: run `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh <issue> --scope not-a-work-item --decided-by <name> --reason '<words>'` from the project checkout; only a record in that issue's own comments counts (not the PR description, PR comments, reviews or another issue); the PR must name the issue with a closing keyword; a work item run in one session uses `single-session` and is still checked. The "Model choice" paragraph that lists the scopes (`:137`) names the third scope. `ORCHESTRATOR.md` is not edited (R8: budget-bound core). OR34's scope line there stays accurate for what OR34 posts (stage waivers); `not-a-work-item` is reached through the pre-merge-review skill. No `policy/WORKFLOW.md` change, so no generated copies change.
+
+**Seams for QA.**
+1. `issue-structure-gate.sh <pr>` with a fake `gh` on `PATH` (S132 pattern, argv captured by running against a recording fake). Three argv shapes: `pulls/<pr>`, `issues/<n>`, and the comments call above. Cases: AC1 marked; AC2 record only in PR description, PR comment, review, or another issue's comments (the gate must never request those for marking; a fake that answers them proves it); AC3 record removed; AC7 comments call fails (gh exit 1), lib absent (sandbox copy of the gate without `lib/`); quoted record (fenced) does not mark; `single-session` does not mark; near-miss does not mark; epic issue unaffected; well-formed issue makes no comments call.
+2. `lib/model-record.sh` sourced directly: `po_scope_class` for each of the 7 listed values, near-misses (`not-a-work-items`, `Not-a-work-item`, `skip=`, empty) return 1; `rec_override_scope` on ok lines with blank `decided-by`/`reason` returns 1.
+3. `pipeline-override.sh` with `PIPELINE_OVERRIDE_GH` stub (S376 pattern): writes the AC5 record line exactly; refuses `not-a-work-item` with each other scope, in both orders.
+4. `model-record-gate.sh <pr>` in an opted-in sandbox (S183/S377 pattern): no near-miss for the new scope, no `role-played:` line, the waiver line names `scope=not-a-work-item`. Plus the epic path through its existing fixture seam (`--epic-overrides` output and the legacy route).
+5. One-definition pin (optional, QA's call): no scope literal list (`skip=Discovery|...`) outside `lib/model-record.sh` in `pipeline-override.sh`, `model-record-gate.sh` or `lib/model-record-epic.py` code lines.
+
+**Files.** Developer: `lib/model-record.sh`, `pipeline-override.sh`, `skills/pre-merge-review/model-record-gate.sh`, `lib/model-record-epic.py`, `skills/pre-merge-review/issue-structure-gate.sh`, `skills/pre-merge-review/SKILL.md`. QA: `TEST-SCENARIOS.md` and new or extended cases next to S132, S183, S376, S377 (QA's call).
+
+**Rejected.** A `whole` scope list in Python (a fourth copy). A separate reader module for the comment read (one caller; two-adapters rule). A near-miss hint line in `issue-structure-gate.sh` (not asked by any AC; the writer is the supported path, AC5). Failing closed (exit non-zero) on a failed comment read: link 4 never blocked before and AC7 asks only that the finding stays.
+
+**AC consistency.** None of #759 AC1-AC7 is contradicted or narrowed. Two notes: AC1's skip line appears only when the issue has a link-4 gap (a well-formed marked issue prints nothing, because nothing is skipped). AC7's "reported" is a stderr warning, the gate's existing channel for read failures.
+
+**Violated when:** a PR closing an issue with only a PR-level `not-a-work-item` record passes link 4; a failed comment read removes a link-4 finding; `single-session` removes a link-4 finding; `model-record-gate.sh` reports `not-a-work-item` as a near-miss; any scope list exists outside `lib/model-record.sh`.
+
+#### A90 addendum 1 (Architect, Planning loop-back, 2026-12-06): #759 against five preservation pins — RESERVED-PROTECTION EDIT
+
+Loop-back from D6 (finding `d6-s548-waiver-authority-pins`, OR18). Class confirmed: `design`. A90 named six files to change but did not decide how the existing preservation pins over those files accept the change, so a correct implementation of A90 cannot pass them (the same gap as A71 addendum 1). The code follows A90. The tests are correct for what they claim today. No AC is wrong. Evidence base: head `b599b87`, base `d67812f`, `main` = `388e8f7`. Each case below is red at the head and green at the base (base measured in a separate clone). Tags: [V] verified, [A] Architect decision. A90's text above is not edited. Reviewer and maintainer attention: S593's byte pin on `pipeline-override.sh` and `skills/pre-merge-review/` is a protection that A54 D6 reserves to the maintainer (A62 addendum 1, A71 addendum 1, A89 addendum 2). This addendum proposes how that pin changes, and Q1 below asks the maintainer.
+
+- **Measured.** [V] The head is red on five cases. A sweep over every case that names one of the six files, or loads a fixture that pins them, found no other red case.
+  - S548 (`test/fixtures/stage-selection-647.py`), and through it S587, S534 (its valid variants run complete S548) and S819/B (it re-runs S534, S548, S587 and S593). The failures: SNAPSHOTS hashes of `lib/model-record.sh` and `pipeline-override.sh`. The structural waiver-authority assertion finds no `rec_field "$line" decided-by|reason|scope` read and no six-scope `case "$scope"` in the gate. Five of its six mutants no longer change the source.
+  - S587's document oracle (`test/fixtures/release-663.py:35-36`, `:269-272`) requires the exercise text "six override scopes". `test/behavior/stage-selection-scenarios.md:190` says six.
+  - S593 (`test/fixtures/temporary-panel-645.py`): `unchanged pipeline-override.sh`, `model-record-gate.sh`, `SKILL.md`, `issue-structure-gate.sh` (`skills/pre-merge-review/`), and `593/bytes/head-control`.
+  - S415 (`test/fixtures/role-stage-599.py`, AC7): 15 merge-base code lines of `model-record-gate.sh` are gone. These are the two inline validity blocks that A90 moved to `rec_override_scope`, the `waive_all`/`child_single` lines and the two fixed waiver `echo` lines. None of them is on the closed allowlist.
+  - S659 (`test/fixtures/merge-risk-646.py:1361-1366`): `lib/model-record.sh` must be byte-identical to `51178851`. #759 only adds lines to it (30 added, 0 deleted).
+- **What option B already authorizes.** [A] The maintainer's decision P1/A1 (option B) and #759's ACs authorize the content of the S548 change. AC4 says the gate accepts `not-a-work-item` and expects no stage records "as it does for `single-session`". Scope-In says "`model-record-gate.sh` (and the epic path) accepting the scope". Scope-Out excludes any change to who may write an override or to its authority model. So the gate gets one more accepted scope, in the `whole` class. The `decided-by`/`reason` guards, the one writer and the absence of panel authority stay. The closed list moves from the gate to `lib/model-record.sh` (decision P1/A1: "one definition"). S548's re-pin below keeps every protection and moves it to where the definition now lives. It is not a weakening.
+- **What option B did not decide.** [A] Two points need the maintainer's own decision. This design does not take either. They are Q1 and Q2 below.
+  1. S593's byte pin is a reserved protection (A54 D6).
+  2. A security trade-off. Under A90 a `not-a-work-item` record waives every role-play finding, as `single-session` does. Under decision #759 A-1 it may be posted after link 4 fired. The trade-off follows from the two together. A whole-item waiver posted after a guard fired is new legitimacy: OR34's timing rule forbids that for `single-session`. The record also waives from every source the gate reads, the PR description included, which AC2 distrusts for link 4. And it waives whether or not the issue has ACs. Mechanically this adds no capability, because any session can already forge a `single-session` record from the same sources (A50 threat model). The question is whether the process accepts it.
+
+**D1 — S548's waiver-authority oracle follows the one definition.** [A] QA re-pins S548 as follows. No protection is dropped. Each mutant must first change the source (the "did not change the source" diagnostic stays).
+- *Closed list.* `po_scope_class` in `lib/model-record.sh` accepts exactly seven scopes. Two are class `whole` (`single-session`, `not-a-work-item`) and five are class `skip` (the five `skip=<Stage>` values). Every other value returns 1 with no output. Check this two ways:
+  - structurally, as the exact alternatives of the function's two `case` arms;
+  - by behavior, by sourcing the lib and calling it on the seven values and on `panel-vote`, `skip=Panel`, `Not-a-work-item`, `skip=` and the empty string.
+- *Guards.* `rec_override_scope` reads `decided-by`, `reason` and `scope` through `rec_field`, and it has a non-blank guard for `$who` and for `$reason` before it accepts. Behavior check: blank or whitespace `decided-by` or `reason` returns 1.
+- *Gate uses only the definition.* In `model-record-gate.sh` code lines:
+  - every override read goes through `rec_override_scope`;
+  - no direct `rec_field "$line" decided-by|reason|scope` read remains, or, if one is added later, it needs the old guards (the old per-read rule stays as the fallback);
+  - no `case "$scope"` lists a scope literal;
+  - `waive_all=1` is set only under `po_scope_class ... = whole`.
+  The same "no scope literal list" rule holds for `pipeline-override.sh` and the Python code of `lib/model-record-epic.py` (S960 already pins this; S548 reuses or cites it).
+- *No panel authority.* No code line of the gate, or of the lib's two override functions, matches `panel|orchestrator|vote` (unchanged rule, wider set of files).
+- *Mutants* (each red with its own diagnostic):
+  - delete one `skip=` scope from the lib;
+  - add `skip=Panel`;
+  - add `panel-vote` to the `whole` arm;
+  - move a `skip=` value into the `whole` arm;
+  - delete the `$who` guard, or the `$reason` guard, in `rec_override_scope`;
+  - add a gate line `[ "$who" = panel ] && waive_all=1`;
+  - add a gate `case "$scope" in panel-vote) waive_all=1;; esac` that bypasses the lib;
+  - add a direct unguarded `rec_field "$line" scope` read in the gate.
+- *Hashes.* SNAPSHOTS keeps eight entries. `lib/model-record.sh` and `pipeline-override.sh` are re-pinned to the Developer's final #759 bytes, after Q2 is answered, as A57 did for #652. A re-pin taken before the bytes are final is the falsifier. The byte-mutation controls stay.
+- *S587.* The scenario and `release-663.py` require the exercise document to describe this oracle: exactly seven override scopes defined once in `lib/model-record.sh` (two whole, five skip), non-blank `decided-by`/`reason` guards, no panel authority, eight retained non-gate hashes. The clause-deletion controls stay, now with "seven". QA writes the S587 strategy text. The Developer updates `test/behavior/stage-selection-scenarios.md:190` from it (A51 split).
+- *Falsifier.* Any of the mutants above passes S548. Or S548 is green while a scope outside the seven is accepted by `po_scope_class`, or while a gate read skips a guard.
+
+**D2 — S415's gate allowlist gains #759's exact lines.** [A] S415's survival pin stays (#599 AC7). QA adds to its closed allowlist the exact merge-base bytes of the 15 lines that A90 moved into `lib/model-record.sh` or changed. Label them `#759 (A90 addendum 1)`. Measure them as `Counter(merge-base code) − Counter(head code)` over `388e8f7..b599b87`. Every other merge-base gate line must still survive. The existing changed-line, deleted-line, comment-only and added-line controls stay. S415's scenario text names the #759 lines as it names the #651 and #828 lines.
+
+**D3 — S659 pins the marker code, not the whole lib.** [A] S659's own text says only "the effort-free model-record marker [is] unchanged". The fixture compares all of `lib/model-record.sh` with `51178851`. QA narrows that one path to a survival pin: every code line of `lib/model-record.sh` at `51178851` survives unchanged, and additions are allowed. The three other paths keep byte identity. Mutation controls: a changed and a deleted lib code line each fail; an added function passes. #759 deletes no lib line, so no allowlist is needed.
+
+**D4 — S593: proposed shape of the reserved change (Q1).** [A] Recommendation, if the maintainer accepts (Q1):
+- Keep `pipeline-override.sh` and `skills/pre-merge-review/model-record-gate.sh` byte-pinned, as exact count-1 #759 substitution pairs (the #828 precedent, A89 addendum 2). These two files are the posting and waiver authority that S593 exists to keep unchanged.
+- Keep `skills/pre-merge-review/SKILL.md` pinned, with #759's prose changes as exact pairs (the #767 precedent).
+- Release `skills/pre-merge-review/issue-structure-gate.sh`, labelled `A90 (#759)`. It holds no waiver authority. Its behavior is covered by S132 and S956-S959, as `scenario-gate.sh` was released for #767.
+- The recorded merge base `b22b476` does not move. The per-pair omitted, wrong, extra-byte and applies-once controls, and the released-set controls (now four paths), apply as written.
+- `lib/model-record.sh` now holds the scope list. S593 does not pin it. S548 (hash plus D1's structural oracle) is its one guard, as S548 alone pins `ORCHESTRATOR.md` (A57 addendum 2). This is stated, not hidden.
+- Pairs are taken from the final bytes, after Q2.
+
+**Route (OR17, `design`).** Architect (this addendum), then QA, then Developer, then a fresh Reviewer.
+- QA may start D1 to D3 now: the S548, S587, S415 and S659 scenario text and fixtures.
+- The SNAPSHOTS re-pin and D4 wait for Q1 and Q2.
+- Developer: the exercise-document line, and no code change unless Q2 changes the design.
+- Nothing promotes until Q1 and Q2 are answered and S548, S587, S593, S415, S659, S534 and S819 are green on one head.
+
+**Maintainer questions (OR43, reserved protection and trade-off).**
+- **Q1.** Accept D4, the change to S593's #645 byte pin?
+  - What changes: pairs for `pipeline-override.sh`, `model-record-gate.sh` and `SKILL.md`, and release of `issue-structure-gate.sh`.
+  - **Recommendation: yes.**
+  - Alternative: release all four paths. That is cheaper to keep up, but S593 then no longer guards the posting and waiver authority. If declined entirely, A90 cannot land.
+- **Q2.** Accept that a `not-a-work-item` record is a whole-item waiver of the role-play findings? It would apply:
+  - also when it is posted late (decision A-1);
+  - from every source `model-record-gate.sh` reads;
+  - whether or not the issue has ACs.
+
+  **Recommendation: yes.** Record it as an accepted risk. It adds no mechanical capability beyond `single-session`, AC4 asks for it, and the record is visible to the Reviewer. Early signal: a `not-a-work-item` record on an issue that has `### AC<n>` headings. Alternative: the gate honours `not-a-work-item` only from the closing issue's own comments, the same rule as link 4. That is tighter and consistent with AC2, but it costs a per-source distinction in `model-record-gate.sh` and a new design round.
+
+**Violated when:** S548 or S593 is re-pinned before the final bytes; S593's pin changes without the Q1 answer; any D1 mutant survives; S415 or S659 accept a deleted or changed protected line outside the named #759 lines.
+
+#### A90 addendum 2 (Architect, Planning loop-back, 2026-12-06): F1, D1's gate scope-`case` rule against its own route
+
+Loop-back from QA's Test report (finding F1, OR17/OR18). Class confirmed: `design`. Addendum 1 D1 says "no `case "$scope"` lists a scope literal" with no qualifier, and its route says "no Developer code change". The head gate breaks the rule at `skills/pre-merge-review/model-record-gate.sh:551`, `case "$scope" in single-session) waived_single=1;; *) waived_other=1;; esac`. QA implemented the rule as written; the test is not wrong (`test` excluded). The gate follows A90 Decision 3 (`code` excluded). No AC is affected (`spec` excluded). The two clauses of one design entry disagree, so the fix starts at the design. Evidence: head `c6fe0f8`; `lib/model-record.sh`, `pipeline-override.sh` and `skills/pre-merge-review/` are byte-identical to `b599b87`. Tags: [V] verified, [A] Architect decision. Addendum 1's text above is not edited; this addendum amends D1's gate clause and the Route.
+
+- **The rule gives way, not the gate.** [A] The protection D1 exists for is waiver authority: only the lib decides whether a scope is accepted and in which class, and only the `whole` class sets `waive_all`. Line 551 decides neither. It runs only after `waive_all=1`, inside `if [ "$(po_scope_class "$scope")" = whole ]; then`, and only chooses which waiver line is printed. A90 Decision 3 requires that line to name the scope, one line per distinct `whole` scope, in closed-list order (`single-session` first; S962 asserts the order).
+  - [V] `po_scope_class` prints only the class, not a position in the list, so the gate cannot get closed-list order from the lib.
+  - A literal-free gate would need one of two things. The first is a second ordered `whole` list in the lib, which is a second definition (against P1/A1) and breaks the three-arm structure S548 and S960 pin. The second is a change to Decision 3's order, which changes S962. Both cost more than the defect.
+  - A Developer rewrite of line 551 as a non-`case` test (`[ "$scope" = single-session ] && ...`) passes the rule's letter, as QA showed on a scratch text, and keeps the same knowledge. That is cosmetic, and it shows the unqualified rule is a syntactic proxy, not the invariant.
+- **D1's gate clause, restated.** [A] Replace "no `case "$scope"` lists a scope literal" with the following. A gate code line that opens a `case` on `$scope` is allowed only when all three hold. Otherwise it is the defect, with the existing diagnostic `gate case "$scope" lists a scope literal`.
+  1. *Position.* It is the waiver-line selector. Its preceding code line is exactly `waive_all=1`, and the code line before that matches `if [ "$(po_scope_class "$scope")" = whole ]; then`.
+  2. *Literals.* Each arm pattern is `*` or a single value that the sourced lib's `po_scope_class` classes `whole`.
+  3. *Effect.* Each arm body is only `waived_single=1` or `waived_other=1`. No arm sets `waive_all`, `skipped`, `findings`, `child_single` or any other variable, and no arm runs a command.
+- **The fallback for a direct `scope` read.** [V] With the unqualified rule, addendum 1's fallback (a direct `rec_field "$line" scope` read with a seven-scope `case`) could never pass, because that `case` lists literals. Under the restated clause it still cannot pass: it is outside the selector position. [A] This is intended. A direct scope read in the gate is always a defect, because a seven-scope `case` in the gate is a second definition. The `decided-by`/`reason` fallback (a non-blank `case` per read) stays as written. Mutant 9 keeps its own diagnostic.
+- **Nothing is weakened.** [A] Every other D1 clause stands unchanged: the closed list, the guards, every override read through `rec_override_scope`, `waive_all=1` only on or directly under the `whole` condition, one definition (S960), no panel authority, and the nine mutants.
+  - [V] Mutant 8 is appended at the end of the gate, so it fails Position and is still rejected with its own diagnostic.
+  - QA adds two boundary controls. Each must change the source and be rejected with the same diagnostic:
+    - (8a) line 551 replaced by `case "$scope" in panel-vote) waive_all=1;; esac`, which fails Literals and Effect;
+    - (8b) line 551 with an extra arm `skip=Test) waived_other=1;;`, which fails Literals.
+  - Control: the head gate gives no `lists a scope literal` line.
+- **Accepted coupling.** [A] The gate's waiver text knows the two `whole` names: the selector and the two `echo_waiver` lines (Decision 3). A third `whole` scope added to the lib without a gate change would be printed with the `not-a-work-item` text through `*)`. A new scope is a design change (an A90-style entry), and that entry must change the selector, `echo_waiver` and S962. Revisit when a third `whole` scope is proposed.
+- **Falsifying check (F1).** On the head, `bash test/cases/s548_stage_selection.sh` prints no `gate case "$scope" lists a scope literal` line. Mutant 8, 8a and 8b each still print that diagnostic.
+
+**Route (replaces addendum 1's Route; Q1 and Q2 answered "as recommended", 2026-12-06).** QA, then Developer, then a fresh Reviewer. The Developer makes no code change, so the bytes of `lib/model-record.sh`, `pipeline-override.sh`, `skills/pre-merge-review/model-record-gate.sh` and `skills/pre-merge-review/SKILL.md` at `c6fe0f8` are final. [V] They are byte-identical to `b599b87`.
+1. **QA, one Test dispatch.**
+   - *F1.* Narrow S548's gate scope-`case` check to the restated clause. Add controls 8a and 8b and the head-gate control. Update S548's "Amended by #759" bullet to the restated wording, and record the direct-scope-read note.
+   - *SNAPSHOTS (D1, after Q2).* Re-pin `lib/model-record.sh` and `pipeline-override.sh` to their bytes at `c6fe0f8`. The other six entries, the byte-mutation controls and the eight-entry count stay.
+   - *D4 (Q1).* In S593 and `test/fixtures/temporary-panel-645.py`:
+     - keep `pipeline-override.sh`, `model-record-gate.sh` and `SKILL.md` pinned through exact count-1 #759 substitution pairs from these bytes;
+     - release `issue-structure-gate.sh`, labelled `A90 (#759)`;
+     - keep base `b22b476`;
+     - keep the per-pair and released-set controls (four released paths).
+   - *Q2.* No oracle changes, so no scenario text changes. The accepted risk is recorded here: a `not-a-work-item` record waives every role-play finding, also when posted after link 4 fired, from every source the gate reads, and whether or not the issue has ACs. Early signal: such a record on an issue with `### AC<n>` headings.
+   - QA reports S548, S593 and S415 green, with S587 red only on the exercise-document clauses.
+2. **Developer.** Change `test/behavior/stage-selection-scenarios.md:190` to QA's S587 strategy text (A51 split). Make no code change. Then run D6 on one clean committed head: `./check --no-tests`, plus S548, S587, S593, S415, S659, S534, S819 and S956-S963, all green. Promote per A11.
+3. **Fresh Reviewer.** Review A90 with addenda 1 and 2, and Q1 and Q2 as recorded decisions. Check that S593's pin changed only as Q1 states.
+
+If the Developer's D6 finds any of the four files must change, the QA re-pin is stale. That is a loop-back to QA, not a Developer re-pin.
+
+**Violated when:** S548 accepts a `case "$scope"` outside the selector position, with a non-`whole` literal or with an arm that sets anything but `waived_single`/`waived_other`; mutant 8, 8a or 8b passes; the SNAPSHOTS or S593 pairs are taken from bytes other than the final ones.
+
+#### A90 addendum 3 (Architect, Planning loop-back, 2026-12-06): link 4 marks only an issue, never a pull request
+
+Loop-back from Review round 1 on PR #910 (finding `lens-link4-pr-number-marks-via-pr-comments`, medium, CONFIRMED, OR17). Class confirmed: `design`. Decision 4 names the marking source as `issues/<n>/comments` of "the closing issue `<n>`" and does not decide what happens when `<n>` is a pull request. GitHub serves a pull request on `issues/<n>` (with a `pull_request` key) and its conversation comments on `issues/<n>/comments`. So the code follows Decision 4 (`code` excluded), and a correct code fix of Decision 4 as written would leave the gap. The tests check what A90 asked (`test` excluded). AC2 already excludes PR comments (`spec` excluded). Evidence: head `05c43ac`, `skills/pre-merge-review/issue-structure-gate.sh:107` (the comments read) and `:131` (the `issues/<n>` read). Tags: [V] verified, [A] Architect decision. A90 and addenda 1 and 2 are not edited; this addendum amends Decision 4 and Decision 5 only.
+
+- **The fact.** [V] `issues/<n>` already returns the whole object that the gate reads labels and body from. For a pull request that object has a `pull_request` key; for an issue the key is absent. The gate never asks for it, so it cannot tell the two apart.
+- **D1: the kind comes from the existing `issues/<n>` read.** [A] No new call. The one per-reference read gains a leading kind field. Exact call, so fakes can match argv:
+  `gh api "repos/{owner}/{repo}/issues/$issue_num" --jq '[(if has("pull_request") then "pull-request" else "issue" end), (.labels|map(.name)|join(",")), (.body//"")] | join("\u0001")'`
+  The gate splits off the kind at the first U+0001, then reads labels and body from the rest exactly as today. A `pull_request` key that is present but `null` counts as `pull-request`.
+- **D2: only an issue can be marked.** [A] Decision 4's "Marked" gains a precondition: the kind is exactly `issue`. For any other kind (`pull-request`, empty, or anything else) the gate:
+  - makes no `issues/<n>/comments` call for that reference;
+  - prints the normal link-4 findings on stdout, exactly as at the base `d67812f` for that reference;
+  - prints one stderr line, only when the reference has a link-4 gap (where the comment read would have happened): `warning: issue-structure-gate: #<n> is not an issue (pull request or unknown type), so a not-a-work-item record can't apply; link 4 is still reported.`
+  - exits 0, as every finding of this gate does.
+  This covers the PR under review (`Closes #<own number>`) and any other PR. An issue (kind `issue`) behaves exactly as A90 Decisions 4 and 5 state; S956's marked case stays green.
+- **Failure handling: toward reporting.** [A] A failed `issues/<n>` read skips that reference with the existing warning (unchanged, pre-existing fail-open; it never marks). A kind other than the exact string `issue` never marks. Lazy reading, the epic path, the three finding lines, the skip line and the AC7 warning lines are unchanged.
+- **Rejected.**
+  - A second `issues/<n>` or `pulls/<n>` call to test the kind: a duplicate read of the same object.
+  - Comparing `<n>` with the PR's own number: misses every other PR.
+  - Inferring the kind from comment URLs (`/pull/` in `html_url`): depends on URL format, and an empty comment list says nothing.
+  - A new stdout finding "closes a pull request": not asked by any AC, and it would change link 4's output set. The stderr line explains why the finding stays.
+- **Not changed here.** `model-record-gate.sh` reading a record from a pull request's comments stays inside the recorded Q2 accepted risk ("from every source the gate reads"); Q2 does not cover link 4, and this addendum does not touch Q2. `templates/check-pr-issue-link.sh` (link 3) accepting any `#<n>` on a non-default base is pre-existing and outside #759; with D2 a PR-number reference can no longer clear link 4, so the "one PR comment clears links 3 and 4" path is closed at link 4.
+
+**AC consistency.** None of #759 AC1-AC7 is contradicted or narrowed. D2 makes AC2 ("only the issue's own comments") hold when the closing reference is a pull request.
+
+**Seams for QA (falsifying check).**
+1. The `issues/<n>` fake must evaluate the gate's own `--jq` with real `jq` over a JSON object, as the comments fake already does, so a test proves that the expression detects `pull_request` and not only that the gate parses a pre-baked field. Pre-baked text for `issues/<n>` cannot falsify D1.
+2. Cases (S957 is AC2's home; QA's call where they land):
+   - (a) PR body `Closes #<P>`; `issues/<P>` carries `pull_request`; `<P>`'s comments hold a valid `not-a-work-item` record (also: `<P>` is the PR under review). Expected: no `link 4 skipped` line for `#<P>`; both link-4 findings on stdout; the D2 stderr line once; no `issues/<P>/comments` call in the recorded argv; exit 0.
+   - (b) Same, with `"pull_request": null`: same result.
+   - (c) An issue object without `pull_request`, record in its own comments: the skip line, as S956 (unchanged).
+   - (d) A PR number with AC heading and Covers in its body: no output and no comments call (lazy path unchanged).
+   - (e) Mutation control: with `has("pull_request")` replaced by `false` in the gate, case (a) goes red.
+3. S132's fakes match exact argv. Its six `issues/<n>` argv strings change to the D1 call and each served value gains the leading `issue` field. Assertions are otherwise unchanged. The S956-S959 helper (`isg_issue` and the `issues/*` arm of `isg_fake_gh`) changes to serve JSON. These are test-code edits, QA's.
+
+**Effect on pins.** [V]
+- S593: `issue-structure-gate.sh` is released, labelled `A90 (#759)` (Q1). D1 and D2 change only that file, so no pair, label, released-set path or `PRESERVATION_BASE` changes. Not a reserved-protection edit.
+- S548: `issue-structure-gate.sh` is not in SNAPSHOTS; no re-pin. S415 and S659 do not pin it; S587's oracle does not describe it. No change.
+- `skills/pre-merge-review/SKILL.md`: its link-4 paragraph already says "not the PR description, a PR comment or review", so it needs no change and S593's `SKILL759` pairs stay.
+
+**Files.** Developer: `skills/pre-merge-review/issue-structure-gate.sh` only (code and its header comment). QA: `TEST-SCENARIOS.md` (S957 and S132 amendment text), `test/cases/s132_issue_structure_gate.sh`, `test/fixtures/issue-structure-759-helpers.sh`, and the S956-S959 cases the helper change touches.
+
+**Route (OR17, `design`).** Architect (this addendum), QA (red test per Seams 2a, 2b and 2e on `05c43ac`; S132 and helper updated to the D1 argv and shape), Developer (D1 and D2; D6 on one clean committed head: `./check --no-tests` plus S132, S548, S593, S956-S963 and the cases QA names, all green), fresh Reviewer. The three deferred lows of round 1 are not designed here (OR40). No maintainer decision is needed: this narrows a marking source, touches no reserved protection, and adds no accepted risk.
+
+**Violated when:** a reference whose `issues/<n>` object has a `pull_request` key (present or `null`) yields a `link 4 skipped` line or an `issues/<n>/comments` call; a kind other than `issue` removes a link-4 finding; a marked issue (no `pull_request` key) stops skipping; the gate gains a second read of `issues/<n>` or `pulls/<n>` per reference.
