@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# S240 — the live design/spec text and the orchestrator's text no longer state the removed effort rules as current behaviour; the Pipeline log keeps its after-the-fact effort note.
-# Covers: F39, F40
+# S240 — the live design/spec text and the orchestrator's text no longer state the removed effort rules as current behaviour (launch-effort is the current rule); the Pipeline log keeps its after-the-fact effort note.
+# Covers: F39, F40, F87
 #
 # Issue #424, review round 1 of PR #447 (findings pr447-live-docs-still-state-
 # effort-rules and pr447-pipeline-log-observed-effort-dropped; A27, A33, A33a).
@@ -61,7 +61,8 @@ done
 # compares efforts, passes or checks an effort, or sets/chooses/ranks one.
 # shellcheck disable=SC2016 # backticks are literal characters in the ERE
 rule='compar|lower|--effort|<e>|unreadable|(model|stage)[`" ]*(and|or)[`" ]*effort|efforts? (is|are|value|scale)|effort per|effort (observed|known|unknown|filled|field)|rank|scale|>=|<=|(sets?|choose|chooses|pass|passes|fill|fills|filled in) [a-z ,`]*effort|the stage and effort|and effort'
-mark='no longer|removed|retired|legacy|ignored|#413|is gone|dropped|superseded|amended|A33|#424|history|historical|accepted risk|neither chosen nor|deleted'
+# Amended by #735 (A95): a unit that names launch-effort IS the current effort rule (the launcher's recorded effort), so it carries the mark that the unit is not stale.
+mark='no longer|removed|retired|legacy|ignored|#413|is gone|dropped|superseded|amended|A33|#424|history|historical|accepted risk|neither chosen nor|deleted|launch-effort'
 
 # unmarked_effort <file> <section-heading-ere|ALL>: prints one line per unit
 # that mentions effort and carries no supersession mark. BWK-awk safe.

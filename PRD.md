@@ -3378,8 +3378,6 @@ documentation.
 
 ### F87 — The maintainer's score table drives every role's model choice (issue #735; epic #907)
 
-**Covered by:** pending (#735)
-
 **Serves:** #735 AC1-AC2; A95, A97.
 **Status: PROPOSED.** Contract text under `skills/` and `policy/` is
 maintainer-reserved, so this reaches `main` only through the maintainer's
