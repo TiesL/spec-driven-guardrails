@@ -3,7 +3,9 @@
 # isg_fake_gh <data-dir>: a recording fake `gh` for issue-structure-gate.sh.
 # It serves, from <data-dir>, exactly the REST shapes the gate uses:
 #   pulls/N            -> pr-N.txt        (title SOH body, as the gate's --jq prints it)
-#   issues/N           -> issue-N.txt     (labels SOH body)
+#   issues/N           -> issue-N.json    (the REST issue object: labels, body and,
+#                         for a pull request, pull_request); the --jq expression
+#                         the gate passes is run with real jq, as gh does (#759 A90 addendum 3)
 #   issues/N/comments  -> comments-N.json (array of {body}); the --jq expression
 #                         the gate passes is run with real jq, as gh does
 #   pulls/N/reviews    -> reviews-N.json  (same)
@@ -31,7 +33,7 @@ case "$ep" in
   pulls/*/reviews)   f="$ISG_DATA/reviews-$(echo "$ep" | sed 's#pulls/\([0-9]*\)/reviews#\1#').json" ;;
   pulls/*)           f="$ISG_DATA/pr-${ep#pulls/}.txt" ;;
   issues/*/comments) f="$ISG_DATA/comments-$(echo "$ep" | sed 's#issues/\([0-9]*\)/comments#\1#').json" ;;
-  issues/*)          f="$ISG_DATA/issue-${ep#issues/}.txt" ;;
+  issues/*)          f="$ISG_DATA/issue-${ep#issues/}.json" ;;
   *)                 f="" ;;
 esac
 case "$ep" in
@@ -50,8 +52,21 @@ GHEOF
 
 # isg_pr <n> <title-and-body-text>: PR n, closing keyword text in the title slot.
 isg_pr() { printf '%s\001%s' "$2" "${3:-}" > "$ISG_DATA/pr-$1.txt"; }
-# isg_issue <n> <labels> <body>
-isg_issue() { printf '%s\001%s' "$2" "$3" > "$ISG_DATA/issue-$1.txt"; }
+# isg_issue <n> <labels> <body> [kind]: the REST issue object. <labels> is a comma list.
+# kind: issue (default, no pull_request key), pr (pull_request is an object, as GitHub
+# serves a pull request on issues/<n>), null-pr (pull_request key present, value null).
+isg_issue() {
+  local kind="${4:-issue}" pr='{}'
+  case "$kind" in
+    issue) jq -n --arg l "$2" --arg b "$3" \
+      '{labels: ($l | split(",") | map(select(. != "") | {name: .})), body: $b}' > "$ISG_DATA/issue-$1.json" ;;
+    pr|null-pr)
+      [ "$kind" = pr ] || pr='null'
+      jq -n --arg l "$2" --arg b "$3" --argjson p "$pr" \
+        '{labels: ($l | split(",") | map(select(. != "") | {name: .})), body: $b, pull_request: $p}' > "$ISG_DATA/issue-$1.json" ;;
+    *) echo "isg_issue: unknown kind $kind" >&2; return 1 ;;
+  esac
+}
 # isg_comments <n> <body>...: the comments of issue or PR n; isg_reviews does the same for PR reviews.
 isg_comments() {
   local n="$1"; shift

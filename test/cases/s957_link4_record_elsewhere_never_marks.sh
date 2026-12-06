@@ -7,7 +7,10 @@
 # review, an unrelated issue's comments, the closing issue's own body, a
 # sibling issue's comments) so a gate that read one of them would be misled;
 # the call log proves which reads the gate made.
-# Falsifiers: marking from the PR, from the issue body, or from another issue.
+# Falsifiers: marking from the PR, from the issue body, or from another issue,
+# or from a pull request's comments when the closing reference is a pull request
+# (#759 A90 addendum 3, D1/D2: the issues/<n> fake runs the gate's own --jq with
+# real jq over JSON, so only a gate that reads the kind from that read passes).
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -99,5 +102,64 @@ case "$isg_out" in *"$(isg_no_ac 100)"*|*"$(isg_no_covers 100)"*) fail "S957/6 �
 case "$isg_out" in *"$(isg_no_ac 101)"*) : ;; *) fail "S957/6 — #101's AC-heading finding is missing: $isg_out" ;; esac
 case "$isg_out" in *"$(isg_no_covers 101)"*) : ;; *) fail "S957/6 — #101's Covers finding is missing: $isg_out" ;; esac
 case "$isg_out" in *"$(isg_skip_line 101)"*) fail "S957/6 — #101 inherited #100's record: $isg_out" ;; esac
+
+# --- A90 addendum 3: only an issue can be marked; a closing reference to a pull request never is.
+d2="warning: issue-structure-gate: #300 is not an issue (pull request or unknown type), so a not-a-work-item record can't apply; link 4 is still reported."
+world300() { # PR 246 closes only #300; the caller serves #300
+  rm -f "${ISG_DATA:?}"/*.txt "${ISG_DATA:?}"/*.json
+  isg_pr 246 "Adopt. Closes #300" ""
+}
+no_comments_call() { # <label> <n>
+  if grep -qE "^api repos/\{owner\}/\{repo\}/issues/$2/comments( |\$)" "$ISG_DATA/calls"; then
+    fail "S957/$1 — the gate read issues/$2/comments although #$2 is not an issue"
+  fi
+}
+pr_ref_reported() { # <label> <kind>: PR 246 closes #300, a pull request holding a valid record in its comments
+  local label="$1" kind="$2"
+  world300
+  isg_issue 300 "" "No structure here." "$kind"
+  isg_comments 300 "$posted"
+  isg_run "$script" 246
+  still_reported "$label" 300
+  [ "$isg_rc" -eq 0 ] || fail "S957/$label — exit $isg_rc"
+  [ "$isg_err" = "$d2" ] || fail "S957/$label — stderr is not exactly the one D2 line; got: $isg_err"
+  no_comments_call "$label" 300
+}
+# (a) the closing reference is a pull request (pull_request is an object).
+pr_ref_reported 7a-pull-request pr
+# (b) the pull_request key is present but null: still a pull request.
+pr_ref_reported 7b-null-pull-request null-pr
+# (c) control: an issue (no pull_request key) with the record in its own comments is still skipped.
+world300
+isg_issue 300 "" "No structure here."
+isg_comments 300 "$posted"
+isg_run "$script" 246
+[ "$isg_out" = "$(isg_skip_line 300)" ] || fail "S957/7c — an issue with the record is not skipped; got: $isg_out"
+[ -z "$isg_err" ] || fail "S957/7c — stderr is not empty: $isg_err"
+# (d) a pull request whose body has an AC heading and Covers: no output, no comments call, no D2 line.
+world300
+isg_issue 300 "" "### AC1: does the thing
+
+**Covers:** S1" pr
+isg_comments 300 "$posted"
+isg_run "$script" 246
+[ "$isg_rc" -eq 0 ] || fail "S957/7d — exit $isg_rc"
+[ -z "$isg_out" ] || fail "S957/7d — a well-formed pull-request reference printed: $isg_out"
+[ -z "$isg_err" ] || fail "S957/7d — the D2 line is printed without a link-4 gap: $isg_err"
+no_comments_call 7d 300
+# (e) mutation: the kind test made constant false. The mutant must differ from the gate,
+# and case (a) must go red on it (the record on the pull request then marks it).
+mut="$SANDBOX/mut/skills/pre-merge-review"
+mkdir -p "$mut" "$SANDBOX/mut/lib"
+cp "$TEST_REPO_ROOT"/lib/*.sh "$SANDBOX/mut/lib/"
+sed 's/has("pull_request")/false/' "$script" > "$mut/issue-structure-gate.sh"
+chmod +x "$mut/issue-structure-gate.sh"
+cmp -s "$script" "$mut/issue-structure-gate.sh" \
+  && fail "S957/7e — the mutation changed nothing: the gate does not test has(\"pull_request\")"
+world300
+isg_issue 300 "" "No structure here." pr
+isg_comments 300 "$posted"
+isg_run "$mut/issue-structure-gate.sh" 246
+case "$isg_out" in *"$(isg_skip_line 300)"*) : ;; *) fail "S957/7e — the mutant (kind test always false) did not mark the pull request, so case (a) would not detect it: $isg_out" ;; esac
 
 test_done

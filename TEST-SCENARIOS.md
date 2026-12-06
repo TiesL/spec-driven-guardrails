@@ -1589,6 +1589,11 @@ something new is being added.
   Work items list has no real `#<n>` entry (only the unfilled template
   placeholder) is reported; a well-formed issue produces no findings;
   without `gh`, the gate fails open with a warning
+- Amended by #759 (A90 addendum 3, D1): the gate's `issues/<n>` read is
+  `gh api "repos/{owner}/{repo}/issues/$issue_num" --jq '[(if has("pull_request") then "pull-request" else "issue" end), (.labels|map(.name)|join(",")), (.body//"")] | join("\u0001")'`;
+  the fakes match that exact argv and serve the kind first (`issue` or
+  `pull-request`), then labels, then body, each separated by `\u0001`. The
+  assertions are unchanged.
 
 ### S133 — The native commit-msg hook rejects a Co-Authored-By trailer
 **Covers:** F17
@@ -17044,7 +17049,10 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Given: PR 246 closing #100 (no AC heading, no `Covers:` field, no record in its own comments), a fake `gh` that answers every place a record could sit. The record is put, in turn: in the PR description; in a PR comment (`issues/246/comments`); in a PR review (`pulls/246/reviews`); in the comments of an unrelated issue #555; in #100's own body. Separately, a PR closing #100 and #101, where only #100's own comments hold the record.
 - When: `issue-structure-gate.sh 246` runs on each.
 - Then: for every misplaced record, both link-4 findings for #100 are printed, there is no skip line, exit 0, and the call log has no read of `issues/246/comments`, `pulls/246/reviews` or `issues/555/comments`; for the two-issue PR, #100 gets the skip line and no finding, and #101 gets both findings and no skip line.
-- Seam: `issue-structure-gate.sh <pr>`, stdout and the fake `gh` call log; case `test/cases/s957_link4_record_elsewhere_never_marks.sh`.
+- Amended by #759 (A90 addendum 3, D1/D2): only an issue can be marked. The `issues/<n>` fake serves a JSON issue object and runs the gate's own `--jq` with real `jq`, so the kind has to come from that read. Given, added: PR 246 closes only #300, and #300 is, in turn, (a) a pull request (`pull_request` an object) whose comments hold a valid `not-a-work-item` record, with no AC heading and no `Covers:` field; (b) the same with `"pull_request": null`; (c) an issue (no `pull_request` key) with the record in its own comments; (d) a pull request whose body has an AC heading and a `Covers:` field, with the record in its comments; (e) the gate with `has("pull_request")` replaced by `false`, run on (a).
+- Then, added: for (a) and (b), both link-4 findings for #300, no skip line, stderr exactly `warning: issue-structure-gate: #300 is not an issue (pull request or unknown type), so a not-a-work-item record can't apply; link 4 is still reported.`, exit 0, and no call to `issues/300/comments`; for (c), exactly the skip line and empty stderr (as S956); for (d), no stdout, empty stderr (the D2 line appears only when the reference has a link-4 gap), exit 0 and no comments call; for (e), the mutation changes the gate, and the mutant marks #300 (the skip line), so (a) detects it.
+- Falsifier, added: reading the kind from anywhere but the `issues/<n>` read's own first field, or marking a pull request from its comments.
+- Seam: `issue-structure-gate.sh <pr>`, stdout, stderr and the fake `gh` call log; case `test/cases/s957_link4_record_elsewhere_never_marks.sh`.
 
 ### S958 — only a live, valid `not-a-work-item` record marks an issue: a quoted record, another scope, a near-miss or a blank value does not, and an epic or a well-formed issue is unaffected (#759 AC1, AC2; A90 decision 4)
 **Covers:** F29, F38
