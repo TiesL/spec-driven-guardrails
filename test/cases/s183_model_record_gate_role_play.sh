@@ -31,6 +31,12 @@ command -v jq >/dev/null 2>&1 || { fail "S183 — jq is needed by the fake gh"; 
 
 sandbox_create
 trap sandbox_destroy EXIT
+# #735 (A97): the gate also judges the Review pair through the score table. This
+# scenario guards the role-play check, and its ids are invented, so it runs a
+# clone holding the legacy fixture table and mapping.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+script="$(ms_legacy_clone s183clone)/skills/pre-merge-review/model-record-gate.sh"
 
 id="process-multi-agent-roles"
 fakebin="$(fake_gh_rest "$SANDBOX/ghdata")"

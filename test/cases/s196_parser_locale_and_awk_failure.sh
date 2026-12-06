@@ -34,12 +34,20 @@ command -v jq >/dev/null 2>&1 || { fail "S196 — jq is needed by the fake gh"; 
 sandbox_create
 trap sandbox_destroy EXIT
 rf_gate_setup
+# #735 (A97): the gate and gate 2 also judge the Review pair through the score
+# table. This scenario guards the parser (locale, placeholders, awk failure), and
+# its ids are invented, so both run from a clone holding the legacy fixture table
+# and mapping. The legacy `low` efforts below are read by nobody.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+s196_clone="$(ms_legacy_clone s196clone)"
+RF_GATE="$s196_clone/skills/pre-merge-review/model-record-gate.sh"
 rf_out=""
 rf_status=0 # set by rf_gate
 # shellcheck source-path=SCRIPTDIR/..
 # shellcheck source=../compliance-evidence-fixture.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../compliance-evidence-fixture.sh"
-script="$TEST_REPO_ROOT/compliance-evidence.sh"
+script="$s196_clone/compliance-evidence.sh"
 export CE_ID=S196
 ce_out=""
 # shellcheck source=../fixtures/ce-review-helpers.sh disable=SC1091
@@ -71,7 +79,7 @@ gate_case() { # label locale body...   (bodies = comments, in order)
   local label="$1" loc="$2" expected="$3"
   shift 3
   rf_data "$@"
-  rf_out="$(cd "$RF_PLAIN" && PATH="$RF_BIN:$PATH" LC_ALL="$loc" LANG="$loc" "$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh" 246 2>/dev/null)"
+  rf_out="$(cd "$RF_PLAIN" && PATH="$RF_BIN:$PATH" LC_ALL="$loc" LANG="$loc" "$RF_GATE" 246 2>/dev/null)"
   rf_status=$?
   [ "$rf_status" -eq 0 ] || fail "S196 gate/$label [$loc] — exit $rf_status"
   if [ "$label" = 'non-ASCII outside the quotes' ]; then
@@ -149,7 +157,7 @@ chmod +x "$fakeawk/awk"
 export S196_COUNT="$SANDBOX/awk-count"
 : > "$S196_COUNT"
 rf_data "$impl_g" "$(marker Review Sonnet low 'floor-basis="ok"')"
-rf_out="$(cd "$RF_PLAIN" && PATH="$fakeawk:$RF_BIN:$PATH" "$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh" 246 2>/dev/null)"
+rf_out="$(cd "$RF_PLAIN" && PATH="$fakeawk:$RF_BIN:$PATH" "$RF_GATE" 246 2>/dev/null)"
 rf_status=$?
 [ -s "$S196_COUNT" ] || fail "S196 — parser failure shim was not invoked"
 if [ "$rf_status" -eq 0 ]; then

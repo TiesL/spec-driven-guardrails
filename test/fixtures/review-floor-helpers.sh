@@ -75,10 +75,11 @@ rf_data() {
 }
 
 # rf_gate [<cwd>] [<gate path>]: runs the gate for PR 246. Sets rf_out
-# (stdout) and rf_status.
+# (stdout) and rf_status. The gate defaults to ${RF_GATE} when a case sets it
+# (#735: a clone holding fixture policy files, ms_legacy_clone), else the repo's.
 # shellcheck disable=SC2034  # read by the sourcing cases
 rf_gate() {
-  local cwd="${1:-$RF_PLAIN}" gate="${2:-$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh}"
+  local cwd="${1:-$RF_PLAIN}" gate="${2:-${RF_GATE:-$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh}}"
   rf_out="$(cd "$cwd" && PATH="$RF_BIN:$PATH" "$gate" 246 2>/dev/null)"
   rf_status=$?
 }

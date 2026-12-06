@@ -13,6 +13,13 @@ script="$TEST_REPO_ROOT/compliance-evidence.sh"
 
 sandbox_create
 trap sandbox_destroy EXIT
+# #735 (A97): gate 2 judges the Review pair through the score table. This
+# scenario guards what counts as live evidence versus quoted text, not the pair,
+# and its ids are invented, so the collector runs from a clone holding the
+# legacy fixture table and mapping.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+script="$(ms_legacy_clone s151clone)/compliance-evidence.sh"
 
 # Shared fixture constants + shape helpers — issue #308, extracted so S150
 # and S151 can't drift on the --json field list / --jq expression. See

@@ -163,7 +163,14 @@ done
 # =========================================================================
 # 2. gate: main path and role-play path
 # =========================================================================
-script="$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh"
+# #735 (A97): the gate and the collector also judge the Review pair through the
+# score table. This scenario guards how a body with an invalid byte is read, not
+# the pair, and its ids are invented, so both run from a clone holding the legacy
+# fixture table and mapping.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+s230_clone="$(ms_legacy_clone s230clone)"
+script="$s230_clone/skills/pre-merge-review/model-record-gate.sh"
 [ -x "$script" ] || { fail "S230 — model-record-gate.sh is missing or not executable"; test_done; }
 
 id="process-multi-agent-roles"
@@ -361,7 +368,7 @@ done
 . "$(dirname "${BASH_SOURCE[0]}")/../compliance-evidence-fixture.sh"
 # shellcheck source=../fixtures/ce-review-helpers.sh disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/ce-review-helpers.sh"
-ce_script="$TEST_REPO_ROOT/compliance-evidence.sh"
+ce_script="$s230_clone/compliance-evidence.sh"
 script="$ce_script"
 export CE_ID=S230
 

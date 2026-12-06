@@ -4,8 +4,14 @@
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 . "$TEST_REPO_ROOT/test/fixtures/collector-v2-helpers.sh"
+# #735 (A97): gate 2 judges the Review pair through the score table. S271 guards
+# candidate selection, not the pair, and its ids are invented, so the collector
+# runs from a clone holding the legacy fixture table and mapping.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$TEST_REPO_ROOT/test/fixtures/model-score-helpers.sh"
+CV_SCRIPT="$(ms_legacy_clone s271clone)/compliance-evidence.sh"
 
-cv_base; cv_run; cv_status 1 evidenced; cv_status 2 evidenced; cv_has 2 'model alone'
+cv_base; cv_run; cv_status 1 evidenced; cv_status 2 evidenced; cv_has 2 'claude-sonnet-5'
 for q in '`<!-- model-record: stage=Planning model="m" -->`' $'```\n<!-- model-record: stage=Planning model="m" -->\n```' $'~~~\n<!-- model-record: stage=Planning model="m" -->\n~~~' '> <!-- model-record: stage=Planning model="m" -->' '    <!-- model-record: stage=Planning model="m" -->' $'\t<!-- model-record: stage=Planning model="m" -->'; do
  cv_base; cv_pr "$(cv_mark Discovery)
 $(cv_mark Test)
@@ -29,7 +35,7 @@ for order in forward reverse; do
  if [ "$order" = forward ]; then cv_rows comments "$cv_early" "$(cv_mark Review)" "$cv_late" "$bad"; else cv_rows comments "$cv_late" "$bad" "$cv_early" "$(cv_mark Review)"; fi
  cv_run; cv_status 2 indeterminate; cv_has 2 stage=Review; cv_has 2 'no quoted, non-blank model'
  cv_base; cv_rows comments "$cv_late" "$(cv_mark Review)" "$cv_early" "$bad"; cv_run; cv_status 2 evidenced
- cv_base; cv_rows comments "$cv_late" "$(cv_mark Review claude-opus-5)" "$cv_early" "$(cv_mark Review)"; cv_run; cv_status 2 unverifiable-from-artifacts; cv_has 2 claude-opus-5; cv_has 2 claude-sonnet-5; cv_has 2 "their capability ordering isn't machine-checked"
+ cv_base; cv_rows comments "$cv_late" "$(cv_mark Review claude-opus-5)" "$cv_early" "$(cv_mark Review)"; cv_run; cv_status 2 evidenced; cv_has 2 claude-opus-5; cv_has 2 claude-sonnet-5; cv_absent 2 "capability ordering isn't machine-checked"  # #735 (A97): the table judges the pair; the LATEST Review (opus) is the one quoted
 done
 cv_base; cv_rows comments "$cv_early" "$(cv_mark Review)" "$cv_late" "\`$(cv_mark Review claude-opus-5)\`"; cv_run; cv_status 2 evidenced
 # New comment must beat an older review despite endpoint append order.

@@ -8,6 +8,15 @@ set -uo pipefail
 script="$TEST_REPO_ROOT/compliance-evidence.sh"
 export CE_ID=S202
 . "$TEST_REPO_ROOT/test/fixtures/ce-review-helpers.sh"
+# #735 (A97): the gate and gate 2 also judge the Review pair through the score
+# table. This scenario guards unreadable-candidate diagnosis, and its id is not
+# a mapped one, so both run from a clone holding the legacy fixture table and
+# mapping (which lists $M below).
+. "$TEST_REPO_ROOT/test/fixtures/model-score-helpers.sh"
+s202_clone="$(ms_legacy_clone s202clone)"
+printf 'claude-haiku-4-5\tFixture Lo\n' >> "$s202_clone/$MS_MAP_REL"
+v2_gate="$s202_clone/skills/pre-merge-review/model-record-gate.sh"
+script="$s202_clone/compliance-evidence.sh"
 M=claude-haiku-4-5
 good() { # stage -> a fully well-formed quoted marker
   if [ "$1" = Review ]; then

@@ -13,6 +13,13 @@ script="$TEST_REPO_ROOT/compliance-evidence.sh"
 
 sandbox_create
 trap sandbox_destroy EXIT
+# #735 (A97): gate 2 judges the Review pair through the score table. This
+# scenario guards what the collector reports from the artifacts, not the pair,
+# and its ids are invented, so it runs a clone holding the legacy fixture
+# table and mapping (test/fixtures/model-score-helpers.sh).
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+script="$(ms_legacy_clone s150clone)/compliance-evidence.sh"
 
 # Shared fixture constants + shape helpers (CALL_*_ARGS, run_build_fake_gh,
 # GATE1-6, assert_table_shape, row_status, row_evidence) — issue #308:
@@ -83,10 +90,20 @@ expected_ac1='| Gate | Status | Evidence |
 output_ac1="$(PATH="$fakebin_ac1:$PATH" "$script" 279)"
 status_ac1=$?
 [ "$status_ac1" -eq 0 ] || fail "S150 AC1 — expected exit 0, got $status_ac1"
-[ "$output_ac1" = "$expected_ac1" ] || {
-  fail "S150 AC1 — output doesn't match the worked example (referential identity, PR #279/#265):"
-  diff <(printf '%s\n' "$expected_ac1") <(printf '%s\n' "$output_ac1") >&2 || true
+# #735 (A97): gate 2's row is judged through the score table, so its label and
+# evidence text are the Developer's. The other five rows stay byte for byte; row 2
+# keeps its position, its lead, its status and its evidence naming the model.
+ac1_mask() { printf '%s\n' "$1" | sed '4d'; }
+[ "$(ac1_mask "$output_ac1")" = "$(ac1_mask "$expected_ac1")" ] || {
+  fail "S150 AC1 — output doesn't match the worked example (referential identity, PR #279/#265), gate 2 row aside:"
+  diff <(ac1_mask "$expected_ac1") <(ac1_mask "$output_ac1") >&2 || true
 }
+case "$(printf '%s\n' "$output_ac1" | sed -n 4p)" in "| $GATE2_LEAD"*) : ;; *) fail "S150 AC1 — row 2 should lead with '$GATE2_LEAD'" ;; esac
+[ "$(row_status "$output_ac1" 2)" = "evidenced" ] || fail "S150 AC1 — gate 2 should be evidenced, got '$(row_status "$output_ac1" 2)'"
+case "$(row_evidence "$output_ac1" 2)" in
+  *'claude-sonnet-5'*35*) : ;;
+  *) fail "S150 AC1 — gate 2 evidence should quote the model and its table score (35): $(row_evidence "$output_ac1" 2)" ;;
+esac
 assert_table_shape "S150 AC1" "$output_ac1"
 
 # Determinism (AC6): the same fixture run twice must be byte-identical —
@@ -675,10 +692,12 @@ output_g2_empty="$(PATH="$fakebin_g2_empty:$PATH" "$script" 279)"
 assert_table_shape "S150 gate2-negative (empty-reason exception)" "$output_g2_empty"
 [ "$(row_status "$output_g2_empty" 2)" = "evidenced" ] || fail "S150 gate2 — an empty-reason legacy same-model-exception must not change the model-only verdict (evidenced), got '$(row_status "$output_g2_empty" 2)'"
 
-# Genuinely the same model under different label styles ("claude-sonnet-5"
-# vs "Sonnet 5") must still normalize to the same model (a lower legacy effort changes nothing) (#268's normalize_model, D5's
-# verbatim-copy decision — if reimplemented differently the collector
-# silently disagrees with the gate it reports on).
+# Amendment #735 (A97): gate 2 no longer folds label styles together. The
+# mapping is matched byte for byte, so "Sonnet 5" is not "claude-sonnet-5" and
+# is not in the mapping: the verdict is `indeterminate`, quoting the gap code
+# (S190 owns the full matrix). What this arm still guards: the collector and the
+# gate agree on the same pair (the gate prints `floor not established` for it,
+# S976), and a lower legacy effort changes nothing.
 run_build_fake_gh "cccccccccccccccccccccccccccccccccccccccc" > "$FAKEGH_OUT" <<'GHEOF'
 case "$*" in
   __CALL_A__)
@@ -701,7 +720,11 @@ GHEOF
 fakebin_g2_label="$(cat "$FAKEGH_OUT")"
 output_g2_label="$(PATH="$fakebin_g2_label:$PATH" "$script" 279)"
 assert_table_shape "S150 gate2-negative (label normalization)" "$output_g2_label"
-[ "$(row_status "$output_g2_label" 2)" = "evidenced" ] || fail "S150 gate2 — 'claude-sonnet-5' vs 'Sonnet 5' must normalize equal and be evidenced (model-only floor), got '$(row_status "$output_g2_label" 2)'"
+[ "$(row_status "$output_g2_label" 2)" = "indeterminate" ] || fail "S150 gate2 — 'claude-sonnet-5' vs 'Sonnet 5' are different ids to the mapping; expected indeterminate (A97), got '$(row_status "$output_g2_label" 2)'"
+case "$(row_evidence "$output_g2_label" 2)" in
+  *id-unmapped*) : ;;
+  *) fail "S150 gate2 — the indeterminate verdict for 'Sonnet 5' should quote the gap code id-unmapped: $(row_evidence "$output_g2_label" 2)" ;;
+esac
 
 # =========================================================================
 # Finding (f): the empty-collection [] ? paths. Two closing issues — call
@@ -1148,8 +1171,12 @@ assert_table_shape "S150 issue #302 Arm H" "$output_ac302_partial"
 # e.g. from Planning). This is precisely the #299/#301 shape Reviewer
 # found live. Per issue #253's precedent (inherited, not re-earned):
 # the PR-side marker wins — this is not a conflict, and gate 2 must
-# render a definite verdict (`evidenced`, since opus != the
-# `stage=Implementation` sonnet), never `indeterminate`.
+# render a definite verdict, never `indeterminate`. Amendment #735 (A97):
+# the verdict is now the table's: opus (Fixture Hi, 50) against the
+# `stage=Implementation` sonnet (Fixture Lo, 35) is `evidenced`, and the
+# evidence must name the PR's marker (claude-opus-5), not the planned one
+# (the planned sonnet would also be `evidenced` under #735's >=, so the
+# verdict alone could not tell the two apart).
 # =========================================================================
 run_build_fake_gh "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" > "$FAKEGH_OUT" <<'GHEOF'
 case "$*" in
@@ -1179,7 +1206,11 @@ output_ac302_pr_wins="$(PATH="$fakebin_ac302_pr_wins:$PATH" "$script" 279)"
 status_ac302_pr_wins=$?
 [ "$status_ac302_pr_wins" -eq 0 ] || fail "S150 issue #302 Arm I — expected exit 0, got $status_ac302_pr_wins"
 assert_table_shape "S150 issue #302 Arm I" "$output_ac302_pr_wins"
-[ "$(row_status "$output_ac302_pr_wins" 2)" = "unverifiable-from-artifacts" ] || fail "S150 issue #302 Arm I — expected gate 2 unverifiable-from-artifacts (#392: different models, so no machine verdict; but a definite one, not indeterminate): the PR's own stage=Review marker (claude-opus-5) must win over the issue's planned one (claude-sonnet-5), got '$(row_status "$output_ac302_pr_wins" 2)'"
+[ "$(row_status "$output_ac302_pr_wins" 2)" = "evidenced" ] || fail "S150 issue #302 Arm I — expected a definite gate 2 evidenced (A97: opus 50 against sonnet 35; not indeterminate): the PR's own stage=Review marker (claude-opus-5) must win over the issue's planned one (claude-sonnet-5), got '$(row_status "$output_ac302_pr_wins" 2)'"
+case "$(row_evidence "$output_ac302_pr_wins" 2)" in
+  *'Review claude-opus-5 '*) : ;;
+  *) fail "S150 issue #302 Arm I — the evidence must name the PR's Review marker (claude-opus-5), got: $(row_evidence "$output_ac302_pr_wins" 2)" ;;
+esac
 
 # =========================================================================
 # Arm J (issue #302 review round 1, R-2 — the missing positive multi-
@@ -1189,7 +1220,8 @@ assert_table_shape "S150 issue #302 Arm I" "$output_ac302_pr_wins"
 # closing issues, BOTH fetches succeed, and the sources actually agree
 # — issue #266 has no markers at all, so the only Review marker is
 # issue #265's, uncontested. The correct verdict is a DEFINITE
-# `evidenced` (opus != the PR's Implementation sonnet), which the
+# `evidenced` (amendment #735, A97: opus 50 against the PR's Implementation
+# sonnet 35 in the table), which the
 # straw man cannot produce (it always renders `indeterminate` here).
 # Run both issue orders: gate 2 must be `evidenced` either way.
 # =========================================================================
@@ -1224,7 +1256,7 @@ output_ac302_positive1="$(PATH="$fakebin_ac302_positive1:$PATH" "$script" 279)"
 status_ac302_positive1=$?
 [ "$status_ac302_positive1" -eq 0 ] || fail "S150 issue #302 Arm J (order 1) — expected exit 0, got $status_ac302_positive1"
 assert_table_shape "S150 issue #302 Arm J (order 1)" "$output_ac302_positive1"
-[ "$(row_status "$output_ac302_positive1" 2)" = "unverifiable-from-artifacts" ] || fail "S150 issue #302 Arm J (order 1) — expected a DEFINITE gate 2 unverifiable-from-artifacts (#392: different models) with two closing issues read and sources agreeing (uncontested), got '$(row_status "$output_ac302_positive1" 2)' — a naive 'always indeterminate at >=2 issues' implementation would fail this"
+[ "$(row_status "$output_ac302_positive1" 2)" = "evidenced" ] || fail "S150 issue #302 Arm J (order 1) — expected a DEFINITE gate 2 evidenced (A97: opus 50 against sonnet 35) with two closing issues read and sources agreeing (uncontested), got '$(row_status "$output_ac302_positive1" 2)' — a naive 'always indeterminate at >=2 issues' implementation would fail this"
 
 run_build_fake_gh "abababababababababababababababababababab" > "$FAKEGH_OUT" <<'GHEOF'
 case "$*" in
@@ -1257,7 +1289,7 @@ output_ac302_positive2="$(PATH="$fakebin_ac302_positive2:$PATH" "$script" 279)"
 status_ac302_positive2=$?
 [ "$status_ac302_positive2" -eq 0 ] || fail "S150 issue #302 Arm J (order 2) — expected exit 0, got $status_ac302_positive2"
 assert_table_shape "S150 issue #302 Arm J (order 2)" "$output_ac302_positive2"
-[ "$(row_status "$output_ac302_positive2" 2)" = "unverifiable-from-artifacts" ] || fail "S150 issue #302 Arm J (order 2) — expected the same DEFINITE gate 2 unverifiable-from-artifacts with issue order swapped, got '$(row_status "$output_ac302_positive2" 2)'"
+[ "$(row_status "$output_ac302_positive2" 2)" = "evidenced" ] || fail "S150 issue #302 Arm J (order 2) — expected the same DEFINITE gate 2 evidenced with issue order swapped, got '$(row_status "$output_ac302_positive2" 2)'"
 
 # =========================================================================
 # Arm K (issue #302 review round 1, R-3; reversed by #392 AC5 — same
@@ -1475,20 +1507,25 @@ rm -f /tmp/s150_stderr_calla.$$
 # (Architect's §3.6 prose: an ellipsis must mark the cut, matching the
 # already-observed real-world shape — PR #279's gate-2 cell quoting a
 # 118-char exception reason is already ~190 chars, and a longer exception
-# or a multi-check gate-4 cell pushes past 300 on real input). Built with
-# an over-long floor-basis on gate 2 (#392: the legacy same-model-exception
-# no longer reaches the table; floor-basis is quoted for different models).
+# or a multi-check gate-4 cell pushes past 300 on real input). Amendment
+# #735 (A97): gate 2's evidence is the table rows and scores, no longer the
+# floor-basis text, so the over-long cell is gate 1's: a Discovery model id
+# of 330 characters is quoted verbatim in the per-stage summary (gate 2 reads
+# only Implementation and Review).
 # =========================================================================
-long_reason="the review runs on a stronger model than Implementation and the diff is a mechanical rename so this floor-basis sentence documents that judgment in exhaustive detail for the record, repeated once more to push well past the three hundred character budget for this evidence cell"
+long_id="$(printf 'long-model-id-%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22)"
 run_build_fake_gh "cccccccccccccccccccccccccccccccccccccccc" > "$FAKEGH_OUT" <<GHEOF
 case "\$*" in
   __CALL_A__)
     printf 'HEAD\tcccccccccccccccccccccccccccccccccccccccc\n'
     printf 'STATE\tOPEN\n'
+    printf 'TEXT\t<!-- model-record: stage=Discovery model="$long_id" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Test model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="medium" floor-basis="$long_reason" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -1502,7 +1539,8 @@ GHEOF
 fakebin_longcell="$(cat "$FAKEGH_OUT")"
 output_longcell="$(PATH="$fakebin_longcell:$PATH" "$script" 279)"
 assert_table_shape "S150 F2 long-cell" "$output_longcell"
-evidence_longcell="$(row_evidence "$output_longcell" 2)"
+evidence_longcell="$(row_evidence "$output_longcell" 1)"
+[ "${#long_id}" -gt 300 ] || fail "S150 F2 long-cell — the fixture id must itself be over 300 characters"
 [ "${#evidence_longcell}" -le 301 ] || fail "S150 F2 long-cell — evidence cell exceeds the 300-char budget plus ellipsis: ${#evidence_longcell} chars"
 case "$evidence_longcell" in
   *…) : ;;
@@ -1553,7 +1591,7 @@ fakebin_reviewonly="$(cat "$FAKEGH_OUT")"
 output_reviewonly="$(PATH="$fakebin_reviewonly:$PATH" "$script" 279)"
 assert_table_shape "S150 review-source" "$output_reviewonly"
 status_reviewonly="$(row_status "$output_reviewonly" 2)"
-[ "$status_reviewonly" = "unverifiable-from-artifacts" ] || fail "S150 review-source — gate 2 must read the PR-reviews source: expected unverifiable-from-artifacts (#392: different models; a regression that stops reading reviews gives not-evidenced), got $status_reviewonly (output: $output_reviewonly)"
+[ "$status_reviewonly" = "evidenced" ] || fail "S150 review-source — gate 2 must read the PR-reviews source: expected evidenced (A97: claude-opus-5-5 is Fixture Hi, 50, against sonnet 35; a regression that stops reading reviews gives not-evidenced), got $status_reviewonly (output: $output_reviewonly)"
 evidence_reviewonly="$(row_evidence "$output_reviewonly" 2)"
 case "$evidence_reviewonly" in
   *'claude-opus-5-5'*) : ;;

@@ -125,3 +125,62 @@ ms_want() {
   grep -qE -- "$2" <<<"$ms_out" || fail "$1 — expected output matching '$2', got (rc=$ms_rc): $ms_out"
 }
 ms_first() { printf '%s' "$ms_out" | head -n 1; }
+
+# ---- Fixtures for the PRE-#735 scenarios that run the gate or gate 2 on a
+# ---- bundle with Implementation and Review markers (S150 S151 S183 S189 S195
+# ---- S196 S202 S230 S231 S271 S272 S273 S276). Those scenarios guard parsing,
+# ---- quoting, locale, candidate selection and so on; none of them is about
+# ---- the Review pair. Their ids (`claude-sonnet-5`, `sonnet`, ...) are
+# ---- invented or aged, and A95 forbids a mapping row for an id the
+# ---- maintainer has not named, so the real mapping will not hold them and
+# ---- A97 then prints `floor not established` / `indeterminate` for them.
+# ---- The scripts find policy/ from their own real directory and have no
+# ---- override, so each scenario runs a clone (or a script copy) that holds
+# ---- THIS table and mapping. Every id here is a one-row model, so the pair
+# ---- verdict does not depend on D2 (a one-row model gives its row on both
+# ---- sides). Under D2-a the mapping would need the default-effort column and
+# ---- under D2-c every marker would need launch-effort: that is these
+# ---- functions, nowhere else.
+# ---- Same-model pairs pass here only under #735's `>=`; #699's strict and
+# ---- different predicate makes them `floor not met`, and #699's QA revisits
+# ---- the arms that carry one (claude-sonnet-5 on both sides).
+
+ms_legacy_table() {
+  cat <<'TBL'
+# Fixture scores for the pre-#735 scenarios
+
+## Fixture legacy models
+
+| Provider | Model | Effort | Score |
+|---|---|---|---|
+| BetaCo | Fixture Lo | high | 35 |
+| BetaCo | Fixture Hi | high | 50 |
+TBL
+}
+
+# ms_legacy_mapping: `claude-sonnet-5` and its spellings are the low model,
+# `claude-opus-5` and `claude-opus-5-5` the high one. Byte-exact ids only: a
+# spelling that the old normalize_model folded together is NOT listed unless a
+# scenario's own purpose needs it mapped.
+ms_legacy_mapping() {
+  local t=$'\t' id
+  printf 'runtime-id%stable-model\n' "$t"
+  for id in claude-sonnet-5 sonnet Sonnet sonnet-x; do printf '%s%sFixture Lo\n' "$id" "$t"; done
+  for id in claude-opus-5 claude-opus-5-5 opus Opus; do printf '%s%sFixture Hi\n' "$id" "$t"; done
+}
+
+# ms_legacy_install <root>: the fixture table and mapping under <root>/policy,
+# where a script copy at <root> (or <root>/skills/pre-merge-review) finds them.
+ms_legacy_install() {
+  mkdir -p "$1/$(dirname "$MS_TABLE_REL")"
+  ms_legacy_table >"$1/$MS_TABLE_REL"
+  ms_legacy_mapping >"$1/$MS_MAP_REL"
+}
+
+# ms_legacy_clone <name>: ms_clone with the legacy fixture instead.
+ms_legacy_clone() {
+  local d
+  d="$(ms_clone "$1")"
+  ms_legacy_install "$d"
+  echo "$d"
+}

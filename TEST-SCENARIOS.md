@@ -1794,7 +1794,7 @@ something new is being added.
 - Then: it doesn't query CI status before the first-check delay (85% of the median duration, integer seconds) elapses; it prints the median and both derived values before waiting; it polls every 5% of the median (at least every 30 seconds) while any check is still pending (an odd count uses the middle value, an even count the integer mean of the two middle values, one outlier doesn't move it); with fewer than 3 successful runs, or when `run list` fails or can't be parsed, it says so on stdout and waits 300 seconds, then polls every 60; `WAIT_FOR_CI_INITIAL_WAIT` / `WAIT_FOR_CI_POLL_INTERVAL` win over both; it stops once every check reaches a terminal state; it exits 0 and reports "all checks passed" when every terminal state is a passing one (SUCCESS, SKIPPED, NEUTRAL); it exits non-zero and prints each check's name and state when any terminal state isn't; with no `gh` on `PATH`, or a failed checks lookup, it exits non-zero rather than silently reporting success; a PR with zero checks at all is reported as inconclusive (non-zero), not as "all checks passed" — there's nothing to have passed; a failed history lookup never changes the exit code
 
 ### S150 — The compliance-evidence collector reports what the artifacts actually show
-**Covers:** F34
+**Covers:** F34, F87
 - Given: a `fake_gh_bin` recording of PR #279's real `gh pr view` / `gh pr
   checks` / `gh issue view` answers as of 2026-09-26, and variants of it
   per subcase
@@ -1828,8 +1828,10 @@ something new is being added.
   stdout; the run makes no `gh` write call and the script's source
   contains none
 
+- Amendment #735 (A95-A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence), because its ids (`claude-sonnet-5`, `claude-opus-5`, `claude-opus-5-5`) are invented or aged and the real mapping will not hold them (A95: no mapping row for an id the maintainer has not named). Gate 2 is judged through the table: the worked example's gate 2 row stays `evidenced` but its label and evidence text are the Developer's (AC1 compares the other five rows byte for byte and the gate 2 row by position, lead, status and evidence quoting `claude-sonnet-5` and its table score); a different-model pair is a table verdict (`evidenced` for a higher Review row: Arm I, Arm J both issue orders, the PR-reviews source arm), no longer `unverifiable-from-artifacts`; Arm I additionally requires the evidence to name the PR's own Review marker; `Sonnet 5` is not `claude-sonnet-5` to the mapping, so that arm is `indeterminate` quoting `id-unmapped`; the over-long cell arm moves to gate 1 (a 330-character Discovery id in the per-stage summary), because gate 2's evidence no longer quotes `floor-basis`. The 300-character budget and its ellipsis are unchanged. Everything else is unchanged.
+
 ### S151 — Marker-shaped text that is quoted, or isn't a real HTML comment, is not evidence
-**Covers:** F34
+**Covers:** F34, F87
 - Given: a `fake_gh_bin` recording where marker-shaped text appears
   inside a fenced code block, an inline code span or a `>` blockquote, or
   as bare prose with no `<!--`/`-->` delimiters, in the PR body, a PR
@@ -1863,6 +1865,8 @@ something new is being added.
   different-model Implementation example is live under the legacy reader,
   so gate 2 is `unverifiable-from-artifacts`, not equality with the v2 gate. Retire S201's three-consumer
   equality assertion. Collector semantics change only in #429.
+
+- Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). This scenario guards quoted-versus-live evidence, not the pair; its gate 2 arms keep their verdicts (a real same-model pair `evidenced`, a quoted Review never replacing the real one). The sentence above that the indented different-model example makes gate 2 `unverifiable-from-artifacts` described the pre-#735 collector: S151 asserts no gate 2 status for that arm, only gate 3 (Q18), and now none for gate 2 either.
 
 ### S152 — role-label-staleness.sh detects role:<name> label staleness for one issue
 **Covers:** F35
@@ -2614,7 +2618,7 @@ something new is being added.
   `CHANGES.md` edit S309 already asks for
 
 ### S183 — strict live evidence determines role-play only in opted-in projects
-**Covers:** F38
+**Covers:** F38, F87
 - Given: timestamped fake-gh REST data for five separate live stage bodies, two
   distinct stages on separate whole lines in one description/comment/review,
   repeated same-stage lines, quoted-only stages and scoped overrides; projects
@@ -2632,6 +2636,8 @@ something new is being added.
 - Test mapping: rewrite `test/cases/s183_model_record_gate_role_play.sh` with
   newline-separated whole-line records rather than space-joined records;
   preserve every adoption control and repeated-stage control (S258/S262).
+
+- Amendment #735 (A97): the gate runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence), so that the new `floor not established` finding for the invented ids (`sonnet`, `opus`) does not enter the "no output" arms; role-play detection is unchanged.
 
 ### S184 — no installed or always-loaded text says one session doing every stage is the norm
 **Covers:** F38
@@ -2707,8 +2713,8 @@ something new is being added.
 - Falsifiers: normalize aliases as full ids; unanchored or last-match extraction.
   Rewrite existing test file; no deleted-reader compatibility obligation.
 
-### S189 — the model-record gate checks the Review floor it can check, on the model alone
-**Covers:** F39
+### S189 — the model-record gate checks the Review floor it can check, from the score table (was: on the model alone)
+**Covers:** F39, F87
 - Given: PR 246 closing issue 239 against a data-driven fake `gh`, with
   Implementation and Review markers varied per case (issue #392, AC3/AC4/
   AC5/AC9, A24/A25; reduced to the model by #424, AC2); a plain project and an
@@ -2728,6 +2734,8 @@ something new is being added.
   missing-stage findings follow S183) and the exit status stays 0;
   attribute extraction is word-anchored; a missing stage stays its existing
   line; the gate works when run through a symlinked `skills/` directory
+
+- Amendment #735 (A95-A97): the gate runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence); the pair verdict is the table's, byte for byte, and four arms flip. A lighter Review model of another model (Implementation Opus, Review Sonnet) is exactly one `model-record: stage=Review floor not met` finding (it was "a documented false pass", silent). Ids that `normalize_model` folded (`claude-sonnet-5` against `Sonnet 5`, and dated ids) are not in the mapping: exactly one `floor not established` finding quoting `id-unmapped`, no effort text. A short alias that the fixture mapping lists beside its full id (`opus`, `claude-opus-5`) is one model: silent, not "a different model". Every other arm keeps its silence or its single `floor-basis` finding: legacy `effort` and `same-model-exception` still change nothing, the symlinked `skills/` arm now links into the clone so the policy files resolve through the link too. The same-model silent arms pass under #735's `>=` only; #699's strict and different predicate makes them `floor not met`, and #699's QA re-derives them. S976 owns the matrix.
 
 ### S190 — compliance gate 2 reports the Review floor honestly, from the score table (was: on the model alone)
 **Covers:** F39, F87
@@ -2838,15 +2846,17 @@ something new is being added.
   trigger are S238
 
 ### S195 — Collector normalized conflict and missing-library contract
-**Covers:** F39
+**Covers:** F39, F87
 - Two closing issues agreeing on normalized model but differing in legacy
   effort give gate 2 evidenced; model disagreement stays indeterminate and
   names both models. Missing library gives exit 3, with its path in header
   and stderr. Obsolete tokenizer lookalikes transfer to S188/S246; strict
   invalid attribute order is named by S271.
 
+- Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). Two closing issues that agree on the normalized model and differ only in legacy effort still give gate 2 `evidenced` (the same-model pass is #735's `>=`; #699's QA re-derives it), and a model disagreement is still `indeterminate` naming both models.
+
 ### S196 — the marker parser works under a UTF-8 locale and never fails silently
-**Covers:** F39
+**Covers:** F39, F87
 - Given: comment text with non-ASCII right after `stage=` (the placeholder
   prose `stage=…`, bare or backticked, in its own comment or in the marker's
   comment) and inside or outside the quotes of a real marker; a UTF-8 locale
@@ -2866,6 +2876,8 @@ something new is being added.
   awk fails the gate prints a `model-record:` finding (or exits non-zero) and
   gate 2 is `indeterminate` (or the run non-zero), never "no findings" or a
   definite verdict
+
+- Amendment #735 (A97): the gate and the collector run from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence), so the invented ids do not add `floor not established` or `indeterminate` to the "clean" arms. The parser's near-miss, placeholder, locale and awk-failure assertions are unchanged.
 
 ### S198 — role-label-staleness.sh names forbidden-value v2 near-misses
 **Covers:** F35
@@ -2890,7 +2902,7 @@ something new is being added.
   `test/cases/s198_role_label_staleness_shared_parser.sh`, rewritten by Developer.
 
 ### S202 — The gate and collector diagnose unreadable candidates
-**Covers:** F27, F38, F40
+**Covers:** F27, F38, F40, F87
 - Given: each stage with unquoted, empty or missing model; quoted stage;
   missing, empty quoted or odd quoted legacy effort; unquoted effort;
   earlier bad/newer good and older good/newer bad records; plain/opted-in
@@ -2910,6 +2922,8 @@ something new is being added.
   `indeterminate`. Strict collector candidates use the same near-miss rules.
 - Test mapping: rewrite only gate fixture/assertion/header portions to
   S257/S259/S264; collector controls now use the same strict v2 judgments.
+
+- Amendment #735 (A97): the gate and the collector run from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence), with the scenario's one id (`claude-haiku-4-5`) added to that mapping as a low model. The unreadable-candidate diagnoses and the clean arms are unchanged.
 
 ### S203 — the orchestrator hands each role its marker line from the one template
 **Covers:** F40
@@ -3468,7 +3482,7 @@ something new is being added.
   suite's own files and settings outside the repository are trusted
 
 ### S230 — live_text reads a body with an invalid or truncated UTF-8 sequence the same under a UTF-8 LANG as under LC_ALL=C, in the lib and in all three callers
-**Covers:** F34, F35, F39
+**Covers:** F34, F35, F39, F87
 - Given: `LC_ALL` unset (by the case itself) and `LANG=en_US.UTF-8`; three
   bodies, one holding `\377` (an invalid UTF-8 byte), one a truncated
   `\342\200`, one a valid multibyte character (the green control, `\342\200\224`);
@@ -3595,8 +3609,10 @@ something new is being added.
   first `sed` prefix removed (16); (the `effort_rank` prefix mutant, 4, is
   retired with the function)
 
+- Amendment #735 (A97): the gate and the collector arms run from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). The byte transport assertions are unchanged; the `normalize_model` arm is unaffected (the function stays).
+
 ### S231 — a live_text failure is visible: a model-record: finding in the gate, indeterminate in the collector and the staleness script
-**Covers:** F34, F35, F39
+**Covers:** F34, F35, F39, F87
 - Given: a PATH shim named `awk` that counts its own invocations in a file and
   exits 2 for the calls selected by the case (all calls, or exactly call k),
   and otherwise runs the real awk; the gate in an opted-in project with all
@@ -3648,6 +3664,8 @@ something new is being added.
   (regression arm; the gate's "lib not readable" branch is redundant with the
   127 of the first `live_text` call, so dropping its `live_failed=1` is an
   equivalent mutant, not a gap)
+
+- Amendment #735 (A97): the gate and the collector arms run from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). The single-failure sweep now also covers any `awk` call the pair check makes: a failed read inside the lookup must be a `gap` (the gate prints a finding, gate 2 is `indeterminate`), never a `floor not met` or `not-evidenced` verdict. The sweep derives its call count from a baseline run, so a lookup that makes more calls is swept automatically.
 
 ### S232 — a fence opened on a list-item line is recognized, and a backtick fence whose info string holds a backtick is not an opener
 **Covers:** F34
@@ -4855,7 +4873,7 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
 
 
 ### S271 — Collector v2 presence, quoted-only evidence and latest candidates
-**Covers:** F27, F34, F39, F40
+**Covers:** F27, F34, F39, F40, F87
 - #429 AC2/3/4/7, C1. Seam: `/bin/bash compliance-evidence.sh 279` with
   successful REST fake-gh; exit 0, exact eight-line/six-row S150 table and
   closed status vocabulary. Supply all four gate-1 stages in controls and
@@ -4892,8 +4910,10 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   any-near-miss-global flag, inline acceptance, quoted-as-latest, stale cache.
   New file test/cases/s271_collector_v2_candidates.sh.
 
+- Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). A newest different-model good Review is now gate 2 `evidenced` (opus 50 against sonnet 35 in the fixture), naming both models, and no text says `their capability ordering isn't machine-checked`; the base arm no longer asserts the words "model alone" but that the evidence names the model. What the arm still guards is that the latest Review (opus, not the older sonnet) is the one quoted. The remaining arms are unchanged.
+
 ### S272 — Collector normalized conflict keeps closing issues distinct
-**Covers:** F34, F39
+**Covers:** F34, F39, F87
 - #429 AC7, C1 regression. Successful actual closing keywords for #265/#266;
   Implementation sonnet on PR. Issue Review sonnet versus opus yields gate 2
   `indeterminate` with literal `conflicting`, both `issue #265`/`issue #266`
@@ -4908,8 +4928,10 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
 - Falsifiers: raw model conflict key, effort key, latest source overrides
   inter-issue conflict. New file test/cases/s272_collector_v2_conflict.sh.
 
+- Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). Equal normalized models (`Claude Sonnet 5`, `claude-sonnet-5-20260101`) still share a conflict key, so there is still no `conflicting` text and no effort comparison, but the mapping no longer folds them: both Review ids are unmapped, so gate 2 is `indeterminate` quoting `id-unmapped` (it was `evidenced`, "model alone"). The conflict arms (sonnet versus opus; alias `sonnet` versus full id) are unchanged.
+
 ### S273 — Collector scans each raw bundle once and contains hostile bodies
-**Covers:** F34, F40
+**Covers:** F34, F40, F87
 - #429 AC5, A32a/K2. Exactly 60 bodies including one 100 KB prose line;
   gate 1/2 controls `evidenced`. A test-only shell wrapper delegates the actual
   rec_scan_bundle unchanged and logs each invocation to a subshell-safe file.
@@ -4964,6 +4986,8 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   377 must be red, valid multibyte control green, BSD strict-count witness.
   Syntax lint mutation is additional, never equivalent proof of K3.
   New file test/cases/s273_collector_v2_counted_hostile.sh.
+
+- Amendment #735 (A97): the collector copy gets the legacy fixture table and mapping beside it (`ms_legacy_install`). A newest Review whose model value is read as a model (including U+0001 and U+001E after neutralization) is gate 2 `indeterminate` quoting `id-unmapped` (it was `unverifiable-from-artifacts`); a value that cannot be read as a model is `indeterminate` and must not quote `id-unmapped`, so "read, then unknown" is still told apart from "never read as a model". Body count, neutralization and containment assertions are unchanged.
 
 ### S274 — One-definition syntax lint has reached mutation controls
 **Covers:** F27, F40
@@ -5029,7 +5053,7 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
 
 
 ### S276 — Unread closing issue cannot certify latest model authority
-**Covers:** F27, F34, F39
+**Covers:** F27, F34, F39, F87
 - #429 A37 failure regression. Public collector CLI with actual `Closes #265`
   title; PR description/comment timestamps 2026-10-01T10:00:00Z; strict
   Discovery/Planning/Test/Implementation and same-model Review on PR, all
@@ -5081,6 +5105,8 @@ record in a temporary copy and must fail the relevant assertion. There is
 no new external seam or live GitHub write in these tests. The Developer
 writes and runs the tests red before changing the contracts; QA assesses
 that evidence and the final `./check` result.
+
+- Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). Where a readable newer different-model Review gave `unverifiable-from-artifacts` (newer valid issue Review; readable empty issue) it is now `evidenced`, naming both models; the unread-source arms (`indeterminate`, `lookup failed`) are unchanged.
 
 ### S277 — four seeded choices have executable rules and a log destination
 **Covers:** F44
