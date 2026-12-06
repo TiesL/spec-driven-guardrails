@@ -14064,6 +14064,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Test seam: `launch` as a process with `env -i`; stub argv/stdin/env logs; the run directory; the source with comments removed.
 - Case file: `test/cases/s743_role_process_launch.sh`.
 - Red-before-green (A69 addendum 3, 7634028): `S743/codex-never--C`, `S743/codex-child-cwd-is-the-role-clone` and `S743/codex-through-the-launcher` are red on 7634028 (the child gets `-C <top>`, runs in the invoking checkout and has no `--add-dir`) and green against a throwaway mock of addendum 3 that QA wrote and removed. Red-before-green (D11 update, 4bfa2f1): the three assertions `S743/prompt-md-is-the-brief-then-block`, `S743/claude-stdin-is-the-brief-then-block` and `S743/codex-stdin-starts-with-the-brief-then-block` are red on 4bfa2f1 (stdin is the brief alone) and green against a throwaway mock of addendum 2 that QA wrote and removed. Original red-before-green: red on this head because `role-process.sh` does not exist (the launch exits 127, so every positive assertion fails; the negative ones are guards that need a recorded child). The same assertions are green against a throwaway mock of A69 that QA wrote and removed, so each fails for its own behavior once the script exists.
+- Amendment #735 (N1; A95, A97 addendum 3): `launch` requires `--effort <label>`, one of `low`, `medium`, `high`, `xhigh`, `max`. The Claude child's argv holds `--effort <label>` once, as two arguments; the Codex child's argv holds `-c` then `model_reasoning_effort=<label>` as two arguments and still `-m <id>`; `meta` holds `effort=<label>` on the line right after `model=`; each of the five labels is accepted and reaches the child. A missing `--effort`, an empty one, `non-reasoning`, `ultra`, `Max`, `HIGH`, `turbo` and a value-less `--effort` are a usage error (exit 2) that names the effort, is checked before the brief check (a bad brief too still gives exit 2), starts no child, makes no run directory and makes no `gh` call; the usage text shows `--effort <label>`. The direct launches of the scenario pass `--effort`; `rp_launch` passes `$RP_EFFORT`.
 
 ### S744 — The brief is checked with the agent-dispatch core before anything starts, and the check fails closed (#716; AC3)
 **Covers:** F75
@@ -14074,6 +14075,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Test seam: `launch` with brief files; the core's rule lines read through `orchestrator-core.py`; stub child count; the run directory count.
 - Case file: `test/cases/s744_role_process_brief_check.sh`.
 - Red-before-green: red on this head (no launcher). Verified green against the removed mock; the rule-line assertions fail on a mock that checks the role before calling the core.
+- Amendment #735 (N1): the direct launches of the scenario pass `--effort <label>`, so each refusal and the empty `--model` arm are refused for their own reason and not for the missing effort.
 
 ### S745 — `wait` reports one state and classifies how a run ended (#716; AC4)
 **Covers:** F75
@@ -14094,6 +14096,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Test seam: `resume` as a process; the stub's usage and tool-count variables; the child count and run directory count.
 - Case file: `test/cases/s746_role_process_resume.sh`.
 - Red-before-green: the launcher cases are green on 12f620d; the `meta` rewrite cases are red there (resume exits 0 and starts a child on every rewritten run), the controls green. D11 update (4bfa2f1): the `S746/<name>-stdin-is-the-continuation-then-block` assertions (renamed from `-stdin-is-the-prompt-file`) are red on 4bfa2f1 and green against the removed mock. A69 addendum 3: the Codex case is now refused naming A87 and D860-3, not for `tokens=n/a` (`S746/codex-never-resumed-reason` and `-names-D860-3` are red on 7634028, which refuses it for the size and names neither, and green against the removed mock).
+- Amendment #735 (N1; A97 addendum 3): a resume copies the old run's effort as it copies the model: the resumed Claude child's argv holds the old run's `--effort <label>` once (a run launched at `low` resumes at `low`, whatever the case's value is by then), and the new run's `meta` holds `effort=<label>`; `resume --effort <label>` is refused (exit 1 or 2) with nothing started and no run directory; a run whose `effort` line was edited after the seal is refused by resume, with the reason.
 
 ### S747 — `post` posts the report unaltered or posts nothing, and the launcher never commits or pushes (#716; AC6)
 **Covers:** F75
@@ -14105,6 +14108,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Test seam: `post` as a process; gh and git logs; saved comment bodies.
 - Case file: `test/cases/s747_role_process_post.sh`.
 - Red-before-green: the launcher cases are green on 12f620d; the `meta` rewrite cases are red there (every rewritten run posts, `repo:1` reaches `gh repo comment`), the controls green. The write witnesses and the final no-commit assertions are green on this head by nature; the controls prove they are not vacuous.
+- Amendment #735 (N1): `effort` is part of the sealed digest, so `post` refuses (exit 1, reason named, nothing posted) a run whose `effort` line was edited or removed after the launch.
 
 ### S748 — One permission profile, exactly the approved list, never a forbidden flag (#716; AC7, file and launcher half)
 **Covers:** F75
@@ -14156,6 +14160,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Test seam: file reads through the fixture checker; the example run on stubs.
 - Case file: `test/cases/s752_role_process_docs.sh`.
 - Red-before-green (A69 addendum 3, 7634028): the ten new statements are red on 7634028 (the page still describes the two probe-dependent behaviors) and green against a throwaway page; the `codex-orchestrator-direct` statement now also needs `model_provider`, because `direct` matched `directory`. Red-before-green (first artifact): red on this head (none of the statements, markers or the example exist; the preserved-section assertions are green). Green against a throwaway page and the removed mock.
+- Amendment #735 (N1; A97 addendum 3): a twenty-second statement, `launch-effort`: one sentence of the docs holds `--effort`, `xhigh` (the five labels), `model_reasoning_effort` (the Codex child flag) and `launch-effort` (the marker command's flag), with its baseline paragraph and deletion control; the launch example is run with its `--effort` value replaced by a valid label, and the baseline's example shows `--effort <label>`.
 
 ### S753 — The launcher hands the role its exact marker command, appended to the brief on stdin, and refuses what could never match (#716; D10 fix (a), D11, A69 addendum 2)
 **Covers:** F75
@@ -14166,6 +14171,8 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Test seam: `launch` and `resume` as processes with `env -i`; the stub's stdin and argv logs; the block built in the fixture (`rp_marker_block`) from the profile file and the addendum's text, never from the launcher; profile copies; the pinned hash.
 - Case file: `test/cases/s753_role_process_marker_block.sh`.
 - Red-before-green: red on 4bfa2f1: stdin is the brief alone (every `launch-<runtime>-<role>-stdin-is-brief-then-block`, `launch-codex-<role>-block-before-inputs`, `prefix-<role>-command-present` and `resume-<role>-stdin-is-continuation-then-block` assertion fails), and the zero-row, two-row and space-path launches exit 0 (the `-exit`, `-reason`, `-no-run-line` and `-no-run-dir` assertions fail). Green against a throwaway mock of addendum 2 that QA wrote and removed. The pinned-hash assertion is green on this head by nature (a guard); its control proves it sees a change. The live probe P8 is the orchestrator's (OR46 (a)) and has no scenario here; the docs block equality is S752's.
+- Amendment #735 (N1; A97 addendum 3): the block's command is `<guardrails>/skills/pre-merge-review/model-record-emit.sh --role <Role> --stage <Stage> --launch-effort <label>`, with the run's effort, on launch (Claude, and the Codex block before its inputs block) and on resume (the old run's effort, whatever the case's value is by then); it still starts with exactly one `--allowedTools` prefix once `--model <id>` is added; the block's wording is unchanged (the role adds only `--model`, a Reviewer also `--floor-basis`), so `process-profiles.tsv` does not change.
+
 ### S946 — A Codex launch starts the child only through `codex-role-launch.sh`, in a fresh `--no-local` clone of the invoking branch with the active hooks installed (#716; AC1, AC7 argv half; A69 addendum 3, A87, D860-1)
 **Covers:** F75
 - Given: the stubs and fixture above; the real `codex-role-launch.sh` and a recording `route-child.sh`; an invoking clone on its work-item branch with three commits (loose object files) whose `.git/hooks` holds an executable `pre-commit` file (it logs its working directory), a `commit-msg` symlink to a file outside the clone, and a `custom-hook.sample` file; a stub `codex` that records its argv, working directory, environment, and, before it changes anything, the clone's HEAD, branch, count of object files with a link count above 1 and `objects/info/alternates`, and that leaves a file and commits a file; two launches; a Claude launch.

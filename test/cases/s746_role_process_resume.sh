@@ -6,8 +6,10 @@
 # with stub children whose reported size is set through the stub's usage and
 # tool counts. Limits are tested at the boundary (100k tokens and 60 tool uses
 # are allowed, one more is not). A refusal is exit 1 with a reason, no child
-# started and no new run directory. Red on this head: role-process.sh does not
-# exist.
+# started and no new run directory. #735 (N1; A97 addendum 3): a resume copies the run's
+# `effort` as it copies `model`: the resumed Claude child's argv carries the old run's
+# `--effort <label>` (resume takes no --effort of its own), and `effort` is in the sealed
+# digest. Red on this head: role-process.sh does not exist.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -50,7 +52,7 @@ refused() {
 
 # allowed <name> <run> : resume starts a new routed process on the run's own session.
 allowed() {
-  local name="$1" run="$2" n new d a
+  local name="$1" run="$2" n new d a eff
   RESUMED_RUN=""
   n="$(rp_claude_calls)"
   rp_run resume "$run" "$RP/prompts/cont.md"
@@ -60,6 +62,9 @@ allowed() {
   rp_until 10 rp_have_claude_call "$((n + 1))" || { fail "S746/$name-child-started — no new child started"; return; }
   a="$RP/stub/claude.$((n + 1)).argv"
   grep -qx -- '--resume' "$a" && grep -qx -- "$RP_SESSION" "$a" || fail "S746/$name-resumes-own-session — the child was not started with --resume <the run's session>"
+  eff="$(sed -n 's/^effort=//p' "$run/meta" | head -n 1)"
+  [ -n "$eff" ] && [ "$(awk '$0 == "--effort" { getline; print; exit }' "$a")" = "$eff" ] && [ "$(grep -cx -- '--effort' "$a")" = 1 ] \
+    || fail "S746/$name-resumes-with-the-runs-effort — the resumed child's argv must hold the old run's '--effort $eff' once: $(tr '\n' ' ' <"$a")"
   for bad in --continue --fork-session --last fork; do
     grep -qx -- "$bad" "$a" && fail "S746/$name-never-$bad — resume passed $bad"
   done
@@ -87,6 +92,20 @@ rp_env_set "STUB_TOOLS=60"
 mkrun QA claude "issue:$RP_WORK_ITEM"
 allowed exactly-60-tool-uses "$RP_RUN"
 rp_env_del STUB_TOOLS
+
+# the effort is the run's own: launched at low, resumed (no --effort exists on resume) at low, whatever the case's RP_EFFORT says now
+RP_EFFORT=low
+mkrun QA claude "issue:$RP_WORK_ITEM"
+RP_EFFORT=max
+allowed effort-is-the-runs-own "$RP_RUN"
+[ "$(awk '$0 == "--effort" { getline; print; exit }' "$RP/stub/claude.$(rp_claude_calls).argv")" = low ] || fail "S746/effort-copied-from-the-old-run — the resumed child must run at the old run's low"
+[ "$(sed -n 's/^effort=//p' "$RESUMED_RUN/meta" | head -n 1)" = low ] || fail "S746/effort-in-the-new-meta — the new run's meta must hold effort=low"
+# resume takes no --effort: one is refused, nothing starts
+calls="$(rp_claude_calls)"; dirs="$(rp_run_dirs)"
+rp_run resume --effort max "$RP_RUN" "$RP/prompts/cont.md"
+{ [ "$rp_st" = 1 ] || [ "$rp_st" = 2 ]; } || fail "S746/resume-takes-no-effort — resume --effort max must be refused (exit 1 or 2), got $rp_st: $rp_all"
+[ "$(rp_claude_calls)" = "$calls" ] && [ "$(rp_run_dirs)" = "$dirs" ] || fail "S746/resume-no-effort-nothing-started — a refused resume --effort started a child or made a run directory"
+RP_EFFORT=high
 
 # --- refused ------------------------------------------------------------------------------------------------------
 rp_env_set "STUB_USAGE=10,99991,0,0"
@@ -134,6 +153,12 @@ for t in 'repo:1' 'issue:12x' 'issue:' 'issue:1 --web' 'pr'; do
   tamper "$RP_RUN" target "$t"
   refused "meta-target-$(printf '%s' "$t" | tr -c 'A-Za-z0-9\n' _)" "$RP_RUN" "$TAMPER_RE"
 done
+mkrun QA claude "issue:$RP_WORK_ITEM"
+tamper "$RP_RUN" effort low
+refused meta-effort-edited-after-the-seal "$RP_RUN" "$TAMPER_RE|effort"
+mkrun QA claude "issue:$RP_WORK_ITEM"
+tamper "$RP_RUN" effort max
+refused meta-effort-raised-after-the-seal "$RP_RUN" "$TAMPER_RE|effort"
 mkrun QA claude "issue:$RP_WORK_ITEM"
 tamper "$RP_RUN" role Developer
 refused meta-role-not-of-stage "$RP_RUN" "$TAMPER_RE"
