@@ -4,7 +4,7 @@
 #
 # Usage:
 #   "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" launch --runtime claude|codex
-#       --model <id> --target issue:<n>|pr:<n> [--route-off '<human words>'] <prompt-file>
+#       --model <id> --effort <label> --target issue:<n>|pr:<n> [--route-off '<human words>'] <prompt-file>
 #   "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" wait <run>
 #   "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" resume <run> <prompt-file>
 #   "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" post <run>
@@ -28,6 +28,13 @@
 # launch fields in meta) is checked by `post` and `resume`. `post` is the only
 # outward action; the launcher never commits or pushes, and never deletes a
 # role clone.
+#
+# The effort (#735, N1; A95): every launch pins it. <label> is one of low,
+# medium, high, xhigh, max (the score table's labels that both runtimes can
+# set). The child gets it as Claude's `--effort <label>` or Codex's
+# `-c model_reasoning_effort=<label>`; meta records it and the digest seals it;
+# a resume reuses the run's own effort. The marker command in the block ends in
+# `--launch-effort <label>`, so the role's marker records what the launch set.
 #
 # Test seam: SDG_RUN_WAIT_SECONDS replaces the wait bound (WAIT_BOUND).
 #
@@ -84,7 +91,7 @@ one_line() { printf '%s' "$1" | tr '\n\t\r' '   '; }
 # name ends in this digest; `post` and `resume` recompute it.
 run_digest() {
   local k
-  for k in runtime role stage model target issue session route route_off resumes top; do
+  for k in runtime role stage model effort target issue session route route_off resumes top; do
     printf '%s=%s\n' "$k" "$(meta_get "$1" "$k")"
   done | python3 -I -c 'import hashlib,sys;print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:16])'
 }
@@ -200,12 +207,13 @@ profile_args() {
   [ "$runtime" != claude ] || [ "$modes" = 1 ]
 }
 
-# emit_command <role>: the command a role runs for its model-record line,
-# from the role's claude allow row ending in /model-record-emit.sh *) (A69
-# addendum 2): the row's path, then --role and --stage. Refuses (exit 1) when
-# there is not exactly one such row, or when the path needs shell quoting.
+# emit_command <role> <effort>: the command a role runs for its model-record
+# line, from the role's claude allow row ending in /model-record-emit.sh *) (A69
+# addendum 2): the row's path, then --role, --stage and --launch-effort (the
+# run's effort, N1). Refuses (exit 1) when there is not exactly one such row, or
+# when the path needs shell quoting.
 emit_command() {
-  local role="$1" r rt kind item path="" rows=0 stage
+  local role="$1" effort="$2" r rt kind item path="" rows=0 stage
   stage="$(role_stage "$role" 2>/dev/null)" || return 1
   while IFS=$'\t' read -r r rt kind item || [ -n "$r" ]; do
     [ "$r" = "$role" ] && [ "$rt" = claude ] && [ "$kind" = allow ] || continue
@@ -222,7 +230,7 @@ emit_command() {
   case "$path" in
     *[!A-Za-z0-9._/+-]*) refuse "the guardrails path needs quoting, so no command can match the profile row; nothing started" ;;
   esac
-  printf '%s --role %s --stage %s\n' "$path" "$role" "$stage"
+  printf '%s --role %s --stage %s --launch-effort %s\n' "$path" "$role" "$stage" "$effort"
 }
 
 # marker_block <role> <command>: the block appended to prompt.md after the
@@ -439,26 +447,27 @@ start_supervisor() { # <run>: detached, stdin from /dev/null, output to the run
 }
 
 cmd_supervise() {
-  local run="$1" top runtime role model session resumes rc args=() a
+  local run="$1" top runtime role model effort session resumes rc args=() a
   [ -d "$run" ] || exit 2
   top="$(meta_get "$run" top)"
   runtime="$(meta_get "$run" runtime)"
   role="$(meta_get "$run" role)"
   model="$(meta_get "$run" model)"
+  effort="$(meta_get "$run" effort)"
   session="$(meta_get "$run" session)"
   resumes="$(meta_get "$run" resumes)"
   while IFS= read -r a; do args+=("$a"); done < <(profile_args "$role" "$runtime")
   unset SDG_MODEL_ROUTE
   [ -z "$(meta_get "$run" route_off)" ] || export SDG_MODEL_ROUTE=off
   if [ "$runtime" = codex ]; then
-    supervise_codex "$run" "$top" "$model" ${args[@]+"${args[@]}"}
+    supervise_codex "$run" "$top" "$model" "$effort" ${args[@]+"${args[@]}"}
     return
   fi
   cd -P "$top" || { echo 1 >"$run/exit.tmp"; mv -f "$run/exit.tmp" "$run/exit"; exit 1; }
   if [ -n "$resumes" ]; then
-    set -- claude -p --resume "$session" --model "$model" --output-format stream-json --verbose
+    set -- claude -p --resume "$session" --model "$model" --effort "$effort" --output-format stream-json --verbose
   else
-    set -- claude -p --model "$model" --session-id "$session" --output-format stream-json --verbose
+    set -- claude -p --model "$model" --effort "$effort" --session-id "$session" --output-format stream-json --verbose
   fi
   "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
   rc=$?
@@ -481,17 +490,17 @@ PY
   mv -f "$run/exit.tmp" "$run/exit"
 }
 
-# supervise_codex <run> <top> <model> <profile flags...>: the Codex child
+# supervise_codex <run> <top> <model> <effort> <profile flags...>: the Codex child
 # through codex-role-launch.sh in the role clone, then (A87 F1-A) the fetch of
 # the role's branch from the invoking clone, unless the launcher reported
 # drift (97). After the child starts, no git runs in or on the role clone.
 supervise_codex() {
-  local run="$1" top="$2" model="$3" clone="$1/clone" branch ref rc sha
-  shift 3
+  local run="$1" top="$2" model="$3" effort="$4" clone="$1/clone" branch ref rc sha
+  shift 4
   branch="$(meta_get "$run" branch)"
   ref="refs/remotes/codex-role/$(meta_get "$run" issue)/$(basename "$run")"
   if cd -P "$clone" 2>/dev/null; then
-    "$CODEX_LAUNCH" -- codex exec -m "$model" "$@" --json -o "$run/report.md" - \
+    "$CODEX_LAUNCH" -- codex exec -m "$model" -c "model_reasoning_effort=$effort" "$@" --json -o "$run/report.md" - \
       <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
     rc=$?
   else
@@ -563,12 +572,13 @@ print(json.dumps({"tool_name": "Agent", "tool_input": {
 }
 
 cmd_launch() {
-  local runtime="" model="" have_model=0 target="" route_off="" have_off=0 prompt=""
+  local runtime="" model="" have_model=0 effort="" target="" route_off="" have_off=0 prompt=""
   local top common issue role stage run tnum tkind session="" route f cmd branch="" route_top
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --runtime) [ "$#" -ge 2 ] || usage; runtime="$2"; shift 2 ;;
       --model) [ "$#" -ge 2 ] || usage; model="$2"; have_model=1; shift 2 ;;
+      --effort) [ "$#" -ge 2 ] || usage; effort="$2"; shift 2 ;;
       --target) [ "$#" -ge 2 ] || usage; target="$2"; shift 2 ;;
       --route-off) [ "$#" -ge 2 ] || usage; route_off="$2"; have_off=1; shift 2 ;;
       -*) usage ;;
@@ -577,6 +587,7 @@ cmd_launch() {
   done
   case "$runtime" in claude | codex) ;; *) usage ;; esac
   [ "$have_model" = 1 ] || usage
+  case "$effort" in low | medium | high | xhigh | max) ;; *) usage ;; esac
   case "$target" in issue:[0-9]* | pr:[0-9]*) ;; *) usage ;; esac
   tkind="${target%%:*}"
   tnum="${target#*:}"
@@ -596,7 +607,7 @@ cmd_launch() {
   [ -n "$role" ] || refuse "the brief has no 'ROLE SESSION: <Role>' first line, and a launch is always a role dispatch; nothing started"
   stage="$(role_stage "$role" 2>/dev/null)" || refuse "unknown role '$role' in the brief; nothing started"
   profile_args "$role" "$runtime" >/dev/null || refuse "no permission profile for $role on $runtime in $PROFILES; nothing started"
-  cmd="$(emit_command "$role")" || exit 1
+  cmd="$(emit_command "$role" "$effort")" || exit 1
 
   run="$(claim_run "$common" "$issue" "$stage")" || refuse "cannot create the run directory under $common/sdg-runs/$issue"
   cp "$prompt" "$run/prompt.md" || { rm -rf "$run"; refuse "cannot copy the prompt file"; }
@@ -631,8 +642,8 @@ cmd_launch() {
 
   route="$(route_of "$route_top" "$route_off")"
   {
-    printf 'runtime=%s\nrole=%s\nstage=%s\nmodel=%s\ntarget=%s\nissue=%s\n' \
-      "$runtime" "$role" "$stage" "$(one_line "$model")" "$target" "$issue"
+    printf 'runtime=%s\nrole=%s\nstage=%s\nmodel=%s\neffort=%s\ntarget=%s\nissue=%s\n' \
+      "$runtime" "$role" "$stage" "$(one_line "$model")" "$effort" "$target" "$issue"
     printf 'session=%s\nroute=%s\nroute_off=%s\nresumes=\ntop=%s\n' "$session" "$route" "$(one_line "$route_off")" "$top"
     [ "$runtime" != codex ] || printf 'branch=%s\n' "$branch"
   } >"$run/meta"
@@ -700,13 +711,13 @@ cmd_resume() {
   session="$(meta_get "$run" session)"
   top="$(git_top)" || refuse "not inside a git repository"
   common="$(git_common_dir)" || refuse "no git directory found"
-  cmd="$(emit_command "$(meta_get "$run" role)")" || exit 1
+  cmd="$(emit_command "$(meta_get "$run" role)" "$(meta_get "$run" effort)")" || exit 1
   new="$(claim_run "$common" "$issue" "$(meta_get "$run" stage)")" || refuse "cannot create the run directory"
   cp "$prompt" "$new/prompt.md" || { rm -rf "$new"; refuse "cannot copy the prompt file"; }
   (cd "$top" && tree_state) >"$new/tree-before"
   {
-    printf 'runtime=%s\nrole=%s\nstage=%s\nmodel=%s\ntarget=%s\nissue=%s\n' "$runtime" \
-      "$(meta_get "$run" role)" "$(meta_get "$run" stage)" "$(meta_get "$run" model)" "$(meta_get "$run" target)" "$issue"
+    printf 'runtime=%s\nrole=%s\nstage=%s\nmodel=%s\neffort=%s\ntarget=%s\nissue=%s\n' "$runtime" \
+      "$(meta_get "$run" role)" "$(meta_get "$run" stage)" "$(meta_get "$run" model)" "$(meta_get "$run" effort)" "$(meta_get "$run" target)" "$issue"
     printf 'session=%s\nroute=%s\nroute_off=\nresumes=%s\ntop=%s\n' "$session" "$(route_of "$top" "")" "$run" "$top"
   } >"$new/meta"
   new="$(seal_run "$new")" || refuse "cannot seal the run directory"
