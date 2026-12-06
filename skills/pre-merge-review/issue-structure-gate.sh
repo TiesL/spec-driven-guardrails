@@ -128,13 +128,15 @@ issue_is_marked() {
 while IFS= read -r issue_num; do
   [ -n "$issue_num" ] || continue
 
-  issue_json_part="$(gh api "repos/{owner}/{repo}/issues/$issue_num" --jq '[(.labels|map(.name)|join(",")), (.body//"")] | join("\u0001")' 2>&1)"
+  issue_json_part="$(gh api "repos/{owner}/{repo}/issues/$issue_num" --jq '[(if has("pull_request") then "pull-request" else "issue" end), (.labels|map(.name)|join(",")), (.body//"")] | join("\u0001")' 2>&1)"
   issue_status=$?
   if [ "$issue_status" -ne 0 ]; then
     echo "warning: issue-structure-gate couldn't consult issue #$issue_num (no network or no access) and is skipping it." >&2
     echo "$issue_json_part" >&2
     continue
   fi
+  kind="${issue_json_part%%$'\001'*}"
+  issue_json_part="${issue_json_part#*$'\001'}"
   labels="${issue_json_part%%$'\001'*}"
   body="${issue_json_part#*$'\001'}"
 
@@ -156,7 +158,12 @@ while IFS= read -r issue_num; do
     # Found during PR #251's pre-merge-review: this and scenario-gate.sh
     # would otherwise disagree about the same issue.
     grep -qE '^\*\*(Covers|Dekt):\*\*' <<<"$body" || gap_covers=1
-    if [ $((gap_ac + gap_covers)) -gt 0 ] && issue_is_marked "$issue_num"; then
+    # #759 (A90 addendum 3): only an issue can be marked; a pull request or
+    # unknown kind keeps its findings and makes no comments call.
+    if [ $((gap_ac + gap_covers)) -gt 0 ] && [ "$kind" != issue ]; then
+      echo "warning: issue-structure-gate: #$issue_num is not an issue (pull request or unknown type), so a not-a-work-item record can't apply; link 4 is still reported." >&2
+    fi
+    if [ $((gap_ac + gap_covers)) -gt 0 ] && [ "$kind" = issue ] && issue_is_marked "$issue_num"; then
       echo "issue-structure: #$issue_num is marked not-a-work-item by a pipeline-override record; link 4 skipped"
     else
       [ "$gap_ac" -eq 0 ] || echo "issue-structure: #$issue_num is a work item with no AC<n> heading (link 4)"
