@@ -204,8 +204,10 @@ gate_run() { # mode (C|utf8)
   esac
   GATE_RC=$?
 }
-rec() { # stage model [extra attrs]
-  printf '<!-- model-record: stage=%s model="%s" effort="high"%s -->' "$1" "$2" "${3:+ $3}"
+rec() { # stage model [extra attrs]; a Review also carries launch-effort="high" (#735, D2-ii)
+  local le=""
+  [ "$1" != Review ] || le=' launch-effort="high"'
+  printf '<!-- model-record: stage=%s model="%s" effort="high"%s%s -->' "$1" "$2" "$le" "${3:+ $3}"
 }
 
 for name in $byte_names; do
@@ -351,7 +353,7 @@ for name in $byte_names; do
   ph="$(placeholder_of "$name")"
   rm -f "${FAKE_GH_DATA:?}"/*.json
   json_pr "$FAKE_GH_DATA/pr-246.json" "Fix #239: something" "Closes #239"
-  json_comments "$FAKE_GH_DATA/reviews-246.json" "<!-- model-record: stage=Review model=\"opus\" effort=\"low${ph}\" floor-basis=\"ok\" -->"
+  json_comments "$FAKE_GH_DATA/reviews-246.json" "<!-- model-record: stage=Review model=\"opus\" effort=\"low${ph}\" launch-effort=\"high\" floor-basis=\"ok\" -->"
   json_comments "$FAKE_GH_DATA/comments-239.json" "$(rec Discovery sonnet)"
   json_comments "$FAKE_GH_DATA/comments-246.json" "$(rec Planning sonnet)" "$(rec Test sonnet)" "$(rec Implementation opus)"
   gate_run C

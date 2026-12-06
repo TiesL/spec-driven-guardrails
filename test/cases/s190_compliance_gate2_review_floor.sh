@@ -10,7 +10,7 @@
 # Amended by #735 (A97): the model-alone verdicts (same model evidenced, different
 # models unverifiable-from-artifacts) are replaced by the table verdicts, run from a
 # sandbox clone with a FIXTURE table and mapping (test/fixtures/model-score-helpers.sh).
-# Every marker here carries launch-effort="high" (so no assertion depends on D2), and
+# Every marker here carries launch-effort="high" (D2-ii: a Review without one is a gap, S977), and
 # the fixture maps claude-sonnet-5 to a 40-at-high model and claude-opus-5 to a
 # 50-at-high model. The new verdicts are S977's; this file keeps its own arms.
 #

@@ -3,8 +3,8 @@
 # Covers: F87
 #
 # Issue #735 AC1, AC2 (A97, Mechanical). Seam: the collector's table (gate 2's row: status and evidence cell) for PR 279, against the recording fake gh of
-# S237, run from a SANDBOX CLONE that holds a FIXTURE table and mapping (S976 explains why a clone). Markers carry `launch-effort`, so no assertion depends on D2
-# (S973). Evidence for `evidenced` and `not-evidenced` quotes both table rows and both scores; for `indeterminate` it quotes the gap code. The predicate is `>=` in
+# S237, run from a SANDBOX CLONE that holds a FIXTURE table and mapping (S976 explains why a clone). Markers carry `launch-effort` except in the D2-ii arms (an author without one counts
+# at its model's highest row; a Review without one is indeterminate, `effort-unrecorded`; S973 owns the rule). Evidence for `evidenced` and `not-evidenced` quotes both table rows and both scores; for `indeterminate` it quotes the gap code. The predicate is `>=` in
 # #735's PR: the arms that depend on it are in ONE function, `ge_predicate_arms` (#699 rewrites it). The lookup-failure guard (A37) is unchanged, and
 # `normalize_model` no longer decides this verdict (ids are compared through the mapping only).
 
@@ -66,6 +66,19 @@ check "gap, duplicate row" indeterminate "$(lm Implementation dup-1 high)$nl$(lm
 has "gap evidence (duplicate)" entry-ambiguous
 check "gap, ambiguous id" indeterminate "$(lm Implementation amb-1 high)$nl$(lm Review alpha-1 high "$FB")"
 has "gap evidence (ambiguous id)" id-ambiguous
+# D2-ii: a Review without launch-effort is indeterminate even where every row would pass; the legacy effort never fills it in
+ln() { # <Stage> <id> [<extra attrs>]: a marker with no launch-effort
+  printf '<!-- model-record: stage=%s model="%s"%s -->' "$1" "$2" "${3:+ $3}"
+}
+check "gap, Review without launch-effort" indeterminate "$(lm Implementation beta-1 high)$nl$(ln Review alpha-1 "$FB")"
+has "gap evidence (effort-unrecorded)" effort-unrecorded alpha-1
+check "gap, Review with only the legacy effort attribute" indeterminate "$(lm Implementation beta-1 high)$nl$(ln Review alpha-1 'effort="max" '"$FB")"
+has "gap evidence (legacy effort is not a launch-effort)" effort-unrecorded
+# an author without launch-effort counts at its model's highest row (45), never at its low row
+check "pass, author without launch-effort at its highest row (45 against 50)" evidenced "$(ln Implementation beta-1)$nl$(lm Review alpha-1 high "$FB")"
+has "unrecorded author evidence" "Fixture Beta" "Fixture Alpha" 45 50 unrecorded
+check "fail, author without launch-effort counts at 45, not 20 (reviewer 30)" not-evidenced "$(ln Implementation beta-1)$nl$(lm Review alpha-1 low "$FB")"
+has "unrecorded author evidence (fail)" 45 30 unrecorded
 # ids that normalize_model folds together are NOT the same model any more: only the mapping says so
 check "ids that differ only in case or separators are unmapped, not equal" indeterminate \
   "$(lm Implementation Alpha-1 high)$nl$(lm Review alpha-1 high "$FB")"

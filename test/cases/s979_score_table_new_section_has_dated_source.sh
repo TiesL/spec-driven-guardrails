@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# S979 — PENDING D1 AND D7: the table has rows for the 6.2 models in a section with its own dated Source line, the effort labels are table labels, and the rows equal the maintainer's answer when its copy is in the repository.
+# S979 — every row of the live score table is well formed, and every row that carries the D1 Read date and index version equals a row of the maintainer's answer cell for cell; a refreshed row leaves that comparison.
 # Covers: F87
 #
-# Issue #735 AC1. Everything in this file depends on an open maintainer decision and on nothing else:
-#   D1 — the scores of the GPT 6.2 models (https://github.com/TiesL/spec-driven-guardrails/issues/907#issuecomment-7447951955). No value is written here.
-#   D7 — the rows go into the SAME file as a new section with its own `Source:` line (https://github.com/TiesL/spec-driven-guardrails/issues/907#issuecomment-7448125909).
-#        If the maintainer chooses a new dated file instead, change `MS_TABLE_REL` in test/fixtures/model-score-helpers.sh and the section test below.
-# What this file can pin without the values: the 6.2 rows exist, each section that holds one has a `Source:` line of its own with an ISO date, the efforts are table
-# labels, the provider cell is not empty, and no existing section changed. What it cannot: that each value is the maintainer's. That check runs when
-# `test/fixtures/maintainer-scores-735.md` exists, a verbatim copy of the maintainer's answer (the table rows, one `| Provider | Model | Effort | Score |` line each,
-# in any order): then the 6.2 rows of the table must equal it byte for byte. Whoever receives D1 adds that file in the same commit as the rows; until then the
-# check says it is not run, and reports the gap rather than guessing.
+# Issue #735 AC1 (A95, The table file and Table parsing; A97 addendum 3, D7: "The live table's own tests"). Seam: the real policy/MODEL-SCORES.md as text, and
+# test/fixtures/maintainer-scores-735.md, QA's verbatim copy of the rows of the maintainer's D1 comment (#735 issue comment 7456739601; four cells per row, in
+# D1's order). The table and the copy are two transcriptions of one source, compared here; neither is derived from the other, and no value is written in this file.
+# The rule is provenance, so it survives a score refresh:
+#   (a) every data row has six cells: a non-empty Provider and Model, an Effort that is one of the six table labels, a Score of digits, a Read date `YYYY-MM-DD`
+#       and a non-empty Index;
+#   (b) every row whose Read is 2026-12-06 and whose Index is v5.0.2 (the day and the index version of D1) equals, cell for cell, a row of the maintainer's copy
+#       with those two cells appended. A value changed without a new Read date fails; a refreshed row carries a new Read date and is not compared.
+# Not asserted, on purpose: that any row carries the D1 date (a full refresh moves them all), that all 60 rows are present (a refresh may remove a model; completeness against the comment is a one-time check in #735's Test
+# and Review), and any value of the dated file policy/MODEL-SCORES-2026-11-11.md (S715 pins that file as a frozen snapshot).
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -20,50 +21,57 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
 
 table="$TEST_REPO_ROOT/$MS_TABLE_REL"
+answer="$TEST_REPO_ROOT/test/fixtures/maintainer-scores-735.md"
 [ -r "$table" ] || { fail "S979 — the score table $MS_TABLE_REL does not exist"; test_done; }
+[ -r "$answer" ] || { fail "S979 — the maintainer's answer test/fixtures/maintainer-scores-735.md does not exist"; test_done; }
 sandbox_create
 trap sandbox_destroy EXIT
 
-# The rows of the models named 6.2 (the issue's wording: "the current Codex 6.2 models"), with the section each one sits in.
-awk -F'|' '
-  /^## / { sec = $0; next }
-  /^\|/ && $3 ~ /6\.2/ { print sec "\t" $0 }' "$table" >"$SANDBOX/rows62"
-[ -s "$SANDBOX/rows62" ] || { fail "S979 AC1 — the table has no row for a 6.2 model (D1 supplies the values; D7 the place)"; test_done; }
+# The maintainer's rows, normalised: one line per row, the four cells trimmed and joined by a tab, then the D1 Read and Index.
+norm_answer() {
+  awk -F'|' '
+    /^\|/ {
+      if ($0 ~ /^\|[-|: ]+\|[ ]*$/) next
+      n = split($0, c, "|")
+      for (i = 2; i < n; i++) gsub(/^[ \t]+|[ \t]+$/, "", c[i])
+      if (n == 6 && c[2] == "Provider" && c[3] == "Model" && c[4] == "Effort" && c[5] == "Score") next
+      if (n != 6) { print "BAD\t" $0; next }
+      print c[2] "\t" c[3] "\t" c[4] "\t" c[5] "\t2026-12-06\tv5.0.2"
+    }' "$1"
+}
+# The table's rows, normalised the same way (six cells); a pipe line that is not the header, a separator or a six-cell row is BAD.
+norm_table() {
+  awk -F'|' '
+    /^\|/ {
+      if ($0 ~ /^\|[-|: ]+\|[ ]*$/) next
+      n = split($0, c, "|")
+      for (i = 2; i < n; i++) gsub(/^[ \t]+|[ \t]+$/, "", c[i])
+      if (n == 8 && c[2] == "Provider" && c[3] == "Model" && c[4] == "Effort" && c[5] == "Score" && c[6] == "Read" && c[7] == "Index") next
+      if (n != 8) { print "BAD\t" $0; next }
+      print c[2] "\t" c[3] "\t" c[4] "\t" c[5] "\t" c[6] "\t" c[7]
+    }' "$1"
+}
+norm_answer "$answer" | sort >"$SANDBOX/want"
+norm_table "$table" >"$SANDBOX/have"
+! grep -q '^BAD' "$SANDBOX/want" || fail "S979 — the maintainer's copy has a pipe line that is not a four-cell row: $(grep '^BAD' "$SANDBOX/want" | head -2)"
+[ -s "$SANDBOX/want" ] || fail "S979 — the maintainer's copy has no row"
 
-# Each section that holds a 6.2 row has a Source: line of its own, with a date, before its rows.
-cut -f1 "$SANDBOX/rows62" | sort -u >"$SANDBOX/sections"
-while IFS= read -r sec; do
-  body="$(awk -v s="$sec" '$0 == s { f = 1; next } /^## / { f = 0 } f' "$table")"
-  src="$(grep -E '^Source:' <<<"$body" | head -1)"
-  [ -n "$src" ] || { fail "S979 AC1 — the section '$sec' has no Source: line of its own"; continue; }
-  grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' <<<"$src" || fail "S979 AC1 — the Source line of '$sec' has no ISO date (the day the maintainer supplied or confirmed the values): $src"
-done <"$SANDBOX/sections"
+# (a) every data row is well formed
+! grep -q '^BAD' "$SANDBOX/have" || fail "S979 (a) — the table has a pipe line that is not the header, a separator or a six-cell row: $(grep '^BAD' "$SANDBOX/have" | head -2)"
+[ -s "$SANDBOX/have" ] || fail "S979 (a) — the table has no data row"
+while IFS="$(printf '\t')" read -r prov model eff score read idx; do
+  [ "$prov" != BAD ] || continue
+  [ -n "$prov" ] && [ -n "$model" ] || fail "S979 (a) — a row has an empty Provider or Model: $prov / $model / $eff"
+  case "$eff" in max | xhigh | high | medium | low | non-reasoning) : ;; *) fail "S979 (a) — '$model' has an effort that is not a table label: '$eff'" ;; esac
+  case "$score" in '' | *[!0-9]*) fail "S979 (a) — '$model' $eff has a Score that is not digits: '$score'" ;; esac
+  case "$read" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) : ;; *) fail "S979 (a) — '$model' $eff has a Read that is not YYYY-MM-DD: '$read'" ;; esac
+  [ -n "$idx" ] || fail "S979 (a) — '$model' $eff has an empty Index"
+done <"$SANDBOX/have"
 
-# Every such row has a non-empty provider and a table effort label.
-while IFS="$(printf '\t')" read -r _ line; do
-  eff="$(awk -F'|' '{ gsub(/^[ \t]+|[ \t]+$/, "", $4); print $4 }' <<<"$line")"
-  prov="$(awk -F'|' '{ gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2 }' <<<"$line")"
-  case "$eff" in max | xhigh | high | medium | low | non-reasoning) : ;; *) fail "S979 AC1 — '$line' has an effort that is not a table label ($eff)" ;; esac
-  [ -n "$prov" ] || fail "S979 AC1 — '$line' has no provider"
-done <"$SANDBOX/rows62"
-
-# The existing sections are unchanged: the base file's rows are all still there, byte for byte (no value is edited, copied or extrapolated).
-base=da9682fb4805b184cd6bac9a0e3bfd5ea1d255df
-if git -C "$TEST_REPO_ROOT" cat-file -e "$base:policy/MODEL-SCORES-2026-11-11.md" 2>/dev/null; then
-  git -C "$TEST_REPO_ROOT" show "$base:policy/MODEL-SCORES-2026-11-11.md" | grep '^|' | sort >"$SANDBOX/base-rows"
-  grep '^|' "$table" | sort >"$SANDBOX/now-rows"
-  missing="$(comm -23 "$SANDBOX/base-rows" "$SANDBOX/now-rows" | head -3)"
-  [ -z "$missing" ] || fail "S979 AC1 — a row of the base table changed or went away: $missing"
-fi
-
-# The maintainer's answer, when it is in the repository.
-answer="$TEST_REPO_ROOT/test/fixtures/maintainer-scores-735.md"
-if [ -r "$answer" ]; then
-  grep '^|' "$answer" | grep -v -e '^|[-| :]*|$' -e '| Provider | Model | Effort | Score |' | sort >"$SANDBOX/want"
-  cut -f2- "$SANDBOX/rows62" | sort >"$SANDBOX/have"
-  diff "$SANDBOX/want" "$SANDBOX/have" >"$SANDBOX/diff" || fail "S979 AC1 — the 6.2 rows differ from the maintainer's answer (fixture copy): $(head -4 "$SANDBOX/diff")"
-else
-  echo "    note: S979 — test/fixtures/maintainer-scores-735.md is absent (D1 not answered); the byte-for-byte check against the maintainer's values is not run" >&2
-fi
+# (b) a row carrying D1's Read and Index is the maintainer's row, cell for cell
+tab="$(printf '\t')"
+grep -F "${tab}2026-12-06${tab}v5.0.2" "$SANDBOX/have" | sort >"$SANDBOX/d1rows"
+extra="$(comm -13 "$SANDBOX/want" "$SANDBOX/d1rows" | head -3)"
+[ -z "$extra" ] || fail "S979 (b) — a row dated 2026-12-06 / v5.0.2 is not a row of the maintainer's answer (a value was changed or invented without a new Read date): $(printf '%s' "$extra" | tr '\t' '|')"
 
 test_done

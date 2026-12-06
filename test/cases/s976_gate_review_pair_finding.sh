@@ -4,10 +4,10 @@
 #
 # Issue #735 AC1, AC2 (A97, Mechanical: the Review pair). Seam: `model-record-gate.sh 246` run from a SANDBOX CLONE that holds a FIXTURE table and mapping
 # (test/fixtures/model-score-helpers.sh: the scripts find their policy files from their own real directory and there is no environment override), against the
-# data-driven fake gh of S189. Markers carry `launch-effort` so no assertion depends on D2 (S973 owns an unrecorded effort); the legacy `effort` attribute is
-# never read (S982). Findings use the `model-record:` prefix, never `role-played:`, and the exit status stays 0. The #735 predicate is `>=`: the arms that
+# data-driven fake gh of S189. Markers carry `launch-effort` except in the D2-ii arms (an author without one counts at its model's highest row; a Review without one is
+# `effort-unrecorded`; S973 owns the rule itself); the legacy `effort` attribute is never read (S982). Findings use the `model-record:` prefix, never `role-played:`, and the exit status stays 0. The #735 predicate is `>=`: the arms that
 # depend on it are in ONE function, `ge_predicate_arms` (#699 rewrites it, S974 has the same split).
-# Finding shapes (A97): `model-record: stage=Review floor not met: ...<reason>`, `model-record: stage=Review floor not established: <Review|Implementation> <id>: <gap-code>; refer to the maintainer`,
+# Finding shapes (A97): `model-record: stage=Review floor not met: ...<reason>`, `model-record: stage=Review floor not established: <Review|Implementation> <id>: <gap-code>; <action>` (<action> is `dispatch the Review again with an explicit effort` for `effort-unrecorded`, else `refer to the maintainer`),
 # `model-record: stage=Review floor not checked: <reason>`. A pass prints nothing: the output equals the output of a bundle with no pair check.
 
 set -uo pipefail
@@ -86,6 +86,28 @@ run_pair dup-1 high alpha-1 high
 only_one "gap, duplicate row" ': entry-ambiguous; refer to the maintainer'
 run_pair amb-1 high alpha-1 high
 only_one "gap, ambiguous id" ': id-ambiguous; refer to the maintainer'
+
+# --- D2-ii: an unrecorded effort. The author counts at its model's highest row; the Review is a gap
+ln() { # <Stage> <id> [<extra attrs>]: a marker with no launch-effort
+  printf '<!-- model-record: stage=%s model="%s"%s -->' "$1" "$2" "${3:+ $3}"
+}
+rf_data "$(lm Implementation alpha-1 high)" "$(ln Review beta-1 "$FB")"
+rf_gate "$RF_PLAIN" "$gate"
+no_blocking "unrecorded Review"
+only_one "Review without launch-effort" '^model-record: stage=Review floor not established: Review beta-1: effort-unrecorded; dispatch the Review again with an explicit effort$'
+rf_data "$(lm Implementation beta-1 high)" "$(ln Review alpha-1 "$FB")"
+rf_gate "$RF_PLAIN" "$gate"
+only_one "Review without launch-effort, though every row would pass (never silent)" '^model-record: stage=Review floor not established: Review alpha-1: effort-unrecorded; dispatch the Review again with an explicit effort$'
+rf_data "$(ln Implementation beta-1)" "$(lm Review alpha-1 high "$FB")"   # author 45 (highest row), reviewer 50
+rf_gate "$RF_PLAIN" "$gate"
+no_blocking "unrecorded author, passing"
+[ -z "$rf_out" ] || fail "S976 an author without launch-effort at 45 against a Review at 50 passes and prints nothing, got: '$rf_out'"
+rf_data "$(ln Implementation beta-1)" "$(lm Review alpha-1 low "$FB")"   # author 45 (not its low row 20), reviewer 30
+rf_gate "$RF_PLAIN" "$gate"
+only_one "author without launch-effort counts at its highest row" '^model-record: stage=Review floor not met: '
+for need in beta-1 alpha-1 "Fixture Beta" "Fixture Alpha" unrecorded 45 30 'score below'; do
+  grep -qF -- "$need" <<<"$rf_out" || fail "S976 unrecorded author — the finding must name '$need' (effort-used unrecorded, the highest row's score), got: '$rf_out'"
+done
 
 # --- the Review floor-basis text is never read: a lying basis changes nothing --
 rf_data "$(lm Implementation alpha-1 high)" "$(lm Review beta-1 high 'floor-basis="same provider, higher score, clears the floor"')"

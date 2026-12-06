@@ -49,9 +49,12 @@ for id in OR28 OR29 OR31; do
   fi
 done
 
-# OR29: effort is recorded only where the launch set it, as launch-effort; the dispatch tool still takes no effort argument
+# OR29: every dispatch sets the effort, in the launch command or as the dispatch tool's `effort` argument; it is recorded as launch-effort only where the dispatch set it
 need "OR29 launch-effort" OR29 'launch-effort' 'launch'
-need "OR29 dispatch tool" OR29 'dispatch tool' 'no effort'
+need "OR29 dispatch tool" OR29 'dispatch tool' '`effort` argument'
+if grep -qiE '(takes|has|exposes|accepts) no effort|no effort (parameter|argument|setting)' <<<"$(rule_text OR29)"; then
+  fail "S983 OR29 — still says the dispatch tool takes no effort"
+fi
 need "OR29 self-reported" OR29 '(self-reported|not verified|unverified|never (the role|a role).s own)'
 # OR31: the emit command carries --launch-effort only when the launch set it
 need "OR31 flag" OR31 'model-record-emit' '--launch-effort' 'only when|only if|solely when'

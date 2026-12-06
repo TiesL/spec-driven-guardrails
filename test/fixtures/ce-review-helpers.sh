@@ -59,8 +59,10 @@ ce() {
   ce_out="$(PATH="$bin:$PATH" "$script" 279 2>/dev/null)"
 }
 
-mk() { # stage model effort [extra]
-  printf '<!-- model-record: stage=%s model="%s" effort="%s"%s -->' "$1" "$2" "$3" "${4:+ $4}"
+mk() { # stage model effort [extra]; a Review marker also carries launch-effort="high" (#735, D2-ii: see marker in review-floor-helpers.sh)
+  local le=""
+  [ "$1" != Review ] || le=' launch-effort="high"'
+  printf '<!-- model-record: stage=%s model="%s" effort="%s"%s%s -->' "$1" "$2" "$3" "$le" "${4:+ $4}"
 }
 FB='floor-basis="stronger model, the diff is a mechanical rename"'
 

@@ -3,8 +3,9 @@
 # Covers: F87
 #
 # Issue #735 AC2 (A95, Lookup Module; A96 for what #699 changes). Seam: the
-# sourced Module with FIXTURE table and mapping paths, always with an explicit
-# effort on both sides (D2-independent; an unrecorded effort is S973).
+# sourced Module with FIXTURE table and mapping paths, with an explicit effort
+# on both sides, except for the unrecorded-reviewer arms (D2-ii: a reviewer
+# without a launch-effort is `gap effort-unrecorded`; the rest of the rule is S973).
 # `ms_compare <table> <mapping> <author-id> <author-effort> <reviewer-id>
 # <reviewer-effort>` prints `pass`, `fail` or `gap` and a detail that names both
 # models, the rows used and both scores (or the gap code).
@@ -78,6 +79,12 @@ grep -qF id-unmapped <<<"$ms_out" || fail "S974 gap detail — must quote the ga
 grep -qF nope-1 <<<"$ms_out" || fail "S974 gap detail — must name the id that failed, got: $ms_out"
 ms_compare_t beta-1 high ghost-1 high
 grep -qF entry-missing <<<"$ms_out" || fail "S974 gap detail — must quote the gap code entry-missing, got: $ms_out"
+# D2-ii: a reviewer without a recorded effort is a gap, never a pass, even where every row would pass
+want "gap: reviewer without an effort (every beta row is below the author's alpha rows)" gap alpha-1 high beta-1 ""
+want "gap: reviewer without an effort, unrecorded on both sides" gap alpha-1 "" alpha-1 ""
+ms_compare_t beta-1 low alpha-1 ""
+grep -qF effort-unrecorded <<<"$ms_out" || fail "S974 gap detail — must quote the gap code effort-unrecorded, got: $ms_out"
+grep -qF alpha-1 <<<"$ms_out" || fail "S974 gap detail — must name the reviewer id that has no effort, got: $ms_out"
 # a table that cannot be read, or is invalid, is a gap for any pair that would pass
 ms_compare_t beta-1 high alpha-1 high "$SANDBOX/missing.md" "$SANDBOX/fx/ids.tsv"
 [ "$(verdict)" = gap ] || fail "S974 — no table file: want gap, got: $ms_out"

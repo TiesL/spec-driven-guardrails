@@ -108,7 +108,7 @@ err="$(LC_ALL=C "$emit" 2>&1 >/dev/null)"
 
 # ===== AC7 (restated by #735, A95): the limit is where an effort counts, not "the same model at a lower effort meets the floor" ====
 # An effort counts only where the launch set it and the marker records it as launch-effort; model and effort are both self-reported. What an unrecorded effort
-# resolves to is D2 and is not asserted. The old limit text (neither chosen nor checked, an accepted risk, the revisit trigger) is S980's.
+# resolves to is the D2-ii rule and is S980's, not asserted here. The old limit text (neither chosen nor checked, an accepted risk, the revisit trigger) is S980's.
 para_has_all "$mc" 'launch-effort' 'only' 'launch' '(set|sets|supplied)' \
   || fail "S238/AC7 (#735) — model-choice must say an effort counts only where the launch set it and the marker records it as launch-effort"
 para_has_all "$mc" 'self-reported' 'model' 'effort' '(floor|marker|table)' \

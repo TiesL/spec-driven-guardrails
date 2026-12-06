@@ -13,19 +13,18 @@
 #
 # ---- Everything that depends on an open maintainer decision lives here, or
 # ---- in the one function named next to it. Nothing else pins a decision.
-#   D5  the mapping's path and columns .......... MS_MAP_REL, ms_fixture_mapping
-#   D7  the table's path (same file or a new one) . MS_TABLE_REL
-#   D2  an unrecorded effort ..................... ms_d2_* (used by S973 only)
+#   D5  the mapping's path and columns .......... MS_MAP_REL, ms_fixture_mapping (decided, two columns)
+#   D7  the table's path and six cells .......... MS_TABLE_REL, ms_fixture_table, ms_legacy_table (decided)
 #   D1  the GPT 6.2 scores ....................... S979 only (never here)
 
 MS_MODULE_REL="lib/model-scores.sh"        # A95: fixed by the design, not a decision
-MS_TABLE_REL="policy/MODEL-SCORES-2026-11-11.md"   # D7: "same file" is the recommendation
+MS_TABLE_REL="policy/MODEL-SCORES.md"              # D7, decided: the undated live table
 MS_MAP_REL="policy/model-ids.tsv"                  # D5: the recommendation
 
 # ms_fixture_table: the fixture table on stdout. Invented models; the layout is
 # the real table's (A95, Table parsing): header, separator, then
-# `| Provider | Model | Effort | Score |`, with section headings and a Source
-# line that the Module must not read.
+# `| Provider | Model | Effort | Score | Read | Index |` (D7: six cells), with
+# section headings and a Source line that the Module must not read.
 ms_fixture_table() {
   cat <<'EOF'
 # Fixture scores
@@ -34,29 +33,29 @@ Source: invented for a test; the Module never reads this line.
 
 ## Fixture AlphaCo models
 
-| Provider | Model | Effort | Score |
-|---|---|---|---|
-| AlphaCo | Fixture Alpha | max | 60 |
-| AlphaCo | Fixture Alpha | high | 50 |
-| AlphaCo | Fixture Alpha | low | 30 |
-| AlphaCo | Fixture Beta | max | 45 |
-| AlphaCo | Fixture Beta | high | 40 |
-| AlphaCo | Fixture Beta | low | 20 |
+| Provider | Model | Effort | Score | Read | Index |
+|---|---|---|---|---|---|
+| AlphaCo | Fixture Alpha | max | 60 | 2026-01-02 | vT1 |
+| AlphaCo | Fixture Alpha | high | 50 | 2026-01-02 | vT1 |
+| AlphaCo | Fixture Alpha | low | 30 | 2026-01-02 | vT1 |
+| AlphaCo | Fixture Beta | max | 45 | 2026-01-02 | vT1 |
+| AlphaCo | Fixture Beta | high | 40 | 2026-01-02 | vT1 |
+| AlphaCo | Fixture Beta | low | 20 | 2026-01-02 | vT1 |
 
 ## Fixture BetaCo models
 
-| Provider | Model | Effort | Score |
-|---|---|---|---|
-| BetaCo | Fixture Gamma | high | 50 |
-| BetaCo | Fixture Gamma | low | 20 |
-| BetaCo | Fixture Solo | high | 35 |
-| BetaCo | Fixture Dup | high | 33 |
-| BetaCo | Fixture Dup | high | 33 |
+| Provider | Model | Effort | Score | Read | Index |
+|---|---|---|---|---|---|
+| BetaCo | Fixture Gamma | high | 50 | 2026-01-02 | vT1 |
+| BetaCo | Fixture Gamma | low | 20 | 2026-01-02 | vT1 |
+| BetaCo | Fixture Solo | high | 35 | 2026-01-02 | vT1 |
+| BetaCo | Fixture Dup | high | 33 | 2026-01-02 | vT1 |
+| BetaCo | Fixture Dup | high | 33 | 2026-01-02 | vT1 |
 EOF
 }
 
 # ms_fixture_mapping: the fixture mapping on stdout (D5: a header line, then
-# `runtime-id TAB table-model`; a third column would be D2-a's).
+# `runtime-id TAB table-model`; two columns, no default-effort column).
 ms_fixture_mapping() {
   local t=$'\t'
   printf 'runtime-id%stable-model\n' "$t"
@@ -136,11 +135,12 @@ ms_first() { printf '%s' "$ms_out" | head -n 1; }
 # ---- A97 then prints `floor not established` / `indeterminate` for them.
 # ---- The scripts find policy/ from their own real directory and have no
 # ---- override, so each scenario runs a clone (or a script copy) that holds
-# ---- THIS table and mapping. Every id here is a one-row model, so the pair
-# ---- verdict does not depend on D2 (a one-row model gives its row on both
-# ---- sides). Under D2-a the mapping would need the default-effort column and
-# ---- under D2-c every marker would need launch-effort: that is these
-# ---- functions, nowhere else.
+# ---- THIS table and mapping. Every id here is a one-row model, at effort
+# ---- `high`. D2-ii (decided): a candidate without an effort gives
+# ---- `gap effort-unrecorded`, so a scenario arm that expects a passing pair
+# ---- gives its Review marker `launch-effort="high"` (the legacy rows are
+# ---- `high`); an Implementation marker needs none (an author without an
+# ---- effort counts at its model's highest row, which is `high` here).
 # ---- Same-model pairs pass here only under #735's `>=`; #699's strict and
 # ---- different predicate makes them `floor not met`, and #699's QA revisits
 # ---- the arms that carry one (claude-sonnet-5 on both sides).
@@ -151,10 +151,10 @@ ms_legacy_table() {
 
 ## Fixture legacy models
 
-| Provider | Model | Effort | Score |
-|---|---|---|---|
-| BetaCo | Fixture Lo | high | 35 |
-| BetaCo | Fixture Hi | high | 50 |
+| Provider | Model | Effort | Score | Read | Index |
+|---|---|---|---|---|---|
+| BetaCo | Fixture Lo | high | 35 | 2026-01-02 | vT1 |
+| BetaCo | Fixture Hi | high | 50 | 2026-01-02 | vT1 |
 TBL
 }
 

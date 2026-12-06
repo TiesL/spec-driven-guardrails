@@ -7,11 +7,11 @@
       ],
       [
         "- OR29 Dispatch tool takes no effort argument: effort neither chosen nor recorded in markers. Same model at lower effort meets floor: accepted risk (\"The limit\", `model-choice`).",
-        "- OR29 Dispatch tool takes no effort argument, so in-session dispatch records no effort. Effort counts only where launch command set it; marker records it as `launch-effort`. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`."
+        "- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`."
       ],
       [
         "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5). Emit role and stage must match the prefix role.",
-        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your launch command set that effort. Emit role and stage must match the prefix role."
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your dispatch set that effort (OR29). Emit role and stage must match the prefix role."
       ]
     ],
     "skills/role-contracts/SKILL.md": [
@@ -37,7 +37,7 @@
     "test/fixtures/orchestrator-core-pins.tsv": [
       [
         "OR29\t27d348ce008af45ad696257fbab8f99d31df514bdae40ec77587e8d3fe8bf404",
-        "OR29\t79876276c655928af63fc5c55ff308a6484f9106e6b2c4d25f3024bf2256da4f"
+        "OR29\t6ab52bea2e5b16da5f24e86708f16dc6723693f1b1923fac9d26a568262b5cf2"
       ]
     ]
   }

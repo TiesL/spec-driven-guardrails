@@ -2,12 +2,14 @@
 # S972 — `ms_lookup` finds the exact (model, effort) entry through the explicit mapping, and every failure to find one is a closed gap code, never a guess.
 # Covers: F87
 #
-# Issue #735 AC1, AC2 (A95: Lookup Module, Table parsing, Mapping). Seam: the
+# Issue #735 AC1, AC2 (A95: Lookup Module, Table parsing (D7: six cells), Mapping). Seam: the
 # sourced Module lib/model-scores.sh, called with FIXTURE table and mapping
 # paths (the paths are parameters; there is no environment override). Every
-# lookup here passes an explicit launch effort, so no assertion depends on D2
-# (an unrecorded effort is S973). The mapping's path and columns (D5) and the
-# table's path (D7) are not named here: the fixture helper owns them.
+# lookup here passes an explicit launch effort (an unrecorded effort is S973).
+# The mapping's path and columns (D5) and the table's path (D7) are not named
+# here: the fixture helper owns them. A data row has exactly six cells
+# `| Provider | Model | Effort | Score | Read | Index |`: Score digits only, Read
+# `YYYY-MM-DD` (form only, no calendar check), the other four not empty.
 # Output under test: `ok TAB <table-model> TAB <provider> TAB <effort-used> TAB
 # <score>`, or `gap TAB <code> TAB <detail>`.
 
@@ -59,13 +61,26 @@ ok_line "last row of a later section" solo-1 high candidate "Fixture Solo" BetaC
 mkdir -p "$SANDBOX/ws"
 {
   printf 'Intro line with | a pipe in the middle, which does not start with one.\n\n'
-  printf '| Provider | Model | Effort | Score |\n|---|---|---|---|\n'
-  printf '|   AlphaCo   |  Fixture Alpha  |   high |   50   |\n'
+  printf '| Provider | Model | Effort | Score | Read | Index |\n|---|---|---|---|---|---|\n'
+  printf '|   AlphaCo   |  Fixture Alpha  |   high |   50   |  2026-01-02  |  vT1  |\n'
 } >"$SANDBOX/ws/table.md"
 ms_fixture_mapping >"$SANDBOX/ws/ids.tsv"
 ms_lookup_t alpha-1 high candidate "$SANDBOX/ws/table.md" "$SANDBOX/ws/ids.tsv"
 [ "$(ms_first)" = "ok${t}Fixture Alpha${t}AlphaCo${t}high${t}50" ] \
   || fail "S972 trimmed cells / prose line — want the high row, got (rc=$ms_rc): $ms_out"
+
+# --- Read and Index are checked for form, never compared (no calendar check, no staleness)
+mkdir -p "$SANDBOX/form"
+{
+  ms_fixture_table
+  printf '| BetaCo | Fixture Form | high | 41 | 2026-99-99 | v5.0.2 |\n'
+  printf '| BetaCo | Fixture Old | high | 42 | 1999-01-01 | any text at all |\n'
+} >"$SANDBOX/form/table.md"
+printf 'form-1\tFixture Form\nold-1\tFixture Old\n' >"$SANDBOX/form/ids.tsv"
+ms_lookup_t form-1 high candidate "$SANDBOX/form/table.md" "$SANDBOX/form/ids.tsv"
+[ "$(ms_first)" = "ok${t}Fixture Form${t}BetaCo${t}high${t}41" ] || fail "S972 Read '2026-99-99' is a valid form (no calendar check), got (rc=$ms_rc): $ms_out"
+ms_lookup_t old-1 high candidate "$SANDBOX/form/table.md" "$SANDBOX/form/ids.tsv"
+[ "$(ms_first)" = "ok${t}Fixture Old${t}BetaCo${t}high${t}42" ] || fail "S972 an old Read date is no staleness rule, got (rc=$ms_rc): $ms_out"
 
 # --- id-unmapped: exact bytes only; no case folding, no prefix, no normalising
 for id in nope-1 ALPHA-1 Alpha-1 alpha alpha-1x claude-alpha-1 "alpha-1 " " alpha-1" "Fixture Alpha"; do
@@ -102,11 +117,23 @@ bad_table() { # <label> <row text>
   gap_line "table-invalid: $1" table-invalid alpha-1 high candidate "$SANDBOX/ws/bad.md" "$SANDBOX/fx/ids.tsv"
 }
 bad_table "three cells" '| BetaCo | Fixture Zed | 40 |'
-bad_table "five cells" '| BetaCo | Fixture Zed | high | 40 | extra |'
-bad_table "a score that is not digits" '| BetaCo | Fixture Zed | high | forty |'
-bad_table "a decimal score" '| BetaCo | Fixture Zed | high | 40.5 |'
-bad_table "an empty score" '| BetaCo | Fixture Zed | high |  |'
-bad_table "a negative score" '| BetaCo | Fixture Zed | high | -4 |'
+bad_table "four cells (the form of the dated file)" '| BetaCo | Fixture Zed | high | 40 |'
+bad_table "five cells (no Index)" '| BetaCo | Fixture Zed | high | 40 | 2026-01-02 |'
+bad_table "seven cells" '| BetaCo | Fixture Zed | high | 40 | 2026-01-02 | vT1 | extra |'
+bad_table "a score that is not digits" '| BetaCo | Fixture Zed | high | forty | 2026-01-02 | vT1 |'
+bad_table "a decimal score" '| BetaCo | Fixture Zed | high | 40.5 | 2026-01-02 | vT1 |'
+bad_table "an empty score" '| BetaCo | Fixture Zed | high |  | 2026-01-02 | vT1 |'
+bad_table "a negative score" '| BetaCo | Fixture Zed | high | -4 | 2026-01-02 | vT1 |'
+bad_table "a missing Read (empty cell)" '| BetaCo | Fixture Zed | high | 40 |  | vT1 |'
+bad_table "a malformed Read: one-digit month" '| BetaCo | Fixture Zed | high | 40 | 2026-1-02 | vT1 |'
+bad_table "a malformed Read: day-first" '| BetaCo | Fixture Zed | high | 40 | 06-12-2026 | vT1 |'
+bad_table "a malformed Read: slashes" '| BetaCo | Fixture Zed | high | 40 | 2026/12/06 | vT1 |'
+bad_table "a malformed Read: a time after the date" '| BetaCo | Fixture Zed | high | 40 | 2026-12-06T10:00 | vT1 |'
+bad_table "a malformed Read: words" '| BetaCo | Fixture Zed | high | 40 | yesterday | vT1 |'
+bad_table "an empty Index" '| BetaCo | Fixture Zed | high | 40 | 2026-01-02 |  |'
+bad_table "an empty Provider" '|  | Fixture Zed | high | 40 | 2026-01-02 | vT1 |'
+bad_table "an empty Model" '| BetaCo |  | high | 40 | 2026-01-02 | vT1 |'
+bad_table "an empty Effort" '| BetaCo | Fixture Zed |  | 40 | 2026-01-02 | vT1 |'
 bad_table "a line that starts with a pipe and is no row" '|not a row'
 printf '' >"$SANDBOX/ws/empty.md"
 ms_lookup_t alpha-1 high candidate "$SANDBOX/ws/empty.md" "$SANDBOX/fx/ids.tsv"

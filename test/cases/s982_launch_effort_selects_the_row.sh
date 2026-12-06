@@ -3,8 +3,9 @@
 # Covers: F87
 #
 # Issue #735 AC2 (A95, Effort: Carrier; A33 keeps `effort` and `--effort` ignored). Seam: `model-record-gate.sh 246` and `compliance-evidence.sh 279` from
-# SANDBOX CLONES holding the FIXTURE table and mapping (S976, S977). Every arm is D2-independent: either both sides carry `launch-effort` or the arm
-# compares two bundles that differ only in a legacy attribute.
+# SANDBOX CLONES holding the FIXTURE table and mapping (S976, S977). Either both sides carry `launch-effort`, or the arm compares two bundles
+# that differ only in a legacy attribute, or (D2-ii) a side carries only a legacy `effort`: an author
+# then counts at its model's highest row, a Review is `effort-unrecorded`.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -63,6 +64,16 @@ check "collector: a legacy effort does not change the verdict" not-evidenced \
 plain_ev="$(ev)"
 check "collector: the same bundle without legacy efforts" not-evidenced "$(m Implementation alpha-1 'launch-effort="high"')$nl$(m Review beta-1 "launch-effort=\"high\" $FB")"
 [ "$(ev)" = "$plain_ev" ] || fail "S982 collector — the evidence must not depend on a legacy effort: '$plain_ev' against '$(ev)'"
+
+# --- a legacy effort alone is no launch-effort (D2-ii): the author counts at its highest row, the Review is a gap
+gate_out "$(m Implementation alpha-1 'launch-effort="high"')" "$(m Review beta-1 "effort=\"max\" $FB")"
+[ "$(rf_findings)" -eq 1 ] && grep -qF 'stage=Review floor not established: Review beta-1: effort-unrecorded; dispatch the Review again with an explicit effort' <<<"$rf_out" \
+  || fail "S982 gate — a Review with only a legacy effort is effort-unrecorded, got: '$rf_out'"
+gate_out "$(m Implementation beta-1 'effort="low"')" "$(m Review alpha-1 "launch-effort=\"low\" $FB")"
+grep -q 'floor not met' <<<"$rf_out" && grep -qF 45 <<<"$rf_out" || fail "S982 gate — an author with only a legacy effort low counts at its highest row (45), not low (20): reviewer 30 must fail, got: '$rf_out'"
+check "collector: a Review with only a legacy effort" indeterminate "$(m Implementation alpha-1 'launch-effort="high"')$nl$(m Review beta-1 "effort=\"max\" $FB")"
+[[ "$(ev)" == *effort-unrecorded* ]] || fail "S982 collector — the evidence must quote effort-unrecorded, got: $(ev)"
+check "collector: an author with only a legacy effort counts at its highest row" not-evidenced "$(m Implementation beta-1 'effort="low"')$nl$(m Review alpha-1 "launch-effort=\"low\" $FB")"
 
 # --- a value that is not a table label is a gap, never coerced ---------------------
 for bad in turbo HIGH "very high"; do

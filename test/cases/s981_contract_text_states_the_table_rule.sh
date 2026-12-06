@@ -5,7 +5,7 @@
 # Issue #735 AC2 (A95 Rule, "Never fix a model, tier or score in a floor", Recording; A97 checked versus judged; PR split table). Seam: the contract text, read paragraph
 # by paragraph (a rule counts only when ONE paragraph holds it, so scattered words cannot satisfy it). The per-role record is tested as contract text (Architect finding F2):
 # whether a dispatch wrote it is a judged item, not a gated one. No exact sentence is pinned, only that the required ideas stand together. D5's file name sits in
-# ONE function, `d5_text_arms`; the table's path is only required to be ONE path (D7-safe). The inert F71 text and skills/merge-risk-panel/ are compared with the base
+# ONE function, `d5_text_arms`; the table's path is required to be ONE path, `policy/MODEL-SCORES.md` (D7, decided). The inert F71 text and skills/merge-risk-panel/ are compared with the base
 # commit, so a change there is red whatever else is true.
 
 set -uo pipefail
@@ -50,11 +50,12 @@ for f in "$mc" "$pmr" "$rc"; do
 done
 para_has_all "$mc" 'launch-effort' 'launch' '(set|sets|supplied|supplies)' '(self-reported|unverified|not verified)' \
   || fail "S981 AC2 — model-choice does not say launch-effort is set by the launch and, like model, self-reported"
-# the table is named by ONE path, and that file exists (D7 may change which)
+# the table is named by ONE path, the undated live table (D7), and the dated snapshot is not named as a source
 for f in "$mc" "$pmr"; do
-  paths="$(grep -oE 'policy/MODEL-SCORES-[0-9-]+\.md' "$f" | sort -u)"
+  paths="$(grep -oE 'policy/MODEL-SCORES[A-Za-z0-9_.-]*\.md' "$f" | sort -u)"
   [ "$(printf '%s\n' "$paths" | grep -c .)" -eq 1 ] || fail "S981 AC2 — ${f#"$R"/} must name exactly one score-table path, got: $(printf '%s' "$paths" | tr '\n' ' ')"
-  [ -z "$paths" ] || [ -f "$R/$paths" ] || fail "S981 AC2 — ${f#"$R"/} names $paths, which is not a file"
+  [ "$paths" = policy/MODEL-SCORES.md ] || fail "S981 AC2/D7 — ${f#"$R"/} must name policy/MODEL-SCORES.md (the dated file policy/MODEL-SCORES-2026-11-11.md is a frozen snapshot, not the source), got: $(printf '%s' "$paths" | tr '\n' ' ')"
+  [ -f "$R/policy/MODEL-SCORES.md" ] || fail "S981 AC2 — ${f#"$R"/} names policy/MODEL-SCORES.md, which is not a file"
 done
 
 # --- pre-merge-review "Model choice" ----------------------------------------------------

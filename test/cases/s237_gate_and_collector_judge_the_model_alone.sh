@@ -3,7 +3,7 @@
 # Covers: F39, F40, F87
 #
 # Amended by #735 (A95, A97): the model-alone verdicts are replaced by the table verdicts. The gate and the collector run from a sandbox clone with a FIXTURE table and mapping
-# (test/fixtures/model-score-helpers.sh); every marker carries launch-effort="high", so no assertion depends on D2. The fixture maps claude-sonnet-5 to a 40-at-high model and
+# (test/fixtures/model-score-helpers.sh); every marker carries launch-effort="high" (D2-ii: a Review without one is a gap, S977). The fixture maps claude-sonnet-5 to a 40-at-high model and
 # claude-opus-5 to a 50-at-high model: the "different models" arms are a pass now (the table decides; S977 and S976 own the matrix). What this file keeps: legacy
 # effort attributes are read without error and never interpreted (AC2), the inter-issue conflict key is the model alone (AC6), and gate 1 reads presence and model only.
 #

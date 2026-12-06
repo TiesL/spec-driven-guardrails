@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
-# S973 — an effort the launch did not record is resolved by ONE stated rule, never ignored (PENDING D2: written for the Architect's recommendation, the bracket).
+# S973 — an effort the launch did not record is resolved by ONE stated rule, never ignored: an author counts at its model's highest row, a candidate is a gap (D2-ii, decided).
 # Covers: F87
 #
-# Issue #735 AC1, AC2 (A95, Effort). D2 is an open maintainer decision (#907,
-# https://github.com/TiesL/spec-driven-guardrails/issues/907#issuecomment-7447951955).
-# THIS WHOLE FILE is the only place that depends on it. If the maintainer
-# answers D2-a (a declared default per runtime id) or D2-c (an unrecorded
-# effort refers), replace the expectations in `d2_expectations` below and nothing else.
-#   D2-b (recommended, written here): as `author`, the model's highest-scoring
-#   row; as `candidate`, its lowest-scoring row.
-#   D2-a: the mapping's default-effort row (needs a third mapping column in the fixture helper).
-#   D2-c: `gap TAB effort-unrecorded TAB ...` for every empty effort.
-# Whatever D2 is, an empty effort is never silently treated as a pass: the
-# last block (D2-independent) pins that an unrecorded pair cannot pass where a
-# real pair would fail.
+# Issue #735 AC1, AC2 (A95, Effort and Lookup order). D2-ii is decided (#907 issue
+# comment 7458694471): `author` side without an effort: the model's highest-scoring
+# row, with <effort-used> `unrecorded`; `candidate` side without an effort:
+# `gap TAB effort-unrecorded TAB <runtime-id> has no launch-effort; dispatch the Review
+# again with an explicit effort`. The gap comes after the table, mapping and model
+# gaps (Lookup order). The expectations are the stated rule, applied by hand to the
+# fixture table; none is read from the Module.
 
 set -uo pipefail
 # shellcheck disable=SC2154 # ms_out and ms_rc are set by test/fixtures/model-score-helpers.sh
@@ -33,35 +28,50 @@ if [ ! -r "$TEST_REPO_ROOT/$MS_MODULE_REL" ]; then
   test_done
 fi
 
-d2_expectations() {
-  # D2-b: the bracket
-  ms_lookup_t alpha-1 "" author
-  [ "$(ms_first)" = "ok${t}Fixture Alpha${t}AlphaCo${t}max${t}60" ] || fail "S973 D2-b author side: the highest row (max, 60), got: $ms_out"
-  ms_lookup_t alpha-1 "" candidate
-  [ "$(ms_first)" = "ok${t}Fixture Alpha${t}AlphaCo${t}low${t}30" ] || fail "S973 D2-b candidate side: the lowest row (low, 30), got: $ms_out"
-  ms_lookup_t solo-1 "" author
-  [ "$(ms_first)" = "ok${t}Fixture Solo${t}BetaCo${t}high${t}35" ] || fail "S973 D2-b single-row model, author: got: $ms_out"
-  ms_lookup_t solo-1 "" candidate
-  [ "$(ms_first)" = "ok${t}Fixture Solo${t}BetaCo${t}high${t}35" ] || fail "S973 D2-b single-row model, candidate: got: $ms_out"
-  # an unmapped id or a model without rows is still a gap, whatever the effort
-  ms_lookup_t nope-1 "" candidate
-  case "$(ms_first)" in "gap${t}id-unmapped${t}"*) : ;; *) fail "S973 D2-b unmapped id with no effort: got: $ms_out" ;; esac
-  ms_lookup_t ghost-1 "" candidate
-  case "$(ms_first)" in "gap${t}entry-missing${t}"*) : ;; *) fail "S973 D2-b model with no rows, no effort: got: $ms_out" ;; esac
-  # compare: the bracket is sound, it never passes a pair the real efforts could fail
-  ms_compare_t alpha-1 "" alpha-1 ""   # author 60 against candidate 30
-  [ "$(ms_first | awk '{print $1}')" = fail ] || fail "S973 D2-b compare, both unrecorded, same model (60 against 30): want fail, got: $ms_out"
-  ms_compare_t beta-1 low alpha-1 ""   # author 20 against candidate 30
-  [ "$(ms_first | awk '{print $1}')" = pass ] || fail "S973 D2-b compare, author recorded low (20), candidate unrecorded (30): want pass, got: $ms_out"
-  ms_compare_t alpha-1 low gamma-1 ""  # author 30 against candidate 20
-  [ "$(ms_first | awk '{print $1}')" = fail ] || fail "S973 D2-b compare, author 30, candidate unrecorded lowest 20: want fail, got: $ms_out"
-}
-d2_expectations
+# --- author side: the model's highest row, <effort-used> `unrecorded`
+ms_lookup_t alpha-1 "" author
+[ "$(ms_first)" = "ok${t}Fixture Alpha${t}AlphaCo${t}unrecorded${t}60" ] || fail "S973 author side: the highest row (60), effort-used unrecorded, got: $ms_out"
+ms_lookup_t beta-1 "" author
+[ "$(ms_first)" = "ok${t}Fixture Beta${t}AlphaCo${t}unrecorded${t}45" ] || fail "S973 author side, second model: the highest row (45), got: $ms_out"
+ms_lookup_t solo-1 "" author
+[ "$(ms_first)" = "ok${t}Fixture Solo${t}BetaCo${t}unrecorded${t}35" ] || fail "S973 author side, single-row model: got: $ms_out"
+ms_lookup_t dup-1 "" author
+case "$(ms_first)" in "gap${t}entry-ambiguous${t}"*) : ;; *) fail "S973 author side, a duplicated key among the model's rows: want gap entry-ambiguous, got: $ms_out" ;; esac
+# a recorded effort is still looked up exactly, on either side
+ms_lookup_t alpha-1 low author
+[ "$(ms_first)" = "ok${t}Fixture Alpha${t}AlphaCo${t}low${t}30" ] || fail "S973 author side with a recorded effort: got: $ms_out"
 
-# D2-independent: no branch passes a pair that the recorded rows would fail.
-ms_compare_t alpha-1 max beta-1 ""   # author 60 against any beta row (<= 45)
-case "$(ms_first | awk '{print $1}')" in
-  pass) fail "S973 — author at the model's top row against another model with an unrecorded effort must not pass (every row of the candidate is lower), got: $ms_out" ;;
-esac
+# --- candidate side: a gap, with the stated detail
+want_detail() { # <id>
+  [ "$(ms_first)" = "gap${t}effort-unrecorded${t}$1 has no launch-effort; dispatch the Review again with an explicit effort" ] \
+    || fail "S973 candidate side, $1 without an effort: want gap effort-unrecorded with the re-dispatch detail, got: $ms_out"
+}
+ms_lookup_t alpha-1 "" candidate; want_detail alpha-1
+ms_lookup_t solo-1 "" candidate; want_detail solo-1   # even a single-row model: no score without a recorded effort
+ms_lookup_t alpha-short "" candidate; want_detail alpha-short   # the detail names the runtime id as given
+# the gaps that come first in the lookup order
+ms_lookup_t nope-1 "" candidate
+case "$(ms_first)" in "gap${t}id-unmapped${t}"*) : ;; *) fail "S973 order: an unmapped id comes before the effort: got: $ms_out" ;; esac
+ms_lookup_t amb-1 "" candidate
+case "$(ms_first)" in "gap${t}id-ambiguous${t}"*) : ;; *) fail "S973 order: an ambiguous id comes before the effort: got: $ms_out" ;; esac
+ms_lookup_t ghost-1 "" candidate
+case "$(ms_first)" in "gap${t}entry-missing${t}"*) : ;; *) fail "S973 order: a model with no rows comes before the effort: got: $ms_out" ;; esac
+printf '%s\n' '| Bad | line without enough cells |' >>"$SANDBOX/fx/table.md"
+ms_lookup_t alpha-1 "" candidate
+case "$(ms_first)" in "gap${t}table-invalid${t}"*) : ;; *) fail "S973 order: an invalid table comes before the effort: got: $ms_out" ;; esac
+ms_write_fixtures "$SANDBOX/fx"
+
+# --- compare: the author counts at its highest row, the reviewer needs a recorded effort
+ms_compare_t alpha-1 "" alpha-1 ""
+[ "$(ms_first | awk '{print $1}')" = gap ] || fail "S973 compare, reviewer without an effort: want gap, got: $ms_out"
+grep -q 'effort-unrecorded' <<<"$ms_out" || fail "S973 compare, reviewer without an effort: the output must name effort-unrecorded, got: $ms_out"
+ms_compare_t alpha-1 max beta-1 ""
+[ "$(ms_first | awk '{print $1}')" = gap ] || fail "S973 compare, recorded author, unrecorded reviewer: want gap, got: $ms_out"
+ms_compare_t beta-1 "" alpha-1 high    # author 45 (highest row), reviewer 50
+[ "$(ms_first | awk '{print $1}')" = pass ] || fail "S973 compare, unrecorded author (45), reviewer high (50): want pass, got: $ms_out"
+ms_compare_t beta-1 "" alpha-1 low     # author 45 (highest row, never its low row 20), reviewer 30
+[ "$(ms_first | awk '{print $1}')" = fail ] || fail "S973 compare, unrecorded author counts 45, not its low row: reviewer 30 must fail, got: $ms_out"
+ms_compare_t alpha-1 "" gamma-1 high   # author 60, reviewer 50
+[ "$(ms_first | awk '{print $1}')" = fail ] || fail "S973 compare, unrecorded author (60), reviewer 50: want fail, got: $ms_out"
 
 test_done

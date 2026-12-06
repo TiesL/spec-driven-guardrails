@@ -20,7 +20,7 @@
 # the id mapping, byte for byte, with `floor not met` / `floor not established`
 # findings (S976 owns that matrix). Here the sandbox clone holds a fixture table
 # and mapping whose ids are one-row models (Sonnet 35, Opus 50), so the pair
-# verdict never depends on D2. Four arms flipped and are rewritten below: a
+# verdict does not depend on an unrecorded effort: every Review marker here carries launch-effort="high" (the helpers in review-floor-helpers.sh add it; D2-ii makes a Review without one a gap, S976). Four arms flipped and are rewritten below: a
 # lighter Review model, label styles that normalize_model used to fold, a dated
 # snapshot id, and a short alias. Every other arm keeps its silence or its
 # single floor-basis finding. The same-model pass arms rely on #735's `>=`;
@@ -131,7 +131,7 @@ silent "no effort attribute on either marker (emitter output of #424)" \
 silent "no effort attribute, different models" \
   "$(marker_ne Implementation Sonnet)" "$(marker_ne Review Opus "$FB")"
 silent "Review effort missing, Implementation legacy" \
-  "$(marker Implementation Sonnet high)" "<!-- model-record: stage=Review model=\"Sonnet\" $FB -->"
+  "$(marker Implementation Sonnet high)" "<!-- model-record: stage=Review model=\"Sonnet\" launch-effort=\"high\" $FB -->"
 silent "Implementation effort missing, Review legacy" \
   "<!-- model-record: stage=Implementation model=\"Sonnet\" -->" "$(marker Review Sonnet low "$FB")"
 # Unquoted attributes are v2 near-misses, independently covered by S257/S202.
@@ -139,7 +139,7 @@ silent "Implementation effort missing, Review legacy" \
 # Strict model follows stage directly; extra quoted attrs follow model.
 silent "reviewer-model after model is just an attribute" \
  "$(marker Implementation sonnet high)" \
- "<!-- model-record: stage=Review model=\"sonnet\" reviewer-model=\"opus\" $FB -->"
+ "<!-- model-record: stage=Review model=\"sonnet\" launch-effort=\"high\" reviewer-model=\"opus\" $FB -->"
 # ===== Latest marker wins (tail -1), per stage =============================
 silent "a later Review round replaces an earlier one" \
   "$(marker Implementation Sonnet high)" "$(marker Review Sonnet low "$FB")" "$(marker Review Sonnet high "$FB")"

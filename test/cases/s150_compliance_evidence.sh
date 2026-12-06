@@ -58,9 +58,9 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Test model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" same-model-exception="the fork session inherits its parent model; no other model was available to run this review" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" same-model-exception="the fork session inherits its parent model; no other model was available to run this review" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=472bc8f574c4aea3fc58161d1924b7b05329172f -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -139,7 +139,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-opus-5" effort="high" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Test model="claude-opus-5" effort="high" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="high" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="high" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="high" launch-effort="high" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -190,7 +190,7 @@ case "$*" in
   __CALL_A_COMMENTS__)
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -342,7 +342,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Test model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -649,7 +649,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -676,7 +676,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" same-model-exception="" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" same-model-exception="" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -706,7 +706,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="Sonnet 5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="Sonnet 5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -985,7 +985,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -1062,10 +1062,10 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1098,10 +1098,10 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1147,7 +1147,7 @@ case "$*" in
     exit 0 ;;
   __CALL_C265__)
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
     echo "gh: could not resolve to an Issue" >&2
@@ -1187,7 +1187,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -1196,7 +1196,7 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1243,7 +1243,7 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
     printf ''
@@ -1276,7 +1276,7 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
     printf ''
@@ -1319,10 +1319,10 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" same-model-exception="only model available" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" same-model-exception="only model available" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1352,10 +1352,10 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" same-model-exception="only model available" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" same-model-exception="only model available" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1398,7 +1398,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Review effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1431,7 +1431,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Review effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1459,7 +1459,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=cccccccccccccccccccccccccccccccccccccccc -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -1525,7 +1525,7 @@ case "\$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -1576,7 +1576,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="high" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="high" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_B__)
     printf 'check\tSUCCESS\tpass\n'
@@ -1695,7 +1695,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Test model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1

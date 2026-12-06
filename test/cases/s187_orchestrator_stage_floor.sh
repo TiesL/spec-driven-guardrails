@@ -5,10 +5,11 @@
 # Covers: F39, F87
 #
 # Amended by #735 (A95, A97; OR28 and OR29 change): Review's floor is Implementation's
-# looked-up SCORE (no longer "the recorded model alone"), and the dispatch tool still
-# takes no effort argument but effort is no longer "neither chosen nor recorded": it is
-# recorded as launch-effort where the launch set it. What an unrecorded effort resolves
-# to is D2 and is not asserted here. S983 owns OR28, OR29 and OR31 line by line.
+# looked-up SCORE (no longer "the recorded model alone"), and effort is no longer "neither
+# chosen nor recorded": every dispatch sets it, in the launch command or as the dispatch
+# tool's `effort` argument, and it is recorded as launch-effort where the dispatch set it
+# (A97 addendum 2). No OR29 text says the tool takes no effort. What an unrecorded effort
+# resolves to is not asserted here. S983 owns OR28, OR29 and OR31 line by line.
 #
 # Issue #392, R5/AC8 and Architect A24 (the #371 dry-run finding: one model
 # and one effort everywhere). What the orchestrating session then actually
@@ -53,13 +54,16 @@ para_has_all "$orch" 'model-choice' \
   '(never|not|instead of|rather than)[^.]*(one|a single|the same) (model|pair|combination|setting|choice)' \
   || fail "S187/AC8 — ORCHESTRATOR.md does not rule out choosing one model for every stage"
 
-# 3. The dispatch tool takes no effort argument, and effort is recorded only where
-#    the launch set it, as launch-effort (#735, A95). "Neither chosen nor recorded"
-#    and "the same model at a lower effort meets the floor" are gone.
+# 3. Every dispatch sets the effort, in the launch command or as the dispatch tool's
+#    `effort` argument, and it is recorded as launch-effort (#735, A95, A97 addendum 2).
+#    "Neither chosen nor recorded" and "the same model at a lower effort meets the floor"
+#    are gone, and no text says the dispatch tool takes no effort.
 para_has_all "$orch" 'model-choice|OR29' \
-  '(dispatch|dispatching) tool' '(takes|has|exposes|accepts) no effort|no effort (parameter|argument|setting)' \
+  '(dispatch|dispatching) tool' '`effort` argument' \
   'launch-effort' 'launch' \
-  || fail "S187/#735 — ORCHESTRATOR.md has no paragraph saying the dispatch tool takes no effort argument and that effort is recorded only as the launch's launch-effort"
+  || fail "S187/#735 — ORCHESTRATOR.md has no paragraph saying the dispatch tool's effort argument or the launch command sets the effort and that it is recorded as launch-effort"
+! grep -qiE '(takes|has|exposes|accepts) no effort|no effort (parameter|argument|setting)' "$orch" \
+  || fail "S187/#735 — ORCHESTRATOR.md still says the dispatch tool takes no effort: $(grep -niE '(takes|has|exposes|accepts) no effort|no effort (parameter|argument|setting)' "$orch" | head -2 | cut -c1-140)"
 ! grep -qiE 'neither chosen nor (recorded|checked)|same model at (a )?lower effort meets' "$orch" \
   || fail "S187/#735 — ORCHESTRATOR.md still carries the model-only effort rule: $(grep -niE 'neither chosen nor|lower effort meets' "$orch" | head -2 | cut -c1-140)"
 
