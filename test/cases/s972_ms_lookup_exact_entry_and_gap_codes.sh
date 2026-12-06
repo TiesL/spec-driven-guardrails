@@ -150,13 +150,26 @@ case "$(ms_first)" in
 esac
 
 # --- the code set is closed -----------------------------------------------------
-closed='^gap\t(table-missing|table-invalid|id-unmapped|id-ambiguous|entry-missing|entry-ambiguous|effort-unrecorded)\t'
+# The line is split in the shell, not matched with a regexp: `\t` in `grep -E` is a
+# tab for BSD grep and a plain `t` for GNU grep, so a pattern would pass on one
+# platform and reject correct output on the other. `$t` is a real tab byte.
+closed_codes=" table-missing table-invalid id-unmapped id-ambiguous entry-missing entry-ambiguous effort-unrecorded "
 for case_args in "nope-1 high" "amb-1 high" "ghost-1 high" "dup-1 high" "alpha-1 medium"; do
   # shellcheck disable=SC2086
   set -- $case_args
   ms_lookup_t "$1" "$2" candidate
   first="$(ms_first)"
-  grep -qE "$closed" <<<"$first" || fail "S972 closed code set — $case_args: got $ms_out"
+  code=''
+  case "$first" in
+    gap"$t"*"$t"*) rest="${first#gap"$t"}"; code="${rest%%"$t"*}" ;;
+  esac
+  case "$code" in
+    ''|*" "*) fail "S972 closed code set — $case_args: not gap<TAB>code<TAB>...: got $ms_out" ;;
+    *) case "$closed_codes" in
+         *" $code "*) : ;;
+         *) fail "S972 closed code set — $case_args: code '$code' is not one of the seven: got $ms_out" ;;
+       esac ;;
+  esac
 done
 
 test_done

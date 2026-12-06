@@ -3,6 +3,7 @@
 # timestamped REST data, with real jq (never the record reader as an oracle).
 . "$TEST_REPO_ROOT/test/fixtures/pipeline-371-helpers.sh"
 . "$TEST_REPO_ROOT/test/fixtures/review-floor-helpers.sh"
+. "$TEST_REPO_ROOT/test/fixtures/model-score-helpers.sh"
 sandbox_create
 trap sandbox_destroy EXIT
 export FAKE_GH_DATA="$SANDBOX/data"
@@ -11,8 +12,16 @@ v2_bin="$(fake_gh_merge_rest "$FAKE_GH_DATA")"
 v2_plain="$SANDBOX/plain"; mkdir -p "$v2_plain"
 v2_yes="$(fresh_project opted-in)"
 write_adoption "$v2_yes/WORKFLOW-ADOPTION.md" process-multi-agent-roles yes
-v2_gate="$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh"
-v2_hook="$TEST_REPO_ROOT/hooks/git-guardrails"
+# #735 (A97 addendum 5, panel P907-1): the gate also judges the Review pair
+# through the score table, which it finds next to its own real directory. These
+# cases guard marker parsing and framing, not table values, so they run the real
+# gate, Module and hook from a clone whose policy/ holds the visibly fake
+# Fixture Lo / Fixture Hi table and mapping (ms_legacy_clone). No row of the real
+# policy/ can change their result. S130 holds the controls that the check is live.
+v2_clone="$(ms_legacy_clone v2clone)"
+cp -R "$TEST_REPO_ROOT/hooks" "$v2_clone/hooks"
+v2_gate="$v2_clone/skills/pre-merge-review/model-record-gate.sh"
+v2_hook="$v2_clone/hooks/git-guardrails"
 # Every supplied body is a separate REST object; order deliberately can differ
 # from time in v2_times. Reviews have submitted_at, comments created_at.
 v2_comments() {

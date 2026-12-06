@@ -1572,6 +1572,12 @@ something new is being added.
   with a Review floor-basis, gives no findings. Description and PR review records
   count, and title-only as well as body-only closing references are followed.
   Without `gh`, exit 0 and a stderr warning; fetch failures are S260.
+  The gate runs in a clone with a fixture score table and mapping (Fixture Lo
+  and Fixture Hi, #735 A97 addendum 5), so no row of `policy/` decides these
+  results (S984); three controls show that the clone's pair check is live: a
+  Review without `launch-effort` gives `floor not established ... effort-unrecorded`,
+  Review `sonnet` against Implementation `opus` gives `floor not met`, and the
+  clone's Module removed gives `floor not checked`.
 - And: same-model lower quoted legacy effort, different models, and a legacy
   `same-model-exception` with a valid Review basis give no capability/effort
   finding. Timestamp latest and unreadable candidates are S259; basis is S264.
@@ -4554,6 +4560,8 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   whole-line record. Report prose quoting a missing-stage message supplies
   no presence. Opt-out still gives ordinary missing-record lines without
   `role-played:`. Include quoted examples before, after and beside live lines.
+  The gate runs in the fixture-table clone of S130, so no row of `policy/`
+  decides these results (S984).
 - Falsifiers: read role-play/latest from raw bodies; use quoted rows as
   presence; let fence state leak between bodies; count same-stage repetition
   as multi-stage; strip backticks inside a valid record value (S264).
@@ -4733,6 +4741,8 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   A valid basis containing backticks, `$`, `$(...)`, `--` or ` model=` is read
   as part of the whole-line record, not stripped as a code span (#404 item 5).
   Include the retired S194 valid `--` content without tolerating `<`/`>`/LF.
+  The Review markers of the passing-pair arms carry `launch-effort="high"`
+  (A95, D2-ii), and the gate runs in the fixture-table clone of S130 (S984).
 - Falsifiers: compare effort; require a different model; borrow older basis;
   treat exception as basis; skip basis when Implementation is absent; span-strip
   a valid record's value. Keep S237's model-only regression coverage.
@@ -4800,6 +4810,9 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   join bodies before scanning; leak fence/quote state; delete CR rather than
   normalize line endings; drop byte-locale protection (invalid UTF-8 arm,
   especially BWK). Label already-green framing/locale arms as regressions.
+  The Review marker of the injected-basis arm (K2d) carries `launch-effort="high"`
+  (A95, D2-ii) and the id `op<U+001E>us`, which sanitises to `opus`; the gate runs
+  in the fixture-table clone of S130 (S984).
 - Test mapping: new `test/cases/s266_gate_bounded_framing.sh`. Replaces gate
   S199/S200 framing inputs. Their first-value space/letter variants remain
   valid via a quoted extra `note` field on K2e's good Review; a `-->` value
@@ -17197,3 +17210,10 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - When: the rule lines, the rule table and the example are read.
 - Then: OR28 says the floor is a floor score judged per job against the table and that Review's floor comes from Implementation's score, with no model, tier or fixed score named in OR28, OR29 or OR31 and no "recorded model" anchor; OR29 names `launch-effort` and the launch, names the dispatch tool's `effort` argument as a place that sets the effort (no OR29 text says the tool takes no effort), and says the model and effort are self-reported; OR31 gives `--launch-effort` only when the dispatch set it (OR29); the rule table keeps rows OR28, OR29, OR31, and OR29's name is not `no-effort-argument` and says no "no effort"; the first dispatch line of the example carries `model=`, `effort=`, `score=` and `floor-score=`, with an effort that is a table label or `unrecorded`. What an unrecorded effort resolves to (D2) and the sha256 pin of OR29 in `orchestrator-core-pins.tsv` are not asserted (the writer of the new OR29 re-pins it).
 - Seam: rule lines, rule table and the worked example as text; case `test/cases/s983_orchestrator_rules_table_floor_and_launch_effort.sh`.
+
+### S984 — a row change in the real `policy/` does not change the result of the gate-v2 cases (#735 AC1, AC2; A97 addendum 5; panel P907-1)
+**Covers:** F87
+- Given: a tracked copy of this checkout with its `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` replaced by a table with no rows and a mapping with a header only (the real gate would answer `floor not checked` or `floor not established` for any pair), and the fixture clone of `test/fixtures/gate-v2-helpers.sh`: the real `model-record-gate.sh`, `lib/model-scores.sh` and `hooks/git-guardrails`, a visibly fake `policy/` (Fixture Lo, Fixture Hi) and no figure copied from the real table.
+- When: S130, S258, S264 and S266 run, one at a time, from that copy.
+- Then: each exits 0. A control copy with the same replaced rows, whose helper runs the gate from the copy's own root instead of the clone, fails S130 with a `floor not` line, so the replaced rows are seen by a gate that reads the real `policy/`. The clone's gate and Module are byte-identical to the real ones (the scenario compares them).
+- Seam: the gate-v2 helper's clone and four cases run from a tracked copy; case `test/cases/s984_gate_v2_cases_ignore_real_policy_rows.sh`.
