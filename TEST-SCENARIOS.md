@@ -17195,3 +17195,45 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - When: `git diff --name-only 530f1bd HEAD`, `./check --no-tests .` and `./check-traceability.sh .` run.
 - Then: the diff lists only `skills/write-spec/SKILL.md`, `TEST-SCENARIOS.md`, `test/cases/s990`-`s995` files and `test/fixtures/pending-902-*`; `./check --no-tests .` exits 0; `./check-traceability.sh .` prints `traceability: ok`. A pin of behaviour that already holds before the skill edit: it stays as the boundary guard while the Developer edits the skill.
 - Seam: the repository's command line and git; case `test/cases/s995_pending_marker_change_boundary.sh`.
+
+### S996 — step 4 defines "CI is green" for a PR with no CI checks (#763 AC1)
+**Covers:** F55
+- Given: the clause in step 4 of "Wrapping up" (the sentences step 4 gained beyond its text at `a13fa84`), in `policy/WORKFLOW.md` and its three generated copies (`WORKFLOW.md`, `adapters/codex/AGENTS.md`, root `AGENTS.md`).
+- When: an adopter without CI reads it.
+- Then: it states (a) a PR that reports no CI checks, (b) "CI is green" is met because there is nothing to wait for, (c) the merge guard warns and allows, (d) the approval then rests on Review approving, (e) and on the pre-merge checks that apply to the project passing. One regex per named fact, not per wording, so the Developer may tighten the text; each fact killed on its own in a scratch copy is reported by name; the text of `a13fa84` is reported as having no clause.
+- Seam: the clause text through `test/fixtures/wf763.py`; case `test/cases/s996_no_ci_clause_facts.sh`.
+
+### S997 — the no-CI clause keeps the advance approval defined and available (#763 AC1, maintainer decision 2)
+**Covers:** F55
+- Given: the same clause text as S996.
+- When: it is checked for what it makes of the advance approval.
+- Then: it still speaks of the approval as holding and resting on stated conditions; it does not call the approval unavailable, not valid or not possible without CI, and does not wait for `ci-gate-on-merge`. Each of those planted in a scratch clause is reported.
+- Seam: the clause text; case `test/cases/s997_no_ci_clause_defined_not_unavailable.sh`.
+
+### S998 — the no-CI clause claims no gate that does not exist (#763 AC2)
+**Covers:** F55
+- Given: the same clause text as S996, scanned only in the clause (`D6` legitimately stays elsewhere in the file until #903).
+- When: it is checked for what it says runs without CI.
+- Then: it says plainly that no automated check stands in for CI; it names no local `./check`, no `--no-tests` and no `D6`, calls nothing the only automated gate, and does not say the merge guard runs anything. Each of those planted in a scratch clause is reported, and the stand-in sentence killed on its own is reported by name.
+- Seam: the clause text; case `test/cases/s998_no_ci_clause_claims_no_gate.sh`.
+
+### S999 — the no-CI clause uses no term or file only this repository has (#763 AC4)
+**Covers:** F55
+- Given: the same clause text as S996, scanned only in the clause.
+- When: it is read as by an adopter that has `WORKFLOW.md` and none of this repository's files.
+- Then: it has no `D6`, no `./check`, no `--no-tests`, no "whole-file stamp gate", no repository path (`hooks/`, `lib/`, `skills/`, ...) and no repository-only file (`ARCHITECTURE.md`, `CHANGES.md`, ...); any script name, `#N` or A/F/S/R id in it also appears elsewhere in the file. Each of those planted in a scratch clause is reported by name.
+- Seam: the clause text; case `test/cases/s999_no_ci_clause_adopter_terms.sh`.
+
+### S1000 — every other term in the no-CI clause is defined in `WORKFLOW.md` itself (#763 AC4)
+**Covers:** F55
+- Given: the same clause text as S996, and the rest of the file as the dictionary.
+- When: the clause's terms are looked up.
+- Then: each backticked term and "merge guard" appears outside the clause; "pre-merge check", defined nowhere in the file, is glossed in the clause (such as, for example, including, ...). A backticked term absent elsewhere, a clause without the gloss, and a file where "merge guard" is used nowhere else are each reported.
+- Seam: the clause text and the rest of the file; case `test/cases/s1000_no_ci_clause_terms_defined.sh`.
+
+### S1001 — the no-CI clause is found in step 4 of all four copies, and the checks look only there (#763 AC1, AC2, AC4)
+**Covers:** F55
+- Given: `policy/WORKFLOW.md`, `WORKFLOW.md`, `adapters/codex/AGENTS.md` and the root `AGENTS.md`.
+- When: the clause is located in each.
+- Then: each has a clause in the merge-approval step (step 4 of "Wrapping up") and the four clauses are the same text. A `D6`, `./check --no-tests` or "whole-file stamp gate" in another paragraph of the file raises nothing for S998-S1000 and does not change the clause; the same sentences in step 5 are not found as a clause.
+- Seam: the clause locator in `test/fixtures/wf763.py`; case `test/cases/s1001_no_ci_clause_scope.sh`.
