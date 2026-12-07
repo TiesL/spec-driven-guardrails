@@ -75,9 +75,10 @@ fi
 
 # --- the template is the one copy ------------------------------------------------
 test_source_match -qE 'model-record: stage=<[^>]*> model="<model>" -->' "$mc" \
-  || fail "S203/AC2 — model-choice must keep the marker template, without effort (#424), as the single owner of the line"
-test_source_match -qE 'model-record: stage=Review model="<model>" floor-basis="[^"]*" -->' "$mc" \
-  || fail "S203/AC2 — model-choice must keep the Review template with floor-basis and without effort (#424)"
+  || fail "S203/AC2 — model-choice must keep the plain marker template (a stage whose dispatcher set no effort), as the single owner of the line"
+# #735 (A95, A97 addendum 4 finding 4): the Review template shows launch-effort, in marker_emit's attribute order (a Review without launch-effort refers)
+test_source_match -qE 'model-record: stage=Review model="<model>" launch-effort="<label>" floor-basis="[^"]*" -->' "$mc" \
+  || fail "S203/AC2 — model-choice must keep the Review template with launch-effort and floor-basis, in marker_emit's order, and without the legacy effort attribute (#735)"
 if grep -qE 'stage="' "$mc" "$pmr" "$orch" "$rc"; then
   fail "S203/AC2 — a skill shows a QUOTED stage (stage=\"...\"), which is malformed: the stage is a bare token"
 fi

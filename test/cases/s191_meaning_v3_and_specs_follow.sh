@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
-# S191 — quality-review-before-merge is at meaning version 4 (the floor is on
-# the model alone, #424), and the specs, registry row and architecture follow.
+# S191 — quality-review-before-merge is at meaning version 5 (the Review floor is
+# a table score, #735; v4 was the model-alone floor, #424), and the specs, registry
+# row and architecture follow.
 # (The file keeps its v3 name: the #392 floor-basis rules it pins are unchanged;
 # #424 moved the version and removed effort from the floor. The process-model-choice
 # equivalent is S239.)
+#
+# Amended by #735 (A97 addendum 4, finding 3; A95 "The limit, restated"; A97 "Meaning
+# versions"): the version is 5 and the v4 text of "Yes means" is retired: "judged on the
+# model", "neither chosen nor checked", the revisit trigger "when the dispatch tool gains an
+# effort parameter" (it fired), "same model at a lower effort meets the floor ... accepted
+# risk", and "two different models stay the Reviewer's judgment" (A97's checked/judged
+# split replaces it). Kept: the A33 checks of ARCHITECTURE.md (A33 is history; the addenda
+# supersede it) and this repository's own row, which may end in v4 or v5 (as S239).
 # Covers: F9, F39
 #
 # Issue #392, R4/R6, AC7/AC10, A24/A25. Seam: the CHANGES.md entry and the
 # documents themselves, read as text; the adopter-facing re-surfacing is
-# S141 (v1, v2 and v3 answers re-surface, v4 is quiet) and the snapshot sync is
+# S141 (v1, v2 and v3 answers re-surface; since #735 the quiet version is v5) and the snapshot sync is
 # S90. Not asserted: that `./check` as a whole passes (the Developer runs it).
 
 set -uo pipefail
@@ -27,7 +36,7 @@ id="quality-review-before-merge"
 
 # --- AC7: the entry --------------------------------------------------------
 version="$(changes_meaning_version "$id" "$changes")"
-[ "$version" = "4" ] || fail "S191/AC7 — $id must be at Meaning version 4 (#424: the floor is on the model alone), got '${version:-<empty>}'"
+[ "$version" = "5" ] || fail "S191/AC7 — $id must be at Meaning version 5 (#735: the Review floor is a table score; v4 was #424), got '${version:-<empty>}'"
 
 entry="$(awk -v id="$id" '
   $0 == "## " id { inside = 1; next }
@@ -45,34 +54,28 @@ awk '/^- \*\*Yes means:\*\*/ { f = 1 } f && /^- \*\*/ && !/^- \*\*Yes means:\*\*
 [ -s "$tmp_yes" ] || fail "S191 — the $id entry has no '- **Yes means:**' field"
 
 # the Meaning version note says why (#392) and what the adopter does
-grep -qE '\*\*Meaning version:\*\*[[:space:]]*4' <<<"$entry" || fail "S191/AC7 — the Meaning version field does not start with 4"
+grep -qE '\*\*Meaning version:\*\*[[:space:]]*5' <<<"$entry" || fail "S191/AC7 — the Meaning version field does not start with 5"
 grep -q '#392' <<<"$entry" || fail "S191/AC7 — the entry does not cite #392 (why the version moved to 3, kept as history)"
-grep -q '#424' <<<"$entry" || fail "S191/AC7 — the entry does not cite #424 (why the version moved to 4)"
+grep -q '#424' <<<"$entry" || fail "S191/AC7 — the entry does not cite #424 (why the version moved to 4, kept as history)"
+grep -q '#735' <<<"$entry" || fail "S191/AC7 — the entry does not cite #735 (why the version moved to 5)"
 grep -q '#413' <<<"$entry" || fail "S191/AC7 — the entry does not cite #413 (effort removed)"
 para_has_all "$tmp_entry" 'at least as capable' 'floor-basis' 'Implementation' \
   || fail "S191/AC7 — 'Yes means' must state the floor: at least as capable as Implementation, with a floor-basis"
-# #424 AC4: the floor is judged on the model, effort is neither chosen nor checked
-para_has_all "$tmp_yes" 'floor' 'judged on the model' 'effort' 'neither chosen nor checked' \
-  || fail "S191/AC4 — 'Yes means' must say the floor is judged on the model and effort is neither chosen nor checked"
-if para_has_all "$tmp_yes" 'at least as capable' 'model and effort'; then
-  fail "S191/AC4 — 'Yes means' still pairs the model with effort (the v3 wording)"
+# #735 (A95, A97): the floor is a score against the maintainer's table; the v4 model-alone text is gone
+para_has_all "$tmp_yes" 'floor' 'score' 'table' \
+  || fail "S191/#735 — 'Yes means' must state the Review floor as a table score (A95)"
+if grep -qiE 'neither chosen nor checked|judged on the model( alone)?[ ,.:]|same model at (a )?lower effort (meets|clears)|when the dispatch tool gains an effort parameter' "$tmp_yes"; then
+  fail "S191/#735 — 'Yes means' still carries the retired v4 text (model-alone floor, effort neither chosen nor checked, the fired revisit trigger or the accepted-risk limit)"
 fi
 if grep -qiE 'flags a same-model review at[[:space:]]+lower effort|same model at[[:space:]]+lower Review effort is a finding' <<<"$(tr '\n' ' ' < "$tmp_yes")"; then
   fail "S191/AC4 — 'Yes means' still says a lower same-model effort is a finding"
 fi
-# the revisit trigger (A33a) and the accepted limit (AC7)
-para_has_all "$tmp_yes" 'when the dispatch tool gains an effort parameter' \
-  || fail "S191/AC4 — 'Yes means' must carry the revisit trigger: when the dispatch tool gains an effort parameter"
-para_has_all "$tmp_yes" 'same model' 'lower effort' '(meets|clears) the floor' 'neither chosen nor checked' 'accepted risk' \
-  || fail "S191/AC7 — 'Yes means' must say the same model at a lower effort meets the floor because effort is neither chosen nor checked (an accepted risk)"
 para_has_all "$tmp_entry" 'different model' '(not|n.t|no longer)[^.]*(required|needed)' \
   || fail "S191/AC7 — 'Yes means' must say a different model is NOT required"
 if grep -qE 'same-model-exception' <<<"$entry"; then
   grep -qiE 'legacy|retired|ignored|replaced' <<<"$entry" \
     || fail "S191/AC7 — the entry mentions same-model-exception without saying it is retired/ignored"
 fi
-grep -qE 'unchanged|ranks? two different models|can.t rank|cannot rank|not machine-checked|judgment' <<<"$entry" \
-  || fail "S191/AC7 — the entry should say what the gate cannot check (two different models stay the Reviewer's judgment)"
 # the gate is now where the rule reaches a session
 test_source_match -qE '\*\*Reaches session:\*\*.*gate: *skills/pre-merge-review/model-record-gate\.sh' <<<"$entry" \
   || fail "S191/AC7 — Reaches session must name gate: skills/pre-merge-review/model-record-gate.sh (A24)"
@@ -86,11 +89,11 @@ for term in 'column 0' 'control' '<' '>'; do
  grep -qF "$term" <<<"$entry" || fail "S191 grammar lacks $term"
 done
 
-# --- this repo's own adoption row is re-confirmed at v4 ---------------------
+# --- this repo's own adoption row: v4 until #735's PR re-confirms it, then v5 (as S239) ---
 row="$(grep -E "^\| *$id *\|" "$TEST_REPO_ROOT/WORKFLOW-ADOPTION.md")"
 [ -n "$row" ] || fail "S191/AC10 — WORKFLOW-ADOPTION.md has no $id row"
 last="$(printf '%s' "$row" | grep -oE '\(meaning v[0-9]+\)' | tail -1)"
-[ "$last" = "(meaning v4)" ] || fail "S191/AC4 — this repo's own $id row must end with (meaning v4), got '${last:-none}'"
+case "$last" in "(meaning v4)" | "(meaning v5)") : ;; *) fail "S191/AC4 — this repo's own $id row must end with (meaning v4) or, once re-confirmed for #735, (meaning v5), got '${last:-none}'" ;; esac
 case "$row" in
   *"#424"*) : ;;
   *) fail "S191/AC4 — the re-confirmed row must say why (cite #424)" ;;

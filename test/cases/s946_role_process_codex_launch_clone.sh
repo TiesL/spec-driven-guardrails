@@ -68,7 +68,7 @@ CLONE1="$RUN1/clone"
 # argv: the launcher's set, then -m <id>, the profile file's Codex flags, --json -o <run>/report.md -
 a="$RP/stub/codex.1.argv"
 if [ -f "$a" ]; then
-  out="$(python3 -I "$PF" codex-argv Developer "$RP_SDG" "$a" "$(rp_real "$CLONE1/.git")" "$RP_CODEX_MODEL" "$RUN1/report.md")"
+  out="$(python3 -I "$PF" codex-argv Developer "$RP_SDG" "$a" "$(rp_real "$CLONE1/.git")" "$RP_CODEX_MODEL" "$RP_EFFORT" "$RUN1/report.md")"
   [ -z "$out" ] || fail "S946/argv-through-the-launcher — $(printf '%s' "$out" | head -n 4 | tr '\n' ';')"
 else
   fail "S946/argv-recorded — no argv recorded for the Codex child"

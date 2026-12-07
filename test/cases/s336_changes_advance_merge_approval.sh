@@ -34,7 +34,7 @@ grep -q '^- \*\*PR:\*\* https://' <<<"$entry" || fail "S336 — no PR link"
 
 # The advance-approval slice leaves meanings unchanged. The separately approved
 # #663 exceptions were process-multi-agent-roles v2 -> v3 and release-branch-workflow v2.
-# #679 separately approves process-multi-agent-roles v3 -> v4; retain all other pins.
+# #679 separately approves process-multi-agent-roles v3 -> v4; #735 approves two more (below); retain all other pins.
 base_ref="$(git -C "$R" merge-base HEAD origin/main 2>/dev/null)"
 if [ -n "$base_ref" ]; then
   python3 - "$R" "$base_ref" <<'PY_CHECK' || fail "S336 — unapproved Meaning version change"
@@ -56,6 +56,12 @@ previous, current = old.pop(key, []), new.pop(key, [])
 assert len(current) == 1 and re.match(r'- \*\*Meaning version:\*\* 2 — .+', current[0])
 # AC8 supersedes the implicit-v1 pin: only this approved extra bump is allowed.
 assert previous == current or not previous or (len(previous) == 1 and re.match(r'- \*\*Meaning version:\*\* 1(?: |$)', previous[0]))
+# #735 (A97 "Meaning versions", addendum 4 finding 3) separately approves two moves, each with exactly one
+# Meaning-version line and once only: quality-review-before-merge 4 -> 5 and process-model-choice 2 -> 3.
+for key, was, now in (('quality-review-before-merge', '4', '5'), ('process-model-choice', '2', '3')):
+    previous, current = old.pop(key, []), new.pop(key, [])
+    assert len(current) == 1 and re.match(r'- \*\*Meaning version:\*\* ' + now + r'(?: |$)', current[0]), (key, current)
+    assert previous == current or (len(previous) == 1 and re.match(r'- \*\*Meaning version:\*\* ' + was + r'(?: |$)', previous[0])), (key, previous)
 assert old == new, (old, new)
 PY_CHECK
 fi

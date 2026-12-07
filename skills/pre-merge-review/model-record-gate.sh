@@ -16,8 +16,9 @@
 #
 # Limits: cannot verify emitter provenance, model identity/capability, agent
 # identity, basis honesty, override authorship or work-item attribution.
-# A session forging five separate stage comments is not detected. Effort is
-# neither chosen nor checked. The merge guard prints the warning; in the
+# A session forging five separate stage comments is not detected. The Review
+# pair is checked through lib/model-scores.sh (A97): model and launch-effort
+# are self-reported, never verified. The merge guard prints the warning; in the
 # #430 AC3 run it was seen in the transcript only, not by the agent as
 # command output.
 set -uo pipefail
@@ -54,6 +55,12 @@ fi
 if [ ! -r "$own_dir/../../lib/model-record.sh" ]; then reader_failed; fi
 # shellcheck source=../../lib/model-record.sh
 . "$own_dir/../../lib/model-record.sh"
+# The score lookup (A95). Missing, it is never silent: the pair check says so.
+scores_lib=0
+if [ -r "$own_dir/../../lib/model-scores.sh" ]; then
+  # shellcheck source=../../lib/model-scores.sh
+  . "$own_dir/../../lib/model-scores.sh" && scores_lib=1
+fi
 
 # Dependency-failure acquisition has its own Bash deadline. Ruby supplies
 # native process/pipe inspection on macOS, where sandboxed ps cannot do it;
@@ -528,11 +535,40 @@ for s in 0 1 2 3 4; do
     findings="$findings""model-record: the latest stage=$stage record is unreadable, so no earlier record is used"$'\n'
   fi
 done
-# Review's own basis is required even without Implementation. Different
-# models cannot be ranked by the gate; same-model legacy effort is ignored.
+# Review's own basis is required even without Implementation. The gate never
+# reads the basis text (A24); the legacy effort attribute is never read.
 if [ "${latest_class[4]}" = ok ] && [ "$child_context" -eq 0 ]; then
   basis="$(rec_field "${latest_line[4]}" floor-basis)" || reader_failed
   case "$basis" in *[![:space:]]*) :;; *) findings="$findings""model-record: stage=Review marker has no floor-basis (why Review's model clears Implementation's)"$'\n';; esac
+fi
+# The Review pair through the score table (A97): the latest ok records only; a
+# pass prints nothing, and a gap or an unreadable policy file is never silent.
+review_pair() { # <Implementation line> <Review line>
+  local aid aeff rid reff verdict detail res
+  if [ "$scores_lib" -eq 0 ]; then
+    echo 'model-record: stage=Review floor not checked: lib/model-scores.sh is missing or unreadable'; return
+  fi
+  if [ ! -r "$MS_TABLE" ] || [ ! -f "$MS_TABLE" ]; then
+    echo 'model-record: stage=Review floor not checked: the score table policy/MODEL-SCORES.md is missing or unreadable'; return
+  fi
+  if [ ! -r "$MS_MAPPING" ] || [ ! -f "$MS_MAPPING" ]; then
+    echo 'model-record: stage=Review floor not checked: the id mapping policy/model-ids.tsv is missing or unreadable'; return
+  fi
+  aid="$(rec_field "$1" model)" && aeff="$(rec_field "$1" launch-effort)" \
+    && rid="$(rec_field "$2" model)" && reff="$(rec_field "$2" launch-effort)" || return 1
+  res="$(ms_compare "$MS_TABLE" "$MS_MAPPING" "$aid" "$aeff" "$rid" "$reff")"
+  verdict="${res%%$'\n'*}"; detail="${res#*$'\n'}"
+  [ "$detail" != "$res" ] || verdict=''
+  case "$verdict" in
+    pass) : ;;
+    fail) echo "model-record: stage=Review floor not met: $detail" ;;
+    gap) echo "model-record: stage=Review floor not established: $detail" ;;
+    *) echo 'model-record: stage=Review floor not checked: the score lookup gave no verdict' ;;
+  esac
+}
+if [ "${latest_class[3]}" = ok ] && [ "${latest_class[4]}" = ok ] && [ "$child_context" -eq 0 ]; then
+  pair="$(review_pair "${latest_line[3]}" "${latest_line[4]}")" || reader_failed
+  [ -z "$pair" ] || findings="$findings$pair"$'\n'
 fi
 
 waive_all=0

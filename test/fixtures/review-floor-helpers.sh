@@ -8,15 +8,24 @@
 # sandbox_create to have run. Bash 3.2: no declare -A, no mapfile.
 
 # marker <Stage> <model> <effort> [<extra attrs>]: one model-record marker.
+# The legacy `effort` attribute is ignored by every reader (A33, S982). #735 (D2-ii):
+# a Review marker without `launch-effort` is a gap in the Review pair, so a Review
+# marker made here carries launch-effort="high" (the legacy fixture rows are `high`,
+# model-score-helpers.sh) and an arm that expects a passing pair stays one.
 marker() {
-  printf '<!-- model-record: stage=%s model="%s" effort="%s"%s -->' \
-    "$1" "$2" "$3" "${4:+ $4}"
+  local le=""
+  [ "$1" != Review ] || le=' launch-effort="high"'
+  printf '<!-- model-record: stage=%s model="%s" effort="%s"%s%s -->' \
+    "$1" "$2" "$3" "$le" "${4:+ $4}"
 }
 
 # marker_ne <Stage> <model> [<extra attrs>]: a model-record marker with NO
-# effort attribute, which is what model-record-emit.sh prints from #424 on.
+# legacy effort attribute, which is what model-record-emit.sh prints from #424 on.
+# A Review marker made here carries launch-effort="high" (see marker above).
 marker_ne() {
-  printf '<!-- model-record: stage=%s model="%s"%s -->' "$1" "$2" "${3:+ $3}"
+  local le=""
+  [ "$1" != Review ] || le=' launch-effort="high"'
+  printf '<!-- model-record: stage=%s model="%s"%s%s -->' "$1" "$2" "$le" "${3:+ $3}"
 }
 
 # para_has_all <file> <ere> [<ere> ...]: success when ONE paragraph (a run
@@ -75,10 +84,11 @@ rf_data() {
 }
 
 # rf_gate [<cwd>] [<gate path>]: runs the gate for PR 246. Sets rf_out
-# (stdout) and rf_status.
+# (stdout) and rf_status. The gate defaults to ${RF_GATE} when a case sets it
+# (#735: a clone holding fixture policy files, ms_legacy_clone), else the repo's.
 # shellcheck disable=SC2034  # read by the sourcing cases
 rf_gate() {
-  local cwd="${1:-$RF_PLAIN}" gate="${2:-$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh}"
+  local cwd="${1:-$RF_PLAIN}" gate="${2:-${RF_GATE:-$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh}}"
   rf_out="$(cd "$cwd" && PATH="$RF_BIN:$PATH" "$gate" 246 2>/dev/null)"
   rf_status=$?
 }

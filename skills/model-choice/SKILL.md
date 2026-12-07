@@ -3,11 +3,11 @@ name: model-choice
 description: >
   Capability/cost-aware model selection at every stage of a work item's
   pipeline (Discovery, Planning, Test authoring, Implementation, Review),
-  not only review. Floors are described qualitatively, never as a model
-  name or tier, so the rule survives new model releases. Use this when
-  deciding which model to use for a stage, or when
-  another skill needs to reference the model-choice principle instead of
-  restating it.
+  not only review. Each floor is judged per task and stated as a floor score
+  against the tracked score table; no skill fixes a model, tier or score, so
+  the rule survives new model releases. Use this when deciding which model
+  and effort to use for a stage, or when another skill needs to reference
+  the model-choice principle instead of restating it.
 context: fork
 allowed-tools: Read, Grep, Glob
 ---
@@ -15,29 +15,40 @@ allowed-tools: Read, Grep, Glob
 ## The principle
 
 For every artifact-producing stage of a work item, make an explicit
-model-choice decision with two parts:
+model-choice decision in three parts (#735, A95). Floor: judge what this
+task's output has to survive, on that stage's own merits, never inherited
+from whichever model handled a previous stage, and state that judgment as a
+floor score: the lowest score in the tracked score table you judge enough
+for this job. Evidence: a choice is eligible when its exact table entry
+scores at least the floor score. Cost: among the eligible choices, take the
+cheapest; cost stays a recorded judgment, because the repository holds no
+price table (a smaller model and a lower effort are usually cheaper).
 
-1. **Floor** — the model must be capable enough for what *that specific
-   stage* requires, assessed on that stage's own merits — never
-   automatically inherited from whichever model handled a previous stage.
-2. **Above that floor, optimize for cost** — the least capable (cheapest)
-   model that still clears the floor.
+No fixed rubric. The floor is a per-task judgment call, the same as the
+existing review-stage rule always was: a simple task gets a light model, a
+demanding one doesn't. The floor score is a number you choose at dispatch
+time against the current table.
 
-No fixed rubric. This is a per-task judgment call, the same as the
-existing review-stage rule always was — a simple task gets a light
-model, a demanding one doesn't.
+## Never fix a model, tier or score in a floor
 
-## Never name a model or tier
+No skill, rule, template or prompt fixes a floor as a model, a tier
+("mid-tier", "flagship", a specific model id) or a score. A floor is stated
+as what the stage's output has to survive; the score that expresses it is
+chosen per job against the table. Tiers shift and scores are re-read as new
+models ship; an instruction that names nothing that ages keeps working, and
+the table, which does age, is maintained data.
 
-**Floors are stated as what the stage's output has to survive, never as a
-model name or tier ("mid-tier", "flagship", a specific model ID).** Tiers
-shift as new models are introduced; a name written into this skill today
-is stale the moment a new model ships. A qualitative description of the
-task's demands doesn't age the same way.
-
-This is the mechanism `pre-merge-review` already used for its reviewer
-floor before this skill existed: "at least as capable as the model that
-did Implementation" names no model, only a relation.
+The score table is `policy/MODEL-SCORES.md`: one row per model and effort,
+with columns Provider, Model, Effort, Score, Read (the date the score was
+last read from the source) and Index (the source's index version). The
+evidence is the table's exact entry for the model and the effort, found
+through the id mapping `policy/model-ids.tsv` (one line per runtime id:
+`runtime-id TAB table-model`, matched byte for byte). A score is never read
+from a model name, a neighbouring row or effort, or an external index, and
+no effort label is interpolated or ranked against another. `lib/model-scores.sh`
+is the one lookup; no other file parses the table or the mapping. A model
+with no mapping line or no table entry clears nothing: refer the choice to
+the maintainer.
 
 **Resolved contradiction (#244), reversed by #392:** `CHANGES.md`'s
 `quality-review-before-merge` entry required "a different model than the
@@ -46,13 +57,11 @@ skilled," permitting the same model. #244 resolved it in favor of the
 stricter rule (a genuinely different model whenever more than one capable
 model is available, else a recorded `same-model-exception`). #392
 reversed that: the floor is the Review stage's model being at least as
-capable as Implementation's, the cheapest one that clears it (#424 later
-took effort out of that judgment, see "The limit" below). A different
-model is not required, and
-`same-model-exception` is retired (legacy: ignored by every script). The
-same-model correlated-blind-spot risk "Its limits" warns about is
-addressed by choosing a more capable model, not by a rule about model
-identity.
+capable as Implementation's, the cheapest one that clears it. A different
+model is not required, and `same-model-exception` is retired (legacy:
+ignored by every script). #392's "a more capable model, not a rule about
+model identity" is superseded by A96 when #699 lands; until then the Review
+comparison below is the table's (#735).
 
 ## Per-stage floors
 
@@ -64,89 +73,105 @@ Mapped onto the role table from issue #196 / the multi-agent epic (#65):
 | Planning | Architect | Can produce a sound technical approach: right decomposition, right risks surfaced, right sequencing |
 | Test/scenario authoring | QA | Can write a test that actually falsifies a wrong implementation — not a tautology, not one that passes by coincidence (see `tdd-seams`) |
 | Implementation | Developer | Can satisfy the plan and the test correctly, idiomatically, without over- or under-building |
-| Review | Reviewer | At least as capable as what did Implementation, judged on the model alone (the same model meets it; effort is neither chosen nor checked, see "The limit"); a different model is not required, and the reason it clears the floor is recorded as `floor-basis` (#392) |
+| Review | Reviewer | Review's table score at least Implementation's looked-up table score; a different model is not required, and why the choice clears it is recorded as `floor-basis` |
 
 Each floor is assessed independently on that stage's own task — a trivial
-fix might need little for Planning, but Review's floor still tracks
-whatever model did Implementation regardless. The chain isn't
-transitive end-to-end; only the Review→Implementation link is fixed
-relative to a predecessor.
+fix might need little for Planning. Only Review's floor is anchored to a
+predecessor: the chain isn't transitive end-to-end, and only the
+Review→Implementation link is fixed relative to another stage.
+
+Review's floor score is Implementation's looked-up score in the table: the
+Review's own table score must be at least Implementation's score. Both are
+looked up through the mapping, at the effort each marker records as
+`launch-effort`. When a lookup finds no entry (an unmapped id, a missing or
+duplicated row, an invalid table), or no available model clears the
+comparison, refer the choice to the maintainer; never fall back silently to
+a lower model.
 
 ## The first stage has no predecessor
 
-Every stage after Discovery can anchor its floor to "at least as capable
-as the model that did the stage before it" — the Review floor already
-works this way. Discovery/Product has no predecessor stage to anchor to:
-its floor comes directly from the task's own demands, using exactly its
-row in the table above. There is no different mechanism here, just no
-predecessor to lean on for this one stage.
+Review is the only stage whose floor score comes from a predecessor's
+score. Discovery/Product, like Planning, Test and Implementation, has its
+floor from the task's own demands, using exactly its row in the table
+above, stated as a floor score against the score table. There is no
+different mechanism here, just no predecessor to lean on.
 
 ## Recording the choice — always, not only when non-obvious
 
-Every stage records which model handled it, in the
-issue, PR, or findings comment — **always**, not only when the choice
-deviates from what's obvious. This is stricter than the old
-`pre-merge-review` clause it replaces ("if the chosen model deviates from
-what's obvious, make that visible"): record every stage's choice, every
-time.
+Every stage records which model handled it, in the issue, PR, or findings
+comment — **always**, not only when the choice deviates from what's
+obvious. Record the choice on the line after the marker: the qualitative
+floor, the floor score, the selected table entry (model and effort, or
+`unrecorded` with the rule below applied), its score and the cost reason.
+In the orchestrated pipeline the orchestrator's dispatch line in the
+Pipeline log also carries `model=`, `effort=`, `score=` and `floor-score=`.
 
 The record names the concrete model actually used. That's not in tension
-with "never name a model in the floor" above — a floor is an instruction
+with "never fix a model in a floor" above — a floor is an instruction
 that has to keep working after new models ship; a record is a fact about
 one past invocation, and doesn't need to age well.
 
 **Machine-readable form (#241).** Produce the marker line with
 `.claude/skills/pre-merge-review/model-record-emit.sh --role <Role> --model <id>
-[--floor-basis '<sentence>']`, run from the project root (the
-project's installed skill; the guardrails repo installs its own the same
-way), and paste its output unchanged as
-the first line of your report; never type a marker by hand (#402: hand-typed
-lines with an unquoted value or a quoted stage were unreadable). The
-command prints the one valid line, after parsing it back, or nothing and a
-reason. `--stage <Stage>` remains accepted for old prompts, alone or with
-`--role`; a role/stage mismatch is refused. This section is the one place
-the format is written down; the templates below are what the command prints. Prose alone made this
-unenforceable in practice: only the Review stage ever actually got a model
-recorded (`portfolio-mgt-agents`, #238). Every stage's record is now also a
-marker, in whichever comment (issue, for Discovery; PR, for the rest) that
-stage already writes:
+[--launch-effort <label>] [--floor-basis '<sentence>']`, run from the project
+root (the project's installed skill; the guardrails repo installs its own
+the same way), and paste its output unchanged as the first line of your
+report; never type a marker by hand (#402: hand-typed lines with an
+unquoted value or a quoted stage were unreadable). The command prints the
+one valid line, after parsing it back, or nothing and a reason.
+`--stage <Stage>` remains accepted for old prompts, alone or with `--role`;
+a role/stage mismatch is refused. This section is the one place the format
+is written down; the templates below are what the command prints. Prose
+alone made this unenforceable in practice: only the Review stage ever
+actually got a model recorded (`portfolio-mgt-agents`, #238). Every stage's
+record is now also a marker, in whichever comment (issue, for Discovery;
+PR, for the rest) that stage already writes:
 
 ```
 <!-- model-record: stage=<Discovery|Planning|Test|Implementation|Review> model="<model>" -->
+<!-- model-record: stage=<Discovery|Planning|Test|Implementation|Review> model="<model>" launch-effort="<label>" -->
 ```
 
 Review's marker takes one more field, `floor-basis`: required on every
 Review marker, one sentence of free text (#392):
 
 ```
-<!-- model-record: stage=Review model="<model>" floor-basis="<one sentence>" -->
+<!-- model-record: stage=Review model="<model>" launch-effort="<label>" floor-basis="<one sentence>" -->
 ```
 
-`floor-basis` is one sentence of free text on why this model clears
-Implementation's, for example "same model as Implementation" or "stronger
-model than Implementation's; the diff is a mechanical rename". A human
-weighs that sentence; the gate never verifies it, only that it is present.
-It may not contain a double quote, `<`, `>` or a control character
-such as a newline; the emitter also refuses the extended controls listed
-in A33a (see "Marker grammar" below). The Review report's
-one-line self-declaration (below) repeats it in prose. `same-model-exception`
-is legacy: no script reads it, and it does not stand in for `floor-basis`.
+`floor-basis` is one sentence of free text on why this choice clears
+Implementation's: name both runtime ids, their table rows and efforts, and
+both scores, for example "claude-x high 50 against claude-y high 45, same
+provider". A human weighs that sentence; the gate never reads it, only that
+it is present. It may not contain a double quote, `<`, `>` or a control
+character such as a newline; the emitter also refuses the extended controls
+listed in A33a (see "Marker grammar" below). The Review report's one-line
+self-declaration (below) repeats it in prose. `same-model-exception` is
+legacy: no script reads it, and it does not stand in for `floor-basis`.
 
-The model string in a marker is self-reported and unverified: a role writes
-the id it believes it runs on, and no script can confirm it.
+**The effort (A95, #735).** An effort counts only where the dispatch set it:
+the launch command of a process child, or the dispatch tool's `effort`
+argument. The dispatcher that set it supplies `--launch-effort <label>` in
+the emit command it gives the role, and the marker records it as
+`launch-effort`; a role never adds it from its own guess or from a session
+default. `<label>` is one of the table's Effort labels (`max`, `xhigh`,
+`high`, `medium`, `low`, `non-reasoning`); the emitter refuses anything
+else. The model and the effort in a marker are both self-reported and
+unverified: a role writes the id it believes it runs on, and no script can
+confirm either. A legacy `effort` attribute in an older marker is read and
+ignored, and never selects a table row.
 
-**The limit (A33, A33a, #424).** The floor is judged on the model: effort is
-neither chosen nor checked, because the dispatch tool takes no effort
-argument, so a marker no longer records one (a legacy `effort` attribute in
-an older marker is read and ignored). That means the same model at a lower
-effort meets the floor, even where a lower effort would be weaker. This is an
-accepted risk. Revisit when the dispatch tool gains an effort parameter.
+**An unrecorded effort (D2-ii).** Without `launch-effort`, the author side
+(Implementation in the Review pair) counts at its model's highest score in
+the table, so it is never understated. The candidate side (the Review) has
+no score at all: the pair is `effort-unrecorded`, and the remedy is to
+dispatch the Review again with an explicit effort. No default effort exists,
+in the mapping or anywhere else.
 
 Record the full model id exactly as the platform reports it (for example
-`claude-opus-5`, not `opus`). This is documented, not enforced: a short
-alias and the full id of the same model count as different models, since
-no script holds a model table, so such a pair is never treated as the same
-model (recorded as debt in the PRD).
+`claude-opus-5`, not `opus`). Ids are matched byte for byte against the
+mapping: a short alias and its full id are the same model only when the
+mapping lists both.
 
 **Marker grammar.** A31/A31a in `ARCHITECTURE.md` owns the record grammar;
 `lib/model-record.sh` owns its implementation (`rec_scan_bundle` and
@@ -167,15 +192,17 @@ non-blocking shape as every other `pre-merge-review` gate, for any stage
 missing one. The latest ok Review record needs its own non-blank
 `floor-basis`, even without Implementation. A latest near-miss skips its
 dependent checks. Timestamp order uses created_at/submitted_at; description
-edits are not tracked (the PR's created_at is used). The model
-itself is not compared: the same model meets the floor, different models are
-the Reviewer's recorded judgment (see "The limit").
+edits are not tracked (the PR's created_at is used).
 
-When the two markers record different models, no script can say which is
-more capable: there is no ordering to check, so that comparison is not
-machine-checked and rests on the Reviewer's recorded `floor-basis`
-judgment. `compliance-evidence.sh` reports that case as
-`unverifiable-from-artifacts`.
+**What is checked and what is judged (A97).** The gate checks the Review
+pair: it looks up the latest ok Implementation and Review records in the
+score table and prints one non-blocking `model-record:` finding when the
+Review's score is below Implementation's (`floor not met`) or a lookup
+gaps (`floor not established`); a passing pair adds no finding.
+`compliance-evidence.sh` gate 2 gives the same pair `evidenced`,
+`not-evidenced` or `indeterminate`. Everything else is judged and recorded,
+not checked: every other stage's floor score and cost choice, the truth of
+a self-reported model or effort, and the `floor-basis` sentence.
 
 **Self-declared in the artifact itself, too.** When a stage's own output
 is a written artifact a later stage or a human reads directly (a report,

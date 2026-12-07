@@ -10,10 +10,21 @@
 # data-driven fake gh (fixtures/pipeline-371-helpers.sh), its stdout lines
 # and exit status. Finding text beyond the `model-record:` prefix and the
 # name of the missing thing is deliberately not pinned. Different models: no
-# capability finding at all (no ordering a script can check). Issue #424
+# capability finding at all (no ordering a script can check; superseded by
+# amendment #735 below). Issue #424
 # (V3, A33/A33a) removed the same-model lower-effort finding and the
 # per-field effort check; the cases below that used to pin them now pin
 # silence, and a marker with no effort attribute is complete.
+#
+# Amendment #735 (A95-A97): the gate ranks the pair through the score table and
+# the id mapping, byte for byte, with `floor not met` / `floor not established`
+# findings (S976 owns that matrix). Here the sandbox clone holds a fixture table
+# and mapping whose ids are one-row models (Sonnet 35, Opus 50), so the pair
+# verdict does not depend on an unrecorded effort: every Review marker here carries launch-effort="high" (the helpers in review-floor-helpers.sh add it; D2-ii makes a Review without one a gap, S976). Four arms flipped and are rewritten below: a
+# lighter Review model, label styles that normalize_model used to fold, a dated
+# snapshot id, and a short alias. Every other arm keeps its silence or its
+# single floor-basis finding. The same-model pass arms rely on #735's `>=`;
+# #699's strict and different predicate fails them, and its QA re-derives them.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -31,6 +42,14 @@ command -v jq >/dev/null 2>&1 || { fail "S189 — jq is needed by the fake gh"; 
 sandbox_create
 trap sandbox_destroy EXIT
 rf_gate_setup
+# #735 (A97): the gate now also judges the Review pair through the score table.
+# This scenario guards the floor-basis and legacy-attribute checks, and its ids
+# are invented, so it runs a clone holding the legacy fixture table and mapping
+# (test/fixtures/model-score-helpers.sh).
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+ms_clone_dir="$(ms_legacy_clone s189clone)"
+RF_GATE="$ms_clone_dir/skills/pre-merge-review/model-record-gate.sh"
 rf_out=""
 rf_status=0 # set by rf_gate
 
@@ -72,9 +91,12 @@ silent "same model, Review lower (low < medium)" \
   "$(marker Implementation Sonnet medium)" "$(marker Review Sonnet low "$FB")"
 silent "same model, equal effort" "$(marker Implementation Sonnet high)" "$(marker Review Sonnet high "$FB")"
 silent "same model, Review higher" "$(marker Implementation Sonnet medium)" "$(marker Review Sonnet high "$FB")"
-silent "label styles normalize equal, lower legacy effort" \
+# flipped by #735 (A95: no folding, no prefix match): ids that normalize_model
+# folded together are different, unmapped ids. The finding is the pair finding
+# and nothing about effort.
+one_finding "label styles are no longer folded: an unmapped id is not established" 'floor not established.*id-unmapped' \
   "$(marker Implementation claude-sonnet-5 high)" "$(marker Review 'Sonnet 5' low "$FB")"
-silent "snapshot date ignored, lower legacy effort" \
+one_finding "snapshot dates are no longer folded: an unmapped id is not established" 'floor not established.*id-unmapped' \
   "$(marker Implementation claude-sonnet-5-20260101 high)" "$(marker Review claude-sonnet-5-20260301 low "$FB")"
 silent "effort values compare nothing (LOW < High)" \
   "$(marker Implementation Sonnet High)" "$(marker Review Sonnet LOW "$FB")"
@@ -86,9 +108,15 @@ rf_gate
 # ===== Different models: no capability finding either ======================
 silent "different models, Review lower legacy effort" \
   "$(marker Implementation Sonnet high)" "$(marker Review Opus low "$FB")"
-silent "different models, Review is the lighter model (undetectable: a documented false pass)" \
+# flipped by #735 (A97): a lighter Review model is the finding the gate used to
+# be unable to make (it was a documented false pass).
+one_finding "different models, Review is the lighter model: floor not met" 'floor not met' \
   "$(marker Implementation Opus high)" "$(marker Review Sonnet high "$FB")"
-silent "short alias vs full id is a different model: no finding" \
+# flipped by #735 (A95): a short alias the mapping lists is the same model as
+# its full id (this fixture lists `opus` and `claude-opus-5` as one model), so
+# the pair is no longer "a different model"; the legacy effort still changes
+# nothing. Under #699 the same-model pair is `floor not met`.
+silent "short alias and full id are one mapped model, lower legacy effort: no finding" \
   "$(marker Implementation claude-opus-5 high)" "$(marker Review opus low "$FB")"
 
 # ===== Legacy / odd / missing effort: read without error, never a finding ==
@@ -103,7 +131,7 @@ silent "no effort attribute on either marker (emitter output of #424)" \
 silent "no effort attribute, different models" \
   "$(marker_ne Implementation Sonnet)" "$(marker_ne Review Opus "$FB")"
 silent "Review effort missing, Implementation legacy" \
-  "$(marker Implementation Sonnet high)" "<!-- model-record: stage=Review model=\"Sonnet\" $FB -->"
+  "$(marker Implementation Sonnet high)" "<!-- model-record: stage=Review model=\"Sonnet\" launch-effort=\"high\" $FB -->"
 silent "Implementation effort missing, Review legacy" \
   "<!-- model-record: stage=Implementation model=\"Sonnet\" -->" "$(marker Review Sonnet low "$FB")"
 # Unquoted attributes are v2 near-misses, independently covered by S257/S202.
@@ -111,7 +139,7 @@ silent "Implementation effort missing, Review legacy" \
 # Strict model follows stage directly; extra quoted attrs follow model.
 silent "reviewer-model after model is just an attribute" \
  "$(marker Implementation sonnet high)" \
- "<!-- model-record: stage=Review model=\"sonnet\" reviewer-model=\"opus\" $FB -->"
+ "<!-- model-record: stage=Review model=\"sonnet\" launch-effort=\"high\" reviewer-model=\"opus\" $FB -->"
 # ===== Latest marker wins (tail -1), per stage =============================
 silent "a later Review round replaces an earlier one" \
   "$(marker Implementation Sonnet high)" "$(marker Review Sonnet low "$FB")" "$(marker Review Sonnet high "$FB")"
@@ -195,7 +223,7 @@ grep -q 'floor-basis' <<<"$rf_out" || fail "S189 — opted-in project: the floor
 # resolve it, as it does for lib/changes.sh).
 linked="$SANDBOX/linked-project"
 mkdir -p "$linked/.claude"
-ln -s "$TEST_REPO_ROOT/skills" "$linked/.claude/skills"
+ln -s "$ms_clone_dir/skills" "$linked/.claude/skills"
 rf_data "$(marker Implementation Sonnet high)" "$(marker Review Sonnet low)"
 rf_gate "$RF_PLAIN" "$linked/.claude/skills/pre-merge-review/model-record-gate.sh"
 grep -q 'floor-basis' <<<"$rf_out" || fail "S189 — run through a symlinked skills dir, the floor-basis finding is missing (lib not found?), got: $rf_out"

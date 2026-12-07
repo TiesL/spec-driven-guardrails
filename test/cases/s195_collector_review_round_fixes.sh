@@ -19,6 +19,13 @@ script="$TEST_REPO_ROOT/compliance-evidence.sh"
 [ -x "$script" ] || { fail "S195 — compliance-evidence.sh is missing or not executable"; test_done; }
 sandbox_create
 trap sandbox_destroy EXIT
+# #735 (A97): gate 2 judges the Review pair through the score table. This
+# scenario guards conflict keys and the exit codes, not the pair, and its ids are
+# invented, so the collector runs from a clone holding the legacy fixture table
+# and mapping. (The same-model pass relies on #735's `>=`; #699 re-derives it.)
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+script="$(ms_legacy_clone s195clone)/compliance-evidence.sh"
 # shellcheck source-path=SCRIPTDIR/..
 # shellcheck source=../compliance-evidence-fixture.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../compliance-evidence-fixture.sh"

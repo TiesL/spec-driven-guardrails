@@ -37,7 +37,8 @@ chmod +x "$SANDBOX/bin/gh"
 cv_early=2026-10-01T10:00:00Z
 cv_late=2026-10-01T11:00:00Z
 cv_model=claude-sonnet-5
-cv_mark() { printf '<!-- model-record: stage=%s model="%s" -->' "$1" "${2:-$cv_model}"; }
+# a Review marker carries launch-effort="high" (#735, D2-ii: a Review without one is a gap in the pair; the legacy fixture rows are `high`)
+cv_mark() { local le=""; [ "$1" != Review ] || le=' launch-effort="high"'; printf '<!-- model-record: stage=%s model="%s"%s -->' "$1" "${2:-$cv_model}" "$le"; }
 cv_pr() {
  jq -n --arg body "$1" --arg title "${2:-}" --arg t "${3:-$cv_early}" '{head:{sha:"6e00a8c38bf18f19cd53084b5c77ae476c1e74e6"},state:"open",title:$title,body:$body,created_at:$t,updated_at:"2027-01-01T00:00:00Z"}' > "$CV_DATA/pr.json"
 }

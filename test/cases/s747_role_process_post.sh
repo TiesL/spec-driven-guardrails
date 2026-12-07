@@ -181,6 +181,13 @@ for t in 'issue:99999' 'repo:1' 'issue:12x' 'issue:' 'issue:1 --web' 'pr' 'pr:4:
   nothing "meta-target-$(printf '%s' "$t" | tr -c 'A-Za-z0-9\n' _)" "$RP_RUN" "$TAMPER_RE"
   [ ! -s "$RP/log/gh.log" ] || fail "S747/meta-target-$(printf '%s' "$t" | tr -c 'A-Za-z0-9\n' _)-nothing-sent-to-gh — gh was called on a tampered target: $(head -n 1 "$RP/log/gh.log" | tr '\t' ' ')"
 done
+# N1: the effort is sealed in the digest, so post refuses a run whose effort was edited or removed after the launch
+mkrun QA claude "issue:$RP_WORK_ITEM"
+tamper "$RP_RUN" effort low
+nothing meta-effort-edited "$RP_RUN" "$TAMPER_RE|effort"
+mkrun QA claude "issue:$RP_WORK_ITEM"
+tamper "$RP_RUN" effort
+nothing meta-effort-removed "$RP_RUN" "$TAMPER_RE|effort"
 # a role that does not belong to the stage, and a stage that does not belong to the role
 mkrun QA claude "issue:$RP_WORK_ITEM"
 tamper "$RP_RUN" role Developer

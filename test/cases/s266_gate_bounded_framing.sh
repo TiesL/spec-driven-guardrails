@@ -17,7 +17,9 @@ for source in description comment review issue; do
    review) v2_comments reviews-246.json "$(mr Review)" "$r";; issue) v2_comments comments-239.json "$(mr Discovery)" "$r";; esac
   v2_run "$v2_yes"; clean
   # Same source path with injected basis.
-  r="<!-- model-record: stage=Review model=\"m${RS}m\" floor-basis=\"ade${RS}quate\" -->"
+  # #735 (D2-ii): a passing-pair Review marker carries launch-effort. The id is the
+  # one the framing arms sanitise to (op${RS}us is read as opus: the fixture's high model).
+  r="<!-- model-record: stage=Review model=\"op${RS}us\" launch-effort=\"high\" floor-basis=\"ade${RS}quate\" -->"
   case "$source" in description) v2_pr 'Fix #239' "$r";; comment) v2_comments comments-246.json "$(mr Planning)" "$(mr Test)" "$(mr Implementation)" "$r";; review) v2_comments reviews-246.json "$r";; issue) v2_comments comments-239.json "$(mr Discovery)" "$r";; esac
   v2_run "$v2_yes"; clean
  done

@@ -2153,17 +2153,161 @@ GATE828 = (
     (b"unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'",
      b"epic_causes; unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'"),
 )
+# A97 (#735; maintainer D8, option A; A97 addendum 1 item 4 and addendum 3;
+# RESERVED-PROTECTION EDIT, A54 D6): the score-table change to the Review-pair
+# paragraphs of the SKILL, the gate's Review-pair check and the emitter's
+# --launch-effort. Written from the bytes at the Review-approved head X
+# (ca74c88), as ordered pairs applied after the pairs above, in file order. The
+# SKILL, the gate and the emitter stay byte-pinned, so any other change to
+# them still fails.
+SKILL735 = (
+    (b"See the `model-choice` skill for the canonical principle (floor + cost,\n" +
+     b"stated qualitatively, never a model name) and how it applies across every\n" +
+     b"pipeline stage. This review is that skill's Review-stage instance: choose\n" +
+     b"a model that is **at least as capable as the model that did\n" +
+     b"Implementation** (#392). A different model is not required, and a legacy\n" +
+     b"`same-model-exception` is ignored. Within that floor, the cheapest model\n" +
+     b"that clears it. The floor is judged on the model alone: effort is neither\n" +
+     b"chosen nor checked (#424; the limit is stated in `model-choice`). Record\n" +
+     b"which model reviewed, always, not only when it deviates from what's obvious, as a\n" +
+     b"Review marker with `floor-basis`. Produce it with\n",
+     b"See the `model-choice` skill for the canonical principle (a task-specific\n" +
+     b"floor stated as a floor score, the score table as evidence, cost among the\n" +
+     b"choices that clear it) and how it applies across every pipeline stage. This\n" +
+     b"review is that skill's Review-stage instance: choose a model and effort whose\n" +
+     b"table score is **at least Implementation's looked-up table score** (#735).\n" +
+     b"The score table is `policy/MODEL-SCORES.md`, read through the id mapping\n" +
+     b"`policy/model-ids.tsv` at the effort each marker records as `launch-effort`.\n" +
+     b"A different model is not required, and a legacy `same-model-exception` is\n" +
+     b"ignored. Within that floor, take the cheapest choice that clears it. When no\n" +
+     b"entry is found or nothing available clears it, refer the choice to the\n" +
+     b"maintainer. Record which model reviewed, always, not only when it deviates\n" +
+     b"from what's obvious, as a Review marker with `floor-basis`. Produce it with\n"),
+    (b"exact model id> --floor-basis '<sentence>'` and paste the output unchanged; never\n",
+     b"exact model id> --floor-basis '<sentence>'`, plus `--launch-effort <label>`\n" +
+     b"when your dispatch set that effort (the dispatch prompt's command carries\n" +
+     b"it; never add it from your own guess), and paste the output unchanged; never\n"),
+    (b"one sentence on why this model clears Implementation's. The format and its\n",
+     b"one sentence on why this choice clears Implementation's. The format and its\n"),
+    (b"Review marker without `floor-basis`. It can't rank two different models,\n" +
+     b"so for those the capability ordering stays your recorded judgment.\n",
+     b"Review marker without `floor-basis`. The gate and `compliance-evidence.sh`\n" +
+     b"(gate 2) check the Review pair through the score table: Review's table score\n" +
+     b"against Implementation's. A pair below it is a `floor not met` finding (gate\n" +
+     b"2 `not-evidenced`); a lookup that finds no entry, or a Review marker without\n" +
+     b"`launch-effort`, is `floor not established` (gate 2 `indeterminate`). These\n" +
+     b"lines are `model-record:` findings and never block a merge. Whether a\n" +
+     b"self-reported model or effort is true stays your recorded judgment.\n"),
+)
+GATE735 = (
+    (b"# A session forging five separate stage comments is not detected. Effort is\n" +
+     b"# neither chosen nor checked. The merge guard prints the warning; in the\n",
+     b"# A session forging five separate stage comments is not detected. The Review\n" +
+     b"# pair is checked through lib/model-scores.sh (A97): model and launch-effort\n" +
+     b"# are self-reported, never verified. The merge guard prints the warning; in the\n"),
+    (b"\n" +
+     b"# Dependency-failure acquisition has its own Bash deadline. Ruby supplies\n",
+     b"# The score lookup (A95). Missing, it is never silent: the pair check says so.\n" +
+     b"scores_lib=0\n" +
+     b"if [ -r \"$own_dir/../../lib/model-scores.sh\" ]; then\n" +
+     b"  # shellcheck source=../../lib/model-scores.sh\n" +
+     b"  . \"$own_dir/../../lib/model-scores.sh\" && scores_lib=1\n" +
+     b"fi\n" +
+     b"\n" +
+     b"# Dependency-failure acquisition has its own Bash deadline. Ruby supplies\n"),
+    (b"# Review's own basis is required even without Implementation. Different\n" +
+     b"# models cannot be ranked by the gate; same-model legacy effort is ignored.\n",
+     b"# Review's own basis is required even without Implementation. The gate never\n" +
+     b"# reads the basis text (A24); the legacy effort attribute is never read.\n"),
+    (b"fi\n" +
+     b"\n" +
+     b"waive_all=0\n",
+     b"fi\n" +
+     b"# The Review pair through the score table (A97): the latest ok records only; a\n" +
+     b"# pass prints nothing, and a gap or an unreadable policy file is never silent.\n" +
+     b"review_pair() { # <Implementation line> <Review line>\n" +
+     b"  local aid aeff rid reff verdict detail res\n" +
+     b"  if [ \"$scores_lib\" -eq 0 ]; then\n" +
+     b"    echo 'model-record: stage=Review floor not checked: lib/model-scores.sh is missing or unreadable'; return\n" +
+     b"  fi\n" +
+     b"  if [ ! -r \"$MS_TABLE\" ] || [ ! -f \"$MS_TABLE\" ]; then\n" +
+     b"    echo 'model-record: stage=Review floor not checked: the score table policy/MODEL-SCORES.md is missing or unreadable'; return\n" +
+     b"  fi\n" +
+     b"  if [ ! -r \"$MS_MAPPING\" ] || [ ! -f \"$MS_MAPPING\" ]; then\n" +
+     b"    echo 'model-record: stage=Review floor not checked: the id mapping policy/model-ids.tsv is missing or unreadable'; return\n" +
+     b"  fi\n" +
+     b"  aid=\"$(rec_field \"$1\" model)\" && aeff=\"$(rec_field \"$1\" launch-effort)\" \\\n" +
+     b"    && rid=\"$(rec_field \"$2\" model)\" && reff=\"$(rec_field \"$2\" launch-effort)\" || return 1\n" +
+     b"  res=\"$(ms_compare \"$MS_TABLE\" \"$MS_MAPPING\" \"$aid\" \"$aeff\" \"$rid\" \"$reff\")\"\n" +
+     b"  verdict=\"${res%%$'\\n'*}\"; detail=\"${res#*$'\\n'}\"\n" +
+     b"  [ \"$detail\" != \"$res\" ] || verdict=''\n" +
+     b"  case \"$verdict\" in\n" +
+     b"    pass) : ;;\n" +
+     b"    fail) echo \"model-record: stage=Review floor not met: $detail\" ;;\n" +
+     b"    gap) echo \"model-record: stage=Review floor not established: $detail\" ;;\n" +
+     b"    *) echo 'model-record: stage=Review floor not checked: the score lookup gave no verdict' ;;\n" +
+     b"  esac\n" +
+     b"}\n" +
+     b"if [ \"${latest_class[3]}\" = ok ] && [ \"${latest_class[4]}\" = ok ] && [ \"$child_context\" -eq 0 ]; then\n" +
+     b"  pair=\"$(review_pair \"${latest_line[3]}\" \"${latest_line[4]}\")\" || reader_failed\n" +
+     b"  [ -z \"$pair\" ] || findings=\"$findings$pair\"$'\\n'\n" +
+     b"fi\n" +
+     b"\n" +
+     b"waive_all=0\n"),
+)
+EMIT735 = (
+    (b"#   model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--floor-basis <sentence>]\n",
+     b"#   model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--launch-effort <label>] [--floor-basis <sentence>]\n"),
+    (b"#\n" +
+     b"# --effort is accepted and ignored for one release (#424, A33/A33a): effort is\n",
+     b"#\n" +
+     b"# --launch-effort <label> records the effort the dispatch set, as the\n" +
+     b"# `launch-effort` attribute (#735, A95). Only the dispatcher that set it puts\n" +
+     b"# it in the command (the orchestrator, OR31; role-process.sh); a role never adds\n" +
+     b"# it from its own guess. <label> is one of the score table's labels: max,\n" +
+     b"# xhigh, high, medium, low, non-reasoning. Anything else is refused.\n" +
+     b"#\n" +
+     b"# --effort is accepted and ignored for one release (#424, A33/A33a): effort is\n"),
+    (b"usage=\"usage: model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--floor-basis <sentence>]\"\n" +
+     b"role=\"\" stage=\"\" model=\"\" fb=\"\"\n" +
+     b"have_role=0 have_stage=0 have_model=0 have_fb=0 saw_effort=0\n",
+     b"usage=\"usage: model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--launch-effort <label>] [--floor-basis <sentence>]\"\n" +
+     b"role=\"\" stage=\"\" model=\"\" fb=\"\" launch=\"\"\n" +
+     b"have_role=0 have_stage=0 have_model=0 have_fb=0 have_launch=0 saw_effort=0\n"),
+    (b"    --role | --stage | --model | --effort | --floor-basis) : ;;\n",
+     b"    --role | --stage | --model | --effort | --launch-effort | --floor-basis) : ;;\n"),
+    (b"    --role | --stage | --model | --effort | --floor-basis)\n",
+     b"    --role | --stage | --model | --effort | --launch-effort | --floor-basis)\n"),
+    (b"      ;;\n" +
+     b"    --floor-basis)\n",
+     b"      ;;\n" +
+     b"    --launch-effort)\n" +
+     b"      [ \"$have_launch\" -eq 0 ] || { echo \"model-record-emit: --launch-effort given twice\" >&2; exit 2; }\n" +
+     b"      have_launch=1 launch=\"$value\"\n" +
+     b"      ;;\n" +
+     b"    --floor-basis)\n"),
+    (b"if [ \"$have_fb\" -eq 1 ]; then\n" +
+     b"  line=\"$(marker_emit \"$stage\" \"$model\" \"$fb\")\" || exit 2\n" +
+     b"else\n" +
+     b"  line=\"$(marker_emit \"$stage\" \"$model\")\" || exit 2\n" +
+     b"fi\n",
+     b"set -- \"$stage\" \"$model\"\n" +
+     b"[ \"$have_fb\" -eq 0 ] || set -- \"$@\" \"$fb\"\n" +
+     b"[ \"$have_launch\" -eq 0 ] || set -- --launch-effort \"$launch\" \"$@\"\n" +
+     b"line=\"$(marker_emit \"$@\")\" || exit 2\n"),
+)
 SUBSTITUTIONS = {
     'skills/pre-merge-review/SKILL.md': (
         (b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
          b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
         (LINK2_ANCHOR, b'\n\n' + LINK2_PARAGRAPH + LINK2_ANCHOR),
-    ),
+    ) + SKILL735,
     'hooks/agent-dispatch.py': (
         (b'("Fullstack Developer", "Developer", "Implementation")',
          b'("Developer", "Developer", "Implementation")'),
     ),
-    'skills/pre-merge-review/model-record-gate.sh': GATE828,
+    'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735,
+    'skills/pre-merge-review/model-record-emit.sh': EMIT735,
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION

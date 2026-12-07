@@ -13,10 +13,12 @@ for basis in '' ' floor-basis=""' ' floor-basis="   "' ' same-model-exception="l
   count 'has no floor-basis' 1
  done
 done
-# Regression model-only floor, literal shell-looking data is harmless.
+# Regression model-only floor, literal shell-looking data is harmless. #735 (D2-ii):
+# the Review marker carries launch-effort="high", as every passing-pair arm does; a
+# legacy effort next to it still changes nothing.
 for effort in 'effort="low"' '' 'effort=""' 'effort="odd"'; do
  for model in sonnet opus; do
-  v2_base; v2_comments reviews-246.json "<!-- model-record: stage=Review model=\"$model\" $effort floor-basis=\"same model -- \`code\` \$(touch /never-run) model=\" -->"; v2_run; clean
+  v2_base; v2_comments reviews-246.json "<!-- model-record: stage=Review model=\"$model\" launch-effort=\"high\" $effort floor-basis=\"same model -- \`code\` \$(touch /never-run) model=\" -->"; v2_run; clean
  done
 done
 

@@ -93,11 +93,13 @@ run_session_start() {
 # Implementation and carries a floor-basis (#392: required on every Review
 # marker), so neither the unreadable-field finding nor the missing-floor-basis
 # finding gets in the way of the role-play assertions in S183/S186.
+# #735 (D2-ii): Review also carries launch-effort="high" (a Review without one is
+# a gap in the Review pair; the legacy fixture rows are `high`).
 mr() {
   local model=sonnet extra=""
   if [ "$1" = Review ]; then
     model=opus
-    extra=' floor-basis="stronger model than Implementation"'
+    extra=' launch-effort="high" floor-basis="stronger model than Implementation"'
   fi
   printf '<!-- model-record: stage=%s model="%s"%s -->' "$1" "$model" "$extra"
 }

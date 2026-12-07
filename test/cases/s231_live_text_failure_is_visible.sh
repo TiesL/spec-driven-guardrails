@@ -77,7 +77,14 @@ ALL=999999
 # =========================================================================
 # 1. the gate (opted-in project: main path AND role-play path run)
 # =========================================================================
-gate="$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh"
+# #735 (A97): the gate and the collector also judge the Review pair through the
+# score table. This scenario guards that a failed body read is visible, not the
+# pair, and its ids are invented, so both run from a clone holding the legacy
+# fixture table and mapping.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+s231_clone="$(ms_legacy_clone s231clone)"
+gate="$s231_clone/skills/pre-merge-review/model-record-gate.sh"
 [ -x "$gate" ] || { fail "S231 — model-record-gate.sh is missing or not executable"; test_done; }
 id="process-multi-agent-roles"
 gh_bin="$(fake_gh_rest "$SANDBOX/ghdata")"
@@ -139,7 +146,7 @@ gate_visible || fail "S231 gate/no-lib — lib/model-record.sh unreadable: expec
 . "$(dirname "${BASH_SOURCE[0]}")/../compliance-evidence-fixture.sh"
 # shellcheck source=../fixtures/ce-review-helpers.sh disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/ce-review-helpers.sh"
-ce_script="$TEST_REPO_ROOT/compliance-evidence.sh"
+ce_script="$s231_clone/compliance-evidence.sh"
 export CE_ID=S231
 
 # One stage record per reading site, so that a read that fails at ANY site

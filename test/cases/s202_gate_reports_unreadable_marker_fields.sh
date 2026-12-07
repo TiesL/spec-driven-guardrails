@@ -8,17 +8,26 @@ set -uo pipefail
 script="$TEST_REPO_ROOT/compliance-evidence.sh"
 export CE_ID=S202
 . "$TEST_REPO_ROOT/test/fixtures/ce-review-helpers.sh"
+# #735 (A97): the gate and gate 2 also judge the Review pair through the score
+# table. This scenario guards unreadable-candidate diagnosis, and its id is not
+# a mapped one, so both run from a clone holding the legacy fixture table and
+# mapping (which lists $M below).
+. "$TEST_REPO_ROOT/test/fixtures/model-score-helpers.sh"
+s202_clone="$(ms_legacy_clone s202clone)"
+printf 'claude-haiku-4-5\tFixture Lo\n' >> "$s202_clone/$MS_MAP_REL"
+v2_gate="$s202_clone/skills/pre-merge-review/model-record-gate.sh"
+script="$s202_clone/compliance-evidence.sh"
 M=claude-haiku-4-5
 good() { # stage -> a fully well-formed quoted marker
   if [ "$1" = Review ]; then
-    printf '<!-- model-record: stage=Review model="%s" effort="high" floor-basis="same model, higher effort" -->' "$M"
+    printf '<!-- model-record: stage=Review model="%s" effort="high" launch-effort="high" floor-basis="same model, higher effort" -->' "$M"
   else
     printf '<!-- model-record: stage=%s model="%s" effort="medium" -->' "$1" "$M"
   fi
 }
 bad() { # stage form -> a marker with one unreadable field (Review keeps its floor-basis)
   local s="$1" form="$2" fb=""
-  [ "$s" = Review ] && fb=' floor-basis="why"'
+  [ "$s" = Review ] && fb=' launch-effort="high" floor-basis="why"'
   case "$form" in
     unquoted-model) printf '<!-- model-record: stage=%s model=%s effort="low"%s -->' "$s" "$M" "$fb" ;;
     unquoted-effort) printf '<!-- model-record: stage=%s model="%s" effort=low%s -->' "$s" "$M" "$fb" ;;
