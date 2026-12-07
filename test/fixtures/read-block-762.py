@@ -549,6 +549,13 @@ def policy_put(text):
 
 def policy_mutate(text, mode, name):
     i, lines, sents, wf, pe = policy_clause(text)
+    if mode == "plant" and name == "drop":
+        if not pe:
+            return text
+        k = pe[0]
+        n = 2 if k + 1 < len(sents) and "prints nothing" in sents[k + 1] else 1
+        lines[i] = "3. " + " ".join(sents[:k] + sents[k + n:])
+        return "\n".join(lines)
     k = pe[0]
     clause = " ".join(sents[k:k + 2])
     if mode == "kill":

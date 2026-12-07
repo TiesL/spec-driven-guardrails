@@ -17284,7 +17284,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 **Covers:** F9, F37
 - Given: the "**Command paths.**" paragraph of `skills/pre-merge-review/SKILL.md`.
 - When: S162 and S525 resolve the variable form and a role reads the paragraph.
-- Then: it keeps the three raw substrings the resolver keys on (`**Command paths.**`, `physical guardrails checkout`, `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`) and names `role-contracts`, Shared and the literal value. Each key and the pointer removed in a scratch copy is reported.
+- Then: it keeps the three raw substrings the resolver keys on (`**Command paths.**`, `physical guardrails checkout`, `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`) and names `role-contracts`, Shared and the literal value. Each key and the pointer removed in a scratch copy is reported. S593 keeps its whole-file freeze of the file and moves with the two literal pairs in `test/fixtures/backlog-762-pmr-substitutions.json`.
 - Seam: the paragraph through `test/fixtures/read-block-762.py`; case `test/cases/s1016_command_paths_pointer.sh`.
 
 ### S1017 — the "Pending adoption gate" runs one call with no variable assembly (#762 AC7; A92 D5 prime)
@@ -17305,5 +17305,5 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 **Covers:** F9, F37
 - Given: `policy/WORKFLOW.md`, `WORKFLOW.md`, `AGENTS.md` and `adapters/codex/AGENTS.md`.
 - When: the sentence is read in each, and `./check-workflow-adapters.sh` runs.
-- Then: all four hold the same sentence. In a scratch copy of the tracked tree the sentence in the policy file alone makes the adapter check report drift and leaves the copies without it; after `./generate-workflow-adapters.sh` the four texts are equal and the adapter check passes; one word changed in one copy is reported.
+- Then: all four hold the same sentence. In a scratch copy of the tracked tree, with the sentence in the policy file and dropped from one generated copy, the adapter check reports drift and the copy is reported as lacking the sentence; after `./generate-workflow-adapters.sh` the four texts are equal and the adapter check passes; one word changed in one copy is reported.
 - Seam: step 3 of the four files through `test/fixtures/read-block-762.py`, and `check-workflow-adapters.sh`; case `test/cases/s1019_policy_sentence_in_all_copies.sh`.
