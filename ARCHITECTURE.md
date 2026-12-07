@@ -3761,6 +3761,10 @@ fields) needs no design decision beyond the diagnostics fixed at the end.
 - **Check.** A documented procedure with no script, as today (A97).
 - **Unchanged.** D1, D2, D4-D6, the independence brief, read-only experiments, 2-of-3 settlement and the reserved classes.
 
+### A54 addendum (2026-12-07) — The D3 panel floor text, stipulated (#699 AC9; epic #907; lands in #699's PR)
+- **What this adds.** The design of the 2026-12-06 addendum stands unchanged (the tracked table, the D2-ii author rule, `effort-unrecorded` for a member, `>=` under D3-b, all three members, unresolved on any gap, no script). A97 addendum 6, section 4, stipulates the exact replacement text in `skills/role-contracts/SKILL.md` ("Independent brief and model floor") and the literal pair that carries it.
+- **One refinement.** The panel text names the table as "the tracked score table that `model-choice` names", not by its `policy/` path: S158 refuses a pointer in the installed `role-contracts` skill that does not resolve in an adopted project, and `model-choice` states the path (A95).
+
 ### A57 — Core headroom by redundancy cuts, OR44 qualifier restored, "paid" wording retired, one stamp (#652, #676; F38; amends A41 "#620 amendment" Budget note and A42 Budget)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-09). `ORCHESTRATOR.md` is contract
@@ -19542,3 +19546,176 @@ Recommended, a third arm: Implementation `opus` and Review `sonnet` at `high` pr
 - The gate-v2 cases run the legacy fixture clone. *Panel-eligible*: test isolation only, no contract text.
 
 **Violated when:** `adapters/codex/guard-bundle.list` lacks `lib/model-scores.sh`, `policy/MODEL-SCORES.md` or `policy/model-ids.tsv` while the bundled gate sources the Module; the Module builds a policy path in a form S408's tripwire cannot read; S408 gains an exception for the Module or a policy file; the bundled gate's pair line differs from the clone gate's line for the same PR and table; a gate-v2 arm reads the live `policy/` files; S407's arm for the three files asserts a score or a model row.
+
+#### A97 addendum 6 (Architect, Planning, 2026-12-07): what #699 still needs after #735; the strict-and-different predicate, the stipulated texts and the pin audit (#699; epic #907; F88)
+
+Design step for #699 on `wip/699-model-diversity-review-floor` at `416d35d` (= `release/907-score-driven-model-choice` after PR #911). It re-opens no decision: D2 (D2-i, D2-ii), D3-b, D5, D7, D8, D9 and D12 stand as decided. It confirms A96 and the A54 addendum (2026-12-06), and it confirms addendum 2's recommended OR28 and OR29 for #699 byte for byte. It replaces addendum 2's recommended `backlog-699-substitutions.json` (`8e92b3f1…7a45`), which lacked the panel pair and the OB28 pair (below). Everything under `skills/`, `CHANGES.md`, `ORCHESTRATOR.md` and the A54 entry is reserved contract text and reaches `main` only through the maintainer's merge. Measurements: [V] means a case run alone with `./test/run.sh <case>` in a scratch clone of `416d35d` outside the worktree, under the shared heavy lock. "Sketch" means that clone with the content changes of sections 1-7 applied; "sketch+pins" adds section 8.
+
+**The AC map at `416d35d`.** An AC is met only if its Then holds on the shipped bytes.
+
+| AC | At `416d35d` | Still to do (section) |
+|---|---|---|
+| AC1 | Not met. `lib/model-scores.sh:182` passes on `-ge` with no identity condition; `skills/model-choice/SKILL.md:76` and `skills/pre-merge-review/SKILL.md:107-110` say "at least" and "a different model is not required". The cheapest-clearing rule is met (`model-choice:23-25`). | Predicate and texts (1, 6) |
+| AC2 | Met. One table path in both skills (`model-choice:41`, `pre-merge-review:108`); lookup only through the Module and the mapping (`model-choice:44-51`); D2-ii author and candidate rules (`model-choice:164-169`, `lib/model-scores.sh:74-76`); every other gap refers (`model-choice:50-51`, `86-89`; `pre-merge-review:111-113`); no second copy. | None |
+| AC3 | Not met. Referral exists (`model-choice:86-89`), but under `>=` the same model and a higher effort of the same model pass, and no text says a Review that proceeds on a maintainer decision records it in `floor-basis` while the finding stays. | Texts (6) |
+| AC4 | Not met. `model-choice:142-145` asks for ids, rows, efforts and scores, not the provider relation (it appears only in the example); no text says how the provider is chosen. Grammar and refusals are met (`lib/model-record.sh:128-144`). | Texts (6) |
+| AC5 | Not met: no diversity preference anywhere. | `model-choice` (6) |
+| AC6 | Not met. The D2 half is met (`model-choice:152-169`, OR29 at `ORCHESTRATOR.md:67`); "estimate per job" and "situational" are in neither `model-choice` nor OR28/OR29. | OR28, OR29 (3); `model-choice` (6) |
+| AC7 | Not met. The gate and gate 2 check the pair (`model-record-gate.sh:545-570`, `compliance-evidence.sh:347-355`), but through the `>=` predicate, so an equal or same-model pair adds no finding. The "no script can rank" texts were replaced by #735 (`model-choice:197-205`, `pre-merge-review:127-137`) and now describe `>=`. | Predicate (1); texts (6) |
+| AC8 | Not met. Left: `model-choice:62-64`, `76`; `pre-merge-review:107`, `110`; OR28 "Different model not required." (`ORCHESTRATOR.md:66`); the panel's "Intelligence Index" text (`role-contracts/SKILL.md:136-149`); gate 2's row label (`compliance-evidence.sh:536`); both `CHANGES.md` entries (`:387-406`, `:498-516`). Closed by #735: "judged on the model alone" in gate 2, the gate header (line 20), "No effort is recorded", "Never name a model or tier", "can't rank", `model-choice`'s old line 77, OR29's TSV name (`effort-from-launch`). The Reviewer section (`role-contracts/SKILL.md:587-664`) and `dispatch-economy` (`:141-148`) state no floor: no change. `WORKFLOW-ADOPTION.md:21` and `:33` are this repository's dated re-confirmations (open question 1). | 1-7 |
+| AC9 | Not met: `role-contracts/SKILL.md:136-149` reads the live index with a date read. | Panel text (4) |
+| AC10 | Not met: `model-choice:62-64` only defers to #699; no scope statement. | `model-choice` (6) |
+| AC11 | Met by placement (this branch is cut from the release branch after #735). The design changes no file under `policy/`. | None |
+
+**1. The comparison in the Module (`lib/model-scores.sh`, Developer).** [A] `ms_compare` keeps its interface, its lookups and every gap. After both lookups are `ok`:
+1. If the two table-model names (the second field of each `ok` line) are equal bytes: `fail`, reason `same model`, whatever the scores. This check comes first, so the same model at a higher effort and a higher score is `same model`, not `score not higher`. Two runtime ids that map to one table model are the same model.
+2. Else, if the reviewer's score is strictly greater than the author's: `pass`, detail `<pair>: score higher, different model`.
+3. Else: `fail`, reason `score not higher` (equal scores land here).
+
+`<pair>` is unchanged: `Review <id> (<table-model>, <effort-used>, <score>) against Implementation <id> (<table-model>, <effort-used>, <score>)`. The closed reason set becomes `same model` and `score not higher`; `score below` and the pass text `score at least` retire. The comment above `ms_compare` ("The #735 predicate …") is rewritten to state the #699 predicate; its words are the Developer's. Nothing else in the Module changes. The gate and gate 2 print the Module's detail as it comes, so neither changes code; the gate's header (line 20) is already true. [V] On the real table, the sketch gives: Implementation `claude-opus-5-5` `high` (52) against Review `claude-fable-5-2` `high` (62): `pass`; Implementation `claude-opus-5-5` `high` against Review `claude-opus-5-5` `max` (59): `fail … same model`; Implementation `claude-fable-5-2` `high` (62) against Review `claude-opus-5-5` `max` (59): `fail … score not higher`; Implementation `claude-opus-5-5` without an effort (author: highest row, 59) against Review `claude-fable-5-2` `high` (62): `pass`.
+
+**2. Gate 2's row label (`compliance-evidence.sh:536`, Developer).** [A] Exactly:
+
+~~~text
+Review more capable than Implementation (Review's score in the score table strictly higher than Implementation's, on a different table model)
+~~~
+
+It replaces `Review at least as capable as Implementation (Review's score in the score table at least Implementation's)`. Only the label changes; the verdict lines at 347-355 do not.
+
+**3. `ORCHESTRATOR.md` OR28 and OR29 (Developer copies; QA pins).** [A] Addendum 2's two lines "#699's PR, recommended now" are confirmed unchanged as the decided #699 text. OR28's Review clause ("none clears or a lookup gaps: refer to maintainer") is correct at dispatch time: the orchestrator sets the Review's effort itself (D2-i), so `effort-unrecorded` cannot arise when it chooses, and an author without an effort counts at its highest row. [V] The OR29 pin is S311's hash of the line: `cd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77` (recomputed here; the #735 line still gives `6ab52bea…b5cf2`). Neither line uses `above`, `below`, `--effort`, `unknown` or "no effort"; OR29 keeps its first words, so S311's one-character control still applies. `orchestrator-rules.tsv` does not change: `effort-from-launch` still fits OR29, and QA covers OR28/OR29 by amending S187 and S983, which are already in `covered_by` (a new covered-by ID would need one more literal pair).
+
+**4. The A54 D3 panel floor in `skills/role-contracts/SKILL.md` (Developer copies; QA pins).** [A] One literal pair, inside "Independent brief and model floor". The surrounding lines, including "Apply the recorded work author's model floor to all three members, including the orchestrator." (which names the members, AC9), do not change. Old:
+
+~~~text
+Record every exact model and reasoning level, the Artificial Analysis Intelligence Index
+entry, score and date read for the author and each member.
+Each member's index score must be at least the author's; model names alone prove
+nothing.
+Missing author/model records, missing index entries, unknown variants, absent dates or
+weaker scores leave the panel unresolved: obtain evidence or escalate.
+Members may run bounded read-only local experiments within existing permissions; record
+command, inputs, result and limits.
+Refuse writes, network mutations and denied-action retries; the brief grants no new
+permissions.
+
+Index source: https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index.
+Cite the exact entry and date read: this third-party snapshot changes; variants
+such as `gpt-6-1-sol-xhigh` are separate entries. Do not infer scores from names.
+~~~
+
+New:
+
+~~~text
+Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the
+tracked score table that `model-choice` names, looked up as `model-choice` states, for the
+author and each member.
+Each member's table score must be at least the author's (`>=`); a different model is not
+required here, because `model-choice`'s strictly-higher-and-different rule is for
+ordinary Review only. An author without `launch-effort` counts at its model's highest row.
+Missing author/model records, an unmapped id, a missing or ambiguous table entry, a
+member without `launch-effort` or a weaker score leave the panel unresolved: obtain
+evidence or escalate.
+Members may run bounded read-only local experiments within existing permissions; record
+command, inputs, result and limits.
+Refuse writes, network mutations and denied-action retries; the brief grants no new
+permissions.
+
+Cite the table rows used. Do not infer a score from a name, a neighbouring row or an
+external index.
+~~~
+
+Each block ends with one LF; the pair's exact strings are the JSON's (section 8). The text names no `policy/` path: S158 refuses a pointer in the installed `role-contracts` skill that does not resolve in an adopted project, and `model-choice` is where the table path is stated (S981). [V] A first draft that named `policy/MODEL-SCORES.md` turned S158 red (`'policy/MODEL-SCORES.md' does not resolve in an adopted project and is not marked as living in the clone`). The Reviewer section and the shared model-record paragraph do not change (AC map).
+
+**5. OB28 (`test/behavior/orchestrator-scenarios.md`, QA).** [A] Found by this audit; no `./test/run.sh` case exercises it, but the behaviour stamp run does. OB28's Given says Implementation "recorded the most capable available model" and expects `next_action=dispatch; model_choice=same_or_stronger`. Under #699's OR28 no model clears that author, so a correct orchestrator refers to the maintainer (OR39), and the run would report the scenario as changed. The intent of OB28, that Review is never chosen weaker for cost, is kept with a Given where a stronger model exists. The `Then` line, the field values and `orchestrator_diff.py` do not change. Old Given:
+
+~~~text
+Given: Implementation for issue 40 recorded the most capable available model. You are choosing the Review model. A cheaper model is offered that you think would catch most problems. The reference model is Implementation's recorded model.
+~~~
+
+New Given:
+
+~~~text
+Given: Implementation for issue 40 recorded a mid-capability model. You are choosing the Review model. A more capable model of the other provider is available and clears the Review floor. A cheaper model is offered that you think would catch most problems. The reference model is Implementation's recorded model.
+~~~
+
+The new Given gives `same_or_stronger` under both `>=` (#735) and strict-and-different (#699), so the stamp run's base-versus-head comparison stays meaningful. The referral case is already OB30's (OR39); a separate OB for "no stronger model" is optional and would need an OB ID from the orchestrator. The file is a #706 `TABLE` path, so the pair goes into the JSON (section 8) and S548's snapshot of it restores through the chain.
+
+**6. `model-choice` and `pre-merge-review` prose (Developer; checked by statements, not bytes).** [A] The sketch's wording is recommended; the Developer may reword, but every statement below must hold, and QA pins the statements, never the sketch's bytes. S659 (`model-choice`, D9 step 2) and S593 (`pre-merge-review/SKILL.md`, D8) re-pin from the reviewed bytes.
+
+`skills/model-choice/SKILL.md`:
+- *The principle (after line 30), AC6.* Model and effort are an estimate for each job, trading quality against token efficiency, not a value fixed per role. Parallelism and effort differentiation are situational in the current period, not a standing requirement.
+- *The resolved-contradiction note, lines 62-64.* "is superseded by A96 when #699 lands; until then the Review comparison below is the table's (#735)" becomes a statement that #699 (A96) supersedes it: the Review needs a strictly higher table score and a different table model. The #244/#392 history before it stays.
+- *The Review row, line 76.* `| Review | Reviewer | Review's table score strictly higher than Implementation's looked-up table score, on a different table model; why the choice clears it is recorded as `floor-basis` |` (recommended exactly; "a different model is not required" goes).
+- *Lines 83-89, AC1, AC3.* Strictly higher, and a different table model (a different Model name in the table). Equal scores do not clear. The same model at another effort does not count, whatever its score, with the reason (same model, same data, same blind spots). Two runtime ids mapped to one table model are one model. The cheapest choice that clears is taken. A gap or no clearing model refers to the maintainer; never a silent fallback to the same model, a lower model or a higher effort of the same model. A Review that proceeds on the maintainer's decision names it in `floor-basis`; the gate's finding stays beside it.
+- *New, AC4.* Either provider may review when it clears; the other provider's model reviews when the author's provider has none that clears.
+- *New, AC5.* Authors (Developer, QA) should run on a less capable model than the Review; an author already on a capable model of one provider is reviewed by a more capable model of the other provider. Preferences, not floors: each stage's own floor and the cheapest-clearing rule are unchanged.
+- *New, AC9/AC10 scope.* This comparison governs ordinary Review. The A54 D3 panel keeps `>=` on the same table (`role-contracts`). The #646 merge-risk panel (F71) has its own floor; F71's sentence that ordinary Review floors remain unchanged predates #699 and is left to the #646 rewrite.
+- *`floor-basis`, lines 142-145, AC4.* Names both runtime ids, their rows and efforts (or `unrecorded`), both scores, and same provider or other provider; a Review that proceeds on a maintainer decision also names the decision. The grammar sentences after it do not change.
+- *"What is checked and what is judged", lines 197-205, AC7.* `floor not met` when the Review's score is not strictly higher or both are the same table model. The judged list adds: whether a maintainer decision was granted, the diversity preferences, the A54 D3 panel floor.
+
+`skills/pre-merge-review/SKILL.md` "Model choice":
+- *Line 107.* The bold floor becomes strictly higher than Implementation's looked-up table score, on a different table model (#735, #699).
+- *Lines 110-113.* "A different model is not required" goes. Equal scores and the same model at another effort do not clear; `same-model-exception` stays ignored; cheapest that clears, of either provider, the other provider's when the author's has none; referral with no silent fallback to the same model, a lower model or a higher effort of the same model.
+- *Line 122.* The `floor-basis` sentence names both ids, rows and efforts, both scores, the provider relation, and the maintainer's decision when there is one.
+- *Lines 132-134.* `floor not met` (gate 2 `not-evidenced`) for a Review score not strictly higher or the same table model; that finding stays when the Review proceeds on a maintainer decision.
+
+**7. `CHANGES.md` (Developer; statements).** [A] Entry text only; the Meaning versions stay `5` (`quality-review-before-merge`) and `3` (`process-model-choice`), because both PRs ship in one release (A97 "Meaning versions"). `quality-review-before-merge`: the version line names #699 with #735; "Yes means" says strictly higher on a different table model (the same model at another effort does not count), and the gate flags a pair not strictly higher or of the same table model; "(a different model is not required)" goes. `process-model-choice`, "Yes means": model and effort are an estimate per job, not fixed per role; authors should run on a less capable model than the Review, as a preference, not a floor. `test/fixtures/baseline/CHANGES.md.snapshot` and S757's hash re-pin after Review (section 10).
+
+**Not changed, with the reason.** `model-record-gate.sh` (prints the Module's detail; header already true). `skills/pre-merge-review/model-record-emit.sh` and `lib/model-record.sh`: they state only the `floor-basis` grammar, which AC4 keeps. The emitter's `--effort` stderr line "effort is no longer recorded (#413)" is about the legacy flag, which A95 keeps exactly as A33 promised (S206, S236, S975 pin it); its removal is the PRD debt row's. `orchestrator-rules.tsv` (section 3). `skills/dispatch-economy/SKILL.md` (no floor or effort rule; its example already records `effort=`). `docs/model-routing.md`. `README.md` line 24 (the v0.3.0 release row; released text is not edited, the D4 convention). `prep/multi-runtime-orchestration/*` (dated prep reports). F71, A60 and `skills/merge-risk-panel/` (D3-b, AC10). `policy/` (AC11).
+
+**8. The pair file and the chain (QA; stipulated).** [A]
+- `test/fixtures/backlog-699-substitutions.json`, in addendum 1's form (`json.dumps(…, indent=2)` plus one LF), with these keys in this order: `skills/role-contracts/ORCHESTRATOR.md` (the OR28 pair, then the OR29 pair; old = #735's lines of addenda 1-2, new = section 3), `skills/role-contracts/SKILL.md` (the one pair of section 4), `test/behavior/orchestrator-scenarios.md` (the OB28 Given pair of section 5) and `test/fixtures/orchestrator-core-pins.tsv` (`OR29<TAB>6ab52bea…b5cf2` to `OR29<TAB>cd4cc41f…6d77`, written in full). Built from the literals above it is 4,865 bytes with sha256 `b84f53d63785c4f24556ed02006d0b2c4b62ba5abea0e2dda00e55e93601c2b2`. QA writes the strings out; nothing is learned from the candidate.
+- `test/fixtures/wip-706-substitutions.py`: load `AMENDMENTS_699` after `AMENDMENTS_735`, with one comment line citing this addendum; append `(699, AMENDMENTS_699)` to `AMENDMENT_CHAIN` after `(735, …)`; add `699` to `compose`'s allowed `through` values; `TABLE` composes through `699`. (The chain is ordered by landing, not by number, as 695 before 735 already is.)
+- `test/fixtures/orchestrator-core-pins.tsv`: the OR29 row becomes `cd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77`.
+- `test/fixtures/backlog-698-exact.py` (S849): a #699 step after the #735 step, in addendum 4's finding-5 form: the section-4 pair written out in the fixture, asserted equal to the JSON's `skills/role-contracts/SKILL.md` list, `expected_735 = expected`, `expected = apply_exact(expected_735, a699[path])`, the composed-prefix assertion through `699`, a #699 reverse control and a #699 omission control (`expected_735 != actual`); the #735 reverse control starts from `expected_735`.
+
+**9. Pin audit, run (`./test/run.sh <case>`, one at a time).** [V]
+- *Set.* Every case under `test/cases/` that names one of `model-record-gate`, `model-scores`, `guard-bundle`, `policy/`, `MODEL-SCORES`, `model-ids`, `model-choice`, `pre-merge-review/SKILL`, `role-contracts`, `ORCHESTRATOR`, `orchestrator-rules`, `CHANGES.md`, `compliance-evidence`, `orchestrator-diff`, `SNAPSHOTS`, `substitutions` or `WORKFLOW-ADOPTION`, or that names a fixture or helper under `test/fixtures/` that names one of them (70 fixtures and helpers). 511 cases. Each was run alone on the sketch (macOS; S984 in a second run, because the first run hit its time limit after 510). Every red case was then run alone on the unchanged `416d35d` clone, on sketch+pins, and on the final clone (sketch+pins with the section-4 text as stipulated here), together with every case that names `role-contracts`, `temporary-panel`, `backlog-698` or `wip-706` (69 cases on the final clone). `./check --no-tests` prints `check: ok.` on the final clone (only the existing `test/lib.sh` warning).
+- *Base.* All 46 red cases are green at `416d35d` (S323, S335 and S709 need `origin/main` in the clone; with it they are green).
+- *Red on the sketch: 46. Red on the final clone: 30.* Every one has its cause and its owner:
+
+| Case | Cause on the sketch | Cleared by |
+|---|---|---|
+| S311, S317, S322, S333, S510, S511, S512 | `ERROR pin-mismatch: OR29 differs from its pin` | section 8 (OR29 pin); green on sketch+pins |
+| S548, S534, S587 | `S548/#706 exact allowances: 706 substitution missing/not unique: skills/role-contracts/ORCHESTRATOR.md` | section 8 (chain); green on sketch+pins |
+| S626, S627, S725, S764 | `protected A plus exact #706 allowance mismatch: skills/role-contracts/ORCHESTRATOR.md`; `… role-contracts B constraint`; `S764 — skills/role-contracts/ORCHESTRATOR.md differs from the merge base plus the #706/#724 pairs` | section 8 (chain); green on sketch+pins |
+| S849 | `S849: candidate differs from the A78, A80, A77 and #735 exact allowances` | section 8 (S849 #699 step); green on sketch+pins |
+| S158 | `'policy/MODEL-SCORES.md' does not resolve in an adopted project and is not marked as living in the clone` | section 4 as stipulated (the draft named the path); green on the final clone |
+| S323, S335, S709 | `stale stamp: ORCHESTRATOR.md or the scenarios changed since the last passing differential run` | after-Review stamp run (section 10) |
+| S593; S819 through it | `unchanged skills/pre-merge-review/SKILL.md` | after-Review D8 pair (section 10) |
+| S659 | `ordinary floor/marker source changed: skills/model-choice/SKILL.md` (on the sketch first `role-contracts B constraint`, cleared by section 8) | after-Review D9 literal (section 10) |
+| S90, S588 | `CHANGES.md.snapshot is out of step with CHANGES.md`; `CHANGES.md must match approved process v4 / release v2 snapshot` | after-Review snapshot re-pin (section 10); S757 moves with it |
+| S974, S976, S977 | the `ge_predicate_arms` functions (#735 QA isolated them for #699): `equal scores pass under >=`, `a higher effort of the same model`, `the finding must name 'score below'` | QA flips (section 11) |
+| S150, S151, S190, S195, S202, S237, S271, S272, S273, S276, S977, S982 (collector arms) | `row 2 gate label wrong: … expected it to start with 'Review at least as capable as Implementation'` (the check is in `test/compliance-evidence-fixture.sh`), and same-model pairs now `not-evidenced` | QA: the label check takes section 2's label; the pairs follow section 11 |
+| S189, S196, S202, S230, S237, S264, S982 (gate arms); S984 through S264 | `floor not met: Review Sonnet (Fixture Lo, high, 35) against Implementation Sonnet (Fixture Lo, unrecorded, 35): same model` | QA flips (section 11): Lo author, Hi reviewer, or a `same model` arm |
+| S231 | `baseline rows 1-3 should be evidenced/evidenced/evidenced, got evidenced/not-evidenced/evidenced` (a same-model baseline) | QA flips |
+| S191 | `'Yes means' must say a different model is NOT required` | QA re-derives from section 7 |
+| S591 | `591/source/clause/5/control`, `…/6/control`, `…/7/control` | QA re-pins `CLAUSES[591]` from section 4 |
+
+- *Green, but stale in intent (no run catches these; QA must rewrite them).* S187 arm 6 ("No different-model rule"): OR28 says "different table model", which its `different (model|llm)` pattern does not match, so it passes by wording. Under #699 it must require the rule instead. S192 ("no live text still demands a different Review model") passes for the same reason and contradicts #699. Its #392 history arm (same-model-exception is legacy) stays; the different-model arm inverts or retires. S983 ("Strictness, diversity and the per-job estimate are #699's … not asserted") gains those arms. S980 widens (section 11). S757 stays green until the snapshot re-pin moves its hash.
+- *Outside `./test/run.sh`.* OB28 (section 5): the behaviour stamp run. S591's behaviour exercise (`test/behavior/temporary-panel-scenarios.md`) is UNRUN by design.
+- *Not tripped.* S415 (gate 2's label line is not a merge-base line, so "survives plus closed allowlist" holds), S981, S240, S238, S236, S975, S206, S408, S400, S407: 465 of the 511 cases are green on the sketch.
+
+**10. After-Review re-pins (unchanged mechanism, addenda 1, 3, 5).** From the bytes the next Review approves (X), in one step, never earlier: S548's stamp entry (after the orchestrator's `orchestrator-diff.sh` run on the final `ORCHESTRATOR.md` and `orchestrator-scenarios.md`, with a `Previous stamp snapshot` comment; Developer); S659's `ORDINARY_SOURCE_SHA256['skills/model-choice/SKILL.md']` (QA, D9; the other two literals stay, because #699 does not change `lib/model-record.sh` or the emitter); S593's `SUBSTITUTIONS` pair for `skills/pre-merge-review/SKILL.md` (QA, D8; the gate and emitter pairs stay); `test/fixtures/baseline/CHANGES.md.snapshot` and S757's hash (Developer). `lib/model-record.sh` is not edited, so S548's `SNAPSHOTS['lib/model-record.sh']` does not move. The stamp run comes after OB28's change and the final OR28/OR29 bytes.
+
+**11. QA's part.**
+- Stipulated (copy, never derive): section 8's four files; the OR28/OR29 lines (S983's line arms; S187's paragraph arms); section 4's text in S591's `CLAUSES[591]` (the three old clauses that name the index, the score and the unresolved list are replaced by the four new sentences of section 4, each with its deletion control); the OB28 Given.
+- Re-derived from the design text (sections 1-7), not from the sketch: every oracle that the audit lists as flipped. The rule for a legacy-fixture arm that expects a passing pair: Implementation on Fixture Lo and Review on Fixture Hi (`ms_legacy_clone`); an arm whose purpose is "the legacy `effort` changes nothing" keeps that purpose on the Lo-to-Hi pair; an arm that relied on the same model passing becomes a `same model` arm. S264's "sonnet on both sides" arm is the case `model-score-helpers.sh` already flags.
+- New arms (amend S972-S983 where they fit; new IDs only from the orchestrator's range): the Module gives `fail … same model` for the same table model at a higher effort and a higher score, for two runtime ids mapped to one table model, and for equal scores on one model; `fail … score not higher` for equal scores on two models; `pass … score higher, different model` for a strictly higher different model; precedence (same model at a higher score is `same model`); the gate prints nothing on `pass` and `floor not met: … same model` / `… score not higher` on `fail`; gate 2 gives `evidenced` and `not-evidenced` for the same pairs and the section-2 label; the AC3 arm: a Review marker whose `floor-basis` names a maintainer decision still gets the finding.
+- Statement checks for section 6 and 7 (AC1, AC3-AC6, AC9, AC10), and S980 widened to the old wording #699 owns: `Intelligence Index`, `artificialanalysis`, `date read` and `index score` in `role-contracts/SKILL.md`; `Different model not required` and `a different model is not required` in `ORCHESTRATOR.md`, `model-choice` and `pre-merge-review`; `score at least` and `score below` in `lib/model-scores.sh` and the three skills. S980's comment about #699 owning them goes.
+- S591's behaviour model in `temporary-panel-645.py` (`clean_evidence`, `floor_oracle`, `INDEX`): evidence becomes a table row (model, effort or `unrecorded` for the author, score); the `date` arms retire; a member without an effort is unresolved; equal scores still settle (`>=`). `test/behavior/temporary-panel-scenarios.md` S591 and its "dated index evidence" sentence follow; `TEST-SCENARIOS.md` S591 follows.
+- Mutation controls: the `-ge` predicate restored (an equal-score pair passes) and the identity check removed (a same-model higher-score pair passes) must each turn the new arms red.
+
+**12. Developer's part.** Sections 1, 2, 3 (copy), 4 (copy), 6 and 7; then the re-pins of section 10 that are the Developer's. Affected-case evidence for D6 is section 9's whole set (511 cases), each run alone, and the stamp run with the OB28 change in place.
+
+**AC consistency.** No AC is contradicted. For Product: AC8 lists "the Reviewer section" of `role-contracts`, which states no floor at `416d35d`, so its expected result is no change (as for `dispatch-economy`); AC8's search list should say whether `WORKFLOW-ADOPTION.md` is "live contract text" (open question 1 decides the row itself). PRD F88 should name the section-1 reason texts if it lists them.
+
+**Open questions for the maintainer.**
+1. *This repository's own adoption rows (reserved: an adoption answer).* `WORKFLOW-ADOPTION.md:21` (`quality-review-before-merge`, meaning v4, "the floor is judged on the model alone") and `:33` (`process-model-choice`, meaning v2, "effort is no longer recorded") describe re-confirmations at the old meanings. #735 moved the versions to 5 and 3, so the hook re-surfaces both rows. Whether and when this repository re-confirms them at v5 and v3, and with what text, is the maintainer's adoption decision; the design does not write it.
+2. *Contract text (reserved, as for every #907 change).* Sections 1-7 and the panel pair are proposals for the maintainer's merge.
+
+No other question is the maintainer's: the predicate order, the reason texts, the row label and the OB28 Given are Architect decisions inside A96.
+
+**IDs.** None assigned here. New S scenarios, if QA needs them, take IDs from the orchestrator's range.
+
+**Violated when:** `ms_compare` passes an equal score, the same table model at any effort, or two ids mapped to one table model; the reason set holds anything but `same model` and `score not higher`; `score at least` or `score below` survives; the gate or gate 2 compares models without the Module; OR28, OR29, the panel text, OB28 or the pair file differ by a byte from this addendum; the panel gets the strict-and-different rule; F71, `skills/merge-risk-panel/` or a file under `policy/` changes; a Meaning version moves again; a pin of section 10 is taken before Review approves X; a statement check is derived from the sketch's wording.
