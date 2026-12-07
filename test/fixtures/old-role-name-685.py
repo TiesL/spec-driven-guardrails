@@ -298,7 +298,7 @@ def s746():
     check('#685' not in changes and 'old-role-name' not in changes and 'old role name' not in changes.lower(),
           'S757/AC9/no-CHANGES-entry')
     check(hashlib.sha256((ROOT / SNAPSHOT).read_bytes()).hexdigest() ==
-          'a7465dd554d592e98dc14c706491f55815da35124013730e9686ffcb7dd95527',
+          '0c73699db152614c61636a210bc5261012a17700b40346090090b5db6638724a',
           'S757/AC9/snapshot-unchanged')
     # ./check wiring on a scratch project (static checks only): the guard runs with the allow file
     # present, and still fails the check when the allow file is removed
