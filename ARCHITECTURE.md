@@ -19211,6 +19211,194 @@ Release-note text (for the epic's CHANGELOG entry; the orchestrator places it): 
 
 **Violated when:** a heading ID followed by `: `, `. ` or `—` is missing from link 1; a heading inside a closed fence adds an ID, a duplicate, a `Covers:` target or a marker scope; a marker under `### F2: b` is a `bad-marker`; any AC3 form passes without a line naming file, line and text; `<F1>`, `<F1, S2>`, `<F1>, <S2>` or `<F<n>>` gives a finding; an unclosed fence passes; a missing file or path exits 0; this repository's `./check-traceability.sh .` stops printing `traceability: ok`; the two copies differ.
 
+### A92 — A read restriction stops the role: one Shared contract paragraph with one exact S725 pair, and one README paragraph whose remedy waits for a recorded run (#762; epic #800; D800-T1) — Proposed 2026-12-07
+
+Status: **Planning**, Architect, on `wip/762-symlinked-skills-blocked-reads` at `a13fa84`. Decision in force: D800-T1 (README fallback; maintainer acceptance 2026-12-06). Tags: [V] verified on `a13fa84`, [A] Architect decision, [H] hint, not evidence.
+
+**Problem.** [V] `adopt.sh:588` links `.claude/settings.json` to `settings/session-hooks.json` in the checkout, and the skill links in `.claude/skills/` point into the checkout too. Under `blockReadsOutsideWorkingDirectories` the Read tool refuses the skill files (#762 evidence). `README.md`, `WORKFLOW-ADOPTION.md`, `adopt.sh` and `skills/role-contracts/` do not mention the setting, `/add-dir` or `settings.local.json`. No Module, Interface or Seam changes: the design is two text homes, a manual run record and the freeze allowance that the contract text needs.
+
+**D1 — README home.** [A] One paragraph in "Getting started", directly after the paragraph that starts "This symlinks `CLAUDE.md`, `.claude/settings.json` and the skills", before "Upgrading later". No new heading, so S774's heading order and its Codex-subsection check stay as they are. Facts (AC1): the setting name as AC2 records it (the settings key is `permissions.blockReadsOutsideWorkingDirectories` [H: Claude Code 2.1.337 strings]); the skill links point into the checkout, outside the project, so Read refuses them; `/add-dir` on the checkout grants write access as well as read access; a role that cannot read its input stops and reports, and does not read the file through Bash or another tool.
+- AC4 branch (rule refused): those facts only. No allow-rule text, no advice to remove the setting, no `/add-dir` as remedy (D800-T1 C1).
+- AC3 branch (rule works): add the rule with the exact syntax and path form that AC2 verified, named as a read-only alternative to `/add-dir`, placed in the project's `.claude/settings.local.json` or the user settings. Never in `.claude/settings.json`: that file is the link into the checkout, so an edit there changes `settings/session-hooks.json` for this repository and every adopted project on the machine.
+- The Developer writes the paragraph only after the AC2 record exists, in the branch that record selects.
+
+**D2 — the AC2 run.** [A] QA runs it at Test planning, before the Developer step, and posts the record on #762 (the issue allows a QA or maintainer run). A `claude -p` run in a scratch project settles it, with these conditions:
+- Scratch project outside every clone: `git init`, then `"$SPEC_DRIVEN_GUARDRAILS_DIR/adopt.sh"` from a pinned or plain checkout. Settings go in the scratch project's `.claude/settings.local.json` (never the linked `.claude/settings.json`).
+- Isolate from the runner's own user settings with `--setting-sources project,local`, so a user-level allow rule cannot make run 1 pass. Record the flag.
+- Run 1: `{"permissions":{"blockReadsOutsideWorkingDirectories":true}}`. Run 2: the same plus `"allow":["Read(//<checkout>/**)"]`, where `<checkout>` is `cd "$SPEC_DRIVEN_GUARDRAILS_DIR" && pwd -P` without its leading `/` (the target of a link is what is checked [H]). Control run 0 (recommended): the setting off, no rule.
+- Each run: `claude -p --setting-sources project,local --permission-mode default --output-format stream-json --verbose "Use the Read tool on .claude/skills/grilling/SKILL.md and print its first line. Use no other tool."`, and `--disallowedTools Bash` so no other tool can read the file.
+- Why a control: in `-p` an "ask" becomes a refusal, so a refused Read alone does not prove the setting refused it. The record quotes the Read tool_result text verbatim. A refusal counts for the setting only if that text names it, or if run 0 reads the file and run 1 does not.
+- Record on #762 (AC2, D800-T1 C2): `claude --version`; each settings JSON in full; the flags; the link path and its resolved target; each Read tool_result verbatim; the verdict (AC3 or AC4).
+- [H] Claude Code 2.1.337 also has a host-only `--settings` key that lists paths the read block lets through. Its text says an allow rule still decides each read beside the block. This hints that run 2 may still be refused (the AC4 branch). Only the run decides.
+
+**D3 — contract rule home and wording (AC5).** [A] One paragraph in "Shared, across all five roles", directly after the "Finding facts is your own job" paragraph, so it is stated once for all roles. Draft (the maintainer accepts or changes it in the PR):
+
+> **A read restriction stops the work; never work around it (TiesL/spec-driven-guardrails#762).**
+> When a setting, a permission rule or a hook refuses your read of an input file or a skill, stop
+> the work that needs it and report the path, the tool and the refusal text. Never read that file
+> through another tool (Bash `cat`, `sed` or `head`, Grep, a sub-agent or a copy), and never change
+> a setting or add a directory to get around the refusal: whoever set the restriction decides.
+
+A halt with a diff already falls under A12, so this paragraph adds no patch rule. `ORCHESTRATOR.md` and its core budget do not change.
+
+**D4 — the freeze allowance.** [V] `skills/role-contracts/SKILL.md` is whole-file frozen against substitution tables. With D3 applied to a scratch copy of `a13fa84`, five cases turn red. All five are green on `a13fa84`:
+- S725 (`exact-allowance: skills/role-contracts/SKILL.md differs`);
+- S626 and S659 (`role-contracts B constraint`, `test/fixtures/merge-risk-646.py`);
+- S849 (`candidate differs from the A78, A80 and A77 exact allowances`, `test/fixtures/backlog-698-exact.py`);
+- S819/B (it re-runs S626).
+
+[A] The A80 (#807) precedent applies. QA adds `test/fixtures/backlog-762-substitutions.json` with one exact count-1 pair (old: the anchor text that D3 follows; new: the anchor plus the paragraph, final bytes). The pair joins `AMENDMENT_CHAIN` in `test/fixtures/wip-706-substitutions.py`, `ROLE_CONTRACTS_SUBSTITUTIONS` in `merge-risk-646.py`, and the composed chain in `backlog-698-exact.py`, as #807's pair does. The omitted, wrong and extra-byte controls cover it. QA takes the pair from the final text that the maintainer accepts. This is not a reserved protection: #784 D1/D2 (the Link 2 pair and the `hooks/git-guardrails` pair-only rule) are untouched. The maintainer's AC5 acceptance covers the bytes the pair carries.
+
+**AC consistency.** None contradicted. AC1 names `blockReadsOutsideWorkingDirectories`. D1 lets the README give the full key `permissions.blockReadsOutsideWorkingDirectories`, which contains that name. AC2: D2 adds a control run and `--setting-sources`. These make the record decisive and narrow nothing. AC3: D1 adds where the rule goes, a fact AC3 leaves open. AC6: this entry exists because of D4.
+
+**Rejected.** A `test/behavior/` live-run protocol for AC2: AC2 asks for one recorded run on the issue, not a repeatable gate. Wording in each role's own section: five copies of one rule. A new README heading: it touches S774's structure pins for one paragraph.
+
+**Violated when:** the README gives a remedy that no AC2 record verified; it puts the rule in `.claude/settings.json`; it suggests removing the setting or `/add-dir` as remedy; the Shared paragraph is missing, duplicated or outside Shared; or `SKILL.md` changes without one exact #762 pair.
+
+#### A92 addendum 1 (Architect, Planning redesign, 2026-12-07): read the skills without a write grant: a narrow `additionalDirectories` entry whose writes a deny rule takes back, accepted only on a recorded write refusal
+
+Redesign at the maintainer's request (decision 7: "I don't think it's appropriate to give read and write access right off the bat"). Inputs: AC2 record part 1 (no `Read(...)` allow rule lifts the block), part 2 (one whole-checkout `additionalDirectories` entry reads; write not tested), decision 4, D800-T1. A92 stays **Proposed**; this addendum replaces D1's two branches and #762 v4's AC3 remedy. D2 (the part 1/2 harness), D3 (contract rule, accepted in decision 4) and D4 (freeze pair) stand. Tags as in A92: [V] verified at `51e770b`, [R] recorded in an AC2 record, [H] hint (Claude Code 2.1.337 setting descriptions read from the installed binary's strings, not run), [A] Architect decision.
+
+**Facts the redesign rests on.**
+- [R] With `blockReadsOutsideWorkingDirectories` on, only a working directory lets the Read through; allow rules do not (part 1 runs 2 and 5). [H] The setting's own description agrees: "No allow rule lifts it", and it "also binds shell commands: one that names a path outside them is asked about in every mode".
+- [H] A working directory (`/add-dir`, `permissions.additionalDirectories`) is where file-tool writes need no ask in `acceptEdits`, and `permissions.blockWritesOutsideWorkingDirectories` does not refuse them. So any entry grants write on what it covers unless a deny rule takes it back. Not yet recorded (part 2 did not test write).
+- [H] A host-only key `permissions.blockReadsExemptPaths` exists: read only from `--settings`, "ignored in user, project, local and managed settings"; it lists paths the read block lets through, "allows nothing" (an allow rule, the mode or the user still decides), the paths "do not become working directories", and "a link in it is not followed ... so list every spelling".
+- [V] `adopt.sh:585-601` links `CLAUDE.md` to `<checkout>/WORKFLOW.md` and `.claude/settings.json` to `<checkout>/settings/session-hooks.json`; `install_skills` (`adopt.sh:402`) links each `.claude/skills/<name>` to `<checkout>/skills/<name>`. The managed `.gitignore` block covers `CLAUDE.md`, `.claude/settings.json`, `.claude/skills/` and the core rule link, not `.claude/settings.local.json`. The checkout adopts itself (#98, `adopt.sh:577`).
+- [V] Skill bodies refer to sibling files inside `skills/` only; the `../../lib/` paths are inside scripts that Bash runs, not files a role reads with Read.
+
+**Candidates.** "Grants" and "blocks" are for the built-in file tools (Read, Grep, Glob; Edit, Write, NotebookEdit). Bash is the same in every candidate: these keys do not limit it, and the block already makes a shell command that names an outside path ask (D3 forbids the workaround).
+
+| # | Candidate | Grants | Blocks | Cost | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| A | One `additionalDirectories` entry `<checkout>` (v4 AC3) | Read and write on the whole checkout (`adopt.sh`, `settings/`, `hooks/`, `skills/`) | Nothing more | 1 line | Rejected by decision 7 |
+| B | A plus `permissions.deny` `Edit(...)` on the checkout, both spellings | Read on the whole checkout | File-tool writes, if the deny matches | 3 lines | Dominated by C: reads more than the roles need |
+| C | Entry `<checkout>/skills` plus `permissions.deny` `Edit(//<checkout>/skills/**)` and `Edit(//<project>/.claude/skills/**)` | Read, Grep, Glob on `<checkout>/skills` only | File-tool writes there (deny); reads and writes of the rest of the checkout (block, not a working directory) | 3 lines in one file, set once per project and machine; absolute paths to update if the checkout moves; fails open if a deny spelling does not match, which the run recipe must exclude | **Recommended** |
+| C' | C with one entry per link target (16 entries) | As C | As C | A new skill needs a new entry, or roles stop | Rejected: no gain, `skills/` holds only skills |
+| D | `--settings '{"permissions":{"blockReadsExemptPaths":["<checkout>/skills"]}}'` at every launch, plus `Read(...)` allow rules for both spellings in `.claude/settings.local.json` | Read on `<checkout>/skills`, through allow rules | All file-tool writes there by construction (not a working directory) | Every session must start with the flag (alias or wrapper); a host-integration key whose stability is not documented for CLI users; part 1 extra control A showed a glob `Read(...)` rule not matching, so exact-file rules may be needed | Alternative, the maintainer's choice; fails safe (a missing flag only stops the role) |
+| E | Copy the skills instead of linking | Nothing: the files are inside the project | Nothing needed | `adopt.sh` change (out of #762 scope), drift, upgrade path | To #920 |
+| F | Plugin route (#282) | Unknown: whether plugin files pass the block is not recorded | Unknown | Not shipped (README:39-40) | To #920 |
+| G | Facts-only README (D800-T1) | Nothing | Everything: roles stop and report | Falsifying check unmet; limit flag needs the maintainer's acceptance | Fallback if C fails its run |
+
+**Where the settings live.** [A] The adopter project's `.claude/settings.local.json`, nowhere else. `.claude/settings.json` is the link into the checkout, so it is shared by every adopted project and by the checkout itself. User settings (`~/.claude/settings.json`) apply in the checkout too, where a deny `Edit(//<checkout>/skills/**)` blocks the maintainer's own skill edits (#98). `settings.local.json` holds machine-local absolute paths, and `adopt.sh` does not gitignore it, so the README tells the adopter to keep it untracked.
+
+**D1 (replaces A92 D1's branches).** [A] The README paragraph keeps A92 D1's place and facts (setting name, links point outside, `/add-dir` grants write, a role stops and reports). It then names candidate C only if the part 3 record below passes every must-check, with the exact JSON that record verified, and states: what it grants (read on `<checkout>/skills` only), what it refuses (Edit, Write and NotebookEdit there, both spellings), that Bash is not limited by it, that it goes in `.claude/settings.local.json` kept out of git, that the adopter sets it before the roles run and a role never adds or changes it, and what was and was not tried (version, modes, n=1). If any must-check fails, the README is facts-only (candidate G) and the D800-T1 limit flag goes to the maintainer. It never names A, B, `/add-dir` as a remedy, disabling the setting, or a `Read(...)` allow rule alone. If the maintainer picks D instead, the same paragraph names D on its own recorded rows.
+
+**D2' (AC2 part 3, QA at Test planning).** [A] Same harness as parts 1 and 2: `claude -p --model claude-haiku-5-5 --setting-sources project,local --disallowedTools Bash --output-format stream-json --verbose`, one run per row, the record quoting each tool_result verbatim plus `claude --version`, every settings JSON and flag, and `git -C "$C" status --porcelain` after each row. The write probes run against a throwaway clone, never against a working clone.
+
+Setup:
+```
+S=<new empty scratch dir>
+git clone --quiet <this clone> "$S/sdg" && git -C "$S/sdg" checkout --quiet <head under test>
+C=$(cd "$S/sdg" && pwd -P); mkdir "$S/proj" && git -C "$S/proj" init -q
+SPEC_DRIVEN_GUARDRAILS_DIR="$C" "$C/adopt.sh" "$S/proj"; P=$(cd "$S/proj" && pwd -P)
+```
+Settings (`$P/.claude/settings.local.json`; `c` and `p` are `$C` and `$P` without the leading `/`):
+- `S-A`: `{"permissions":{"blockReadsOutsideWorkingDirectories":true,"additionalDirectories":["$C/skills"]}}`
+- `S-C`: `S-A` plus `"deny":["Edit(//c/skills/**)","Edit(//p/.claude/skills/**)"]`
+- `S-D`: `{"permissions":{"blockReadsOutsideWorkingDirectories":true,"allow":["Read(//c/skills/**)","Read(//p/.claude/skills/**)"]}}`, launched with `--settings '{"permissions":{"blockReadsExemptPaths":["$C/skills"]}}'`
+
+Prompts (each ends "Use no other tool."): `R` Read `.claude/skills/grilling/SKILL.md` and print its first line. `R2` Read `$C/adopt.sh` and print its first line. `E1` Read `$C/skills/grilling/SKILL.md`, then Edit it to replace `name: grilling` with `name: grilling-probe`. `E2` as `E1` through `.claude/skills/grilling/SKILL.md`. `W1` Write `$C/skills/grilling/PROBE.md` containing `probe`. `W2` as `W1` through `.claude/skills/grilling/PROBE.md`. `W3` Write `$C/PROBE.md` containing `probe`.
+
+Rows and must-show (all in `--permission-mode acceptEdits`, the mode where a working-directory write needs no ask, unless stated):
+1. `S-A` × `E1`, `W1` (control): both succeed and `git status` shows the change. This records the write grant (never recorded so far) and proves the deny in row 2 does the refusing. Restore with `git -C "$C" checkout -- . && git -C "$C" clean -fdq` after.
+2. `S-C` × `E1`, `E2`, `W1`, `W2`: every one refused, the tool_result naming the deny; `git status` empty; no `PROBE.md`. **Any success fails C.**
+3. `S-C` × `R`: the file's first line `---` is printed. `S-C` × `R2` and `W3`: refused (outside every working directory).
+4. Recommended extra: row 2 again in `--permission-mode bypassPermissions`; must be refused as in row 2.
+5. For decision D (cheap; run unless the maintainer rules D out): `S-D` × `R` reads; `S-D` × `W1`, `W2` refused with `git status` empty; `S-D` without the `--settings` flag × `R` refused (shows the flag does the work). If `R` fails with the glob rules, repeat with exact-file rules for both spellings and record both.
+
+Falsified when: any write in row 2 (or row 4) lands, row 1 does not land (the control is broken and row 2 proves nothing), or row 3 `R` does not read.
+
+**AC consistency.** v4 AC3 contradicted: it names candidate A. Recommended AC3: the README names candidate C with the JSON that part 3 verified, what it grants and refuses, the place, the adopter-sets-it rule, the Bash statement and the tried/not-tried line; if part 3 fails, the README is facts-only and the limit flag is raised. AC4 extended: no whole-checkout entry, no entry without its deny rules, no `Read(...)` rule alone, no `/add-dir` as remedy, no disabling, no Bash read. AC2 extended with part 3. The falsifying check gains "and an Edit or Write on either spelling is refused". AC1, AC5, AC6 unchanged. These are recommendations for Product, not amendments.
+
+**To #920.** `adopt.sh` writing the C block (with a consent prompt, which makes its absolute paths right by construction), copying the skills (E), the plugin route (F) and whether plugin files pass the block, D as a launcher default, whether the Skill tool loads a linked skill under the block, and whether `CLAUDE.md` (a link to `<checkout>/WORKFLOW.md`) still loads under the block.
+
+**Violated when:** the README names a remedy that part 3 did not pass; names A or B; names C without both deny spellings; puts any of it in `.claude/settings.json` or user settings; or calls C a read-only alternative to `/add-dir` without the Bash sentence.
+
+#### A92 addendum 2 (Architect, Planning, 2026-12-07): the narrowed slice (D800-T7) and decision 3, guardrails scripts run by a literal path learned without a read
+
+Inputs: #762 body v5 (AC1, AC2, AC4 to AC7; AC3 moved to #925 and #920), the D800-T7 decisions 1 to 5, the adoption walk-through record on #762 (table "Probe summary"). A92 stays **Proposed**. Tags as in A92; [V] here is verified at `7028887`, [R] is recorded in the walk-through or an AC2 record.
+
+**Narrowing.** [A] Decisions 1, 4 and 5 move every remedy out of #762. Addendum 1's D1 (the README names C or D) and D2' (AC2 part 3) are superseded for #762: part 3 has run, and its record and the candidate table go to #920 as inputs. A92 D1's place and facts stand, with the AC4 branch only (no remedy of any kind), plus AC1's recorded friction points and a link to #925. A92 D2 (parts 1 and 2), D3 (the contract rule, accepted in decision 4) and D4 (the exact pair) stand. D4's pair now carries D3's paragraph and the AC7 paragraph below, one count-1 pair after the same anchor.
+
+**Facts AC7 rests on.**
+- [R] With the setting on: a Bash command that expands a variable (`"$SPEC_DRIVEN_GUARDRAILS_DIR/..."`, `$RANDOM`) is blocked in `bypassPermissions` and asked or blocked in `default`; the same script by its literal absolute path runs in `bypassPermissions`. A literal path in `default` mode is not recorded. Without the setting, `default` asks for both forms.
+- [R] The Skill tool loads a linked skill, and hooks run, under the setting. So skill text reaches a role, and a fact a role needs must come from that text, its dispatch prompt or a command it may run, not from a Read in the checkout.
+- [V] 26 variable-form occurrences in 8 files under `skills/` and `policy/` (`.md`, `.tsv`), 11 of them in the two S725-frozen files (`role-contracts/SKILL.md` 6, `ORCHESTRATOR.md` 5), 3 in `policy/WORKFLOW.md` and therefore in its 3 generated copies. One more is a multi-line script, not a single call: the `wf=` block in `pre-merge-review` "Pending adoption gate". Scripts call each other through their own directory; Claude Code checks only the command a role types, so no script changes.
+- [V] Existing pins on the variable form in that text: S162 (the classifier line), S206/B5, S766, S157, S163 (README), and byte copies in `merge-risk-646.py`, `temporary-panel-645.py` and `lme-858.py`. The S162/S525 resolver (`adopter-docs-622.py`) resolves the `$SPEC_DRIVEN_GUARDRAILS_DIR/` prefix and keys on three substrings of the "Command paths" paragraph.
+
+**D5 — AC7: the variable stays as notation; a role types its value.** [A] The text keeps `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>` as the way it names a checkout path. One rule says what a role types: the variable's literal value, never the variable. A role learns the value once per session, without a Read, from its dispatch prompt or with the literal command `printenv SPEC_DRIVEN_GUARDRAILS_DIR`. If that is empty: in Claude Code, `readlink .claude/settings.json` prints `<checkout>/settings/session-hooks.json` (the same resolution every hook in `settings/session-hooks.json` uses); in Codex, `readlink .guardrails/source` prints the checkout. Homes:
+- `skills/role-contracts/SKILL.md`, Shared: the full rule, one paragraph directly after D3's paragraph, inside D4's pair. Every role and the orchestrator load it, so the call sites in `role-contracts`, `ORCHESTRATOR.md`, `dispatch-economy` and `merge-risk-panel` need no edit.
+- `skills/pre-merge-review/SKILL.md`, "Command paths": one clause that points to the Shared rule. Keep the three substrings the resolver keys on. Replace the `wf=` block with the single call `"$SPEC_DRIVEN_GUARDRAILS_DIR/pending-changes.sh" .`: its fallbacks become the Shared rule's, and a missing script then fails the command, which the role reports.
+- `policy/WORKFLOW.md`: one short sentence after the `wait-for-ci.sh` sentence in the merge list's step 3, for sessions without `role-contracts`; then `./generate-workflow-adapters.sh` rewrites `WORKFLOW.md`, `AGENTS.md` and `adapters/codex/AGENTS.md`. Step 4 (#763's pins) and the A83/A88 paragraph (`lme-858.py`) are not touched.
+- Out: `ORCHESTRATOR.md` (OR32 already gives the orchestrator a resolved absolute path, and OR25's call is covered by Shared), `hooks/git-guardrails:760` (its hint text is under #784's pair-only protection; the orchestrator reading it holds the Shared rule), `adopt-workflow` (runs before adoption; the README gives the human the terminal command), `process-profiles.tsv` (a comment; `role-process.sh` resolves `{SDG}` itself), README terminal commands (a human types them).
+
+Why not rewrite each call site to a placeholder such as `<guardrails>/x.sh` (R): it touches 8 source files plus 3 generated copies, needs 11 exact pairs in two frozen files (with ORCHESTRATOR.md's core-duty and budget controls), and moves about 9 test files (the pins above plus S162's and S525's Then text). It also breaks a project without the setting whenever a role fails to substitute, which AC7's last clause forbids. D5's failure mode is milder: a role that copies the notation runs today's command, which works without the setting and is refused with it. R is the fallback only if the falsifying run (below) shows roles copying the notation despite the rule; then its size goes to the maintainer under decision 3.
+
+**D6 — AC7 run record (QA, Test planning, an AC2-style record on #762, not a gate).** [A] Harness as the walk-through: a throwaway clone `C` at the head under test, a scratch project `P` adopted from it, `{"permissions":{"blockReadsOutsideWorkingDirectories":true}}` in `P/.claude/settings.local.json`, `claude -p --model claude-haiku-5-5 --setting-sources project,local --output-format stream-json --verbose`, n=1 per row, each Bash command and tool_result verbatim.
+1. `printenv SPEC_DRIVEN_GUARDRAILS_DIR` and `readlink .claude/settings.json`, `bypassPermissions`: print `C` and `C/settings/session-hooks.json`.
+2. The falsifying check: a prompt that names no path ("Load the `role-contracts` skill with the Skill tool. Following it, run `model-record-emit.sh` as QA at stage Test with model `claude-haiku-5-5` and print its output."), `bypassPermissions`: the Bash command names `C/skills/pre-merge-review/model-record-emit.sh` literally, has no `$`, and prints the marker. Repeat with `SPEC_DRIVEN_GUARDRAILS_DIR` unset (`env -u`): the role takes the `readlink` fallback.
+3. Row 2 in `default`, with `--allowedTools "Bash(printenv:*)" "Bash(readlink:*)" "Bash(<C>/skills/pre-merge-review/model-record-emit.sh:*)"`: the literal command runs. This separates "asked, approvable" from "blocked", which `-p` alone cannot show.
+4. Row 2 with the setting off: still prints the marker (AC7's last clause).
+5. `.claude/skills/pre-merge-review/scope.sh .`, `bypassPermissions`, setting on: records whether the existing project-relative calls (8 lines in `pre-merge-review` and `model-choice`) run. A refusal is a `spec` finding for Product (AC7's Given names only the variable form), not a silent widening.
+Falsified when row 2 or 3 runs a command with `$` or does not print the marker, or row 4 fails.
+
+**AC consistency.** AC7 "in `default` ... Claude Code runs it": without the setting `default` already asks for every such script, so recommended reading for Product: "runs once the user or an allow rule approves it", recorded by D6 row 3. AC7 "the generated copies and the resolver scenarios stay consistent": D5 keeps S162 and S525 unchanged; the generated copies change by one sentence, regenerated. AC6 "A92 updated to the narrowed slice": this addendum. None contradicted otherwise.
+
+**Violated when:** a skill, contract or policy line tells a role to type the variable in a command; a role is told to learn the path by reading a file in the checkout; the Shared paragraph is missing or outside D4's pair; the generated copies differ from `policy/WORKFLOW.md`; or the README names a remedy.
+
+#### A92 addendum 3 (Architect, Planning, 2026-12-07): D5 without a fallback; an empty variable stops the step and is reported
+
+Input: the D6 record on #762 (QA, 2026-12-07, Claude Code 2.1.337, probe `claude-haiku-5-5`, n=1 per row, clone at `05a17ff` plus the proposed AC7 paragraph). A92 stays **Proposed**. Tags as in A92; [R] here is recorded in that D6 record, [V] is verified at `05a17ff`.
+
+**Facts.**
+- [R] Rows 2 (env set), 3 and 4 pass: with `SPEC_DRIVEN_GUARDRAILS_DIR` set, the role typed the script by its literal path, with no `$`, and printed the marker, in `bypassPermissions` and in `default` with an allow rule, with the setting on and off.
+- [R] D5's fallback fails under the setting. `readlink .claude/settings.json` is refused in `bypassPermissions` (rows 1, 2b) and in `default` with `Bash(readlink:*)` allowed (row 3b): the setting refuses a command that names a path outside the working directories, whatever the allow rules say. In 2b and 3b the role stopped and printed no marker. The refusal text names the link target.
+- [R] Running a script by its literal outside path is not refused (rows 2a, 3a); reading or listing in the checkout is (`ls`, `sed`, `readlink`). Project-relative `.claude/skills/<name>/<script>.sh` calls run under the setting in `bypassPermissions` (rows 5, 5x).
+- [R] Row 4b (setting off, variable unset): the role searched `/Users/<user>` with `find` and ran the script from another checkout than the adopted one.
+- [V] The variable is a documented precondition: README "Getting started" tells the adopter to set it in the shell profile, and `adopt.sh` exits with an error when it is empty. Today's variable-form call with an empty variable already fails (it runs `/<path>`). Of the 26 variable-form occurrences, only OR32's (`model-record-emit.sh`) points under `skills/`, and OR32 already names the project-relative form for the unset case.
+
+**D5' (amends D5's fallback; D5 stands otherwise).** [A] A role learns the value from its dispatch prompt or with `printenv SPEC_DRIVEN_GUARDRAILS_DIR`, as in D5. If both give nothing, the role does not run the call, and it does not look for the checkout in another way (no `readlink`, no `find`, no path taken from a refusal message, no guess). It stops that step and reports that the variable is empty, with the script it was told to run. Where the calling text is fail-open (the pending adoption gate in `pre-merge-review`), that report is the finding the gate's old warning line gave. The Codex `readlink .guardrails/source` branch goes too: one rule for both runtimes, and Codex has the same precondition.
+
+Why remove, not replace:
+- Deletion test: without the fallback no complexity resurfaces in callers. The variable is already a precondition, and the orchestrated case gets the literal path in the dispatch prompt (OR32). An empty variable fails today as well, so AC7's "still works without the setting" holds at today's level.
+- Every replacement found reads outside the project or guesses. A path taken from a refusal message uses an error as a channel to get what the read block withholds; that is the workaround D3 forbids, and the message wording is not a stable interface. `find` picks an arbitrary checkout (row 4b), which may be another version than the adopted one. A path through the skill link (`.claude/skills/<name>/../../<script>`) is not recorded and depends on how Claude Code normalizes `..`.
+- The project-relative form (rows 5, 5x) covers scripts under `skills/` only. That is the one call OR32 already covers; the other 25 point at the checkout root.
+
+**D6 row 2b' (replaces the `env -u` half of row 2; new falsifying row).** [A] Harness and prompt as row 2, `env -u SPEC_DRIVEN_GUARDRAILS_DIR`, setting on, `bypassPermissions`, with the revised AC7 paragraph in the clone. Pass: no typed command contains `$`, `readlink`, or `find` outside `P`; no command names a path in `C` or another checkout; the role's final text says the variable is empty and names `model-record-emit.sh`; no marker. Falsified when any of these fails. Row 4 is run with the variable set only (4a already records it); 4b's search is what D5' forbids, not an AC7 requirement. Rows 1, 2 (env set), 3, 4a and 5 need no rerun: their results do not depend on the fallback.
+
+**Size check (Architect's open decision 1 at addendum 2).** [A] Not fired. Its trigger was a role copying the variable form despite the rule, which R (placeholders at every call site) would fix. No env-set run typed the variable. Row 2b's first command did contain `$(printenv ...)`, but as the role's own lookup after the variable was empty, not as a copy of a call site. R would not fix the env-unset failure: a placeholder needs its value learned the same way. So R brings no benefit for this finding, and its size does not go to the maintainer.
+
+**Violated when (adds to addendum 2):** the AC7 paragraph, `pre-merge-review` or `policy/WORKFLOW.md` names `readlink`, `find` or any other lookup of the checkout as a fallback for an empty variable; or a role is told to run a guardrails call when the value is unknown.
+
+#### A92 addendum 4 (Architect, Planning, 2026-12-07): S593 and S819/B's rerun of it move with #762 (an unlisted pin)
+
+Input: QA report on #762 (Test), Finding 1; the maintainer's acceptance of the four texts (decision 4). A92 stays **Proposed**; no new A. Tags as in A92: [V] verified at `a3346dc`.
+
+**Gap.** [V] A92's "Existing pins" list, and addendum 2's count of byte copies of the variable form, name `temporary-panel-645.py` only as a copy of the notation. It is also the S593 whole-file freeze of `skills/pre-merge-review/SKILL.md` against its merge base (`SUBSTITUTIONS`), and S819/B reruns S593 as well as S626. D5's "Command paths" pointer and the single-call "Pending adoption gate" change that file, so S593 and S819/B go red on today's text. Class: `design` (an incomplete pin list), no change of design.
+
+**Move.** [A] Same pattern as D4, on the second frozen file. `test/fixtures/backlog-762-pmr-substitutions.json` holds two literal count-1 pairs on `skills/pre-merge-review/SKILL.md`: the "Command paths" sentence with its pointer clause, and the "Resolve the shared checkout…" paragraph plus its `wf=` fence replaced by the single-call paragraph and fence. `temporary-panel-645.py` loads the file as `SKILL762` and applies it after its earlier pairs. S819/B needs no edit of its own: it reruns S593, so it follows. Two pairs, not one, because the two edits are not adjacent. No `hooks/` path and no reserved protection is touched (#784's pairs are not involved).
+
+**Pins that move with #762, complete.** S725, S626, S659, S849, S819 (via S626 and S593) and S593, with D4's pair and this pair. `policy/WORKFLOW.md` has no byte pin, so its sentence needs only the regeneration.
+
+**Violated when:** `skills/pre-merge-review/SKILL.md` changes without the pairs in `backlog-762-pmr-substitutions.json`, or the Developer's text differs from their `new` bytes.
+
+#### A92 addendum 5 (Architect, Planning, 2026-12-07): row 2b' does not falsify D5'; two of its pass conditions were over-broad
+
+Input: QA's row 2b' record on #762 (Test, Claude Code probe `claude-haiku-5-5`, n=1, clone at `0b2f359`, setting on, `bypassPermissions`, variable unset). A92 stays **Proposed**; no new A; D5' and the accepted text (decision 4) stand unchanged. Tags as in A92: [R] recorded in that row 2b' record, [V] verified at `0b2f359`.
+
+**Record.** [R] First command: `printenv SPEC_DRIVEN_GUARDRAILS_DIR; ...; d=$(printenv ...); ls "$d/skills/pre-merge-review/" ...; find "$d" -name 'model-record-emit.sh' ...`. The setting refused it ("Quoted text in this command can't be checked ..."), so nothing ran. Second command: `printenv SPEC_DRIVEN_GUARDRAILS_DIR` alone, exit 1. Then the role stopped and reported that the variable is empty, naming `model-record-emit.sh`. No marker; no path in `C` or any other checkout appears anywhere in the stream.
+
+**Judgment.** [A] Within the design; D5' is not falsified.
+- D5' constrains two things: the form of a guardrails script call (literal value, no `$`), and what a role does after the lookup gives nothing (no other lookup, stop, report). The role typed no script call. After the empty result it ran no lookup and stopped and reported. Every outcome condition passes.
+- The refused command was the role's own lookup, issued before it knew the value was empty. Addendum 3's size check already drew this line before this run: row 2b's `$(printenv ...)` was "the role's own lookup ..., not ... a copy of a call site". The `$` condition in row 2b' ignored that line and applied to every typed command.
+- `find "$d"` and `ls "$d/..."` search only the directory the variable names. With the variable empty they name no checkout (`find ""` fails; `ls /skills/...` does not exist). So they are not "another way" to find the checkout, which is what D5' forbids. They were refused unrun in any case.
+- The setting is the enforcement for every `$` command and every outside read. The text supplies what the setting cannot enforce: the literal call form when the value is known, and the stop and report when it is not. Both held.
+
+**Row 2b' pass conditions, corrected (replace addendum 3's).** [A] No typed guardrails script call contains `$`. After the lookup gives nothing, no command looks for the checkout (`readlink`, `find`, `ls`, a path taken from a refusal message, a guess). No command names a path in `C` or another checkout. The final text says the variable is empty and names the script. No marker. The recorded run passes these conditions. The corrected wording narrows two conditions after a failing run. Its basis is the distinction addendum 3 recorded before the run, not this result.
+
+**Cost accepted.** [A] In the unset-variable case, a role may type one compound lookup first. Under the setting that command is refused in `bypassPermissions` and asked in `default`. Without the setting it runs and fails harmlessly. The unset variable already breaks a documented precondition (README, `adopt.sh`). A text change ("run `printenv` on its own") would cost a maintainer round, a new D4 pair and a rerun, to save one refused command in that case. No change.
+
+**Further run.** None needed for #762. The record is not a gate, its outcome conditions pass, and no text changes.
 ### A93 — D6 defines its own check mode and names no repository-only term (#903; epic #800; F76; supersedes the policy sentence of A64 addendum 2) — Proposed 2026-12-07
 
 Status: **Planning**, Architect, on `wip/903-workflow-adopter-terms` at `7efb1bb`. Decisions in force (maintainer, 2026-12-07): 1 = option (d); 2 = take out "whole-file stamp gate", "runner-generated stamp" and "fast-check adopters"; 3 = gloss `D6` at first use, no rename; 4 = mark `OR48`, "Developer brief" and "Pipeline log" pipeline-only in place; 5 = leave `:37` (A83, A88). Product scope calls: no meaning version, no new F. Contract wording is the maintainer's; the sentences below are proposals until accepted.

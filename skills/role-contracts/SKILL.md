@@ -859,6 +859,19 @@ or a dispatched sub-agent, never asked of the decision-maker. Only a genuine dec
 preference, a trade-off, a judgment call only that person can make) goes to them, and several
 open decisions get batched in one round rather than trickled out one at a time.
 
+**A read restriction stops the work; never work around it (TiesL/spec-driven-guardrails#762).**
+When a setting, a permission rule or a hook refuses your read of an input file or a skill, stop
+the work that needs it and report the path, the tool and the refusal text. Never read that file
+through another tool (Bash `cat`, `sed` or `head`, Grep, a sub-agent or a copy), and never change
+a setting or add a directory to get around the refusal: whoever set the restriction decides.
+
+**Run guardrails scripts by their literal path (TiesL/spec-driven-guardrails#762).** Where a skill
+or contract writes `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`, type the variable's value in the command,
+never the variable or any other `$` expansion: a read-restricted project refuses or asks about such
+a command. Take the value from your dispatch prompt, or run `printenv SPEC_DRIVEN_GUARDRAILS_DIR`
+once. If neither gives a path, do not look for the checkout another way: stop that step and report
+that the variable is empty, naming the script.
+
 **Commit and push per logical step on the work item's shared WIP branch, without asking** (A11).
 One shared working branch per work item, `wip/<issue>-<slug>`, not per role: checkpoint logical steps to its same-named remote. The PR branch is `feature/<issue>-<slug>` or `fix/<issue>-<slug>`; never check it out for work or attach a PR (including a draft) to WIP. The Developer promotes completed D6-green segments; the orchestrator promotes existing already-green commits before Review. Use explicit fast-forward SHA pushes; partial or failing work only checkpoints. D6 requires a clean exact committed head, `./check --no-tests`, every affected case named in the brief, and current OR48(1) behavior evidence. Record the full SHA, exact commands and results. No worktree-per-role. A role that creates a clone, worktree, scratch directory or stash names it in its stage report (path or stash SHA, base ref, head SHA); it never removes one — removal is the orchestrator's (see Running the pipeline, Temporary role resources). Never merge into
 `main`, release, force-push, or run a destructive git operation — that stays human-only (A2).

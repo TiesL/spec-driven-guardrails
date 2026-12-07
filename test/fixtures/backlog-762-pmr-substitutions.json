@@ -1,0 +1,15 @@
+{
+  "provenance": "#762 A92 D5 and addendum 3: the Command paths pointer and the single-call Pending adoption gate in skills/pre-merge-review/SKILL.md, two literal count-1 pairs on the S593 byte pin (temporary-panel-645.py). The wording is the Architect's proposal; a changed wording changes only `new` here.",
+  "changes": {
+    "skills/pre-merge-review/SKILL.md": [
+      [
+        "`\"$SPEC_DRIVEN_GUARDRAILS_DIR/<path>\"` from the project's checkout.\n",
+        "`\"$SPEC_DRIVEN_GUARDRAILS_DIR/<path>\"` from the project's checkout, with the variable typed as its literal value (`role-contracts`, Shared, \"Run guardrails scripts by their literal path\").\n"
+      ],
+      [
+        "Resolve the shared checkout from the active adapter (or the session's local\n`SPEC_DRIVEN_GUARDRAILS_DIR`), then run the same public check:\n\n```bash\np=\"$(pwd)\"\nwf=\"${SPEC_DRIVEN_GUARDRAILS_DIR:-}\"\nif [ -z \"$wf\" ] && [ -d \"$p/.guardrails/source\" ]; then\n  wf=\"$(cd \"$p/.guardrails/source\" && pwd -P)\"\nelif [ -z \"$wf\" ]; then\n  target=\"$(readlink \"$p/.claude/settings.json\" 2>/dev/null)\"\n  wf=\"$(dirname \"$(dirname \"$target\")\")\"\nfi\nif [ -x \"$wf/pending-changes.sh\" ]; then\n  \"$wf/pending-changes.sh\" \"$p\"\nelse\n  echo \"warning: pending adoption check unavailable; restore local adoption\" >&2\nfi\n```\n",
+        "Run the same public check from the project's checkout (Command paths above):\n\n```bash\n\"$SPEC_DRIVEN_GUARDRAILS_DIR/pending-changes.sh\" .\n```\n"
+      ]
+    ]
+  }
+}

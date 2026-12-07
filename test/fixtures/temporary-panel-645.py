@@ -2381,12 +2381,17 @@ SKILL759 = (
      b'\n'
      b'Both checks fail open without `gh` or network: a warning, not a block \xe2\x80\x94\n'),
 )
+# #762 (A92 D5 and addendum 3): the "Command paths" pointer and the single-call "Pending adoption
+# gate", two literal count-1 pairs held in their own JSON (the proposed wording, not learned from
+# the candidate). Not a hooks/ path: no reserved protection is touched.
+SKILL762 = tuple((o.encode(), n.encode()) for o, n in json.loads(
+    (Path(__file__).with_name('backlog-762-pmr-substitutions.json')).read_text())['changes']['skills/pre-merge-review/SKILL.md'])
 SUBSTITUTIONS = {
     'skills/pre-merge-review/SKILL.md': (
         (b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
          b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
         (LINK2_ANCHOR, b'\n\n' + LINK2_PARAGRAPH + LINK2_ANCHOR),
-    ) + SKILL759,
+    ) + SKILL759 + SKILL762,
     'hooks/agent-dispatch.py': (
         (b'("Fullstack Developer", "Developer", "Implementation")',
          b'("Developer", "Developer", "Implementation")'),

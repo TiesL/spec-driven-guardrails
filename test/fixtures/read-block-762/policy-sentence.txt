@@ -1,0 +1,1 @@
+In this and every other guardrails script call, type `$SPEC_DRIVEN_GUARDRAILS_DIR` as its value (`printenv SPEC_DRIVEN_GUARDRAILS_DIR`), not as the variable: a read-restricted project blocks a command that expands a variable (#762). If it prints nothing, stop and report it; do not search for the checkout.

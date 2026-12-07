@@ -14104,15 +14104,16 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Case file: `test/cases/s750_role_process_wait_fields.sh`.
 - Red-before-green: red on this head (no launcher). The Codex `continued=no rule=OR13` assertion added for A69 addendum 3 is green on 7634028 by nature. The Codex `agent` and `tools` values depend on the event names that probe P4 settles; only presence and shape are asserted.
 
-### S751 — The Module changes no session and depends on no unreleased work (#716; AC10)
+### S751 — The Module changes no session (#716; AC10)
 **Covers:** F75
-- Given: this branch's change set against its main merge base (tracked changes and untracked files); `session-context.sh` and four fixture projects answering `process-model-routing` yes, no, pending and absent; planted repositories for the scan controls.
-- When: the added lines of every changed file are scanned for the two AC10 references (the opt-in marker file and the rules-directory path; assembled from fragments so this scenario and its case file do not hold them; A64 to A66 are on `main` since v0.9.0 and are no longer unreleased work, so they are not scanned), the changed paths are listed, the session text files are searched for the Module's name, and the session output is compared across answers.
-- Then: the scan finds nothing; none of `session-context.sh`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `route-child.sh`, `CHANGES.md`, `hooks/`, `settings/`, and the cases of S713 and S309 is changed (S318 was retired by A66, #750); no session text file names `role-process`; `session-context.sh --runtime claude|codex` is byte-identical for the four answers. Controls: each reference planted in an added line, and in a new untracked file, is flagged; a clean change (including `A64`, `A65`, `A66`, `A67` and `A660`) is not.
-- Falsifier: a changed file names one of the references; a session file or the case file of S713 is edited to make the Module fit; the session output differs by answer.
-- Test seam: `git diff`, `git ls-files -o`, `session-context.sh` on fixtures. Skipped with a note on a clone without a main ref.
+- Given: `session-context.sh`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and the `agent-dispatch` hook; four fixture projects answering `process-model-routing` yes, no, pending and absent.
+- When: the session text files are searched for the Module's name, and the session output is compared across answers.
+- Then: no session text file names `role-process`; `session-context.sh --runtime claude|codex` is byte-identical for the four answers.
+- Falsifier: a session file names the Module; the session output differs by answer.
+- Test seam: file reads and `session-context.sh` on fixtures.
 - Case file: `test/cases/s751_role_process_module_inert.sh`.
-- Red-before-green: this is a preservation scenario: green on this head and it must stay green (`tdd-seams`). Its controls show the scan can go red; S713 itself is rerun by the Developer. A69 addendum 3 (AC10 as Product rewrote it): the A64 to A66 scan and the S318 case path are gone.
+- Red-before-green: this is a preservation scenario: green on this head and it must stay green (`tdd-seams`); S713 itself is rerun by the Developer. A69 addendum 3 (AC10 as Product rewrote it): the A64 to A66 scan and the S318 case path are gone.
+- Amendment #735 (D11-b; A97 addendum 4, applying A65 addendum 8): the change-set arms are retired: the scan of the branch's added lines (and untracked files) against its merge base for the two AC10 references, its planted controls, and the list of files that must be untouched (`session-context.sh`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `route-child.sh`, `CHANGES.md`, `hooks/`, `settings/`, the cases of S713 and S309). They were #716's PR-scoped proof of AC10, not a durable property, and #735 must change `ORCHESTRATOR.md` (OR28, OR29, OR31), `orchestrator-rules.tsv` and `CHANGES.md`. The title no longer says "depends on no unreleased work", and the scenario no longer skips on a clone without a main ref. `session-text-silent-*` and `session-output-*` stay as they were.
 
 ### S752 — The docs state what the Module does and does not do, item for item, and the launch example runs as written (#716; AC11, AC7 docs half, AC2 example)
 **Covers:** F75
@@ -17279,3 +17280,73 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - When: the scan of S1002-S1006 runs on them.
 - Then: the four copies carry the same D6 paragraph and the sample passes every group (the scan is satisfiable). Repository-only terms in a paragraph without `D6` raise nothing; the same terms in an appended sentence with `D6` are reported; a file without a D6 paragraph is reported, not passed.
 - Seam: the scoped sentences and `wf903.py paragraph`; case `test/cases/s1007_d6_scan_scope_and_copies.sh`.
+
+### S1010 — the README states the recorded facts of the read-restricted case (#762 AC1)
+**Covers:** F9, F37
+- Given: `README.md`, the text between the paragraph that starts "This symlinks `CLAUDE.md`, `.claude/settings.json` and the skills" and the line "Upgrading later:".
+- When: an adopter reads it.
+- Then: it names `blockReadsOutsideWorkingDirectories`; says the skill links point outside the project so Read refuses the skill files; says Read also refuses the templates, policy files and `.claude/rules/` files; says the Skill tool, the Claude Code hooks and the native git hooks were observed to work; says `/add-dir` on the checkout grants write access as well as read access; ties the limits to #925 and links it; says a role that cannot read its input stops and reports, and does not read it through Bash or another tool. One regex group per named fact, not per wording. The proposed paragraph in a scratch copy passes; each fact removed from it is reported by name.
+- Seam: the README region through `test/fixtures/read-block-762.py`; case `test/cases/s1010_readme_blocked_reads_facts.sh`.
+
+### S1011 — the README names no remedy and no unrecorded friction (#762 AC4)
+**Covers:** F9, F37
+- Given: the same README region as S1010.
+- When: it is checked for what it offers and claims.
+- Then: it has no `Read(...)` allow rule, no `additionalDirectories` entry, no `blockReadsExemptPaths`, no `.claude/settings.local.json`, no `allow` key, no advice to disable the setting; every `/add-dir` sentence is the write-access fact and no instruction; every sentence that names Bash refuses the read; the only Claude Code version it names is the recorded 2.1.337. Each of these planted in a scratch copy of the proposed paragraph is reported by name.
+- Seam: the README region; case `test/cases/s1011_readme_offers_no_remedy.sh`.
+
+### S1012 — the README paragraph sits between the two anchors, alone, under no new heading (#762 AC1; A92 D1)
+**Covers:** F9, F37
+- Given: the same README region as S1010.
+- When: its structure is read.
+- Then: it is exactly one paragraph, it names the setting, and it holds no heading (S774 keeps the heading order). A region with a new heading, with a second paragraph, or with no paragraph is reported.
+- Seam: the README region; case `test/cases/s1012_readme_paragraph_place.sh`.
+
+### S1013 — the role contracts stop the work on a refused read and forbid circumvention (#762 AC5)
+**Covers:** F9, F37
+- Given: `skills/role-contracts/SKILL.md`, section "Shared, across all five roles".
+- When: a role reads the paragraph directly after the "Finding facts is your own job" paragraph.
+- Then: it says that when a setting, permission rule or hook refuses the read of an input file or skill, the role stops the work; reports the path, the tool and the refusal text; never reads the file through another tool; never changes a setting; never adds a directory. It exists once, in Shared, directly after the Finding-facts paragraph. Each fact removed in a scratch copy is reported by name; a duplicate, a copy outside Shared and a misplaced copy are reported. The exact bytes are pinned by S1015 and S725.
+- Seam: the paragraph through `test/fixtures/read-block-762.py`; case `test/cases/s1013_contract_read_restriction_rule.sh`.
+
+### S1014 — the role contracts tell a role to run guardrails scripts by their literal path and to stop when the variable is empty (#762 AC7; A92 D5 prime)
+**Covers:** F9, F37
+- Given: the same Shared section as S1013.
+- When: a role reads the paragraph directly after the S1013 paragraph.
+- Then: it says to type the variable's value in the command and never the variable or another `$` expansion, and why (a read-restricted project refuses or asks about such a command); the value comes from the dispatch prompt or `printenv SPEC_DRIVEN_GUARDRAILS_DIR`; if neither gives a path the role does not look for the checkout another way, stops that step and reports that the variable is empty, naming the script. It has no `readlink`, no `find`, no `.guardrails/source`, no Codex branch and no read of a file in the checkout. Each fact removed and each of those planted in a scratch copy is reported by name.
+- Seam: the paragraph through `test/fixtures/read-block-762.py`; case `test/cases/s1014_contract_literal_path_rule.sh`.
+
+### S1015 — the contract text enters the S725 chain as one exact pair carrying both Shared paragraphs (#762 AC5, AC7; A92 D4)
+**Covers:** F9, F37
+- Given: `test/fixtures/backlog-762-substitutions.json`, the `AMENDMENT_CHAIN` of `test/fixtures/wip-706-substitutions.py` and `skills/role-contracts/SKILL.md`.
+- When: the pair is checked.
+- Then: the pair file changes only `SKILL.md`, with one pair whose new text is the anchor followed by exactly two paragraphs that pass the S1013 and S1014 facts; the chain lists #762 and the S725 table carries the pair; `SKILL.md` carries the new text once. A pair file with two pairs, another path, a new text not starting at the anchor, one paragraph, no `printenv` or a `readlink` fallback is reported; a `SKILL.md` without the new text, with it twice or with one byte changed is reported. S725, S626, S659, S849 and S819 keep their whole-file freezes and move with the pair.
+- Seam: the pair file, the chain and the file through `test/fixtures/read-block-762.py`; case `test/cases/s1015_contract_pair_exact.sh`.
+
+### S1016 — "Command paths" in pre-merge-review points to the Shared literal-path rule and keeps the resolver's keys (#762 AC7)
+**Covers:** F9, F37
+- Given: the "**Command paths.**" paragraph of `skills/pre-merge-review/SKILL.md`.
+- When: S162 and S525 resolve the variable form and a role reads the paragraph.
+- Then: it keeps the three raw substrings the resolver keys on (`**Command paths.**`, `physical guardrails checkout`, `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`) and names `role-contracts`, Shared and the literal value. Each key and the pointer removed in a scratch copy is reported. S593 keeps its whole-file freeze of the file and moves with the two literal pairs in `test/fixtures/backlog-762-pmr-substitutions.json`.
+- Seam: the paragraph through `test/fixtures/read-block-762.py`; case `test/cases/s1016_command_paths_pointer.sh`.
+
+### S1017 — the "Pending adoption gate" runs one call with no variable assembly (#762 AC7; A92 D5 prime)
+**Covers:** F9, F37
+- Given: the "## Pending adoption gate" section of `skills/pre-merge-review/SKILL.md`.
+- When: a role follows it.
+- Then: the section has one fenced block with one command line, `"$SPEC_DRIVEN_GUARDRAILS_DIR/pending-changes.sh" .`, and no `wf=`, `$(`, `readlink` or `.guardrails/source`. Each planted in a scratch copy, and a second call line, is reported.
+- Seam: the section through `test/fixtures/read-block-762.py`; case `test/cases/s1017_pending_gate_single_call.sh`.
+
+### S1018 — the policy says to type the variable's value and to stop when it is empty (#762 AC7; A92 D5 prime)
+**Covers:** F9, F37
+- Given: step 3 of "Wrapping up" in `policy/WORKFLOW.md`, for sessions that do not load `role-contracts`.
+- When: a session reads the sentence after the `wait-for-ci.sh` sentence.
+- Then: it says to type the variable as its value (`printenv SPEC_DRIVEN_GUARDRAILS_DIR`), not as the variable; says a read-restricted project blocks a command that expands a variable; says that if it prints nothing the session stops and reports, and does not search for the checkout. It has no `readlink`, no `find` and no `.guardrails/source`. Each fact removed and each of those planted in a scratch copy is reported by name.
+- Seam: the sentence through `test/fixtures/read-block-762.py`; case `test/cases/s1018_policy_literal_value_sentence.sh`.
+
+### S1019 — the policy sentence is the same text in all four copies, and the copies are in sync (#762 AC7)
+**Covers:** F9, F37
+- Given: `policy/WORKFLOW.md`, `WORKFLOW.md`, `AGENTS.md` and `adapters/codex/AGENTS.md`.
+- When: the sentence is read in each, and `./check-workflow-adapters.sh` runs.
+- Then: all four hold the same sentence. In a scratch copy of the tracked tree, with the sentence in the policy file and dropped from one generated copy, the adapter check reports drift and the copy is reported as lacking the sentence; after `./generate-workflow-adapters.sh` the four texts are equal and the adapter check passes; one word changed in one copy is reported.
+- Seam: step 3 of the four files through `test/fixtures/read-block-762.py`, and `check-workflow-adapters.sh`; case `test/cases/s1019_policy_sentence_in_all_copies.sh`.

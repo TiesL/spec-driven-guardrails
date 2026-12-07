@@ -43,7 +43,7 @@ A re-review after a trivial-fix commit (`Fix cost`, `role-contracts`) limits new
 
 **Command paths.** Bare `skills/` and `templates/` paths below are relative to
 the physical guardrails checkout, not the adopted project. Invoke them as
-`"$SPEC_DRIVEN_GUARDRAILS_DIR/<path>"` from the project's checkout.
+`"$SPEC_DRIVEN_GUARDRAILS_DIR/<path>"` from the project's checkout, with the variable typed as its literal value (`role-contracts`, Shared, "Run guardrails scripts by their literal path").
 
 ## Review depth: quick vs thorough
 
@@ -328,23 +328,10 @@ the `SessionStart` hook, a single notice easy to scroll past mid-session
 and never re-surfaced at PR time. Found via #238 (`portfolio-mgt-agents`):
 8 applicable rows sat unanswered and unmentioned across two merged PRs.
 
-Resolve the shared checkout from the active adapter (or the session's local
-`SPEC_DRIVEN_GUARDRAILS_DIR`), then run the same public check:
+Run the same public check from the project's checkout (Command paths above):
 
 ```bash
-p="$(pwd)"
-wf="${SPEC_DRIVEN_GUARDRAILS_DIR:-}"
-if [ -z "$wf" ] && [ -d "$p/.guardrails/source" ]; then
-  wf="$(cd "$p/.guardrails/source" && pwd -P)"
-elif [ -z "$wf" ]; then
-  target="$(readlink "$p/.claude/settings.json" 2>/dev/null)"
-  wf="$(dirname "$(dirname "$target")")"
-fi
-if [ -x "$wf/pending-changes.sh" ]; then
-  "$wf/pending-changes.sh" "$p"
-else
-  echo "warning: pending adoption check unavailable; restore local adoption" >&2
-fi
+"$SPEC_DRIVEN_GUARDRAILS_DIR/pending-changes.sh" .
 ```
 
 Any output is a finding in the PR, one row per line — not a hard block
