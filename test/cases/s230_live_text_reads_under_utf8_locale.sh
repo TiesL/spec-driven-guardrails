@@ -347,15 +347,17 @@ done
 
 # --- gate: a legacy effort holding a byte is ignored in both locales (#424) ---
 # Before #424 the Review effort `low<bytes>` went through effort_rank's tr. Now
-# no effort is read at all: Implementation `opus`/`high`, Review `opus`/`low<bytes>`
+# no effort is read at all: Implementation `sonnet`, Review `opus`/`low<bytes>`
 # gives no finding and no stderr, the same under LC_ALL=C and a UTF-8 LANG.
+# (#699, F88: Implementation was `opus` too; a Review on Implementation's table
+# model is a `same model` finding, so the pair is now Lo to Hi.)
 for name in $byte_names; do
   ph="$(placeholder_of "$name")"
   rm -f "${FAKE_GH_DATA:?}"/*.json
   json_pr "$FAKE_GH_DATA/pr-246.json" "Fix #239: something" "Closes #239"
   json_comments "$FAKE_GH_DATA/reviews-246.json" "<!-- model-record: stage=Review model=\"opus\" effort=\"low${ph}\" launch-effort=\"high\" floor-basis=\"ok\" -->"
   json_comments "$FAKE_GH_DATA/comments-239.json" "$(rec Discovery sonnet)"
-  json_comments "$FAKE_GH_DATA/comments-246.json" "$(rec Planning sonnet)" "$(rec Test sonnet)" "$(rec Implementation opus)"
+  json_comments "$FAKE_GH_DATA/comments-246.json" "$(rec Planning sonnet)" "$(rec Test sonnet)" "$(rec Implementation sonnet)"
   gate_run C
   c_out="$GATE_OUT"
   md_has "$c_out" "model-record:" && fail "S230 gate effort/$name — a legacy effort low+bytes must produce no finding under LC_ALL=C (#424), got: $c_out"
@@ -406,7 +408,7 @@ for name in $byte_names; do
   ce "Closes #265" "$(mk Planning claude-sonnet-5 medium)
 $(mk Test "claude-sonnet-5${b}" medium)
 $(mk Implementation claude-sonnet-5 medium)
-$(mk Review claude-sonnet-5 medium "$FB")
+$(mk Review claude-opus-5 medium "$FB")
 <!-- pre-merge-review:done sha=$SHA -->" "$(mk Discovery claude-sonnet-5 low)" >/dev/null 2>&1
   ce_run_to C "$SANDBOX/ce.c.out" "$SANDBOX/ce.c.err"
   c_rows="$(ce_status_of "$SANDBOX/ce.c.out" 1)/$(ce_status_of "$SANDBOX/ce.c.out" 2)/$(ce_status_of "$SANDBOX/ce.c.out" 3)"
@@ -425,7 +427,8 @@ two="Closes #265, closes #266"
 for name in $byte_names; do
   b="$(bytes_of "$name")"
   for other in low high; do
-    ce "$two" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Review claude-sonnet-5 "low${b}" 'floor-basis="x"')" "$(mk Review claude-sonnet-5 "$other" 'floor-basis="x"')" >/dev/null 2>&1
+    # #699 (F88): the Review markers name the other legacy model (Lo to Hi), so row 2 can be evidenced
+    ce "$two" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Review claude-opus-5 "low${b}" 'floor-basis="x"')" "$(mk Review claude-opus-5 "$other" 'floor-basis="x"')" >/dev/null 2>&1
     ce_run_to C "$SANDBOX/ce.c.out" "$SANDBOX/ce.c.err"
     [ "$(ce_status_of "$SANDBOX/ce.c.out" 2)" = "evidenced" ] || fail "S230 collector-effort/$name/$other — baseline under LC_ALL=C: a legacy effort 'low'+bytes against '$other' is no conflict (#424), row 2 evidenced, got '$(ce_status_of "$SANDBOX/ce.c.out" 2)'"
     ce_compare "collector-effort/$name/$other"

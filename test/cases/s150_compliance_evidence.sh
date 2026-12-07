@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S150 — The compliance-evidence collector reports what the artifacts
 # actually show (issue #296).
-# Covers: F34
+# Covers: F34, F88
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -99,10 +99,12 @@ ac1_mask() { printf '%s\n' "$1" | sed '4d'; }
   diff <(ac1_mask "$expected_ac1") <(ac1_mask "$output_ac1") >&2 || true
 }
 case "$(printf '%s\n' "$output_ac1" | sed -n 4p)" in "| $GATE2_LEAD"*) : ;; *) fail "S150 AC1 — row 2 should lead with '$GATE2_LEAD'" ;; esac
-[ "$(row_status "$output_ac1" 2)" = "evidenced" ] || fail "S150 AC1 — gate 2 should be evidenced, got '$(row_status "$output_ac1" 2)'"
+# #699 (A97 addendum 6; F88): the worked example's Review runs on Implementation's model, so the
+# pair is the same model and gate 2 is not-evidenced; the legacy same-model-exception changes nothing.
+[ "$(row_status "$output_ac1" 2)" = "not-evidenced" ] || fail "S150 AC1 — gate 2 should be not-evidenced (same model, #699), got '$(row_status "$output_ac1" 2)'"
 case "$(row_evidence "$output_ac1" 2)" in
-  *'claude-sonnet-5'*35*) : ;;
-  *) fail "S150 AC1 — gate 2 evidence should quote the model and its table score (35): $(row_evidence "$output_ac1" 2)" ;;
+  *'claude-sonnet-5'*35*'same model'*) : ;;
+  *) fail "S150 AC1 — gate 2 evidence should quote the model, its table score (35) and 'same model': $(row_evidence "$output_ac1" 2)" ;;
 esac
 assert_table_shape "S150 AC1" "$output_ac1"
 
@@ -211,7 +213,7 @@ status_ac3a=$?
 [ "$status_ac3a" -eq 0 ] || fail "S150 AC3a — expected exit 0 with a missing stage, got $status_ac3a"
 assert_table_shape "S150 AC3a" "$output_ac3a"
 [ "$(row_status "$output_ac3a" 1)" = "not-evidenced" ] || fail "S150 AC3a — expected gate 1 not-evidenced when stage=Test is missing, got '$(row_status "$output_ac3a" 1)'"
-[ "$(row_status "$output_ac3a" 2)" = "evidenced" ] || fail "S150 AC3a — gate 2 should be unaffected by a missing stage 1 marker"
+[ "$(row_status "$output_ac3a" 2)" = "$(row_status "$output_ac1" 2)" ] && [ "$(row_status "$output_ac3a" 2)" = "not-evidenced" ] || fail "S150 AC3a — gate 2 should be unaffected by a missing stage 1 marker (the AC1 verdict, not-evidenced for the same model under #699), got '$(row_status "$output_ac3a" 2)'"
 [ "$(row_status "$output_ac3a" 3)" = "evidenced" ] || fail "S150 AC3a — gate 3 should be unaffected"
 [ "$(row_status "$output_ac3a" 4)" = "evidenced" ] || fail "S150 AC3a — gate 4 should be unaffected"
 
@@ -634,11 +636,11 @@ assert_table_shape "S150 AC8g" "$output_ac8g"
 
 # --- Gate 2 negatives (finding (e)): "A stage=Review marker exists ->
 # evidenced" would pass the whole contracted suite without these.
-# Issue #424 (A33/A33a): the floor is judged on the model alone. The three
-# arms below used to be negatives (same model, Review at a LOWER effort:
-# not-evidenced); the legacy effort attribute is now read and ignored, so
-# each is `evidenced`. The remaining negative (no Review marker at all) is
-# the AC1-adjacent arms above and S190.
+# Issue #424 (A33/A33a) made the arms below `evidenced` (the floor on the
+# model alone, the legacy effort ignored). #699 (F88) makes them negatives
+# again, for another reason: the Review runs on Implementation's table model,
+# so gate 2 is not-evidenced and says `same model`, whatever the legacy effort
+# or exception says.
 
 # Same model, Review at a lower legacy effort, no exception at all.
 run_build_fake_gh "cccccccccccccccccccccccccccccccccccccccc" > "$FAKEGH_OUT" <<'GHEOF'
@@ -663,11 +665,12 @@ GHEOF
 fakebin_g2_same="$(cat "$FAKEGH_OUT")"
 output_g2_same="$(PATH="$fakebin_g2_same:$PATH" "$script" 279)"
 assert_table_shape "S150 gate2-negative (same model, no exception)" "$output_g2_same"
-[ "$(row_status "$output_g2_same" 2)" = "evidenced" ] || fail "S150 gate2 — same model, Review at a lower legacy effort, must be evidenced on the model alone (#424), got '$(row_status "$output_g2_same" 2)'"
+[ "$(row_status "$output_g2_same" 2)" = "not-evidenced" ] || fail "S150 gate2 — same model, Review at a lower legacy effort, must be not-evidenced (#699: same model), got '$(row_status "$output_g2_same" 2)'"
+case "$(row_evidence "$output_g2_same" 2)" in *"same model"*) : ;; *) fail "S150 gate2 — the same-model verdict must say 'same model': $(row_evidence "$output_g2_same" 2)" ;; esac
 
 # Same model, lower legacy Review effort, empty-reason legacy exception
 # (same-model-exception="") — an ignored attribute (#392 AC5); the verdict
-# is the model-only one (#424).
+# is the same-model one (#699).
 run_build_fake_gh "cccccccccccccccccccccccccccccccccccccccc" > "$FAKEGH_OUT" <<'GHEOF'
 case "$*" in
   __CALL_A__)
@@ -690,7 +693,7 @@ GHEOF
 fakebin_g2_empty="$(cat "$FAKEGH_OUT")"
 output_g2_empty="$(PATH="$fakebin_g2_empty:$PATH" "$script" 279)"
 assert_table_shape "S150 gate2-negative (empty-reason exception)" "$output_g2_empty"
-[ "$(row_status "$output_g2_empty" 2)" = "evidenced" ] || fail "S150 gate2 — an empty-reason legacy same-model-exception must not change the model-only verdict (evidenced), got '$(row_status "$output_g2_empty" 2)'"
+[ "$(row_status "$output_g2_empty" 2)" = "not-evidenced" ] || fail "S150 gate2 — an empty-reason legacy same-model-exception must not change the same-model verdict (not-evidenced, #699), got '$(row_status "$output_g2_empty" 2)'"
 
 # Amendment #735 (A97): gate 2 no longer folds label styles together. The
 # mapping is matched byte for byte, so "Sonnet 5" is not "claude-sonnet-5" and
@@ -1295,10 +1298,11 @@ assert_table_shape "S150 issue #302 Arm J (order 2)" "$output_ac302_positive2"
 # Arm K (issue #302 review round 1, R-3; reversed by #392 AC5 — same
 # model, differing LEGACY same-model-exception). Both closing issues carry
 # a `stage=Review` marker with the SAME model (and the same legacy effort)
-# (`claude-opus-5`, `medium`, matching the PR's own `stage=Implementation`),
-# but issue #265 carries a legacy `same-model-exception=` attribute and
-# issue #266 doesn't. The attribute is ignored completely now, so this is
-# NO disagreement: same model -> `evidenced`, regardless of issue order.
+# (`claude-opus-5`, `medium`; #699: the PR's own `stage=Implementation` is
+# `claude-sonnet-5`, so the pair passes on the table and only the exception
+# can matter), but issue #265 carries a legacy `same-model-exception=`
+# attribute and issue #266 doesn't. The attribute is ignored completely now,
+# so this is NO disagreement: `evidenced`, regardless of issue order.
 # (A disagreement on legacy effort alone is none either since #424: S190.)
 # =========================================================================
 run_build_fake_gh "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" > "$FAKEGH_OUT" <<'GHEOF'
@@ -1307,7 +1311,7 @@ case "$*" in
     printf 'HEAD\tcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n'
     printf 'STATE\tOPEN\n'
     printf 'TITLE\tCloses #265, closes #266\n'
-    printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
     printf ''
@@ -1340,7 +1344,7 @@ case "$*" in
     printf 'HEAD\tcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n'
     printf 'STATE\tOPEN\n'
     printf 'TITLE\tCloses #266, closes #265\n'
-    printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
     printf ''

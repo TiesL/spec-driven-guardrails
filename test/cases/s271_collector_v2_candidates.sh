@@ -35,7 +35,7 @@ for order in forward reverse; do
  if [ "$order" = forward ]; then cv_rows comments "$cv_early" "$(cv_mark Review)" "$cv_late" "$bad"; else cv_rows comments "$cv_late" "$bad" "$cv_early" "$(cv_mark Review)"; fi
  cv_run; cv_status 2 indeterminate; cv_has 2 stage=Review; cv_has 2 'no quoted, non-blank model'
  cv_base; cv_rows comments "$cv_late" "$(cv_mark Review)" "$cv_early" "$bad"; cv_run; cv_status 2 evidenced
- cv_base; cv_rows comments "$cv_late" "$(cv_mark Review claude-opus-5)" "$cv_early" "$(cv_mark Review)"; cv_run; cv_status 2 evidenced; cv_has 2 claude-opus-5; cv_has 2 claude-sonnet-5; cv_absent 2 "capability ordering isn't machine-checked"  # #735 (A97): the table judges the pair; the LATEST Review (opus) is the one quoted
+ cv_base; cv_rows comments "$cv_late" "$(cv_mark Review claude-opus-5)" "$cv_early" "$(cv_mark Review)"; cv_run; cv_status 2 evidenced; cv_has 2 claude-opus-5; cv_has 2 "$cv_impl_model"; cv_absent 2 "capability ordering isn't machine-checked"  # #735 (A97): the table judges the pair; the LATEST Review (opus) is the one quoted
 done
 cv_base; cv_rows comments "$cv_early" "$(cv_mark Review)" "$cv_late" "\`$(cv_mark Review claude-opus-5)\`"; cv_run; cv_status 2 evidenced
 # New comment must beat an older review despite endpoint append order.

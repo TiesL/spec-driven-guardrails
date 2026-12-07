@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # S977 — compliance-evidence.sh gate 2 judges the Review and Implementation pair through the Module: pass is evidenced, fail is not-evidenced, a gap is indeterminate, and the old model-alone texts are gone.
-# Covers: F87
+# Covers: F87, F88
 #
 # Issue #735 AC1, AC2 (A97, Mechanical). Seam: the collector's table (gate 2's row: status and evidence cell) for PR 279, against the recording fake gh of
 # S237, run from a SANDBOX CLONE that holds a FIXTURE table and mapping (S976 explains why a clone). Markers carry `launch-effort` except in the D2-ii arms (an author without one counts
-# at its model's highest row; a Review without one is indeterminate, `effort-unrecorded`; S973 owns the rule). Evidence for `evidenced` and `not-evidenced` quotes both table rows and both scores; for `indeterminate` it quotes the gap code. The predicate is `>=` in
-# #735's PR: the arms that depend on it are in ONE function, `ge_predicate_arms` (#699 rewrites it). The lookup-failure guard (A37) is unchanged, and
+# at its model's highest row; a Review without one is indeterminate, `effort-unrecorded`; S973 owns the rule). Evidence for `evidenced` and `not-evidenced` quotes both table rows and both scores; for `indeterminate` it quotes the gap code. #699 (A97 addendum 6, sections 1
+# and 2; F88) makes the predicate strict and different and gate 2's label say so: the arms are in ONE function, `sd_gate2_arms`, which also pins the
+# label byte for byte (the other collector cases check only its lead, test/compliance-evidence-fixture.sh). The lookup-failure guard (A37) is unchanged, and
 # `normalize_model` no longer decides this verdict (ids are compared through the mapping only).
 
 set -uo pipefail
@@ -45,7 +46,6 @@ has() { # <label> <needle>...
 check "reviewer row above the author's" evidenced "$(lm Implementation beta-1 high)$nl$(lm Review alpha-1 high "$FB")"
 has "pass evidence" "Fixture Beta" "Fixture Alpha" 40 50
 check "pass, models of two providers" evidenced "$(lm Implementation beta-1 max)$nl$(lm Review gamma-1 high "$FB")"
-check "pass, a higher effort of the same model" evidenced "$(lm Implementation alpha-1 low)$nl$(lm Review alpha-1 max "$FB")"
 
 # --- fail: not-evidenced, both rows and scores quoted --------------------------
 check "reviewer row below the author's" not-evidenced "$(lm Implementation alpha-1 high)$nl$(lm Review beta-1 high "$FB")"
@@ -107,11 +107,33 @@ check "one issue lookup fails, a failing pair on the PR" indeterminate "$(lm Imp
 check "no Review marker" not-evidenced "$(lm Implementation alpha-1 high)"
 check "unquoted model" indeterminate "<!-- model-record: stage=Implementation model=alpha-1 launch-effort=\"high\" -->$nl$(lm Review alpha-1 high "$FB")"
 
-# --- the #735 predicate (>=); #699 rewrites this function ------------------------
-ge_predicate_arms() {
-  check "equal scores pass under >= (#699 makes this not-evidenced)" evidenced "$(lm Implementation alpha-1 high)$nl$(lm Review gamma-1 high "$FB")"
-  check "an alias of the same model at the same effort passes under >= (#699: same model fails)" evidenced "$(lm Implementation alpha-1 high)$nl$(lm Review alpha-short high "$FB")"
+# --- the #699 predicate: strictly higher, on a different table model ------------
+sd_gate2_arms() {
+  local row
+  check "same model at a higher effort and a higher score (60 against 30)" not-evidenced "$(lm Implementation alpha-1 low)$nl$(lm Review alpha-1 max "$FB")"
+  has "same model evidence" "Fixture Alpha" 60 30 "same model"
+  check "same model at the same effort (equal scores on one model)" not-evidenced "$(lm Implementation alpha-1 high)$nl$(lm Review alpha-1 high "$FB")"
+  has "same model evidence (equal)" "same model"
+  check "two runtime ids mapped to one table model" not-evidenced "$(lm Implementation alpha-1 low)$nl$(lm Review alpha-short max "$FB")"
+  has "alias evidence" "same model"
+  check "equal scores on two models (50 against 50)" not-evidenced "$(lm Implementation alpha-1 high)$nl$(lm Review gamma-1 high "$FB")"
+  has "equal scores evidence" "Fixture Alpha" "Fixture Gamma" 50 "score not higher"
+  check "a lower score on another model" not-evidenced "$(lm Implementation alpha-1 high)$nl$(lm Review beta-1 high "$FB")"
+  has "lower score evidence" "score not higher"
+  check "a strictly higher score on another model" evidenced "$(lm Implementation beta-1 high)$nl$(lm Review alpha-1 high "$FB")"
+  has "pass evidence (strict)" "score higher, different model"
+  case "$(ev)" in *"score at least"* | *"score below"*) fail "S977 — a retired reason text is quoted: $(ev)" ;; esac
+  # AC3/AC7: a recorded maintainer decision in floor-basis does not make the pair evidenced
+  check "a Review on a recorded maintainer decision (same model) stays not-evidenced" not-evidenced \
+    "$(lm Implementation alpha-1 max)$nl$(lm Review alpha-1 max 'floor-basis="maintainer decision on #699: no higher-scoring model is available, so the same model reviews; same provider"')"
+  has "maintainer decision evidence" "same model"
+  # the row label states the strict rule (section 2), byte for byte
+  row="$(printf '%s\n' "$ce_out" | sed -n 4p)"
+  case "$row" in
+    "| Review more capable than Implementation (Review's score in the score table strictly higher than Implementation's, on a different table model) | "*) : ;;
+    *) fail "S977 — gate 2's row label must be the strict rule's, got: $row" ;;
+  esac
 }
-ge_predicate_arms
+sd_gate2_arms
 
 test_done

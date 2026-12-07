@@ -51,7 +51,7 @@ cv_has 1 stage=Planning; cv_has 2 stage=Review; cv_has 1 'no quoted, non-blank m
 for review in claude-sonnet-5 claude-opus-5; do
  authority_base; cv_rows issue265 "$cv_late" "$(cv_mark Review "$review")"; cv_run
  cv_status 1 evidenced; cv_status 3 evidenced
- if [ "$review" = claude-sonnet-5 ]; then cv_status 2 evidenced; else cv_status 2 evidenced; cv_has 2 claude-opus-5; cv_has 2 claude-sonnet-5; fi  # #735 (A97): the table judges the differing pair
+ if [ "$review" = claude-sonnet-5 ]; then cv_status 2 evidenced; else cv_status 2 evidenced; cv_has 2 claude-opus-5; cv_has 2 "$cv_impl_model"; fi  # #735 (A97): the table judges the differing pair
  cv_rows issue265 "$cv_older" "$(cv_mark Review "$review")"; cv_run; cv_status 2 evidenced
 done
 # Newest good Planning is cited; an older issue cannot displace the PR model.

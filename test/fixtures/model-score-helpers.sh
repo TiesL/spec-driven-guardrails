@@ -100,9 +100,10 @@ ms_clone() {
 # ms_run <function> args...: runs one Module function in a fresh bash, stdout and
 # stderr merged into ms_out, the status in ms_rc. A missing Module is its own,
 # clear failure (a red proof must be the scenario's reason, not a crash).
+# MS_MODULE_FILE, when set, names another Module file (S985's mutants only).
 ms_out="" ms_rc=0
 ms_run() {
-  local mod="$TEST_REPO_ROOT/$MS_MODULE_REL"
+  local mod="${MS_MODULE_FILE:-$TEST_REPO_ROOT/$MS_MODULE_REL}"
   if [ ! -r "$mod" ]; then ms_out="lib/model-scores.sh does not exist"; ms_rc=127; return 0; fi
   ms_out="$(LC_ALL=C bash -c '. "$1"; shift; "$@"' _ "$mod" "$@" 2>&1)"
   ms_rc=$?
@@ -125,6 +126,46 @@ ms_want() {
 }
 ms_first() { printf '%s' "$ms_out" | head -n 1; }
 
+# ---- #699 (A97 addendum 6, section 1): the strict-and-different predicate.
+# After both lookups are ok: the same table model fails as `same model`, whatever
+# the scores (checked first); else a strictly greater Review score passes with
+# the detail `score higher, different model`; else it fails as `score not higher`
+# (equal scores land here). `score at least` and `score below` are retired.
+# sd_predicate_arms runs S974's arms for that rule through ms_compare_t; every
+# broken arm calls `sd_bad <message>`, which the caller defines (S974 fails the
+# case, S985 counts the arms a mutant breaks).
+_sd_arm() { # <label> <verdict> <reason> <author-id> <author-effort> <reviewer-id> <reviewer-effort>
+  local v d
+  ms_compare_t "$4" "$5" "$6" "$7"
+  v="$(printf '%s\n' "$ms_out" | sed -n 1p)"
+  d="$(printf '%s\n' "$ms_out" | sed -n 2p)"
+  if [ "$v" != "$2" ]; then
+    sd_bad "$1 — author $4/${5:-<none>} against reviewer $6/$7: want '$2', got (rc=$ms_rc): $ms_out"
+    return 0
+  fi
+  case "$d" in
+    *": $3") : ;;
+    *) sd_bad "$1 — the detail must end in ': $3', got: $d" ;;
+  esac
+  case "$ms_out" in
+    *"score at least"* | *"score below"*) sd_bad "$1 — a retired reason text is printed: $ms_out" ;;
+  esac
+}
+sd_predicate_arms() {
+  # the same table model fails whatever the scores, and that check comes first
+  _sd_arm "same model at a higher effort and a higher score (60 against 30)" fail "same model" alpha-1 low alpha-1 max
+  _sd_arm "same model at the same effort (equal scores on one model)" fail "same model" alpha-1 high alpha-1 high
+  _sd_arm "two runtime ids mapped to one table model, higher score" fail "same model" alpha-1 low alpha-short max
+  _sd_arm "two runtime ids mapped to one table model, equal scores" fail "same model" alpha-1 high alpha-short high
+  _sd_arm "an author without an effort (highest row 60) against its own model" fail "same model" alpha-1 "" alpha-1 max
+  # another table model: strictly higher passes, equal or lower does not
+  _sd_arm "equal scores on two models (50 against 50)" fail "score not higher" alpha-1 high gamma-1 high
+  _sd_arm "a lower score on another model (40 against 50)" fail "score not higher" alpha-1 high beta-1 high
+  _sd_arm "a strictly higher score on another model, same provider (50 against 40)" pass "score higher, different model" beta-1 high alpha-1 high
+  _sd_arm "a strictly higher score on another model, other provider (50 against 45)" pass "score higher, different model" beta-1 max gamma-1 high
+  _sd_arm "an author without an effort counts at its highest row (50 against 45)" pass "score higher, different model" beta-1 "" alpha-1 high
+}
+
 # ---- Fixtures for the PRE-#735 scenarios that run the gate or gate 2 on a
 # ---- bundle with Implementation and Review markers (S150 S151 S183 S189 S195
 # ---- S196 S202 S230 S231 S271 S272 S273 S276). Those scenarios guard parsing,
@@ -141,9 +182,12 @@ ms_first() { printf '%s' "$ms_out" | head -n 1; }
 # ---- gives its Review marker `launch-effort="high"` (the legacy rows are
 # ---- `high`); an Implementation marker needs none (an author without an
 # ---- effort counts at its model's highest row, which is `high` here).
-# ---- Same-model pairs pass here only under #735's `>=`; #699's strict and
-# ---- different predicate makes them `floor not met`, and #699's QA revisits
-# ---- the arms that carry one (claude-sonnet-5 on both sides).
+# ---- #699 (A97 addendum 6, section 11): a same-model pair is `floor not met:
+# ---- ... same model` (gate) and `not-evidenced` (gate 2). An arm that expects a
+# ---- passing pair puts Implementation on Fixture Lo and Review on Fixture Hi; an
+# ---- arm whose purpose is "the legacy `effort` changes nothing" keeps that
+# ---- purpose on the Lo-to-Hi pair; an arm that relied on the same model passing
+# ---- is a `same model` arm.
 
 ms_legacy_table() {
   cat <<'TBL'
@@ -155,11 +199,14 @@ ms_legacy_table() {
 |---|---|---|---|---|---|
 | BetaCo | Fixture Lo | high | 35 | 2026-01-02 | vT1 |
 | BetaCo | Fixture Hi | high | 50 | 2026-01-02 | vT1 |
+| BetaCo | Fixture Base | high | 20 | 2026-01-02 | vT1 |
 TBL
 }
 
 # ms_legacy_mapping: `claude-sonnet-5` and its spellings are the low model,
-# `claude-opus-5` and `claude-opus-5-5` the high one. Byte-exact ids only: a
+# `claude-opus-5` and `claude-opus-5-5` the high one. #699: `claude-haiku-5` is a
+# model below both (Fixture Base), the default author of the collector-v2 cases
+# (test/fixtures/collector-v2-helpers.sh), whose Review defaults to Fixture Lo. Byte-exact ids only: a
 # spelling that the old normalize_model folded together is NOT listed unless a
 # scenario's own purpose needs it mapped.
 ms_legacy_mapping() {
@@ -167,6 +214,7 @@ ms_legacy_mapping() {
   printf 'runtime-id%stable-model\n' "$t"
   for id in claude-sonnet-5 sonnet Sonnet sonnet-x; do printf '%s%sFixture Lo\n' "$id" "$t"; done
   for id in claude-opus-5 claude-opus-5-5 opus Opus; do printf '%s%sFixture Hi\n' "$id" "$t"; done
+  printf 'claude-haiku-5%sFixture Base\n' "$t"
 }
 
 # ms_legacy_install <root>: the fixture table and mapping under <root>/policy,

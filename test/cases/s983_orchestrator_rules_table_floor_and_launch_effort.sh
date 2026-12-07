@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # S983 — OR28, OR29 and OR31 of the orchestrator's rules state the table-driven floor and the launch effort, OR29 is renamed to match, and the dispatch-line example shows the new fields.
-# Covers: F87
+# Covers: F87, F88
 #
 # Issue #735 AC2 (A95 Recording and Effort; A97 PR split: OR28, OR29, OR31, the name of OR29 in orchestrator-rules.tsv, the dispatch-line example in dispatch-economy). Seam: the rule
 # lines of skills/role-contracts/ORCHESTRATOR.md, the rule table, and the worked Pipeline log example. What an unrecorded effort resolves to (D2) is NOT pinned: no assertion
-# here says which row stands for it. Strictness, diversity and the per-job estimate are #699's (F88) and are not asserted. Not asserted either, because only the new
-# text can produce them: the sha256 of OR29's new line in test/fixtures/orchestrator-core-pins.tsv (S311 reads it; whoever writes the new OR29 line re-pins it in the same commit).
+# here says which row stands for it. Not asserted either: the sha256 of OR29's line in test/fixtures/orchestrator-core-pins.tsv (S311 reads it; the #699 pin is
+# section 8 of A97 addendum 6).
+#
+# Amended by #699 (A97 addendum 6, section 3; F88; AC1, AC3, AC6): OR28 and OR29 are the decided #699 lines of A97 addendum 2 ("#699's PR, recommended now"),
+# confirmed byte for byte by addendum 6. The two lines are copied below from the design, never derived from the candidate; the statement arms say what they carry:
+# Review strictly higher on a different table model, referral when none clears or a lookup gaps, model and effort an estimate per job (not fixed per role),
+# effort differentiation and parallelism situational for now.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -59,6 +64,26 @@ need "OR29 self-reported" OR29 '(self-reported|not verified|unverified|never (th
 # OR31: the emit command carries --launch-effort only when the launch set it
 need "OR31 flag" OR31 'model-record-emit' '--launch-effort' 'only when|only if|solely when'
 need "OR31 role" OR31 '--role'
+
+# #699: the two lines, exactly as A97 addendum 6 section 3 stipulates (copied from addendum 2's "#699's PR, recommended now")
+OR28_699="$(cat <<'EOF'
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+EOF
+)"
+OR29_699="$(cat <<'EOF'
+- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Choose it per job, like model; effort differentiation and parallelism situational for now. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+EOF
+)"
+[ "$(rule OR28)" = "$OR28_699" ] || fail "S983/#699 — OR28 differs from the stipulated #699 line: $(rule OR28 | cut -c1-200)"
+[ "$(rule OR29)" = "$OR29_699" ] || fail "S983/#699 — OR29 differs from the stipulated #699 line: $(rule OR29 | cut -c1-200)"
+# #699: the statements the lines carry (AC1, AC3, AC6)
+need "OR28 strict and different (#699 AC1)" OR28 'Review' 'strictly higher' "Implementation" 'different table model'
+need "OR28 referral (#699 AC3)" OR28 'refer to maintainer|refer(red)? to the maintainer' 'none clears|gaps'
+need "OR28 estimate per job (#699 AC6)" OR28 'estimate per job' 'not fixed per role' 'token efficiency'
+need "OR29 per job, situational (#699 AC6)" OR29 'per job' 'situational'
+if grep -qiE 'different model not required|different model is not required' <<<"$(rule_text OR28) $(rule_text OR29)"; then
+  fail "S983/#699 — OR28 or OR29 still says a different model is not required"
+fi
 
 # the rule table: OR29 keeps its row, and its name no longer says that no effort is passed
 [ -f "$tsv" ] || { fail "S983 — orchestrator-rules.tsv does not exist"; test_done; }

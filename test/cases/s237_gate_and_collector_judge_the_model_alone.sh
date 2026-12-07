@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S237 — the gate and the collector read the Review floor from the score table (#735), never from a legacy effort: no effort finding, the conflict key is the model, gate 1 reads presence and model.
-# Covers: F39, F40, F87
+# Covers: F39, F40, F87, F88
 #
 # Amended by #735 (A95, A97): the model-alone verdicts are replaced by the table verdicts. The gate and the collector run from a sandbox clone with a FIXTURE table and mapping
 # (test/fixtures/model-score-helpers.sh); every marker carries launch-effort="high" (D2-ii: a Review without one is a gap, S977). The fixture maps claude-sonnet-5 to a 40-at-high model and
@@ -26,6 +26,12 @@
 #        the models only.
 # The two gate rows' labels no longer say effort (exact text pinned here and in
 # S150's worked example). Seam: the gate's stdout and the collector's table.
+#
+# Amended by #699 (A97 addendum 6, section 11; F88): a pair on one table model is
+# `floor not met: ... same model` (gate) and not-evidenced (gate 2). The AC2 arms
+# keep their purpose (a legacy effort is never interpreted) on Implementation
+# claude-sonnet-5 (40) and Review claude-opus-5 (50), and the same model with
+# legacy efforts low and high is one `same model` arm, whatever the efforts.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -71,16 +77,24 @@ M="claude-sonnet-5"
 O="claude-opus-5"
 FBX='floor-basis="stronger model, the diff is a mechanical rename"'
 
-# ===== AC2: same model, legacy efforts low vs high ==========================
+# ===== AC2: legacy efforts low vs high, on a passing pair (#699: Lo to Hi) ===
 # the gate: no output at all, and in particular no line that mentions effort
-rf_data "$(marker Implementation "$M" high)" "$(marker Review "$M" low "$FBX")"
+rf_data "$(marker Implementation "$M" high)" "$(marker Review "$O" low "$FBX")"
 rf_gate "$RF_PLAIN" "$gate"
 [ "$rf_status" -eq 0 ] || fail "S237 AC2 gate — exit $rf_status"
-[ -z "$rf_out" ] || fail "S237 AC2 gate — Review at legacy effort low vs Implementation at high, same model: expected no output (no effort line), got: '$rf_out'"
+[ -z "$rf_out" ] || fail "S237 AC2 gate — Review at legacy effort low vs Implementation at high, a passing pair: expected no output (no effort line), got: '$rf_out'"
 ! grep -qi 'effort' <<<"$rf_out" || fail "S237 AC2 gate — no line may mention effort, got: '$rf_out'"
+# #699: the same model with those legacy efforts is one same-model finding, and names no effort
+rf_data "$(marker Implementation "$M" high)" "$(marker Review "$M" low "$FBX")"
+rf_gate "$RF_PLAIN" "$gate"
+[ "$(rf_findings)" -eq 1 ] && grep -qE -- '^model-record: stage=Review floor not met: .*: same model$' <<<"$rf_out" \
+  || fail "S237 AC2 gate — the same model at legacy efforts low and high: exactly one 'floor not met: ... same model' finding, got: '$rf_out'"
+! grep -qi 'effort' <<<"$rf_out" || fail "S237 AC2 gate — no line may mention effort, got: '$rf_out'"
+check "AC2 same model, legacy efforts low and high: same model" not-evidenced "$(mk Implementation "$M" high)$nl$(mk Review "$M" low "$FBX")"
+grep -qF 'same model' <<<"$(row_evidence "$ce_out" 2)" || fail "S237 AC2 collector — the same-model verdict must say 'same model', got: $(row_evidence "$ce_out" 2)"
 
 # the collector: gate 2 evidenced, basis named
-check "AC2 same model, legacy efforts low and high" evidenced "$(mk Implementation "$M" high)$nl$(mk Review "$M" low "$FBX")"
+check "AC2 Lo to Hi, legacy efforts low and high" evidenced "$(mk Implementation "$M" high)$nl$(mk Review "$O" low "$FBX")"
 ev="$(row_evidence "$ce_out" 2)"
 for need in "Fixture Beta" 40; do
   grep -qF -- "$need" <<<"$ev" || fail "S237 AC2 collector — the evidence must quote the table row and score ('$need'), got: $ev"
@@ -92,12 +106,12 @@ esac
 # the same verdict whatever the efforts are, or if there are none, or if they are odd
 for pair in "high low" "low low" "medium high" "unknown unknown" "session-default high" "max low"; do
   ri="${pair% *}"; rr="${pair#* }"
-  check "AC2 same model (Implementation $ri, Review $rr)" evidenced "$(mk Implementation "$M" "$ri")$nl$(mk Review "$M" "$rr" "$FBX")"
+  check "AC2 Lo to Hi (Implementation $ri, Review $rr)" evidenced "$(mk Implementation "$M" "$ri")$nl$(mk Review "$O" "$rr" "$FBX")"
 done
-check "AC2 same model, no legacy effort attribute at all" evidenced \
-  "<!-- model-record: stage=Implementation model=\"$M\" launch-effort=\"high\" -->$nl<!-- model-record: stage=Review model=\"$M\" launch-effort=\"high\" $FBX -->"
+check "AC2 Lo to Hi, no legacy effort attribute at all" evidenced \
+  "<!-- model-record: stage=Implementation model=\"$M\" launch-effort=\"high\" -->$nl<!-- model-record: stage=Review model=\"$O\" launch-effort=\"high\" $FBX -->"
 check "AC2 same model, unquoted effort on Review is syntax near-miss" indeterminate "$(mk Implementation "$M" high)$nl<!-- model-record: stage=Review model=\"$M\" effort=low $FBX -->"
-check "AC2 same model, empty legacy effort on Implementation" evidenced "<!-- model-record: stage=Implementation model=\"$M\" effort=\"\" launch-effort=\"high\" -->$nl$(mk Review "$M" low "$FBX")"
+check "AC2 Lo to Hi, empty legacy effort on Implementation" evidenced "<!-- model-record: stage=Implementation model=\"$M\" effort=\"\" launch-effort=\"high\" -->$nl$(mk Review "$O" low "$FBX")"
 # the lookup-failure guard (#302/#336) is unchanged: an unread marker can still overturn the verdict
 check "AC2 guard: PR comments fetch fails, markers on the issue" indeterminate FAIL "$(mk Implementation "$M" medium)$nl$(mk Review "$M" low "$FBX")"
 
@@ -125,7 +139,7 @@ not_met='^model-record: stage=Review floor not met: '
 
 # ===== AC6: effort is not in the conflict key, and gate 1 reads model only ===
 two="Closes #265, closes #266"
-rev="$(mk Review "$M" high "$FBX")"
+rev="$(mk Review "$O" high "$FBX")"   # #699: Lo to Hi, so the no-conflict arms are evidenced
 check "AC6 two issues, same model, different legacy efforts: no conflict" evidenced \
   "$rev" "$(mk Implementation "$M" low)" "$(mk Implementation "$M" high)" "$two"
 ev="$(row_evidence "$ce_out" 2)"
@@ -155,7 +169,7 @@ case "$(row_evidence "$ce_out" 1)" in
   *) fail "S237 AC6 gate 1 — unquoted effort must be named as unreadable syntax";;
 esac
 # the gate (script): a stage marker with no effort is complete
-rf_data "$(marker_ne Implementation "$M")" "$(marker_ne Review "$M" "$FBX")"
+rf_data "$(marker_ne Implementation "$M")" "$(marker_ne Review "$O" "$FBX")"   # #699: Lo to Hi
 rf_gate "$RF_PLAIN" "$gate"
 [ -z "$rf_out" ] || fail "S237 AC6 gate — markers without a legacy effort (the emitter's output) must give no finding, got: '$rf_out'"
 

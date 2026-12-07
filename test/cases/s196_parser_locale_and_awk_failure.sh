@@ -94,12 +94,14 @@ gate_case() { # label locale body...   (bodies = comments, in order)
     [ -z "$rf_out" ] || fail "S196 gate/$label [$loc] — valid/quoted input must be clean: $rf_out"
   fi
 }
+# #699 (F88): a Review on Implementation's table model is a `same model` finding, so
+# the clean arms put the Review on the legacy fixture's higher model (Sonnet to Opus).
 for loc in $locales; do
-  rev_low="$(marker Review Sonnet low 'floor-basis="ok"')"
+  rev_low="$(marker Review Opus low 'floor-basis="ok"')"
   gate_case "placeholder in its own comment" "$loc" clean "Placeholder: \`$PH\` is written as prose." "$impl_g" "$rev_low"
   gate_case "placeholder bare, own comment" "$loc" near-miss "$PH" "$impl_g" "$rev_low"
   gate_case "placeholder in the same comment, before the markers" "$loc" near-miss "see $PH${NL}$impl_g${NL}$rev_low"
-  gate_case "non-ASCII in a quoted value" "$loc" clean "$impl_g" "$(marker Review Sonnet low 'floor-basis="stronger → weaker, ≥ Implementation"')"
+  gate_case "non-ASCII in a quoted value" "$loc" clean "$impl_g" "$(marker Review Opus low 'floor-basis="stronger → weaker, ≥ Implementation"')"
   gate_case "non-ASCII outside the quotes" "$loc" near-miss "$impl_g" "<!-- model-record: stage=Review model=\"Sonnet\" effort=\"low\" note=… floor-basis=\"ok\" -->"
   gate_case "non-ASCII right after stage= on a real marker is not a stage" "$loc" near-miss "<!-- model-record: stage=Réview model=\"Sonnet\" effort=\"high\" -->${NL}$impl_g" "$rev_low"
 done
@@ -108,7 +110,7 @@ done
 # compliance-evidence.sh: gates 1 and 2
 # ---------------------------------------------------------------------------
 impl_c="$(mk Implementation claude-sonnet-5 medium)"
-rev_c_low="$(mk Review claude-sonnet-5 low 'floor-basis="ok"')"
+rev_c_low="$(mk Review claude-opus-5 low 'floor-basis="ok"')"   # #699: Lo to Hi, a passing pair
 ce_case() { # label locale
   local label="$1" loc="$2" pr="$3" st="$4"
   export LC_ALL="$loc" LANG="$loc"
@@ -121,10 +123,10 @@ $impl_c
 $rev_c_low" evidenced
   case "$(row_evidence "$ce_out" 2)" in
     *claude-sonnet-5*) : ;;
-    *) fail "S196 gate2 [$loc] — the model-only verdict must name the model, got: $(row_evidence "$ce_out" 2)" ;;
+    *) fail "S196 gate2 [$loc] — the verdict must name Implementation's model, got: $(row_evidence "$ce_out" 2)" ;;
   esac
   ce_case "gate2 non-ASCII in quoted value" "$loc" "$impl_c
-$(mk Review claude-sonnet-5 low 'floor-basis="stronger → weaker"')" evidenced
+$(mk Review claude-opus-5 low 'floor-basis="stronger → weaker"')" evidenced
   ce_case "gate2 non-ASCII outside quotes" "$loc" "$impl_c
 <!-- model-record: stage=Review model=\"claude-sonnet-5\" effort=\"low\" note=… floor-basis=\"ok\" -->" indeterminate
   # gate 1: Planning after the placeholder

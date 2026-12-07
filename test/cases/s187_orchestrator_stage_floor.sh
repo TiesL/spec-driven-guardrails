@@ -2,7 +2,13 @@
 # S187 — ORCHESTRATOR.md tells the orchestrator to assess each stage's floor
 # per model-choice and to choose the model per stage, as a floor score against
 # the tracked table; effort is recorded only as the launch's launch-effort (#735).
-# Covers: F39, F87
+# Covers: F39, F87, F88
+#
+# Amended by #699 (A97 addendum 6, section 3; F88): arm 6 is inverted. OR28 now requires
+# the strict-and-different Review rule (a table score strictly higher than Implementation's,
+# on a different table model), so the paragraph must state it and no sentence may say a
+# different model is not required. Before #699 the arm passed only because OR28 said
+# "different table model", which its pattern did not match.
 #
 # Amended by #735 (A95, A97; OR28 and OR29 change): Review's floor is Implementation's
 # looked-up SCORE (no longer "the recorded model alone"), and effort is no longer "neither
@@ -81,16 +87,19 @@ if grep -qiE '\b(top|highest|strongest|cheapest|lightest|smallest)[- ]tier\b|\b(
   fail "S187/R1 — ORCHESTRATOR.md names a tier"
 fi
 
-# 6. No different-model rule. A sentence may mention "different model"
-#    only to say it is NOT required.
+# 6. #699: the different-model rule is required, not refused. One paragraph states
+#    that Review needs a table score strictly higher than Implementation's and a
+#    different table model; no sentence says a different model is not required.
+para_has_all "$orch" 'Review' 'Implementation' 'strictly higher' 'different (table )?model' \
+  || fail "S187/#699 — no paragraph of ORCHESTRATOR.md requires Review's table score strictly higher than Implementation's on a different table model"
 sentences="$(tr '\n' ' ' < "$orch" | sed -E 's/\. +/.\
 /g')"
 bad=""
 while IFS= read -r sentence; do
-  grep -qiE '(different|another|second|separate|distinct|other|independent) (model|llm)|genuinely different|swap the model|switch (the )?model' <<<"$sentence" || continue
-  grep -qiE "(not|n.t|never|no) (be )?(required|needed|necessary|mandatory)|need not|does not have to|doesn.t have to|without" <<<"$sentence" && continue
+  grep -qiE '(different|another|second|separate|distinct|other|independent) (table )?(model|llm)' <<<"$sentence" || continue
+  grep -qiE "(not|n.t|never|no) (be )?(required|needed|necessary|mandatory)|need not|does not have to|doesn.t have to" <<<"$sentence" || continue
   bad="$bad$sentence"$'\n'
 done <<<"$sentences"
-[ -z "$bad" ] || fail "S187/AC2/AC8 — ORCHESTRATOR.md carries a different-model rule: $bad"
+[ -z "$bad" ] || fail "S187/#699 — ORCHESTRATOR.md still says a different model is not required: $bad"
 
 test_done

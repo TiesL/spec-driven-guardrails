@@ -157,8 +157,9 @@ ce_spread() {
   local body pr_c pr_r issue_c
   body="$(mk Planning claude-sonnet-5 medium)${MD_LF}<!-- pre-merge-review:done sha=$SHA -->"
   body="${body//$'\n'/$'\001'}"
+  # #699 (F88): the Review is on the other legacy model, so row 2 is evidenced (Lo to Hi)
   pr_c="$(mk Test claude-sonnet-5 medium)
-$(mk Review claude-sonnet-5 medium "$FB")"
+$(mk Review claude-opus-5 medium "$FB")"
   pr_r="$(mk Implementation claude-sonnet-5 medium)"
   issue_c="$(mk Discovery claude-sonnet-5 low)"
   {

@@ -1,4 +1,4 @@
-"""QA's exact four-pair A78 freeze on the shared #706 table base, then the A80, A77 and #735 allowances in order."""
+"""QA's exact four-pair A78 freeze on the shared #706 table base, then the A80, A77, #735 and #699 allowances in order."""
 import json
 from pathlib import Path
 import runpy
@@ -63,12 +63,52 @@ assert a735[path] == [[a735_old, a735_new]], 'S849: A97 addendum 2 pair differs 
 expected_695 = expected
 expected = apply_exact(expected_695, a735[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 735)), link2) == expected, 'S849: #735 chain differs from composed prefix'
+# #699 / A97 addendum 6, sections 4 and 8: the one A54 D3 panel floor pair of the role-contracts
+# skill, written out here (copied from addendum 6, section 4, never derived from the pair file)
+# so the pin does not trust the pair file.
+a699 = json.loads((root / 'test/fixtures/backlog-699-substitutions.json').read_text())['changes']
+a699_old = ('Record every exact model and reasoning level, the Artificial Analysis Intelligence Index\n'
+            'entry, score and date read for the author and each member.\n'
+            "Each member's index score must be at least the author's; model names alone prove\n"
+            'nothing.\n'
+            'Missing author/model records, missing index entries, unknown variants, absent dates or\n'
+            'weaker scores leave the panel unresolved: obtain evidence or escalate.\n'
+            'Members may run bounded read-only local experiments within existing permissions; record\n'
+            'command, inputs, result and limits.\n'
+            'Refuse writes, network mutations and denied-action retries; the brief grants no new\n'
+            'permissions.\n'
+            '\n'
+            'Index source: https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index.\n'
+            'Cite the exact entry and date read: this third-party snapshot changes; variants\n'
+            'such as `gpt-6-1-sol-xhigh` are separate entries. Do not infer scores from names.\n')
+a699_new = ('Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the\n'
+            'tracked score table that `model-choice` names, looked up as `model-choice` states, for the\n'
+            'author and each member.\n'
+            "Each member's table score must be at least the author's (`>=`); a different model is not\n"
+            "required here, because `model-choice`'s strictly-higher-and-different rule is for\n"
+            "ordinary Review only. An author without `launch-effort` counts at its model's highest row.\n"
+            'Missing author/model records, an unmapped id, a missing or ambiguous table entry, a\n'
+            'member without `launch-effort` or a weaker score leave the panel unresolved: obtain\n'
+            'evidence or escalate.\n'
+            'Members may run bounded read-only local experiments within existing permissions; record\n'
+            'command, inputs, result and limits.\n'
+            'Refuse writes, network mutations and denied-action retries; the brief grants no new\n'
+            'permissions.\n'
+            '\n'
+            'Cite the table rows used. Do not infer a score from a name, a neighbouring row or an\n'
+            'external index.\n')
+assert a699[path] == [[a699_old, a699_new]], 'S849: A97 addendum 6 pair differs from the stipulated panel text'
+expected_735 = expected
+expected = apply_exact(expected_735, a699[path])
+assert apply_exact(apply_exact(original, table['compose'](path, 699)), link2) == expected, 'S849: #699 chain differs from composed prefix'
 actual = (root / 'skills/role-contracts/SKILL.md').read_bytes()
-assert actual == expected, 'S849: candidate differs from the A78, A80, A77 and #735 exact allowances'
-assert expected_698 != expected_807 and expected_807 != expected_695 and expected_695 != expected, 'S849: paragraph, QA-scope or #735 control escaped'
+assert actual == expected, 'S849: candidate differs from the A78, A80, A77, #735 and #699 exact allowances'
+assert expected_698 != expected_807 and expected_807 != expected_695 and expected_695 != expected_735 and expected_735 != expected, 'S849: paragraph, QA-scope, #735 or #699 control escaped'
 assert expected_695.replace(a80_new.encode(), a80_old.encode(), 1) == apply_exact(expected_698, a77[path]), 'S849: A80 reverse control escaped'
 assert expected_695.replace(a77_new.encode(), a77_old.encode(), 1) == expected_807, 'S849: A77 reverse control escaped'
-assert expected.replace(a735_new.encode(), a735_old.encode(), 1) == expected_695, 'S849: #735 reverse control escaped'
+assert expected_735.replace(a735_new.encode(), a735_old.encode(), 1) == expected_695, 'S849: #735 reverse control escaped'
+assert expected.replace(a699_new.encode(), a699_old.encode(), 1) == expected_735, 'S849: #699 reverse control escaped'
+assert expected_735 != actual, 'S849: #699 omission control escaped'
 assert expected_695 != actual, 'S849: #735 omission control escaped'
 assert expected_807 != actual, 'S849: A77 omission control escaped'
 for omitted in range(len(pairs)):
@@ -80,4 +120,4 @@ for omitted in range(len(pairs)):
 for old, new in pairs:
     assert expected.replace(new.encode(), old.encode(), 1) != expected, 'S849: reverse control escaped'
 assert expected + b'X' != expected, 'S849: extra-byte control escaped'
-print('S849: four exact A78 substitutions plus A80, A77 and #735 pairs, all mutation controls passed')
+print('S849: four exact A78 substitutions plus A80, A77, #735 and #699 pairs, all mutation controls passed')

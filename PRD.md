@@ -3463,8 +3463,6 @@ text.
 
 ### F88 — Review needs a strictly higher score on a different model; model and effort are estimated per job (issue #699; epic #907)
 
-**Covered by:** pending (#699)
-
 **Serves:** #699 AC1-AC11; A97 addendum 6, A54 addendum (2026-12-07).
 **Status: PROPOSED.** Contract text under `skills/` and `policy/` and the A54
 entry are maintainer-reserved, so this reaches `main` only through the

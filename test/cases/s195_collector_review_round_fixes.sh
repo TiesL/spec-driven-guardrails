@@ -39,9 +39,10 @@ nl=$'\n'
 # ===== (4) two closing issues that differ only in legacy effort ===============
 # #424 (A33): effort is not part of the conflict key, so this is no conflict:
 # the same model on both issues is read as one Review marker (evidenced), and
-# no text about effort appears.
+# no text about effort appears. #699 (F88): the two Review markers name the
+# other legacy model (Lo to Hi), so the one marker read passes on the table.
 two="Closes #265, closes #266"
-ce "$two" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Review claude-sonnet-5 medium 'floor-basis="x"')" "$(mk Review claude-sonnet-5 high 'floor-basis="x"')"
+ce "$two" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Review claude-opus-5 medium 'floor-basis="x"')" "$(mk Review claude-opus-5 high 'floor-basis="x"')"
 assert_table_shape "S195 effort-only difference" "$ce_out"
 [ "$(row_status "$ce_out" 2)" = "evidenced" ] || fail "S195 — an effort-only difference between issues is no conflict (#424): gate 2 should be evidenced, got '$(row_status "$ce_out" 2)' ($(row_evidence "$ce_out" 2))"
 ev="$(row_evidence "$ce_out" 2)"
