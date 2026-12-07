@@ -1,0 +1,11 @@
+{
+  "provenance": "#762 A92 D3, D5' (addendum 3) and D4: the read-restriction paragraph and the literal-path paragraph after the Finding-facts paragraph, one exact count-1 pair. Wording is the Architect's proposal (the maintainer confirms it in the PR); a changed wording changes only `new` below.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "trickled out one at a time.",
+        "trickled out one at a time.\n\n**A read restriction stops the work; never work around it (TiesL/spec-driven-guardrails#762).**\nWhen a setting, a permission rule or a hook refuses your read of an input file or a skill, stop\nthe work that needs it and report the path, the tool and the refusal text. Never read that file\nthrough another tool (Bash `cat`, `sed` or `head`, Grep, a sub-agent or a copy), and never change\na setting or add a directory to get around the refusal: whoever set the restriction decides.\n\n**Run guardrails scripts by their literal path (TiesL/spec-driven-guardrails#762).** Where a skill\nor contract writes `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`, type the variable's value in the command,\nnever the variable or any other `$` expansion: a read-restricted project refuses or asks about such\na command. Take the value from your dispatch prompt, or run `printenv SPEC_DRIVEN_GUARDRAILS_DIR`\nonce. If neither gives a path, do not look for the checkout another way: stop that step and report\nthat the variable is empty, naming the script."
+      ]
+    ]
+  }
+}
