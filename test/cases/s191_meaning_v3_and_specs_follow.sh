@@ -13,7 +13,14 @@
 # risk", and "two different models stay the Reviewer's judgment" (A97's checked/judged
 # split replaces it). Kept: the A33 checks of ARCHITECTURE.md (A33 is history; the addenda
 # supersede it) and this repository's own row, which may end in v4 or v5 (as S239).
-# Covers: F9, F39
+#
+# Amended by #699 (A97 addendum 6, section 7; F88): the entry text changes, the version
+# stays 5 (#699 ships in the same release as #735, A97 "Meaning versions"). "Yes means"
+# now states the strict-and-different floor (strictly higher, on a different table
+# model; the same model at another effort does not count) and that the gate flags a
+# pair that is not strictly higher or is the same table model; "a different model is
+# not required" is gone, and the entry names #699 next to #735. Statements, not bytes.
+# Covers: F9, F39, F88
 #
 # Issue #392, R4/R6, AC7/AC10, A24/A25. Seam: the CHANGES.md entry and the
 # documents themselves, read as text; the adopter-facing re-surfacing is
@@ -58,9 +65,20 @@ grep -qE '\*\*Meaning version:\*\*[[:space:]]*5' <<<"$entry" || fail "S191/AC7 �
 grep -q '#392' <<<"$entry" || fail "S191/AC7 — the entry does not cite #392 (why the version moved to 3, kept as history)"
 grep -q '#424' <<<"$entry" || fail "S191/AC7 — the entry does not cite #424 (why the version moved to 4, kept as history)"
 grep -q '#735' <<<"$entry" || fail "S191/AC7 — the entry does not cite #735 (why the version moved to 5)"
+grep -q '#699' <<<"$entry" || fail "S191/#699 — the entry does not cite #699 (the strict-and-different floor, same version as #735)"
 grep -q '#413' <<<"$entry" || fail "S191/AC7 — the entry does not cite #413 (effort removed)"
-para_has_all "$tmp_entry" 'at least as capable' 'floor-basis' 'Implementation' \
-  || fail "S191/AC7 — 'Yes means' must state the floor: at least as capable as Implementation, with a floor-basis"
+# #699 (F88, A97 addendum 6 section 7): strictly higher, on a different table model, with a floor-basis
+para_has_all "$tmp_yes" 'strictly higher' 'Implementation' 'floor-basis' \
+  || fail "S191/#699 — 'Yes means' must state the floor: a score strictly higher than Implementation's, with a floor-basis"
+para_has_all "$tmp_yes" 'different (table )?model' \
+  || fail "S191/#699 — 'Yes means' must require a different (table) model"
+para_has_all "$tmp_yes" 'same (table )?model' '(another|other|a higher|any) effort' '(not|n.t|never|no)' \
+  || fail "S191/#699 — 'Yes means' must say the same model at another effort does not count"
+para_has_all "$tmp_yes" 'gate' 'strictly higher' 'same (table )?model' \
+  || fail "S191/#699 — 'Yes means' must say the gate flags a pair that is not strictly higher or is the same table model"
+if grep -qiE 'at least as capable|different model (is )?not required' "$tmp_yes"; then
+  fail "S191/#699 — 'Yes means' still states the #735 floor ('at least as capable' or 'a different model is not required')"
+fi
 # #735 (A95, A97): the floor is a score against the maintainer's table; the v4 model-alone text is gone
 para_has_all "$tmp_yes" 'floor' 'score' 'table' \
   || fail "S191/#735 — 'Yes means' must state the Review floor as a table score (A95)"
@@ -70,8 +88,6 @@ fi
 if grep -qiE 'flags a same-model review at[[:space:]]+lower effort|same model at[[:space:]]+lower Review effort is a finding' <<<"$(tr '\n' ' ' < "$tmp_yes")"; then
   fail "S191/AC4 — 'Yes means' still says a lower same-model effort is a finding"
 fi
-para_has_all "$tmp_entry" 'different model' '(not|n.t|no longer)[^.]*(required|needed)' \
-  || fail "S191/AC7 — 'Yes means' must say a different model is NOT required"
 if grep -qE 'same-model-exception' <<<"$entry"; then
   grep -qiE 'legacy|retired|ignored|replaced' <<<"$entry" \
     || fail "S191/AC7 — the entry mentions same-model-exception without saying it is retired/ignored"

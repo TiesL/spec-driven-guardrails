@@ -384,10 +384,11 @@ the shared parser warns if it has no `Applies if`.
 - **Question:** Must every PR in this project get a quality review before the merge, with findings in the PR?
 - **Default:** yes
 - **Applies if:** always
-- **Meaning version:** 5 — #735 (A95-A97; epic #907): the score table
-  drives the Review floor. Review's table score, looked up in
+- **Meaning version:** 5 — #735 and #699 (A95-A97; epic #907): the score
+  table drives the Review floor. Review's table score, looked up in
   `policy/MODEL-SCORES.md` through `policy/model-ids.tsv` at the effort each
-  marker records as `launch-effort`, must be at least Implementation's, and
+  marker records as `launch-effort`, must be strictly higher than
+  Implementation's, on a different table model (#699), and
   `model-record-gate.sh` and `compliance-evidence.sh` check that pair. v4
   (#424, #413) had judged the floor on the model with no effort. v3 (#392) had
   replaced the different-model requirement: Review is at least as capable as
@@ -395,14 +396,16 @@ the shared parser warns if it has no `Applies if`.
   records why in `floor-basis`; `same-model-exception` is retired. A project
   that answered at v4, v3, v2 or v1 is re-surfaced to re-confirm (#254).
 - **Yes means:** before the merge, a review runs with fresh context, with a
-  model and effort whose score in the tracked score table is at least the
-  Implementation stage's looked-up score, weighed against cost (a
-  different model is not required). An effort counts only where the dispatch set it and
+  model and effort whose score in the tracked score table is strictly higher
+  than the Implementation stage's looked-up score, on a different table
+  model, weighed against cost; the same model at another effort does not
+  count. An effort counts only where the dispatch set it and
   the marker records it as `launch-effort`; the model and the effort are
   self-reported. The Review `model-record` marker carries
   `floor-basis="..."`: one sentence on why. `model-record-gate.sh` flags a
-  missing `floor-basis`, a pair whose Review score is below
-  Implementation's, and a pair it cannot look up (a missing entry, or a
+  missing `floor-basis`, a pair whose Review score is not strictly higher
+  than Implementation's or that is the same table model on both sides, and
+  a pair it cannot look up (a missing entry, or a
   Review without `launch-effort`); these findings do not block. Only a
   record on its own line, starting in column 0, counts; a value may not
   contain `"`, `<`, `>` or a control character. When no choice clears the
@@ -508,7 +511,11 @@ the shared parser warns if it has no `Applies if`.
   model, tier or score, so the rule doesn't go stale as new models ship. A
   choice is eligible when its exact table entry (model and effort) scores at
   least the floor score; among those, cost decides: the cheapest choice that
-  clears it. Review's floor score is Implementation's looked-up score;
+  clears it. Model and effort are an estimate per job, trading quality
+  against token efficiency, not fixed per role. Review's floor score is
+  Implementation's looked-up score, which the Review must beat strictly on a
+  different table model (#699); authors (Developer, QA) should run on a
+  less capable model than the Review, as a preference, not a floor.
   Discovery, having no predecessor, floors directly on the task's own
   demands. Every stage records which model was used, always, with the floor,
   the floor score, the selected table entry, its score and the cost reason —

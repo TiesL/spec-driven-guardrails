@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S193 — model-choice and pre-merge-review state the Review floor one way
 # and document the floor-basis attribute.
-# Covers: F39
+# Covers: F39, F88
 #
 # Issue #392, R1/AC1/AC9, A24/A25 and human decisions 1-4. Seam: the two
 # skills' text, read by paragraph (so an unrelated mention elsewhere cannot
@@ -26,6 +26,12 @@
 # history paragraph, the floor-basis arms, the full-id arm, the effort="unknown" ban and the
 # alias arm (an alias and its full id are different ids; one table model only when the mapping
 # lists both).
+#
+# Amended by #699 (A97 addendum 6, sections 6 and 11; F88): the Review floor is strictly higher
+# than Implementation's looked-up table score, on a different table model, so the arm that refused
+# a different-model requirement in the Review row retires (its positive form is S986). Kept: the
+# Implementation anchor, the table-score statement and every other arm; the messages no longer
+# describe the floor as "at least".
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -44,15 +50,12 @@ done
 
 # --- model-choice -----------------------------------------------------------
 # AC1: the Review row (a table row) states the floor as a table score relative to
-# Implementation's looked-up score (#735), cheapest choice that clears it, no
-# different-model requirement.
+# Implementation's looked-up score (#735), cheapest choice that clears it. The
+# different-model requirement is #699's rule now (S986), so it is not refused here.
 row="$(grep -E '^\| *Review *\|' "$mc" | head -1)"
 [ -n "$row" ] || fail "S193/AC1 — model-choice has no Review row in its per-stage table"
 grep -qiE 'table score' <<<"$row" || fail "S193/AC1 — the Review row must state the floor as Review's table score against Implementation's, got: $row"
 grep -qiE 'implementation' <<<"$row" || fail "S193/AC1 — the Review row must anchor on Implementation, got: $row"
-if grep -qiE 'different model (from|than)|genuinely different' <<<"$row"; then
-  fail "S193/AC1 — the Review row still requires a different model: $row"
-fi
 
 # the #244 paragraph stays as history and says it was reversed
 para_has_all "$mc" 'Resolved contradiction \(#244' '#392' '(revers|superseded|replaced)' \
@@ -99,7 +102,7 @@ fi
 
 # --- pre-merge-review --------------------------------------------------------
 para_has_all "$pmr" 'Review' 'table score' 'Implementation' \
-  || fail "S193/AC1 — pre-merge-review's Model choice paragraph must state the floor: Review's table score at least Implementation's looked-up table score (#735)"
+  || fail "S193/AC1 — pre-merge-review's Model choice paragraph must state the floor: Review's table score against Implementation's looked-up table score (#735, #699)"
 if para_has_all "$pmr" 'different from' 'at least as skilled'; then
   fail "S193/AC1 — pre-merge-review still says 'different from, and at least as skilled as'"
 fi

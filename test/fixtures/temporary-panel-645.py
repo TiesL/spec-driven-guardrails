@@ -52,9 +52,12 @@ CLAUSES = {
     'Withhold orchestrator reasoning, preferred answer, conversation or pasted issue history, and peer positions until independent returns.',
     'The orchestrator records its own position before reconciling returns.',
     'Apply the recorded work author\'s model floor to all three members, including the orchestrator.',
-    'Record every exact model and reasoning level, the Artificial Analysis Intelligence Index entry, score and date read for the author and each member.',
-    'Each member\'s index score must be at least the author\'s; model names alone prove nothing.',
-    'Missing author/model records, missing index entries, unknown variants, absent dates or weaker scores leave the panel unresolved: obtain evidence or escalate.',
+    # #699 (A97 addendum 6, section 4; A54 addendum 2026-12-07): the three index clauses are
+    # replaced by the four sentences of the stipulated panel text, copied, never derived.
+    'Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the tracked score table that `model-choice` names, looked up as `model-choice` states, for the author and each member.',
+    'Each member\'s table score must be at least the author\'s (`>=`); a different model is not required here, because `model-choice`\'s strictly-higher-and-different rule is for ordinary Review only.',
+    'An author without `launch-effort` counts at its model\'s highest row.',
+    'Missing author/model records, an unmapped id, a missing or ambiguous table entry, a member without `launch-effort` or a weaker score leave the panel unresolved: obtain evidence or escalate.',
     'Members may run bounded read-only local experiments within existing permissions; record command, inputs, result and limits.',
     'Refuse writes, network mutations and denied-action retries; the brief grants no new permissions.',
 ],
@@ -240,9 +243,12 @@ REQUIRED_TAGS = ('procedure', 'issue/ACs', 'artifacts', 'question/scope')
 PROHIBITED_TAGS = ('orchestrator-reasoning', 'preferred-answer', 'conversation-history', 'pasted-issue-history', 'peer-return')
 PROTECTIONS = ('unanimous-skip', 'protected-work', 'evidence-before-action', 'advance-ordering',
                'fresh-review', 'review-depth', 'valid-test-skip', 'A49-provenance', 'per-item-human-authority')
-INDEX = {'fixture:index-equal': ('synthetic', 'synthetic-high', 50),
-         'fixture:index-higher': ('synthetic', 'synthetic-higher', 60),
-         'fixture:index-weaker': ('synthetic', 'synthetic-weaker', 49)}
+# #699 (A97 addendum 6, section 11; A54 addendum 2026-12-07): floor evidence is a row of the
+# tracked score table, reached through the id mapping, never an index entry with a date read.
+# A synthetic mapping and table: (table model, effort) -> score. No real row is copied.
+MAPPING = {'synthetic-1': 'Synthetic', 'synthetic-alias': 'Synthetic', 'other-1': 'Other'}
+TABLE = {('Synthetic', 'max'): 60, ('Synthetic', 'high'): 50, ('Synthetic', 'low'): 49,
+         ('Other', 'high'): 55}
 FIXTURE_COUNTS = {'positive': 0, 'mutation': 0}
 FIXTURE_NAMES = set()
 
@@ -660,9 +666,8 @@ def outcome_checks():
 
 
 def clean_evidence(higher=False):
-    e = {n: dict(model='synthetic', variant='synthetic-higher' if higher and n != 'author' else 'synthetic-high',
-                 entry='fixture:index-higher' if higher and n != 'author' else 'fixture:index-equal',
-                 date='2026-11-05', score=60 if higher and n != 'author' else 50) for n in ('author',) + MEMBERS}
+    e = {n: dict(model='synthetic-1', effort='max' if higher and n != 'author' else 'high',
+                 score=60 if higher and n != 'author' else 50) for n in ('author',) + MEMBERS}
     e.update(briefs=[dict(recipient=n, session='fresh:' + n, inherits=[], at=1,
                           payload=[dict(kind=k, text='\n'.join(CLAUSES[591]) if k == 'procedure' else 'opaque A') for k in REQUIRED_TAGS])
                      for n in ('Product', 'Architect')],
@@ -678,18 +683,33 @@ def floor_checks():
     e = clean_evidence()
     fixture('591-clean-equal-floor', e, floor_oracle)
     fixture('591-clean-higher-floor', clean_evidence(True), floor_oracle)
+    # #699: an author without launch-effort counts at its model's highest row (60), so members
+    # at that row settle (>=, equal scores) and members at a lower row do not
+    unrecorded = changed(clean_evidence(True), lambda m: m['author'].update(effort='unrecorded', score=60))
+    fixture('591-clean-author-unrecorded-highest-row', unrecorded, floor_oracle)
+    negative('591/author/unrecorded/not-highest-row', unrecorded, floor_oracle, ['author', 'score'], 50,
+             'author/score/captured-entry-mismatch')
+    fixture('591/author/unrecorded/members-below', changed(unrecorded, lambda m: [m[n].update(effort='high', score=50) for n in MEMBERS]),
+            floor_oracle, '/below-author')
+    # the same table model through another mapped id is the same row, and equal scores still settle
+    fixture('591-clean-alias-same-row', changed(e, lambda m: m['Product'].update(model='synthetic-alias')), floor_oracle)
+    # another table model scoring at least the author's settles too (no different-model rule here)
+    fixture('591-clean-other-model', changed(e, lambda m: m['Architect'].update(model='other-1', score=55)), floor_oracle)
     for subject in ('author',) + MEMBERS:
-        for field in ('model', 'variant', 'entry', 'date', 'score'):
+        for field in ('model', 'effort', 'score'):
             missing('591/' + subject + '/' + field, e, floor_oracle, [subject, field], subject + '/' + field)
-            if field != 'date':
-                negative('591/' + subject + '/' + field + '/UNKNOWN', e, floor_oracle, [subject, field],
-                         'UNKNOWN' if field != 'score' else 99, subject + '/' + ('entry/unknown' if field == 'entry' else field + '/captured-entry-mismatch'))
-        for date in ('invalid', '2026-99-99'):
-            negative('591/' + subject + '/date/' + date, e, floor_oracle, [subject, 'date'], date, subject + '/date')
+        negative('591/' + subject + '/model/UNKNOWN', e, floor_oracle, [subject, 'model'], 'UNKNOWN', subject + '/model/unmapped')
+        negative('591/' + subject + '/model/table-name', e, floor_oracle, [subject, 'model'], 'Synthetic', subject + '/model/unmapped')
+        negative('591/' + subject + '/effort/UNKNOWN', e, floor_oracle, [subject, 'effort'], 'UNKNOWN', subject + '/entry/missing')
+        negative('591/' + subject + '/effort/no-row', e, floor_oracle, [subject, 'effort'], 'medium', subject + '/entry/missing')
+        negative('591/' + subject + '/score/UNKNOWN', e, floor_oracle, [subject, 'score'], 99, subject + '/score/captured-entry-mismatch')
     for member in MEMBERS:
-        weaker = changed(e, lambda m: m[member].update(score=49, variant='synthetic-weaker', entry='fixture:index-weaker'))
+        weaker = changed(e, lambda m: m[member].update(effort='low', score=49))
         fixture('591/' + member + '/below-author', weaker, floor_oracle, member + '/below-author')
         fixture('591/' + member + '/below-author/control', e, floor_oracle)
+        # D2-ii: a member without launch-effort leaves the panel unresolved, even at the highest row
+        negative('591/' + member + '/effort/unrecorded', clean_evidence(True), floor_oracle, [member, 'effort'], 'unrecorded',
+                 member + '/effort/unrecorded')
     lists('591/briefs', e, floor_oracle, ['briefs'], '/brief', 'recipient')
     lists('591/returns', e, floor_oracle, ['returns'], '/return', 'member')
     lists('591/used-sessions', e, floor_oracle, ['reconciliation', 'used_sessions'], 'separate-sessions/reconciliation')
@@ -1793,24 +1813,32 @@ def proposal_oracle(p):
 
 
 def floor_oracle(e):
-    from datetime import date
     problems = []
     for subject in ('author',) + MEMBERS:
         model = e.get(subject, {})
-        for field in ('model', 'variant', 'entry', 'date', 'score'):
+        for field in ('model', 'effort', 'score'):
             if not present(model.get(field)):
                 problems.append('591/' + subject + '/' + field + '/missing')
-        entry = INDEX.get(model.get('entry'))
-        if entry is None:
-            problems.append('591/' + subject + '/entry/unknown')
-        else:
-            for field, expected in zip(('model', 'variant', 'score'), entry):
-                if model.get(field) != expected:
-                    problems.append('591/' + subject + '/' + field + '/captured-entry-mismatch')
-        try:
-            date.fromisoformat(model.get('date', ''))
-        except (TypeError, ValueError):
-            problems.append('591/' + subject + '/date')
+        # #699: the runtime id maps to a table model; the (model, effort) row gives the score
+        table_model = MAPPING.get(model.get('model'))
+        effort = model.get('effort')
+        expected = None
+        if table_model is None:
+            problems.append('591/' + subject + '/model/unmapped')
+        elif effort == 'unrecorded':
+            if subject == 'author':
+                rows = [score for (name, _), score in TABLE.items() if name == table_model]
+                expected = max(rows) if rows else None
+                if expected is None:
+                    problems.append('591/' + subject + '/entry/missing')
+            else:
+                problems.append('591/' + subject + '/effort/unrecorded')
+        elif present(effort):
+            expected = TABLE.get((table_model, effort))
+            if expected is None:
+                problems.append('591/' + subject + '/entry/missing')
+        if expected is not None and model.get('score') != expected:
+            problems.append('591/' + subject + '/score/captured-entry-mismatch')
         score, author = model.get('score'), e.get('author', {}).get('score')
         if subject != 'author' and (type(score) not in (int, float) or type(author) not in (int, float) or score < author):
             problems.append('591/' + subject + '/below-author')
@@ -2161,6 +2189,13 @@ GATE828 = (
 # SKILL, the gate and the emitter stay byte-pinned, so any other change to
 # them still fails.
 SKILL735 = (
+    (b"  How the quality review before a merge runs: fresh context, a model at\n" +
+     b"  least as skilled as whoever wrote the code, scope proportional to the\n" +
+     b"  PR, findings in the PR itself. Use this before merging a PR, or when\n",
+     b"  How the quality review before a merge runs: fresh context, a model whose\n" +
+     b"  table score is strictly higher than the author's, on a different table\n" +
+     b"  model (see \"Model choice\"), scope proportional to the PR, findings in the\n" +
+     b"  PR itself. Use this before merging a PR, or when\n"),
     (b"See the `model-choice` skill for the canonical principle (floor + cost,\n" +
      b"stated qualitatively, never a model name) and how it applies across every\n" +
      b"pipeline stage. This review is that skill's Review-stage instance: choose\n" +
@@ -2175,26 +2210,39 @@ SKILL735 = (
      b"floor stated as a floor score, the score table as evidence, cost among the\n" +
      b"choices that clear it) and how it applies across every pipeline stage. This\n" +
      b"review is that skill's Review-stage instance: choose a model and effort whose\n" +
-     b"table score is **at least Implementation's looked-up table score** (#735).\n" +
-     b"The score table is `policy/MODEL-SCORES.md`, read through the id mapping\n" +
-     b"`policy/model-ids.tsv` at the effort each marker records as `launch-effort`.\n" +
-     b"A different model is not required, and a legacy `same-model-exception` is\n" +
-     b"ignored. Within that floor, take the cheapest choice that clears it. When no\n" +
-     b"entry is found or nothing available clears it, refer the choice to the\n" +
-     b"maintainer. Record which model reviewed, always, not only when it deviates\n" +
+     b"table score is **strictly higher than Implementation's looked-up table score,\n" +
+     b"on a different table model** (#735, #699). The score table is\n" +
+     b"`policy/MODEL-SCORES.md`, read through the id mapping `policy/model-ids.tsv`\n" +
+     b"at the effort each marker records as `launch-effort`.\n" +
+     b"\n" +
+     b"Equal scores do not clear, and the same model at another effort does not\n" +
+     b"count, whatever its score. A legacy `same-model-exception` stays ignored.\n" +
+     b"\n" +
+     b"Within that floor, take the cheapest choice that clears it, of either\n" +
+     b"provider; when the author's provider has none that clears, the other\n" +
+     b"provider's model reviews. When no entry is found or nothing available clears\n" +
+     b"it, refer the choice to the maintainer; never fall back silently to the same\n" +
+     b"model, a lower model or a higher effort of the same model.\n" +
+     b"\n" +
+     b"Record which model reviewed, always, not only when it deviates\n" +
      b"from what's obvious, as a Review marker with `floor-basis`. Produce it with\n"),
     (b"exact model id> --floor-basis '<sentence>'` and paste the output unchanged; never\n",
      b"exact model id> --floor-basis '<sentence>'`, plus `--launch-effort <label>`\n" +
      b"when your dispatch set that effort (the dispatch prompt's command carries\n" +
      b"it; never add it from your own guess), and paste the output unchanged; never\n"),
     (b"one sentence on why this model clears Implementation's. The format and its\n",
-     b"one sentence on why this choice clears Implementation's. The format and its\n"),
+     b"one sentence on why this choice clears Implementation's, naming both runtime\n" +
+     b"ids, their table rows and efforts, both scores, and whether the two are the\n" +
+     b"same provider or the other provider; a Review that proceeds on the\n" +
+     b"maintainer's decision also names that decision. The format and its\n"),
     (b"Review marker without `floor-basis`. It can't rank two different models,\n" +
      b"so for those the capability ordering stays your recorded judgment.\n",
      b"Review marker without `floor-basis`. The gate and `compliance-evidence.sh`\n" +
      b"(gate 2) check the Review pair through the score table: Review's table score\n" +
-     b"against Implementation's. A pair below it is a `floor not met` finding (gate\n" +
-     b"2 `not-evidenced`); a lookup that finds no entry, or a Review marker without\n" +
+     b"against Implementation's. A Review score not strictly higher, or the same\n" +
+     b"table model on both sides, is a `floor not met` finding (gate 2\n" +
+     b"`not-evidenced`); that finding stays when the Review proceeds on the\n" +
+     b"maintainer's decision. A lookup that finds no entry, or a Review marker without\n" +
      b"`launch-effort`, is `floor not established` (gate 2 `indeterminate`). These\n" +
      b"lines are `model-record:` findings and never block a merge. Whether a\n" +
      b"self-reported model or effort is true stays your recorded judgment.\n"),

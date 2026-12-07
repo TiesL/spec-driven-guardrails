@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S974 — `ms_compare` gives pass, fail or gap for an Implementation/Review pair from the table alone, and a gap on either side is never a pass.
-# Covers: F87
+# Covers: F87, F88
 #
 # Issue #735 AC2 (A95, Lookup Module; A96 for what #699 changes). Seam: the
 # sourced Module with FIXTURE table and mapping paths, with an explicit effort
@@ -9,9 +9,13 @@
 # `ms_compare <table> <mapping> <author-id> <author-effort> <reviewer-id>
 # <reviewer-effort>` prints `pass`, `fail` or `gap` and a detail that names both
 # models, the rows used and both scores (or the gap code).
-# The predicate in #735's PR is `>=` with no identity condition (A95). The
-# arms that depend on that live in ONE function, `ge_predicate_arms`; #699
-# makes the predicate strict and different and rewrites that function.
+# #699 (A97 addendum 6, section 1; F88) makes the predicate strict and
+# different: after both lookups are ok, the same table model fails as `same
+# model` whatever the scores (checked first), a strictly greater Review score on
+# another model passes with `score higher, different model`, and anything else
+# fails as `score not higher` (equal scores included). Those arms are ONE
+# function, `sd_predicate_arms` in test/fixtures/model-score-helpers.sh, which
+# S985 also runs against mutant Modules. #735's `ge_predicate_arms` retired.
 
 set -uo pipefail
 # shellcheck disable=SC2154 # ms_out and ms_rc are set by test/fixtures/model-score-helpers.sh
@@ -45,7 +49,6 @@ for need in "Fixture Beta" "Fixture Alpha" 40 50; do
 done
 [ "$(printf '%s\n' "$ms_out" | grep -c .)" -le 2 ] || fail "S974 — verdict plus one detail line, got: $ms_out"
 want "other provider, higher row" pass beta-1 max gamma-1 high
-want "a higher effort of the same model" pass alpha-1 low alpha-1 max
 
 # --- fail: the reviewer's row is below the author's ----------------------------
 want "reviewer row below the author's" fail alpha-1 high beta-1 high
@@ -94,12 +97,8 @@ ms_compare_t beta-1 high alpha-1 high "$SANDBOX/bad.md" "$SANDBOX/fx/ids.tsv"
 ms_compare_t beta-1 high alpha-1 high "$SANDBOX/fx/table.md" "$SANDBOX/missing.tsv"
 [ "$(verdict)" = gap ] || fail "S974 — no mapping file: want gap, got: $ms_out"
 
-# --- the #735 predicate (>=); #699 rewrites this function ----------------------
-ge_predicate_arms() {
-  want "equal scores pass under >= (#699 makes this fail)" pass alpha-1 high gamma-1 high
-  want "the same model at the same effort passes under >= (#699 makes this fail)" pass alpha-1 high alpha-1 high
-  want "an alias of the same model at the same effort passes under >= (#699: same model fails)" pass alpha-1 high alpha-short high
-}
-ge_predicate_arms
+# --- the #699 predicate: strictly higher, on a different table model ----------
+sd_bad() { fail "S974 $*"; }
+sd_predicate_arms
 
 test_done

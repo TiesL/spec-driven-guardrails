@@ -37,8 +37,12 @@ chmod +x "$SANDBOX/bin/gh"
 cv_early=2026-10-01T10:00:00Z
 cv_late=2026-10-01T11:00:00Z
 cv_model=claude-sonnet-5
+# #699 (F88): a Review on Implementation's table model is not-evidenced (same model), so
+# Implementation defaults to a lower legacy model (Fixture Base, 20) and every other stage,
+# Review included, to cv_model (Fixture Lo, 35): a default pair passes, as before #699.
+cv_impl_model=claude-haiku-5
 # a Review marker carries launch-effort="high" (#735, D2-ii: a Review without one is a gap in the pair; the legacy fixture rows are `high`)
-cv_mark() { local le=""; [ "$1" != Review ] || le=' launch-effort="high"'; printf '<!-- model-record: stage=%s model="%s"%s -->' "$1" "${2:-$cv_model}" "$le"; }
+cv_mark() { local le="" m="$cv_model"; [ "$1" != Review ] || le=' launch-effort="high"'; [ "$1" != Implementation ] || m="$cv_impl_model"; printf '<!-- model-record: stage=%s model="%s"%s -->' "$1" "${2:-$m}" "$le"; }
 cv_pr() {
  jq -n --arg body "$1" --arg title "${2:-}" --arg t "${3:-$cv_early}" '{head:{sha:"6e00a8c38bf18f19cd53084b5c77ae476c1e74e6"},state:"open",title:$title,body:$body,created_at:$t,updated_at:"2027-01-01T00:00:00Z"}' > "$CV_DATA/pr.json"
 }

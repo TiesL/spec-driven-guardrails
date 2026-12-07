@@ -29,6 +29,11 @@ existing review-stage rule always was: a simple task gets a light model, a
 demanding one doesn't. The floor score is a number you choose at dispatch
 time against the current table.
 
+Model and effort are an estimate for each job, trading quality against
+token efficiency, not a value fixed per role (#699). Parallelism and effort
+differentiation are situational in the current period, not a standing
+requirement: use them where the job gains from them.
+
 ## Never fix a model, tier or score in a floor
 
 No skill, rule, template or prompt fixes a floor as a model, a tier
@@ -57,11 +62,11 @@ skilled," permitting the same model. #244 resolved it in favor of the
 stricter rule (a genuinely different model whenever more than one capable
 model is available, else a recorded `same-model-exception`). #392
 reversed that: the floor is the Review stage's model being at least as
-capable as Implementation's, the cheapest one that clears it. A different
-model is not required, and `same-model-exception` is retired (legacy:
-ignored by every script). #392's "a more capable model, not a rule about
-model identity" is superseded by A96 when #699 lands; until then the Review
-comparison below is the table's (#735).
+capable as Implementation's, the cheapest one that clears it. #392 dropped
+the different-model requirement and retired `same-model-exception` (legacy:
+ignored by every script). #699 (A96) supersedes #392's "a more capable
+model, not a rule about model identity": the Review needs a strictly higher
+table score and a different table model, compared in the table since #735.
 
 ## Per-stage floors
 
@@ -73,7 +78,7 @@ Mapped onto the role table from issue #196 / the multi-agent epic (#65):
 | Planning | Architect | Can produce a sound technical approach: right decomposition, right risks surfaced, right sequencing |
 | Test/scenario authoring | QA | Can write a test that actually falsifies a wrong implementation — not a tautology, not one that passes by coincidence (see `tdd-seams`) |
 | Implementation | Developer | Can satisfy the plan and the test correctly, idiomatically, without over- or under-building |
-| Review | Reviewer | Review's table score at least Implementation's looked-up table score; a different model is not required, and why the choice clears it is recorded as `floor-basis` |
+| Review | Reviewer | Review's table score strictly higher than Implementation's looked-up table score, on a different table model; why the choice clears it is recorded as `floor-basis` |
 
 Each floor is assessed independently on that stage's own task — a trivial
 fix might need little for Planning. Only Review's floor is anchored to a
@@ -81,12 +86,37 @@ predecessor: the chain isn't transitive end-to-end, and only the
 Review→Implementation link is fixed relative to another stage.
 
 Review's floor score is Implementation's looked-up score in the table: the
-Review's own table score must be at least Implementation's score. Both are
-looked up through the mapping, at the effort each marker records as
-`launch-effort`. When a lookup finds no entry (an unmapped id, a missing or
-duplicated row, an invalid table), or no available model clears the
-comparison, refer the choice to the maintainer; never fall back silently to
-a lower model.
+Review's own table score must be strictly higher than Implementation's
+score, on a different table model (a different Model name in the table)
+(#699). Both are looked up through the mapping, at the effort each marker
+records as `launch-effort`. Equal scores do not clear. The same model at
+another effort does not count, whatever its score: it has the same training
+data and so the same blind spots, which is what a Review exists to get
+past. Two runtime ids mapped to one table model are one model. Among the
+choices that clear, take the cheapest.
+
+When a lookup finds no entry (an unmapped id, a missing or duplicated row,
+an invalid table), or no available model clears the comparison, refer the
+choice to the maintainer; never fall back silently to the same model, a
+lower model or a higher effort of the same model. A Review that proceeds on
+the maintainer's decision names that decision in its `floor-basis`; the
+gate's `floor not met` finding stays beside it, because the decision does
+not change the pair.
+
+Either provider may review when its model clears. When the author's
+provider has no model that clears, the other provider's model reviews.
+
+**Diversity preferences.** Authors (Developer, QA) should run on a less
+capable model than the Review will. An author already on a capable model of
+one provider is reviewed by a more capable model of the other provider.
+These are preferences, not floors: each stage's own floor and the
+cheapest-clearing rule stay unchanged.
+
+**Scope.** This comparison governs ordinary Review. The A54 D3 temporary
+decision panel keeps `>=` on the same table (`role-contracts`, "Independent
+brief and model floor"). The #646 merge-risk panel (F71) has its own floor;
+F71's sentence that ordinary Review floors remain unchanged predates #699
+and is left to the #646 rewrite.
 
 ## The first stage has no predecessor
 
@@ -140,9 +170,11 @@ Review marker, one sentence of free text (#392):
 ```
 
 `floor-basis` is one sentence of free text on why this choice clears
-Implementation's: name both runtime ids, their table rows and efforts, and
-both scores, for example "claude-x high 50 against claude-y high 45, same
-provider". A human weighs that sentence; the gate never reads it, only that
+Implementation's: name both runtime ids, their table rows and efforts (or
+`unrecorded`), both scores, and whether the two are the same provider or the
+other provider, for example "claude-x high 50 against claude-y high 45, same
+provider". A Review that proceeds on the maintainer's decision also names
+that decision. A human weighs that sentence; the gate never reads it, only that
 it is present. It may not contain a double quote, `<`, `>` or a control
 character such as a newline; the emitter also refuses the extended controls
 listed in A33a (see "Marker grammar" below). The Review report's one-line
@@ -197,12 +229,15 @@ edits are not tracked (the PR's created_at is used).
 **What is checked and what is judged (A97).** The gate checks the Review
 pair: it looks up the latest ok Implementation and Review records in the
 score table and prints one non-blocking `model-record:` finding when the
-Review's score is below Implementation's (`floor not met`) or a lookup
-gaps (`floor not established`); a passing pair adds no finding.
-`compliance-evidence.sh` gate 2 gives the same pair `evidenced`,
-`not-evidenced` or `indeterminate`. Everything else is judged and recorded,
-not checked: every other stage's floor score and cost choice, the truth of
-a self-reported model or effort, and the `floor-basis` sentence.
+Review's score is not strictly higher than Implementation's or both are the
+same table model (`floor not met`), or a lookup gaps (`floor not
+established`); a passing pair adds no finding. `compliance-evidence.sh`
+gate 2 gives the same pair `evidenced`, `not-evidenced` or `indeterminate`.
+Everything else is judged and recorded, not checked: every other stage's
+floor score and cost choice, the truth of a self-reported model or effort,
+the `floor-basis` sentence, whether the maintainer's decision was granted
+for a Review that proceeds without clearing, the diversity preferences and
+the A54 D3 panel floor.
 
 **Self-declared in the artifact itself, too.** When a stage's own output
 is a written artifact a later stage or a human reads directly (a report,

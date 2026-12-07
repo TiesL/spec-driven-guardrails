@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S151 — Marker-shaped text that is quoted, or isn't a real HTML comment,
 # is not evidence (issue #308).
-# Covers: F34
+# Covers: F34, F88
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -863,6 +863,10 @@ quote_block() { printf '> Reviewer wrote:%s> %s' "$NL" "$1"; }
 # ---- the same inputs through compliance-evidence.sh gate 2 -------------------
 impl_c="$(mk Implementation claude-sonnet-5 medium)"
 rev_c_low="$(mk Review claude-sonnet-5 low 'floor-basis="ok"')"
+# #699 (F88): a Review on Implementation's model is not-evidenced (same model). The
+# quoted-Implementation arms use a real Review on the other legacy model (Lo to Hi,
+# evidenced), so a quoted example that counted would turn the pair into the same model.
+rev_c_hi="$(mk Review claude-opus-5 low 'floor-basis="ok"')"
 c_ex_impl_low='<!-- model-record: stage=Implementation model="claude-opus-5" effort="low" -->'
 c_ex_rev_high='<!-- model-record: stage=Review model="claude-opus-5" effort="high" floor-basis="example" -->'
 # one TEXT record per comment; a multi-line comment is sent with the \001 sentinel
@@ -870,9 +874,9 @@ for form in fence tilde span block; do
   q="$("quote_$form" "$c_ex_impl_low")"
   q="${q//$NL/$'\001'}"
   ce "Closes #265" "$impl_c
-$rev_c_low
+$rev_c_hi
 $q" ""
-  [ "$(row_status "$ce_out" 2)" = "evidenced" ] || fail "S151 transferred S201 gate2/$form — the quoted example (another model) must not count: the real Review is on Implementation's model, so evidenced, got '$(row_status "$ce_out" 2)' ($(row_evidence "$ce_out" 2))"
+  [ "$(row_status "$ce_out" 2)" = "evidenced" ] || fail "S151 transferred S201 gate2/$form — the quoted example (Review's model) must not count as Implementation: the real pair is Lo to Hi, so evidenced, got '$(row_status "$ce_out" 2)' ($(row_evidence "$ce_out" 2))"
 done
 for form in fence span block; do
   q="$("quote_$form" "$c_ex_rev_high")"
@@ -880,7 +884,10 @@ for form in fence span block; do
   ce "Closes #265" "$impl_c
 $rev_c_low
 $q" ""
-  [ "$(row_status "$ce_out" 2)" = "evidenced" ] || fail "S151 transferred S201 gate2/review-$form — a quoted Review example must not replace the real one, got '$(row_status "$ce_out" 2)'"
+  # #699: the real Review is on Implementation's model (not-evidenced, same model); a quoted
+  # Review on the other model that counted would make it evidenced
+  [ "$(row_status "$ce_out" 2)" = "not-evidenced" ] || fail "S151 transferred S201 gate2/review-$form — a quoted Review example must not replace the real one (same model: not-evidenced), got '$(row_status "$ce_out" 2)'"
+  case "$(row_evidence "$ce_out" 2)" in *"same model"*) : ;; *) fail "S151 transferred S201 gate2/review-$form — the real pair is the same model, got: $(row_evidence "$ce_out" 2)" ;; esac
 done
 
 # ---- an indented code block: live_text keeps it in every script (accepted
@@ -888,7 +895,7 @@ done
 c_ind="    $c_ex_impl_low"
 c_ind="${c_ind//$NL/$'\001'}"
 ce "Closes #265" "$impl_c
-$rev_c_low
+$rev_c_hi
 Indented example:${NL}${NL}$c_ind" ""
 [ "$(row_status "$ce_out" 2)" = evidenced ] || fail "S151 transferred indent — quoted model example cannot replace Implementation"
 

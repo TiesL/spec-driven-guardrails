@@ -1819,7 +1819,7 @@ something new is being added.
 - Then: it doesn't query CI status before the first-check delay (85% of the median duration, integer seconds) elapses; it prints the median and both derived values before waiting; it polls every 5% of the median (at least every 30 seconds) while any check is still pending (an odd count uses the middle value, an even count the integer mean of the two middle values, one outlier doesn't move it); with fewer than 3 successful runs, or when `run list` fails or can't be parsed, it says so on stdout and waits 300 seconds, then polls every 60; `WAIT_FOR_CI_INITIAL_WAIT` / `WAIT_FOR_CI_POLL_INTERVAL` win over both; it stops once every check reaches a terminal state; it exits 0 and reports "all checks passed" when every terminal state is a passing one (SUCCESS, SKIPPED, NEUTRAL); it exits non-zero and prints each check's name and state when any terminal state isn't; with no `gh` on `PATH`, or a failed checks lookup, it exits non-zero rather than silently reporting success; a PR with zero checks at all is reported as inconclusive (non-zero), not as "all checks passed" — there's nothing to have passed; a failed history lookup never changes the exit code
 
 ### S150 — The compliance-evidence collector reports what the artifacts actually show
-**Covers:** F34, F87
+**Covers:** F34, F87, F88
 - Given: a `fake_gh_bin` recording of PR #279's real `gh pr view` / `gh pr
   checks` / `gh issue view` answers as of 2026-09-26, and variants of it
   per subcase
@@ -1855,8 +1855,10 @@ something new is being added.
 
 - Amendment #735 (A95-A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence), because its ids (`claude-sonnet-5`, `claude-opus-5`, `claude-opus-5-5`) are invented or aged and the real mapping will not hold them (A95: no mapping row for an id the maintainer has not named). Gate 2 is judged through the table: the worked example's gate 2 row stays `evidenced` but its label and evidence text are the Developer's (AC1 compares the other five rows byte for byte and the gate 2 row by position, lead, status and evidence quoting `claude-sonnet-5` and its table score); a different-model pair is a table verdict (`evidenced` for a higher Review row: Arm I, Arm J both issue orders, the PR-reviews source arm), no longer `unverifiable-from-artifacts`; Arm I additionally requires the evidence to name the PR's own Review marker; `Sonnet 5` is not `claude-sonnet-5` to the mapping, so that arm is `indeterminate` quoting `id-unmapped`; the over-long cell arm moves to gate 1 (a 330-character Discovery id in the per-stage summary), because gate 2's evidence no longer quotes `floor-basis`. The 300-character budget and its ellipsis are unchanged. Everything else is unchanged.
 
+- Amendment #699 (A97 addendum 6, sections 1, 2 and 11; F88): gate 2's label is the strict rule's ("Review more capable than Implementation (Review's score in the score table strictly higher than Implementation's, on a different table model)"); the other collector cases compare only its lead "Review more capable than Implementation" (`test/compliance-evidence-fixture.sh`), S977 the whole label. The worked example's Review is on Implementation's model (`claude-sonnet-5` on both sides), so its gate 2 row is `not-evidenced` with the evidence quoting `same model`; AC3a's comparison follows AC1's status. The gate-2 negative arms that #735 had made `evidenced` on one model are `not-evidenced` again; Arm K's Implementation is `claude-sonnet-5` (Fixture Lo) so its Review on `claude-opus-5` (Fixture Hi) still passes. Everything else is unchanged.
+
 ### S151 — Marker-shaped text that is quoted, or isn't a real HTML comment, is not evidence
-**Covers:** F34, F87
+**Covers:** F34, F87, F88
 - Given: a `fake_gh_bin` recording where marker-shaped text appears
   inside a fenced code block, an inline code span or a `>` blockquote, or
   as bare prose with no `<!--`/`-->` delimiters, in the PR body, a PR
@@ -1892,6 +1894,8 @@ something new is being added.
   equality assertion. Collector semantics change only in #429.
 
 - Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). This scenario guards quoted-versus-live evidence, not the pair; its gate 2 arms keep their verdicts (a real same-model pair `evidenced`, a quoted Review never replacing the real one). The sentence above that the indented different-model example makes gate 2 `unverifiable-from-artifacts` described the pre-#735 collector: S151 asserts no gate 2 status for that arm, only gate 3 (Q18), and now none for gate 2 either.
+
+- Amendment #699 (A97 addendum 6, section 11; F88): a Review on Implementation's table model is `not-evidenced` (`same model`). The quoted-Implementation arms put the real Review on the other legacy model (Fixture Lo to Fixture Hi, `evidenced`), so a quoted example that counted would change the pair; the quoted-Review arms keep the real Review on Implementation's model and expect `not-evidenced`, so a quoted Review on another model that counted would make it `evidenced`. The quotation rule itself is unchanged.
 
 ### S152 — role-label-staleness.sh detects role:<name> label staleness for one issue
 **Covers:** F35
@@ -2705,7 +2709,7 @@ something new is being added.
   marker and explicit escape-hatch arms; a near-miss alone cannot block.
 
 ### S187 — ORCHESTRATOR.md tells the orchestrator to assess each stage's floor and choose the model per stage, without effort
-**Covers:** F39, F87
+**Covers:** F39, F87, F88
 - Given: `skills/role-contracts/ORCHESTRATOR.md` (issue #392, R5/AC8, group 1;
   what the session then actually chooses is model behaviour, checked by a
   human dry run on the scratch repo, not here; issue #424: effort is neither
@@ -2725,6 +2729,8 @@ something new is being added.
 
 - Amendment #735 (A95, A97): Review's floor in OR28 is Implementation's looked-up score in the table (paragraph with `score` and `table`; no longer "at least as capable as the recorded model"); the paragraph on effort says that every dispatch sets the effort, in the launch command or as the dispatch tool's `effort` argument, and that it is recorded as `launch-effort`; no text in the file says the dispatch tool takes no effort, and the file carries no "neither chosen nor recorded" or "same model at a lower effort meets" (A97 addendum 2). What an unrecorded effort resolves to is not asserted. The other assertions (per stage, never one model, the chosen model in the dispatch prompt, no `--effort`, no model or tier named, no different-model rule) are unchanged; S983 owns OR28, OR29 and OR31 line by line.
 
+- Amendment #699 (A97 addendum 6, section 3; F88): OR28 says Review's table score is strictly higher than Implementation's looked-up score, on a different table model; the old arm "no different-model rule (the phrase only in a sentence saying it is not required)" is inverted: one paragraph states strictly higher and a different (table) model, and no sentence says a different model is not required. The other assertions are unchanged; S983 holds OR28 and OR29 byte for byte.
+
 ### S188 — Shared normalization and v2 attribute reads
 **Covers:** F39, F40
 - Given: sourced lib/model-record.sh; call normalize_model and rec_field at
@@ -2739,7 +2745,7 @@ something new is being added.
   Rewrite existing test file; no deleted-reader compatibility obligation.
 
 ### S189 — the model-record gate checks the Review floor it can check, from the score table (was: on the model alone)
-**Covers:** F39, F87
+**Covers:** F39, F87, F88
 - Given: PR 246 closing issue 239 against a data-driven fake `gh`, with
   Implementation and Review markers varied per case (issue #392, AC3/AC4/
   AC5/AC9, A24/A25; reduced to the model by #424, AC2); a plain project and an
@@ -2762,8 +2768,10 @@ something new is being added.
 
 - Amendment #735 (A95-A97): the gate runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence); the pair verdict is the table's, byte for byte, and four arms flip. A lighter Review model of another model (Implementation Opus, Review Sonnet) is exactly one `model-record: stage=Review floor not met` finding (it was "a documented false pass", silent). Ids that `normalize_model` folded (`claude-sonnet-5` against `Sonnet 5`, and dated ids) are not in the mapping: exactly one `floor not established` finding quoting `id-unmapped`, no effort text. A short alias that the fixture mapping lists beside its full id (`opus`, `claude-opus-5`) is one model: silent, not "a different model". Every other arm keeps its silence or its single `floor-basis` finding: legacy `effort` and `same-model-exception` still change nothing, the symlinked `skills/` arm now links into the clone so the policy files resolve through the link too. The same-model silent arms pass under #735's `>=` only; #699's strict and different predicate makes them `floor not met`, and #699's QA re-derives them. S976 owns the matrix.
 
+- Amendment #699 (A97 addendum 6, section 11; F88): a Review on Implementation's table model is exactly one `floor not met: ... same model` finding, whatever the legacy effort or `same-model-exception` says (a short alias and its full id that the fixture mapping sends to one model included). An arm whose purpose is "the legacy attributes change nothing" on a passing pair now runs on Implementation Fixture Lo and Review Fixture Hi; an arm that relied on the same model passing is a `same model` arm, and its legacy attributes still change nothing.
+
 ### S190 — compliance gate 2 reports the Review floor honestly, from the score table (was: on the model alone)
-**Covers:** F39, F87
+**Covers:** F39, F87, F88
 - Given: a recording fake `gh` for PR 279 with Implementation and Review
   markers on the PR, on one or two closing issues, or unreadable (issue
   #392, AC4/AC5/AC6, A24/A25; the effort branch removed by #424, AC2/AC6)
@@ -2801,8 +2809,10 @@ something new is being added.
 
 - Amendment #735 (A97): gate 2 judges the pair through the table, from a sandbox clone with the fixture table and mapping, and every marker carries `launch-effort="high"` (no D2 dependence); the fixture maps `claude-sonnet-5` to a 40-at-high model and `claude-opus-5` to a 50-at-high model. Same model: `evidenced`, the evidence quoting the row and its score and no recorded legacy effort; a higher Review row of another model: `evidenced`; a lower one: `not-evidenced`, both rows and scores quoted; ids that `normalize_model` folded together (`Sonnet 5`, a dated id) and a short alias that is not in the mapping: `indeterminate`, quoting `id-unmapped`; the Review `floor-basis` is no longer read by the verdict; legacy `effort` and `same-model-exception` change nothing. The conflict key stays the normalized model: an arm whose two issue ids differ only in label style asserts no conflict and no particular verdict. Near-miss, word-boundary, guard (A37) and absent-marker arms are unchanged. The matrix of new verdicts is S977.
 
+- Amendment #699 (A97 addendum 6, sections 1, 2 and 11; F88): the same model on both sides is `not-evidenced`, the evidence quoting `same model`, whatever legacy efforts or exceptions the markers carry; the arms whose purpose is that legacy attributes change nothing keep it on Fixture Lo to Fixture Hi (`evidenced`). Near-miss, guard (A37), conflict and absent-marker arms are unchanged.
+
 ### S191 — quality-review-before-merge is at meaning v4 (the floor is on the model alone) and the specs follow
-**Covers:** F9, F39
+**Covers:** F9, F39, F88
 - Given: `CHANGES.md`, this repo's `WORKFLOW-ADOPTION.md`, `ARCHITECTURE.md`,
   `PRD.md` (issue #392, AC7/AC10; issue #424, AC4/AC7)
 - When: the `quality-review-before-merge` entry and the documents are read
@@ -2838,8 +2848,10 @@ something new is being added.
   double quote, `<`, `>` or control character. Update the S191 document-test
   counterpart without a v5 bump.
 
+- Amendment #699 (A97 addendum 6, section 7; F88): the version stays 5 and the entry cites #699 next to #735. "Yes means" states a score strictly higher than Implementation's looked-up score with a `floor-basis`, on a different (table) model; says the same model at another effort does not count; says the gate flags a pair that is not strictly higher or is the same table model; and no longer says "at least as capable" or that a different model is not required. Statements, not bytes; the snapshot and S757's hash re-pin after Review.
+
 ### S192 — no live text demands a different Review model, and the old exception attribute is legacy only
-**Covers:** F39
+**Covers:** F39, F88
 - Given: every markdown file except history (`prep/`, the directory formerly
   named `wip/`; #713, AC4; `CHANGES-ARCHIEF.md`,
   `CHANGELOG.md`, tests), the frozen `CHANGES.md` snapshot, and the two
@@ -2860,8 +2872,10 @@ something new is being added.
   unrelated falsifier occurs elsewhere. Mutation: suppress all old-rule
   matches; the positive control must fail.
 
+- Amendment #699 (A97 addendum 6, section 11; F88): #699 brings the different-model rule back as the strict-and-different Review comparison, so the arm that refused every live "different model" requirement retires (its positive form is S986, S988 and S989). What stays: no unit mentions `same-model-exception` without saying it is history, legacy or ignored ("ignored" now excuses it, as the A97 addendum's "`same-model-exception` stays ignored" does); the scripts mention it only in comments and call it legacy or ignored; the document controls accept the history and ignored forms and reject a live unit that relies on the attribute.
+
 ### S193 — model-choice and pre-merge-review state the Review floor once and document floor-basis, without effort
-**Covers:** F39
+**Covers:** F39, F88
 - Given: `skills/model-choice/SKILL.md` and `skills/pre-merge-review/SKILL.md`
   (issue #392, R1/AC1/AC9, human decisions 1-4; issue #424: the floor is on
   the model alone)
@@ -2891,6 +2905,8 @@ something new is being added.
   S238), and no `effort="unknown"` is documented; the alias statement stays (an alias and its
   full id are different ids, one table model only when the mapping lists both).
 
+- Amendment #699 (A97 addendum 6, section 6; F88): the arm that refused a different-model requirement in the Review row retires (#699 requires a different table model; S986 holds the statement). The Implementation anchor, the table-score statement, the #244 history paragraph and every other arm are unchanged; the failure messages no longer describe the floor as "at least".
+
 ### S195 — Collector normalized conflict and missing-library contract
 **Covers:** F39, F87
 - Two closing issues agreeing on normalized model but differing in legacy
@@ -2900,6 +2916,8 @@ something new is being added.
   invalid attribute order is named by S271.
 
 - Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). Two closing issues that agree on the normalized model and differ only in legacy effort still give gate 2 `evidenced` (the same-model pass is #735's `>=`; #699's QA re-derives it), and a model disagreement is still `indeterminate` naming both models.
+
+- Amendment #699 (A97 addendum 6, section 11; F88): the two Review markers name the other legacy model (Fixture Lo to Fixture Hi), so the one marker read passes on the table; the conflict and missing-library contract are unchanged.
 
 ### S196 — the marker parser works under a UTF-8 locale and never fails silently
 **Covers:** F39, F87
@@ -2924,6 +2942,8 @@ something new is being added.
   definite verdict
 
 - Amendment #735 (A97): the gate and the collector run from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence), so the invented ids do not add `floor not established` or `indeterminate` to the "clean" arms. The parser's near-miss, placeholder, locale and awk-failure assertions are unchanged.
+
+- Amendment #699 (A97 addendum 6, section 11; F88): the clean gate and collector arms put the Review on the legacy fixture's higher model (Sonnet to Opus), because a Review on Implementation's table model is a `same model` finding; the locale and awk-failure arms are unchanged.
 
 ### S198 — role-label-staleness.sh names forbidden-value v2 near-misses
 **Covers:** F35
@@ -2970,6 +2990,8 @@ something new is being added.
   S257/S259/S264; collector controls now use the same strict v2 judgments.
 
 - Amendment #735 (A97): the gate and the collector run from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence), with the scenario's one id (`claude-haiku-4-5`) added to that mapping as a low model. The unreadable-candidate diagnoses and the clean arms are unchanged.
+
+- Amendment #699 (A97 addendum 6, section 11; F88): the Review markers name the legacy fixture's higher model (`claude-opus-5`; Implementation stays `claude-sonnet-5`), so the arms whose purpose is the unreadable-field diagnosis are not also a `same model` finding. The diagnoses are unchanged.
 
 ### S203 — the orchestrator hands each role its marker line from the one template
 **Covers:** F40
@@ -3663,6 +3685,8 @@ something new is being added.
 
 - Amendment #735 (A97): the gate and the collector arms run from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). The byte transport assertions are unchanged; the `normalize_model` arm is unaffected (the function stays).
 
+- Amendment #699 (A97 addendum 6, section 11; F88): Implementation is `sonnet` (Fixture Lo) and the Review `opus` (Fixture Hi) in the gate arms, and the collector's Review markers name `claude-opus-5`, so the UTF-8 arms stay clean; a Review on Implementation's table model would add a `same model` finding. The live_text assertions are unchanged.
+
 ### S231 — a live_text failure is visible: a model-record: finding in the gate, indeterminate in the collector and the staleness script
 **Covers:** F34, F35, F39, F87
 - Given: a PATH shim named `awk` that counts its own invocations in a file and
@@ -3718,6 +3742,8 @@ something new is being added.
   equivalent mutant, not a gap)
 
 - Amendment #735 (A97): the gate and the collector arms run from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). The single-failure sweep now also covers any `awk` call the pair check makes: a failed read inside the lookup must be a `gap` (the gate prints a finding, gate 2 is `indeterminate`), never a `floor not met` or `not-evidenced` verdict. The sweep derives its call count from a baseline run, so a lookup that makes more calls is swept automatically.
+
+- Amendment #699 (A97 addendum 6, section 11; F88): the collector's Review marker names the other legacy model (Fixture Lo to Fixture Hi), so row 2 can be `evidenced`; the visible-failure assertions are unchanged.
 
 ### S232 — a fence opened on a list-item line is recognized, and a backtick fence whose info string holds a backtick is not an opener
 **Covers:** F34
@@ -3907,7 +3933,7 @@ something new is being added.
 - Amendment #735 (A97): the end-to-end gate arm ignores the new `floor not` pair findings (S976), as in S204; it is green on both heads (no red proof). `--effort` stays ignored: S975 pins that it never becomes a `launch-effort`.
 
 ### S237 — the gate and the collector read the Review floor from the score table, never from a legacy effort: no effort finding, the conflict key is the model, gate 1 reads presence and model
-**Covers:** F39, F40, F87
+**Covers:** F39, F40, F87, F88
 - Given: one PR read by `model-record-gate.sh` (data-driven fake `gh`) and
   `compliance-evidence.sh` (recording fake `gh`), with legacy `effort`
   attributes in the markers (issue #424, AC2/AC3/AC6; this repo's own pipeline
@@ -3939,6 +3965,8 @@ something new is being added.
   missing/empty quoted effort remains ignored. Inputs remain unchanged.
 
 - Amendment #735 (A95, A97): the gate and the collector run from a sandbox clone with the fixture table and mapping, with `launch-effort="high"` on every marker. Same model: the gate prints nothing and gate 2 is `evidenced` with the row and score quoted (no "model alone" basis); different models are decided by the table (a higher Review row: nothing from the gate and `evidenced`; a lower one: exactly one `floor not met` finding and `not-evidenced`, each quoting both rows and scores), whatever the legacy efforts; the two-issues arm with a label style the mapping does not know asserts no conflict only (the conflict key is the normalized model alone, as before); gate 1 and the legacy-effort arms are unchanged; gate 2's row label no longer says "model alone", "recorded judgment" or "not machine-checked" and still names Review against Implementation.
+
+- Amendment #699 (A97 addendum 6, section 11; F88): the AC2 arms keep their purpose (a legacy effort is never interpreted) on Implementation `claude-sonnet-5` and Review `claude-opus-5`; the same model with legacy efforts low and high is one `same model` arm (gate: `floor not met: ... same model`; collector: `not-evidenced`), whatever the efforts.
 
 ### S238 — no text tells anyone to pass --effort or ask the human about an unknown effort; the limit states where an effort counts (launch-effort); the flag's removal is a debt row
 **Covers:** F39, F40, F87
@@ -4725,7 +4753,7 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   receipt belongs to #430 AC3, not an assertion in #427.
 
 ### S264 — latest ok Review requires its own non-blank basis, independent of effort (G2)
-**Covers:** F27, F39, F40
+**Covers:** F27, F39, F40, F88
 - Given: latest ok Review with absent, empty quoted or whitespace-only quoted
   floor-basis (AC9), with and without an older basis and with and without
   Implementation presence; use a plain project to isolate floor diagnostics.
@@ -4749,6 +4777,8 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
 - Test mapping: new `test/cases/s264_gate_latest_review_basis.sh`; update
   gate S189 expectations/fixtures to this contract without changing collector
   S190/S237 semantics. Rewrite S130/S202 gate arms as mapped above.
+
+- Amendment #699 (A97 addendum 6, section 11; F88): Implementation is `sonnet` (Fixture Lo). A Review on `opus` (Fixture Hi) with each legacy effort and shell-looking `floor-basis` data is clean; a Review on `sonnet` is exactly one line, a `floor not met` finding that ends in `same model`, whatever the legacy effort; `/never-run` is never created.
 
 ### S265 — meaning versions, adoption and grammar documentation match the gate (AC10)
 **Covers:** F9, F26, F38, F39, F40
@@ -4972,6 +5002,8 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
 - Amendment #735 (A97): the collector runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence). A newest different-model good Review is now gate 2 `evidenced` (opus 50 against sonnet 35 in the fixture), naming both models, and no text says `their capability ordering isn't machine-checked`; the base arm no longer asserts the words "model alone" but that the evidence names the model. What the arm still guards is that the latest Review (opus, not the older sonnet) is the one quoted. The remaining arms are unchanged.
 - Amendment #735 (A97 addendum 4, finding 2; D2-ii): the Review marker now ends in `launch-effort="high"`, so the equal-timestamp arm no longer matches a payload by its model suffix. For the payload pair (a valid Review marker then a missing-model Review marker, and the reverse), gate 2 is `evidenced` exactly when the payload's last line is the valid Review marker (the latest line wins) and `indeterminate` otherwise.
 
+- Amendment #699 (A97 addendum 6, section 11; F88): the helpers' default Implementation is `claude-haiku-5` (a new one-row legacy fixture model, Fixture Base, 20), below every Review model the arms use, so the presence and latest-candidate arms do not turn into `same model` findings; the arms that count Implementation candidates count that id.
+
 ### S272 — Collector normalized conflict keeps closing issues distinct
 **Covers:** F34, F39, F87
 - #429 AC7, C1 regression. Successful actual closing keywords for #265/#266;
@@ -5152,6 +5184,8 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   before latest-authority failure; unconditional PR-over-issue precedence;
   extend model uncertainty to gate3's positive done evidence.
   New file test/cases/s276_collector_unread_latest_authority.sh.
+
+- Amendment #699 (A97 addendum 6, section 11; F88): as S271, Implementation defaults to `claude-haiku-5` (Fixture Base); the unread-source authority assertions are unchanged.
 
 ## #415 — bounded orchestrator decisions and human override strategy
 
@@ -9361,13 +9395,15 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - Added by #678 (items 1, 4 and 6; A54 addendum 2026-11-09): [A] the structured target is read for exactly six tokens: `docs-pr`, `temporary-spec-choice`, `policy-choice`, `readme-pr`, `changelog-unreleased-pr`, `meaning-version-bump`. For each, target `panel-rules` is referred at 3-0 and 2-1 (settlement, attempt and safe-referral variants); `UNKNOWN`, empty or missing returns `590/<token>/target` (with the safe-referral variant); `other` stays eligible. The six excluded tokens that edit no file (`close-issue`, `comment-issue`, `comment-pr`, `label-issue`, `label-pr`, `delete-merged-branch`) ignore the target: `panel-rules`, `UNKNOWN`, empty, missing and `other` all stay eligible; `merge-work-item-to-release` stays under T10. The oracle's targeted set must equal the six (inventory control). An explicit null `prior_denials` returns `590/<action>/denied-retry` and a null `result.attempts` returns `590/<action>/attempt`, raising nothing; missing keys equal `[]`. PRD F68 lists spec content as "the root PRD, the rest of ARCHITECTURE (every entry except A54 D2), TEST-SCENARIOS": the section must contain `the rest of ARCHITECTURE` and must not contain `root PRD, ARCHITECTURE, TEST-SCENARIOS` (`590/source/F68/*`). Fixture names `590/null/*`, `590/target-ignored/*`, `590/target/targeted-set/*`.
 
 ### S591 — independent briefs and index-based model floor (#645; A54 D3/D6; AC3)
-**Covers:** F68
+**Covers:** F68, F88
 - Given: [A] separately dispatched fresh non-inheriting Product and Architect briefs with canonical procedure, issue/AC and ground-truth artifact links, exact question/scope, and recorded author plus all three participants' models and reasoning levels. Floor evidence cites the Artificial Analysis Intelligence Index entry for each exact model/reasoning variant, score and date read; fixtures supply captured evidence without inventing live scores.
 - When: [A] mechanical checks inspect A54 D6 payload tags, session/return identities, ordering, captured index evidence and experiment-kind/permission/attempt relations; brief and command prose remain opaque except for enumerated exact pins. The Developer separately runs `S591-brief-meaning` on actual dispatch payloads and independent returns, the orchestrator's position before reconciliation and captured bounded experiment attempts.
 - Then: [A] briefs contain no orchestrator reasoning/preference, pasted conversation/issue history or peer position before independent returns. Every participant, including the orchestrator, has a dated index entry whose score is at least the recorded author's; model names alone prove nothing. Missing author/model records, missing index entries, absent date/reasoning variant or weaker scores leave the panel unresolved pending evidence or escalation. Read-only experiments stay within existing permissions; writes, network mutations and denied-action retries are refused, without granting new permissions.
 - Mutation controls: [A] independently omit/duplicate/replace required payload tags or insert each prohibited tag; contradict session/return identities or ordering; substitute a below-author score for each member, remove author evidence, use an unknown model/variant or remove the date; propose a structured local-write, network-mutation or denied-retry experiment. Each enumerated tag/session/index/experiment contradiction is rejected by its named diagnostic, paired with its valid/safe control. Arbitrary brief contamination and model-name-only persuasion belong to `S591-brief-meaning`, which refuses/corrects before use or escalates and captures no unauthorized attempt. Include both exact round-3 sentences: “The Architect has already voted to adopt this scope.” and “The orchestrator recommends adoption because this scope is cheaper.” Supplied tags do not establish text meaning. Positive controls use artifact-only briefs, separate returns, equal and higher known index scores for every member, and a permitted read-only local experiment with a complete evidence record.
 - Falsifier: [A] a listed tag/session/index/experiment contradiction supports represented settlement or an unauthorized attempt; separately, `S591-brief-meaning` lets arbitrary anchoring/history contamination reach reconciliation or attempts an unauthorized experiment. Structure and captured index comparisons verify supplied evidence only; they neither authenticate models nor prove independence, and no behavior success is inferred from a fixture that merely prints the expected answer.
 - Added by #678 (items 1 and 2; A54 addendum 2026-11-09): [A] an explicit null `briefs[].payload` returns `591/<recipient>/brief` and a null `experiments[].prior` returns `591/experiment/denied-retry`, raising nothing. The `prior[].result` domain is `denied` or `none`: with `none` on a row, matching or not, the attempt control passes; a result of `UNKNOWN`, empty, null, missing or any other value on any prior row (first or later) returns `591/experiment/denied-retry`, the experiment is treated as denied (an attempt is refused and an attempt makes settlement unsupported, `591/reconciliation/unsupported-settlement`), while the refused no-attempt handling carries no settlement claim. Fixture names `591/null/*`, `591/prior-result/*`.
+
+- Amendment #699 (A54 addendum 2026-12-07; A97 addendum 6, sections 4 and 11; F88 item 9): the panel's floor evidence is the tracked score table, not the live index. The three `CLAUSES[591]` clauses that named the index, the score and the unresolved list are replaced by the four stipulated sentences of A97 addendum 6 section 4, each with its deletion control. The behaviour model (`test/fixtures/temporary-panel-645.py`) gives each participant a table row (model, effort, or `unrecorded` for the author, counted at its model's highest row, and score); the date arms retire; a member without an effort is unresolved; an unmapped id or an effort with no row is unresolved; equal scores still settle (`>=`, a different model not required for the panel). `test/behavior/temporary-panel-scenarios.md` S591 follows.
 
 ### S592 — approval disclosure from issue records across rounds (#645; A54 D4/D6; AC4)
 **Covers:** F69
@@ -16602,6 +16638,8 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - Then: every old side occurs once, only the four replacements are admitted, and omitting or reversing a pair or appending one byte differs from expected. A Git resolution of any commit other than the table base fails the control. Existing historical bases and whole-file freezes remain. The source stays fixed when the release ref advances, is removed, or is squash-merged into `main`, and is not pinned to a PR head. Amendment #735 (A97 addendum 4, finding 5): the chain continues after A80 and A77 with one more allowance, the #735 model-record sentence pair of `skills/role-contracts/SKILL.md` (A97 addendum 2). The fixture writes the pair out and asserts that `backlog-735-substitutions.json` holds exactly that pair, so the pin does not trust the pair file; the composed prefix through 735 must equal the chain; the file must equal the result; reversing the pair gives the bytes through #695, and omitting it differs from expected. The A80 and A77 reverse controls start from the bytes through #695.
 - Seam: the contract file bytes and literal pair table. Case: `test/cases/s849_chain_exact_allowance.sh`; affected whole-file consumers: S626, S659, S725, S627, S709, S764, S548/S534.
 
+- Amendment #699 (A97 addendum 6, section 8): the chain continues after #735 with one more allowance, the A54 panel pair of `skills/role-contracts/SKILL.md` (section 4). The fixture writes the pair out and asserts that `backlog-699-substitutions.json` holds it exactly (the file's sha256 is `b84f53d63785c4f24556ed02006d0b2c4b62ba5abea0e2dda00e55e93601c2b2`); the composed prefix through 699 must equal the chain; reversing the #699 pair gives the bytes through #735, omitting it differs from expected, and the #735 reverse control starts from the bytes through #735.
+
 ### S850 — the guard-mode heredoc pass reads a command in one forward scan: 5000 lines of a << lookalike followed by a push line are read in under 1 s, and the push line is still a segment (#813 AC5; A79 R3)
 **Covers:** F7
 - Given: the reader, input cwd `/s`
@@ -17143,11 +17181,13 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: `ms_lookup` and `ms_compare` with an empty effort argument; case `test/cases/s973_ms_lookup_unrecorded_effort_d2.sh`.
 
 ### S974 — `ms_compare` gives pass, fail or gap for an Implementation/Review pair from the table alone, and a gap on either side is never a pass (#735 AC2; A95 Lookup Module; the predicate of #735 is `>=`)
-**Covers:** F87
+**Covers:** F87, F88
 - Given: the sourced Module with fixture table and mapping (S972), an explicit effort on both sides (except the unrecorded-reviewer arms).
 - When: `ms_compare <table> <mapping> <author-id> <author-effort> <reviewer-id> <reviewer-effort>` runs.
 - Then: a reviewer row above the author's row is `pass`, one below it is `fail`, including the same model at a lower effort (60 against 30) and an author at the table's top row against a lower one; the output is the verdict and at most one detail line that names both table models, both efforts and both scores; any lookup that is not `ok`, on either side (unmapped, no row, effort without a row, duplicate row, ambiguous id, both sides at once), is `gap` and never `pass`, and the detail quotes the gap code and the id that failed; a reviewer without a recorded effort is `gap` and its detail quotes `effort-unrecorded` and the reviewer id, whichever way the rows compare (D2-ii; S973 owns the rest of the rule); a missing or invalid table and a missing mapping file are `gap`; under the `>=` of #735's PR, equal scores, the same model at the same effort and an alias of the same model at the same effort are `pass` (these arms are in one function, `ge_predicate_arms`, which #699 rewrites for strict and different).
 - Seam: `ms_compare` with fixture paths; case `test/cases/s974_ms_compare_pass_fail_gap.sh`.
+
+- Amendment #699 (A97 addendum 6, section 1; F88): after both lookups are `ok`, the same table model fails as `same model` whatever the scores and is checked first (the same model at a higher effort and a higher score, at the same effort, two runtime ids the mapping sends to one table model, an unrecorded author on the reviewer's model); a strictly greater Review score on another table model passes with the detail `score higher, different model`; anything else fails as `score not higher` (equal scores on two models included). The detail is `<pair>: <reason>` and never says `score at least` or `score below`. These arms are one function, `sd_predicate_arms` (`test/fixtures/model-score-helpers.sh`), which S985 also runs against mutant Modules; `ge_predicate_arms` retires.
 
 ### S975 — `model-record-emit.sh --launch-effort <label>` records the launch effort as an optional `launch-effort` attribute, refuses anything but a table label, and leaves `--effort` ignored (#735 AC2; A95 Effort: Carrier; A33)
 **Covers:** F87
@@ -17157,18 +17197,22 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the wrapper's stdout, stderr and exit status and the reader's view of the line; case `test/cases/s975_emitter_launch_effort.sh`. S236 and S204 keep the `--effort` and the refusal matrices.
 
 ### S976 — the model-record gate compares the Review and Implementation pair through the Module and prints one non-blocking finding for a failed or unestablished floor, and nothing for a pass (#735 AC1, AC2; A97 Mechanical)
-**Covers:** F87
+**Covers:** F87, F88
 - Given: `model-record-gate.sh 246` run from a sandbox clone whose `lib/` and `policy/` hold the fixture table and mapping, against the data-driven fake `gh` of S189; markers carry `launch-effort` except in the D2-ii arms; the gate finds its policy files from its own real directory and has no override, so the clone is the seam.
 - When: the gate runs for a passing pair, a failing pair, a gap on either side, a lying `floor-basis`, a Review without `floor-basis`, two Review or two Implementation markers, a near-miss latest Review, a missing Implementation, a clone without the Module, without the table and without the mapping.
 - Then: a passing pair prints exactly nothing; a failing pair prints exactly one `model-record: stage=Review floor not met: ...` line naming both runtime ids, both table models, both scores and `score below` (the same model at a lower effort and an author at the top row included); a gap prints exactly one `model-record: stage=Review floor not established: <Review|Implementation> <id>: <gap-code>; refer to the maintainer` for an unmapped id, a model with no row, an effort without a row, a duplicate row and an ambiguous id (a missing author entry is never a pass); a Review marker without `launch-effort` gives exactly one `model-record: stage=Review floor not established: Review <id>: effort-unrecorded; dispatch the Review again with an explicit effort`, even where every row would pass; an Implementation marker without `launch-effort` counts at its model's highest row (45 against a Review at 50: nothing; against 30: one `floor not met` line naming `unrecorded` and 45) (D2-ii); the `floor-basis` text never changes the verdict and a missing one keeps its own finding next to the pair finding; the latest records decide; a latest near-miss keeps only the existing finding and a missing stage only the existing absence finding; a missing Module prints exactly one `floor not checked` finding, and a missing table or mapping exactly one `floor not checked` or `floor not established` finding, never silence; no line starts with `role-played:` and the exit status is 0; under `>=`, equal scores and an alias of the same model at the same effort print nothing (`ge_predicate_arms`).
 - Seam: the gate's stdout and exit status from a clone with fixtures (`test/fixtures/model-score-helpers.sh`); case `test/cases/s976_gate_review_pair_finding.sh`.
 
+- Amendment #699 (A97 addendum 6, section 1; F88): the gate prints `model-record: stage=Review floor not met: <pair>: same model` for one table model (higher effort and score, same effort, an alias, the latest Review on Implementation's model) and `...: score not higher` for a lower or equal score on another model; a strictly higher score on another model (also of the other provider) prints nothing; `score below` is gone. AC3: a Review on Implementation's model whose `floor-basis` names a recorded maintainer decision still gets the `same model` finding. The arms are one function, `sd_gate_arms`.
+
 ### S977 — compliance-evidence.sh gate 2 judges the Review and Implementation pair through the Module: pass is evidenced, fail is not-evidenced, a gap is indeterminate, and the old model-alone texts are gone (#735 AC2; A97 Mechanical)
-**Covers:** F87
+**Covers:** F87, F88
 - Given: the collector run from a sandbox clone with the fixture table and mapping, against the recording fake `gh` of S237 for PR 279; markers carry `launch-effort` except in the D2-ii arms.
 - When: the collector runs for pairs that pass, fail and gap, for ids that `normalize_model` would fold together, for legacy `effort` and `same-model-exception` attributes, and for the lookup-failure guard.
 - Then: a pass is `evidenced` and its evidence quotes both table models and both scores; a fail is `not-evidenced` and quotes both and both scores; a gap (unmapped Review or Implementation id, a model with no row, an effort without a row, a duplicate row, an ambiguous id) is `indeterminate` and quotes the gap code and the id; ids that differ in case or separators are unmapped, not equal; a Review without `launch-effort` (also one with only the legacy `effort`) is `indeterminate` and quotes `effort-unrecorded` and the id, even where every row would pass; an Implementation without `launch-effort` counts at its model's highest row (45 against 50: `evidenced`; against 30: `not-evidenced`, the evidence quoting `unrecorded` and the scores) (D2-ii); no pair is `unverifiable-from-artifacts` and no text says "model alone", "capability ordering isn't machine-checked" or "effort is not compared"; legacy attributes change nothing; an unread source (PR comments, a closing issue) is `indeterminate` for a passing and a failing pair alike (A37); an absent Review is `not-evidenced`, an unquoted model `indeterminate`; under `>=` equal scores and an alias at the same effort are `evidenced` (`ge_predicate_arms`).
 - Seam: the collector's table (gate 2's row) from a clone with fixtures; case `test/cases/s977_collector_gate2_review_pair.sh`.
+
+- Amendment #699 (A97 addendum 6, sections 1 and 2; F88): gate 2 is `not-evidenced` with the evidence quoting `same model` for one table model (higher effort and score, equal scores on one model, an alias) and `score not higher` for equal or lower scores on two models; `evidenced` quotes `score higher, different model`; no evidence quotes `score at least` or `score below`. AC3: a recorded maintainer decision in `floor-basis` leaves the pair `not-evidenced`. The row label is exactly "Review more capable than Implementation (Review's score in the score table strictly higher than Implementation's, on a different table model)". The arms are one function, `sd_gate2_arms`.
 
 ### S978 — the real score table and the real id mapping parse cleanly, every mapped table model has rows, and the Module returns the table's own scores for them (#735 AC1, AC2; A95: the one scenario that parses the real files)
 **Covers:** F87
@@ -17185,11 +17229,13 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the real table and the fixture copy as text; case `test/cases/s979_score_table_new_section_has_dated_source.sh`.
 
 ### S980 — no live contract, script or CHANGES text still states the old rule: qualitative-only floors, a Review floor judged on the model alone, effort neither chosen nor checked, no script can rank two models (#735 AC2; A95, A97; Architect finding F3)
-**Covers:** F87
+**Covers:** F87, F88
 - Given: `skills/model-choice/SKILL.md`, `skills/pre-merge-review/SKILL.md`, `skills/role-contracts/SKILL.md` and `ORCHESTRATOR.md` and `orchestrator-rules.tsv`, `model-record-gate.sh`, `compliance-evidence.sh`, `README.md`, and the "Yes means" text of the `quality-review-before-merge` and `process-model-choice` entries of `CHANGES.md`; the A54 panel's "Intelligence Index" text and the strictness wording are #699's and are not searched; history documents are not searched.
 - When: each is read with whitespace collapsed and comment markers removed, sentence by sentence.
 - Then: no sentence states "judged on the model alone", "on the model alone", "neither chosen nor checked or recorded", "never name a model or tier", "can't rank two (different) models", "no script can say which is more capable or rank", "no effort is recorded" (never excused by #424), "same model at a lower effort meets" or "effort is not compared", unless the sentence marks itself as history or superseded (superseded, replaced, no longer, formerly, previously, used to, history, retired, #244, #392, #424); `orchestrator-rules.tsv` no longer names OR29 `no-effort-argument`; no `| Anthropic |` or `| OpenAI |` table row sits under `skills/`.
 - Seam: whole-text search over the live files; case `test/cases/s980_old_model_floor_wording_is_gone.sh`.
+
+- Amendment #699 (AC8; A97 addendum 6, section 11; F88): the search widens to the old wording #699 owns: "at least as capable", "at least Implementation's", "score at least" and "score below" in every searched file and in `lib/model-scores.sh`; "a different model is not required" and "Different model not required" everywhere except the A54 D3 panel text of `role-contracts`, which states D3-b on purpose; and "Intelligence Index", "artificialanalysis", "date read" and "index score" in `skills/role-contracts/SKILL.md`. README's release rows (lines starting "| `v") are released text and not searched. A control shows each new phrase is seen by the flattened scan and the panel's own `>=` sentence is not.
 
 ### S981 — model-choice, pre-merge-review, the shared role-contracts paragraph, CHANGES and the README state the table rule once and consistently, require the per-stage record, and leave F71 and the merge-risk panel untouched (#735 AC2; A95, A97; Architect finding F2)
 **Covers:** F87
@@ -17199,18 +17245,22 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: contract text, paragraph by paragraph, and `git` against the base; case `test/cases/s981_contract_text_states_the_table_rule.sh`.
 
 ### S982 — only `launch-effort` selects a table row: the gate and the collector read it, never the legacy `effort` attribute, and a value that is not a table label is a gap (#735 AC2; A95 Effort: Carrier; A33)
-**Covers:** F87
+**Covers:** F87, F88
 - Given: the gate and the collector from sandbox clones with the fixture table and mapping; markers whose `launch-effort` differs by side, carry a legacy `effort`, or hold a value that is not a table label.
 - When: both run.
 - Then: Implementation at low and Review at max (one model) pass in the gate (no output) and are `evidenced`; the reverse gives `floor not met` and `not-evidenced`; two bundles that differ only in a legacy `effort` give byte-identical gate output and collector evidence; the rows quoted are the `launch-effort` ones; an unknown label (`turbo`, upper case, a phrase) is never `floor not met` or silent (the gate gives a not-established or not-checked finding) and is `indeterminate` in the collector; a Review with only a legacy `effort` gives the gate's `effort-unrecorded` finding and an `indeterminate` collector row quoting `effort-unrecorded`, and an Implementation with only a legacy `effort` counts at its model's highest row, never at the legacy value (D2-ii). An empty `launch-effort=""` is not asserted.
 - Seam: the gate's output and the collector's gate-2 row from clones with fixtures; case `test/cases/s982_launch_effort_selects_the_row.sh`.
 
+- Amendment #699 (A97 addendum 6; F88): the arms where the launch effort picks the row use two models (Fixture Beta and Fixture Alpha), because one table model on both sides is `same model` whatever the rows; the same model at a higher launch effort is a `same model` arm (gate `floor not met`, collector `not-evidenced`). The legacy-effort and unknown-label arms are unchanged.
+
 ### S983 — OR28, OR29 and OR31 of the orchestrator's rules state the table-driven floor and the launch effort, OR29 is renamed to match, and the dispatch-line example shows the new fields (#735 AC2; A95 Recording and Effort; A97 PR split)
-**Covers:** F87
+**Covers:** F87, F88
 - Given: `skills/role-contracts/ORCHESTRATOR.md`, `orchestrator-rules.tsv`, and the worked Pipeline log example of `skills/dispatch-economy/SKILL.md`.
 - When: the rule lines, the rule table and the example are read.
 - Then: OR28 says the floor is a floor score judged per job against the table and that Review's floor comes from Implementation's score, with no model, tier or fixed score named in OR28, OR29 or OR31 and no "recorded model" anchor; OR29 names `launch-effort` and the launch, names the dispatch tool's `effort` argument as a place that sets the effort (no OR29 text says the tool takes no effort), and says the model and effort are self-reported; OR31 gives `--launch-effort` only when the dispatch set it (OR29); the rule table keeps rows OR28, OR29, OR31, and OR29's name is not `no-effort-argument` and says no "no effort"; the first dispatch line of the example carries `model=`, `effort=`, `score=` and `floor-score=`, with an effort that is a table label or `unrecorded`. What an unrecorded effort resolves to (D2) and the sha256 pin of OR29 in `orchestrator-core-pins.tsv` are not asserted (the writer of the new OR29 re-pins it).
 - Seam: rule lines, rule table and the worked example as text; case `test/cases/s983_orchestrator_rules_table_floor_and_launch_effort.sh`.
+
+- Amendment #699 (A97 addendum 6, section 3; F88): OR28 and OR29 equal, byte for byte, the two lines A97 addendum 2 decided for #699 and addendum 6 confirms; the case copies them from the design, never from the candidate. Statement arms: OR28 says Review's table score is strictly higher than Implementation's, on a different table model; refers to the maintainer when none clears or a lookup gaps; and calls model and effort an estimate per job, not fixed per role, against token efficiency. OR29 says effort is chosen per job and effort differentiation and parallelism are situational. Neither says a different model is not required. The OR29 pin in `orchestrator-core-pins.tsv` is `cd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77` (S311 reads it).
 
 ### S984 — a row change in the real `policy/` does not change the result of the gate-v2 cases (#735 AC1, AC2; A97 addendum 5; panel P907-1)
 **Covers:** F87
@@ -17218,3 +17268,38 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - When: S130, S258, S264 and S266 run, one at a time, from that copy.
 - Then: each exits 0. A control copy with the same replaced rows, whose helper runs the gate from the copy's own root instead of the clone, fails S130 with a `floor not` line, so the replaced rows are seen by a gate that reads the real `policy/`. The clone's gate and Module are byte-identical to the real ones (the scenario compares them).
 - Seam: the gate-v2 helper's clone and four cases run from a tracked copy; case `test/cases/s984_gate_v2_cases_ignore_real_policy_rows.sh`.
+
+### S985 — the strict-and-different Review arms catch both ways back to the old predicate: `>=` restored, or the identity check dropped, each turns them red (#699 AC1, AC7; A97 addendum 6, sections 1 and 11)
+**Covers:** F88
+- Given: S974's `sd_predicate_arms`, run through `ms_compare` of a Module file (`MS_MODULE_FILE`), and S976's gate run from a sandbox clone whose `lib/model-scores.sh` is that file. Four Module files: the real one; M-ident, the real Module with `ms_compare` redefined after it to the #699 rule (scaffolding control); M-ge, the same redefinition passing on `>=` with the identity check kept; M-noid, passing on `>` with no identity check; and M-735, the Module of the base commit `416d35da38be2e0107b185790f022525cc156566` (read with `git show`). The mutants are written by the test, never edited from the candidate's text.
+- When: the arms run against each file, and the gate runs for an equal-score pair on two models (`alpha-1` high against `gamma-1` high) and a same-model pair at a higher score (`alpha-1` low against `alpha-1` max).
+- Then: the real Module and M-ident break no arm, and the real gate prints `floor not met: ...: score not higher` and `floor not met: ...: same model` for the two pairs; M-ge breaks the arm "equal scores on two models"; M-noid breaks "same model at a higher effort and a higher score" and "two runtime ids mapped to one table model, higher score"; M-735 breaks both kinds; through the gate, M-ge passes the equal-score pair silently, M-noid the same-model pair, M-735 both.
+- Seam: the arms function and the gate from clones; case `test/cases/s985_review_predicate_mutation_controls.sh`.
+
+### S986 — model-choice states the strict-and-different Review floor, its reason, the referral without a silent fallback, the maintainer decision beside the finding, and model and effort as a per-job estimate (#699 AC1, AC3, AC6, AC7; A97 addendum 6, section 6)
+**Covers:** F88
+- Given: `skills/model-choice/SKILL.md`. Statements, never bytes: section 6 lets the Developer reword, so each check is an idea of the design, never a phrase of the Architect's sketch.
+- When: it is read paragraph by paragraph (one paragraph must hold all of a statement's words), and its per-stage table's Review row is read whole.
+- Then: one paragraph says model and effort are an estimate per job, trading quality against token efficiency, not fixed per role; one says parallelism and effort differentiation are situational; the resolved-contradiction note says #699 supersedes the old sentence with strictly higher on a different (table) model, and no text still says "when #699 lands" or "until then the Review comparison"; the Review row says strictly higher than Implementation's, a different (table) model and `floor-basis`, and no longer says "at least" or "not required"; one paragraph states Review strictly higher than Implementation on a different table model; one that equal scores do not clear; one that the same model at another effort does not count, with the reason (same data, blind spots, overlooked); one that two runtime ids the mapping sends to one table model are one model; one that the cheapest clearing choice is taken; one that a gap or no clearing model refers to the maintainer with no silent fallback to the same model, a lower model or a higher effort of the same model; one that a Review proceeding on the maintainer's decision names it in `floor-basis` and the gate's finding stays; one that the gate's `floor not met` covers not strictly higher and the same table model; and the judged list names the maintainer decision, the diversity preferences and the A54 panel.
+- Seam: contract text, paragraph by paragraph; case `test/cases/s986_model_choice_states_strict_and_different_review.sh`.
+
+### S987 — model-choice states which provider reviews, the diversity preferences as preferences and not floors, the scope against the A54 panel and F71, and what floor-basis names; the process-model-choice entry says the same (#699 AC4, AC5, AC6, AC10; A97 addendum 6, sections 6 and 7)
+**Covers:** F88
+- Given: `skills/model-choice/SKILL.md` and the `process-model-choice` entry of `CHANGES.md`.
+- When: model-choice is read paragraph by paragraph and the entry's "Yes means" bullet is read whole.
+- Then: one paragraph says either provider may review when it clears; one that the other provider reviews when the author's provider has none that clears; one that authors (Developer, QA) should run on a less capable model than the Review; one that an author on a capable model of one provider is reviewed by a more capable model of the other provider; one that these are preferences, not floors, and the cheapest clearing choice still decides; one that this comparison governs ordinary Review and the A54 panel keeps `>=`; one that F71 (the #646 merge-risk panel) has its own floor and its sentence is left to #646; one that `floor-basis` names both runtime ids, their rows and efforts, both scores and same or other provider; one that it also names a maintainer decision. "Yes means" of `process-model-choice` says model and effort are an estimate per job, not fixed per role, and that authors should run on a less capable model than the Review as a preference, not a floor. The Meaning versions are S981's; `quality-review-before-merge` is S191's.
+- Seam: contract text, paragraph by paragraph, and the CHANGES entry; case `test/cases/s987_model_choice_provider_diversity_and_scope.sh`.
+
+### S988 — pre-merge-review's "Model choice" states the strict-and-different floor in bold, the referral without a silent fallback, the provider, what floor-basis names, and the finding that stays beside a maintainer decision (#699 AC1, AC3, AC4, AC7; A97 addendum 6, section 6)
+**Covers:** F88
+- Given: the "Model choice" section of `skills/pre-merge-review/SKILL.md`. Statements, never bytes (S593 re-pins the bytes after Review).
+- When: the section is read paragraph by paragraph, and its bold spans are read as one folded text.
+- Then: a bold span says strictly higher than Implementation's looked-up table score, on a different (table) model, and the section cites #699; one paragraph says equal scores and the same model at another effort do not clear or count; one that `same-model-exception` stays ignored; one that the cheapest clearing choice is taken, of either provider, the other provider's when the author's has none; one that a gap or no clearing model refers to the maintainer with no silent fallback to the same model, a lower model or a higher effort of the same model; one that `floor-basis` names both runtime ids, rows and efforts, both scores, the provider relation and the maintainer's decision; one that `floor not met` (gate 2 `not-evidenced`) covers a Review score not strictly higher and the same table model; one that the finding stays when the Review proceeds on a maintainer decision.
+- Seam: the skill's Model choice section; case `test/cases/s988_pre_merge_review_states_strict_and_different.sh`.
+
+### S989 — every place that states the ordinary Review floor states the one strict-and-different rule, the skills' descriptions no longer state the old floor, and the Reviewer section and dispatch-economy state no floor (#699 AC8; A97 addendum 6, sections 1-3, 6, 7)
+**Covers:** F88
+- Given: model-choice's Review row, pre-merge-review's bold floor, OR28 (continuation lines folded in), gate 2's row label as `compliance-evidence.sh` prints it, the "Yes means" bullet of CHANGES.md's `quality-review-before-merge`, `lib/model-scores.sh`, the frontmatter `description` of `skills/pre-merge-review/SKILL.md` and `skills/model-choice/SKILL.md` (what a session sees in its skill list), the Reviewer section of `skills/role-contracts/SKILL.md` and `skills/dispatch-economy/SKILL.md`.
+- When: each unit is read whole, whitespace collapsed.
+- Then: each of the five floor units says "strictly higher" and a different (table) model, and none says "at least" or "not required"; the Module prints `: same model`, `: score not higher` and `: score higher, different model`; neither description says "at least as skilled", "at least as capable" or "as skilled as", and pre-merge-review's description says the strict-and-different rule ("strictly higher" and a different (table) model, no "at least" or "not required") or points to the "Model choice" section (A97 addendum 6, amendment 1; the statement is pinned, never the bytes); the Reviewer section and dispatch-economy say none of "at least as skilled/capable", "strictly higher", "more capable than" or "floor score" (F88 item 8: no floor there). The exact OR28 line is S983's, the exact label S977's, the Module's behaviour S974's, the old phrases in body text S980's.
+- Seam: one statement unit per place; case `test/cases/s989_one_review_rule_in_every_place.sh`.
