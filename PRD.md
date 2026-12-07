@@ -3461,6 +3461,97 @@ and `pre-merge-review`, and removes the contradicting text.
 the diversity preferences and the per-job estimate (F88, #699), and the F71
 text.
 
+### F88 — Review needs a strictly higher score on a different model; model and effort are estimated per job (issue #699; epic #907)
+
+**Covered by:** pending (#699)
+
+**Serves:** #699 AC1-AC11; A97 addendum 6, A54 addendum (2026-12-07).
+**Status: PROPOSED.** Contract text under `skills/` and `policy/` and the A54
+entry are maintainer-reserved, so this reaches `main` only through the
+maintainer's merge, on the epic's release branch
+`release/907-score-driven-model-choice`, after #735 (F87).
+
+F87 made the maintainer's score table the source of every model choice and set
+the Review floor, as an interim, at "at least Implementation's score". The
+maintainer's direction of 2026-11-11 goes further: a reviewer that is the same
+model as the author, trained on the same data, is likely to overlook the same
+things, and a higher effort of the same model does not change that. F88 sets
+what the Review comparison is, states the diversity preferences, and states
+that model and effort are an estimate per job. It adds no score and reads no
+score from a model name. It replaces F39's "at least as capable, a different
+model is not required" and F87 item 2's interim "at least" for ordinary Review.
+
+1. **Review is strictly higher and a different model.** The Review model's
+   table score is strictly higher than the Implementation model's, and the
+   Review model is a different table model. The same table model at another
+   effort does not count, and two runtime ids that map to one table model are
+   the same model. Equal scores do not clear the floor. Above that floor the
+   cheapest model that clears it is still chosen.
+2. **Two named causes.** A Review that fails is one of two things: the same
+   model, or a score that is not higher (equal scores included). Where the rule
+   reports a failure, it says which. F88 states these two conditions and does
+   not fix their wording as reason texts: the exact texts are the Architect's
+   design (A97 addendum 6, section 1) and the tests pin them there, so the PRD
+   holds no second copy that can drift.
+3. **No higher-scoring model available.** The choice goes to the maintainer.
+   The Reviewer does not fall back silently to the same model, a lower model
+   or a higher effort of the same model. A Review that proceeds on the
+   maintainer's decision records it in `floor-basis`; the visible finding of
+   item 7 stays beside it.
+4. **Provider follows availability and is disclosed.** Either provider may
+   review when it clears item 1; the other provider is the choice when the
+   author's provider has no strictly higher model available. The Review
+   marker's `floor-basis` states both models, their table scores and whether
+   the reviewer is of the same or the other provider, in its existing one
+   sentence.
+5. **Diversity preferences, not extra floors.** Authors (Developer, QA) should
+   run on a less capable model than the Review, and the cheapest model that
+   clears each stage's own floor is still the choice. When an author already
+   runs on a capable model of one provider, a more capable model of the other
+   provider reviews. Developer's and QA's floors stay qualitative and
+   per-stage.
+6. **Per-job estimate.** Model and effort are an estimate for each job, trading
+   quality against token efficiency, not a value fixed per role. Parallelism
+   and effort differentiation are situational in the current period. Every
+   dispatch still sets its effort and an unrecorded effort follows the one D2
+   rule of F87 item 3.
+7. **A failing Review is visible.** `model-record-gate.sh` reports a recorded
+   Review that does not clear item 1, or whose entry cannot be found, as a
+   finding naming both models and what was found. Gate 2 of
+   `compliance-evidence.sh` reports the same pair the same way. A passing pair
+   adds no finding. The finding stays when the Review proceeds on a recorded
+   maintainer decision.
+8. **One consistent rule.** `model-choice`, `pre-merge-review`, the role
+   contracts, `ORCHESTRATOR.md` (OR28, OR29), the scripts' printed texts and
+   the `CHANGES.md` entries are changed together, so no live instruction states
+   the old floor, and "Never name a model or tier" no longer contradicts a
+   score lookup (F87 item 1; stated once for both items). The Reviewer section
+   of the role contracts states no floor and does not change.
+   `ARCHITECTURE.md` changes by addendum only. `WORKFLOW-ADOPTION.md` is this
+   repository's dated adoption record, not contract text: F88 does not edit it.
+9. **The A54 panel keeps `>=` on the tracked table.** The temporary-decision
+   panel (Product, Architect and the orchestrator, against the work author)
+   reads each member's score from the tracked table, not from the live
+   Artificial Analysis lookup. Each member must score at least the author's;
+   a different model is not required for the panel. A missing entry, or a
+   member without a recorded effort, leaves the panel unresolved.
+10. **F71 is unchanged.** The strictly-higher-and-different comparison applies
+    to ordinary Review only. F71's own floor, its diversity preference and its
+    numbered exception are not edited here; F71's sentence "A54 and ordinary
+    quality Review floors remain unchanged" is left to the #646 rewrite.
+
+**Pending reserved decision (maintainer, not decided by F88).** This
+repository's own adoption rows `quality-review-before-merge` and
+`process-model-choice` in `WORKFLOW-ADOPTION.md` quote the old floor in their
+earlier re-confirmations. Whether to re-confirm them at the versions #735 set
+(5 and 3), and with what text, is the maintainer's adoption decision. Until it
+is taken, the session hook keeps surfacing both rows. No acceptance criterion
+of #699 depends on it.
+
+**Out of scope for F88:** any score value or table row (the maintainer's,
+F87 item 3), the F71 text, the merge-risk panel (`merge-risk-panel`), and any
+file under `policy/`.
+
 ## Non-functional characteristics
 
 ### Security
