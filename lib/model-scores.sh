@@ -156,11 +156,14 @@ _ms_row() {
   printf '%s (%s, %s, %s)' "$1" "$model" "$used" "$score"
 }
 
-# The #735 predicate: the Review's score at least Implementation's (A95, A96:
-# #699 makes it strictly higher and a different table model, here only).
+# The #699 predicate (A96, A97 addendum 6): the same table model fails as
+# `same model` whatever the scores, and is checked first, so two runtime ids
+# mapped to one table model, or the same model at a higher effort, never pass.
+# A different table model passes only on a strictly higher score; otherwise it
+# fails as `score not higher`, equal scores included.
 ms_compare() {
   local table="${1-}" mapping="${2-}" aid="${3-}" aeff="${4-}" rid="${5-}" reff="${6-}"
-  local a r as rs pair
+  local a r as rs amodel rmodel pair
   if [ "$#" -ne 6 ]; then
     echo "ms_compare: usage: ms_compare <table> <mapping> <author-id> <author-effort> <reviewer-id> <reviewer-effort>" >&2
     return 2
@@ -178,11 +181,15 @@ ms_compare() {
     return 0 ;;
   esac
   as="${a##*$'\t'}"; rs="${r##*$'\t'}"
+  amodel="${a#ok$'\t'}"; amodel="${amodel%%$'\t'*}"
+  rmodel="${r#ok$'\t'}"; rmodel="${rmodel%%$'\t'*}"
   pair="Review $(_ms_row "$rid" "$r") against Implementation $(_ms_row "$aid" "$a")"
-  if [ "$rs" -ge "$as" ]; then
-    printf 'pass\n%s: score at least\n' "$pair"
+  if [ "$rmodel" = "$amodel" ]; then
+    printf 'fail\n%s: same model\n' "$pair"
+  elif [ "$rs" -gt "$as" ]; then
+    printf 'pass\n%s: score higher, different model\n' "$pair"
   else
-    printf 'fail\n%s: score below\n' "$pair"
+    printf 'fail\n%s: score not higher\n' "$pair"
   fi
   return 0
 }

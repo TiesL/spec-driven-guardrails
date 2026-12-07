@@ -533,7 +533,7 @@ render() {
   row "Per-stage model recorded (Discovery, Planning, Test, Implementation)" "$status" "$evidence"
 
   IFS=$'\t' read -r status evidence <<<"$(gate_review_model)"
-  row "Review at least as capable as Implementation (Review's score in the score table at least Implementation's)" "$status" "$evidence"
+  row "Review more capable than Implementation (Review's score in the score table strictly higher than Implementation's, on a different table model)" "$status" "$evidence"
 
   IFS=$'\t' read -r status evidence <<<"$(gate_review_marker)"
   row "Quality review before merge, with findings in the PR" "$status" "$evidence"
