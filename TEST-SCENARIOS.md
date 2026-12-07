@@ -12896,9 +12896,9 @@ non-OPEN blocks; the accepted risk permits mistyped or invented numbers with a w
 **Covers:** F76
 - Given: partial/red-first history checkpointed to WIP and a proposed publication head.
 - When: the documented promotion condition is inspected.
-- Then: D6 requires that exact committed head and a clean tree; `./check --no-tests` must exit 0, and every affected project check named in the Developer brief under OR48(2) must exit 0; OR48(1)'s required behavior evidence is current for that commit. Record the full SHA, exact commands and results in the Pipeline log or PR comment. Commit generated artifacts before final validation. Later commits need their own evidence. Partial/failing segments only checkpoint; doc-only checkpoints still need D6 to promote.
-- Falsifier: deleting any one condition passes the text oracle. Retain OR48's at-most-once full-check limit and the distinction between doc-only commit checks and publication validation. This documents the promotion rule; it introduces no mechanical green-push refusal or new nudge.
-- Case file: `test/cases/s721_exact_head_promotion_evidence.sh`. Original promotion obligations were red at 97a3a61. A64 addendum 2 uses the neutral policy sentence; independently delete every-affected-check, Developer-brief, OR48(2) and exit-0 clauses. In this repository the brief still names every affected ./test/run.sh fragment.
+- Then: D6 requires that exact committed head and a clean tree; the project's static check must exit 0, which is `./check --no-tests` (everything `./check` decides except its test suite) where the project's own `./check` defines that mode and `./check` whole otherwise, and a project with no `./check` yet has no automated check to run while the other D6 conditions still hold; every affected check the change needs must also exit 0 (in the multi-agent pipeline, those the Developer brief names under OR48(2)); the behavior evidence the change requires (in the pipeline, OR48(1)'s behavior run) is current for that commit. Record the full SHA, exact commands and results in the Pipeline log (in the pipeline) or a PR comment. Commit generated artifacts before final validation. Later commits need their own evidence. Partial/failing segments only checkpoint; doc-only checkpoints still need D6 to promote. In the pipeline OR48(2) limits full `./check` to at most once before the PR opens, except where D6 has a project run it whole at each promotion.
+- Falsifier: deleting any one condition passes the text oracle. Retain OR48's at-most-once full-check limit and the distinction between doc-only commit checks and publication validation. Each D6 row reads only the D6 paragraph and only inside one sentence, so a later "exit 0" or a clause elsewhere in the file cannot satisfy it; the static-check, flag-definition, flag-condition and no-`./check`-yet rows each have a witness and a single-clause deletion control. This documents the promotion rule; it introduces no mechanical green-push refusal or new nudge.
+- Case file: `test/cases/s721_exact_head_promotion_evidence.sh` (rows in `test/fixtures/wip-promotion-706.py`). Original promotion obligations were red at 97a3a61. A93 (#903) replaces the A64 addendum 2 sentence: the `affected-cases` witness is now "Every affected check the change needs must also exit 0 (in the multi-agent pipeline, those the Developer brief names under OR48(2))"; the loose `no-tests` row, which matched any later "exit 0" in the whole file, is replaced by sentence-bounded rows `static-exit`, `flag-defined`, `flag-conditional` and `no-check-yet`, plus `full-check-once` and `full-check-whole-promotion`. Independently delete every-affected-check, the-change-needs, multi-agent-pipeline, Developer-brief, OR48(2) and exit-0 clauses. In this repository the brief still names every affected ./test/run.sh fragment. S1002-S1007 pin the adopter-facing terms of the same paragraph.
 
 ### S722 — Role handoffs promote and compare one confirmed PR identity (#706 AC2/AC4)
 **Covers:** F38, F60, F62, F76
@@ -17237,3 +17237,45 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - When: the clause is located in each.
 - Then: each has a clause in the merge-approval step (step 4 of "Wrapping up") and the four clauses are the same text. A `D6`, `./check --no-tests` or "whole-file stamp gate" in another paragraph of the file raises nothing for S998-S1000 and does not change the clause; the same sentences in step 5 are not found as a clause.
 - Seam: the clause locator in `test/fixtures/wf763.py`; case `test/cases/s1001_no_ci_clause_scope.sh`.
+
+### S1002 — no D6 sentence names a gate, stamp or adopter class only this repository has (#903 AC1, AC8)
+**Covers:** F76
+- Given: `policy/WORKFLOW.md` and its three generated copies; the scope is every sentence of the D6 paragraph and every other sentence that uses `D6` (the first use, the label in the wrap-up and recovery lines).
+- When: an adopter without this repository's test runner reads them.
+- Then: "whole-file stamp gate", "runner-generated stamp" and "fast-check adopters" occur in none of those sentences. Each of the three planted in each of the five `D6` places (the first use, the line about the checkout bypass, the D6 paragraph outside its defining sentence, the promotion line, the base-merge line) is reported by name; the A93 sample passes.
+- Seam: the scoped sentences through `test/fixtures/wf903.py`, group `removed`; case `test/cases/s1002_d6_removed_terms_gone.sh`.
+
+### S1003 — `./check --no-tests` occurs once in the D6 text, in the sentence that defines it and its condition (#903 AC1, AC3, AC8)
+**Covers:** F76
+- Given: the same scoped sentences as S1002.
+- When: they are scanned for `--no-tests`.
+- Then: it occurs in exactly one sentence, which is in the D6 paragraph and says what the mode is (everything `./check` decides except its test suite), where it applies (the project's own `./check` defines that mode) and the fallback (otherwise `./check` whole). Reported by name: the flag without a definition planted in each of the five `D6` places; the defining sentence without its condition; without its definition; the flag required of every project; the definition split from its fallback; a second fully defined copy in the paragraph.
+- Seam: the scoped sentences, group `flag`; case `test/cases/s1003_d6_flag_defined_once_and_conditional.sh`.
+
+### S1004 — the first use of D6 says what it is and where it is defined (#903 AC2)
+**Covers:** F76
+- Given: the first line of `WORKFLOW.md` that uses `D6`.
+- When: an adopter reaches it.
+- Then: its sentence says D6 is promotion evidence and names the section "During the work", and that section exists in the file. The sentence without the gloss, without the place, with the place in other words, and a file without the named section are each reported by name.
+- Seam: the first `D6` sentence, group `gloss`; case `test/cases/s1004_d6_glossed_at_first_use.sh`.
+
+### S1005 — the D6 paragraph says what applies to a project with no `./check` yet (#903 AC3)
+**Covers:** F76
+- Given: the D6 paragraph.
+- When: a project with no `./check` yet reads it.
+- Then: one sentence is about a project with no `./check` yet and says no automated check exists to run and that the other D6 conditions still hold. The sentence deleted, and each of its two clauses dropped on its own, is reported by name.
+- Seam: the D6 paragraph, group `noproject`; case `test/cases/s1005_d6_names_the_project_without_check.sh`.
+
+### S1006 — OR48, the Developer brief and the Pipeline log are marked pipeline-only in place in the D6 paragraph (#903 AC4, decision 4)
+**Covers:** F76
+- Given: the D6 paragraph, not the other `D6` sentences (decision 8).
+- When: a project that did not opt into the multi-agent pipeline reads it.
+- Then: each sentence with `OR48`, "Developer brief" or "Pipeline log" also says "multi-agent pipeline"; the Developer brief sentence keeps "affected check" and the Pipeline log sentence keeps "PR comment" as the non-pipeline equivalent. Each term unmarked, and a marked term without its equivalent, is reported by name; the same terms in the promotion line or in an unrelated paragraph raise nothing.
+- Seam: the D6 paragraph, group `pipeline`; case `test/cases/s1006_d6_pipeline_terms_marked_in_place.sh`.
+
+### S1007 — the D6 scan reads every `D6` sentence and only those, in four identical copies (#903 AC8, AC9)
+**Covers:** F76
+- Given: the four copies and scratch files built from the A93 sample.
+- When: the scan of S1002-S1006 runs on them.
+- Then: the four copies carry the same D6 paragraph and the sample passes every group (the scan is satisfiable). Repository-only terms in a paragraph without `D6` raise nothing; the same terms in an appended sentence with `D6` are reported; a file without a D6 paragraph is reported, not passed.
+- Seam: the scoped sentences and `wf903.py paragraph`; case `test/cases/s1007_d6_scan_scope_and_copies.sh`.
