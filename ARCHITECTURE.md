@@ -19237,3 +19237,67 @@ Items 1-3 of addendum 1 stand unchanged. Changed and added:
 **AC consistency.** None contradicted or narrowed. The question adds no AC; #925 AC4 ("adopter note") is met by item 4's README and the `CHANGELOG.md` line.
 
 **Violated when** (in addition to A98's and addendum 1's): contract text that names `.claude/sdg/` ships without a fallback to the checkout path, or before `adopt.sh` can create the mirror; the SessionStart hook creates `.claude/sdg/` in a project where it is absent; the mirror lacks its own `.gitignore`; or `session-context.sh` or `adopt.sh --status` reports a link into `.claude/sdg/` as stale.
+
+#### A98 addendum 3 (Architect, Planning, 2026-12-07): the mirror writes nothing through the self-adoption link (#920; epic #925; review finding `self-adoption-mirror-writes-into-checkout`)
+
+Status: design resolution, on `wip/920-read-restriction-route` at `c79e839`. It resolves PR #941 review round 1, finding `self-adoption-mirror-writes-into-checkout` (medium, `design`). Route E stays as the maintainer decided it (#920 comment 7497557384); this addendum does not reopen the route. A98, addendum 1 and addendum 2 are not edited; where this addendum differs, it governs. The heading and status lines of A98 are left as they are: the same review's finding `a98-status-stale-after-decision` is deferred by OR40 to a follow-up issue. Tags as A98; [V] is verified in this clone at `c79e839`.
+
+##### The defect
+
+A98 makes `.claude/sdg` in self-adoption a link to the checkout, which is the project. M3 lets `sync_mirror` write `.claude/sdg/.gitignore`, and A98 point 5, item 2 and M2 let the SessionStart hook stamp and swap an existing `.claude/sdg/`. Through the self-link, each of those writes lands in the checkout root: `.claude/sdg/.gitignore` is the tracked root `.gitignore` (33 lines, [V] `git ls-files .gitignore`), the stamp becomes a new file in the root, and a swap either replaces the link with a frozen copy or moves the staged copy into the root. The record said nothing that stops this.
+
+##### Facts
+
+- [V] `is_self_adoption` (`adopt.sh:699`) compares physical paths (`pwd -P`) of the project and the checkout.
+- [V] The root `.gitignore` holds the managed block (`CLAUDE.md`, `.claude/settings.json`, `.claude/skills/`, `.claude/rules/sdg-orchestrator-core.md`) between the `claude-workflow` markers (`adopt.sh:213-214`); `write_gitignore_block` (`adopt.sh:255`) rewrites that block only.
+- [V] git 2.54.0, scratch repository with `.claude/sdg` a link to `..`: the pattern `.claude/sdg/` (trailing slash) does not ignore the link (`git status --porcelain` prints `?? .claude/sdg`); the pattern `.claude/sdg` ignores the link and also a real directory with files. A trailing-slash pattern matches directories only, and git records a link as a file.
+- Shell facts the build must respect: `rm -r .claude/sdg/` with a trailing slash, `cp -R <src> .claude/sdg/`, `mv <staging> .claude/sdg` and `ln -sf <target> .claude/sdg` without `-n` all act on the link's target when `.claude/sdg` is a link to a directory. `rm .claude/sdg` and `rm -r .claude/sdg` without a trailing slash remove the link only.
+
+##### Decision: two mirror forms, one write guard inside `sync_mirror`
+
+[A] Decided within design:
+
+- **N1, the two forms.** The mirror is either a **copy** (a real directory below the project's `.claude/`; every project that is not the checkout) or the **self-link** (self-adoption only: `.claude/sdg` is a relative link `..`, which resolves to the project root, which is the checkout). The self-link is the whole mirror: the working tree is always current, so it has no stamp, no inner `.gitignore` and no refresh.
+- **N2, the write guard.** `sync_mirror` writes only when `.claude/sdg` resolves physically (`pwd -P`) to a directory strictly below `<physical project>/.claude/`. That covers every write: copy, stamp, inner `.gitignore`, staging and swap. Otherwise it writes, stamps, copies and swaps nothing, under that path or through it. The self-link resolves to the project root, which is not below `.claude/`, so the guard holds it off. The guard sits in the Module itself, not in its callers, so both callers (`adopt.sh`, the SessionStart hook) get it in one place (Locality). Any swap technique the build picks must keep the copy below `.claude/` (a real directory, or a link to a sibling such as `.claude/sdg-<stamp>/`), so that the guard and the swap agree.
+- **N3, `adopt.sh` in self-adoption.** When `is_self_adoption` holds: `.claude/sdg` absent, so `adopt.sh` creates the link `..`; already the link `..`, so it changes nothing; any other link, so it removes the link itself (`rm .claude/sdg`, no trailing slash) and then creates `..`, never `ln -sf` without `-n`. A real directory there is left untouched and reported in one line; N2 then treats it as a copy, which is ignored (N5) and writes only below `.claude/`. `adopt.sh` never copies the checkout into itself.
+- **N4, the SessionStart refresh with the self-link.** The hook calls `sync_mirror`, N2 stops it before it reads a stamp, and the hook prints nothing for the mirror. M2's "absent" means neither a directory nor a link (`[ -e ] || [ -L ]` is false), so the self-link counts as present: the hook creates nothing, and M4's note ("this project still reads shared-workflow files from the checkout") is not printed in this repository.
+- **N5, the managed `.gitignore` line is `.claude/sdg`, without a trailing slash.** It ignores the copy and the self-link alike [V above]. This replaces addendum 2's `.claude/sdg/` in M3 and migration step 3. M3's inner `.claude/sdg/.gitignore` stays for the copy only. With the self-link there is no inner file; the managed line is the only guard.
+- **N6, the root `.gitignore` in this repository.** `sync_mirror` and the refresh never write it (N2). Its only change is the managed-block line of N5, written once by `write_gitignore_block` in the project root (not through the link) and committed with #937. After that commit, every `adopt.sh` re-run and every session leaves it byte-identical to the committed file.
+- **N7, status and drift.** `lib/claude-status.py` reports the self-link `unchanged` when `.claude/sdg` resolves physically to the checkout; a link `.claude/sdg` that resolves anywhere else, in any project, is `foreign`, and N2 writes nothing through it. The inside links (`CLAUDE.md` to `.claude/sdg/WORKFLOW.md` and the rest) are `unchanged` through the self-link as well (M4).
+- **N8, rollback in self-adoption.** An older `adopt.sh` rewrites the block without the N5 line, so the self-link shows as `?? .claude/sdg` in this repository. Rollback here adds one step: `rm .claude/sdg`, with no trailing slash. Addendum 2's adopter removal (`rm -rf .claude/sdg`) is safe for a copy, and is written without a trailing slash.
+
+The guard costs one physical-path comparison in `sync_mirror`; the build items keep their order and count. Cost [A]: about 2 scenarios more (self-adoption adopt and session; a foreign link), inside #937 and #938.
+
+##### Falsifying check of the finding, and how this addendum meets it
+
+Finding: "A98 at the new head states the behavior of `sync_mirror` and of the SessionStart refresh when `.claude/sdg` is the self-adoption link. In that case, nothing writes, stamps or swaps through the link into the checkout, and the root `.gitignore` stays byte-identical. The record's 'Violated when' list names the breach."
+- `sync_mirror` with the self-link: N1, N2, N3. Refresh with the self-link: N4.
+- Nothing writes, stamps or swaps through the link: N2 (the guard), N3 (no `ln -sf` without `-n`, no trailing-slash removal).
+- Root `.gitignore` byte-identical: N6, with N5 the one committed managed-block line, written in the root and not through the link.
+- "Violated when", below.
+
+##### Build items #936-#940: changes for Product
+
+The issues are not edited here. Product makes these changes:
+- **#937 (mirror and `adopt.sh`).**
+  - Scope in, the M3 bullet: the managed-block line is `.claude/sdg` (no trailing slash; N5), and `.claude/sdg/.gitignore` is written for the copy only.
+  - Scope in, the self-adoption bullet: add that the self-link is the relative link `..`; that `sync_mirror` writes only when `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2), so with the self-link it copies, stamps, writes and swaps nothing; and N3's handling of an existing link or directory.
+  - AC2: "the `.claude/sdg/` line" becomes "the `.claude/sdg` line".
+  - AC5 gets these Thens. After `adopt.sh` runs twice in this repository with the N5 line committed, `.claude/sdg` is the link `..`. `git status --porcelain` is empty. The root `.gitignore` is byte-identical to the committed file (`git diff --exit-code -- .gitignore`). No stamp or inner `.gitignore` file exists at the checkout root.
+  - New AC: given a scratch project where `.claude/sdg` is a link to a directory outside `.claude/`, `adopt.sh` and `sync_mirror` write nothing in that directory, and its listing and file hashes are unchanged.
+  - Falsifying check: add "or, in self-adoption, any file at the checkout root is created or changed by `adopt.sh` or `sync_mirror`, or `.claude/sdg` is not the link `..` afterwards".
+- **#938 (refresh and drift).**
+  - Scope in, the first bullet: "for a project that has `.claude/sdg/`" becomes "for a project whose `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2); with the self-link or any other link, the call writes nothing and prints nothing for the mirror".
+  - Scope in, the M4 bullet: the status reports the self-link `unchanged` and any other link at `.claude/sdg` `foreign` (N7).
+  - New AC: given this repository with the self-link and a changed skill file, when a session starts, then `.claude/sdg` is still the link `..`, `git status --porcelain` shows only that skill change, and the root `.gitignore` is byte-identical.
+  - Falsifying check: add "or a session in self-adoption creates or changes a file at the checkout root, or replaces the self-link".
+- **#940 (README and session note).**
+  - The session-reminder bullet: "only when `.claude/sdg/` is absent" means neither a directory nor a link (N4), so this repository gets no note.
+  - Any removal command in the README is written without a trailing slash (N8).
+- **#936, #939:** no change. #939 AC4 ("`.claude/sdg/<path>` resolves to the checkout's file") holds through the self-link.
+
+##### AC consistency
+
+#920 and #925 ACs: none contradicted or narrowed. #937 AC2's text names the `.claude/sdg/` line; the change to `.claude/sdg` above is a recommendation to Product, not an amendment.
+
+**Violated when** (in addition to A98's and addenda 1 and 2): `sync_mirror` or the SessionStart refresh writes, copies, stamps, stages or swaps while `.claude/sdg` does not resolve physically strictly below `<project>/.claude/` (the self-adoption link included); a session or a repeated `adopt.sh` changes this repository's tracked root `.gitignore` or creates a file at its checkout root; the managed `.gitignore` line for the mirror has a trailing slash; or a removal or relink of `.claude/sdg` follows the link (a trailing-slash `rm -r`, `ln -sf` without `-n`, `cp` or `mv` onto the link path).
