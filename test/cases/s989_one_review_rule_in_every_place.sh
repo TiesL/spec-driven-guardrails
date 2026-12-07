@@ -6,7 +6,7 @@
 # each read whole: model-choice's Review row, pre-merge-review's bold floor, OR28 (its continuation lines folded in), gate 2's row label as
 # compliance-evidence.sh prints it, the "Yes means" bullet of CHANGES.md's quality-review-before-merge, and the reason texts of lib/model-scores.sh. Each unit
 # must name "strictly higher" and a different (table) model and none may keep "at least" or "not required". The skills' frontmatter `description` is live
-# contract text too (it is what a session sees in its skill list), so it may not state the old floor either. The old phrases in the body text are S980's;
+# contract text too (it is what a session sees in its skill list), so it may not state the old floor either, and (amendment 1) it says the strict-and-different rule or points to "Model choice". The old phrases in the body text are S980's;
 # the exact OR28 line is S983's, the exact label S977's, the Module's behaviour S974's: this case checks only that they say the same thing.
 
 set -uo pipefail
@@ -61,6 +61,13 @@ for f in "$pmr" "$mc"; do
     fail "S989 — the description of ${f#"$R"/} still states the old floor (at least as skilled or capable as the author): $(printf '%s' "$d" | cut -c1-220)"
   fi
 done
+
+# pre-merge-review's description states the amended rule or points to it (A97 addendum 6, amendment 1: strictly higher on a different (table) model, or a
+# pointer to the "Model choice" section). The statement is pinned, never the bytes.
+pd="$(desc "$pmr")"
+if ! grep -qiE 'model choice' <<<"$pd"; then
+  one_rule "the description of skills/pre-merge-review/SKILL.md (no pointer to Model choice)" "$pd"
+fi
 
 # the Reviewer section of role-contracts and dispatch-economy state no Review floor (F88 item 8: no change expected there)
 rev="$(awk '/^## Reviewer/ { f = 1; next } /^## / { f = 0 } f' "$rc")"
