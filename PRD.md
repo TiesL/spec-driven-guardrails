@@ -3085,15 +3085,21 @@ push, for example `git push origin <full-sha>:refs/heads/feature/<issue>-<slug>`
 Never force-push. Open the PR at the first promotion, before Review.
 
 **Promotion condition (D6).** On the exact committed head with a clean
-working tree, `./check --no-tests` and every affected
-`./test/run.sh <fragment>` named by the Developer brief must exit 0, and
-any behavior run required by OR48(1) must be current for that commit.
-Commit generated artifacts before final validation. Record the full SHA,
-exact commands and results in the promotion's Pipeline log line, or a PR
-comment without an orchestrator. A later commit needs evidence for its own
-SHA. Keep OR48(2)'s limit of at most one full `./check` before PR opening;
-projects with a fast check may run it fully every time. WIP commits retain
-their commit-time checks; a doc-only checkpoint still needs D6 to promote.
+working tree, the project's static check and every affected check the change
+needs must exit 0. The static check is `./check --no-tests` (everything
+`./check` decides except its test suite) where the project's own `./check`
+defines that mode, and `./check` whole otherwise; in this repository, the
+affected checks are every `./test/run.sh <fragment>` the Developer brief
+names. In the multi-agent pipeline, any behavior run required by OR48(1)
+must also be current for that commit. Commit generated artifacts before
+final validation. Record the full SHA, exact commands and results in the
+promotion's Pipeline log line (in the multi-agent pipeline) or, in a
+project without it, a PR comment. A later commit needs evidence for its own
+SHA. In the multi-agent pipeline, OR48(2)'s limit of at most one full
+`./check` before PR opening holds, except where a project has no static-only
+mode and runs `./check` whole at each promotion. WIP commits retain their
+commit-time checks; a doc-only checkpoint still needs D6 to promote.
+Amended by #903 (A93).
 These checks do not guarantee platform-specific, unaffected-case or PR
 merge-result CI success.
 
