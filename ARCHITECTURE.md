@@ -18907,3 +18907,106 @@ Loop-back from CI on PR #889 head `c028738` (finding class `design`, OR18; findi
 - **Owners.** QA: `role-stage-599.py` allowlist and S415 wording; `temporary-panel-645.py` `SUBSTITUTIONS` (or `RELEASED`, plus the `released_oracle` allowed set and the exact-paths check) and S593 wording, only after the maintainer decides. Developer: none expected. The production gate stays as at `c028738`.
 - **Falsifiers.** On the new head: `s415_role_stage_compatibility`, `s593_temporary_panel` and `s819_tracked_copy_helper` are green. A gate copy with any other merge-base code line edited still fails S415 AC7. Under option A, a one-byte change to the gate outside the pairs, or a pair left unapplied, still fails S593.
 - **AC consistency.** No #828 AC is contradicted or narrowed. The scope line "no change to production limits" is unaffected. The pins change only to accept the gate change that AC2 and AC3 require.
+
+### A99 — A work item's change-set gate ends at its merge: S709 and S336 retire their merge-base halves, S415 retires AC7 and re-scopes AC3 to a property of the head; no `./check` guard (#930; epic #899; F75, F55, F40)
+
+Status: proposed, Architect, Planning, 2026-12-08. Base `release/899-test-hardening` at `388e8f7`. Class `test` (A28): only QA-owned scenario text, cases and fixtures change. No production code, gate, hook, `./check` or workflow change. No maintainer-reserved pin is touched (S593's byte pin, A54 D6, stays as it is).
+
+**Principle.** A comparison of the working tree with `git merge-base HEAD <main ref>` proves a property of one change set: "this branch touched nothing else". That is a merge gate for one work item. It is satisfied once, at that item's merge. On `main` the merge base is HEAD and the comparison is empty, so it can never go red there. On every later branch it judges that branch against the old item's acceptance criteria, and each legitimate edit buys a new allowance (option 3 of #930, which #706, #684, #651, #828, #663, #679 and #735 each paid). A permanent case must state a property that holds on every head. So, per case: a half that only proves "nothing else changed" retires at its item's merge (option 1, as S751 did under #762 and A97 addendum 4). A half that guards a real behavior is re-scoped to a property of the head (option 2). No case keeps a merge-base comparison, so AC2's "the scenario text says why" clause does not arise.
+
+**What else already pins the files these halves compared.** These pins do not move with the branch, so retiring the merge-base halves leaves the files pinned:
+
+| File | Durable pin that stays |
+|---|---|
+| `skills/role-contracts/ORCHESTRATOR.md` | the behavior stamp (`orchestrator_diff.py stamp-check`, S316; S709 keeps calling it) and S548 `SNAPSHOTS` (sha256) |
+| `test/behavior/orchestrator-scenarios.md` | the behavior stamp |
+| `skills/role-contracts/orchestrator-rules.tsv` | S548 `SNAPSHOTS` and S593 (byte pin against the fixed base `b22b476`, an ancestor of every head) |
+| `skills/pre-merge-review/model-record-emit.sh`, `model-record-gate.sh` | S593 (fixed base `b22b476`, exact substitutions, A89 addendum 2) |
+| `lib/model-record.sh` | S548 `SNAPSHOTS` |
+| `compliance-evidence.sh` | none byte-wise. Its behavior is covered by the collector cases (S237, S977 and the other gate-2 cases). Its AC7 pin only said "#599 did not touch the collector". |
+| `CHANGES.md` Meaning versions | the format and parser cases (S142 through `lib/changes.sh`). Each Meaning-version move is approved by its own item's scenario (for example S191, S239), not by S336. |
+
+**S709 (#707 AC10; amended by #706 and #684): option 1, retire.**
+- *Retired:* `test/cases/s709_route_docs.sh:240-307`. That is the `release_base` fallback (`892dec5`), the merge-base read, the inline `reconstructed()` with its pre-, post- and partial-integration states, and the final "historical bytes plus exact #706 allowances" comparison of the three files.
+- *Satisfied at:* #707's merge `6655733` (PR #708), which proved its docs-only change. The #706 amendment was satisfied at `7923a1e` (release #742, PR #775). The #684 amendment was satisfied at `871c875` (release #799, PR #849).
+- *Planted controls that go with it:* the per-state self-test (`extra byte`, `omitted pair N`, `wrong pair N` for each of the three paths, in the pre-, post- and partial-integration states) and the `CONTROL:` lines. They test only the retired comparison.
+- *Kept:* every statement of the doc and its planted cuts; the two lists against the wrapper and their drift controls; the not-yes checker and its two planted negatives; the routing-term scan of `ORCHESTRATOR.md`, `WORKFLOW.md`, its copies and `orchestrator-scenarios.md`, with the planted `WORKFLOW.md` term; the stamp check; the A61 entry check.
+- *Fixtures:* `test/fixtures/wip-706-substitutions.py` and `.json` stay unchanged. S725, S849, S627, S855, S764 and the fixtures of S548 (`stage-selection-647.py`, which also calls `restore`), S593, #646 and #698 still read them. S709 was one consumer among about ten.
+- *Scenario:* "and `orchestrator-rules.tsv` has no new row" goes. That clause was #707's change-set claim. The TSV stays pinned by S548 and S593. The #706 and #684 amendment paragraphs are replaced by one retirement amendment that names option 1, `6655733` (#707), `7923a1e` (#706), `871c875` (#684) and this entry.
+
+**S336 (#516 Part 3; A43): option 1, retire.**
+- *Retired:* `test/cases/s336_changes_advance_merge_approval.sh:35-61`. That is the merge-base read and the `versions()` comparison with `assert old == new`.
+- *Satisfied at:* #516's merge `099b4f7` (PR #540).
+- *Exceptions that go with it:* the version pins that lived only inside it: `process-multi-agent-roles` at 4 with #645/#646 (#663, #679 at `832f7e2`), `release-branch-workflow` at 2 (#663 AC8), and, after release/907 is in `main`, #735's `quality-review-before-merge` 4 to 5 and `process-model-choice` 2 to 3 (`416d35d`, PR #911). The half has no planted controls of its own.
+- *Rejected: option 2 as a property* (for example "each entry has exactly one well-formed Meaning-version line"). S142 already owns that property through the parser that `adopt.sh` and `pending-changes.sh` share. A second copy in S336 would add a weaker duplicate with no new Locality.
+- *Kept:* the single `process-advance-merge-approval` entry, its Question, Default, Applies if, Yes means terms, Reaches session and PR link; the fresh adoption that lists it as pending and never seeds it.
+- *Scenario:* "no existing entry's meaning version changed except ..." up to "with its reason" goes. A retirement amendment names option 1, `099b4f7` (#516) and this entry.
+
+**S415 (#599 AC3, AC7): AC7 retires (option 1); AC3 is re-scoped to a property of the head (option 2).**
+- *AC7 (gate and collector code lines against the merge base): retire.*
+  - Satisfied at #599's merge `c2864c6` (PR #601). #599's claim was that it changed only the emitter and the dispatch hook.
+  - Goes: the `allow` Counter (#651, #828) and, after the sync, #735's `allow_evidence` (15 lines); `survives`/`pin`; and every AC7 mutation control (changed code line, added trailing comment, deleted or inserted line, comment-only change passes, added line passes). These controls test only the retired pin.
+  - The gate stays byte-pinned by S593, which is stronger than "lines survive": S593 rejects an added early `exit 0`, and AC7 admitted additions.
+  - Fact correction for the issue body: the closed lists grew for #651 and #828 on this base and for #735 on release/907. #759 does not appear in `role-stage-599.py` on either ref.
+- *AC3 (stage-only output and refusals equal the merge-base emitter): re-scope.* The durable property behind #599 AC3 is "the legacy stage-only form is an alias of the role form". It is not "the bytes of the emitter as it was at some base". New oracle, run against the working tree with no history:
+  - For each of the five `ROWS`, with and without `--effort low`, `emit(['--stage', S] + model(R) + extra)` and `emit(['--role', R] + model(R) + extra)` give the same exit status, stdout and stderr.
+  - The stage-only run exits 0, and its stdout starts with `<!-- model-record: stage=` followed by S. This stops two empty outputs from agreeing.
+  - Each legacy refusal argv (`[]`, `--stage wrong --model m`, `--stage Review --model m`, a value-less `--stage`) exits 2 with empty stdout. That is S416's refusal discipline, which is what the merge-base comparison of status and stdout amounted to.
+  - The `role-required` mutant is then killed through this oracle: the same check, run with the mutant copy as root, must be red (stage-only exits 2 and the role form exits 0). Today `compatibility()` only checks that the mutant behaves as a mutant (`:1013-1014`). The kill came from the merge-base comparison, so moving it into the new oracle is required by #930 AC3, not optional.
+  - The S206 control stays as it is.
+- *Fixture shape:* with no `merge_base=True` caller left, the `merge_base` parameter of `historical_baseline` goes (deletion test: a parameter with no caller is pure Interface). The `merge_base=False` caller at `:895` (S412) stays as it is. The "history unavailable" skip no longer applies to S415, so a clone without a main ref runs the full case.
+- *Scenario:* the title loses "merge-base". Proposed: "S415 — Stage-only prompts keep the role form's output and refusals (#599 AC3)". The `Covers: F40` field stays. Case header and title change together for `check-scenario-file-sync.sh`. A retirement and re-scope amendment names `c2864c6` (#599), option 1 for AC7, option 2 for AC3, and this entry.
+
+**S412 and the other AC1 grep hits (input for QA's AC1 classification, not a decision).** My reading:
+- `role-stage-599.py:895` (S412, `rev-parse main`) is outside the class. It checks that main's own hook allows fixed `--stage` inputs. It never compares the branch's change, so no edit on a branch turns it red. An observation, not a finding: the loop prefers a local `main` over `origin/main`, so a stale local `main` in a role clone gives an older baseline.
+- `test/fixtures/lme-857.py:1071` (`grow(..., merge_base=True)`) builds a merge commit in a planted repository. It is outside the class.
+- `s751_role_process_module_inert.sh:74` is in the class and outside this item's scope. #762 retired it on `release/800` (`486d52c`), and #735 retired it on `release/907` (A97 addendum 4). It leaves this branch at the main sync.
+
+**AC5: no `./check` guard.** Reasons, strongest first:
+1. *The failure is loud, not silent.* A leaked merge-base half fails red on the next branch that touches a pinned file, and says which file. A guard pays off where a defect would otherwise pass unseen, as the SIGPIPE race did (`check-no-sigpipe-race.sh`, a wrong green). Here the cost is one confused red and one retirement, and S751, S709, S336 and S415 were all found that way.
+2. *Any guard is a spelling match, which is what epic #899 removes.* The three cases spell the pattern three ways: `merge-base HEAD origin/main` in shell, `merge-base HEAD "$ref"` in a loop (S751), and `['git','merge-base','HEAD',ref]` behind a `merge_base=True` flag (S415). The semantic defect is "a branch's tree compared with a base that moves with the branch". That cannot be read from text: `merge-base "$h" "$b"` with variables evades a guard, and planted-repository fixtures (`lme-857.py`, S764, S341's `--base origin/main`) need an allow-list. The result would be a keyword check with a growing allow-list, which is the pattern #899 exists to remove.
+3. *The rule belongs where cases are designed.* This entry states it: a work item's change-set gate is retired at that item's merge, and a permanent half pins a recorded base or a property of the head. Reviewers and QA apply it as they applied it to S751.
+- *Carrier for AC5:* QA names the choice in S709's retirement amendment, the case where the pattern cost the most rounds, with a pointer to A99. AC5's falsifier ("a planted new case ... passes `./check` silently while the item claims a guard") cannot fire, because no guard is claimed.
+- *If the maintainer overrules (fallback shape):* one script, `check-no-moving-base.sh`, run from `check` beside `check-no-sigpipe-race.sh` (same offline, bash 3.2, single-`python3` shape). It scans `test/cases/*.sh` and `test/fixtures/*.{sh,py}`. It reports a `merge-base` call that has `HEAD` and a main ref among its arguments and no `--is-ancestor`. Shell calls are read token-aware (`shlex`, comments and heredoc data excluded, as in `lib/one-definition-lint.py`). Python calls are read as list literals through `ast`. A closed allow-list holds `path: reason` entries for planted-repository uses. Message: `compares HEAD with a moving merge base: pin to a recorded base that is an ancestor of every head, or retire the arm at its work item's merge (A99)`. Its own case plants each of the three spellings plus a variable-argument one, which must be reported, and an `--is-ancestor` call, which must not. This is still a syntactic check; it narrows the gap and does not close it.
+
+**Interaction with #735 (`release/907`, merging into `main` first under MG11).**
+- *What #735 does to these cases:* it already takes option 3 for all three.
+  - S336 gets two more version pins.
+  - S415 turns the collector pin into the "lines survive" form, with a 15-line `allow_evidence` (A97 addendum 1 item 5, addendum 4 finding 9; its QA pass 3), and rewrites S415's Then clause.
+  - S709 gets the #735 and #699 pairs in `wip-706-substitutions.py`'s `AMENDMENT_CHAIN`, with `backlog-735-` and `backlog-699-substitutions.json`.
+  - It also retires S751's change-set arms itself.
+- *Per case after the sync:*
+  - S336: #735's pins sit inside the retired block and go with it.
+  - S415: #735's `allow_evidence` and its Then-clause amendment go with AC7. The AC3 re-scope does not depend on anything #735 changed. #735 edited the emitter and `lib/model-record.sh`, and the equivalence oracle holds whatever the shared marker bytes are, as long as both forms agree.
+  - S709: #735 and #699 touch only the shared table fixture, which this item leaves alone. S709 stops reading it.
+  - Once 907 is in `main`, the merge base on this branch contains #735's edits to `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and `CHANGES.md`. The three cases are green on the synced head before this item changes anything, so the sync itself does not depend on this item.
+- *Order of work:*
+  1. Release/907 merges into `main` (orchestrator).
+  2. `main` is merged into `release/899-test-hardening`, then into this WIP (orchestrator, release-branch-workflow). The only expected text conflict is the end of `ARCHITECTURE.md`, where A95-A97 and this A99 both append. The Architect resolves it (A49) by keeping both, in ID order.
+  3. QA starts the Test stage on the synced head.
+- *If Test must start before 907 lands:* QA can work on this base. At the later sync, every conflicting hunk in `s336_...sh`, `role-stage-599.py` `compatibility()` and S415's Then clause falls inside a block this item deletes or rewrites. The owning role resolves it by keeping the deletion and dropping 907's additions to that block. That costs one extra conflict round, and nothing in 907 is lost, because those additions were allowances for the retired comparison.
+
+**Runs for QA (Test stage; claims that need a run, not made here).**
+- *AC1 red before the change.* Plant the edit on the base side in a scratch clone, so that only the merge-base half can see it: commit a change to the pinned file on a synthetic `origin/main` that is the merge base, and leave HEAD's own stamp and hashes consistent.
+  - S709: one byte in `orchestrator-rules.tsv` or `ORCHESTRATOR.md` at the base. A HEAD-side edit would also break the stamp, S548 and S593, and would not isolate the half.
+  - S336: a Meaning-version bump of an unpinned entry.
+  - S415: a code-line edit in `compliance-evidence.sh` on HEAD. No other byte pin covers that file, so a HEAD-side edit isolates AC7.
+  - Each must be red on `388e8f7` (or the synced head) and green after the change.
+- *AC3 kills after the change:* the S709 routing term planted in `WORKFLOW.md`, the S336 missing Question line and seeded id, and the S415 `role-required` mutant through the new equivalence oracle.
+- *Equivalence on the head:* that all five rows give byte-equal results for the two forms. This was observed for `Planning` on one installed copy only. Also that each of the four refusal argv exits 2 with empty stdout on the head.
+- *AC4:* `./check-scenario-file-sync.sh` and `./check-traceability.sh .` exit 0.
+
+**AC consistency (#930).**
+1. *Scope "In" names "the `wip-706-substitutions` files".* This design leaves them unchanged, because about ten other cases read them. This is a reading of "in scope" as "may change", not a narrowing of any AC. Named so that it is not implicit.
+2. AC1-AC5: none contradicted or narrowed.
+   - AC2 holds with no merge-base comparison kept.
+   - AC3's "planted controls of the retired half are removed with that half" covers the S709 pair mutants and the S415 AC7 controls. The S415 `role-required` kill moves to the re-scoped oracle and stays red.
+   - AC4: the re-scoped S415 still names `c2864c6` (#599) as the merge that satisfied the original gate.
+   - AC5 is met by the recorded no-guard choice.
+
+**Effort.**
+- Design: small, done here.
+- QA: small to medium. About 70 deleted lines in S709, 27 in S336 and 70 in `compatibility()`; about 20 new oracle lines; three scenario amendments and one S415 title; the AC1 base-side red runs and the AC3 mutant runs.
+- Developer: none expected.
+- Verification: the three cases, the two AC4 checks and one full `./check` on the synced head. Under an hour of machine time.
+- Net effect: about 170 lines of test code that only paid allowances leave the suite, and later items stop paying one allowance each.
