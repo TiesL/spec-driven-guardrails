@@ -19208,3 +19208,47 @@ Release-note text (for the epic's CHANGELOG entry; the orchestrator places it): 
 **AC consistency.** None contradicted or narrowed. AC1: the forms are exactly the follow set of Decision 2; `### F2:b` and `### F2.1` stay non-IDs, as AC1's "behave unchanged" clause allows. AC2: the fenced-marker fixture exits 1 because the marker is misplaced (Decision 4); AC2 asks only that it attaches to no ID. AC3: both readings of `<F1, S2>` are skipped (Decision 3). AC4-AC6: as written.
 
 **Violated when:** a heading ID followed by `: `, `. ` or `—` is missing from link 1; a heading inside a closed fence adds an ID, a duplicate, a `Covers:` target or a marker scope; a marker under `### F2: b` is a `bad-marker`; any AC3 form passes without a line naming file, line and text; `<F1>`, `<F1, S2>`, `<F1>, <S2>` or `<F<n>>` gives a finding; an unclosed fence passes; a missing file or path exits 0; this repository's `./check-traceability.sh .` stops printing `traceability: ok`; the two copies differ.
+
+### A92 — A read restriction stops the role: one Shared contract paragraph with one exact S725 pair, and one README paragraph whose remedy waits for a recorded run (#762; epic #800; D800-T1) — Proposed 2026-12-07
+
+Status: **Planning**, Architect, on `wip/762-symlinked-skills-blocked-reads` at `a13fa84`. Decision in force: D800-T1 (README fallback; maintainer acceptance 2026-12-06). Tags: [V] verified on `a13fa84`, [A] Architect decision, [H] hint, not evidence.
+
+**Problem.** [V] `adopt.sh:588` links `.claude/settings.json` to `settings/session-hooks.json` in the checkout, and the skill links in `.claude/skills/` point into the checkout too. Under `blockReadsOutsideWorkingDirectories` the Read tool refuses the skill files (#762 evidence). `README.md`, `WORKFLOW-ADOPTION.md`, `adopt.sh` and `skills/role-contracts/` do not mention the setting, `/add-dir` or `settings.local.json`. No Module, Interface or Seam changes: the design is two text homes, a manual run record and the freeze allowance that the contract text needs.
+
+**D1 — README home.** [A] One paragraph in "Getting started", directly after the paragraph that starts "This symlinks `CLAUDE.md`, `.claude/settings.json` and the skills", before "Upgrading later". No new heading, so S774's heading order and its Codex-subsection check stay as they are. Facts (AC1): the setting name as AC2 records it (the settings key is `permissions.blockReadsOutsideWorkingDirectories` [H: Claude Code 2.1.337 strings]); the skill links point into the checkout, outside the project, so Read refuses them; `/add-dir` on the checkout grants write access as well as read access; a role that cannot read its input stops and reports, and does not read the file through Bash or another tool.
+- AC4 branch (rule refused): those facts only. No allow-rule text, no advice to remove the setting, no `/add-dir` as remedy (D800-T1 C1).
+- AC3 branch (rule works): add the rule with the exact syntax and path form that AC2 verified, named as a read-only alternative to `/add-dir`, placed in the project's `.claude/settings.local.json` or the user settings. Never in `.claude/settings.json`: that file is the link into the checkout, so an edit there changes `settings/session-hooks.json` for this repository and every adopted project on the machine.
+- The Developer writes the paragraph only after the AC2 record exists, in the branch that record selects.
+
+**D2 — the AC2 run.** [A] QA runs it at Test planning, before the Developer step, and posts the record on #762 (the issue allows a QA or maintainer run). A `claude -p` run in a scratch project settles it, with these conditions:
+- Scratch project outside every clone: `git init`, then `"$SPEC_DRIVEN_GUARDRAILS_DIR/adopt.sh"` from a pinned or plain checkout. Settings go in the scratch project's `.claude/settings.local.json` (never the linked `.claude/settings.json`).
+- Isolate from the runner's own user settings with `--setting-sources project,local`, so a user-level allow rule cannot make run 1 pass. Record the flag.
+- Run 1: `{"permissions":{"blockReadsOutsideWorkingDirectories":true}}`. Run 2: the same plus `"allow":["Read(//<checkout>/**)"]`, where `<checkout>` is `cd "$SPEC_DRIVEN_GUARDRAILS_DIR" && pwd -P` without its leading `/` (the target of a link is what is checked [H]). Control run 0 (recommended): the setting off, no rule.
+- Each run: `claude -p --setting-sources project,local --permission-mode default --output-format stream-json --verbose "Use the Read tool on .claude/skills/grilling/SKILL.md and print its first line. Use no other tool."`, and `--disallowedTools Bash` so no other tool can read the file.
+- Why a control: in `-p` an "ask" becomes a refusal, so a refused Read alone does not prove the setting refused it. The record quotes the Read tool_result text verbatim. A refusal counts for the setting only if that text names it, or if run 0 reads the file and run 1 does not.
+- Record on #762 (AC2, D800-T1 C2): `claude --version`; each settings JSON in full; the flags; the link path and its resolved target; each Read tool_result verbatim; the verdict (AC3 or AC4).
+- [H] Claude Code 2.1.337 also has a host-only `--settings` key that lists paths the read block lets through. Its text says an allow rule still decides each read beside the block. This hints that run 2 may still be refused (the AC4 branch). Only the run decides.
+
+**D3 — contract rule home and wording (AC5).** [A] One paragraph in "Shared, across all five roles", directly after the "Finding facts is your own job" paragraph, so it is stated once for all roles. Draft (the maintainer accepts or changes it in the PR):
+
+> **A read restriction stops the work; never work around it (TiesL/spec-driven-guardrails#762).**
+> When a setting, a permission rule or a hook refuses your read of an input file or a skill, stop
+> the work that needs it and report the path, the tool and the refusal text. Never read that file
+> through another tool (Bash `cat`, `sed` or `head`, Grep, a sub-agent or a copy), and never change
+> a setting or add a directory to get around the refusal: whoever set the restriction decides.
+
+A halt with a diff already falls under A12, so this paragraph adds no patch rule. `ORCHESTRATOR.md` and its core budget do not change.
+
+**D4 — the freeze allowance.** [V] `skills/role-contracts/SKILL.md` is whole-file frozen against substitution tables. With D3 applied to a scratch copy of `a13fa84`, five cases turn red. All five are green on `a13fa84`:
+- S725 (`exact-allowance: skills/role-contracts/SKILL.md differs`);
+- S626 and S659 (`role-contracts B constraint`, `test/fixtures/merge-risk-646.py`);
+- S849 (`candidate differs from the A78, A80 and A77 exact allowances`, `test/fixtures/backlog-698-exact.py`);
+- S819/B (it re-runs S626).
+
+[A] The A80 (#807) precedent applies. QA adds `test/fixtures/backlog-762-substitutions.json` with one exact count-1 pair (old: the anchor text that D3 follows; new: the anchor plus the paragraph, final bytes). The pair joins `AMENDMENT_CHAIN` in `test/fixtures/wip-706-substitutions.py`, `ROLE_CONTRACTS_SUBSTITUTIONS` in `merge-risk-646.py`, and the composed chain in `backlog-698-exact.py`, as #807's pair does. The omitted, wrong and extra-byte controls cover it. QA takes the pair from the final text that the maintainer accepts. This is not a reserved protection: #784 D1/D2 (the Link 2 pair and the `hooks/git-guardrails` pair-only rule) are untouched. The maintainer's AC5 acceptance covers the bytes the pair carries.
+
+**AC consistency.** None contradicted. AC1 names `blockReadsOutsideWorkingDirectories`. D1 lets the README give the full key `permissions.blockReadsOutsideWorkingDirectories`, which contains that name. AC2: D2 adds a control run and `--setting-sources`. These make the record decisive and narrow nothing. AC3: D1 adds where the rule goes, a fact AC3 leaves open. AC6: this entry exists because of D4.
+
+**Rejected.** A `test/behavior/` live-run protocol for AC2: AC2 asks for one recorded run on the issue, not a repeatable gate. Wording in each role's own section: five copies of one rule. A new README heading: it touches S774's structure pins for one paragraph.
+
+**Violated when:** the README gives a remedy that no AC2 record verified; it puts the rule in `.claude/settings.json`; it suggests removing the setting or `/add-dir` as remedy; the Shared paragraph is missing, duplicated or outside Shared; or `SKILL.md` changes without one exact #762 pair.
