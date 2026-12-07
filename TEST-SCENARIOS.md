@@ -14104,16 +14104,16 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Case file: `test/cases/s750_role_process_wait_fields.sh`.
 - Red-before-green: red on this head (no launcher). The Codex `continued=no rule=OR13` assertion added for A69 addendum 3 is green on 7634028 by nature. The Codex `agent` and `tools` values depend on the event names that probe P4 settles; only presence and shape are asserted.
 
-### S751 — The Module changes no session text (#716; AC10, invariant halves)
+### S751 — The Module changes no session (#716; AC10)
 **Covers:** F75
-- Given: `session-context.sh`, the session text files, and four fixture projects answering `process-model-routing` yes, no, pending and absent.
-- When: the session text files (`session-context.sh`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `hooks/agent-dispatch`, `hooks/agent-dispatch.py`) are searched for the Module's name, and the session output is compared across answers.
+- Given: `session-context.sh`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and the `agent-dispatch` hook; four fixture projects answering `process-model-routing` yes, no, pending and absent.
+- When: the session text files are searched for the Module's name, and the session output is compared across answers.
 - Then: no session text file names `role-process`; `session-context.sh --runtime claude|codex` is byte-identical for the four answers.
-- Falsifier: a session file names `role-process`; the session output differs by answer.
-- Test seam: `grep` on the session text files; `session-context.sh` on fixtures.
+- Falsifier: a session file names the Module; the session output differs by answer.
+- Test seam: file reads and `session-context.sh` on fixtures.
 - Case file: `test/cases/s751_role_process_module_inert.sh`.
-- Retired (change-set half): the scan of this branch's added lines for the two AC10 references (the opt-in marker file and the rules-directory path), its planted-repository controls, and the list of untouched paths (`session-context.sh`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `route-child.sh`, `CHANGES.md`, `hooks/`, `settings/`, the cases of S713 and S309) are satisfied at #716's merge 388e8f7 and no longer asserted. They judged each later branch's change set against #716's AC10, a work-item gate that leaked into the permanent suite: on `main` the diff is empty, so only later branches could fail it, and it failed #762 (PR #927) on its accepted README text. The reason for the references had expired too: the rule-delivery work they named is on `main` since v0.9.0 (7923a1e, #742/#775, an ancestor of 388e8f7). Classification: test (Architect, #762, origin #716), in the style of S318 (A66, #750) and A64 to A66 (A69 addendum 3). The same defect would have failed any later branch that edits `CHANGES.md`, `session-context.sh`, `hooks/` or `settings/`.
-- Red-before-green: preservation scenario, green on every head and it must stay green (`tdd-seams`). For the rescope: red on 0d826a8 (the old case fails `S751/no-forbidden-reference` on #762's change set), green after it. S713 itself is rerun by the Developer.
+- Red-before-green: this is a preservation scenario: green on this head and it must stay green (`tdd-seams`); S713 itself is rerun by the Developer. A69 addendum 3 (AC10 as Product rewrote it): the A64 to A66 scan and the S318 case path are gone.
+- Amendment #735 (D11-b; A97 addendum 4, applying A65 addendum 8): the change-set arms are retired: the scan of the branch's added lines (and untracked files) against its merge base for the two AC10 references, its planted controls, and the list of files that must be untouched (`session-context.sh`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `route-child.sh`, `CHANGES.md`, `hooks/`, `settings/`, the cases of S713 and S309). They were #716's PR-scoped proof of AC10, not a durable property, and #735 must change `ORCHESTRATOR.md` (OR28, OR29, OR31), `orchestrator-rules.tsv` and `CHANGES.md`. The title no longer says "depends on no unreleased work", and the scenario no longer skips on a clone without a main ref. `session-text-silent-*` and `session-output-*` stay as they were.
 
 ### S752 — The docs state what the Module does and does not do, item for item, and the launch example runs as written (#716; AC11, AC7 docs half, AC2 example)
 **Covers:** F75

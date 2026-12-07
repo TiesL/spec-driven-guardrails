@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
-# S751 — The Module changes no session text (#716; AC10, invariant halves)
+# S751 — The Module changes no session (#716; AC10)
 # Covers: F75
 #
-# Seam: the session text files read with grep; session-context.sh output on
-# fixture projects. These are preservation assertions that guard the Module on
-# every head: no session text names `role-process`, and session-context.sh
-# output is byte-identical for every answer of the opt-in row.
-#
-# Retired (change-set half): the scan of this branch's added lines for the
-# opt-in marker and rules-directory references, its planted-repository
-# controls, and the untouched-path list. They judged each later branch's diff
-# against #716's AC10, a work-item gate that leaked into the permanent suite.
-# They were satisfied at #716's merge 388e8f7 (the referenced work is on main
-# since v0.9.0, 7923a1e). Classification: test (Architect, #762, PR #927).
-# Like S318 (A66, #750) and A64-A66 (A69 addendum 3). S713 is rerun by the Developer.
+# Seam: the text of the session files (session-context.sh, ORCHESTRATOR.md,
+# orchestrator-rules.tsv, the agent-dispatch hook), which must not name the Module,
+# and session-context.sh output on fixture projects, which must not depend on the
+# answer to the opt-in row. Retired by #735 (A97 addendum 4, D11-b, applying A65
+# addendum 8): the change-set arms (the forbidden-reference scan of the branch's
+# diff against its merge base, its planted controls, and the untouched-file list).
+# They were #716's PR-scoped proof of AC10, not a durable property, and #735
+# must change ORCHESTRATOR.md, orchestrator-rules.tsv and CHANGES.md. These
+# remaining arms are preservation assertions: green on this head, and they must
+# stay green; S713 is rerun by the Developer.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
