@@ -19301,3 +19301,78 @@ The issues are not edited here. Product makes these changes:
 #920 and #925 ACs: none contradicted or narrowed. #937 AC2's text names the `.claude/sdg/` line; the change to `.claude/sdg` above is a recommendation to Product, not an amendment.
 
 **Violated when** (in addition to A98's and addenda 1 and 2): `sync_mirror` or the SessionStart refresh writes, copies, stamps, stages or swaps while `.claude/sdg` does not resolve physically strictly below `<project>/.claude/` (the self-adoption link included); a session or a repeated `adopt.sh` changes this repository's tracked root `.gitignore` or creates a file at its checkout root; the managed `.gitignore` line for the mirror has a trailing slash; or a removal or relink of `.claude/sdg` follows the link (a trailing-slash `rm -r`, `ln -sf` without `-n`, `cp` or `mv` onto the link path).
+
+#### A98 addendum 4 (Architect, Planning, 2026-12-07): `sync_mirror` as a state table with one destination rule, replacing N2 (#920; epic #925; review finding `n2-guard-forbids-first-mirror-creation`)
+
+Status: design resolution, on `wip/920-read-restriction-route` at `b750c04`. It resolves PR #941 review round 2, finding `n2-guard-forbids-first-mirror-creation` (medium, `design`), after the OR20 redesign step (posted on PR #941). Route E stays as the maintainer decided it (#920 comment 7497557384). A98 and addenda 1-3 are not edited; where this addendum differs, it governs. The A98 heading and status lines stay as they are (`a98-status-stale-after-decision`, deferred by OR40). Tags as A98; [V] is verified in this clone at `b750c04` or in the scratch repository named in the Architect's report (git 2.54.0, macOS `mv`).
+
+##### The defect, and why it is not patched in place
+
+N2 states the guard as a predicate on what `.claude/sdg` resolves to *now*: write only when it resolves physically strictly below `<project>/.claude/`. `sync_mirror` is not a write into an existing directory but a transition from one entry state to another. On a first adoption the entry is absent, so the predicate is false and N2 forbids the creation that M2 and #937 AC1 require. The same predicate shape also leaves three entry states unstated (a link in a project that is not the checkout, a regular file, `.claude` itself a link) and says nothing about a rename landing on an existing directory. Adding "or absent" to N2 would fix the one case and leave the shape. This addendum replaces N2 with a total table over entry states and one rule on where bytes may land.
+
+##### Facts
+
+- [V] With `.claude/sdg` absent, `cd .claude/sdg && pwd -P` fails, and `[ -e .claude/sdg ] || [ -L .claude/sdg ]` is false (scratch).
+- [V] `mv <dir> .claude/sdg` with `.claude/sdg` an existing directory moves `<dir>` *into* it (`.claude/sdg/<dir>/...`), and with `.claude/sdg` absent renames it (scratch). `mkdir <path>` without `-p` fails with "File exists" when the path exists (scratch).
+- [V] A directory whose only file is a `.gitignore` holding `*` does not show in `git status --porcelain`; an empty directory does not show either (scratch). A copy with M3's inner `.gitignore` stays ignored when the managed block lacks the `.claude/sdg` line (scratch: only ` M .gitignore` shows, `git add -A -n` adds only `.gitignore`).
+- [V] `is_self_adoption` (`adopt.sh:699`) compares `pwd -P` of the project and the checkout.
+
+##### Decision: N2 replaced by N2a (entry states) and N2b (destinations)
+
+[A] Decided within design. Terms: the **entry** is `<project>/.claude/sdg`, classified with `lstat` semantics (`-L` before `-d`; nothing is followed). The **containment check** passes when `cd <project>/.claude && pwd -P` equals `$(cd <project> && pwd -P)/.claude`, that is, `.claude` is a real directory of the project.
+
+- **N2a, what `sync_mirror` does, per entry state and caller.** The table is total: every state has one row.
+
+  | Entry state | `adopt.sh` (project is not the checkout) | SessionStart hook (any project) | `adopt.sh` in self-adoption |
+  | --- | --- | --- | --- |
+  | absent (neither `-e` nor `-L`) | **create**: build a staged copy, rename it to the entry (N2b) | nothing; prints nothing (M2, N4) | create the link `..` (N3); `sync_mirror` is not called |
+  | real directory (`-d`, not `-L`) | **refresh** if the stamp differs, else nothing (idempotent) | **refresh** if the stamp differs, else nothing | leave it, one line (N3); the hook refreshes it as a copy |
+  | link, any target (the self-link `..` included) | nothing; `adopt.sh` reports a link that is not `..` in the checkout in one line; `--status` says `foreign` (N7) | nothing; prints nothing (N4, #938) | as N3 |
+  | anything else (a regular file, a socket) | nothing; one line naming it | nothing; one line naming it | nothing; one line naming it |
+  | containment check fails | nothing; one line | nothing; one line | nothing; one line |
+
+  Create and refresh are one path: create is a refresh whose old copy is absent. So `adopt.sh` stages and renames exactly as the hook does (#937 open question 1). `sync_mirror` needs no self-adoption test: the self-link is a link, and the link row writes nothing.
+
+- **N2b, where bytes may land.** `sync_mirror` writes bytes only inside a staging directory that it created itself in this call, and it changes directory entries only directly in `<project>/.claude/`. In order:
+  1. Containment check; on failure, nothing (N2a last row).
+  2. Lock: `mkdir <project>/.claude/sdg.lock` (no `-p`). If it exists, the call writes nothing and prints one line naming the lock and its removal (`rmdir .claude/sdg.lock`). The lock is held to the end and removed on every exit path. It serialises `adopt.sh` and concurrent sessions, so the entry state read in step 3 still holds at step 6 (#938 open question 2: yes, a lock).
+  3. Classify the entry (N2a). Only "absent" with caller `adopt.sh`, or "real directory" with a differing stamp, continues.
+  4. Stage: `mkdir <project>/.claude/sdg.stage.<pid>` (no `-p`); the first file written is its `.gitignore` holding `*` (M3), so a crash leaves nothing visible to git; then the copy and the stamp.
+  5. A failed copy removes the staging directory and leaves the entry as it was, with one line (#938 AC2).
+  6. Swap, real directories only: if the entry is a real directory, rename it to `.claude/sdg.old.<pid>`; then rename the staging directory to the entry, which is now absent; then `rm -rf .claude/sdg.old.<pid>` (no trailing slash). If the second rename fails, the first is renamed back.
+  Never: a write under the entry's current path, a copy or `mv` *onto* an existing entry, a link at the entry created by `sync_mirror`, or `-p`. A role reading during step 6 sees the old complete copy, the new complete copy, or no entry for the length of two renames. "No entry" falls to M1's fallback: the checkout read, which under the read restriction is refused and stops the role (fail-safe, never a half-written or wrong read). This is what "atomic swap" means for E (#938 scope bullet 4): no half-written mirror is ever visible.
+
+- **What N2 said that stands.** The guard lives in the Module, so both callers get it (Locality). Nothing is written, stamped, copied or swapped through a link (the link row), the self-link included. N2's last sentence, a swap through "a link to a sibling such as `.claude/sdg-<stamp>/`", is superseded: the copy is always a real directory, so the copy form, N7's `foreign` rule and #938 agree. N1 and N3-N8 stand unchanged.
+
+Rejected: an always-link copy (`.claude/sdg -> sdg-<stamp>/`, swapped by renaming a new link over the old). git records a link as a file, so after a rollback rewrote the managed block every adopter's `.claude/sdg` would show as untracked and `git add -A` would commit a dangling link; M3's inner `.gitignore` cannot cover a link. Renaming a link over a link needs `rename(2)` without following, which macOS `mv` (no `-T`) does not offer in the shell. N8 accepts that cost for this repository only.
+
+Cost [A]: no item added. About 2 scenarios more inside #937 and #938 (a regular file at the entry; a held lock).
+
+##### Falsifying check of the finding, and how this addendum meets it
+
+Finding: "At the new head, A98 states what `sync_mirror` does when `.claude/sdg` is absent in a non-self project. That statement and the 'Violated when' list both allow `adopt.sh`'s first creation of the copy below `.claude/`. #937's scope bullet and AC1 no longer contradict each other on that case."
+- Absent, non-self project: N2a row 1, column 1: `adopt.sh` creates the copy by staging below `.claude/` and renaming it to the absent entry (N2b steps 4 and 6).
+- "Violated when" below replaces addendum 3's first clause. It forbids writes under or through the entry and allows the creation, which writes only inside the staging directory and renames it to an absent entry.
+- #937: the change below replaces its N2 bullet (line 16) with N2a and N2b, which state the creation that line 10 and AC1 require.
+
+##### Build items: changes for Product
+
+The issues are not edited here. Product makes these changes:
+- **#937 (mirror and `adopt.sh`).**
+  - Scope in, the write-guard bullet (line 16) is replaced by: "`sync_mirror` follows A98 add. 4 N2a and N2b. It classifies `.claude/sdg` without following it (absent, real directory, link, other) and writes bytes only inside a staging directory `.claude/sdg.stage.<pid>` that it created in this call, under the lock `.claude/sdg.lock`. It creates the copy by renaming the staging directory to an absent `.claude/sdg` (caller `adopt.sh` only) and refreshes a real directory by two renames. It writes nothing, and prints nothing from the hook, when `.claude/sdg` is a link (the self-link included). It writes nothing when `.claude/sdg` is anything else, or when `.claude` is not a real directory of the project, and reports that in one line."
+  - Open question 1: `adopt.sh` stages and renames exactly as the hook does (N2a). The stamp's content stays open for Planning.
+  - AC1 gets: "And no `.claude/sdg.stage.*`, `.claude/sdg.old.*` or `.claude/sdg.lock` remains, and a second run changes nothing."
+  - AC9 gets two more Given states: `.claude/sdg` is a regular file, and `.claude` is a link to a directory outside the project. Then, for both, nothing outside them changes and `adopt.sh` prints one line.
+  - Falsifying check: add "or `adopt.sh` does not create `.claude/sdg/` where it is absent in a project that is not the checkout".
+- **#938 (refresh and drift).**
+  - Scope in, the first bullet: "for a project whose `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2)" becomes "for a project whose `.claude/sdg` is a real directory, not a link, in a real `.claude` (A98 add. 4 N2a)". The rest of the bullet stands.
+  - Scope in, the atomic-swap bullet: "atomic swap" becomes "staged copy, two renames under `.claude/sdg.lock` (N2b): a role sees the old complete mirror, the new complete one, or no mirror for the length of two renames, never a half-written one".
+  - Open question 2: answered, a lock (N2b step 2).
+  - New AC: given a migrated project with `.claude/sdg.lock` present, when a session starts, then the mirror is unchanged and the hook prints one line naming the lock.
+- **#936, #939, #940:** no change from this addendum.
+
+##### AC consistency
+
+#920 and #925 ACs: none contradicted or narrowed. #938's "atomic swap" is defined by N2b (no half-written state; a two-rename window with no entry), which narrows the item's wording; that is a recommendation to Product above, not an amendment.
+
+**Violated when** (replaces addendum 3's first clause; its other clauses and those of A98 and addenda 1 and 2 stand): `sync_mirror` writes a byte anywhere but inside a staging directory it created in the same call; it renames onto an existing `.claude/sdg`, writes under or through `.claude/sdg`'s current path, or creates a link there; it acts on a link or a non-directory at `.claude/sdg`, or when `.claude` is not a real directory of the project; it runs without holding `.claude/sdg.lock`; the SessionStart hook creates `.claude/sdg` where it is absent; `adopt.sh` in a project that is not the checkout leaves an absent `.claude/sdg` absent; or a staging, old-copy or lock directory remains after a call that completed.
