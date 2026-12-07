@@ -662,6 +662,24 @@ scenario the PR under review adds that no issue's `**Covers:**` names is
 refused, while gaps that already existed stay informational. Other projects
 are unchanged.
 
+**What link 1 reads (#760, A91).** A link-1 pass must mean the script read
+what the project holds, so a gap it cannot read is a named error, not a
+silent `traceability: ok`. A heading ID may be followed by whitespace, by
+`:` or `.` and then whitespace, or directly by an em dash: `### F2: name`,
+`### F2. name` and `### F2—name` are IDs; `### F1-name` and `### Fix 2: x`
+are not. A heading inside a fenced code block (backticks or tildes) is not
+an ID, a duplicate, a reference target or a place for the pending marker. A
+fence that never closes is an error naming its line. A line that looks like
+a coverage field but is not one in the required form (no bold, the colon
+outside the bold, bulleted, indented, lower case), a field with an empty
+piece (for example a trailing comma), and a piece that contains `<` but is
+not one whole `<…>` placeholder are each reported with file, line and text.
+A whole placeholder, including the scaffold's `<F<n>>`, is still skipped, so
+a freshly scaffolded project passes with its usual warning. A missing
+`PRD.md`, a missing `TEST-SCENARIOS.md` or a project path that does not
+exist exits 1 instead of warning. Adopters get this only after refreshing
+their scaffolded copy; the steps are in A91 and the release notes.
+
 ### F14 — Blocking edges in the issue templates
 
 `**Blocked by:** #` / `**Blocks:** #` in `work-item.md` and `epic.md`.
