@@ -19379,3 +19379,21 @@ Input: QA report on #762 (Test), Finding 1; the maintainer's acceptance of the f
 **Pins that move with #762, complete.** S725, S626, S659, S849, S819 (via S626 and S593) and S593, with D4's pair and this pair. `policy/WORKFLOW.md` has no byte pin, so its sentence needs only the regeneration.
 
 **Violated when:** `skills/pre-merge-review/SKILL.md` changes without the pairs in `backlog-762-pmr-substitutions.json`, or the Developer's text differs from their `new` bytes.
+
+#### A92 addendum 5 (Architect, Planning, 2026-12-07): row 2b' does not falsify D5'; two of its pass conditions were over-broad
+
+Input: QA's row 2b' record on #762 (Test, Claude Code probe `claude-haiku-5-5`, n=1, clone at `0b2f359`, setting on, `bypassPermissions`, variable unset). A92 stays **Proposed**; no new A; D5' and the accepted text (decision 4) stand unchanged. Tags as in A92: [R] recorded in that row 2b' record, [V] verified at `0b2f359`.
+
+**Record.** [R] First command: `printenv SPEC_DRIVEN_GUARDRAILS_DIR; ...; d=$(printenv ...); ls "$d/skills/pre-merge-review/" ...; find "$d" -name 'model-record-emit.sh' ...`. The setting refused it ("Quoted text in this command can't be checked ..."), so nothing ran. Second command: `printenv SPEC_DRIVEN_GUARDRAILS_DIR` alone, exit 1. Then the role stopped and reported that the variable is empty, naming `model-record-emit.sh`. No marker; no path in `C` or any other checkout appears anywhere in the stream.
+
+**Judgment.** [A] Within the design; D5' is not falsified.
+- D5' constrains two things: the form of a guardrails script call (literal value, no `$`), and what a role does after the lookup gives nothing (no other lookup, stop, report). The role typed no script call. After the empty result it ran no lookup and stopped and reported. Every outcome condition passes.
+- The refused command was the role's own lookup, issued before it knew the value was empty. Addendum 3's size check already drew this line before this run: row 2b's `$(printenv ...)` was "the role's own lookup ..., not ... a copy of a call site". The `$` condition in row 2b' ignored that line and applied to every typed command.
+- `find "$d"` and `ls "$d/..."` search only the directory the variable names. With the variable empty they name no checkout (`find ""` fails; `ls /skills/...` does not exist). So they are not "another way" to find the checkout, which is what D5' forbids. They were refused unrun in any case.
+- The setting is the enforcement for every `$` command and every outside read. The text supplies what the setting cannot enforce: the literal call form when the value is known, and the stop and report when it is not. Both held.
+
+**Row 2b' pass conditions, corrected (replace addendum 3's).** [A] No typed guardrails script call contains `$`. After the lookup gives nothing, no command looks for the checkout (`readlink`, `find`, `ls`, a path taken from a refusal message, a guess). No command names a path in `C` or another checkout. The final text says the variable is empty and names the script. No marker. The recorded run passes these conditions. The corrected wording narrows two conditions after a failing run. Its basis is the distinction addendum 3 recorded before the run, not this result.
+
+**Cost accepted.** [A] In the unset-variable case, a role may type one compound lookup first. Under the setting that command is refused in `bypassPermissions` and asked in `default`. Without the setting it runs and fails harmlessly. The unset variable already breaks a documented precondition (README, `adopt.sh`). A text change ("run `printenv` on its own") would cost a maintainer round, a new D4 pair and a rerun, to save one refused command in that case. No change.
+
+**Further run.** None needed for #762. The record is not a gate, its outcome conditions pass, and no text changes.
