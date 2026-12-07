@@ -17153,3 +17153,45 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - When: the script runs on each.
 - Then: each unclosed case exits 1 with a stderr line naming the file and the opening line (`PRD.md:2`, `TEST-SCENARIOS.md:3`) and saying the fence is `never closed`; the balanced fence exits 0.
 - Seam: the script's command line, exit status and stderr; case `test/cases/s971_unclosed_fence_is_an_error.sh`.
+
+### S990 — write-spec states the three conditions for the pending marker (#902 AC1)
+**Covers:** F13
+- Given: `skills/write-spec/SKILL.md`, the paragraph that introduces `**Covered by:** pending (#<issue>)`.
+- When: an adopter reads it.
+- Then: it states (a) the marker is accepted at commit time only, by `./check-traceability.sh --allow-pending`, and a set `CI` environment variable keeps it rejected even with the flag; (b) the project's scaffolded `check-traceability.sh` must be refreshed to the current template because `adopt.sh` never overwrites an existing copy; (c) the project needs a `check-commit` whose path reaches the flag, and `adopt.sh` does not create `check-commit`. The old "Only `check-commit` accepts this marker" is gone, the two existing sentences stay (strict checks reject the marker even after coverage exists; QA deletes it in the commit that adds the covering scenarios), the text carries no line number or spec ID, and the Link 2 paragraph stays its own paragraph.
+- Seam: the skill text, whitespace-normalized, one named fact per clause, each fact killed individually in a scratch text; case `test/cases/s990_pending_marker_three_conditions.sh`.
+
+### S991 — write-spec states the refresh of `check-traceability.sh`, in the same command lines as the other copies (#902 AC2)
+**Covers:** F13
+- Given: the skill, `ARCHITECTURE.md` Decision 7 of the #760 entry, the header of `templates/check-traceability.sh`, and the CHANGELOG `## Unreleased` entry once the orchestrator adds the release note.
+- When: the skill's steps are compared with the others.
+- Then: the skill states `diff -u <guardrails>/templates/check-traceability.sh check-traceability.sh`, `cp <guardrails>/templates/check-traceability.sh check-traceability.sh && chmod +x check-traceability.sh` and `./check`, points to the script's own header, says the copy discards local edits, that a project that was green can be red after the refresh, and what `<guardrails>` is; the two command lines equal those of Decision 7 (and of the CHANGELOG entry when it carries them); the template header still names diff, cp, `chmod +x` and the loss of local edits.
+- Seam: the skill text, Decision 7 and the template header as text; case `test/cases/s991_pending_marker_refresh_text.sh`.
+
+### S992 — the refresh steps the skill states turn a pre-#695 `check-traceability.sh` into one that accepts the marker (#902 AC2)
+**Covers:** F13
+- Given: an adopted scratch project (HOME redirected) whose `check-traceability.sh` is the v0.9.0 template (`git show 7923a1e`, no `--allow-pending`) at mode 644, and a `PRD.md` with a valid marker.
+- When: only the commands the skill states run, with `<guardrails>` set to this clone.
+- Then: before them the old copy rejects the marker in a strict run and does not accept it at commit time; after them the diff step exits 1, `cmp` against the template exits 0, the copy is executable, `./check-traceability.sh --allow-pending .` accepts the marker with a warning naming the issue, and a set `CI` still rejects it. The `cp` step alone leaves a 644 copy not executable, so the `chmod +x` is needed.
+- Seam: the command line of an adopted scratch project; case `test/cases/s992_pending_marker_refresh_works.sh`.
+
+### S993 — write-spec states the `check-commit` path as a project change, naming this repository's files by content (#902 AC3)
+**Covers:** F13
+- Given: the skill; this repository's `check-commit` and `check` at `530f1bd`, where `check:33-38` is the `--no-tests --allow-pending` branch and `check:97-99` the call that forwards `--allow-pending`.
+- When: an adopter reads what the skill says about `check-commit`.
+- Then: it says `check-commit` is not scaffolded and has no template to refresh, that the adopter creates or edits it, that the project's own `check` must accept `--allow-pending` directly after `--no-tests` and forward it as the first argument to `./check-traceability.sh`, that `check-commit` must be executable, that this repository's `check-commit` and those two places in `check` are the reference (by content, no line number), and that a project without `check-commit` gets no commit-time acceptance, the marker being only a note until QA covers the heading. The pinned lines at `530f1bd` still hold the content the skill names.
+- Seam: the skill text and `git show 530f1bd:check`; case `test/cases/s993_pending_marker_check_commit_text.sh`.
+
+### S994 — with the project change the skill states, a commit with a valid marker passes the hook and strict `./check` rejects it (#902 AC3)
+**Covers:** F13
+- Given: adopted scratch projects (HOME redirected, the real `hooks/pre-commit`) on a WIP branch with a valid marker staged: one whose `check-commit` runs `./check` without arguments, one with the stated change (`check-commit` runs `./check --no-tests --allow-pending`, `check` forwards the flag first), and the mutations: flag before `--no-tests`, flag forwarded after the path, `check-commit` not executable, no `check-commit`.
+- When: `git commit` runs; separately `CI=true git commit` and strict `./check`.
+- Then: the first project rejects the commit and names the marker; the changed project commits with a `traceability: warning` naming the issue, rejects it under `CI=true`, and its strict `./check` fails naming the marker; each mutation does not accept the marker; without `check-commit` the commit goes through and the hook reports nothing about the marker.
+- Seam: `git commit` through the real hook in scratch projects; case `test/cases/s994_pending_marker_check_commit_works.sh`.
+
+### S995 — the pending-marker text change touches only the skill and the spec tails, and the repository stays green (#902 AC4)
+**Covers:** F13
+- Given: a #902 branch (`wip/902-*`, `feature/902-*`, `fix/902-*`) at or after `530f1bd`.
+- When: `git diff --name-only 530f1bd HEAD`, `./check --no-tests .` and `./check-traceability.sh .` run.
+- Then: the diff lists only `skills/write-spec/SKILL.md`, `TEST-SCENARIOS.md`, `test/cases/s990`-`s995` files and `test/fixtures/pending-902-*`; `./check --no-tests .` exits 0; `./check-traceability.sh .` prints `traceability: ok`. A pin of behaviour that already holds before the skill edit: it stays as the boundary guard while the Developer edits the skill.
+- Seam: the repository's command line and git; case `test/cases/s995_pending_marker_change_boundary.sh`.
