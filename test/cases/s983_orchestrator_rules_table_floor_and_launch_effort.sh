@@ -65,15 +65,16 @@ need "OR29 self-reported" OR29 '(self-reported|not verified|unverified|never (th
 need "OR31 flag" OR31 'model-record-emit' '--launch-effort' 'only when|only if|solely when'
 need "OR31 role" OR31 '--role'
 
-# #699: the two lines, exactly as A97 addendum 6 section 3 stipulates (copied from addendum 2's "#699's PR, recommended now")
-OR28_699="$(cat <<'EOF'
+# #699: the two lines, exactly as A97 addendum 6 section 3 stipulates (copied from addendum 2's "#699's PR, recommended now").
+# Read with `read -d ''` from a here-document, not `$(cat <<EOF ...)`: bash 3.2 (macOS /bin/bash) cannot parse an apostrophe inside a here-document in `$(...)`.
+IFS= read -r -d '' OR28_699 <<'EOF' || true
 - OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
 EOF
-)"
-OR29_699="$(cat <<'EOF'
+OR28_699="${OR28_699%$'\n'}"
+IFS= read -r -d '' OR29_699 <<'EOF' || true
 - OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Choose it per job, like model; effort differentiation and parallelism situational for now. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
 EOF
-)"
+OR29_699="${OR29_699%$'\n'}"
 [ "$(rule OR28)" = "$OR28_699" ] || fail "S983/#699 — OR28 differs from the stipulated #699 line: $(rule OR28 | cut -c1-200)"
 [ "$(rule OR29)" = "$OR29_699" ] || fail "S983/#699 — OR29 differs from the stipulated #699 line: $(rule OR29 | cut -c1-200)"
 # #699: the statements the lines carry (AC1, AC3, AC6)
