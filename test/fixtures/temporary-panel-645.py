@@ -2189,6 +2189,13 @@ GATE828 = (
 # SKILL, the gate and the emitter stay byte-pinned, so any other change to
 # them still fails.
 SKILL735 = (
+    (b"  How the quality review before a merge runs: fresh context, a model at\n" +
+     b"  least as skilled as whoever wrote the code, scope proportional to the\n" +
+     b"  PR, findings in the PR itself. Use this before merging a PR, or when\n",
+     b"  How the quality review before a merge runs: fresh context, a model whose\n" +
+     b"  table score is strictly higher than the author's, on a different table\n" +
+     b"  model (see \"Model choice\"), scope proportional to the PR, findings in the\n" +
+     b"  PR itself. Use this before merging a PR, or when\n"),
     (b"See the `model-choice` skill for the canonical principle (floor + cost,\n" +
      b"stated qualitatively, never a model name) and how it applies across every\n" +
      b"pipeline stage. This review is that skill's Review-stage instance: choose\n" +
@@ -2203,26 +2210,39 @@ SKILL735 = (
      b"floor stated as a floor score, the score table as evidence, cost among the\n" +
      b"choices that clear it) and how it applies across every pipeline stage. This\n" +
      b"review is that skill's Review-stage instance: choose a model and effort whose\n" +
-     b"table score is **at least Implementation's looked-up table score** (#735).\n" +
-     b"The score table is `policy/MODEL-SCORES.md`, read through the id mapping\n" +
-     b"`policy/model-ids.tsv` at the effort each marker records as `launch-effort`.\n" +
-     b"A different model is not required, and a legacy `same-model-exception` is\n" +
-     b"ignored. Within that floor, take the cheapest choice that clears it. When no\n" +
-     b"entry is found or nothing available clears it, refer the choice to the\n" +
-     b"maintainer. Record which model reviewed, always, not only when it deviates\n" +
+     b"table score is **strictly higher than Implementation's looked-up table score,\n" +
+     b"on a different table model** (#735, #699). The score table is\n" +
+     b"`policy/MODEL-SCORES.md`, read through the id mapping `policy/model-ids.tsv`\n" +
+     b"at the effort each marker records as `launch-effort`.\n" +
+     b"\n" +
+     b"Equal scores do not clear, and the same model at another effort does not\n" +
+     b"count, whatever its score. A legacy `same-model-exception` stays ignored.\n" +
+     b"\n" +
+     b"Within that floor, take the cheapest choice that clears it, of either\n" +
+     b"provider; when the author's provider has none that clears, the other\n" +
+     b"provider's model reviews. When no entry is found or nothing available clears\n" +
+     b"it, refer the choice to the maintainer; never fall back silently to the same\n" +
+     b"model, a lower model or a higher effort of the same model.\n" +
+     b"\n" +
+     b"Record which model reviewed, always, not only when it deviates\n" +
      b"from what's obvious, as a Review marker with `floor-basis`. Produce it with\n"),
     (b"exact model id> --floor-basis '<sentence>'` and paste the output unchanged; never\n",
      b"exact model id> --floor-basis '<sentence>'`, plus `--launch-effort <label>`\n" +
      b"when your dispatch set that effort (the dispatch prompt's command carries\n" +
      b"it; never add it from your own guess), and paste the output unchanged; never\n"),
     (b"one sentence on why this model clears Implementation's. The format and its\n",
-     b"one sentence on why this choice clears Implementation's. The format and its\n"),
+     b"one sentence on why this choice clears Implementation's, naming both runtime\n" +
+     b"ids, their table rows and efforts, both scores, and whether the two are the\n" +
+     b"same provider or the other provider; a Review that proceeds on the\n" +
+     b"maintainer's decision also names that decision. The format and its\n"),
     (b"Review marker without `floor-basis`. It can't rank two different models,\n" +
      b"so for those the capability ordering stays your recorded judgment.\n",
      b"Review marker without `floor-basis`. The gate and `compliance-evidence.sh`\n" +
      b"(gate 2) check the Review pair through the score table: Review's table score\n" +
-     b"against Implementation's. A pair below it is a `floor not met` finding (gate\n" +
-     b"2 `not-evidenced`); a lookup that finds no entry, or a Review marker without\n" +
+     b"against Implementation's. A Review score not strictly higher, or the same\n" +
+     b"table model on both sides, is a `floor not met` finding (gate 2\n" +
+     b"`not-evidenced`); that finding stays when the Review proceeds on the\n" +
+     b"maintainer's decision. A lookup that finds no entry, or a Review marker without\n" +
      b"`launch-effort`, is `floor not established` (gate 2 `indeterminate`). These\n" +
      b"lines are `model-record:` findings and never block a merge. Whether a\n" +
      b"self-reported model or effort is true stays your recorded judgment.\n"),
