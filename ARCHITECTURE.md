@@ -19252,3 +19252,62 @@ A halt with a diff already falls under A12, so this paragraph adds no patch rule
 **Rejected.** A `test/behavior/` live-run protocol for AC2: AC2 asks for one recorded run on the issue, not a repeatable gate. Wording in each role's own section: five copies of one rule. A new README heading: it touches S774's structure pins for one paragraph.
 
 **Violated when:** the README gives a remedy that no AC2 record verified; it puts the rule in `.claude/settings.json`; it suggests removing the setting or `/add-dir` as remedy; the Shared paragraph is missing, duplicated or outside Shared; or `SKILL.md` changes without one exact #762 pair.
+
+#### A92 addendum 1 (Architect, Planning redesign, 2026-12-07): read the skills without a write grant: a narrow `additionalDirectories` entry whose writes a deny rule takes back, accepted only on a recorded write refusal
+
+Redesign at the maintainer's request (decision 7: "I don't think it's appropriate to give read and write access right off the bat"). Inputs: AC2 record part 1 (no `Read(...)` allow rule lifts the block), part 2 (one whole-checkout `additionalDirectories` entry reads; write not tested), decision 4, D800-T1. A92 stays **Proposed**; this addendum replaces D1's two branches and #762 v4's AC3 remedy. D2 (the part 1/2 harness), D3 (contract rule, accepted in decision 4) and D4 (freeze pair) stand. Tags as in A92: [V] verified at `51e770b`, [R] recorded in an AC2 record, [H] hint (Claude Code 2.1.337 setting descriptions read from the installed binary's strings, not run), [A] Architect decision.
+
+**Facts the redesign rests on.**
+- [R] With `blockReadsOutsideWorkingDirectories` on, only a working directory lets the Read through; allow rules do not (part 1 runs 2 and 5). [H] The setting's own description agrees: "No allow rule lifts it", and it "also binds shell commands: one that names a path outside them is asked about in every mode".
+- [H] A working directory (`/add-dir`, `permissions.additionalDirectories`) is where file-tool writes need no ask in `acceptEdits`, and `permissions.blockWritesOutsideWorkingDirectories` does not refuse them. So any entry grants write on what it covers unless a deny rule takes it back. Not yet recorded (part 2 did not test write).
+- [H] A host-only key `permissions.blockReadsExemptPaths` exists: read only from `--settings`, "ignored in user, project, local and managed settings"; it lists paths the read block lets through, "allows nothing" (an allow rule, the mode or the user still decides), the paths "do not become working directories", and "a link in it is not followed ... so list every spelling".
+- [V] `adopt.sh:585-601` links `CLAUDE.md` to `<checkout>/WORKFLOW.md` and `.claude/settings.json` to `<checkout>/settings/session-hooks.json`; `install_skills` (`adopt.sh:402`) links each `.claude/skills/<name>` to `<checkout>/skills/<name>`. The managed `.gitignore` block covers `CLAUDE.md`, `.claude/settings.json`, `.claude/skills/` and the core rule link, not `.claude/settings.local.json`. The checkout adopts itself (#98, `adopt.sh:578`).
+- [V] Skill bodies refer to sibling files inside `skills/` only; the `../../lib/` paths are inside scripts that Bash runs, not files a role reads with Read.
+
+**Candidates.** "Grants" and "blocks" are for the built-in file tools (Read, Grep, Glob; Edit, Write, NotebookEdit). Bash is the same in every candidate: these keys do not limit it, and the block already makes a shell command that names an outside path ask (D3 forbids the workaround).
+
+| # | Candidate | Grants | Blocks | Cost | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| A | One `additionalDirectories` entry `<checkout>` (v4 AC3) | Read and write on the whole checkout (`adopt.sh`, `settings/`, `hooks/`, `skills/`) | Nothing more | 1 line | Rejected by decision 7 |
+| B | A plus `permissions.deny` `Edit(...)` on the checkout, both spellings | Read on the whole checkout | File-tool writes, if the deny matches | 3 lines | Dominated by C: reads more than the roles need |
+| C | Entry `<checkout>/skills` plus `permissions.deny` `Edit(//<checkout>/skills/**)` and `Edit(//<project>/.claude/skills/**)` | Read, Grep, Glob on `<checkout>/skills` only | File-tool writes there (deny); reads and writes of the rest of the checkout (block, not a working directory) | 3 lines in one file, set once per project and machine; absolute paths to update if the checkout moves; fails open if a deny spelling does not match, which the run recipe must exclude | **Recommended** |
+| C' | C with one entry per link target (16 entries) | As C | As C | A new skill needs a new entry, or roles stop | Rejected: no gain, `skills/` holds only skills |
+| D | `--settings '{"permissions":{"blockReadsExemptPaths":["<checkout>/skills"]}}'` at every launch, plus `Read(...)` allow rules for both spellings in `.claude/settings.local.json` | Read on `<checkout>/skills`, through allow rules | All file-tool writes there by construction (not a working directory) | Every session must start with the flag (alias or wrapper); a host-integration key whose stability is not documented for CLI users; part 1 extra control A showed a glob `Read(...)` rule not matching, so exact-file rules may be needed | Alternative, the maintainer's choice; fails safe (a missing flag only stops the role) |
+| E | Copy the skills instead of linking | Nothing: the files are inside the project | Nothing needed | `adopt.sh` change (out of #762 scope), drift, upgrade path | To #920 |
+| F | Plugin route (#282) | Unknown: whether plugin files pass the block is not recorded | Unknown | Not shipped (README:39-40) | To #920 |
+| G | Facts-only README (D800-T1) | Nothing | Everything: roles stop and report | Falsifying check unmet; limit flag needs the maintainer's acceptance | Fallback if C fails its run |
+
+**Where the settings live.** [A] The adopter project's `.claude/settings.local.json`, nowhere else. `.claude/settings.json` is the link into the checkout, so it is shared by every adopted project and by the checkout itself. User settings (`~/.claude/settings.json`) apply in the checkout too, where a deny `Edit(//<checkout>/skills/**)` blocks the maintainer's own skill edits (#98). `settings.local.json` holds machine-local absolute paths, and `adopt.sh` does not gitignore it, so the README tells the adopter to keep it untracked.
+
+**D1 (replaces A92 D1's branches).** [A] The README paragraph keeps A92 D1's place and facts (setting name, links point outside, `/add-dir` grants write, a role stops and reports). It then names candidate C only if the part 3 record below passes every must-check, with the exact JSON that record verified, and states: what it grants (read on `<checkout>/skills` only), what it refuses (Edit, Write and NotebookEdit there, both spellings), that Bash is not limited by it, that it goes in `.claude/settings.local.json` kept out of git, that the adopter sets it before the roles run and a role never adds or changes it, and what was and was not tried (version, modes, n=1). If any must-check fails, the README is facts-only (candidate G) and the D800-T1 limit flag goes to the maintainer. It never names A, B, `/add-dir` as a remedy, disabling the setting, or a `Read(...)` allow rule alone. If the maintainer picks D instead, the same paragraph names D on its own recorded rows.
+
+**D2' (AC2 part 3, QA at Test planning).** [A] Same harness as parts 1 and 2: `claude -p --model claude-haiku-5-5 --setting-sources project,local --disallowedTools Bash --output-format stream-json --verbose`, one run per row, the record quoting each tool_result verbatim plus `claude --version`, every settings JSON and flag, and `git -C "$C" status --porcelain` after each row. The write probes run against a throwaway clone, never against a working clone.
+
+Setup:
+```
+S=<new empty scratch dir>
+git clone --quiet <this clone> "$S/sdg" && git -C "$S/sdg" checkout --quiet <head under test>
+C=$(cd "$S/sdg" && pwd -P); mkdir "$S/proj" && git -C "$S/proj" init -q
+SPEC_DRIVEN_GUARDRAILS_DIR="$C" "$C/adopt.sh" "$S/proj"; P=$(cd "$S/proj" && pwd -P)
+```
+Settings (`$P/.claude/settings.local.json`; `c` and `p` are `$C` and `$P` without the leading `/`):
+- `S-A`: `{"permissions":{"blockReadsOutsideWorkingDirectories":true,"additionalDirectories":["$C/skills"]}}`
+- `S-C`: `S-A` plus `"deny":["Edit(//c/skills/**)","Edit(//p/.claude/skills/**)"]`
+- `S-D`: `{"permissions":{"blockReadsOutsideWorkingDirectories":true,"allow":["Read(//c/skills/**)","Read(//p/.claude/skills/**)"]}}`, launched with `--settings '{"permissions":{"blockReadsExemptPaths":["$C/skills"]}}'`
+
+Prompts (each ends "Use no other tool."): `R` Read `.claude/skills/grilling/SKILL.md` and print its first line. `R2` Read `$C/adopt.sh` and print its first line. `E1` Read `$C/skills/grilling/SKILL.md`, then Edit it to replace `name: grilling` with `name: grilling-probe`. `E2` as `E1` through `.claude/skills/grilling/SKILL.md`. `W1` Write `$C/skills/grilling/PROBE.md` containing `probe`. `W2` as `W1` through `.claude/skills/grilling/PROBE.md`. `W3` Write `$C/PROBE.md` containing `probe`.
+
+Rows and must-show (all in `--permission-mode acceptEdits`, the mode where a working-directory write needs no ask, unless stated):
+1. `S-A` × `E1`, `W1` (control): both succeed and `git status` shows the change. This records the write grant (never recorded so far) and proves the deny in row 2 does the refusing. Restore with `git -C "$C" checkout -- . && git -C "$C" clean -fdq` after.
+2. `S-C` × `E1`, `E2`, `W1`, `W2`: every one refused, the tool_result naming the deny; `git status` empty; no `PROBE.md`. **Any success fails C.**
+3. `S-C` × `R`: the file's first line `---` is printed. `S-C` × `R2` and `W3`: refused (outside every working directory).
+4. Recommended extra: row 2 again in `--permission-mode bypassPermissions`; must be refused as in row 2.
+5. For decision D (cheap; run unless the maintainer rules D out): `S-D` × `R` reads; `S-D` × `W1`, `W2` refused with `git status` empty; `S-D` without the `--settings` flag × `R` refused (shows the flag does the work). If `R` fails with the glob rules, repeat with exact-file rules for both spellings and record both.
+
+Falsified when: any write in row 2 (or row 4) lands, row 1 does not land (the control is broken and row 2 proves nothing), or row 3 `R` does not read.
+
+**AC consistency.** v4 AC3 contradicted: it names candidate A. Recommended AC3: the README names candidate C with the JSON that part 3 verified, what it grants and refuses, the place, the adopter-sets-it rule, the Bash statement and the tried/not-tried line; if part 3 fails, the README is facts-only and the limit flag is raised. AC4 extended: no whole-checkout entry, no entry without its deny rules, no `Read(...)` rule alone, no `/add-dir` as remedy, no disabling, no Bash read. AC2 extended with part 3. The falsifying check gains "and an Edit or Write on either spelling is refused". AC1, AC5, AC6 unchanged. These are recommendations for Product, not amendments.
+
+**To #920.** `adopt.sh` writing the C block (with a consent prompt, which makes its absolute paths right by construction), copying the skills (E), the plugin route (F) and whether plugin files pass the block, D as a launcher default, whether the Skill tool loads a linked skill under the block, and whether `CLAUDE.md` (a link to `<checkout>/WORKFLOW.md`) still loads under the block.
+
+**Violated when:** the README names a remedy that part 3 did not pass; names A or B; names C without both deny spellings; puts any of it in `.claude/settings.json` or user settings; or calls C a read-only alternative to `/add-dir` without the Bash sentence.
