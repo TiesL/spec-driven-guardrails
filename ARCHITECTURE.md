@@ -19367,3 +19367,15 @@ Why remove, not replace:
 **Size check (Architect's open decision 1 at addendum 2).** [A] Not fired. Its trigger was a role copying the variable form despite the rule, which R (placeholders at every call site) would fix. No env-set run typed the variable. Row 2b's first command did contain `$(printenv ...)`, but as the role's own lookup after the variable was empty, not as a copy of a call site. R would not fix the env-unset failure: a placeholder needs its value learned the same way. So R brings no benefit for this finding, and its size does not go to the maintainer.
 
 **Violated when (adds to addendum 2):** the AC7 paragraph, `pre-merge-review` or `policy/WORKFLOW.md` names `readlink`, `find` or any other lookup of the checkout as a fallback for an empty variable; or a role is told to run a guardrails call when the value is unknown.
+
+#### A92 addendum 4 (Architect, Planning, 2026-12-07): S593 and S819/B's rerun of it move with #762 (an unlisted pin)
+
+Input: QA report on #762 (Test), Finding 1; the maintainer's acceptance of the four texts (decision 4). A92 stays **Proposed**; no new A. Tags as in A92: [V] verified at `a3346dc`.
+
+**Gap.** [V] A92's "Existing pins" list, and addendum 2's count of byte copies of the variable form, name `temporary-panel-645.py` only as a copy of the notation. It is also the S593 whole-file freeze of `skills/pre-merge-review/SKILL.md` against its merge base (`SUBSTITUTIONS`), and S819/B reruns S593 as well as S626. D5's "Command paths" pointer and the single-call "Pending adoption gate" change that file, so S593 and S819/B go red on today's text. Class: `design` (an incomplete pin list), no change of design.
+
+**Move.** [A] Same pattern as D4, on the second frozen file. `test/fixtures/backlog-762-pmr-substitutions.json` holds two literal count-1 pairs on `skills/pre-merge-review/SKILL.md`: the "Command paths" sentence with its pointer clause, and the "Resolve the shared checkout…" paragraph plus its `wf=` fence replaced by the single-call paragraph and fence. `temporary-panel-645.py` loads the file as `SKILL762` and applies it after its earlier pairs. S819/B needs no edit of its own: it reruns S593, so it follows. Two pairs, not one, because the two edits are not adjacent. No `hooks/` path and no reserved protection is touched (#784's pairs are not involved).
+
+**Pins that move with #762, complete.** S725, S626, S659, S849, S819 (via S626 and S593) and S593, with D4's pair and this pair. `policy/WORKFLOW.md` has no byte pin, so its sentence needs only the regeneration.
+
+**Violated when:** `skills/pre-merge-review/SKILL.md` changes without the pairs in `backlog-762-pmr-substitutions.json`, or the Developer's text differs from their `new` bytes.
