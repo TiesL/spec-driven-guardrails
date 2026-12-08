@@ -7127,7 +7127,7 @@ S119 fail open as before.
   #516's merge `099b4f7` (PR #540) and is retired with the version pins that
   lived only inside it (#663 process-multi-agent-roles and AC8
   release-branch-workflow, #679 v3 -> v4, and #735's quality-review-before-merge
-  4 -> 5 and process-model-choice 2 -> 3, whose "Amendment #735" goes with the
+  4 -> 5 and process-model-choice 2 -> 3, whose #735 amendment goes with the
   clause). S142 owns the Meaning-version format; each later Meaning-version
   move is approved by its own item's scenario. Origin: #930.
 
