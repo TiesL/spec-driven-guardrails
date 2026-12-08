@@ -13,6 +13,11 @@
 # (A69 addendum 3 drops X1; maintainer decision D16, #716 M1 option (a)). The Codex
 # mutants plant a `-s danger-full-access` row or a returning `-s workspace-write` row and drop an
 # `--ephemeral` row (the Reviewer's, or a non-Reviewer's). Each mutant is checked not to equal the baseline.
+# Amendment #735 (D11-a; A69 addendum 4, A97 addendum 4): the Codex argv carries
+# exactly one `-c model_reasoning_effort=<label>` pair right after `-m <id>`, with the
+# run's effort ($RP_EFFORT, never read from the argv). Six mutants of a real argv
+# (an extra -c, the pair with another label, the pair after the profile flags,
+# --config, the attached form, no pair) must each be refused by the oracle.
 # The docs half of AC7 is S752. Red on this head: the profile file and
 # role-process.sh do not exist.
 
@@ -109,10 +114,52 @@ for role in Product Architect QA Developer Reviewer; do
     # A69 addendum 3: the argv is codex-role-launch.sh's inserted set (-s workspace-write, --ignore-rules,
     # one --add-dir) followed by the caller's words, which are the profile file's own Codex rows. The content
     # of those rows is pinned above (decision D16); this checks the argv is built from the file, and only so.
-    out="$(python3 -I "$PF" codex-argv "$role" "$RP_SDG" "$a" "$(rp_real "$RP_RUN/clone/.git")" "$RP_CODEX_MODEL" "$RP_RUN/report.md")"
+    out="$(python3 -I "$PF" codex-argv "$role" "$RP_SDG" "$a" "$(rp_real "$RP_RUN/clone/.git")" "$RP_CODEX_MODEL" "$RP_EFFORT" "$RP_RUN/report.md")"
     [ -z "$out" ] || fail "S748/$role-codex-argv-is-the-profile — $(printf '%s' "$out" | head -n 4 | tr '\n' ';')"
     for bad in --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust danger-full-access --worktree --ignore-user-config --last fork --full-auto --yolo -C --cd --sandbox resume; do
       grep -qx -- "$bad" "$a" && fail "S748/$role-codex-never-$bad — the Codex child got $bad"
+    done
+    # A69 addendum 4 (#735, D11-a): the oracle takes exactly one -c model_reasoning_effort=<label> pair right after
+    # -m <id>, and refuses everything else. Each mutant is made from this child's real argv, is checked to differ
+    # from it, and must be refused; the real argv must be accepted first, so a refusal is not a vacuous one.
+    cw="$(rp_real "$RP_RUN/clone/.git")"
+    codex_argv_ok() { python3 -I "$PF" codex-argv "$role" "$RP_SDG" "$1" "$cw" "$RP_CODEX_MODEL" "$RP_EFFORT" "$RP_RUN/report.md"; }
+    [ -z "$(codex_argv_ok "$a")" ] || fail "S748/$role-codex-effort-baseline-accepted — the oracle refuses the child's real argv"
+    for mut in extra-c other-label pair-after-flags config-long attached-form no-pair; do
+      m="$RP/mutant.$role.$mut"
+      python3 -I - "$a" "$m" "$mut" "$RP_EFFORT" <<'PYEOF'
+import sys
+src, dst, kind, effort = sys.argv[1:5]
+w = open(src, encoding="utf-8").read().split("\n")
+if w and w[-1] == "":
+    w.pop()
+i = w.index("--add-dir") + 2          # first caller word: -m <id> -c <pair> <flags> --json -o <report> -
+assert w[i] == "-m" and w[i + 2:i + 4] == ["-c", "model_reasoning_effort=" + effort], w[i:i + 5]
+j = i + 2
+if kind == "extra-c":
+    w[j + 2:j + 2] = ["-c", 'approval_policy="on-request"']
+elif kind == "other-label":
+    w[j + 1] = "model_reasoning_effort=" + ("low" if effort != "low" else "high")
+elif kind == "pair-after-flags":
+    pair = w[j:j + 2]
+    del w[j:j + 2]
+    k = w.index("--json", i)
+    w[k:k] = pair
+elif kind == "config-long":
+    w[j] = "--config"
+elif kind == "attached-form":
+    w[j:j + 2] = ["-cmodel_reasoning_effort=" + effort]
+elif kind == "no-pair":
+    del w[j:j + 2]
+else:
+    sys.exit("unknown mutant " + kind)
+open(dst, "w", encoding="utf-8").write("\n".join(w) + "\n")
+PYEOF
+      if [ ! -f "$m" ] || cmp -s "$a" "$m"; then
+        fail "S748/$role-codex-effort-mutant-$mut-made — the mutant is missing or equals the real argv"
+      elif [ -z "$(codex_argv_ok "$m")" ]; then
+        fail "S748/$role-codex-effort-mutant-$mut-refused — the oracle accepts a Codex argv with the effort pair mutated ($mut)"
+      fi
     done
   else
     fail "S748/$role-codex-argv-recorded — no argv recorded for the $role Codex child"

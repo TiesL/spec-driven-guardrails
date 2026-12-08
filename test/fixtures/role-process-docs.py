@@ -18,6 +18,9 @@ import sys
 SDG_WORDS = "Module OR role-process.sh OR launcher"
 STATEMENTS = [
     ("verbs", ["role-process.sh", "launch", "wait", "resume", "post"]),
+    # N1 (A95, A97 addendum 3): `launch` requires an effort; one sentence names the flag, the five labels,
+    # the Codex child flag and the marker command's `launch-effort`
+    ("launch-effort", ["--effort", "xhigh", "model_reasoning_effort", "launch-effort"]),
     ("run-directory-local", ["run directory", "local", "never OR not",
                              "posted OR committed OR transcripts"]),
     ("metered-uncut", [SDG_WORDS, "metered", "uncut"]),

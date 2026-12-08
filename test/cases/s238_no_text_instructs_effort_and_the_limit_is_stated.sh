@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# S238 — no text tells a role or the orchestrator to pass --effort or to ask the human about an unknown effort; the same-model-lower-effort limit and its revisit trigger are stated; the debt row for the flag is recorded.
-# Covers: F39, F40
+# S238 — no text tells a role or the orchestrator to pass --effort or to ask the human about an unknown effort; the limit now states where an effort counts (launch-effort), not the old same-model-lower-effort rule; the debt row for the flag is recorded.
+# Covers: F39, F40, F87
 #
 # Issue #424 (V3; A33/A33a), AC5, AC7 and the documentation list of the item.
 # Seam: the repo's documents, read as text, by paragraph (a paragraph is a run
@@ -12,11 +12,13 @@
 #        flag is gone (no longer, removed, retired, legacy, ignored, #413) is
 #        allowed, and so is model-record-emit.sh's own code and header, which
 #        still ACCEPTS the flag for one release (S236).
-#   AC7: model-choice states that the same model at a lower effort meets the
-#        floor because effort is neither chosen nor checked (an accepted risk,
-#        A33a), with the revisit trigger "when the dispatch tool gains an
-#        effort parameter"; the model-choice templates and command carry no
-#        effort. (The quality-review-before-merge "Yes means" wording is S191.)
+#   AC7: amended by #735 (A95, "The limit, restated"): model-choice states that an
+#        effort counts only where the launch set it and the marker records it
+#        as launch-effort, and that model and effort are self-reported; it no
+#        longer says the same model at a lower effort meets the floor (the old
+#        wording and its revisit trigger are S980's). The templates show no
+#        LEGACY effort attribute; launch-effort is the one effort attribute.
+#        (The quality-review-before-merge "Yes means" wording is S191.)
 #   The next release removes the flag: a PRD technical-debt row records it.
 # Excluded from the AC5 scan: prep/, CHANGELOG.md, CHANGES-ARCHIEF.md, PRD.md,
 # ARCHITECTURE.md, CHANGES.md and test/ (history and decisions, which must
@@ -104,19 +106,21 @@ err="$(LC_ALL=C "$emit" 2>&1 >/dev/null)"
 # ===== README: no 'model/reasoning effort' as what the skill chooses =========
 ! grep -qi 'model/reasoning effort' "$root/README.md" || fail "S238 — README.md still says the model-choice skill chooses a 'model/reasoning effort'"
 
-# ===== AC7: the limit, and when it is revisited ================================
-para_has_all "$mc" 'same model' 'lower effort' '(meets|clears) the floor' 'neither chosen nor checked' 'accepted risk' \
-  || fail "S238/AC7 — model-choice must say that the same model at a lower effort meets the floor because effort is neither chosen nor checked (an accepted risk, A33a)"
-para_has_all "$mc" 'when the dispatch tool gains an effort parameter' \
-  || fail "S238/AC7 — model-choice must carry the revisit trigger: when the dispatch tool gains an effort parameter"
-para_has_all "$mc" 'self-reported' 'model' '(floor|marker)' \
-  || fail "S238/AC7 — model-choice must say the floor rests on self-reported model strings (A33a)"
-# nothing else in model-choice tells a role to choose or record an effort
-if grep -qE 'effort="' "$mc"; then
-  fail "S238/AC7 — model-choice still shows an effort attribute: $(grep -n 'effort="' "$mc" | cut -c1-120 | head -1)"
+# ===== AC7 (restated by #735, A95): the limit is where an effort counts, not "the same model at a lower effort meets the floor" ====
+# An effort counts only where the launch set it and the marker records it as launch-effort; model and effort are both self-reported. What an unrecorded effort
+# resolves to is the D2-ii rule and is S980's, not asserted here. The old limit text (neither chosen nor checked, an accepted risk, the revisit trigger) is S980's.
+para_has_all "$mc" 'launch-effort' 'only' 'launch' '(set|sets|supplied)' \
+  || fail "S238/AC7 (#735) — model-choice must say an effort counts only where the launch set it and the marker records it as launch-effort"
+para_has_all "$mc" 'self-reported' 'model' 'effort' '(floor|marker|table)' \
+  || fail "S238/AC7 (#735) — model-choice must say the model and the effort in a marker are self-reported"
+! para_has_all "$mc" 'same model' 'lower effort' '(meets|clears) the floor' \
+  || fail "S238/AC7 (#735) — model-choice must no longer say the same model at a lower effort meets the floor"
+# nothing in model-choice shows the LEGACY effort attribute (launch-effort is the one attribute shown)
+if grep -E '(^|[^-a-z])effort="' "$mc" >/dev/null; then
+  fail "S238/AC7 — model-choice still shows a legacy effort attribute: $(grep -nE '(^|[^-a-z])effort="' "$mc" | cut -c1-120 | head -1)"
 fi
 if para_has_all "$mc" 'effort' '(low|medium|high)' 'ordered'; then
-  fail "S238/AC7 — model-choice still documents an effort scale for markers"
+  fail "S238/AC7 — model-choice still documents an effort scale as an ordered ranking (the Module never orders efforts, A95)"
 fi
 
 # ===== the next release removes the flag: a debt row says so ==================

@@ -138,12 +138,14 @@ repository.
 One line per dispatch, at dispatch, fields as `key=value` (OR22):
 
 ```
-- Implementation agent=a91762 model=claude-sonnet-5-5 continued=no rule=OR13 tokens=310k tools=269 reason="design spike needed the whole file set"
-- Test agent=a2f0c7 model=claude-opus-5-5 continued=yes rule=OR13 tokens=57k tools=7
+- Implementation agent=a91762 model=claude-sonnet-5-5 effort=high score=41 floor-score=40 continued=no rule=OR13 tokens=310k tools=269 reason="design spike needed the whole file set"
+- Test agent=a2f0c7 model=claude-opus-5-5 effort=xhigh score=58 floor-score=50 continued=yes rule=OR13 tokens=57k tools=7
 - ran ./check on the branch: 276 passed, 0 failed (OR46 a)
 ```
 
 Line one carries a reason because 310k tokens is over the flag limit; line two
-is a continuation that stayed under both continue limits; line three is a
+is a continuation that stayed under both continue limits; on both,
+`effort=`, `score=` and `floor-score=` record the model choice made at
+dispatch (`model-choice`, "Recording the choice"); line three is a
 no-agent step, so it has no `agent=` and the script skips it. Run
 `"$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-log-fields.sh" <issue>` to list lines that miss a field.

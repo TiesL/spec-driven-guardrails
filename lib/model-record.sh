@@ -55,11 +55,16 @@ role_stage() {
   printf '%s\n' "$stage"
 }
 
-# marker_emit <Stage> <model> [<floor-basis>] (#402, A26): THE way
-# to produce a marker line; nobody types one. Prints exactly one line,
-#   <!-- model-record: stage=<Stage> model="<model>"[ floor-basis="<sentence>"] -->
+# marker_emit [--launch-effort <label>] <Stage> <model> [<floor-basis>]
+# (#402, A26; #735, A95): THE way to produce a marker line; nobody types one.
+# Prints exactly one line,
+#   <!-- model-record: stage=<Stage> model="<model>"[ launch-effort="<label>"][ floor-basis="<sentence>"] -->
 # or prints nothing, gives a one-line reason on stderr and returns 2.
-# Refused: a stage other than the five names (it is emitted bare); a model
+# The launch-effort label is one of the score table's labels (max, xhigh, high,
+# medium, low, non-reasoning), byte for byte, and only the dispatcher that set
+# it supplies it (A95).
+# Refused: a label that is not one of those six; a stage other than the five
+# names (it is emitted bare); a model
 # that is empty, over 200 characters or not one token of [A-Za-z0-9._:@/+-]
 # (a model id; no space, quote, `=` or control byte); a floor-basis missing or
 # blank on Review or given on any other stage (A24); a floor-basis over 500
@@ -77,11 +82,29 @@ role_stage() {
 # under LC_ALL=C, so ${#var} counts bytes, never characters.
 marker_emit() {
   local LC_ALL=C
+  local launch="" have_launch=0
+  if [ "${1-}" = --launch-effort ]; then
+    if [ "$#" -lt 2 ]; then
+      echo "marker_emit: usage: marker_emit [--launch-effort <label>] <Stage> <model> [<floor-basis>]" >&2
+      return 2
+    fi
+    have_launch=1 launch="$2"
+    shift 2
+  fi
   local stage="${1-}" model="${2-}" fb="${3-}" have_fb=0 line got tab=$'\t'
   [ "$#" -ge 3 ] && have_fb=1
   if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
-    echo "marker_emit: usage: marker_emit <Stage> <model> [<floor-basis>]" >&2
+    echo "marker_emit: usage: marker_emit [--launch-effort <label>] <Stage> <model> [<floor-basis>]" >&2
     return 2
+  fi
+  if [ "$have_launch" -eq 1 ]; then
+    case "$launch" in
+      max | xhigh | high | medium | low | non-reasoning) : ;;
+      *)
+        echo "marker_emit: the launch effort must be one of the score table's labels: max xhigh high medium low non-reasoning (got '$launch')" >&2
+        return 2
+        ;;
+    esac
   fi
   case "$stage" in
     Discovery | Planning | Test | Implementation | Review) : ;;
@@ -139,12 +162,14 @@ marker_emit() {
     return 2
   fi
   line="<!-- model-record: stage=$stage model=\"$model\""
+  [ "$have_launch" -eq 1 ] && line="$line launch-effort=\"$launch\""
   [ "$have_fb" -eq 1 ] && line="$line floor-basis=\"$fb\""
   line="$line -->"
   # the round trip: never print a line the parser cannot read back
   got="$(rec_scan model-record "$line")" && [ "$got" = "1${tab}ok${tab}$stage${tab}$line" ] \
     && got="$(rec_field "$line" model)" && [ "$got" = "$model" ] \
-    && got="$(rec_field "$line" floor-basis)" && [ "$got" = "$fb" ] || {
+    && got="$(rec_field "$line" floor-basis)" && [ "$got" = "$fb" ] \
+    && got="$(rec_field "$line" launch-effort)" && [ "$got" = "$launch" ] || {
     echo "marker_emit: the line would not read back through lib/model-record.sh unchanged, so it is not printed" >&2
     return 2
   }

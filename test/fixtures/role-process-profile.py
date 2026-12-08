@@ -7,12 +7,17 @@ A69 (maintainer decision D4), written out item for item, and a checker.
   role-process-profile.py argv <role> claude <sdg> <argv-file>
                                             exit 0 when the child's argv carries
                                             exactly that role's profile
-  role-process-profile.py codex-argv <role> <sdg> <argv-file> <clone-git> <model> <report>
+  role-process-profile.py codex-argv <role> <sdg> <argv-file> <clone-git> <model> <effort> <report>
                                             exit 0 when a Codex child's argv is what
                                             codex-role-launch.sh makes of the call
                                             role-process.sh must give it (A69
                                             addendum 3): the profile file's own
-                                            Codex rows, never a pinned list
+                                            Codex rows, never a pinned list, and
+                                            after -m <model> exactly one pair
+                                            -c model_reasoning_effort=<effort> (A69
+                                            addendum 4, A97 addendum 4); <effort> is
+                                            the case's own value, never read from
+                                            the argv
 
 Rows are `role<TAB>runtime<TAB>kind<TAB>item`; `kind` is mode, allow, deny or
 flag; `{SDG}` stays unexpanded in the file. Comment lines (#), blank lines and
@@ -173,7 +178,7 @@ def tsv_flags(sdg, role):
     return words
 
 
-def codex_argv_check(role, sdg, argfile, clone_git, model, report):
+def codex_argv_check(role, sdg, argfile, clone_git, model, effort, report):
     """What the stub codex got: the launcher's inserted set, then the caller's words."""
     import os
     argv = open(argfile, encoding="utf-8").read().split("\n")
@@ -194,13 +199,17 @@ def codex_argv_check(role, sdg, argfile, clone_git, model, report):
         problems.append("the launcher's inserted set is missing (no -s workspace-write or --ignore-rules before --add-dir)")
     if "-C" in argv or "--cd" in argv or any(a.startswith("-C") and a != "-c" and len(a) > 2 and not a.startswith("--") for a in argv):
         problems.append("a working-directory option is passed (-C or --cd)")
-    # the caller's words, exactly: -m <model>, the profile file's Codex flags, --json -o <report> -
-    want = ["-m", model] + tsv_flags(sdg, role) + ["--json", "-o"]
+    # the caller's words, exactly: -m <model>, the one effort pair, the profile file's Codex flags,
+    # --json -o <report> - (A69 addendum 4: the pair is the only -c the Module passes)
+    pair = ["-c", "model_reasoning_effort=" + effort]
+    want = ["-m", model] + pair + tsv_flags(sdg, role) + ["--json", "-o"]
     if caller[:len(want)] != want:
         problems.append("the caller words start %r, not %r" % (caller[:len(want)], want))
     elif len(caller) != len(want) + 2 or caller[-1] != "-" or os.path.realpath(caller[len(want)]) != os.path.realpath(report):
         problems.append("the caller words end %r, not [<run>/report.md, '-']" % caller[len(want):])
-    for a in caller:
+    # the scan covers every caller word, except indices 2 and 3 when they are exactly that pair
+    scanned = caller[:2] + caller[4:] if caller[2:4] == pair else caller
+    for a in scanned:
         if a in NEVER_CALLER:
             problems.append("the caller passed a never-passed item: " + a)
     return finish(problems)
@@ -221,8 +230,8 @@ if __name__ == "__main__":
         sys.exit(check(sys.argv[2]))
     elif cmd == "argv" and len(sys.argv) == 6:
         sys.exit(argv_check(*sys.argv[2:6]))
-    elif cmd == "codex-argv" and len(sys.argv) == 8:
-        sys.exit(codex_argv_check(*sys.argv[2:8]))
+    elif cmd == "codex-argv" and len(sys.argv) == 9:
+        sys.exit(codex_argv_check(*sys.argv[2:9]))
     else:
         sys.stderr.write(__doc__)
         sys.exit(2)

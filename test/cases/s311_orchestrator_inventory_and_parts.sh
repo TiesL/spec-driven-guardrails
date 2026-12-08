@@ -146,7 +146,7 @@ neg pin-or26-inverted pin-mismatch "$d/o-or26.md" "$TSV" "$SCEN" "$d/pins-base.t
 grep -q 'Every orchestrator-written issue comment carries' <<<"$out" \
   || fail "S311/neg-pin-or26-inverted — the error does not print the current item text: $out"
 # 3. OR29 and OR44 changed by one character
-sed -e 's/^- OR29 Dispatch tool takes no effort/- OR29 Dispatch tool takes no efforts/' \
+sed -e 's/^- OR29 Set effort on every dispatch/- OR29 Set effort on every dispatchs/' \
     -e 's/one prose line: `<YYYY-MM-DD>/one prose line: `<YYYY-MM-DX>/' "$ORCH" > "$d/o-or2944.md"
 neg pin-or29-or44-one-char pin-mismatch "$d/o-or2944.md" "$TSV" "$SCEN" "$d/pins-base.tsv" "OR29 OR44"
 # 4. a pin row deleted

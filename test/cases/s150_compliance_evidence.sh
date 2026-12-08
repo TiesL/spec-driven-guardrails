@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S150 — The compliance-evidence collector reports what the artifacts
 # actually show (issue #296).
-# Covers: F34
+# Covers: F34, F88
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -13,6 +13,13 @@ script="$TEST_REPO_ROOT/compliance-evidence.sh"
 
 sandbox_create
 trap sandbox_destroy EXIT
+# #735 (A97): gate 2 judges the Review pair through the score table. This
+# scenario guards what the collector reports from the artifacts, not the pair,
+# and its ids are invented, so it runs a clone holding the legacy fixture
+# table and mapping (test/fixtures/model-score-helpers.sh).
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+script="$(ms_legacy_clone s150clone)/compliance-evidence.sh"
 
 # Shared fixture constants + shape helpers (CALL_*_ARGS, run_build_fake_gh,
 # GATE1-6, assert_table_shape, row_status, row_evidence) — issue #308:
@@ -51,9 +58,9 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Test model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" same-model-exception="the fork session inherits its parent model; no other model was available to run this review" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" same-model-exception="the fork session inherits its parent model; no other model was available to run this review" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=472bc8f574c4aea3fc58161d1924b7b05329172f -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -83,10 +90,22 @@ expected_ac1='| Gate | Status | Evidence |
 output_ac1="$(PATH="$fakebin_ac1:$PATH" "$script" 279)"
 status_ac1=$?
 [ "$status_ac1" -eq 0 ] || fail "S150 AC1 — expected exit 0, got $status_ac1"
-[ "$output_ac1" = "$expected_ac1" ] || {
-  fail "S150 AC1 — output doesn't match the worked example (referential identity, PR #279/#265):"
-  diff <(printf '%s\n' "$expected_ac1") <(printf '%s\n' "$output_ac1") >&2 || true
+# #735 (A97): gate 2's row is judged through the score table, so its label and
+# evidence text are the Developer's. The other five rows stay byte for byte; row 2
+# keeps its position, its lead, its status and its evidence naming the model.
+ac1_mask() { printf '%s\n' "$1" | sed '4d'; }
+[ "$(ac1_mask "$output_ac1")" = "$(ac1_mask "$expected_ac1")" ] || {
+  fail "S150 AC1 — output doesn't match the worked example (referential identity, PR #279/#265), gate 2 row aside:"
+  diff <(ac1_mask "$expected_ac1") <(ac1_mask "$output_ac1") >&2 || true
 }
+case "$(printf '%s\n' "$output_ac1" | sed -n 4p)" in "| $GATE2_LEAD"*) : ;; *) fail "S150 AC1 — row 2 should lead with '$GATE2_LEAD'" ;; esac
+# #699 (A97 addendum 6; F88): the worked example's Review runs on Implementation's model, so the
+# pair is the same model and gate 2 is not-evidenced; the legacy same-model-exception changes nothing.
+[ "$(row_status "$output_ac1" 2)" = "not-evidenced" ] || fail "S150 AC1 — gate 2 should be not-evidenced (same model, #699), got '$(row_status "$output_ac1" 2)'"
+case "$(row_evidence "$output_ac1" 2)" in
+  *'claude-sonnet-5'*35*'same model'*) : ;;
+  *) fail "S150 AC1 — gate 2 evidence should quote the model, its table score (35) and 'same model': $(row_evidence "$output_ac1" 2)" ;;
+esac
 assert_table_shape "S150 AC1" "$output_ac1"
 
 # Determinism (AC6): the same fixture run twice must be byte-identical —
@@ -122,7 +141,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-opus-5" effort="high" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Test model="claude-opus-5" effort="high" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="high" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="high" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="high" launch-effort="high" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -173,7 +192,7 @@ case "$*" in
   __CALL_A_COMMENTS__)
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -194,7 +213,7 @@ status_ac3a=$?
 [ "$status_ac3a" -eq 0 ] || fail "S150 AC3a — expected exit 0 with a missing stage, got $status_ac3a"
 assert_table_shape "S150 AC3a" "$output_ac3a"
 [ "$(row_status "$output_ac3a" 1)" = "not-evidenced" ] || fail "S150 AC3a — expected gate 1 not-evidenced when stage=Test is missing, got '$(row_status "$output_ac3a" 1)'"
-[ "$(row_status "$output_ac3a" 2)" = "evidenced" ] || fail "S150 AC3a — gate 2 should be unaffected by a missing stage 1 marker"
+[ "$(row_status "$output_ac3a" 2)" = "$(row_status "$output_ac1" 2)" ] && [ "$(row_status "$output_ac3a" 2)" = "not-evidenced" ] || fail "S150 AC3a — gate 2 should be unaffected by a missing stage 1 marker (the AC1 verdict, not-evidenced for the same model under #699), got '$(row_status "$output_ac3a" 2)'"
 [ "$(row_status "$output_ac3a" 3)" = "evidenced" ] || fail "S150 AC3a — gate 3 should be unaffected"
 [ "$(row_status "$output_ac3a" 4)" = "evidenced" ] || fail "S150 AC3a — gate 4 should be unaffected"
 
@@ -325,7 +344,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Test model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" same-model-exception="fork/agent invocation for this review round runs on the same model as Implementation; no other model was made available for this review" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -617,11 +636,11 @@ assert_table_shape "S150 AC8g" "$output_ac8g"
 
 # --- Gate 2 negatives (finding (e)): "A stage=Review marker exists ->
 # evidenced" would pass the whole contracted suite without these.
-# Issue #424 (A33/A33a): the floor is judged on the model alone. The three
-# arms below used to be negatives (same model, Review at a LOWER effort:
-# not-evidenced); the legacy effort attribute is now read and ignored, so
-# each is `evidenced`. The remaining negative (no Review marker at all) is
-# the AC1-adjacent arms above and S190.
+# Issue #424 (A33/A33a) made the arms below `evidenced` (the floor on the
+# model alone, the legacy effort ignored). #699 (F88) makes them negatives
+# again, for another reason: the Review runs on Implementation's table model,
+# so gate 2 is not-evidenced and says `same model`, whatever the legacy effort
+# or exception says.
 
 # Same model, Review at a lower legacy effort, no exception at all.
 run_build_fake_gh "cccccccccccccccccccccccccccccccccccccccc" > "$FAKEGH_OUT" <<'GHEOF'
@@ -632,7 +651,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -646,11 +665,12 @@ GHEOF
 fakebin_g2_same="$(cat "$FAKEGH_OUT")"
 output_g2_same="$(PATH="$fakebin_g2_same:$PATH" "$script" 279)"
 assert_table_shape "S150 gate2-negative (same model, no exception)" "$output_g2_same"
-[ "$(row_status "$output_g2_same" 2)" = "evidenced" ] || fail "S150 gate2 — same model, Review at a lower legacy effort, must be evidenced on the model alone (#424), got '$(row_status "$output_g2_same" 2)'"
+[ "$(row_status "$output_g2_same" 2)" = "not-evidenced" ] || fail "S150 gate2 — same model, Review at a lower legacy effort, must be not-evidenced (#699: same model), got '$(row_status "$output_g2_same" 2)'"
+case "$(row_evidence "$output_g2_same" 2)" in *"same model"*) : ;; *) fail "S150 gate2 — the same-model verdict must say 'same model': $(row_evidence "$output_g2_same" 2)" ;; esac
 
 # Same model, lower legacy Review effort, empty-reason legacy exception
 # (same-model-exception="") — an ignored attribute (#392 AC5); the verdict
-# is the model-only one (#424).
+# is the same-model one (#699).
 run_build_fake_gh "cccccccccccccccccccccccccccccccccccccccc" > "$FAKEGH_OUT" <<'GHEOF'
 case "$*" in
   __CALL_A__)
@@ -659,7 +679,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" same-model-exception="" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" same-model-exception="" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -673,12 +693,14 @@ GHEOF
 fakebin_g2_empty="$(cat "$FAKEGH_OUT")"
 output_g2_empty="$(PATH="$fakebin_g2_empty:$PATH" "$script" 279)"
 assert_table_shape "S150 gate2-negative (empty-reason exception)" "$output_g2_empty"
-[ "$(row_status "$output_g2_empty" 2)" = "evidenced" ] || fail "S150 gate2 — an empty-reason legacy same-model-exception must not change the model-only verdict (evidenced), got '$(row_status "$output_g2_empty" 2)'"
+[ "$(row_status "$output_g2_empty" 2)" = "not-evidenced" ] || fail "S150 gate2 — an empty-reason legacy same-model-exception must not change the same-model verdict (not-evidenced, #699), got '$(row_status "$output_g2_empty" 2)'"
 
-# Genuinely the same model under different label styles ("claude-sonnet-5"
-# vs "Sonnet 5") must still normalize to the same model (a lower legacy effort changes nothing) (#268's normalize_model, D5's
-# verbatim-copy decision — if reimplemented differently the collector
-# silently disagrees with the gate it reports on).
+# Amendment #735 (A97): gate 2 no longer folds label styles together. The
+# mapping is matched byte for byte, so "Sonnet 5" is not "claude-sonnet-5" and
+# is not in the mapping: the verdict is `indeterminate`, quoting the gap code
+# (S190 owns the full matrix). What this arm still guards: the collector and the
+# gate agree on the same pair (the gate prints `floor not established` for it,
+# S976), and a lower legacy effort changes nothing.
 run_build_fake_gh "cccccccccccccccccccccccccccccccccccccccc" > "$FAKEGH_OUT" <<'GHEOF'
 case "$*" in
   __CALL_A__)
@@ -687,7 +709,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="Sonnet 5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="Sonnet 5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -701,7 +723,11 @@ GHEOF
 fakebin_g2_label="$(cat "$FAKEGH_OUT")"
 output_g2_label="$(PATH="$fakebin_g2_label:$PATH" "$script" 279)"
 assert_table_shape "S150 gate2-negative (label normalization)" "$output_g2_label"
-[ "$(row_status "$output_g2_label" 2)" = "evidenced" ] || fail "S150 gate2 — 'claude-sonnet-5' vs 'Sonnet 5' must normalize equal and be evidenced (model-only floor), got '$(row_status "$output_g2_label" 2)'"
+[ "$(row_status "$output_g2_label" 2)" = "indeterminate" ] || fail "S150 gate2 — 'claude-sonnet-5' vs 'Sonnet 5' are different ids to the mapping; expected indeterminate (A97), got '$(row_status "$output_g2_label" 2)'"
+case "$(row_evidence "$output_g2_label" 2)" in
+  *id-unmapped*) : ;;
+  *) fail "S150 gate2 — the indeterminate verdict for 'Sonnet 5' should quote the gap code id-unmapped: $(row_evidence "$output_g2_label" 2)" ;;
+esac
 
 # =========================================================================
 # Finding (f): the empty-collection [] ? paths. Two closing issues — call
@@ -962,7 +988,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -1039,10 +1065,10 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1075,10 +1101,10 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1124,7 +1150,7 @@ case "$*" in
     exit 0 ;;
   __CALL_C265__)
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="low" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
     echo "gh: could not resolve to an Issue" >&2
@@ -1148,8 +1174,12 @@ assert_table_shape "S150 issue #302 Arm H" "$output_ac302_partial"
 # e.g. from Planning). This is precisely the #299/#301 shape Reviewer
 # found live. Per issue #253's precedent (inherited, not re-earned):
 # the PR-side marker wins — this is not a conflict, and gate 2 must
-# render a definite verdict (`evidenced`, since opus != the
-# `stage=Implementation` sonnet), never `indeterminate`.
+# render a definite verdict, never `indeterminate`. Amendment #735 (A97):
+# the verdict is now the table's: opus (Fixture Hi, 50) against the
+# `stage=Implementation` sonnet (Fixture Lo, 35) is `evidenced`, and the
+# evidence must name the PR's marker (claude-opus-5), not the planned one
+# (the planned sonnet would also be `evidenced` under #735's >=, so the
+# verdict alone could not tell the two apart).
 # =========================================================================
 run_build_fake_gh "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" > "$FAKEGH_OUT" <<'GHEOF'
 case "$*" in
@@ -1160,7 +1190,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -1169,7 +1199,7 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1179,7 +1209,11 @@ output_ac302_pr_wins="$(PATH="$fakebin_ac302_pr_wins:$PATH" "$script" 279)"
 status_ac302_pr_wins=$?
 [ "$status_ac302_pr_wins" -eq 0 ] || fail "S150 issue #302 Arm I — expected exit 0, got $status_ac302_pr_wins"
 assert_table_shape "S150 issue #302 Arm I" "$output_ac302_pr_wins"
-[ "$(row_status "$output_ac302_pr_wins" 2)" = "unverifiable-from-artifacts" ] || fail "S150 issue #302 Arm I — expected gate 2 unverifiable-from-artifacts (#392: different models, so no machine verdict; but a definite one, not indeterminate): the PR's own stage=Review marker (claude-opus-5) must win over the issue's planned one (claude-sonnet-5), got '$(row_status "$output_ac302_pr_wins" 2)'"
+[ "$(row_status "$output_ac302_pr_wins" 2)" = "evidenced" ] || fail "S150 issue #302 Arm I — expected a definite gate 2 evidenced (A97: opus 50 against sonnet 35; not indeterminate): the PR's own stage=Review marker (claude-opus-5) must win over the issue's planned one (claude-sonnet-5), got '$(row_status "$output_ac302_pr_wins" 2)'"
+case "$(row_evidence "$output_ac302_pr_wins" 2)" in
+  *'Review claude-opus-5 '*) : ;;
+  *) fail "S150 issue #302 Arm I — the evidence must name the PR's Review marker (claude-opus-5), got: $(row_evidence "$output_ac302_pr_wins" 2)" ;;
+esac
 
 # =========================================================================
 # Arm J (issue #302 review round 1, R-2 — the missing positive multi-
@@ -1189,7 +1223,8 @@ assert_table_shape "S150 issue #302 Arm I" "$output_ac302_pr_wins"
 # closing issues, BOTH fetches succeed, and the sources actually agree
 # — issue #266 has no markers at all, so the only Review marker is
 # issue #265's, uncontested. The correct verdict is a DEFINITE
-# `evidenced` (opus != the PR's Implementation sonnet), which the
+# `evidenced` (amendment #735, A97: opus 50 against the PR's Implementation
+# sonnet 35 in the table), which the
 # straw man cannot produce (it always renders `indeterminate` here).
 # Run both issue orders: gate 2 must be `evidenced` either way.
 # =========================================================================
@@ -1211,7 +1246,7 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
     printf ''
@@ -1224,7 +1259,7 @@ output_ac302_positive1="$(PATH="$fakebin_ac302_positive1:$PATH" "$script" 279)"
 status_ac302_positive1=$?
 [ "$status_ac302_positive1" -eq 0 ] || fail "S150 issue #302 Arm J (order 1) — expected exit 0, got $status_ac302_positive1"
 assert_table_shape "S150 issue #302 Arm J (order 1)" "$output_ac302_positive1"
-[ "$(row_status "$output_ac302_positive1" 2)" = "unverifiable-from-artifacts" ] || fail "S150 issue #302 Arm J (order 1) — expected a DEFINITE gate 2 unverifiable-from-artifacts (#392: different models) with two closing issues read and sources agreeing (uncontested), got '$(row_status "$output_ac302_positive1" 2)' — a naive 'always indeterminate at >=2 issues' implementation would fail this"
+[ "$(row_status "$output_ac302_positive1" 2)" = "evidenced" ] || fail "S150 issue #302 Arm J (order 1) — expected a DEFINITE gate 2 evidenced (A97: opus 50 against sonnet 35) with two closing issues read and sources agreeing (uncontested), got '$(row_status "$output_ac302_positive1" 2)' — a naive 'always indeterminate at >=2 issues' implementation would fail this"
 
 run_build_fake_gh "abababababababababababababababababababab" > "$FAKEGH_OUT" <<'GHEOF'
 case "$*" in
@@ -1244,7 +1279,7 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
     printf ''
@@ -1257,16 +1292,17 @@ output_ac302_positive2="$(PATH="$fakebin_ac302_positive2:$PATH" "$script" 279)"
 status_ac302_positive2=$?
 [ "$status_ac302_positive2" -eq 0 ] || fail "S150 issue #302 Arm J (order 2) — expected exit 0, got $status_ac302_positive2"
 assert_table_shape "S150 issue #302 Arm J (order 2)" "$output_ac302_positive2"
-[ "$(row_status "$output_ac302_positive2" 2)" = "unverifiable-from-artifacts" ] || fail "S150 issue #302 Arm J (order 2) — expected the same DEFINITE gate 2 unverifiable-from-artifacts with issue order swapped, got '$(row_status "$output_ac302_positive2" 2)'"
+[ "$(row_status "$output_ac302_positive2" 2)" = "evidenced" ] || fail "S150 issue #302 Arm J (order 2) — expected the same DEFINITE gate 2 evidenced with issue order swapped, got '$(row_status "$output_ac302_positive2" 2)'"
 
 # =========================================================================
 # Arm K (issue #302 review round 1, R-3; reversed by #392 AC5 — same
 # model, differing LEGACY same-model-exception). Both closing issues carry
 # a `stage=Review` marker with the SAME model (and the same legacy effort)
-# (`claude-opus-5`, `medium`, matching the PR's own `stage=Implementation`),
-# but issue #265 carries a legacy `same-model-exception=` attribute and
-# issue #266 doesn't. The attribute is ignored completely now, so this is
-# NO disagreement: same model -> `evidenced`, regardless of issue order.
+# (`claude-opus-5`, `medium`; #699: the PR's own `stage=Implementation` is
+# `claude-sonnet-5`, so the pair passes on the table and only the exception
+# can matter), but issue #265 carries a legacy `same-model-exception=`
+# attribute and issue #266 doesn't. The attribute is ignored completely now,
+# so this is NO disagreement: `evidenced`, regardless of issue order.
 # (A disagreement on legacy effort alone is none either since #424: S190.)
 # =========================================================================
 run_build_fake_gh "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" > "$FAKEGH_OUT" <<'GHEOF'
@@ -1275,7 +1311,7 @@ case "$*" in
     printf 'HEAD\tcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n'
     printf 'STATE\tOPEN\n'
     printf 'TITLE\tCloses #265, closes #266\n'
-    printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
     printf ''
@@ -1287,10 +1323,10 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" same-model-exception="only model available" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" same-model-exception="only model available" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1308,7 +1344,7 @@ case "$*" in
     printf 'HEAD\tcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n'
     printf 'STATE\tOPEN\n'
     printf 'TITLE\tCloses #266, closes #265\n'
-    printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
     printf ''
@@ -1320,10 +1356,10 @@ case "$*" in
     printf 'check\tSUCCESS\tpass\n'
     exit 0 ;;
   __CALL_C265__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" same-model-exception="only model available" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" same-model-exception="only model available" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1366,7 +1402,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Review effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1399,7 +1435,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Review effort="high" -->\n'
     exit 0 ;;
   __CALL_C266__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1
@@ -1427,7 +1463,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5" effort="medium" launch-effort="high" -->\n'
     printf 'TEXT\t<!-- pre-merge-review:done sha=cccccccccccccccccccccccccccccccccccccccc -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
@@ -1475,20 +1511,25 @@ rm -f /tmp/s150_stderr_calla.$$
 # (Architect's §3.6 prose: an ellipsis must mark the cut, matching the
 # already-observed real-world shape — PR #279's gate-2 cell quoting a
 # 118-char exception reason is already ~190 chars, and a longer exception
-# or a multi-check gate-4 cell pushes past 300 on real input). Built with
-# an over-long floor-basis on gate 2 (#392: the legacy same-model-exception
-# no longer reaches the table; floor-basis is quoted for different models).
+# or a multi-check gate-4 cell pushes past 300 on real input). Amendment
+# #735 (A97): gate 2's evidence is the table rows and scores, no longer the
+# floor-basis text, so the over-long cell is gate 1's: a Discovery model id
+# of 330 characters is quoted verbatim in the per-stage summary (gate 2 reads
+# only Implementation and Review).
 # =========================================================================
-long_reason="the review runs on a stronger model than Implementation and the diff is a mechanical rename so this floor-basis sentence documents that judgment in exhaustive detail for the record, repeated once more to push well past the three hundred character budget for this evidence cell"
+long_id="$(printf 'long-model-id-%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22)"
 run_build_fake_gh "cccccccccccccccccccccccccccccccccccccccc" > "$FAKEGH_OUT" <<GHEOF
 case "\$*" in
   __CALL_A__)
     printf 'HEAD\tcccccccccccccccccccccccccccccccccccccccc\n'
     printf 'STATE\tOPEN\n'
+    printf 'TEXT\t<!-- model-record: stage=Discovery model="$long_id" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Test model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_COMMENTS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="medium" floor-basis="$long_reason" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
     printf ''
@@ -1502,7 +1543,8 @@ GHEOF
 fakebin_longcell="$(cat "$FAKEGH_OUT")"
 output_longcell="$(PATH="$fakebin_longcell:$PATH" "$script" 279)"
 assert_table_shape "S150 F2 long-cell" "$output_longcell"
-evidence_longcell="$(row_evidence "$output_longcell" 2)"
+evidence_longcell="$(row_evidence "$output_longcell" 1)"
+[ "${#long_id}" -gt 300 ] || fail "S150 F2 long-cell — the fixture id must itself be over 300 characters"
 [ "${#evidence_longcell}" -le 301 ] || fail "S150 F2 long-cell — evidence cell exceeds the 300-char budget plus ellipsis: ${#evidence_longcell} chars"
 case "$evidence_longcell" in
   *…) : ;;
@@ -1538,7 +1580,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
     exit 0 ;;
   __CALL_A_REVIEWS__)
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="high" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-opus-5-5" effort="high" launch-effort="high" -->\n'
     exit 0 ;;
   __CALL_B__)
     printf 'check\tSUCCESS\tpass\n'
@@ -1553,7 +1595,7 @@ fakebin_reviewonly="$(cat "$FAKEGH_OUT")"
 output_reviewonly="$(PATH="$fakebin_reviewonly:$PATH" "$script" 279)"
 assert_table_shape "S150 review-source" "$output_reviewonly"
 status_reviewonly="$(row_status "$output_reviewonly" 2)"
-[ "$status_reviewonly" = "unverifiable-from-artifacts" ] || fail "S150 review-source — gate 2 must read the PR-reviews source: expected unverifiable-from-artifacts (#392: different models; a regression that stops reading reviews gives not-evidenced), got $status_reviewonly (output: $output_reviewonly)"
+[ "$status_reviewonly" = "evidenced" ] || fail "S150 review-source — gate 2 must read the PR-reviews source: expected evidenced (A97: claude-opus-5-5 is Fixture Hi, 50, against sonnet 35; a regression that stops reading reviews gives not-evidenced), got $status_reviewonly (output: $output_reviewonly)"
 evidence_reviewonly="$(row_evidence "$output_reviewonly" 2)"
 case "$evidence_reviewonly" in
   *'claude-opus-5-5'*) : ;;
@@ -1657,7 +1699,7 @@ case "$*" in
     printf 'TEXT\t<!-- model-record: stage=Planning model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Test model="claude-sonnet-5" effort="medium" -->\n'
     printf 'TEXT\t<!-- model-record: stage=Implementation model="claude-sonnet-5" effort="medium" -->\n'
-    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" -->\n'
+    printf 'TEXT\t<!-- model-record: stage=Review model="claude-sonnet-5" effort="medium" launch-effort="high" -->\n'
     exit 0 ;;
 esac
 exit 1

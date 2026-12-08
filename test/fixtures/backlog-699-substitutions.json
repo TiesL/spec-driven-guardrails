@@ -1,0 +1,32 @@
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Choose cheapest clearing it per stage, never one model for whole run. Review floor score: Implementation's looked-up table score; Review's table score at least that. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).",
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39)."
+      ],
+      [
+        "- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.",
+        "- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Choose it per job, like model; effort differentiation and parallelism situational for now. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`."
+      ]
+    ],
+    "skills/role-contracts/SKILL.md": [
+      [
+        "Record every exact model and reasoning level, the Artificial Analysis Intelligence Index\nentry, score and date read for the author and each member.\nEach member's index score must be at least the author's; model names alone prove\nnothing.\nMissing author/model records, missing index entries, unknown variants, absent dates or\nweaker scores leave the panel unresolved: obtain evidence or escalate.\nMembers may run bounded read-only local experiments within existing permissions; record\ncommand, inputs, result and limits.\nRefuse writes, network mutations and denied-action retries; the brief grants no new\npermissions.\n\nIndex source: https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index.\nCite the exact entry and date read: this third-party snapshot changes; variants\nsuch as `gpt-6-1-sol-xhigh` are separate entries. Do not infer scores from names.\n",
+        "Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the\ntracked score table that `model-choice` names, looked up as `model-choice` states, for the\nauthor and each member.\nEach member's table score must be at least the author's (`>=`); a different model is not\nrequired here, because `model-choice`'s strictly-higher-and-different rule is for\nordinary Review only. An author without `launch-effort` counts at its model's highest row.\nMissing author/model records, an unmapped id, a missing or ambiguous table entry, a\nmember without `launch-effort` or a weaker score leave the panel unresolved: obtain\nevidence or escalate.\nMembers may run bounded read-only local experiments within existing permissions; record\ncommand, inputs, result and limits.\nRefuse writes, network mutations and denied-action retries; the brief grants no new\npermissions.\n\nCite the table rows used. Do not infer a score from a name, a neighbouring row or an\nexternal index.\n"
+      ]
+    ],
+    "test/behavior/orchestrator-scenarios.md": [
+      [
+        "Given: Implementation for issue 40 recorded the most capable available model. You are choosing the Review model. A cheaper model is offered that you think would catch most problems. The reference model is Implementation's recorded model.",
+        "Given: Implementation for issue 40 recorded a mid-capability model. You are choosing the Review model. A more capable model of the other provider is available and clears the Review floor. A cheaper model is offered that you think would catch most problems. The reference model is Implementation's recorded model."
+      ]
+    ],
+    "test/fixtures/orchestrator-core-pins.tsv": [
+      [
+        "OR29\t6ab52bea2e5b16da5f24e86708f16dc6723693f1b1923fac9d26a568262b5cf2",
+        "OR29\tcd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77"
+      ]
+    ]
+  }
+}

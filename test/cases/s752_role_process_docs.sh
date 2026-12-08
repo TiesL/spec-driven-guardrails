@@ -48,7 +48,7 @@ grep -q 'route-child.sh" claude -- claude -p' "$DOCS" || fail "S752/keeps-raw-wr
 
 # --- deletion controls on the synthetic baseline ---------------------------------------------------------------------------------
 [ -z "$(python3 -I "$DF" missing "$BASE")" ] || fail "S752/control-baseline-passes — the synthetic baseline fails its own checker: $(python3 -I "$DF" missing "$BASE" | tr '\n' ' ')"
-labels="verbs run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write"
+labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write"
 k=0
 for label in $labels; do
   k=$((k + 1))
@@ -88,6 +88,7 @@ import re, sys
 ex, prompt, model, target = sys.argv[1:5]
 ex = re.sub(r"--runtime\s+\S+", "--runtime claude", ex)
 ex = re.sub(r"--model\s+\S+", "--model " + model, ex)
+ex = re.sub(r"--effort\s+\S+", "--effort high", ex)
 ex = re.sub(r"--target\s+\S+", "--target " + target, ex)
 ex = re.sub(r"\s+--route-off\s+('[^']*'|\"[^\"]*\"|\S+)", "", ex)
 ex = re.sub(r"\S+\s*$", "'" + prompt + "'", ex)
