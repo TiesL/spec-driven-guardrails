@@ -13,7 +13,7 @@ point.
 
 ## Unreleased
 
-## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use another model @ effort w/ table score > Implementation. (2026-12-07)
+## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use another model @ effort w/ table score > Implementation. (2026-12-08)
 
 - #716: Add `role-process.sh`, one launcher that runs a pipeline role as a
   routed, detached process, with the verbs `launch`, `wait`, `resume` and
