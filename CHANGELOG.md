@@ -13,6 +13,75 @@ point.
 
 ## Unreleased
 
+## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use another model @ effort w/ table score > Implementation. (2026-12-07)
+
+- #716: Add `role-process.sh`, one launcher that runs a pipeline role as a
+  routed, detached process, with the verbs `launch`, `wait`, `resume` and
+  `post`. It starts the child through `route-child.sh` (a Codex child through
+  `codex-role-launch.sh`, in a fresh clone), refuses a brief that fails the
+  `hooks/agent-dispatch.py` check, keeps each run in an untracked directory
+  inside the git directory, and `post` posts the report unaltered only after
+  checking its marker. `skills/role-contracts/process-profiles.tsv` holds one
+  permission profile per role and runtime; `docs/model-routing.md` describes
+  both. It reached `main` on 2026-12-06, after v0.11.0 and outside a release.
+  No session text tells the orchestrator to use it yet.
+- #735: Add the live score table `policy/MODEL-SCORES.md` (one row per model
+  and effort, each with its Read date and Index version), the runtime-id
+  mapping `policy/model-ids.tsv` and the lookup Module `lib/model-scores.sh`.
+  The `model-choice` and `pre-merge-review` skills and OR28, OR29 and OR31
+  state each stage's floor as a floor score against the table, not
+  qualitatively; Review's floor score is Implementation's looked-up score, and
+  Review's score must be at least that (#699 tightens this). Every dispatch
+  sets the effort, and the `model-record` marker records it as `launch-effort`
+  (`model-record-emit.sh --launch-effort`). `role-process.sh launch` requires
+  `--effort <label>` and passes it to the child. `model-record-gate.sh` and
+  `compliance-evidence.sh` check the Review pair through the table; the gate's
+  findings do not block. Raise two `CHANGES.md` meaning versions:
+  `quality-review-before-merge` from 4 to 5 and `process-model-choice` from 2
+  to 3. Add `lib/model-scores.sh`, `policy/MODEL-SCORES.md` and
+  `policy/model-ids.tsv` to the Codex guard bundle (ten files to thirteen).
+  The dated `policy/MODEL-SCORES-2026-11-11.md` stays as the #646 snapshot.
+- #699: Change the Review floor from "at least Implementation's score" to
+  strictly higher, on a different table model: the same table model fails as
+  `same model` whatever its score or effort, equal scores fail as `score not
+  higher`, and two runtime ids mapped to one table model count as one model
+  (`lib/model-scores.sh`, which the gate and `compliance-evidence.sh` use).
+  Model and effort are an estimate for each job, not a value fixed per role
+  (`model-choice`, OR28, OR29). Authors (Developer, QA) should run on a less
+  capable model than the Review, as a preference, not a floor. The
+  temporary-decision panel's model floor now reads the tracked table (a
+  member's score at least the author's; a different model is not required
+  there); the #646 merge-risk proposal is not changed. Edit the text of the
+  `quality-review-before-merge` and `process-model-choice` entries in
+  `CHANGES.md`, with no further version bump.
+
+Adopters answer two readoption questions again: `quality-review-before-merge`
+goes from meaning v4 to v5 and `process-model-choice` from v2 to v3 (both
+raised by #735; #699 changes the entry text only). A project that answered
+either row at an earlier version sees it reported at the next session start in
+Claude Code and should re-confirm it with the `adoption-registry` skill: keep
+the answer if it still holds, change it if it does not, and add `(meaning v5)`
+or `(meaning v3)` to the row. A yes now means that Review's table score is
+strictly higher than Implementation's on a different table model, that every
+dispatch sets and records an effort, and that each stage's floor is assessed
+against the table. Claude Code adopters need no other action: the changed
+skills, scripts, policy files and `ORCHESTRATOR.md` reach them through the
+symlinked checkout. An adopter pinned to a tag sees none of this before
+pinning v0.12.0. Codex adopters (`adopt.sh --runtime codex`) keep a managed
+`AGENTS.md` workflow block that this release does not change. Codex sessions do
+not run `pending-changes.sh` at start, so Codex adopters should run it from the
+checkout to see the two questions. A Codex project that answered
+`process-multi-agent-roles` yes holds a copy of `ORCHESTRATOR.md` in its
+`AGENTS.md` core block, which #735 and #699 changed (OR28, OR29, OR31), so
+those adopters should re-run `adopt.sh --runtime codex`. Codex adopters using
+`adopt.sh --runtime codex --hooks` see `guard bundle: stale (warning)` and
+should run `adopt.sh --runtime codex --hooks` again: the bundle now has
+thirteen files, and `lib/model-record.sh`, `model-record-gate.sh` and
+`lib/model-scores.sh` changed; until then the installed gate has no Review-pair
+finding, and those findings do not block a merge. This release changes no
+`hooks/git-guardrails` and no scaffolded template. `role-process.sh` is called
+by no session text, so #716 needs no adopter action.
+
 ## v0.11.0 — Less waiting on CI: two of the slowest test scenarios run in under half the time, and the macOS CI job's three parallel shards are now balanced by measured test time. (2026-12-05)
 
 - #857: Add `local-macos-evidence.sh run <pr>`: it runs the identity check and
