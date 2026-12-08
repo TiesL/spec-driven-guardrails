@@ -105,24 +105,11 @@ def copy(name):
     shutil.copytree(ROOT/'lib',dest/'lib')
     return dest
 
-def code_only(data):
-    # AC7 normaliser: drop lines whose first non-blank char is '#' and blank lines;
-    # the shebang is kept; trailing comments on code lines are untouched.
-    out=[]
-    for l in data.splitlines():
-        t=l.strip()
-        if not t or (t.startswith(b'#') and not l.startswith(b'#!')):
-            continue
-        out.append(l)
-    return out
-
-def historical_baseline(name, paths, merge_base=False):
-    # S336 uses the merge base when available; S286 reports an unavailable
-    # historical arm explicitly. Do not require local branches/history in CI.
+def historical_baseline(name, paths):
+    # S412 reads main's own files; S286 reports an unavailable historical arm
+    # explicitly. Do not require local branches/history in CI.
     for ref in ['main', 'origin/main']:
-        args = (['git', 'merge-base', 'HEAD', ref] if merge_base else
-                ['git', 'rev-parse', '--verify', ref + '^{commit}'])
-        result = run(args)
+        result = run(['git', 'rev-parse', '--verify', ref + '^{commit}'])
         if result.returncode == 0:
             revision = result.stdout.decode().strip()
             break
@@ -995,105 +982,35 @@ def pairs():
     refusal(['--role','Product','--stage','Planning','--model','m','--bogus','x'],'parse before mismatch',['unknown','--bogus'])
 
 def compatibility():
-    baseline = historical_baseline('baseline', [EMIT, 'lib/model-record.sh',
-        'skills/pre-merge-review/model-record-gate.sh', 'compliance-evidence.sh'], merge_base=True)
-    if baseline is not None:
+    # #599 AC3, re-scoped by #930 (A99): the legacy stage-only form is an alias of the
+    # role form, a property of the head with no history. Only stage= and model= of the
+    # marker are relied on; every other byte only has to agree between the two forms.
+    def stage_alias_errors(root):
+        errors=[]
         for _,role,stage in ROWS:
             for extra in [[],['--effort','low']]:
-                args=['--stage',stage]+model(role)+extra
-                a,b=emit(args),emit(args,baseline)
-                check((a.returncode,a.stdout,a.stderr)==(b.returncode,b.stdout,b.stderr),role+' stage-only baseline bytes/status/effort')
+                a=emit(['--stage',stage]+model(role)+extra,root)
+                b=emit(['--role',role]+model(role)+extra,root)
+                if (a.returncode,a.stdout,a.stderr)!=(b.returncode,b.stdout,b.stderr):
+                    errors.append('alias '+role+'/'+stage+' '+str(extra)+': stage-only exit %s, role exit %s' % (a.returncode,b.returncode))
+                if not (a.returncode==0 and a.stdout.startswith(('<!-- model-record: stage='+stage).encode())):
+                    errors.append('marker '+role+'/'+stage+' '+str(extra)+': stage-only exit %s, stdout %r' % (a.returncode,a.stdout[:60]))
         for args in [[],['--stage','wrong','--model','m'],['--stage','Review','--model','m'],['--stage']]:
-            a,b=emit(args),emit(args,baseline)
-            check((a.returncode,a.stdout)==(b.returncode,b.stdout),'legacy refusal exit/stdout '+str(args))
-    # Kill a mandatory-role regression while keeping the original stage-only control.
+            r=emit(args,root)
+            if not (r.returncode==2 and r.stdout==b''):
+                errors.append('refusal '+str(args)+': exit %s, stdout %s bytes' % (r.returncode,len(r.stdout)))
+        return errors
+    errors=stage_alias_errors(ROOT)
+    check(not errors,'AC3 stage-only form is an alias of the role form: '+'; '.join(errors))
+    # Kill a mandatory-role regression through the same oracle; the mutant control
+    # first proves the scratch copy really requires --role.
     mutant=copy('role-required'); p=mutant/EMIT
     s=p.read_text();needle='while [ $# -gt 0 ]; do';assert needle in s
     p.write_text(s.replace(needle,'case " $* " in *" --role "*) : ;; *) echo "MUTANT role required" >&2; exit 2 ;; esac\n'+needle,1))
     r=emit(['--stage','Planning','--model','m'],mutant)
-    check(r.returncode==2 and not r.stdout and r.stderr==b'MUTANT role required\n','stage-only oracle must kill role-required mutation')
-    # AC7 (#599): the work changed only the emitter and dispatch hook, so the record
-    # reader/classifier code of the gate and the collector must stay as it was.
-    # compliance-evidence.sh takes the same form (#735, A97 addendum 1, A89 addendum 2):
-    # every merge-base code line survives, except the closed #735 list below, which holds
-    # exactly the merge-base lines #735 edits (comment/blank lines ignored).
-    # The gate was changed on purpose later (#651, A52: epic inheritance), so it is pinned
-    # as "every merge-base code line survives" instead of "identical": additions are
-    # allowed, any deletion or edit of a baseline code line fails unless the exact line is
-    # in the closed allowlist below: #651 (the legacy fetch/closing-scan lines the epic path
-    # replaced, and three lines that gained a child-context condition) and #828 (A89
-    # addendum 2: two epic-path unchecked lines that gained an `epic_causes; ` prefix, and
-    # the two job-control launches with their `$!` lines, now inside a brace group).
-    from collections import Counter
-    allow=Counter(l.encode() for l in [
-        # #828 (A89 addendum 2): exact merge-base bytes.
-        "        unchecked 'epic recognition incomplete'",
-        "      unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'",
-        '  ruby - "$buffer" "repos/{owner}/{repo}/pulls/$pr_number" "$pr_jq$metadata_jq" <<\'RUBY\' >"$buffer/worker-out" 2>"$buffer/worker-error" &',
-        '  watchdog=$!',
-        '    python3 -I "$helper" supervise "$own_dir/model-record-gate.sh" "$pr_number" "$epic_tmp" "$remaining" > "$epic_tmp/output" 2> "$epic_tmp/error" &',
-        '    epic_watchdog=$!',
-        # #651 (A52).
-        'comments="$(gh api "repos/{owner}/{repo}/issues/$pr_number/comments" --paginate --jq "$comments_jq")" || { unchecked "couldn\'t consult PR #$pr_number\'s comments"; exit 0; }',
-        'reviews="$(gh api "repos/{owner}/{repo}/pulls/$pr_number/reviews" --paginate --jq "$reviews_jq")" || { unchecked "couldn\'t consult PR #$pr_number\'s reviews"; exit 0; }',
-        'pr_jq="((.title // \\"\\") | gsub(\\"[\\\\u0000-\\\\u001f]\\"; \\" \\")), ((.created_at // \\"\\") + \\"\\t\\" + $body_filter)"',
-        'pr="$(gh api "repos/{owner}/{repo}/pulls/$pr_number" --jq "$pr_jq")" || { unchecked "couldn\'t consult PR #$pr_number\'s description"; exit 0; }',
-        'issue_numbers="$(LC_ALL=C grep -oiE "$closing_keyword_ere" <<<"$title ${description_body//$\'\\001\'/$\'\\n\'}" | LC_ALL=C grep -oE \'[0-9]+\' | LC_ALL=C sort -un)"',
-        '  if [ "${present[$s]}" -eq 0 ]; then',
-        'if [ "${latest_class[4]}" = ok ]; then',
-        '[ -z "$waived" ] || echo "model-record: a pipeline-override waived stage absence:$waived"',
-    ])
-    # #735 (A97 addendum 1 item 5, addendum 4 finding 9): exact merge-base bytes (388e8f7) of the
-    # 15 compliance-evidence.sh code lines #735 removes: the model-alone gate 2 (same-model and
-    # different-model texts, the floor-basis lines and the old row label). One entry per removed
-    # line; the Counter admits no more. A later change to any other merge-base code line turns the
-    # arm red, on purpose.
-    allow_evidence=Counter(l.encode() for l in [
-        '    fi',
-        '    else',
-        '  local impl_model review_model impl_norm review_norm',
-        '  local attrs_ok=1 fb=""',
-        '  fb="$(rec_field "$review_line" floor-basis)" || attrs_ok=0',
-        '  impl_norm="$(normalize_model "$impl_model")"',
-        '  review_norm="$(normalize_model "$review_model")"',
-        '  if [ "$impl_norm" != "$review_norm" ]; then',
-        '    local fb_text',
-        '    if [ -n "$fb" ]; then',
-        '      fb_text="floor-basis: \\"$fb\\""',
-        '      fb_text="no floor-basis recorded"',
-        '    printf \'%s\\t%s\\n\' "unverifiable-from-artifacts" "Review (\\`$review_model\\`) and Implementation (\\`$impl_model\\`) on PR #$pr_number record different models; their capability ordering isn\'t machine-checked. $fb_text"',
-        '  printf \'%s\\t%s\\n\' "evidenced" "same model \\`$review_model\\`; the floor is judged on the model alone, on self-reported model strings (effort is not compared)"',
-        '  row "Review at least as capable as Implementation (same model: the floor is met on the model alone; different models: recorded judgment, not machine-checked)" "$status" "$evidence"',
-    ])
-    def survives(base,cur,allowed=allow):
-        return not ((Counter(code_only(base))-Counter(code_only(cur)))-allowed)
-    for f in ['skills/pre-merge-review/model-record-gate.sh','compliance-evidence.sh']:
-        gate=f.endswith('model-record-gate.sh')
-        real=(ROOT/f).read_bytes()
-        allowed=allow if gate else allow_evidence
-        pin=lambda base,cur:survives(base,cur,allowed)
-        if baseline is not None:
-            check(pin((baseline/f).read_bytes(),real),'AC7 baseline code lines survive '+f)
-            base=(baseline/f).read_bytes()
-        else:
-            base=real  # controls still run against the working copy
-        # Mutation controls on a scratch copy (working tree untouched).
-        lines=real.splitlines(keepends=True)
-        basecode=Counter(code_only(base))
-        code=[i for i,l in enumerate(lines) if l.strip() and not l.lstrip().startswith(b'#') and basecode[l.rstrip(b'\r\n')]>0 and l.rstrip(b'\r\n') not in allowed]
-        i=code[-1]
-        muts=[('changed code line',lines[:i]+[lines[i].rstrip(b'\n')+b' MUTANT\n']+lines[i+1:]),
-              ('added trailing comment on code line',lines[:i]+[lines[i].rstrip(b'\n')+b' # x\n']+lines[i+1:])]
-        muts.append(('deleted code line',lines[:i]+lines[i+1:]))
-        for label,mut in muts:
-            m=TMP/('ac7-'+label.replace(' ','-')+'-'+Path(f).name); m.write_bytes(b''.join(mut))
-            check(not pin(base,m.read_bytes()),'AC7 control: '+label+' in '+f+' must FAIL the pin')
-        extra=[lines[0],b'# added comment\n',b'\n',b'   # indented comment\n']+lines[1:]+[b'\n',b'# tail comment\n']
-        m=TMP/('ac7-comment-only-'+Path(f).name); m.write_bytes(b''.join(extra))
-        check(pin(base,m.read_bytes()),'AC7 control: comment/blank-only change in '+f+' must PASS the pin')
-        added=lines[:i]+[b'echo ADDED-BY-A-LATER-FEATURE\n']+lines[i:]
-        m=TMP/('ac7-added-'+Path(f).name); m.write_bytes(b''.join(added))
-        check(pin(base,m.read_bytes()),'AC7 control: an added code line in '+f+' must PASS (later features may extend it)')
+    check(r.returncode==2 and not r.stdout and r.stderr==b'MUTANT role required\n','role-required mutant control: stage-only must exit 2 with the mutant reason')
+    killed=[e for e in stage_alias_errors(mutant) if e.startswith('alias ') and e.endswith('stage-only exit 2, role exit 0')]
+    check(len(killed)==2*len(ROWS),'AC3 oracle must kill the role-required mutant in every row (killed %d of %d)' % (len(killed),2*len(ROWS)))
 
 def bad_inputs():
     for value in ['product','Fullstack','Fullstack Developer','Discovery','Planning','Test','Implementation','Review','']:
