@@ -251,7 +251,7 @@ Issue #716, decision A69. `role-process.sh` has four verbs: `launch`, `wait`,
 `route-child.sh` and holds no route logic of its own.
 
 ```
-"$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" launch --runtime claude --model <model> --target issue:<n> <prompt-file>
+"$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" launch --runtime claude --model <model> --effort <label> --target issue:<n> <prompt-file>
 "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" wait <run>
 "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" resume <run> <prompt-file>
 "$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" post <run>
@@ -261,9 +261,18 @@ Every verb exits 0 when it did its job or reported a state, 1 when it refused
 (one line names the reason, and nothing was started or posted), and 2 for a
 usage error.
 
-- **`launch`** takes `--runtime claude|codex`, `--model <id>`, `--target
-  issue:<n>|pr:<n>`, an optional `--route-off '<human words>'` and the prompt
-  file. The work item is the issue number in the current branch name
+- **`launch`** takes `--runtime claude|codex`, `--model <id>`, `--effort
+  <label>`, `--target issue:<n>|pr:<n>`, an optional `--route-off '<human
+  words>'` and the prompt file.
+  The `launch` verb requires `--effort <label>` (low, medium, high, xhigh or
+  max), passes it to the child as `--effort <label>` for Claude and as `-c
+  model_reasoning_effort=<label>` for Codex, and gives the role's marker command
+  `--launch-effort <label>`, so the role's marker records the effort the launch
+  set (#735, A95).
+  A missing effort, or any other value (`non-reasoning`, which neither runtime
+  can set, `ultra`, which has no score table row, or another spelling), is a
+  usage error: nothing starts. `meta` records `effort=<label>`, and the digest
+  seals it. The work item is the issue number in the current branch name
   (`<type>/<n>-<slug>`); without one, `launch` refuses. The brief is first
   checked by `hooks/agent-dispatch.py`, the same core as an Agent dispatch, with
   the same quoted rule lines (OR8, OR14, OR30, OR31). Unlike the hook, the
@@ -278,7 +287,7 @@ usage error.
   After the brief check, `launch` appends one fixed block, "Your model-record
   command (added by the launcher)", to the run's `prompt.md`: after the brief,
   and for Codex before the inputs block. It gives the role one command,
-  `<path> --role <Role> --stage <Stage>`, taken from the role's `claude`
+  `<path> --role <Role> --stage <Stage> --launch-effort <label>`, taken from the role's `claude`
   `allow` row that ends in `/model-record-emit.sh *)` (with `{SDG}` resolved),
   so the form the role runs always matches its permission profile. The role
   adds `--model <id>` (a Reviewer also `--floor-basis`). Both runtimes get the
@@ -306,7 +315,8 @@ usage error.
   another work item, a run that is still running or halted, and a run over 100k
   tokens or 60 tool uses or whose `tokens` is `n/a` (OR13). It appends the same block to
   the continuation's `prompt.md`, with role and stage read from the old run, and
-  makes the same two refusals.
+  makes the same two refusals. The continuation runs at the old run's effort
+  (`resume` takes no `--effort`), and its block's command carries that effort.
 - **`post <run>`** posts `report.md` unaltered with `--body-file` to the launch
   target, reads the comment back, compares it with `report.md` and prints the
   comment URL and the report's SHA-256. It posts nothing unless the run is
@@ -329,8 +339,8 @@ write there too: Claude writing roles hold unscoped `Edit` and `Write`, and QA
 and Developer also `bash test/*`. A Codex child cannot: its writable roots are
 its role clone and that clone's `.git` only. So the launcher detects a change instead of
 assuming none. `<digest>` is the first 16 hex digits of the SHA-256 of the
-launch fields in `meta` (runtime, role, stage, model, target, issue, session,
-route, route_off, resumes, top). `launch` and `resume` write them before any
+launch fields in `meta` (runtime, role, stage, model, effort, target, issue,
+session, route, route_off, resumes, top). `launch` and `resume` write them before any
 child starts and print the run path with the digest in it. `post` and `resume`
 recompute the digest and refuse, naming `meta`, when it differs from the
 path they were given, so a retargeted or relabelled `meta` is refused without a
@@ -356,11 +366,14 @@ naming those files. If an export call fails, the launch removes the run
 directory, starts nothing and names the call.
 
 A Codex launch goes through `codex-role-launch.sh`: the Module starts the
-child only as `codex-role-launch.sh -- codex exec -m <id> <profile flags>
---json -o <run>/report.md -`, and that launcher execs `route-child.sh codex --`
-with its own sandbox, grant and temporary directory, as
-[`docs/codex-role-launch.md`](codex-role-launch.md) describes. The Module never
-passes `-s`, `-C`, `--add-dir`, `-c`, `resume` or `fork` to a Codex child.
+child only as `codex-role-launch.sh -- codex exec -m <id> -c
+model_reasoning_effort=<label> <profile flags> --json -o <run>/report.md -`,
+and that launcher execs `route-child.sh codex --` with its own sandbox, grant
+and temporary directory, as [`docs/codex-role-launch.md`](codex-role-launch.md)
+describes. The Module never passes `-s`, `-C`, `--add-dir`, `--config`,
+`resume` or `fork` to a Codex child, and passes `-c` exactly once, as `-c
+model_reasoning_effort=<label>` right after `-m <id>`, with the run's effort;
+`codex-role-launch.sh` allows that key (A87).
 Each Codex launch gets a fresh `git clone --no-local` of the invoking branch
 in `<run>/clone`, with the invoking clone's active hooks installed, so no
 object file is shared with the invoking clone and no launch reuses a clone.

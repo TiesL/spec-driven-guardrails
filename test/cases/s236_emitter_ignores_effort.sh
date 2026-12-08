@@ -118,6 +118,8 @@ json_comments "$FAKE_GH_DATA/comments-246.json" "$("$emit" --stage Planning --mo
   '<!-- model-record: stage=Implementation model="m" effort="high" -->' \
   "$("$emit" --stage Review --model m --effort low --floor-basis 'same model, nothing else' 2>/dev/null)"
 rf_out="$(cd "$RF_PLAIN" && PATH="$RF_BIN:$PATH" "$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh" 246 2>/dev/null)"
-[ -z "$rf_out" ] || fail "S236 AC1 gate — effort-free emitter lines beside a legacy-effort line must give no finding, got: '$rf_out'"
+# #735: the Review/Implementation pair check is S976's; this arm asks whether the gate READS the lines (no near-miss, no absence, no missing floor-basis)
+rf_out="$(printf '%s\n' "$rf_out" | grep -v '^model-record: stage=Review floor not ' || true)"
+[ -z "$(printf '%s' "$rf_out" | tr -d '[:space:]')" ] || fail "S236 AC1 gate — effort-free emitter lines beside a legacy-effort line must give no reader finding, got: '$rf_out'"
 
 test_done

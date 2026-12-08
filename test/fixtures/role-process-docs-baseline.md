@@ -4,6 +4,8 @@ Each paragraph below is one required statement; a case deletes one at a time.
 
 `role-process.sh` has four verbs: `launch`, `wait`, `resume` and `post`.
 
+The `launch` verb requires `--effort <label>` (low, medium, high, xhigh or max), passes it to the child as `--effort` for Claude and as `-c model_reasoning_effort=<label>` for Codex, and gives the role's marker command `--launch-effort <label>`.
+
 The run directory is local only: it is never committed and never posted, and it holds child transcripts.
 
 The Module runs children metered and uncut, with their text passed through.
@@ -51,5 +53,5 @@ Product	claude	mode	dontAsk
 <!-- END process-profiles -->
 
 ```
-"$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" launch --runtime claude --model <model> --target issue:<n> <prompt-file>
+"$SPEC_DRIVEN_GUARDRAILS_DIR/role-process.sh" launch --runtime claude --model <model> --effort <label> --target issue:<n> <prompt-file>
 ```

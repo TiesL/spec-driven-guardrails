@@ -19,6 +19,13 @@ script="$TEST_REPO_ROOT/compliance-evidence.sh"
 [ -x "$script" ] || { fail "S195 — compliance-evidence.sh is missing or not executable"; test_done; }
 sandbox_create
 trap sandbox_destroy EXIT
+# #735 (A97): gate 2 judges the Review pair through the score table. This
+# scenario guards conflict keys and the exit codes, not the pair, and its ids are
+# invented, so the collector runs from a clone holding the legacy fixture table
+# and mapping. (The same-model pass relies on #735's `>=`; #699 re-derives it.)
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+script="$(ms_legacy_clone s195clone)/compliance-evidence.sh"
 # shellcheck source-path=SCRIPTDIR/..
 # shellcheck source=../compliance-evidence-fixture.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../compliance-evidence-fixture.sh"
@@ -32,9 +39,10 @@ nl=$'\n'
 # ===== (4) two closing issues that differ only in legacy effort ===============
 # #424 (A33): effort is not part of the conflict key, so this is no conflict:
 # the same model on both issues is read as one Review marker (evidenced), and
-# no text about effort appears.
+# no text about effort appears. #699 (F88): the two Review markers name the
+# other legacy model (Lo to Hi), so the one marker read passes on the table.
 two="Closes #265, closes #266"
-ce "$two" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Review claude-sonnet-5 medium 'floor-basis="x"')" "$(mk Review claude-sonnet-5 high 'floor-basis="x"')"
+ce "$two" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Review claude-opus-5 medium 'floor-basis="x"')" "$(mk Review claude-opus-5 high 'floor-basis="x"')"
 assert_table_shape "S195 effort-only difference" "$ce_out"
 [ "$(row_status "$ce_out" 2)" = "evidenced" ] || fail "S195 — an effort-only difference between issues is no conflict (#424): gate 2 should be evidenced, got '$(row_status "$ce_out" 2)' ($(row_evidence "$ce_out" 2))"
 ev="$(row_evidence "$ce_out" 2)"

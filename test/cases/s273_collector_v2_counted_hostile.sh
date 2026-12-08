@@ -8,6 +8,12 @@ export LC_ALL=C
 mkdir -p "$SANDBOX/copy/lib"
 cp "$TEST_REPO_ROOT/compliance-evidence.sh" "$SANDBOX/copy/"
 cp "$TEST_REPO_ROOT/lib/"*.sh "$SANDBOX/copy/lib/"
+# #735 (A97): gate 2 reads policy/ beside the collector copy. This scenario
+# guards the raw-bundle scan and hostile framing, not the pair; its ids are
+# invented, so the copy holds the legacy fixture table and mapping.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$TEST_REPO_ROOT/test/fixtures/model-score-helpers.sh"
+ms_legacy_install "$SANDBOX/copy"
 export CV_SCAN_LOG="$SANDBOX/scan-log" CV_SCAN_TIMES="$SANDBOX/scan-times" CV_RAW_LOG="$SANDBOX/raw-bundle" CV_FAIL_SCAN=0
 cat >> "$SANDBOX/copy/lib/model-record.sh" <<'WRAP'
 # Private test adapter delegates the actual scanner with a file witness.
@@ -83,7 +89,16 @@ BYTE
  [ "$?" = 0 ] || fail 'claimed hostile bytes never reached scanner'
  IFS=$'\t' read -r kind count bytes < "$CV_SCAN_LOG"
  [ "$kind" = model-record ] && [ "$count" = 3 ] || fail 'hostile value forged a body boundary'
- case "$value" in *$'\001'*|*$'\036'*) cv_status 2 unverifiable-from-artifacts;; *'<'*|*'>'*|*'"'*|*[[:cntrl:]]*) cv_status 2 indeterminate;; *) cv_status 2 unverifiable-from-artifacts;; esac
+ # #735 (A97): a value that is read as a model differs from the Implementation id and is
+ # not in the mapping, so gate 2 is `indeterminate` quoting `id-unmapped` (it used to be
+ # `unverifiable-from-artifacts`). A value that cannot be read as a model is
+ # `indeterminate` as before, and must NOT be reported as an unmapped id: the evidence
+ # code still tells "read, then unknown" from "never read as a model".
+ case "$value" in
+  *$'\001'*|*$'\036'*) cv_status 2 indeterminate; cv_has 2 id-unmapped;;
+  *'<'*|*'>'*|*'"'*|*[[:cntrl:]]*) cv_status 2 indeterminate; cv_absent 2 id-unmapped;;
+  *) cv_status 2 indeterminate; cv_has 2 id-unmapped;;
+ esac
  [ ! -e SHELL_SENTINEL ] && [ ! -e "$SANDBOX/SHELL_SENTINEL" ] || fail 'shell token executed'
 done
 for prefix in '<!-- model-record: stage=Review model="open' $'```\n<!-- model-record: stage=Review model="quoted" -->' ' "odd <!-- model-record: stage=Review -->' '<!-- model-record: stage=Review model="x" <!-- nested -->' '<!-- model-record: stage=Review model="x" --> suffix'; do

@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
 # S190 — compliance-evidence.sh gate 2 reports the Review floor honestly:
-# the floor is judged on the model alone (#424): same model is evidenced
-# whatever legacy efforts the markers carry; different models are
-# unverifiable-from-artifacts; legacy effort and same-model-exception
-# attributes are read without error and ignored.
-# Covers: F39
+# since #735 the floor is the tracked score table, read through lib/model-scores.sh
+# and the id mapping: a pair whose Review row scores at least the Implementation row
+# is evidenced, a lower one is not-evidenced, any lookup gap is indeterminate;
+# legacy effort and same-model-exception attributes are read without error and
+# ignored (only launch-effort selects a row).
+# Covers: F39, F87, F88
+#
+# Amended by #699 (A97 addendum 6, section 11; F88): a pair on one table model is
+# not-evidenced (`same model`), so an arm whose purpose is "the legacy effort or
+# the legacy exception changes nothing" now uses Implementation claude-sonnet-5
+# (40) and Review claude-opus-5 (50), and an arm that relied on the same model
+# passing is a `same model` arm (not-evidenced, the evidence says `same model`).
+#
+# Amended by #735 (A97): the model-alone verdicts (same model evidenced, different
+# models unverifiable-from-artifacts) are replaced by the table verdicts, run from a
+# sandbox clone with a FIXTURE table and mapping (test/fixtures/model-score-helpers.sh).
+# Every marker here carries launch-effort="high" (D2-ii: a Review without one is a gap, S977), and
+# the fixture maps claude-sonnet-5 to a 40-at-high model and claude-opus-5 to a
+# 50-at-high model. The new verdicts are S977's; this file keeps its own arms.
 #
 # Issue #392, R2/R3, AC4/AC5/AC6, A24/A25 and the human decisions of
 # 2026-10-03. Seam: the collector's table (gate 2's row: status + evidence
@@ -26,6 +40,10 @@ script="$TEST_REPO_ROOT/compliance-evidence.sh"
 
 sandbox_create
 trap sandbox_destroy EXIT
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+clone="$(ms_clone s190clone)"
+script="$clone/compliance-evidence.sh"
 # shellcheck source-path=SCRIPTDIR/..
 # shellcheck source=../compliance-evidence-fixture.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../compliance-evidence-fixture.sh"
@@ -82,8 +100,8 @@ ce() {
   ce_out="$(PATH="$bin:$PATH" "$script" 279 2>/dev/null)"
 }
 
-mk() { # stage model effort [extra]
-  printf '<!-- model-record: stage=%s model="%s" effort="%s"%s -->' "$1" "$2" "$3" "${4:+ $4}"
+mk() { # stage model legacy-effort [extra]: a legacy effort (ignored) and launch-effort high (#735)
+  printf '<!-- model-record: stage=%s model="%s" effort="%s" launch-effort="high"%s -->' "$1" "$2" "$3" "${4:+ $4}"
 }
 FB='floor-basis="stronger model, the diff is a mechanical rename"'
 
@@ -99,67 +117,72 @@ check() {
 nl=$'\n'
 impl_m="$(mk Implementation claude-sonnet-5 medium)"
 
-# ===== same model: evidenced on the model alone (#424 AC2) ================
-check "same model, equal legacy effort" evidenced "$impl_m$nl$(mk Review claude-sonnet-5 medium "$FB")"
-check "same model, Review higher legacy effort" evidenced "$impl_m$nl$(mk Review claude-sonnet-5 high "$FB")"
-check "same model, Review LOWER legacy effort (the old not-evidenced case)" evidenced "$impl_m$nl$(mk Review claude-sonnet-5 low "$FB")"
+# ===== #699: the same model is not-evidenced, whatever the legacy effort ====
+same_model() { # <label> <markers>: not-evidenced, and the evidence says same model
+  check "$1" not-evidenced "$2"
+  case "$(row_evidence "$ce_out" 2)" in *"same model"*) : ;; *) fail "S190/#699 — $1: the evidence must say 'same model', got: $(row_evidence "$ce_out" 2)" ;; esac
+}
+same_model "same model, equal legacy effort" "$impl_m$nl$(mk Review claude-sonnet-5 medium "$FB")"
+same_model "same model, Review higher legacy effort" "$impl_m$nl$(mk Review claude-sonnet-5 high "$FB")"
+same_model "same model, Review LOWER legacy effort" "$impl_m$nl$(mk Review claude-sonnet-5 low "$FB")"
+# ===== the legacy effort changes nothing on a passing pair (40 against 50) ====
+check "Lo to Hi, equal legacy effort" evidenced "$impl_m$nl$(mk Review claude-opus-5 medium "$FB")"
+check "Lo to Hi, Review higher legacy effort" evidenced "$impl_m$nl$(mk Review claude-opus-5 high "$FB")"
+check "Lo to Hi, Review LOWER legacy effort (the old not-evidenced case)" evidenced "$impl_m$nl$(mk Review claude-opus-5 low "$FB")"
 ev="$(row_evidence "$ce_out" 2)"
 # the basis is named: the model-only floor on self-reported model strings
 BT='`'
-grep -qi 'self-reported' <<<"$ev" || fail "S190 — the evidenced basis must say the model strings are self-reported, got: $ev"
-grep -qi 'model' <<<"$ev" && grep -qiE 'floor' <<<"$ev" || fail "S190 — the evidenced basis must name the model-only floor, got: $ev"
+for need in "Fixture Beta" 40; do
+  grep -qF -- "$need" <<<"$ev" || fail "S190/#735 — the evidenced basis must quote the table row and score ('$need'), got: $ev"
+done
+case "$ev" in
+  *"model alone"*) fail "S190/#735 — the basis must not describe the old model-alone floor, got: $ev" ;;
+esac
 case "$ev" in
   *"${BT}low${BT}"* | *"${BT}medium${BT}"* | *"Review effort"* | *"Implementation effort"*) fail "S190 — gate 2's evidence must quote no recorded effort (#424), got: $ev" ;;
 esac
-check "same model, label styles differ, Review lower legacy effort" evidenced "$(mk Implementation claude-sonnet-5-20260101 high)$nl$(mk Review 'Sonnet 5' medium "$FB")"
-check "same model, label styles differ, equal effort" evidenced "$(mk Implementation claude-sonnet-5-20260101 high)$nl$(mk Review 'Sonnet 5' high "$FB")"
-check "effort values are not compared (HIGH vs Low)" evidenced "$(mk Implementation claude-sonnet-5 HIGH)$nl$(mk Review claude-sonnet-5 Low "$FB")"
-# markers with NO effort attribute (what the emitter prints from #424 on)
-mkn() { printf '<!-- model-record: stage=%s model="%s"%s -->' "$1" "$2" "${3:+ $3}"; }
-check "same model, no effort attribute on either marker" evidenced "$(mkn Implementation claude-sonnet-5)$nl$(mkn Review claude-sonnet-5 "$FB")"
-check "different models, no effort attribute (AC3)" unverifiable-from-artifacts "$(mkn Implementation claude-sonnet-5)$nl$(mkn Review claude-opus-5 "$FB")"
+# #735: ids are compared through the mapping only; label styles that normalize_model folded together are unmapped ids now
+check "label styles that are not in the mapping: a gap, never a pass" indeterminate "$(mk Implementation claude-sonnet-5-20260101 high)$nl$(mk Review 'Sonnet 5' medium "$FB")"
+case "$(row_evidence "$ce_out" 2)" in *id-unmapped*) : ;; *) fail "S190/#735 — the gap code id-unmapped must be quoted, got: $(row_evidence "$ce_out" 2)" ;; esac
+check "effort values are not compared (HIGH vs Low)" evidenced "$(mk Implementation claude-sonnet-5 HIGH)$nl$(mk Review claude-opus-5 Low "$FB")"
+# markers with NO legacy effort attribute (what the emitter prints from #424 on), plus launch-effort
+mkn() { printf '<!-- model-record: stage=%s model="%s" launch-effort="high"%s -->' "$1" "$2" "${3:+ $3}"; }
+same_model "same model, no legacy effort attribute on either marker" "$(mkn Implementation claude-sonnet-5)$nl$(mkn Review claude-sonnet-5 "$FB")"
+check "different models, no legacy effort attribute: the table decides (50 against 40)" evidenced "$(mkn Implementation claude-sonnet-5)$nl$(mkn Review claude-opus-5 "$FB")"
 
-# ===== different models: no machine verdict ================================
+# ===== different models: the table decides (#735, A97) =====================
 for pair in "low high" "high low" "medium medium"; do
   ri="${pair% *}"; rr="${pair#* }"
-  check "different models (Implementation $ri, Review $rr)" unverifiable-from-artifacts \
+  check "different models, a higher Review row (legacy Implementation $ri, Review $rr)" evidenced \
     "$(mk Implementation claude-sonnet-5 "$ri")$nl$(mk Review claude-opus-5 "$rr" "$FB")"
 done
 ev="$(row_evidence "$ce_out" 2)"
-case "$ev" in
-  *differ*) : ;;
-  *) fail "S190 — different-models evidence must say the models differ, got: $ev" ;;
-esac
-grep -qiE "machine-check|not checked|isn.t checked|not verified|unverif" <<<"$ev" \
-  || fail "S190 — different-models evidence must say the capability ordering is not machine-checked, got: $ev"
-case "$ev" in
-  *claude-sonnet-5*claude-opus-5* | *claude-opus-5*claude-sonnet-5*) : ;;
-  *) fail "S190 — different-models evidence must name both models, got: $ev" ;;
-esac
-check "different models with floor-basis: the sentence is quoted" unverifiable-from-artifacts \
-  "$(mk Implementation claude-sonnet-5 medium)$nl$(mk Review claude-opus-5 medium 'floor-basis="stronger model, mechanical rename"')"
-case "$(row_evidence "$ce_out" 2)" in
-  *"stronger model, mechanical rename"*) : ;;
-  *) fail "S190 — the Review marker's floor-basis should be shown for a human to weigh, got: $(row_evidence "$ce_out" 2)" ;;
-esac
-check "different models without floor-basis" unverifiable-from-artifacts \
+for need in "Fixture Beta" "Fixture Alpha" 40 50; do
+  grep -qF -- "$need" <<<"$ev" || fail "S190/#735 — the evidence must quote both rows and both scores ('$need'), got: $ev" 
+done
+check "different models, a LOWER Review row" not-evidenced \
+  "$(mk Implementation claude-opus-5 high)$nl$(mk Review claude-sonnet-5 high "$FB")"
+for need in "Fixture Alpha" "Fixture Beta" 50 40; do
+  grep -qF -- "$need" <<<"$(row_evidence "$ce_out" 2)" || fail "S190/#735 — the not-evidenced reason must quote both rows and both scores ('$need'), got: $(row_evidence "$ce_out" 2)"
+done
+check "different models without floor-basis: the verdict does not read it" evidenced \
   "$(mk Implementation claude-sonnet-5 medium)$nl$(mk Review claude-opus-5 medium)"
-grep -qi 'floor-basis' <<<"$(row_evidence "$ce_out" 2)" || fail "S190 — a Review marker without floor-basis should be said so in the evidence, got: $(row_evidence "$ce_out" 2)"
-# short alias vs full id: different models, never a pass
-check "short alias vs full id: different, never evidenced" unverifiable-from-artifacts \
+# short alias vs full id: an alias that is not in the mapping is a gap, never a pass (before #735: "different models")
+check "short alias vs full id: an unmapped alias is a gap" indeterminate \
   "$(mk Implementation claude-opus-5 high)$nl$(mk Review opus low "$FB")"
+case "$(row_evidence "$ce_out" 2)" in *id-unmapped*) : ;; *) fail "S190/#735 — the gap code id-unmapped must be quoted, got: $(row_evidence "$ce_out" 2)" ;; esac
 
-# ===== quoted unknown / missing legacy effort on the SAME model ==========
+# ===== quoted unknown / missing legacy effort on a passing pair (#699: Lo to Hi) ==========
 # Well-formed optional effort is ignored; unquoted effort is a near-miss.
-check "Review effort session-default" evidenced "$impl_m$nl$(mk Review claude-sonnet-5 session-default "$FB")"
-check "Review effort unknown" evidenced "$impl_m$nl$(mk Review claude-sonnet-5 unknown "$FB")"
-check "Implementation effort unknown" evidenced "$(mk Implementation claude-sonnet-5 unknown)$nl$(mk Review claude-sonnet-5 high "$FB")"
-check "Review effort missing" evidenced "$impl_m$nl<!-- model-record: stage=Review model=\"claude-sonnet-5\" $FB -->"
-check "Implementation effort missing" evidenced "<!-- model-record: stage=Implementation model=\"claude-sonnet-5\" -->$nl$(mk Review claude-sonnet-5 high "$FB")"
+check "Review effort session-default" evidenced "$impl_m$nl$(mk Review claude-opus-5 session-default "$FB")"
+check "Review effort unknown" evidenced "$impl_m$nl$(mk Review claude-opus-5 unknown "$FB")"
+check "Implementation effort unknown" evidenced "$(mk Implementation claude-sonnet-5 unknown)$nl$(mk Review claude-opus-5 high "$FB")"
+check "Review legacy effort missing" evidenced "$impl_m$nl<!-- model-record: stage=Review model=\"claude-opus-5\" launch-effort=\"high\" $FB -->"
+check "Implementation legacy effort missing" evidenced "<!-- model-record: stage=Implementation model=\"claude-sonnet-5\" launch-effort=\"high\" -->$nl$(mk Review claude-opus-5 high "$FB")"
 check "Review effort unquoted: latest near-miss" indeterminate "$impl_m$nl<!-- model-record: stage=Review model=\"claude-sonnet-5\" effort=low $FB -->"
-# but missing effort with DIFFERENT models stays the different-models verdict
-check "different models, effort missing on both" unverifiable-from-artifacts \
-  "<!-- model-record: stage=Implementation model=\"claude-sonnet-5\" -->$nl<!-- model-record: stage=Review model=\"claude-opus-5\" $FB -->"
+# and a missing legacy effort with DIFFERENT models is the table verdict (50 against 40)
+check "different models, legacy effort missing on both" evidenced \
+  "<!-- model-record: stage=Implementation model=\"claude-sonnet-5\" launch-effort=\"high\" -->$nl<!-- model-record: stage=Review model=\"claude-opus-5\" launch-effort=\"high\" $FB -->"
 # the existing no-quoted-model branch is unchanged
 check "unquoted model: indeterminate as before" indeterminate \
   "<!-- model-record: stage=Implementation model=claude-sonnet-5 effort=medium -->$nl$(mk Review claude-sonnet-5 medium "$FB")"
@@ -168,18 +191,20 @@ check "no Review marker: not-evidenced as before" not-evidenced "$impl_m"
 # ===== Word-boundary attribute extraction ==================================
 check "reviewer-model before required model: latest near-miss" indeterminate \
   "$impl_m$nl<!-- model-record: stage=Review reviewer-model=\"claude-opus-5\" model=\"claude-sonnet-5\" effort=\"low\" $FB -->"
-check "valid order: reviewer-model never replaces model" evidenced \
-  "$impl_m$nl<!-- model-record: stage=Review model=\"claude-sonnet-5\" reviewer-model=\"claude-opus-5\" effort=\"low\" $FB -->"
-check "peak-effort before effort: ignored, same model evidenced" evidenced \
-  "$impl_m$nl<!-- model-record: stage=Review model=\"claude-sonnet-5\" peak-effort=\"high\" effort=\"low\" $FB -->"
+# #699: model is Implementation's, so the pair is the same model; had reviewer-model replaced it, the pair would pass
+same_model "valid order: reviewer-model never replaces model" \
+  "$impl_m$nl<!-- model-record: stage=Review model=\"claude-sonnet-5\" reviewer-model=\"claude-opus-5\" effort=\"low\" launch-effort=\"high\" $FB -->"
+same_model "peak-effort before effort: ignored, the same model is read" \
+  "$impl_m$nl<!-- model-record: stage=Review model=\"claude-sonnet-5\" peak-effort=\"high\" effort=\"low\" launch-effort=\"high\" $FB -->"
 
 # ===== AC5: legacy same-model-exception: ignored ===========================
-check "legacy exception plus lower legacy effort: ignored, evidenced" evidenced \
+# #699: the ignored exception never rescues a same-model pair
+same_model "legacy exception plus lower legacy effort: ignored, the same model is not evidenced" \
   "$impl_m$nl$(mk Review claude-sonnet-5 low "$FB same-model-exception=\"only model available\"")"
-check "legacy exception with an empty reason, equal effort" evidenced \
+same_model "legacy exception with an empty reason, equal effort" \
   "$impl_m$nl$(mk Review claude-sonnet-5 medium "$FB same-model-exception=\"\"")"
 for exc in "" 'same-model-exception="x"'; do
-  check "legacy exception on different models changes nothing ($exc)" unverifiable-from-artifacts \
+  check "legacy exception on different models changes nothing ($exc): the table decides" evidenced \
     "$impl_m$nl$(mk Review claude-opus-5 medium "$FB $exc")"
 done
 ev="$(row_evidence "$ce_out" 2)"
@@ -191,8 +216,15 @@ esac
 # Two closing issues carry the Implementation marker (the PR carries none);
 # the PR carries the Review marker.
 two="Closes #265, closes #266"
-rev="$(mk Review claude-sonnet-5 high "$FB")"
-check "two issues, Implementation markers agree" evidenced \
+rev="$(mk Review claude-opus-5 high "$FB")"   # #699: Lo to Hi, so the no-conflict arms are evidenced
+# the conflict key stays the normalized model (A97: normalize_model has other uses); which id the pair
+# then uses is not pinned, so this arm asserts only that no conflict is reported
+check_no_conflict() { # <label> <prc> <c265> <c266> <title>
+  ce "$5" "$2" "$3" "$4"
+  case "$(row_status "$ce_out" 2)" in evidenced | not-evidenced | indeterminate) : ;; *) fail "S190 — $1: unexpected status" ;; esac
+  ! grep -qi 'conflict' <<<"$(row_evidence "$ce_out" 2)" || fail "S190 — $1: the evidence must report no conflict, got: $(row_evidence "$ce_out" 2)"
+}
+check_no_conflict "two issues, Implementation markers agree after normalization" \
   "$rev" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Implementation Sonnet-5 medium)" "$two"
 # same model, DIFFERENT legacy effort: no conflict, effort is not in the key
 check "two issues, same model but different legacy effort: NO conflict" evidenced \
@@ -205,7 +237,7 @@ check "two issues, different models: conflict (unchanged)" indeterminate \
   "$rev" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Implementation claude-opus-5 medium)" "$two"
 # the same on the Review stage (Implementation on the PR)
 check "two issues, Review markers differ in legacy effort only: NO conflict" evidenced \
-  "$impl_m" "$(mk Review claude-sonnet-5 medium "$FB")" "$(mk Review claude-sonnet-5 high "$FB")" "$two"
+  "$impl_m" "$(mk Review claude-opus-5 medium "$FB")" "$(mk Review claude-opus-5 high "$FB")" "$two"
 # a conflict, when there is one, quotes no effort
 check "two issues, different models: the conflict text names models, not efforts" indeterminate \
   "$rev" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Implementation claude-opus-5 high)" "$two"
@@ -214,10 +246,10 @@ case "$(row_evidence "$ce_out" 2)" in
 esac
 # the PR's own marker still outranks an issue-side one (no conflict)
 check "PR-side marker wins over an issue's planned marker (no conflict)" evidenced \
-  "$impl_m$nl$(mk Review claude-sonnet-5 low "$FB")" "$(mk Review claude-sonnet-5 high "$FB")"
+  "$impl_m$nl$(mk Review claude-opus-5 low "$FB")" "$(mk Review claude-opus-5 high "$FB")"
 # a legacy exception on one of two otherwise equal issue markers is no disagreement
 check "two issues, equal model, one legacy exception: no conflict" evidenced \
-  "$impl_m" "$(mk Review claude-sonnet-5 medium "$FB same-model-exception=\"x\"")" "$(mk Review claude-sonnet-5 medium "$FB")" "$two"
+  "$impl_m" "$(mk Review claude-opus-5 medium "$FB same-model-exception=\"x\"")" "$(mk Review claude-opus-5 medium "$FB")" "$two"
 
 # ===== AC6: the lookup-failure guard (#302/#336) still applies ============
 # markers only on closing issue 265, the PR comments fetch fails: a

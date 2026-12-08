@@ -33,7 +33,7 @@ refuse() {
   shift 3
   rp_reset_logs
   rm -rf "$RP_PROJ/.git/sdg-runs"
-  rp_run launch --runtime claude --model "$RP_CLAUDE_MODEL" --target "$target" "$file"
+  rp_run launch --runtime claude --model "$RP_CLAUDE_MODEL" --effort "$RP_EFFORT" --target "$target" "$file"
   [ "$rp_st" = 1 ] || fail "S744/$name-exit — a refused brief must exit 1, got $rp_st ($rp_all)"
   for id in "$@"; do
     line="$(ad_core_line "$id" "$RP_SDG/skills/role-contracts/ORCHESTRATOR.md")"
@@ -66,7 +66,7 @@ PR #42, head 0123abc4567def.")" "pr:42" OR14
 
 # OR30: the model argument. An empty --model is not a model.
 rp_reset_logs
-rp_run launch --runtime claude --model "" --target "issue:$RP_WORK_ITEM" "$(mk or30 "$good_dev")"
+rp_run launch --runtime claude --model "" --effort "$RP_EFFORT" --target "issue:$RP_WORK_ITEM" "$(mk or30 "$good_dev")"
 { [ "$rp_st" = 1 ] || [ "$rp_st" = 2 ]; } || fail "S744/or30-empty-model-refused — an empty --model must be refused, got $rp_st"
 [ "$(rp_claude_calls)" = 0 ] || fail "S744/or30-nothing-started — a child started with an empty model"
 

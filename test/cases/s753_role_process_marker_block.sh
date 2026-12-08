@@ -70,8 +70,8 @@ for role in $ROLES; do
   c="$(sed -n '/^## Your model-record command (added by the launcher)$/,$p' "$RP/stub/claude.1.stdin" 2>/dev/null | sed -n 's/^    //p' | head -n 1)"
   [ -n "$c" ] || { fail "$tag-command-present — no indented command line under the marker block header in the child's stdin"; continue; }
   case "$c" in
-    "$RP_SDG"/skills/pre-merge-review/model-record-emit.sh\ --role\ "$role"\ --stage\ "$(rp_role_stage "$role")") ;;
-    *) fail "$tag-command-form — the block's command is '$c', not <guardrails>/skills/pre-merge-review/model-record-emit.sh --role $role --stage $(rp_role_stage "$role")" ;;
+    "$RP_SDG"/skills/pre-merge-review/model-record-emit.sh\ --role\ "$role"\ --stage\ "$(rp_role_stage "$role")"\ --launch-effort\ "$RP_EFFORT") ;;
+    *) fail "$tag-command-form — the block's command is '$c', not <guardrails>/skills/pre-merge-review/model-record-emit.sh --role $role --stage $(rp_role_stage "$role") --launch-effort $RP_EFFORT (N1)" ;;
   esac
   full="$c --model $RP_CLAUDE_MODEL"
   n=0
@@ -86,6 +86,43 @@ for role in $ROLES; do
   done <"$RP/stub/claude.1.argv"
   [ "$n" = 1 ] || fail "$tag-matches-one-allow-argument — '$full' starts with the prefix of $n --allowedTools arguments, not exactly 1"
 done
+
+# --- N1: the block's command carries the run's effort as --launch-effort, on launch and on resume ----
+for lab in low xhigh max; do
+  RP_EFFORT="$lab"
+  rp_reset_logs
+  rp_env_set "STUB_RESULT=$(rp_report QA "$RP_CLAUDE_MODEL")"
+  rp_launch QA claude "issue:$RP_WORK_ITEM"
+  rp_until 20 test -e "$RP_RUN/exit"
+  c="$(sed -n '/^## Your model-record command (added by the launcher)$/,$p' "$RP/stub/claude.1.stdin" 2>/dev/null | sed -n 's/^    //p' | head -n 1)"
+  case "$c" in
+    *" --role QA --stage Test --launch-effort $lab") ;;
+    *) fail "S753/launch-effort-$lab-claude — the block's command must end in '--role QA --stage Test --launch-effort $lab', got '$c'" ;;
+  esac
+  [ "$(grep -c -- '--launch-effort' "$RP/stub/claude.1.stdin")" = 1 ] || fail "S753/launch-effort-$lab-once — the child's stdin must name --launch-effort once"
+  old="$RP_RUN"
+  RP_EFFORT=high   # a resume has no --effort: the block still carries the old run's effort
+  printf 'Please continue.\n' >"$RP/prompts/cont-eff.md"
+  rp_run resume "$old" "$RP/prompts/cont-eff.md"
+  [ "$rp_st" = 0 ] || { fail "S753/resume-effort-$lab-exit — resume exited $rp_st: $rp_all"; continue; }
+  rp_until 10 rp_have_claude_call 2 || { fail "S753/resume-effort-$lab-child-started — no resumed child"; continue; }
+  c="$(sed -n '/^## Your model-record command (added by the launcher)$/,$p' "$RP/stub/claude.2.stdin" 2>/dev/null | sed -n 's/^    //p' | head -n 1)"
+  case "$c" in
+    *" --role QA --stage Test --launch-effort $lab") ;;
+    *) fail "S753/resume-effort-$lab — the resumed block's command must carry the old run's '--launch-effort $lab', got '$c'" ;;
+  esac
+done
+RP_EFFORT=max
+rp_reset_logs
+rp_env_set "STUB_RESULT=$(rp_report Developer "$RP_CODEX_MODEL")"
+rp_launch Developer codex "issue:$RP_WORK_ITEM"
+rp_until 20 test -e "$RP_RUN/exit"
+c="$(sed -n '/^## Your model-record command (added by the launcher)$/,/^## Inputs/p' "$RP/stub/codex.1.stdin" 2>/dev/null | sed -n 's/^    //p' | head -n 1)"
+case "$c" in
+  *" --role Developer --stage Implementation --launch-effort max") ;;
+  *) fail "S753/launch-effort-codex — the Codex block's command must end in '--launch-effort max', got '$c'" ;;
+esac
+RP_EFFORT=high
 
 # --- resume: the continuation, then the block, with role and stage from the old run ------------------
 printf 'Please continue: add the missing case.\n' >"$RP/prompts/cont.md"

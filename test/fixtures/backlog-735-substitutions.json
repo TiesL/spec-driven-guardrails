@@ -1,0 +1,44 @@
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? Choose cheapest clearing it per stage, never one model for whole run. Review at least as capable as Implementation's recorded model. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).",
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Choose cheapest clearing it per stage, never one model for whole run. Review floor score: Implementation's looked-up table score; Review's table score at least that. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39)."
+      ],
+      [
+        "- OR29 Dispatch tool takes no effort argument: effort neither chosen nor recorded in markers. Same model at lower effort meets floor: accepted risk (\"The limit\", `model-choice`).",
+        "- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`."
+      ],
+      [
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5). Emit role and stage must match the prefix role.",
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your dispatch set that effort (OR29). Emit role and stage must match the prefix role."
+      ]
+    ],
+    "skills/role-contracts/SKILL.md": [
+      [
+        "pasted unchanged. No\neffort is recorded (TiesL/spec-driven-guardrails#424). If your\n",
+        "pasted unchanged. It carries\n`--launch-effort <label>` only when your launcher set that effort; never add it from your own\nguess. The line after the marker records the choice from your dispatch prompt: the floor, the\nfloor score, the selected table entry (model and effort, or `unrecorded`), its score and the\ncost reason (`model-choice`). If your\n"
+      ]
+    ],
+    "skills/role-contracts/orchestrator-rules.tsv": [
+      [
+        "OR28\tmodel-per-stage\tjudgment\t2\tS187,S311,OB28,OB29,OB59",
+        "OR28\tmodel-per-stage\tjudgment\t2\tS187,S311,S983,OB28,OB29,OB59"
+      ],
+      [
+        "OR29\tno-effort-argument\tcore\t2\tS238,S240,S311",
+        "OR29\teffort-from-launch\tcore\t2\tS187,S238,S240,S311,S983"
+      ],
+      [
+        "OR31\tmarker-command-stage\thook:marker-command,role-stage\t2\tS203,S312,S311",
+        "OR31\tmarker-command-stage\thook:marker-command,role-stage\t2\tS203,S312,S311,S983"
+      ]
+    ],
+    "test/fixtures/orchestrator-core-pins.tsv": [
+      [
+        "OR29\t27d348ce008af45ad696257fbab8f99d31df514bdae40ec77587e8d3fe8bf404",
+        "OR29\t6ab52bea2e5b16da5f24e86708f16dc6723693f1b1923fac9d26a568262b5cf2"
+      ]
+    ]
+  }
+}

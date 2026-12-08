@@ -76,6 +76,11 @@ if [ ! -r "$collector_dir/lib/model-record.sh" ]; then
   exit 3
 fi
 . "$collector_dir/lib/model-record.sh"
+# The score lookup for gate 2 (A95, A97). Missing, gate 2 is indeterminate.
+scores_lib=0
+if [ -r "$collector_dir/lib/model-scores.sh" ]; then
+  . "$collector_dir/lib/model-scores.sh" && scores_lib=1
+fi
 
 CLOSING_KEYWORD_ERE='\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+#[0-9]+\b'
 
@@ -256,7 +261,7 @@ resolve_stage_marker() {
 
 gate_review_model() {
   local impl_status impl_line review_status review_line
-  local impl_model review_model impl_norm review_norm
+  local impl_model review_model impl_effort review_effort res verdict detail
   # A37: an unread source can supersede either candidate, including a
   # readable different-model pair. Done markers keep their own gate semantics.
   if [ "$BUNDLE_ISSUE_LOOKUP_FAILED" = 1 ]; then
@@ -313,10 +318,11 @@ gate_review_model() {
     return
   fi
 
-  local attrs_ok=1 fb=""
+  local attrs_ok=1
   impl_model="$(rec_field "$impl_line" model)" || attrs_ok=0
   review_model="$(rec_field "$review_line" model)" || attrs_ok=0
-  fb="$(rec_field "$review_line" floor-basis)" || attrs_ok=0
+  impl_effort="$(rec_field "$impl_line" launch-effort)" || attrs_ok=0
+  review_effort="$(rec_field "$review_line" launch-effort)" || attrs_ok=0
   if [ "$attrs_ok" -eq 0 ]; then
     printf '%s\t%s\n' "indeterminate" "the model-record marker parser (lib/model-record.sh) failed on PR #$pr_number's evidence corpus, so the Implementation and Review markers could not be read"
     return
@@ -327,24 +333,26 @@ gate_review_model() {
     return
   fi
 
-  impl_norm="$(normalize_model "$impl_model")"
-  review_norm="$(normalize_model "$review_model")"
-
-  # #392 (A24/A25): different models are never ranked here (no model table),
-  # so the verdict is structural, not a lookup question: nothing an unread
-  # marker could say would change what this collector can claim.
-  if [ "$impl_norm" != "$review_norm" ]; then
-    local fb_text
-    if [ -n "$fb" ]; then
-      fb_text="floor-basis: \"$fb\""
-    else
-      fb_text="no floor-basis recorded"
-    fi
-    printf '%s\t%s\n' "unverifiable-from-artifacts" "Review (\`$review_model\`) and Implementation (\`$impl_model\`) on PR #$pr_number record different models; their capability ordering isn't machine-checked. $fb_text"
+  # #735 (A97): the pair is judged through the one lookup Module, on the
+  # exact ids and the recorded launch-effort; normalize_model does not decide it.
+  local missing=""
+  if [ "$scores_lib" -eq 0 ]; then missing="lib/model-scores.sh"
+  elif [ ! -r "$MS_TABLE" ] || [ ! -f "$MS_TABLE" ]; then missing="the score table policy/MODEL-SCORES.md"
+  elif [ ! -r "$MS_MAPPING" ] || [ ! -f "$MS_MAPPING" ]; then missing="the id mapping policy/model-ids.tsv"
+  fi
+  if [ -n "$missing" ]; then
+    printf '%s\t%s\n' "indeterminate" "Review floor not checked on PR #$pr_number: $missing is missing or unreadable"
     return
   fi
-
-  printf '%s\t%s\n' "evidenced" "same model \`$review_model\`; the floor is judged on the model alone, on self-reported model strings (effort is not compared)"
+  res="$(ms_compare "$MS_TABLE" "$MS_MAPPING" "$impl_model" "$impl_effort" "$review_model" "$review_effort")"
+  verdict="${res%%$'\n'*}"; detail="${res#*$'\n'}"
+  [ "$detail" != "$res" ] || verdict=""
+  case "$verdict" in
+    pass) printf '%s\t%s\n' "evidenced" "score table on PR #$pr_number: $detail" ;;
+    fail) printf '%s\t%s\n' "not-evidenced" "score table on PR #$pr_number: $detail" ;;
+    gap) printf '%s\t%s\n' "indeterminate" "score table on PR #$pr_number: floor not established: $detail" ;;
+    *) printf '%s\t%s\n' "indeterminate" "Review floor not checked on PR #$pr_number: the score lookup gave no verdict" ;;
+  esac
 }
 
 gate_review_marker() {
@@ -525,7 +533,7 @@ render() {
   row "Per-stage model recorded (Discovery, Planning, Test, Implementation)" "$status" "$evidence"
 
   IFS=$'\t' read -r status evidence <<<"$(gate_review_model)"
-  row "Review at least as capable as Implementation (same model: the floor is met on the model alone; different models: recorded judgment, not machine-checked)" "$status" "$evidence"
+  row "Review more capable than Implementation (Review's score in the score table strictly higher than Implementation's, on a different table model)" "$status" "$evidence"
 
   IFS=$'\t' read -r status evidence <<<"$(gate_review_marker)"
   row "Quality review before merge, with findings in the PR" "$status" "$evidence"

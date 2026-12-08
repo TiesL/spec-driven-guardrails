@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S193 — model-choice and pre-merge-review state the Review floor one way
 # and document the floor-basis attribute.
-# Covers: F39
+# Covers: F39, F88
 #
 # Issue #392, R1/AC1/AC9, A24/A25 and human decisions 1-4. Seam: the two
 # skills' text, read by paragraph (so an unrelated mention elsewhere cannot
@@ -14,6 +14,24 @@
 # opposite (no effort in the Review row, no effort templates, no lower-effort
 # finding claimed). The accepted same-model-lower-effort limit and its revisit
 # trigger are S238 (AC7).
+#
+# Amended by #735 (A95 "The limit, restated", A97 addendum 4 finding 4). Retired: "at least as
+# capable" and "on the model" (the Review floor is Review's table score at least Implementation's
+# looked-up table score), the model-and-effort pairing bans in the Review row and in
+# pre-merge-review (a score belongs to a (model, effort) entry) and "two different models have
+# no ordering a script can check" (S980 forbids it; A97 splits what is checked from what is
+# judged). Narrowed: the template ban on effort= now covers the legacy attribute only (effort="
+# without launch- right before it; launch-effort="<label>" is the one attribute shown, S238).
+# Kept: "not only when", the Implementation anchor, no different-model requirement, the #244
+# history paragraph, the floor-basis arms, the full-id arm, the effort="unknown" ban and the
+# alias arm (an alias and its full id are different ids; one table model only when the mapping
+# lists both).
+#
+# Amended by #699 (A97 addendum 6, sections 6 and 11; F88): the Review floor is strictly higher
+# than Implementation's looked-up table score, on a different table model, so the arm that refused
+# a different-model requirement in the Review row retires (its positive form is S986). Kept: the
+# Implementation anchor, the table-score statement and every other arm; the messages no longer
+# describe the floor as "at least".
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -31,19 +49,13 @@ for f in "$mc" "$pmr"; do
 done
 
 # --- model-choice -----------------------------------------------------------
-# AC1: the Review row (a table row) states the floor on the model relative to
-# Implementation, cheapest model that clears it, no different-model
-# requirement, and no longer "model and effort together" (#424).
+# AC1: the Review row (a table row) states the floor as a table score relative to
+# Implementation's looked-up score (#735), cheapest choice that clears it. The
+# different-model requirement is #699's rule now (S986), so it is not refused here.
 row="$(grep -E '^\| *Review *\|' "$mc" | head -1)"
 [ -n "$row" ] || fail "S193/AC1 — model-choice has no Review row in its per-stage table"
-grep -qiE 'at least as capable' <<<"$row" || fail "S193/AC1 — the Review row must say at least as capable as Implementation, got: $row"
-if grep -qiE 'model and effort|effort together|higher effort|and effort' <<<"$row"; then
-  fail "S193/#424 — the Review row must state the floor on the model alone (effort is neither chosen nor checked), got: $row"
-fi
+grep -qiE 'table score' <<<"$row" || fail "S193/AC1 — the Review row must state the floor as Review's table score against Implementation's, got: $row"
 grep -qiE 'implementation' <<<"$row" || fail "S193/AC1 — the Review row must anchor on Implementation, got: $row"
-if grep -qiE 'different model (from|than)|genuinely different' <<<"$row"; then
-  fail "S193/AC1 — the Review row still requires a different model: $row"
-fi
 
 # the #244 paragraph stays as history and says it was reversed
 para_has_all "$mc" 'Resolved contradiction \(#244' '#392' '(revers|superseded|replaced)' \
@@ -54,8 +66,10 @@ para_has_all "$mc" 'Resolved contradiction \(#244' '#392' '(revers|superseded|re
 grep -qE 'stage=Review.*floor-basis="' "$mc" \
   || fail "S193/AC9 — model-choice's marker format does not show floor-basis on the Review marker"
 templates="$(test_source_match -E 'model-record: stage=' "$mc")"
-if grep -qE 'effort=' <<<"$templates"; then
-  fail "S193/#424 — model-choice's marker templates still carry effort: $(grep -E 'effort=' <<<"$templates" | head -2)"
+# #735: launch-effort="<label>" is the one attribute shown; the legacy effort= is not
+legacy_templates="$(sed 's/launch-effort=//g' <<<"$templates")"
+if grep -qE 'effort=' <<<"$legacy_templates"; then
+  fail "S193/#424 — model-choice's marker templates still carry the legacy effort attribute: $(grep -E 'effort=' <<<"$legacy_templates" | head -2)"
 fi
 if grep -qE 'stage=Review.*same-model-exception="<' "$mc"; then
   fail "S193/R3 — model-choice's marker format still offers same-model-exception"
@@ -71,11 +85,11 @@ if para_has_all "$mc" 'model-record-gate' 'flags[^.]*(lower|below)[^.]*effort|(l
   || para_has_all "$mc" 'compliance-evidence' 'effort not lower'; then
   fail "S193/#424 — model-choice still says a script flags or checks a lower effort"
 fi
-para_has_all "$mc" '(different|differ)' 'models?' '(no ordering|ordering|not machine.checked|cannot rank|can.t rank)' \
-  || fail "S193/AC4 — model-choice must say two different models have no ordering a script can check"
-# #424: no effort values are documented any more (the paragraph is gone)
-if para_has_all "$mc" 'effort' 'low' 'medium' 'high' 'unknown' && grep -qE 'effort="(unknown|<)' "$mc"; then
-  fail "S193/#424 — model-choice still documents effort values for the marker"
+# #735: the "no ordering a script can check" statement is retired (A97: the table orders two models)
+# #424, narrowed by #735: no legacy effort="unknown" or effort="<...>" attribute is documented; launch-effort is
+mc_legacy="$(sed 's/launch-effort=//g' "$mc")"
+if grep -qE 'effort="unknown"' "$mc" || grep -qE 'effort="<' <<<"$mc_legacy"; then
+  fail "S193/#424 — model-choice still documents effort values for the legacy marker attribute"
 fi
 # human decision 4: the full id is documented, not required
 para_has_all "$mc" '(full|complete) (model )?(id|identifier)' '(platform|reports)' \
@@ -87,11 +101,8 @@ if para_has_all "$mc" 'alias' '(opus|short|abbreviat)' 'effort'; then
 fi
 
 # --- pre-merge-review --------------------------------------------------------
-para_has_all "$pmr" 'Review' 'at least as capable' 'Implementation' 'model' \
-  || fail "S193/AC1 — pre-merge-review's Model choice paragraph must state the floor: at least as capable as Implementation, on the model"
-if para_has_all "$pmr" 'at least as capable' 'Implementation' 'model and effort|effort together|and effort'; then
-  fail "S193/#424 — pre-merge-review's floor still pairs the model with effort"
-fi
+para_has_all "$pmr" 'Review' 'table score' 'Implementation' \
+  || fail "S193/AC1 — pre-merge-review's Model choice paragraph must state the floor: Review's table score against Implementation's looked-up table score (#735, #699)"
 if para_has_all "$pmr" 'different from' 'at least as skilled'; then
   fail "S193/AC1 — pre-merge-review still says 'different from, and at least as skilled as'"
 fi
