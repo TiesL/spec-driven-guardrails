@@ -28,9 +28,9 @@ point.
 - #735: Add the live score table `policy/MODEL-SCORES.md` (one row per model
   and effort, each with its Read date and Index version), the runtime-id
   mapping `policy/model-ids.tsv` and the lookup Module `lib/model-scores.sh`.
-  The `model-choice` and `pre-merge-review` skills and OR28, OR29 and OR31
-  state each stage's floor as a floor score against the table, not
-  qualitatively; Review's floor score is Implementation's looked-up score, and
+  The `model-choice` skill and OR28 state each stage's floor as a floor score
+  against the table, and `pre-merge-review` states the Review stage's floor
+  that way; Review's floor score is Implementation's looked-up score, and
   Review's score must be at least that (#699 tightens this). Every dispatch
   sets the effort, and the `model-record` marker records it as `launch-effort`
   (`model-record-emit.sh --launch-effort`). `role-process.sh launch` requires
@@ -69,8 +69,9 @@ skills, scripts, policy files and `ORCHESTRATOR.md` reach them through the
 symlinked checkout. An adopter pinned to a tag sees none of this before
 pinning v0.12.0. Codex adopters (`adopt.sh --runtime codex`) keep a managed
 `AGENTS.md` workflow block that this release does not change. Codex sessions do
-not run `pending-changes.sh` at start, so Codex adopters should run it from the
-checkout to see the two questions. A Codex project that answered
+not run `pending-changes.sh` at start, so Codex adopters should run
+`pending-changes.sh <project>` from the checkout, with their project as the
+argument, to see the two questions. A Codex project that answered
 `process-multi-agent-roles` yes holds a copy of `ORCHESTRATOR.md` in its
 `AGENTS.md` core block, which #735 and #699 changed (OR28, OR29, OR31), so
 those adopters should re-run `adopt.sh --runtime codex`. Codex adopters using
