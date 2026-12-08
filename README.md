@@ -12,7 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
-| `v0.12.0` | 2026-12-08 | Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use another model @ effort w/ table score > Implementation. |
+| `v0.12.0` | 2026-12-08 | Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. |
 | `v0.11.0` | 2026-12-05 | Less waiting on CI: two of the slowest test scenarios run in under half the time, and the macOS CI job's three parallel shards are now balanced by measured test time. |
 | `v0.10.0` | 2026-12-02 | Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. |
 | `v0.9.0` | 2026-11-30 | Process hygiene: work is checkpointed on `wip/<issue>-<slug>` branches and only checked heads reach the PR; the orchestrator core is always loaded; temporary role resources are removed only after safety checks. |
