@@ -9,7 +9,8 @@
 # same lookups, same gap handling), so the mutation does not depend on how the Developer words the predicate.
 #   M-ge:    the identity check first, then pass on `>=` (equal scores on two models pass).
 #   M-noid:  no identity check, pass on `>` (the same table model at a higher score passes).
-#   M-735:   the Module of the base commit 416d35d (the #735 predicate: `>=`, no identity check), read with git show.
+#   M-735:   the Module of the base commit 416d35d (the #735 predicate: `>=`, no identity check), read from the tracked snapshot
+#            test/fixtures/model-scores-735-base.sh (the release squash makes 416d35d unreachable; S412's snapshot precedent, 6a37dc1).
 # The control is the real Module: it breaks no arm, and the gate prints the #699 findings. Each mutant must break the arm that names its condition.
 
 set -uo pipefail
@@ -60,8 +61,15 @@ EOF
 mutant "$SANDBOX/m-ge.sh" yes -ge
 mutant "$SANDBOX/m-noid.sh" no -gt
 mutant "$SANDBOX/m-ident.sh" yes -gt   # the mutant scaffolding itself, with the #699 rule: must break nothing
-git -C "$TEST_REPO_ROOT" show 416d35da38be2e0107b185790f022525cc156566:lib/model-scores.sh >"$SANDBOX/m-735.sh" 2>/dev/null \
-  || fail "S985 — the base commit's Module (416d35da38be2e0107b185790f022525cc156566:lib/model-scores.sh) cannot be read"
+# M-735: the snapshot's blob (everything after its 5-line header) is the #735 Module; its SHA-256 is checked, so no commit has to be reachable.
+snap="$TEST_REPO_ROOT/test/fixtures/model-scores-735-base.sh"
+snap_sha256=ac9f47b429536b015a5bd98327002de74e27d6669e1c73378684e574738a18dc # sha256 of 416d35d:lib/model-scores.sh
+sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+if [ -r "$snap" ] && [ "$(tail -n +6 "$snap" | sha256_of)" = "$snap_sha256" ]; then
+  tail -n +6 "$snap" >"$SANDBOX/m-735.sh"
+else
+  fail "S985 — the tracked snapshot of the #735 Module (test/fixtures/model-scores-735-base.sh) is missing or differs from the recorded SHA-256"
+fi
 
 # broken <module file>: runs S974's arms against it and prints each broken arm, one per line.
 broken() {
