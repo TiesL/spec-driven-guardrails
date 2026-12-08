@@ -217,7 +217,9 @@ for mode in $modes; do
     UTF8) rf_out="$(cd "$RF_PLAIN" && env LC_ALL="$MD_UTF8" LANG="$MD_UTF8" PATH="$RF_BIN:$PATH" "$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh" 246 2>/dev/null)" ;;
     LANG) rf_out="$(cd "$RF_PLAIN" && env -u LC_ALL LANG="$MD_UTF8" PATH="$RF_BIN:$PATH" "$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh" 246 2>/dev/null)" ;;
   esac
-  [ -z "$rf_out" ] || fail "S204 gate [$mode] — five emitted markers must give no finding, got: '$rf_out'"
+  # #735: the Review/Implementation pair check is S976's; this arm asks whether the gate READS the emitted lines (no near-miss, no absence, no missing floor-basis)
+  rf_out="$(printf '%s\n' "$rf_out" | grep -v '^model-record: stage=Review floor not ' || true)"
+  [ -z "$(printf '%s' "$rf_out" | tr -d '[:space:]')" ] || fail "S204 gate [$mode] — five emitted markers must give no reader finding, got: '$rf_out'"
 done
 
 # ---------------------------------------------------------------------------

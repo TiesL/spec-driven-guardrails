@@ -3,13 +3,19 @@
 # `model-record` marker line, so nobody types one (#402, A26).
 #
 # Usage:
-#   model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--floor-basis <sentence>]
+#   model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--launch-effort <label>] [--floor-basis <sentence>]
 #
 # The orchestrator puts this command in each dispatch prompt with --role
 # filled in; the role adds --model with its own exact model id (the
 # Reviewer also adds --floor-basis, in single quotes) and pastes the output,
 # unchanged, as the first line of its report. The format itself is owned by
 # the model-choice skill ("Machine-readable form").
+#
+# --launch-effort <label> records the effort the dispatch set, as the
+# `launch-effort` attribute (#735, A95). Only the dispatcher that set it puts
+# it in the command (the orchestrator, OR31; role-process.sh); a role never adds
+# it from its own guess. <label> is one of the score table's labels: max,
+# xhigh, high, medium, low, non-reasoning. Anything else is refused.
 #
 # --effort is accepted and ignored for one release (#424, A33/A33a): effort is
 # no longer recorded, and a stale prompt in an adopted project keeps working;
@@ -42,14 +48,14 @@ fi
 # shellcheck source=../../lib/model-record.sh
 . "$own_dir/../../lib/model-record.sh"
 
-usage="usage: model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--floor-basis <sentence>]"
-role="" stage="" model="" fb=""
-have_role=0 have_stage=0 have_model=0 have_fb=0 saw_effort=0
+usage="usage: model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--launch-effort <label>] [--floor-basis <sentence>]"
+role="" stage="" model="" fb="" launch=""
+have_role=0 have_stage=0 have_model=0 have_fb=0 have_launch=0 saw_effort=0
 
 while [ $# -gt 0 ]; do
   flag="$1"
   case "$flag" in
-    --role | --stage | --model | --effort | --floor-basis) : ;;
+    --role | --stage | --model | --effort | --launch-effort | --floor-basis) : ;;
     *)
       echo "model-record-emit: unknown argument '$flag'. $usage" >&2
       exit 2
@@ -65,7 +71,7 @@ while [ $# -gt 0 ]; do
   # flag (`--model --floor-basis`), never a value (A33a, #404 item 3); a value
   # that merely starts with `--` is allowed
   case "$value" in
-    --role | --stage | --model | --effort | --floor-basis)
+    --role | --stage | --model | --effort | --launch-effort | --floor-basis)
       echo "model-record-emit: $flag's value is '$value', which is one of this command's flags: a value is missing. $usage" >&2
       exit 2
       ;;
@@ -85,6 +91,10 @@ while [ $# -gt 0 ]; do
       ;;
     --effort)
       saw_effort=1 # ignored (#424)
+      ;;
+    --launch-effort)
+      [ "$have_launch" -eq 0 ] || { echo "model-record-emit: --launch-effort given twice" >&2; exit 2; }
+      have_launch=1 launch="$value"
       ;;
     --floor-basis)
       [ "$have_fb" -eq 0 ] || { echo "model-record-emit: --floor-basis given twice" >&2; exit 2; }
@@ -109,11 +119,10 @@ if [ "$have_role" -eq 1 ]; then
   fi
 fi
 
-if [ "$have_fb" -eq 1 ]; then
-  line="$(marker_emit "$stage" "$model" "$fb")" || exit 2
-else
-  line="$(marker_emit "$stage" "$model")" || exit 2
-fi
+set -- "$stage" "$model"
+[ "$have_fb" -eq 0 ] || set -- "$@" "$fb"
+[ "$have_launch" -eq 0 ] || set -- --launch-effort "$launch" "$@"
+line="$(marker_emit "$@")" || exit 2
 [ "$saw_effort" -eq 0 ] || echo "effort is no longer recorded (#413); drop --effort from your prompt" >&2
 printf '%s\n' "$line"
 exit 0

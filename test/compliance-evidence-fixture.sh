@@ -100,9 +100,10 @@ run_build_fake_gh() {
 # case only checks the stable lead-in, so one label edit does not turn every
 # collector arm red.
 GATE1="Per-stage model recorded (Discovery, Planning, Test, Implementation)"
-GATE2="Review at least as capable as Implementation (same model: the floor is met on the model alone; different models: recorded judgment, not machine-checked)"
+# #699 (A97 addendum 6, section 2): gate 2's label states the strict-and-different rule.
+GATE2="Review more capable than Implementation (Review's score in the score table strictly higher than Implementation's, on a different table model)"
 GATE1_LEAD="Per-stage model"
-GATE2_LEAD="Review at least as capable as Implementation"
+GATE2_LEAD="Review more capable than Implementation"
 GATE3="Quality review before merge, with findings in the PR"
 GATE4="CI green"
 GATE5="Traceability link 3 (PR ↔ issue)"

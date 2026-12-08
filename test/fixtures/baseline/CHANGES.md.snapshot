@@ -384,29 +384,36 @@ the shared parser warns if it has no `Applies if`.
 - **Question:** Must every PR in this project get a quality review before the merge, with findings in the PR?
 - **Default:** yes
 - **Applies if:** always
-- **Meaning version:** 4 — #424 (A33/A33a; effort removed, #413) moved the
-  floor onto the model alone: effort is neither chosen nor checked, so the
-  gate's lower-effort finding is gone and a legacy `effort` attribute is
-  read and ignored. v3 (#392) had replaced the different-model
-  requirement: Review is at least as capable as Implementation, the
-  cheapest option that clears it; the Review marker records why in
-  `floor-basis`; `same-model-exception` is retired. A project that
-  answered at v3, v2 or v1 is re-surfaced to re-confirm (#254).
-- **Yes means:** before the merge, a review runs with fresh context, on a
-  model at least as capable as the Implementation stage's, weighed against
-  cost (a different model is not required). The floor is judged on the
-  model: effort is neither chosen nor checked, because the dispatch tool
-  takes no effort argument. The accepted risk: the same model at a lower
-  effort meets the floor, and nothing flags it. Revisit when the dispatch
-  tool gains an effort parameter. The Review `model-record` marker carries
+- **Meaning version:** 5 — #735 and #699 (A95-A97; epic #907): the score
+  table drives the Review floor. Review's table score, looked up in
+  `policy/MODEL-SCORES.md` through `policy/model-ids.tsv` at the effort each
+  marker records as `launch-effort`, must be strictly higher than
+  Implementation's, on a different table model (#699), and
+  `model-record-gate.sh` and `compliance-evidence.sh` check that pair. v4
+  (#424, #413) had judged the floor on the model with no effort. v3 (#392) had
+  replaced the different-model requirement: Review is at least as capable as
+  Implementation, the cheapest option that clears it; the Review marker
+  records why in `floor-basis`; `same-model-exception` is retired. A project
+  that answered at v4, v3, v2 or v1 is re-surfaced to re-confirm (#254).
+- **Yes means:** before the merge, a review runs with fresh context, with a
+  model and effort whose score in the tracked score table is strictly higher
+  than the Implementation stage's looked-up score, on a different table
+  model, weighed against cost; the same model at another effort does not
+  count. An effort counts only where the dispatch set it and
+  the marker records it as `launch-effort`; the model and the effort are
+  self-reported. The Review `model-record` marker carries
   `floor-basis="..."`: one sentence on why. `model-record-gate.sh` flags a
-  missing `floor-basis`. Only a record on its own line, starting in column 0,
-  counts; a value may not contain `"`, `<`, `>` or a control character. It can't rank two different models, so that stays
-  the Reviewer's recorded judgment. The review always checks complexity
-  and dependencies (basic hygiene), plus exactly the NFRs whose
-  corresponding `spec-*` question this project answered "yes" to.
-  Findings go into the PR; every finding is either resolved or recorded
-  under *Technical debt* in the PRD.
+  missing `floor-basis`, a pair whose Review score is not strictly higher
+  than Implementation's or that is the same table model on both sides, and
+  a pair it cannot look up (a missing entry, or a
+  Review without `launch-effort`); these findings do not block. Only a
+  record on its own line, starting in column 0, counts; a value may not
+  contain `"`, `<`, `>` or a control character. When no choice clears the
+  floor, or a lookup fails, the choice goes to the maintainer. The review
+  always checks complexity and dependencies (basic hygiene), plus exactly
+  the NFRs whose corresponding `spec-*` question this project answered
+  "yes" to. Findings go into the PR; every finding is either resolved or
+  recorded under *Technical debt* in the PRD.
 - **Reaches session:** always-loaded: WORKFLOW.md, hook: hooks/git-guardrails, gate: skills/pre-merge-review/model-record-gate.sh
 - **PR:** https://github.com/TiesL/claude-workflow/pull/5
 
@@ -492,21 +499,29 @@ the shared parser warns if it has no `Applies if`.
   Planning, Test authoring, Implementation, Review) — not only at review?
 - **Default:** yes
 - **Applies if:** always
-- **Meaning version:** 2 — #424 (A33/A33a; #413): effort is no longer recorded.
-  The marker carries the model only; a project that answered under v1 is
-  re-surfaced to re-confirm (#254).
+- **Meaning version:** 3 — #735 (A95-A97; epic #907): the score table
+  drives the choice. Each floor is stated as a floor score against
+  `policy/MODEL-SCORES.md`, the evidence is the table's exact entry for the
+  model and the effort, and an effort counts only where the dispatch set it
+  (`launch-effort`). v2 (#424) had taken effort out of the marker. A project
+  that answered under v2 or v1 is re-surfaced to re-confirm (#254).
 - **Yes means:** each stage's floor is assessed on that stage's own
-  demands, never inherited from a previous stage's model, and stated
-  qualitatively — never a model name or tier — so the rule doesn't go
-  stale as new models ship. Above that floor, the cheapest model that
-  clears it. Every stage after Discovery anchors its floor to whichever
-  model handled the stage before it (Review already worked this way);
+  demands, never inherited from a previous stage's model, and stated as a
+  floor score against the tracked score table; no skill or rule fixes a
+  model, tier or score, so the rule doesn't go stale as new models ship. A
+  choice is eligible when its exact table entry (model and effort) scores at
+  least the floor score; among those, cost decides: the cheapest choice that
+  clears it. Model and effort are an estimate per job, trading quality
+  against token efficiency, not fixed per role. Review's floor score is
+  Implementation's looked-up score, which the Review must beat strictly on a
+  different table model (#699); authors (Developer, QA) should run on a
+  less capable model than the Review, as a preference, not a floor.
   Discovery, having no predecessor, floors directly on the task's own
-  demands. Every stage records which model was used, always — see the
-  `model-choice` skill. The floor is judged on the model: effort is
-  neither chosen nor checked, because the dispatch tool takes no effort
-  argument. The accepted risk: the same model at a lower effort meets the
-  floor. Revisit when the dispatch tool gains an effort parameter.
+  demands. Every stage records which model was used, always, with the floor,
+  the floor score, the selected table entry, its score and the cost reason —
+  see the `model-choice` skill. Every dispatch sets the effort, and the
+  marker records it as `launch-effort`; without one, an author counts at its
+  model's highest row and a Review refers.
 - **Reaches session:** always-loaded: WORKFLOW.md, gate: skills/pre-merge-review/model-record-gate.sh
 - **PR:** https://github.com/TiesL/spec-driven-guardrails/pull/236
 

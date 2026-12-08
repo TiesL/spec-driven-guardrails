@@ -15,6 +15,13 @@
 RP_WORK_ITEM=716
 RP_CLAUDE_MODEL="claude-sonnet-5-5"
 RP_CODEX_MODEL="gpt-5-codex"
+# N1 (A95, A97 addendum 3): every launch pins the effort. `launch` requires
+# `--effort <label>`, one of low|medium|high|xhigh|max; rp_launch passes
+# $RP_EFFORT, and the marker block's command ends in `--launch-effort $RP_EFFORT`
+# (a resume copies the run's effort, so $RP_EFFORT must not change between a
+# launch and its resume). A case that tests the flag itself sets RP_EFFORT or
+# calls rp_run launch directly.
+RP_EFFORT="high"
 
 # rp_init: builds $RP (= $RC of route-child-helpers) with
 #   bin/        stubs claude, codex, gh and a git shim (all record argv)
@@ -359,7 +366,7 @@ rp_report() {
 }
 
 # rp_launch <role> <runtime> <target> [launch args before the prompt...]
-# Runs a conforming launch; sets RP_RUN (absolute run dir) and RP_SESSION from
+# Runs a conforming launch (with --effort $RP_EFFORT); sets RP_RUN (absolute run dir) and RP_SESSION from
 # the printed run= and session= lines, plus rp_st/rp_out/rp_err.
 rp_launch() {
   local role="$1" runtime="$2" target="$3" model prompt
@@ -368,7 +375,7 @@ rp_launch() {
   [ "$runtime" = codex ] && model="$RP_CODEX_MODEL"
   prompt="$(rp_prompt "$role" "" "$role-$RANDOM")"
   RP_PROMPT="$prompt"
-  rp_run launch --runtime "$runtime" --model "$model" --target "$target" "$@" "$prompt"
+  rp_run launch --runtime "$runtime" --model "$model" --effort "$RP_EFFORT" --target "$target" "$@" "$prompt"
   RP_RUN="$(printf '%s\n' "$rp_out" | sed -n 's/^run=//p' | head -n 1)"
   RP_SESSION="$(printf '%s\n' "$rp_out" | sed -n 's/^session=//p' | head -n 1)"
   case "$RP_RUN" in
@@ -527,11 +534,12 @@ rp_role_stage() {
   esac
 }
 
-# rp_emit_cmd <role> [sdg-path] [profile-file]: the command the block holds:
-# the role's claude allow row ending in /model-record-emit.sh *), {SDG}
-# resolved, Bash( and the trailing " *)" removed, then --role/--stage.
+# rp_emit_cmd <role> [effort] [sdg-path] [profile-file]: the command the block
+# holds: the role's claude allow row ending in /model-record-emit.sh *), {SDG}
+# resolved, Bash( and the trailing " *)" removed, then --role/--stage and
+# --launch-effort <effort> (N1: the run's effort; default $RP_EFFORT).
 rp_emit_cmd() {
-  local role="$1" sdg="${2:-$RP_SDG}" prof="${3:-$RP_SDG/skills/role-contracts/process-profiles.tsv}" r rt kind item
+  local role="$1" effort="${2:-$RP_EFFORT}" sdg="${3:-$RP_SDG}" prof="${4:-$RP_SDG/skills/role-contracts/process-profiles.tsv}" r rt kind item
   while IFS=$'\t' read -r r rt kind item || [ -n "$r" ]; do
     [ "$r" = "$role" ] && [ "$rt" = claude ] && [ "$kind" = allow ] || continue
     case "$item" in
@@ -539,7 +547,7 @@ rp_emit_cmd() {
         item="${item//\{SDG\}/$sdg}"
         item="${item#Bash(}"
         item="${item% \*)}"
-        printf '%s --role %s --stage %s' "$item" "$role" "$(rp_role_stage "$role")"
+        printf '%s --role %s --stage %s --launch-effort %s' "$item" "$role" "$(rp_role_stage "$role")" "$effort"
         return 0
         ;;
     esac
@@ -547,13 +555,13 @@ rp_emit_cmd() {
   return 1
 }
 
-# rp_marker_block <role>: the block of addendum 2, byte for byte (it starts
+# rp_marker_block <role> [effort]: the block of addendum 2, byte for byte (it starts
 # with an empty line and ends with a newline). The Reviewer's paragraph also
 # names --floor-basis; its line wrapping is the Developer's, so the Reviewer's
 # block is compared with whitespace collapsed (rp_block_eq).
 rp_marker_block() {
   local role="$1" c add
-  c="$(rp_emit_cmd "$role")" || return 1
+  c="$(rp_emit_cmd "$role" "${2:-$RP_EFFORT}")" || return 1
   add='`--model <your exact model id>`. Any other form is refused by your'
   [ "$role" != Reviewer ] || add='`--model <your exact model id>` and `--floor-basis '"'"'<one sentence>'"'"'`. Any other form is refused by your'
   printf '\n## Your model-record command (added by the launcher)\n\n'

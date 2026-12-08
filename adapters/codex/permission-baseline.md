@@ -247,12 +247,13 @@ Source: the accepted Architect recommendation on #594, building on #590.
   The hook matches every Bash call; `--merge-only` is decided inside the program.
   Trust therefore authorizes execution of this code, beyond the merge policy itself.
 - `adopt.sh --runtime codex --hooks` installs a self-contained copy in the real directory
-  `<project>/.codex/sdg-guard/`. Its ten files are `hooks/git-guardrails`,
+  `<project>/.codex/sdg-guard/`. Its thirteen files are `hooks/git-guardrails`,
   `hooks/read-command.py`, `hooks/rules.sh`, `lib/markdown.sh`, `lib/changes.sh`,
   `lib/model-record.sh`, `lib/model-record-epic.py`,
   `skills/pre-merge-review/model-record-gate.sh`,
-  `skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py`, keeping
-  sibling `hooks/`, `lib/` and `skills/pre-merge-review/` directories. `MANIFEST`
+  `skills/pre-merge-review/scenario-gate.sh`, `lib/link2.py`,
+  `lib/model-scores.sh`, `policy/MODEL-SCORES.md` and `policy/model-ids.tsv`, keeping
+  sibling `hooks/`, `lib/`, `policy/` and `skills/pre-merge-review/` directories. `MANIFEST`
   records source revision, sha256 and mode; installation provenance owns its digest.
   The copy runs independently of `.guardrails/source`. Source edits reach the hook
   only after a reviewed merge and explicit refresh by TiesL outside the sandbox.
@@ -261,6 +262,10 @@ Source: the accepted Architect recommendation on #594, building on #590.
   In a project whose `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes, the
   bundled guard's link-2 step runs the bundled `scenario-gate.sh`, which needs `lib/link2.py`;
   without either file that step is skipped with no warning (#767). Other projects are unchanged.
+  The bundled gate checks the Review pair through the bundled `lib/model-scores.sh`
+  against the bundled `policy/MODEL-SCORES.md` and `policy/model-ids.tsv`; a score or
+  mapping refresh reaches the installed guard only with the next explicit refresh, and
+  `--status` reports the bundle `stale` until then (#735).
 - [A] Codex protects `.codex` and its contents inside writable roots. Offline tests
   establish installation and guard parity, never this protection. Adoption refuses
   symlinked `.codex`, `sdg-guard` and any inner symlink before writes. An unrecorded
