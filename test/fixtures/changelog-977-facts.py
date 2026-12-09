@@ -128,6 +128,7 @@ VERDICT = re.compile(r"\bverdicts?\b", re.I)
 SCOPE = re.compile(r"\b(?:neither|both|either|each|any)\b|codex refresh|--hooks|\bbundle\b", re.I)
 QUALIFIER = re.compile(r"\b(?:except|unless|but|apart from|other than|only|one|exactly)\b"
                        r"|role-played|not-a-work-item|process-multi-agent-roles", re.I)
+KEEP = re.compile(r"\b(?:keeps?|kept|retains?|still|continues?)\b", re.I)
 MUST = re.compile(r"\b(?:must|have to|has to|need to|needs to|required|requires?)\b", re.I)
 CODEX_FACTS = ["n1-condition-roles-answered-yes", "n2-condition-not-a-work-item-record",
                "n3-stale-bundle-keeps-role-played", "n4-guard-blocks-on-it",
@@ -163,6 +164,19 @@ def occurrences(clauses, pattern):
     return out
 
 
+def keeps_the_finding(sentence):
+    """A sentence that names role-played and has a stale clause that keeps it ("a stale
+    bundle keeps it"), though the clause itself does not repeat the name."""
+    clauses = cut(sentence, True)
+    if all(neg for _, _, neg in occurrences(clauses, ROLE)):
+        return False
+    for clause in clauses:
+        kept = KEEP.search(clause)
+        if kept and STALE.search(clause) and not NEG.search(clause[:kept.start()][-40:]):
+            return True
+    return False
+
+
 def codex_missing(sentences):
     clauses = [c for s in sentences for c in cut(s, True)]
     roles = occurrences(clauses, ROLE)
@@ -170,7 +184,8 @@ def codex_missing(sentences):
         "n1-condition-roles-answered-yes": any(
             "process-multi-agent-roles" in s and re.search(r"\byes\b", s, re.I) for s in sentences),
         "n2-condition-not-a-work-item-record": any("not-a-work-item" in s for s in sentences),
-        "n3-stale-bundle-keeps-role-played": any(st == "stale" and not neg for _, st, neg in roles),
+        "n3-stale-bundle-keeps-role-played": any(st == "stale" and not neg for _, st, neg in roles)
+        or any(keeps_the_finding(sent) for sent in sentences),
         "n4-guard-blocks-on-it": any(
             not neg and (st == "stale" or re.search(ROLE, c, re.I))
             for c, st, neg in occurrences(clauses, BLOCK)),
@@ -310,8 +325,11 @@ NOTE_D = ("Neither Codex refresh changes a merge verdict in the adopter's own re
           "of the `--hooks` refresh: in a project that answers `process-multi-agent-roles` yes, a PR whose "
           "issue holds a `not-a-work-item` record keeps the stale gate's `role-played: stages missing` "
           "finding, on which the guard blocks, and a refreshed gate waives it.")
+NOTE_E = ("A refreshed bundle's gate waives the `role-played: stages missing` finding for a `not-a-work-item` "
+          "record in a project that answers `process-multi-agent-roles` yes; a stale bundle keeps it, and the "
+          "guard blocks on it. Refreshing the managed `AGENTS.md` block changes no merge verdict.")
 CODEX_PASS = {"A": BASE + " " + NOTE_A, "B": BASE + " " + NOTE_B, "C": BASE + " " + NOTE_C,
-              "D": BASE + " " + NOTE_D}
+              "D": BASE + " " + NOTE_D, "E": BASE + " " + NOTE_E}
 
 
 def sub(text, old, new):

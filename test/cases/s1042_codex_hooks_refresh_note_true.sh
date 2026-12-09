@@ -116,7 +116,7 @@ assert_contains "S1042 — the refreshed gate" "$waiver" "$fresh_gate"
 missing="$(python3 -I "$facts" "$changelog" codex 2>&1)" \
   || { fail "S1042 — the Codex part of the v0.13.0 adopter paragraph cannot be read: $missing"; missing=""; }
 if [ -n "$missing" ]; then
-  fail "S1042 — the v0.13.0 note on the Codex --hooks refresh does not state: $(printf '%s' "$missing" | tr '\n' ' ')(the runs above: the stale gate prints 'role-played: stages missing:' and the guard blocks on it, the refreshed gate waives it)"
+  fail "S1042 — the v0.13.0 note on the Codex --hooks refresh does not state: $(printf '%s' "$missing" | tr '\n' ' ') (the runs: the stale gate prints 'role-played: stages missing:' and the guard blocks on it, the refreshed gate waives it)"
 fi
 
 # The classifier itself: wordings that must pass and wordings that must not.
