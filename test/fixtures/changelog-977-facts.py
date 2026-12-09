@@ -7,7 +7,7 @@ Usage:
       state, one per line (nothing printed: all stated). The Codex part runs from the
       first sentence of the adopter paragraph (the text of the section outside the
       `- #NNN` entries) that mentions Codex, `--hooks`, the bundle, `role-played`, a
-      merge verdict or the hook, to the last such sentence.
+      `not-a-work-item` record, a merge verdict or the hook, to the last such sentence.
   changelog-977-facts.py <CHANGELOG.md> generated <path>...
       the violations of the AC8 facts, one per line "#NNN: <fact>: <detail>" (nothing
       printed: none). <path>... are the files the generator writes (the oracle, which
@@ -106,7 +106,7 @@ def cut(text, clauses):
 
 # --- AC7: the Codex part of the adopter paragraph --------------------------
 
-RELATED = re.compile(r"codex|--hooks|\bbundle\b|role-played|merge verdict|git-guardrails", re.I)
+RELATED = re.compile(r"codex|--hooks|\bbundle\b|role-played|not-a-work-item|merge verdict|git-guardrails", re.I)
 STALE = re.compile(r"\b(?:stale|unrefreshed|outdated|out of date|old|older)\b"
                    r"|\bbefore (?:the|a|that|its|your|you) (?:refresh|re-?run)"
                    r"|\buntil (?:the|a|it|you|they|that)\b[^,;]{0,40}\b(?:refresh|re-?run)", re.I)
@@ -130,7 +130,38 @@ QUALIFIER = re.compile(r"\b(?:except|unless|but|apart from|other than|only|one|e
                        r"|role-played|not-a-work-item|process-multi-agent-roles", re.I)
 KEEP = re.compile(r"\b(?:keeps?|kept|retains?|still|continues?)\b", re.I)
 MUST = re.compile(r"\b(?:must|have to|has to|need to|needs to|required|requires?)\b", re.I)
+NAWI = re.compile(r"\bnot-a-work-item\b", re.I)
+VALID_RECORD = re.compile(r"\bvalid\b[^.;]{0,60}\bnot-a-work-item\b[^.;]{0,30}\brecord\b"
+                          r"|\bvalid\s+record\b[^.;]{0,60}\bnot-a-work-item\b", re.I)
+MARKER = re.compile(r"\b(?:stage|model[- ]record|Discovery|Planning|Test|Implementation|Review)\s+markers?\b"
+                    r"|\bmodel-records?\b(?![-.])", re.I)
+STAGES = r"(?:Discovery|Planning|Test|Implementation|Review)"
+STAGE_LIST = re.compile(r"\b" + STAGES + r"(?:\s*(?:,\s*(?:and\s+)?|(?:and|or)\s+)" + STAGES + r")+"
+                        r"\b|\b(?:all five|five|5)\s+stages\b", re.I)
+EXAMPLE = re.compile(r"\b(?:for example|e\.g\.|for instance|such as)\b|\bexample\s*:", re.I)
+MARKER_INDEPENDENT = re.compile(r"\b(?:regardless of|independent of|whether or not)\b"
+                                r"|\b(?:stage )?markers? (?:do not matter|are irrelevant)\b", re.I)
+MISSING = re.compile(r"\bstages missing\b", re.I)
+ONE_TEXT = re.compile(r"\bstages in one text\b", re.I)
+VARIABLE_STAGES = re.compile(r"\bstages (?:that |which )?(?:have|with) no record(?:s)?(?: of their own)?\b"
+                             r"|\bstages without (?:a |their own )?record(?:s)?\b", re.I)
+ISSUE = re.compile(r"\bissues?\b", re.I)
+ISSUE_COMMENT = re.compile(r"\bcomments?\b[^.;]{0,50}\bissues?\b"
+                           r"|\bissues?'?s?\b[^.;]{0,30}\bcomments?\b", re.I)
+CLOSING_ISSUE = re.compile(r"\bclos(?:e|es|ed|ing)\b", re.I)
+PR_PLACE = re.compile(r"\b(?:on|in)\s+(?:the |a |its )?(?:PR|pull request)(?:\s+itself)?\b"
+                      r"|\b(?:PR|pull request)(?:'s)?(?:\s+own)?\s+(?:description|comments?|reviews?)\b", re.I)
+PR_ALLOW = re.compile(r"\b(?:unblocks?|clears?)\s+(?:the |a )?(?:PRs?|pull requests?|merges?)\b"
+                      r"|" + ALLOW + r"\s+(?:the |a |any )?(?:PRs?|pull requests?|merges?|it)\b"
+                      r"|\b(?:PRs?|pull requests?|merges?)\b[^,;]{0,70}\b(?:pass(?:es)?|go(?:es)? through|can merge)\b",
+                      re.I)
+RECORD_ALONE = re.compile(r"\b(?:alone|by itself|on its own|is enough|is sufficient)\b", re.I)
+UNCHANGED_CLAIM = re.compile(
+    r"\b(?:even|regardless of)\b[^.;]{0,70}(?:\b(?:no|without|invalid|missing)\b[^.;]{0,50}"
+    r"\b(?:valid record|record|role-played|finding)\b|\b(?:the )?record (?:is absent|is invalid)\b)", re.I)
 CODEX_FACTS = ["n1-condition-roles-answered-yes", "n2-condition-not-a-work-item-record",
+               "n2a-no-stage-marker-condition", "n2b-record-place-both-or-unspecified",
+               "n2c-stale-line-generic-or-both-forms", "n2d-no-verdict-change-on-record-alone",
                "n3-stale-bundle-keeps-role-played", "n4-guard-blocks-on-it",
                "n4b-stale-bundle-does-not-allow-the-pr", "n5-refreshed-bundle-waives-it",
                "n6-no-unqualified-no-verdict-claim", "n7-no-observed-codex-session",
@@ -177,13 +208,59 @@ def keeps_the_finding(sentence):
     return False
 
 
+def codex_condition_facts(sentences, clauses):
+    record_clauses = [c for c in clauses if NAWI.search(c)]
+    # A note can put the locations in a separate sentence ("The record can be ...").
+    location_clauses = record_clauses + [
+        c for c in clauses if re.search(r"\bthe record\b", c, re.I) and not NAWI.search(c)]
+    places = " ".join(location_clauses)
+    names_issue = bool(ISSUE.search(places))
+    names_pr_place = bool(PR_PLACE.search(places))
+    no_marker_condition = True
+    valid_stage_lists = True
+    for sentence in sentences:
+        example = EXAMPLE.search(sentence)
+        variable_stages = VARIABLE_STAGES.search(sentence)
+        for marker in MARKER.finditer(sentence):
+            if not (MARKER_INDEPENDENT.search(sentence) or (example and example.start() < marker.start())):
+                no_marker_condition = False
+        for stages in STAGE_LIST.finditer(sentence):
+            if (example and example.start() < stages.start()) or variable_stages:
+                continue
+            if re.search(ROLE, sentence[:stages.start()], re.I) or MISSING.search(sentence) or ONE_TEXT.search(sentence):
+                valid_stage_lists = False
+            else:
+                no_marker_condition = False
+
+    note = " ".join(sentences)
+    both_or_neither = bool(MISSING.search(note)) == bool(ONE_TEXT.search(note))
+    return {
+        "n2-condition-not-a-work-item-record": any(VALID_RECORD.search(c) for c in record_clauses),
+        "n2a-no-stage-marker-condition": no_marker_condition,
+        "n2b-record-place-both-or-unspecified": (
+            (not names_issue and not names_pr_place)
+            or (names_pr_place and ISSUE_COMMENT.search(places) and CLOSING_ISSUE.search(places)
+                and not re.search(r"\bissue(?:'s)? body\b", places, re.I))),
+        "n2c-stale-line-generic-or-both-forms": both_or_neither and valid_stage_lists,
+        "n2d-no-verdict-change-on-record-alone": not any(overstates_verdict_change(c) for c in clauses),
+    }
+
+
+def overstates_verdict_change(clause):
+    allows = PR_ALLOW.search(clause)
+    if allows and not NEG.search(clause[:allows.start()]):
+        if RECORD_ALONE.search(clause) or (NAWI.search(clause) and not re.search(ROLE, clause, re.I)):
+            return True
+    return bool(UNCHANGED_CLAIM.search(clause))
+
+
 def codex_missing(sentences):
     clauses = [c for s in sentences for c in cut(s, True)]
     roles = occurrences(clauses, ROLE)
     ok = {
         "n1-condition-roles-answered-yes": any(
             "process-multi-agent-roles" in s and re.search(r"\byes\b", s, re.I) for s in sentences),
-        "n2-condition-not-a-work-item-record": any("not-a-work-item" in s for s in sentences),
+        **codex_condition_facts(sentences, clauses),
         "n3-stale-bundle-keeps-role-played": any(st == "stale" and not neg for _, st, neg in roles)
         or any(keeps_the_finding(sent) for sent in sentences),
         "n4-guard-blocks-on-it": any(
@@ -308,28 +385,29 @@ BASE = ("Codex adopters (`adopt.sh --runtime codex`) should re-run `adopt.sh --r
         "release.")
 UNQUALIFIED = "Neither Codex refresh changes a merge verdict in the adopter's own repository."
 NOTE_A = ("The managed `AGENTS.md` block refresh changes no merge verdict. The `--hooks` refresh changes one: "
-          "in a project that answers `process-multi-agent-roles` yes, a pull request whose issue holds a "
+          "in a project that answers `process-multi-agent-roles` yes, a pull request with a valid "
           "`not-a-work-item` record is read differently by the two gates. A stale bundle's gate keeps the "
-          "`role-played: stages missing` finding, and the guard blocks on any `role-played:` line; a "
+          "`role-played:` finding, and the guard blocks on any `role-played:` line; a "
           "refreshed bundle's gate waives it, so the guard does not block.")
 NOTE_B = ("Refreshing the `--hooks` bundle changes one merge outcome, in a project that answers "
-          "`process-multi-agent-roles` yes: for a PR whose issue holds a `not-a-work-item` record, an old "
-          "bundle's gate still prints `role-played: stages missing: ...` and the guard blocks on it, while a "
-          "refreshed bundle waives the finding. Refreshing the managed `AGENTS.md` block changes no merge "
-          "verdict.")
-NOTE_C = ("Until the `--hooks` refresh, a stale bundle prints `role-played: stages missing: ...` for an "
-          "adoption PR (a project that answers `process-multi-agent-roles` yes and a PR whose issue holds a "
-          "`not-a-work-item` record), and the guard blocks on that line. After the refresh the gate waives it "
-          "and prints no `role-played:` line.")
+          "`process-multi-agent-roles` yes: for a PR with a valid `not-a-work-item` record, an old "
+          "bundle's gate still prints the `role-played:` finding and the guard blocks on it, while a "
+          "refreshed bundle waives the finding. The record can be on the PR itself or in a comment on "
+          "an issue it closes. Refreshing the managed `AGENTS.md` block changes no merge verdict.")
 NOTE_D = ("Neither Codex refresh changes a merge verdict in the adopter's own repository, except for one case "
-          "of the `--hooks` refresh: in a project that answers `process-multi-agent-roles` yes, a PR whose "
-          "issue holds a `not-a-work-item` record keeps the stale gate's `role-played: stages missing` "
+          "of the `--hooks` refresh: in a project that answers `process-multi-agent-roles` yes, a PR with "
+          "a valid `not-a-work-item` record keeps the stale gate's `role-played:` "
           "finding, on which the guard blocks, and a refreshed gate waives it.")
-NOTE_E = ("A refreshed bundle's gate waives the `role-played: stages missing` finding for a `not-a-work-item` "
+NOTE_E = ("A refreshed bundle's gate waives the `role-played:` finding for a valid `not-a-work-item` "
           "record in a project that answers `process-multi-agent-roles` yes; a stale bundle keeps it, and the "
           "guard blocks on it. Refreshing the managed `AGENTS.md` block changes no merge verdict.")
-CODEX_PASS = {"A": BASE + " " + NOTE_A, "B": BASE + " " + NOTE_B, "C": BASE + " " + NOTE_C,
-              "D": BASE + " " + NOTE_D, "E": BASE + " " + NOTE_E}
+NOTE_REVIEWED = ("The managed `AGENTS.md` block refresh changes no merge verdict. The `--hooks` refresh changes one "
+                 "merge outcome, in a project that answers `process-multi-agent-roles` yes, for a pull request that "
+                 "closes an issue holding one valid `not-a-work-item` record and no stage marker. A stale bundle's "
+                 "gate prints `role-played: stages missing: Discovery, Planning, Test, Implementation, Review` "
+                 "for that pull request, and the bundled guard's rule blocks `gh pr merge` on a `role-played:` line. "
+                 "A refreshed bundle's gate waives the finding and prints no `role-played:` line, so the guard's rule "
+                 "has no line to block on.")
 
 
 def sub(text, old, new):
@@ -338,7 +416,25 @@ def sub(text, old, new):
 
 
 def codex_controls():
-    a = CODEX_PASS["A"]
+    a = BASE + " " + NOTE_A
+    accepted = {
+        "no place specified": a,
+        "both record places": BASE + " " + NOTE_B,
+        "five stages only as an example": sub(
+            a, "A stale bundle's gate keeps",
+            "For example, with no stage marker the stale gate lists Discovery, Planning, Test, Implementation and Review. "
+            "A stale bundle's gate keeps"),
+        "both forms of the stale line": sub(a, "keeps the `role-played:` finding",
+                                            "keeps the `role-played:` finding "
+                                            "(`stages missing` or `stages in one text`)"),
+        "stage list depends on missing records": sub(
+            a, "keeps the `role-played:` finding",
+            "keeps the `role-played:` finding (`stages missing` or `stages in one text`)") + (
+                " For `stages missing`, the stale gate's `role-played:` line lists the stages that have no record "
+                "of their own."),
+        "qualified neither": BASE + " " + NOTE_D,
+        "refreshed outcome first, stale clause uses a pronoun": BASE + " " + NOTE_E,
+    }
     fail = {  # name -> (text, the facts it must lose, exactly)
         "the unqualified sentence alone (the release head)": (BASE + " " + UNQUALIFIED, [
             "n1-condition-roles-answered-yes", "n2-condition-not-a-work-item-record",
@@ -359,12 +455,12 @@ def codex_controls():
                                         ["n3-stale-bundle-keeps-role-played", "n5-refreshed-bundle-waives-it"]),
         "no waiver named": (sub(a, "; a refreshed bundle's gate waives it, so the guard does not block", ""),
                             ["n5-refreshed-bundle-waives-it"]),
-        "no role-played line named": (sub(a, "`role-played: stages missing` finding, and the guard blocks on any "
+        "no role-played line named": (sub(a, "`role-played:` finding, and the guard blocks on any "
                                              "`role-played:` line", "finding, and the guard blocks on it"),
                                       ["n3-stale-bundle-keeps-role-played"]),
         "the opt-in condition gone": (sub(a, "answers `process-multi-agent-roles` yes", "answers yes"),
                                       ["n1-condition-roles-answered-yes"]),
-        "the record gone": (sub(a, "holds a `not-a-work-item` record", "holds a record"),
+        "the record gone": (sub(a, "with a valid `not-a-work-item` record", "with a record"),
                             ["n2-condition-not-a-work-item-record"]),
         "an observed Codex session": (a + " A Codex session confirmed this.", ["n7-no-observed-codex-session"]),
         "a new ./ command": (sub(a, "so the guard does not block.", "so the guard does not block; the bundle "
@@ -374,9 +470,37 @@ def codex_controls():
                                               ["n8b-hooks-refresh-still-should"]),
         "the hook sentence gone": (sub(a, "; `hooks/git-guardrails` is not changed by this release", ""),
                                    ["n9-hook-not-changed-stays"]),
+        "the reviewed note at d987b8f": (
+            BASE + " " + NOTE_REVIEWED,
+            ["n2a-no-stage-marker-condition", "n2b-record-place-both-or-unspecified",
+             "n2c-stale-line-generic-or-both-forms"]),
+        "the note requires no stage marker": (
+            sub(a, "record is read differently", "record and no stage marker is read differently"),
+            ["n2a-no-stage-marker-condition"]),
+        "the issue alone as the record place": (
+            sub(a, "with a valid `not-a-work-item` record",
+                "with a valid `not-a-work-item` record in a comment on an issue it closes"),
+            ["n2b-record-place-both-or-unspecified"]),
+        "stages missing as the only form": (
+            sub(a, "keeps the `role-played:` finding", "keeps the `role-played: stages missing` finding"),
+            ["n2c-stale-line-generic-or-both-forms"]),
+        "the note fixes the stage list despite naming both forms": (
+            sub(a, "keeps the `role-played:` finding",
+                "keeps the `role-played:` finding (`stages missing` or `stages in one text`), "
+                "always listing Discovery, Planning, Test, Implementation and Review"),
+            ["n2c-stale-line-generic-or-both-forms"]),
+        "the record alone allows the PR": (
+            a + " Having a valid `not-a-work-item` record alone lets the PR through after the refresh.",
+            ["n2d-no-verdict-change-on-record-alone"]),
+        "the verdict changes even without a valid record": (
+            a + " The bundle refresh changes the outcome even without a valid record.",
+            ["n2d-no-verdict-change-on-record-alone"]),
+        "the verdict changes even without a finding": (
+            a + " The bundle refresh changes the verdict even when there is no `role-played:` finding.",
+            ["n2d-no-verdict-change-on-record-alone"]),
     }
     out = []
-    for name, text in CODEX_PASS.items():
+    for name, text in accepted.items():
         missing = codex_missing(codex_part(norm(text)) or [])
         if missing:
             out.append("FAIL: the accepted wording %s lacks %s" % (name, " ".join(missing)))
