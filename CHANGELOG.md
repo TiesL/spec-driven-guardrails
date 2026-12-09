@@ -97,16 +97,14 @@ then their managed `AGENTS.md` block is reported stale, because #762, #763 and
 `lib/model-record-epic.py` and `skills/pre-merge-review/model-record-gate.sh`,
 which are in the guard bundle (`adapters/codex/guard-bundle.list`);
 `hooks/git-guardrails` is not changed by this release. The managed `AGENTS.md`
-block refresh changes no merge verdict. The `--hooks` refresh changes one
-merge outcome, in a project that answers `process-multi-agent-roles` yes, for
-a pull request that closes an issue holding one valid `not-a-work-item` record
-and no stage marker. A stale bundle's gate prints `role-played: stages missing:
-Discovery, Planning, Test, Implementation, Review` for that pull request, and
-the bundled guard's rule blocks `gh pr merge` on a `role-played:` line. A
-refreshed bundle's gate waives the finding and prints no `role-played:` line,
-so the guard's rule has no line to block on. This states the gate's output and
-the guard's rule only; `--hooks` reports `activation: unverified`. Already
-scaffolded copies of other templates (`check-pr-issue-link.sh`,
+block refresh changes no merge verdict. In a project that answers
+`process-multi-agent-roles` yes, the `--hooks` refresh changes the role-play
+check when the gate reads a valid `not-a-work-item` record for the pull request
+and the stale bundle's gate prints a `role-played:` finding. The stale bundle's
+guard blocks `gh pr merge` on that line. In that case the refreshed bundle's
+gate waives the finding and prints no `role-played:` line for the guard to
+block on. The `--hooks` status reports `activation: unverified`.
+Already scaffolded copies of other templates (`check-pr-issue-link.sh`,
 `check-main-via-pr.sh`, `wait-for-ci.sh`, `ci.yml`) are not touched by this
 release. This release needs no `CHANGES.md` row and no meaning-version bump.
 
