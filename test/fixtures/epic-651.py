@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline REST adapter and CLI assertions for A52. No production imports."""
 import fcntl
+import hashlib
 import json
 import resource
 import shutil
@@ -10,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.parse import parse_qs
 
@@ -241,6 +243,46 @@ def concurrency(delta):
         Path(path).write_text(json.dumps(state))
 
 
+class World(dict):
+    """The world's meta keys, plus every other key read from the sidecar on first use."""
+    def __init__(self, side, names, meta):
+        super().__init__(meta)
+        self.side, self.names = side, names
+
+    def __contains__(self, key):
+        return dict.__contains__(self, key) or key in self.names
+
+    def __missing__(self, key):
+        value = self[key] = json.loads((self.side / self.names[key]).read_text())
+        return value
+
+
+def keyed_world(path):
+    """#834 (A100 D3): a call parses only the keys it reads, not the whole world.
+    The first call for a world's content (sha256 of its bytes) writes a sidecar
+    next to it: one JSON file per key and an index holding the key names and
+    every '_' meta key. A rewritten world has another hash, so a sidecar is never stale."""
+    raw = Path(path).read_bytes()
+    keyed = Path(path + '.keyed')
+    keyed.mkdir(exist_ok=True)
+    side = keyed / hashlib.sha256(raw).hexdigest()
+    if not side.is_dir():
+        with Locked(str(side)):
+            if not side.is_dir():
+                world = json.loads(raw)
+                tmp = Path(tempfile.mkdtemp(dir=keyed))
+                names = {}
+                for number, (key, value) in enumerate(world.items()):
+                    if not key.startswith('_'):
+                        names[key] = f'{number}.json'
+                        (tmp / names[key]).write_text(json.dumps(value))
+                meta = {key: value for key, value in world.items() if key.startswith('_')}
+                (tmp / 'index.json').write_text(json.dumps({'names': names, 'meta': meta}))
+                tmp.rename(side)
+    index = json.loads((side / 'index.json').read_text())
+    return World(side, index['names'], index['meta'])
+
+
 def serve():
     args = sys.argv[2:]
     if args[:2] == ['pr', 'view']:
@@ -262,8 +304,7 @@ def serve():
             if not pending or pending.pop(0) != 'GET': sys.exit('non-read REST request refused')
         elif flag != '--paginate':
             sys.exit('unexpected CLI argument: ' + flag)
-    with open(os.environ['EPIC_DATA']) as f:
-        data = json.load(f)
+    data = keyed_world(os.environ['EPIC_DATA'])
     with open(os.environ['EPIC_LOG'], 'a') as f:
         f.write(json.dumps([endpoint, args]) + '\n')
     concurrency(1)
