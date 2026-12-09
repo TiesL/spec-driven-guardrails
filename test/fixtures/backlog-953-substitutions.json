@@ -16,6 +16,10 @@
       [
         "- OR30 Pass chosen model as dispatch tool's `model` argument; name it in prompt.",
         "- OR30 Pass chosen model as dispatch tool's `model` argument; name it in prompt. For every role dispatch, including continuations and fresh Review rounds, give the qualitative floor, its floor score, the selected table entry (model and effort), its score and the cost reason. Give the reason and applicable gap action for any legitimately unavailable value (OR28, `model-choice`)."
+      ],
+      [
+        "Each command/result: one Pipeline log line (detail: `dispatch-economy`).",
+        "Each command/result: one Pipeline log line for work-item evidence (detail: `dispatch-economy`). For an on-request read-only drift report, give incomplete results and any findings already established directly to the human as the next step."
       ]
     ]
   }
