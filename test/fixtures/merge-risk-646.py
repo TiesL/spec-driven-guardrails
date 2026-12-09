@@ -51,7 +51,7 @@ A = '51178851a1f6fba76e87d046788339c02f874f03'
 ORDINARY_SOURCE_SHA256 = {
     'skills/model-choice/SKILL.md': '5a9f32c932989df06d956d162a243c060af485015416ad5bfc8c1cc656263a48',
     'lib/model-record.sh': '527d5a3dd652da5f5e6c297fccc2e4eab278b7ef15b5ceb8bb45e3dd7cf3898b',
-    'skills/pre-merge-review/model-record-emit.sh': '872ce2f921fcfbc10baee029069b1ccd3e377bb324bc73b9b77d7c9ecfd3bd5d',
+    'skills/pre-merge-review/model-record-emit.sh': 'c9bee449d1f55c1c584eb8288d7d78a75f13a790c4ea339e458d46a0a99553e0',
 }
 REPO = 'laboratory/product'
 H, B = '1a2b3c4d' * 5, '9f8e7d6c' * 5

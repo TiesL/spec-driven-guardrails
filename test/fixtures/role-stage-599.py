@@ -1022,8 +1022,8 @@ def compatibility():
     # AC7 (#599): the work changed only the emitter and dispatch hook, so the record
     # reader/classifier code of the gate and the collector must stay as it was.
     # compliance-evidence.sh takes the same form (#735, A97 addendum 1, A89 addendum 2):
-    # every merge-base code line survives, except the closed #735 list below, which holds
-    # exactly the merge-base lines #735 edits (comment/blank lines ignored).
+    # every merge-base code line survives, except the closed #735 and #953 lists below,
+    # which hold the exact edited merge-base lines (comment/blank lines ignored).
     # The gate was changed on purpose later (#651, A52: epic inheritance), so it is pinned
     # as "every merge-base code line survives" instead of "identical": additions are
     # allowed, any deletion or edit of a baseline code line fails unless the exact line is
@@ -1071,6 +1071,8 @@ def compatibility():
         '    printf \'%s\\t%s\\n\' "unverifiable-from-artifacts" "Review (\\`$review_model\\`) and Implementation (\\`$impl_model\\`) on PR #$pr_number record different models; their capability ordering isn\'t machine-checked. $fb_text"',
         '  printf \'%s\\t%s\\n\' "evidenced" "same model \\`$review_model\\`; the floor is judged on the model alone, on self-reported model strings (effort is not compared)"',
         '  row "Review at least as capable as Implementation (same model: the floor is met on the model alone; different models: recorded judgment, not machine-checked)" "$status" "$evidence"',
+        # #953 (A97 addendum 7): the old model-only read in resolve_stage_marker.
+        '    if [ "$cls" = ok ]; then model="$(rec_field "$line" model)" || { printf \'parsefail\\t\\n\'; return; }; fi',
     ])
     def survives(base,cur,allowed=allow):
         return not ((Counter(code_only(base))-Counter(code_only(cur)))-allowed)

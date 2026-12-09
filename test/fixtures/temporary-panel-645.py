@@ -2353,9 +2353,22 @@ SUBSTITUTIONS = {
     'hooks/agent-dispatch.py': (
         (b'("Fullstack Developer", "Developer", "Implementation")',
          b'("Developer", "Developer", "Implementation")'),
+        # #953 (A97 addendum 7): admit the launch flag at both parser sites.
+        (b'KNOWN_FLAGS = {"--role", "--stage", "--model", "--floor-basis", "--effort"}\n',
+         b'KNOWN_FLAGS = {"--role", "--stage", "--model", "--floor-basis", "--effort", "--launch-effort"}\n'),
+        (b'CONTINUABLE = re.compile(r"\\s*(?:--(?:role|stage|model|floor-basis|effort)(?=[=\\s]|$)|\\\\$)")\n',
+         b'CONTINUABLE = re.compile(r"\\s*(?:--(?:role|stage|model|floor-basis|effort|launch-effort)(?=[=\\s]|$)|\\\\$)")\n'),
     ),
     'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735,
     'skills/pre-merge-review/model-record-emit.sh': EMIT735 + (
+        # #953 (A97 addendum 7): exact legacy header and diagnostic.
+        (b'# --effort is accepted and ignored for one release (#424, A33/A33a): effort is\n'
+         b'# no longer recorded, and a stale prompt in an adopted project keeps working;\n'
+         b'# one stderr line says so. The next release removes the flag (PRD debt row).\n',
+         b'# --effort is ignored and accepted for one release (#424, A33/A33a), so stale\n'
+         b'# prompts keep working. Use --launch-effort for dispatcher-supplied effort.\n'
+         b'# One stderr line gives this guidance. The next release removes the flag\n'
+         b'# (PRD debt row).\n'),
         (b'echo "effort is no longer recorded (#413); drop --effort from your prompt" >&2',
          b'echo "model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort." >&2'),
     ),
