@@ -61,7 +61,7 @@ FACTS = {
     "keep-strict-rejects": r"strict checks reject (it|the marker|this marker|a marker) even after coverage exists",
     "keep-qa-deletes": r"QA deletes the marker in the commit that adds the scenarios covering that heading",
     # AC2 (#902) and AC5 (#977): what the refresh text already tells the adopter.
-    # The validation step that ends it is judged by the V facts below, not here.
+    # The validation step that ends it is pinned by prose-pins-977.py, not read here.
     "r-diff-step": F(DIFF),
     "r-cp-step": F(CP),
     "r-diff-shows-local-edits": r"\bshows? (your |the )?local edits",
