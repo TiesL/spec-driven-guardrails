@@ -13,6 +13,12 @@ point.
 
 ## Unreleased
 
+- #806: Clarify historical comments in the copied check scripts by naming
+  spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
+  existing adopters must review and merge `templates/check-traceability.sh` and
+  `templates/check-pr-issue-link.sh` into their corresponding root scripts.
+  Updating SDG or rerunning ordinary adoption alone does not replace existing
+  scripts. Executable behavior is unchanged.
 - #953: The dispatch hook accepts wrapped emitter commands that start with
   `--launch-effort`. The emitter's legacy `--effort` warning directs callers to
   `--launch-effort` for dispatcher-supplied effort. The compliance collector
