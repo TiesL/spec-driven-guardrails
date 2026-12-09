@@ -66,6 +66,14 @@ point.
   generated copies) follow the literal-path rule. The pre-merge-review skill now
   uses a single pending-changes call. `README.md` states the recorded facts under
   `blockReadsOutsideWorkingDirectories` and offers no remedy (S1010-S1019).
+- #981: The Shared D6 sentence in `skills/role-contracts/SKILL.md` and OR46(e)
+  in `skills/role-contracts/ORCHESTRATOR.md` carry D6's condition for the
+  project's static check: `./check --no-tests` where the project's own
+  `./check` defines that mode, `./check` whole otherwise, and none to run for a
+  project with no `./check` yet. OR48(2)'s once-only limit on a full `./check`
+  does not bind the whole `./check` that D6 requires at each promotion. An
+  opted-in project gets these through the symlinked `role-contracts` skill with
+  no refresh (S1044-S1050).
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
