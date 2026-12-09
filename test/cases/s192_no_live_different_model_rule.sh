@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# S192 — no live text still demands a different Review model or a
-# same-model-exception; the old rule survives only as history or as
-# legacy-marker handling.
-# Covers: F39
+# S192 — the old same-model-exception attribute survives only as history,
+# legacy or an ignored attribute; no live text relies on it.
+# Covers: F39, F88
 #
-# Issue #392, R1/R6, AC2/AC5. Seam: the repo's documents and scripts, read
-# as text. Markdown: a unit (paragraph, list item or table row) that states the old requirement ("a
-# different model from/than", "genuinely different", "different model is
-# required", "must use a different model") or mentions same-model-exception
-# must also say it is history or legacy (#392, reversed, history, legacy,
-# superseded, replaced, no longer, retired). Scripts: same-model-exception
-# may appear in comments only (neither script parses it any more) and the
-# file must call it legacy/ignored. Excluded: prep/, CHANGES-ARCHIEF.md,
+# Issue #392, R1/R6, AC5; amended by #699 (A97 addendum 6, section 11). #392
+# retired "a different Review model is required"; #699 brings that rule back
+# as the strict-and-different Review comparison (F88), so the arm that refused
+# every live "different model" requirement retires here. Its positive form is
+# checked as a statement by S986. What stays is #392's history arm. Seam: the
+# repo's documents and scripts, read as text. Markdown: a unit (paragraph,
+# list item or table row) that mentions same-model-exception must also say it
+# is history, legacy or ignored (#392, reversed, history, legacy, superseded,
+# replaced, no longer, retired, ignored). Scripts: same-model-exception may
+# appear in comments only (neither script parses it any more) and the file
+# must call it legacy/ignored. Excluded: prep/, CHANGES-ARCHIEF.md,
 # CHANGELOG.md (history), test fixtures and test cases (they exercise the
 # legacy attribute on purpose; their behaviour is S189/S190/S130/S150).
 
@@ -21,8 +23,8 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 root="$TEST_REPO_ROOT"
-req='genuinely different|different model (from|than)|different model is required|must (be|use|run on) a different model|requires? (a )?different model|same-model-exception'
-allow='#392|legacy|history|historical|reversed|superseded|replaced|no longer|retired|^[[:space:]]*(-[[:space:]]*)?falsifiers:'
+req='same-model-exception'
+allow='#392|legacy|history|historical|reversed|superseded|replaced|no longer|retired|ignored|^[[:space:]]*(-[[:space:]]*)?falsifiers:'
 
 # unit scan: a unit is a paragraph, a list item (a line starting with "- " or
 # "* ", plus its wrapped continuation lines) or a table row; prints
@@ -46,16 +48,21 @@ scan() {
   ' "$1"
 }
 
-# Paired controls cross the same document scan Seam, including a live rule
+# Paired controls cross the same document scan Seam, including a live use
 # outside any scenario section. An unrelated falsifier cannot excuse it.
 control="$(mktemp)"
 trap 'rm -f "$control"' EXIT
-printf '%s\n' 'Falsifiers: compare effort; require a different model' > "$control"
-[ -z "$(scan "$control")" ] || fail "S192 — negative falsifier is not a live requirement"
-printf '%s\n' '# Review policy' 'Review must use a different model.' '' 'Falsifiers: compare effort; require a different model' > "$control"
-assert_contains "S192 — live policy remains detectable outside scenarios" 'Review must use a different model.' "$(scan "$control")"
-printf '%s\n' '## S999' '- Review must use a different model.' > "$control"
-assert_contains "S192 — scenario live policy remains detectable" 'Review must use a different model.' "$(scan "$control")"
+printf '%s\n' 'Falsifiers: honour a same-model-exception' > "$control"
+[ -z "$(scan "$control")" ] || fail "S192 — negative falsifier is not a live use"
+printf '%s\n' '# Review policy' 'A Review on the same model records a same-model-exception.' '' 'Falsifiers: honour a same-model-exception' > "$control"
+assert_contains "S192 — a live use remains detectable outside scenarios" 'records a same-model-exception.' "$(scan "$control")"
+printf '%s\n' '## S999' '- A Review on the same model records a same-model-exception.' > "$control"
+assert_contains "S192 — a scenario live use remains detectable" 'records a same-model-exception.' "$(scan "$control")"
+printf '%s\n' '`same-model-exception` stays ignored.' > "$control"
+[ -z "$(scan "$control")" ] || fail "S192 — a unit that calls the attribute ignored is history, not a live use"
+# #699: a live different-model requirement is no longer an offender here
+printf '%s\n' 'Review must use a different model.' > "$control"
+[ -z "$(scan "$control")" ] || fail "S192 — #699 makes a different Review model live again; this scan must not refuse it"
 
 files="$(find "$root" -name '*.md' \
   -not -path '*/.git/*' -not -path '*/prep/*' -not -path '*/test/*' \
@@ -65,13 +72,13 @@ files="$(find "$root" -name '*.md' \
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   off="$(scan "$f")"
-  [ -z "$off" ] || fail "S192/AC2 — live text still carries the old Review rule (a paragraph with no history/legacy note): ${off//$root\//}"
+  [ -z "$off" ] || fail "S192/AC5 — live text relies on same-model-exception (a unit with no history/legacy/ignored note): ${off//$root\//}"
 done <<<"$files"
 
 # the pre-#392 snapshot of CHANGES.md is a frozen copy kept in sync with
 # CHANGES.md (S90), so it is checked like CHANGES.md itself
 off="$(scan "$root/test/fixtures/baseline/CHANGES.md.snapshot")"
-[ -z "$off" ] || fail "S192/AC2 — test/fixtures/baseline/CHANGES.md.snapshot still carries the old Review rule: ${off//$root\//}"
+[ -z "$off" ] || fail "S192/AC5 — test/fixtures/baseline/CHANGES.md.snapshot relies on same-model-exception: ${off//$root\//}"
 
 # scripts: the legacy attribute is never parsed
 for s in "$root/compliance-evidence.sh" "$root/skills/pre-merge-review/model-record-gate.sh" "$root/lib/model-record.sh"; do

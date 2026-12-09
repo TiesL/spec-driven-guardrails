@@ -63,10 +63,10 @@ Part 1 of 2 (fundamentals) also applies; parts arrive in any order. Part 1 not i
 
 ## Models and markers
 
-- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? Choose cheapest clearing it per stage, never one model for whole run. Review at least as capable as Implementation's recorded model. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
-- OR29 Dispatch tool takes no effort argument: effort neither chosen nor recorded in markers. Same model at lower effort meets floor: accepted risk ("The limit", `model-choice`).
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Choose it per job, like model; effort differentiation and parallelism situational for now. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
 - OR30 Pass chosen model as dispatch tool's `model` argument; name it in prompt.
-- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5). Emit role and stage must match the prefix role.
+- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your dispatch set that effort (OR29). Emit role and stage must match the prefix role.
 - OR32 Marker never typed by hand: `model-record-emit.sh` produces it; `model-choice` owns format ("Machine-readable form"). Resolve absolute path once: `$SPEC_DRIVEN_GUARDRAILS_DIR/skills/pre-merge-review/model-record-emit.sh`; unset: `.claude/skills/pre-merge-review/model-record-emit.sh` (Claude) or `.agents/skills/pre-merge-review/model-record-emit.sh` (Codex), via `pwd -P`. Role adds `--model` own exact model id (Reviewer also `--floor-basis`, one shell-quoted sentence), pastes output unchanged as report's first line.
 
 ## Resume

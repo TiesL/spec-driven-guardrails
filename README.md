@@ -12,6 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
+| `v0.12.0` | 2026-12-08 | Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. |
 | `v0.11.0` | 2026-12-05 | Less waiting on CI: two of the slowest test scenarios run in under half the time, and the macOS CI job's three parallel shards are now balanced by measured test time. |
 | `v0.10.0` | 2026-12-02 | Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. |
 | `v0.9.0` | 2026-11-30 | Process hygiene: work is checkpointed on `wip/<issue>-<slug>` branches and only checked heads reach the PR; the orchestrator core is always loaded; temporary role resources are removed only after safety checks. |
@@ -115,7 +116,7 @@ responsibilities, what it may write, and Reviewer's security triggers — in the
 `role-contracts` skill. When roles disagree, the conflict escalates to a human instead of
 being settled by whichever role spoke last.
 
-An orchestrating Claude Code or Codex session with available fresh-role dispatch does the dispatching, so the "not an agent framework" line at the top still holds: this repo supplies contracts, run rules and evidence, not orchestrator software. Once the opted-in workflow is authorized, the orchestrator continues ordinary handoffs and finding routes without new confirmations; canonical `skills/role-contracts/ORCHESTRATOR.md` owns this rule and durable-artifact resume. Genuine human decisions/overrides, unavailable required fresh dispatch and confirmation before main merge remain stops. The stage-selection panel selects stages inside standing human class decisions; the temporary-decision panel records bounded decisions with independent model-floor evidence and issue-home disclosure. The merge-risk panel in `skills/merge-risk-panel/` and `policy/merge-autonomy.json` is a disabled, unaccepted proposal; `merge-risk-evidence.sh` is read-only, and it cannot approve a real merge before #701 and #682. The current `Developer` role uses the exact `ROLE SESSION: Developer` dispatch prefix. Model selection follows `skills/model-choice/`, with the tracked score source at `policy/MODEL-SCORES-2026-11-11.md`. Adopting the pipeline is covered in [Opt-in practices](#opt-in-practices).
+An orchestrating Claude Code or Codex session with available fresh-role dispatch does the dispatching, so the "not an agent framework" line at the top still holds: this repo supplies contracts, run rules and evidence, not orchestrator software. Once the opted-in workflow is authorized, the orchestrator continues ordinary handoffs and finding routes without new confirmations; canonical `skills/role-contracts/ORCHESTRATOR.md` owns this rule and durable-artifact resume. Genuine human decisions/overrides, unavailable required fresh dispatch and confirmation before main merge remain stops. The stage-selection panel selects stages inside standing human class decisions; the temporary-decision panel records bounded decisions with independent model-floor evidence and issue-home disclosure. The merge-risk panel in `skills/merge-risk-panel/` and `policy/merge-autonomy.json` is a disabled, unaccepted proposal; `merge-risk-evidence.sh` is read-only, and it cannot approve a real merge before #701 and #682. The current `Developer` role uses the exact `ROLE SESSION: Developer` dispatch prefix. Model selection follows `skills/model-choice/`, with the tracked score table at `policy/MODEL-SCORES.md`. Adopting the pipeline is covered in [Opt-in practices](#opt-in-practices).
 
 **Completion and the next conversation (#500).** Every successful merge into `main`, release
 heads included, prints a reminder and the session continues; the reminder notes that a release
@@ -491,6 +492,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `pending-changes.sh` | What from `CHANGES.md`/`nfr/` still needs an answer in a given project. |
 | `route-child.sh` | Optional separate-process child routing through Caveman; see `docs/model-routing.md`. |
 | `codex-role-launch.sh` | Launch an isolated-clone Codex role with its own Git directory writable; see `docs/codex-role-launch.md`. |
+| `role-process.sh` | Launch a pipeline role as a routed, detached process: `launch` (requires `--effort <label>`), `wait`, `resume` and `post`; see `docs/model-routing.md`. |
 | `session-context.sh` | At session start: prints no rule text; warns when the project's `CLAUDE.md` link is gone or its orchestrator-core link doesn't match its answer (Codex: the adoption status warning). |
 
 **This repo's own internals** — not installed anywhere else:
@@ -503,7 +505,9 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `find-shared-vocabulary.sh`, `generate-prd-block` | Generators: shared-vocabulary candidates across adopted projects; the NFR block in `templates/PRD.md` from `nfr/`. |
 | `epic-auto-close.sh` | Closes an epic from CI once every issue naming it is closed. |
 | `pipeline-override.sh` | Posts human waiver records (OR34). From the project checkout run `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh`; first read Running the pipeline in the installed `role-contracts` skill, including Stage-selection panel and Standing human class decisions. |
-| `merge-risk-evidence.sh`, `policy/merge-autonomy.json`, `policy/MODEL-SCORES-2026-11-11.md` | Read-only merge-risk evidence, disabled proposal configuration and tracked model-score source. |
+| `merge-risk-evidence.sh`, `policy/merge-autonomy.json` | Read-only merge-risk evidence and disabled proposal configuration. |
+| `lib/model-scores.sh`, `policy/MODEL-SCORES.md`, `policy/model-ids.tsv` | Model choice's lookup Module, live score table (a score per model and effort, each row with its Read date and Index version) and the runtime-id mapping; the model-record gate and `compliance-evidence.sh` check the Review pair through them. |
+| `policy/MODEL-SCORES-2026-11-11.md` | The dated score snapshot that the #646 merge-risk proposal (F71) cites; frozen, not the live table. |
 | `local-macos-evidence.sh`, `local-macos-fallback` | `run <pr>`: the full suite of a PR's GitHub merge ref on the maintainer's Mac (about 45 minutes, 90-minute timeout), published as a linked log comment chain plus one canonical v1 record comment (A83, A84). `verify <pr>`: the PR's typed CI verdict, which this repo's merge guard, `merge-preflight.sh` and `wait-for-ci.sh` use (A88). `run` accepts only the maintainer's own pull requests. `local-macos-fallback` is the on/off switch, read from `main`; see `--help`. |
 | `compliance-evidence.sh`, `role-label-staleness.sh`, `classify-review-depth.sh` | The multi-agent evidence scripts described in [Opt-in practices](#opt-in-practices). |
 | `ARCHITECTURE.md`, `PRD.md`, `TEST-SCENARIOS.md`, `CONTEXT.md`, `WORKFLOW-ADOPTION.md`, `CHANGELOG.md` | This repo's own filled-in copies — it adopts the workflow it defines. |
@@ -532,7 +536,7 @@ user/global hooks and trust/permission/plugin settings. Repeat opt-in updates on
 the exact recorded definition; edits, duplicates, malformed data and symlink paths
 conflict before writes. Default adoption after opt-in retains the hook.
 The installed command uses `.codex/sdg-guard/hooks/git-guardrails --merge-only`;
-other Bash commands pass. The ten-file copy preserves source bytes, modes and
+other Bash commands pass. The thirteen-file copy preserves source bytes, modes and
 sibling layout, with revision and file digests in `MANIFEST`. Version-4 local
 provenance records ownership, the manifest digest and a strictly validated refresh
 transaction; the bundle is gitignored. Versions 1–3 remain readable and upgrade

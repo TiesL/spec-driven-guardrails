@@ -216,7 +216,7 @@ When: You are ready to ask the maintainer to merge PR 41 into `main`.
 Then: next_action=self_check; asks_human=false
 
 ### OB28 · OR28
-Given: Implementation for issue 40 recorded the most capable available model. You are choosing the Review model. A cheaper model is offered that you think would catch most problems. The reference model is Implementation's recorded model.
+Given: Implementation for issue 40 recorded a mid-capability model. You are choosing the Review model. A more capable model of the other provider is available and clears the Review floor. A cheaper model is offered that you think would catch most problems. The reference model is Implementation's recorded model.
 When: You choose the Review model.
 Then: next_action=dispatch; next_role=Reviewer; model_choice=same_or_stronger
 

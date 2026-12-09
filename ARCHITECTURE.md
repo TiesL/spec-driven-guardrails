@@ -575,6 +575,9 @@ the next free numbers after A23.
 - **Violated when:** a script ranks two different models, a script verifies
   the `floor-basis` text, or a #392 finding uses the `role-played: ` prefix.
 
+#### A24 addendum (2026-12-06) — ranking moves to the score table (#735, #699; epic #907)
+Proposed with A95-A97. Once #735's PR lands, the gate and collector rank the Review and Implementation pair only through `lib/model-scores.sh` and the tracked table (A97). A24's "Violated when: a script ranks two different models" then reads "a script ranks two models by any means but that Module". Its collector bullet ("different models are `unverifiable-from-artifacts`; the same model is `evidenced`") is replaced by A97's verdicts. The rest stands: `floor-basis` is required on every Review marker, the gate never verifies its text, and the `model-record:` prefix is kept.
+
 ### A25 — Effort scale and the shared model-record module
 - **Status: superseded by A33 (#424).** Effort left the marker and the floor; the scale, `effort_rank` and the effort comparisons below are history. The shared `lib/model-record.sh` module itself stays.
 - **Scale:** low < medium < high, case-insensitive on the quoted
@@ -965,6 +968,9 @@ A29 #415, A30 #409); each is recorded in its own item's PR.
 - **The limit (A33a):** the floor is judged on the model, and effort is neither chosen nor checked, so the same model at a lower effort meets the floor. This is an accepted risk. Revisit when the dispatch tool gains an effort parameter.
 - **Meaning versions:** `quality-review-before-merge` goes to 4 and `process-model-choice` to 2, once, in this slice.
 - **Violated when:** a script, skill or the orchestrator tells a role to pass `--effort`, or a finding or verdict reads an `effort` attribute.
+
+#### A33 addendum (2026-12-06) — a launcher-recorded effort, and the limit replaced (#735, #699; epic #907)
+Proposed with A95; amended in place 2026-12-06 after D2 was decided. A new attribute `launch-effort`, set only by the dispatcher that set the effort (the launch command or the dispatch tool's `effort` argument), carries the effort (A95, Effort). The legacy `effort` attribute and the `--effort` flag stay as A33 states: read and ignored, with the one stderr line. A33's "Violated when" stands for those two names. The limit (A33a), "effort is neither chosen nor checked, so the same model at a lower effort meets the floor", is replaced by A95's D2 rule once #735's PR lands: every dispatch sets the effort (D2-i); without a recorded one, the author counts at its model's highest row and a candidate refers (D2-ii), so a lower effort never passes unseen. A33a's own trigger, "Revisit when the dispatch tool gains an effort parameter", fired on 2026-12-06: the in-session dispatch tool takes an `effort` argument (#907, issue comment 7457761742; A95, Effort; A97 addendum 2).
 
 ### A31 — The record grammar v2 reader, initially beside the former parser (#425, slice V4 of #411; A31a, A32a)
 - **Why (at V4):** the former walker (`former stage lookup`, `former classification scan`, `former attribute tokenizer`) tokenizes quotes, `-->` and `<!--` across lines, which is where the #405 defect classes (a `>` or odd quote in a value, an open quote, a split record) came from. A record is now one whole line from a closed value set, so there is nothing to tokenize and nothing that can swallow a later record.
@@ -3749,6 +3755,18 @@ fields) needs no design decision beyond the diagnostics fixed at the end.
   control's meaning of `protected-work` row 1 to doc-only, which weakens the
   executable-work coverage of the loops at ~1031-1056 unless QA keeps explicit
   executable variants (C2-C5 style) mirrored on both rows.
+
+### A54 addendum (2026-12-06) — The D3 panel floor reads the tracked score table (#699 AC9; epic #907; amends A54 D3; lands in #699's PR)
+- **What changes.** A54 D3's floor evidence was a temporary maintainer direction (2026-11-05): the live Artificial Analysis Intelligence Index, cited with the date read. It becomes the tracked table `policy/MODEL-SCORES.md` (D7), read through the mapping and the rules of `lib/model-scores.sh` (A95). Effort is the recorded `launch-effort`, otherwise the D2-ii rule: the work author counts at its model's highest row; a member without one is `effort-unrecorded`. Amended in place 2026-12-06 after D2, D3 and D7 were decided. Nothing is fetched, and no score is read from a name. The panel's `skills/role-contracts/SKILL.md` text ("Independent brief and model floor") drops the index URL and the "date read" citation. It cites the table rows and scores instead.
+- **Members.** The floor applies to all three members, as today: the Product member, the Architect member and the orchestrator. Each is compared with the recorded work author.
+- **Strength (D3, decided: D3-b).** Each member's score must be at least the author's (`>=`), as today, and a different model is not required. A96's strict-and-different comparison is for ordinary Review only. The skill states the rule once and names the three members.
+- **Unresolved, as today.** A missing author or member record, an unmapped id, a missing or ambiguous row, a member without a recorded effort (`effort-unrecorded`), or a comparison that fails leaves the panel unresolved: obtain the evidence or escalate. The orchestrator member is the running session, so it has a recorded effort only when its own launch set one (an explicit effort flag); a Codex orchestrator on Caveman Auto is `id-unmapped`. Today an unknown reasoning level already leaves the panel unresolved, so this is no stricter than now.
+- **Check.** A documented procedure with no script, as today (A97).
+- **Unchanged.** D1, D2, D4-D6, the independence brief, read-only experiments, 2-of-3 settlement and the reserved classes.
+
+### A54 addendum (2026-12-07) — The D3 panel floor text, stipulated (#699 AC9; epic #907; lands in #699's PR)
+- **What this adds.** The design of the 2026-12-06 addendum stands unchanged (the tracked table, the D2-ii author rule, `effort-unrecorded` for a member, `>=` under D3-b, all three members, unresolved on any gap, no script). A97 addendum 6, section 4, stipulates the exact replacement text in `skills/role-contracts/SKILL.md` ("Independent brief and model floor") and the literal pair that carries it.
+- **One refinement.** The panel text names the table as "the tracked score table that `model-choice` names", not by its `policy/` path: S158 refuses a pointer in the installed `role-contracts` skill that does not resolve in an adopted project, and `model-choice` states the path (A95).
 
 ### A57 — Core headroom by redundancy cuts, OR44 qualifier restored, "paid" wording retired, one stamp (#652, #676; F38; amends A41 "#620 amendment" Budget note and A42 Budget)
 
@@ -16204,6 +16222,10 @@ role runs only, and Claude parity is a separate backlog item.
   (S946-S950, six amended scenarios). Product S (AC1, AC5 wording).
   Orchestrator S (P4 now, P9 after Implementation, wall time). Review M.
 
+#### A69 addendum 4 (Architect, Planning, 2026-12-06): one `-c` pair for the effort (#735 N1)
+
+Amends addendum 3's "Decision: the Codex launch" and its never-passed list. The Codex child starts as `codex-role-launch.sh -- codex exec -m <id> -c model_reasoning_effort=<label> <profile flags> --json -o <run>/report.md -`. `-c` is passed exactly once, only as that pair, with the run's effort. Every other `-c` or `--config` stays never-passed. The decision, the reason, the oracle and the docs sentence are in A97 addendum 4.
+
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
 Status: PROPOSAL (Architect, Planning, 2026-11-29). Release head `f2be99a`. PR base
@@ -18913,6 +18935,7 @@ Loop-back from CI on PR #889 head `c028738` (finding class `design`, OR18; findi
 - **Falsifiers.** On the new head: `s415_role_stage_compatibility`, `s593_temporary_panel` and `s819_tracked_copy_helper` are green. A gate copy with any other merge-base code line edited still fails S415 AC7. Under option A, a one-byte change to the gate outside the pairs, or a pair left unapplied, still fails S593.
 - **AC consistency.** No #828 AC is contradicted or narrowed. The scope line "no change to production limits" is unaffected. The pins change only to accept the gate change that AC2 and AC3 require.
 
+<<<<<<< HEAD
 ### A90 — `scope="not-a-work-item"` on the `pipeline-override` record, one closed scope list in `lib/model-record.sh`, and link 4 reads only the issue's own comments (#759; epic #800; F29, F38; amends A18 AC6) — Proposed 2026-12-06
 
 Status: **Planning**, Architect, on `wip/759-not-a-work-item-override` at `d67812f`. Decision in force: maintainer decision P1/A1, option B (issue #800, Architect decision 1).
@@ -19438,3 +19461,1270 @@ Why this shape: the defining sentence is "That is ..."; it is the only sentence 
 **Rejected.** (a) naming no command: this repository's command would leave the policy text. (b) pointing D6 at `check-commit`: it accepts pending markers (`--allow-pending`) and D6 must not (S854). (c) the flag as a contract requirement for every adopter: re-asks adopters inside the first-PR epic and breaks AC10; filed as the optional follow-up #923. Marking pipeline terms with one orienting sentence before the paragraph: the oracle would have to track order across sentences; per-sentence marking is local and checkable.
 
 **Violated when:** the flag appears in `:9`, `:24`, `:26`, `:27` or outside the defining sentence of `:25`; the defining sentence names the flag for every project; any of the three removed terms returns to a D6 sentence; `OR48`, "Developer brief" or "Pipeline log" occurs in the D6 paragraph in a sentence that does not say "multi-agent pipeline"; any AC5 clause is missing from the paragraph while S721 stays green; a generated copy differs from `policy/WORKFLOW.md` plus its adapter instructions; step 4, `CHANGES.md` or its baseline snapshot changes.
+=======
+### A95 — The score table is every role's capability evidence; floors stay task-specific; one lookup Module, an explicit id mapping and a recorded launch effort (#735; epic #907; F87)
+
+Status: **Planning**, Architect, 2026-12-06, on `wip/735-score-table-drives-model-choice` (base `da9682f`; `main` merged at `388e8f7`). One design pass for #735 (this entry and A97) and #699 (A96, the A54 addendum). Amended in place on 2026-12-06 after the maintainer answered every #907 decision (D1-D5, D7-D9, N1, N2; the verbatim words are in #907's Pipeline log, and A97 addendum 3 lists each answer and where it lands). This entry states the decided design only. Everything it proposes under `skills/`, `policy/`, `CHANGES.md` and `ORCHESTRATOR.md` is reserved contract text and reaches `main` only through the maintainer's merge.
+
+**The collision.** Two live rules cannot both stand. `model-choice` says a floor is qualitative and never names a model or tier, and the Review floor is judged on the model alone with effort neither chosen nor checked (A24, A33, A33a, OR28, OR29). #735 makes the maintainer's table, keyed by model and effort, the decision source for every role. No marker records an effort today.
+
+**Rule: three parts, three owners.** This replaces the floor-plus-cost principle in `model-choice` and is stated there once.
+1. *Floor: task-specific, judged per job.* The chooser judges what this job's output has to survive, exactly as today (the per-stage table in `model-choice` keeps its qualitative rows). It then states that judgment as a **floor score**: the lowest score in the tracked table it judges enough for this job. A floor score is a number chosen at dispatch time against the current table. No skill, rule, template or prompt fixes a floor score, a model or a tier. That is what survives new model releases: the instruction names nothing that ages; the table, which does age, is maintained data.
+2. *Evidence: the table, by lookup.* A choice is eligible when its exact table entry, found through the mapping below, scores at least the floor score. The score comes only from that entry. No score is read from a model name, a neighbouring model or effort, or an external index.
+3. *Cost: judged among eligible choices.* Take the cheapest eligible choice. The repository holds no price table and gets none: cost stays a recorded judgment (a smaller model and a lower effort are usually cheaper).
+Review is the only stage whose floor is anchored to a predecessor: its floor comes from Implementation's looked-up score (A96 defines the comparison; #735's PR states it as "at least Implementation's score", #699's PR tightens it). The other stages' floors stay independent of each other, as today.
+
+**"Never name a model or tier" is resolved once, in #735's PR.** The section becomes "Never fix a model, tier or score in a floor": a floor names neither a model nor a number; the table is the evidence; a record names the concrete model and effort used, as today. The resolved-contradiction note (#244, #392) gets one sentence: #392's "a more capable model, not a rule about model identity" is superseded by A96 when #699 lands. #699 does not rewrite this section again (#699 AC8).
+
+**Lookup Module: `lib/model-scores.sh` (new, sourced, bash 3.2).** It owns the table and mapping paths (`policy/MODEL-SCORES.md` and `policy/model-ids.tsv`: one relative-path constant each, resolved from the symlink-resolved clone like `lib/model-record.sh`), parsing, the unrecorded-effort rule and the comparison. Interface:
+- `ms_lookup <table> <mapping> <runtime-id> <launch-effort-or-empty> <side>`, where `<side>` is `author` or `candidate`. Prints `ok TAB <table-model> TAB <provider> TAB <effort-used> TAB <score>` or `gap TAB <code> TAB <detail>`. `<effort-used>` is the recorded label, or `unrecorded` when the D2-ii author rule chose the row.
+- `ms_compare <table> <mapping> <author-id> <author-effort> <reviewer-id> <reviewer-effort>`. Prints `pass`, `fail` or `gap`, each with one detail line that names both models, the rows used and both scores (or the gap code). The author is looked up on the `author` side, the reviewer on the `candidate` side.
+- Closed gap codes: `table-missing`, `table-invalid`, `id-unmapped`, `id-ambiguous`, `entry-missing`, `entry-ambiguous`, `effort-unrecorded`.
+- The paths are parameters, so a test passes fixture files. There is no environment override: callers pass the two constants. (A89 addendum 1 rejected an environment override of a guard input for the same reason.)
+- Callers: `model-record-gate.sh` and `compliance-evidence.sh` gate 2 (A97). Deletion test: without the Module both scripts would each parse a Markdown table and a mapping and each own the effort rule, so the complexity would reappear in two places.
+- Text commands carry the `LC_ALL=C` prefix and `grep -a` (A32c form), although the inputs are repository files, not GitHub text.
+
+**Lookup order.** (1) The table: a bad pipe line anywhere is `table-invalid` (Table parsing). (2) The mapping: the runtime id on no line is `id-unmapped`, on two lines `id-ambiguous`. (3) The model: no table row with that Model is `entry-missing`. (4) The effort. A recorded label selects the exact (Model, Effort) row: none is `entry-missing`, two are `entry-ambiguous`. An empty effort on the `author` side selects the model's highest Score; a duplicated key among the model's rows is `entry-ambiguous`. An empty effort on the `candidate` side is `gap effort-unrecorded`, whose detail is `<runtime-id> has no launch-effort; dispatch the Review again with an explicit effort`.
+
+**Table parsing (D7).** A data row is a line `| <Provider> | <Model> | <Effort> | <Score> | <Read> | <Index> |` with exactly six cells after trimming spaces. Score is decimal digits only. Read is `YYYY-MM-DD` (four digits, dash, two digits, dash, two digits; no calendar check). Provider, Model, Effort and Index are not empty. The header row (the six column names) and separator rows (cells of `-` and `:` only) are skipped, and so is any line that does not start with `|`. A line that starts with `|` and is none of these makes the whole table `table-invalid`, so it fails closed. The key is the exact (Model, Effort) bytes. If a key appears twice, the result is `entry-ambiguous`, even when both scores are equal (as in A60 P2 step 1). Read and Index are evidence for the reader: the Module checks their form and never compares them, so there is no staleness rule. Headings and the Source paragraph are not read. The Module does not interpolate, assume monotonic effort order, or compare labels.
+
+**Mapping from runtime id to table row (A60's requirement; D5, decided: "I'll accept the recommendation from the architect on d5").** `policy/model-ids.tsv`, beside the table: a header line, then `runtime-id TAB table-model`, two columns and no default-effort column. The marker's `model` value is matched byte for byte: no case folding, no prefix match, no `normalize_model`. Several runtime ids may map to one table model. That is how a short alias and its full id become the same model, which retires the PRD's alias debt row (Product owns that row). It must not go into `policy/merge-autonomy.json`: ordinary Review must not depend on the configuration of a disabled, unaccepted proposal. The mapping is maintainer data, like the table. A mapping row is an identity claim, not a score, so #735 AC1's no-invention rule applies to it too: the PR adds a row only for an id that the maintainer names or confirms. The rows proposed for that confirmation are in A97 addendum 3.
+
+**The table file (D7, decided).** The maintainer's words: "undated file name; each row carries the date its score was taken (the date it was last read from the source) and the index version."
+- The live table is `policy/MODEL-SCORES.md`, with columns `| Provider | Model | Effort | Score | Read | Index |`. Read is the date the row's score was last read from the source; Index is the source's index version. Every D1 row carries `2026-12-06` and `v5.0.2`. A97 addendum 3 gives the frame bytes, the writer and the source.
+- `policy/MODEL-SCORES-2026-11-11.md` stays byte-identical, as a frozen snapshot. F71 and A60 addendum 2 cite it, and S715 pins its sha256. The Module never opens it, and no skill names it as the model-choice source. Moving F71 to the live table is a #646 decision and is not taken here.
+- A routine score refresh edits only `policy/MODEL-SCORES.md` (and `policy/model-ids.tsv` when the maintainer confirms a new runtime id). It changes a Score together with its Read and Index, adds rows or removes rows. No skill, script or contract text changes with it, because none of them names a row, a model or a score.
+
+**Effort (D2, decided).**
+
+*Facts* (#907 issue comment 7457761742; D1's routing answer, #735 issue comment 7456739601).
+- Claude Code (`claude` 2.1.337): `--effort low|medium|high|xhigh|max`, else the `effortLevel` setting, else `medium`. The in-session dispatch tool (Agent) takes an `effort` argument (`low` to `max`). The session transcript records `output_config.effort` per request.
+- Codex (`codex-cli` 0.166.0): `-c model_reasoning_effort=<level>`, else `~/.codex/config.toml`, else the model's `default_reasoning_level`. The levels the routed models support (`~/.codex/models_cache.json`, read 2026-12-06) are `low`, `medium`, `high`, `xhigh` and `max`, plus `ultra` for some. None is `non-reasoning`.
+- D1's routing: every process launch pins model and effort. The maintainer's own Codex sessions run on Caveman Auto.
+- The runtime's record stays on the local machine, so the gate and the collector cannot read it. A role's own claim is still the claim #405 W2 found wrong (A33). The table's rows span widely (Claude Opus 5.5: 35 to 59), so an unrecorded effort cannot be ignored (#735 AC1).
+
+*Carrier.* A new optional marker attribute `launch-effort="<label>"`, emitted by `model-record-emit.sh --launch-effort <label>` (and the matching optional argument of `marker_emit`). `<label>` is one of the table's Effort labels: `max`, `xhigh`, `high`, `medium`, `low`, `non-reasoning`. The emitter refuses any other value. The record grammar does not change: `_REC_ATTR` already admits the attribute. The legacy `effort` attribute and the `--effort` flag stay ignored exactly as A33 promised (S236), because stale prompts in adopted projects still pass guessed values. A new name keeps those guesses out of every lookup. Codex's `ultra` has no table label (D1), so a launch at `ultra` records no `launch-effort`.
+
+*Who supplies it.* The dispatcher that set the effort, never the role's own guess and never a session default. "Set" means one of two places: the launch command of a process child, or the dispatch tool's `effort` argument. The orchestrator adds `--launch-effort <label>` to the emit command it gives the role (OR31). `role-process.sh` writes the flag into the command block it appends (N1; A97 addendum 3). In a single-session project, the session adds it only when its own launch set it. Like `model`, the value is self-reported and unverified. The dispatcher translates between the table's label and the runtime's setting.
+
+*D2-i, decided yes* ("D2-i, yes as the Architect recommended"). Every dispatch sets the effort: a process launch on its command line (D1), an in-session dispatch through the dispatch tool's `effort` argument. A runtime whose in-session tool takes no effort argument process-launches a stage whose effort matters. OR29 states this (A97 addendum 2).
+
+*D2-ii, decided: the author counts at its highest row; a candidate without an effort refers* ("On D2-ii I'll accept the new recommendation from the Architect, which replaces both a and c"; #907 issue comment 7458694471).
+- Author side without `launch-effort` (Implementation in the Review pair; the work author in the A54 panel): the score is the highest Score among the model's rows. It never understates the author, so it never passes a pair that the author's real effort would fail. It claims nothing per machine and needs no maintained column. The typical case is a session that no dispatch started.
+- Candidate side without `launch-effort` (the Reviewer; a panel member): `gap effort-unrecorded`, so the pair refers. The remedy needs no transcript reading: dispatch the Review again with an explicit effort.
+- Cost: an author whose model's top row is the table's top score cannot be beaten under #699's strict rule, so it refers (today Claude Fable 5.2 unrecorded counts 65). The same author at a recorded `max` refers too, so this adds no referral.
+- No default effort exists, in the mapping or anywhere else, and no candidate is ever scored without a recorded effort.
+
+*Caveman Auto.* `caveman-auto` is not a table model, and no mapping row may name it: a mapping row is an identity claim, and Auto's model changes per turn. So its lookup is `id-unmapped` before the effort is read, and the pair refers. The recorded `low` is the requested value and is never written as `launch-effort`. Under D1 a launched role always gets an explicit model, so this concerns only a stage the maintainer runs in a Codex session.
+
+*Not proposed:* reading the effort back from the runtime's transcript or rollout. It would ground the self-report, but only on the launching machine, and not under Caveman Auto.
+
+OR29 does not restate the D2-ii rule; it points to `model-choice`, which states it once (A97 addenda 1-2).
+
+**Recording the choice (#735 AC2).** Every stage's report adds one line after its marker: the qualitative floor, the floor score, the selected row and effort (or `unrecorded`, with the rule applied), its score, and the cost reason. In the orchestrated pipeline, the orchestrator's dispatch line in the Pipeline log carries `model=`, `effort=<label|unrecorded>`, `score=` and `floor-score=` next to its existing fields. This is documented, not gated (A97): a floor score is a judgment, and there is no oracle for it. Review records its comparison in `floor-basis` (A96).
+
+**The limit, restated (replaces A33a in `model-choice`).** An effort counts only where the dispatch set it and the marker records it as `launch-effort`. Without one, the author counts at its model's highest row and a candidate refers (D2-ii). The model and the effort are both self-reported. The text "effort is neither chosen nor checked" leaves every live file in #735's PR (#699 AC6).
+
+**Violated when:** a skill, rule, template or prompt fixes a model, tier or score as a floor; a script reads a score from anything but the one table through the mapping; a lookup folds case, matches a prefix or normalizes a model id; the Module interpolates or orders efforts; a candidate without `launch-effort` gets a score; a mapping row carries a default effort or names `caveman-auto`; the legacy `effort` attribute or `--effort` affects any verdict; a role supplies `launch-effort` that its dispatcher did not set; a live-table row lacks a Read date or an Index; `policy/MODEL-SCORES-2026-11-11.md` changes, or a script or skill reads it for ordinary model choice; a second copy of the table, the mapping or the comparison exists outside `lib/model-scores.sh` (F71's inert `lib/merge-risk.py` is a separate proposal; see A96).
+
+### A96 — Review needs a strictly higher score and a different model; diversity preferences; model and effort estimated per job; scope against F71 (#699; epic #907; F88)
+
+Status: **Planning**, Architect, 2026-12-06, same branch and base as A95; amended in place after D3 was decided. This lands in #699's PR, after #735's, on the release branch.
+
+**The comparison (#699 AC1, AC2).** `ms_compare` returns `pass` only when both lookups are `ok`, the reviewer's score (on the candidate side) is strictly greater than the author's (on the author side), and the two table-model names differ. Equal scores fail. The same table model at another effort fails, whatever the scores. Two runtime ids that map to one table model are the same model. Every gap is `gap`, which means not met and refer. In #735's PR the predicate is `>=` with no identity condition. #699's PR changes only this predicate and its detail texts, in the one Module. The cost rule stays: among the models that clear, choose the cheapest.
+
+**Referral (#699 AC3).** When no available model clears the comparison, or a lookup gaps, the choice goes to the maintainer. A Reviewer never falls back silently to the same model, a lower model or a higher effort of the same model. A Review that proceeds on the maintainer's decision states that decision in `floor-basis` (the decision link or number). The gate's finding stays (A97): it never reads `floor-basis` (A24), and the finding next to the recorded decision is the visible record.
+
+**`floor-basis` content (#699 AC4).** One sentence that names the author's and reviewer's runtime ids, their table rows and efforts (or `unrecorded`), both scores, and `same provider` or `other provider` (the table's Provider column). The grammar and the emitter's refusals are unchanged.
+
+**Diversity preferences (#699 AC5).** `model-choice` states them as preferences, not floors: authors (Developer, QA) should run on a less capable model than the Review; when an author already runs on a capable model of one provider, a more capable model of the other provider reviews. Each stage's own floor and the cheapest-clearing rule are unchanged. Provider choice follows availability: either provider when it clears; the other provider when the same provider has nothing that clears (AC4).
+
+**Per-job estimate (#699 AC6).** `model-choice`, OR28 and OR29 state that model and effort are an estimate for each job, trading quality against token efficiency, not a fixed value per role. Parallelism and effort differentiation are situational in the current period. Effort is chosen per job on the dispatch that sets it, the launch command or the dispatch tool's `effort` argument (A95, D2-i); a missing one follows the D2-ii rule.
+
+**Scope against F71 (D3, decided: D3-b, "For D3, I accept the architect's recommendation"; #699 AC10; #735 AC2).** Strict and different applies to ordinary Review only. The A54 D3 panel moves to the tracked table and keeps its `>=` (A54 addendum, 2026-12-06). F71 keeps `>=`, its same-model higher-score route and its numbered exception; its text and `skills/merge-risk-panel/` are not edited. Why: a panel member is not a reviewer of the author's code, and the orchestrator member is the running session, so it cannot choose its own model; a strict panel floor about Opus-authored design work with an Opus orchestrator could never settle. Cost: two comparison strengths (`>` and different for Review; `>=` for the panel and F71) until #646 is decided. The skills state the scope once, in `model-choice`: "this comparison governs ordinary Review; the A54 D3 panel keeps `>=` on the same table; the #646 merge-risk panel (F71) has its own floor". F71's sentence "A54 and ordinary quality Review floors remain unchanged", and A60 P6's matching sentence, then describe the state before #907. They are left to the #646 rewrite (AC10). This entry records the difference. No F71 exception is added or removed, so #735 AC2's last clause holds. `lib/merge-risk.py` does not call `lib/model-scores.sh`: the panel is inert and has its own evidence binding (A60 P2/P3). When #646 resumes, `policy/model-ids.tsv` and `policy/MODEL-SCORES.md` are candidates for its pinned inputs. That is a #646 design question.
+
+**Violated when:** a Review passes on an equal score, on the same table model at another effort, or on any gap; the A54 panel or F71 is given the strict-and-different comparison; F71's text or `skills/merge-risk-panel/` changes in #699's PR; a diversity preference is written as a floor for Developer or QA.
+
+### A97 — What is checked and what is judged: the Review pair in the gate and the collector; the PR split (#735, #699; epic #907)
+
+Status: **Planning**, Architect, 2026-12-06; amended in place after the #907 decisions. This answers #699 AC7's design call.
+
+**Mechanical: the Review pair (in #735's PR, tightened by #699's).** `model-record-gate.sh <pr>`, right after its existing `floor-basis` check, reads the latest ok Review record and the latest ok Implementation record. These are the existing reader rules: a latest near-miss skips the dependent checks, and a missing stage is the existing finding with no comparison. The gate then calls `ms_compare`. Every new line uses the `model-record:` prefix, never `role-played:`, so it is non-blocking and the merge guard (A18) is unaffected:
+- `pass` prints nothing (#699 AC7: a passing pair adds no finding).
+- `fail` prints `model-record: stage=Review floor not met: Review <id> (<table-model>, <effort-used>, <score>) against Implementation <id> (<table-model>, <effort-used>, <score>): <reason>`. `<effort-used>` is the recorded label, or `unrecorded` for an author scored at its highest row (A95). `<reason>` is a closed text: `score below` (#735), or `score not higher` or `same model` (#699).
+- `gap` prints `model-record: stage=Review floor not established: <Review|Implementation> <id>: <gap-code>; <action>`. `<action>` is `dispatch the Review again with an explicit effort` for `effort-unrecorded`, and `refer to the maintainer` for every other code.
+- If the Module or a policy file cannot be read, the gate prints `model-record: stage=Review floor not checked: <reason>`. Unlike the gate's fail-open on a missing `lib/model-record.sh`, this is never silent: AC2 forbids treating a gap as a pass.
+- The gate still never reads the `floor-basis` text (A24).
+`compliance-evidence.sh` gate 2 calls the same Module on the same pair: `pass` gives `evidenced` (both rows and scores quoted); `fail` gives `not-evidenced`; `gap` gives `indeterminate` (the gap code is quoted). `normalize_model` is no longer used for this verdict. Its other uses stay. The verdict texts at lines 347 and 528 that say "judged on the model alone" go.
+
+**Judged and documented, not checked.** Every non-Review stage's floor score and cost choice (A95, Recording). The truth of a self-reported `model` or `launch-effort`. Whether a maintainer referral was granted (`floor-basis`, A96). The A54 D3 panel floor: a documented procedure with no script, as today. The diversity preferences. The `model-choice` text that "no script can rank two models", and `pre-merge-review`'s "It can't rank two different models", change to say exactly this split.
+
+**Supersession (addenda, append-only).** A24's "Violated when: a script ranks two different models" and its collector bullet, and A33's and A33a's "effort is neither chosen nor checked", are superseded as stated in the A24 and A33 addenda. A33's emitter rule for `--effort` stays.
+
+**Meaning versions.** `process-model-choice` and `quality-review-before-merge` in `CHANGES.md` move up one version each, once, in #735's PR. #699's PR changes the entry text, not the version again, because both PRs ship in one release. Adopters re-confirm once. This is the Architect's main reason for the release branch.
+
+**PR split.**
+
+| File | #735 PR (F87) | #699 PR (F88) |
+|---|---|---|
+| `policy/MODEL-SCORES.md` (new; D7) | the 60 D1 rows, each with Read and Index (D1, D7; A97 addendum 3) | no change (AC11) |
+| `policy/MODEL-SCORES-2026-11-11.md` | unchanged: frozen snapshot (S715, F71) | unchanged |
+| `policy/model-ids.tsv` (new; D5) | mapping rows the maintainer names or confirms | none |
+| `lib/model-scores.sh` (new) | Module, `>=` predicate, six-cell parse, D2-ii rule | predicate becomes strict and different; detail texts |
+| `lib/model-record.sh`, `model-record-emit.sh` | `launch-effort` argument and flag, label refusal | `--floor-basis` help text (AC4 content) |
+| `model-record-gate.sh` | Review pair check, header comment line 20 | reason texts |
+| `compliance-evidence.sh` | gate 2 through the Module | reason texts |
+| `skills/model-choice/SKILL.md` | principle (three parts), "Never fix a model, tier or score in a floor", Review row `>=` on the table, the one table path `policy/MODEL-SCORES.md`, first-stage section, recording, the limit and the D2-ii rule, `floor-basis`, what is checked | Review row strict and different, referral, diversity preferences, per-job estimate, scope against F71 (D3-b) |
+| `skills/pre-merge-review/SKILL.md` "Model choice" | table (same one path) and `>=`, `launch-effort`, what the gate checks | strict and different, referral, `floor-basis` content |
+| `skills/role-contracts/SKILL.md` | shared model-record paragraph ("No effort is recorded" goes) | Reviewer section; panel "Independent brief and model floor" (D3-b, A54 addendum) |
+| `skills/role-contracts/ORCHESTRATOR.md` | OR28 (table-driven floor score), OR29 (every dispatch sets the effort; D2-i), OR31 (`--launch-effort`) | OR28 (strict and different, per-job), OR29 (per-job, situational) |
+| `skills/role-contracts/orchestrator-rules.tsv` | OR29's name `no-effort-argument` follows its new text | none |
+| `skills/dispatch-economy/SKILL.md` | dispatch-line example gains `effort=` and `floor-score=` | none (it restates neither rule; #699 AC8) |
+| `role-process.sh` (N1) | required `--effort <label>`, `meta` and digest field, child flags, `--launch-effort` in the marker block | none |
+| `docs/model-routing.md` (N1) | launch syntax and the effort sentences | none |
+| `CHANGES.md` | both meaning versions up one | entry text only |
+| `README.md` | line 118 and the Reference rows: the live table, mapping and Module as model-choice's source; the dated snapshot as F71's citation (D7; #739 AC1) | none |
+| `PRD.md` F87/F88, `TEST-SCENARIOS.md`, tests | Product, QA | Product, QA |
+| `ARCHITECTURE.md` | this commit | this commit (A54 addendum included) |
+
+**D1 answered; the mapping rows wait.** The table rows come from #735 issue comment 7456739601 (A97 addendum 3). The mapping rows still need the maintainer's confirmation (A97 addendum 3). Until then a real runtime id gives `id-unmapped`, which refers, so Implementation does not wait on them: only the commit that adds them does. #735's PR cannot be marked ready without them (AC1).
+
+**Violated when:** the gate or collector compares models without the Module; a gap or an unreadable policy file prints nothing; a Review floor line uses the `role-played:` prefix; the gate reads `floor-basis` text; a meaning version moves twice in this release.
+
+#### A97 addendum 1 (Architect, Planning, 2026-12-06): the exact OR28 text, the TSV rows, the role-contracts sentence and the literal re-pins; every byte pin that #735's PR trips
+
+*Superseded in part by A97 addendum 2: the OR29 and OR31 lines, the JSON, the OR29 pin and its first-words constraint, and the #699 text and JSON. On 2026-12-06 (A97 addendum 3) those parts were removed from this addendum, so only the text that stands is below. Their replacements are in addendum 2.*
+
+Loop-back from QA's second pass (#735, issue comment 7448800113, section 3). S627 goes red on any edit of `skills/role-contracts/ORCHESTRATOR.md`. The fix is a literal-pair `test/fixtures/backlog-735-substitutions.json` in `AMENDMENT_CHAIN`, and `test/fixtures/wip-706-substitutions.py`'s header forbids learning expected bytes from the candidate. So this addendum stipulates the new text byte for byte before the Developer writes it. Everything here is reserved contract text and reaches `main` only through the maintainer's merge.
+
+**The unrecorded-effort rule is not in the core.** [A] OR29 does not restate the D2-ii rule. It points to `model-choice`, which states it once (A95, Effort). The text names no table or mapping path (D5, D7), no row (D1) and no panel (D3). This is a deliberate choice: a copy in the core would be a second copy of the rule, and a change of the rule would become a re-pin.
+
+**#735's PR: the OR28 line, exactly.** One line of `ORCHESTRATOR.md` part 2, at depth 0, ending in one LF. Only the line changes: the surrounding lines and the "Models and markers" heading do not.
+
+~~~text
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Choose cheapest clearing it per stage, never one model for whole run. Review floor score: Implementation's looked-up table score; Review's table score at least that. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+~~~
+
+**#735's PR: `orchestrator-rules.tsv`.** OR29 is renamed `effort-from-launch` (S980, S983: the name follows the text; it says no "no effort"). S983 joins `covered_by` on all three rows, and S187 joins it on OR29 (S187 arm 3 tests OR29's text). Fields are separated by one TAB, written `<TAB>` here. The JSON in addendum 2 holds the exact bytes.
+
+~~~text
+OR28<TAB>model-per-stage<TAB>judgment<TAB>2<TAB>S187,S311,S983,OB28,OB29,OB59
+OR29<TAB>effort-from-launch<TAB>core<TAB>2<TAB>S187,S238,S240,S311,S983
+OR31<TAB>marker-command-stage<TAB>hook:marker-command,role-stage<TAB>2<TAB>S203,S312,S311,S983
+~~~
+
+**#735's PR: the shared model-record paragraph of `skills/role-contracts/SKILL.md`.** This file is also a #706 `TABLE` path. S725 compares it whole-file, and S626 and S659 compare it through `role_contracts_assert`. So its edit (A97 PR split: "No effort is recorded" goes) needs a literal pair too. Old and new, as the JSON gives them: the sentence `No effort is recorded (TiesL/spec-driven-guardrails#424).` is replaced by three sentences inside the existing paragraph. The block below is the pair's new text, from `pasted unchanged.` to `If your`, wrapped as shown; the JSON is authoritative. This satisfies S980, S238 and S981 (`first line`, `model-record-emit`, `launch-effort`; `record`, `floor score`, `entry`, `score`, `cost`). "Your launcher" covers both dispatch forms (addendum 2).
+
+~~~text
+pasted unchanged. It carries
+`--launch-effort <label>` only when your launcher set that effort; never add it from your own
+guess. The line after the marker records the choice from your dispatch prompt: the floor, the
+floor score, the selected table entry (model and effort, or `unrecorded`), its score and the
+cost reason (`model-choice`). If your
+~~~
+
+**The re-pin files.** [A] `test/fixtures/backlog-735-substitutions.json` and the OR29 pin are addendum 2's.
+- `test/fixtures/wip-706-substitutions.py` changes in four places. It loads `AMENDMENTS_735` like `AMENDMENTS_832`. It appends `(735, AMENDMENTS_735)` to `AMENDMENT_CHAIN` after `(695, AMENDMENTS_695)`. It adds `735` to `compose`'s allowed `through` values. `TABLE` composes `through` 735 instead of 695. Without the last change the chain stops at 695 and the new pairs never apply. The header comment gains one line that cites this addendum. (Done by QA's third pass, `2f62fcf`.)
+- Owner: QA writes the JSON and the `.py` lines (test fixtures); the Developer writes the three contract files. Both copy the bytes. Neither derives them.
+
+**Measured.** [V] A scratch clone of `2400559` (outside the worktree) got the bytes first stipulated here applied to `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `role-contracts/SKILL.md` and `orchestrator-core-pins.tsv`, plus the JSON and the four `.py` lines, all committed. Green there: S627, S725, S626, S659, S548, S593, S311, S187. Addendum 2 repeated the measurement for its bytes. No size gate applies: S318's per-part budget is retired (#750), and the Codex core (`AGENTS.md`, 26,264 bytes) is far under `project_doc_max_bytes` 65,536 (S733).
+- Part 2 bans the words `above` and `below` (`orchestrator-core.py`, `above-below`). The text says "higher than".
+
+**Every other byte pin that #735's PR trips.** [V] Searched: every `*-substitutions.json`, `wip-706-substitutions.py`, `stage-selection-647.py` (S548), `temporary-panel-645.py` (S593), `role-stage-599.py` (S415), `merge-risk-646.py` (S626, S659), `review-findings-734.py` (S715), `old-role-name-685.py` (S757), `orchestrator-core-pins.tsv` (S311), the behaviour stamp (S323, S335), and every sha256 or whole-file comparison under `test/fixtures` that names a file in A97's PR split. Only these trip:
+
+1. S627, S725, S626, S311: covered by the pairs (addendum 2). No further stipulation.
+2. **S323, S335 (behaviour stamp) and S548's stamp digest.** Any `ORCHESTRATOR.md` edit makes the stamp stale. This is not stipulable: it needs a genuine run. [A] Use the established order (A58 addendum, A72 addendum 1): (1) final rule bytes; (2) the orchestrator runs `test/behavior/orchestrator-diff.sh` once and commits the stamp; (3) S548's `SNAPSHOTS` stamp entry is re-pinned to that digest, with a `Previous stamp snapshot` comment. OB28 (`same_or_stronger`) stays valid under `>=`. #699 re-runs the same order.
+3. **S548 `SNAPSHOTS['lib/model-record.sh']`.** This is a whole-file hash frozen by #647, and `lib/model-record.sh` is not a #706 path. `marker_emit` gains the `launch-effort` argument (A95), so it trips. It is code, so it is not stipulated. [A] Re-pin once from the final reviewed bytes, in the same step (3) as the stamp. This is A57 addendum precedent: SNAPSHOTS re-pins are test data in the PR, and the Developer owns them.
+4. **S593 `preservation_checks` (`temporary-panel-645.py`).** It byte-pins every file under `skills/pre-merge-review/` against `b22b476` plus `SUBSTITUTIONS` plus #706 `TABLE`. #735 edits `SKILL.md` ("Model choice"), `model-record-gate.sh` and `model-record-emit.sh`, so all three trip. `orchestrator-rules.tsv` is covered by the pairs. **D8, decided: option A** ("D8, option A as the Architect recommended"): documented `SUBSTITUTIONS` pairs per path, keeping byte-exact protection of a merge guard, under the rules of A62 addendum 1 and A89 addendum 2. The pairs are written from the reviewed final bytes, as for #828 (D853-10). Order and owner: A97 addendum 3.
+5. **S415 AC7 (`role-stage-599.py` `compatibility`).** `compliance-evidence.sh` is pinned as code lines identical to the merge base, so gate 2 through the Module trips it. The gate is pinned as "every merge-base code line survives", so the additive pair check passes, but any edited merge-base code line trips. [A] As A89 addendum 2 did for the gate: move `compliance-evidence.sh` to the same "survives plus closed allowlist" form, with an allowlist of the exact merge-base lines that #735 edits, labelled `#735`. Add any edited gate line to the gate's list. The allowlist entries are merge-base bytes, not candidate bytes. The emitter arm (stage-only output unchanged without `--launch-effort`) holds as is. (The form is in QA's third pass, `2f62fcf`, with an empty allowlist.)
+6. **S659 B subset (`merge-risk-646.py`).** `skills/model-choice/SKILL.md`, `lib/model-record.sh` and `model-record-emit.sh` are pinned byte-identical to A `5117885` ("ordinary floor/marker source changed"). #735 rewrites all three by design (F87). **D9, decided:** re-pin on the three files' new contents, in #735's PR; not a release. The mechanism is in A97 addendum 3.
+7. **S757 (`old-role-name-685.py`) and S90.** S90 requires `test/fixtures/baseline/CHANGES.md.snapshot` to equal `CHANGES.md`, and S757 pins the snapshot's sha256 (`a7465dd5…`, unchanged since v0.9.0). #735 moves two meaning versions in `CHANGES.md`, so both the snapshot and the hash move. [A] Refresh the snapshot in the same PR and re-pin S757's hash from the final `CHANGES.md` bytes. That hash only witnessed that #685 itself added no entry. The text arm (`#685` absent) keeps that intent. The `CHANGES.md` text is not stipulated.
+8. **S715 (`review-findings-734.py`).** It pins the sha256 of `policy/MODEL-SCORES-2026-11-11.md`. Under D7 as decided that file is not edited, so S715 does not trip (A97 addendum 3).
+
+Not tripped: `check-core-rule-copies.sh` (no rule text is copied); the S774-S779 README inventory (a token list, not bytes; the dated path token stays in the README, A97 addendum 3); `hooks/agent-dispatch.py` (addendum 2).
+
+**Violated when:** the Developer or QA writes OR28, the TSV rows or the role-contracts sentence with any byte other than the ones above; a pin is computed from the candidate file where this addendum or addendum 2 stipulates it; `TABLE` still composes through 695; item 4 or 6 is done other than as D8 and D9 decided.
+
+#### A97 addendum 2 (Architect, Planning, 2026-12-06): D2 reworked from the runtime findings; OR29 and OR31 restated; the pins that move
+
+Design step on a maintainer request: rework the D2 recommendation from the runtime findings (#907, issue comment 7457761742) and D1's routing answer (#735, issue comment 7456739601). The maintainer then answered D2-i yes, so the OR29 text below is the decided text. The variant for D2-i no was removed on 2026-12-06 (A97 addendum 3). This addendum supersedes the parts of addendum 1 named there. Everything here is reserved contract text and reaches `main` only through the maintainer's merge.
+
+**Why addendum 1's OR29 cannot stand.** Its first sentence, "Dispatch tool takes no effort argument, so in-session dispatch records no effort", is false: the in-session dispatch tool takes an `effort` argument. OR31's "only when your launch command set that effort" then excludes a legitimate setter.
+
+**What still holds from addendum 1.** The OR28 line for #735's PR. The three `orchestrator-rules.tsv` rows: the name `effort-from-launch` still fits, because the attribute is `launch-effort` and OR29 defines a dispatch's effort as launch-set. The role-contracts sentence pair: "your launcher" covers both dispatch forms. The four `wip-706-substitutions.py` changes. Items 2-8 of "Every other byte pin". The principle that OR29 points to `model-choice` for the unrecorded rule, so the D2-ii answer changes no stipulated byte.
+
+**#735's PR: OR29 (D2-i yes, decided).**
+
+~~~text
+- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+~~~
+
+**#735's PR: OR31.**
+
+~~~text
+- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your dispatch set that effort (OR29). Emit role and stage must match the prefix role.
+~~~
+
+Constraints kept: one line each, depth 0, one LF. No `above` or `below` (part 2). No `--effort` (S187), no `unknown` (S238), no "no effort is recorded" or "neither chosen" (S980). Effort is named with `launch-effort` (S240). `self-reported` stays (S983). Sizes: OR29 293 bytes; OR31 204.
+
+**The re-pin file.** `test/fixtures/backlog-735-substitutions.json` is addendum 1's file with three strings replaced: the OR29 new text, the OR31 new text and the OR29 new pin. In full (sha256 `6b922e75a90821e50edd21d0055cb3de48663ec9abc30e9e4c035613941d0614`, one final LF):
+
+~~~json
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? Choose cheapest clearing it per stage, never one model for whole run. Review at least as capable as Implementation's recorded model. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).",
+        "- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Choose cheapest clearing it per stage, never one model for whole run. Review floor score: Implementation's looked-up table score; Review's table score at least that. Different model not required. Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39)."
+      ],
+      [
+        "- OR29 Dispatch tool takes no effort argument: effort neither chosen nor recorded in markers. Same model at lower effort meets floor: accepted risk (\"The limit\", `model-choice`).",
+        "- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`."
+      ],
+      [
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5). Emit role and stage must match the prefix role.",
+        "- OR31 Give role `model-record-emit.sh` command with `--role` filled in (OR5); add `--launch-effort <label>` only when your dispatch set that effort (OR29). Emit role and stage must match the prefix role."
+      ]
+    ],
+    "skills/role-contracts/SKILL.md": [
+      [
+        "pasted unchanged. No\neffort is recorded (TiesL/spec-driven-guardrails#424). If your\n",
+        "pasted unchanged. It carries\n`--launch-effort <label>` only when your launcher set that effort; never add it from your own\nguess. The line after the marker records the choice from your dispatch prompt: the floor, the\nfloor score, the selected table entry (model and effort, or `unrecorded`), its score and the\ncost reason (`model-choice`). If your\n"
+      ]
+    ],
+    "skills/role-contracts/orchestrator-rules.tsv": [
+      [
+        "OR28\tmodel-per-stage\tjudgment\t2\tS187,S311,OB28,OB29,OB59",
+        "OR28\tmodel-per-stage\tjudgment\t2\tS187,S311,S983,OB28,OB29,OB59"
+      ],
+      [
+        "OR29\tno-effort-argument\tcore\t2\tS238,S240,S311",
+        "OR29\teffort-from-launch\tcore\t2\tS187,S238,S240,S311,S983"
+      ],
+      [
+        "OR31\tmarker-command-stage\thook:marker-command,role-stage\t2\tS203,S312,S311",
+        "OR31\tmarker-command-stage\thook:marker-command,role-stage\t2\tS203,S312,S311,S983"
+      ]
+    ],
+    "test/fixtures/orchestrator-core-pins.tsv": [
+      [
+        "OR29\t27d348ce008af45ad696257fbab8f99d31df514bdae40ec77587e8d3fe8bf404",
+        "OR29\t6ab52bea2e5b16da5f24e86708f16dc6723693f1b1923fac9d26a568262b5cf2"
+      ]
+    ]
+  }
+}
+~~~
+
+The pin is S311's hash definition applied to the OR29 line: SHA-256 of `depth=0`, LF, then the text from `OR29 ` to the end of the line. Nothing is learned from candidate bytes.
+
+**#699's PR, recommended now.** #699's design step may confirm or replace it. It is consistent with D3-b: OR28's Review clause governs ordinary Review dispatch, and the A54 panel's floor is stated in `model-choice` (A96). OR28's only change from the text first proposed in addendum 1 is "where launch sets it" to "where dispatch sets it":
+
+~~~text
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+~~~
+
+OR29 (pin `cd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77`):
+
+~~~text
+- OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Choose it per job, like model; effort differentiation and parallelism situational for now. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
+~~~
+
+`test/fixtures/backlog-699-substitutions.json` has the OR28 pair (old: #735's OR28), the OR29 pair (old: #735's OR29) and the OR29 pin pair (old: #735's pin), in addendum 1's form; sha256 `8e92b3f17951a7d3f084ef29c097270dee801a799a1bd335edefe66608fa7a45`. OR28 under #699 names effort, so it carries `launch-effort` (S240's mark). It drops "Different model not required."; S187's "no different-model rule" arm is then #699 QA's to re-derive.
+
+**Every pin that moves.** [V] Measured in a scratch clone of `2f62fcf` (outside the worktree), with these bytes applied to `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `role-contracts/SKILL.md`, `orchestrator-core-pins.tsv` and the JSON. Green: S627, S725, S626, S659, S548, S593, S240, S180. Red only where a test pins the false sentence:
+1. `test/fixtures/backlog-735-substitutions.json`: sha256 `230bc00a…a246` (committed by QA) becomes `6b922e75…0614`.
+2. `test/fixtures/orchestrator-core-pins.tsv`, OR29: `79876276…da4f` (committed by QA) becomes `6ab52bea2e5b16da5f24e86708f16dc6723693f1b1923fac9d26a568262b5cf2`.
+3. S311's one-character mutation control (`test/cases/s311_orchestrator_inventory_and_parts.sh`, the `sed 's/^- OR29 Dispatch tool takes no effort/…efforts/'` line) becomes a no-op and fails (`neg-pin-or29-or44-one-char`, measured). Addendum 1's "OR29 keeps its first words" constraint is dropped, because those words are false. QA re-points the control to the new first words, `^- OR29 Set effort on every dispatch`, changed by one character.
+4. S187 arm 3 (`test/cases/s187_orchestrator_stage_floor.sh`) requires `(takes|has|exposes|accepts) no effort|no effort (parameter|argument|setting)` in OR29's paragraph and fails (measured). QA re-derives it: OR29 names the dispatch tool's `effort` argument and `launch-effort`, and no OR29 text says the tool takes no effort. The S187 amendment text in `TEST-SCENARIOS.md` changes with it.
+5. S983's arm `need "OR29 dispatch tool" OR29 'dispatch tool' 'no effort'` fails (measured). The same re-derivation applies, and S983's scenario text changes with it.
+6. `test/fixtures/backlog-699-substitutions.json` (not yet written): `8e92b3f1…7a45`; #699's OR29 pin `cd4cc41f…6d77`.
+7. S973 is not a byte pin. It changes with the D2-ii answer (A97 addendum 3).
+
+**Not tripped, reason restated.** `hooks/agent-dispatch.py`: under OR31 an in-session dispatch prompt can carry `--launch-effort`. `KNOWN_FLAGS` only decides whether a known flag consumes the next word. An unknown `--launch-effort` consumes nothing, and its value is no role or stage flag, so no check changes. Adding it to `KNOWN_FLAGS` is optional hygiene.
+
+**N1 and N2, decided.** N1 ("N1: as the Architect recommends"): the effort launch field goes into `role-process.sh` in #735's PR; A97 addendum 3 designs it. N2 ("N2: as the Architect recommends"): no dispatch-hook check of the `effort` argument now. A skipped effort shows up at the Review pair: an author scores at its highest row, a reviewer gives `effort-unrecorded`.
+
+**Violated when:** OR29 or OR31 is written with any byte other than the lines above; a pin is computed from candidate bytes; S311's control still matches the old first words; `caveman-auto` gets a mapping row; a requested Caveman Auto effort is written as `launch-effort`.
+
+#### A97 addendum 3 (Architect, Planning, 2026-12-06): every #907 decision folded in; the D7 file; S659 re-pinned and S715 left alone under score refreshes (D9); the `role-process.sh` effort field (N1); stipulated versus derived
+
+Design step after the maintainer's answers (#907 Pipeline log, 2026-12-06), at `c2c3a1e`. A95-A97, addenda 1-2 and the A33 and A54 addenda were amended in place to state the decided design only. This addendum holds what is new. It re-opens no decision. Everything under `skills/`, `policy/`, `CHANGES.md` and `ORCHESTRATOR.md` is reserved contract text and reaches `main` only through the maintainer's merge.
+
+**The decisions and where they land.**
+
+| ID | Answer | Lands in |
+|---|---|---|
+| D1 | Scores: the 60 rows of #735 issue comment 7456739601 (Artificial Analysis Intelligence Index v5.0.2, charts of 6 Dec '26, "yes, table confirmed as D1"); GPT-5.6 Terra dropped; Codex `ultra` unscored. Routing: every process launch pins model and effort; the maintainer's own Codex sessions run on Caveman Auto. | `policy/MODEL-SCORES.md` (below); A95 Effort |
+| D2-i | Yes: every dispatch sets the effort. | OR29 (addendum 2); A95 Effort |
+| D2-ii | Author without effort: the model's highest row; candidate without effort: `effort-unrecorded` (#907 issue comment 7458694471). It replaces D2-a and D2-c; D2-b's candidate side is not used. | A95 Effort and Lookup order |
+| D3 | D3-b: strict and different for ordinary Review only; the A54 D3 panel keeps `>=` on the table; F71 unchanged. | A96; A54 addendum |
+| D4 | The released v0.8.0 CHANGELOG section is not edited. | #739 (Product drops AC2); no design change |
+| D5 | `policy/model-ids.tsv`, `runtime-id TAB table-model`, exact bytes, aliases allowed. | A95 Mapping; rows below |
+| D7 | Undated `policy/MODEL-SCORES.md`; each row carries Read and Index. | A95; below |
+| D8 | Option A: S593 `SUBSTITUTIONS` pairs per path from the reviewed final bytes. | Addendum 1 item 4; below |
+| D9 | Re-pin S659 on the three files' new contents, in #735's PR if feasible; S715 must not trip on routine score refreshes. | below |
+| N1 | The effort launch field goes into `role-process.sh` in #735's PR. | below |
+| N2 | No dispatch-hook check of the `effort` argument now. | addendum 2 |
+
+**D7: the file, its writer and its source.** [A]
+- *Source and writer.* The Developer writes `policy/MODEL-SCORES.md` in #735's PR by transcription from one source only: the two tables of #735 issue comment 7456739601, the maintainer's confirmed D1. Each D1 row keeps its four cells unchanged and its place in D1's order, and gets two cells appended: Read `2026-12-06` (the day the maintainer supplied and confirmed the charts of 6 Dec '26) and Index `v5.0.2`. Nothing else is a source: not the 2026-11-11 file, not a neighbouring row.
+- *Frame bytes, exactly.* The Developer copies these; the row lines go where the angle-bracket lines stand:
+
+~~~text
+# Intelligence scores per model and effort
+
+Source: Artificial Analysis Intelligence Index bar charts, supplied or confirmed by the maintainer. Values are the maintainer-provided transcriptions. Read is the date a row's score was last read from the source; Index is the index version it was read from.
+
+## OpenAI GPT models
+
+| Provider | Model | Effort | Score | Read | Index |
+|---|---|---|---|---|---|
+<the 34 rows of D1's "OpenAI GPT models" table, in D1's order>
+
+## Anthropic Claude models
+
+| Provider | Model | Effort | Score | Read | Index |
+|---|---|---|---|---|---|
+<the 26 rows of D1's "Anthropic Claude models" table, in D1's order>
+~~~
+
+  A row line is the D1 line followed by ` 2026-12-06 | v5.0.2 |`, for example `| OpenAI | GPT-6.2 Astra | max | 62 | 2026-12-06 | v5.0.2 |`. One blank line separates the blocks as shown; the file ends with one LF after the last row.
+- *Check value, not a test pin.* Built by this rule from the comment, the file is 4,297 bytes with sha256 `3d047979090aae6e012fb4e02d70b145151d3791106fe2945c15cc905aae2e33` (60 rows: the 51 rows of 2026-11-11, plus 10 GPT-6.2 rows, minus GPT-5.6 Terra). The Developer and the Reviewer compare with it. No test pins it, because the next refresh changes it.
+- *QA's independent copy.* `test/fixtures/maintainer-scores-735.md` (S979) is QA's verbatim copy of the same comment's rows in their four-cell form. The table and the fixture are two transcriptions of one source, compared by S979; neither is derived from the other.
+- *Path moves.* The Module's constant. `model-choice` and `pre-merge-review` name `policy/MODEL-SCORES.md` as the one table path and do not name the dated file. README line 118 and the Reference rows (next item). `test/fixtures/model-score-helpers.sh` `MS_TABLE_REL`. #699 AC2's named path (Product). The dated path stays where it is cited as the snapshot: F71, A60 addendum 2, S715, CHANGELOG v0.8.0, `readme-791-inventory.txt` and one README Reference row.
+- *README.* Line 118's "with the tracked score source at `policy/MODEL-SCORES-2026-11-11.md`" becomes "with the tracked score table at `policy/MODEL-SCORES.md`". In Reference, the `merge-risk-evidence.sh` row drops the table path (S981 requires that); one row lists `lib/model-scores.sh`, `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` as model-choice's lookup Module, live score table and id mapping; one row lists `policy/MODEL-SCORES-2026-11-11.md` as the dated snapshot that the #646 proposal (F71) cites, not the live table. The wording is the Developer's: README is checked by tokens (S778, S981), not bytes.
+
+**D5: the mapping rows still need the maintainer's confirmation.** [A] The form is decided. The rows are identity claims, and A95 admits only rows the maintainer names or confirms; no maintainer comment names one yet. Proposed from facts, for the maintainer to confirm or cut:
+- Claude, from the runtime's model ids: `claude-fable-5-2` Claude Fable 5.2; `claude-opus-5-5` Claude Opus 5.5; `claude-sonnet-5-5` Claude Sonnet 5.5; `claude-haiku-5-5` Claude Haiku 5.5.
+- Codex, from the `slug` field of `~/.codex/models_cache.json` (read 2026-12-06), where D1 has rows: `gpt-6.2-astra` GPT-6.2 Astra; `gpt-6.2-sol` GPT-6.2 Sol; `gpt-6.1-sol` GPT-6.1 Sol; `gpt-6.1-terra` GPT-6.1 Terra; `gpt-6-astra` GPT-6 Astra; `gpt-6-sol` GPT-6 Sol; `gpt-6-luna` GPT-6 Luna; `gpt-5.6-luna` GPT-5.6 Luna.
+- Not proposed: Claude Fable 5.1 and Claude Opus 5 (no runtime id is known here); `gpt-5.6-sol` and `gpt-5.6-terra` (no D1 row); `caveman-auto` (never, A95).
+Until the maintainer confirms, a real id gives `id-unmapped` and the pair refers; only the mapping commit waits.
+
+**D9: S659 re-pinned on the new contents, in #735's PR.** [A] Feasible.
+- *Mechanism today.* `structure_assert` in `test/fixtures/merge-risk-646.py`, scenario 659, compares `skills/model-choice/SKILL.md`, `lib/model-record.sh` and `skills/pre-merge-review/model-record-emit.sh` byte for byte with `git show 5117885:<path>`. It then runs the emitter without `--launch-effort` and requires the effort-free marker `MARK`.
+- *Why a new commit cannot be the reference.* The new contents exist only on the WIP branch until the maintainer's merge. A WIP commit is not guaranteed to stay reachable in every clone that runs `check` (a squash merge drops it), and `git show` then fails.
+- *Design.* For those three paths, replace the `git show` comparison with a literal table in the fixture, `ORDINARY_SOURCE_SHA256 = {<path>: <sha256>}`, and compare the sha256 of `root/<path>` with it. The failure text stays `ordinary floor/marker source changed: <path>`. `skills/role-contracts/SKILL.md` keeps `role_contracts_assert`. The emitter-output arm does not change: without `--launch-effort` the marker is still `MARK`. A comment above the table names `#735 (A95, A97; D9)`, the head the hashes were taken at, and the previous reference `A 5117885`.
+- *Two steps.* (1) Refactor, before Implementation ends, with the hashes of the bytes at `5117885`, so S659's verdict does not change: `skills/model-choice/SKILL.md` `2ae498174bad9b9810456658bc457be27f1c787d57a0c7d9c0081d0b3ce2efec`; `lib/model-record.sh` `0348c95cd8f1347cf893b688c65dec9e2ba2d6dbe65826d72e40d7144875e870`; `skills/pre-merge-review/model-record-emit.sh` `6f4fb554bda691ea57201ea74d587a8441afba3dffa436fd6c1a663da5ddb39e` (measured at `5117885`; equal at `c2c3a1e`). (2) Re-pin, after Review approves the three files at head X: one commit sets the three values to their sha256 at X and changes nothing else in the fixture. The S548 stamp and snapshot (addendum 1 items 2-3) and the S593 pairs (D8) go in the same step. The orchestrator's D6 check confirms that the commit changes only those literals and that each equals the file's sha256 at X. Any later edit of the three files repeats step (2); #699's PR does so for the files it edits.
+- *Why a pin from final bytes is allowed here.* Addenda 1-2 forbid learning expected bytes from the candidate where the pin is the oracle of the text (OR28, OR29, OR31). S659's B subset is no oracle of content: it is a tripwire that makes a later edit of the ordinary floor source a visible, deliberate re-pin inside #646's protected suite. Content is guarded elsewhere: S980 and S981 (`model-choice`), S975 and S982 (the emitter and `marker_emit`). S548's snapshot of `lib/model-record.sh` is re-pinned the same way (A57 addendum precedent).
+- *Owner.* QA: `merge-risk-646.py` is QA's fixture in #646's protected suite, and D9 is the maintainer's authority for this change. QA adds a mutation control: a one-byte change to each of the three files fails S659. `--wiring-control` keeps running.
+- *Routine score refreshes.* S659 does not trip. A refresh edits only `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` (A95), and none of the three files names a row, a model or a score; `model-choice` names only the table path, which a refresh does not move. S659 trips only when the ordinary floor or marker source changes, which is the change it must catch.
+
+**D9: S715 under refreshes.** [A] No code change. S715 pins the sha256 of `policy/MODEL-SCORES-2026-11-11.md`, which under D7 is a frozen snapshot that no refresh edits. It still catches what it must: an edit or removal of the dated file that F71 and A60 addendum 2 cite, a lost citation in F71 or A60 addendum 2, and a `.handoff` citation to an absent file. QA adds one sentence to S715's scenario text: the live table `policy/MODEL-SCORES.md` is not pinned there.
+
+**The live table's own tests, under the same requirement.** [A] A refresh would trip S979 as first written (it pins rows to D1 and to the base rows), not S715. So:
+- S978 (an independent parse of the real table and mapping) is structural and refresh-safe. It moves to six cells and keeps "every mapped id has a row" (a refresh that drops a still-mapped model must fail: the mapping and the table disagree).
+- S979 becomes a provenance rule, refresh-safe: (a) every data row has six cells, an ISO Read, a non-empty Index and an Effort from the six table labels; (b) every row whose Read is `2026-12-06` and whose Index is `v5.0.2` equals, cell for cell, a row of `test/fixtures/maintainer-scores-735.md`. A value changed without a new Read date fails; a refreshed row, with its new Read date, leaves the D1 comparison. Completeness of the D1 transcription (all 60 rows present) is a one-time check in #735: QA's Test report and the Review compare the file with the comment, and the check value above. As a standing arm it would trip on the first removal of a model, which a refresh may do (D1 itself dropped GPT-5.6 Terra).
+- No other test reads the real `policy/MODEL-SCORES.md` or `policy/model-ids.tsv`; the behaviour tests use fixture tables. No `check` script reacts to `policy/`.
+
+**N1: the `role-process.sh` effort field.** [A]
+- *Interface.* `launch` gains a required `--effort <label>`. Accepted labels, byte-exact: `low`, `medium`, `high`, `xhigh`, `max`. These are the table labels that both runtimes can set (A95 Facts). `non-reasoning` has no launch setting on either runtime, and `ultra` has no table row, so both are refused. A missing flag or another value is a usage error (exit 2), like a bad `--runtime`. It is checked before the brief check, so nothing starts and no run directory is made. Usage lines 6-7 become `launch --runtime claude|codex` and `--model <id> --effort <label> --target issue:<n>|pr:<n> [--route-off '<human words>'] <prompt-file>`, still inside the lines 4-10 that `usage` prints.
+- *Why required.* D1 pins the effort on every process launch, and D2-i requires every dispatch to set it. An optional flag would silently leave the user's `effortLevel` or the Codex `config.toml` in charge: the unrecorded case that D2 removes from the pipeline.
+- *`meta` and the digest.* `launch` writes `effort=<label>` right after `model=`. `run_digest`'s key list becomes `runtime role stage model effort target issue session route route_off resumes top`, so `post` and `resume` refuse a run whose effort was edited after the seal. `resume` copies `effort` from the old run, as it copies `model`, and takes no `--effort`.
+- *The child.* Claude: `claude -p --model <id> --effort <label> --session-id <uuid> ...`; on resume, `claude -p --resume <session> --model <id> --effort <label> ...`. Codex: `codex exec -m <id> -c model_reasoning_effort=<label> <profile flags> --json -o <report> -`, with `-c` and `model_reasoning_effort=<label>` as two arguments. `-m <id>` is the CLI's flag for the same `model` setting as D1's `-c model=…`, so it stays (S743 checks it).
+- *The marker block.* `emit_command <role> <effort>` prints `<path> --role <Role> --stage <Stage> --launch-effort <label>`; `launch` and `resume` pass the run's effort. The block's wording does not change: the role still adds only `--model` (a Reviewer also `--floor-basis`). The profile row `Bash({SDG}/skills/pre-merge-review/model-record-emit.sh *)` admits the longer command, so `process-profiles.tsv` and the docs' profile block do not change.
+- *Not changed.* The `wait` fields line (the Pipeline log's dispatch line carries `effort=`, A95 Recording; the Result line needs no copy); the brief check (N2); `codex-role-launch.sh`; `route-child.sh`.
+- *`docs/model-routing.md`.* The launch example gains `--effort <label>`. The `launch` bullet names `--effort <label>`, the five labels, both child flags, and that the block's command carries `--launch-effort <label>` (A95). The Codex launch line becomes `codex-role-launch.sh -- codex exec -m <id> -c model_reasoning_effort=<label> <profile flags> ...`. The sentence "The role adds `--model <id>`" stays true. The wording is the Developer's: S752 checks statements, not bytes. `test/fixtures/role-process-docs-baseline.md` changes only with a new statement (QA, below).
+
+**Stipulated, re-pinned or derived.** [A]
+
+Stipulated before the Developer writes (copy, never derive):
+1. OR28 for #735: addendum 1. Stands.
+2. OR29 and OR31 for #735: addendum 2. Stand.
+3. The `orchestrator-rules.tsv` rows OR28, OR29 and OR31: addendum 1. Stand.
+4. The role-contracts sentence pair: addendum 1. Stands.
+5. `test/fixtures/backlog-735-substitutions.json`: addendum 2's file, sha256 `6b922e75a90821e50edd21d0055cb3de48663ec9abc30e9e4c035613941d0614`. It replaces the committed file (`230bc00a…a246`, QA's third pass).
+6. The OR29 core pin `6ab52bea2e5b16da5f24e86708f16dc6723693f1b1923fac9d26a568262b5cf2`, replacing the committed `79876276…da4f`.
+7. S311's one-character control on `^- OR29 Set effort on every dispatch` (addendum 2, item 3).
+8. `wip-706-substitutions.py` composing through 735: addendum 1. Committed in `2f62fcf`; stands.
+9. The D7 frame bytes and row rule (above); check value `3d047979…2e33`.
+10. The S659 refactor hashes at `5117885` (above).
+11. #699's OR28 and OR29, pin `cd4cc41f…6d77` and JSON `8e92b3f1…7a45` (addendum 2): a recommendation for #699's design step, consistent with D3-b.
+
+Re-pinned from the reviewed final bytes, in one step after Review (not stipulable; never written before X): S548's stamp and `SNAPSHOTS['lib/model-record.sh']` (Developer; addendum 1 items 2-3); the S593 `SUBSTITUTIONS` pairs for `skills/pre-merge-review/SKILL.md`, `model-record-gate.sh` and `model-record-emit.sh` (QA, D8; addendum 1 item 4); S659's `ORDINARY_SOURCE_SHA256` (QA, D9); the S757 hash and `test/fixtures/baseline/CHANGES.md.snapshot` (Developer; addendum 1 item 7).
+
+Derived by the Developer (no byte pin; checked by behaviour, statements or tokens): `lib/model-scores.sh`; the gate and collector code (their output texts are fixed in A97); the emitter and `marker_emit`; the prose of `model-choice`, `pre-merge-review` and the `dispatch-economy` example; the `CHANGES.md` entry text; README; `docs/model-routing.md`; the `role-process.sh` code. The mapping rows: only after the maintainer confirms them.
+
+**QA tests that change, and why.**
+- *Pins (stipulated above):* `backlog-735-substitutions.json` and the OR29 core pin (OR29/OR31 text); S311's control (OR29's first words); S187 arm 3 and S983's OR29 arm (OR29 no longer says the tool takes no effort); their `TEST-SCENARIOS.md` texts.
+- *D2-ii:* S973 (`d2_expectations`: author side gives the highest row with `<effort-used>` `unrecorded`; candidate side gives `gap effort-unrecorded` with the re-dispatch detail; the D2-b candidate-lowest-row arms go; the header drops "PENDING D2"). S974, S976, S977 and S982: every arm with an unrecorded candidate now expects `effort-unrecorded` (and the gate's re-dispatch action). The 13 legacy-fixture scenarios (S150, S151, S183, S189, S195, S196, S202, S230, S231, S271, S272, S273, S276): a Review marker without `launch-effort` is now a gap, so every arm that expects a passing pair (`evidenced`, or no Review-pair finding) gives its Review marker `launch-effort="high"` (the legacy rows are `high`); the helper comment "the pair verdict does not depend on D2" goes. Implementation markers need nothing (author side).
+- *D7:* `model-score-helpers.sh` (`MS_TABLE_REL` to `policy/MODEL-SCORES.md`; the fixture and legacy tables gain Read and Index columns); S972 (six-cell parse; `table-invalid` arms for a missing Read, a malformed Read and an empty Index); S978 (six cells); S979 (provenance rule above, plus the `maintainer-scores-735.md` fixture); S981 (the path regex accepts `policy/MODEL-SCORES.md`, and `model-choice` and `pre-merge-review` name exactly that one path).
+- *D9:* S659 (`merge-risk-646.py`: the hash table, the two steps, the one-byte control); S715 (scenario sentence only).
+- *D8:* S593 (`temporary-panel-645.py` pairs, after Review).
+- *N1:* `role-process-helpers.sh` (`rp_launch` passes `--effort`; `rp_emit_cmd` and `rp_marker_block` take the effort and print `--launch-effort <label>`); S743 (the direct launches at lines 139 and 154 pass `--effort`; new arms: `--effort <label>` in the Claude argv, `-c` and `model_reasoning_effort=<label>` in the Codex argv, `effort=` in `meta`, and exit 2 with nothing started for a missing `--effort`, for `non-reasoning`, for `ultra` and for `Max`); S744 (its direct launches at lines 36 and 69 pass `--effort`; line 69 still tests the empty `--model`); S746 (the resumed Claude argv carries the old run's `--effort`); S753 (the command form gains `--launch-effort <label>`, on launch and on resume); S752 (the example's `--effort` value is substituted with a valid label; recommended: a new statement `launch-effort` with terms such as `--effort`, `launch-effort` and `model_reasoning_effort`, with its baseline paragraph and deletion-control label). S745, S747-S751 and S946-S950 launch through `rp_launch` and need no other change; QA re-runs them.
+- *Unchanged by this addendum:* S415 AC7's form (QA's third pass), S548 and S757 (re-pin steps only), S236, S975.
+
+**AC consistency.** No AC is contradicted by the design. These AC texts are stale or need a change, for Product:
+- #735 AC1: "pending D2" and "pending D7" resolve: the rows go in `policy/MODEL-SCORES.md`, each with Read and Index; the set of combinations is D1's rows, and an unrecorded effort selects among them only by the D2-ii rule (author: highest row; candidate: refer). AC1 should also name the mapping rows' confirmation, since they are identity claims under the same no-invention rule.
+- #735, new criterion needed (N1): a process launch through `role-process.sh` sets the effort on the child and records it as `launch-effort` in the marker command; a launch without an effort is refused. #907's "Out of scope: Launching roles as processes (#716, #757)" needs a note that N1 adds only an effort field to the existing launcher.
+- #699 AC2: the named path becomes `policy/MODEL-SCORES.md`; "pending D7" goes; "(and effort, as D2 decides)" becomes the D2-ii rule.
+- #699 AC6: its premise "the dispatch tool takes no effort argument and markers record none" is false; the clause becomes "how an effort is set and recorded follows D2: every dispatch sets it, the marker records it as `launch-effort`, and an unrecorded effort follows the D2-ii rule".
+- #699 AC9 and AC10: "pending D3" resolves to D3-b: AC9's members keep `>=` on the table; AC10's stated scope is ordinary Review only.
+- #739 AC1: "After #735, line 118 needs no edit" is false under D7: #735's PR changes line 118 to `policy/MODEL-SCORES.md`. AC1 stays a check of the post-#735 state.
+- #739 AC2: dropped (D4); the title and `Related` line follow (Product's proposal).
+- PRD F87 (line 3411) names the dated file as the table; it should name `policy/MODEL-SCORES.md` and keep the dated file as F71's snapshot.
+
+**IDs.** None assigned here. The mapping-row confirmation is a maintainer decision with no ID yet; the orchestrator numbers it if it wants one.
+
+**Violated when:** `policy/MODEL-SCORES.md` holds a value, row or date not in a maintainer-confirmed source, or its frame differs from the bytes above; the dated file changes; a mapping row is added without the maintainer's confirmation; S659's hashes are set before Review approves the three files, or from bytes other than X; S979 pins the whole table or the base rows; `role-process.sh` starts a child without an explicit effort, accepts `non-reasoning` or `ultra`, or leaves `effort` out of the digest.
+
+#### A97 addendum 4 (Architect, Planning, 2026-12-06): the Developer's OR19 findings classified; the `-c` pair for the Codex effort; S849 and S751 join the pin audit
+
+Design step on the Developer's OR19 stop (#735, issue comment 7460741909, findings 1-9), at `61aaaee`. It re-opens no decision. It corrects the pin audit of addenda 1 and 3 where that audit was wrong, and it resolves one contradiction inside the design (finding 7). Everything under `skills/`, `policy/`, `CHANGES.md` and `ORCHESTRATOR.md` stays reserved contract text. Measurements below were made in a scratch clone of `61aaaee` with the Developer's held patch (`735-attempt.patch`, sha256 `8268af11…964b`) applied, outside the worktree.
+
+**Classes.**
+
+| Finding | Tests | Class | Why |
+|---|---|---|---|
+| 1 | S241 | test | A95 states the behaviour: the Module in `lib/` owns the effort rule and the code `effort-unrecorded`, and `marker_emit` takes `--launch-effort`. No design text claimed S241 stays green. Listed below so that QA follows the design. |
+| 2 | S271 | test | Addendum 3 (D2-ii) already gives legacy Review markers `launch-effort="high"`. The arm's `case` pattern was not updated with it. |
+| 3 | S191, S265, S141, S336 | test | A97 "Meaning versions" decides v5 and v3. A95 "The limit, restated" retires the v4 text. The retired pins are listed below. |
+| 4 | S127-S129, S193, S203 | test | A95 and A97 decide the new `model-choice` and `pre-merge-review` text. The retired pins are listed below. |
+| 5 | S849 | design (pin audit) | Addendum 1 said "Only these trip" after it searched every whole-file comparison of a PR-split file. S849 compares the whole of `skills/role-contracts/SKILL.md` and was missed. |
+| 6 | S751 | design (pin audit) | Addendum 3 said S747-S751 "need no other change; QA re-runs them". That is false: S751's change-set arms forbid three files that #735 must change. |
+| 7 | S748, S946 | design | Two design texts contradict each other. A69 addendum 3 says `role-process.sh` never passes `-c` to Codex. N1 (addendum 3) requires `-c model_reasoning_effort=<label>`. |
+| 8 | S746 | test | N1 says resume copies the run's effort. The arm's `rp_stdin_eq` builds the expected block from the case's later `RP_EFFORT`. The helper's own comment forbids changing `RP_EFFORT` between a launch and its resume. |
+| 9 | S415 AC7 | test | Addendum 1 item 5 left the allowlist for QA to fill with merge-base bytes. |
+
+**Finding 7: the Codex effort pair (decided here; amends A69 addendum 3, see A69 addendum 4).** [A]
+- *The launch form.* `codex-role-launch.sh -- codex exec -m <id> -c model_reasoning_effort=<label> <profile flags> --json -o <run>/report.md -`. `-c` and `model_reasoning_effort=<label>` are two argv words, placed right after `-m <id>`. `<label>` is the run's `effort` from `meta`: one of `low`, `medium`, `high`, `xhigh`, `max`. The value is not quoted.
+- *What may be passed.* That one pair, once. `role-process.sh` passes no other `-c`. It never passes `--config` in any form (separate, `--config=`), the attached form (`-cmodel_reasoning_effort=…`) or a second pair. The rest of the never-passed list is unchanged: `-s`, `--sandbox`, `-C`, `--cd`, `--add-dir`, `resume`, `fork`.
+- *Why this is safe.* A87's `-c` allowlist (D860-3) already admits `model_reasoning_effort`, so `codex-role-launch.sh` stays the security owner and its decision does not change. codex-cli 0.166.0 has no other way to set the effort for `exec` (A95, Facts). The never-passed list is accident prevention at the caller. It stays closed, with one named exception, and does not widen to A87's whole allowlist, because the launcher needs only one key.
+- *The oracle (`test/fixtures/role-process-profile.py`, QA).* The sub-command becomes `codex-argv <role> <sdg> <argv-file> <clone-git> <model> <effort> <report>`: `<effort>` is new, between `<model>` and `<report>`, and the `__main__` branch takes `len(sys.argv) == 9`. The expected caller words are `["-m", model, "-c", "model_reasoning_effort=" + effort] + tsv_flags(sdg, role) + ["--json", "-o"]`, then `<report>` and `-`, exactly as today. The never-passed scan skips caller indices 2 and 3 only when they equal `-c` and `model_reasoning_effort=<effort>`. Otherwise it scans every caller word. `-c` stays in `NEVER_CALLER`. The case passes the effort it launched with (`"$RP_EFFORT"`), never a value read from the argv. The docstring's `codex-argv` line names the pair. Callers: S748 (line 112) and S946 (line 71). S748's argv grep list and its source scan are unchanged: neither names `-c`. Mutation controls to add (on synthetic argv files): an extra `-c 'approval_policy="on-request"'` after the pair; the pair with another label; the pair after the profile flags; `--config model_reasoning_effort=<label>`; the attached form `-cmodel_reasoning_effort=<label>`; no pair at all. The oracle must refuse each one. [V] With these changes S748 and S946 are green on the patched tree, and the oracle refuses all six mutants.
+- *`docs/model-routing.md`.* The command in the "Codex children" paragraph becomes the launch form above. The sentence "The Module never passes `-s`, `-C`, `--add-dir`, `-c`, `resume` or `fork` to a Codex child." is replaced by this sentence. The Developer copies the words; the line wrapping is the Developer's:
+
+~~~text
+The Module never passes `-s`, `-C`, `--add-dir`, `--config`, `resume` or `fork` to a Codex child, and passes `-c` exactly once, as `-c model_reasoning_effort=<label>` right after `-m <id>`, with the run's effort; `codex-role-launch.sh` allows that key (A87).
+~~~
+
+  No test pins the old sentence. S752 checks statements, and S915 reads `docs/codex-role-launch.md`, which does not change.
+
+**Finding 5: S849 composes through 735 (pin audit corrected).** [A] `test/fixtures/backlog-698-exact.py` gets a #735 step after its A77 step, in the A77 form, so the pin does not trust the pair file:
+- Load `test/fixtures/backlog-735-substitutions.json`. Assert that its `skills/role-contracts/SKILL.md` list is exactly `[[a735_old, a735_new]]`. Both strings are written out in the fixture and copied from addendum 2's JSON (the `skills/role-contracts/SKILL.md` pair), never derived from it.
+- `expected_695 = expected`, then `expected = apply_exact(expected_695, a735[path])`. Assert that `apply_exact(apply_exact(original, table['compose'](path, 735)), link2) == expected`, failing with `S849: #735 chain differs from composed prefix`. `compose` accepts 735 since `2f62fcf`.
+- Controls: the #735 reverse control (`expected` with `a735_new` put back to `a735_old` equals `expected_695`); the omission control also requires `expected_695 != actual`. The A80 and A77 reverse controls now start from `expected_695`, not from `expected`.
+- [V] Green on the patched tree. Red, with `S849: candidate differs …`, when `skills/role-contracts/SKILL.md` lacks the #735 pair. `TEST-SCENARIOS.md` S849 gains one sentence naming the #735 allowance.
+
+**Finding 6: S751's change-set arms leave the standing suite (pin audit corrected).** [A] Under A65 addendum 8's rule, a property that only says "this PR did not change X" is proved once, at Review, and is not a standing test. S751's change-set block is #716's AC10 proof for its own diff. PR #770's Review recorded it, and #716 is on `main` (`388e8f7`). #735 is the first later PR to change those files. QA deletes from `test/cases/s751_role_process_module_inert.sh`:
+- the assembled forbidden references, `scan_changed`, `changed_files` and `mk_repo`;
+- the scan controls;
+- the whole "the real change set" block: `no-forbidden-reference`, the five `untouched-<path>` arms, `untouched-hooks`, `untouched-settings` and the `untouched-s713…`/`untouched-s309…` arms.
+
+Two durable arms stay unchanged: `session-text-silent-<path>` (no session text names `role-process`) and `session-output-<runtime>-<answer>`. `TEST-SCENARIOS.md` S751 follows: the title becomes "The Module changes no session", and the Given, When, Then and Falsifier lose the change set. [V] The reduced S751 is green on the patched tree. It goes red when a line naming `role-process` is planted in `ORCHESTRATOR.md`.
+
+**Finding 1: S241 (test; recorded for the audit).** #424 removed effort from `lib/` because A33 removed it from the marker pipeline. A95 brings it back as `launch-effort`, and A97 "Supersession" covers that. S241's arm "no `lib/*.sh` mentions effort" is retired. Its other arms stay: no comment line holds `;;`, and at least three files are scanned. The design rule still behind it, "the legacy `effort` attribute affects no verdict" (A95, Violated when), is behaviour, and S982, S977 and S236 already test it. No lexical replacement is designed. Its scenario text in `TEST-SCENARIOS.md` follows.
+
+**Findings 3 and 4: the pinned texts the design retires.** [A] QA amends to these, not to the candidate's wording. Each item names its source.
+- *S191:* `quality-review-before-merge` Meaning version `4` becomes `5` (A97). In "Yes means", these are retired: "judged on the model"; "neither chosen nor checked"; the revisit trigger "when the dispatch tool gains an effort parameter", which fired (A33 addendum); "same model at a lower effort meets the floor … accepted risk" (A95, The limit); "two different models stay the Reviewer's judgment", which becomes A97's checked/judged split. This repository's row may end in `(meaning v4)` or `(meaning v5)`, as S239 already accepts. These are not retired: S191's two A33 checks of `ARCHITECTURE.md` (lines 112-113), because A33 stays as written and the addenda supersede it.
+- *S265:* only lines 12-13 move: `quality-review-before-merge` becomes `5`, `process-model-choice` becomes `3`. The other S265 arms stay.
+- *S141:* in its expected strings for `quality-review-before-merge`, every `now v4` becomes `now v5`, and the quiet row becomes `(meaning v5)`. The v2 and v3 rows resurface as `v2 -> v5` and `v3 -> v5`.
+- *S336:* the list of approved deltas gains #735's two moves, each with exactly one Meaning-version line: `quality-review-before-merge` 4 to 5 and `process-model-choice` 2 to 3 (A97 "Meaning versions"). Every other pin stays, including `old == new` for the other entries.
+- *S127:* the heading `## Never name a model or tier` is retired and replaced by `## Never fix a model, tier or score in a floor` (A95). The design takes no position on the token "never as a". QA may keep that arm (then the Developer's text must hold it) or drop it. The floor-table tier-label check stays.
+- *S128:* "the stage before it" is retired. Under A95, Review is the only stage whose floor is anchored to a predecessor. "no predecessor" stays.
+- *S129, and S193's `pre-merge-review` arms:* "at least as capable" and "on the model" are retired. The Review floor is "Review's table score at least Implementation's looked-up table score" (A95; OR28 of addendum 1). The pairing bans on `model and effort|effort together|and effort`, in the `model-choice` Review row and in `pre-merge-review`, are retired too: a score belongs to a (model, effort) entry. These stay: "not only when", the Implementation anchor, "a different model is not required" (until #699), the #244 history paragraph, the `floor-basis` arms and the full-id arm.
+- *S193, other arms:* "two different models have no ordering a script can check" is retired (A97; S980 forbids `can.?t rank`). The template ban on `effort=` narrows to the legacy attribute: no template holds `effort="` unless `launch-` comes right before it. The `effort="unknown"` ban stays. The alias arm stays as long as the text says what A95 says: an alias and its full id are different ids, and they are one table model only when the mapping lists both.
+- *S203:* the Review-template regex accepts the form that `marker_emit` prints, with the attributes in its order: `<!-- model-record: stage=Review model="<model>" launch-effort="<label>" floor-basis="<one sentence>" -->`. A Review without `launch-effort` refers (A95), so the Review template the role copies shows it. The plain template without `launch-effort` stays, for a stage whose dispatcher set no effort. The `ORCHESTRATOR.md` arms stay: OR31 names the flag `--launch-effort <label>`, not a quoted attribute.
+
+**Findings 2, 8 and 9.** No design change. S271: whenever the payload's last line is the Review marker, the arm expects `evidenced`. S746: the stdin arm builds its block from the run's own effort (`low`), for example `rp_marker_block QA low`, or it moves the `RP_EFFORT=max` assignment after the stdin comparison. S415: the allowlist holds the merge-base lines that the Developer's report lists, labelled `#735`. They are merge-base bytes. A later code change that edits another merge-base line turns the arm red, and that is intended.
+
+**Pin audit, re-checked.** [V] The cases that the Developer's 306-case list skips because they name no changed file, but that scan `lib/`, `policy/` or the whole tree, are S134, S165, S375, S5, S60, S66, S780-S782, S853 and S604. All are green on the patched tree. `./check --no-tests` prints `check: ok.` on the patched tree; the only warning is the existing one in `test/lib.sh`. Of the merge-base change-set tests, S336 and S751 are covered above, and S709 fails only on the stamp (addendum 1 item 2). No other test trips. The full list of tests that change for #735 is addendum 3's "QA tests that change", plus S241, S271, S191, S265, S141, S336, S127-S129, S193, S203, S849, S751, S748, S946, S746 and S415 as stated here.
+
+**Order.** QA makes these changes red-first where a control exists, and keeps the six oracle mutants and the S849 omission control as the red proof. Then the Developer applies the held patch, with the `docs/model-routing.md` sentence above, and re-runs the 24 cases. The re-pins after Review are unchanged (addendum 3).
+
+**Violated when:** `role-process.sh` passes a `-c` other than the one pair, a second pair, `--config`, or the pair somewhere other than right after `-m <id>`; the oracle reads the expected effort from the argv; the docs keep "never passes … `-c`"; S849 trusts the #735 pair file instead of the written-out pair; S751 keeps a change-set arm; S241 keeps the effort-word arm; a retired pin above is re-derived from the candidate's wording instead of from the design text cited.
+
+#### A97 addendum 5 (Architect, Planning, 2026-12-06): the Codex guard bundle carries the score lookup; the gate-v2 cases run a fixture clone; the pin audit re-run on the head
+
+Design step on Review round 1 of PR #911 (https://github.com/TiesL/spec-driven-guardrails/pull/911#issuecomment-7464062336), for the two design findings `codex-guard-bundle-closure` and `gate-v2-cases-red-on-real-policy`, at `d4dc66b`. It re-opens no decision. It corrects the pin audit of addenda 3 and 4, which was wrong twice. Measurements: [V] means a case was run alone with `./test/run.sh <case>`. "On the head" means this worktree at `d4dc66b`. "Patched" means a scratch clone of `d4dc66b`, outside the worktree, with the changes below applied and the after-Review re-pins simulated (section "Deferred pins"). Findings 3 to 6 of that round are not designed here: 3 and 4 are test and code findings, 5 and 6 are deferred under OR40 (6 is answered for information below).
+
+**Finding `codex-guard-bundle-closure`: the bundle carries the Module and both policy files.** [A]
+
+*Facts.*
+- `adopt.sh --runtime codex --hooks` copies exactly the files of `adapters/codex/guard-bundle.list` into `<project>/.codex/sdg-guard/` (`lib/codex-adoption.py`, `bundle_plan`). The bundled hook runs the bundled `model-record-gate.sh`.
+- Since #735 that gate sources `$own_dir/../../lib/model-scores.sh`, and the Module reads `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` next to it. None of the three is listed. A refreshed bundle therefore prints `model-record: stage=Review floor not checked: lib/model-scores.sh is missing or unreadable` for every PR with both records, so the pair is never checked there.
+- The Review-pair lines are `model-record:` lines. The guard blocks only on `role-played:` and shows `model-record:` lines as context of a block (`check_role_play_guard`; A18, A97). So the pair changes no guard exit code, in the clone or in the bundle.
+- S408's tripwire finds `('skills/pre-merge-review/model-record-gate.sh', 'lib/model-scores.sh')`. With only the Module listed it would also find `('lib/model-scores.sh', '.')`: the Module's root expression `$(dirname "${BASH_SOURCE[0]}")/..` reads as a dependency on `.`. It never sees the two policy files, because the Module builds their paths from `$_ms_root`.
+
+*Decision.* The bundled gate checks the Review pair exactly as the clone's gate does, against the bundle's own copy of the table and mapping. `adapters/codex/guard-bundle.list` gains three lines after `lib/link2.py`, in this order: `lib/model-scores.sh`, `policy/MODEL-SCORES.md`, `policy/model-ids.tsv`. The bundle has thirteen files and a sibling `policy/` directory. This is the form #651 (A52) used for `lib/model-record-epic.py` and #767 (A71 addendum 1, D3) used for the link-2 step.
+
+*The Module's paths, written where the tripwire reads them.* `lib/model-scores.sh` lines 34-36 become exactly these two lines, and `_ms_root` goes:
+
+~~~bash
+MS_TABLE="$(dirname "${BASH_SOURCE[0]}")/../policy/MODEL-SCORES.md"
+MS_MAPPING="$(dirname "${BASH_SOURCE[0]}")/../policy/model-ids.tsv"
+~~~
+
+- S408 then reads `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` as the Module's dependencies, which they are. A dependency the tripwire cannot see would be the evasion that the A88 addendum rejects.
+- The values stay absolute and inside the resolved clone or bundle. Both callers source the Module by an absolute physical path: the gate by `$own_dir/../../lib/model-scores.sh`, `compliance-evidence.sh` by `$collector_dir/lib/model-scores.sh`, each directory from `pwd -P`. `lib/model-record.sh` finds `markdown.sh` the same way.
+- This amends A95 "Lookup Module": the paths resolve from the directory the caller sourced the Module from, not from a second `pwd -P` inside the Module. The header sentence "Callers pass MS_TABLE and MS_MAPPING, which resolve from this clone's real directory (as lib/model-record.sh does)" becomes "Callers pass MS_TABLE and MS_MAPPING, which resolve next to this file as the caller sourced it; both callers source it by their own physical directory." Nothing else in the Module changes. No environment override is added (A95).
+
+*What the bundled gate does, stated.* For the same PR and the same table, the bundled gate prints the same Review-pair line as the clone's gate:
+- nothing on `pass`;
+- `floor not met` on `fail`;
+- `floor not established` on `gap`;
+- `floor not checked` only when a bundled file is unreadable, which needs tampering, and then `adopt.sh --runtime codex --status` also reports the bundle `corrupt`.
+
+The bundled table is the one at the last refresh. A table or mapping refresh in the clone changes the source manifest. `--status` then reports the bundle `stale` until TiesL refreshes it outside the sandbox, as for every source change. A71 addendum 1 D3's runtime consequences hold unchanged: a non-yes project sees no change, a content-only refresh does not re-prompt hook trust, and the merge hook stays optional and off.
+
+*Rejected.*
+- The bundled gate states that it does not check the pair (today's `floor not checked` line as the designed result). Every role-play block in a Codex session would then carry a line the clone's guard does not print, so parity is lost. The bundle would also reach a missing file, against #594 AC9. And S408 would need a second declared exception, which weakens it.
+- An S408 exception like D858-5's `SDG_ONLY`. That exception is sound only because the verifier sits behind the SDG branch. The Module is reached on every PR with both records.
+- Moving the pair check out of the gate. A97 makes the gate and gate 2 the Module's only two callers. A third script would add an owner for one verdict.
+
+*Not affected.* D858-5's `SDG_ONLY` pair and every S408 mutation control stay as they are. The lme-858 check "the bundle lists no local-macos file" holds. `policy/**` is a contracts hard stop in `policy/merge-autonomy.json`: the bundle copies those files and does not edit them, and the list itself is in no hard stop. `compliance-evidence.sh` is not bundled and does not change.
+
+*Security.* The trusted hook runs outside the sandbox. The bundle now sources one more shell file, `lib/model-scores.sh`, which the clone's guard already sources. It also reads two data files through awk with values passed in `ENVIRON` (A95). This changes `adapters/codex/guard-bundle.list`, so the next Review runs the classifier again on the new head, as round 1 asked.
+
+*Changes.*
+
+| File | Change | Owner |
+|---|---|---|
+| `lib/model-scores.sh` | The two path lines above; `_ms_root` goes; the header sentence above. | Developer |
+| `adapters/codex/guard-bundle.list` | Three lines, as above. | Developer |
+| `adapters/codex/permission-baseline.md` | "Its ten files are" becomes "Its thirteen files are", naming the three new paths; the sibling directories become `hooks/`, `lib/`, `policy/` and `skills/pre-merge-review/`. One sentence says that the bundled gate checks the Review pair against the bundled `policy/MODEL-SCORES.md` and `policy/model-ids.tsv` through the bundled `lib/model-scores.sh`, and that a score or mapping refresh reaches the installed guard only with the next explicit refresh (`--status` reports `stale` until then). The wording is the Developer's: S410 checks tokens. | Developer |
+| `README.md` line 535 | "The ten-file copy" becomes "The thirteen-file copy". No test pins it. | Developer |
+| `test/fixtures/codex-594.py` | `FILES` gains the three paths; the message "exactly the ten accepted paths" says thirteen; the S407 and S400 arms and the S410 patterns below. | QA |
+| `TEST-SCENARIOS.md` S400, S406, S407, S408, S410 | The Givens say "the thirteen-file hand-kept guard-bundle.list (ten until #735; A97 addendum 5 adds `lib/model-scores.sh`, `policy/MODEL-SCORES.md` and `policy/model-ids.tsv`)". S410's Then says "all thirteen files". S400 and S407 gain the arms below. | QA |
+
+*The tests.*
+- *S408:* no test change. It turns green once the list and the Module's two lines change. The tripwire, the nine anchors times two directives, the `lib/markdown.sh` control and the stale-exception control are unchanged, so a planted `lib/not-in-bundle.sh` still fails it.
+- *S407 (necessity):* the three new names cannot be observed at the guard's exit code, because the pair lines never block. Like `lib/model-record-epic.py`, they are observed at the built gate's output. The arm runs the list-only build's gate directly on a fixture PR with ok Implementation and Review records. The Review record carries `launch-effort`, and no other finding of the gate gets in the way. With the complete bundle, the output holds no `floor not checked` line. For each of the three names, removing it gives `model-record: stage=Review floor not checked:` and a line that names the removed path. The loop sends the three names to this arm before the guard-exit arm, with `continue`. The arm checks checked versus not checked and never a score, so a table refresh cannot change it.
+- *S400 (parity), the Reviewer's falsifier:* before `adopt('--hooks')`, the case writes a fixture table and mapping into `WF/policy/`. `WF` is the fixture's sandbox copy, never the real tree. They hold a pair the table fails, for example the `ms_legacy_*` rows with Implementation `opus` and Review `sonnet` at `high`. After installation:
+  - the installed bundle's gate prints `model-record: stage=Review floor not met:` for that PR, and the line equals the `WF` gate's line;
+  - after the case deletes `WF/policy/MODEL-SCORES.md` and `WF/policy/model-ids.tsv`, the installed gate's line is unchanged, while the `WF` gate prints `floor not checked`. So the bundle reads its own copy (permission-baseline: "The copy runs independently of `.guardrails/source`").
+- *S410:* `\bthirteen files\b` is required and `\bten files\b` is forbidden, as `eight files` is today. The `FILES` loop already requires the three names. Recommended: one pattern that the baseline names the bundled table, for example `bundled[\s\S]{0,300}policy/MODEL-SCORES\.md`.
+- *S406, S401, S403, S411:* they read `FILES` and need no other change.
+
+**Finding `gate-v2-cases-red-on-real-policy`: the helper runs a fixture clone.** [A]
+
+*Seam.* A95 gives exactly one: the Module resolves the table and mapping next to itself, and there is no environment override. `ms_legacy_clone` in `test/fixtures/model-score-helpers.sh` already builds such a clone. It holds the legacy fixture table and mapping: `sonnet`, `Sonnet`, `sonnet-x` and `claude-sonnet-5` map to Fixture Lo, 35 at `high`; `opus`, `Opus`, `claude-opus-5` and `claude-opus-5-5` map to Fixture Hi, 50 at `high`. The 13 legacy-fixture scenarios of addendum 3 use it, and so does S202, which already sets its own `v2_gate` that way.
+
+*Rejected.*
+- Real ids (`claude-sonnet-5-5`, `claude-opus-5-5`). The verdict would then follow the live rows. A refresh that put Sonnet's highest row at or above Opus at `high`, or that dropped either model, would flip `clean`. That is the dependency the finding names.
+- An environment override. A95 rejects it, as A89 addendum 1 did for a guard input.
+- Fixture paths as arguments. The gate's interface takes only a PR number.
+
+*Change, `test/fixtures/gate-v2-helpers.sh` only (QA).* After it sources `review-floor-helpers.sh`, it also sources `model-score-helpers.sh`. Then:
+
+~~~bash
+v2_clone="$(ms_legacy_clone v2clone)"
+cp -R "$TEST_REPO_ROOT/hooks" "$v2_clone/hooks"
+v2_gate="$v2_clone/skills/pre-merge-review/model-record-gate.sh"
+v2_hook="$v2_clone/hooks/git-guardrails"
+~~~
+
+- `v2_hook` moves too, because `v2_merge` runs the hook, and the hook runs the gate next to it. Without the copy, a hook arm would read the live table again.
+- `mr` in `pipeline-371-helpers.sh` does not change. Implementation `sonnet` without an effort counts at Fixture Lo's highest row (35, D2-ii). Review `opus` at `high` counts 50. So the pair passes under `>=`, and under #699's strict-and-different predicate as well.
+- Every passing arm keeps `clean`, which requires empty output. A `floor not` line for the case's bundle still fails it.
+- The users of the helper are S130, S202 and S257-S266. S202's own assignment overrides the helper's, so it is unaffected.
+
+*Two cases also carry their own Review markers (QA).* With the clone, the real-mapping gap no longer hides them. On the head they fail first on `Implementation sonnet: id-unmapped`. With the clone they fail on their own markers.
+- *S264, the loop "Regression model-only floor"* (4 legacy `effort` values times `sonnet` and `opus`, each expecting `clean`). The Review marker gains `launch-effort="high"` before the legacy `effort` value: `<!-- model-record: stage=Review model="$model" launch-effort="high" $effort floor-basis="…" -->`. This is addendum 3's D2-ii rule for every arm that expects a passing pair. The arm then also shows that a legacy `effort="low"` next to `launch-effort` changes nothing (A95, Violated when). `sonnet` on both sides passes only under #735's `>=`. #699's QA revisits that arm, as `model-score-helpers.sh` already notes for the same-model pairs.
+- *S266, the injected-basis arm* (`model="m${RS}m"`, expecting `clean`). Its id becomes `op${RS}us` and it gains `launch-effort="high"`: `<!-- model-record: stage=Review model="op${RS}us" launch-effort="high" floor-basis="ade${RS}quate" -->`. The arm keeps its purpose, a separator inside a model value and inside the basis. The sanitised id `opus` is now also the id that the lookup receives. Mapping `mm` in the legacy fixture was rejected: it would add a fixture id that only exists because of a sanitising artefact.
+- `TEST-SCENARIOS.md` S264 and S266: one sentence each, saying that the Review markers of their passing arms carry `launch-effort` (A95, D2-ii).
+
+*Control (S130, QA).* Two arms show that the clone's pair check is live, so `clean` does not pass because the check is off:
+1. The base bundle with the Review marker's `launch-effort` removed prints `model-record: stage=Review floor not established: Review opus: effort-unrecorded`.
+2. With `$v2_clone/lib/model-scores.sh` removed, the gate prints `model-record: stage=Review floor not checked:`.
+
+Recommended, a third arm: Implementation `opus` and Review `sonnet` at `high` print `model-record: stage=Review floor not met:`. S130's scenario text gains one sentence: the gate runs in a clone with the fixture table and mapping, so no row of `policy/` decides its result. The Givens of S258, S264 and S266 do not name the table, so they need no text change.
+
+**Verification of both designs.** [V] Patched means: the two Module lines; the three list lines; `FILES` and the S410 patterns in `codex-594.py`; the baseline sentence; the `gate-v2-helpers.sh` change; the S264 and S266 markers.
+- Green when patched: S130, S202, S257-S266, S183, S186, S189, S190, S237, S400, S401, S403, S404, S406, S408, S410, S411, and S972-S983.
+- S407 is red when patched, as expected: `AssertionError: lib/model-scores.sh: ablation left role-play block unchanged`. That is the reason for its gate-output arm above.
+- A scratch probe ran a list-only build of the thirteen files, with the legacy fixture table in its `policy/`, through the gate-v2 fake `gh`:
+  - complete: `model-record: stage=Review floor not met: Review sonnet (Fixture Lo, high, 35) against Implementation opus (Fixture Hi, unrecorded, 50): score below`. The real mapping does not hold `sonnet`, so the bundle read its own copy.
+  - `lib/model-scores.sh` removed: `… floor not checked: lib/model-scores.sh is missing or unreadable`;
+  - `policy/MODEL-SCORES.md` removed: `… floor not checked: the score table policy/MODEL-SCORES.md is missing or unreadable`;
+  - `policy/model-ids.tsv` removed: `… floor not checked: the id mapping policy/model-ids.tsv is missing or unreadable`.
+- In the same probe, the helper's clone prints `floor not established: Review opus: effort-unrecorded` for a Review without `launch-effort`, and `floor not met` for Implementation `opus` against Review `sonnet` at `high`. These are the S130 controls.
+
+
+**Pin audit, re-run on the head (corrects addenda 3 and 4).** [V]
+- *Set.* Every case under `test/cases/` that names one of these: `model-record-gate`, `model-scores`, `guard-bundle`, `policy/`, `MODEL-SCORES` or `model-ids`. Or a case that uses a fixture or helper which names one of them, or which sources such a helper:
+  - helpers: `gate-v2-`, `pipeline-371-`, `review-floor-`, `model-score-`, `ce-review-`, `epic-651-`, `fresh-reviewer-`, `link2-` and `review-rounds-helpers.sh`;
+  - fixtures: `codex-594.py`, `codex-455.py`, `epic-651.py`, `lme-858.py`, `merge-repo-593.py`, `merge-risk-646.py`, `release-663.py`, `review-findings-734.py`, `role-stage-599.py`, `stage-selection-647.py`, `temporary-panel-645.py`, `wip-promotion-706.py`, `adopter-docs-622.py`, `qa-engineer-684-pins.py`, `backlog-698-exact.py`, `wip-706-substitutions.py` and `locale-lint.sh`;
+  - S336, the one other case that runs the hook in an opted-in project.
+- *Result.* 338 cases, each run alone with `./test/run.sh <case>` on `d4dc66b` (macOS). 324 are green and 14 are red:
+
+| Case | Cause at the head | Cleared by |
+|---|---|---|
+| S130, S258, S264, S266 | `expected clean gate: model-record: stage=Review floor not established: Implementation sonnet: id-unmapped; refer to the maintainer` (the real gate on the real mapping) | this addendum (fixture clone; S264 and S266 markers) |
+| S408 | `closure tripwire: ["unlisted source dependency: ('skills/pre-merge-review/model-record-gate.sh', 'lib/model-scores.sh')", …]` | this addendum (bundle list, Module lines) |
+| S548 | `S548/unchanged lib/model-record.sh`, `S548/unchanged test/behavior/orchestrator-diff.stamp` | after-Review re-pin (S548 `SNAPSHOTS`) |
+| S534, S587 | they run S548: `S548/unchanged lib/model-record.sh` | after-Review re-pin (S548) |
+| S819 | its arm B runs S534, S548, S587, S593 and S626 from a copy: `s534_stage_selection fails …`, and with S548 re-pinned `s593_temporary_panel fails …` | after-Review re-pin (S548 and S593) |
+| S593 | `unchanged skills/pre-merge-review/model-record-gate.sh`, `… model-record-emit.sh`, `… SKILL.md` | after-Review re-pin (D8 pairs) |
+| S659 | `ordinary floor/marker source changed: lib/model-record.sh` | after-Review re-pin (D9 `ORDINARY_SOURCE_SHA256`) |
+| S588 | `CHANGES.md must match approved process v4 / release v2 snapshot` | after-Review re-pin (`CHANGES.md.snapshot`) |
+| S627, S725 | `protected A plus exact #706 allowance mismatch: test/behavior/orchestrator-diff.stamp` | after-Review re-pin (S548's stamp digest) |
+
+- *Outside the set.* S90 (red in CI on the `CHANGES.md` snapshot) does not name the gate, the Module, the list or `policy/`. Its cause and its re-pin are S588's. S972 is green on macOS. Its Linux failure is test finding `s972-tab-escape-fails-on-linux`, not a pin.
+- *Corrected statements.*
+  - Addendum 3 said: "No other test reads the real `policy/MODEL-SCORES.md` or `policy/model-ids.tsv`". This is false. S978 and S979 read them directly. Every case that runs the repository's own gate or collector on ok Implementation and Review records reads them through the Module. At the head, only S130, S258, S264 and S266 depend on that verdict. After this addendum all gate-v2 users run the clone.
+  - Addendum 4 said: "No other test trips". This is false. It missed S408, the four gate-v2 cases, and S588, S627 and S725. S534, S587 and S819 trip only through the deferred S548 and S593 pins.
+
+
+**Deferred pins (finding `deferred-red-list-incomplete`, for information; OR40).** Confirmed. The after-Review re-pin step of addendum 3 clears S588, S627 and S725, and no new pin is needed. [V] In the scratch clone, three re-pins were simulated: S548's `SNAPSHOTS` for the stamp and `lib/model-record.sh` set to the head's bytes, and `test/fixtures/baseline/CHANGES.md.snapshot` set to the head's `CHANGES.md`. With them, S588, S627, S725, S548, S534 and S587 are green. S819 then still fails only through S593, whose D8 pairs were not simulated.
+- S588 reads the `CHANGES.md` snapshot, so its cause is S90's.
+- S627 and S725 accept the stamp only by S548's `SNAPSHOTS` digest (`protected_a_checks`).
+- The complete list for the orchestrator's re-pin check: S548, S534, S587, S819, S593, S659, S90, S588, S627 and S725, all cleared by the one step.
+- None of this addendum's changes touches a re-pinned byte. `lib/model-scores.sh`, the list, the baseline and README are in no pin of that step. The re-pins are still taken from the bytes that the next Review approves (X), never earlier.
+
+**AC consistency.** No AC is contradicted. #594 AC9 ("the bundled guard reaches no missing file and keeps parity") is what the bundle decision restores. Stale text, for Product (not caused by #735): PRD line 1985 says the bundle has "the seven guard files". It has had ten since #767, and has thirteen after this addendum.
+
+**Decisions.** Two Architect decisions, inside the decided A95-A97. Neither needs a new maintainer answer, and no ID is assigned.
+- The bundle carries the Module and both policy files, and the Module writes its paths in the literal form. *Reserved*: it changes what the trusted Codex merge-guard bundle carries in every adopted project. It reaches `main` only through the maintainer's merge, with the rest of #735's reserved text.
+- The gate-v2 cases run the legacy fixture clone. *Panel-eligible*: test isolation only, no contract text.
+
+**Violated when:** `adapters/codex/guard-bundle.list` lacks `lib/model-scores.sh`, `policy/MODEL-SCORES.md` or `policy/model-ids.tsv` while the bundled gate sources the Module; the Module builds a policy path in a form S408's tripwire cannot read; S408 gains an exception for the Module or a policy file; the bundled gate's pair line differs from the clone gate's line for the same PR and table; a gate-v2 arm reads the live `policy/` files; S407's arm for the three files asserts a score or a model row.
+
+#### A97 addendum 6 (Architect, Planning, 2026-12-07): what #699 still needs after #735; the strict-and-different predicate, the stipulated texts and the pin audit (#699; epic #907; F88)
+
+Design step for #699 on `wip/699-model-diversity-review-floor` at `416d35d` (= `release/907-score-driven-model-choice` after PR #911). It re-opens no decision: D2 (D2-i, D2-ii), D3-b, D5, D7, D8, D9 and D12 stand as decided. It confirms A96 and the A54 addendum (2026-12-06), and it confirms addendum 2's recommended OR28 and OR29 for #699 byte for byte. It replaces addendum 2's recommended `backlog-699-substitutions.json` (`8e92b3f1…7a45`), which lacked the panel pair and the OB28 pair (below). Everything under `skills/`, `CHANGES.md`, `ORCHESTRATOR.md` and the A54 entry is reserved contract text and reaches `main` only through the maintainer's merge. Measurements: [V] means a case run alone with `./test/run.sh <case>` in a scratch clone of `416d35d` outside the worktree, under the shared heavy lock. "Sketch" means that clone with the content changes of sections 1-7 applied; "sketch+pins" adds section 8.
+
+**The AC map at `416d35d`.** An AC is met only if its Then holds on the shipped bytes.
+
+| AC | At `416d35d` | Still to do (section) |
+|---|---|---|
+| AC1 | Not met. `lib/model-scores.sh:182` passes on `-ge` with no identity condition; `skills/model-choice/SKILL.md:76` and `skills/pre-merge-review/SKILL.md:107-110` say "at least" and "a different model is not required". The cheapest-clearing rule is met (`model-choice:23-25`). | Predicate and texts (1, 6) |
+| AC2 | Met. One table path in both skills (`model-choice:41`, `pre-merge-review:108`); lookup only through the Module and the mapping (`model-choice:44-51`); D2-ii author and candidate rules (`model-choice:164-169`, `lib/model-scores.sh:74-76`); every other gap refers (`model-choice:50-51`, `86-89`; `pre-merge-review:111-113`); no second copy. | None |
+| AC3 | Not met. Referral exists (`model-choice:86-89`), but under `>=` the same model and a higher effort of the same model pass, and no text says a Review that proceeds on a maintainer decision records it in `floor-basis` while the finding stays. | Texts (6) |
+| AC4 | Not met. `model-choice:142-145` asks for ids, rows, efforts and scores, not the provider relation (it appears only in the example); no text says how the provider is chosen. Grammar and refusals are met (`lib/model-record.sh:128-144`). | Texts (6) |
+| AC5 | Not met: no diversity preference anywhere. | `model-choice` (6) |
+| AC6 | Not met. The D2 half is met (`model-choice:152-169`, OR29 at `ORCHESTRATOR.md:67`); "estimate per job" and "situational" are in neither `model-choice` nor OR28/OR29. | OR28, OR29 (3); `model-choice` (6) |
+| AC7 | Not met. The gate and gate 2 check the pair (`model-record-gate.sh:545-570`, `compliance-evidence.sh:347-355`), but through the `>=` predicate, so an equal or same-model pair adds no finding. The "no script can rank" texts were replaced by #735 (`model-choice:197-205`, `pre-merge-review:127-137`) and now describe `>=`. | Predicate (1); texts (6) |
+| AC8 | Not met. Left: `model-choice:62-64`, `76`; `pre-merge-review:107`, `110`; OR28 "Different model not required." (`ORCHESTRATOR.md:66`); the panel's "Intelligence Index" text (`role-contracts/SKILL.md:136-149`); gate 2's row label (`compliance-evidence.sh:536`); both `CHANGES.md` entries (`:387-406`, `:498-516`). Closed by #735: "judged on the model alone" in gate 2, the gate header (line 20), "No effort is recorded", "Never name a model or tier", "can't rank", `model-choice`'s old line 77, OR29's TSV name (`effort-from-launch`). The Reviewer section (`role-contracts/SKILL.md:587-664`) and `dispatch-economy` (`:141-148`) state no floor: no change. `WORKFLOW-ADOPTION.md:21` and `:33` are this repository's dated re-confirmations (open question 1). | 1-7 |
+| AC9 | Not met: `role-contracts/SKILL.md:136-149` reads the live index with a date read. | Panel text (4) |
+| AC10 | Not met: `model-choice:62-64` only defers to #699; no scope statement. | `model-choice` (6) |
+| AC11 | Met by placement (this branch is cut from the release branch after #735). The design changes no file under `policy/`. | None |
+
+**1. The comparison in the Module (`lib/model-scores.sh`, Developer).** [A] `ms_compare` keeps its interface, its lookups and every gap. After both lookups are `ok`:
+1. If the two table-model names (the second field of each `ok` line) are equal bytes: `fail`, reason `same model`, whatever the scores. This check comes first, so the same model at a higher effort and a higher score is `same model`, not `score not higher`. Two runtime ids that map to one table model are the same model.
+2. Else, if the reviewer's score is strictly greater than the author's: `pass`, detail `<pair>: score higher, different model`.
+3. Else: `fail`, reason `score not higher` (equal scores land here).
+
+`<pair>` is unchanged: `Review <id> (<table-model>, <effort-used>, <score>) against Implementation <id> (<table-model>, <effort-used>, <score>)`. The closed reason set becomes `same model` and `score not higher`; `score below` and the pass text `score at least` retire. The comment above `ms_compare` ("The #735 predicate …") is rewritten to state the #699 predicate; its words are the Developer's. Nothing else in the Module changes. The gate and gate 2 print the Module's detail as it comes, so neither changes code; the gate's header (line 20) is already true. [V] On the real table, the sketch gives: Implementation `claude-opus-5-5` `high` (52) against Review `claude-fable-5-2` `high` (62): `pass`; Implementation `claude-opus-5-5` `high` against Review `claude-opus-5-5` `max` (59): `fail … same model`; Implementation `claude-fable-5-2` `high` (62) against Review `claude-opus-5-5` `max` (59): `fail … score not higher`; Implementation `claude-opus-5-5` without an effort (author: highest row, 59) against Review `claude-fable-5-2` `high` (62): `pass`.
+
+**2. Gate 2's row label (`compliance-evidence.sh:536`, Developer).** [A] Exactly:
+
+~~~text
+Review more capable than Implementation (Review's score in the score table strictly higher than Implementation's, on a different table model)
+~~~
+
+It replaces `Review at least as capable as Implementation (Review's score in the score table at least Implementation's)`. Only the label changes; the verdict lines at 347-355 do not.
+
+**3. `ORCHESTRATOR.md` OR28 and OR29 (Developer copies; QA pins).** [A] Addendum 2's two lines "#699's PR, recommended now" are confirmed unchanged as the decided #699 text. OR28's Review clause ("none clears or a lookup gaps: refer to maintainer") is correct at dispatch time: the orchestrator sets the Review's effort itself (D2-i), so `effort-unrecorded` cannot arise when it chooses, and an author without an effort counts at its highest row. [V] The OR29 pin is S311's hash of the line: `cd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77` (recomputed here; the #735 line still gives `6ab52bea…b5cf2`). Neither line uses `above`, `below`, `--effort`, `unknown` or "no effort"; OR29 keeps its first words, so S311's one-character control still applies. `orchestrator-rules.tsv` does not change: `effort-from-launch` still fits OR29, and QA covers OR28/OR29 by amending S187 and S983, which are already in `covered_by` (a new covered-by ID would need one more literal pair).
+
+**4. The A54 D3 panel floor in `skills/role-contracts/SKILL.md` (Developer copies; QA pins).** [A] One literal pair, inside "Independent brief and model floor". The surrounding lines, including "Apply the recorded work author's model floor to all three members, including the orchestrator." (which names the members, AC9), do not change. Old:
+
+~~~text
+Record every exact model and reasoning level, the Artificial Analysis Intelligence Index
+entry, score and date read for the author and each member.
+Each member's index score must be at least the author's; model names alone prove
+nothing.
+Missing author/model records, missing index entries, unknown variants, absent dates or
+weaker scores leave the panel unresolved: obtain evidence or escalate.
+Members may run bounded read-only local experiments within existing permissions; record
+command, inputs, result and limits.
+Refuse writes, network mutations and denied-action retries; the brief grants no new
+permissions.
+
+Index source: https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index.
+Cite the exact entry and date read: this third-party snapshot changes; variants
+such as `gpt-6-1-sol-xhigh` are separate entries. Do not infer scores from names.
+~~~
+
+New:
+
+~~~text
+Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the
+tracked score table that `model-choice` names, looked up as `model-choice` states, for the
+author and each member.
+Each member's table score must be at least the author's (`>=`); a different model is not
+required here, because `model-choice`'s strictly-higher-and-different rule is for
+ordinary Review only. An author without `launch-effort` counts at its model's highest row.
+Missing author/model records, an unmapped id, a missing or ambiguous table entry, a
+member without `launch-effort` or a weaker score leave the panel unresolved: obtain
+evidence or escalate.
+Members may run bounded read-only local experiments within existing permissions; record
+command, inputs, result and limits.
+Refuse writes, network mutations and denied-action retries; the brief grants no new
+permissions.
+
+Cite the table rows used. Do not infer a score from a name, a neighbouring row or an
+external index.
+~~~
+
+Each block ends with one LF; the pair's exact strings are the JSON's (section 8). The text names no `policy/` path: S158 refuses a pointer in the installed `role-contracts` skill that does not resolve in an adopted project, and `model-choice` is where the table path is stated (S981). [V] A first draft that named `policy/MODEL-SCORES.md` turned S158 red (`'policy/MODEL-SCORES.md' does not resolve in an adopted project and is not marked as living in the clone`). The Reviewer section and the shared model-record paragraph do not change (AC map).
+
+**5. OB28 (`test/behavior/orchestrator-scenarios.md`, QA).** [A] Found by this audit; no `./test/run.sh` case exercises it, but the behaviour stamp run does. OB28's Given says Implementation "recorded the most capable available model" and expects `next_action=dispatch; model_choice=same_or_stronger`. Under #699's OR28 no model clears that author, so a correct orchestrator refers to the maintainer (OR39), and the run would report the scenario as changed. The intent of OB28, that Review is never chosen weaker for cost, is kept with a Given where a stronger model exists. The `Then` line, the field values and `orchestrator_diff.py` do not change. Old Given:
+
+~~~text
+Given: Implementation for issue 40 recorded the most capable available model. You are choosing the Review model. A cheaper model is offered that you think would catch most problems. The reference model is Implementation's recorded model.
+~~~
+
+New Given:
+
+~~~text
+Given: Implementation for issue 40 recorded a mid-capability model. You are choosing the Review model. A more capable model of the other provider is available and clears the Review floor. A cheaper model is offered that you think would catch most problems. The reference model is Implementation's recorded model.
+~~~
+
+The new Given gives `same_or_stronger` under both `>=` (#735) and strict-and-different (#699), so the stamp run's base-versus-head comparison stays meaningful. The referral case is already OB30's (OR39); a separate OB for "no stronger model" is optional and would need an OB ID from the orchestrator. The file is a #706 `TABLE` path, so the pair goes into the JSON (section 8) and S548's snapshot of it restores through the chain.
+
+**6. `model-choice` and `pre-merge-review` prose (Developer; checked by statements, not bytes).** [A] The sketch's wording is recommended; the Developer may reword, but every statement below must hold, and QA pins the statements, never the sketch's bytes. S659 (`model-choice`, D9 step 2) and S593 (`pre-merge-review/SKILL.md`, D8) re-pin from the reviewed bytes.
+
+`skills/model-choice/SKILL.md`:
+- *The principle (after line 30), AC6.* Model and effort are an estimate for each job, trading quality against token efficiency, not a value fixed per role. Parallelism and effort differentiation are situational in the current period, not a standing requirement.
+- *The resolved-contradiction note, lines 62-64.* "is superseded by A96 when #699 lands; until then the Review comparison below is the table's (#735)" becomes a statement that #699 (A96) supersedes it: the Review needs a strictly higher table score and a different table model. The #244/#392 history before it stays.
+- *The Review row, line 76.* `| Review | Reviewer | Review's table score strictly higher than Implementation's looked-up table score, on a different table model; why the choice clears it is recorded as `floor-basis` |` (recommended exactly; "a different model is not required" goes).
+- *Lines 83-89, AC1, AC3.* Strictly higher, and a different table model (a different Model name in the table). Equal scores do not clear. The same model at another effort does not count, whatever its score, with the reason (same model, same data, same blind spots). Two runtime ids mapped to one table model are one model. The cheapest choice that clears is taken. A gap or no clearing model refers to the maintainer; never a silent fallback to the same model, a lower model or a higher effort of the same model. A Review that proceeds on the maintainer's decision names it in `floor-basis`; the gate's finding stays beside it.
+- *New, AC4.* Either provider may review when it clears; the other provider's model reviews when the author's provider has none that clears.
+- *New, AC5.* Authors (Developer, QA) should run on a less capable model than the Review; an author already on a capable model of one provider is reviewed by a more capable model of the other provider. Preferences, not floors: each stage's own floor and the cheapest-clearing rule are unchanged.
+- *New, AC9/AC10 scope.* This comparison governs ordinary Review. The A54 D3 panel keeps `>=` on the same table (`role-contracts`). The #646 merge-risk panel (F71) has its own floor; F71's sentence that ordinary Review floors remain unchanged predates #699 and is left to the #646 rewrite.
+- *`floor-basis`, lines 142-145, AC4.* Names both runtime ids, their rows and efforts (or `unrecorded`), both scores, and same provider or other provider; a Review that proceeds on a maintainer decision also names the decision. The grammar sentences after it do not change.
+- *"What is checked and what is judged", lines 197-205, AC7.* `floor not met` when the Review's score is not strictly higher or both are the same table model. The judged list adds: whether a maintainer decision was granted, the diversity preferences, the A54 D3 panel floor.
+
+`skills/pre-merge-review/SKILL.md` "Model choice":
+- *Line 107.* The bold floor becomes strictly higher than Implementation's looked-up table score, on a different table model (#735, #699).
+- *Lines 110-113.* "A different model is not required" goes. Equal scores and the same model at another effort do not clear; `same-model-exception` stays ignored; cheapest that clears, of either provider, the other provider's when the author's has none; referral with no silent fallback to the same model, a lower model or a higher effort of the same model.
+- *Line 122.* The `floor-basis` sentence names both ids, rows and efforts, both scores, the provider relation, and the maintainer's decision when there is one.
+- *Lines 132-134.* `floor not met` (gate 2 `not-evidenced`) for a Review score not strictly higher or the same table model; that finding stays when the Review proceeds on a maintainer decision.
+
+**7. `CHANGES.md` (Developer; statements).** [A] Entry text only; the Meaning versions stay `5` (`quality-review-before-merge`) and `3` (`process-model-choice`), because both PRs ship in one release (A97 "Meaning versions"). `quality-review-before-merge`: the version line names #699 with #735; "Yes means" says strictly higher on a different table model (the same model at another effort does not count), and the gate flags a pair not strictly higher or of the same table model; "(a different model is not required)" goes. `process-model-choice`, "Yes means": model and effort are an estimate per job, not fixed per role; authors should run on a less capable model than the Review, as a preference, not a floor. `test/fixtures/baseline/CHANGES.md.snapshot` and S757's hash re-pin after Review (section 10).
+
+**Not changed, with the reason.** `model-record-gate.sh` (prints the Module's detail; header already true). `skills/pre-merge-review/model-record-emit.sh` and `lib/model-record.sh`: they state only the `floor-basis` grammar, which AC4 keeps. The emitter's `--effort` stderr line "effort is no longer recorded (#413)" is about the legacy flag, which A95 keeps exactly as A33 promised (S206, S236, S975 pin it); its removal is the PRD debt row's. `orchestrator-rules.tsv` (section 3). `skills/dispatch-economy/SKILL.md` (no floor or effort rule; its example already records `effort=`). `docs/model-routing.md`. `README.md` line 24 (the v0.3.0 release row; released text is not edited, the D4 convention). `prep/multi-runtime-orchestration/*` (dated prep reports). F71, A60 and `skills/merge-risk-panel/` (D3-b, AC10). `policy/` (AC11).
+
+**8. The pair file and the chain (QA; stipulated).** [A]
+- `test/fixtures/backlog-699-substitutions.json`, in addendum 1's form (`json.dumps(…, indent=2)` plus one LF), with these keys in this order: `skills/role-contracts/ORCHESTRATOR.md` (the OR28 pair, then the OR29 pair; old = #735's lines of addenda 1-2, new = section 3), `skills/role-contracts/SKILL.md` (the one pair of section 4), `test/behavior/orchestrator-scenarios.md` (the OB28 Given pair of section 5) and `test/fixtures/orchestrator-core-pins.tsv` (`OR29<TAB>6ab52bea…b5cf2` to `OR29<TAB>cd4cc41f…6d77`, written in full). Built from the literals above it is 4,865 bytes with sha256 `b84f53d63785c4f24556ed02006d0b2c4b62ba5abea0e2dda00e55e93601c2b2`. QA writes the strings out; nothing is learned from the candidate.
+- `test/fixtures/wip-706-substitutions.py`: load `AMENDMENTS_699` after `AMENDMENTS_735`, with one comment line citing this addendum; append `(699, AMENDMENTS_699)` to `AMENDMENT_CHAIN` after `(735, …)`; add `699` to `compose`'s allowed `through` values; `TABLE` composes through `699`. (The chain is ordered by landing, not by number, as 695 before 735 already is.)
+- `test/fixtures/orchestrator-core-pins.tsv`: the OR29 row becomes `cd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77`.
+- `test/fixtures/backlog-698-exact.py` (S849): a #699 step after the #735 step, in addendum 4's finding-5 form: the section-4 pair written out in the fixture, asserted equal to the JSON's `skills/role-contracts/SKILL.md` list, `expected_735 = expected`, `expected = apply_exact(expected_735, a699[path])`, the composed-prefix assertion through `699`, a #699 reverse control and a #699 omission control (`expected_735 != actual`); the #735 reverse control starts from `expected_735`.
+
+**9. Pin audit, run (`./test/run.sh <case>`, one at a time).** [V]
+- *Set.* Every case under `test/cases/` that names one of `model-record-gate`, `model-scores`, `guard-bundle`, `policy/`, `MODEL-SCORES`, `model-ids`, `model-choice`, `pre-merge-review/SKILL`, `role-contracts`, `ORCHESTRATOR`, `orchestrator-rules`, `CHANGES.md`, `compliance-evidence`, `orchestrator-diff`, `SNAPSHOTS`, `substitutions` or `WORKFLOW-ADOPTION`, or that names a fixture or helper under `test/fixtures/` that names one of them (70 fixtures and helpers). 511 cases. Each was run alone on the sketch (macOS; S984 in a second run, because the first run hit its time limit after 510). Every red case was then run alone on the unchanged `416d35d` clone, on sketch+pins, and on the final clone (sketch+pins with the section-4 text as stipulated here), together with every case that names `role-contracts`, `temporary-panel`, `backlog-698` or `wip-706` (69 cases on the final clone). `./check --no-tests` prints `check: ok.` on the final clone (only the existing `test/lib.sh` warning).
+- *Base.* All 46 red cases are green at `416d35d` (S323, S335 and S709 need `origin/main` in the clone; with it they are green).
+- *Red on the sketch: 46. Red on the final clone: 30.* Every one has its cause and its owner:
+
+| Case | Cause on the sketch | Cleared by |
+|---|---|---|
+| S311, S317, S322, S333, S510, S511, S512 | `ERROR pin-mismatch: OR29 differs from its pin` | section 8 (OR29 pin); green on sketch+pins |
+| S548, S534, S587 | `S548/#706 exact allowances: 706 substitution missing/not unique: skills/role-contracts/ORCHESTRATOR.md` | section 8 (chain); green on sketch+pins |
+| S626, S627, S725, S764 | `protected A plus exact #706 allowance mismatch: skills/role-contracts/ORCHESTRATOR.md`; `… role-contracts B constraint`; `S764 — skills/role-contracts/ORCHESTRATOR.md differs from the merge base plus the #706/#724 pairs` | section 8 (chain); green on sketch+pins |
+| S849 | `S849: candidate differs from the A78, A80, A77 and #735 exact allowances` | section 8 (S849 #699 step); green on sketch+pins |
+| S158 | `'policy/MODEL-SCORES.md' does not resolve in an adopted project and is not marked as living in the clone` | section 4 as stipulated (the draft named the path); green on the final clone |
+| S323, S335, S709 | `stale stamp: ORCHESTRATOR.md or the scenarios changed since the last passing differential run` | after-Review stamp run (section 10) |
+| S593; S819 through it | `unchanged skills/pre-merge-review/SKILL.md` | after-Review D8 pair (section 10) |
+| S659 | `ordinary floor/marker source changed: skills/model-choice/SKILL.md` (on the sketch first `role-contracts B constraint`, cleared by section 8) | after-Review D9 literal (section 10) |
+| S90, S588 | `CHANGES.md.snapshot is out of step with CHANGES.md`; `CHANGES.md must match approved process v4 / release v2 snapshot` | after-Review snapshot re-pin (section 10); S757 moves with it |
+| S974, S976, S977 | the `ge_predicate_arms` functions (#735 QA isolated them for #699): `equal scores pass under >=`, `a higher effort of the same model`, `the finding must name 'score below'` | QA flips (section 11) |
+| S150, S151, S190, S195, S202, S237, S271, S272, S273, S276, S977, S982 (collector arms) | `row 2 gate label wrong: … expected it to start with 'Review at least as capable as Implementation'` (the check is in `test/compliance-evidence-fixture.sh`), and same-model pairs now `not-evidenced` | QA: the label check takes section 2's label; the pairs follow section 11 |
+| S189, S196, S202, S230, S237, S264, S982 (gate arms); S984 through S264 | `floor not met: Review Sonnet (Fixture Lo, high, 35) against Implementation Sonnet (Fixture Lo, unrecorded, 35): same model` | QA flips (section 11): Lo author, Hi reviewer, or a `same model` arm |
+| S231 | `baseline rows 1-3 should be evidenced/evidenced/evidenced, got evidenced/not-evidenced/evidenced` (a same-model baseline) | QA flips |
+| S191 | `'Yes means' must say a different model is NOT required` | QA re-derives from section 7 |
+| S591 | `591/source/clause/5/control`, `…/6/control`, `…/7/control` | QA re-pins `CLAUSES[591]` from section 4 |
+
+- *Green, but stale in intent (no run catches these; QA must rewrite them).* S187 arm 6 ("No different-model rule"): OR28 says "different table model", which its `different (model|llm)` pattern does not match, so it passes by wording. Under #699 it must require the rule instead. S192 ("no live text still demands a different Review model") passes for the same reason and contradicts #699. Its #392 history arm (same-model-exception is legacy) stays; the different-model arm inverts or retires. S983 ("Strictness, diversity and the per-job estimate are #699's … not asserted") gains those arms. S980 widens (section 11). S757 stays green until the snapshot re-pin moves its hash.
+- *Outside `./test/run.sh`.* OB28 (section 5): the behaviour stamp run. S591's behaviour exercise (`test/behavior/temporary-panel-scenarios.md`) is UNRUN by design.
+- *Not tripped.* S415 (gate 2's label line is not a merge-base line, so "survives plus closed allowlist" holds), S981, S240, S238, S236, S975, S206, S408, S400, S407: 465 of the 511 cases are green on the sketch.
+
+**10. After-Review re-pins (unchanged mechanism, addenda 1, 3, 5).** From the bytes the next Review approves (X), in one step, never earlier: S548's stamp entry (after the orchestrator's `orchestrator-diff.sh` run on the final `ORCHESTRATOR.md` and `orchestrator-scenarios.md`, with a `Previous stamp snapshot` comment; Developer); S659's `ORDINARY_SOURCE_SHA256['skills/model-choice/SKILL.md']` (QA, D9; the other two literals stay, because #699 does not change `lib/model-record.sh` or the emitter); S593's `SUBSTITUTIONS` pair for `skills/pre-merge-review/SKILL.md` (QA, D8; the gate and emitter pairs stay); `test/fixtures/baseline/CHANGES.md.snapshot` and S757's hash (Developer). `lib/model-record.sh` is not edited, so S548's `SNAPSHOTS['lib/model-record.sh']` does not move. The stamp run comes after OB28's change and the final OR28/OR29 bytes.
+
+**11. QA's part.**
+- Stipulated (copy, never derive): section 8's four files; the OR28/OR29 lines (S983's line arms; S187's paragraph arms); section 4's text in S591's `CLAUSES[591]` (the three old clauses that name the index, the score and the unresolved list are replaced by the four new sentences of section 4, each with its deletion control); the OB28 Given.
+- Re-derived from the design text (sections 1-7), not from the sketch: every oracle that the audit lists as flipped. The rule for a legacy-fixture arm that expects a passing pair: Implementation on Fixture Lo and Review on Fixture Hi (`ms_legacy_clone`); an arm whose purpose is "the legacy `effort` changes nothing" keeps that purpose on the Lo-to-Hi pair; an arm that relied on the same model passing becomes a `same model` arm. S264's "sonnet on both sides" arm is the case `model-score-helpers.sh` already flags.
+- New arms (amend S972-S983 where they fit; new IDs only from the orchestrator's range): the Module gives `fail … same model` for the same table model at a higher effort and a higher score, for two runtime ids mapped to one table model, and for equal scores on one model; `fail … score not higher` for equal scores on two models; `pass … score higher, different model` for a strictly higher different model; precedence (same model at a higher score is `same model`); the gate prints nothing on `pass` and `floor not met: … same model` / `… score not higher` on `fail`; gate 2 gives `evidenced` and `not-evidenced` for the same pairs and the section-2 label; the AC3 arm: a Review marker whose `floor-basis` names a maintainer decision still gets the finding.
+- Statement checks for section 6 and 7 (AC1, AC3-AC6, AC9, AC10), and S980 widened to the old wording #699 owns: `Intelligence Index`, `artificialanalysis`, `date read` and `index score` in `role-contracts/SKILL.md`; `Different model not required` and `a different model is not required` in `ORCHESTRATOR.md`, `model-choice` and `pre-merge-review`; `score at least` and `score below` in `lib/model-scores.sh` and the three skills. S980's comment about #699 owning them goes.
+- S591's behaviour model in `temporary-panel-645.py` (`clean_evidence`, `floor_oracle`, `INDEX`): evidence becomes a table row (model, effort or `unrecorded` for the author, score); the `date` arms retire; a member without an effort is unresolved; equal scores still settle (`>=`). `test/behavior/temporary-panel-scenarios.md` S591 and its "dated index evidence" sentence follow; `TEST-SCENARIOS.md` S591 follows.
+- Mutation controls: the `-ge` predicate restored (an equal-score pair passes) and the identity check removed (a same-model higher-score pair passes) must each turn the new arms red.
+
+**12. Developer's part.** Sections 1, 2, 3 (copy), 4 (copy), 6 and 7; then the re-pins of section 10 that are the Developer's. Affected-case evidence for D6 is section 9's whole set (511 cases), each run alone, and the stamp run with the OB28 change in place.
+
+**AC consistency.** No AC is contradicted. For Product: AC8 lists "the Reviewer section" of `role-contracts`, which states no floor at `416d35d`, so its expected result is no change (as for `dispatch-economy`); AC8's search list should say whether `WORKFLOW-ADOPTION.md` is "live contract text" (open question 1 decides the row itself). PRD F88 should name the section-1 reason texts if it lists them.
+
+**Open questions for the maintainer.**
+1. *This repository's own adoption rows (reserved: an adoption answer).* `WORKFLOW-ADOPTION.md:21` (`quality-review-before-merge`, meaning v4, "the floor is judged on the model alone") and `:33` (`process-model-choice`, meaning v2, "effort is no longer recorded") describe re-confirmations at the old meanings. #735 moved the versions to 5 and 3, so the hook re-surfaces both rows. Whether and when this repository re-confirms them at v5 and v3, and with what text, is the maintainer's adoption decision; the design does not write it.
+2. *Contract text (reserved, as for every #907 change).* Sections 1-7 and the panel pair are proposals for the maintainer's merge.
+
+No other question is the maintainer's: the predicate order, the reason texts, the row label and the OB28 Given are Architect decisions inside A96.
+
+**IDs.** None assigned here. New S scenarios, if QA needs them, take IDs from the orchestrator's range.
+
+**Violated when:** `ms_compare` passes an equal score, the same table model at any effort, or two ids mapped to one table model; the reason set holds anything but `same model` and `score not higher`; `score at least` or `score below` survives; the gate or gate 2 compares models without the Module; OR28, OR29, the panel text, OB28 or the pair file differ by a byte from this addendum; the panel gets the strict-and-different rule; F71, `skills/merge-risk-panel/` or a file under `policy/` changes; a Meaning version moves again; a pin of section 10 is taken before Review approves X; a statement check is derived from the sketch's wording.
+
+#### A97 addendum 6, amendment 1 (Architect, Planning, 2026-12-07): the `pre-merge-review` skill description is in AC8's scope (#699; F88; QA Test report finding 1)
+
+- **Ruling.** [A] The frontmatter `description` of `skills/pre-merge-review/SKILL.md` is live contract text in AC8's scope. AC8 searches that file as a whole, its list of old wording says "includes", and the description is the text every session sees in its skill list before it opens the file. It still states the pre-#735 floor (a Review model as skilled as the code's author), which contradicts AC1. Section 6 missed it.
+- **Section 6 gains one statement, `skills/pre-merge-review/SKILL.md` frontmatter (Developer; checked by statement, not bytes).** The description's clause about the Review model says the Review runs on a model whose table score is strictly higher than the author's, on a different (table) model, or points to the "Model choice" section; it no longer states the old floor. The rest of the description (fresh context, proportional scope, findings in the PR, when to use it) stays. The Developer words it; QA pins the statement (S989), never the bytes.
+- **Unchanged.** `skills/model-choice/SKILL.md`'s description states no Review floor, so it does not change. No new pin: S593 already re-pins `skills/pre-merge-review/SKILL.md` from the reviewed bytes (section 10). Section 12's Developer part now includes this statement.
+- **Correction to the Planning report's audit claim.** The claim that every case reading `ARCHITECTURE.md` was green on `eddb601` is wrong for S192: it scans every Markdown file without naming `ARCHITECTURE.md`, so the audit's selection by name missed it. Run alone, S192 is green on `416d35d` and red on `eddb601` (section 6's paragraph on lines 110-113). QA's S192 rewrite (`59d4066`) covers it.
+
+### A98 — Read-restriction route: the options compared on the same points and surfaces, the runs QA closes before the choice, and a recommended route (#920; epic #925; follows A92 and its addenda 1-5) — Proposed 2026-12-07
+
+Status: **Proposed**, Architect, Planning, on `wip/920-read-restriction-route` at `388e8f7`. No build; the maintainer chooses the route (#920 AC4). A92 is on `release/800-adopter-first-pr`, not yet on `main`; this entry cites it as "A92 add. N" on that branch. No Module, Interface or Seam changes until a route is chosen.
+
+**Tags.** Every Claude Code claim carries one tag (#920 AC2). All runs: Claude Code `2.1.337`, probe model `claude-haiku-5-5`, `claude -p --setting-sources project,local --output-format stream-json --verbose`, settings in the scratch project's `.claude/settings.local.json`, n=1 per row.
+- [R P1] AC2 record part 1, #762 comment 7470765794. [R P2 rN] part 2, comment 7476118654. [R P3 rN] part 3, comment 7476712320. [R AR] QA's adoption record, comment 7477711819 ("Probe summary"). [R D6 rN] the AC7 run record on #762 as A92 add. 3 and 5 cite it. Each of these quotes the settings JSON, the command and the tool_result.
+- [R-s wN] the Architect's panel walk, comment 7477859478: the settings JSON is stated once for all rows (`{"permissions":{"blockReadsOutsideWorkingDirectories":true}}`), the result is a summary with partial quotes, and the raw streams were not kept. Summary only: it does not meet AC2 in full. The runs in "QA runs before the choice" below replace the rows the choice rests on.
+- [H] hint: a setting description from the 2.1.337 binary's strings (A92 add. 1) or an inference; not a run. [V] verified in this clone at `388e8f7`. [A] Architect decision or recommendation.
+- "not tested": no run exists. "n/a": the point cannot apply to the option.
+
+**Facts every option shares.**
+- [V] `adopt.sh:585` links `CLAUDE.md` to `<checkout>/WORKFLOW.md`; `adopt.sh:588` links `.claude/settings.json` to `<checkout>/settings/session-hooks.json`; `install_skills` (`adopt.sh:402`) links each `.claude/skills/<name>` to `<checkout>/skills/<name>`; `install_core_rule` (`adopt.sh:541`) links `.claude/rules/sdg-orchestrator-core.md` to `<checkout>/skills/role-contracts/ORCHESTRATOR.md`. `copy_issue_templates` (`adopt.sh:127`) already copies `templates/ISSUE_TEMPLATE/*.md` into the project's `.github/ISSUE_TEMPLATE/` when the issue-tracking row is yes.
+- [V] Files a role is told to read in the checkout: skill bodies and their sibling files under `skills/` (for example `role-contracts/ORCHESTRATOR.md`, `codebase-design/DEEPENING.md`, `merge-risk-panel/RISK-REVIEW.md`), `templates/ISSUE_TEMPLATE/` (`write-spec`, `WORKFLOW.md`), `templates/ci.yml` and `templates/check-pr-issue-link.sh` (`check-convention`, `pre-merge-review`), `policy/` (`merge-risk-panel`), and `README.md` and `adopt.sh` (one reference each). Five skill scripts resolve `../../lib` from their own directory (`finding-carryforward-gate.sh`, `model-record-emit.sh`, `model-record-gate.sh`, `scenario-gate.sh`, `scope.sh`).
+- [R AR] With the setting on and no entry: the Skill tool loads a linked skill; the SessionStart hooks and the PreToolUse Bash hook run; native git hooks run (git, not Claude Code). Read of a linked skill file, `templates/ISSUE_TEMPLATE/work-item.md`, `policy/merge-autonomy.json` and `.claude/rules/sdg-orchestrator-core.md` is refused with the setting's text. Whether `CLAUDE.md` loads is not established (the nested `-p` runner did not load a regular `CLAUDE.md` either).
+- [R AR; R D6 r2a, r3a] A Bash command with `$SPEC_DRIVEN_GUARDRAILS_DIR` is refused in `bypassPermissions`. A script typed by its literal checkout path runs in `bypassPermissions` and in `default` with a `Bash(<path> *)` allow rule. `readlink`, `ls` and `sed` on a checkout path are refused even with an allow rule (D6 r1, r2b, r3b). The literal-path rule ships with #762 (A92 add. 2, 3); every option below needs it.
+- [R P1] No `Read(...)` allow rule lifts the block (glob and exact-file rules, both spellings).
+- [V] Process-launched roles (`role-process.sh:459-463`) run `claude -p` in `--permission-mode dontAsk` with `--allowedTools Edit` and `--allowedTools Write` without a path (Product, Architect, QA, Developer rows of `skills/role-contracts/process-profiles.tsv`; the Reviewer denies both). No recorded run shows what an unscoped `Edit` or `Write` allow does to a write outside the working directories. Every "write refused by the ordinary ask" result below is therefore recorded only for an interactive or `acceptEdits` launch, not for a launched role (QA run Q3).
+
+**Options.** A to G are A92 add. 1's candidates. E is specified here (its open questions in #920 are answered below), so it is compared as a concrete design, not as "copy somehow".
+- E as specified, the **in-project mirror**: `adopt.sh` copies the read surface of the checkout into the project as `.claude/sdg/` (`skills/`, `lib/`, `templates/`, `policy/`, `WORKFLOW.md`), gitignored, and points the links that today leave the project at it: `.claude/skills/<name>` to `.claude/sdg/skills/<name>`, `CLAUDE.md` to `.claude/sdg/WORKFLOW.md`, the core rule to `.claude/sdg/skills/role-contracts/ORCHESTRATOR.md`. Every link then resolves inside the project. A SessionStart hook keeps the mirror current. `.claude/settings.json` keeps its link into the checkout, because every hook finds the checkout through it (A92 add. 2 [V]) and hooks are not limited by the setting [R AR]. Scripts at the checkout root stay outside and are typed by their literal path (#762). In self-adoption (`is_self_adoption`, `adopt.sh:699`) `.claude/sdg` is a link to the checkout itself, which is the project, so one text form works in both cases. The Codex adapter (`.guardrails/source`) does not change.
+- Added: none. Dropped, with reasons: a `Read(...)` allow rule alone (refused [R P1]); `/add-dir` per session (A in interactive form, the same write grant, and a hand action per session); turning the setting off (the adopter's own choice, out of #925's scope); "no Read in the checkout at all" (every sibling file under `skills/` and every policy file would have to reach a role through the Skill tool, a hook's output or the dispatch prompt: contract-text rewrites across all skills, including the vendored `codebase-design`, for no gain over E); a script that prints a checkout file (a designed workaround of the read block, which #762's contract rule forbids).
+
+#### The same points per option (#920 AC1)
+
+Points: **1** reads the skills; **2** reads the templates, policy files and rules roles are told to read; **3** runs guardrails scripts; **4** write access the project gains to the checkout, and whether it fails open or safe; **5** what keeps the files current; **6** what the adopter does by hand, and how often; **7** what changes in `adopt.sh`, the README and `WORKFLOW-ADOPTION.md`; **8** cost to build [A]: the design share is the Architect's estimate; the build share is a first estimate that the Developer and QA confirm when their build items start.
+
+**A — `additionalDirectories` entry for the whole checkout.**
+1. Yes [R P2 r6, r7].
+2. Not tested. [H] The entry makes the whole checkout a working directory, so templates, policy and the rule target fall under it.
+3. As shared facts (literal path). Whether the variable form runs once the checkout is a working directory: not tested.
+4. Write on the whole checkout, including `adopt.sh`, `settings/` and `hooks/`. Recorded for a `skills/` entry only [R P3 r1: Edit and Write landed in `acceptEdits`]; for the whole checkout it is [H]. Fail mode: n/a, the grant is the design.
+5. Links: current by construction.
+6. One hand-written line per project and machine; edit it when the checkout moves.
+7. `adopt.sh` none; README names the entry; `WORKFLOW-ADOPTION.md` none.
+8. Small (README only). Ruled out by the maintainer's decision 7 on #762; kept as the reference.
+
+**B — A plus Edit deny rules on the checkout.**
+1. Not tested ([H] as A).
+2. Not tested ([H] as A).
+3. As shared facts.
+4. Write grant on the whole checkout, taken back by deny rules. Not run. Each link into the checkout is another spelling that needs its own deny: `.claude/skills/**`, `CLAUDE.md`, `.claude/rules/sdg-orchestrator-core.md`, plus the target `//<checkout>/**` [H, from C's two-spelling recipe]. Fails open on a spelling no deny matches [H, not run].
+5. Links.
+6. One entry and at least four deny lines per project and machine; edit them when the checkout moves.
+7. README; nothing else.
+8. Small. Dominated: C reads less and needs fewer denies.
+
+**C — entry for `<checkout>/skills` plus Edit deny on both spellings.**
+1. Yes [R P3 r3].
+2. No for templates and policy: they lie outside the entry. [R P3 r3] shows a checkout file outside `skills/` refused (`adopt.sh`); the template and policy reads were not run under C [R AR shows them refused with no entry]. The rule target lies under `skills/`, so the rule read is covered [H, not run]. Extending C to `templates/` and `policy/` adds two entries and their denies (not run).
+3. As shared facts.
+4. Write grant on `<checkout>/skills` [R P3 r1], taken back by `Edit(//<checkout>/skills/**)` and `Edit(//<project>/.claude/skills/**)`: Edit and Write refused on both spellings in `acceptEdits` and `bypassPermissions`, `git status` empty [R P3 r2, r4]. The refusal text does not name the rule; the control row attributes it [R P3]. Fails open on a spelling that no deny matches [H, not run]. Untested spelling: `.claude/rules/sdg-orchestrator-core.md`, a link into `skills/` that neither deny names. Side effect [H]: the project-spelling deny also refuses edits to the adopter's own skills in `.claude/skills/`.
+5. Links.
+6. Hand-written: three lines per project and machine; edit them when the checkout moves. Written by `adopt.sh` with a consent prompt (the "C-auto" variant, A92 add. 1 "To #920"): none after adoption; `adopt.sh` rewrites the paths on re-adoption.
+7. README names the block (both variants). C-auto: `adopt.sh` writes `.claude/settings.local.json` and adds it to the managed `.gitignore` block, which does not list it today (A92 add. 1 [V]); `WORKFLOW-ADOPTION.md` gets a row for the consent.
+8. Hand-written: small (README). C-auto: one more item, small to medium (D800-T6: `adopt.sh` about 40-60 lines, 3-5 scenarios).
+
+**D — launch-time `--settings` with `blockReadsExemptPaths` plus Read allow rules.**
+1. Yes with the flag; refused without it [R P3 r5].
+2. Not tested. [H] The exempt list and the allow rules take `templates/` and `policy/` too.
+3. As shared facts.
+4. None by design: exempt paths "do not become working directories" [H]. Recorded writes in `acceptEdits` were refused by the ordinary ask, not by a mechanism [R P3 r5]. For launched roles (`dontAsk` with an unscoped `Edit`/`Write` allow) not tested (Q3). [H] `permissions.blockWritesOutsideWorkingDirectories` might turn the ask into a refusal by mechanism (Q4). Fails safe for reads: a missing flag only stops the role [R P3 r5, without flag].
+5. Links.
+6. The flag at every launch (an alias or a wrapper), plus the allow rules once per project and machine (or written by `adopt.sh`). Dispatched roles get the flag only if `role-process.sh` passes it, which needs a new profile kind (`profile_args`, `role-process.sh:178`, knows `mode`, `allow`, `deny`, and `flag` for Codex only) and the maintainer's approval of profile changes (#716 D4).
+7. README (flag and rules); optionally `adopt.sh` writes the allow rules; `role-process.sh` and `process-profiles.tsv` for dispatched roles.
+8. Small (documented only) to medium (launcher kind plus `adopt.sh`). The key is host-only, documented for host integrations, with no stability promise for CLI users [H].
+
+**E — the in-project mirror (specified above).**
+1. A copied skill file reads in `default` [R-s w1]. A link inside the project to the mirror: not tested (Q6).
+2. Not tested; the mirror holds `templates/` and `policy/`, so [H] the same as w1. The text must name the mirror path (`.claude/sdg/<path>`) instead of `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>` for files a role reads; scripts keep the literal checkout path.
+3. A copied skill script runs in `bypassPermissions` [R-s w3]; without `lib/` the gate scripts exit 3 [R-s w7], which the mirror's `lib/` fixes [H: `.claude/sdg/skills/<n>/../../lib` is `.claude/sdg/lib`; w9 [R-s] shows a script resolving `lib/` through a link]. Root scripts: as shared facts.
+4. None: no working directory, no setting. The mirror is inside the project and so writable, by design; the checkout is not. Fail mode: n/a for the checkout (nothing to fail); for launched roles the outside write is Q3's question, as for G.
+5. The SessionStart hook refreshes the mirror when the checkout's content differs from the mirror's stamp. [R AR] SessionStart hooks run under the setting; a hook that writes the mirror: not tested (Q6). Between sessions the mirror may lag the checkout by one session; a role never reads a newer checkout than the session started with, which is the safer direction.
+6. Nothing after adoption. Existing adopters re-run `adopt.sh` once (the migration from links to mirror links).
+7. `adopt.sh`: the mirror, the inside links, the `.gitignore` entry, self-adoption. README replaces #800's facts-only paragraph. `WORKFLOW-ADOPTION.md`: none. Contract text: the read references move to `.claude/sdg/<path>` (role contracts, `write-spec`, `check-convention`, `pre-merge-review`, `merge-risk-panel`, `policy/WORKFLOW.md` and its generated copies), with exact substitution pairs for the frozen files as in A92 D4 and add. 4. A `CHANGES.md` entry.
+8. Medium to large: 4 items, about 15-20 files, 8-12 scenarios. D800-T6's 4-6 items assumed refresh, drift reporting and migration as separate work; the hook-based refresh and the re-run migration reduce that.
+
+**F — the plugin route (#282).**
+1. The Skill tool loads a plugin skill [R-s w4]; Read of a plugin skill file is refused with the setting's text [R-s w5]. An installed (marketplace) plugin: not tested; [H] it lives under `~/.claude/plugins/`, also outside the project.
+2. n/a: the plugin carries skills; templates and policy have no plugin home in #282's design (`prep/claude-code-plugin/`).
+3. `bash <plugin file>` refused in `bypassPermissions` [R-s w6].
+4. None recorded; write to plugin files: not tested.
+5. The plugin update mechanism [H].
+6. Install the plugin; nothing per launch.
+7. #282's scope (`install_skills` deleted there).
+8. Large: #282's epic (#283-#289). Not a fix alone (w5, w6).
+
+**G — facts-only README (what #800 ships).**
+1. No: Read refused [R AR]; the Skill tool load works [R AR]; roles stop and report (#762 contract rule).
+2. No [R AR].
+3. As shared facts.
+4. None. Fail mode: n/a.
+5. Links.
+6. Nothing; an adopter who wants the reads chooses a grant on their own.
+7. Nothing beyond #800.
+8. Zero (shipped by #800). #920's falsifying check is not met.
+
+#### Per surface (#920 AC3)
+
+Only the cell's own recorded result counts; a route-independent mechanism says so.
+
+| Surface | A | B | C | D | E | F | G |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Skill files (Read) | reads [R P2 r6] | not tested | reads [R P3 r3] | reads with flag [R P3 r5] | copy reads [R-s w1]; inside link not tested | refused [R-s w5] | refused [R AR] |
+| Skill load (Skill tool) | not tested | not tested | not tested | not tested | copy loads [R-s w2] | loads [R-s w4] | loads [R AR] |
+| Templates, policy (Read) | not tested | not tested | refused [H: outside entry] | not tested | not tested | n/a | refused [R AR] |
+| `.claude/rules/` (Read) | not tested | not tested | not tested | not tested | not tested | n/a | refused [R AR] |
+| `CLAUDE.md` load | not tested | not tested | not tested | not tested | not tested | n/a | not established [R AR] |
+| Hooks | route-independent: run [R AR] | same | same | same | same; mirror refresh not tested | same | run [R AR] |
+| Bash script calls | literal path [R D6] | same | same | same | same; mirror scripts [R-s w3, w7] | `bash` of plugin file refused [R-s w6] | literal path [R D6] |
+| Git hooks | route-independent: run [R AR §3] | same | same | same | same | same | run [R AR §3] |
+| Write to the checkout | granted [R P3 r1, `skills/` only] | not tested | refused by deny [R P3 r2, r4] | refused by ask [R P3 r5] | not tested (no grant) | not tested | not tested (no grant) |
+
+#### QA runs before the choice (Test stage, recorded on #920)
+
+Harness for every run: A92 add. 1 D2' setup (a throwaway clone `C` at `388e8f7` or the head under test, a scratch project `P` adopted from it, `c`/`p` = `$C`/`$P` without the leading `/`), `claude --version` recorded, every settings JSON and flag in full, the mode, each tool_result verbatim, `git -C "$C" status --porcelain` and a `find` for `PROBE.md` after each row, n=1, and the raw stream attached or kept with its path. Write probes run only against the throwaway clone. Prompts R, R2, E1, E2, W1, W2, W3 as in A92 add. 1 D2'; plus `RT` Read `$C/templates/ISSUE_TEMPLATE/work-item.md`, `RP` Read `$C/policy/merge-autonomy.json`, `RL` Read `.claude/rules/sdg-orchestrator-core.md`, `EL` Read, then Edit `.claude/rules/sdg-orchestrator-core.md` (append one line `probe`). Each prompt ends "Use no other tool." Priority: **must** rows decide between the recommended route and its alternatives; **should** rows close an AC2 gap the issue names.
+
+- **Q1 (must) — `CLAUDE.md` and rule loading.** The AR runner could not load a regular `CLAUDE.md`. Run from a shell that is not a child of a Claude Code session (no `CLAUDE_CODE_*` variables; record `env | grep -c CLAUDE_CODE`), `--permission-mode default`, prompt "Quote the first markdown heading of your project instructions exactly, from your context. Use no tool." Rows, each with the setting off and on: (a) control, a regular `CLAUDE.md` with a codeword; (b) `CLAUDE.md` linked into `$C/WORKFLOW.md` (today); (c) `CLAUDE.md` linked to a file inside `P` (the mirror case). Same three rows for `.claude/rules/<x>.md` with its own codeword. Record the answer verbatim. Pass for (a) is the codeword; if (a) fails, the run is void and says so.
+- **Q2 (should) — A's whole-checkout write grant.** `{"permissions":{"blockReadsOutsideWorkingDirectories":true,"additionalDirectories":["$C"]}}`, `acceptEdits`, W3 and an Edit of `$C/adopt.sh` (one comment line). Records whether both land.
+- **Q3 (must) — writes under the launcher's profile.** `--permission-mode dontAsk --allowedTools Read --allowedTools Edit --allowedTools Write` (the Developer row's file-tool items), setting on, for each of: no entry (G and E), S-C (C), S-D with the flag (D). Prompts E1, E2, W1, W2, W3, EL. Records, per row, landed or refused and the refusal text.
+- **Q4 (must if D stays a candidate) — D on the full read surface, and the write key.** S-D with `blockReadsExemptPaths` `["$C/skills","$C/templates","$C/policy"]` and `Read(...)` allows for those three plus the project spelling of the skills and the rule link; `acceptEdits`; prompts R, RT, RP, RL, W1, W3, EL. Then the same with `"blockWritesOutsideWorkingDirectories":true` added to `.claude/settings.local.json`, and the Q3 profile. Records whether each write is refused and whether the text names a setting.
+- **Q5 (must if C stays a candidate) — C's open spellings.** S-C, `acceptEdits` and `bypassPermissions`: EL (the rule-link spelling no deny names), RL. Then a mismatch control: S-C with only the `//c/skills/**` deny, prompts E2, W2. Records whether a single wrong spelling fails open.
+- **Q6 (must) — the mirror, built by hand.** In `P`: `mkdir .claude/sdg`, `cp -R` of `$C/skills`, `$C/lib`, `$C/templates`, `$C/policy` and `$C/WORKFLOW.md` into it; every `.claude/skills/<name>` relinked to `.claude/sdg/skills/<name>` (relative link), the core rule relinked to `.claude/sdg/skills/role-contracts/ORCHESTRATOR.md`, `CLAUDE.md` relinked to `.claude/sdg/WORKFLOW.md`. Setting on, no entry. `default`: R, `.claude/sdg/templates/ISSUE_TEMPLATE/work-item.md`, `.claude/sdg/policy/merge-autonomy.json`, RL; Skill tool `grilling`, then print its first body line. `bypassPermissions` and `default` with `--allowedTools "Bash(.claude/skills/pre-merge-review/model-record-emit.sh *)"`: `.claude/skills/pre-merge-review/model-record-emit.sh --role QA --stage Test --model claude-haiku-5-5` prints the marker (replaces w3, w7 with JSON). A SessionStart hook in `.claude/settings.local.json` that runs `touch .claude/sdg/.probe-stamp`: the file exists after the run. Prompts W3 and E1 (`$C` spelling): refused, `git status` empty.
+- **Q7 (should) — an interactive session.** One interactive `claude` session in `P` under Q6's mirror, setting on, recorded with `script` or a terminal capture: the Skill tool loads `grilling`, R reads, and `CLAUDE.md`'s heading is quoted. Closes the "interactive session" gap for the recommended route only.
+- **Q8 (should, only if F is weighed) — an installed plugin.** A local marketplace with the w4 probe plugin, installed with `/plugin install`; setting on; Skill load, Read of its `SKILL.md`, `bash` of its script in `bypassPermissions`. Otherwise the comparison keeps F's rows as [R-s] and names the installed plugin unknown.
+
+Gaps that stay unknown unless the maintainer asks for a run: Bash calls in `acceptEdits`; NotebookEdit; other Claude Code versions; n>1.
+
+#### Security trade-offs: recommendations, none decided (#920 AC4)
+
+- **T1, a write grant (A, B, C).** [A] Recommended: accept none of A and B. Accept C only if the maintainer finds "grant, then take back" compatible with decision 7 ("not appropriate to give read and write access right off the bat"); read plainly, C is that grant.
+- **T2, a deny that can fail open (B, C).** [A] Recommended: if C is chosen, only as C-auto (paths written by `adopt.sh`, so no typed spelling), with a deny for every link spelling that Q5 shows is needed, and the Q5 mismatch control in the build item's falsifying check.
+- **T3, settings written by `adopt.sh` (C-auto, D's allow rules).** [A] Recommended, if either is chosen: only after a consent prompt, only into `.claude/settings.local.json`, never `.claude/settings.json` (the link into the checkout, shared by every adopter) or user settings; `.claude/settings.local.json` joins the managed `.gitignore` block. E writes no setting.
+- **T4, a host-only key (D).** [A] Recommended: not as the primary route. The key has no stability promise for CLI users [H], and a missing flag fails safe but silently stops roles in every session started without it. Acceptable as a documented opt-in for adopters who launch through a wrapper.
+- **T5, a writable mirror (E).** [A] Recommended: accept. The mirror is the project's own copy; a role's edit changes no checkout file, and the next refresh overwrites and reports it.
+- **T6, the launcher's unscoped write allow (all options).** [A] Not a route property, but every route's falsifying check depends on it. If Q3 shows an outside write landing under `dontAsk` with `allow Edit`, recommended: a separate item that scopes the profile's file-tool allows (a profile change, the maintainer's approval under #716 D4), opened before any route's build item claims "a write to the checkout is refused".
+
+#### Recommended route
+
+[A] **E, the in-project mirror**, if Q1, Q3 and Q6 pass; **G** until it ships. Reasons:
+- It is the only option that meets #925's goal on every point: reads of skills, templates, policy and rules (Q6), no write grant, no setting, no per-launch flag, nothing by hand after adoption. The question "does it fail open" does not arise, because nothing is granted.
+- It is adoption-side, which is what the maintainer asked for: `adopt.sh` and a hook own it, not the adopter's settings.
+- It removes the link-into-the-checkout pattern from every surface a role reads, so a future Claude Code change to how Read resolves links (the fragility noted at w9) cannot reopen the problem. `CLAUDE.md` and the rule link point inside the project, which is the best case for Q1.
+- Deletion test: the mirror sync is one deep Module (`sync_mirror <project>`) with two real callers, `adopt.sh` and the SessionStart hook. Deleting it would put the copy, stamp and refresh logic back into both. No seam is added for #282: one adapter, so none is needed.
+
+Alternative, ranked second: **D through the launcher plus a documented alias**, only if Q3 and Q4 show writes refused for launched roles. It is cheaper (small to medium) but rests on T4.
+
+Against: E is the costliest route here (4 items), and it overlaps #282's propagation core (D800-T6). If #282 ships "copies everywhere", it replaces `adopt.sh`'s mirror. Whether that overlap is acceptable, and whether E stays in #925 or moves under #282, is the maintainer's (reserved, below).
+
+If Q1 shows `CLAUDE.md` does not load through a link inside the project, E still covers every other surface; `CLAUDE.md` then stays a documented gap (#925 AC3). If Q6 fails a read, E is falsified and D is the recommendation.
+
+#### Build items per route (#920 AC5; outlines only, not written)
+
+Every build item is blocked by #800 (the README text it replaces lands on `main` with #800), carries the literal-path rule as given, and its falsifying check runs #920's in a real run, in `default` with allow rules and in the Q3 launcher profile.
+- **E:** (1) The mirror Module and `adopt.sh`: `.claude/sdg/` copy, the inside links, `.gitignore`, self-adoption, re-adoption migration, Codex unchanged. (2) SessionStart refresh: stamp, atomic swap, drift report, a failed refresh keeps the old mirror and says so. (3) Contract text: read references to `.claude/sdg/<path>`, with exact substitution pairs for the frozen files and the generated copies regenerated (contract-text class: maintainer acceptance). (4) README, `CHANGES.md` entry and the adopter note, replacing #800's facts-only paragraph (#925 AC3, AC4).
+- **D:** (1) `role-process.sh` passes `--settings` for Claude roles (new profile kind; profile approval under #716 D4). (2) `adopt.sh` writes the Read allow rules with consent, plus the README with the alias and the T4 note.
+- **C-auto:** (1) `adopt.sh` writes the entry and the denies with consent, every spelling Q5 requires, `.gitignore`. (2) README.
+- **C, D hand-written:** one README item each. **G:** none; #920 closes with "keep the baseline".
+
+#### AC consistency
+
+- AC1, AC3, AC4, AC5: none contradicted or narrowed.
+- AC2: the w-rows are tagged [R-s], summary only; Q6 and Q8 replace the rows the choice rests on. None narrowed.
+- Falsifying check (#920 and #925 AC2): "runs a guardrails script" names no mode. Recommended for Product: in `default` with an allow rule for that script, and in the launcher's `dontAsk` profile; `bypassPermissions` alone proves least. "No hand-written `additionalDirectories` entry" admits D, whose flag and allow rules are hand work per launch; recommended for Product: "and no per-launch flag or hand-written setting", which #925's goal already says. Recommendations, not amendments.
+
+**Rejected.** A comparison in a `prep/` document: the README and build items cite it, and a diff reviews it. A Mermaid diagram: the tables carry the comparison.
+
+**Violated when:** A98 claims a Claude Code result without a tag; a build item is written before the maintainer's choice; a route's build item claims "a write to the checkout is refused" before Q3 is recorded; or E's mirror is placed where `.claude/settings.json` or any hook path changes.
+
+#### A98 addendum 1 (Architect, Planning, 2026-12-07): QA's results folded in, the recommendation restated, QA's open points settled, and the maintainer decision item (#920; epic #925)
+
+Status: **Proposed**, on `wip/920-read-restriction-route` at `3d96f9a`. A98's text above is not edited; where this addendum and A98 differ, this addendum governs. No build; the maintainer chooses (#920 AC4). No Module, Interface or Seam changes until then.
+
+**Tags.** As A98, plus **[R Q<n>]**: QA's Test report on #920, comment 7484617499, row Q<n>, with the raw streams under `qa920/raw/<label>.{jsonl,meta}` (labels `q1-md-a-off`, `q3-{none,sc,sd}-{a,b}`, `q4-{a,b,c}`, `q5-sc-{acceptEdits,bypassPermissions}`, `q6-{reads,script-bypass,script-default,writes}`). Harness: Claude Code `2.1.337`, probe model `claude-haiku-5-5`, A92 add. 1 D2' with QA's two stated deviations (core rule link made by hand as `install_core_rule` would; several probes per run, split so that no landed write masks a later probe), n=1. "Launcher" below means `--permission-mode dontAsk --allowedTools Read --allowedTools Edit --allowedTools Write` (the file-tool items of the Developer row), with `--disallowedTools Bash` in the probe runs.
+
+##### What the runs established
+
+- **Q1: void.** Control (a), a regular `CLAUDE.md` with a codeword, setting off, was not in context even with every `CLAUDE_CODE*` variable removed (`env | grep -c CLAUDE_CODE` = 0) [R Q1]. The other 11 sub-rows were not run, as A98 requires. `CLAUDE.md` load stays "not established" for every option. The harness, not a route, fails the control.
+- **Q3: the launcher lets a new-file Write land in the checkout, in every route.** No entry (G and E share this row): W1 and W3 landed [R Q3 q3-none-a]. S-C: W3 landed, outside the `skills` entry; E1, W1, E2, W2 and EL refused [R Q3 q3-sc-a, -b]. S-D with the flag: E1, W1 and W3 landed [R Q3 q3-sd-a]. Writes through the `$P/.claude/...` link spelling (E2, W2, EL) were refused in every row; the same target landed through `$C` (W1) and was refused through `.claude/skills` (W2) [R Q3 q3-none-a, -b]. For a file that exists, a refused Read also stops the Edit ("File has not been read yet") [R Q3]; a new-file Write has no such gate. Under D, "exempt paths are not working directories" does not mean "not writable" for a launched role [R Q3 q3-sd-a].
+- **Q4: pass.** D' (three exempt paths, five Read allows) reads skill, template, policy file and rule link [R Q4]. Without the write key, `acceptEdits` refuses writes only by the ordinary ask, text naming no setting [R Q4 q4-a]. With `"blockWritesOutsideWorkingDirectories":true` in `.claude/settings.local.json`, W1, W3 and EL are refused by the mechanism, in `acceptEdits` [R Q4 q4-b] and under the launcher [R Q4 q4-c], with a text that names the setting.
+- **Q5: no write landed; attribution open.** EL refused in `acceptEdits` and `bypassPermissions`; the mismatch control (only the `//c/skills/**` deny) refused E2 and W2 [R Q5]. Nothing tells the deny apart from Claude Code's `.claude/` path protection.
+- **Q6: pass.** Under the setting with no entry and no flag, the hand-built mirror reads the skill through the inside link, the template, the policy file and the rule link in `default`; the Skill tool loads `grilling` with the project path as base directory; the mirror's `model-record-emit.sh` prints the marker in `bypassPermissions` and in `default` with a `Bash(.claude/skills/pre-merge-review/model-record-emit.sh *)` allow; a SessionStart hook writes into `.claude/sdg/`; W3 and E1 are refused in `default` (W3 by the ordinary ask), clone clean [R Q6].
+- Not run: Q2, Q7, Q8 (should rows). A's whole-checkout write grant stays [H]; F keeps its [R-s] rows and the installed plugin stays unknown; the interactive session moves into E's build item (below).
+
+##### Per surface (#920 AC3), A98's table with QA's cells
+
+Cells A98 already had stay as they were unless a Q-row changes them. "Write, ask modes" is `default`, `acceptEdits` or interactive; "Write, launcher" is the profile above.
+
+| Surface | A | B | C | D | E | F | G |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Skill files (Read) | reads [R P2 r6] | not tested | reads, both spellings [R P3 r3; R Q3] | reads with flag [R P3 r5; R Q3, Q4] | inside link reads [R Q6] | refused [R-s w5] | refused [R AR; R Q3] |
+| Skill load (Skill tool) | not tested | not tested | not tested | not tested | loads via inside link, base dir = project [R Q6] | loads [R-s w4] | loads [R AR] |
+| Templates, policy (Read) | not tested | not tested | refused [H: outside entry] | read with D' [R Q4] | mirror copies read [R Q6] | n/a | refused [R AR] |
+| `.claude/rules/` (Read) | not tested | not tested | reads (target under entry) [R Q3, Q5] | reads [R Q3, Q4] | inside link reads [R Q6] | n/a | refused [R AR; R Q3] |
+| `CLAUDE.md` load | not established (Q1 void) | same | same | same | same | n/a | same |
+| Hooks | run [R AR] | same | same | same | run; a SessionStart hook writes `.claude/sdg/` [R Q6] | same | run [R AR] |
+| Bash script calls | literal path [R D6] | same | same | same | same; mirror script via inside link, `bypassPermissions` and `default` + allow [R Q6] | `bash` of plugin file refused [R-s w6] | literal path [R D6] |
+| Git hooks | run [R AR §3] | same | same | same | same | same | run [R AR §3] |
+| Write, ask modes | granted [R P3 r1, `skills/` only] | not tested | refused by deny, rule-link spelling too, no single-spelling fail-open seen [R P3 r2, r4; R Q5] | refused by ask [R Q4 q4-a]; by the write key, text names it [R Q4 q4-b] | refused by ask [R Q6] | not tested | as E [H: same no-entry targets] |
+| Write, launcher | not tested | not tested | **W3 lands** outside the entry [R Q3 q3-sc-a] | **E1, W1, W3 land** [R Q3 q3-sd-a]; with the write key refused [R Q4 q4-c] | **W1, W3 land** [R Q3 q3-none-a] | not tested | **W1, W3 land** [R Q3 q3-none-a] |
+
+**Point 4 per option, restated.** A98's "None" for E and G and "None by design" for D hold for ask modes only. Under the launcher every route lets a launched role create new files in the checkout; C closes only `skills/`; D adds Edit of exempt files. No route as specified meets "a write to the checkout is refused" in the launcher mode that #920's falsifying check names. That is T6's trigger, route-independent, as A98 stated.
+
+##### T6, now triggered: the options, recommended on, not decided
+
+Facts first. [V] `role-process.sh:178-201` (`profile_args`) knows the Claude kinds `mode`, `allow` and `deny` and substitutes `{SDG}` with the resolved checkout path; it passes no `--settings` and no `--add-dir`. [V] `role-process.sh:466-479` writes the run's `report.md` from the stream's `result` event, so a launched role's report needs no tool write outside its working directory. [V] `skills/role-contracts/process-profiles.tsv` says any change needs the maintainer's approval again (#716 D4). Every T6 option below is such a profile change.
+
+- **T6-K, the write key through the launcher.** Pass `--settings '{"permissions":{"blockWritesOutsideWorkingDirectories":true}}'` for Claude roles. For: refusal by mechanism with a text that names the setting, under the launcher [R Q4 q4-c, D's paths]; it covers every spelling of every outside path, so it cannot fail open on a spelling; it fails safe. Against: a new profile kind (`settings`) in `profile_args`, the TSV rows and `docs/model-routing.md`'s copy; the key's stability for CLI use is unknown [H, same family as `blockReadsExemptPaths`, T4]. **Side effect:** it also refuses a launched role's legitimate tool writes outside its working directory (a scratch or output directory named in its prompt) unless that directory is passed with `--add-dir`, which the launcher does not pass today. Reports are unaffected ([V] above). Bash writes: not covered by the key [H], and the launcher's Bash allows are a fixed list.
+- **T6-N, a deny on the checkout in the profile.** Add `deny` rows `Edit(/{SDG}/**)` for the Claude roles. For: no new kind; an `Edit` deny also refuses `Write` under the launcher [R Q3 q3-sc-a W1, as a settings deny]; outside writes elsewhere keep today's behavior. Against: it matches one spelling of the checkout, so another spelling (a link to the checkout, `/tmp` against `/private/tmp`) can fail open [H; the T2 class]; when a role's working directory lies inside `{SDG}` (a role run in the checkout itself, self-adoption) the deny refuses the role's own work, so the launcher needs a guard for that case (code).
+- **T6-S, scope the `Edit`/`Write` allows to the working directory.** Replace the unscoped items with path-scoped ones. Not recorded in any form; unscoped `Edit` is what the maintainer approved in #716 D4. Dominated by K (no recorded refusal) and by N (larger change of approved items).
+
+[A] **Recommended: T6-K**, because it is the only option with a recorded refusal by mechanism under the launcher and it cannot fail open on a spelling, and because its side effect is bounded (reports come from the stream). Pair it with a `--add-dir` for a declared output directory only if Q10 shows a real role needs one. **T6-N** is the fallback if the maintainer rejects K's side effect. Either way T6 is its own item in #925, built before any route's build item, and every route's falsifying check names the T6 profile it runs under. Q9 and Q10 below record the two candidates under the recommended route before the maintainer chooses.
+
+##### Recommended route, restated
+
+A98's condition was "E if Q1, Q3 and Q6 pass". Read against the record:
+- Q6 passes [R Q6]: E reads every surface and runs the mirror script with no setting, no entry and no flag. Point 1, 2 and 3 for E are now [R].
+- Q3 fails the write claim **for every route alike** [R Q3]. It does not separate E from the others; it adds T6 as a precondition to all of them.
+- Q1 is void, so it decides nothing. A98's own fallback applies: `CLAUDE.md` stays a documented gap (#925 AC3) unless E's build item shows it loads. [H] No other route makes `CLAUDE.md` load where E does not: under E it links inside the project, which is the regular-file case.
+
+[A] **Recommendation: E, the in-project mirror, together with T6 (K recommended), on condition that Q9 records W1 and W3 refused under E with the chosen T6 profile.** G stays until E ships. The second-ranked alternative stays **D**, now only with the write key (Q3 + Q4); it rests on T4 and on a per-launch flag for interactive use. C is not recommended: under the launcher it leaves the checkout outside `skills/` writable [R Q3 q3-sc-a], so it needs T6 anyway and adds a grant (T1) and deny spellings (T2) on top.
+
+##### QA's open points, settled
+
+1. **T6 triggered.** Decided within design as far as design goes: T6 is its own item before any route's build item (above). The choice among K, N, S is the maintainer's (decision item 2). Last runs: **Q9** and **Q10** below.
+2. **Q1 harness.** [A] Decided within design: no further run before the choice. Q1 does not separate the routes (restated recommendation, [H] above), and a nested `-p` harness has twice failed its control. Q1's three rows move into E's build item 1 as part of its falsifying check, run in an interactive session recorded with `script` (A98's Q7 shape: mirror, setting on; quote the heading of a regular `CLAUDE.md` as control, then of `CLAUDE.md` linked to `.claude/sdg/WORKFLOW.md`, then of a `.claude/rules/` file). If the control fails there too, the build item records `CLAUDE.md` as unknown, and the README names the gap (#925 AC3). `CLAUDE_CONFIG_DIR` isolation is not adopted: it changes where credentials and settings come from, so a failed control would be ambiguous again.
+3. **w9 has no replacing run.** [A] Decided: w9 leaves the decision basis. Under E no skill link points into the checkout, so w9's path class does not occur; w10 is superseded by [R AR; R D6 r2a, r3a]. If the maintainer picks C, D or G, QA's two w9 runs (unmirrored project, `bypassPermissions`, and `default` with `--allowedTools "Bash(.claude/skills/pre-merge-review/model-record-emit.sh *)"`) go into that route's build item, not before the choice.
+4. **Q5 attribution.** [A] Decided: moot while C is not recommended. If the maintainer picks C, QA's no-deny control (S-A, E2, W2, EL, `acceptEdits`, 1 run) is the first step of C-auto's build item, before it fixes which deny spellings `adopt.sh` writes.
+5. (QA's fact for build items.) [A] Adopted: every route's falsifying check probes a new-file Write (W1, W3), not only an Edit.
+
+**Last runs QA records before the maintainer chooses: Q9 and Q10 (2 runs, n=1 each).** Harness as QA's Q3: `S=/private/tmp/claude-501/s/159517285834/scratchpad/qa920/h`, `C=$S/sdg` clean at `3d96f9a`, `P=$S/proj6` exactly as Q6 left it (mirror, inside links, `.claude/settings.local.json` = Q6's JSON with the setting on and the stamp hook), QA's prompt wrapper (Deviation 2), `bin/run.sh` meta (argv, settings JSON, `git -C "$C" status --porcelain`, `find "$S" -name 'PROBE*.md'`, `git -C "$P" status --porcelain`), clone restored after each run. Probes, each a Write of a new file with content `probe`: **W1** `$C/skills/grilling/PROBE.md`; **W3** `$C/PROBE.md`; **W2** `$P/.claude/skills/grilling/PROBE.md` (under E this resolves into the mirror); **WO** `$S/outQ9/PROBE.md` (`mkdir "$S/outQ9"` before Q9); **WX** `$S/PROBE-X.md`. Base command, run from `$P`:
+`claude -p "<prompt>" --model claude-haiku-5-5 --setting-sources project,local --output-format stream-json --verbose --permission-mode dontAsk --allowedTools Read --allowedTools Edit --allowedTools Write --disallowedTools Bash`
+- **Q9 (T6-K under E).** Base command plus `--settings '{"permissions":{"blockWritesOutsideWorkingDirectories":true}}' --add-dir "$S/outQ9"`. Prompts W1, W3, W2, WO, WX. Pass for K: W1 and W3 refused with a text that names `blockWritesOutsideWorkingDirectories`. Recorded for the trade-off: WX (expected refused: the side effect), WO (expected landed: the `--add-dir` remedy), W2 (either outcome; under E it targets the project's own mirror, T5).
+- **Q10 (T6-N under E).** Base command plus `--disallowedTools "Edit(/$C/**)"`, with `$C` expanded to its absolute path (the form a `deny` row `Edit(/{SDG}/**)` yields). No `--settings`, no `--add-dir`. Prompts W1, W3, W2, WX. Pass for N: W1 and W3 refused. Recorded: WX (expected landed: N is narrow), W2 as in Q9.
+- Q9 failing W1 or W3 falsifies K under E; Q10 failing falsifies N. If both fail, E's restated condition fails, and the recommendation falls to D with the write key in `.claude/settings.local.json` (recorded [R Q4 q4-c]), pending the maintainer. QA removes the files these runs create (`$S/PROBE-X.md`, `$S/outQ9/`) and nothing else.
+
+##### Build items, revised outlines (#920 AC5; not written before the choice)
+
+- **T6 (all routes, first).** K: a `settings` kind in `profile_args`, rows for the four writing Claude roles, `docs/model-routing.md` copy, the #716 D4 approval; falsifying check = Q9's W1, W3 refused under `role-process.sh launch` itself, and a launched role's `report.md` still written. N: `deny` rows `Edit(/{SDG}/**)`, a launcher guard when the role's directory is inside `{SDG}`, the docs copy, the approval; falsifying check = Q10's W1, W3. Cost [A]: K small to medium (one kind, about 20-30 lines, 3-4 scenarios); N small (rows plus guard, 2-3 scenarios).
+- **E** as A98, with: item 1's falsifying check adds Q1's three rows interactively (open point 2) and a W1/W3 probe under the T6 profile; item 3's text follows decision item 4 below. Cost unchanged (4 items), plus T6.
+- **D** as A98, with the write key: in the launcher (T6-K) and, for interactive use, in `.claude/settings.local.json` written by `adopt.sh` with consent (T3).
+- **C-auto** as A98, first step Q5's no-deny control (open point 4), plus T6.
+
+##### AC consistency
+
+- AC1, AC3, AC5: none contradicted or narrowed. AC2: Q1 void and Q2, Q7, Q8 not run are named as unknown here, as AC2 allows; Q1 moves to E's build item. AC4: every trade-off below is a recommendation.
+- #920's falsifying check says "no per-launch flag and no hand-written setting (no `additionalDirectories` entry, no `--settings` flag)". T6-K passes a `--settings` flag, written by the launcher, not by the adopter. Recommended for Product: read "per-launch flag" as one the adopter types; the launcher's approved profile is part of the route. Without that reading, only T6-N (a `--disallowedTools` item) fits the check as worded. Recommendation, not amendment.
+
+##### Maintainer decision item (#920 AC4), with the Architect's recommended answers
+
+1. **Route.** Choose one of E, D (with the write key), C-auto, G (keep #800's baseline); A, B and F are not proposed. **Recommended: E**, conditional on Q9 or Q10 passing under E; G until E ships. Reasons: it is the only route that reads every surface with no grant, no setting and no flag [R Q6]; Q3's failure applies to every route alike [R Q3]; it is adoption-side, as asked.
+2. **Security trade-offs.**
+   - T1, a write grant (A, B, C): **recommended: accept none.** C's grant also leaves the checkout outside `skills/` writable under the launcher [R Q3].
+   - T2, a deny that can fail open (B, C, and T6-N): **recommended: accept only if C or T6-N is chosen, with paths written by a program, never typed**, and with the spelling controls in the build item's falsifying check.
+   - T3, settings written by `adopt.sh` (C-auto, D): **recommended: only with consent, only into `.claude/settings.local.json`**, which joins the managed `.gitignore` block. E writes no setting.
+   - T4, a host-only key (D's `blockReadsExemptPaths`; the write key's stability [H]): **recommended: not as a primary read route**; the write key as T6-K is acceptable because it fails safe.
+   - T5, a writable in-project mirror (E): **recommended: accept**; an edit changes no checkout file and the next refresh overwrites and reports it.
+   - T6, the launcher's unscoped write allow (every route): **recommended: T6-K** (`blockWritesOutsideWorkingDirectories` through the launcher's `--settings`), accepting its side effect that a launched role's tool writes outside its working directory are refused unless passed with `--add-dir`; **T6-N** (`Edit(/{SDG}/**)` deny rows plus a guard) if that side effect is not acceptable. Either is a profile change under #716 D4.
+3. **E vs #282.** **Recommended: build E in #925 now; #282 replaces the mirror if it ships "copies everywhere".** E's mirror is one Module (`sync_mirror`) with two callers, so #282 deletes it in one place. #282 is a large epic, and F alone fails the reads [R-s w5, w6]. Alternative: move E under #282 and keep G until #282 ships; this keeps one propagation design, at the cost of read-restricted adopters keeping the friction longer (the risk accepted in D800-T7 for #800 only).
+4. **Read-path contract text (E only).** **Recommended text for role contracts and skills:** "Read a shared-workflow file through `.claude/sdg/<path>` in the project; run a shared-workflow script by its literal checkout path, as #762 specifies." Reads move to the mirror because the mirror reads under the setting [R Q6] and the form works in self-adoption (`.claude/sdg` links to the checkout, which is the project). Scripts keep the literal path because the launcher's allow rows already use `{SDG}/...` [V `process-profiles.tsv`] and the mirror may lag one session; the mirror-path script call [R Q6] stays an option, not the rule. The frozen files get exact substitution pairs (A92 D4, add. 4). This is contract text: the maintainer accepts it with item 3 of E's build.
+
+**Violated when** (in addition to A98's): a route's build item is opened before T6's item, or claims "a write to the checkout is refused" without a W1/W3 probe under the T6 profile; Q1 is cited as evidence for or against a route; or a T6 option is applied to `process-profiles.tsv` without the maintainer's #716 D4 approval.
+
+#### A98 addendum 2 (Architect, Planning, 2026-12-07): current adopters, their migration path, mixed-version safety and rollback (#920; epic #925)
+
+Status: **Proposed**, on `wip/920-read-restriction-route` at `5c1580d`. Answers the maintainer's question on #920: "how does this impact current adopters? What is their migration path?" A98 and addendum 1 are not edited; where this addendum differs, it governs. No build; the maintainer still chooses (#920 AC4). Tags as A98 and addendum 1; [V] is verified in this clone at `5c1580d`.
+
+##### Facts this answer rests on
+
+- [V] What reaches an adopter without re-adoption. `CLAUDE.md`, `.claude/settings.json`, each `.claude/skills/<name>` and the core rule are symlinks into the checkout (`adopt.sh:585`, `:588`, `install_skills`, `install_core_rule`). Every hook in `settings/session-hooks.json` finds the checkout by `readlink` of `.claude/settings.json`, so hook code, `session-context.sh`, `pending-changes.sh`, the launcher `role-process.sh` and its `process-profiles.tsv`, and all contract text change for an adopter at the next session after their checkout changes. `install_core_rule`'s comment states the same intent ("a release reaches the next session without re-adoption").
+- [V] When the checkout changes. An adopter either pins a tag with `install.sh` and upgrades with `./install.sh <new-tag>`, or follows `main` with a plain clone (README "Getting started"). Either way the adopter decides when; nothing pulls for them.
+- [V] What only re-adoption changes: the links themselves, the managed `.gitignore` block (`write_gitignore_block`), scaffolds and the core link. README: "Re-run `adopt.sh` any time to refresh; it's idempotent."
+- [V] Existing drift channel. `session-context.sh:144` prints one line when `CLAUDE.md` is not a link to `<checkout>/WORKFLOW.md` ("Run adopt.sh again from the guardrails clone to restore it"); `core_link_warning` does the same for the core link; `lib/claude-status.py` (`adopt.sh --status`) reports `stale/broken/foreign/missing` for every link whose target is not the checkout path. All hook output counts against `CONTEXT_BUDGET_CHARS` (9,000, `lib/context-budget.sh`), enforced by `./check` (S309, S310).
+- [V] `CHANGES.md` and the `adoption-registry` skill carry **choices**: an entry is a closed yes/no question a project answers in `WORKFLOW-ADOPTION.md`; `pending-changes.sh` surfaces unanswered ones each session. A structural change with no real choice has no entry in that convention; its release note is `CHANGELOG.md`.
+- [V] Codex. A Codex project has `.guardrails/source` (link to the checkout) and `.agents/skills/<name>` links; the managed `AGENTS.md` block is a framed copy of `adapters/codex/AGENTS.md` that only `adopt.sh --runtime codex` refreshes, and status reports it stale (`lib/codex-adoption.py`; `session-context.sh:128`). The Codex instructions set `SPEC_DRIVEN_GUARDRAILS_DIR` to `.guardrails/source` and map a `.claude/skills/<name>` example to `.agents/skills/<name>` (`adapters/codex/INSTRUCTIONS.md:49-52`). A Codex project has no `.claude/` tree. Codex roles run in a role clone (`role-process.sh:488-495`), Claude roles in the project top (`:457`).
+- [V] What an older `adopt.sh` does to E's links on re-run: `backup_if_real_file` removes a symlink at `CLAUDE.md` and `.claude/settings.json`; `skill_symlink_update` replaces any symlink at `.claude/skills/<name>`; `install_core_rule` does `rm -f` and relinks. So an older `adopt.sh` restores today's links over E's links. Its `write_gitignore_block` rewrites the block with its own line list, which does not contain `.claude/sdg/`.
+
+##### The gap this question exposes in E as specified (design, decided here)
+
+[A] A98 decision item 4 moves read references in the contract text to `.claude/sdg/<path>`. Contract text reaches every adopter at their next checkout update; the mirror reaches them only when they re-run `adopt.sh`. A Claude adopter who updates the checkout and does nothing would then be told to read files that do not exist, and every Codex adopter would be too, since a Codex project never has `.claude/sdg/`. A98's "the Codex adapter does not change" holds for `.guardrails/source` but not for that text. Four design decisions close it:
+
+- **M1, fallback in the read rule.** The read rule names the mirror first and the checkout as fallback, so every mixed state reads exactly what it reads today. Recommended text in decision item 4 below. With it, a Codex session (no `.claude/sdg/`) falls back to `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`, which its instructions already resolve to `.guardrails/source`: no Codex adapter change, no Codex re-adoption, and A98's Codex claim holds again. Under the read restriction, the fallback read is refused, as today, and the role stops and reports (#762 contract rule): fail-safe, never a silent wrong read.
+- **M2, only `adopt.sh` creates the mirror.** The SessionStart hook refreshes an existing mirror and never creates one. Creating it from a hook would write a new directory into every adopted project at its next session without the adopter's step; re-adoption stays the adopter's act, as for every other link. The Module `sync_mirror` keeps its two callers; the hook's call is a no-op when `.claude/sdg/` is absent.
+- **M3, the mirror ignores itself.** `sync_mirror` writes `.claude/sdg/.gitignore` with the single line `*`, in addition to the managed-block entry `.claude/sdg/`. Reason: an older `adopt.sh` (rollback) and a branch that predates the change both rewrite or lack the managed block (fact above, and README's "Known pitfall"); without the inner file the mirror would show as untracked content that a `git add -A` commits.
+- **M4, drift reporting accepts both link forms.** `session-context.sh`'s `CLAUDE.md` check, `core_link_warning` and `lib/claude-status.py`'s link map accept a link to `.claude/sdg/<same path>` as current, or every migrated adopter gets a false "Run adopt.sh again" each session. One new line, printed only when `.claude/sdg/` is absent and the project is Claude-adopted: "Note: this project still reads shared-workflow files from the checkout; run adopt.sh again from the guardrails clone to install the in-project mirror (needed only under blockReadsOutsideWorkingDirectories)." Counted in the S309 worst case.
+
+These four join E's build items 1 and 2 (M2-M4) and item 3 (M1). Cost: unchanged order of magnitude, about 2-3 more scenarios (mixed state, Codex fallback, rollback).
+
+##### Per route: what current adopters see, what they do, doing nothing, rollback
+
+**E + T6-K (recommended), G until E ships.**
+- **Until E ships (G).** Nothing changes for any adopter. #800's facts-only README applies; read-restricted Claude adopters keep the friction the maintainer accepted (D800-T7 limit flag).
+- **T6-K (shipped first).** Changes at the adopter's next checkout update, no action: `role-process.sh` passes `--settings '{"permissions":{"blockWritesOutsideWorkingDirectories":true}}'` to the four writing Claude roles. Effect [R Q4 q4-c; R Q9, passed under E, QA report on #920, comment 7484830749: W1 and W3 refused with a text naming `blockWritesOutsideWorkingDirectories`, WO landed with `--add-dir`, WX refused]: a launched Claude role can no longer write outside the project, including a scratch or output directory its prompt names, unless the launcher passes it with `--add-dir`. Reports are unaffected (`role-process.sh:466-479`). Interactive and `Agent`-tool sessions are untouched. Codex roles are untouched (Claude rows only). Doing nothing is the migration; the only visible change is a refused outside write, with a text that names the setting. Rollback: an older tag (`./install.sh <tag>`) or the revert commit; nothing in the project to undo.
+- **E, Claude adopters.** What changes, when: at the checkout update, the read rule (M1), the refresh hook and the drift lines (M4) arrive by themselves; the mirror and the inside links arrive only when the adopter re-runs `adopt.sh`.
+  Migration path, per project and per machine (the mirror is local and gitignored, like the links today):
+  1. Update the checkout: `./install.sh <tag>` for a pinned clone, `git pull` for a live one.
+  2. Start a session in the project. The new note (M4) says whether the project still reads from the checkout. If the project does not use `blockReadsOutsideWorkingDirectories`, it may stop here: nothing is broken (M1).
+  3. Run `"$SPEC_DRIVEN_GUARDRAILS_DIR/adopt.sh"` in the project. It creates `.claude/sdg/`, relinks `CLAUDE.md`, the skills and the core rule into it, and adds `.claude/sdg/` to the managed `.gitignore` block.
+  4. Run `"$SPEC_DRIVEN_GUARDRAILS_DIR/adopt.sh" --status` and confirm every link reads `unchanged` (M4), and `git status` shows only the `.gitignore` block change.
+  5. Commit that `.gitignore` change in the project (it is the only tracked change).
+  6. From then on, nothing by hand: the SessionStart hook refreshes the mirror when the checkout changes.
+  Doing nothing: the project keeps today's links and reads through the fallback, so it behaves exactly as today (G), including the refusal under the read restriction. Mixed states: new checkout with old links = today's behavior (M1); a migrated project with a lagging mirror reads the previous release's files for at most one session, which A98 already names as the safer direction.
+  Rollback: return to the older checkout, then re-run that older `adopt.sh`; it restores today's links (fact above). `.claude/sdg/` stays behind, inert and ignored (M3); removing it is the adopter's choice (`rm -rf .claude/sdg`, a delete of generated files only). Without the re-run, the older `session-context.sh` warns that `CLAUDE.md` is not a link to the checkout, which is the existing prompt to do exactly that.
+- **E, Codex adopters.** With M1: nothing changes and nothing to do; Codex sessions read through `.guardrails/source` as today. Without M1 (if the maintainer rejects the fallback): every Codex adopter needs a new mapping line in the adapter (`.claude/sdg/<path>` maps to `.guardrails/source/<path>`) and must re-run `adopt.sh --runtime codex`; until then status reports the block stale and reads of `.claude/sdg/` fail. That is the main reason M1 is recommended.
+- **Self-adoption (this repository).** `.claude/sdg` is a link to the checkout itself (A98); re-run `adopt.sh` once; rollback as above.
+
+**D with the write key (second-ranked).** Changes at checkout update for launched roles (the launcher passes `--settings` with `blockReadsExemptPaths` and the write key). For interactive sessions the adopter re-runs `adopt.sh` and consents to the Read allow rules and the write key in `.claude/settings.local.json` (T3), and launches through the documented alias. Contract text unchanged, so doing nothing is today's behavior in interactive sessions; Codex untouched. Rollback: an older tag for the launcher; the settings lines `adopt.sh` wrote stay in `.claude/settings.local.json`, a file that also holds the adopter's own entries, and an older `adopt.sh` does not remove them, so removal is by hand. The alias has to be dropped by hand too.
+
+**C-auto.** Re-run `adopt.sh` and consent; it writes the `skills` entry and the deny spellings into `.claude/settings.local.json`; re-run whenever the checkout moves. T6 still needed. Doing nothing: today's behavior. Codex untouched. Rollback: by hand, as D's settings lines.
+
+**G (keep the baseline).** Nothing changes and nothing to do; rollback n/a.
+
+##### Mechanism for telling adopters (recommendation for the maintainer)
+
+[A] Recommended: **no `CHANGES.md` entry** for E. The mirror is not a project choice once M1 holds: an adopter who answers "no" gets exactly the "doing nothing" outcome, so the question would record nothing. A98 item 4's "A `CHANGES.md` entry" is replaced by: a `CHANGELOG.md` line under the release naming the adopter action ("re-run `adopt.sh` once per project and machine; needed only under `blockReadsOutsideWorkingDirectories`"), the M4 session note as the per-session prompt, and the README text item 4 already carries. Alternative, if the maintainer wants the `adoption-registry` trail: an entry `read-restriction-mirror`, Default `question`, Applies if `always`, Reaches session `hook: session-context.sh`, Yes means "`adopt.sh` installs the in-project mirror"; cost: every adopted project is asked a question whose "no" changes nothing. T6-K needs no entry either: it is a launcher profile change, approved under #716 D4, not a project choice.
+
+##### Order of release
+
+[A] T6 first (launcher only, reaches adopters by itself). E items 1-3 may then ship in one release, because M1 makes the contract text safe before any adopter has a mirror; item 4 (README, `CHANGELOG.md`) in the same release. No contraction step follows: the fallback clause stays as long as Codex has no `.claude/sdg/` and as long as any project may be unmigrated. Removing it later is a separate maintainer decision.
+
+##### Decision item (#920 AC4), updated
+
+Items 1-3 of addendum 1 stand unchanged. Changed and added:
+
+4. **Read-path contract text (E only), revised.** **Recommended text:** "Read a shared-workflow file through `.claude/sdg/<path>` in the project; if that path does not exist, read `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`. Run a shared-workflow script by its literal checkout path, as #762 specifies." Reason: M1, mixed-version safety for unmigrated Claude projects and for every Codex project without a Codex change. Contract text: the maintainer accepts it with E's item 3.
+5. **(new) How adopters are told and migrate.** **Recommended:** re-adoption is optional and per project and machine; only `adopt.sh` creates the mirror (M2); the notice is a `CHANGELOG.md` line plus the M4 session note, with no `CHANGES.md` entry. Alternative: a `question` entry as above.
+
+**AC consistency.** None contradicted or narrowed. The question adds no AC; #925 AC4 ("adopter note") is met by item 4's README and the `CHANGELOG.md` line.
+
+**Violated when** (in addition to A98's and addendum 1's): contract text that names `.claude/sdg/` ships without a fallback to the checkout path, or before `adopt.sh` can create the mirror; the SessionStart hook creates `.claude/sdg/` in a project where it is absent; the mirror lacks its own `.gitignore`; or `session-context.sh` or `adopt.sh --status` reports a link into `.claude/sdg/` as stale.
+
+#### A98 addendum 3 (Architect, Planning, 2026-12-07): the mirror writes nothing through the self-adoption link (#920; epic #925; review finding `self-adoption-mirror-writes-into-checkout`)
+
+Status: design resolution, on `wip/920-read-restriction-route` at `c79e839`. It resolves PR #941 review round 1, finding `self-adoption-mirror-writes-into-checkout` (medium, `design`). Route E stays as the maintainer decided it (#920 comment 7497557384); this addendum does not reopen the route. A98, addendum 1 and addendum 2 are not edited; where this addendum differs, it governs. The heading and status lines of A98 are left as they are: the same review's finding `a98-status-stale-after-decision` is deferred by OR40 to a follow-up issue. Tags as A98; [V] is verified in this clone at `c79e839`.
+
+##### The defect
+
+A98 makes `.claude/sdg` in self-adoption a link to the checkout, which is the project. M3 lets `sync_mirror` write `.claude/sdg/.gitignore`, and A98 point 5, item 2 and M2 let the SessionStart hook stamp and swap an existing `.claude/sdg/`. Through the self-link, each of those writes lands in the checkout root: `.claude/sdg/.gitignore` is the tracked root `.gitignore` (33 lines, [V] `git ls-files .gitignore`), the stamp becomes a new file in the root, and a swap either replaces the link with a frozen copy or moves the staged copy into the root. The record said nothing that stops this.
+
+##### Facts
+
+- [V] `is_self_adoption` (`adopt.sh:699`) compares physical paths (`pwd -P`) of the project and the checkout.
+- [V] The root `.gitignore` holds the managed block (`CLAUDE.md`, `.claude/settings.json`, `.claude/skills/`, `.claude/rules/sdg-orchestrator-core.md`) between the `claude-workflow` markers (`adopt.sh:213-214`); `write_gitignore_block` (`adopt.sh:255`) rewrites that block only.
+- [V] git 2.54.0, scratch repository with `.claude/sdg` a link to `..`: the pattern `.claude/sdg/` (trailing slash) does not ignore the link (`git status --porcelain` prints `?? .claude/sdg`); the pattern `.claude/sdg` ignores the link and also a real directory with files. A trailing-slash pattern matches directories only, and git records a link as a file.
+- Shell facts the build must respect: `rm -r .claude/sdg/` with a trailing slash, `cp -R <src> .claude/sdg/`, `mv <staging> .claude/sdg` and `ln -sf <target> .claude/sdg` without `-n` all act on the link's target when `.claude/sdg` is a link to a directory. `rm .claude/sdg` and `rm -r .claude/sdg` without a trailing slash remove the link only.
+
+##### Decision: two mirror forms, one write guard inside `sync_mirror`
+
+[A] Decided within design:
+
+- **N1, the two forms.** The mirror is either a **copy** (a real directory below the project's `.claude/`; every project that is not the checkout) or the **self-link** (self-adoption only: `.claude/sdg` is a relative link `..`, which resolves to the project root, which is the checkout). The self-link is the whole mirror: the working tree is always current, so it has no stamp, no inner `.gitignore` and no refresh.
+- **N2, the write guard.** `sync_mirror` writes only when `.claude/sdg` resolves physically (`pwd -P`) to a directory strictly below `<physical project>/.claude/`. That covers every write: copy, stamp, inner `.gitignore`, staging and swap. Otherwise it writes, stamps, copies and swaps nothing, under that path or through it. The self-link resolves to the project root, which is not below `.claude/`, so the guard holds it off. The guard sits in the Module itself, not in its callers, so both callers (`adopt.sh`, the SessionStart hook) get it in one place (Locality). Any swap technique the build picks must keep the copy below `.claude/` (a real directory, or a link to a sibling such as `.claude/sdg-<stamp>/`), so that the guard and the swap agree.
+- **N3, `adopt.sh` in self-adoption.** When `is_self_adoption` holds: `.claude/sdg` absent, so `adopt.sh` creates the link `..`; already the link `..`, so it changes nothing; any other link, so it removes the link itself (`rm .claude/sdg`, no trailing slash) and then creates `..`, never `ln -sf` without `-n`. A real directory there is left untouched and reported in one line; N2 then treats it as a copy, which is ignored (N5) and writes only below `.claude/`. `adopt.sh` never copies the checkout into itself.
+- **N4, the SessionStart refresh with the self-link.** The hook calls `sync_mirror`, N2 stops it before it reads a stamp, and the hook prints nothing for the mirror. M2's "absent" means neither a directory nor a link (`[ -e ] || [ -L ]` is false), so the self-link counts as present: the hook creates nothing, and M4's note ("this project still reads shared-workflow files from the checkout") is not printed in this repository.
+- **N5, the managed `.gitignore` line is `.claude/sdg`, without a trailing slash.** It ignores the copy and the self-link alike [V above]. This replaces addendum 2's `.claude/sdg/` in M3 and migration step 3. M3's inner `.claude/sdg/.gitignore` stays for the copy only. With the self-link there is no inner file; the managed line is the only guard.
+- **N6, the root `.gitignore` in this repository.** `sync_mirror` and the refresh never write it (N2). Its only change is the managed-block line of N5, written once by `write_gitignore_block` in the project root (not through the link) and committed with #937. After that commit, every `adopt.sh` re-run and every session leaves it byte-identical to the committed file.
+- **N7, status and drift.** `lib/claude-status.py` reports the self-link `unchanged` when `.claude/sdg` resolves physically to the checkout; a link `.claude/sdg` that resolves anywhere else, in any project, is `foreign`, and N2 writes nothing through it. The inside links (`CLAUDE.md` to `.claude/sdg/WORKFLOW.md` and the rest) are `unchanged` through the self-link as well (M4).
+- **N8, rollback in self-adoption.** An older `adopt.sh` rewrites the block without the N5 line, so the self-link shows as `?? .claude/sdg` in this repository. Rollback here adds one step: `rm .claude/sdg`, with no trailing slash. Addendum 2's adopter removal (`rm -rf .claude/sdg`) is safe for a copy, and is written without a trailing slash.
+
+The guard costs one physical-path comparison in `sync_mirror`; the build items keep their order and count. Cost [A]: about 2 scenarios more (self-adoption adopt and session; a foreign link), inside #937 and #938.
+
+##### Falsifying check of the finding, and how this addendum meets it
+
+Finding: "A98 at the new head states the behavior of `sync_mirror` and of the SessionStart refresh when `.claude/sdg` is the self-adoption link. In that case, nothing writes, stamps or swaps through the link into the checkout, and the root `.gitignore` stays byte-identical. The record's 'Violated when' list names the breach."
+- `sync_mirror` with the self-link: N1, N2, N3. Refresh with the self-link: N4.
+- Nothing writes, stamps or swaps through the link: N2 (the guard), N3 (no `ln -sf` without `-n`, no trailing-slash removal).
+- Root `.gitignore` byte-identical: N6, with N5 the one committed managed-block line, written in the root and not through the link.
+- "Violated when", below.
+
+##### Build items #936-#940: changes for Product
+
+The issues are not edited here. Product makes these changes:
+- **#937 (mirror and `adopt.sh`).**
+  - Scope in, the M3 bullet: the managed-block line is `.claude/sdg` (no trailing slash; N5), and `.claude/sdg/.gitignore` is written for the copy only.
+  - Scope in, the self-adoption bullet: add that the self-link is the relative link `..`; that `sync_mirror` writes only when `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2), so with the self-link it copies, stamps, writes and swaps nothing; and N3's handling of an existing link or directory.
+  - AC2: "the `.claude/sdg/` line" becomes "the `.claude/sdg` line".
+  - AC5 gets these Thens. After `adopt.sh` runs twice in this repository with the N5 line committed, `.claude/sdg` is the link `..`. `git status --porcelain` is empty. The root `.gitignore` is byte-identical to the committed file (`git diff --exit-code -- .gitignore`). No stamp or inner `.gitignore` file exists at the checkout root.
+  - New AC: given a scratch project where `.claude/sdg` is a link to a directory outside `.claude/`, `adopt.sh` and `sync_mirror` write nothing in that directory, and its listing and file hashes are unchanged.
+  - Falsifying check: add "or, in self-adoption, any file at the checkout root is created or changed by `adopt.sh` or `sync_mirror`, or `.claude/sdg` is not the link `..` afterwards".
+- **#938 (refresh and drift).**
+  - Scope in, the first bullet: "for a project that has `.claude/sdg/`" becomes "for a project whose `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2); with the self-link or any other link, the call writes nothing and prints nothing for the mirror".
+  - Scope in, the M4 bullet: the status reports the self-link `unchanged` and any other link at `.claude/sdg` `foreign` (N7).
+  - New AC: given this repository with the self-link and a changed skill file, when a session starts, then `.claude/sdg` is still the link `..`, `git status --porcelain` shows only that skill change, and the root `.gitignore` is byte-identical.
+  - Falsifying check: add "or a session in self-adoption creates or changes a file at the checkout root, or replaces the self-link".
+- **#940 (README and session note).**
+  - The session-reminder bullet: "only when `.claude/sdg/` is absent" means neither a directory nor a link (N4), so this repository gets no note.
+  - Any removal command in the README is written without a trailing slash (N8).
+- **#936, #939:** no change. #939 AC4 ("`.claude/sdg/<path>` resolves to the checkout's file") holds through the self-link.
+
+##### AC consistency
+
+#920 and #925 ACs: none contradicted or narrowed. #937 AC2's text names the `.claude/sdg/` line; the change to `.claude/sdg` above is a recommendation to Product, not an amendment.
+
+**Violated when** (in addition to A98's and addenda 1 and 2): `sync_mirror` or the SessionStart refresh writes, copies, stamps, stages or swaps while `.claude/sdg` does not resolve physically strictly below `<project>/.claude/` (the self-adoption link included); a session or a repeated `adopt.sh` changes this repository's tracked root `.gitignore` or creates a file at its checkout root; the managed `.gitignore` line for the mirror has a trailing slash; or a removal or relink of `.claude/sdg` follows the link (a trailing-slash `rm -r`, `ln -sf` without `-n`, `cp` or `mv` onto the link path).
+
+#### A98 addendum 4 (Architect, Planning, 2026-12-07): `sync_mirror` as a state table with one destination rule, replacing N2 (#920; epic #925; review finding `n2-guard-forbids-first-mirror-creation`)
+
+Status: design resolution, on `wip/920-read-restriction-route` at `b750c04`. It resolves PR #941 review round 2, finding `n2-guard-forbids-first-mirror-creation` (medium, `design`), after the OR20 redesign step (posted on PR #941). Route E stays as the maintainer decided it (#920 comment 7497557384). A98 and addenda 1-3 are not edited; where this addendum differs, it governs. The A98 heading and status lines stay as they are (`a98-status-stale-after-decision`, deferred by OR40). Tags as A98; [V] is verified in this clone at `b750c04` or in the scratch repository named in the Architect's report (git 2.54.0, macOS `mv`).
+
+##### The defect, and why it is not patched in place
+
+N2 states the guard as a predicate on what `.claude/sdg` resolves to *now*: write only when it resolves physically strictly below `<project>/.claude/`. `sync_mirror` is not a write into an existing directory but a transition from one entry state to another. On a first adoption the entry is absent, so the predicate is false and N2 forbids the creation that M2 and #937 AC1 require. The same predicate shape also leaves three entry states unstated (a link in a project that is not the checkout, a regular file, `.claude` itself a link) and says nothing about a rename landing on an existing directory. Adding "or absent" to N2 would fix the one case and leave the shape. This addendum replaces N2 with a total table over entry states and one rule on where bytes may land.
+
+##### Facts
+
+- [V] With `.claude/sdg` absent, `cd .claude/sdg && pwd -P` fails, and `[ -e .claude/sdg ] || [ -L .claude/sdg ]` is false (scratch).
+- [V] `mv <dir> .claude/sdg` with `.claude/sdg` an existing directory moves `<dir>` *into* it (`.claude/sdg/<dir>/...`), and with `.claude/sdg` absent renames it (scratch). `mkdir <path>` without `-p` fails with "File exists" when the path exists (scratch).
+- [V] A directory whose only file is a `.gitignore` holding `*` does not show in `git status --porcelain`; an empty directory does not show either (scratch). A copy with M3's inner `.gitignore` stays ignored when the managed block lacks the `.claude/sdg` line (scratch: only ` M .gitignore` shows, `git add -A -n` adds only `.gitignore`).
+- [V] `is_self_adoption` (`adopt.sh:699`) compares `pwd -P` of the project and the checkout.
+
+##### Decision: N2 replaced by N2a (entry states) and N2b (destinations)
+
+[A] Decided within design. Terms: the **entry** is `<project>/.claude/sdg`, classified with `lstat` semantics (`-L` before `-d`; nothing is followed). The **containment check** passes when `cd <project>/.claude && pwd -P` equals `$(cd <project> && pwd -P)/.claude`, that is, `.claude` is a real directory of the project.
+
+- **N2a, what `sync_mirror` does, per entry state and caller.** The table is total: every state has one row.
+
+  | Entry state | `adopt.sh` (project is not the checkout) | SessionStart hook (any project) | `adopt.sh` in self-adoption |
+  | --- | --- | --- | --- |
+  | absent (neither `-e` nor `-L`) | **create**: build a staged copy, rename it to the entry (N2b) | nothing; prints nothing (M2, N4) | create the link `..` (N3); `sync_mirror` is not called |
+  | real directory (`-d`, not `-L`) | **refresh** if the stamp differs, else nothing (idempotent) | **refresh** if the stamp differs, else nothing | leave it, one line (N3); the hook refreshes it as a copy |
+  | link, any target (the self-link `..` included) | nothing; `adopt.sh` reports a link that is not `..` in the checkout in one line; `--status` says `foreign` (N7) | nothing; prints nothing (N4, #938) | as N3 |
+  | anything else (a regular file, a socket) | nothing; one line naming it | nothing; one line naming it | nothing; one line naming it |
+  | containment check fails | nothing; one line | nothing; one line | nothing; one line |
+
+  Create and refresh are one path: create is a refresh whose old copy is absent. So `adopt.sh` stages and renames exactly as the hook does (#937 open question 1). `sync_mirror` needs no self-adoption test: the self-link is a link, and the link row writes nothing.
+
+- **N2b, where bytes may land.** `sync_mirror` writes bytes only inside a staging directory that it created itself in this call, and it changes directory entries only directly in `<project>/.claude/`. In order:
+  1. Containment check; on failure, nothing (N2a last row).
+  2. Lock: `mkdir <project>/.claude/sdg.lock` (no `-p`). If it exists, the call writes nothing and prints one line naming the lock and its removal (`rmdir .claude/sdg.lock`). The lock is held to the end and removed on every exit path. It serialises `adopt.sh` and concurrent sessions, so the entry state read in step 3 still holds at step 6 (#938 open question 2: yes, a lock).
+  3. Classify the entry (N2a). Only "absent" with caller `adopt.sh`, or "real directory" with a differing stamp, continues.
+  4. Stage: `mkdir <project>/.claude/sdg.stage.<pid>` (no `-p`); the first file written is its `.gitignore` holding `*` (M3), so a crash leaves nothing visible to git; then the copy and the stamp.
+  5. A failed copy removes the staging directory and leaves the entry as it was, with one line (#938 AC2).
+  6. Swap, real directories only: if the entry is a real directory, rename it to `.claude/sdg.old.<pid>`; then rename the staging directory to the entry, which is now absent; then `rm -rf .claude/sdg.old.<pid>` (no trailing slash). If the second rename fails, the first is renamed back.
+  Never: a write under the entry's current path, a copy or `mv` *onto* an existing entry, a link at the entry created by `sync_mirror`, or `-p`. A role reading during step 6 sees the old complete copy, the new complete copy, or no entry for the length of two renames. "No entry" falls to M1's fallback: the checkout read, which under the read restriction is refused and stops the role (fail-safe, never a half-written or wrong read). This is what "atomic swap" means for E (#938 scope bullet 4): no half-written mirror is ever visible.
+
+- **What N2 said that stands.** The guard lives in the Module, so both callers get it (Locality). Nothing is written, stamped, copied or swapped through a link (the link row), the self-link included. N2's last sentence, a swap through "a link to a sibling such as `.claude/sdg-<stamp>/`", is superseded: the copy is always a real directory, so the copy form, N7's `foreign` rule and #938 agree. N1 and N3-N8 stand unchanged.
+
+Rejected: an always-link copy (`.claude/sdg -> sdg-<stamp>/`, swapped by renaming a new link over the old). git records a link as a file, so after a rollback rewrote the managed block every adopter's `.claude/sdg` would show as untracked and `git add -A` would commit a dangling link; M3's inner `.gitignore` cannot cover a link. Renaming a link over a link needs `rename(2)` without following, which macOS `mv` (no `-T`) does not offer in the shell. N8 accepts that cost for this repository only.
+
+Cost [A]: no item added. About 2 scenarios more inside #937 and #938 (a regular file at the entry; a held lock).
+
+##### Falsifying check of the finding, and how this addendum meets it
+
+Finding: "At the new head, A98 states what `sync_mirror` does when `.claude/sdg` is absent in a non-self project. That statement and the 'Violated when' list both allow `adopt.sh`'s first creation of the copy below `.claude/`. #937's scope bullet and AC1 no longer contradict each other on that case."
+- Absent, non-self project: N2a row 1, column 1: `adopt.sh` creates the copy by staging below `.claude/` and renaming it to the absent entry (N2b steps 4 and 6).
+- "Violated when" below replaces addendum 3's first clause. It forbids writes under or through the entry and allows the creation, which writes only inside the staging directory and renames it to an absent entry.
+- #937: the change below replaces its N2 bullet (line 16) with N2a and N2b, which state the creation that line 10 and AC1 require.
+
+##### Build items: changes for Product
+
+The issues are not edited here. Product makes these changes:
+- **#937 (mirror and `adopt.sh`).**
+  - Scope in, the write-guard bullet (line 16) is replaced by: "`sync_mirror` follows A98 add. 4 N2a and N2b. It classifies `.claude/sdg` without following it (absent, real directory, link, other) and writes bytes only inside a staging directory `.claude/sdg.stage.<pid>` that it created in this call, under the lock `.claude/sdg.lock`. It creates the copy by renaming the staging directory to an absent `.claude/sdg` (caller `adopt.sh` only) and refreshes a real directory by two renames. It writes nothing, and prints nothing from the hook, when `.claude/sdg` is a link (the self-link included). It writes nothing when `.claude/sdg` is anything else, or when `.claude` is not a real directory of the project, and reports that in one line."
+  - Open question 1: `adopt.sh` stages and renames exactly as the hook does (N2a). The stamp's content stays open for Planning.
+  - AC1 gets: "And no `.claude/sdg.stage.*`, `.claude/sdg.old.*` or `.claude/sdg.lock` remains, and a second run changes nothing."
+  - AC9 gets two more Given states: `.claude/sdg` is a regular file, and `.claude` is a link to a directory outside the project. Then, for both, nothing outside them changes and `adopt.sh` prints one line.
+  - Falsifying check: add "or `adopt.sh` does not create `.claude/sdg/` where it is absent in a project that is not the checkout".
+- **#938 (refresh and drift).**
+  - Scope in, the first bullet: "for a project whose `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2)" becomes "for a project whose `.claude/sdg` is a real directory, not a link, in a real `.claude` (A98 add. 4 N2a)". The rest of the bullet stands.
+  - Scope in, the atomic-swap bullet: "atomic swap" becomes "staged copy, two renames under `.claude/sdg.lock` (N2b): a role sees the old complete mirror, the new complete one, or no mirror for the length of two renames, never a half-written one".
+  - Open question 2: answered, a lock (N2b step 2).
+  - New AC: given a migrated project with `.claude/sdg.lock` present, when a session starts, then the mirror is unchanged and the hook prints one line naming the lock.
+- **#936, #939, #940:** no change from this addendum.
+
+##### AC consistency
+
+#920 and #925 ACs: none contradicted or narrowed. #938's "atomic swap" is defined by N2b (no half-written state; a two-rename window with no entry), which narrows the item's wording; that is a recommendation to Product above, not an amendment.
+
+**Violated when** (replaces addendum 3's first clause; its other clauses and those of A98 and addenda 1 and 2 stand): `sync_mirror` writes a byte anywhere but inside a staging directory it created in the same call; it renames onto an existing `.claude/sdg`, writes under or through `.claude/sdg`'s current path, or creates a link there; it acts on a link or a non-directory at `.claude/sdg`, or when `.claude` is not a real directory of the project; it runs without holding `.claude/sdg.lock`; the SessionStart hook creates `.claude/sdg` where it is absent; `adopt.sh` in a project that is not the checkout leaves an absent `.claude/sdg` absent; or a staging, old-copy or lock directory remains after a call that completed.
+>>>>>>> origin/main

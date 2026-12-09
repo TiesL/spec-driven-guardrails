@@ -38,6 +38,21 @@ import runpy
 WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
 ASSETS = ROOT / 'test/fixtures/merge-risk-v2'
 A = '51178851a1f6fba76e87d046788339c02f874f03'
+# #735 (A95, A97 addendum 3; D9): S659's B subset compares the three ordinary
+# floor and marker sources with a literal sha256, not with `git show A:<path>`:
+# #735 changes all three, and a WIP commit as the reference would not survive a
+# squash merge. This is a tripwire, not an oracle of content (S980, S981, S975
+# and S982 guard the content): an edit of one of these files must be a visible,
+# deliberate re-pin. Step 1 (now): the hashes of the bytes at A (5117885), the
+# previous reference, so the verdict does not change. Step 2 (after Review
+# approves the three files at head X): one commit sets these three values to
+# their sha256 at X and changes nothing else in this file. Any later edit of
+# a file repeats step 2. role-contracts/SKILL.md keeps role_contracts_assert.
+ORDINARY_SOURCE_SHA256 = {
+    'skills/model-choice/SKILL.md': '5a9f32c932989df06d956d162a243c060af485015416ad5bfc8c1cc656263a48',
+    'lib/model-record.sh': '527d5a3dd652da5f5e6c297fccc2e4eab278b7ef15b5ceb8bb45e3dd7cf3898b',
+    'skills/pre-merge-review/model-record-emit.sh': '872ce2f921fcfbc10baee029069b1ccd3e377bb324bc73b9b77d7c9ecfd3bd5d',
+}
 REPO = 'laboratory/product'
 H, B = '1a2b3c4d' * 5, '9f8e7d6c' * 5
 T = datetime(2026, 1, 1, 12, tzinfo=timezone.utc)
@@ -1302,6 +1317,24 @@ def role_contracts_mutants(scenario):
             else: raise Failure('SURVIVED S'+scenario+'/role-contracts scratch '+name)
 
 
+def ordinary_source_mutants(scenario):
+    # #735 (D9): a one-byte change to each of the three hashed sources must fail
+    # the scenario; the unchanged scratch copy is the control and must pass.
+    with tempfile.TemporaryDirectory(prefix='mr646-ordinary-') as tmp:
+        root=Path(tmp)/'repo'
+        copy_tracked(ROOT,root)  # tracked files only, no .git: the hash arm runs no git
+        structure_assert(root,scenario)
+        for path in ORDINARY_SOURCE_SHA256:
+            data=(root/path).read_bytes()
+            check(len(data)>0,'S'+scenario+'/ordinary-source '+path+' is empty')
+            (root/path).write_bytes(bytes([data[0]^1])+data[1:])
+            try: structure_assert(root,scenario)
+            except Failure: print('KILLED S'+scenario+'/ordinary-source one-byte '+path)
+            else: raise Failure('SURVIVED S'+scenario+'/ordinary-source one-byte '+path)
+            (root/path).write_bytes(data)
+        structure_assert(root,scenario)
+
+
 def role_contracts_wiring_mutant(scenario):
     # Run the actual scenario from a scratch tree with only its structural
     # role-contracts call removed. The existing four byte mutants must then
@@ -1395,8 +1428,7 @@ def structure_assert(root,scenario):
                 check(lib_code_survives(original,current),'ordinary floor/marker source changed: '+path)
                 lib_survival_controls(original,current)
             else:
-                original=subprocess.check_output(['git','-C',str(ROOT),'show',A+':'+path])
-                check((root/path).read_bytes()==original,'ordinary floor/marker source changed: '+path)
+                check(hashlib.sha256((root/path).read_bytes()).hexdigest()==ORDINARY_SOURCE_SHA256[path],'ordinary floor/marker source changed: '+path)
         marker=subprocess.run(['bash',str(root/'skills/pre-merge-review/model-record-emit.sh'),'--role','Developer','--stage','Implementation',
                                '--model','lab-x-1'],capture_output=True,text=True)
         check(marker.returncode==0 and marker.stdout.strip()==MARK%('Implementation','lab-x-1'),'model-record marker gained an effort or changed')
@@ -7935,6 +7967,7 @@ def main():
     if failures: return 1
     if s in ('626','659'):
         role_contracts_mutants(s)
+        if s=='659': ordinary_source_mutants(s)
         if '--wiring-control' in sys.argv:
             role_contracts_wiring_mutant(s)
     for tag,name,replacement,control_row in MUTANTS.get(s,[]):

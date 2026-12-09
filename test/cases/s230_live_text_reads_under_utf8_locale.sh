@@ -163,7 +163,14 @@ done
 # =========================================================================
 # 2. gate: main path and role-play path
 # =========================================================================
-script="$TEST_REPO_ROOT/skills/pre-merge-review/model-record-gate.sh"
+# #735 (A97): the gate and the collector also judge the Review pair through the
+# score table. This scenario guards how a body with an invalid byte is read, not
+# the pair, and its ids are invented, so both run from a clone holding the legacy
+# fixture table and mapping.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/model-score-helpers.sh"
+s230_clone="$(ms_legacy_clone s230clone)"
+script="$s230_clone/skills/pre-merge-review/model-record-gate.sh"
 [ -x "$script" ] || { fail "S230 — model-record-gate.sh is missing or not executable"; test_done; }
 
 id="process-multi-agent-roles"
@@ -197,8 +204,10 @@ gate_run() { # mode (C|utf8)
   esac
   GATE_RC=$?
 }
-rec() { # stage model [extra attrs]
-  printf '<!-- model-record: stage=%s model="%s" effort="high"%s -->' "$1" "$2" "${3:+ $3}"
+rec() { # stage model [extra attrs]; a Review also carries launch-effort="high" (#735, D2-ii)
+  local le=""
+  [ "$1" != Review ] || le=' launch-effort="high"'
+  printf '<!-- model-record: stage=%s model="%s" effort="high"%s%s -->' "$1" "$2" "$le" "${3:+ $3}"
 }
 
 for name in $byte_names; do
@@ -338,15 +347,17 @@ done
 
 # --- gate: a legacy effort holding a byte is ignored in both locales (#424) ---
 # Before #424 the Review effort `low<bytes>` went through effort_rank's tr. Now
-# no effort is read at all: Implementation `opus`/`high`, Review `opus`/`low<bytes>`
+# no effort is read at all: Implementation `sonnet`, Review `opus`/`low<bytes>`
 # gives no finding and no stderr, the same under LC_ALL=C and a UTF-8 LANG.
+# (#699, F88: Implementation was `opus` too; a Review on Implementation's table
+# model is a `same model` finding, so the pair is now Lo to Hi.)
 for name in $byte_names; do
   ph="$(placeholder_of "$name")"
   rm -f "${FAKE_GH_DATA:?}"/*.json
   json_pr "$FAKE_GH_DATA/pr-246.json" "Fix #239: something" "Closes #239"
-  json_comments "$FAKE_GH_DATA/reviews-246.json" "<!-- model-record: stage=Review model=\"opus\" effort=\"low${ph}\" floor-basis=\"ok\" -->"
+  json_comments "$FAKE_GH_DATA/reviews-246.json" "<!-- model-record: stage=Review model=\"opus\" effort=\"low${ph}\" launch-effort=\"high\" floor-basis=\"ok\" -->"
   json_comments "$FAKE_GH_DATA/comments-239.json" "$(rec Discovery sonnet)"
-  json_comments "$FAKE_GH_DATA/comments-246.json" "$(rec Planning sonnet)" "$(rec Test sonnet)" "$(rec Implementation opus)"
+  json_comments "$FAKE_GH_DATA/comments-246.json" "$(rec Planning sonnet)" "$(rec Test sonnet)" "$(rec Implementation sonnet)"
   gate_run C
   c_out="$GATE_OUT"
   md_has "$c_out" "model-record:" && fail "S230 gate effort/$name — a legacy effort low+bytes must produce no finding under LC_ALL=C (#424), got: $c_out"
@@ -361,7 +372,7 @@ done
 . "$(dirname "${BASH_SOURCE[0]}")/../compliance-evidence-fixture.sh"
 # shellcheck source=../fixtures/ce-review-helpers.sh disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/ce-review-helpers.sh"
-ce_script="$TEST_REPO_ROOT/compliance-evidence.sh"
+ce_script="$s230_clone/compliance-evidence.sh"
 script="$ce_script"
 export CE_ID=S230
 
@@ -397,7 +408,7 @@ for name in $byte_names; do
   ce "Closes #265" "$(mk Planning claude-sonnet-5 medium)
 $(mk Test "claude-sonnet-5${b}" medium)
 $(mk Implementation claude-sonnet-5 medium)
-$(mk Review claude-sonnet-5 medium "$FB")
+$(mk Review claude-opus-5 medium "$FB")
 <!-- pre-merge-review:done sha=$SHA -->" "$(mk Discovery claude-sonnet-5 low)" >/dev/null 2>&1
   ce_run_to C "$SANDBOX/ce.c.out" "$SANDBOX/ce.c.err"
   c_rows="$(ce_status_of "$SANDBOX/ce.c.out" 1)/$(ce_status_of "$SANDBOX/ce.c.out" 2)/$(ce_status_of "$SANDBOX/ce.c.out" 3)"
@@ -416,7 +427,8 @@ two="Closes #265, closes #266"
 for name in $byte_names; do
   b="$(bytes_of "$name")"
   for other in low high; do
-    ce "$two" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Review claude-sonnet-5 "low${b}" 'floor-basis="x"')" "$(mk Review claude-sonnet-5 "$other" 'floor-basis="x"')" >/dev/null 2>&1
+    # #699 (F88): the Review markers name the other legacy model (Lo to Hi), so row 2 can be evidenced
+    ce "$two" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Review claude-opus-5 "low${b}" 'floor-basis="x"')" "$(mk Review claude-opus-5 "$other" 'floor-basis="x"')" >/dev/null 2>&1
     ce_run_to C "$SANDBOX/ce.c.out" "$SANDBOX/ce.c.err"
     [ "$(ce_status_of "$SANDBOX/ce.c.out" 2)" = "evidenced" ] || fail "S230 collector-effort/$name/$other — baseline under LC_ALL=C: a legacy effort 'low'+bytes against '$other' is no conflict (#424), row 2 evidenced, got '$(ce_status_of "$SANDBOX/ce.c.out" 2)'"
     ce_compare "collector-effort/$name/$other"

@@ -4,6 +4,12 @@
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 . "$TEST_REPO_ROOT/test/fixtures/collector-v2-helpers.sh"
+# #735 (A97): gate 2 judges the Review pair through the score table. S276 guards
+# candidate selection, not the pair, and its ids are invented, so the collector
+# runs from a clone holding the legacy fixture table and mapping.
+# shellcheck source=../fixtures/model-score-helpers.sh disable=SC1091
+. "$TEST_REPO_ROOT/test/fixtures/model-score-helpers.sh"
+CV_SCRIPT="$(ms_legacy_clone s276clone)/compliance-evidence.sh"
 positive_done='<!-- pre-merge-review:done sha=6e00a8c38bf18f19cd53084b5c77ae476c1e74e6 -->'
 authority_base() {
  cv_base
@@ -45,7 +51,7 @@ cv_has 1 stage=Planning; cv_has 2 stage=Review; cv_has 1 'no quoted, non-blank m
 for review in claude-sonnet-5 claude-opus-5; do
  authority_base; cv_rows issue265 "$cv_late" "$(cv_mark Review "$review")"; cv_run
  cv_status 1 evidenced; cv_status 3 evidenced
- if [ "$review" = claude-sonnet-5 ]; then cv_status 2 evidenced; else cv_status 2 unverifiable-from-artifacts; cv_has 2 claude-opus-5; cv_has 2 claude-sonnet-5; fi
+ if [ "$review" = claude-sonnet-5 ]; then cv_status 2 evidenced; else cv_status 2 evidenced; cv_has 2 claude-opus-5; cv_has 2 "$cv_impl_model"; fi  # #735 (A97): the table judges the differing pair
  cv_rows issue265 "$cv_older" "$(cv_mark Review "$review")"; cv_run; cv_status 2 evidenced
 done
 # Newest good Planning is cited; an older issue cannot displace the PR model.
@@ -55,7 +61,7 @@ cv_rows issue265 "$cv_older" "$(cv_mark Planning claude-opus-5)"; cv_run
 cv_status 1 evidenced; cv_absent 1 claude-opus-5
 # Successful empty issue restores the readable differing-model outcome.
 authority_base; cv_rows comments "$cv_late" "$(cv_mark Review claude-opus-5)"; cv_run
-cv_status 2 unverifiable-from-artifacts
+cv_status 2 evidenced; cv_has 2 claude-opus-5  # #735 (A97): the table judges the differing pair
 # Done-marker absence remains its existing independent incomplete-lookup result.
 authority_base; cv_pr "$(cv_mark Discovery)
 $(cv_mark Planning)

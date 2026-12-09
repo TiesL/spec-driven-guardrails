@@ -133,20 +133,22 @@ and peer positions until independent returns.
 The orchestrator records its own position before reconciling returns.
 Apply the recorded work author's model floor to all three members, including the
 orchestrator.
-Record every exact model and reasoning level, the Artificial Analysis Intelligence Index
-entry, score and date read for the author and each member.
-Each member's index score must be at least the author's; model names alone prove
-nothing.
-Missing author/model records, missing index entries, unknown variants, absent dates or
-weaker scores leave the panel unresolved: obtain evidence or escalate.
+Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the
+tracked score table that `model-choice` names, looked up as `model-choice` states, for the
+author and each member.
+Each member's table score must be at least the author's (`>=`); a different model is not
+required here, because `model-choice`'s strictly-higher-and-different rule is for
+ordinary Review only. An author without `launch-effort` counts at its model's highest row.
+Missing author/model records, an unmapped id, a missing or ambiguous table entry, a
+member without `launch-effort` or a weaker score leave the panel unresolved: obtain
+evidence or escalate.
 Members may run bounded read-only local experiments within existing permissions; record
 command, inputs, result and limits.
 Refuse writes, network mutations and denied-action retries; the brief grants no new
 permissions.
 
-Index source: https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index.
-Cite the exact entry and date read: this third-party snapshot changes; variants
-such as `gpt-6-1-sol-xhigh` are separate entries. Do not infer scores from names.
+Cite the table rows used. Do not infer a score from a name, a neighbouring row or an
+external index.
 
 **Merge-approval disclosure.**
 
@@ -846,8 +848,11 @@ meant to avoid).
 
 **Your report's first line is your `model-record` marker, never typed by hand.** It is
 the output of the `model-record-emit.sh` command in your dispatch prompt, run with your own
-exact model id as `--model` (the Reviewer also adds `--floor-basis`), pasted unchanged. No
-effort is recorded (TiesL/spec-driven-guardrails#424). If your
+exact model id as `--model` (the Reviewer also adds `--floor-basis`), pasted unchanged. It carries
+`--launch-effort <label>` only when your launcher set that effort; never add it from your own
+guess. The line after the marker records the choice from your dispatch prompt: the floor, the
+floor score, the selected table entry (model and effort, or `unrecorded`), its score and the
+cost reason (`model-choice`). If your
 prompt has no command (it is missing), run the wrapper yourself
 (`skills/pre-merge-review/model-record-emit.sh` in the guardrails clone, flags as in the
 `model-choice` skill) and say in your report that the prompt lacked it; don't stop work over it.

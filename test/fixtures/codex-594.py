@@ -22,8 +22,12 @@ FILES = ('hooks/git-guardrails', 'hooks/read-command.py', 'hooks/rules.sh',
          'lib/markdown.sh', 'lib/changes.sh', 'lib/model-record.sh', 'lib/model-record-epic.py',
          'skills/pre-merge-review/model-record-gate.sh',
          # A71 addendum 1 D3 (#767): the link-2 step of the bundled guard.
-         'skills/pre-merge-review/scenario-gate.sh', 'lib/link2.py')
+         'skills/pre-merge-review/scenario-gate.sh', 'lib/link2.py',
+         # A97 addendum 5 (#735): the Review pair is judged through the score lookup,
+         # so the Module and the two policy files it reads travel with the gate.
+         'lib/model-scores.sh', 'policy/MODEL-SCORES.md', 'policy/model-ids.tsv')
 LINK2_FILES = ('skills/pre-merge-review/scenario-gate.sh', 'lib/link2.py')
+PAIR_FILES = ('lib/model-scores.sh', 'policy/MODEL-SCORES.md', 'policy/model-ids.tsv')
 OLD_REV = '1' * 40
 NEW_REV = '2' * 40
 
@@ -116,7 +120,7 @@ def list_files():
     require(len(candidates) == 1, 'multiple candidate guard bundle lists')
     path, names = candidates[0]
     require(len(names) == len(set(names)) and set(names) == set(FILES),
-            f'bundle list must contain exactly the ten accepted paths: {names}')
+            f'bundle list must contain exactly the thirteen accepted paths: {names}')
     return names
 
 
@@ -250,6 +254,21 @@ def link2_fixture():
         result = run(guard, '--merge-only', cwd=project, env=env, input=payload)
         return result.returncode, result.stdout, result.stderr
     return invoke
+
+
+def pair_gate_fixture():
+    """A97 addendum 5 (#735): a gate copy run directly on PR 246 of the REST fake the
+    case file built (PAIR_FAKEBIN, FAKE_GH_DATA): ok Implementation and Review records,
+    nothing else for the gate to find. Returns the gate's stdout and checks its exit. The
+    Review pair never changes a guard exit code, so it is observed in this output."""
+    plain = TMP / 'pair-plain'; plain.mkdir()
+    env = dict(ENV, FAKE_GH_DATA=os.environ['FAKE_GH_DATA'],
+               PATH=os.environ['PAIR_FAKEBIN'] + os.pathsep + os.environ['PATH'])
+    def gate(path):
+        result = run('bash', path, '246', cwd=plain, env=env)
+        require(result.returncode == 0, f'{path}: gate exit {result.returncode}: {result.stderr}')
+        return result.stdout
+    return gate
 
 
 def parity(target, invoke, installed=False):
@@ -1178,6 +1197,10 @@ elif SCENARIO == 399:
         require(offending in result.stdout + result.stderr, f'{variant}: refusal omitted offending path {offending}')
         require(snapshot(q) == before and snapshot(outside) == target_before, f'{variant}: refusal wrote files')
 elif SCENARIO == 400:
+    # A97 addendum 5 (#735): a visibly fake table and mapping in the sandbox copy, so the
+    # Review pair of the case's PR fails (Implementation opus, Review sonnet, Fixture Hi/Lo).
+    shutil.copyfile(os.environ['PAIR_TABLE'], WF / 'policy/MODEL-SCORES.md')
+    shutil.copyfile(os.environ['PAIR_MAPPING'], WF / 'policy/model-ids.tsv')
     adopt('--hooks')
     invoke = guard_fixture()
     parity(WF / 'hooks/git-guardrails', invoke)  # validate all source controls before feature assertion
@@ -1187,6 +1210,24 @@ elif SCENARIO == 400:
     parity(command(), invoke, installed=True)
     (PROJECT / '.guardrails/source').symlink_to(TMP / 'missing-source')
     parity(command(), invoke, installed=True)
+    # The Review pair: the installed gate judges it exactly as the WF gate does, from its own
+    # copy of the table and mapping (permission-baseline: it runs without .guardrails/source).
+    pair = pair_gate_fixture()
+    met = 'model-record: stage=Review floor not met:'
+    source_gate = WF / 'skills/pre-merge-review/model-record-gate.sh'
+    installed_gate = bundle() / 'skills/pre-merge-review/model-record-gate.sh'
+    source_out = pair(source_gate)
+    require(met in source_out and 'Fixture Lo' in source_out and 'Fixture Hi' in source_out,
+            f'control: the WF gate did not fail the pair against the fixture table: {source_out!r}')
+    require(pair(installed_gate) == source_out,
+            f'the installed gate prints another pair line than the WF gate: {pair(installed_gate)!r} != {source_out!r}')
+    (WF / 'policy/MODEL-SCORES.md').unlink()
+    (WF / 'policy/model-ids.tsv').unlink()
+    gone = pair(source_gate)
+    require('model-record: stage=Review floor not checked:' in gone and met not in gone,
+            f'control: the WF gate without its policy files did not print floor not checked: {gone!r}')
+    require(pair(installed_gate) == source_out,
+            f'the installed gate changed once the WF policy files were deleted: {pair(installed_gate)!r}')
 elif SCENARIO == 401:
     adopt('--hooks'); b = bundle()
     foreign = PROJECT / '.codex/foreign.txt'; foreign.write_text('foreign\n')
@@ -1314,8 +1355,27 @@ elif SCENARIO in (406, 407):
                 f'link-2 control: the complete bundle did not refuse the PR-added S9: {full!r}')
         covered = link2(guard, covered=True)
         require(covered[0] == 0, f'link-2 control: a covered S9 still refused: {covered!r}')
+        # Pair arm (A97 addendum 5): the complete bundle never prints floor not checked.
+        pair = pair_gate_fixture()
+        complete = pair(gate)
+        require('floor not checked' not in complete,
+                f'pair control: the complete bundle printed floor not checked: {complete!r}')
         for name in names:
             if name == 'hooks/rules.sh': continue  # sourced but unused by merge-only
+            if name in PAIR_FILES:
+                # A97 addendum 5: the pair lines never block, so the ablation is observed in the
+                # gate's output: floor not checked, naming the removed path. Never a score.
+                target = built / name; saved = target.read_bytes(); mode = target.stat().st_mode
+                target.unlink()
+                try:
+                    actual = pair(gate)
+                    lines = [l for l in actual.splitlines()
+                             if l.startswith('model-record: stage=Review floor not checked:')]
+                    require(lines and any(name in l for l in lines),
+                            f'{name}: ablation did not print floor not checked naming it: {actual!r}')
+                finally:
+                    target.write_bytes(saved); target.chmod(mode)
+                continue
             if name in LINK2_FILES:
                 target = built / name; saved = target.read_bytes(); mode = target.stat().st_mode
                 target.unlink()
@@ -1442,10 +1502,13 @@ elif SCENARIO == 410:
     require('.codex/sdg-guard' in text, 'baseline omits installed .codex/sdg-guard bundle')
     for name in FILES:
         require(name in text, f'baseline warning omits {name}')
-    require(re.search(r'\bten files\b', text), 'baseline does not say the bundle has ten files')
+    require(re.search(r'\bthirteen files\b', text), 'baseline does not say the bundle has thirteen files')
+    require(not re.search(r'\bten files\b', text), 'baseline still says the bundle has ten files')
     require(not re.search(r'\beight files\b', text), 'baseline still says the bundle has eight files')
     require(re.search(r'traceability-link-2[\s\S]{0,200}needs `lib/link2\.py`', text),
             'baseline does not state that the bundled gate needs lib/link2.py for traceability-link-2 yes')
+    require(re.search(r'bundled[\s\S]{0,300}policy/MODEL-SCORES\.md', text, re.I),
+            'baseline does not name the bundled score table policy/MODEL-SCORES.md')
     for token in ('merge hook optional and off', '[A]', 'quality-review-before-merge',
                   'WORKFLOW-ADOPTION.md', 'PATH', 'CLAUDE_WORKFLOW_GUARDRAILS_OFF',
                   'CLAUDE_WORKFLOW_MERGE_GUARD_OFF'):

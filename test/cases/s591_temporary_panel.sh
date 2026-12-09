@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S591 — temporary-decision panel (#645; mechanical subset only)
-# Covers: F68
+# Covers: F68, F88
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh
