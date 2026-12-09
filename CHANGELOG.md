@@ -63,8 +63,8 @@ point.
   and never reads the file another way; and a role types a guardrails script's
   literal path, never `$SPEC_DRIVEN_GUARDRAILS_DIR/...`.
   `skills/pre-merge-review/SKILL.md` and `WORKFLOW.md` (with the three
-  generated copies) follow the literal-path rule, and the pending-changes call
-  there is now one call. `README.md` states the recorded facts under
+  generated copies) follow the literal-path rule. The pre-merge-review skill now
+  uses a single pending-changes call. `README.md` states the recorded facts under
   `blockReadsOutsideWorkingDirectories` and offers no remedy (S1010-S1019).
 
 Claude Code adopters need no action for most of these changes: the changed
