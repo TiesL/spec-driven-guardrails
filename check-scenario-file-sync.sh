@@ -63,19 +63,42 @@ trap 'rm -f "$file_ids" "$heading_ids"' EXIT
 # something scaffolded for adopted projects — a differently-prefixed
 # test/cases file here would be a naming mistake to fix, not a new
 # convention to silently support. Found during PR #273's pre-merge-review.
+#
+# #834 (A100 D2): this loop and the two per-ID checks below avoid a process
+# per file and per ID where that cannot change a result. A regular readable
+# file's line 2 is read with the read builtin; anything else keeps sed. A
+# header made only of the characters in $plain_header holds no glob, no ERE
+# metacharacter and no whitespace but a space, so its tokens need only their
+# spaces deleted. Any other header keeps the per-token tr. ID lookups that
+# are not purely alphanumeric keep their grep -E (see the checks).
+alnum='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+plain_header="$alnum ,-"
 for f in "$cases_dir"/[rst][0-9]*.sh; do
   [ -e "$f" ] || continue
-  base="$(basename "$f")"
-  header="$(sed -n '2p' "$f")"
+  if [ -f "$f" ] && [ -r "$f" ]; then
+    base="${f##*/}"
+    { IFS= read -r header; header=''; IFS= read -r header; } < "$f"
+  else
+    base="$(basename "$f")"
+    header="$(sed -n '2p' "$f")"
+  fi
   ids_part="${header#\# }"
   ids_part="${ids_part%% — *}"
+  case "$ids_part" in
+    *[!"$plain_header"]*) plain=0 ;;
+    *) plain=1 ;;
+  esac
 
   old_ifs="$IFS"
   IFS=','
   set -- $ids_part
   IFS="$old_ifs"
   for token in "$@"; do
-    token="$(printf '%s' "$token" | tr -d '[:space:]')"
+    if [ "$plain" -eq 1 ]; then
+      token="${token// /}"
+    else
+      token="$(printf '%s' "$token" | tr -d '[:space:]')"
+    fi
     [ -n "$token" ] || continue
     case "$token" in
       *-*)
@@ -111,11 +134,33 @@ done < <(grep -noE '^### [A-Z][0-9]+' "$scenarios")
 
 error=0
 
+# The first field of every line in a list file, space-separated with a
+# space at both ends: for a purely alphanumeric ID, the pattern "^$id "
+# matches a line of that file exactly when " $id " occurs in this set.
+first_fields() {
+  local set=' ' id rest
+  while read -r id rest; do
+    set="$set$id "
+  done < "$1"
+  printf '%s' "$set"
+}
+heading_set="$(first_fields "$heading_ids")"
+file_set="$(first_fields "$file_ids")"
+
+# Whether the list file $2 has a line matching "^$1 ", with $3 its
+# first-field set. Only a purely alphanumeric ID is looked up in the set.
+claimed() {
+  case "$1" in
+    *[!"$alnum"]*) grep -qE "^$1 " "$2" ;;
+    *) case "$3" in *" $1 "*) return 0 ;; *) return 1 ;; esac ;;
+  esac
+}
+
 # A file ID with no matching heading. Process substitution, not a pipe:
 # the loop body must run in this shell for `error=1` to survive it.
 while read -r id base; do
   [ -n "${id:-}" ] || continue
-  if ! grep -qE "^$id " "$heading_ids"; then
+  if ! claimed "$id" "$heading_ids" "$heading_set"; then
     echo "check-scenario-file-sync: $base claims $id, but TEST-SCENARIOS.md has no ### $id heading" >&2
     error=1
   fi
@@ -127,7 +172,7 @@ while read -r id line; do
   case " $pending_excluded " in
     *" $id "*) continue ;;
   esac
-  if ! grep -qE "^$id " "$file_ids"; then
+  if ! claimed "$id" "$file_ids" "$file_set"; then
     echo "check-scenario-file-sync: TEST-SCENARIOS.md line $line (### $id) has no test/cases file whose header claims $id" >&2
     error=1
   fi
