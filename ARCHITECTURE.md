@@ -19747,3 +19747,23 @@ This addendum applies D953-2 to A95's Recording and Table parsing, A97's collect
 **Owners and evidence.** Product owns the F11, F39 and F68 local pointers and the two debt rows in `PRD.md` (AC11–AC12). Developer owns the rule, wrapper, lookup and collector changes, the two adopter entries, README's optional bundle inventory (AC14), the generated CHANGES snapshot and the A20 Unreleased bullet for #953. QA owns scenario, case and fixture amendments including S981's paragraph-scoped live-table attribution check (AC13). The existing emit, lookup and collector Interfaces keep parsing and lookup decisions local to their Modules. Removing the lookup Module would duplicate the grammar and D2-ii in the gate and collector. Table paths and the fake evidence source already give QA real alternate inputs at those Seams.
 
 The OR22, OR28 and OR30 literals enter the existing #706 exact-substitution chain. Use a runner-generated stamp for the whole orchestrator behavior file and preserve S548's historical digests for restored source bytes. S415's exact compatibility allowance covers only the approved legacy stderr sentence and the affected merge-base collector lines. Preserve its existing marker, status and other code-line checks. S593 gets exact substitutions for the dispatch parser's two flag entries and the emitter header and diagnostic. S659 refreshes the emitter digest. Keep the existing mutation controls for all pins. A second integration behind #941 applies each owning role's exact changes against the merged base before rerunning affected checks.
+
+#### A97 addendum 7, amendment 1 (Architect, Planning, 2026-12-09) — Direct reporting in OB97 (#953)
+
+OB97 is a design regression in the rule text as read together. At `7dd969488fef860caffcc8de8226b150b9befb51`, OR22 makes the dispatch record more prominent, while OR46's last sentence reads as a logging duty for any command result. OR28 and OR30 address dispatches. OB97 is an on-request read-only drift report where the next step is to tell the human which read failed, what remains incomplete and what earlier evidence already established. A65 addendum 3 and the repository's backlog instructions assign that direct report. OB95 separately requires a durable record after partial metadata maintenance. The comparison reproduced the wrong next action for OB97. The aggregate output does not attribute the model's choice to any one changed sentence.
+
+**Exact OR46 replacement.** Replace only this final sentence in `skills/role-contracts/ORCHESTRATOR.md`:
+
+~~~text
+Each command/result: one Pipeline log line (detail: `dispatch-economy`).
+~~~
+
+with these bytes on the same line:
+
+~~~text
+Each command/result: one Pipeline log line for work-item evidence (detail: `dispatch-economy`). For an on-request read-only drift report, give incomplete results and any findings already established directly to the human as the next step.
+~~~
+
+This gives the work-item evidence rule an explicit scope and names the direct response at the point where OR46 defines both actions. A65 still governs which reads can establish a finding, which checks are skipped and how unaffected issues continue. The maintenance log, promotion and QA-provenance duties retain their existing sources. D953-2's dispatch briefs, documentary choice records and Review gap actions retain the exact OR22, OR28 and OR30 text above. The amendment contradicts or narrows no acceptance criterion and uses zero new F, S or A IDs. [D953-2](https://github.com/TiesL/spec-driven-guardrails/issues/953#issuecomment-7532283307)
+
+**Handoff and evidence.** QA owns the #706 allowance. Add the exact pair above to `test/fixtures/backlog-953-substitutions.json` so it folds into the existing OR46 replacement. Preserve source, omission and extra-byte controls and S548's historical restored-source digest. S548's stamp digest and prior-value comment move only with the genuine whole-file stamp. S593's independent hook and emitter pairs and S983's dispatch assertions require no edits. Keep OB97's Given, When and Then. Keep OB95's maintenance-log Then as the contrasting control, and OB26 as the dispatch-log control. Developer copies the exact OR46 replacement. The orchestrator owns the live whole-file comparison after the rule bytes are final. Require OB97 to be `same` with `answer_directly` and `next_role=none` in both arms, OB95 and OB26 to retain `record_decision`, and the entire run to pass before recording the new stamp and validating exact-head evidence. Fresh Reviewer confirms the resolved finding at the promoted head.
