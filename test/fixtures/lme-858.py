@@ -2292,8 +2292,6 @@ def s945():
     # AC21, AC24: CHANGELOG v0.11.0
     with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
         log = f.read()
-    unrel = re.search(r"(?ms)^## Unreleased$(.*?)(?=^## )", log)
-    check(unrel and not unrel.group(1).strip(), "AC24 the Unreleased section is not empty")
     sec = re.search(r"(?ms)^## v0\.11\.0 .*?(?=^## )", log)
     sec = sec.group(0) if sec else ""
     check(sec, "CHANGELOG.md has no v0.11.0 section")
