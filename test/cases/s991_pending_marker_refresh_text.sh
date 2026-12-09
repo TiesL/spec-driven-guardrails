@@ -12,7 +12,9 @@
 # the bytes of one wording: V1 ./check-traceability.sh . with no condition, V2
 # ./check only under a condition that the project has a check, V3 fix what they
 # name and commit, V4 no other code span. Falsifiers: a place lacks one of V1-V4
-# (an unconditional ./check, no ./check-traceability.sh ., a third command); the
+# (an unconditional ./check, no ./check-traceability.sh ., a third command); an
+# unconditional ./check or a third ./ command anywhere else in the refresh bullet
+# or the CHANGELOG paragraph (AC3 reads all the commands of those texts); the
 # skill lacks the diff, the cp-and-chmod step, the pointer to the script's own
 # header, the loss of local edits, what <guardrails> is, or the warning that a
 # green project can be red after the refresh, and so does the CHANGELOG
@@ -36,9 +38,11 @@ chlog="$TEST_REPO_ROOT/CHANGELOG.md"
 tpl="$TEST_REPO_ROOT/templates/check-traceability.sh"
 
 # The clauses the refresh text already tells the adopter (#902 AC2, #977 AC5).
-missing="$(python3 -I "$facts" "$ws" ac2)" || fail "S991 — the pending-marker section of write-spec was not found"
+section_ok=1
+missing="$(python3 -I "$facts" "$ws" ac2)" || { fail "S991 — the pending-marker section of write-spec was not found"; section_ok=0; }
 [ -z "$missing" ] || fail "S991 — write-spec does not state: $(printf '%s' "$missing" | tr '\n' ' ')"
-cmissing="$(python3 -I "$facts" "$chlog" ac5-changelog)" || fail "S991 — the refresh paragraph of the v0.13.0 section of CHANGELOG.md was not found"
+paragraph_ok=1
+cmissing="$(python3 -I "$facts" "$chlog" ac5-changelog)" || { fail "S991 — the refresh paragraph of the v0.13.0 section of CHANGELOG.md was not found"; paragraph_ok=0; }
 [ -z "$cmissing" ] || fail "S991 — the CHANGELOG refresh paragraph does not state: $(printf '%s' "$cmissing" | tr '\n' ' ')"
 
 # Drift pin: each command line the skill states is the line in Decision 7 and,
@@ -66,8 +70,10 @@ fi
 
 # The validation step that ends the refresh, in each of the three places (four
 # units: the addendum has two lines): V1-V4, then the mutation controls.
-check_step() { # <place> <file> <label>
+step_ok=0
+check_step() { # <place> <file> <label>; sets step_ok to 1 when V1-V4 all hold
   local place="$1" file="$2" label="$3" out rc gives vmiss pair kill expect killed
+  step_ok=0
   out="$(python3 -I "$facts" "$file" vfacts "$place" 2>&1)"; rc=$?
   if [ "$rc" -ne 0 ]; then
     fail "S991 — the validation step of $label was not found: $out"
@@ -77,6 +83,8 @@ check_step() { # <place> <file> <label>
   if [ -n "$out" ]; then
     gives="$(python3 -I "$facts" "$file" validation "$place" | tr '\t\n' '= ')"
     fail "S991 — the validation step in $label does not state: $(printf '%s' "$out" | tr '\n' ' ') (it gives: ${gives% })"
+  else
+    step_ok=1
   fi
   for pair in v1-script-always:v1-script-always v2-check-has-check:v2-check-has-check \
     v3-fix-and-commit:v3-fix-and-commit v4-no-other-command:v4-no-other-command \
@@ -91,10 +99,32 @@ check_step() { # <place> <file> <label>
     esac
   done
 }
+# AC3 for the whole refresh text, not only its validation step: once the step is
+# right, no other code span that starts with ./ names a command a project may
+# lack (an unconditional ./check or a third command elsewhere in the refresh
+# bullet of the skill or in the CHANGELOG paragraph). Its controls add each.
+sweep_text() { # <place> <file> <label>
+  local place="$1" file="$2" label="$3" out rc kill
+  out="$(python3 -I "$facts" "$file" sweep "$place" 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ]; then
+    fail "S991 — the refresh text of $label was not found: $out"
+    return
+  fi
+  if [ -n "$out" ]; then
+    fail "S991 — the refresh text of $label names a command a project may lack, with no condition: $(printf '%s' "$out" | tr '\t\n' '= ')"
+    return
+  fi
+  for kill in restore-check v4-no-other-command; do
+    [ -n "$(python3 -I "$facts" "$file" sweep "$place" --kill "$kill")" ] \
+      || fail "S991 — breaking '$kill' in the refresh text of $label did not turn the sweep red"
+  done
+}
 check_step skill "$ws" "write-spec"
+[ "$step_ok" -eq 1 ] && sweep_text skill-refresh "$ws" "write-spec"
 check_step step4 "$arch" "A91 addendum 1, step 4"
 check_step note3 "$arch" "A91 addendum 1, release-note step (3)"
 check_step changelog "$chlog" "the CHANGELOG v0.13.0 refresh text"
+[ "$step_ok" -eq 1 ] && sweep_text changelog-refresh "$chlog" "the CHANGELOG v0.13.0 refresh paragraph"
 
 # The template header travels with the copy and still names the three actions.
 header="$(sed -n '1,25p' "$tpl" | tr '\n' ' ' | tr -s '[:space:]' ' ' | tr '[:upper:]' '[:lower:]')"
@@ -104,18 +134,22 @@ done
 
 # Mutation controls on the clauses that hold: the skill's section, then the
 # CHANGELOG paragraph (which never pointed to the header).
-for name in r-diff-step r-cp-step r-diff-shows-local-edits r-cp-replaces r-header-pointer \
-  r-discards-local-edits r-can-turn-red r-reads-stricter r-guardrails-defined; do
-  case " $(printf '%s' "$missing" | tr '\n' ' ') " in *" $name "*) continue ;; esac
-  killed="$(python3 -I "$facts" "$ws" ac2 --kill "$name")"
-  case "$killed" in *"$name"*) ;; *) fail "S991 — killing '$name' in write-spec did not turn the check red" ;; esac
-done
-for name in r-diff-step r-cp-step r-diff-shows-local-edits r-cp-replaces \
-  r-discards-local-edits r-can-turn-red r-reads-stricter r-guardrails-defined; do
-  case " $(printf '%s' "$cmissing" | tr '\n' ' ') " in *" $name "*) continue ;; esac
-  killed="$(python3 -I "$facts" "$chlog" ac5-changelog --kill "$name")"
-  case "$killed" in *"$name"*) ;; *) fail "S991 — killing '$name' in the CHANGELOG paragraph did not turn the check red" ;; esac
-done
+if [ "$section_ok" -eq 1 ]; then
+  for name in r-diff-step r-cp-step r-diff-shows-local-edits r-cp-replaces r-header-pointer \
+    r-discards-local-edits r-can-turn-red r-reads-stricter r-guardrails-defined; do
+    case " $(printf '%s' "$missing" | tr '\n' ' ') " in *" $name "*) continue ;; esac
+    killed="$(python3 -I "$facts" "$ws" ac2 --kill "$name")"
+    case "$killed" in *"$name"*) ;; *) fail "S991 — killing '$name' in write-spec did not turn the check red" ;; esac
+  done
+fi
+if [ "$paragraph_ok" -eq 1 ]; then
+  for name in r-diff-step r-cp-step r-diff-shows-local-edits r-cp-replaces \
+    r-discards-local-edits r-can-turn-red r-reads-stricter r-guardrails-defined; do
+    case " $(printf '%s' "$cmissing" | tr '\n' ' ') " in *" $name "*) continue ;; esac
+    killed="$(python3 -I "$facts" "$chlog" ac5-changelog --kill "$name")"
+    case "$killed" in *"$name"*) ;; *) fail "S991 — killing '$name' in the CHANGELOG paragraph did not turn the check red" ;; esac
+  done
+fi
 
 # The classifier on wordings (the facts fixture, place "text"): five that keep
 # V1-V4 in different shapes, then six that do not, each with the facts it must

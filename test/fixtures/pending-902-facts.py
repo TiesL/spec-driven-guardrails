@@ -24,6 +24,12 @@ Other modes (#977, A91 addendum 1):
       with no condition. `has-check`: only under a condition that the project
       has a `check`. This is the one classifier; it is conservative: a clause
       it cannot read as such a condition is `always`. Exit 3: no such step.
+  pending-902-facts.py <file> sweep <skill-refresh|changelog-refresh> [--kill NAME]
+      the commands of the whole refresh text (the skill's refresh bullet with its
+      sub-bullets, the CHANGELOG refresh paragraph) that a project may lack, with no
+      condition, one "<command>TAB<status>" each: nothing printed means none. A code
+      span that starts with ./ is one, unless it is ./check-traceability.sh . or
+      ./check under a condition that the project has a `check`.
   pending-902-facts.py <file> vfacts <place> [--kill NAME]
       the names of the V facts (A91 addendum 1, D3) the step does not state.
       --kill NAME first breaks that fact in the step (the mutation control);
@@ -32,7 +38,8 @@ PLACE and the file it reads: skill (SKILL.md: the bullet that follows the
 `cp ... chmod +x ...` bullet), step4 and note3 (ARCHITECTURE.md: the line
 after **Step 4, now:** and after **Release-note step (3), now:**), changelog
 (CHANGELOG.md: the `## v0.13.0` text from the end of the `cp` command to the
-next `commit`), text (the whole file is the step, for wordings under test).
+end of the sentence that holds the next `commit`), text (the whole file is the
+step, for wordings under test).
 """
 import re
 import sys
@@ -354,7 +361,9 @@ def changelog_section(path, heading):
 
 
 def changelog_unit(path):
-    """The `## v0.13.0` text from the end of the cp command to the next `commit`."""
+    """The `## v0.13.0` text from the end of the cp command to the next `commit`,
+    and on to the end of the sentence that holds it, so that a command added to that
+    sentence after the word is still read."""
     text = norm(" ".join(changelog_section(path, "## v0.13.0")))
     at = text.find(CP)
     if at < 0:
@@ -362,8 +371,41 @@ def changelog_unit(path):
     rest = text[at + len(CP):]
     if rest.startswith("`"):
         rest = rest[1:]
-    m = V3_COMMIT.search(rest)
-    return norm(rest[:m.end()]) if m else None
+    masked, spans = mask(rest)
+    m = V3_COMMIT.search(masked)
+    if not m:
+        return None
+    stop = re.search(r"[.!?](?=\s|$)", masked[m.end():])
+    cut = m.end() + (stop.end() if stop else len(masked) - m.end())
+    return norm(unmask(masked[:cut], spans))
+
+
+def skill_refresh(path):
+    """The refresh bullet of the skill ("A current check-traceability.sh") with its
+    sub-bullets: the parent of the cp bullet and every item under it."""
+    lines = open(path, encoding="utf-8").read().split("\n")
+    start = next((i for i, l in enumerate(lines) if l.startswith(START)), None)
+    end = next((i for i, l in enumerate(lines) if l.startswith(END)), None)
+    if start is None or end is None or end <= start:
+        sys.stderr.write("pending section not found\n")
+        sys.exit(2)
+    grouped = items(lines[start:end])
+    for i, item in enumerate(grouped):
+        if item is None or item[0] < 0 or CP not in norm(" ".join(item[1])):
+            continue
+        p = i
+        while p > 0 and (grouped[p] is None or grouped[p][0] >= item[0]):
+            p -= 1
+        if grouped[p] is None or grouped[p][0] < 0 or grouped[p][0] >= item[0]:
+            p = i
+        parts = [norm(" ".join(grouped[p][1]))]
+        for later in grouped[p + 1:]:
+            if later is not None and later[0] <= grouped[p][0]:
+                break
+            if later is not None:
+                parts.append(norm(" ".join(later[1])))
+        return " ".join(parts)
+    return None
 
 
 def changelog_paragraph(path):
@@ -380,12 +422,28 @@ def changelog_paragraph(path):
     return None
 
 
+def sweep(text):
+    """The commands of a refresh text that a project may lack, with no condition: a
+    code span that starts with ./ and is neither ./check-traceability.sh . nor a ./check
+    under a condition that the project has a `check`. One "<command>TAB<status>" each."""
+    order, status = classify(text)
+    return [cmd + "\t" + status[cmd] for cmd in order
+            if cmd.startswith("./") and cmd != SCRIPT
+            and not (cmd == CHECK and status[cmd] == "has-check")]
+
+
 PLACES = {
     "skill": lambda path: skill_unit(path),
     "step4": lambda path: arch_unit(path, "**Step 4, now:**"),
     "note3": lambda path: arch_unit(path, "**Release-note step (3), now:**"),
     "changelog": lambda path: changelog_unit(path),
     "text": lambda path: norm(sys.stdin.read() if path == "-" else open(path, encoding="utf-8").read()),
+}
+
+
+REFRESH = {
+    "skill-refresh": lambda path: skill_refresh(path),
+    "changelog-refresh": lambda path: changelog_paragraph(path),
 }
 
 
@@ -420,6 +478,19 @@ def main(argv):
             text = kill_v(text, argv[5])
         for name in v_missing(text):
             print(name)
+        return 0
+    if argv[2] == "sweep":
+        if len(argv) < 4 or argv[3] not in REFRESH:
+            sys.stderr.write(__doc__)
+            return 2
+        text = REFRESH[argv[3]](argv[1])
+        if not text:
+            sys.stderr.write("the refresh text of %s was not found in %s\n" % (argv[3], argv[1]))
+            return 3
+        if len(argv) == 6 and argv[4] == "--kill":
+            text = kill_v(text, argv[5])
+        for line in sweep(text):
+            print(line)
         return 0
     if argv[2] == "ac5-changelog":
         text = changelog_paragraph(argv[1])
