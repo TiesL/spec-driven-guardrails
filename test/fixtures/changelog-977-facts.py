@@ -106,7 +106,8 @@ def cut(text, clauses):
 
 # --- AC7: the Codex part of the adopter paragraph --------------------------
 
-RELATED = re.compile(r"codex|--hooks|\bbundle\b|role-played|not-a-work-item|merge verdict|git-guardrails", re.I)
+RELATED = re.compile(r"codex|--hooks|\bbundle\b|role-played|not-a-work-item|merge verdict|git-guardrails"
+                     r"|\b(?:the|valid) record\b", re.I)
 STALE = re.compile(r"\b(?:stale|unrefreshed|outdated|out of date|old|older)\b"
                    r"|\bbefore (?:the|a|that|its|your|you) (?:refresh|re-?run)"
                    r"|\buntil (?:the|a|it|you|they|that)\b[^,;]{0,40}\b(?:refresh|re-?run)", re.I)
@@ -131,7 +132,7 @@ QUALIFIER = re.compile(r"\b(?:except|unless|but|apart from|other than|only|one|e
 KEEP = re.compile(r"\b(?:keeps?|kept|retains?|still|continues?)\b", re.I)
 MUST = re.compile(r"\b(?:must|have to|has to|need to|needs to|required|requires?)\b", re.I)
 NAWI = re.compile(r"\bnot-a-work-item\b", re.I)
-VALID_RECORD = re.compile(r"\bvalid\b[^.;]{0,60}\bnot-a-work-item\b[^.;]{0,30}\brecord\b"
+VALID_RECORD = re.compile(r"\b(?:valid|qualifying)\b[^.;]{0,60}\bnot-a-work-item\b[^.;]{0,30}\brecord\b"
                           r"|\bvalid\s+record\b[^.;]{0,60}\bnot-a-work-item\b", re.I)
 MARKER = re.compile(r"\b(?:stage|model[- ]record|Discovery|Planning|Test|Implementation|Review)\s+markers?\b"
                     r"|\bmodel-records?\b(?![-.])", re.I)
@@ -158,7 +159,8 @@ PR_ALLOW = re.compile(r"\b(?:unblocks?|clears?)\s+(?:the |a )?(?:PRs?|pull reque
 RECORD_ALONE = re.compile(r"\b(?:alone|by itself|on its own|is enough|is sufficient)\b", re.I)
 UNCHANGED_CLAIM = re.compile(
     r"\b(?:even|regardless of)\b[^.;]{0,70}(?:\b(?:no|without|invalid|missing)\b[^.;]{0,50}"
-    r"\b(?:valid record|record|role-played|finding)\b|\b(?:the )?record (?:is absent|is invalid)\b)", re.I)
+    r"\b(?:valid record|record|role-played|finding)\b|\b(?:the )?record (?:is absent|is invalid)\b"
+    r"|\bnothing to waive\b)", re.I)
 CODEX_FACTS = ["n1-condition-roles-answered-yes", "n2-condition-not-a-work-item-record",
                "n2a-no-stage-marker-condition", "n2b-record-place-both-or-unspecified",
                "n2c-stale-line-generic-or-both-forms", "n2d-no-verdict-change-on-record-alone",
@@ -419,6 +421,7 @@ def codex_controls():
     a = BASE + " " + NOTE_A
     accepted = {
         "no place specified": a,
+        "qualifying record": sub(a, "a valid `not-a-work-item` record", "a qualifying `not-a-work-item` record"),
         "both record places": BASE + " " + NOTE_B,
         "five stages only as an example": sub(
             a, "A stale bundle's gate keeps",
@@ -491,6 +494,9 @@ def codex_controls():
             ["n2c-stale-line-generic-or-both-forms"]),
         "the record alone allows the PR": (
             a + " Having a valid `not-a-work-item` record alone lets the PR through after the refresh.",
+            ["n2d-no-verdict-change-on-record-alone"]),
+        "the same claim referring back to the record": (
+            a + " The record alone lets the PR through after the refresh.",
             ["n2d-no-verdict-change-on-record-alone"]),
         "the verdict changes even without a valid record": (
             a + " The bundle refresh changes the outcome even without a valid record.",
