@@ -117,8 +117,8 @@ RULES = {534: [('canonical panel subsection', '### Stage-selection panel'),
 SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e3837105d5bb9faa64505',
  # Previous lib/model-record.sh snapshot: 0348c95cd8f1347cf893b688c65dec9e2ba2d6dbe65826d72e40d7144875e870
  # #759 (A90 addenda 1 D1 and 2): re-pinned to the final bytes at c6fe0f8 (= b599b87).
- # #931 (A90 addendum 4): retain the #759 digest pending approval of the merged source.
- 'lib/model-record.sh': 'f906f2e42f254438fd83adecc5819ce39a6a699689f54755ce540f61bb67d6ea',
+ # #931 (A90 addendum 4): re-pinned to the bytes at approved source head eefce0a3dbe81efe13024015470dd5ce8f0797a3.
+ 'lib/model-record.sh': '5007de87d84d8802c2ea5d1caf661f492693caa732240ecb67c10a16163e943a',
  # Previous pipeline-override.sh snapshot: a107b7379b33e5f25225a9f8c5bce54fd93727f85f9c496d1e590d7bdb4b4998
  # #759 (A90 addenda 1 D1 and 2): re-pinned to the final bytes at c6fe0f8 (= b599b87).
  'pipeline-override.sh': '644be1b06ee5ec51040d3e80803017f63c5697633b65c78f57c31ad803f66132',
