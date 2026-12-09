@@ -45,24 +45,26 @@ point.
   time only, a current `check-traceability.sh` (with the refresh steps), and a
   project `check-commit` that passes `--allow-pending` through its `check`. The
   old sentence "Only `check-commit` accepts this marker" is replaced.
-- #763: Step 4 of "Wrapping up" in `WORKFLOW.md` defines "CI is green" for a
-  pull request that reports no CI checks: it has nothing to wait for, so "CI is
-  green" holds for it; the merge guard prints a warning and allows the merge,
-  and no automated check stands in for CI. The merge guard itself is
-  unchanged. The generated copies `AGENTS.md`, `policy/WORKFLOW.md` and
-  `adapters/codex/AGENTS.md` carry the same sentence (S996-S1001).
-- #903: `WORKFLOW.md` names no repository-only term in D6: the first use of D6
-  glosses it, and the D6 paragraph defines the project's static check
+- #763: Step 4 of "Wrapping up" in `policy/WORKFLOW.md` defines "CI is green"
+  for a pull request that reports no CI checks: it has nothing to wait for, so
+  "CI is green" holds for it; the merge guard prints a warning and allows the
+  merge, and no automated check stands in for CI. The merge guard itself is
+  unchanged. `policy/WORKFLOW.md` is the source of the three generated copies
+  `WORKFLOW.md`, `adapters/codex/AGENTS.md` and `AGENTS.md`, which carry the
+  same sentence (S996-S1001).
+- #903: `policy/WORKFLOW.md` names no repository-only term in D6: the first use
+  of D6 glosses it, and the D6 paragraph defines the project's static check
   (`./check --no-tests` where the project's own `./check` defines that mode,
-  `./check` whole otherwise), and drops the whole-file stamp gate wording. The
-  generated copies `AGENTS.md`, `policy/WORKFLOW.md` and
-  `adapters/codex/AGENTS.md` carry the same change (S1002-S1007).
+  `./check` whole otherwise), and drops the whole-file stamp gate wording.
+  `policy/WORKFLOW.md` is the source of the three generated copies
+  `WORKFLOW.md`, `adapters/codex/AGENTS.md` and `AGENTS.md`, which carry the
+  same change (S1002-S1007).
 - #762 (narrowed to this release's slice; the read-restriction route is epic
   #925): `skills/role-contracts/SKILL.md` adds two shared rules: a role whose
   read is refused stops and reports the path, the tool and the refusal text,
   and never reads the file another way; and a role types a guardrails script's
   literal path, never `$SPEC_DRIVEN_GUARDRAILS_DIR/...`.
-  `skills/pre-merge-review/SKILL.md` and `WORKFLOW.md` (with the three
+  `skills/pre-merge-review/SKILL.md` and `policy/WORKFLOW.md` (with its three
   generated copies) follow the literal-path rule. The pre-merge-review skill now
   uses a single pending-changes call. `README.md` states the recorded facts under
   `blockReadsOutsideWorkingDirectories` and offers no remedy (S1010-S1019).
@@ -77,9 +79,10 @@ missing, so an existing copy keeps the old, laxer behavior. To refresh,
 `diff -u <guardrails>/templates/check-traceability.sh check-traceability.sh`
 shows local edits; `cp <guardrails>/templates/check-traceability.sh
 check-traceability.sh && chmod +x check-traceability.sh` replaces the copy and
-discards local edits; then run `./check`, fix what it names and commit. A
-project that was green can be red after the refresh, because the script reads
-stricter. (`<guardrails>` stands for the adopter's guardrails checkout.)
+discards local edits; then run `./check-traceability.sh .` (and `./check` if
+your project has one), fix what they name and commit. A project that was green
+can be red after the refresh, because the script reads stricter.
+(`<guardrails>` stands for the adopter's guardrails checkout.)
 #902's pending marker needs that refreshed script and a project `check-commit`
 that passes `--allow-pending`; `adopt.sh` creates no `check-commit`, so the
 adopter edits its own (see `write-spec`). #902 itself is documentation and
@@ -93,11 +96,19 @@ then their managed `AGENTS.md` block is reported stale, because #762, #763 and
 (warning)`, because #759 changed `lib/model-record.sh`,
 `lib/model-record-epic.py` and `skills/pre-merge-review/model-record-gate.sh`,
 which are in the guard bundle (`adapters/codex/guard-bundle.list`);
-`hooks/git-guardrails` is not changed by this release. Neither Codex refresh
-changes a merge verdict in the adopter's own repository. Already scaffolded
-copies of other templates (`check-pr-issue-link.sh`, `check-main-via-pr.sh`,
-`wait-for-ci.sh`, `ci.yml`) are not touched by this release. This release
-needs no `CHANGES.md` row and no meaning-version bump.
+`hooks/git-guardrails` is not changed by this release. The managed `AGENTS.md`
+block refresh changes no merge verdict. The `--hooks` refresh changes one
+merge outcome, in a project that answers `process-multi-agent-roles` yes, for
+a pull request that closes an issue holding one valid `not-a-work-item` record
+and no stage marker. A stale bundle's gate prints `role-played: stages missing:
+Discovery, Planning, Test, Implementation, Review` for that pull request, and
+the bundled guard's rule blocks `gh pr merge` on a `role-played:` line. A
+refreshed bundle's gate waives the finding and prints no `role-played:` line,
+so the guard's rule has no line to block on. This states the gate's output and
+the guard's rule only; `--hooks` reports `activation: unverified`. Already
+scaffolded copies of other templates (`check-pr-issue-link.sh`,
+`check-main-via-pr.sh`, `wait-for-ci.sh`, `ci.yml`) are not touched by this
+release. This release needs no `CHANGES.md` row and no meaning-version bump.
 
 ## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. (2026-12-08)
 
