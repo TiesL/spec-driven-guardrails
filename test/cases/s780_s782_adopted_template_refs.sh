@@ -97,9 +97,17 @@ citation_re = re.compile(
     re.I,
 )
 sentence_end_re = re.compile(r"""[.!?]+["'”’)\]]*(?= |$)""")
-scope_re = re.compile(r"^In spec-driven-guardrails, [^;]*$", re.I)
+scope_re = re.compile(r"^In spec-driven-guardrails, ", re.I)
+# Clause breaks end introductory scope. A comma alone can delimit an
+# intervening phrase within the same clause.
+scope_break_re = re.compile(
+    r";| [—–] |\b(?:whereas|although|but)\b"
+    r"|, (?:and|or|yet|while|though|however|instead)\b",
+    re.I,
+)
 repo_identity_re = re.compile(
-    r"^(?: \(spec-driven-guardrails\)| is (?:the )?spec-driven-guardrails\b)",
+    r"^(?: \(spec-driven-guardrails\)"
+    r"| is (?:the |named |called |known as )?spec-driven-guardrails\b(?![-/]))",
     re.I,
 )
 work_item_identity_re = re.compile(
@@ -172,7 +180,9 @@ def prose_failures(rel, lines):
                 if num in local_lines:
                     continue
                 identity = work_item_identity_re if match[1].lower() == "work item" else repo_identity_re
-                if scope_re.fullmatch(prose[start:match.start()].lstrip()):
+                prefix = prose[start:match.start()].lstrip()
+                scope = scope_re.match(prefix)
+                if scope and not scope_break_re.search(prefix, scope.end()):
                     continue
                 if identity.match(prose[match.end():end]):
                     continue
@@ -388,6 +398,19 @@ table_pair "this repository" \
 table_pair "this work item" \
   "In spec-driven-guardrails, an audit of this work item's earlier PRs would keep failing (see spec-driven-guardrails F13)." \
   "An audit of this work item's earlier PRs would keep failing (see spec-driven-guardrails F13)."
+
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
+  "In spec-driven-guardrails, maintainers ran parallel tests, whereas this repo ran them serially."
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
+  $'In spec-driven-guardrails, maintainers ran parallel tests but this\n# repo ran them serially.'
+append_prose check-traceability.sh check-traceability.sh shell "" \
+  "In spec-driven-guardrails, after the audit, this repo ran parallel tests."
+append_prose check-traceability.sh check-traceability.sh shell "" \
+  "This repository is named spec-driven-guardrails."
+append_prose check-traceability.sh check-traceability.sh shell "" \
+  "This repo is called spec-driven-guardrails."
+append_prose check-traceability.sh check-traceability.sh shell "this repository" \
+  "This repository is named TiesL/spec-driven-guardrails#216."
 
 markdown_source='([spec-driven-guardrails](https://github.com/TiesL/spec-driven-guardrails)).'
 append_prose CONTEXT.md CONTEXT.md markdown "" \
