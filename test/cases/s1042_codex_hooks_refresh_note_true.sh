@@ -12,13 +12,32 @@
 # hooks/git-guardrails on a `gh pr merge` call (the
 # S186 pattern), which is the guard's rule: it blocks on a line that starts "role-played: ".
 # Neither run is an observed Codex session, and the notes may not say that one was.
-# The oracles include both verdict changes and unchanged controls. The CHANGELOG text is read through
-# test/fixtures/changelog-977-facts.py as facts (the condition, what the stale gate
-# prints and the guard does with it, what the refreshed gate does, no unqualified "no
-# merge verdict" claim, no observed session, "should" and the unchanged hook stay, no new
-# ./ command), never as one wording. Falsifiers: the unqualified sentence "Neither Codex
-# refresh changes a merge verdict" stays; the note says a stale bundle allows the PR; the
-# condition at d987b8f excludes changed worlds; the classifier reads a wording wrongly.
+# The oracles include both verdict changes and unchanged controls. The runs decide each
+# world mechanically. The step from the note's sentences to a world is a reader's, made
+# once, at the row of test/fixtures/prose-pins-977.tsv (A91 addendum 2): the Codex passage
+# of the v0.13.0 adopter paragraph (from the sentence that begins "Codex adopters (" to the
+# sentence that holds `activation: unverified`) is pinned as A41 pins a core rule, one
+# SHA-256 of its whitespace-normalized text, checked by test/fixtures/prose-pins-977.py.
+# No regex reads its meaning. Falsifiers: the passage differs from its row
+# (pin-mismatch, which prints it; pin-missing; pin-extra); a run goes the wrong way: a
+# stale or refreshed gate or guard in a world prints or does otherwise than the oracle.
+# Controls: the pin check runs on copies (a whitespace rewrap passes; a one-character edit,
+# a locator that finds nothing, a deleted row and an edited hash alone each fail by their
+# own error name).
+#
+# The reading checklist: a reader who moves the row confirms, in the text, against the
+# world table of S1042 (A1–A5 changed, C1–C3 unchanged): the opt-in condition (a project
+# that answers process-multi-agent-roles yes); a valid not-a-work-item record read for the
+# PR and a stale role-played: finding as the condition, so the condition is not narrower
+# than the gate (no stage-marker requirement, no stage list as the condition, the record's
+# place both PR and closing issue or unspecified: A2–A5) and not wider (the record alone
+# does not let the PR through, nothing changes where the stale gate prints no role-played:
+# line or the record is not valid: C1–C3); a form of the stale line named only as the
+# common prefix or in both forms (stages missing, stages in one text); what the guard's
+# rule does with the line, and what the refreshed gate does with it; no observed Codex
+# session; "should", not "must", for both refreshes; hooks/git-guardrails still not
+# changed by this release; the managed AGENTS.md block refresh changes no merge verdict,
+# said of that refresh alone; no new code span that starts with ./ (S991 sweeps for it).
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -27,7 +46,7 @@ set -uo pipefail
 # shellcheck source=../fixtures/pipeline-371-helpers.sh disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/pipeline-371-helpers.sh"
 
-facts="$TEST_REPO_ROOT/test/fixtures/changelog-977-facts.py"
+pins="$TEST_REPO_ROOT/test/fixtures/prose-pins-977.py"
 changelog="$TEST_REPO_ROOT/CHANGELOG.md"
 list="adapters/codex/guard-bundle.list"
 base=7c0abdf
@@ -159,13 +178,16 @@ if [ "$_test_failures" -eq 0 ]; then
   echo "S1042 — A1–A5 and C1–C3 passed in both bundles, including the A4 and C2 variants."
 fi
 
-missing="$(python3 -I "$facts" "$changelog" codex 2>&1)" \
-  || { fail "S1042 — the Codex part of the v0.13.0 adopter paragraph cannot be read: $missing"; missing=""; }
-if [ -n "$missing" ]; then
-  fail "S1042 — the v0.13.0 note on the Codex --hooks refresh fails these facts: $(printf '%s' "$missing" | tr '\n' ' ')"
-fi
+# The Codex passage of the v0.13.0 adopter paragraph is the text its row pins.
+pinfiles=(--changelog "$changelog" --pins "$TEST_REPO_ROOT/test/fixtures/prose-pins-977.tsv")
+errors="$(python3 -I "$pins" check --units codex "${pinfiles[@]}" 2>&1)"; rc=$?
+case "$rc" in
+  0) ;;
+  1) while IFS= read -r line; do fail "S1042 — $line"; done <<< "$errors" ;;
+  *) fail "S1042 — the pin check could not run (exit $rc): $errors" ;;
+esac
 
-# The classifier itself: wordings that must pass and wordings that must not.
-controls="$(python3 -I "$facts" controls codex 2>&1)" || fail "S1042 — the classifier controls went the wrong way: $controls"
+# The pin check itself, on copies: a rewrap passes and each kind of edit fails by its error name.
+controls="$(python3 -I "$pins" controls codex "${pinfiles[@]}" 2>&1)" || fail "S1042 — the pin controls went the wrong way: $controls"
 
 test_done

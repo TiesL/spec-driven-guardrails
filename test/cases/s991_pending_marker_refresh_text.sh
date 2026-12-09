@@ -1,30 +1,40 @@
 #!/usr/bin/env bash
-# S991 — the refresh text of check-traceability.sh says the same in its three places, and its validation step runs ./check-traceability.sh . always and ./check only where the project has one (#902 AC2; #977 AC3-AC5)
+# S991 — the refresh text of check-traceability.sh says the same in its three places, and its validation step is the text a reader approved: ./check-traceability.sh . always and ./check only where the project has one (#902 AC2; #977 AC3-AC5)
 # Covers: F13
 #
 # Seam: the text of skills/write-spec/SKILL.md (whitespace-normalized,
 # test/fixtures/pending-902-facts.py), Decision 7 and A91 addendum 1 of
 # ARCHITECTURE.md, the ## v0.13.0 section of CHANGELOG.md and the header of
-# templates/check-traceability.sh. One classifier in the facts fixture decides
-# which command of a validation step is given always and which only where the
-# project has a check; it is conservative, so an unclear wording is red. The
-# three places are judged by the facts V1-V4 of A91 addendum 1 (D3), never by
-# the bytes of one wording: V1 ./check-traceability.sh . with no condition, V2
-# ./check only under a condition that the project has a check, V3 fix what they
-# name and commit, V4 no other code span. Falsifiers: a place lacks one of V1-V4
-# (an unconditional ./check, no ./check-traceability.sh ., a third command); an
-# unconditional ./check or a third ./ command anywhere else in the refresh bullet
-# or the CHANGELOG paragraph (AC3 reads all the commands of those texts); the
-# skill lacks the diff, the cp-and-chmod step, the pointer to the script's own
-# header, the loss of local edits, what <guardrails> is, or the warning that a
-# green project can be red after the refresh, and so does the CHANGELOG
-# paragraph (where it never named the header); a command line of the skill is
-# not the line in Decision 7 or in the ## v0.13.0 text; or the template header
-# stops naming diff, cp, chmod +x and the loss of local edits. The CHANGELOG
-# half reads ## v0.13.0 and is never skipped. Controls: each fact that holds is
-# killed in a scratch text and must turn red, an unconditional ./check put back
-# into each place must turn it red, and the classifier is run on wordings that
-# keep V1-V4 and wordings that do not.
+# templates/check-traceability.sh. The validation step that ends the refresh is
+# not read for its meaning (A91 addendum 2): its truth turns on a condition, and a
+# regex cannot tell a condition from its look-alikes. Each of its four units (the
+# skill bullet, the two lines of the addendum, the ## v0.13.0 text from the cp
+# command to the sentence that holds commit) is pinned as A41 pins the core rules:
+# one SHA-256 of its whitespace-normalized text per row of
+# test/fixtures/prose-pins-977.tsv, checked by test/fixtures/prose-pins-977.py.
+# Each row stands for V1-V4 of A91 addendum 1 (D3) as the approving reader
+# confirmed them in that text: V1 ./check-traceability.sh . with no condition,
+# V2 ./check only under a condition that the project has a check, V3 fix what they
+# name and commit, V4 no other command. Any other text is pin-mismatch (it prints
+# the current text), a unit with no row or no locator hit is pin-missing, a row
+# without a unit is pin-extra. A true edit is red until its row moves: the text and
+# the row change in one commit and the Reviewer reads both diffs.
+# Falsifiers: a unit differs from its row (an unconditional ./check, no
+# ./check-traceability.sh ., a third command, any other wording); a ./ span other
+# than ./check-traceability.sh . anywhere else in the refresh text (the skill's
+# refresh bullet with its sub-bullets, the CHANGELOG paragraph), where the sweep
+# refutes it lexically; the skill lacks the diff, the cp-and-chmod step, the pointer
+# to the script's own header, the loss of local edits, what <guardrails> is, or the
+# warning that a green project can be red after the refresh, and so does the
+# CHANGELOG paragraph (where it never named the header); a command line of the skill
+# is not the line in Decision 7 or in the ## v0.13.0 text; or the template header
+# stops naming diff, cp, chmod +x and the loss of local edits. The CHANGELOG half
+# reads ## v0.13.0 and is never skipped. Controls: each fact that holds is killed in
+# a scratch text and must turn red; the pin check runs on copies (a whitespace
+# rewrap passes; a one-character edit, a locator that finds nothing, a deleted row
+# and an edited hash alone each fail by their own error name; an unconditional
+# ./check added to each unit fails); an unconditional ./check or a third command
+# added outside the unit turns the sweep red.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -69,62 +79,37 @@ else
 fi
 
 # The validation step that ends the refresh, in each of the three places (four
-# units: the addendum has two lines): V1-V4, then the mutation controls.
-step_ok=0
-check_step() { # <place> <file> <label>; sets step_ok to 1 when V1-V4 all hold
-  local place="$1" file="$2" label="$3" out rc gives vmiss pair kill expect killed
-  step_ok=0
-  out="$(python3 -I "$facts" "$file" vfacts "$place" 2>&1)"; rc=$?
-  if [ "$rc" -ne 0 ]; then
-    fail "S991 — the validation step of $label was not found: $out"
-    return
-  fi
-  vmiss=" $(printf '%s' "$out" | tr '\n' ' ') "
-  if [ -n "$out" ]; then
-    gives="$(python3 -I "$facts" "$file" validation "$place" | tr '\t\n' '= ')"
-    fail "S991 — the validation step in $label does not state: $(printf '%s' "$out" | tr '\n' ' ') (it gives: ${gives% })"
-  else
-    step_ok=1
-  fi
-  for pair in v1-script-always:v1-script-always v2-check-has-check:v2-check-has-check \
-    v3-fix-and-commit:v3-fix-and-commit v4-no-other-command:v4-no-other-command \
-    restore-check:v2-check-has-check; do
-    kill="${pair%%:*}"
-    expect="${pair#*:}"
-    case "$vmiss" in *" $expect "*) continue ;; esac
-    killed="$(python3 -I "$facts" "$file" vfacts "$place" --kill "$kill")"
-    case " $(printf '%s' "$killed" | tr '\n' ' ') " in
-      *" $expect "*) ;;
-      *) fail "S991 — breaking '$kill' in the validation step of $label did not turn $expect red" ;;
-    esac
-  done
-}
-# AC3 for the whole refresh text, not only its validation step: once the step is
-# right, no other code span that starts with ./ names a command a project may
-# lack (an unconditional ./check or a third command elsewhere in the refresh
-# bullet of the skill or in the CHANGELOG paragraph). Its controls add each.
-sweep_text() { # <place> <file> <label>
-  local place="$1" file="$2" label="$3" out rc kill
+# units: the addendum has two lines): each is the approved text, its row. The
+# pin check names the unit and prints the current text when it is not.
+pins="$TEST_REPO_ROOT/test/fixtures/prose-pins-977.py"
+pinfiles=(--skill "$ws" --arch "$arch" --changelog "$chlog" --pins "$TEST_REPO_ROOT/test/fixtures/prose-pins-977.tsv")
+errors="$(python3 -I "$pins" check --units validation "${pinfiles[@]}" 2>&1)"; rc=$?
+case "$rc" in
+  0) ;;
+  1) while IFS= read -r line; do fail "S991 — $line"; done <<< "$errors" ;;
+  *) fail "S991 — the pin check could not run (exit $rc): $errors" ;;
+esac
+controls="$(python3 -I "$pins" controls validation "${pinfiles[@]}" 2>&1)" || fail "S991 — the pin controls went the wrong way: $controls"
+
+# AC3 for the whole refresh text, not only its validation step: outside the pinned
+# unit no code span starts with ./ except ./check-traceability.sh . (an
+# unconditional ./check or a third command elsewhere in the refresh bullet of the
+# skill or in the CHANGELOG paragraph). A hit refutes; its controls add each.
+sweep_text() { # <file> <refresh text> <label>
+  local file="$1" place="$2" label="$3" out rc add
   out="$(python3 -I "$facts" "$file" sweep "$place" 2>&1)"; rc=$?
   if [ "$rc" -ne 0 ]; then
     fail "S991 — the refresh text of $label was not found: $out"
     return
   fi
-  if [ -n "$out" ]; then
-    fail "S991 — the refresh text of $label names a command a project may lack, with no condition: $(printf '%s' "$out" | tr '\t\n' '= ')"
-    return
-  fi
-  for kill in restore-check v4-no-other-command; do
-    [ -n "$(python3 -I "$facts" "$file" sweep "$place" --kill "$kill")" ] \
-      || fail "S991 — breaking '$kill' in the refresh text of $label did not turn the sweep red"
+  [ -z "$out" ] || fail "S991 — the refresh text of $label has a ./ command outside its validation step: $(printf '%s' "$out" | tr '\n' ' ')"
+  for add in restore-check third-command; do
+    [ -n "$(python3 -I "$facts" "$file" sweep "$place" --add "$add")" ] \
+      || fail "S991 — adding '$add' to the refresh text of $label did not turn the sweep red"
   done
 }
-check_step skill "$ws" "write-spec"
-[ "$step_ok" -eq 1 ] && sweep_text skill-refresh "$ws" "write-spec"
-check_step step4 "$arch" "A91 addendum 1, step 4"
-check_step note3 "$arch" "A91 addendum 1, release-note step (3)"
-check_step changelog "$chlog" "the CHANGELOG v0.13.0 refresh text"
-[ "$step_ok" -eq 1 ] && sweep_text changelog-refresh "$chlog" "the CHANGELOG v0.13.0 refresh paragraph"
+sweep_text "$ws" skill-refresh "write-spec"
+sweep_text "$chlog" changelog-refresh "the CHANGELOG v0.13.0 refresh paragraph"
 
 # The template header travels with the copy and still names the three actions.
 header="$(sed -n '1,25p' "$tpl" | tr '\n' ' ' | tr -s '[:space:]' ' ' | tr '[:upper:]' '[:lower:]')"
@@ -151,25 +136,4 @@ if [ "$paragraph_ok" -eq 1 ]; then
   done
 fi
 
-# The classifier on wordings (the facts fixture, place "text"): five that keep
-# V1-V4 in different shapes, then six that do not, each with the facts it must
-# report as missing (name|facts missing|wording). An unclear wording is red,
-# never green.
-while IFS='|' read -r name lacks text; do
-  got="$(python3 -I "$facts" - vfacts text <<< "$text" | tr '\n' ' ')"
-  got="${got% }"
-  [ "$got" = "$lacks" ] || fail "S991 — the classifier reads the wording '$name' as lacking [$got], expected [$lacks]"
-done <<'WORDINGS'
-draft||run `./check-traceability.sh .` from the project root, and `./check` as well if your project has one; fix what they name, and commit. A project that was green can be red after the refresh, because the current script reads stricter.
-own-check||run `./check-traceability.sh .`. If your project has its own `./check`, run that too. Fix what they name, and commit.
-too-when||run `./check-traceability.sh .`, and `./check` too, when the project has one; fix what they name, and commit.
-parenthesis||Run `./check-traceability.sh .` (and `./check` if your project has one), fix what they name and commit.
-midway||run `./check-traceability.sh .` and, if your project has one, `./check`; fix what they name and commit.
-release-head|v1-script-always v2-check-has-check v4-no-other-command|run `./check`, fix what it names, and commit. A project that was green can be red after the refresh, because the current script reads stricter.
-unconditional-beside|v2-check-has-check|run `./check-traceability.sh .` and `./check`, fix what they name, and commit.
-other-condition|v2-check-has-check|run `./check-traceability.sh .`, and `./check` if the script fails; fix what they name, and commit.
-script-conditional|v1-script-always|if your project has a check, run `./check-traceability.sh .` and `./check`, fix what they name, and commit.
-third-command|v4-no-other-command|run `./check-traceability.sh .`, and `./check` as well if your project has one; run `./check-commit`; fix what they name, and commit.
-no-commit|v3-fix-and-commit|run `./check-traceability.sh .`, and `./check` as well if your project has one; fix what they name.
-WORDINGS
 test_done
