@@ -2,7 +2,8 @@
 # S780-S782 — Adoption templates carry no dangling references (#758).
 # S780: every reference in a freshly adopted project's template copies
 # resolves there or is qualified as a spec-driven-guardrails reference
-# (#758 AC1, decision 5). Historical prose identifies its subject and
+# (#758 AC1, decision 5). Copied templates carry none of "this repo",
+# "this repository" or "this work item" outside two adopter-local uses, and
 # the production scripts retain their executable lines (#806 AC1–AC3).
 # S781: the Deployability text is fixed in its nfr/
 # source and the generated block stays in sync (AC1). S782: no template
@@ -88,105 +89,33 @@ issue_re = re.compile(r"(?<![A-Za-z0-9_&])#([0-9]+)")
 run_re = re.compile(r"[A-Za-z0-9_./*-]+")
 url_re = re.compile(r"\S*://\S*")
 spec_re = re.compile(r"(?<![A-Za-z0-9_./#$-])[A-Z]{1,2}[0-9]+[a-z]?(?![A-Za-z0-9_])")
-deictic_re = re.compile(r"\bthis (repository|repo|work item)\b", re.I)
-citation_re = re.compile(
-    r"\[[^\]]+\](?:\([^)]*\)|\[[^\]]*\])"
-    r"|(?:[\w.-]+/)?spec-driven-guardrails#\d+"
-    r"|\(\s*see\s+[^)]*\)"
-    r"|https?://[^\s)\]>]*[^\s)\]>.,!?;:]",
+# The prose rule (#806, D806-3) is lexical: the whole text of a copy is
+# searched for three phrases, and nothing else in the text can excuse a hit.
+# A gap between words is spaces or tabs, or optional trailing blanks, one line
+# break, optional indentation and at most one #, // or > leader. A blank or
+# leader-only line is not a gap, and <!-- and --> are not leaders.
+gap = r"(?:[ \t]+|[ \t]*\n[ \t]*(?:(?:#|//|>)[ \t]*)?)"
+phrase_re = re.compile(
+    r"(?<!\w)this" + gap + r"(?:(repository)|(repo)|(work)" + gap + r"(item))(?!\w)",
     re.I,
 )
-sentence_end_re = re.compile(r"""[.!?]+["'”’)\]]*(?= |$)""")
-scope_re = re.compile(r"^In spec-driven-guardrails, ", re.I)
-# Clause breaks end introductory scope. A comma alone can delimit an
-# intervening phrase within the same clause.
-scope_break_re = re.compile(
-    r";| [—–] |\b(?:whereas|although|but)\b"
-    r"|, (?:and|or|yet|while|though|however|instead)\b",
-    re.I,
-)
-repo_identity_re = re.compile(
-    r"^(?: \(spec-driven-guardrails\)"
-    r"| is (?:the |named |called |known as )?spec-driven-guardrails\b(?![-/]))",
-    re.I,
-)
-work_item_identity_re = re.compile(
-    r"^(?: \(in spec-driven-guardrails\)| (?:in|belongs to) spec-driven-guardrails\b)",
-    re.I,
-)
+# The two allowed occurrences: the copied path and the exact one-line text
+# whose first occurrence holds the allowed phrase.
+adopter_local = {
+    ".github/ISSUE_TEMPLATE/work-item.md": "**Covers:** names what this work item realizes",
+    "wait-for-ci.sh": "can't judge CI in this repository.",
+}
 
-# Each block joins wrapped text and keeps the original character ranges for
-# line reporting. Blank lines and comment delimiters end a block.
-def prose_blocks(lines):
-    block = []
-    previous_kind = None
-    for num, line in enumerate(lines, 1):
-        body = line.strip()
-        kind = "hash" if body.startswith("#") else "text"
-        if kind == "hash":
-            body = body.lstrip("#").strip()
-        text = " ".join(body.split())
-        if not text or kind != previous_kind or text.startswith("<!--"):
-            if block:
-                yield block
-            block = []
-        if text.startswith("<!--"):
-            text = text[4:].strip()
-        text, end, after = text.partition("-->")
-        if text.strip():
-            block.append((num, text.strip()))
-        if end:
-            if block:
-                yield block
-            block = [(num, after.strip())] if after.strip() else []
-        previous_kind = kind
-    if block:
-        yield block
-
-def adopter_local_lines(rel, lines):
-    if rel == ".github/ISSUE_TEMPLATE/work-item.md":
-        covers = [
-            "<!--",
-            "**Covers:** names what this work item realizes: functionality from",
-            "PRD.md and scenarios from TEST-SCENARIOS.md, comma-separated, e.g.",
-        ]
-        stripped = [line.strip() for line in lines]
-        return {i + 2 for i in range(len(lines)) if stripped[i:i + len(covers)] == covers}
-    if rel == "wait-for-ci.sh":
-        diagnostic = (
-            'echo "wait-for-ci: $verifier is missing or not executable — '
-            'can\'t judge CI in this repository." >&2'
-        )
-        return {num for num, line in enumerate(lines, 1) if line.strip() == diagnostic}
-    return set()
-
-def prose_failures(rel, lines):
-    local_lines = adopter_local_lines(rel, lines)
-    for block in prose_blocks(lines):
-        text = " ".join(line for _, line in block)
-        if not deictic_re.search(text):
+def phrase_failures(rel, text):
+    allowed = None
+    quoted = adopter_local.get(rel)
+    if quoted and quoted in text:
+        allowed = text.index(quoted) + phrase_re.search(quoted).start()
+    for m in phrase_re.finditer(text):
+        if m.start() == allowed:
             continue
-        # Mask evidence at equal width. The original text still supplies
-        # the candidate matches, including any phrase inside a link.
-        prose = citation_re.sub(lambda m: "~" * len(m[0]), text)
-        boundaries = [0] + [m.end() for m in sentence_end_re.finditer(prose)] + [len(text)]
-        for start, end in zip(boundaries, boundaries[1:]):
-            for match in deictic_re.finditer(text, start, end):
-                position = match.start()
-                for num, line in block:
-                    if position < len(line):
-                        break
-                    position -= len(line) + 1
-                if num in local_lines:
-                    continue
-                identity = work_item_identity_re if match[1].lower() == "work item" else repo_identity_re
-                prefix = prose[start:match.start()].lstrip()
-                scope = scope_re.match(prefix)
-                if scope and not scope_break_re.search(prefix, scope.end()):
-                    continue
-                if identity.match(prose[match.end():end]):
-                    continue
-                yield "S780/prose:%s:%d:%s" % (rel, num, match[0].lower())
+        name = "this repository" if m[1] else "this repo" if m[2] else "this work item"
+        yield "S780/prose:%s:%d:%s" % (rel, text.count("\n", 0, m.start()) + 1, name)
 
 def ignored(rel):
     return subprocess.run(["git", "-C", project, "check-ignore", "-q", "--", rel],
@@ -203,8 +132,9 @@ def resolves(token):
 
 for rel in scanned:
     with open(os.path.join(project, rel), encoding="utf-8", errors="replace") as f:
-        lines = f.read().split("\n")
-    failures.extend(prose_failures(rel, lines))
+        text = f.read()
+    lines = text.split("\n")
+    failures.extend(phrase_failures(rel, text))
     for num, line in enumerate(lines, 1):
         qualified = QUAL in line
         for m in issue_re.finditer(line):
