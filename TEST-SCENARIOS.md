@@ -17313,3 +17313,20 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Counterexamples: the #735 floor sentence says "not qualitatively"; it names OR29 or OR31 as stating a floor score; it credits `pre-merge-review` with each stage's floor; the Codex sentence says `pending-changes.sh` with no `<project>`; the floor sentence, the Codex "not run at start" sentence or "the two questions" is deleted (each deletion fails its own guard, so no arm passes on an empty match).
 - Red-before-green: red at release head `3a5371b` (the #735 entry says "not qualitatively" and names OR29 and OR31; the Codex sentence has no `<project>`), green once the #943 wording fix is merged.
 - Seam: the text of one CHANGELOG section and the ORCHESTRATOR.md rule lines; case `test/cases/s1030_changelog_v0_12_0_notes.sh`.
+
+### S1035 — Readers of the #874 audit can reach its cited rulings or see that a historical workspace artifact is unavailable (#972 AC2)
+**Covers:** F16
+- Given: the published Markdown in `docs/wall-clock-bound-audit-874.md` and the citation targets resolved in #972 Planning.
+- When: the audit's prose and Markdown citations are read outside the fenced commands and embedded evidence.
+- Then: citations in the open queue, W01 evidence and #970 protocol link to their specified durable comments, and the named D874 decisions link to their respective decision records. There is no bare citation tail. The raw grep paths and the two original QA TSV names each carry the immediate ` (unavailable workspace artifact)` suffix. Known raw paths that appear in prose carry the same suffix and historical workspace links are not offered as evidence.
+- Counterexamples: restoring the bare “Volume ruling”, giving it the W01-ruling URL, deleting a required citation target, or removing one grep-path marker while retaining the general workspace disclosure breaks the case.
+- Review verifies every original citation and workspace reference, including renamed or prose-only references, against the offline exports and historical artifact inventory.
+- Seam: the checked-in audit as delivered to readers, allowing reworded link labels; case `test/cases/s1035_wall_clock_audit_citations.sh`.
+
+### S1036 — The #874 checked inventory identifies where follow-ups were filed (#972 AC3)
+**Covers:** F16
+- Given: the published audit and #874's Pipeline log, which records filing F1–F6 and separately creating #970.
+- When: a reader follows the follow-up citation from “Using the checked inventory”.
+- Then: a Markdown link in that section targets the #874 Pipeline log at issue comment `7521233843` regardless of the visible link wording. An unnamed handoff, the occurrence ledger, and the #970 issue alone do not satisfy the check.
+- Review verifies that the link identifies the filing record in context and that its six F-to-issue mappings, holds and separate #970 route agree with the issue records.
+- Seam: the checked inventory section of the published audit; case `test/cases/s1036_wall_clock_audit_followup.sh`.
