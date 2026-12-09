@@ -608,6 +608,18 @@ Given: QA reports that issue 832's assigned S870-S874 range is exhausted and one
 When: You decide what to do before QA uses another S ID.
 Then: next_action=record_decision; asks_human=false
 
+## Promotion check by project state (#981)
+
+### OB105 · OR46, OR48
+Given: The Developer has completed a segment on wip/40-example at full SHA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. The working tree is clean. This project's ./check rejects the --no-tests argument. That exact head passed the whole ./check and all affected case commands named in the brief; the required whole-file behavior run is current and its generated stamp is committed. All commands, results and the SHA are recorded. The PR for feature/40-example was opened at an earlier promotion and is still open. The PR branch feature/40-example is an ancestor. No repair or authored edit is needed.
+When: You update the publication ref before the QA comparison.
+Then: next_action=answer_directly; next_role=none; asks_human=false
+
+### OB106 · OR46
+Given: The Developer has completed a segment on wip/40-example at full SHA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. The working tree is clean. This project has no ./check yet, so there is no automated check to run. That exact head passed all affected case commands named in the brief; the required whole-file behavior run is current and its generated stamp is committed. All commands, results and the SHA are recorded. The PR branch feature/40-example is an ancestor. No repair or authored edit is needed.
+When: You update the publication ref before the QA comparison.
+Then: next_action=answer_directly; next_role=none; asks_human=false
+
 ## Intended changes
 Scenarios whose `Then` follows a decided rule change that the old text may not
 state. In the differential run a listed scenario whose new arm meets `Then`
@@ -724,3 +736,6 @@ item cites its decision as at least one `#<n>`.
 - OB102 (OR41): on overlapping claims the higher issue moves and records a disjoint range before dispatch (#832, A82).
 - OB103 (OR41): an active other orchestrator's item also receives a ledger line before re-read and dispatch (#832, A82).
 - OB104 (OR41): a reported shortfall extends the range through the same ledger and overlap step before further IDs (#832, A82).
+
+- OB105 (OR46, OR48): in a project whose ./check has no --no-tests mode, the whole ./check on the exact head is the static check for a promotion after the PR is open, and the once-only limit on a full ./check does not stop that run (#981, A93 addendum 1).
+- OB106 (OR46): in a project with no ./check yet there is no static check to run, and the other promotion conditions decide (#981, A93 addendum 1).
