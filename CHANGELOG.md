@@ -13,6 +13,13 @@ point.
 
 ## Unreleased
 
+- #806: Clarify historical comments in the copied check scripts by naming
+  spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
+  existing adopters must review and merge `templates/check-traceability.sh` and
+  `templates/check-pr-issue-link.sh` into their corresponding root scripts.
+  Updating SDG or rerunning ordinary adoption alone does not replace existing
+  scripts. Executable behavior is unchanged.
+
 ## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. (2026-12-08)
 
 - #716: Add `role-process.sh`, one launcher that runs a pipeline role as a

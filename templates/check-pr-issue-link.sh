@@ -8,7 +8,8 @@
 #   ./check-pr-issue-link.sh "$PR_NUMBER"
 #
 # Only the current PR is judged — no audit over history: an audit over the
-# 27 issue-less PRs from before this work item would keep failing forever
+# 27 issue-less PRs from before spec-driven-guardrails' issue-link work item
+# would keep failing forever
 # and so get disabled within a week (see spec-driven-guardrails F13).
 #
 # Requires gh + a token with read access; on GitHub Actions, GITHUB_TOKEN is
@@ -41,8 +42,8 @@
 # PR's base isn't the default branch do we fall back to a direct keyword
 # match against the PR's own title+body. Scanning the *title* too is a
 # deliberate broadening beyond GitHub's own documented default-branch
-# scope (which names the body/commit messages, not the title) — this
-# repo's own release-branch PRs consistently put "Closes #N" only in the
+# scope (which names the body/commit messages, not the title) —
+# spec-driven-guardrails' own release-branch PRs consistently put "Closes #N" only in the
 # title (TiesL/spec-driven-guardrails#311, TiesL/spec-driven-guardrails#312,
 # TiesL/spec-driven-guardrails#314, TiesL/spec-driven-guardrails#316), so a fallback that only read the body would
 # still miss the exact shape it exists to catch. A default-branch PR with
