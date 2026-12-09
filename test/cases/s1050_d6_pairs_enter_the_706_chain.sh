@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S1050 — the three sentences, the rules-table cells and the two scenarios enter the S725 chain as exact count-1 pairs in backlog-981-substitutions.json (#981 AC5, AC7; A93 addendum 1, decision 4)
-# Covers: F19, F38, F60, F76
+# Covers: F38, F76
 #
 # Seam: test/fixtures/backlog-981-substitutions.json, the AMENDMENT_CHAIN of
 # test/fixtures/wip-706-substitutions.py and the bytes of SKILL.md, ORCHESTRATOR.md,
