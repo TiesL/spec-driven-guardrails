@@ -139,6 +139,21 @@ sent="$(printf '%s' "$pflat" | LC_ALL=C tr '.' '\n' | grep -iE 'may note' | head
 # ... and it is a note, not a record: no marker attribute, no check
 ! grep -qiE 'effort="|--effort|effort (check|comparison)' <<<"$pflat" \
   || fail "S240 — the Pipeline log's effort note must stay prose, not a marker attribute, flag or check: $pflat"
+# #953 AC10: each field is a distinct token. In particular floor-score=
+# cannot also satisfy score=. Transcript prose and the launch carrier
+# are separate sentences.
+for field in model effort score floor-score continued rule tokens tools; do
+  grep -qE "(^|[^[:alnum:]_-])$field=" <<<"$pflat" \
+    || fail "S240/#953 OR22 — dispatch record must explicitly name $field="
+done
+for detail in stage round 'agent id'; do
+  grep -qiF "$detail" <<<"$pflat" || fail "S240/#953 OR22 — dispatch record must keep '$detail'"
+done
+if grep -qF 'launch-effort' <<<"$sent" ||
+   ! grep -qiE 'launch-effort.*dispatcher|dispatcher.*launch-effort' <<<"$pflat" ||
+   ! grep -qiE 'choice fields.*documentary' <<<"$pflat"; then
+  fail "S240/#953 OR22 — transcript observation is optional prose, launch-effort comes from the dispatcher, and the choice fields are documentary"
+fi
 # A27 and the orchestrator agree: A27 still lists the observed effort
 para_has_all "$arch" 'Pipeline log' 'effort observed afterwards' \
   || fail "S240 — ARCHITECTURE.md A27 no longer lists the observed effort in the Pipeline log; update it together with ORCHESTRATOR.md (A33a rationale)"

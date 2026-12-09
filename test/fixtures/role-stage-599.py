@@ -998,11 +998,18 @@ def compatibility():
     baseline = historical_baseline('baseline', [EMIT, 'lib/model-record.sh',
         'skills/pre-merge-review/model-record-gate.sh', 'compliance-evidence.sh'], merge_base=True)
     if baseline is not None:
+        old_warning = b'effort is no longer recorded (#413); drop --effort from your prompt\n'
+        warning = b'model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.\n'
         for _,role,stage in ROWS:
             for extra in [[],['--effort','low']]:
                 args=['--stage',stage]+model(role)+extra
                 a,b=emit(args),emit(args,baseline)
-                check((a.returncode,a.stdout,a.stderr)==(b.returncode,b.stdout,b.stderr),role+' stage-only baseline bytes/status/effort')
+                check((a.returncode,a.stdout)==(b.returncode,b.stdout),role+' stage-only baseline status/stdout')
+                if extra:
+                    check(b.stderr in (old_warning, warning), role+' stage-only baseline has the known legacy warning')
+                    check(a.stderr == warning, role+' stage-only must give the exact #953 legacy warning')
+                else:
+                    check(a.stderr == b.stderr == b'', role+' stage-only without --effort stays silent')
         for args in [[],['--stage','wrong','--model','m'],['--stage','Review','--model','m'],['--stage']]:
             a,b=emit(args),emit(args,baseline)
             check((a.returncode,a.stdout)==(b.returncode,b.stdout),'legacy refusal exit/stdout '+str(args))

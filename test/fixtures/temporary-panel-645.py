@@ -2355,7 +2355,10 @@ SUBSTITUTIONS = {
          b'("Developer", "Developer", "Implementation")'),
     ),
     'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735,
-    'skills/pre-merge-review/model-record-emit.sh': EMIT735,
+    'skills/pre-merge-review/model-record-emit.sh': EMIT735 + (
+        (b'echo "effort is no longer recorded (#413); drop --effort from your prompt" >&2',
+         b'echo "model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort." >&2'),
+    ),
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
