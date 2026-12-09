@@ -5122,6 +5122,21 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   passing evidence does not erase it. Verify behavior through real baseline,
   reached additions and restoration results, not a test mirroring a path string.
 
+- #834 (A100 D1) preservation controls, inside existing runs and with no extra
+  `check` run. In the pattern arm's red run a second scratch file
+  `scratch-834.sh` holds one line per shell category with its keyword split by
+  quote or escape characters in the raw line only:
+  `p="model-"'record:[[:blank:]]*'`, `grep 'model-'"record" input`,
+  `grep model\-record input` and `live_""text() { :; }`. The same run reports
+  exactly `pattern` at line 2, `matcher` at lines 3 and 4 and `helper` at
+  line 5 of that file, and the file is removed with the arm. In the final
+  permitted-examples green run, `scratch-834-heredoc.sh` holds a heredoc whose
+  opener line (`cat > /dev/null <<'DATA'`) holds no keyword and whose data
+  holds a matcher call and a helper definition: the run stays green and names
+  no line of that file. Both controls are green on the unchanged lint
+  (`b2f2285`); their red proof is a mutant lint that tests the keywords on the
+  raw line, or that skips heredoc tracking on a line it does not tokenize.
+
 ### S275 — Last reader deletion retains emitter v2 round trip
 **Covers:** F27, F39, F40
 - #429 AC1: whole working tree (excluding .git/history) contains none of the
