@@ -16,6 +16,10 @@
 # case list. Measured cases (test/macos-case-times.tsv, CPU ms) are assigned heaviest
 # first to the least-loaded shard; all other cases are dealt out round robin.
 # The weights file is only a cost hint: a case without a row still runs.
+# If the worker pipeline (xargs) ends before every selected case ran, for
+# example because another process signalled it, the run waits for the workers it
+# started (it never signals one), prints one message naming the pipeline, its
+# signal or status and how many cases never started, and exits non-zero (#983).
 
 set -uo pipefail
 
@@ -188,6 +192,9 @@ unset TEST_SHARD
 # parallel batch leaks up to $jobs sentinel directories instead of zero.
 run_one() {
   local name="$1" case_file="$here/cases/$1.sh" sentinel status start end wall user system cpu
+  # Start marker: this worker's pid. The runner reads it after the pipeline to
+  # tell a never-started case from a started one, and to wait for the worker.
+  printf '%s\n' "$$" > "$results_dir/$name.started"
   sentinel="$(mktemp -d)"
   trap 'rm -rf "$sentinel"' EXIT
   start="$(date +%s 2>/dev/null || echo absent)"
@@ -226,8 +233,59 @@ run_one() {
 export -f run_one
 export here results_dir real_home
 
+xargs_status=0
 if [ "${#names[@]}" -gt 0 ]; then
   printf '%s\n' "${names[@]}" | xargs -P "$jobs" -I{} bash -c 'run_one "$@"' _ {}
+  xargs_status="${PIPESTATUS[1]}"
+fi
+
+# worker_live <pid> <name>: true while <pid> is still the worker run_one started
+# for <name>. kill -0 sends no signal; the command line check keeps a recycled
+# pid (or a zombie) from being waited on.
+worker_live() {
+  kill -0 "$1" 2>/dev/null || return 1
+  case "$(ps -o command= -p "$1" 2>/dev/null)" in
+    *" _ $2") return 0 ;;
+  esac
+  return 1
+}
+
+# After a pipeline that ended early, workers can still be running (xargs does not
+# wait for them once it is signalled). Wait for each worker this run started
+# before reading any result; never signal one. On a normal run every worker is
+# already gone, so this costs no process. A hung case is bounded by the caller.
+never_started=0
+unfinished=0
+unfinished_names=""
+if [ "${#names[@]}" -gt 0 ]; then
+  for name in "${names[@]}"; do
+    if [ ! -e "$results_dir/$name.started" ]; then
+      never_started=$((never_started + 1))
+      continue
+    fi
+    pid=""
+    IFS= read -r pid < "$results_dir/$name.started" || :
+    case "$pid" in
+      ''|*[!0-9]*) ;;
+      *) while worker_live "$pid" "$name"; do sleep 0.1; done ;;
+    esac
+    if [ ! -e "$results_dir/$name.status" ]; then
+      unfinished=$((unfinished + 1))
+      unfinished_names="$unfinished_names $name"
+    fi
+  done
+fi
+ended_message=""
+if [ "$never_started" -gt 0 ] || [ "$unfinished" -gt 0 ]; then
+  ended_how="ended with status $xargs_status"
+  if [ "$xargs_status" -gt 128 ]; then
+    ended_signal="$(kill -l "$((xargs_status - 128))" 2>/dev/null)" || ended_signal=""
+    if [ -n "$ended_signal" ]; then ended_how="ended by signal $ended_signal (status $xargs_status)"; fi
+  fi
+  ended_message="test/run.sh: the worker pipeline (xargs) $ended_how before all selected cases ran: $never_started of ${#names[@]} selected cases never started"
+  if [ "$unfinished" -gt 0 ]; then
+    ended_message="$ended_message; started cases that ended without a status ($unfinished):$unfinished_names"
+  fi
 fi
 
 passed=0
@@ -239,8 +297,10 @@ failed_names=""
 # relying on a newer bash's fixed behavior.
 if [ "${#names[@]}" -gt 0 ]; then
   for name in "${names[@]}"; do
+    # A case that never started has no files to read and is not counted.
+    if [ ! -e "$results_dir/$name.started" ]; then continue; fi
     echo "  $name"
-    cat "$results_dir/$name.log"
+    if [ -e "$results_dir/$name.log" ]; then cat "$results_dir/$name.log"; fi
     if [ "$(cat "$results_dir/$name.status" 2>/dev/null)" = "0" ]; then
       passed=$((passed + 1))
     else
@@ -251,10 +311,13 @@ if [ "${#names[@]}" -gt 0 ]; then
 fi
 
 echo
+if [ -n "$ended_message" ]; then echo "$ended_message." >&2; fi
 if [ "$failed" -gt 0 ]; then
   echo "Tests: $passed passed, $failed failed —$failed_names" >&2
 elif [ "$passed" -eq 0 ]; then
   echo "Tests: not a single test case ran — that's not green." >&2
+elif [ "$never_started" -gt 0 ]; then
+  echo "Tests: $passed passed, but the run is incomplete; see the message above." >&2
 else
   echo "Tests: $passed passed."
 fi
@@ -264,6 +327,8 @@ timing_rows="$results_dir/timing-rows"
 : > "$timing_rows"
 if [ "${#names[@]}" -gt 0 ]; then
   for name in "${names[@]}"; do
+    # Only a case that wrote its timing and status has a row.
+    if [ ! -e "$results_dir/$name.timing" ] || [ ! -e "$results_dir/$name.status" ]; then continue; fi
     wall="$(sed -n 's/^wall_s=//p' "$results_dir/$name.timing")"
     cpu="$(sed -n 's/^cpu_s=//p' "$results_dir/$name.timing")"
     status="$(cat "$results_dir/$name.status")"
@@ -285,4 +350,4 @@ fi
 echo "Cases run: $((passed + failed))"
 echo "Sum of case wall time: ${case_wall_sum}s"
 echo "Suite wall time: ${suite_wall}s"
-if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ]; then exit 1; fi
+if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ] || [ "$never_started" -gt 0 ]; then exit 1; fi
