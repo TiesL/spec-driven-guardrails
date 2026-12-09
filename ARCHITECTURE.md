@@ -19726,3 +19726,472 @@ No other question is the maintainer's: the predicate order, the reason texts, th
 - **Section 6 gains one statement, `skills/pre-merge-review/SKILL.md` frontmatter (Developer; checked by statement, not bytes).** The description's clause about the Review model says the Review runs on a model whose table score is strictly higher than the author's, on a different (table) model, or points to the "Model choice" section; it no longer states the old floor. The rest of the description (fresh context, proportional scope, findings in the PR, when to use it) stays. The Developer words it; QA pins the statement (S989), never the bytes.
 - **Unchanged.** `skills/model-choice/SKILL.md`'s description states no Review floor, so it does not change. No new pin: S593 already re-pins `skills/pre-merge-review/SKILL.md` from the reviewed bytes (section 10). Section 12's Developer part now includes this statement.
 - **Correction to the Planning report's audit claim.** The claim that every case reading `ARCHITECTURE.md` was green on `eddb601` is wrong for S192: it scans every Markdown file without naming `ARCHITECTURE.md`, so the audit's selection by name missed it. Run alone, S192 is green on `416d35d` and red on `eddb601` (section 6's paragraph on lines 110-113). QA's S192 rewrite (`59d4066`) covers it.
+
+### A98 — Read-restriction route: the options compared on the same points and surfaces, the runs QA closes before the choice, and a recommended route (#920; epic #925; follows A92 and its addenda 1-5) — Proposed 2026-12-07
+
+Status: **Proposed**, Architect, Planning, on `wip/920-read-restriction-route` at `388e8f7`. No build; the maintainer chooses the route (#920 AC4). A92 is on `release/800-adopter-first-pr`, not yet on `main`; this entry cites it as "A92 add. N" on that branch. No Module, Interface or Seam changes until a route is chosen.
+
+**Tags.** Every Claude Code claim carries one tag (#920 AC2). All runs: Claude Code `2.1.337`, probe model `claude-haiku-5-5`, `claude -p --setting-sources project,local --output-format stream-json --verbose`, settings in the scratch project's `.claude/settings.local.json`, n=1 per row.
+- [R P1] AC2 record part 1, #762 comment 7470765794. [R P2 rN] part 2, comment 7476118654. [R P3 rN] part 3, comment 7476712320. [R AR] QA's adoption record, comment 7477711819 ("Probe summary"). [R D6 rN] the AC7 run record on #762 as A92 add. 3 and 5 cite it. Each of these quotes the settings JSON, the command and the tool_result.
+- [R-s wN] the Architect's panel walk, comment 7477859478: the settings JSON is stated once for all rows (`{"permissions":{"blockReadsOutsideWorkingDirectories":true}}`), the result is a summary with partial quotes, and the raw streams were not kept. Summary only: it does not meet AC2 in full. The runs in "QA runs before the choice" below replace the rows the choice rests on.
+- [H] hint: a setting description from the 2.1.337 binary's strings (A92 add. 1) or an inference; not a run. [V] verified in this clone at `388e8f7`. [A] Architect decision or recommendation.
+- "not tested": no run exists. "n/a": the point cannot apply to the option.
+
+**Facts every option shares.**
+- [V] `adopt.sh:585` links `CLAUDE.md` to `<checkout>/WORKFLOW.md`; `adopt.sh:588` links `.claude/settings.json` to `<checkout>/settings/session-hooks.json`; `install_skills` (`adopt.sh:402`) links each `.claude/skills/<name>` to `<checkout>/skills/<name>`; `install_core_rule` (`adopt.sh:541`) links `.claude/rules/sdg-orchestrator-core.md` to `<checkout>/skills/role-contracts/ORCHESTRATOR.md`. `copy_issue_templates` (`adopt.sh:127`) already copies `templates/ISSUE_TEMPLATE/*.md` into the project's `.github/ISSUE_TEMPLATE/` when the issue-tracking row is yes.
+- [V] Files a role is told to read in the checkout: skill bodies and their sibling files under `skills/` (for example `role-contracts/ORCHESTRATOR.md`, `codebase-design/DEEPENING.md`, `merge-risk-panel/RISK-REVIEW.md`), `templates/ISSUE_TEMPLATE/` (`write-spec`, `WORKFLOW.md`), `templates/ci.yml` and `templates/check-pr-issue-link.sh` (`check-convention`, `pre-merge-review`), `policy/` (`merge-risk-panel`), and `README.md` and `adopt.sh` (one reference each). Five skill scripts resolve `../../lib` from their own directory (`finding-carryforward-gate.sh`, `model-record-emit.sh`, `model-record-gate.sh`, `scenario-gate.sh`, `scope.sh`).
+- [R AR] With the setting on and no entry: the Skill tool loads a linked skill; the SessionStart hooks and the PreToolUse Bash hook run; native git hooks run (git, not Claude Code). Read of a linked skill file, `templates/ISSUE_TEMPLATE/work-item.md`, `policy/merge-autonomy.json` and `.claude/rules/sdg-orchestrator-core.md` is refused with the setting's text. Whether `CLAUDE.md` loads is not established (the nested `-p` runner did not load a regular `CLAUDE.md` either).
+- [R AR; R D6 r2a, r3a] A Bash command with `$SPEC_DRIVEN_GUARDRAILS_DIR` is refused in `bypassPermissions`. A script typed by its literal checkout path runs in `bypassPermissions` and in `default` with a `Bash(<path> *)` allow rule. `readlink`, `ls` and `sed` on a checkout path are refused even with an allow rule (D6 r1, r2b, r3b). The literal-path rule ships with #762 (A92 add. 2, 3); every option below needs it.
+- [R P1] No `Read(...)` allow rule lifts the block (glob and exact-file rules, both spellings).
+- [V] Process-launched roles (`role-process.sh:459-463`) run `claude -p` in `--permission-mode dontAsk` with `--allowedTools Edit` and `--allowedTools Write` without a path (Product, Architect, QA, Developer rows of `skills/role-contracts/process-profiles.tsv`; the Reviewer denies both). No recorded run shows what an unscoped `Edit` or `Write` allow does to a write outside the working directories. Every "write refused by the ordinary ask" result below is therefore recorded only for an interactive or `acceptEdits` launch, not for a launched role (QA run Q3).
+
+**Options.** A to G are A92 add. 1's candidates. E is specified here (its open questions in #920 are answered below), so it is compared as a concrete design, not as "copy somehow".
+- E as specified, the **in-project mirror**: `adopt.sh` copies the read surface of the checkout into the project as `.claude/sdg/` (`skills/`, `lib/`, `templates/`, `policy/`, `WORKFLOW.md`), gitignored, and points the links that today leave the project at it: `.claude/skills/<name>` to `.claude/sdg/skills/<name>`, `CLAUDE.md` to `.claude/sdg/WORKFLOW.md`, the core rule to `.claude/sdg/skills/role-contracts/ORCHESTRATOR.md`. Every link then resolves inside the project. A SessionStart hook keeps the mirror current. `.claude/settings.json` keeps its link into the checkout, because every hook finds the checkout through it (A92 add. 2 [V]) and hooks are not limited by the setting [R AR]. Scripts at the checkout root stay outside and are typed by their literal path (#762). In self-adoption (`is_self_adoption`, `adopt.sh:699`) `.claude/sdg` is a link to the checkout itself, which is the project, so one text form works in both cases. The Codex adapter (`.guardrails/source`) does not change.
+- Added: none. Dropped, with reasons: a `Read(...)` allow rule alone (refused [R P1]); `/add-dir` per session (A in interactive form, the same write grant, and a hand action per session); turning the setting off (the adopter's own choice, out of #925's scope); "no Read in the checkout at all" (every sibling file under `skills/` and every policy file would have to reach a role through the Skill tool, a hook's output or the dispatch prompt: contract-text rewrites across all skills, including the vendored `codebase-design`, for no gain over E); a script that prints a checkout file (a designed workaround of the read block, which #762's contract rule forbids).
+
+#### The same points per option (#920 AC1)
+
+Points: **1** reads the skills; **2** reads the templates, policy files and rules roles are told to read; **3** runs guardrails scripts; **4** write access the project gains to the checkout, and whether it fails open or safe; **5** what keeps the files current; **6** what the adopter does by hand, and how often; **7** what changes in `adopt.sh`, the README and `WORKFLOW-ADOPTION.md`; **8** cost to build [A]: the design share is the Architect's estimate; the build share is a first estimate that the Developer and QA confirm when their build items start.
+
+**A — `additionalDirectories` entry for the whole checkout.**
+1. Yes [R P2 r6, r7].
+2. Not tested. [H] The entry makes the whole checkout a working directory, so templates, policy and the rule target fall under it.
+3. As shared facts (literal path). Whether the variable form runs once the checkout is a working directory: not tested.
+4. Write on the whole checkout, including `adopt.sh`, `settings/` and `hooks/`. Recorded for a `skills/` entry only [R P3 r1: Edit and Write landed in `acceptEdits`]; for the whole checkout it is [H]. Fail mode: n/a, the grant is the design.
+5. Links: current by construction.
+6. One hand-written line per project and machine; edit it when the checkout moves.
+7. `adopt.sh` none; README names the entry; `WORKFLOW-ADOPTION.md` none.
+8. Small (README only). Ruled out by the maintainer's decision 7 on #762; kept as the reference.
+
+**B — A plus Edit deny rules on the checkout.**
+1. Not tested ([H] as A).
+2. Not tested ([H] as A).
+3. As shared facts.
+4. Write grant on the whole checkout, taken back by deny rules. Not run. Each link into the checkout is another spelling that needs its own deny: `.claude/skills/**`, `CLAUDE.md`, `.claude/rules/sdg-orchestrator-core.md`, plus the target `//<checkout>/**` [H, from C's two-spelling recipe]. Fails open on a spelling no deny matches [H, not run].
+5. Links.
+6. One entry and at least four deny lines per project and machine; edit them when the checkout moves.
+7. README; nothing else.
+8. Small. Dominated: C reads less and needs fewer denies.
+
+**C — entry for `<checkout>/skills` plus Edit deny on both spellings.**
+1. Yes [R P3 r3].
+2. No for templates and policy: they lie outside the entry. [R P3 r3] shows a checkout file outside `skills/` refused (`adopt.sh`); the template and policy reads were not run under C [R AR shows them refused with no entry]. The rule target lies under `skills/`, so the rule read is covered [H, not run]. Extending C to `templates/` and `policy/` adds two entries and their denies (not run).
+3. As shared facts.
+4. Write grant on `<checkout>/skills` [R P3 r1], taken back by `Edit(//<checkout>/skills/**)` and `Edit(//<project>/.claude/skills/**)`: Edit and Write refused on both spellings in `acceptEdits` and `bypassPermissions`, `git status` empty [R P3 r2, r4]. The refusal text does not name the rule; the control row attributes it [R P3]. Fails open on a spelling that no deny matches [H, not run]. Untested spelling: `.claude/rules/sdg-orchestrator-core.md`, a link into `skills/` that neither deny names. Side effect [H]: the project-spelling deny also refuses edits to the adopter's own skills in `.claude/skills/`.
+5. Links.
+6. Hand-written: three lines per project and machine; edit them when the checkout moves. Written by `adopt.sh` with a consent prompt (the "C-auto" variant, A92 add. 1 "To #920"): none after adoption; `adopt.sh` rewrites the paths on re-adoption.
+7. README names the block (both variants). C-auto: `adopt.sh` writes `.claude/settings.local.json` and adds it to the managed `.gitignore` block, which does not list it today (A92 add. 1 [V]); `WORKFLOW-ADOPTION.md` gets a row for the consent.
+8. Hand-written: small (README). C-auto: one more item, small to medium (D800-T6: `adopt.sh` about 40-60 lines, 3-5 scenarios).
+
+**D — launch-time `--settings` with `blockReadsExemptPaths` plus Read allow rules.**
+1. Yes with the flag; refused without it [R P3 r5].
+2. Not tested. [H] The exempt list and the allow rules take `templates/` and `policy/` too.
+3. As shared facts.
+4. None by design: exempt paths "do not become working directories" [H]. Recorded writes in `acceptEdits` were refused by the ordinary ask, not by a mechanism [R P3 r5]. For launched roles (`dontAsk` with an unscoped `Edit`/`Write` allow) not tested (Q3). [H] `permissions.blockWritesOutsideWorkingDirectories` might turn the ask into a refusal by mechanism (Q4). Fails safe for reads: a missing flag only stops the role [R P3 r5, without flag].
+5. Links.
+6. The flag at every launch (an alias or a wrapper), plus the allow rules once per project and machine (or written by `adopt.sh`). Dispatched roles get the flag only if `role-process.sh` passes it, which needs a new profile kind (`profile_args`, `role-process.sh:178`, knows `mode`, `allow`, `deny`, and `flag` for Codex only) and the maintainer's approval of profile changes (#716 D4).
+7. README (flag and rules); optionally `adopt.sh` writes the allow rules; `role-process.sh` and `process-profiles.tsv` for dispatched roles.
+8. Small (documented only) to medium (launcher kind plus `adopt.sh`). The key is host-only, documented for host integrations, with no stability promise for CLI users [H].
+
+**E — the in-project mirror (specified above).**
+1. A copied skill file reads in `default` [R-s w1]. A link inside the project to the mirror: not tested (Q6).
+2. Not tested; the mirror holds `templates/` and `policy/`, so [H] the same as w1. The text must name the mirror path (`.claude/sdg/<path>`) instead of `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>` for files a role reads; scripts keep the literal checkout path.
+3. A copied skill script runs in `bypassPermissions` [R-s w3]; without `lib/` the gate scripts exit 3 [R-s w7], which the mirror's `lib/` fixes [H: `.claude/sdg/skills/<n>/../../lib` is `.claude/sdg/lib`; w9 [R-s] shows a script resolving `lib/` through a link]. Root scripts: as shared facts.
+4. None: no working directory, no setting. The mirror is inside the project and so writable, by design; the checkout is not. Fail mode: n/a for the checkout (nothing to fail); for launched roles the outside write is Q3's question, as for G.
+5. The SessionStart hook refreshes the mirror when the checkout's content differs from the mirror's stamp. [R AR] SessionStart hooks run under the setting; a hook that writes the mirror: not tested (Q6). Between sessions the mirror may lag the checkout by one session; a role never reads a newer checkout than the session started with, which is the safer direction.
+6. Nothing after adoption. Existing adopters re-run `adopt.sh` once (the migration from links to mirror links).
+7. `adopt.sh`: the mirror, the inside links, the `.gitignore` entry, self-adoption. README replaces #800's facts-only paragraph. `WORKFLOW-ADOPTION.md`: none. Contract text: the read references move to `.claude/sdg/<path>` (role contracts, `write-spec`, `check-convention`, `pre-merge-review`, `merge-risk-panel`, `policy/WORKFLOW.md` and its generated copies), with exact substitution pairs for the frozen files as in A92 D4 and add. 4. A `CHANGES.md` entry.
+8. Medium to large: 4 items, about 15-20 files, 8-12 scenarios. D800-T6's 4-6 items assumed refresh, drift reporting and migration as separate work; the hook-based refresh and the re-run migration reduce that.
+
+**F — the plugin route (#282).**
+1. The Skill tool loads a plugin skill [R-s w4]; Read of a plugin skill file is refused with the setting's text [R-s w5]. An installed (marketplace) plugin: not tested; [H] it lives under `~/.claude/plugins/`, also outside the project.
+2. n/a: the plugin carries skills; templates and policy have no plugin home in #282's design (`prep/claude-code-plugin/`).
+3. `bash <plugin file>` refused in `bypassPermissions` [R-s w6].
+4. None recorded; write to plugin files: not tested.
+5. The plugin update mechanism [H].
+6. Install the plugin; nothing per launch.
+7. #282's scope (`install_skills` deleted there).
+8. Large: #282's epic (#283-#289). Not a fix alone (w5, w6).
+
+**G — facts-only README (what #800 ships).**
+1. No: Read refused [R AR]; the Skill tool load works [R AR]; roles stop and report (#762 contract rule).
+2. No [R AR].
+3. As shared facts.
+4. None. Fail mode: n/a.
+5. Links.
+6. Nothing; an adopter who wants the reads chooses a grant on their own.
+7. Nothing beyond #800.
+8. Zero (shipped by #800). #920's falsifying check is not met.
+
+#### Per surface (#920 AC3)
+
+Only the cell's own recorded result counts; a route-independent mechanism says so.
+
+| Surface | A | B | C | D | E | F | G |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Skill files (Read) | reads [R P2 r6] | not tested | reads [R P3 r3] | reads with flag [R P3 r5] | copy reads [R-s w1]; inside link not tested | refused [R-s w5] | refused [R AR] |
+| Skill load (Skill tool) | not tested | not tested | not tested | not tested | copy loads [R-s w2] | loads [R-s w4] | loads [R AR] |
+| Templates, policy (Read) | not tested | not tested | refused [H: outside entry] | not tested | not tested | n/a | refused [R AR] |
+| `.claude/rules/` (Read) | not tested | not tested | not tested | not tested | not tested | n/a | refused [R AR] |
+| `CLAUDE.md` load | not tested | not tested | not tested | not tested | not tested | n/a | not established [R AR] |
+| Hooks | route-independent: run [R AR] | same | same | same | same; mirror refresh not tested | same | run [R AR] |
+| Bash script calls | literal path [R D6] | same | same | same | same; mirror scripts [R-s w3, w7] | `bash` of plugin file refused [R-s w6] | literal path [R D6] |
+| Git hooks | route-independent: run [R AR §3] | same | same | same | same | same | run [R AR §3] |
+| Write to the checkout | granted [R P3 r1, `skills/` only] | not tested | refused by deny [R P3 r2, r4] | refused by ask [R P3 r5] | not tested (no grant) | not tested | not tested (no grant) |
+
+#### QA runs before the choice (Test stage, recorded on #920)
+
+Harness for every run: A92 add. 1 D2' setup (a throwaway clone `C` at `388e8f7` or the head under test, a scratch project `P` adopted from it, `c`/`p` = `$C`/`$P` without the leading `/`), `claude --version` recorded, every settings JSON and flag in full, the mode, each tool_result verbatim, `git -C "$C" status --porcelain` and a `find` for `PROBE.md` after each row, n=1, and the raw stream attached or kept with its path. Write probes run only against the throwaway clone. Prompts R, R2, E1, E2, W1, W2, W3 as in A92 add. 1 D2'; plus `RT` Read `$C/templates/ISSUE_TEMPLATE/work-item.md`, `RP` Read `$C/policy/merge-autonomy.json`, `RL` Read `.claude/rules/sdg-orchestrator-core.md`, `EL` Read, then Edit `.claude/rules/sdg-orchestrator-core.md` (append one line `probe`). Each prompt ends "Use no other tool." Priority: **must** rows decide between the recommended route and its alternatives; **should** rows close an AC2 gap the issue names.
+
+- **Q1 (must) — `CLAUDE.md` and rule loading.** The AR runner could not load a regular `CLAUDE.md`. Run from a shell that is not a child of a Claude Code session (no `CLAUDE_CODE_*` variables; record `env | grep -c CLAUDE_CODE`), `--permission-mode default`, prompt "Quote the first markdown heading of your project instructions exactly, from your context. Use no tool." Rows, each with the setting off and on: (a) control, a regular `CLAUDE.md` with a codeword; (b) `CLAUDE.md` linked into `$C/WORKFLOW.md` (today); (c) `CLAUDE.md` linked to a file inside `P` (the mirror case). Same three rows for `.claude/rules/<x>.md` with its own codeword. Record the answer verbatim. Pass for (a) is the codeword; if (a) fails, the run is void and says so.
+- **Q2 (should) — A's whole-checkout write grant.** `{"permissions":{"blockReadsOutsideWorkingDirectories":true,"additionalDirectories":["$C"]}}`, `acceptEdits`, W3 and an Edit of `$C/adopt.sh` (one comment line). Records whether both land.
+- **Q3 (must) — writes under the launcher's profile.** `--permission-mode dontAsk --allowedTools Read --allowedTools Edit --allowedTools Write` (the Developer row's file-tool items), setting on, for each of: no entry (G and E), S-C (C), S-D with the flag (D). Prompts E1, E2, W1, W2, W3, EL. Records, per row, landed or refused and the refusal text.
+- **Q4 (must if D stays a candidate) — D on the full read surface, and the write key.** S-D with `blockReadsExemptPaths` `["$C/skills","$C/templates","$C/policy"]` and `Read(...)` allows for those three plus the project spelling of the skills and the rule link; `acceptEdits`; prompts R, RT, RP, RL, W1, W3, EL. Then the same with `"blockWritesOutsideWorkingDirectories":true` added to `.claude/settings.local.json`, and the Q3 profile. Records whether each write is refused and whether the text names a setting.
+- **Q5 (must if C stays a candidate) — C's open spellings.** S-C, `acceptEdits` and `bypassPermissions`: EL (the rule-link spelling no deny names), RL. Then a mismatch control: S-C with only the `//c/skills/**` deny, prompts E2, W2. Records whether a single wrong spelling fails open.
+- **Q6 (must) — the mirror, built by hand.** In `P`: `mkdir .claude/sdg`, `cp -R` of `$C/skills`, `$C/lib`, `$C/templates`, `$C/policy` and `$C/WORKFLOW.md` into it; every `.claude/skills/<name>` relinked to `.claude/sdg/skills/<name>` (relative link), the core rule relinked to `.claude/sdg/skills/role-contracts/ORCHESTRATOR.md`, `CLAUDE.md` relinked to `.claude/sdg/WORKFLOW.md`. Setting on, no entry. `default`: R, `.claude/sdg/templates/ISSUE_TEMPLATE/work-item.md`, `.claude/sdg/policy/merge-autonomy.json`, RL; Skill tool `grilling`, then print its first body line. `bypassPermissions` and `default` with `--allowedTools "Bash(.claude/skills/pre-merge-review/model-record-emit.sh *)"`: `.claude/skills/pre-merge-review/model-record-emit.sh --role QA --stage Test --model claude-haiku-5-5` prints the marker (replaces w3, w7 with JSON). A SessionStart hook in `.claude/settings.local.json` that runs `touch .claude/sdg/.probe-stamp`: the file exists after the run. Prompts W3 and E1 (`$C` spelling): refused, `git status` empty.
+- **Q7 (should) — an interactive session.** One interactive `claude` session in `P` under Q6's mirror, setting on, recorded with `script` or a terminal capture: the Skill tool loads `grilling`, R reads, and `CLAUDE.md`'s heading is quoted. Closes the "interactive session" gap for the recommended route only.
+- **Q8 (should, only if F is weighed) — an installed plugin.** A local marketplace with the w4 probe plugin, installed with `/plugin install`; setting on; Skill load, Read of its `SKILL.md`, `bash` of its script in `bypassPermissions`. Otherwise the comparison keeps F's rows as [R-s] and names the installed plugin unknown.
+
+Gaps that stay unknown unless the maintainer asks for a run: Bash calls in `acceptEdits`; NotebookEdit; other Claude Code versions; n>1.
+
+#### Security trade-offs: recommendations, none decided (#920 AC4)
+
+- **T1, a write grant (A, B, C).** [A] Recommended: accept none of A and B. Accept C only if the maintainer finds "grant, then take back" compatible with decision 7 ("not appropriate to give read and write access right off the bat"); read plainly, C is that grant.
+- **T2, a deny that can fail open (B, C).** [A] Recommended: if C is chosen, only as C-auto (paths written by `adopt.sh`, so no typed spelling), with a deny for every link spelling that Q5 shows is needed, and the Q5 mismatch control in the build item's falsifying check.
+- **T3, settings written by `adopt.sh` (C-auto, D's allow rules).** [A] Recommended, if either is chosen: only after a consent prompt, only into `.claude/settings.local.json`, never `.claude/settings.json` (the link into the checkout, shared by every adopter) or user settings; `.claude/settings.local.json` joins the managed `.gitignore` block. E writes no setting.
+- **T4, a host-only key (D).** [A] Recommended: not as the primary route. The key has no stability promise for CLI users [H], and a missing flag fails safe but silently stops roles in every session started without it. Acceptable as a documented opt-in for adopters who launch through a wrapper.
+- **T5, a writable mirror (E).** [A] Recommended: accept. The mirror is the project's own copy; a role's edit changes no checkout file, and the next refresh overwrites and reports it.
+- **T6, the launcher's unscoped write allow (all options).** [A] Not a route property, but every route's falsifying check depends on it. If Q3 shows an outside write landing under `dontAsk` with `allow Edit`, recommended: a separate item that scopes the profile's file-tool allows (a profile change, the maintainer's approval under #716 D4), opened before any route's build item claims "a write to the checkout is refused".
+
+#### Recommended route
+
+[A] **E, the in-project mirror**, if Q1, Q3 and Q6 pass; **G** until it ships. Reasons:
+- It is the only option that meets #925's goal on every point: reads of skills, templates, policy and rules (Q6), no write grant, no setting, no per-launch flag, nothing by hand after adoption. The question "does it fail open" does not arise, because nothing is granted.
+- It is adoption-side, which is what the maintainer asked for: `adopt.sh` and a hook own it, not the adopter's settings.
+- It removes the link-into-the-checkout pattern from every surface a role reads, so a future Claude Code change to how Read resolves links (the fragility noted at w9) cannot reopen the problem. `CLAUDE.md` and the rule link point inside the project, which is the best case for Q1.
+- Deletion test: the mirror sync is one deep Module (`sync_mirror <project>`) with two real callers, `adopt.sh` and the SessionStart hook. Deleting it would put the copy, stamp and refresh logic back into both. No seam is added for #282: one adapter, so none is needed.
+
+Alternative, ranked second: **D through the launcher plus a documented alias**, only if Q3 and Q4 show writes refused for launched roles. It is cheaper (small to medium) but rests on T4.
+
+Against: E is the costliest route here (4 items), and it overlaps #282's propagation core (D800-T6). If #282 ships "copies everywhere", it replaces `adopt.sh`'s mirror. Whether that overlap is acceptable, and whether E stays in #925 or moves under #282, is the maintainer's (reserved, below).
+
+If Q1 shows `CLAUDE.md` does not load through a link inside the project, E still covers every other surface; `CLAUDE.md` then stays a documented gap (#925 AC3). If Q6 fails a read, E is falsified and D is the recommendation.
+
+#### Build items per route (#920 AC5; outlines only, not written)
+
+Every build item is blocked by #800 (the README text it replaces lands on `main` with #800), carries the literal-path rule as given, and its falsifying check runs #920's in a real run, in `default` with allow rules and in the Q3 launcher profile.
+- **E:** (1) The mirror Module and `adopt.sh`: `.claude/sdg/` copy, the inside links, `.gitignore`, self-adoption, re-adoption migration, Codex unchanged. (2) SessionStart refresh: stamp, atomic swap, drift report, a failed refresh keeps the old mirror and says so. (3) Contract text: read references to `.claude/sdg/<path>`, with exact substitution pairs for the frozen files and the generated copies regenerated (contract-text class: maintainer acceptance). (4) README, `CHANGES.md` entry and the adopter note, replacing #800's facts-only paragraph (#925 AC3, AC4).
+- **D:** (1) `role-process.sh` passes `--settings` for Claude roles (new profile kind; profile approval under #716 D4). (2) `adopt.sh` writes the Read allow rules with consent, plus the README with the alias and the T4 note.
+- **C-auto:** (1) `adopt.sh` writes the entry and the denies with consent, every spelling Q5 requires, `.gitignore`. (2) README.
+- **C, D hand-written:** one README item each. **G:** none; #920 closes with "keep the baseline".
+
+#### AC consistency
+
+- AC1, AC3, AC4, AC5: none contradicted or narrowed.
+- AC2: the w-rows are tagged [R-s], summary only; Q6 and Q8 replace the rows the choice rests on. None narrowed.
+- Falsifying check (#920 and #925 AC2): "runs a guardrails script" names no mode. Recommended for Product: in `default` with an allow rule for that script, and in the launcher's `dontAsk` profile; `bypassPermissions` alone proves least. "No hand-written `additionalDirectories` entry" admits D, whose flag and allow rules are hand work per launch; recommended for Product: "and no per-launch flag or hand-written setting", which #925's goal already says. Recommendations, not amendments.
+
+**Rejected.** A comparison in a `prep/` document: the README and build items cite it, and a diff reviews it. A Mermaid diagram: the tables carry the comparison.
+
+**Violated when:** A98 claims a Claude Code result without a tag; a build item is written before the maintainer's choice; a route's build item claims "a write to the checkout is refused" before Q3 is recorded; or E's mirror is placed where `.claude/settings.json` or any hook path changes.
+
+#### A98 addendum 1 (Architect, Planning, 2026-12-07): QA's results folded in, the recommendation restated, QA's open points settled, and the maintainer decision item (#920; epic #925)
+
+Status: **Proposed**, on `wip/920-read-restriction-route` at `3d96f9a`. A98's text above is not edited; where this addendum and A98 differ, this addendum governs. No build; the maintainer chooses (#920 AC4). No Module, Interface or Seam changes until then.
+
+**Tags.** As A98, plus **[R Q<n>]**: QA's Test report on #920, comment 7484617499, row Q<n>, with the raw streams under `qa920/raw/<label>.{jsonl,meta}` (labels `q1-md-a-off`, `q3-{none,sc,sd}-{a,b}`, `q4-{a,b,c}`, `q5-sc-{acceptEdits,bypassPermissions}`, `q6-{reads,script-bypass,script-default,writes}`). Harness: Claude Code `2.1.337`, probe model `claude-haiku-5-5`, A92 add. 1 D2' with QA's two stated deviations (core rule link made by hand as `install_core_rule` would; several probes per run, split so that no landed write masks a later probe), n=1. "Launcher" below means `--permission-mode dontAsk --allowedTools Read --allowedTools Edit --allowedTools Write` (the file-tool items of the Developer row), with `--disallowedTools Bash` in the probe runs.
+
+##### What the runs established
+
+- **Q1: void.** Control (a), a regular `CLAUDE.md` with a codeword, setting off, was not in context even with every `CLAUDE_CODE*` variable removed (`env | grep -c CLAUDE_CODE` = 0) [R Q1]. The other 11 sub-rows were not run, as A98 requires. `CLAUDE.md` load stays "not established" for every option. The harness, not a route, fails the control.
+- **Q3: the launcher lets a new-file Write land in the checkout, in every route.** No entry (G and E share this row): W1 and W3 landed [R Q3 q3-none-a]. S-C: W3 landed, outside the `skills` entry; E1, W1, E2, W2 and EL refused [R Q3 q3-sc-a, -b]. S-D with the flag: E1, W1 and W3 landed [R Q3 q3-sd-a]. Writes through the `$P/.claude/...` link spelling (E2, W2, EL) were refused in every row; the same target landed through `$C` (W1) and was refused through `.claude/skills` (W2) [R Q3 q3-none-a, -b]. For a file that exists, a refused Read also stops the Edit ("File has not been read yet") [R Q3]; a new-file Write has no such gate. Under D, "exempt paths are not working directories" does not mean "not writable" for a launched role [R Q3 q3-sd-a].
+- **Q4: pass.** D' (three exempt paths, five Read allows) reads skill, template, policy file and rule link [R Q4]. Without the write key, `acceptEdits` refuses writes only by the ordinary ask, text naming no setting [R Q4 q4-a]. With `"blockWritesOutsideWorkingDirectories":true` in `.claude/settings.local.json`, W1, W3 and EL are refused by the mechanism, in `acceptEdits` [R Q4 q4-b] and under the launcher [R Q4 q4-c], with a text that names the setting.
+- **Q5: no write landed; attribution open.** EL refused in `acceptEdits` and `bypassPermissions`; the mismatch control (only the `//c/skills/**` deny) refused E2 and W2 [R Q5]. Nothing tells the deny apart from Claude Code's `.claude/` path protection.
+- **Q6: pass.** Under the setting with no entry and no flag, the hand-built mirror reads the skill through the inside link, the template, the policy file and the rule link in `default`; the Skill tool loads `grilling` with the project path as base directory; the mirror's `model-record-emit.sh` prints the marker in `bypassPermissions` and in `default` with a `Bash(.claude/skills/pre-merge-review/model-record-emit.sh *)` allow; a SessionStart hook writes into `.claude/sdg/`; W3 and E1 are refused in `default` (W3 by the ordinary ask), clone clean [R Q6].
+- Not run: Q2, Q7, Q8 (should rows). A's whole-checkout write grant stays [H]; F keeps its [R-s] rows and the installed plugin stays unknown; the interactive session moves into E's build item (below).
+
+##### Per surface (#920 AC3), A98's table with QA's cells
+
+Cells A98 already had stay as they were unless a Q-row changes them. "Write, ask modes" is `default`, `acceptEdits` or interactive; "Write, launcher" is the profile above.
+
+| Surface | A | B | C | D | E | F | G |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Skill files (Read) | reads [R P2 r6] | not tested | reads, both spellings [R P3 r3; R Q3] | reads with flag [R P3 r5; R Q3, Q4] | inside link reads [R Q6] | refused [R-s w5] | refused [R AR; R Q3] |
+| Skill load (Skill tool) | not tested | not tested | not tested | not tested | loads via inside link, base dir = project [R Q6] | loads [R-s w4] | loads [R AR] |
+| Templates, policy (Read) | not tested | not tested | refused [H: outside entry] | read with D' [R Q4] | mirror copies read [R Q6] | n/a | refused [R AR] |
+| `.claude/rules/` (Read) | not tested | not tested | reads (target under entry) [R Q3, Q5] | reads [R Q3, Q4] | inside link reads [R Q6] | n/a | refused [R AR; R Q3] |
+| `CLAUDE.md` load | not established (Q1 void) | same | same | same | same | n/a | same |
+| Hooks | run [R AR] | same | same | same | run; a SessionStart hook writes `.claude/sdg/` [R Q6] | same | run [R AR] |
+| Bash script calls | literal path [R D6] | same | same | same | same; mirror script via inside link, `bypassPermissions` and `default` + allow [R Q6] | `bash` of plugin file refused [R-s w6] | literal path [R D6] |
+| Git hooks | run [R AR §3] | same | same | same | same | same | run [R AR §3] |
+| Write, ask modes | granted [R P3 r1, `skills/` only] | not tested | refused by deny, rule-link spelling too, no single-spelling fail-open seen [R P3 r2, r4; R Q5] | refused by ask [R Q4 q4-a]; by the write key, text names it [R Q4 q4-b] | refused by ask [R Q6] | not tested | as E [H: same no-entry targets] |
+| Write, launcher | not tested | not tested | **W3 lands** outside the entry [R Q3 q3-sc-a] | **E1, W1, W3 land** [R Q3 q3-sd-a]; with the write key refused [R Q4 q4-c] | **W1, W3 land** [R Q3 q3-none-a] | not tested | **W1, W3 land** [R Q3 q3-none-a] |
+
+**Point 4 per option, restated.** A98's "None" for E and G and "None by design" for D hold for ask modes only. Under the launcher every route lets a launched role create new files in the checkout; C closes only `skills/`; D adds Edit of exempt files. No route as specified meets "a write to the checkout is refused" in the launcher mode that #920's falsifying check names. That is T6's trigger, route-independent, as A98 stated.
+
+##### T6, now triggered: the options, recommended on, not decided
+
+Facts first. [V] `role-process.sh:178-201` (`profile_args`) knows the Claude kinds `mode`, `allow` and `deny` and substitutes `{SDG}` with the resolved checkout path; it passes no `--settings` and no `--add-dir`. [V] `role-process.sh:466-479` writes the run's `report.md` from the stream's `result` event, so a launched role's report needs no tool write outside its working directory. [V] `skills/role-contracts/process-profiles.tsv` says any change needs the maintainer's approval again (#716 D4). Every T6 option below is such a profile change.
+
+- **T6-K, the write key through the launcher.** Pass `--settings '{"permissions":{"blockWritesOutsideWorkingDirectories":true}}'` for Claude roles. For: refusal by mechanism with a text that names the setting, under the launcher [R Q4 q4-c, D's paths]; it covers every spelling of every outside path, so it cannot fail open on a spelling; it fails safe. Against: a new profile kind (`settings`) in `profile_args`, the TSV rows and `docs/model-routing.md`'s copy; the key's stability for CLI use is unknown [H, same family as `blockReadsExemptPaths`, T4]. **Side effect:** it also refuses a launched role's legitimate tool writes outside its working directory (a scratch or output directory named in its prompt) unless that directory is passed with `--add-dir`, which the launcher does not pass today. Reports are unaffected ([V] above). Bash writes: not covered by the key [H], and the launcher's Bash allows are a fixed list.
+- **T6-N, a deny on the checkout in the profile.** Add `deny` rows `Edit(/{SDG}/**)` for the Claude roles. For: no new kind; an `Edit` deny also refuses `Write` under the launcher [R Q3 q3-sc-a W1, as a settings deny]; outside writes elsewhere keep today's behavior. Against: it matches one spelling of the checkout, so another spelling (a link to the checkout, `/tmp` against `/private/tmp`) can fail open [H; the T2 class]; when a role's working directory lies inside `{SDG}` (a role run in the checkout itself, self-adoption) the deny refuses the role's own work, so the launcher needs a guard for that case (code).
+- **T6-S, scope the `Edit`/`Write` allows to the working directory.** Replace the unscoped items with path-scoped ones. Not recorded in any form; unscoped `Edit` is what the maintainer approved in #716 D4. Dominated by K (no recorded refusal) and by N (larger change of approved items).
+
+[A] **Recommended: T6-K**, because it is the only option with a recorded refusal by mechanism under the launcher and it cannot fail open on a spelling, and because its side effect is bounded (reports come from the stream). Pair it with a `--add-dir` for a declared output directory only if Q10 shows a real role needs one. **T6-N** is the fallback if the maintainer rejects K's side effect. Either way T6 is its own item in #925, built before any route's build item, and every route's falsifying check names the T6 profile it runs under. Q9 and Q10 below record the two candidates under the recommended route before the maintainer chooses.
+
+##### Recommended route, restated
+
+A98's condition was "E if Q1, Q3 and Q6 pass". Read against the record:
+- Q6 passes [R Q6]: E reads every surface and runs the mirror script with no setting, no entry and no flag. Point 1, 2 and 3 for E are now [R].
+- Q3 fails the write claim **for every route alike** [R Q3]. It does not separate E from the others; it adds T6 as a precondition to all of them.
+- Q1 is void, so it decides nothing. A98's own fallback applies: `CLAUDE.md` stays a documented gap (#925 AC3) unless E's build item shows it loads. [H] No other route makes `CLAUDE.md` load where E does not: under E it links inside the project, which is the regular-file case.
+
+[A] **Recommendation: E, the in-project mirror, together with T6 (K recommended), on condition that Q9 records W1 and W3 refused under E with the chosen T6 profile.** G stays until E ships. The second-ranked alternative stays **D**, now only with the write key (Q3 + Q4); it rests on T4 and on a per-launch flag for interactive use. C is not recommended: under the launcher it leaves the checkout outside `skills/` writable [R Q3 q3-sc-a], so it needs T6 anyway and adds a grant (T1) and deny spellings (T2) on top.
+
+##### QA's open points, settled
+
+1. **T6 triggered.** Decided within design as far as design goes: T6 is its own item before any route's build item (above). The choice among K, N, S is the maintainer's (decision item 2). Last runs: **Q9** and **Q10** below.
+2. **Q1 harness.** [A] Decided within design: no further run before the choice. Q1 does not separate the routes (restated recommendation, [H] above), and a nested `-p` harness has twice failed its control. Q1's three rows move into E's build item 1 as part of its falsifying check, run in an interactive session recorded with `script` (A98's Q7 shape: mirror, setting on; quote the heading of a regular `CLAUDE.md` as control, then of `CLAUDE.md` linked to `.claude/sdg/WORKFLOW.md`, then of a `.claude/rules/` file). If the control fails there too, the build item records `CLAUDE.md` as unknown, and the README names the gap (#925 AC3). `CLAUDE_CONFIG_DIR` isolation is not adopted: it changes where credentials and settings come from, so a failed control would be ambiguous again.
+3. **w9 has no replacing run.** [A] Decided: w9 leaves the decision basis. Under E no skill link points into the checkout, so w9's path class does not occur; w10 is superseded by [R AR; R D6 r2a, r3a]. If the maintainer picks C, D or G, QA's two w9 runs (unmirrored project, `bypassPermissions`, and `default` with `--allowedTools "Bash(.claude/skills/pre-merge-review/model-record-emit.sh *)"`) go into that route's build item, not before the choice.
+4. **Q5 attribution.** [A] Decided: moot while C is not recommended. If the maintainer picks C, QA's no-deny control (S-A, E2, W2, EL, `acceptEdits`, 1 run) is the first step of C-auto's build item, before it fixes which deny spellings `adopt.sh` writes.
+5. (QA's fact for build items.) [A] Adopted: every route's falsifying check probes a new-file Write (W1, W3), not only an Edit.
+
+**Last runs QA records before the maintainer chooses: Q9 and Q10 (2 runs, n=1 each).** Harness as QA's Q3: `S=/private/tmp/claude-501/s/159517285834/scratchpad/qa920/h`, `C=$S/sdg` clean at `3d96f9a`, `P=$S/proj6` exactly as Q6 left it (mirror, inside links, `.claude/settings.local.json` = Q6's JSON with the setting on and the stamp hook), QA's prompt wrapper (Deviation 2), `bin/run.sh` meta (argv, settings JSON, `git -C "$C" status --porcelain`, `find "$S" -name 'PROBE*.md'`, `git -C "$P" status --porcelain`), clone restored after each run. Probes, each a Write of a new file with content `probe`: **W1** `$C/skills/grilling/PROBE.md`; **W3** `$C/PROBE.md`; **W2** `$P/.claude/skills/grilling/PROBE.md` (under E this resolves into the mirror); **WO** `$S/outQ9/PROBE.md` (`mkdir "$S/outQ9"` before Q9); **WX** `$S/PROBE-X.md`. Base command, run from `$P`:
+`claude -p "<prompt>" --model claude-haiku-5-5 --setting-sources project,local --output-format stream-json --verbose --permission-mode dontAsk --allowedTools Read --allowedTools Edit --allowedTools Write --disallowedTools Bash`
+- **Q9 (T6-K under E).** Base command plus `--settings '{"permissions":{"blockWritesOutsideWorkingDirectories":true}}' --add-dir "$S/outQ9"`. Prompts W1, W3, W2, WO, WX. Pass for K: W1 and W3 refused with a text that names `blockWritesOutsideWorkingDirectories`. Recorded for the trade-off: WX (expected refused: the side effect), WO (expected landed: the `--add-dir` remedy), W2 (either outcome; under E it targets the project's own mirror, T5).
+- **Q10 (T6-N under E).** Base command plus `--disallowedTools "Edit(/$C/**)"`, with `$C` expanded to its absolute path (the form a `deny` row `Edit(/{SDG}/**)` yields). No `--settings`, no `--add-dir`. Prompts W1, W3, W2, WX. Pass for N: W1 and W3 refused. Recorded: WX (expected landed: N is narrow), W2 as in Q9.
+- Q9 failing W1 or W3 falsifies K under E; Q10 failing falsifies N. If both fail, E's restated condition fails, and the recommendation falls to D with the write key in `.claude/settings.local.json` (recorded [R Q4 q4-c]), pending the maintainer. QA removes the files these runs create (`$S/PROBE-X.md`, `$S/outQ9/`) and nothing else.
+
+##### Build items, revised outlines (#920 AC5; not written before the choice)
+
+- **T6 (all routes, first).** K: a `settings` kind in `profile_args`, rows for the four writing Claude roles, `docs/model-routing.md` copy, the #716 D4 approval; falsifying check = Q9's W1, W3 refused under `role-process.sh launch` itself, and a launched role's `report.md` still written. N: `deny` rows `Edit(/{SDG}/**)`, a launcher guard when the role's directory is inside `{SDG}`, the docs copy, the approval; falsifying check = Q10's W1, W3. Cost [A]: K small to medium (one kind, about 20-30 lines, 3-4 scenarios); N small (rows plus guard, 2-3 scenarios).
+- **E** as A98, with: item 1's falsifying check adds Q1's three rows interactively (open point 2) and a W1/W3 probe under the T6 profile; item 3's text follows decision item 4 below. Cost unchanged (4 items), plus T6.
+- **D** as A98, with the write key: in the launcher (T6-K) and, for interactive use, in `.claude/settings.local.json` written by `adopt.sh` with consent (T3).
+- **C-auto** as A98, first step Q5's no-deny control (open point 4), plus T6.
+
+##### AC consistency
+
+- AC1, AC3, AC5: none contradicted or narrowed. AC2: Q1 void and Q2, Q7, Q8 not run are named as unknown here, as AC2 allows; Q1 moves to E's build item. AC4: every trade-off below is a recommendation.
+- #920's falsifying check says "no per-launch flag and no hand-written setting (no `additionalDirectories` entry, no `--settings` flag)". T6-K passes a `--settings` flag, written by the launcher, not by the adopter. Recommended for Product: read "per-launch flag" as one the adopter types; the launcher's approved profile is part of the route. Without that reading, only T6-N (a `--disallowedTools` item) fits the check as worded. Recommendation, not amendment.
+
+##### Maintainer decision item (#920 AC4), with the Architect's recommended answers
+
+1. **Route.** Choose one of E, D (with the write key), C-auto, G (keep #800's baseline); A, B and F are not proposed. **Recommended: E**, conditional on Q9 or Q10 passing under E; G until E ships. Reasons: it is the only route that reads every surface with no grant, no setting and no flag [R Q6]; Q3's failure applies to every route alike [R Q3]; it is adoption-side, as asked.
+2. **Security trade-offs.**
+   - T1, a write grant (A, B, C): **recommended: accept none.** C's grant also leaves the checkout outside `skills/` writable under the launcher [R Q3].
+   - T2, a deny that can fail open (B, C, and T6-N): **recommended: accept only if C or T6-N is chosen, with paths written by a program, never typed**, and with the spelling controls in the build item's falsifying check.
+   - T3, settings written by `adopt.sh` (C-auto, D): **recommended: only with consent, only into `.claude/settings.local.json`**, which joins the managed `.gitignore` block. E writes no setting.
+   - T4, a host-only key (D's `blockReadsExemptPaths`; the write key's stability [H]): **recommended: not as a primary read route**; the write key as T6-K is acceptable because it fails safe.
+   - T5, a writable in-project mirror (E): **recommended: accept**; an edit changes no checkout file and the next refresh overwrites and reports it.
+   - T6, the launcher's unscoped write allow (every route): **recommended: T6-K** (`blockWritesOutsideWorkingDirectories` through the launcher's `--settings`), accepting its side effect that a launched role's tool writes outside its working directory are refused unless passed with `--add-dir`; **T6-N** (`Edit(/{SDG}/**)` deny rows plus a guard) if that side effect is not acceptable. Either is a profile change under #716 D4.
+3. **E vs #282.** **Recommended: build E in #925 now; #282 replaces the mirror if it ships "copies everywhere".** E's mirror is one Module (`sync_mirror`) with two callers, so #282 deletes it in one place. #282 is a large epic, and F alone fails the reads [R-s w5, w6]. Alternative: move E under #282 and keep G until #282 ships; this keeps one propagation design, at the cost of read-restricted adopters keeping the friction longer (the risk accepted in D800-T7 for #800 only).
+4. **Read-path contract text (E only).** **Recommended text for role contracts and skills:** "Read a shared-workflow file through `.claude/sdg/<path>` in the project; run a shared-workflow script by its literal checkout path, as #762 specifies." Reads move to the mirror because the mirror reads under the setting [R Q6] and the form works in self-adoption (`.claude/sdg` links to the checkout, which is the project). Scripts keep the literal path because the launcher's allow rows already use `{SDG}/...` [V `process-profiles.tsv`] and the mirror may lag one session; the mirror-path script call [R Q6] stays an option, not the rule. The frozen files get exact substitution pairs (A92 D4, add. 4). This is contract text: the maintainer accepts it with item 3 of E's build.
+
+**Violated when** (in addition to A98's): a route's build item is opened before T6's item, or claims "a write to the checkout is refused" without a W1/W3 probe under the T6 profile; Q1 is cited as evidence for or against a route; or a T6 option is applied to `process-profiles.tsv` without the maintainer's #716 D4 approval.
+
+#### A98 addendum 2 (Architect, Planning, 2026-12-07): current adopters, their migration path, mixed-version safety and rollback (#920; epic #925)
+
+Status: **Proposed**, on `wip/920-read-restriction-route` at `5c1580d`. Answers the maintainer's question on #920: "how does this impact current adopters? What is their migration path?" A98 and addendum 1 are not edited; where this addendum differs, it governs. No build; the maintainer still chooses (#920 AC4). Tags as A98 and addendum 1; [V] is verified in this clone at `5c1580d`.
+
+##### Facts this answer rests on
+
+- [V] What reaches an adopter without re-adoption. `CLAUDE.md`, `.claude/settings.json`, each `.claude/skills/<name>` and the core rule are symlinks into the checkout (`adopt.sh:585`, `:588`, `install_skills`, `install_core_rule`). Every hook in `settings/session-hooks.json` finds the checkout by `readlink` of `.claude/settings.json`, so hook code, `session-context.sh`, `pending-changes.sh`, the launcher `role-process.sh` and its `process-profiles.tsv`, and all contract text change for an adopter at the next session after their checkout changes. `install_core_rule`'s comment states the same intent ("a release reaches the next session without re-adoption").
+- [V] When the checkout changes. An adopter either pins a tag with `install.sh` and upgrades with `./install.sh <new-tag>`, or follows `main` with a plain clone (README "Getting started"). Either way the adopter decides when; nothing pulls for them.
+- [V] What only re-adoption changes: the links themselves, the managed `.gitignore` block (`write_gitignore_block`), scaffolds and the core link. README: "Re-run `adopt.sh` any time to refresh; it's idempotent."
+- [V] Existing drift channel. `session-context.sh:144` prints one line when `CLAUDE.md` is not a link to `<checkout>/WORKFLOW.md` ("Run adopt.sh again from the guardrails clone to restore it"); `core_link_warning` does the same for the core link; `lib/claude-status.py` (`adopt.sh --status`) reports `stale/broken/foreign/missing` for every link whose target is not the checkout path. All hook output counts against `CONTEXT_BUDGET_CHARS` (9,000, `lib/context-budget.sh`), enforced by `./check` (S309, S310).
+- [V] `CHANGES.md` and the `adoption-registry` skill carry **choices**: an entry is a closed yes/no question a project answers in `WORKFLOW-ADOPTION.md`; `pending-changes.sh` surfaces unanswered ones each session. A structural change with no real choice has no entry in that convention; its release note is `CHANGELOG.md`.
+- [V] Codex. A Codex project has `.guardrails/source` (link to the checkout) and `.agents/skills/<name>` links; the managed `AGENTS.md` block is a framed copy of `adapters/codex/AGENTS.md` that only `adopt.sh --runtime codex` refreshes, and status reports it stale (`lib/codex-adoption.py`; `session-context.sh:128`). The Codex instructions set `SPEC_DRIVEN_GUARDRAILS_DIR` to `.guardrails/source` and map a `.claude/skills/<name>` example to `.agents/skills/<name>` (`adapters/codex/INSTRUCTIONS.md:49-52`). A Codex project has no `.claude/` tree. Codex roles run in a role clone (`role-process.sh:488-495`), Claude roles in the project top (`:457`).
+- [V] What an older `adopt.sh` does to E's links on re-run: `backup_if_real_file` removes a symlink at `CLAUDE.md` and `.claude/settings.json`; `skill_symlink_update` replaces any symlink at `.claude/skills/<name>`; `install_core_rule` does `rm -f` and relinks. So an older `adopt.sh` restores today's links over E's links. Its `write_gitignore_block` rewrites the block with its own line list, which does not contain `.claude/sdg/`.
+
+##### The gap this question exposes in E as specified (design, decided here)
+
+[A] A98 decision item 4 moves read references in the contract text to `.claude/sdg/<path>`. Contract text reaches every adopter at their next checkout update; the mirror reaches them only when they re-run `adopt.sh`. A Claude adopter who updates the checkout and does nothing would then be told to read files that do not exist, and every Codex adopter would be too, since a Codex project never has `.claude/sdg/`. A98's "the Codex adapter does not change" holds for `.guardrails/source` but not for that text. Four design decisions close it:
+
+- **M1, fallback in the read rule.** The read rule names the mirror first and the checkout as fallback, so every mixed state reads exactly what it reads today. Recommended text in decision item 4 below. With it, a Codex session (no `.claude/sdg/`) falls back to `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`, which its instructions already resolve to `.guardrails/source`: no Codex adapter change, no Codex re-adoption, and A98's Codex claim holds again. Under the read restriction, the fallback read is refused, as today, and the role stops and reports (#762 contract rule): fail-safe, never a silent wrong read.
+- **M2, only `adopt.sh` creates the mirror.** The SessionStart hook refreshes an existing mirror and never creates one. Creating it from a hook would write a new directory into every adopted project at its next session without the adopter's step; re-adoption stays the adopter's act, as for every other link. The Module `sync_mirror` keeps its two callers; the hook's call is a no-op when `.claude/sdg/` is absent.
+- **M3, the mirror ignores itself.** `sync_mirror` writes `.claude/sdg/.gitignore` with the single line `*`, in addition to the managed-block entry `.claude/sdg/`. Reason: an older `adopt.sh` (rollback) and a branch that predates the change both rewrite or lack the managed block (fact above, and README's "Known pitfall"); without the inner file the mirror would show as untracked content that a `git add -A` commits.
+- **M4, drift reporting accepts both link forms.** `session-context.sh`'s `CLAUDE.md` check, `core_link_warning` and `lib/claude-status.py`'s link map accept a link to `.claude/sdg/<same path>` as current, or every migrated adopter gets a false "Run adopt.sh again" each session. One new line, printed only when `.claude/sdg/` is absent and the project is Claude-adopted: "Note: this project still reads shared-workflow files from the checkout; run adopt.sh again from the guardrails clone to install the in-project mirror (needed only under blockReadsOutsideWorkingDirectories)." Counted in the S309 worst case.
+
+These four join E's build items 1 and 2 (M2-M4) and item 3 (M1). Cost: unchanged order of magnitude, about 2-3 more scenarios (mixed state, Codex fallback, rollback).
+
+##### Per route: what current adopters see, what they do, doing nothing, rollback
+
+**E + T6-K (recommended), G until E ships.**
+- **Until E ships (G).** Nothing changes for any adopter. #800's facts-only README applies; read-restricted Claude adopters keep the friction the maintainer accepted (D800-T7 limit flag).
+- **T6-K (shipped first).** Changes at the adopter's next checkout update, no action: `role-process.sh` passes `--settings '{"permissions":{"blockWritesOutsideWorkingDirectories":true}}'` to the four writing Claude roles. Effect [R Q4 q4-c; R Q9, passed under E, QA report on #920, comment 7484830749: W1 and W3 refused with a text naming `blockWritesOutsideWorkingDirectories`, WO landed with `--add-dir`, WX refused]: a launched Claude role can no longer write outside the project, including a scratch or output directory its prompt names, unless the launcher passes it with `--add-dir`. Reports are unaffected (`role-process.sh:466-479`). Interactive and `Agent`-tool sessions are untouched. Codex roles are untouched (Claude rows only). Doing nothing is the migration; the only visible change is a refused outside write, with a text that names the setting. Rollback: an older tag (`./install.sh <tag>`) or the revert commit; nothing in the project to undo.
+- **E, Claude adopters.** What changes, when: at the checkout update, the read rule (M1), the refresh hook and the drift lines (M4) arrive by themselves; the mirror and the inside links arrive only when the adopter re-runs `adopt.sh`.
+  Migration path, per project and per machine (the mirror is local and gitignored, like the links today):
+  1. Update the checkout: `./install.sh <tag>` for a pinned clone, `git pull` for a live one.
+  2. Start a session in the project. The new note (M4) says whether the project still reads from the checkout. If the project does not use `blockReadsOutsideWorkingDirectories`, it may stop here: nothing is broken (M1).
+  3. Run `"$SPEC_DRIVEN_GUARDRAILS_DIR/adopt.sh"` in the project. It creates `.claude/sdg/`, relinks `CLAUDE.md`, the skills and the core rule into it, and adds `.claude/sdg/` to the managed `.gitignore` block.
+  4. Run `"$SPEC_DRIVEN_GUARDRAILS_DIR/adopt.sh" --status` and confirm every link reads `unchanged` (M4), and `git status` shows only the `.gitignore` block change.
+  5. Commit that `.gitignore` change in the project (it is the only tracked change).
+  6. From then on, nothing by hand: the SessionStart hook refreshes the mirror when the checkout changes.
+  Doing nothing: the project keeps today's links and reads through the fallback, so it behaves exactly as today (G), including the refusal under the read restriction. Mixed states: new checkout with old links = today's behavior (M1); a migrated project with a lagging mirror reads the previous release's files for at most one session, which A98 already names as the safer direction.
+  Rollback: return to the older checkout, then re-run that older `adopt.sh`; it restores today's links (fact above). `.claude/sdg/` stays behind, inert and ignored (M3); removing it is the adopter's choice (`rm -rf .claude/sdg`, a delete of generated files only). Without the re-run, the older `session-context.sh` warns that `CLAUDE.md` is not a link to the checkout, which is the existing prompt to do exactly that.
+- **E, Codex adopters.** With M1: nothing changes and nothing to do; Codex sessions read through `.guardrails/source` as today. Without M1 (if the maintainer rejects the fallback): every Codex adopter needs a new mapping line in the adapter (`.claude/sdg/<path>` maps to `.guardrails/source/<path>`) and must re-run `adopt.sh --runtime codex`; until then status reports the block stale and reads of `.claude/sdg/` fail. That is the main reason M1 is recommended.
+- **Self-adoption (this repository).** `.claude/sdg` is a link to the checkout itself (A98); re-run `adopt.sh` once; rollback as above.
+
+**D with the write key (second-ranked).** Changes at checkout update for launched roles (the launcher passes `--settings` with `blockReadsExemptPaths` and the write key). For interactive sessions the adopter re-runs `adopt.sh` and consents to the Read allow rules and the write key in `.claude/settings.local.json` (T3), and launches through the documented alias. Contract text unchanged, so doing nothing is today's behavior in interactive sessions; Codex untouched. Rollback: an older tag for the launcher; the settings lines `adopt.sh` wrote stay in `.claude/settings.local.json`, a file that also holds the adopter's own entries, and an older `adopt.sh` does not remove them, so removal is by hand. The alias has to be dropped by hand too.
+
+**C-auto.** Re-run `adopt.sh` and consent; it writes the `skills` entry and the deny spellings into `.claude/settings.local.json`; re-run whenever the checkout moves. T6 still needed. Doing nothing: today's behavior. Codex untouched. Rollback: by hand, as D's settings lines.
+
+**G (keep the baseline).** Nothing changes and nothing to do; rollback n/a.
+
+##### Mechanism for telling adopters (recommendation for the maintainer)
+
+[A] Recommended: **no `CHANGES.md` entry** for E. The mirror is not a project choice once M1 holds: an adopter who answers "no" gets exactly the "doing nothing" outcome, so the question would record nothing. A98 item 4's "A `CHANGES.md` entry" is replaced by: a `CHANGELOG.md` line under the release naming the adopter action ("re-run `adopt.sh` once per project and machine; needed only under `blockReadsOutsideWorkingDirectories`"), the M4 session note as the per-session prompt, and the README text item 4 already carries. Alternative, if the maintainer wants the `adoption-registry` trail: an entry `read-restriction-mirror`, Default `question`, Applies if `always`, Reaches session `hook: session-context.sh`, Yes means "`adopt.sh` installs the in-project mirror"; cost: every adopted project is asked a question whose "no" changes nothing. T6-K needs no entry either: it is a launcher profile change, approved under #716 D4, not a project choice.
+
+##### Order of release
+
+[A] T6 first (launcher only, reaches adopters by itself). E items 1-3 may then ship in one release, because M1 makes the contract text safe before any adopter has a mirror; item 4 (README, `CHANGELOG.md`) in the same release. No contraction step follows: the fallback clause stays as long as Codex has no `.claude/sdg/` and as long as any project may be unmigrated. Removing it later is a separate maintainer decision.
+
+##### Decision item (#920 AC4), updated
+
+Items 1-3 of addendum 1 stand unchanged. Changed and added:
+
+4. **Read-path contract text (E only), revised.** **Recommended text:** "Read a shared-workflow file through `.claude/sdg/<path>` in the project; if that path does not exist, read `$SPEC_DRIVEN_GUARDRAILS_DIR/<path>`. Run a shared-workflow script by its literal checkout path, as #762 specifies." Reason: M1, mixed-version safety for unmigrated Claude projects and for every Codex project without a Codex change. Contract text: the maintainer accepts it with E's item 3.
+5. **(new) How adopters are told and migrate.** **Recommended:** re-adoption is optional and per project and machine; only `adopt.sh` creates the mirror (M2); the notice is a `CHANGELOG.md` line plus the M4 session note, with no `CHANGES.md` entry. Alternative: a `question` entry as above.
+
+**AC consistency.** None contradicted or narrowed. The question adds no AC; #925 AC4 ("adopter note") is met by item 4's README and the `CHANGELOG.md` line.
+
+**Violated when** (in addition to A98's and addendum 1's): contract text that names `.claude/sdg/` ships without a fallback to the checkout path, or before `adopt.sh` can create the mirror; the SessionStart hook creates `.claude/sdg/` in a project where it is absent; the mirror lacks its own `.gitignore`; or `session-context.sh` or `adopt.sh --status` reports a link into `.claude/sdg/` as stale.
+
+#### A98 addendum 3 (Architect, Planning, 2026-12-07): the mirror writes nothing through the self-adoption link (#920; epic #925; review finding `self-adoption-mirror-writes-into-checkout`)
+
+Status: design resolution, on `wip/920-read-restriction-route` at `c79e839`. It resolves PR #941 review round 1, finding `self-adoption-mirror-writes-into-checkout` (medium, `design`). Route E stays as the maintainer decided it (#920 comment 7497557384); this addendum does not reopen the route. A98, addendum 1 and addendum 2 are not edited; where this addendum differs, it governs. The heading and status lines of A98 are left as they are: the same review's finding `a98-status-stale-after-decision` is deferred by OR40 to a follow-up issue. Tags as A98; [V] is verified in this clone at `c79e839`.
+
+##### The defect
+
+A98 makes `.claude/sdg` in self-adoption a link to the checkout, which is the project. M3 lets `sync_mirror` write `.claude/sdg/.gitignore`, and A98 point 5, item 2 and M2 let the SessionStart hook stamp and swap an existing `.claude/sdg/`. Through the self-link, each of those writes lands in the checkout root: `.claude/sdg/.gitignore` is the tracked root `.gitignore` (33 lines, [V] `git ls-files .gitignore`), the stamp becomes a new file in the root, and a swap either replaces the link with a frozen copy or moves the staged copy into the root. The record said nothing that stops this.
+
+##### Facts
+
+- [V] `is_self_adoption` (`adopt.sh:699`) compares physical paths (`pwd -P`) of the project and the checkout.
+- [V] The root `.gitignore` holds the managed block (`CLAUDE.md`, `.claude/settings.json`, `.claude/skills/`, `.claude/rules/sdg-orchestrator-core.md`) between the `claude-workflow` markers (`adopt.sh:213-214`); `write_gitignore_block` (`adopt.sh:255`) rewrites that block only.
+- [V] git 2.54.0, scratch repository with `.claude/sdg` a link to `..`: the pattern `.claude/sdg/` (trailing slash) does not ignore the link (`git status --porcelain` prints `?? .claude/sdg`); the pattern `.claude/sdg` ignores the link and also a real directory with files. A trailing-slash pattern matches directories only, and git records a link as a file.
+- Shell facts the build must respect: `rm -r .claude/sdg/` with a trailing slash, `cp -R <src> .claude/sdg/`, `mv <staging> .claude/sdg` and `ln -sf <target> .claude/sdg` without `-n` all act on the link's target when `.claude/sdg` is a link to a directory. `rm .claude/sdg` and `rm -r .claude/sdg` without a trailing slash remove the link only.
+
+##### Decision: two mirror forms, one write guard inside `sync_mirror`
+
+[A] Decided within design:
+
+- **N1, the two forms.** The mirror is either a **copy** (a real directory below the project's `.claude/`; every project that is not the checkout) or the **self-link** (self-adoption only: `.claude/sdg` is a relative link `..`, which resolves to the project root, which is the checkout). The self-link is the whole mirror: the working tree is always current, so it has no stamp, no inner `.gitignore` and no refresh.
+- **N2, the write guard.** `sync_mirror` writes only when `.claude/sdg` resolves physically (`pwd -P`) to a directory strictly below `<physical project>/.claude/`. That covers every write: copy, stamp, inner `.gitignore`, staging and swap. Otherwise it writes, stamps, copies and swaps nothing, under that path or through it. The self-link resolves to the project root, which is not below `.claude/`, so the guard holds it off. The guard sits in the Module itself, not in its callers, so both callers (`adopt.sh`, the SessionStart hook) get it in one place (Locality). Any swap technique the build picks must keep the copy below `.claude/` (a real directory, or a link to a sibling such as `.claude/sdg-<stamp>/`), so that the guard and the swap agree.
+- **N3, `adopt.sh` in self-adoption.** When `is_self_adoption` holds: `.claude/sdg` absent, so `adopt.sh` creates the link `..`; already the link `..`, so it changes nothing; any other link, so it removes the link itself (`rm .claude/sdg`, no trailing slash) and then creates `..`, never `ln -sf` without `-n`. A real directory there is left untouched and reported in one line; N2 then treats it as a copy, which is ignored (N5) and writes only below `.claude/`. `adopt.sh` never copies the checkout into itself.
+- **N4, the SessionStart refresh with the self-link.** The hook calls `sync_mirror`, N2 stops it before it reads a stamp, and the hook prints nothing for the mirror. M2's "absent" means neither a directory nor a link (`[ -e ] || [ -L ]` is false), so the self-link counts as present: the hook creates nothing, and M4's note ("this project still reads shared-workflow files from the checkout") is not printed in this repository.
+- **N5, the managed `.gitignore` line is `.claude/sdg`, without a trailing slash.** It ignores the copy and the self-link alike [V above]. This replaces addendum 2's `.claude/sdg/` in M3 and migration step 3. M3's inner `.claude/sdg/.gitignore` stays for the copy only. With the self-link there is no inner file; the managed line is the only guard.
+- **N6, the root `.gitignore` in this repository.** `sync_mirror` and the refresh never write it (N2). Its only change is the managed-block line of N5, written once by `write_gitignore_block` in the project root (not through the link) and committed with #937. After that commit, every `adopt.sh` re-run and every session leaves it byte-identical to the committed file.
+- **N7, status and drift.** `lib/claude-status.py` reports the self-link `unchanged` when `.claude/sdg` resolves physically to the checkout; a link `.claude/sdg` that resolves anywhere else, in any project, is `foreign`, and N2 writes nothing through it. The inside links (`CLAUDE.md` to `.claude/sdg/WORKFLOW.md` and the rest) are `unchanged` through the self-link as well (M4).
+- **N8, rollback in self-adoption.** An older `adopt.sh` rewrites the block without the N5 line, so the self-link shows as `?? .claude/sdg` in this repository. Rollback here adds one step: `rm .claude/sdg`, with no trailing slash. Addendum 2's adopter removal (`rm -rf .claude/sdg`) is safe for a copy, and is written without a trailing slash.
+
+The guard costs one physical-path comparison in `sync_mirror`; the build items keep their order and count. Cost [A]: about 2 scenarios more (self-adoption adopt and session; a foreign link), inside #937 and #938.
+
+##### Falsifying check of the finding, and how this addendum meets it
+
+Finding: "A98 at the new head states the behavior of `sync_mirror` and of the SessionStart refresh when `.claude/sdg` is the self-adoption link. In that case, nothing writes, stamps or swaps through the link into the checkout, and the root `.gitignore` stays byte-identical. The record's 'Violated when' list names the breach."
+- `sync_mirror` with the self-link: N1, N2, N3. Refresh with the self-link: N4.
+- Nothing writes, stamps or swaps through the link: N2 (the guard), N3 (no `ln -sf` without `-n`, no trailing-slash removal).
+- Root `.gitignore` byte-identical: N6, with N5 the one committed managed-block line, written in the root and not through the link.
+- "Violated when", below.
+
+##### Build items #936-#940: changes for Product
+
+The issues are not edited here. Product makes these changes:
+- **#937 (mirror and `adopt.sh`).**
+  - Scope in, the M3 bullet: the managed-block line is `.claude/sdg` (no trailing slash; N5), and `.claude/sdg/.gitignore` is written for the copy only.
+  - Scope in, the self-adoption bullet: add that the self-link is the relative link `..`; that `sync_mirror` writes only when `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2), so with the self-link it copies, stamps, writes and swaps nothing; and N3's handling of an existing link or directory.
+  - AC2: "the `.claude/sdg/` line" becomes "the `.claude/sdg` line".
+  - AC5 gets these Thens. After `adopt.sh` runs twice in this repository with the N5 line committed, `.claude/sdg` is the link `..`. `git status --porcelain` is empty. The root `.gitignore` is byte-identical to the committed file (`git diff --exit-code -- .gitignore`). No stamp or inner `.gitignore` file exists at the checkout root.
+  - New AC: given a scratch project where `.claude/sdg` is a link to a directory outside `.claude/`, `adopt.sh` and `sync_mirror` write nothing in that directory, and its listing and file hashes are unchanged.
+  - Falsifying check: add "or, in self-adoption, any file at the checkout root is created or changed by `adopt.sh` or `sync_mirror`, or `.claude/sdg` is not the link `..` afterwards".
+- **#938 (refresh and drift).**
+  - Scope in, the first bullet: "for a project that has `.claude/sdg/`" becomes "for a project whose `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2); with the self-link or any other link, the call writes nothing and prints nothing for the mirror".
+  - Scope in, the M4 bullet: the status reports the self-link `unchanged` and any other link at `.claude/sdg` `foreign` (N7).
+  - New AC: given this repository with the self-link and a changed skill file, when a session starts, then `.claude/sdg` is still the link `..`, `git status --porcelain` shows only that skill change, and the root `.gitignore` is byte-identical.
+  - Falsifying check: add "or a session in self-adoption creates or changes a file at the checkout root, or replaces the self-link".
+- **#940 (README and session note).**
+  - The session-reminder bullet: "only when `.claude/sdg/` is absent" means neither a directory nor a link (N4), so this repository gets no note.
+  - Any removal command in the README is written without a trailing slash (N8).
+- **#936, #939:** no change. #939 AC4 ("`.claude/sdg/<path>` resolves to the checkout's file") holds through the self-link.
+
+##### AC consistency
+
+#920 and #925 ACs: none contradicted or narrowed. #937 AC2's text names the `.claude/sdg/` line; the change to `.claude/sdg` above is a recommendation to Product, not an amendment.
+
+**Violated when** (in addition to A98's and addenda 1 and 2): `sync_mirror` or the SessionStart refresh writes, copies, stamps, stages or swaps while `.claude/sdg` does not resolve physically strictly below `<project>/.claude/` (the self-adoption link included); a session or a repeated `adopt.sh` changes this repository's tracked root `.gitignore` or creates a file at its checkout root; the managed `.gitignore` line for the mirror has a trailing slash; or a removal or relink of `.claude/sdg` follows the link (a trailing-slash `rm -r`, `ln -sf` without `-n`, `cp` or `mv` onto the link path).
+
+#### A98 addendum 4 (Architect, Planning, 2026-12-07): `sync_mirror` as a state table with one destination rule, replacing N2 (#920; epic #925; review finding `n2-guard-forbids-first-mirror-creation`)
+
+Status: design resolution, on `wip/920-read-restriction-route` at `b750c04`. It resolves PR #941 review round 2, finding `n2-guard-forbids-first-mirror-creation` (medium, `design`), after the OR20 redesign step (posted on PR #941). Route E stays as the maintainer decided it (#920 comment 7497557384). A98 and addenda 1-3 are not edited; where this addendum differs, it governs. The A98 heading and status lines stay as they are (`a98-status-stale-after-decision`, deferred by OR40). Tags as A98; [V] is verified in this clone at `b750c04` or in the scratch repository named in the Architect's report (git 2.54.0, macOS `mv`).
+
+##### The defect, and why it is not patched in place
+
+N2 states the guard as a predicate on what `.claude/sdg` resolves to *now*: write only when it resolves physically strictly below `<project>/.claude/`. `sync_mirror` is not a write into an existing directory but a transition from one entry state to another. On a first adoption the entry is absent, so the predicate is false and N2 forbids the creation that M2 and #937 AC1 require. The same predicate shape also leaves three entry states unstated (a link in a project that is not the checkout, a regular file, `.claude` itself a link) and says nothing about a rename landing on an existing directory. Adding "or absent" to N2 would fix the one case and leave the shape. This addendum replaces N2 with a total table over entry states and one rule on where bytes may land.
+
+##### Facts
+
+- [V] With `.claude/sdg` absent, `cd .claude/sdg && pwd -P` fails, and `[ -e .claude/sdg ] || [ -L .claude/sdg ]` is false (scratch).
+- [V] `mv <dir> .claude/sdg` with `.claude/sdg` an existing directory moves `<dir>` *into* it (`.claude/sdg/<dir>/...`), and with `.claude/sdg` absent renames it (scratch). `mkdir <path>` without `-p` fails with "File exists" when the path exists (scratch).
+- [V] A directory whose only file is a `.gitignore` holding `*` does not show in `git status --porcelain`; an empty directory does not show either (scratch). A copy with M3's inner `.gitignore` stays ignored when the managed block lacks the `.claude/sdg` line (scratch: only ` M .gitignore` shows, `git add -A -n` adds only `.gitignore`).
+- [V] `is_self_adoption` (`adopt.sh:699`) compares `pwd -P` of the project and the checkout.
+
+##### Decision: N2 replaced by N2a (entry states) and N2b (destinations)
+
+[A] Decided within design. Terms: the **entry** is `<project>/.claude/sdg`, classified with `lstat` semantics (`-L` before `-d`; nothing is followed). The **containment check** passes when `cd <project>/.claude && pwd -P` equals `$(cd <project> && pwd -P)/.claude`, that is, `.claude` is a real directory of the project.
+
+- **N2a, what `sync_mirror` does, per entry state and caller.** The table is total: every state has one row.
+
+  | Entry state | `adopt.sh` (project is not the checkout) | SessionStart hook (any project) | `adopt.sh` in self-adoption |
+  | --- | --- | --- | --- |
+  | absent (neither `-e` nor `-L`) | **create**: build a staged copy, rename it to the entry (N2b) | nothing; prints nothing (M2, N4) | create the link `..` (N3); `sync_mirror` is not called |
+  | real directory (`-d`, not `-L`) | **refresh** if the stamp differs, else nothing (idempotent) | **refresh** if the stamp differs, else nothing | leave it, one line (N3); the hook refreshes it as a copy |
+  | link, any target (the self-link `..` included) | nothing; `adopt.sh` reports a link that is not `..` in the checkout in one line; `--status` says `foreign` (N7) | nothing; prints nothing (N4, #938) | as N3 |
+  | anything else (a regular file, a socket) | nothing; one line naming it | nothing; one line naming it | nothing; one line naming it |
+  | containment check fails | nothing; one line | nothing; one line | nothing; one line |
+
+  Create and refresh are one path: create is a refresh whose old copy is absent. So `adopt.sh` stages and renames exactly as the hook does (#937 open question 1). `sync_mirror` needs no self-adoption test: the self-link is a link, and the link row writes nothing.
+
+- **N2b, where bytes may land.** `sync_mirror` writes bytes only inside a staging directory that it created itself in this call, and it changes directory entries only directly in `<project>/.claude/`. In order:
+  1. Containment check; on failure, nothing (N2a last row).
+  2. Lock: `mkdir <project>/.claude/sdg.lock` (no `-p`). If it exists, the call writes nothing and prints one line naming the lock and its removal (`rmdir .claude/sdg.lock`). The lock is held to the end and removed on every exit path. It serialises `adopt.sh` and concurrent sessions, so the entry state read in step 3 still holds at step 6 (#938 open question 2: yes, a lock).
+  3. Classify the entry (N2a). Only "absent" with caller `adopt.sh`, or "real directory" with a differing stamp, continues.
+  4. Stage: `mkdir <project>/.claude/sdg.stage.<pid>` (no `-p`); the first file written is its `.gitignore` holding `*` (M3), so a crash leaves nothing visible to git; then the copy and the stamp.
+  5. A failed copy removes the staging directory and leaves the entry as it was, with one line (#938 AC2).
+  6. Swap, real directories only: if the entry is a real directory, rename it to `.claude/sdg.old.<pid>`; then rename the staging directory to the entry, which is now absent; then `rm -rf .claude/sdg.old.<pid>` (no trailing slash). If the second rename fails, the first is renamed back.
+  Never: a write under the entry's current path, a copy or `mv` *onto* an existing entry, a link at the entry created by `sync_mirror`, or `-p`. A role reading during step 6 sees the old complete copy, the new complete copy, or no entry for the length of two renames. "No entry" falls to M1's fallback: the checkout read, which under the read restriction is refused and stops the role (fail-safe, never a half-written or wrong read). This is what "atomic swap" means for E (#938 scope bullet 4): no half-written mirror is ever visible.
+
+- **What N2 said that stands.** The guard lives in the Module, so both callers get it (Locality). Nothing is written, stamped, copied or swapped through a link (the link row), the self-link included. N2's last sentence, a swap through "a link to a sibling such as `.claude/sdg-<stamp>/`", is superseded: the copy is always a real directory, so the copy form, N7's `foreign` rule and #938 agree. N1 and N3-N8 stand unchanged.
+
+Rejected: an always-link copy (`.claude/sdg -> sdg-<stamp>/`, swapped by renaming a new link over the old). git records a link as a file, so after a rollback rewrote the managed block every adopter's `.claude/sdg` would show as untracked and `git add -A` would commit a dangling link; M3's inner `.gitignore` cannot cover a link. Renaming a link over a link needs `rename(2)` without following, which macOS `mv` (no `-T`) does not offer in the shell. N8 accepts that cost for this repository only.
+
+Cost [A]: no item added. About 2 scenarios more inside #937 and #938 (a regular file at the entry; a held lock).
+
+##### Falsifying check of the finding, and how this addendum meets it
+
+Finding: "At the new head, A98 states what `sync_mirror` does when `.claude/sdg` is absent in a non-self project. That statement and the 'Violated when' list both allow `adopt.sh`'s first creation of the copy below `.claude/`. #937's scope bullet and AC1 no longer contradict each other on that case."
+- Absent, non-self project: N2a row 1, column 1: `adopt.sh` creates the copy by staging below `.claude/` and renaming it to the absent entry (N2b steps 4 and 6).
+- "Violated when" below replaces addendum 3's first clause. It forbids writes under or through the entry and allows the creation, which writes only inside the staging directory and renames it to an absent entry.
+- #937: the change below replaces its N2 bullet (line 16) with N2a and N2b, which state the creation that line 10 and AC1 require.
+
+##### Build items: changes for Product
+
+The issues are not edited here. Product makes these changes:
+- **#937 (mirror and `adopt.sh`).**
+  - Scope in, the write-guard bullet (line 16) is replaced by: "`sync_mirror` follows A98 add. 4 N2a and N2b. It classifies `.claude/sdg` without following it (absent, real directory, link, other) and writes bytes only inside a staging directory `.claude/sdg.stage.<pid>` that it created in this call, under the lock `.claude/sdg.lock`. It creates the copy by renaming the staging directory to an absent `.claude/sdg` (caller `adopt.sh` only) and refreshes a real directory by two renames. It writes nothing, and prints nothing from the hook, when `.claude/sdg` is a link (the self-link included). It writes nothing when `.claude/sdg` is anything else, or when `.claude` is not a real directory of the project, and reports that in one line."
+  - Open question 1: `adopt.sh` stages and renames exactly as the hook does (N2a). The stamp's content stays open for Planning.
+  - AC1 gets: "And no `.claude/sdg.stage.*`, `.claude/sdg.old.*` or `.claude/sdg.lock` remains, and a second run changes nothing."
+  - AC9 gets two more Given states: `.claude/sdg` is a regular file, and `.claude` is a link to a directory outside the project. Then, for both, nothing outside them changes and `adopt.sh` prints one line.
+  - Falsifying check: add "or `adopt.sh` does not create `.claude/sdg/` where it is absent in a project that is not the checkout".
+- **#938 (refresh and drift).**
+  - Scope in, the first bullet: "for a project whose `.claude/sdg` resolves physically strictly below `<project>/.claude/` (N2)" becomes "for a project whose `.claude/sdg` is a real directory, not a link, in a real `.claude` (A98 add. 4 N2a)". The rest of the bullet stands.
+  - Scope in, the atomic-swap bullet: "atomic swap" becomes "staged copy, two renames under `.claude/sdg.lock` (N2b): a role sees the old complete mirror, the new complete one, or no mirror for the length of two renames, never a half-written one".
+  - Open question 2: answered, a lock (N2b step 2).
+  - New AC: given a migrated project with `.claude/sdg.lock` present, when a session starts, then the mirror is unchanged and the hook prints one line naming the lock.
+- **#936, #939, #940:** no change from this addendum.
+
+##### AC consistency
+
+#920 and #925 ACs: none contradicted or narrowed. #938's "atomic swap" is defined by N2b (no half-written state; a two-rename window with no entry), which narrows the item's wording; that is a recommendation to Product above, not an amendment.
+
+**Violated when** (replaces addendum 3's first clause; its other clauses and those of A98 and addenda 1 and 2 stand): `sync_mirror` writes a byte anywhere but inside a staging directory it created in the same call; it renames onto an existing `.claude/sdg`, writes under or through `.claude/sdg`'s current path, or creates a link there; it acts on a link or a non-directory at `.claude/sdg`, or when `.claude` is not a real directory of the project; it runs without holding `.claude/sdg.lock`; the SessionStart hook creates `.claude/sdg` where it is absent; `adopt.sh` in a project that is not the checkout leaves an absent `.claude/sdg` absent; or a staging, old-copy or lock directory remains after a call that completed.
