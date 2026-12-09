@@ -1318,20 +1318,38 @@ def role_contracts_mutants(scenario):
 
 
 def ordinary_source_mutants(scenario):
-    # #735 (D9): a one-byte change to each of the three hashed sources must fail
-    # the scenario; the unchanged scratch copy is the control and must pass.
+    # #735 (D9) and #931 (A90 addendum 4): run every mutation through the
+    # scenario with the same digest and restore the original after each run.
     with tempfile.TemporaryDirectory(prefix='mr646-ordinary-') as tmp:
         root=Path(tmp)/'repo'
         copy_tracked(ROOT,root)  # tracked files only, no .git: the hash arm runs no git
         structure_assert(root,scenario)
         for path in ORDINARY_SOURCE_SHA256:
-            data=(root/path).read_bytes()
-            check(len(data)>0,'S'+scenario+'/ordinary-source '+path+' is empty')
-            (root/path).write_bytes(bytes([data[0]^1])+data[1:])
-            try: structure_assert(root,scenario)
-            except Failure: print('KILLED S'+scenario+'/ordinary-source one-byte '+path)
-            else: raise Failure('SURVIVED S'+scenario+'/ordinary-source one-byte '+path)
-            (root/path).write_bytes(data)
+            source=root/path
+            data=source.read_bytes()
+            check(data,'S'+scenario+'/ordinary-source '+path+' is empty')
+            variants=[('one-byte',bytes([data[0]^1])+data[1:])]
+            if path=='lib/model-record.sh':
+                code_line=b'  local who reason scope\n'
+                check(data.count(code_line)==1,'S'+scenario+'/ordinary-source code line must occur once: '+path)
+                variants.extend([
+                    ('code-line edit',data.replace(code_line,b'  local who reason scope extra\n',1)),
+                    ('code-line deletion',data.replace(code_line,b'',1)),
+                    ('function append',data+b'\nlater_feature() { :; }\n'),
+                ])
+            for label,mutant in variants:
+                check(mutant!=data,'S'+scenario+'/ordinary-source mutation did not change '+path)
+                source.write_bytes(mutant)
+                try:
+                    structure_assert(root,scenario)
+                except Failure as exc:
+                    check(str(exc)=='ordinary floor/marker source changed: '+path,
+                          'S'+scenario+'/ordinary-source unexpected diagnostic for '+path+': '+str(exc))
+                    print('KILLED S'+scenario+'/ordinary-source '+label+' '+path)
+                else:
+                    raise Failure('SURVIVED S'+scenario+'/ordinary-source '+label+' '+path)
+                finally:
+                    source.write_bytes(data)
         structure_assert(root,scenario)
 
 
@@ -1377,33 +1395,6 @@ def role_contracts_wiring_mutant(scenario):
         print('KILLED S'+scenario+'/role-contracts wiring-deleted mutant')
 
 
-def lib_code_lines(data):
-    # Code lines only: blank lines and lines whose first non-blank byte is '#' are ignored.
-    return [l for l in data.splitlines() if l.strip() and not l.lstrip().startswith(b'#')]
-
-
-def lib_code_survives(original,current):
-    """A90 addendum 1 D3: every code line of lib/model-record.sh at A survives unchanged; additions pass."""
-    from collections import Counter
-    return not (Counter(lib_code_lines(original))-Counter(lib_code_lines(current)))
-
-
-def lib_survival_controls(original,current):
-    from collections import Counter
-    lines=current.splitlines(keepends=True)
-    # A code line that occurs as often in A as now, so one edit or deletion is a real loss.
-    was,now=Counter(lib_code_lines(original)),Counter(lib_code_lines(current))
-    i=[n for n,l in enumerate(lines) if l.strip() and not l.lstrip().startswith(b'#') and
-       was[l.rstrip(b'\r\n')]>0 and was[l.rstrip(b'\r\n')]==now[l.rstrip(b'\r\n')]][-1]
-    changed=lines[:i]+[lines[i].rstrip(b'\n')+b' MUTANT\n']+lines[i+1:]
-    deleted=lines[:i]+lines[i+1:]
-    added=lines+[b'\nlater_feature() {\n  printf \'added\\n\'\n}\n']
-    check(not lib_code_survives(original,b''.join(changed)),'S659/D3 control: a changed lib code line must FAIL the survival pin')
-    check(not lib_code_survives(original,b''.join(deleted)),'S659/D3 control: a deleted lib code line must FAIL the survival pin')
-    check(lib_code_survives(original,b''.join(added)),'S659/D3 control: an added lib function must PASS the survival pin')
-    print('CONTROL: S659/D3 lib/model-record.sh survival pin: changed and deleted fail, added function passes')
-
-
 def structure_assert(root,scenario):
     skill=(root/'skills/merge-risk-panel/SKILL.md').read_bytes()
     review=(root/'skills/merge-risk-panel/RISK-REVIEW.md').read_bytes()
@@ -1421,17 +1412,12 @@ def structure_assert(root,scenario):
         for path in ('skills/role-contracts/SKILL.md','lib/model-record.sh','skills/pre-merge-review/model-record-emit.sh','skills/model-choice/SKILL.md'):
             if path=='skills/role-contracts/SKILL.md':
                 role_contracts_assert((root/path).read_bytes(),scenario)
-            elif path=='lib/model-record.sh':
-                # A90 addendum 1 D3 (#759): the marker code survives; the lib may gain code.
-                original=subprocess.check_output(['git','-C',str(ROOT),'show',A+':'+path])
-                current=(root/path).read_bytes()
-                check(lib_code_survives(original,current),'ordinary floor/marker source changed: '+path)
-                lib_survival_controls(original,current)
             else:
                 check(hashlib.sha256((root/path).read_bytes()).hexdigest()==ORDINARY_SOURCE_SHA256[path],'ordinary floor/marker source changed: '+path)
         marker=subprocess.run(['bash',str(root/'skills/pre-merge-review/model-record-emit.sh'),'--role','Developer','--stage','Implementation',
-                               '--model','lab-x-1'],capture_output=True,text=True)
-        check(marker.returncode==0 and marker.stdout.strip()==MARK%('Implementation','lab-x-1'),'model-record marker gained an effort or changed')
+                               '--model','lab-x-1'],capture_output=True)
+        expected=(MARK%('Implementation','lab-x-1')+'\n').encode()
+        check(marker.returncode==0 and marker.stdout==expected,'model-record marker gained an effort or changed')
     if scenario=='620':
         text=skill.decode()
         for clause in ('all lapse rules','verbatim words for that exact PR/decision','human-path merge','Work items into release branches','Delegation changes','Human-only recovery'):

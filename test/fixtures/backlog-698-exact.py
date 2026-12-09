@@ -1,4 +1,4 @@
-"""QA's exact four-pair A78 freeze on the shared #706 table base, then the A80, A77, #735 and #699 allowances in order."""
+"""QA's exact four-pair A78 freeze on the shared #706 table base, then the A80, A77, #735, #699 and A92 allowances in order."""
 import json
 from pathlib import Path
 import runpy
@@ -49,22 +49,6 @@ assert a77[path] == [[a77_old, a77_new]], 'S849: A77 pair differs from the accep
 expected_807 = expected
 expected = apply_exact(expected_807, a77[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 695)), link2) == expected, 'S849: A77 chain differs from composed prefix'
-<<<<<<< HEAD
-# #762 / A92 D4 (addendum 3): the read-restriction and literal-path paragraphs, one count-1 pair in
-# Shared after the Finding-facts paragraph, applied last. Held in its own JSON, not learned from the file.
-a762 = json.loads((root / 'test/fixtures/backlog-762-substitutions.json').read_text())['changes']
-assert list(a762) == [path] and len(a762[path]) == 1, 'S849: A92 allowance is exactly one pair on SKILL.md'
-expected_695 = expected
-expected = apply_exact(expected_695, a762[path])
-assert apply_exact(apply_exact(original, table['compose'](path, 762)), link2) == expected, 'S849: A92 chain differs from composed prefix'
-actual = (root / 'skills/role-contracts/SKILL.md').read_bytes()
-assert actual == expected, 'S849: candidate differs from the A78, A80, A77 and A92 exact allowances'
-expected_a762 = expected
-expected = expected_695
-assert expected_698 != expected_807 and expected_807 != expected, 'S849: paragraph or QA-scope control escaped'
-assert expected.replace(a80_new.encode(), a80_old.encode(), 1) == apply_exact(expected_698, a77[path]), 'S849: A80 reverse control escaped'
-assert expected.replace(a77_new.encode(), a77_old.encode(), 1) == expected_807, 'S849: A77 reverse control escaped'
-=======
 # #735 / A97 addendum 2 (JSON) and addendum 4 finding 5: the one model-record sentence pair of the
 # role-contracts skill, written out here (copied from addendum 2's JSON, never derived from the pair
 # file) so the pin does not trust the pair file.
@@ -117,20 +101,25 @@ assert a699[path] == [[a699_old, a699_new]], 'S849: A97 addendum 6 pair differs 
 expected_735 = expected
 expected = apply_exact(expected_735, a699[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 699)), link2) == expected, 'S849: #699 chain differs from composed prefix'
+# #762 / A92 D4 (addendum 3): the read-restriction and literal-path paragraphs, one count-1 pair in
+# Shared after the Finding-facts paragraph, applied last. Held in its own JSON, not learned from the file.
+a762 = json.loads((root / 'test/fixtures/backlog-762-substitutions.json').read_text())['changes']
+assert list(a762) == [path] and len(a762[path]) == 1, 'S849: A92 allowance is exactly one pair on SKILL.md'
+expected_699 = expected
+expected = apply_exact(expected_699, a762[path])
+assert apply_exact(apply_exact(original, table['compose'](path, 762)), link2) == expected, 'S849: A92 chain differs from composed prefix'
 actual = (root / 'skills/role-contracts/SKILL.md').read_bytes()
-assert actual == expected, 'S849: candidate differs from the A78, A80, A77, #735 and #699 exact allowances'
-assert expected_698 != expected_807 and expected_807 != expected_695 and expected_695 != expected_735 and expected_735 != expected, 'S849: paragraph, QA-scope, #735 or #699 control escaped'
+assert actual == expected, 'S849: candidate differs from the A78, A80, A77, #735, #699 and A92 exact allowances'
+assert expected_698 != expected_807 and expected_807 != expected_695 and expected_695 != expected_735 and expected_735 != expected_699, 'S849: paragraph, QA-scope, #735 or #699 control escaped'
 assert expected_695.replace(a80_new.encode(), a80_old.encode(), 1) == apply_exact(expected_698, a77[path]), 'S849: A80 reverse control escaped'
 assert expected_695.replace(a77_new.encode(), a77_old.encode(), 1) == expected_807, 'S849: A77 reverse control escaped'
 assert expected_735.replace(a735_new.encode(), a735_old.encode(), 1) == expected_695, 'S849: #735 reverse control escaped'
-assert expected.replace(a699_new.encode(), a699_old.encode(), 1) == expected_735, 'S849: #699 reverse control escaped'
+assert expected_699.replace(a699_new.encode(), a699_old.encode(), 1) == expected_735, 'S849: #699 reverse control escaped'
 assert expected_735 != actual, 'S849: #699 omission control escaped'
 assert expected_695 != actual, 'S849: #735 omission control escaped'
->>>>>>> origin/main
 assert expected_807 != actual, 'S849: A77 omission control escaped'
-assert expected_695 != actual and expected_a762 == actual, 'S849: A92 omission control escaped'
-assert actual.replace(a762[path][0][1].encode(), a762[path][0][0].encode(), 1) == expected_695, 'S849: A92 reverse control escaped'
-assert actual + b'X' != expected_a762, 'S849: A92 extra-byte control escaped'
+assert expected_699 != actual, 'S849: A92 omission control escaped'
+assert actual.replace(a762[path][0][1].encode(), a762[path][0][0].encode(), 1) == expected_699, 'S849: A92 reverse control escaped'
 for omitted in range(len(pairs)):
     mutant = source
     for index, (old, new) in enumerate(pairs):
@@ -140,8 +129,4 @@ for omitted in range(len(pairs)):
 for old, new in pairs:
     assert expected.replace(new.encode(), old.encode(), 1) != expected, 'S849: reverse control escaped'
 assert expected + b'X' != expected, 'S849: extra-byte control escaped'
-<<<<<<< HEAD
-print('S849: four exact A78 substitutions plus A80, A77 and A92 pairs, all mutation controls passed')
-=======
-print('S849: four exact A78 substitutions plus A80, A77, #735 and #699 pairs, all mutation controls passed')
->>>>>>> origin/main
+print('S849: four exact A78 substitutions plus A80, A77, #735, #699 and A92 pairs, all mutation controls passed')

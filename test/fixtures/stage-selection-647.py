@@ -115,17 +115,13 @@ RULES = {534: [('canonical panel subsection', '### Stage-selection panel'),
         'posting|without.{0,30}posting|before.{0,20}skip)'),
        ('panel-name acceptance not permission', 'panel name.{0,160}not permission')]}
 SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e3837105d5bb9faa64505',
-<<<<<<< HEAD
  # Previous lib/model-record.sh snapshot: 0348c95cd8f1347cf893b688c65dec9e2ba2d6dbe65826d72e40d7144875e870
  # #759 (A90 addenda 1 D1 and 2): re-pinned to the final bytes at c6fe0f8 (= b599b87).
+ # #931 (A90 addendum 4): retain the #759 digest pending approval of the merged source.
  'lib/model-record.sh': 'f906f2e42f254438fd83adecc5819ce39a6a699689f54755ce540f61bb67d6ea',
  # Previous pipeline-override.sh snapshot: a107b7379b33e5f25225a9f8c5bce54fd93727f85f9c496d1e590d7bdb4b4998
  # #759 (A90 addenda 1 D1 and 2): re-pinned to the final bytes at c6fe0f8 (= b599b87).
  'pipeline-override.sh': '644be1b06ee5ec51040d3e80803017f63c5697633b65c78f57c31ad803f66132',
-=======
- 'lib/model-record.sh': '527d5a3dd652da5f5e6c297fccc2e4eab278b7ef15b5ceb8bb45e3dd7cf3898b',
- 'pipeline-override.sh': 'a107b7379b33e5f25225a9f8c5bce54fd93727f85f9c496d1e590d7bdb4b4998',
->>>>>>> origin/main
  'skills/role-contracts/ORCHESTRATOR.md': '7f9e938a251c1c8f67dc57d4bb65d6dfff14873c7fa5b7e17fdab0231cadd56e',
  'skills/role-contracts/orchestrator-rules.tsv': 'a41764d85b4392adcf557389d5d69d84fb8445750cff7bcfe8a1ad4771cd3f99',
  # Previous stamp snapshot: ef833815d861b434a555f19c302a97f52c82dca39ce524bda2b404ce406b4928

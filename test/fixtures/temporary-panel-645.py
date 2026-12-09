@@ -2181,7 +2181,6 @@ GATE828 = (
     (b"unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'",
      b"epic_causes; unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'"),
 )
-<<<<<<< HEAD
 # A90 addenda 1 D4 and 2 (#759; maintainer Q1 "as recommended", 2026-12-06;
 # RESERVED-PROTECTION EDIT, A54 D6): #759's hunks as exact count-1 pairs,
 # taken from the final bytes at c6fe0f8 (= b599b87), in file order, one line
@@ -2415,7 +2414,6 @@ SKILL759 = (
 # the candidate). Not a hooks/ path: no reserved protection is touched.
 SKILL762 = tuple((o.encode(), n.encode()) for o, n in json.loads(
     (Path(__file__).with_name('backlog-762-pmr-substitutions.json')).read_text())['changes']['skills/pre-merge-review/SKILL.md'])
-=======
 # A97 (#735; maintainer D8, option A; A97 addendum 1 item 4 and addendum 3;
 # RESERVED-PROTECTION EDIT, A54 D6): the score-table change to the Review-pair
 # paragraphs of the SKILL, the gate's Review-pair check and the emitter's
@@ -2579,28 +2577,19 @@ EMIT735 = (
      b"[ \"$have_launch\" -eq 0 ] || set -- --launch-effort \"$launch\" \"$@\"\n" +
      b"line=\"$(marker_emit \"$@\")\" || exit 2\n"),
 )
->>>>>>> origin/main
 SUBSTITUTIONS = {
     'skills/pre-merge-review/SKILL.md': (
         (b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
          b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
         (LINK2_ANCHOR, b'\n\n' + LINK2_PARAGRAPH + LINK2_ANCHOR),
-<<<<<<< HEAD
-    ) + SKILL759 + SKILL762,
-=======
-    ) + SKILL735,
->>>>>>> origin/main
+    ) + SKILL735 + SKILL759 + SKILL762,
     'hooks/agent-dispatch.py': (
         (b'("Fullstack Developer", "Developer", "Implementation")',
          b'("Developer", "Developer", "Implementation")'),
     ),
-<<<<<<< HEAD
-    'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE759,
+    'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735 + GATE759,
     'pipeline-override.sh': PO759,
-=======
-    'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735,
     'skills/pre-merge-review/model-record-emit.sh': EMIT735,
->>>>>>> origin/main
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
