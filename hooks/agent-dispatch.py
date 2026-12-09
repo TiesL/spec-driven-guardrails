@@ -49,8 +49,8 @@ MAX_INPUT_BYTES = 32 * 1024 * 1024
 MAX_PROMPT_CHARS = 4 * 1024 * 1024
 MAX_UNIT_CHARS = 64 * 1024
 MAX_UNIT_LINES = 32
-KNOWN_FLAGS = {"--role", "--stage", "--model", "--floor-basis", "--effort"}
-CONTINUABLE = re.compile(r"\s*(?:--(?:role|stage|model|floor-basis|effort)(?=[=\s]|$)|\\$)")
+KNOWN_FLAGS = {"--role", "--stage", "--model", "--floor-basis", "--effort", "--launch-effort"}
+CONTINUABLE = re.compile(r"\s*(?:--(?:role|stage|model|floor-basis|effort|launch-effort)(?=[=\s]|$)|\\$)")
 PATH_WRAPPER = re.compile(r"([\"'`])[^\s\"'`]*$")
 WORD_SPECIAL = re.compile(r"[\s'\"\\;,()&|<>]")
 DOUBLE_SPECIAL = re.compile(r'["\\\\]')
