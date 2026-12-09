@@ -504,7 +504,6 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `epic-auto-close.sh` | Closes an epic from CI once every issue naming it is closed. |
 | `pipeline-override.sh` | Posts human waiver records (OR34). From the project checkout run `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh`; first read Running the pipeline in the installed `role-contracts` skill, including Stage-selection panel and Standing human class decisions. |
 | `merge-risk-evidence.sh`, `policy/merge-autonomy.json` | Read-only merge-risk evidence and disabled proposal configuration. |
-| `lib/model-scores.sh`, `policy/MODEL-SCORES.md`, `policy/model-ids.tsv` | Model choice's lookup Module, live score table (a score per model and effort, each row with its Read date and Index version) and the runtime-id mapping; the model-record gate and `compliance-evidence.sh` check the Review pair through them. |
 | `policy/MODEL-SCORES-2026-11-11.md` | The dated score snapshot that the #646 merge-risk proposal (F71) cites; frozen, not the live table. |
 | `local-macos-evidence.sh`, `local-macos-fallback` | `run <pr>`: the full suite of a PR's GitHub merge ref on the maintainer's Mac (about 45 minutes, 90-minute timeout), published as a linked log comment chain plus one canonical v1 record comment (A83, A84). `verify <pr>`: the PR's typed CI verdict, which this repo's merge guard, `merge-preflight.sh` and `wait-for-ci.sh` use (A88). `run` accepts only the maintainer's own pull requests. `local-macos-fallback` is the on/off switch, read from `main`; see `--help`. |
 | `compliance-evidence.sh`, `role-label-staleness.sh`, `classify-review-depth.sh` | The multi-agent evidence scripts described in [Opt-in practices](#opt-in-practices). |
@@ -539,6 +538,13 @@ sibling layout, with revision and file digests in `MANIFEST`. Version-4 local
 provenance records ownership, the manifest digest and a strictly validated refresh
 transaction; the bundle is gitignored. Versions 1–3 remain readable and upgrade
 only on explicit bundle adoption.
+
+The optional bundle includes the model-record gate's lookup Module
+(`lib/model-scores.sh`), live model-and-effort score table
+(`policy/MODEL-SCORES.md`) and exact runtime-ID mapping
+(`policy/model-ids.tsv`). The full inventory is in
+[`adapters/codex/guard-bundle.list`](adapters/codex/guard-bundle.list).
+
 Only explicit `--hooks` refreshes it, preserving foreign `.codex/` files and
 reporting changed paths and old/new revisions. Default adoption retains the copy
 without refreshing it. Refresh builds and verifies staging, then atomically
