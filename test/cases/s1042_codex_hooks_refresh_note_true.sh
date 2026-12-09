@@ -14,16 +14,25 @@
 # Neither run is an observed Codex session, and the notes may not say that one was.
 # The oracles include both verdict changes and unchanged controls. The runs decide each
 # world mechanically. The step from the note's sentences to a world is a reader's, made
-# once, at the row of test/fixtures/prose-pins-977.tsv (A91 addendum 2): the Codex passage
-# of the v0.13.0 adopter paragraph (from the sentence that begins "Codex adopters (" to the
-# sentence that holds `activation: unverified`) is pinned as A41 pins a core rule, one
-# SHA-256 of its whitespace-normalized text, checked by test/fixtures/prose-pins-977.py.
-# No regex reads its meaning. Falsifiers: the passage differs from its row
-# (pin-mismatch, which prints it; pin-missing; pin-extra); a run goes the wrong way: a
-# stale or refreshed gate or guard in a world prints or does otherwise than the oracle.
-# Controls: the pin check runs on copies (a whitespace rewrap passes; a one-character edit,
-# a locator that finds nothing, a deleted row and an edited hash alone each fail by their
-# own error name).
+# once, at the row of test/fixtures/prose-pins-977.tsv (A91 addendum 2, amendment 1): the
+# adopter paragraph of the `## v0.13.0` section of CHANGELOG.md (its prose outside the bullet
+# entries, so the Codex passage from the sentence that begins "Codex adopters (" to the
+# sentence that holds `activation: unverified` and every other sentence of it) is pinned as
+# A41 pins a core rule, one SHA-256 of its whitespace-normalized text, checked by
+# test/fixtures/prose-pins-977.py. The unit is the block, not the span between two of its
+# sentences: a false verdict claim can sit in any sentence of the paragraph, and AC7's own
+# falsifier (the unqualified sentence restored) sits right after the `activation:
+# unverified` sentence, outside that span. No regex reads its meaning. Falsifiers: the
+# paragraph differs from its row (pin-mismatch, which prints it; pin-missing; pin-extra); a
+# run goes the wrong way: a stale or refreshed gate or guard in a world prints or does
+# otherwise than the oracle.
+# Controls: the pin check runs on copies, on both sides of the extent. Inside: a whitespace
+# rewrap passes; a one-character edit, the verdict sentence put at the start, right after the
+# `activation: unverified` sentence, at the end, directly before "Codex adopters (" or as a
+# new paragraph after it, and a stale-bundle sentence that shares no phrase with it, each fail
+# as pin-mismatch; a locator that finds nothing, a deleted paragraph and a deleted row fail
+# as pin-missing; an edited hash alone as pin-mismatch. Outside: an edit of a bullet entry
+# and the verdict sentence in the section above or below pass.
 #
 # The reading checklist: a reader who moves the row confirms, in the text, against the
 # world table of S1042 (A1–A5 changed, C1–C3 unchanged): the opt-in condition (a project
@@ -37,7 +46,10 @@
 # rule does with the line, and what the refreshed gate does with it; no observed Codex
 # session; "should", not "must", for both refreshes; hooks/git-guardrails still not
 # changed by this release; the managed AGENTS.md block refresh changes no merge verdict,
-# said of that refresh alone; no new code span that starts with ./ (S991 sweeps for it).
+# said of that refresh alone; no new code span that starts with ./ (S991 sweeps for it);
+# and for every other sentence of the paragraph that it makes no claim about a merge verdict,
+# a block or a waiver that the reading above does not, and that what AC5 and AC7 keep is
+# still there (the refresh steps and their clauses, "should" for both refreshes).
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -178,7 +190,7 @@ if [ "$_test_failures" -eq 0 ]; then
   echo "S1042 — A1–A5 and C1–C3 passed in both bundles, including the A4 and C2 variants."
 fi
 
-# The Codex passage of the v0.13.0 adopter paragraph is the text its row pins.
+# The adopter paragraph of the v0.13.0 section (Codex passage included) is the text its row pins.
 pinfiles=(--changelog "$changelog" --pins "$TEST_REPO_ROOT/test/fixtures/prose-pins-977.tsv")
 errors="$(python3 -I "$pins" check --units codex "${pinfiles[@]}" 2>&1)"; rc=$?
 case "$rc" in

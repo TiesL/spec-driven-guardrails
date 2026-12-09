@@ -13,8 +13,10 @@ Usage:
 Exit 2: usage error or text that cannot be found.
 
 The AC8 facts compare the code spans of a phrase with a set a generator run computed
-(A91 addendum 2, D1 (2)). The Codex passage of AC7 is not read here: codex_unit locates
-it, and test/fixtures/prose-pins-977.py pins its text (A91 addendum 2, D2).
+(A91 addendum 2, D1 (2)). The Codex passage of AC7 is not read here: it sits in the adopter
+paragraph, which adopter_unit locates and test/fixtures/prose-pins-977.py pins as a whole
+(A91 addendum 2, amendment 1: the unit is the structural block, not the span between two of
+its sentences).
 """
 import re
 import sys
@@ -98,23 +100,15 @@ def cut(text, clauses):
     return out
 
 
-# --- The Codex passage of the adopter paragraph (AC7), located and not read -----
+# --- The adopter paragraph (AC7), located and not read ---------------------------
 
-CODEX_FIRST = "Codex adopters ("
-CODEX_LAST = "activation: unverified"
-
-
-def codex_unit(path):
-    """The whitespace-normalized passage of the v0.13.0 adopter paragraph from the sentence
-    that begins `Codex adopters (` to the sentence that holds `activation: unverified`
-    (A91 addendum 2, D2); None when either sentence is not there."""
+def adopter_unit(path):
+    """The whitespace-normalized adopter text of the `## v0.13.0` section: its prose outside
+    the bullet entries (A91 addendum 2, amendment 1, AM2). One paragraph today; a prose block
+    added to the section counts too. None when the section or its prose is not there; an
+    unreadable file raises OSError, which the pin check reads as a unit that is not found."""
     with open(path, encoding="utf-8") as handle:
-        sentences = cut(adopter_text(section_lines(handle.read())), False)
-    first = next((i for i, s in enumerate(sentences) if s.startswith(CODEX_FIRST)), None)
-    if first is None:
-        return None
-    last = next((i for i in range(first, len(sentences)) if CODEX_LAST in sentences[i]), None)
-    return None if last is None else norm(" ".join(sentences[first:last + 1]))
+        return adopter_text(section_lines(handle.read())) or None
 
 
 # --- AC8: what the entries call generated copies ---------------------------
