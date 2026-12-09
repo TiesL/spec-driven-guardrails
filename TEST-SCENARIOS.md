@@ -17314,3 +17314,35 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Counterexamples: the #735 floor sentence says "not qualitatively"; it names OR29 or OR31 as stating a floor score; it credits `pre-merge-review` with each stage's floor; the Codex sentence says `pending-changes.sh` with no `<project>`; the floor sentence, the Codex "not run at start" sentence or "the two questions" is deleted (each deletion fails its own guard, so no arm passes on an empty match).
 - Red-before-green: red at release head `3a5371b` (the #735 entry says "not qualitatively" and names OR29 and OR31; the Codex sentence has no `<project>`), green once the #943 wording fix is merged.
 - Seam: the text of one CHANGELOG section and the ORCHESTRATOR.md rule lines; case `test/cases/s1030_changelog_v0_12_0_notes.sh`.
+
+### S1052 — `test/run.sh` names a worker pipeline ended by a signal, its signal and its never-started count, and exits nonzero (#983 AC4)
+**Covers:** F1, F80
+- Given: an isolated copy of the runner (`test/fixtures/runner829.sh`) with one worker (`TEST_JOBS=1`) and six fixture cases `c01` to `c06`. `c01` passes. `c02` finds its own pipeline's `xargs` as its worker's parent, refuses unless that `xargs` is a child of the copied runner (never the outer runner's `xargs`), and sends it TERM by pid. `c03` to `c06` therefore never start.
+- When: the runner runs unselected and finishes.
+- Then: it exits nonzero, and exactly one output line says how many selected cases never started; that line names the worker pipeline (`pipeline` or `xargs`), the signal (`TERM` or status `143`) and the count `4` next to `never started`. The wording is otherwise free.
+- Red-before-green: red on main `7c0abdf` (no line says that cases never started). The nonzero exit is behaviour main already has (it exits 1 there), pinned so a fix keeps it.
+- Seam: the runner's CLI (exit status and combined output); case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
+
+### S1053 — an ended worker pipeline causes no file-read error for a case that never started (#983 AC4)
+**Covers:** F1, F80
+- Given: the S1052 run.
+- When: its output at the runner's exit is read.
+- Then: it contains no `No such file or directory`. How never-started cases are counted in `Tests:` and `Cases run:` is not asserted (AC4 is silent on failure-path counts).
+- Red-before-green: red on main `7c0abdf` (`cat: …/c03.log: No such file or directory`).
+- Seam: the runner's CLI; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
+
+### S1054 — no case worker the runner started is running when it prints its summary or exits (#983 AC4)
+**Covers:** F1, F80
+- Given: the S1052 run, where `c02` keeps running after it signalled `xargs`. While it runs, `c02` watches the runner's output for its `Tests:` summary; if the summary appears it marks that and holds until the test releases it after the checks below (bounded), so a runner that does not wait is caught with no timing race.
+- When: the runner exits.
+- Then: the summary never appeared while `c02` was running; `c02` had finished; and `c02`'s worker (`$PPID` of `c02`, recorded by `c02`) is not a live process (gone or a zombie). The runner signals no worker: `c02` exits 0 on its own. This makes no claim about a case process whose worker an outside signal killed (the AC4 limit).
+- Red-before-green: red on main `7c0abdf` (the summary appears while `c02` runs, and its worker is alive at exit).
+- Seam: the runner's CLI and its started workers, observed from inside the started case; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
+
+### S1055 — a worker pipeline that ends with a nonzero status is reported with that status; the success path and an ordinary failing run are unchanged (#983 AC4, AC5)
+**Covers:** F1, F80
+- Given: (a) the S1052 setup, except that `c02` kills its own worker with KILL and exits 0, so `xargs` ends with a nonzero status and no signal of its own; the expected status is probed on the same machine from a plain `xargs` whose command is killed with KILL (1 for macOS's BSD `xargs`, 125 for GNU). (b) separately, three passing cases with the fixture's default two workers. (c) separately, three cases of which the second exits 7, with one worker, so every case runs (BSD `xargs` then also exits 1).
+- When: the runner runs unselected in each.
+- Then: (a) it exits nonzero; exactly one line says how many selected cases never started, names the worker pipeline, gives `status <probed value>` and the count `4`; a line says that started case `c02` (or `1` started case) ended without a status; no `No such file or directory` appears. (b) it exits 0 with exactly one `Tests: 3 passed.` and exactly one `Cases run: 3` line, the lines `local-macos-evidence.sh` parses, and no line mentions `never started` or `pipeline`. (c) it exits 1 and no line mentions `never started` or `pipeline`.
+- Red-before-green: (a) is red on main `7c0abdf` (no never-started line, no ended-without-status line, `No such file or directory`); its nonzero exit is main's behaviour. (b) and (c) pin behaviour main already has and are green there.
+- Seam: the runner's CLI; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
