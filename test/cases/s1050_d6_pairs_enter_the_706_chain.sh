@@ -48,7 +48,7 @@ for path, pairs in doc["changes"].items():
     p = os.path.join(root, path)
     data = open(p, encoding="utf-8").read()
     for old, new in pairs:
-        if new in data or (path.endswith("scenarios.md") and new[:-len("## Intended changes\n")] in data):
+        if new in data or (path.endswith("scenarios.md") and new[:-len("## Intended changes")] in data):
             continue  # a file that carries the pair already is left as it is
         assert data.count(old) == 1, (path, old[:50])
         data = data.replace(old, new, 1)

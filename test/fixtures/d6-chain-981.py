@@ -114,7 +114,9 @@ def literals(doc):
             out.append("pair-tsv: the %s row pair must append %s to the covered_by cell" % (rid, add))
     # the scenario file: the section before Intended changes, then the two items after OB104
     old, new = c[SC][0]
-    if old != "## Intended changes\n" or not new.startswith(SECTION) or not new.endswith("## Intended changes\n"):
+    # The heading is the old side without its newline: the #832 pair already folded into the #706 pair
+    # ends on the heading text, so only an old side inside that text enters the one chain pair (S725).
+    if old != "## Intended changes" or not new.startswith(SECTION) or not new.endswith("## Intended changes"):
         out.append("pair-scenarios: the section pair must insert the #981 section before Intended changes")
     elif new.count("\n### OB105 \u00b7 OR46, OR48\n") != 1 or new.count("\n### OB106 \u00b7 OR46\n") != 1 \
             or new.count("\n### OB") != 2:
@@ -156,8 +158,8 @@ def carries(root, doc):
             data = f.read()
         for old, new in c[path]:
             n = data.count(new)
-            if path == SC and old == "## Intended changes\n":
-                n = data.count(new[:-len("## Intended changes\n")])  # the section itself
+            if path == SC and old == "## Intended changes":
+                n = data.count(new[:-len("## Intended changes")])  # the section itself
             if n != 1:
                 out.append("file-carries: %s holds the #981 text %d times, expected 1: %s"
                            % (path, n, new.splitlines()[0][:70]))
