@@ -15034,7 +15034,7 @@ repeated slug gets `-1`, `-2` in document order.
 
 ## #758 — adoption templates carry no dangling references (release/742; F1, F4, F13)
 
-### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1, decision 5)
+### S780 — Adopted template copies resolve or qualify references and identify the subject of historical prose (#758 AC1, decision 5 and #806 AC1–AC3)
 **Covers:** F1
 - Given: a sandbox copy of this repo and a fresh git project (`fresh_project`)
   with an executable `check`, adopted with the copy's `adopt.sh`; then
@@ -15046,7 +15046,9 @@ repeated slug gets `-1`, `-2` in document order.
   byte-identical copy in the project; those copies are the scanned set. A
   template without one fails `S780/not-scaffolded:<template>`. A template
   `adopt.sh` stops copying needs a QA amendment, not a smaller scan.
-- When: each line of each scanned copy is read.
+- When: each line of each scanned copy is read for reference tokens and
+  each prose sentence is read across whitespace and comment-line wrapping,
+  preserving sentence and paragraph boundaries and physical line locations.
 - Then (issues): every `#<digits>` not directly preceded by a letter, digit,
   `_` or `&` is written `TiesL/spec-driven-guardrails#<digits>`; any other
   fails `S780/issue:<copy>:<line>:#<digits>`. A `spec-driven-guardrails`
@@ -15086,6 +15088,23 @@ repeated slug gets `-1`, `-2` in document order.
   in `.github/workflows/ci.yml` (the project's own optional manifest that the
   steps are conditioned on, and the binary the step before unpacks). Adding
   one is a QA amendment of this scenario.
+- Then (prose): in every copied template, including script and CI comments,
+  issue-template comments and Markdown prose, `this repo`, `this repository`
+  and `this work item` must identify their referent as spec-driven-guardrails
+  or a work item belonging to it in the same sentence. Introductory prose
+  that directly scopes the claim and identifying parentheses qualify.
+  Qualified issue tokens, Markdown source links, textual pointers such as
+  `(see spec-driven-guardrails F13)`, unrelated mentions and separate
+  sentences supply no subject identification. Report each unqualified
+  occurrence as `S780/prose:<copy>:<starting line>:<phrase>`.
+- Then (adopter-local prose): allow the work-item issue template's
+  `Covers:` explanation and the missing-verifier runtime diagnostic in
+  `wait-for-ci.sh` by their specific content.
+- Then (production preservation for #806): compare nonblank, non-comment
+  lines in `check-traceability.sh`, its template twin and
+  `templates/check-pr-issue-link.sh` to the recorded integration base.
+  The executable lines and interpreter directives match the base, and the
+  two traceability scripts are byte-identical.
 - Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: 12 path failures
   (`PRD.md`: `nfr/`, `./generate-prd-block`, `CHANGES.md`, `CLAUDE.md`;
   `ARCHITECTURE.md`: `ARCHITECTUUR.md`, `CLAUDE.md`; `ci.yml`: `adopt.sh`,
@@ -15109,6 +15128,18 @@ repeated slug gets `-1`, `-2` in document order.
   `` and `AC9` appended pass (placeholder and label), while `S99` fails (not
   in the exempt set); a new `templates/EXTRA.md` fails
   `S780/not-scaffolded`.
+- Prose falsifiers (#806): restore each of the three base historical
+  sentences independently in corrected scratch fixtures. The parallel-suite
+  sentence, the 27 issue-less PRs sentence and the release-PR sentence with
+  wrapped `this` / `repo's` each fail at the phrase's starting line despite
+  their citations. Independently append each phrase to script, CI and
+  issue-template comments and require the file and line in the failure.
+  The three accepted pairs from #806 distinguish prose identification
+  from citation-only naming with and without wrapping. Also check Markdown
+  source links, identifying and source-pointer parentheses, unrelated
+  same-sentence mentions and separate sentences. Both adopter-local
+  occurrences pass and added history in each of their files fails.
+  Changing an executable statement in scratch fails the base comparison.
 - Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
 
 ### S781 — The Deployability text is fixed in its `nfr/` source and the generated block stays in sync (#758 AC1)

@@ -2,7 +2,9 @@
 # S780-S782 — Adoption templates carry no dangling references (#758).
 # S780: every reference in a freshly adopted project's template copies
 # resolves there or is qualified as a spec-driven-guardrails reference
-# (AC1, decision 5). S781: the Deployability text is fixed in its nfr/
+# (#758 AC1, decision 5). Historical prose identifies its subject and
+# the production scripts retain their executable lines (#806 AC1–AC3).
+# S781: the Deployability text is fixed in its nfr/
 # source and the generated block stays in sync (AC1). S782: no template
 # names another project of the maintainer's (AC2).
 # Covers: F1, F4
@@ -86,6 +88,95 @@ issue_re = re.compile(r"(?<![A-Za-z0-9_&])#([0-9]+)")
 run_re = re.compile(r"[A-Za-z0-9_./*-]+")
 url_re = re.compile(r"\S*://\S*")
 spec_re = re.compile(r"(?<![A-Za-z0-9_./#$-])[A-Z]{1,2}[0-9]+[a-z]?(?![A-Za-z0-9_])")
+deictic_re = re.compile(r"\bthis (repository|repo|work item)\b", re.I)
+citation_re = re.compile(
+    r"\[[^\]]+\](?:\([^)]*\)|\[[^\]]*\])"
+    r"|(?:[\w.-]+/)?spec-driven-guardrails#\d+"
+    r"|\(\s*see\s+[^)]*\)"
+    r"|https?://[^\s)\]>]*[^\s)\]>.,!?;:]",
+    re.I,
+)
+sentence_end_re = re.compile(r"""[.!?]+["'”’)\]]*(?= |$)""")
+scope_re = re.compile(r"^In spec-driven-guardrails, [^;]*$", re.I)
+repo_identity_re = re.compile(
+    r"^(?: \(spec-driven-guardrails\)| is (?:the )?spec-driven-guardrails\b)",
+    re.I,
+)
+work_item_identity_re = re.compile(
+    r"^(?: \(in spec-driven-guardrails\)| (?:in|belongs to) spec-driven-guardrails\b)",
+    re.I,
+)
+
+# Each block joins wrapped text and keeps the original character ranges for
+# line reporting. Blank lines and comment delimiters end a block.
+def prose_blocks(lines):
+    block = []
+    previous_kind = None
+    for num, line in enumerate(lines, 1):
+        body = line.strip()
+        kind = "hash" if body.startswith("#") else "text"
+        if kind == "hash":
+            body = body.lstrip("#").strip()
+        text = " ".join(body.split())
+        if not text or kind != previous_kind or text.startswith("<!--"):
+            if block:
+                yield block
+            block = []
+        if text.startswith("<!--"):
+            text = text[4:].strip()
+        text, end, after = text.partition("-->")
+        if text.strip():
+            block.append((num, text.strip()))
+        if end:
+            if block:
+                yield block
+            block = [(num, after.strip())] if after.strip() else []
+        previous_kind = kind
+    if block:
+        yield block
+
+def adopter_local_lines(rel, lines):
+    if rel == ".github/ISSUE_TEMPLATE/work-item.md":
+        covers = [
+            "<!--",
+            "**Covers:** names what this work item realizes: functionality from",
+            "PRD.md and scenarios from TEST-SCENARIOS.md, comma-separated, e.g.",
+        ]
+        stripped = [line.strip() for line in lines]
+        return {i + 2 for i in range(len(lines)) if stripped[i:i + len(covers)] == covers}
+    if rel == "wait-for-ci.sh":
+        diagnostic = (
+            'echo "wait-for-ci: $verifier is missing or not executable — '
+            'can\'t judge CI in this repository." >&2'
+        )
+        return {num for num, line in enumerate(lines, 1) if line.strip() == diagnostic}
+    return set()
+
+def prose_failures(rel, lines):
+    local_lines = adopter_local_lines(rel, lines)
+    for block in prose_blocks(lines):
+        text = " ".join(line for _, line in block)
+        if not deictic_re.search(text):
+            continue
+        # Mask evidence at equal width. The original text still supplies
+        # the candidate matches, including any phrase inside a link.
+        prose = citation_re.sub(lambda m: "~" * len(m[0]), text)
+        boundaries = [0] + [m.end() for m in sentence_end_re.finditer(prose)] + [len(text)]
+        for start, end in zip(boundaries, boundaries[1:]):
+            for match in deictic_re.finditer(text, start, end):
+                position = match.start()
+                for num, line in block:
+                    if position < len(line):
+                        break
+                    position -= len(line) + 1
+                if num in local_lines:
+                    continue
+                identity = work_item_identity_re if match[1].lower() == "work item" else repo_identity_re
+                if scope_re.fullmatch(prose[start:match.start()].lstrip()):
+                    continue
+                if identity.match(prose[match.end():end]):
+                    continue
+                yield "S780/prose:%s:%d:%s" % (rel, num, match[0].lower())
 
 def ignored(rel):
     return subprocess.run(["git", "-C", project, "check-ignore", "-q", "--", rel],
@@ -103,6 +194,7 @@ def resolves(token):
 for rel in scanned:
     with open(os.path.join(project, rel), encoding="utf-8", errors="replace") as f:
         lines = f.read().split("\n")
+    failures.extend(prose_failures(rel, lines))
     for num, line in enumerate(lines, 1):
         qualified = QUAL in line
         for m in issue_re.finditer(line):
@@ -155,10 +247,188 @@ EOF
 copy="$(sandbox_copy_repo copy)"
 project="$(adopt_full "$copy" adopted 2>"$SANDBOX/adopt.err")"
 [ -s "$SANDBOX/adopt.err" ] && fail "S780 — adopt.sh failed on the sandbox copy"
-out="$(s780_scan "$copy" "$project")"
+out="$(s780_scan "$copy" "$project")" || fail "S780 — template scan could not run"
 if [ -n "$out" ]; then
   fail "S780 — template copies carry dangling or unqualified references:"
   printf '%s\n' "$out" | sed 's/^/      /' >&2
+fi
+
+# ---- #806 AC3: compare the production scripts to the recorded base ------
+base=7c0abdf73436edef40482ae3bfc73af2bf30eaa1
+base_dir="$SANDBOX/base"
+production_scripts=(check-traceability.sh templates/check-traceability.sh templates/check-pr-issue-link.sh)
+ac3_failures_before=$_test_failures
+mkdir -p "$base_dir/templates"
+for path in "${production_scripts[@]}"; do
+  git -C "$TEST_REPO_ROOT" show "$base:$path" > "$base_dir/$path" || exit 1
+done
+
+executable_lines() {
+  # Keep the interpreter directive and the exact text of non-comment lines.
+  LC_ALL=C awk 'NR == 1 && /^#!/ { print; next } !/^[[:space:]]*(#|$)/' "$1"
+}
+
+matches_base() {
+  local path="$1" candidate="$2"
+  executable_lines "$base_dir/$path" > "$SANDBOX/base-executable" || return 2
+  executable_lines "$candidate/$path" > "$SANDBOX/candidate-executable" || return 2
+  cmp -s "$SANDBOX/base-executable" "$SANDBOX/candidate-executable"
+}
+
+for path in "${production_scripts[@]}"; do
+  matches_base "$path" "$copy"
+  case $? in
+    0) ;;
+    1) fail "S780 AC3 — executable lines differ from $base in $path" ;;
+    *) fail "S780 AC3 — could not compare $path to $base" ;;
+  esac
+done
+cmp -s "$copy/check-traceability.sh" "$copy/templates/check-traceability.sh" \
+  || fail "S780 AC3 — traceability twins differ"
+
+# ---- #806 AC1–AC2: independent controls in a corrected scratch adoption --
+# Derive these two control templates from the pinned base so the same original
+# sentences can be restored after the production corrections have landed.
+pcopy="$(sandbox_copy_repo prose)"
+pt="$pcopy/templates"
+sed '194s/this repo/spec-driven-guardrails/' "$base_dir/templates/check-traceability.sh" \
+  > "$pt/check-traceability.sh"
+sed -e '11s/this work item/the spec-driven-guardrails work item/' \
+    -e "44s/this$/spec-driven-guardrails'/" -e "45s/repo's own/own/" \
+    "$base_dir/templates/check-pr-issue-link.sh" > "$pt/check-pr-issue-link.sh"
+pproject="$(adopt_full "$pcopy" prose_adopted 2>"$SANDBOX/prose-adopt.err")"
+prose_failures_before=$_test_failures
+[ -s "$SANDBOX/prose-adopt.err" ] && fail "S780 prose control — scratch adoption failed"
+
+prose_verdict() {
+  local description="$1" expected="$2" actual
+  if ! actual="$(s780_scan "$pcopy" "$pproject")"; then
+    fail "S780 prose control — scanner failed for $description"
+  elif [ "$actual" != "$expected" ]; then
+    fail "S780 prose control — $description: expected '$expected', got '$actual'"
+  fi
+}
+
+item=".github/ISSUE_TEMPLATE/work-item.md"
+ci=".github/workflows/ci.yml"
+grep -Fq 'names what this work item realizes' "$pproject/$item" \
+  || fail "S780 prose control — adopter-local Covers explanation missing"
+grep -Fq "can't judge CI in this repository." "$pproject/wait-for-ci.sh" \
+  || fail "S780 prose control — adopter-local runtime diagnostic missing"
+prose_verdict "corrected templates and both adopter-local uses" ""
+
+restore_original() {
+  local path="$1" first="$2" last="$3" line="$4" phrase="$5" template
+  template="$pt/$path"
+  cp "$template" "$SANDBOX/corrected"
+  awk -v first="$first" -v last="$last" '
+    NR == FNR { original[FNR] = $0; next }
+    FNR >= first && FNR <= last { print original[FNR]; next }
+    { print }
+  ' "$base_dir/templates/$path" "$SANDBOX/corrected" > "$template"
+  cp "$template" "$pproject/$path"
+  prose_verdict "original $path:$line restored alone" "S780/prose:$path:$line:$phrase"
+  cp "$SANDBOX/corrected" "$template"
+  cp "$template" "$pproject/$path"
+}
+
+restore_original check-traceability.sh 193 197 194 "this repo"
+restore_original check-pr-issue-link.sh 10 12 11 "this work item"
+restore_original check-pr-issue-link.sh 42 48 44 "this repo"
+
+# Each append mutates one source/copy pair and then restores both. The
+# template stays discoverable through the scanner's byte-identity check.
+append_prose() {
+  local source="$1" adopted="$2" style="$3" phrase="$4" sentence="$5"
+  local template="$pt/$source" line expected=""
+  cp "$template" "$SANDBOX/corrected"
+  line=$(awk 'END { print NR + 2 }' "$template")
+  case "$style" in
+    shell) printf '\n# %s\n' "$sentence" >> "$template" ;;
+    ci) printf '\n  # %s\n' "$sentence" >> "$template" ;;
+    html)
+      line=$((line + 1))
+      printf '\n<!--\n%s\n-->\n' "$sentence" >> "$template"
+      ;;
+    markdown) printf '\n%s\n' "$sentence" >> "$template" ;;
+  esac
+  cp "$template" "$pproject/$adopted"
+  [ -z "$phrase" ] || expected="S780/prose:$adopted:$line:$phrase"
+  prose_verdict "$adopted with $sentence" "$expected"
+  cp "$SANDBOX/corrected" "$template"
+  cp "$template" "$pproject/$adopted"
+}
+
+for phrase in "this repo" "this repository" "this work item"; do
+  sentence="Earlier PRs in $phrase set the precedent."
+  append_prose check-pr-issue-link.sh check-pr-issue-link.sh shell "$phrase" "$sentence"
+  append_prose ci.yml "$ci" ci "$phrase" "$sentence"
+  append_prose ISSUE_TEMPLATE/work-item.md "$item" html "$phrase" "$sentence"
+done
+append_prose wait-for-ci.sh wait-for-ci.sh shell "this repo" "Historically, this repo ran parallel tests."
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" $'Historically, this\nrepo ran parallel tests.'
+
+table_pair() {
+  local phrase="$1" qualified="$2" citation_only="$3" wrap=$'this\n# '
+  append_prose check-traceability.sh check-traceability.sh shell "" "$qualified"
+  append_prose check-traceability.sh check-traceability.sh shell "$phrase" "$citation_only"
+  append_prose check-traceability.sh check-traceability.sh shell "" "${qualified/this /$wrap}"
+  # Retain sentence-initial capitalization in the two repository examples.
+  citation_only="${citation_only/this /$wrap}"
+  wrap=$'This\n# '
+  append_prose check-traceability.sh check-traceability.sh shell "$phrase" "${citation_only/This /$wrap}"
+}
+
+table_pair "this repo" \
+  "In spec-driven-guardrails, this repo's own test suite started running its cases in parallel (TiesL/spec-driven-guardrails#216)." \
+  "This repo's own test suite started running its cases in parallel (TiesL/spec-driven-guardrails#216)."
+table_pair "this repository" \
+  "In spec-driven-guardrails, this repository's release-branch PRs put closing references only in titles (TiesL/spec-driven-guardrails#311)." \
+  "This repository's release-branch PRs put closing references only in titles (TiesL/spec-driven-guardrails#311)."
+table_pair "this work item" \
+  "In spec-driven-guardrails, an audit of this work item's earlier PRs would keep failing (see spec-driven-guardrails F13)." \
+  "An audit of this work item's earlier PRs would keep failing (see spec-driven-guardrails F13)."
+
+markdown_source='([spec-driven-guardrails](https://github.com/TiesL/spec-driven-guardrails)).'
+append_prose CONTEXT.md CONTEXT.md markdown "" \
+  "In spec-driven-guardrails, this repo ran parallel tests $markdown_source"
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  "This repo ran parallel tests $markdown_source"
+append_prose CONTEXT.md CONTEXT.md markdown "" \
+  "This repo (spec-driven-guardrails) ran parallel tests."
+append_prose CONTEXT.md CONTEXT.md markdown "" \
+  "This work item (in spec-driven-guardrails) records the release-branch workflow."
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  "This repo (see spec-driven-guardrails F13) ran parallel tests."
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  "This repo ran parallel tests as spec-driven-guardrails reported."
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  "In spec-driven-guardrails, the old suite finished. This repo ran parallel tests."
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  $'This repo\n\n(spec-driven-guardrails) ran parallel tests.'
+
+if [ "$_test_failures" -eq "$prose_failures_before" ]; then
+  echo "    S780 prose controls passed: independent restorations, comment matrix, subject naming and adopter-local uses"
+fi
+
+# Change the same statement in both twins. They still match each other,
+# so only the comparison to base can catch the executable change.
+ac3_falsifier_failures_before=$_test_failures
+for path in check-traceability.sh templates/check-traceability.sh; do
+  sed 's/^set -uo pipefail$/set -u/' "$base_dir/$path" > "$pcopy/$path" || exit 1
+  matches_base "$path" "$pcopy"
+  case $? in
+    0) fail "S780 AC3 falsifier — changed shell statement in $path matched base" ;;
+    1) ;;
+    *) fail "S780 AC3 falsifier — could not compare $path to $base" ;;
+  esac
+done
+cmp -s "$pcopy/check-traceability.sh" "$pcopy/templates/check-traceability.sh" \
+  || fail "S780 AC3 falsifier — the mutated twins should still match"
+
+if [ "$prose_failures_before" -eq "$ac3_failures_before" ] \
+  && [ "$_test_failures" -eq "$ac3_falsifier_failures_before" ]; then
+  echo "    S780 AC3 passed: executable lines match base, and the changed statement is rejected in both twins"
 fi
 
 # ---- S780 falsifiers (a second copy, adopted into a new fresh project) --
@@ -188,7 +458,7 @@ echo 'S99' >> "$t/CONTEXT.md"
 ctx_s99=$(wc -l < "$t/CONTEXT.md" | tr -d ' ')
 echo '# Extra' > "$t/EXTRA.md"
 fproject="$(adopt_full "$fcopy" falsified 2>/dev/null)"
-fout="$(s780_scan "$fcopy" "$fproject")"
+fout="$(s780_scan "$fcopy" "$fproject")" || fail "S780 token falsifier — template scan could not run"
 
 expect_hit() {
   case "$fout" in
