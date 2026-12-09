@@ -369,69 +369,196 @@ append_prose() {
   cp "$template" "$pproject/$adopted"
 }
 
+# AC2 control 2: each phrase, appended in a sentence to a script comment, a CI
+# comment, an issue-template comment and Markdown prose, fails at its line.
 for phrase in "this repo" "this repository" "this work item"; do
   sentence="Earlier PRs in $phrase set the precedent."
+  append_prose check-traceability.sh check-traceability.sh shell "$phrase" "$sentence"
   append_prose check-pr-issue-link.sh check-pr-issue-link.sh shell "$phrase" "$sentence"
+  append_prose wait-for-ci.sh wait-for-ci.sh shell "$phrase" "$sentence"
   append_prose ci.yml "$ci" ci "$phrase" "$sentence"
   append_prose ISSUE_TEMPLATE/work-item.md "$item" html "$phrase" "$sentence"
+  append_prose CONTEXT.md CONTEXT.md markdown "$phrase" "$sentence"
 done
-append_prose wait-for-ci.sh wait-for-ci.sh shell "this repo" "Historically, this repo ran parallel tests."
-append_prose CONTEXT.md CONTEXT.md markdown "this repo" $'Historically, this\nrepo ran parallel tests.'
 
-table_pair() {
-  local phrase="$1" qualified="$2" citation_only="$3" wrap=$'this\n# '
-  append_prose check-traceability.sh check-traceability.sh shell "" "$qualified"
-  append_prose check-traceability.sh check-traceability.sh shell "$phrase" "$citation_only"
-  append_prose check-traceability.sh check-traceability.sh shell "" "${qualified/this /$wrap}"
-  # Retain sentence-initial capitalization in the two repository examples.
-  citation_only="${citation_only/this /$wrap}"
-  wrap=$'This\n# '
-  append_prose check-traceability.sh check-traceability.sh shell "$phrase" "${citation_only/This /$wrap}"
+# AC2 control 5, the examples table: rows 1-6 report the phrase at the line of
+# `this`, rows 7-10 report nothing. Rows 1-3 and 6 also run wrapped across a
+# `#` leader. $2 is the spelling of `this` to wrap after; empty means no wrap.
+table_row() {
+  local phrase="$1" word="$2" sentence="$3" wrap
+  append_prose check-traceability.sh check-traceability.sh shell "$phrase" "$sentence"
+  [ -z "$word" ] && return
+  wrap="$word"$'\n# '
+  append_prose check-traceability.sh check-traceability.sh shell "$phrase" "${sentence/$word /$wrap}"
 }
 
-table_pair "this repo" \
-  "In spec-driven-guardrails, this repo's own test suite started running its cases in parallel (TiesL/spec-driven-guardrails#216)." \
+table_row "this repo" this \
+  "In spec-driven-guardrails, this repo's own test suite started running its cases in parallel (TiesL/spec-driven-guardrails#216)."
+table_row "this repository" this \
+  "In spec-driven-guardrails, this repository's release-branch PRs put closing references only in titles (TiesL/spec-driven-guardrails#311)."
+table_row "this work item" this \
+  "In spec-driven-guardrails, an audit of this work item's earlier PRs would keep failing (see spec-driven-guardrails F13)."
+table_row "this repo" "" \
+  "This repo (spec-driven-guardrails) started running its test cases in parallel."
+table_row "this repository" "" \
+  'This repository is named "spec-driven-guardrails".'
+table_row "this repo" This \
   "This repo's own test suite started running its cases in parallel (TiesL/spec-driven-guardrails#216)."
-table_pair "this repository" \
-  "In spec-driven-guardrails, this repository's release-branch PRs put closing references only in titles (TiesL/spec-driven-guardrails#311)." \
-  "This repository's release-branch PRs put closing references only in titles (TiesL/spec-driven-guardrails#311)."
-table_pair "this work item" \
-  "In spec-driven-guardrails, an audit of this work item's earlier PRs would keep failing (see spec-driven-guardrails F13)." \
-  "An audit of this work item's earlier PRs would keep failing (see spec-driven-guardrails F13)."
+table_row "" "" \
+  "spec-driven-guardrails' own test suite started running its cases in parallel (TiesL/spec-driven-guardrails#216)."
+table_row "" "" \
+  "spec-driven-guardrails' release-branch PRs put closing references only in titles (TiesL/spec-driven-guardrails#311)."
+table_row "" "" \
+  "An audit of spec-driven-guardrails' earlier work items would keep failing (see spec-driven-guardrails F13)."
+table_row "" "" \
+  "The parallel test suite started running its cases in parallel (TiesL/spec-driven-guardrails#216)."
 
+# Reversed D806-2 controls: introductions, qualifiers and identifying
+# parentheses no longer turn a match into a pass (rule item 5).
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
+  "In spec-driven-guardrails, after the audit, this repo ran parallel tests."
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  "This repo (spec-driven-guardrails) ran parallel tests."
+append_prose CONTEXT.md CONTEXT.md markdown "this work item" \
+  "This work item (in spec-driven-guardrails) records the release-branch workflow."
+markdown_source='([spec-driven-guardrails](https://github.com/TiesL/spec-driven-guardrails)).'
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  "In spec-driven-guardrails, this repo ran parallel tests $markdown_source"
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  "This repo ran parallel tests as spec-driven-guardrails reported."
+
+# Closure of review finding s780-scope-crosses-clauses: an introduction never
+# scopes a phrase, whatever clause break sits between them.
 append_prose check-traceability.sh check-traceability.sh shell "this repo" \
   "In spec-driven-guardrails, maintainers ran parallel tests, whereas this repo ran them serially."
 append_prose check-traceability.sh check-traceability.sh shell "this repo" \
   $'In spec-driven-guardrails, maintainers ran parallel tests but this\n# repo ran them serially.'
-append_prose check-traceability.sh check-traceability.sh shell "" \
-  "In spec-driven-guardrails, after the audit, this repo ran parallel tests."
-append_prose check-traceability.sh check-traceability.sh shell "" \
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
+  "In spec-driven-guardrails, maintainers ran tests in parallel, so this repo is the last project still running them serially."
+
+# Closure of review finding s780-explicit-repository-name-rejected: naming
+# the project with a phrase fails; the quoted name is table row 5.
+append_prose check-traceability.sh check-traceability.sh shell "this repository" \
   "This repository is named spec-driven-guardrails."
-append_prose check-traceability.sh check-traceability.sh shell "" \
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
   "This repo is called spec-driven-guardrails."
 append_prose check-traceability.sh check-traceability.sh shell "this repository" \
   "This repository is named TiesL/spec-driven-guardrails#216."
 
-markdown_source='([spec-driven-guardrails](https://github.com/TiesL/spec-driven-guardrails)).'
+# Closure of review finding s780-work-item-accepts-project-prefix: no project
+# name after the phrase passes it, the exact name included.
+append_prose check-traceability.sh check-traceability.sh shell "this work item" \
+  "This work item belongs to spec-driven-guardrails-tools."
+append_prose check-traceability.sh check-traceability.sh shell "this work item" \
+  "This work item belongs to spec-driven-guardrails."
+
+# AC2 control 3, spelling and wrapping: the report is lowercase with single
+# spaces, at the physical line of `this`, across each comment leader.
+append_prose check-traceability.sh check-traceability.sh shell "this repository" \
+  "THIS Repository's release-branch PRs put closing references only in titles."
+append_prose check-traceability.sh check-traceability.sh shell "this work item" \
+  $'the audit of this   WORK\n#   Item would keep failing.'
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
+  $'Earlier PRs in this\n# repo set the precedent.'
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  $'Earlier PRs in this\n// repo set the precedent.'
+append_prose CONTEXT.md CONTEXT.md markdown "this repository" \
+  $'Earlier PRs in this\n> repository set the precedent.'
+append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
+  $'Historically, this\nrepo ran parallel tests.'
+
+# AC2 control 4, boundaries: whole words only, and a blank or leader-only
+# line between the words is a paragraph break, not a gap.
+append_prose check-traceability.sh check-traceability.sh shell "" \
+  "This report lists the failing PRs."
+append_prose check-traceability.sh check-traceability.sh shell "" \
+  "This reporter lists the failing PRs."
+append_prose check-traceability.sh check-traceability.sh shell "" \
+  "The suite and this repos list differ."
+append_prose check-traceability.sh check-traceability.sh shell "" \
+  "The prefix_this repo and v2this repo names are identifiers."
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
+  "The failing PRs came from this repo's suite."
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
+  "The failing PRs came from this repo."
+append_prose check-traceability.sh check-traceability.sh shell "this repo" \
+  "The failing PRs came from this repo-level suite."
+append_prose check-traceability.sh check-traceability.sh shell "" \
+  $'The audit of this\n#\n# repo would keep failing.'
 append_prose CONTEXT.md CONTEXT.md markdown "" \
-  "In spec-driven-guardrails, this repo ran parallel tests $markdown_source"
-append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
-  "This repo ran parallel tests $markdown_source"
-append_prose CONTEXT.md CONTEXT.md markdown "" \
-  "This repo (spec-driven-guardrails) ran parallel tests."
-append_prose CONTEXT.md CONTEXT.md markdown "" \
-  "This work item (in spec-driven-guardrails) records the release-branch workflow."
-append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
-  "This repo (see spec-driven-guardrails F13) ran parallel tests."
-append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
-  "This repo ran parallel tests as spec-driven-guardrails reported."
-append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
-  "In spec-driven-guardrails, the old suite finished. This repo ran parallel tests."
-append_prose CONTEXT.md CONTEXT.md markdown "this repo" \
-  $'This repo\n\n(spec-driven-guardrails) ran parallel tests.'
+  $'The audit of this\n\nrepo would keep failing.'
+
+# AC2 control 6, adopter-local uses: both allowed sentences pass unchanged
+# (checked above). Anything beyond the exact quoted text in its own copied
+# path fails; the allowance is content, not a file exemption.
+# shellcheck disable=SC2329  # called indirectly, via mutate_prose
+replace_once() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import sys
+path, old, new = sys.argv[1:]
+with open(path, encoding="utf-8", newline="") as f:
+    text = f.read()
+if text.count(old) != 1:
+    sys.exit(1)
+with open(path, "w", encoding="utf-8", newline="") as f:
+    f.write(text.replace(old, new))
+PY
+}
+
+# shellcheck disable=SC2329  # called indirectly, via mutate_prose
+duplicate_line() {
+  awk -v n="$2" '{ print } NR == n { print }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+
+# Rewrites scratch template $1 with a function and its arguments ($5 on, the
+# template path first), adopts it as $2 and expects verdict $3.
+mutate_prose() {
+  local source="$1" adopted="$2" expected="$3" description="$4"
+  local template="$pt/$source"
+  shift 4
+  cp "$template" "$SANDBOX/corrected"
+  "$1" "$template" "${@:2}" || fail "S780 prose control — $description: the rewrite did not apply"
+  cp "$template" "$pproject/$adopted"
+  prose_verdict "$description" "$expected"
+  cp "$SANDBOX/corrected" "$template"
+  cp "$template" "$pproject/$adopted"
+}
+
+covers="**Covers:** names what this work item realizes"
+covers_line=$(grep -nF -- "$covers" "$pt/ISSUE_TEMPLATE/work-item.md" | cut -d: -f1)
+diagnostic="can't judge CI in this repository."
+diagnostic_line=$(grep -nF -- "$diagnostic" "$pt/wait-for-ci.sh" | cut -d: -f1)
+covers_failure="S780/prose:$item:$covers_line:this work item"
+diagnostic_failure="S780/prose:wait-for-ci.sh:$diagnostic_line:this repository"
+
+mutate_prose ISSUE_TEMPLATE/work-item.md "$item" "$covers_failure" \
+  "a second this work item in the allowed Covers sentence" \
+  replace_once "$covers" "$covers for this work item"
+mutate_prose wait-for-ci.sh wait-for-ci.sh "$diagnostic_failure" \
+  "a second this repository in the allowed diagnostic" \
+  replace_once "is missing or not executable" "is missing or not executable in this repository"
+mutate_prose ISSUE_TEMPLATE/work-item.md "$item" "$covers_failure" \
+  "the Covers sentence reworded (realises)" \
+  replace_once "$covers" "${covers/realizes/realises}"
+mutate_prose wait-for-ci.sh wait-for-ci.sh "$diagnostic_failure" \
+  "the diagnostic reworded (repository!)" \
+  replace_once "$diagnostic" "${diagnostic/%./!}"
+mutate_prose ISSUE_TEMPLATE/work-item.md "$item" "$covers_failure" \
+  "the Covers sentence wrapped after this" \
+  replace_once "$covers" $'**Covers:** names what this\n  work item realizes'
+mutate_prose ISSUE_TEMPLATE/work-item.md "$item" \
+  "S780/prose:$item:$((covers_line + 1)):this work item" \
+  "the Covers sentence duplicated" \
+  duplicate_line "$covers_line"
+mutate_prose wait-for-ci.sh wait-for-ci.sh \
+  "S780/prose:wait-for-ci.sh:$((diagnostic_line + 1)):this repository" \
+  "the diagnostic duplicated" \
+  duplicate_line "$diagnostic_line"
+append_prose CONTEXT.md CONTEXT.md markdown "this work item" "$covers"
+append_prose CONTEXT.md CONTEXT.md markdown "this repository" "$diagnostic"
 
 if [ "$_test_failures" -eq "$prose_failures_before" ]; then
-  echo "    S780 prose controls passed: independent restorations, comment matrix, subject naming and adopter-local uses"
+  echo "    S780 prose controls passed: independent restorations, comment matrix, lexical rule controls and adopter-local uses"
 fi
 
 # Change the same statement in both twins. They still match each other,
