@@ -211,7 +211,8 @@ cd /path/to/your/project
 This symlinks `CLAUDE.md`, `.claude/settings.json` and the skills into the project, installs
 the native git hooks, and scaffolds `PRD.md`/`TEST-SCENARIOS.md` if they don't
 already exist. It copies the issue templates only when `.github/ISSUE_TEMPLATE/` already
-exists or `process-issue-tracking` is answered yes. The symlinks are created locally and never committed: a project lives at a
+exists or `process-issue-tracking` is answered yes. The symlinks are created locally and
+never committed: a project lives at a
 different path on each machine, so no committed symlink, relative or absolute, could be right
 on all of them. Re-run `adopt.sh` any time to refresh; it's idempotent.
 
@@ -481,7 +482,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `templates/ci.yml` | Generic GitHub Actions CI that runs the project's own `check` (`check-convention` skill), plus a secret scan; npm setup only if a `package.json` exists. Scaffolded only once the project has an executable `check`. |
 | `templates/check-pr-issue-link.sh`, `templates/check-main-via-pr.sh`, `templates/wait-for-ci.sh` | Scaffolded alongside `ci.yml`: fail a PR that names no issue; detect a commit on `main` that didn't come through a PR; wait for CI at a cadence derived from recent successful runs instead of polling by hand. |
 | `templates/CONTEXT.md` | Optional project-jargon glossary, only if the project opts in. |
-| `templates/ISSUE_TEMPLATE/` | GitHub issue templates — the exception: refreshed on every `adopt.sh` run once `.github/ISSUE_TEMPLATE/` exists (created on the first run after `process-issue-tracking` is answered yes) (GitHub renders them server-side, so they can't be symlinked). |
+| `templates/ISSUE_TEMPLATE/` | GitHub issue templates — the exception: refreshed on every `adopt.sh` run once `.github/ISSUE_TEMPLATE/` exists (created on the first run after `process-issue-tracking` is answered yes); GitHub renders them server-side, so they can't be symlinked. |
 
 **The machinery behind adoption:**
 

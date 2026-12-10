@@ -103,7 +103,7 @@ point.
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
 - #996: The README no longer says `adopt.sh` always scaffolds the issue
-  templates. It copies them only when `.github/ISSUE_TEMPLATE/` already exists or
+  templates. `adopt.sh` copies them only when `.github/ISSUE_TEMPLATE/` already exists or
   `process-issue-tracking` is answered yes, and the `templates/ISSUE_TEMPLATE/`
   row says the same. `adopt.sh` is unchanged (S1070).
 
