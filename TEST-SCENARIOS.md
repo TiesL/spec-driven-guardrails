@@ -17964,7 +17964,6 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Red-before-green: (a) is red on main `7c0abdf` (no never-started line, no ended-without-status line, `No such file or directory`); its nonzero exit is main's behaviour. (b) and (c) pin behaviour main already has and are green there.
 - Seam: the runner's CLI; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
 
-<<<<<<< HEAD
 ### S1058 — no live statement in `lib`, `skills`, `WORKFLOW.md`, `CHANGES.md` or `README.md` says "highest row" (#988 AC2)
 **Covers:** F87
 - Given: the tree at the work item's head.
@@ -17984,7 +17983,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Counterexamples: either statement deleted (a deletion fails this criterion); it says "highest row" or names a position; it names no score.
 - Red-before-green: red on main `5455fab` (both statements say "highest row"), green once the Developer's two-line rewording is in. Behaviour (the 70 on S973's fixture) stays S973's; this scenario reads the text.
 - Seam: the two statements read as text; case `test/cases/s1058_s1059_highest_score_wording.sh`.
-=======
+
 ### S1060 — the adoption-registry skill names none of the six legacy Dutch labels: `Standaard`, `Van toepassing als`, `Ja betekent`, `Niet-functionele`, `` `ja` `` and `` `vraag` `` (#1000 AC1, AC3; A91 addendum 2 D1 item 2)
 **Covers:** F6, F3
 - Given: `skills/adoption-registry/SKILL.md`, read as one text with its whitespace normalised (a line wrap inside a label is no escape), and the six spellings of AC1's grep as a named set that the case holds. The set is not computed: the archive spells them `Ja betekende` and `Vraag`, so a set computed from `CHANGES-ARCHIEF.md` would miss.
@@ -18021,4 +18020,3 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Controls: the accepted sentence in place gives that table. Six variants give a different one, each in each of the four copies in turn and in no other copy: skip on "no checks reported" alone (skip, skip, wait, wait), on "no workflow" alone (skip, wait, wait, skip), on either fact (skip, skip, wait, skip), with no condition (skip in all four), a skip that names no step 4 (`skip-no-step4` for (i)), and the accepted sentence after the waiter instruction (wait in all four, so (i) is not told to skip before the waiter). Two paraphrases that are not the accepted sentence with a part cut out ("reports no checks" alone, "no CI workflow yet" alone) are read as the first two variants. A mutation that applies to nothing fails the case. This is a text reader, not a model run: the live check is the second hosted walk (AC7).
 - Red-before-green: red on `9995c36` in all four files: (i) is not told to skip (`i: wait`), because step 3 holds no skip sentence. (ii), (iii) and (iv) already reach the waiter, as the Then requires.
 - Seam: step 3 of the four files through `test/fixtures/wf998.py`; case `test/cases/s1063_step3_no_ci_skip_needs_both_facts.sh`.
->>>>>>> origin/release/800-adopter-first-pr
