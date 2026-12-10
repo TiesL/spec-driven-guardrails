@@ -193,14 +193,26 @@ if [ -n "$out" ]; then
   printf '%s\n' "$out" | sed 's/^/      /' >&2
 fi
 
-# ---- #806 AC3: compare the production scripts to the recorded base ------
+# ---- #806 AC3: compare the production scripts to the recorded bases -----
+# Two bases, one job each. $base is the #806 integration base: the AC1–AC2
+# controls below take the pre-correction prose from it and edit it by line
+# number (194, 11, 44), so it stays. $exec_base is the commit whose executable
+# lines the three scripts must keep. #760 rewrote both traceability twins on
+# release/800-adopter-first-pr after $base, so $base no longer fits them;
+# $exec_base is that release head (#991). templates/check-pr-issue-link.sh has
+# the same executable lines at both.
 base=7c0abdf73436edef40482ae3bfc73af2bf30eaa1
+exec_base=9f926b99f9ef8b3131c1610ebd184b87c2737e0f
 base_dir="$SANDBOX/base"
+exec_dir="$SANDBOX/exec-base"
 production_scripts=(check-traceability.sh templates/check-traceability.sh templates/check-pr-issue-link.sh)
 ac3_failures_before=$_test_failures
-mkdir -p "$base_dir/templates"
-for path in "${production_scripts[@]}"; do
+mkdir -p "$base_dir/templates" "$exec_dir/templates"
+for path in templates/check-traceability.sh templates/check-pr-issue-link.sh; do
   git -C "$TEST_REPO_ROOT" show "$base:$path" > "$base_dir/$path" || exit 1
+done
+for path in "${production_scripts[@]}"; do
+  git -C "$TEST_REPO_ROOT" show "$exec_base:$path" > "$exec_dir/$path" || exit 1
 done
 
 executable_lines() {
@@ -208,19 +220,19 @@ executable_lines() {
   LC_ALL=C awk 'NR == 1 && /^#!/ { print; next } !/^[[:space:]]*(#|$)/' "$1"
 }
 
-matches_base() {
+matches_exec_base() {
   local path="$1" candidate="$2"
-  executable_lines "$base_dir/$path" > "$SANDBOX/base-executable" || return 2
+  executable_lines "$exec_dir/$path" > "$SANDBOX/base-executable" || return 2
   executable_lines "$candidate/$path" > "$SANDBOX/candidate-executable" || return 2
   cmp -s "$SANDBOX/base-executable" "$SANDBOX/candidate-executable"
 }
 
 for path in "${production_scripts[@]}"; do
-  matches_base "$path" "$copy"
+  matches_exec_base "$path" "$copy"
   case $? in
     0) ;;
-    1) fail "S780 AC3 — executable lines differ from $base in $path" ;;
-    *) fail "S780 AC3 — could not compare $path to $base" ;;
+    1) fail "S780 AC3 — executable lines differ from $exec_base in $path" ;;
+    *) fail "S780 AC3 — could not compare $path to $exec_base" ;;
   esac
 done
 cmp -s "$copy/check-traceability.sh" "$copy/templates/check-traceability.sh" \
@@ -492,15 +504,17 @@ if [ "$_test_failures" -eq "$prose_failures_before" ]; then
 fi
 
 # Change the same statement in both twins. They still match each other,
-# so only the comparison to base can catch the executable change.
+# so only the comparison to the executable-line base can catch the executable
+# change. The mutated file is made from the $exec_base copy, so the one
+# statement is all that differs from what it is compared to.
 ac3_falsifier_failures_before=$_test_failures
 for path in check-traceability.sh templates/check-traceability.sh; do
-  sed 's/^set -uo pipefail$/set -u/' "$base_dir/$path" > "$pcopy/$path" || exit 1
-  matches_base "$path" "$pcopy"
+  sed 's/^set -uo pipefail$/set -u/' "$exec_dir/$path" > "$pcopy/$path" || exit 1
+  matches_exec_base "$path" "$pcopy"
   case $? in
     0) fail "S780 AC3 falsifier — changed shell statement in $path matched base" ;;
     1) ;;
-    *) fail "S780 AC3 falsifier — could not compare $path to $base" ;;
+    *) fail "S780 AC3 falsifier — could not compare $path to $exec_base" ;;
   esac
 done
 cmp -s "$pcopy/check-traceability.sh" "$pcopy/templates/check-traceability.sh" \
