@@ -56,7 +56,8 @@ CLAUSES = {
     # replaced by the four sentences of the stipulated panel text, copied, never derived.
     'Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the tracked score table that `model-choice` names, looked up as `model-choice` states, for the author and each member.',
     'Each member\'s table score must be at least the author\'s (`>=`); a different model is not required here, because `model-choice`\'s strictly-higher-and-different rule is for ordinary Review only.',
-    'An author without `launch-effort` counts at its model\'s highest row.',
+    # #988 (D988-1): highest row reworded to highest numeric score, meaning unchanged.
+    'An author without `launch-effort` counts at its model\'s highest numeric score.',
     'Missing author/model records, an unmapped id, a missing or ambiguous table entry, a member without `launch-effort` or a weaker score leave the panel unresolved: obtain evidence or escalate.',
     'Members may run bounded read-only local experiments within existing permissions; record command, inputs, result and limits.',
     'Refuse writes, network mutations and denied-action retries; the brief grants no new permissions.',

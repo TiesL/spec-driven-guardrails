@@ -24,6 +24,9 @@ point.
   `--launch-effort` for dispatcher-supplied effort. The compliance collector
   reports conflicting launch efforts across closing issues as indeterminate.
   Score lookup reports indented table rows as invalid with their line number.
+- #988: The role-contracts skill and the score-lookup header say "highest
+  numeric score" instead of "highest row" for an author without a recorded
+  launch effort. The rule is unchanged.
 
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-09)
 
