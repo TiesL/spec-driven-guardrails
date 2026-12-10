@@ -90,11 +90,77 @@ for id in quality-review-before-merge process-model-choice; do
   grep -qiE 'score' <<<"$body" && grep -qiE 'table' <<<"$body" || fail "S981 AC2 — CHANGES.md $id does not describe the table-driven rule (score, table)"
 done
 
-# --- README Reference row: the table is not merge-risk evidence any more; the Module has a row
+# --- README Reference row: the table is not merge-risk evidence any more.
 if grep -E '^\|.*merge-risk-evidence\.sh.*MODEL-SCORES' "$R/README.md" >/dev/null; then
   fail "S981 — the README Reference row still lists the score table among the merge-risk evidence"
 fi
-grep -qE '^\|.*lib/model-scores\.sh' "$R/README.md" || fail "S981 — the README Reference table has no row for lib/model-scores.sh"
+
+# #953 AC13 and AC14: model-selection attribution and installation inventory
+# are independent. Mutate just the live paragraph while retaining Reference.
+python3 -I - "$R" <<'PY' || fail "S981/#953 — README attribution or Codex bundle inventory failed (see above)"
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+readme = (root / "README.md").read_text()
+live = "policy/MODEL-SCORES.md"
+snapshot = "policy/MODEL-SCORES-2026-11-11.md"
+score_files = ("lib/model-scores.sh", live, "policy/model-ids.tsv")
+
+def selects_live(text):
+    paragraphs = [p for p in re.split(r"\n[ \t]*\n", text) if "Model selection follows" in p]
+    return len(paragraphs) == 1 and re.findall(r"policy/MODEL-SCORES[^\s`<>]*\.md", paragraphs[0]) == [live]
+
+errors = []
+if selects_live(readme):
+    paragraph = next(p for p in re.split(r"\n[ \t]*\n", readme) if "Model selection follows" in p)
+    mutant = readme.replace(paragraph, paragraph.replace(live, snapshot, 1), 1)
+    reference = re.split(r"(?m)^## Reference\s*$", readme, maxsplit=1)
+    mutant_reference = re.split(r"(?m)^## Reference\s*$", mutant, maxsplit=1)
+    if len(reference) != 2 or mutant_reference[1:] != reference[1:] or selects_live(mutant):
+        errors.append("S981/#953 dated-path mutant must fail with the original Reference inventory")
+    else:
+        print("S981/#953 dated-path mutant rejected with the original Reference inventory")
+else:
+    errors.append("S981/#953 Model selection paragraph must cite only policy/MODEL-SCORES.md")
+
+manifest = (root / "adapters/codex/guard-bundle.list").read_text().splitlines()
+repo_only = re.search(r"(?ms)^\*\*This repo's own internals\*\*[^\n]*\n(.*?)(?=^\*\*[^\n]+\*\*|^#{1,6} |\Z)", readme)
+hook = re.search(r"(?ms)^### Codex merge hook\s*\n(.*?)(?=^#{1,3} |\Z)", readme)
+for path in score_files:
+    if path not in manifest:
+        errors.append(f"S981/#953 guard-bundle.list lacks {path}")
+    if hook is None or "--hooks" not in hook[1] or f"`{path}`" not in hook[1]:
+        errors.append(f"S981/#953 optional Codex merge hook inventory must document {path}")
+    if repo_only is None or f"`{path}`" in repo_only[1]:
+        errors.append(f"S981/#953 repository-only inventory must exclude {path}")
+for error in errors:
+    print(error, file=sys.stderr)
+sys.exit(bool(errors))
+PY
+
+# #953 AC12: use the section's opening note, beside the retained floor text.
+# Apply the same assertion to the historical PRD as a negative control.
+prd_pointer() {
+  local id="$1" note
+  note="$(awk -v id="$id" '$0 ~ "^### " id " " { s=1; next } s && /^#/ { exit } s && NF { p=1; print; next } p { exit }')"
+  if [ "$id" = F68 ]; then
+    para_has_all /dev/stdin 'supersess|supersed' 'F87/F88' 'A54 D3' 'panel' 'at least|>=|≥' <<<"$note"
+  else
+    para_has_all /dev/stdin 'supersess|supersed' 'F87/F88' 'ordinary Review' 'strictly higher' 'different.*model' <<<"$note"
+  fi
+}
+old_prd="$(git -C "$R" show 480c71da224541674f2d77f64909df3821d7466a:PRD.md 2>/dev/null)" || old_prd=''
+for id in F11 F39 F68; do
+  prd_pointer "$id" <"$R/PRD.md" || fail "S981/#953 PRD $id — opening supersession note must give the governing floor"
+  [ -n "$old_prd" ] || continue
+  if prd_pointer "$id" <<<"$old_prd"; then
+    fail "S981/#953 PRD $id — prior PRD survived the local pointer assertion"
+  else
+    printf 'S981/#953 prior PRD rejected: %s lacks the local floor pointer\n' "$id"
+  fi
+done
 
 # --- F71 and the merge-risk panel are untouched (AC2's last clause, A96 scope) ----------------
 if git -C "$R" cat-file -e "$base:PRD.md" 2>/dev/null; then

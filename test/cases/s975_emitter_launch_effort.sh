@@ -12,6 +12,8 @@ set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
+sandbox_create
+trap sandbox_destroy EXIT
 emit="$TEST_REPO_ROOT/skills/pre-merge-review/model-record-emit.sh"
 lib="$TEST_REPO_ROOT/lib/model-record.sh"
 [ -x "$emit" ] || { fail "S975 — model-record-emit.sh is missing or not executable"; test_done; }
@@ -20,12 +22,10 @@ lib="$TEST_REPO_ROOT/lib/model-record.sh"
 
 out="" err="" rc=0
 run() {
-  out="$(LC_ALL=C "$emit" "$@" 2>"${TMPDIR:-/tmp}/s975.err.$$")"
+  out="$(LC_ALL=C "$emit" "$@" 2>"$SANDBOX/err")"
   rc=$?
-  err="$(cat "${TMPDIR:-/tmp}/s975.err.$$")"
-  rm -f "${TMPDIR:-/tmp}/s975.err.$$"
+  err="$(cat "$SANDBOX/err")"
 }
-trap 'rm -f "${TMPDIR:-/tmp}/s975.err.$$"' EXIT
 field() { rec_field "$out" "$1"; }
 
 # --- every table label is accepted and read back by the reader ---------------------
@@ -34,7 +34,7 @@ for label in max xhigh high medium low non-reasoning; do
     # shellcheck disable=SC2086,SC2294
     eval run $stage_args --model claude-opus-5-5 --launch-effort "$label"
     [ "$rc" -eq 0 ] || { fail "S975 label '$label' ($stage_args) — expected exit 0, got $rc: $err"; continue; }
-    [ -z "$err" ] || fail "S975 label '$label' ($stage_args) — stderr must be empty, got: '$err'"
+    [ ! -s "$SANDBOX/err" ] || fail "S975 label '$label' ($stage_args) — stderr must be empty, got: '$err'"
     [ "$(printf '%s\n' "$out" | grep -c .)" -eq 1 ] || fail "S975 label '$label' — exactly one line, got: '$out'"
     rows="$(rec_scan model-record "$out")"
     case "$rows" in
@@ -51,7 +51,7 @@ run --role Reviewer --model m --floor-basis 'one sentence, kept' --launch-effort
 
 # --- without the flag nothing is written ---------------------------------------------
 run --role Developer --model m
-[ "$rc" -eq 0 ] && [ -z "$(field launch-effort)" ] && [ "$out" = '<!-- model-record: stage=Implementation model="m" -->' ] \
+[ "$rc" -eq 0 ] && [ ! -s "$SANDBOX/err" ] && [ -z "$(field launch-effort)" ] && [ "$out" = '<!-- model-record: stage=Implementation model="m" -->' ] \
   || fail "S975 — without --launch-effort the line has no launch-effort attribute and is unchanged, got rc=$rc: $out"
 
 # --- the flag may stand anywhere among the others --------------------------------------
@@ -89,10 +89,21 @@ run --role Reviewer --model m --launch-effort high
 
 # --- the legacy flag stays ignored: it never becomes a launch effort ----------------------
 run --role Developer --model m --effort max
-[ "$rc" -eq 0 ] && [ -z "$(field launch-effort)" ] && [ -z "$(field effort)" ] || fail "S975 — --effort alone must not write any effort, rc=$rc out='$out'"
-[ "$err" = 'effort is no longer recorded (#413); drop --effort from your prompt' ] || fail "S975 — --effort keeps its one stderr line, got: '$err'"
+[ "$rc" -eq 0 ] && [ "$out" = '<!-- model-record: stage=Implementation model="m" -->' ] \
+  || fail "S975 — --effort alone must not write any effort, rc=$rc out='$out'"
+printf '%s\n' 'model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.' >"$SANDBOX/warn"
+cmp -s "$SANDBOX/warn" "$SANDBOX/err" || fail "S975/#953 — --effort alone must warn exactly once and point to --launch-effort, got: '$err'"
 run --role Developer --model m --effort max --launch-effort low
-[ "$rc" -eq 0 ] && [ "$(field launch-effort)" = low ] && [ -z "$(field effort)" ] || fail "S975 — --effort max with --launch-effort low writes low only, rc=$rc out='$out'"
+[ "$rc" -eq 0 ] && [ "$(field launch-effort)" = low ] && [[ "$out" != *' effort='* ]] \
+  || fail "S975 — --effort max with --launch-effort low writes low only, rc=$rc out='$out'"
+cmp -s "$SANDBOX/warn" "$SANDBOX/err" || fail "S975/#953 — both flags must give the same one warning, got: '$err'"
+
+legacy_header="$(awk '/^[^#[:space:]]/{exit} /^# .*--effort/{legacy=1} legacy && /^#[[:space:]]*$/{exit} legacy{print}' "$emit")"
+if ! grep -qi 'ignor' <<<"$legacy_header" ||
+   ! grep -qF -- '--launch-effort' <<<"$legacy_header" ||
+   ! grep -qiE 'dispatch(er)?[- ](suppl|set)' <<<"$legacy_header"; then
+  fail "S975/#953 — the legacy flag header must say --effort is ignored and point to --launch-effort for dispatcher-supplied effort"
+fi
 
 # --- the usage text names the new flag ----------------------------------------------------
 run

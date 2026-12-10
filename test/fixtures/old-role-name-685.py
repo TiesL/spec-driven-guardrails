@@ -293,12 +293,12 @@ def s746():
     for fact in ('On #499 one ', ' agent ran 269 turns: 54.5M cache-read tokens, 5.0M cache-write tokens, '
                  'a final context near 300k. It was continued three times for a script run and a commit.'):
         check(fact in flat, 'S757/D1/fact-unchanged: ' + fact[:48])
-    # AC9 / D2: no CHANGES.md entry, no snapshot change
+    # AC9 / D2: no #685 CHANGES entry; snapshot repinned for #953's adopter guidance.
     changes = (ROOT / 'CHANGES.md').read_text()
     check('#685' not in changes and 'old-role-name' not in changes and 'old role name' not in changes.lower(),
           'S757/AC9/no-CHANGES-entry')
     check(hashlib.sha256((ROOT / SNAPSHOT).read_bytes()).hexdigest() ==
-          'b098a59f88bdd9a834a3088d05f248d44458c366c657a80ab11fe71f3690bc11',
+          'b8c34637d0baee7b92a710b6b99a665b942eb99c816a7d0ee0d775c57410249c',
           'S757/AC9/snapshot-unchanged')
     # ./check wiring on a scratch project (static checks only): the guard runs with the allow file
     # present, and still fails the check when the allow file is removed

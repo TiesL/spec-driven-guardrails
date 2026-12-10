@@ -168,4 +168,26 @@ done
 deny_with wrong-stage-595 "$(ad_input "$(ad_prompt Product Planning)")" OR31
 deny_with wrong-role "$(ad_input "$(ad_role_prompt Product Architect)")" OR31
 deny_with invalid-role "$(ad_input "$(ad_role_prompt Product Fullstack)")" OR31
+
+# #953 AC5: change only the leading flag or wrapping, then keep the wrapped
+# launch-effort layout and give it a stage inconsistent with the prefix.
+allow_emit() {
+  local label="$1" command="$2"
+  ad_run_core "$(ad_input "ROLE SESSION: Developer
+
+$command")"
+  [ "$ad_st" = 0 ] && [ -z "$ad_out" ] && [ -z "$ad_err" ] \
+    || fail "S312/#953/$label — expected silent exit 0, got $ad_st ($ad_err)"
+}
+emit_path=/clone/skills/pre-merge-review/model-record-emit.sh
+emit_args='--role Developer --stage Implementation --model fixture-model'
+continued=$'\\\n  '
+wrapped="$emit_path --launch-effort high $continued$emit_args"
+allow_emit launch-first-wrapped "$wrapped"
+allow_emit launch-first-single-line "$emit_path --launch-effort high $emit_args"
+allow_emit role-first "$emit_path $emit_args --launch-effort high"
+allow_emit legacy-first-wrapped "$emit_path --effort high $continued$emit_args"
+deny_with '#953/wrapped-wrong-stage' "$(ad_input "ROLE SESSION: Developer
+
+${wrapped/--stage Implementation/--stage Planning}")" OR31
 test_done

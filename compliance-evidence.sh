@@ -240,20 +240,31 @@ gate_stage_models() {
   else printf 'evidenced\t`model-record` markers on PR #%s for Discovery, Planning, Test, Implementation (%s)\n' "$pr_number" "$(printf '%s' "${summary# }" | sed 's/,$//')"; fi
 }
 
-# Two closing issues still conflict on normalized model, even with a PR record.
+# Compare each closing issue's latest marker before considering the PR record.
 resolve_stage_marker() {
   local stage="$1" cls line model norm first="" count=0 conflict=0 detail="" i
+  local effort first_effort first_effort_issue="" effort_conflict="" issue
   if [ "$BUNDLE_SCAN_FAILED" = 1 ]; then printf 'parsefail\t\n'; return; fi
   for i in "${!ISSUE_CACHES[@]}"; do
     IFS=$'\t' read -r cls line <<<"$(collector_latest "$stage" "${ISSUE_CACHES[$i]}")"
     [ -n "$cls" ] || continue
+    issue="${ISSUE_NUMS[$i]}"
     model=""
-    if [ "$cls" = ok ]; then model="$(rec_field "$line" model)" || { printf 'parsefail\t\n'; return; }; fi
+    if [ "$cls" = ok ]; then
+      model="$(rec_field "$line" model)" && effort="$(rec_field "$line" launch-effort)" \
+        || { printf 'parsefail\t\n'; return; }
+      if [ -z "$first_effort_issue" ]; then
+        first_effort="$effort" first_effort_issue="$issue"
+      elif [ "$effort" != "$first_effort" ] && [ -z "$effort_conflict" ]; then
+        effort_conflict="launch-effort: issue #$first_effort_issue: \`${first_effort:-unrecorded}\`; issue #$issue: \`${effort:-unrecorded}\`"
+      fi
+    fi
     norm="$(normalize_model "$model")"
     if [ "$count" = 0 ]; then first="$norm"; elif [ "$norm" != "$first" ]; then conflict=1; fi
     count=$((count+1))
     detail="${detail}${detail:+; }issue #${ISSUE_NUMS[$i]}: \`${model:-<malformed>}\`"
   done
+  if [ -n "$effort_conflict" ]; then printf 'conflict\t%s\n' "$effort_conflict"; return; fi
   if [ "$conflict" = 1 ]; then printf 'conflict\t%s\n' "$detail"; return; fi
   IFS=$'\t' read -r cls line <<<"$(collector_latest "$stage" "$BUNDLE_CACHE")"
   case "$cls" in ok) printf 'single\t%s\n' "$line";; near-miss) printf 'malformed\tlatest stage=%s near-miss: %s; no earlier record used\n' "$stage" "$line";; *) printf 'none\t\n';; esac

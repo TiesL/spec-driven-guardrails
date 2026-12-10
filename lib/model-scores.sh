@@ -42,6 +42,7 @@ MS_MAPPING="$(dirname "${BASH_SOURCE[0]}")/../policy/model-ids.tsv"
 # lookup result in ms_lookup's form.
 _MS_TABLE_AWK='
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+/^[ \t]+\|/ { bad = NR; exit }
 /^\|/ {
   n = split($0, c, "|")
   last = trim(c[n])

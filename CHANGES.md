@@ -405,11 +405,13 @@ the shared parser warns if it has no `Applies if`.
   `floor-basis="..."`: one sentence on why. `model-record-gate.sh` flags a
   missing `floor-basis`, a pair whose Review score is not strictly higher
   than Implementation's or that is the same table model on both sides, and
-  a pair it cannot look up (a missing entry, or a
-  Review without `launch-effort`); these findings do not block. Only a
-  record on its own line, starting in column 0, counts; a value may not
-  contain `"`, `<`, `>` or a control character. When no choice clears the
-  floor, or a lookup fails, the choice goes to the maintainer. The review
+  a pair it cannot look up. These findings do not block. An author without
+  `launch-effort` counts at its model's highest numeric score. If all prior
+  lookup steps succeed and Review lacks `launch-effort` (`effort-unrecorded`),
+  dispatch Review again with an explicit effort. Refer other lookup gaps
+  and no eligible choice to the maintainer. Only a record on its own line,
+  starting in column 0, counts. A value may not contain `"`, `<`, `>` or a
+  control character. The review
   always checks complexity and dependencies (basic hygiene), plus exactly
   the NFRs whose corresponding `spec-*` question this project answered
   "yes" to. Findings go into the PR; every finding is either resolved or
@@ -520,8 +522,11 @@ the shared parser warns if it has no `Applies if`.
   demands. Every stage records which model was used, always, with the floor,
   the floor score, the selected table entry, its score and the cost reason —
   see the `model-choice` skill. Every dispatch sets the effort, and the
-  marker records it as `launch-effort`; without one, an author counts at its
-  model's highest row and a Review refers.
+  marker records it as `launch-effort`. An author without `launch-effort`
+  counts at its model's highest numeric score. If all prior lookup steps
+  succeed and Review lacks `launch-effort` (`effort-unrecorded`), dispatch
+  Review again with an explicit effort. Refer other lookup gaps and no
+  eligible choice to the maintainer.
 - **Reaches session:** always-loaded: WORKFLOW.md, gate: skills/pre-merge-review/model-record-gate.sh
 - **PR:** https://github.com/TiesL/spec-driven-guardrails/pull/236
 

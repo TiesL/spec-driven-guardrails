@@ -998,11 +998,18 @@ def compatibility():
     baseline = historical_baseline('baseline', [EMIT, 'lib/model-record.sh',
         'skills/pre-merge-review/model-record-gate.sh', 'compliance-evidence.sh'], merge_base=True)
     if baseline is not None:
+        old_warning = b'effort is no longer recorded (#413); drop --effort from your prompt\n'
+        warning = b'model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.\n'
         for _,role,stage in ROWS:
             for extra in [[],['--effort','low']]:
                 args=['--stage',stage]+model(role)+extra
                 a,b=emit(args),emit(args,baseline)
-                check((a.returncode,a.stdout,a.stderr)==(b.returncode,b.stdout,b.stderr),role+' stage-only baseline bytes/status/effort')
+                check((a.returncode,a.stdout)==(b.returncode,b.stdout),role+' stage-only baseline status/stdout')
+                if extra:
+                    check(b.stderr in (old_warning, warning), role+' stage-only baseline has the known legacy warning')
+                    check(a.stderr == warning, role+' stage-only must give the exact #953 legacy warning')
+                else:
+                    check(a.stderr == b.stderr == b'', role+' stage-only without --effort stays silent')
         for args in [[],['--stage','wrong','--model','m'],['--stage','Review','--model','m'],['--stage']]:
             a,b=emit(args),emit(args,baseline)
             check((a.returncode,a.stdout)==(b.returncode,b.stdout),'legacy refusal exit/stdout '+str(args))
@@ -1015,8 +1022,8 @@ def compatibility():
     # AC7 (#599): the work changed only the emitter and dispatch hook, so the record
     # reader/classifier code of the gate and the collector must stay as it was.
     # compliance-evidence.sh takes the same form (#735, A97 addendum 1, A89 addendum 2):
-    # every merge-base code line survives, except the closed #735 list below, which holds
-    # exactly the merge-base lines #735 edits (comment/blank lines ignored).
+    # every merge-base code line survives, except the closed #735 and #953 lists below,
+    # which hold the exact edited merge-base lines (comment/blank lines ignored).
     # The gate was changed on purpose later (#651, A52: epic inheritance), so it is pinned
     # as "every merge-base code line survives" instead of "identical": additions are
     # allowed, any deletion or edit of a baseline code line fails unless the exact line is
@@ -1064,6 +1071,8 @@ def compatibility():
         '    printf \'%s\\t%s\\n\' "unverifiable-from-artifacts" "Review (\\`$review_model\\`) and Implementation (\\`$impl_model\\`) on PR #$pr_number record different models; their capability ordering isn\'t machine-checked. $fb_text"',
         '  printf \'%s\\t%s\\n\' "evidenced" "same model \\`$review_model\\`; the floor is judged on the model alone, on self-reported model strings (effort is not compared)"',
         '  row "Review at least as capable as Implementation (same model: the floor is met on the model alone; different models: recorded judgment, not machine-checked)" "$status" "$evidence"',
+        # #953 (A97 addendum 7): the old model-only read in resolve_stage_marker.
+        '    if [ "$cls" = ok ]; then model="$(rec_field "$line" model)" || { printf \'parsefail\\t\\n\'; return; }; fi',
     ])
     def survives(base,cur,allowed=allow):
         return not ((Counter(code_only(base))-Counter(code_only(cur)))-allowed)

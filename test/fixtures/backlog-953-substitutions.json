@@ -1,0 +1,26 @@
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "model requested.",
+        "requested model (`model=`), dispatch effort (`effort=<label|unrecorded>`), the selected entry's score (`score=`) and the judged floor score (`floor-score=`)."
+      ],
+      [
+        "May note effort platform transcript shows, prose, after the fact; not marker attribute, not check.",
+        "May note the effort shown in the platform transcript in prose after the fact. The marker's `launch-effort` comes from the dispatcher that set the effort (OR29, OR31). The choice fields are documentary (A95)."
+      ],
+      [
+        "; none clears or a lookup gaps: refer to maintainer (OR39).",
+        ". For Review's `effort-unrecorded` gap (D2-ii), dispatch the Review again with an explicit effort. Refer other lookup gaps and no eligible choice to the maintainer (OR39)."
+      ],
+      [
+        "- OR30 Pass chosen model as dispatch tool's `model` argument; name it in prompt.",
+        "- OR30 Pass chosen model as dispatch tool's `model` argument; name it in prompt. For every role dispatch, including continuations and fresh Review rounds, give the qualitative floor, its floor score, the selected table entry (model and effort), its score and the cost reason. Give the reason and applicable gap action for any legitimately unavailable value (OR28, `model-choice`)."
+      ],
+      [
+        "Each command/result: one Pipeline log line (detail: `dispatch-economy`).",
+        "Each command/result: one Pipeline log line for work-item evidence (detail: `dispatch-economy`). For an on-request read-only drift report, give incomplete results and any findings already established directly to the human as the next step."
+      ]
+    ]
+  }
+}
