@@ -65,26 +65,33 @@ need "OR29 self-reported" OR29 '(self-reported|not verified|unverified|never (th
 need "OR31 flag" OR31 'model-record-emit' '--launch-effort' 'only when|only if|solely when'
 need "OR31 role" OR31 '--role'
 
-# #699: the two lines, exactly as A97 addendum 6 section 3 stipulates (copied from addendum 2's "#699's PR, recommended now").
+# A97 exact rules: OR28 includes the amendment from addendum 7. OR29 is
+# unchanged from addendum 6 section 3.
 # Read with `read -d ''` from a here-document, not `$(cat <<EOF ...)`: bash 3.2 (macOS /bin/bash) cannot parse an apostrophe inside a here-document in `$(...)`.
-IFS= read -r -d '' OR28_699 <<'EOF' || true
-- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model; none clears or a lookup gaps: refer to maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+IFS= read -r -d '' OR28_953 <<'EOF' || true
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run. Review: table score strictly higher than Implementation's looked-up score, and different table model. For Review's `effort-unrecorded` gap (D2-ii), dispatch the Review again with an explicit effort. Refer other lookup gaps and no eligible choice to the maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
 EOF
-OR28_699="${OR28_699%$'\n'}"
+OR28_953="${OR28_953%$'\n'}"
 IFS= read -r -d '' OR29_699 <<'EOF' || true
 - OR29 Set effort on every dispatch: in launch command, or as dispatch tool's `effort` argument. Choose it per job, like model; effort differentiation and parallelism situational for now. Marker records it as `launch-effort` only when dispatch set it; never from session default or own guess. Model and effort both self-reported, unverified. Unrecorded effort: rule in `model-choice`.
 EOF
 OR29_699="${OR29_699%$'\n'}"
-[ "$(rule OR28)" = "$OR28_699" ] || fail "S983/#699 — OR28 differs from the stipulated #699 line: $(rule OR28 | cut -c1-200)"
+[ "$(rule OR28)" = "$OR28_953" ] || fail "S983/#953 — OR28 must preserve the strict floor and use D2-ii re-dispatch before referring other gaps"
 [ "$(rule OR29)" = "$OR29_699" ] || fail "S983/#699 — OR29 differs from the stipulated #699 line: $(rule OR29 | cut -c1-200)"
 # #699: the statements the lines carry (AC1, AC3, AC6)
 need "OR28 strict and different (#699 AC1)" OR28 'Review' 'strictly higher' "Implementation" 'different table model'
-need "OR28 referral (#699 AC3)" OR28 'refer to maintainer|refer(red)? to the maintainer' 'none clears|gaps'
+need "OR28 referral (#953 AC1)" OR28 'effort-unrecorded.*dispatch the Review again with an explicit effort' 'refer other lookup gaps and no eligible choice to the maintainer'
 need "OR28 estimate per job (#699 AC6)" OR28 'estimate per job' 'not fixed per role' 'token efficiency'
 need "OR29 per job, situational (#699 AC6)" OR29 'per job' 'situational'
 if grep -qiE 'different model not required|different model is not required' <<<"$(rule_text OR28) $(rule_text OR29)"; then
   fail "S983/#699 — OR28 or OR29 still says a different model is not required"
 fi
+
+# #953 AC2: the brief supplies each value, including the selected entry's
+# own score independently of the floor score.
+need "OR30 dispatch scope (#953 AC2)" OR30 'every role dispatch' 'continuations' 'fresh Review rounds'
+need "OR30 choice record (#953 AC2)" OR30 'qualitative floor' 'floor score' 'selected table entry.*model and effort' 'its score' 'cost reason'
+need "OR30 unavailable value (#953 AC2)" OR30 'reason and applicable gap action' 'legitimately unavailable'
 
 # the rule table: OR29 keeps its row, and its name no longer says that no effort is passed
 [ -f "$tsv" ] || { fail "S983 — orchestrator-rules.tsv does not exist"; test_done; }

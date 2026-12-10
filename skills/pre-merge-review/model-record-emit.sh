@@ -17,9 +17,10 @@
 # it from its own guess. <label> is one of the score table's labels: max,
 # xhigh, high, medium, low, non-reasoning. Anything else is refused.
 #
-# --effort is accepted and ignored for one release (#424, A33/A33a): effort is
-# no longer recorded, and a stale prompt in an adopted project keeps working;
-# one stderr line says so. The next release removes the flag (PRD debt row).
+# --effort is ignored and accepted for one release (#424, A33/A33a), so stale
+# prompts keep working. Use --launch-effort for dispatcher-supplied effort.
+# One stderr line gives this guidance. The next release removes the flag
+# (PRD debt row).
 #
 # --stage alone remains accepted for old prompts; with --role it must agree.
 # This script only parses its flags. role_stage owns the role map and mismatch
@@ -123,6 +124,6 @@ set -- "$stage" "$model"
 [ "$have_fb" -eq 0 ] || set -- "$@" "$fb"
 [ "$have_launch" -eq 0 ] || set -- --launch-effort "$launch" "$@"
 line="$(marker_emit "$@")" || exit 2
-[ "$saw_effort" -eq 0 ] || echo "effort is no longer recorded (#413); drop --effort from your prompt" >&2
+[ "$saw_effort" -eq 0 ] || echo "model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort." >&2
 printf '%s\n' "$line"
 exit 0

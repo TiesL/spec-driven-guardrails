@@ -19,39 +19,44 @@ ROWS = [
 (720, 'drafts', POLICY, '', r'(never|no).*PR.*WIP.*draft', 'Never attach a PR to WIP, including a draft.'),
 (720, 'checkout-bypass', POLICY, '', r'never check out.*PR branch.*gh pr checkout', 'Never check out the PR branch for work, including gh pr checkout.'),
 (720, 'first-promotion', POLICY, '', r'open.*PR.*first promotion.*before Review', 'Open the PR at the first promotion, before Review.'),
-(721, 'exact-clean', POLICY, '', r'exact.*(commit|head).*clean working tree', 'Validate the exact committed head with a clean working tree.'),
-(721, 'no-tests', POLICY, '', r'\./check --no-tests.*(exit 0|pass|succeed)', './check --no-tests must exit 0.'),
-(721, 'affected-cases', POLICY, '', r'every affected project check named in the Developer brief under OR48\(2\) must exit 0', 'every affected project check named in the Developer brief under OR48(2) must exit 0.'),
-(721, 'behavior-current', POLICY, '', r'behavior run.*OR48\(1\).*current.*(commit|head)', 'Any behavior run required by OR48(1) must be current for that commit.'),
-(721, 'record-evidence', POLICY, '', r'record.*(full )?SHA.*exact commands.*results.*Pipeline log.*PR comment', 'Record the full SHA, exact commands and results in the Pipeline log or a PR comment.'),
-(721, 'generated-before-validation', POLICY, '', r'commit generated artifacts.*before.*(final )?validation', 'Commit generated artifacts before final validation.'),
-(721, 'later-head', POLICY, '', r'later commit.*(own|new|fresh).*evidence', 'A later commit needs its own evidence.'),
+(721, 'exact-clean', POLICY, 'D6', r'exact.*(commit|head).*clean working tree', 'Validate the exact committed head with a clean working tree.'),
+(721, 'static-exit', POLICY, 'D6', r'static check.*must exit 0', "The project's static check must exit 0."),
+(721, 'flag-defined', POLICY, 'D6', r'\./check --no-tests.*except its test suite', "That is `./check --no-tests` (everything `./check` decides except its test suite) where the project's own `./check` defines that mode, and `./check` whole otherwise."),
+(721, 'flag-conditional', POLICY, 'D6', r'defines that mode.*\./check whole.*otherwise|defines that mode.*otherwise.*\./check whole', "That is `./check --no-tests` (everything `./check` decides except its test suite) where the project's own `./check` defines that mode, and `./check` whole otherwise."),
+(721, 'no-check-yet', POLICY, 'D6', r'no \./check yet.*no automated check.*other D6 conditions (still )?(hold|apply)', 'A project with no `./check` yet has no automated check to run, and the other D6 conditions still hold.'),
+(721, 'affected-cases', POLICY, 'D6', r'every affected check.*the change needs.*exit 0.*multi-agent pipeline.*Developer brief.*OR48\(2\)', 'Every affected check the change needs must also exit 0 (in the multi-agent pipeline, those the Developer brief names under OR48(2)).'),
+(721, 'behavior-current', POLICY, 'D6', r'behavior run.*OR48\(1\).*current.*(commit|head)', 'Any behavior evidence the change requires (in the multi-agent pipeline, a behavior run required by OR48(1)) must be current for that commit.'),
+(721, 'record-evidence', POLICY, 'D6', r'record.*(full )?SHA.*exact commands.*results.*Pipeline log.*PR comment', 'Record the full SHA, exact commands and results in the Pipeline log (in the multi-agent pipeline) or, in a project without it, a PR comment.'),
+(721, 'generated-before-validation', POLICY, 'D6', r'commit generated artifacts.*before.*(final )?validation', 'Commit generated artifacts before final validation.'),
+(721, 'later-head', POLICY, 'D6', r'later commit.*(own|new|fresh).*evidence', 'A later commit needs its own evidence.'),
 (721, 'partial-work', POLICY, '', r'(partial|failing).*only checkpoint', 'Partial or failing segments only checkpoint.'),
-(721, 'doc-only-promotion', POLICY, '', r'doc.only.*(still|also).*D6.*promot', 'A doc-only checkpoint still needs D6 before promotion.'),
-(722, 'a11-target', ROLES, 'Shared, across all five roles', r'commit and push per logical step.*shared WIP branch', 'Commit and push per logical step on the shared WIP branch.'),
-(722, 'developer-promotion', ROLES, 'Developer', r'Developer promotes.*complet.*segment.*D6', 'The Developer promotes a completed segment only after D6 passes.'),
-(722, 'wip-deadline', ROLES, 'Running the pipeline', r'commits on.*WIP.*work.item commits.*deadline', 'Commits on WIP are work-item commits for the first-commit deadline.'),
-(722, 'or46-promotion', ORCH, 'OR46', r'promot.*existing.*(green|D6).*PR branch', 'Promote existing D6-green commits to the PR branch.'),
-(722, 'pr-identity', ORCH, 'OR46', r'(confirm|verify).*remote PR head.*(equal|match).*promoted SHA.*comparison.*Review.*Pipeline log', 'Confirm the remote PR head equals the promoted SHA before comparison, Review and the Pipeline log use that head.'),
-(722, 'moved-blocks', ORCH, 'OR46', r'(failed promotion|moved head).*block.*Review', 'A failed promotion or moved head blocks Review.'),
-(722, 'or48-promotion', ORCH, 'OR48', r'checkpoint.*D6.*promot', 'Checkpoint checks do not replace D6 validation for promotion.'),
-(723, 'base-reconcile', POLICY, '', r'merge.*remote PR.*into WIP.*(revalid|D6).*never force', 'Merge the remote PR head into WIP and revalidate under D6; never force-push.'),
-(723, 'confirmed-cleanup', POLICY, '', r'after confirmed.*merge.*(durable reporting|reporting).*delet.*remote WIP', 'After confirmed PR merge and durable reporting, delete the remote WIP ref explicitly.'),
-(723, 'active-work', POLICY, '', r'(verify|check).*no later work.*active user', 'First verify it has no later work or active user.'),
-(723, 'moved-retain', POLICY, '', r'retain.*(moved|active).*ref', 'Retain and reconcile a moved or active ref.'),
-(723, 'squash-not-enough', POLICY, '', r'squash.*ancestry.*(not|never).*safe deletion', 'Squash-merge ancestry alone is not a safe deletion test.'),
-(723, 'sessionend-recreation', POLICY, '', r'integration branch.*SessionEnd.*(not|never).*recreate', 'Finish on the integration branch so SessionEnd does not recreate WIP.'),
+(721, 'doc-only-promotion', POLICY, 'D6', r'doc.only.*(still|also).*D6.*promot', 'A doc-only checkpoint still needs D6 before promotion.'),
+(721, 'full-check-once', POLICY, 'D6', r'OR48\(2\).*full \./check.*at most once.*PR opens', 'In the multi-agent pipeline, OR48(2) limits full `./check` to at most once before the PR opens, except where this paragraph has a project run it whole at each promotion.'),
+(721, 'full-check-whole-promotion', POLICY, 'D6', r'(except|unless).*run it whole.*(each|every) promotion', 'In the multi-agent pipeline, OR48(2) limits full `./check` to at most once before the PR opens, except where this paragraph has a project run it whole at each promotion.'),
 ]
 
 
 def scoped(text, scope):
     if not scope:
         return text
+    if scope == 'D6':
+        m = re.search(r'^- \*\*D6.*$', text, re.M)
+        return m.group() if m else ''
     if scope.startswith('OR'):
         m = re.search(r'^- '+scope+r'\b.*(?:\n +[^\n]+)*', text, re.M)
     else:
         m = re.search(r'^## '+re.escape(scope)+r'\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
     return m.group() if m else ''
+
+
+SENTENCE = re.compile(r'(?<=[.!?])["\')]*\s+(?=[A-Z`*"(])')
+
+
+def matches_in(scope, pattern, text):
+    """D6-scope rows match inside one sentence, never across sentences."""
+    if scope == 'D6':
+        return any(matches(pattern, s) for s in SENTENCE.split(text) if s.strip())
+    return matches(pattern, text)
 
 
 def matches(pattern, text):
@@ -221,6 +226,19 @@ def hint_controls():
     print('CONTROL: four independent WIP-first hint sites PASS')
 
 
+# Single-clause deletions inside a D6 witness; each must turn its row red.
+CLAUSES = {
+    (721, 'static-exit'): ('static check ', 'exit 0'),
+    (721, 'flag-defined'): ('(everything `./check` decides except its test suite) ',),
+    (721, 'flag-conditional'): ("where the project's own `./check` defines that mode, and ", ' otherwise'),
+    (721, 'no-check-yet'): ('has no automated check to run, and ', 'the other D6 conditions still hold'),
+    (721, 'affected-cases'): ('Every affected check ', 'the change needs ', 'exit 0', 'multi-agent pipeline',
+                             'the Developer brief ', 'OR48(2)'),
+    (721, 'full-check-once'): ('at most once ', 'before the PR opens'),
+    (721, 'full-check-whole-promotion'): ('except where this paragraph has a project run it whole at each promotion',),
+}
+
+
 def check(number):
     failures = []
     if number in (720, 722):
@@ -232,19 +250,22 @@ def check(number):
             continue
         peers = [r[5] for r in ROWS if r[0] == n and r[2:4] == (path, scope)]
         complete = '\n'.join(peers)
-        assert matches(pattern, witness), 'broken positive: '+label
-        assert matches(pattern, complete), 'broken complete: '+label
-        assert not matches(pattern, complete.replace(witness, '', 1)), 'obligation deletion escaped: '+label
-        assert not matches(pattern, 'Keep unrelated evidence. Continue other work.'), label
-        if (n, label) == (721, 'affected-cases'):
-            for clause in ('every affected project check ', 'named in the Developer brief ',
-                           'under OR48(2) ', 'exit 0'):
-                assert witness.count(clause) == 1, clause
-                assert not matches(pattern, witness.replace(clause, '', 1)), clause
-                print('KILLED: S721/affected-cases delete '+repr(clause))
+        assert matches_in(scope, pattern, witness), 'broken positive: '+label
+        assert matches_in(scope, pattern, complete), 'broken complete: '+label
+        assert not matches_in(scope, pattern, complete.replace(witness, '')), 'obligation deletion escaped: '+label
+        assert not matches_in(scope, pattern, 'Keep unrelated evidence. Continue other work.'), label
+        for clause in CLAUSES.get((n, label), ()):
+            assert witness.count(clause) == 1, clause
+            assert not matches_in(scope, pattern, witness.replace(clause, '', 1)), clause
+            print('KILLED: S'+str(n)+'/'+label+' delete '+repr(clause))
         source = scoped((ROOT/path).read_text(), scope)
-        if not matches(pattern, source):
+        if not matches_in(scope, pattern, source):
             failures.append(f'S{n}/{label}: {path} [{scope or "common rule"}] must say: {witness}')
+        elif scope == 'D6':
+            # The real paragraph minus its one matching sentence must stop matching.
+            kept = [s for s in SENTENCE.split(source) if not matches(pattern, s)]
+            if matches_in(scope, pattern, ' '.join(kept)):
+                failures.append(f'S{n}/{label}: {path} [D6] has the clause in more than one sentence')
     if number == 722:
         failures += ['S722/core-duty/'+label for label in core_duties((ROOT/ORCH).read_text())]
     for failure in failures:

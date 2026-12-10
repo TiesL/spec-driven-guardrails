@@ -167,10 +167,17 @@ for need in "Fixture Alpha" "Fixture Beta" 50 40; do
 done
 check "different models without floor-basis: the verdict does not read it" evidenced \
   "$(mk Implementation claude-sonnet-5 medium)$nl$(mk Review claude-opus-5 medium)"
-# short alias vs full id: an alias that is not in the mapping is a gap, never a pass (before #735: "different models")
-check "short alias vs full id: an unmapped alias is a gap" indeterminate \
-  "$(mk Implementation claude-opus-5 high)$nl$(mk Review opus low "$FB")"
-case "$(row_evidence "$ce_out" 2)" in *id-unmapped*) : ;; *) fail "S190/#735 — the gap code id-unmapped must be quoted, got: $(row_evidence "$ce_out" 2)" ;; esac
+# #953 AC11: keep the evidence identical and add only the exact alias
+# mapping in this case's clone. The legacy id has no score on its own.
+alias_pair="$impl_m$nl$(mk Review opus low "$FB")"
+check "historic alias without an exact mapping" indeterminate "$alias_pair"
+alias_evidence="$(row_evidence "$ce_out" 2)"
+for needle in id-unmapped opus; do
+  grep -qF "$needle" <<<"$alias_evidence" || fail "S190/#953 — unmapped alias evidence must name $needle, got: $alias_evidence"
+done
+printf 'opus\tFixture Alpha\n' >>"$clone/$MS_MAP_REL"
+check "the same historic alias with an exact mapping" evidenced "$alias_pair"
+case "$(row_evidence "$ce_out" 2)" in *"Fixture Alpha"*50*) : ;; *) fail "S190/#953 — the alias must resolve to Fixture Alpha's score 50, got: $(row_evidence "$ce_out" 2)" ;; esac
 
 # ===== quoted unknown / missing legacy effort on a passing pair (#699: Lo to Hi) ==========
 # Well-formed optional effort is ignored; unquoted effort is a near-miss.
@@ -212,13 +219,13 @@ case "$ev" in
   *same-model-exception*) fail "S190 — the table must not mention a same-model-exception any more, got: $ev" ;;
 esac
 
-# ===== inter-issue conflict key = the normalized model alone (#424 AC6) ====
+# ===== inter-issue agreement on model and launch effort (#953 AC3) ====
 # Two closing issues carry the Implementation marker (the PR carries none);
 # the PR carries the Review marker.
 two="Closes #265, closes #266"
 rev="$(mk Review claude-opus-5 high "$FB")"   # #699: Lo to Hi, so the no-conflict arms are evidenced
-# the conflict key stays the normalized model (A97: normalize_model has other uses); which id the pair
-# then uses is not pinned, so this arm asserts only that no conflict is reported
+# The launch efforts agree here. Which raw model id the score pair uses is
+# not pinned in this arm, so it only asserts that no conflict is reported.
 check_no_conflict() { # <label> <prc> <c265> <c266> <title>
   ce "$5" "$2" "$3" "$4"
   case "$(row_status "$ce_out" 2)" in evidenced | not-evidenced | indeterminate) : ;; *) fail "S190 — $1: unexpected status" ;; esac
@@ -226,7 +233,7 @@ check_no_conflict() { # <label> <prc> <c265> <c266> <title>
 }
 check_no_conflict "two issues, Implementation markers agree after normalization" \
   "$rev" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Implementation Sonnet-5 medium)" "$two"
-# same model, DIFFERENT legacy effort: no conflict, effort is not in the key
+# Same model and launch effort, different legacy effort: no conflict.
 check "two issues, same model but different legacy effort: NO conflict" evidenced \
   "$rev" "$(mk Implementation claude-sonnet-5 medium)" "$(mk Implementation claude-sonnet-5 high)" "$two"
 check "two issues, same model but different legacy effort, order swapped: NO conflict" evidenced \

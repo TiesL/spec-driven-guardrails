@@ -29,6 +29,8 @@
 # sentence, rephrases it as past tense with a pointer to A33, or marks it
 # amended passes; one that leaves "effort compared / field-checked / passed
 # with --effort" as unmarked present tense fails for those recognized shapes.
+# For #953, the exact approved OR30 item names a table entry's model and effort.
+# Only that parenthetical in that item is excluded from the scan.
 # Known limits: it may miss "at least as high as" rewordings and a live
 # instruction inside an already-marked superseded paragraph (inherited mark).
 #
@@ -64,13 +66,26 @@ rule='compar|lower|--effort|<e>|unreadable|(model|stage)[`" ]*(and|or)[`" ]*effo
 # Amended by #735 (A95): a unit that names launch-effort IS the current effort rule (the launcher's recorded effort), so it carries the mark that the unit is not stale.
 mark='no longer|removed|retired|legacy|ignored|#413|is gone|dropped|superseded|amended|A33|#424|history|historical|accepted risk|neither chosen nor|deleted|launch-effort'
 
-# unmarked_effort <file> <section-heading-ere|ALL>: prints one line per unit
+# Read the approved line from the same literal fixture as the #706 allowance.
+or30="$(python3 -I - "$root/test/fixtures/backlog-953-substitutions.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+pairs = json.loads(Path(sys.argv[1]).read_text())["changes"]["skills/role-contracts/ORCHESTRATOR.md"]
+approved, = (new for old, new in pairs if old.startswith("- OR30 "))
+print(approved)
+PY
+)" || { fail "S240 — could not load the approved #953 OR30 literal"; test_done; }
+
+# unmarked_effort <file> <section-heading-ere|ALL> [approved OR30]: prints one line per unit
 # that mentions effort and carries no supersession mark. BWK-awk safe.
 unmarked_effort() {
-  LC_ALL=C awk -v want="$2" -v mark="$mark" -v rule="$rule" '
+  LC_ALL=C awk -v want="$2" -v mark="$mark" -v rule="$rule" -v or30="${3:-}" '
     function flush(   t, i) {
       if (unit == "") return
       t = unit
+      if (unit == or30) sub(/ \(model and effort\)/, "", t)
       gsub(/`[^`]*effort=[^`]*`/, " ", t)
       gsub(/effort=[^ ]*/, " ", t)
       if (tolower(t) ~ /(^|[^a-z_])efforts?([^a-z_]|$)/ && tolower(t) ~ tolower(rule) && !(tolower(unit) ~ tolower(mark)) && !inherited) {
@@ -116,7 +131,7 @@ report() { # <label> <output>
 
 report "ARCHITECTURE.md A24/A26" "$(unmarked_effort "$arch" 'A24|A26')"
 report "PRD.md F39/F40" "$(unmarked_effort "$prd" 'F39|F40')"
-report "ORCHESTRATOR.md" "$(unmarked_effort "$orch" ALL)"
+report "ORCHESTRATOR.md" "$(unmarked_effort "$orch" ALL "$or30")"
 
 # the scope really found its sections (a renamed heading must not make the scan vacuous)
 for sec in A24 A26; do grep -qE "^### $sec( |$)" "$arch" || fail "S240 — ARCHITECTURE.md has no '### $sec' section: the scan would be vacuous"; done
@@ -139,6 +154,21 @@ sent="$(printf '%s' "$pflat" | LC_ALL=C tr '.' '\n' | grep -iE 'may note' | head
 # ... and it is a note, not a record: no marker attribute, no check
 ! grep -qiE 'effort="|--effort|effort (check|comparison)' <<<"$pflat" \
   || fail "S240 — the Pipeline log's effort note must stay prose, not a marker attribute, flag or check: $pflat"
+# #953 AC10: each field is a distinct token. In particular floor-score=
+# cannot also satisfy score=. Transcript prose and the launch carrier
+# are separate sentences.
+for field in model effort score floor-score continued rule tokens tools; do
+  grep -qE "(^|[^[:alnum:]_-])$field=" <<<"$pflat" \
+    || fail "S240/#953 OR22 — dispatch record must explicitly name $field="
+done
+for detail in stage round 'agent id'; do
+  grep -qiF "$detail" <<<"$pflat" || fail "S240/#953 OR22 — dispatch record must keep '$detail'"
+done
+if grep -qF 'launch-effort' <<<"$sent" ||
+   ! grep -qiE 'launch-effort.*dispatcher|dispatcher.*launch-effort' <<<"$pflat" ||
+   ! grep -qiE 'choice fields.*documentary' <<<"$pflat"; then
+  fail "S240/#953 OR22 — transcript observation is optional prose, launch-effort comes from the dispatcher, and the choice fields are documentary"
+fi
 # A27 and the orchestrator agree: A27 still lists the observed effort
 para_has_all "$arch" 'Pipeline log' 'effort observed afterwards' \
   || fail "S240 — ARCHITECTURE.md A27 no longer lists the observed effort in the Pipeline log; update it together with ORCHESTRATOR.md (A33a rationale)"

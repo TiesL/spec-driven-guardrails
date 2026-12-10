@@ -19,15 +19,15 @@ silent drift.
 
 Every PR on `spec-driven-guardrails` that adds something a project must make
 its own choice about **adds an entry to `CHANGES.md`** — with a closed
-question, a `Standaard` (`ja`/`vraag`), a "Van toepassing als" condition, and what
-`ja` concretely means. No entry means no question, and thus a false sense of
+question, a `Default` (`yes`/`question`), an "Applies if" condition, and what
+`yes` concretely means. No entry means no question, and thus a false sense of
 coverage; watch for this during review.
 
-`Standaard: ja` vs. `Standaard: vraag` only determines the starting point,
+`Default: yes` vs. `Default: question` only determines the starting point,
 not whether substantiation is needed. When a new project is adopted,
-`adopt.sh` sets every currently applicable `Standaard: ja` change to
+`adopt.sh` sets every currently applicable `Default: yes` change to
 "`yes` — requires substantiation" (a provisional stamp, not a decision);
-`Standaard: vraag` changes are never answered automatically. A missing row
+`Default: question` changes are never answered automatically. A missing row
 means "not (yet) applicable": if the condition later becomes true — for
 example, a project gets a deploy command — the question appears on its own.
 A `no` row is a deliberate, substantiated exception and stays in place
@@ -45,14 +45,14 @@ kind of entry:
 
 - **The entry touches `PRD.md`/`ARCHITECTURE.md`** (most `spec-*` entries
   and the NFRs): this is the **substantiation requirement**, and applies to
-  *every* row that belongs here, not only the NFRs from "Niet-functionele
-  kenmerken" — `process-prd` or `architecture-document` itself also
+  *every* row that belongs here, not only the NFRs from "Non-functional
+  characteristics" — `process-prd` or `architecture-document` itself also
   deserves a real reason, not an automatism.
   - A row that still says **"requires substantiation"**: replace it with an
     objective argument, grounded in *this* project, for why `yes` holds —
     or, if that argument doesn't hold up, change the row to `no` with the
     reason.
-  - An unanswered **`Standaard: vraag`** row: no blank question. Make a
+  - An unanswered **`Default: question`** row: no blank question. Make a
     reasoned proposal, grounded in this project's actual content, and put
     it to TiesL for confirmation.
   - An auto-seeded `yes` that never gets substantiated is, in practice, no
@@ -78,7 +78,7 @@ Write every answer as a row in `WORKFLOW-ADOPTION.md`:
 reasoning for every answer, not only for `no` — that's exactly the point of
 the substantiation requirement.
 
-On `yes`, carry out what the entry describes under "Ja betekent". If that's
+On `yes`, carry out what the entry describes under "Yes means". If that's
 more than a trivial action (e.g. adjusting project code), turn it into a
 GitHub issue instead of doing it right away in the same session.
 
