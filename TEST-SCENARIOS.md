@@ -17834,7 +17834,6 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Red-before-green: red at release head `3a5371b` (the #735 entry says "not qualitatively" and names OR29 and OR31; the Codex sentence has no `<project>`), green once the #943 wording fix is merged.
 - Seam: the text of one CHANGELOG section and the ORCHESTRATOR.md rule lines; case `test/cases/s1030_changelog_v0_12_0_notes.sh`.
 
-<<<<<<< HEAD
 ### S1040 — the refresh steps the skill states run to their end in a project with no `check` (#977 AC1)
 **Covers:** F13
 - Given: an adopted scratch project (HOME redirected) whose `check-traceability.sh` is the last template before #760 (`git show 871c875:templates/check-traceability.sh`, byte-identical to the template at `870cb88`) at mode 644, with the scaffolded `PRD.md` and `TEST-SCENARIOS.md` and no `check`, no `check-commit` and no CI workflow; and the gap fixture of #760 AC1 (`### F1 — a`, `### F2: b`, one scenario with `**Covers:** F1`).
@@ -17888,7 +17887,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Controls: the classifier reads three accepted wordings of the copies (the copies named after "the generated copies"; the source and its generated copies; copies named before "are generated copies of" the source) as violating nothing, and nine mutants each as breaking exactly what they break: `policy/WORKFLOW.md` among the generated copies of the #763 entry, the same in the #903 entry, `WORKFLOW.md (with the three generated copies)` in the #762 entry, a count of two, a count of four, a file that is no copy among the copies, the source named nowhere in the #763 entry, the scenario references of the #903 entry gone, and the Codex sentence gone.
 - Red-before-green: red at the release head `0ff5ba2` and at `5448ca0`: the #763 and #903 entries list `policy/WORKFLOW.md` among the generated copies and name it as no source, and the #762 entry calls `WORKFLOW.md`, a generated file, the original and names no source; green once those three entries name the source and the generated files as the generator writes them. Putting `policy/WORKFLOW.md` back among the generated copies of the #763 or #903 entry, or writing `WORKFLOW.md (with the three generated copies)` in the #762 entry, turns it red again.
 - Seam: the generator run in a scratch copy, and the text of one CHANGELOG section read through `test/fixtures/changelog-977-facts.py`; case `test/cases/s1043_changelog_generated_copies_match_generator.sh`.
-=======
+
 ### S1052 — `test/run.sh` names a worker pipeline ended by a signal, its signal and its never-started count, and exits nonzero (#983 AC4)
 **Covers:** F1, F80
 - Given: an isolated copy of the runner (`test/fixtures/runner829.sh`) with one worker (`TEST_JOBS=1`) and six fixture cases `c01` to `c06`. `c01` passes. `c02` finds its own pipeline's `xargs` as its worker's parent, refuses unless that `xargs` is a child of the copied runner (never the outer runner's `xargs`), and sends it TERM by pid. `c03` to `c06` therefore never start.
@@ -17920,4 +17919,3 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Then: (a) it exits nonzero; exactly one line says how many selected cases never started, names the worker pipeline, gives `status <probed value>` and the count `4`; a line says that started case `c02` (or `1` started case) ended without a status; no `No such file or directory` appears. (b) it exits 0 with exactly one `Tests: 3 passed.` and exactly one `Cases run: 3` line, the lines `local-macos-evidence.sh` parses, and no line mentions `never started` or `pipeline`. (c) it exits 1 and no line mentions `never started` or `pipeline`.
 - Red-before-green: (a) is red on main `7c0abdf` (no never-started line, no ended-without-status line, `No such file or directory`); its nonzero exit is main's behaviour. (b) and (c) pin behaviour main already has and are green there.
 - Seam: the runner's CLI; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
->>>>>>> origin/main
