@@ -18,9 +18,21 @@
 # `tool_input.command`; exit status 2 blocks and stderr becomes the message
 # to Claude. Any other status lets the command through.
 #
+# Third rule (#986, A99): a command that selects processes by name or pattern
+# (`pkill`, `killall`) and signals them is refused unless it names a pid group,
+# a parent pid or a pidfile, because every session on this machine runs as the
+# same user and such a command can signal another session's processes. It is
+# judged before the escape hatch and nothing lifts it.
+#
+# Modes: no argument judges all rules; --merge-only (the Codex bundle) judges
+# merges only; --kills-only (the hook that route-child.sh adds to a Claude
+# child, A61 addendum 1) judges the third rule only.
+#
 # Ground rule: when in doubt, allow. A missed case is annoying; a false
 # positive blocks work in four projects at once and reaches them without a
-# re-adoption, because the hook configuration is symlinked.
+# re-adoption, because the hook configuration is symlinked. The third rule is
+# the one exception to the escape hatch, not to this rule: what it cannot read
+# (eval, a command in a variable) it lets through.
 #
 # Bash 3.2-compatible: no declare -A, no mapfile, no ${var,,}.
 
@@ -29,28 +41,170 @@ set -uo pipefail
 # Codex opts into merge interception only; the ordinary Claude Interface
 # continues to judge all existing Git policies.
 merge_only=0
+kills_only=0
 case "${1:-}" in
   --merge-only) [ "$#" -eq 1 ] || exit 2; merge_only=1 ;;
+  --kills-only) [ "$#" -eq 1 ] || exit 2; kills_only=1 ;;
   '') ;;
   *) echo "git-guardrails: unknown argument: $1" >&2; exit 2 ;;
 esac
 
+# Reading with a bash redirect instead of `cat`: the guard must still be
+# able to give its warning even on a bare PATH, and that doesn't work if it
+# already trips over a missing utility. Read before the escape hatch, because
+# the third rule is judged before it.
+input="$(</dev/stdin)"
+
+own_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+reader="$own_dir/read-command.py"
+
+# Both helpers are needed to read a command. Without one the command goes
+# through, with a warning: the guard is never the thing that locks a session.
+require_reader() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "warning: git-guardrails needs python3 to read the command" >&2
+    echo "and so lets this command through. Install python3 to make the guard work." >&2
+    exit 0
+  fi
+  if [ ! -r "$reader" ]; then
+    echo "warning: git-guardrails is missing $reader and lets this command through." >&2
+    exit 0
+  fi
+}
+
+# --- name-selecting kills (#986, A99) ------------------------------------------
+# The reader's --commands stream gives every command the shell would run
+# (wrappers, substitutions and `bash -c` strings included); this section only
+# compares their tokens. Judged before the escape hatch on purpose (D986-2):
+# no environment value and no command text lifts it.
+
+# kill_signal_word <word>: 0 when an option word is a signal (-9, -TERM,
+# -SIGTERM). A signal is never read as an option cluster: -PIPE would
+# otherwise read as -P (a parent pid).
+kill_signal_word() {
+  local word="${1#-}"
+  case "$word" in ''|*[!0-9]*) ;; *) return 0 ;; esac
+  case "${word#SIG}" in
+    HUP|INT|QUIT|ILL|TRAP|ABRT|IOT|EMT|FPE|KILL|BUS|SEGV|SYS|PIPE|ALRM|TERM|URG|STOP|TSTP|CONT|CHLD|CLD|TTIN|TTOU|IO|XCPU|XFSZ|VTALRM|PROF|WINCH|INFO|USR1|USR2|POLL|PWR|STKFLT|RTMIN|RTMAX|RTMIN+[0-9]*|RTMAX-[0-9]*) return 0 ;;
+  esac
+  return 1
+}
+
+# kill_unrestricted <program> <argument>...: 0 when the command selects by name
+# with no scope. pkill is scoped by -g, -P or -F with a value (or --pgroup,
+# --parent, --pidfile), unless -v/--inverse turns the match around. The value
+# of -u, -U, -G, -t and the like is not a scope: every session shares the user
+# and the terminals. killall has no scope, only -l (list the signal names).
+kill_unrestricted() {
+  local program="$1" arg scoped=0 negated=0 j letter value
+  shift
+  if [ "$program" = killall ]; then
+    for arg in "$@"; do
+      case "$arg" in --) break ;; -l|--list) return 1 ;; esac
+    done
+    return 0
+  fi
+  while [ $# -gt 0 ]; do
+    arg="$1"; shift
+    case "$arg" in
+      --) break ;;
+      --pgroup=?*|--parent=?*|--pidfile=?*) scoped=1 ;;
+      --pgroup|--parent|--pidfile) if [ $# -gt 0 ]; then scoped=1; shift; fi ;;
+      --inverse) negated=1 ;;
+      --signal|--euid|--uid|--group|--session|--terminal|--older|--ns|--nslist|--env|--cgroup|--runstates|--delimiter)
+        [ $# -eq 0 ] || shift ;;
+      --*) ;;
+      -?*)
+        kill_signal_word "$arg" && continue
+        j=1
+        while [ "$j" -lt "${#arg}" ]; do
+          letter="${arg:$j:1}"
+          case "$letter" in
+            v) negated=1 ;;
+            F|G|P|U|d|g|s|t|u|O)
+              value="${arg:$((j + 1))}"
+              if [ -z "$value" ] && [ $# -gt 0 ]; then value="$1"; shift; fi
+              case "$letter" in F|P|g) [ -z "$value" ] || scoped=1 ;; esac
+              break ;;
+          esac
+          j=$((j + 1))
+        done ;;
+    esac
+  done
+  [ "$scoped" -eq 1 ] && [ "$negated" -eq 0 ] && return 1
+  return 0
+}
+
+# refuse_kill <pkill|killall|both>: one message per command line, exit 2. It
+# names no bypass (D986-2).
+refuse_kill() {
+  local head
+  case "$1" in
+    pkill) head="pkill selects processes by name or pattern, so it can also signal processes" ;;
+    killall) head="killall selects processes by name, so it can also signal processes" ;;
+    *) head="pkill and killall select processes by name or pattern, so they can also signal processes" ;;
+  esac
+  echo "Blocked by git-guardrails: $head" >&2
+  echo "that other sessions on this machine started (every session runs as the same user)." >&2
+  case "$1" in killall|both) echo "killall has no pid or process group option." >&2 ;; esac
+  echo "" >&2
+  echo "Signal only what you started:" >&2
+  echo "  by pid:            kill -TERM \"\$pid\"" >&2
+  echo "  by process group:  kill -TERM -- -\"\$pgid\"   or   pkill -TERM -g \"\$pgid\" <pattern>" >&2
+  echo "  by parent pid:     pkill -TERM -P \"\$ppid\" <pattern>" >&2
+  echo "" >&2
+  echo "When you start a process you may need to stop, keep its pid (pid=\$!) or its process group." >&2
+  exit 2
+}
+
+# judge_kills: reads the --commands stream (t<token> ... e, NUL-separated) and
+# refuses when any command is an unscoped pkill or killall. Skipped when the
+# input has no `kill` in it, with quotes and backslashes taken out first so
+# that p''kill and p\kill still count: a command without it never starts the reader.
+judge_kills() {
+  local record tokens=() name pkill_seen=0 killall_seen=0
+  case "${input//[\'\"\\]/}" in *kill*) ;; *) return 0 ;; esac
+  while IFS= read -r -d '' record; do
+    case "${record:0:1}" in
+      t) tokens+=("${record:1}") ;;
+      e)
+        name="${tokens[0]:-}"
+        name="${name##*/}"
+        case "$name" in
+          pkill|killall)
+            if kill_unrestricted "$name" ${tokens[@]+"${tokens[@]:1}"}; then
+              if [ "$name" = pkill ]; then pkill_seen=1; else killall_seen=1; fi
+            fi ;;
+        esac
+        tokens=() ;;
+    esac
+  done < <(printf '%s' "$input" | python3 -I "$reader" --commands 2>/dev/null)
+  if [ "$pkill_seen" -eq 1 ] && [ "$killall_seen" -eq 1 ]; then refuse_kill both
+  elif [ "$pkill_seen" -eq 1 ]; then refuse_kill pkill
+  elif [ "$killall_seen" -eq 1 ]; then refuse_kill killall
+  fi
+}
+
+if [ "$kills_only" -eq 1 ]; then
+  [ -n "$input" ] || exit 0
+  require_reader
+  judge_kills
+  exit 0
+fi
+if [ "$merge_only" -eq 0 ] && [ -r "$reader" ] && command -v python3 >/dev/null 2>&1; then
+  judge_kills
+fi
+
 # Deliberate escape hatch. A guard without an escape hatch eventually gets
 # bypassed by editing the script instead, and that's worse than a guard you
-# turn off explicitly.
+# turn off explicitly. It lifts the git rules and the merge guard, not the
+# third rule above.
 if [ -n "${CLAUDE_WORKFLOW_GUARDRAILS_OFF:-}" ]; then
   echo "warning: git-guardrails is disabled via CLAUDE_WORKFLOW_GUARDRAILS_OFF." >&2
   exit 0
 fi
 
-# Reading with a bash redirect instead of `cat`: the guard must still be
-# able to give its warning even on a bare PATH, and that doesn't work if it
-# already trips over a missing utility.
-input="$(</dev/stdin)"
 [ -n "$input" ] || exit 0
-
-own_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-reader="$own_dir/read-command.py"
 
 # MAIN_BRANCH and the REDEN_* texts come from rules.sh, shared with the
 # native git hooks (W26) — which branch is protected and what the message
@@ -63,15 +217,7 @@ if [ -r "$own_dir/rules.sh" ]; then
 fi
 MAIN_BRANCH="${MAIN_BRANCH:-main}"
 
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "warning: git-guardrails needs python3 to read the command" >&2
-  echo "and so lets this command through. Install python3 to make the guard work." >&2
-  exit 0
-fi
-if [ ! -r "$reader" ]; then
-  echo "warning: git-guardrails is missing $reader and lets this command through." >&2
-  exit 0
-fi
+require_reader
 
 # The reader is the only thing that decides how the command is read: JSON,
 # heredocs, quoting, and tokenization. This guard only ever compares tokens.

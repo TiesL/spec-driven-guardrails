@@ -732,23 +732,401 @@ def directory_states(items, base, environment):
     return states
 
 
-def main():
+# --- the commands the shell would run (--commands, #986, A99) --------------
+#
+# `--commands` streams one segment per simple command, wherever the shell
+# would run it: inside `$( )`, backquotes, `<( )`, `>( )`, `( )` and `{ }`,
+# after `!` and the compound keywords, and in the literal string of
+# `bash -c` and its kin. Leading assignments, redirections and a closed list
+# of wrappers are removed, so a segment begins at the command word. It reads;
+# whether a command is allowed is the guard's question (the A79 split). It is
+# a second reading next to the flat stream above because that stream joins
+# `$( )` and `( )` into one segment and has no `-c` string; changing it would
+# move the input of every git verdict.
+
+SUBST = "\x00"      # an expansion inside a word: the text it produces is not known
+MAX_DEPTH = 8       # `-c` strings and substitutions inside each other
+RESERVED = COMPOUND_PREFIX | CLOSERS | {"{", "}"}
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+WRAPPERS = {"sudo", "env", "command", "nohup", "time", "timeout", "exec"}
+
+
+class Unreadable(Exception):
+    pass
+
+
+class CommandReader:
+    """Reads one command list: to the end of the text, or to the `)` that
+    closes a substitution. Every simple command it ends goes to `judge`."""
+
+    def __init__(self, text, start, findings, depth, closing):
+        if depth > MAX_DEPTH:
+            raise Unreadable("nested too deeply")
+        self.t, self.i = text, start
+        self.findings, self.depth, self.closing = findings, depth, closing
+        self.words, self.word = [], []
+        self.started = self.drop_next = False
+        self.parens = 0
+
+    # --- words and commands ---------------------------------------------------
+    def end_word(self):
+        if self.started:
+            if self.drop_next:
+                self.drop_next = False      # the target of a redirection
+            else:
+                self.words.append("".join(self.word))
+        self.word, self.started = [], False
+
+    def end_command(self):
+        self.end_word()
+        if self.words:
+            judge(self.words, self.findings, self.depth)
+        self.words, self.drop_next = [], False
+
+    # --- expansions ---------------------------------------------------------------
+    def substitution(self, start):
+        """Reads a command list from `start` (after `$(`, `<(` or `>(`); returns the index past its `)`."""
+        return CommandReader(self.t, start, self.findings, self.depth + 1, True).run()
+
+    def backquote(self, start):
+        j, out = start, []
+        while j < len(self.t):
+            c = self.t[j]
+            if c == "\\" and j + 1 < len(self.t):
+                nxt = self.t[j + 1]
+                out.append(nxt if nxt in "\\`$" else c + nxt)
+                j += 2
+            elif c == "`":
+                analyse("".join(out), self.findings, self.depth + 1)
+                return j + 1
+            else:
+                out.append(c)
+                j += 1
+        raise Unreadable("unclosed backquote")
+
+    def arithmetic(self, start):
+        """After `((`: the index past the `))` that closes it, or None when
+        the text closes another way (`((cmd); cmd)`), which bash reads as
+        nested commands, not as arithmetic."""
+        depth, j = 2, start
+        while j < len(self.t) and depth:
+            depth += {"(": 1, ")": -1}.get(self.t[j], 0)
+            j += 1
+        if depth:
+            raise Unreadable("unclosed arithmetic")
+        return j if self.t[j - 2] == ")" else None
+
+    def braces(self, start):
+        """After `${`: the index past its `}`, reading `$( )` inside."""
+        depth, j = 1, start
+        while j < len(self.t) and depth:
+            c = self.t[j]
+            if c == "\\":
+                j += 2
+            elif self.t.startswith("$(", j) and not self.t.startswith("$((", j):
+                j = self.substitution(j + 2)
+            else:
+                depth += {"{": 1, "}": -1}.get(c, 0)
+                j += 1
+        if depth:
+            raise Unreadable("unclosed ${")
+        return j
+
+    def dollar(self, j):
+        """At a `$`: the index past the expansion it starts, or None when it starts none."""
+        if self.t.startswith("$((", j):
+            end = self.arithmetic(j + 3)
+            return end if end is not None else self.substitution(j + 2)
+        if self.t.startswith("$(", j):
+            return self.substitution(j + 2)
+        if self.t.startswith("${", j):
+            return self.braces(j + 2)
+        return None
+
+    def double_quoted(self, j):
+        while j < len(self.t):
+            c = self.t[j]
+            if c == '"':
+                return j + 1
+            if c == "\\" and j + 1 < len(self.t):
+                nxt = self.t[j + 1]
+                if nxt != "\n":
+                    self.word.append(nxt if nxt in '$`"\\' else c + nxt)
+                j += 2
+            elif c == "`":
+                j = self.backquote(j + 1)
+                self.word.append(SUBST)
+            else:
+                end = self.dollar(j) if c == "$" else None
+                if end is None:
+                    self.word.append(c)
+                    j += 1
+                else:
+                    self.word.append(SUBST)
+                    j = end
+        raise Unreadable("unclosed double quote")
+
+    # --- the scan ---------------------------------------------------------------------
+    def run(self):
+        t = self.t
+        while self.i < len(t):
+            c, i = t[self.i], self.i
+            op_end = None
+            if c in "<>&" or (c.isdigit() and not self.started):
+                op_end = redirection_operator(t, i)
+            if c == "'":
+                end = t.find("'", i + 1)
+                if end < 0:
+                    raise Unreadable("unclosed single quote")
+                self.word.append(t[i + 1:end])
+                self.started = True
+                self.i = end + 1
+            elif c == '"':
+                self.started = True
+                self.i = self.double_quoted(i + 1)
+            elif c == "\\":
+                if t.startswith("\\\n", i):
+                    self.i = i + 2
+                    continue
+                if i + 1 >= len(t):
+                    raise Unreadable("trailing backslash")
+                self.word.append(t[i + 1])
+                self.started = True
+                self.i = i + 2
+            elif c == "`":
+                self.started = True
+                self.word.append(SUBST)
+                self.i = self.backquote(i + 1)
+            elif c == "$":
+                end = self.dollar(i)
+                self.started = True
+                if end is None:
+                    self.word.append(c)
+                    self.i += 1
+                else:
+                    self.word.append(SUBST)
+                    self.i = end
+            elif c in "<>" and t.startswith("(", i + 1):
+                self.end_word()
+                self.started = True
+                self.word.append(SUBST)
+                self.i = self.substitution(i + 2)
+            elif op_end is not None:
+                self.end_word()
+                self.i = op_end
+                self.drop_next = True
+            elif c == "#" and not self.started:
+                end = t.find("\n", i)
+                self.i = len(t) if end < 0 else end
+            elif c in " \t\r":
+                self.end_word()
+                self.i += 1
+            elif c in "\n;&|":
+                self.end_command()
+                self.i += 1
+            elif c == "(":
+                self.end_command()
+                end = self.arithmetic(i + 2) if t.startswith("((", i) else None
+                if end is None:
+                    self.parens += 1
+                    self.i += 1
+                else:
+                    self.i = end
+            elif c == ")":
+                self.end_command()
+                self.i += 1
+                if self.parens == 0 and self.closing:
+                    return self.i
+                self.parens = max(self.parens - 1, 0)
+            else:
+                self.word.append(c)
+                self.started = True
+                self.i += 1
+        if self.closing:
+            raise Unreadable("unclosed substitution")
+        self.end_command()
+        return self.i
+
+
+def analyse(text, findings, depth=0):
+    """Appends the commands in `text` to `findings`, each a list of words."""
+    if depth > MAX_DEPTH:
+        return
+    try:
+        text = without_heredocs(text, guard=True)
+    except ValueError:
+        text = without_heredocs(text)
+    reader = CommandReader(text, 0, findings, depth, False)
+    try:
+        reader.run()
+    except Unreadable:
+        # The commands read before the error still count: bash runs a script
+        # line by line, so an earlier line runs before a later syntax error.
+        reader.end_command()
+
+
+def option_end(args, with_value, long_with_value=()):
+    """The index of the first operand in `args`, after the options: a letter
+    of `with_value` takes the rest of its cluster or else the next word, a
+    long option of `long_with_value` takes the next word unless it has `=`."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            return i + 1
+        if a.startswith("--"):
+            i += 2 if (a[2:] in long_with_value) else 1
+        elif a.startswith("-") and len(a) > 1:
+            letters = [k for k, letter in enumerate(a[1:], 1) if letter in with_value]
+            i += 2 if letters and letters[0] == len(a) - 1 else 1
+        else:
+            return i
+    return i
+
+
+def wrapped_command(name, args):
+    """The index in `args` of the command that wrapper `name` runs; the
+    string `env -S` splits, as (text, rest); None when it runs no command."""
+    if name == "sudo":
+        i = option_end(args, "CDghpRrTtUu", ("user", "group", "close-from", "chdir",
+                       "host", "prompt", "chroot", "role", "type", "other-user", "command-timeout"))
+    elif name == "env":
+        i = 0
+        while i < len(args):
+            a = args[i]
+            if a in ("-S", "--split-string"):
+                return (args[i + 1] if i + 1 < len(args) else "", args[i + 2:])
+            if a.startswith("--split-string="):
+                return (a.split("=", 1)[1], args[i + 1:])
+            if a.startswith("-S"):
+                return (a[2:], args[i + 1:])
+            if a == "--":
+                i += 1
+                break
+            if a in ("-u", "-C", "-P", "--unset", "--chdir"):
+                i += 2
+            elif a.startswith("-") or ASSIGNMENT.match(a):
+                i += 1
+            else:
+                break
+    elif name == "command":
+        i = 0
+        while i < len(args) and args[i].startswith("-") and args[i] != "--":
+            if set(args[i][1:]) & set("vV"):
+                return None         # `command -v name` only looks the name up
+            i += 1
+        i += 1 if i < len(args) and args[i] == "--" else 0
+    elif name == "nohup":
+        i = 1 if args[:1] == ["--"] else 0
+    elif name == "time":
+        i = option_end(args, "of", ("output", "format"))
+    elif name == "timeout":
+        i = option_end(args, "ks", ("kill-after", "signal")) + 1    # the duration
+    else:                                                          # exec
+        i = option_end(args, "a")
+    while i < len(args) and ASSIGNMENT.match(args[i]):
+        i += 1
+    return i
+
+
+def shell_string(args):
+    """The `-c` string of a shell call, or None."""
+    i, command_mode = 0, False
+    while i < len(args):
+        a = args[i]
+        if a in ("--", "-"):
+            i += 1
+            break
+        if a in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"):
+            i += 2
+        elif a.startswith("--"):
+            i += 1
+        elif a[:1] in "-+" and len(a) > 1:
+            command_mode = command_mode or "c" in a[1:]
+            i += 1
+        else:
+            break
+    return args[i] if command_mode and i < len(args) else None
+
+
+def judge(words, findings, depth):
+    """Appends the command that `words` run to `findings`, and reads the
+    string of a shell `-c`. A command name that holds an expansion is
+    appended as it stands: it is never a name the guard looks for."""
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if ASSIGNMENT.match(word) or word in RESERVED:
+            i += 1
+        elif word == "function":            # `function name { cmd; }`
+            i += 2
+        elif SUBST in word:
+            return
+        else:
+            name, args = word.rsplit("/", 1)[-1], words[i + 1:]
+            if name in WRAPPERS:
+                nxt = wrapped_command(name, args)
+                if isinstance(nxt, tuple):          # env -S <string>
+                    analyse(" ".join([nxt[0]] + nxt[1]), findings, depth + 1)
+                    return
+                if nxt is None:
+                    return
+                i += 1 + nxt
+                continue
+            if name in SHELLS:
+                script = shell_string(args)
+                if script is not None:
+                    analyse(script, findings, depth + 1)
+            findings.append(words[i:])
+            return
+
+
+def executed_commands(text):
+    findings = []
+    analyse(text, findings)
+    return findings
+
+
+def commands_main():
+    """--commands: `t<token>` ... `e` for each command the shell would run."""
+    status, command, _ = read_input()
+    if status:
+        return status
+    out = sys.stdout.buffer
+    for words in executed_commands(command):
+        for word in words:
+            out.write(b"t" + word.replace(SUBST, "$").encode("utf-8", "surrogateescape") + b"\0")
+        out.write(b"e\0")
+    out.flush()
+    return 0
+
+
+
+def read_input():
+    """(status, command, cwd): the Bash command of the PreToolUse input on
+    stdin. Status 3: the input is unreadable. Status 4: not a Bash call, or no
+    command."""
     try:
         input_data = json.load(sys.stdin)
     except Exception:
-        return 3
+        return 3, None, None
 
     if not isinstance(input_data, dict) or input_data.get("tool_name") != "Bash":
-        return 4
+        return 4, None, None
 
     tool_input = input_data.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if not isinstance(command, str) or not command.strip():
-        return 4
+        return 4, None, None
 
     cwd = input_data.get("cwd")
-    if not isinstance(cwd, str):
-        cwd = ""
+    return 0, command, cwd if isinstance(cwd, str) else ""
+
+
+def main():
+    status, command, cwd = read_input()
+    if status:
+        return status
 
     try:
         tokens = lexical_tokens(without_heredocs(command, guard=True))
@@ -793,4 +1171,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(commands_main() if sys.argv[1:] == ["--commands"] else main())
