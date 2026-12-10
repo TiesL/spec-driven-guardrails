@@ -203,7 +203,7 @@ if [ "$runtime" = claude ] && ! links_sdg_settings "$PWD" \
   if [ -x "$kill_guard" ] && kill_hook="$(kill_hook_settings "$kill_guard")" && [ -n "$kill_hook" ]; then
     set -- "$1" --settings "$kill_hook" "${@:2}"
   else
-    echo "route-child: warning: no kill hook was added for this claude child ($kill_guard is not executable, or python3 is missing), so an unscoped pkill or killall is not refused in it." >&2
+    echo "route-child: warning: no kill hook was added for this claude child ($kill_guard is not executable, or python3 -I does not run), so an unscoped pkill or killall is not refused in it." >&2
   fi
 fi
 
