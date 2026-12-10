@@ -133,7 +133,9 @@ SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e383
  # #832 runner-generated stamp: behavior sha256=09bea9708c5b4ad5c76a8fa1fd637ea348bcf97bd119a0e5f060859f84f69619.
  # Previous stamp snapshot: 8e4c5efb03e49abbbc69194f6d8b1fa7e42cf6a4edd637eab1c267984b5285f1
  # #699 runner-generated stamp: behavior sha256=a94baf028b1433bb11033b5b9ec05d2f95eb65762c00adb41d187384060beea7.
- 'test/behavior/orchestrator-diff.stamp': 'a94baf028b1433bb11033b5b9ec05d2f95eb65762c00adb41d187384060beea7',
+ # Previous stamp snapshot: a94baf028b1433bb11033b5b9ec05d2f95eb65762c00adb41d187384060beea7
+ # #953 runner-generated stamp: behavior sha256=0588be2e5ba3b27e906759cc9a62534421da4aa456885a7c310bf6a9462a264f.
+ 'test/behavior/orchestrator-diff.stamp': '6edd64b3669720f62486f6660aa2fdd4b5b27ba3c65637d64015d62febfd800b',
  'test/behavior/orchestrator-scenarios.md': '35c9f032e3344764c2a919d25beb68c8169f3076a46a54d49368c6c7237eb638',
  'test/fixtures/orchestrator-core-pins.tsv': '2e1a30b503bd1c294db97e50111fc2759777592b8fffb8597b1cda3a514228d7'}
 errors = []
