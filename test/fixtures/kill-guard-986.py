@@ -148,7 +148,50 @@ def refuse_rows():
             ('bash-c', f"bash -c '{base}'"), ('sh-c', f'sh -c "{base}"'), ('zsh-c', f"zsh -c '{base}'"),
         ]
         rows += [(f'{tag}/{name}', command) for name, command in forms]
-    return rows
+    return rows + a99_refuse_rows()
+
+
+def a99_refuse_rows():
+    """Review round 1, finding `kill-scope-after-operand` (A99, "Where an option counts").
+
+    macOS pkill and killall read options only up to the first operand, so a scope
+    (or killall's -l) written after the pattern is one more pattern there and
+    widens the match. These rows are refused on every platform. They are text in a
+    payload; none is run.
+    """
+    return [
+        # the finding's five
+        ('A99/finding-1a', 'pkill -f run_one -P $$'),
+        ('A99/finding-1b', 'pkill -f run_one -g 0'),
+        ('A99/finding-1c', 'pkill -TERM run_one -P "$ppid"'),
+        ('A99/finding-1d', 'pkill -f run_one -F /tmp/x.pid'),
+        ('A99/finding-1e', 'killall xargs -l'),
+        # the same rule in other spellings
+        ('A99/long-parent', 'pkill run_one --parent 1'),
+        ('A99/long-pgroup-equals', 'pkill run_one --pgroup=1'),
+        ('A99/long-pidfile', 'pkill run_one --pidfile /tmp/x.pid'),
+        ('A99/attached-value', 'pkill run_one -P1'),
+        ('A99/cluster', 'pkill run_one -fP 1'),
+        ('A99/computed-pattern', 'pkill "$pattern" -P $$'),
+        ('A99/computed-flags', 'pkill $flags -g 1 pat'),
+        ('A99/value-letter-then-operand', 'pkill -u "$USER" run_one -g 0'),
+        ('A99/two-scopes', 'pkill -f run_one -P 1 -g 2'),
+        ('A99/after-double-dash', 'pkill -- run_one -g 1'),
+        ('A99/killall-long-list', 'killall -TERM xargs --list'),
+        ('A99/killall-value-letter', 'killall -u "$USER" xargs -l'),
+        # the segment and wrapper paths read the same words
+        ('A99/sudo', 'sudo pkill -f run_one -P 1'),
+        ('A99/bash-c', "bash -c 'pkill -f run_one -P 1'"),
+        # a signal name in any letter case is the signal, never -P/-F plus a value
+        ('A99/signal-Pipe', 'pkill -Pipe -f run_one'),
+        ('A99/signal-SigPipe', 'pkill -SigPipe -f run_one'),
+        ('A99/signal-Poll', 'pkill -Poll -f run_one'),
+        ('A99/signal-Fpe', 'pkill -Fpe -f run_one'),
+        # -v/--inverse counts wherever it stands before `--`: a scope never rescues it
+        ('A99/inverse-after-operand', 'pkill -g "$pgid" run_one -v'),
+        ('A99/inverse-long-after-operand', 'pkill -g "$pgid" run_one --inverse'),
+        ('A99/inverse-before', 'pkill -v -g "$pgid" run_one'),
+    ]
 
 
 def allow_rows():
@@ -171,6 +214,38 @@ def allow_rows():
         # Derived from AC1's R10 rationale: a line is refused for its unrestricted
         # segment, so a line whose segments are all restricted is not refused.
         ('L10', 'pkill -g "$pgid" -f run_one; pkill -P "$ppid" -f run_one'),
+    ] + a99_allow_rows()
+
+
+def a99_allow_rows():
+    """Review round 1, finding `kill-scope-after-operand` (A99): the fix must not over-refuse.
+
+    A scope (or killall's -l) before the first operand still counts; so does one
+    that follows value letters, signal words and other flags. Text in a payload;
+    none is run.
+    """
+    return [
+        ('A99/killall-long-list-first', 'killall --list'),
+        ('A99/killall-list-then-name', 'killall -l xargs'),
+        ('A99/killall-value-then-list', 'killall -u "$USER" -l'),
+        ('A99/scope-after-flag', 'pkill -f -g "$pgid" run_one'),
+        ('A99/scope-after-value-letter', 'pkill -u "$USER" -P "$ppid" run_one'),
+        ('A99/cluster-before-pattern', 'pkill -fP "$ppid" run_one'),
+        ('A99/attached-value-before-pattern', 'pkill -P"$ppid" -f run_one'),
+        ('A99/long-parent-before-pattern', 'pkill --parent "$ppid" -f run_one'),
+        ('A99/long-pgroup-equals-before-pattern', 'pkill --pgroup=4242 run_one'),
+        ('A99/pidfile-before-pattern', 'pkill -F /tmp/x.pid run_one'),
+        ('A99/lone-dash-is-a-value', 'pkill -t - -g "$pgid" run_one'),
+        ('A99/double-dash-after-scope', 'pkill -P "$ppid" -- -weird'),
+        # a signal word before a scope, in any letter case, is not an operand
+        ('A99/signal-digits', 'pkill -9 -g 4242 xargs'),
+        ('A99/signal-lower-sigterm', 'pkill -sigterm -g 4242 xargs'),
+        ('A99/signal-Pipe-then-scope', 'pkill -Pipe -P 1 run_one'),
+        # a lower-case name that ends in a value letter (-int ends in t) must not take the next word
+        ('A99/signal-lower-int', 'pkill -int -g 4242 xargs'),
+        # an option after the operand withdraws nothing unless it is -v/--inverse
+        ('A99/flag-after-operand', 'pkill -g "$pgid" run_one -f'),
+        ('A99/second-operand', 'pkill -g "$pgid" run_one other'),
     ]
 
 
