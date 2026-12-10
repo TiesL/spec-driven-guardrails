@@ -102,6 +102,10 @@ point.
 - #988: The role-contracts skill and the score-lookup header say "highest
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
+- #996: The README no longer says `adopt.sh` always scaffolds the issue
+  templates. It copies them only when `.github/ISSUE_TEMPLATE/` already exists or
+  `process-issue-tracking` is answered yes, and the `templates/ISSUE_TEMPLATE/`
+  row says the same. `adopt.sh` is unchanged (S1070).
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
