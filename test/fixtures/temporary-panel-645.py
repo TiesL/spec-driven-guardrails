@@ -2592,12 +2592,8 @@ SUBSTITUTIONS = {
         (b'CONTINUABLE = re.compile(r"\\s*(?:--(?:role|stage|model|floor-basis|effort)(?=[=\\s]|$)|\\\\$)")\n',
          b'CONTINUABLE = re.compile(r"\\s*(?:--(?:role|stage|model|floor-basis|effort|launch-effort)(?=[=\\s]|$)|\\\\$)")\n'),
     ),
-<<<<<<< HEAD
     'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735 + GATE759,
     'pipeline-override.sh': PO759,
-    'skills/pre-merge-review/model-record-emit.sh': EMIT735,
-=======
-    'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735,
     'skills/pre-merge-review/model-record-emit.sh': EMIT735 + (
         # #953 (A97 addendum 7): exact legacy header and diagnostic.
         (b'# --effort is accepted and ignored for one release (#424, A33/A33a): effort is\n'
@@ -2610,7 +2606,6 @@ SUBSTITUTIONS = {
         (b'echo "effort is no longer recorded (#413); drop --effort from your prompt" >&2',
          b'echo "model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort." >&2'),
     ),
->>>>>>> origin/main
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
