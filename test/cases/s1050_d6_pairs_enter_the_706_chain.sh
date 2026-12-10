@@ -11,7 +11,7 @@
 # passes the scan of S1044-S1047 once put into a copy of the real tree. The chain lists #981 last
 # and the S725 table is composed through it. Each real file carries its new text once and the
 # old sentences nowhere. S725, S626, S659, S627, S764, S548 and S849 keep their whole-file freezes
-# and move with the pair; the stamp entry of S548 is the Developer's re-pin after the paid run.
+# and move with the pair; the stamp entry of S548 is the Developer's re-pin after the behavior-test run.
 # If the maintainer changes the words, only `new` of the three sentence pairs changes, in the pair
 # file and in the SAMPLE of test/fixtures/d6-texts-981.py.
 
