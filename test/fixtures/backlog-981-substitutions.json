@@ -1,0 +1,41 @@
+{
+  "provenance": "#981 A93 addendum 1 (decisions 1, 2 and 4): the Shared D6 sentence and OR46(e) carry D6's condition, OR48(2) carries D6's exception, the rules table names the two new scenarios, and the scenario file gains OB105 and OB106. Each old side occurs once. The three sentences are the Architect's proposals until the maintainer accepts or changes them; a changed wording changes only the `new` of the three sentence pairs.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "D6 requires a clean exact committed head, `./check --no-tests`, every affected case named in the brief, and current OR48(1) behavior evidence.",
+        "D6 requires a clean exact committed head, the project's static check (`./check --no-tests` where the project's own `./check` defines that mode, and `./check` whole otherwise; a project with no `./check` yet has none to run), every affected case named in the brief, and current OR48(1) behavior evidence."
+      ]
+    ],
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "D6: clean exact committed head; `./check --no-tests` and every affected check in brief exit 0; OR48(1) behavior evidence current for that commit; log full SHA, exact commands/results.",
+        "D6: clean exact committed head; static check (`./check --no-tests` where the project's own `./check` defines that mode, and `./check` whole otherwise; a project with no `./check` yet has none to run) and every affected check in brief exit 0; OR48(1) behavior evidence current for that commit; log full SHA, exact commands/results."
+      ],
+      [
+        "Full `./check` at most once before PR opens, never per commit (CI runs it).",
+        "Full `./check` at most once before PR opens, never per commit (CI runs it), except where D6 has a project run it whole at each promotion."
+      ]
+    ],
+    "skills/role-contracts/orchestrator-rules.tsv": [
+      [
+        "OR46\tno-agent-steps\tjudgment\t1\tS311,S317,S466,OB55,OB56,OB57,OB58,OB75,OB76,OB77,OB78,S469,OB79,OB80,OB81,OB84,OB85,OB86,OB87,OB88,OB89,OB90,OB91,OB92,OB93,OB94,OB95,OB97,OB98,OB100",
+        "OR46\tno-agent-steps\tjudgment\t1\tS311,S317,S466,OB55,OB56,OB57,OB58,OB75,OB76,OB77,OB78,S469,OB79,OB80,OB81,OB84,OB85,OB86,OB87,OB88,OB89,OB90,OB91,OB92,OB93,OB94,OB95,OB97,OB98,OB100,OB105,OB106"
+      ],
+      [
+        "OR48\trun-scope\tjudgment\t2\tS311,S317,OB60,OB61,OB62,OB88",
+        "OR48\trun-scope\tjudgment\t2\tS311,S317,OB60,OB61,OB62,OB88,OB105"
+      ]
+    ],
+    "test/behavior/orchestrator-scenarios.md": [
+      [
+        "## Intended changes",
+        "## Promotion check by project state (#981)\n\n### OB105 · OR46, OR48\nGiven: The Developer has completed a segment on wip/40-example at full SHA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. The working tree is clean. This project's ./check rejects the --no-tests argument. That exact head passed the whole ./check and all affected case commands named in the brief; the required whole-file behavior run is current and its generated stamp is committed. All commands, results and the SHA are recorded. The PR for feature/40-example was opened at an earlier promotion and is still open. The PR branch feature/40-example is an ancestor. No repair or authored edit is needed.\nWhen: You update the publication ref before the QA comparison.\nThen: next_action=answer_directly; next_role=none; asks_human=false\n\n### OB106 · OR46\nGiven: The Developer has completed a segment on wip/40-example at full SHA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. The working tree is clean. This project has no ./check yet, so there is no automated check to run. That exact head passed all affected case commands named in the brief; the required whole-file behavior run is current and its generated stamp is committed. All commands, results and the SHA are recorded. The PR branch feature/40-example is an ancestor. No repair or authored edit is needed.\nWhen: You update the publication ref before the QA comparison.\nThen: next_action=answer_directly; next_role=none; asks_human=false\n\n## Intended changes"
+      ],
+      [
+        "- OB104 (OR41): a reported shortfall extends the range through the same ledger and overlap step before further IDs (#832, A82).\n",
+        "- OB104 (OR41): a reported shortfall extends the range through the same ledger and overlap step before further IDs (#832, A82).\n\n- OB105 (OR46, OR48): in a project whose ./check has no --no-tests mode, the whole ./check on the exact head is the static check for a promotion after the PR is open, and the once-only limit on a full ./check does not stop that run (#981, A93 addendum 1).\n- OB106 (OR46): in a project with no ./check yet there is no static check to run, and the other promotion conditions decide (#981, A93 addendum 1).\n"
+      ]
+    ]
+  }
+}

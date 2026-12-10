@@ -68,6 +68,18 @@ point.
   generated copies) follow the literal-path rule. The pre-merge-review skill now
   uses a single pending-changes call. `README.md` states the recorded facts under
   `blockReadsOutsideWorkingDirectories` and offers no remedy (S1010-S1019).
+- #981: The Shared D6 sentence in `skills/role-contracts/SKILL.md` and OR46(e)
+  in `skills/role-contracts/ORCHESTRATOR.md` carry D6's condition for the
+  project's static check: `./check --no-tests` where the project's own
+  `./check` defines that mode, `./check` whole otherwise, and none to run for a
+  project with no `./check` yet. OR48(2)'s once-only limit on a full `./check`
+  does not bind the whole `./check` that D6 requires at each promotion. A
+  Claude Code project gets all three through the symlinked `role-contracts`
+  skill with no refresh. A Codex project gets the Shared sentence through its
+  linked `role-contracts` skill, but gets OR46(e) and OR48(2) only after it runs
+  `adopt.sh --runtime codex` again, because the orchestrator-core block that
+  adoption installs in its `AGENTS.md` is a copy of `ORCHESTRATOR.md` that
+  changes only on that run (S1044-S1051).
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
