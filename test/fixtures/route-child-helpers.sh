@@ -370,6 +370,43 @@ rc_args_equal_direct() {
   cmp -s "$RC/direct.args" "$RC/child.args"
 }
 
+# rc_args_equal_direct_but_kill_hook: like rc_args_equal_direct, for a `claude` child,
+# after the one `--settings <kill hook JSON>` pair that A61 addendum 1 (#986, D986-4) has
+# the wrapper add is removed from the child's arguments. Only a pair whose value is JSON
+# with exactly one PreToolUse Bash hook whose command runs `git-guardrails --kills-only` is
+# removed, and at most one; any other `--settings` the wrapper adds stays and fails the
+# comparison. Whether the wrapper adds the pair is S1067's to pin, not this helper's.
+rc_args_equal_direct_but_kill_hook() {
+  python3 -I - "$RC/direct.args" "$RC/child.args" <<'PY'
+import json, sys
+
+def load(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    return data.split(b"\0")[:-1] if data else []
+
+def is_kill_hook(value):
+    try:
+        data = json.loads(value.decode("utf-8"))
+        entries = data["hooks"]["PreToolUse"]
+        hook = entries[0]["hooks"][0]["command"]
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return False
+    return len(entries) == 1 and entries[0].get("matcher") == "Bash" \
+        and "git-guardrails" in hook and "--kills-only" in hook
+
+direct, child = load(sys.argv[1]), load(sys.argv[2])
+for i, arg in enumerate(child):
+    if arg == b"--settings" and i + 1 < len(child) and is_kill_hook(child[i + 1]):
+        child = child[:i] + child[i + 2:]
+        break
+    if arg.startswith(b"--settings=") and is_kill_hook(arg[len(b"--settings="):]):
+        child = child[:i] + child[i + 1:]
+        break
+sys.exit(0 if direct == child else 1)
+PY
+}
+
 # rc_args_file <args...>: writes the expected NUL-separated argument list to
 # $RC/expected.args.
 rc_args_file() {
