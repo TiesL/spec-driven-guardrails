@@ -13,6 +13,7 @@ point.
 
 ## Unreleased
 
+<<<<<<< HEAD
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-09)
 
 - #531: `pending-changes.sh` now tells a project that has neither
@@ -119,6 +120,14 @@ block on. The `--hooks` status reports `activation: unverified`.
 Already scaffolded copies of other templates (`check-pr-issue-link.sh`,
 `check-main-via-pr.sh`, `wait-for-ci.sh`, `ci.yml`) are not touched by this
 release. This release needs no `CHANGES.md` row and no meaning-version bump.
+=======
+- #806: Clarify historical comments in the copied check scripts by naming
+  spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
+  existing adopters must review and merge `templates/check-traceability.sh` and
+  `templates/check-pr-issue-link.sh` into their corresponding root scripts.
+  Updating SDG or rerunning ordinary adoption alone does not replace existing
+  scripts. Executable behavior is unchanged.
+>>>>>>> origin/main
 
 ## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. (2026-12-08)
 
