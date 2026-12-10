@@ -37,10 +37,18 @@ from a segment boundary. NUL is the only safe separator: after quotes are
 stripped, a token itself may contain a newline, for example in a multi-line
 commit message.
 
+With `--commands` (#986, A99) the reader streams a second reading instead: only
+`t<token>` and `e` records, one segment per simple command the shell would run,
+wherever it would run it (substitutions, subshells, groups, compound keywords and
+the literal string of `bash -c`), with leading assignments, redirections and the
+wrappers sudo, env, command, nohup, time, timeout and exec removed. It follows no
+`cd`, writes no `c` or `u` record, and leaves the stream above unchanged.
+
 Exit status:
     0  stream follows
     3  input unreadable (not valid JSON, or unclosed quoting even after the
-       quote-blind heredoc reading, A79 R3)
+       quote-blind heredoc reading, A79 R3; `--commands` reads what it can
+       and exits 3 only for unreadable JSON)
     4  not applicable (not a Bash call, or no command)
 """
 
