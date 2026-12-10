@@ -13,21 +13,6 @@ point.
 
 ## Unreleased
 
-- #806: Clarify historical comments in the copied check scripts by naming
-  spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
-  existing adopters must review and merge `templates/check-traceability.sh` and
-  `templates/check-pr-issue-link.sh` into their corresponding root scripts.
-  Updating SDG or rerunning ordinary adoption alone does not replace existing
-  scripts. Executable behavior is unchanged.
-- #953: The dispatch hook accepts wrapped emitter commands that start with
-  `--launch-effort`. The emitter's legacy `--effort` warning directs callers to
-  `--launch-effort` for dispatcher-supplied effort. The compliance collector
-  reports conflicting launch efforts across closing issues as indeterminate.
-  Score lookup reports indented table rows as invalid with their line number.
-- #988: The role-contracts skill and the score-lookup header say "highest
-  numeric score" instead of "highest row" for an author without a recorded
-  launch effort. The rule is unchanged.
-
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-09)
 
 - #531: `pending-changes.sh` now tells a project that has neither
@@ -103,6 +88,20 @@ point.
   the sentence through the `CLAUDE.md` symlink. Codex adopters get it by
   re-running `adopt.sh --runtime codex`, which refreshes the managed
   `AGENTS.md` block (S1062, S1063).
+- #806: Clarify historical comments in the copied check scripts by naming
+  spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
+  existing adopters must review and merge `templates/check-traceability.sh` and
+  `templates/check-pr-issue-link.sh` into their corresponding root scripts.
+  Updating SDG or rerunning ordinary adoption alone does not replace existing
+  scripts. Executable behavior is unchanged.
+- #953: The dispatch hook accepts wrapped emitter commands that start with
+  `--launch-effort`. The emitter's legacy `--effort` warning directs callers to
+  `--launch-effort` for dispatcher-supplied effort. The compliance collector
+  reports conflicting launch efforts across closing issues as indeterminate.
+  Score lookup reports indented table rows as invalid with their line number.
+- #988: The role-contracts skill and the score-lookup header say "highest
+  numeric score" instead of "highest row" for an author without a recorded
+  launch effort. The rule is unchanged.
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
@@ -130,7 +129,8 @@ then their managed `AGENTS.md` block is reported stale, because #762, #763 and
 --runtime codex --hooks` should run it again to clear `guard bundle: stale
 (warning)`, because #759 changed `lib/model-record.sh`,
 `lib/model-record-epic.py` and `skills/pre-merge-review/model-record-gate.sh`,
-which are in the guard bundle (`adapters/codex/guard-bundle.list`);
+and #953 changed `lib/model-scores.sh`, all of which are in the guard bundle
+(`adapters/codex/guard-bundle.list`);
 `hooks/git-guardrails` is not changed by this release. The managed `AGENTS.md`
 block refresh changes no merge verdict. In a project that answers
 `process-multi-agent-roles` yes, the `--hooks` refresh changes the role-play
@@ -139,9 +139,10 @@ and the stale bundle's gate prints a `role-played:` finding. The stale bundle's
 guard blocks `gh pr merge` on that line. In that case the refreshed bundle's
 gate waives the finding and prints no `role-played:` line for the guard to
 block on. The `--hooks` status reports `activation: unverified`.
-Already scaffolded copies of other templates (`check-pr-issue-link.sh`,
-`check-main-via-pr.sh`, `wait-for-ci.sh`, `ci.yml`) are not touched by this
-release. This release needs no `CHANGES.md` row and no meaning-version bump.
+Already scaffolded copies of other templates (`check-main-via-pr.sh`,
+`wait-for-ci.sh`, `ci.yml`) are not touched by this release; the #806 entry
+above says what to do about `check-pr-issue-link.sh`. This release needs no
+`CHANGES.md` row and no meaning-version bump.
 
 ## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. (2026-12-08)
 
