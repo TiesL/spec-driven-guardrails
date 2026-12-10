@@ -42,37 +42,27 @@ AMENDMENTS_735 = json.loads(Path(__file__).with_name('backlog-735-substitutions.
 AMENDMENTS_699 = json.loads(Path(__file__).with_name('backlog-699-substitutions.json').read_text())['changes']
 # #953 (A97 addendum 7): only the approved OR22, OR28 and OR30 literals.
 AMENDMENTS_953 = json.loads(Path(__file__).with_name('backlog-953-substitutions.json').read_text())['changes']
-<<<<<<< HEAD
+# #988 (D988-1): the #699 panel sentence reworded, highest row to highest numeric score. Literal JSON.
+AMENDMENTS_988 = json.loads(Path(__file__).with_name('backlog-988-substitutions.json').read_text())['changes']
 # #762 (A92 D4, addendum 3): the read-restriction and literal-path paragraphs in Shared, one literal pair.
 AMENDMENTS_762 = json.loads(Path(__file__).with_name('backlog-762-substitutions.json').read_text())['changes']
 # #981 (A93 addendum 1): the Shared D6 sentence, OR46(e) and OR48(2) carry D6's condition and exception,
 # the OR46 and OR48 covered_by cells name OB105 and OB106, and the scenario file gains both. Literal JSON.
 AMENDMENTS_981 = json.loads(Path(__file__).with_name('backlog-981-substitutions.json').read_text())['changes']
-=======
-# #988 (D988-1): the #699 panel sentence reworded, highest row to highest numeric score. Literal JSON.
-AMENDMENTS_988 = json.loads(Path(__file__).with_name('backlog-988-substitutions.json').read_text())['changes']
->>>>>>> origin/main
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (782, AMENDMENTS_782), (787, AMENDMENTS_787),
                    (684, AMENDMENTS_684), (698, AMENDMENTS_698),
                    (807, AMENDMENTS_807), (832, AMENDMENTS_832),
                    (695, AMENDMENTS_695), (735, AMENDMENTS_735),
                    (699, AMENDMENTS_699), (953, AMENDMENTS_953),
-<<<<<<< HEAD
+                   (988, AMENDMENTS_988),
                    (762, AMENDMENTS_762),
                    (981, AMENDMENTS_981))
-=======
-                   (988, AMENDMENTS_988))
->>>>>>> origin/main
 
 
 def compose(path, through):
     """Return the literal pairs for a historical prefix, without altering TABLE."""
-<<<<<<< HEAD
-    assert through in (684, 698, 807, 832, 695, 735, 699, 953, 762, 981), 'unsupported #706 amendment prefix'
-=======
-    assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988), 'unsupported #706 amendment prefix'
->>>>>>> origin/main
+    assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981), 'unsupported #706 amendment prefix'
     pairs = [pair.copy() for pair in BASE_TABLE.get(path, [])]
     for number, amendments in AMENDMENT_CHAIN:
         for old, new in amendments.get(path, []):
@@ -89,11 +79,7 @@ def compose(path, through):
     return pairs
 
 
-<<<<<<< HEAD
 TABLE = {path: compose(path, 981) for path in
-=======
-TABLE = {path: compose(path, 988) for path in
->>>>>>> origin/main
          set(BASE_TABLE).union(*(amendments for _, amendments in AMENDMENT_CHAIN))}
 
 
