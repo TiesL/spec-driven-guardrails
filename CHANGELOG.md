@@ -24,6 +24,9 @@ point.
   `--launch-effort` for dispatcher-supplied effort. The compliance collector
   reports conflicting launch efforts across closing issues as indeterminate.
   Score lookup reports indented table rows as invalid with their line number.
+- #988: The role-contracts skill and the score-lookup header say "highest
+  numeric score" instead of "highest row" for an author without a recorded
+  launch effort. The rule is unchanged.
 
 ## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. (2026-12-08)
 
