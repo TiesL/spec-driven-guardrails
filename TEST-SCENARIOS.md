@@ -17484,3 +17484,23 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Then: (a) it exits nonzero; exactly one line says how many selected cases never started, names the worker pipeline, gives `status <probed value>` and the count `4`; a line says that started case `c02` (or `1` started case) ended without a status; no `No such file or directory` appears. (b) it exits 0 with exactly one `Tests: 3 passed.` and exactly one `Cases run: 3` line, the lines `local-macos-evidence.sh` parses, and no line mentions `never started` or `pipeline`. (c) it exits 1 and no line mentions `never started` or `pipeline`.
 - Red-before-green: (a) is red on main `7c0abdf` (no never-started line, no ended-without-status line, `No such file or directory`); its nonzero exit is main's behaviour. (b) and (c) pin behaviour main already has and are green there.
 - Seam: the runner's CLI; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
+
+### S1058 — no live statement in `lib`, `skills`, `WORKFLOW.md`, `CHANGES.md` or `README.md` says "highest row" (#988 AC2)
+**Covers:** F87
+- Given: the tree at the work item's head.
+- When: `grep -rn "highest row" lib skills WORKFLOW.md CHANGES.md README.md` runs from the repository root (the Reviewer's falsifying command for finding `highest-row-wording-left-in-lookup-header-and-role-contract`, as written).
+- Then: it prints nothing and exits 1.
+- Control: the same command over a planted tree with the five paths exits 1 when they are clean, and exits 0 naming the file when any one of them holds "highest row", so a green run is not a command that cannot match.
+- Counterexamples: `lib/model-scores.sh:14` or `skills/role-contracts/SKILL.md:141` still says "highest row"; any other file under the five paths says it. Out of scope by the issue, not searched: `ARCHITECTURE.md` (design record and maintainer quotes), test comments and fixtures, `TEST-SCENARIOS.md`, `test/behavior/temporary-panel-scenarios.md`.
+- Red-before-green: red on main `5455fab` (prints `lib/model-scores.sh:14:` and `skills/role-contracts/SKILL.md:141:`, exits 0), green once the Developer's two-line rewording is in.
+- Seam: the named documents read as text (the S240 and S980 family); case `test/cases/s1058_s1059_highest_score_wording.sh`.
+
+### S1059 — the `ms_lookup` header and the Temporary-decision panel each still state that an author without `launch-effort` counts at its model's highest score (#988 AC3)
+**Covers:** F87
+- Given: `lib/model-scores.sh` and `skills/role-contracts/SKILL.md` at the work item's head, and S973's #953 fixture in mind (the model's topmost row scores 30, its highest score is 70).
+- When: each statement is cut out: in `lib/model-scores.sh`, the sentence of the leading comment header that defines `<effort-used>` and names an author without one; in `skills/role-contracts/SKILL.md`, the sentence naming an author without `launch-effort` in the "Independent brief and model floor" paragraph of the "Temporary-decision panel" section. Comment markers and line breaks are collapsed first.
+- Then: each file has exactly one such statement; it gives the rule as the model's highest score (`highest score`, `highest numeric score`, `highest-scoring` or `highest table score`); and it says none of `highest row`, `top row`, `topmost`, `first row`, `first entry` or `first listed`, so the reader gets 70, not 30. The case does not name the replacement sentence: any wording that states the highest score passes.
+- Controls (each built from the live file and each must turn the check red): the rule phrase after "counts at its model's" replaced by `highest row`; by `first row`; by `highest score of its topmost row`; by `entry` (no score); and the line carrying the statement deleted.
+- Counterexamples: either statement deleted (a deletion fails this criterion); it says "highest row" or names a position; it names no score.
+- Red-before-green: red on main `5455fab` (both statements say "highest row"), green once the Developer's two-line rewording is in. Behaviour (the 70 on S973's fixture) stays S973's; this scenario reads the text.
+- Seam: the two statements read as text; case `test/cases/s1058_s1059_highest_score_wording.sh`.
