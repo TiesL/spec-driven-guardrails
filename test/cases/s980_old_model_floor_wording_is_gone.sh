@@ -110,7 +110,42 @@ for id in quality-review-before-merge process-model-choice; do
   txt="$(yes_means "$id")"
   [ -n "$txt" ] || { fail "S980 — CHANGES.md has no Yes-means text for $id"; continue; }
   scan "CHANGES.md $id (Yes means)" "${p699_floor[@]}" "${p699_diff[@]}" <<<"$txt"
+  one_line="$(printf '%s\n' "$txt" | tr '\n' ' ' | sed -E 's/[[:space:]]+/ /g')"
+  if ! grep -qiE '(re-?dispatch|dispatch.{0,80}(again|anew)).{0,80}explicit (launch )?effort|explicit (launch )?effort.{0,80}(re-?dispatch|dispatch.{0,80}(again|anew))' <<<"$one_line"; then
+    fail "S980/#953 $id — an otherwise mappable Review without launch effort must be dispatched again with explicit effort"
+  fi
+  for required in 'effort-unrecorded|Review.{0,90}(without|no |lack|missing).{0,45}launch[- ]effort' 'author.{0,115}(highest|maximum)' '(other|remaining).{0,65}(gap|lookup)|lookup.{0,65}(other|remaining)' '(no|none|absence).{0,45}(choice|eligible|clear)' 'maintainer'; do
+    grep -qiE "$required" <<<"$one_line" \
+      || fail "S980/#953 $id — Yes means must keep the author maximum and refer other gaps or no eligible choice (missing '$required')"
+  done
 done
+
+# #953 AC11: check the register itself, where a reader of the historic debt
+# lands. The fixture alias lookup and its missing-map control are in S190.
+debt_errors() {
+  local debt floor_debt alias_debt required
+  debt="$(awk '/^##+ Technical debt/{d=1; next} d && /^##+ /{exit} d')"
+  floor_debt="$(grep -iE '^\|.*(model-only Review floor|floor is judged on the model alone)' <<<"$debt")"
+  alias_debt="$(grep -iE '^\|.*Short model aliases' <<<"$debt")"
+  for required in 'supersed' 'F87/F88' 'launch-effort' 'trigger.*(fired|met|supersed)'; do
+    grep -qiE "$required" <<<"$floor_debt" || printf 'model-only debt must record supersession and the fired launch-effort trigger (missing %s)\n' "$required"
+  done
+  for required in 'history|historic' 'policy/model-ids\.tsv' 'exact' 'unmapped' '(cannot|can.t) establish a passing Review pair'; do
+    grep -qiE "$required" <<<"$alias_debt" || printf 'alias debt must name the exact mapping and remaining historic gap (missing %s)\n' "$required"
+  done
+}
+debt_result="$(debt_errors <"$R/PRD.md")"
+[ -z "$debt_result" ] || fail "S980/#953 — $debt_result"
+if old_prd="$(git -C "$R" show 480c71da224541674f2d77f64909df3821d7466a:PRD.md 2>/dev/null)"; then
+  before_errors="$(debt_errors <<<"$old_prd")"
+  for row in 'model-only debt' 'alias debt'; do
+    if grep -Fq "$row" <<<"$before_errors"; then
+      printf 'S980/#953 prior PRD rejected: %s\n' "$(grep -m1 -F "$row" <<<"$before_errors")"
+    else
+      fail "S980/#953 — prior PRD must fail the $row assertion"
+    fi
+  done
+fi
 
 # no second copy of the table under skills/ (A95: Violated when a second copy exists)
 if grep -rqE '^\|[[:space:]]*(Anthropic|OpenAI)[[:space:]]*\|' "$R/skills" 2>/dev/null; then

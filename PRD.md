@@ -515,6 +515,11 @@ you won't notice.
 
 ### F11 — `pre-merge-review` as an executable skill
 
+**Supersession note (#953, D953-2):** The qualitative, model-only and
+same-model floor history below is superseded by F87/F88 (#735/#699,
+A95–A97). Those sections govern ordinary Review: use the tracked model-and-
+effort scores and require a strictly higher score on a different table model.
+
 The strongest post. `WORKFLOW.md` *asks in prose* for a review "with fresh
 context and on a different model" (reversed by #392, F39: at least as
 capable, not necessarily different). Frontmatter expresses part of that
@@ -1642,6 +1647,14 @@ separate dispatches).
 
 ### F39 — Review is at least as capable as Implementation, not necessarily a different model (issue #392)
 
+**Supersession note (#953, D953-2):** The decisions and acceptance criteria
+below are retained as history. F87/F88 (#735/#699, A95–A97) supersede the
+model-only, same-model and no-table comparison rules for ordinary Review:
+the tracked model-and-effort scores govern, with a strictly higher score on
+a different table model. Exact runtime IDs resolve through
+`policy/model-ids.tsv`; unmapped historic markers remain a gap and cannot
+establish a passing Review pair.
+
 #244 resolved a contradiction between `CHANGES.md` and `pre-merge-review`
 in favour of the stricter rule: a genuinely different Review model,
 same-model only as a recorded `same-model-exception`. A bounded dry run of
@@ -2534,6 +2547,13 @@ marker. Adopt it for F62 through an explicit follow-up preserving that
 entry's additional evidence, human authority and advance-ordering rules.
 
 ### F68 — Bound delegated authority and require independent, evidenced participants (issue #645)
+
+**Supersession note (#953, D953-2):** The public-index floor passage below
+is retained as history. F87/F88 and A54 D3 now govern the tracked-table panel
+floor: each participant must score at least the author (`>=`), using the
+tracked model-and-effort entry. The strictly-higher-and-different rule in F88
+applies to ordinary Review only. F71 retains its distinct frozen snapshot
+rule.
 
 **Serves:** #645 AC2 and AC3; A54 D2 and D3.
 [A] Delegation is an allow-list, effective only after maintainer acceptance;
@@ -3846,10 +3866,10 @@ epics still apply, detached from the execution history in which they arose.
 | #646 merge-risk oracle size (test/fixtures/merge-risk-646.py, about 7,910 lines) and A58/A60 addendum sprawl (about 7,300 lines) | Retain the tested single oracle and historical decision trail for this release; splitting or deleting either now would disturb the inert #646 evidence and require a fresh scenario/ownership audit | When #646 is activated or a new merge-risk requirement changes the oracle, split it by scenario family and move superseded addenda to a tracked, cross-linked archive with preserved provenance |
 | Traceability mechanism (F13, W17-W20) designed without practical proof | Deliberately overruled; W17 replaces proof with human review | Once the first real work item runs the chain |
 | The record readers cannot track edits to the PR description: #427/#428/#429 require timestamp ordering (F27/F34/F35, A37), but the description is dated at PR creation | GitHub supplies no description-edit history in these inputs; edits must not be treated as new evidence via `updated_at` | When a reliable description-edit history is available, or a real work item requires edits to change the latest candidate |
-| Short model aliases (`opus`) and their full ids (`claude-opus-5`) normalize as different models, so a Review recorded under an alias is never treated as the same model as Implementation (F39, #392); gate 2 reports `unverifiable-from-artifacts`, never a pass. About 31 historical markers use aliases | `normalize_model` is deliberately generic (no model table, so a new model version needs no code change); the documentation names the full id as the platform reports it; the case is a missed check, not a false pass | If aliased markers keep appearing in new PRs, or a stable alias-to-id source exists |
+| Short model aliases (`opus`) and full ids (`claude-opus-5`) historically normalized as different models under F39/#392, leaving about 31 alias markers unverifiable. That blanket limitation is superseded by F87/F88 and A95–A97: exact runtime-ID mappings in `policy/model-ids.tsv` resolve mapped IDs to their table model; unmapped historic markers remain a gap and cannot establish a passing Review pair | The historical generic `normalize_model` decision is retained; the current score lookup uses the maintainer-confirmed exact runtime-ID mapping, without guessing an alias or model identity | The former stable-alias-source trigger is met by `policy/model-ids.tsv`; revisit the remaining debt when an unmapped historic ID needs a confirmed mapping |
 | Record-v2 performance on bulk input is bounded by measured scenarios, not a general speed guarantee (F34, #429 AC5). The historical #397 BWK awk tokenizer timings describe the old parser removed by #429 and do not measure `rec_scan_bundle` | #429 requires one cached scan per bundle and a reported run with 60 bodies and a 100 KB line; the 2 s macOS budget is soft, reported rather than failed. No claim is made about larger inputs or unmeasured v2 throughput | A real comment makes a record-reading caller noticeably slow, or a caller starts reading untrusted bulk text; assess the current v2 reader rather than applying old-tokenizer timings |
 | `model-record-emit.sh` still accepts `--effort` and ignores it, printing one stderr line (#424, A33a), so stale prompts in adopted projects keep working | Removing the flag at once would break every adopted project whose dispatch prompts still pass it | The next release: remove the `--effort` flag and its stderr line (#413) |
-| The floor is judged on the model alone: the same model at a lower effort meets it, because the dispatch tool takes no effort argument and effort is neither chosen nor checked (A33a). The model string in a marker is self-reported | No platform exposes the effort a dispatch ran at, and recording an unverifiable value only looked like a check | When the dispatch tool gains an effort parameter |
+| Superseded model-only Review floor (A33a): the same model at lower effort formerly met the floor because dispatch took no effort argument and effort was neither chosen nor checked. F87/F88 and A95–A97 replace that rule with tracked model-and-effort scores and strictly-higher-and-different ordinary Review; markers remain self-reported documentary evidence | The historical reason was that no platform exposed launch effort and an unverifiable value only looked like a check. The current dispatcher supplies `launch-effort`; recording it does not authenticate the launch | The former trigger, a dispatch effort parameter, has fired (F87 item 7); the model-only debt is superseded, with the historical decision retained |
 | `templates/PRD.md` becomes a build artifact | Price for removing the NFR duplication; `check` guards it | If the generator costs more than it saves |
 | Link 2 (scenario → issue) stays without a hard block | The `pre-merge-review` gate covers it; only link 3 also runs in CI | If scenarios structurally end up without an issue |
 | Skills bind this repo to Claude Code | Deliberately bounded, level a — see "Boundary between the core and agent tooling (W31, #55)" under *Portability*; AC4/AC5 from #55 are deliberately deferred until W35 makes a neutrality claim | On switching to a different agent, or once W35 (#59) makes a claim that then needs AC4/AC5 |

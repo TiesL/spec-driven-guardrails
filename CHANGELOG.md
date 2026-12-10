@@ -19,6 +19,11 @@ point.
   `templates/check-pr-issue-link.sh` into their corresponding root scripts.
   Updating SDG or rerunning ordinary adoption alone does not replace existing
   scripts. Executable behavior is unchanged.
+- #953: The dispatch hook accepts wrapped emitter commands that start with
+  `--launch-effort`. The emitter's legacy `--effort` warning directs callers to
+  `--launch-effort` for dispatcher-supplied effort. The compliance collector
+  reports conflicting launch efforts across closing issues as indeterminate.
+  Score lookup reports indented table rows as invalid with their line number.
 
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-09)
 

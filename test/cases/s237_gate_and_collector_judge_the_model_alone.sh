@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# S237 — the gate and the collector read the Review floor from the score table (#735), never from a legacy effort: no effort finding, the conflict key is the model, gate 1 reads presence and model.
+# S237 — the gate and the collector read the score table and ignore legacy effort, including in inter-issue comparisons.
 # Covers: F39, F40, F87, F88
 #
 # Amended by #735 (A95, A97): the model-alone verdicts are replaced by the table verdicts. The gate and the collector run from a sandbox clone with a FIXTURE table and mapping
 # (test/fixtures/model-score-helpers.sh); every marker carries launch-effort="high" (D2-ii: a Review without one is a gap, S977). The fixture maps claude-sonnet-5 to a 40-at-high model and
 # claude-opus-5 to a 50-at-high model: the "different models" arms are a pass now (the table decides; S977 and S976 own the matrix). What this file keeps: legacy
-# effort attributes are read without error and never interpreted (AC2), the inter-issue conflict key is the model alone (AC6), and gate 1 reads presence and model only.
+# effort attributes are read without error and never interpreted (AC2, AC6), and gate 1 reads presence and model only.
+# #953 AC3 adds launch-effort to the collector's existing normalized-model key (S977).
 #
 # Issue #424 (V3; A33 as amended by A33a), AC2, AC3, AC6. One PR, read by both
 # scripts (the gate against a data-driven fake gh, the collector against a
@@ -137,7 +138,7 @@ not_met='^model-record: stage=Review floor not met: '
 [ "$(rf_findings)" -eq 1 ] && grep -qE -- "$not_met" <<<"$rf_out" || fail "S237 AC3 gate — a failing pair: exactly one 'floor not met' finding, got: '$rf_out'"
 ! grep -qi 'effort' <<<"$(printf '%s' "$rf_out" | sed -E 's/launch-effort//g; s/\([^)]*\)//g')" || fail "S237 AC3 gate — no finding names a legacy effort comparison, got: '$rf_out'"
 
-# ===== AC6: effort is not in the conflict key, and gate 1 reads model only ===
+# ===== AC6: legacy effort is not in the conflict key, and gate 1 reads model only ===
 two="Closes #265, closes #266"
 rev="$(mk Review "$O" high "$FBX")"   # #699: Lo to Hi, so the no-conflict arms are evidenced
 check "AC6 two issues, same model, different legacy efforts: no conflict" evidenced \
@@ -172,6 +173,10 @@ esac
 rf_data "$(marker_ne Implementation "$M")" "$(marker_ne Review "$O" "$FBX")"   # #699: Lo to Hi
 rf_gate "$RF_PLAIN" "$gate"
 [ -z "$rf_out" ] || fail "S237 AC6 gate — markers without a legacy effort (the emitter's output) must give no finding, got: '$rf_out'"
+
+# #953: the same compatibility branch holds when Review is the disputed stage.
+check "AC6 two Review records with differing legacy efforts and equal launch efforts" evidenced \
+  "$(mk Implementation "$M" high)" "$(mk Review "$O" low "$FBX")" "$(mk Review "$O" max "$FBX")" "$two"
 
 # ===== the two model rows: gate 1's label is unchanged; gate 2's label no longer describes the old floor =====
 ce "Closes #265" "$(mk Implementation "$M" medium)$nl$(mk Review "$M" medium "$FBX")" ""
