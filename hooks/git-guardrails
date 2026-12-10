@@ -22,7 +22,11 @@
 # (`pkill`, `killall`) and signals them is refused unless it is scoped to a
 # process group, a parent pid or a pidfile, because every session on this
 # machine runs as the same user and such a command can signal another session's
-# processes. It is judged before the escape hatch, and nothing lifts it.
+# processes. A scope counts only before the pattern (the first operand): macOS
+# reads an option after it as one more pattern, so `pkill -f run_one -P $$`
+# widens the match instead of narrowing it, and the guard allows only what is
+# scoped on every platform. It is judged before the escape hatch, and nothing
+# lifts it.
 #
 # Modes: no argument judges all rules; --merge-only (the Codex bundle) judges
 # merges only; --kills-only (the hook that route-child.sh adds to a Claude
@@ -78,39 +82,59 @@ require_reader() {
 # compares their tokens. Judged before the escape hatch on purpose (D986-2):
 # no environment value and no command text lifts it.
 
-# kill_signal_word <word>: 0 when an option word is a signal (-9, -TERM,
-# -SIGTERM). A signal is never read as an option cluster: -PIPE would
-# otherwise read as -P (a parent pid).
+# kill_signal_word <word>: 0 when an option word is a signal: digits, or a name
+# with or without SIG, in any letter case (-9, -TERM, -SigTerm, -int). A signal
+# is never read as an option cluster (-Pipe would otherwise read as -P, a parent
+# pid, and -int as -t with a value) and is neither a scope nor an operand.
+# Bash 3.2 has no ${var^^}, and nocasematch does not reach ${word#SIG}, so the
+# prefix is cut by a case pattern under nocasematch, which is put back.
 kill_signal_word() {
-  local word="${1#-}"
+  local word="${1#-}" restore=-u found=1
   case "$word" in ''|*[!0-9]*) ;; *) return 0 ;; esac
-  case "${word#SIG}" in
-    HUP|INT|QUIT|ILL|TRAP|ABRT|IOT|EMT|FPE|KILL|BUS|SEGV|SYS|PIPE|ALRM|TERM|URG|STOP|TSTP|CONT|CHLD|CLD|TTIN|TTOU|IO|XCPU|XFSZ|VTALRM|PROF|WINCH|INFO|USR1|USR2|POLL|PWR|STKFLT|RTMIN|RTMAX|RTMIN+[0-9]*|RTMAX-[0-9]*) return 0 ;;
+  if shopt -q nocasematch; then restore=-s; fi
+  shopt -s nocasematch
+  case "$word" in SIG*) word="${word:3}" ;; esac
+  case "$word" in
+    HUP|INT|QUIT|ILL|TRAP|ABRT|IOT|EMT|FPE|KILL|BUS|SEGV|SYS|PIPE|ALRM|TERM|URG|STOP|TSTP|CONT|CHLD|CLD|TTIN|TTOU|IO|XCPU|XFSZ|VTALRM|PROF|WINCH|INFO|USR1|USR2|POLL|PWR|STKFLT|RTMIN|RTMAX|RTMIN+[0-9]*|RTMAX-[0-9]*) found=0 ;;
   esac
-  return 1
+  shopt "$restore" nocasematch
+  return "$found"
 }
 
 # kill_unrestricted <program> <argument>...: 0 when the command selects by name
 # with no scope. pkill is scoped by -g, -P or -F with a value (or --pgroup,
 # --parent, --pidfile), unless -v/--inverse turns the match around. The value
 # of -u, -U, -G, -t and the like is not a scope: every session shares the user
-# and the terminals. killall has no scope, only -l (list the signal names).
+# and the terminals. killall has no scope, only -l/--list (list the signal
+# names), as an exact word.
+#
+# Where an option counts (A99): macOS pkill and killall stop reading options at
+# the first operand, so a scope or -l after it is one more pattern there and
+# widens the match, while procps on Linux permutes its arguments and reads it as
+# an option. A word that grants permission (a scope, -l) therefore counts only
+# before the first operand; a word that takes it away (-v, --inverse) counts
+# anywhere before `--`. The first operand is any word that is not an option
+# (`-` and a computed word like "$x" included) and not an option's value; a
+# value letter takes the rest of its cluster or the next word, wherever it
+# stands. The scan ends at `--`.
 kill_unrestricted() {
-  local program="$1" arg scoped=0 negated=0 j letter value
+  local program="$1" arg scanning=1 scoped=0 negated=0 j letter value values=FGPUdgstuO
   shift
-  if [ "$program" = killall ]; then
-    for arg in "$@"; do
-      case "$arg" in --) break ;; -l|--list) return 1 ;; esac
-    done
-    return 0
-  fi
+  [ "$program" = killall ] && values=utc
   while [ $# -gt 0 ]; do
     arg="$1"; shift
     case "$arg" in
       --) break ;;
-      --pgroup=?*|--parent=?*|--pidfile=?*) scoped=1 ;;
-      --pgroup|--parent|--pidfile) if [ $# -gt 0 ]; then scoped=1; shift; fi ;;
-      --inverse) negated=1 ;;
+      -l|--list)
+        if [ "$program" = killall ] && [ "$scanning" -eq 1 ]; then scoped=1; fi ;;
+      --pgroup=?*|--parent=?*|--pidfile=?*)
+        if [ "$program" = pkill ] && [ "$scanning" -eq 1 ]; then scoped=1; fi ;;
+      --pgroup|--parent|--pidfile)
+        if [ $# -gt 0 ]; then
+          if [ "$program" = pkill ] && [ "$scanning" -eq 1 ]; then scoped=1; fi
+          shift
+        fi ;;
+      --inverse) [ "$program" = pkill ] && negated=1 ;;
       --signal|--euid|--uid|--group|--session|--terminal|--older|--ns|--nslist|--env|--cgroup|--runstates|--delimiter)
         [ $# -eq 0 ] || shift ;;
       --*) ;;
@@ -119,16 +143,19 @@ kill_unrestricted() {
         j=1
         while [ "$j" -lt "${#arg}" ]; do
           letter="${arg:$j:1}"
-          case "$letter" in
-            v) negated=1 ;;
-            F|G|P|U|d|g|s|t|u|O)
+          if [ "$letter" = v ] && [ "$program" = pkill ]; then negated=1; fi
+          case "$values" in
+            *"$letter"*)
               value="${arg:$((j + 1))}"
               if [ -z "$value" ] && [ $# -gt 0 ]; then value="$1"; shift; fi
-              case "$letter" in F|P|g) [ -z "$value" ] || scoped=1 ;; esac
+              if [ "$program" = pkill ] && [ "$scanning" -eq 1 ] && [ -n "$value" ]; then
+                case "$letter" in F|P|g) scoped=1 ;; esac
+              fi
               break ;;
           esac
           j=$((j + 1))
         done ;;
+      *) scanning=0 ;;
     esac
   done
   [ "$scoped" -eq 1 ] && [ "$negated" -eq 0 ] && return 1
@@ -152,6 +179,7 @@ refuse_kill() {
   echo "  by pid:            kill -TERM \"\$pid\"" >&2
   echo "  by process group:  kill -TERM -- -\"\$pgid\"   or   pkill -TERM -g \"\$pgid\" <pattern>" >&2
   echo "  by parent pid:     pkill -TERM -P \"\$ppid\" <pattern>" >&2
+  echo "A scope counts only before the pattern: after it, macOS reads it as one more pattern." >&2
   echo "" >&2
   echo "When you start a process you may need to stop, keep its pid (pid=\$!) or its process group." >&2
   exit 2
