@@ -136,4 +136,81 @@ sd_gate2_arms() {
 }
 sd_gate2_arms
 
+# #953 AC3: exercise real timestamps via the JSON fake REST source.
+# The older fixture above gives all records the same timestamp.
+two='Closes #265, closes #266'
+three='Closes #265, closes #266, closes #267'
+data="$SANDBOX/s977-dated"
+mkdir -p "$data"
+rest_bin="$(fake_gh_rest "$data")"
+printf '[]\n' >"$data/reviews-279.json"
+dated() { printf '%sT00:00:00Z\t%s' "$1" "$2"; }
+old() { dated 2026-01-02 "$1"; }
+latest() { dated 2026-01-03 "$1"; }
+recent() { dated 2026-01-04 "$1"; }
+pr_review="$(recent "$(lm Review gamma-1 high "$FB")")"
+pr_pair="$(recent "$(lm Implementation alpha-1 low)")$nl$pr_review"
+dated_comments() {
+  jq -Rn '[inputs | select(length > 0) | split("\t") | {created_at: .[0], body: .[1]}]' <<<"$1" >"$2"
+}
+ce_dated() {
+  json_pr "$data/pr-279.json" "$1" '' &&
+    dated_comments "$2" "$data/comments-279.json" &&
+    dated_comments "$3" "$data/comments-265.json" &&
+    dated_comments "$4" "$data/comments-266.json" || return 1
+  ce_out="$(FAKE_GH_DATA="$data" PATH="$rest_bin:$PATH" "$script" 279 2>/dev/null)"
+}
+check_dated() {
+  local label="$1" want="$2"
+  shift 2
+  ce_dated "$@" || fail "S977/#953 $label — collector must exit 0 for advisory evidence"
+  assert_table_shape "S977/#953 $label" "$ce_out"
+  [ "$(row_status "$ce_out" 2)" = "$want" ] \
+    || fail "S977/#953 $label — expected $want, got $(row_status "$ce_out" 2): $(ev)"
+}
+
+check_dated 'newer PR pair wins when closing issues agree' evidenced "$two" "$pr_pair" \
+  "$(latest "$(lm Implementation alpha-1 max)")" "$(latest "$(lm Implementation alpha-1 max)")"
+has '#953 newer PR winner' 'score higher, different model' 30 50
+
+conflict_both_orders() {
+  local stage="$1" left="$2" right="$3" left_label="$4" right_label="$5" order c265 c266 evidence effort
+  for order in given swapped; do
+    c265="$left"; c266="$right"
+    [ "$order" = given ] || { c265="$right"; c266="$left"; }
+    ce_dated "$two" "$pr_pair" "$(latest "$c265")" "$(latest "$c266")" \
+      || fail "S977/#953 $stage $left_label/$right_label ($order) — collector must exit 0 for advisory evidence"
+    assert_table_shape "S977/#953 $stage $left_label/$right_label ($order)" "$ce_out"
+    evidence="$(ev)"
+    if [ "$(row_status "$ce_out" 2)" != indeterminate ] || ! grep -qi 'conflict' <<<"$evidence"; then
+      fail "S977/#953 $stage $left_label/$right_label ($order) — expected inter-issue conflict and indeterminate, got $(row_status "$ce_out" 2): $evidence"
+      continue
+    fi
+    has "#953 $stage $left_label/$right_label ($order)" "$stage" '#265' '#266'
+    for effort in "$left_label" "$right_label"; do
+      [ "$effort" != unrecorded ] || effort='unrecorded|absent|no launch-effort|missing'
+      grep -qiE "(^|[^[:alnum:]_-])($effort)([^[:alnum:]_-]|$)" <<<"$evidence" \
+        || fail "S977/#953 $stage ($order) — conflict evidence must identify $effort: $evidence"
+    done
+  done
+}
+conflict_both_orders Implementation "$(lm Implementation alpha-1 low)" "$(lm Implementation alpha-1 max)" low max
+conflict_both_orders Implementation "$(lm Implementation alpha-1 low)" "$(ln Implementation alpha-1)" low unrecorded
+conflict_both_orders Review "$(lm Review gamma-1 low "$FB")" "$(lm Review gamma-1 high "$FB")" low high
+conflict_both_orders Review "$(lm Review gamma-1 high "$FB")" "$(ln Review gamma-1 "$FB")" high unrecorded
+printf '%s\n' '| BetaCo | Fixture Gamma | xhigh | 50 | 2026-01-02 | vT1 |' >>"$clone/$MS_TABLE_REL"
+conflict_both_orders Review "$(lm Review gamma-1 xhigh "$FB")" "$(lm Review gamma-1 high "$FB")" xhigh high
+
+check_dated 'agreement uses latest issue records and ignores legacy effort' evidenced "$two" "$pr_review" \
+  "$(old "$(lm Implementation alpha-1 max)")$nl$(latest "$(lm Implementation alpha-1 low 'effort="high"')")" \
+  "$(latest "$(lm Implementation alpha-1 low 'effort="max"')")"
+has '#953 latest issue winner' 'score higher, different model' 30 50
+check_dated 'empty and absent launch effort agree' evidenced "$two" "$pr_review" \
+  "$(latest "$(lm Implementation beta-1 '')")" "$(latest "$(ln Implementation beta-1)")"
+has '#953 unrecorded winner' unrecorded 45 50
+check_dated 'unread third issue takes precedence over a readable conflict' indeterminate "$three" "$pr_pair" \
+  "$(latest "$(lm Implementation alpha-1 low)")" "$(latest "$(lm Implementation alpha-1 max)")"
+has "#953 unread-source precedence" "lookup failed"
+! grep -qi 'conflict' <<<"$(ev)" || fail "S977/#953 unread-source precedence — the readable conflict cannot outrank the unread issue: $(ev)"
+
 test_done

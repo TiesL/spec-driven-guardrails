@@ -138,7 +138,7 @@ tracked score table that `model-choice` names, looked up as `model-choice` state
 author and each member.
 Each member's table score must be at least the author's (`>=`); a different model is not
 required here, because `model-choice`'s strictly-higher-and-different rule is for
-ordinary Review only. An author without `launch-effort` counts at its model's highest row.
+ordinary Review only. An author without `launch-effort` counts at its model's highest numeric score.
 Missing author/model records, an unmapped id, a missing or ambiguous table entry, a
 member without `launch-effort` or a weaker score leave the panel unresolved: obtain
 evidence or escalate.

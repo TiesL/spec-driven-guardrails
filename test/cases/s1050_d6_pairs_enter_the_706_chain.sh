@@ -121,7 +121,7 @@ mutate scenario-section-gone "orchestrator-scenarios.md holds the #981 text 0 ti
 mutate chain-without-981 "chain-registration" test/fixtures/wip-706-substitutions.py \
   "t = t.replace(',\n                   (981, AMENDMENTS_981))', ')', 1)"
 mutate compose-refuses-981 "chain-registration" test/fixtures/wip-706-substitutions.py \
-  "t = t.replace('699, 762, 981)', '699, 762)', 1)"
+  "t = t.replace('988, 762, 981)', '988, 762)', 1)"
 mutate table-not-through-981 "chain-registration" test/fixtures/wip-706-substitutions.py \
   "t = t.replace('compose(path, 981) for path', 'compose(path, 762) for path', 1)"
 

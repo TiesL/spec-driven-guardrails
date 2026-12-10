@@ -6,8 +6,8 @@
 # Issue #424 (V3 of the #411 redesign; A33 as amended by A33a), AC1. A stale
 # prompt in an adopted project still passes `--effort high`: the wrapper prints
 # `<!-- model-record: stage=<S> model="<M>"[ floor-basis="<F>"] -->` (no effort
-# attribute), exits 0, and prints on stderr EXACTLY `effort is no longer
-# recorded (#413); drop --effort from your prompt` (one line; no other text).
+# attribute), exits 0 and prints the exact warning below (#953 AC9),
+# including one final newline.
 # A call without --effort prints nothing on stderr. A refusal for any other
 # reason (bad stage, bad model, missing floor-basis) is unchanged: exit 2,
 # empty stdout. The flag is removed in the next release (a PRD debt row records
@@ -57,22 +57,22 @@ run() {
 # A stale prompt in an adopted project still passes --effort. The wrapper
 # prints the effort-free line on stdout, exits 0, and prints on stderr
 # exactly one line (A33a). Any value is accepted: the flag is ignored.
-warn='effort is no longer recorded (#413); drop --effort from your prompt'
+warn='model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.'
+printf '%s\n' "$warn" >"$SANDBOX/warn"
 for loc in $locales; do
   for ef in high low medium unknown Low max session-default 1 ''; do
     run "$loc" "$emit" --stage Implementation --model m --effort "$ef"
     [ "$rc" -eq 0 ] || { fail "S236 AC1 effort '$ef' [$loc] — expected exit 0 (the flag is ignored), got $rc: $err"; continue; }
     [ "$out" = '<!-- model-record: stage=Implementation model="m" -->' ] \
       || fail "S236 AC1 effort '$ef' [$loc] — stdout must be exactly the effort-free line, got: '$out'"
-    [ "$err" = "$warn" ] \
+    cmp -s "$SANDBOX/warn" "$SANDBOX/err" \
       || fail "S236 AC1 effort '$ef' [$loc] — stderr must be exactly '$warn', got: '$err'"
   done
   # the flag position does not matter; a Review line keeps its floor-basis
   run "$loc" "$emit" --effort high --stage Review --floor-basis 'stronger model' --model m
   [ "$rc" -eq 0 ] && [ "$out" = '<!-- model-record: stage=Review model="m" floor-basis="stronger model" -->' ] \
     || fail "S236 AC1 Review with a leading --effort [$loc] — rc=$rc out='$out' err='$err'"
-  [ "$err" = "$warn" ] || fail "S236 AC1 Review with a leading --effort [$loc] — stderr must be exactly the one warning line, got: '$err'"
-  [ "$(printf '%s\n' "$err" | grep -c .)" -eq 1 ] || fail "S236 AC1 [$loc] — the warning is one line"
+  cmp -s "$SANDBOX/warn" "$SANDBOX/err" || fail "S236 AC1 Review with a leading --effort [$loc] — stderr must be exactly the one warning line, got: '$err'"
   # --effort in EVERY slot, after --floor-basis included (review round 1,
   # pr447-s236-effort-after-floor-basis-unpinned): it must not reset, consume
   # or reorder any other flag. Six orders of the three flags x four slots.
@@ -92,7 +92,7 @@ for loc in $locales; do
         [ "$n" -ne "$slot" ] || set -- "$@" --effort high
       done
       run "$loc" "$emit" "$@"
-      [ "$rc" -eq 0 ] && [ "$out" = "$fbline" ] && [ "$err" = "$warn" ] \
+      [ "$rc" -eq 0 ] && [ "$out" = "$fbline" ] && cmp -s "$SANDBOX/warn" "$SANDBOX/err" \
         || fail "S236 AC1 --effort in slot $slot of order '$order' [$loc] — expected the Review line with its floor-basis, exit 0 and the one warning; rc=$rc out='$out' err='$err'"
     done
   done
@@ -104,7 +104,7 @@ for loc in $locales; do
   [ "$rc" -eq 2 ] && [ -z "$out" ] || fail "S236 AC1 [$loc] — a Review without a floor-basis must still be refused with --effort present (exit 2, empty stdout), got rc=$rc out='$out'"
   # no --effort: no warning (a clean prompt is silent)
   run "$loc" "$emit" --stage Planning --model m
-  [ "$rc" -eq 0 ] && [ -z "$err" ] || fail "S236 AC1 [$loc] — without --effort stderr must be empty, got rc=$rc err='$err'"
+  [ "$rc" -eq 0 ] && [ ! -s "$SANDBOX/err" ] || fail "S236 AC1 [$loc] — without --effort stderr must be empty, got rc=$rc err='$err'"
   # a refusal for another reason still refuses, whatever --effort says
   run "$loc" "$emit" --stage planning --model m --effort high
   [ "$rc" -eq 2 ] && [ -z "$out" ] || fail "S236 AC1 [$loc] — a bad stage with --effort must still be refused (exit 2, empty stdout), got rc=$rc out='$out'"

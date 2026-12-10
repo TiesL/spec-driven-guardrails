@@ -74,4 +74,66 @@ ms_compare_t beta-1 "" alpha-1 low     # author 45 (highest row, never its low r
 ms_compare_t alpha-1 "" gamma-1 high   # author 60, reviewer 50
 [ "$(ms_first | awk '{print $1}')" = fail ] || fail "S973 compare, unrecorded author (60), reviewer 50: want fail, got: $ms_out"
 
+# #953 AC4: separate order from the label. The first row is 30, the max
+# label is 60, and the later high row is 70. Reviewer 65 beats both wrong
+# thresholds and reviewer 75 beats the real one.
+cat >"$SANDBOX/fx/ordered.md" <<'TABLE'
+| Provider | Model | Effort | Score | Read | Index |
+|---|---|---|---|---|---|
+| AlphaCo | Fixture Alpha | low | 30 | 2026-01-02 | vT1 |
+| AlphaCo | Fixture Alpha | max | 60 | 2026-01-02 | vT1 |
+| AlphaCo | Fixture Alpha | high | 70 | 2026-01-02 | vT1 |
+| BetaCo | Fixture Gamma | high | 65 | 2026-01-02 | vT1 |
+| BetaCo | Fixture Gamma | max | 75 | 2026-01-02 | vT1 |
+TABLE
+order_arms() {
+  local table="$SANDBOX/fx/ordered.md" failed=0
+  ms_lookup_t alpha-1 "" author "$table"
+  if [ "$ms_rc" != 0 ] || [ "$(ms_first)" != "ok${t}Fixture Alpha${t}AlphaCo${t}unrecorded${t}70" ]; then
+    printf 'S973/#953 numeric maximum — expected unrecorded 70, got: %s\n' "$ms_out"
+    failed=1
+  fi
+  ms_compare_t alpha-1 "" gamma-1 high "$table"
+  if [ "$ms_rc" != 0 ] || [ "$(ms_first)" != fail ]; then
+    printf 'S973/#953 Review below peak — expected fail at 65 against 70, got: %s\n' "$ms_out"
+    failed=1
+  fi
+  ms_compare_t alpha-1 "" gamma-1 max "$table"
+  if [ "$ms_rc" != 0 ] || [ "$(ms_first)" != pass ]; then
+    printf 'S973/#953 Review above peak — expected pass at 75 against 70, got: %s\n' "$ms_out"
+    failed=1
+  fi
+  return "$failed"
+}
+proof="$(order_arms)" || fail "$proof"
+if python3 -I - "$TEST_REPO_ROOT/$MS_MODULE_REL" "$SANDBOX" <<'PY'
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]).read_text()
+directory = Path(sys.argv[2])
+condition = 'rows == 1 || c[5] + 0 > top + 0'
+assert source.count(condition) == 1, 'S973 order mutants need the unique maximum-selection condition'
+for name, replacement in [('first-row', 'rows == 1'), ('max-row', 'c[4] == "max"')]:
+    (directory / (name + '.sh')).write_text(source.replace(condition, replacement, 1))
+PY
+then
+  for mutant in first-row max-row; do
+    if proof="$(MS_MODULE_FILE="$SANDBOX/$mutant.sh" order_arms)"; then
+      fail "S973/#953 $mutant mutant survived the real Module assertions"
+    else
+      case "$mutant" in first-row) wrong=30 ;; max-row) wrong=60 ;; esac
+      if grep -Fq "unrecorded${t}$wrong" <<<"$proof" &&
+        grep -Fq 'Review below peak — expected fail at 65 against 70, got: pass' <<<"$proof" &&
+        ! grep -Fq 'Review above peak' <<<"$proof"; then
+        printf 'S973/#953 %s mutant rejected: %s\n' "$mutant" "$(grep -F 'Review below peak' <<<"$proof")"
+      else
+        fail "S973/#953 $mutant mutant failed for the wrong reason: $proof"
+      fi
+    fi
+  done
+else
+  fail "S973/#953 order mutants could not be constructed"
+fi
+
 test_done

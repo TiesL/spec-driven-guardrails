@@ -52,7 +52,7 @@ ORDINARY_SOURCE_SHA256 = {
     'skills/model-choice/SKILL.md': '5a9f32c932989df06d956d162a243c060af485015416ad5bfc8c1cc656263a48',
     # #931 (A90 addendum 4): re-pinned to the bytes at approved source head eefce0a3dbe81efe13024015470dd5ce8f0797a3.
     'lib/model-record.sh': '5007de87d84d8802c2ea5d1caf661f492693caa732240ecb67c10a16163e943a',
-    'skills/pre-merge-review/model-record-emit.sh': '872ce2f921fcfbc10baee029069b1ccd3e377bb324bc73b9b77d7c9ecfd3bd5d',
+    'skills/pre-merge-review/model-record-emit.sh': 'c9bee449d1f55c1c584eb8288d7d78a75f13a790c4ea339e458d46a0a99553e0',
 }
 REPO = 'laboratory/product'
 H, B = '1a2b3c4d' * 5, '9f8e7d6c' * 5
