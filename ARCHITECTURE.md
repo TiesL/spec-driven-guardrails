@@ -20235,3 +20235,181 @@ The issues are not edited here. Product makes these changes:
 #920 and #925 ACs: none contradicted or narrowed. #938's "atomic swap" is defined by N2b (no half-written state; a two-rename window with no entry), which narrows the item's wording; that is a recommendation to Product above, not an amendment.
 
 **Violated when** (replaces addendum 3's first clause; its other clauses and those of A98 and addenda 1 and 2 stand): `sync_mirror` writes a byte anywhere but inside a staging directory it created in the same call; it renames onto an existing `.claude/sdg`, writes under or through `.claude/sdg`'s current path, or creates a link there; it acts on a link or a non-directory at `.claude/sdg`, or when `.claude` is not a real directory of the project; it runs without holding `.claude/sdg.lock`; the SessionStart hook creates `.claude/sdg` where it is absent; `adopt.sh` in a project that is not the checkout leaves an absent `.claude/sdg` absent; or a staging, old-copy or lock directory remains after a call that completed.
+
+### A102 — Root folder grouping: the verified inventory, three scope options side by side, a placement rule and a root guard (#1003) — Impact design, awaiting the maintainer's scope decision (2026-12-10)
+
+Status: **impact design, awaiting the maintainer's scope decision** (#1003 decisions 1–5). Architect, Planning, on `wip/1003-root-folder-grouping` at `e1efe9d` (= `origin/main`). Nothing moves in this round (#1003 AC6). No Module, Interface or Seam changes until the maintainer chooses a scope and authorizes implementation. A103 (same OR41 range) stays free for the implementation-round addendum. Tags: [V] verified in this clone at `e1efe9d` with `git grep` and `git ls-files -s`; [A] Architect decision or recommendation.
+
+#### The verified root inventory (#1003 AC1, AC2)
+
+[V] 59 root entries: 12 directories and 47 files, 33 of them mode 100755. Product's Discovery table on #1003 stands, with these corrections.
+
+Verdict changes:
+1. `wait-for-ci.sh`: contract becomes **root-required (own convention)**. `adopt.sh:663` scaffolds `templates/wait-for-ci.sh` at the root of every project with an executable `check`, this repo's self-adoption included; `adopt.sh:649` exempts self-adoption only for `check-pr-issue-link.sh` and `check-main-via-pr.sh`. A moved copy regrows as an untracked root file at the next self-adoption. It is also a sync twin (`check:374`) and finds `local-macos-evidence.sh` as its sibling (`wait-for-ci.sh:97`).
+2. `CHANGES-ARCHIEF.md`: internal becomes **contract**. `CHANGES.md:92-97`, which adopters read in the clone, sends a project to that file to trace a retired row. `check:249-250` skips it silently when it is missing.
+3. `adapters/`: internal becomes **contract**. The copied Codex block names `.guardrails/source/adapters/codex/permission-baseline.md` (`adapters/codex/AGENTS.md:122`, root `AGENTS.md:123`).
+
+Totals, files: 13 root-required, 23 contract, 11 internal. Scripts: 4 root-required (`check`, `check-commit`, `check-traceability.sh`, `wait-for-ci.sh`), 18 contract, 11 internal.
+
+Couplings the Discovery table did not show. They change the cost of a move, not a verdict:
+
+4. **Hard stops pin internal scripts at the root.** `policy/merge-autonomy.json:29,50,60` lists `check-*.sh` (merge enforcement), `epic-auto-close.sh` (CI) and `generate-workflow-adapters.sh` (contracts). `lib/merge-risk.py:201-211` matches with a root-anchored full match in which `*` is `[^/]*`, so `tools/check-no-dutch.sh` matches no pattern: a moved file silently leaves its hard-stop group. Dormant while the policy says `"enabled": false`, but the configuration's meaning changes. The lists are pinned by `test/fixtures/merge-risk-646.py:63-71`, A60 D5 (`ARCHITECTURE.md:5593`, `5596`, `5998`) and PRD F72 (`PRD.md:2736-2738`). So "internal" does not mean "mechanical": 8 of the 11 internal scripts sit in a hard-stop group.
+5. **Codex adopters hold two copied texts.** The main block (a copy of `adapters/codex/AGENTS.md`) names `.guardrails/source/{adopt.sh,session-context.sh,merge-preflight.sh,adapters/codex/permission-baseline.md}` and `$SPEC_DRIVEN_GUARDRAILS_DIR/{local-macos-evidence.sh,wait-for-ci.sh,templates/ISSUE_TEMPLATE/}` (lines 20, 39, 43, 122, 125, 140, 167). A project that answered `process-multi-agent-roles` yes also holds a byte copy of `skills/role-contracts/ORCHESTRATOR.md` (`adopt.sh:769-771`, `lib/codex-adoption.py:57-74`). That core names `$SPEC_DRIVEN_GUARDRAILS_DIR/{pipeline-override,pipeline-log-fields,review-rounds,role-label-staleness}.sh` (`ORCHESTRATOR.md:25,58,60,74`). Either copy changes only when `adopt.sh --runtime codex` runs again; until then `--status` prints `stale/missing: AGENTS.md` (`lib/codex-adoption.py:718-722`).
+6. **Code pins some contract scripts to the clone root.**
+   - `merge-risk-evidence.sh:27,34-35` passes its own directory as the guard root. `lib/merge-risk.py:1884` requires that directory to be the git top level, `:1886` runs `<that directory>/merge-preflight.sh`, and `:1355-1356` requires the recorded preflight path to be `<guard root>/merge-preflight.sh`. Moving either script fails closed (held or referred) until A58 and A60 change.
+   - `local-macos-evidence.sh:675,1481-1484` reads its own blob at the root path of the PR merge tree. `wait-for-ci.sh:97` and `hooks/git-guardrails:955` find it at the root. Moving it changes A84's runner identity and A88's wiring.
+   - `merge-preflight.sh:37` finds the guard as `<own directory>/hooks/git-guardrails`.
+   - `role-process.sh:47,55-56` builds `$SDG/route-child.sh` and `$SDG/codex-role-launch.sh`, where `SDG` is `SPEC_DRIVEN_GUARDRAILS_DIR` (the clone root) or its own directory. `codex-role-launch.sh:162` runs its sibling `route-child.sh`.
+7. **Most root scripts take their own directory as the clone root** (`own_dir`, `script_dir`, `collector_dir`, `workflow_dir` or `SELF`, in more than 20 of the 33). Each moved script needs one root-derivation change. A **symlink shim** at the old path breaks that derivation: `BASH_SOURCE[0]` is then the link's path, so a moved script that computes the root as its directory's parent gets the clone's parent. Product's decision 5 proposed symlink shims; they do not work here (see "Shims" below).
+8. **Byte pins on contract text.** S548's `SNAPSHOTS` pins `pipeline-override.sh` by its root path and `ORCHESTRATOR.md` by hash (`test/fixtures/stage-selection-647.py:117-121`). S593 pins every byte under `skills/pre-merge-review/`, including `SKILL.md:47,55,79`, which name `$SPEC_DRIVEN_GUARDRAILS_DIR/classify-review-depth.sh`, to `b22b476` (`test/fixtures/temporary-panel-645.py:2382-2388`; A54 D6 reserves a change of that pin to the maintainer). `hooks/git-guardrails` is released from S593 (A71 addendum 1). S774-S779 pin README tokens (`test/fixtures/readme-791-inventory.txt`). S781 runs `./generate-prd-block` from a copy's root (`test/cases/s780_s782_adopted_template_refs.sh:568,605`).
+9. **Open branches touch candidate files.** `origin/wip/834-speed-up-slowest-tests` edits `check-scenario-file-sync.sh` (option A). `origin/release/800-adopter-first-pr` and `origin/wip/998-step3-no-ci-skip` edit `pipeline-override.sh`, `pending-changes.sh` and `check-traceability.sh`. #762 (on `release/800-adopter-first-pr`; A98's shared facts) has sessions type a root script by its literal checkout path, which a `Bash(<path> *)` allow rule then matches. A move under B or C changes those literal paths and the rules that match them.
+10. **Cloud sessions are not affected by any option.** A cloud session of an adopted project has no clone: its `CLAUDE.md` and `.claude/settings.json` links already dangle (S79 warns). A cloud session of this repository gets the tree of its own commit, consistent by construction.
+
+AC2 negative search for the 11 internal scripts [V]: their names, searched in `skills/`, `adapters/`, `docs/`, `policy/`, `templates/`, `hooks/`, `lib/`, `settings/`, `.github/`, `WORKFLOW.md`, `AGENTS.md`, `USER-CLAUDE.md`, `CHANGES.md`, `README.md`, `adopt.sh`, `install.sh`, `pending-changes.sh` and `session-context.sh`, give no `$SPEC_DRIVEN_GUARDRAILS_DIR/`, `$CLAUDE_WORKFLOW_DIR/`, `$wf/`, `.guardrails/source/`, `$own_dir/../` or symlink-target hit, and none is in `adapters/codex/guard-bundle.list`. The hits are names only (the generated header `lib/workflow-adapters.py:6`, the NFR marker `templates/PRD.md:44`, `adapters/codex/permission-baseline.md:54-55,136`, the comment `skills/pre-merge-review/adoption-postcondition-gate.sh:45`, README maintainer rows), the CI call `.github/workflows/epic-auto-close.yml:36`, and the hard stops of item 4.
+
+#### The silent-failure map, completed (#1003 AC3)
+
+| Caller | Root path it resolves | Target gone | Falsifying check a later move must pass |
+| --- | --- | --- | --- |
+| `settings/session-hooks.json:54,59` | `$wf/pending-changes.sh`, `$wf/session-context.sh` | skips silently | never moved (below); every `$wf/<path>` in the file is an executable in the tree |
+| a running Claude session's hook snapshot | the same commands, as loaded | skips silently on a SessionStart resume or compact | never moved |
+| `check:81,86,91,96,110,218,226` | the seven validators | skips silently | in a copy without the file, the copy's own `./check --no-tests` exits non-zero and names it (guard 1) |
+| `check:364,374` | the `check-traceability.sh` and `wait-for-ci.sh` twins | skips silently | guard 1 |
+| `check:249-250` | `CHANGES-ARCHIEF.md` | skips silently | guard 1 |
+| `policy/merge-autonomy.json` through `lib/merge-risk.py:211` | `check-*.sh`, `epic-auto-close.sh`, `generate-workflow-adapters.sh`, `pipeline-override.sh` and the other root patterns | the moved file silently leaves its group | for each moved file, the group its old path matches under the old policy equals the group its new path matches under the new one |
+| `.github/workflows/epic-auto-close.yml:36` | `./epic-auto-close.sh` | fails loud, unobserved: it runs on an issue close, and no PR check sees it | the `run:` path exists in the tree |
+| `hooks/git-guardrails:955`, `wait-for-ci.sh:97-100`, `local-macos-evidence.sh:675,1481` | `local-macos-evidence.sh` | fails closed | never moved |
+| `merge-risk-evidence.sh:27`, `lib/merge-risk.py:1355-1356,1884-1886` | its own directory, `merge-preflight.sh` | fails closed (held or referred) | never moved |
+| `hooks/pre-commit:104-155` | `check-commit` | prints a note, passes | root-required |
+| `ci.yml:54,71,76`, `macos.yml:38,42` | `./check`, `templates/`, `test/` | fails loud | not moved |
+| `adopt.sh:70`, `install.sh:26` | `WORKFLOW.md`, `adopt.sh` | fails loud | never moved |
+| `adopt.sh:563,585,588` | `USER-CLAUDE.md`, `WORKFLOW.md`, `settings/session-hooks.json` | `ln -s` makes a dangling link without an error | never moved |
+| `lib/codex-adoption.py:196,241,617` | `adapters/codex/*` | fails loud | not moved |
+| `role-process.sh:55-56`, `codex-role-launch.sh:162` | `route-child.sh`, `codex-role-launch.sh` | fails loud | they move together (B, C) |
+| copied Codex blocks, installed skill texts | `.guardrails/source/<x>`, `$SPEC_DRIVEN_GUARDRAILS_DIR/<x>` | fails loud to the session ("No such file"), which may go on without the step | S162 and S206 extended to every loaded text (#1003 AC7) |
+
+#### Layout and the never-move set [A]
+
+Grouping by audience (#1003 decision 2):
+- `tools/`: this repository's own tooling (check validators, generators, maintainer and CI scripts). Never installed, never named by path in a loaded text.
+- `bin/`: entry points that adopters, hooks, sessions or runtimes reach through the clone path.
+- The root: entries a platform or the self-adoption layout requires, plus contract entries that stay.
+
+No kind subfolders inside `tools/`. Eleven files whose names already carry their kind (`check-*`, `generate-*`) gain nothing from a second level. That level would be shallow: deleting it removes no complexity a caller sees, only path length.
+
+Never moved, under every option: the directories `settings/`, `hooks/`, `skills/`, `templates/`, `lib/`, `policy/`, `adapters/` and `nfr/`; the 13 root-required files; `WORKFLOW.md`, `USER-CLAUDE.md`, `CHANGES.md`, `CHANGES-ARCHIEF.md` and `local-macos-fallback`; and seven contract scripts:
+- `adopt.sh`, `install.sh`: the front door and the repair path (`install.sh:26` sentinel, every "run adopt.sh again" message, the Codex main block);
+- `pending-changes.sh`, `session-context.sh`: settings hooks skip them silently (the map above), and the Codex main block names the second;
+- `merge-preflight.sh`, `merge-risk-evidence.sh`: A58 and A60's guard-root identity (item 6);
+- `local-macos-evidence.sh`: A84's runner identity and A88's wiring, and the sibling of root-required `wait-for-ci.sh`.
+
+Moving one of these needs its own redesign, outside #1003.
+
+**Option A, internal scripts to `tools/`.** The 11: `check-core-rule-copies.sh`, `check-no-dutch.sh`, `check-no-quote-break.sh`, `check-no-sigpipe-race.sh`, `check-scenario-file-sync.sh`, `check-workflow-adapters.sh`, `generate-prd-block`, `generate-workflow-adapters.sh`, `backlog-drift.sh`, `find-shared-vocabulary.sh`, `epic-auto-close.sh`. Root: 59 becomes 49 (13 directories, 36 files).
+
+**Option B, A, then the 11 movable contract scripts to `bin/` behind shims.** The 11: `compliance-evidence.sh`, `role-label-staleness.sh`, `classify-review-depth.sh`, `pipeline-override.sh`, `pipeline-log-fields.sh`, `review-rounds.sh`, `role-resources.sh`, `covers-apply.sh`, `role-process.sh`, `route-child.sh`, `codex-role-launch.sh`. Root: 50 during the shim window (49 plus `bin/`), 39 after the removal release (14 directories, 25 files).
+
+**Option C, A plus the same 11 to `bin/` in one breaking release, no shims.** Root: 39.
+
+39 is the floor without redesigning A58, A60, A84, A88 and the adoption wiring.
+
+**Shims (B).** An executable wrapper at the old path, never a symlink (item 7): `exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/bin/<name>" "$@"`, plus one stderr line naming the new path and the removal release if the maintainer chooses it (decision 7). `pwd -P` resolves a directory link, so `.guardrails/source/<name>` still works (S345's shape). The moved script then sees its real path. Shim lifetime: at least one minor release; removal is its own work item, announced in `CHANGELOG.md` in both releases.
+
+#### What changes per option
+
+Option A [V sites, A rulings]:
+- Moves: `git mv` of the 11 in a commit with no content change, so every file is a 100% rename (A62's precedent).
+- Code: the root derivation in each moved script that uses its own directory (`check-core-rule-copies.sh:20`, `check-no-dutch.sh:27`, `check-scenario-file-sync.sh:31`, `check-workflow-adapters.sh:4-5`, `generate-workflow-adapters.sh:4-5`, `generate-prd-block:12-16`, `backlog-drift.sh:6-7`, `find-shared-vocabulary.sh:23-24`); `check:81-111`, `209`, `218-229` (paths and messages) plus guards 1 and 2 below; `check-no-dutch.sh:91` (its own exclusion path); `.github/workflows/epic-auto-close.yml:2,36`; `policy/merge-autonomy.json:29,50,60` (add `tools/check-*.sh` beside `check-*.sh`, which still covers `check-traceability.sh`; `epic-auto-close.sh` and `generate-workflow-adapters.sh` gain the `tools/` prefix in the same groups); README 441, 502-504, 585-586 and its tables, including the three rows Product found misfiled (#1003 AC9).
+- Held, unchanged [A]: the header in `lib/workflow-adapters.py:6` (a name; changing it regenerates `WORKFLOW.md`, `AGENTS.md` and the Codex block and makes every Codex adopter stale for a comment); the NFR marker naming `./generate-prd-block` in `templates/PRD.md:44` and `generate-prd-block:17` (decision 6); `skills/pre-merge-review/adoption-postcondition-gate.sh:45` (a name, under S593); `adapters/codex/permission-baseline.md:54-55,136` (names); every `ARCHITECTURE.md`, `PRD.md` and `CHANGELOG.md` line that names these scripts as history or by bare name.
+- Spec: PRD F72 (`PRD.md:2738`) and a new placement item (Product); A60 D5's table through an addendum that records the same-group path substitution (Architect, A103); scenario text that names a moved root path, among them S88, S102/S106, S112, S121, S147, S735, S781 and S783, plus new scenarios for #1003 AC8, AC9, AC10 and the hard-stop group check (QA). A15, A88, S206 and S927 do not change.
+- Tests: 39 files under `test/` name a moved script, about 20 of them by a root path; `test/fixtures/merge-risk-646.py:63-71`, `test/fixtures/readme-791-inventory.txt` and `test/fixtures/codex-455.py` (21 mentions) need QA's per-line ruling.
+
+Options B and C, beyond A [V sites]:
+- Code: the root derivation in the 11 (for example `compliance-evidence.sh:73`, `role-label-staleness.sh:284`, `review-rounds.sh:56`, `pipeline-override.sh:252`, `covers-apply.sh:73`, `route-child.sh:153`, `role-process.sh:47`); `role-process.sh:55-56`; the message in `hooks/git-guardrails:760`; `policy/merge-autonomy.json:24`. B also adds the 11 shims and later removes them.
+- Loaded and installed text: `skills/role-contracts/SKILL.md:68,238,294,307,351,535`; `skills/role-contracts/ORCHESTRATOR.md:25,58,60,74` (S548; copied into Codex core blocks); `skills/dispatch-economy/SKILL.md:56,151`; `skills/pre-merge-review/SKILL.md:47,55,79` (S593: a RESERVED-PROTECTION EDIT under A54 D6); `docs/model-routing.md:34-35,254-257,774`; `docs/codex-role-launch.md:6`; README 340-342, 491-493, 505, 509; `CHANGES.md:596-600` (the `process-multi-agent-roles` Yes means names `$SPEC_DRIVEN_GUARDRAILS_DIR/<script>`; wording, no new obligation, so no meaning-version bump; reserved contract text). `policy/WORKFLOW.md` and the generated `WORKFLOW.md` and Codex main block do not change: they name only never-move paths.
+- Spec: A15 superseded (its decision "they stay at the clone root"; its "Revisit when" trigger has not fired); PRD F34-F36 placement lines (`PRD.md:1269,1342,1407`); A69's paths; S161, S162, S206 (`s206_adopted_project_paths_resolve.sh:112` asserts the root), S378, S548, S593, S709, S752, S915 and each case that calls the 11. A88 and S927 do not change.
+- Tests: 144 files under `test/` name at least one of the 11 (an upper bound, names included), among them the byte pins `stage-selection-647.py:117-121`, `temporary-panel-645.py:2382-2388`, `role-process-docs-baseline.md` and `backlog-726-substitutions.json`.
+
+#### Adopter and runtime impact (#1003 AC4)
+
+| Adopter or caller | A | B | C |
+| --- | --- | --- | --- |
+| Claude, following `main` | nothing: no loaded text, link, hook or copy names a moved path | new skill text at the next session; old paths work through the shims | new skill text at the next session; nothing to do |
+| Codex | nothing | main block unchanged; a `process-multi-agent-roles` yes project's core block goes stale (`--status`), old paths work until the removal release; re-run `adopt.sh --runtime codex` before it | the same core block names paths that are gone until `adopt.sh --runtime codex` runs again |
+| Tag-pinned (`install.sh`) | nothing | consistent at its own tag; as Claude at the re-pin | the same |
+| A session already running | nothing | old paths work | its loaded text calls paths that are gone (fails loud mid-pipeline, for example OR34's override, OR23's self-check, OR36's resume) until it restarts |
+| Cloud | nothing (item 10) | nothing | nothing |
+| External callers (manager prompts and profiles, other repos' docs, hand-typed commands) | hand-typed `./check-no-dutch.sh` or `./generate-workflow-adapters.sh` fails loud | work until the removal release | fail loud at once |
+| New silent failure possible | the hard-stop groups and `check`'s gates, both closed by the falsifiers above | the same, plus a shim kept past its release | the same as A |
+
+#### Migration, release and effort
+
+Release shape:
+- A: one PR, one minor release; `CHANGELOG.md` says this repository's own tooling moved to `tools/` and adopters do nothing. No `CHANGES.md` row and no meaning-version bump: a path move asks no yes/no question (A98 addendum 2's fact). Rebase or coordinate `wip/834-speed-up-slowest-tests` first.
+- B: release 1 is A plus `bin/` and the shims, with a `CHANGELOG.md` entry that names the new paths and the removal release. Release 2, at least one minor release later and its own work item, removes the shims (and carries any reserved re-pin the maintainer deferred).
+- C: one release marked breaking in `CHANGELOG.md`: restart sessions, re-run `adopt.sh --runtime codex` where the core block is installed, update external callers (the maintainer's own tooling first).
+
+Effort, in dispatches and hours of agent work. The Architect share is this role's estimate. QA and Developer figures are indicative only, and AC4 still owes each of QA, Developer and Reviewer its own estimate:
+
+| Role | A | B (both releases) | C |
+| --- | --- | --- | --- |
+| Architect | 1 dispatch, about 1.5 h (A103: fresh inventory diff, exact edit list, A60 D5 substitution) | 2-3 dispatches, 5-8 h (adds the A15 supersession, the A60 and A69 addenda, the reserved-edit requests, the removal design) | 2 dispatches, 4-6 h |
+| QA, indicative | 1-2 dispatches, 5-8 h | 4-6 dispatches, 20-35 h | 3-4 dispatches, 15-25 h |
+| Developer, indicative | 1-2 dispatches, 4-6 h | 3-5 dispatches, 12-20 h | 2-3 dispatches, 8-14 h |
+
+Product's share is spec text, not estimated (AC4): PRD F72 and the placement item for A; also F34-F36 and the `CHANGES.md` wording for B and C.
+
+Risks:
+- A: a hard-stop substitution missed (silent, dormant; the group falsifier catches it); a `check` path missed (guard 1 catches it); a conflict with a branch that edits a moved file; hand-typed and prompted old commands fail loud; history needs `git log --follow` (the rename-only commit keeps it detectable).
+- B: A's risks; the shims become a contract surface of their own, and the root stays at 50 if removal is never scheduled; test churn twice; the reserved S593 and S548 edits and an explicit A15 override; rename/modify conflicts with `release/800-adopter-first-pr` and `wip/998-step3-no-ci-skip` on `pipeline-override.sh`; #762's literal-path allow rules naming old paths.
+- C: B's reserved-edit, A15, conflict and #762 risks, plus every running session, every Codex core block and every external caller breaking at once, with a revert as the only rollback.
+
+#### Placement rule and root guard (#1003 decision 3, AC8, AC10) [A]
+
+Placement rule, for every new tracked file:
+
+```mermaid
+flowchart TD
+  N[New tracked file] --> R{Does a platform or the self-adoption layout need it at the root?}
+  R -- yes --> ROOT[root, through an A102 allowlist amendment]
+  R -- no --> S{Is it a script that one skill runs as part of its own procedure?}
+  S -- yes --> SK["skills/(skill name)/ - reserved directory, A60 hard stop"]
+  S -- no --> O{Do adopters, hooks, sessions or runtimes reach it by a clone path?}
+  O -- yes --> BIN[bin/]
+  O -- no --> L{A sourced helper?}
+  L -- yes --> LIB[lib/]
+  L -- no --> T{Test code?}
+  T -- yes --> TEST[test/]
+  T -- no --> TOOLS["tools/ for scripts, docs/ for documents"]
+```
+
+Under A the 18 contract scripts stay at the root as frozen entry points and new entry points go to `bin/`. The README states which is which.
+
+The guard is two steps inside `check`, which already owns "is this tree good" and is an A60 hard stop. No new script, because a new script would itself be a new entry to guard. No separate data file, because a list with one consumer fails the two-adapters rule. About 30 lines.
+- **Scope.** `check` sets self-check when the physical path of `$target` equals that of its own directory: CI's `./check`, `check-commit`, a local `./check`, and a sandbox copy's own `check`. A run against another directory (`check --no-tests <dir>`, the suite's nested calls, S1's minimal second target) keeps today's presence gating, so no current case changes behaviour.
+- **Guard 1, required paths (#1003 AC8).** Under self-check, one declared list holds every path `check` reads behind a presence test: the seven validators, both twins of `check-traceability.sh` and `wait-for-ci.sh`, `CHANGES-ARCHIEF.md`, `lib/one-definition-lint.py` and `test/fixtures/old-role-name-guard.py`. A missing or non-executable entry is an error naming the path. The existing start code reads its paths from the same list, so the list is the one definition.
+- **Guard 2, root allowlist (#1003 AC10).** Under self-check, in a git work tree: the first path component of every `git ls-files` entry (committed and staged) must be on a literal allowlist in `check`. Otherwise `check` fails, names the entry and the rule: tooling to `tools/`, a skill's own script to `skills/<skill>/`, another entry point to `bin/`, a sourced helper to `lib/`, test code to `test/`; a new root entry needs an A102 amendment. Outside a git work tree it prints one visible skip line. Untracked files (`CLAUDE.md`, `.claude/`, `.guardrails/`, `.agents/`, `out/`) never count. The list is the root after the chosen move (49 names under A) plus `bin`, which the rule already assigns.
+
+#### Decisions for the maintainer (OR43), with recommendations
+
+1. Scope. **A now**, with the guard and the placement rule. Not B or C now: they move 11 more files for about four times A's effort, touch reserved protections and break A15's promise, and 25 files stay at the root anyway. If B or C is wanted, choose B.
+2. Grouping by audience: `tools/` now; `bin/` for entry points (new ones under A, the moved ones under B or C); a skill's own script in its skill; no kind subfolders. **Yes.**
+3. The guard as specified (both steps inside `check`, self-check scope). **Yes.**
+4. Self-adoption files stay at the root, with `wait-for-ci.sh` added to Product's list (correction 1). **Yes.**
+5. The hard-stop path substitution (spec content: PRD F72 and A60 D5's table; a reserved file, `policy/merge-autonomy.json`): one-for-one, same groups, in the implementation PR. **Approve.**
+6. The NFR marker keeps naming `./generate-prd-block` in `templates/PRD.md` (outward-facing, copied into new adopters' `PRD.md`) and is recorded as a known stale name, as A62 recorded its held lines. The alternative is a reserved template edit that only new scaffolds see. **Keep unchanged.**
+7. Only if B or C: the never-move set above; exec-wrapper shims, never symlinks; shim lifetime at least one minor release, removal as its own work item; a one-line stderr notice in each shim (yes); A15 explicitly superseded (an overrule of A15's consequence, so a Risk note follows); the S593 and S548 reserved edits approved, or `classify-review-depth.sh` and `pipeline-override.sh` excluded (end state 41 entries); the `CHANGES.md:596-600` wording changed without a meaning-version bump; `CHANGELOG.md` names the Codex re-adoption step. **As stated, with B rather than C.**
+
+Open fact before B or C, not a decision: the maintainer's and the manager's own prompts, profiles and permission rules that call root scripts by absolute path. Only they can list them.
+
+#### AC consistency
+
+- #1003 AC1: met at `e1efe9d`. The implementation round re-diffs against `main`, because open branches add and edit root files.
+- #1003 AC4: the Architect share is estimated here. The QA and Developer figures are indicative; QA, Developer and Reviewer still owe their own estimates.
+- #1003 AC7 (not in force): option C contradicts it for Codex projects with the core block, unless the maintainer's scope answer leaves those four `ORCHESTRATOR.md` paths out of "paths kept stable". B meets it during the shim window only.
+- #1003 AC8 (not in force), narrowed: "its caller exits non-zero" holds when `check` checks its own tree, a sandbox copy's own `check` included. `check --no-tests <other dir>` keeps presence gating, so minimal fixture targets still pass.
+- #1003 AC10 (not in force), narrowed: committed and staged entries only; untracked files never count; outside a git work tree a visible skip line.
+- Product's decision 5 is contradicted on the shim form (exec wrapper, not symlink) and widened on the never-move list. Product's decision 4 is widened by `wait-for-ci.sh`. These are recommendations awaiting the maintainer's answer, not amendments.
+- No other #1003 AC is contradicted or narrowed.
+
+**Violated when:** a tracked root entry is not on A102's allowlist; a never-move entry moves without its own redesign entry; under self-check `check` passes while a path on its required list is missing; a file under `tools/` is named by path in a loaded or installed text, a hook, a symlink target, the Codex guard bundle or a copied block; a moved file matches a different hard-stop group after its move than before; a shim is a symlink, or outlives the release `CHANGELOG.md` names for its removal.
