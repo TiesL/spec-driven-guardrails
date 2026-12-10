@@ -44,7 +44,7 @@ A re-review after a trivial-fix commit (`Fix cost`, `role-contracts`) limits new
 
 **Command paths.** Bare `skills/` and `templates/` paths below are relative to
 the physical guardrails checkout, not the adopted project. Invoke them as
-`"$SPEC_DRIVEN_GUARDRAILS_DIR/<path>"` from the project's checkout.
+`"$SPEC_DRIVEN_GUARDRAILS_DIR/<path>"` from the project's checkout, with the variable typed as its literal value (`role-contracts`, Shared, "Run guardrails scripts by their literal path").
 
 ## Review depth: quick vs thorough
 
@@ -157,8 +157,8 @@ markers for two or more different stages, or a stage has no marker at all.
 That finding blocks: give a request-changes verdict, and the merge guard
 refuses `gh pr merge` on it by itself, so posting the approval marker
 doesn't get it through. Only a human decision recorded on the issue or PR
-as a live `pipeline-override` marker (`scope="single-session"` or
-`scope="skip=<Stage>"`, with `decided-by` and `reason`; see the
+as a live `pipeline-override` marker (`scope="single-session"`,
+`scope="not-a-work-item"` or `scope="skip=<Stage>"`, with `decided-by` and `reason`; see the
 `role-contracts` skill's `ORCHESTRATOR.md`) waives it. Without `gh` or
 network the gate and the guard let the merge through, as every gate here
 does.
@@ -308,6 +308,21 @@ issues with any of this structure, and links 1-3 never checked for it —
 they check PRD↔scenario, scenario↔issue, and PR↔issue, never the issue's
 own shape.
 
+An issue that is not a work item, such as the issue of an adoption PR (OR3),
+has neither, and the finding cannot be fixed by editing it. Mark it instead:
+run, from the project checkout,
+
+```
+$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh <issue> --scope not-a-work-item --decided-by <name> --reason '<words>'
+```
+
+The gate then prints one `link 4 skipped` line for that issue and no finding.
+Only a record in that issue's own comments counts: not the PR description, a
+PR comment or review, or another issue. The PR must name the issue with a
+closing keyword (`Closes #<issue>`). A work item run in one session uses
+`single-session` and is still checked at link 4. If the gate cannot read the
+issue's comments it warns on stderr and still reports the finding.
+
 Both checks fail open without `gh` or network: a warning, not a block —
 the same ground rule as deploy-guards and the merge guard (W10b).
 
@@ -336,23 +351,10 @@ the `SessionStart` hook, a single notice easy to scroll past mid-session
 and never re-surfaced at PR time. Found via #238 (`portfolio-mgt-agents`):
 8 applicable rows sat unanswered and unmentioned across two merged PRs.
 
-Resolve the shared checkout from the active adapter (or the session's local
-`SPEC_DRIVEN_GUARDRAILS_DIR`), then run the same public check:
+Run the same public check from the project's checkout (Command paths above):
 
 ```bash
-p="$(pwd)"
-wf="${SPEC_DRIVEN_GUARDRAILS_DIR:-}"
-if [ -z "$wf" ] && [ -d "$p/.guardrails/source" ]; then
-  wf="$(cd "$p/.guardrails/source" && pwd -P)"
-elif [ -z "$wf" ]; then
-  target="$(readlink "$p/.claude/settings.json" 2>/dev/null)"
-  wf="$(dirname "$(dirname "$target")")"
-fi
-if [ -x "$wf/pending-changes.sh" ]; then
-  "$wf/pending-changes.sh" "$p"
-else
-  echo "warning: pending adoption check unavailable; restore local adoption" >&2
-fi
+"$SPEC_DRIVEN_GUARDRAILS_DIR/pending-changes.sh" .
 ```
 
 Any output is a finding in the PR, one row per line — not a hard block

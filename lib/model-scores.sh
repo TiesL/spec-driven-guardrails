@@ -11,7 +11,7 @@
 #       ok TAB <table-model> TAB <provider> TAB <effort-used> TAB <score>
 #       gap TAB <code> TAB <detail>
 #     <effort-used> is the recorded label, or `unrecorded` when an author
-#     without one counts at its model's highest row (D2-ii).
+#     without one counts at its model's highest numeric score (D2-ii).
 #   ms_compare <table> <mapping> <author-id> <author-effort> <reviewer-id> <reviewer-effort>
 #     Prints `pass`, `fail` or `gap`, then one detail line. The author is
 #     Implementation (author side), the reviewer is Review (candidate side).
@@ -42,6 +42,7 @@ MS_MAPPING="$(dirname "${BASH_SOURCE[0]}")/../policy/model-ids.tsv"
 # lookup result in ms_lookup's form.
 _MS_TABLE_AWK='
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+/^[ \t]+\|/ { bad = NR; exit }
 /^\|/ {
   n = split($0, c, "|")
   last = trim(c[n])

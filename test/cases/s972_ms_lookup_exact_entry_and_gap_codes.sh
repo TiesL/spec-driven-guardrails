@@ -4,8 +4,8 @@
 #
 # Issue #735 AC1, AC2 (A95: Lookup Module, Table parsing (D7: six cells), Mapping). Seam: the
 # sourced Module lib/model-scores.sh, called with FIXTURE table and mapping
-# paths (the paths are parameters; there is no environment override). Every
-# lookup here passes an explicit launch effort (an unrecorded effort is S973).
+# paths (the paths are parameters; there is no environment override). The
+# indentation regression exercises both explicit and unrecorded launch effort.
 # The mapping's path and columns (D5) and the table's path (D7) are not named
 # here: the fixture helper owns them. A data row has exactly six cells
 # `| Provider | Model | Effort | Score | Read | Index |`: Score digits only, Read
@@ -68,6 +68,32 @@ ms_fixture_mapping >"$SANDBOX/ws/ids.tsv"
 ms_lookup_t alpha-1 high candidate "$SANDBOX/ws/table.md" "$SANDBOX/ws/ids.tsv"
 [ "$(ms_first)" = "ok${t}Fixture Alpha${t}AlphaCo${t}high${t}50" ] \
   || fail "S972 trimmed cells / prose line — want the high row, got (rc=$ms_rc): $ms_out"
+
+# #953 AC17: only the highest row is indented in each mutant. A lower
+# successful fallback or an entry-missing result would conceal invalid data.
+cat >"$SANDBOX/ws/column-one.md" <<'TABLE'
+| Provider | Model | Effort | Score | Read | Index |
+|---|---|---|---|---|---|
+  Prose can contain | a pipe.
+| AlphaCo | Fixture Alpha | low | 30 | 2026-01-02 | vT1 |
+| AlphaCo | Fixture Alpha | high | 50 | 2026-01-02 | vT1 |
+TABLE
+for effort in '' high; do
+  ms_lookup_t alpha-1 "$effort" author "$SANDBOX/ws/column-one.md" "$SANDBOX/ws/ids.tsv"
+  [ "$ms_rc" = 0 ] && [ "$(ms_first)" = "ok${t}Fixture Alpha${t}AlphaCo${t}${effort:-unrecorded}${t}50" ] \
+    || fail "S972/#953 clean table (${effort:-unrecorded}) — expected 50, got: $ms_out"
+done
+for indent in ' ' $'\t'; do
+  { head -n 4 "$SANDBOX/ws/column-one.md"; printf '%s' "$indent"; tail -n 1 "$SANDBOX/ws/column-one.md"; } \
+    >"$SANDBOX/ws/indented.md"
+  for arm in 'alpha-1:' 'alpha-1:high' 'unmapped:high'; do
+    ms_lookup_t "${arm%:*}" "${arm#*:}" author "$SANDBOX/ws/indented.md" "$SANDBOX/ws/ids.tsv"
+    case "$(ms_first)" in
+      "gap${t}table-invalid${t}line 5 "*) [ "$ms_rc" = 0 ] || fail "S972/#953 indented row ($arm) — advisory gap must exit 0" ;;
+      *) fail "S972/#953 indented row ($arm) — expected table-invalid at line 5, got: $ms_out" ;;
+    esac
+  done
+done
 
 # --- Read and Index are checked for form, never compared (no calendar check, no staleness)
 mkdir -p "$SANDBOX/form"

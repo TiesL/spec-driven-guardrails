@@ -1,0 +1,11 @@
+{
+  "provenance": "#988 D988-1 accepted (issue 988 comment 7579483713, \"yes, reword it\"): the #699 panel sentence says highest numeric score, not highest row; meaning unchanged.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "An author without `launch-effort` counts at its model's highest row.",
+        "An author without `launch-effort` counts at its model's highest numeric score."
+      ]
+    ]
+  }
+}

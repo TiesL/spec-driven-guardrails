@@ -984,7 +984,12 @@ def pairs():
 def compatibility():
     # #599 AC3, re-scoped by #930 (A99): the legacy stage-only form is an alias of the
     # role form, a property of the head with no history. Only stage= and model= of the
-    # marker are relied on; every other byte only has to agree between the two forms.
+    # marker are relied on; every other byte of stdout only has to agree between the two
+    # forms. Stderr is pinned exactly (A99 addendum 1, #953): the S236 warning with
+    # --effort, nothing without it; the alias equality then pins the role form too.
+    # A stderr error starts with 'stderr ', never 'alias ', so the mutant-kill count below
+    # still counts only the alias errors.
+    warning=b'model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.\n'
     def stage_alias_errors(root):
         errors=[]
         for _,role,stage in ROWS:
@@ -995,6 +1000,8 @@ def compatibility():
                     errors.append('alias '+role+'/'+stage+' '+str(extra)+': stage-only exit %s, role exit %s' % (a.returncode,b.returncode))
                 if not (a.returncode==0 and a.stdout.startswith(('<!-- model-record: stage='+stage).encode())):
                     errors.append('marker '+role+'/'+stage+' '+str(extra)+': stage-only exit %s, stdout %r' % (a.returncode,a.stdout[:60]))
+                if a.stderr!=(warning if extra else b''):
+                    errors.append('stderr '+role+'/'+stage+' '+str(extra)+': stage-only stderr %r' % a.stderr[:120])
         for args in [[],['--stage','wrong','--model','m'],['--stage','Review','--model','m'],['--stage']]:
             r=emit(args,root)
             if not (r.returncode==2 and r.stdout==b''):

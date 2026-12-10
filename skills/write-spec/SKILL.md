@@ -64,7 +64,16 @@ unrelated to that piece of work. If you fill in the field for the first
 time in a project with an existing backlog, do so in a PR that also
 addresses that backlog or deliberately records it as debt.
 
-Under a `PRD.md` ID heading, Product may put `**Covered by:** pending (#<issue>)` as its first non-blank line while QA writes the covering scenarios. Only `check-commit` accepts this marker; strict checks reject it even after coverage exists. QA deletes the marker in the commit that adds the scenarios covering that heading.
+Under a `PRD.md` ID heading, Product may put `**Covered by:** pending (#<issue>)` as its first non-blank line while QA writes the covering scenarios. Strict checks reject it even after coverage exists. QA deletes the marker in the commit that adds the scenarios covering that heading.
+
+The marker is accepted only when three things hold in the project:
+
+- **Commit time only.** Only a run of `./check-traceability.sh --allow-pending .` accepts the marker. Promotion, CI and merge runs reject it, and a set `CI` environment variable keeps it rejected even with the flag.
+- **A current `check-traceability.sh`.** `adopt.sh` never overwrites an existing copy, so a project adopted before the marker existed runs a copy that has no `--allow-pending`. Refresh it from the spec-driven-guardrails checkout, where `<guardrails>` stands for that checkout; the header of `check-traceability.sh` repeats these steps:
+  - `diff -u <guardrails>/templates/check-traceability.sh check-traceability.sh` shows your local edits;
+  - `cp <guardrails>/templates/check-traceability.sh check-traceability.sh && chmod +x check-traceability.sh` replaces the copy, so the copy discards your local edits;
+  - run `./check-traceability.sh .` from the project root, and `./check` as well if your project has one; fix what they name, and commit. A project that was green can be red after the refresh, because the current script reads stricter.
+- **A `check-commit` that reaches the flag.** `adopt.sh` does not create `check-commit` and there is no template, so there is nothing to refresh: you create or edit it in your own project. Your `check-commit` must be executable, and it must run your `check` with `--allow-pending`, so that the flag reaches `./check-traceability.sh`. Use this repository's `check-commit` as the reference. In its `check`, one branch at the top of `check` takes `--allow-pending` directly after `--no-tests`, and the call that runs `./check-traceability.sh` forwards it as the first argument. Your `check` must do the same. A `check-commit` that only runs `check` stays strict. A project without `check-commit` never passes the marker at commit time: it stays only a note until QA covers the heading.
 
 **Link 2, recorded at Test (only when this project's `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes).**
 Link 2 is an issue's `**Covers:**` line naming each scenario that work item

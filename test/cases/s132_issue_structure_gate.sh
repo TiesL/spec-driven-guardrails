@@ -39,8 +39,8 @@ case "$*" in
   "api repos/{owner}/{repo}/pulls/246 --jq (.title//\"\")+\"\\u0001\"+(.body//\"\")")
     printf "Closes #100\001"
     exit 0 ;;
-  "api repos/{owner}/{repo}/issues/100 --jq [(.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
-    printf "enhancement\001### AC1: does the thing
+  "api repos/{owner}/{repo}/issues/100 --jq [(if has(\"pull_request\") then \"pull-request\" else \"issue\" end), (.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
+    printf "issue\001enhancement\001### AC1: does the thing
 - Given x
 - When y
 - Then z
@@ -61,8 +61,8 @@ case "$*" in
   "api repos/{owner}/{repo}/pulls/246 --jq (.title//\"\")+\"\\u0001\"+(.body//\"\")")
     printf "Fixes #104\001"
     exit 0 ;;
-  "api repos/{owner}/{repo}/issues/104 --jq [(.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
-    printf "\001### AC1: does the thing
+  "api repos/{owner}/{repo}/issues/104 --jq [(if has(\"pull_request\") then \"pull-request\" else \"issue\" end), (.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
+    printf "issue\001\001### AC1: does the thing
 - Given x
 - When y
 - Then z
@@ -81,8 +81,8 @@ case "$*" in
   "api repos/{owner}/{repo}/pulls/246 --jq (.title//\"\")+\"\\u0001\"+(.body//\"\")")
     printf "Resolves #101\001"
     exit 0 ;;
-  "api repos/{owner}/{repo}/issues/101 --jq [(.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
-    printf "\001## Description
+  "api repos/{owner}/{repo}/issues/101 --jq [(if has(\"pull_request\") then \"pull-request\" else \"issue\" end), (.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
+    printf "issue\001\001## Description
 Just some prose, no structure at all."
     exit 0 ;;
 esac
@@ -104,8 +104,8 @@ case "$*" in
   "api repos/{owner}/{repo}/pulls/246 --jq (.title//\"\")+\"\\u0001\"+(.body//\"\")")
     printf "Closes #102\001"
     exit 0 ;;
-  "api repos/{owner}/{repo}/issues/102 --jq [(.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
-    printf "epic\001## Work items
+  "api repos/{owner}/{repo}/issues/102 --jq [(if has(\"pull_request\") then \"pull-request\" else \"issue\" end), (.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
+    printf "issue\001epic\001## Work items
 - [x] #100
 - [ ] #101"
     exit 0 ;;
@@ -122,8 +122,8 @@ case "$*" in
   "api repos/{owner}/{repo}/pulls/246 --jq (.title//\"\")+\"\\u0001\"+(.body//\"\")")
     printf "Closes #103\001"
     exit 0 ;;
-  "api repos/{owner}/{repo}/issues/103 --jq [(.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
-    printf "epic\001## Work items
+  "api repos/{owner}/{repo}/issues/103 --jq [(if has(\"pull_request\") then \"pull-request\" else \"issue\" end), (.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
+    printf "issue\001epic\001## Work items
 - [ ] #"
     exit 0 ;;
 esac
@@ -145,8 +145,8 @@ case "$*" in
   "api repos/{owner}/{repo}/pulls/246 --jq (.title//\"\")+\"\\u0001\"+(.body//\"\")")
     printf "Closes #105\001Some unrelated PR description with no closing keyword in it."
     exit 0 ;;
-  "api repos/{owner}/{repo}/issues/105 --jq [(.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
-    printf "\001## Description
+  "api repos/{owner}/{repo}/issues/105 --jq [(if has(\"pull_request\") then \"pull-request\" else \"issue\" end), (.labels|map(.name)|join(\",\")), (.body//\"\")] | join(\"\\u0001\")")
+    printf "issue\001\001## Description
 No AC, no Covers."
     exit 0 ;;
 esac

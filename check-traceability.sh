@@ -16,6 +16,9 @@
 # an ID that accidentally is a command must never execute anything.
 # --allow-pending (first argument; only check-commit's path passes it) accepts
 # valid PRD markers only outside CI. No environment variable enables it.
+#
+# Refresh: this file is scaffolded once and never updated on pull. Diff it against templates/check-traceability.sh in the spec-driven-guardrails checkout (that shows your local edits),
+# then cp that file over it and chmod +x it; the copy discards local edits.
 
 set -uo pipefail
 
@@ -41,57 +44,149 @@ errors=0
 report() { echo "traceability: $1" >&2; errors=$((errors + 1)); }
 warn() { echo "traceability: warning — $1" >&2; }
 
+# Missing input is an error, not a warning: a check that prints "ok" for a
+# path it could not read promises something it did not verify.
+if [ ! -d "$project" ]; then
+  echo "traceability: $project is not a directory" >&2
+  exit 1
+fi
 for file in "$prd" "$scenarios"; do
   if [ ! -f "$file" ]; then
-    warn "${file#"$project"/} is missing — nothing to check"
-    exit 0
+    report "${file#"$project"/} is missing in $project"
   fi
 done
+[ "$errors" -eq 0 ] || exit 1
 
-# The IDs from a file's headings, one per line.
+# The one reader of a spec file. It runs once per file and prints one
+# tab-separated row per finding, in file order: kind, line number, free text.
 #
-# Only headings count. An ID in running text is not a definition, and a
+#   id <line> <ID>                    an ID heading outside a code fence
+#   pending <line> <ID> <issue>       a valid pending marker under an ID heading
+#   bad-marker <line>                 any other Covered by marker
+#   token <line> <ID>                 a valid piece of a Covers: field
+#   bad-piece <line> <text>           a piece that is not an ID or a placeholder
+#   empty-piece <line> <field text>   a trailing or doubled comma
+#   near-miss <line> <line text>      looks like a Covers: field but is not one
+#   unclosed-fence <line>             a code fence opened here is never closed
+#
+# Only headings define IDs. An ID in running text is not a definition, and a
 # spelling like "F13a" in a sentence would otherwise bring a non-existent
 # item into being. The prefix isn't fixed: `F`/`S` is customary, but
 # `R`/`A`/`B`/`P` and `OP` occur in existing projects, and a hardcoded list
 # would make this script unusable there on day one.
-ids_from_headings() {
-  grep -oE '^#+[[:space:]]+[A-Z]{1,2}[0-9]+[a-z]?([[:space:]]|$)' "$1" \
-    | sed 's/^#*[[:space:]]*//; s/[[:space:]]*$//'
+#
+# A heading inside a fenced code block counts for nothing. A Covers: field
+# counts only at the start of a line, which prevents false positives by
+# construction: a sentence that happens to contain "S1" is not a reference.
+# A piece that is one whole <...> placeholder is skipped: a freshly
+# scaffolded project carries `**Covers:** <F1>` from the template, and a
+# check that fails on that immediately would be disabled by tomorrow. Every
+# other broken piece is reported, so a typo like `F-2`, a list with spaces
+# instead of commas, or a field that runs across two lines never vanishes.
+scan() {
+  LC_ALL=C awk '
+    function trim(s) {
+      sub(/^[[:space:]]+/, "", s)
+      sub(/[[:space:]]+$/, "", s)
+      return s
+    }
+    function runlen(s, c,   n) {
+      n = 0
+      while (substr(s, n + 1, 1) == c) n++
+      return n
+    }
+    function whole_placeholder(p,   i, n, d, ch) {
+      n = length(p)
+      if (substr(p, 1, 1) != "<" || substr(p, n, 1) != ">") return 0
+      d = 0
+      for (i = 1; i <= n; i++) {
+        ch = substr(p, i, 1)
+        if (ch == "<") d++
+        else if (ch == ">" && d > 0) d--
+        if (d == 0 && i < n) return 0
+      }
+      return d == 0
+    }
+    function field(txt, ln,   i, n, ch, d, cur, empty) {
+      txt = trim(txt)
+      if (txt == "") return
+      n = length(txt); d = 0; cur = ""; empty = 0
+      for (i = 1; i <= n + 1; i++) {
+        ch = (i <= n) ? substr(txt, i, 1) : ","
+        if (i > n || (ch == "," && d == 0)) {
+          cur = trim(cur)
+          if (cur == "") empty = 1
+          else if (cur ~ /^[A-Z][A-Z]?[0-9]+[a-z]?$/) print "token\t" ln "\t" cur
+          else if (!whole_placeholder(cur)) print "bad-piece\t" ln "\t" cur
+          cur = ""
+          continue
+        }
+        if (ch == "<") d++
+        else if (ch == ">" && d > 0) d--
+        cur = cur ch
+      }
+      if (empty) print "empty-piece\t" ln "\t" txt
+    }
+    BEGIN { em = "\342\200\224"; fence = 0; id = ""; first = 0 }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      s = line
+      sub(/^[[:space:]]+/, "", s)
+      if (fence) {
+        n = runlen(s, fch)
+        if (n >= flen && substr(s, n + 1) ~ /^[[:space:]]*$/) {
+          fence = 0; first = 0
+          next
+        }
+      } else {
+        c = substr(s, 1, 1)
+        if (c == "`" || c == "~") {
+          n = runlen(s, c)
+          if (n >= 3 && !(c == "`" && index(substr(s, n + 1), "`") > 0)) {
+            fence = 1; fch = c; flen = n; fline = NR; first = 0
+            next
+          }
+        }
+        if (line ~ /^#+[[:space:]]+/) {
+          t = line
+          sub(/^#+[[:space:]]+/, "", t)
+          id = ""
+          if (match(t, /^[A-Z][A-Z]?[0-9]+[a-z]?/)) {
+            r = substr(t, RLENGTH + 1)
+            if (r == "" || r ~ /^[[:space:]]/ || r ~ /^[:.]([[:space:]]|$)/ || substr(r, 1, 3) == em) {
+              id = substr(t, 1, RLENGTH)
+              print "id\t" NR "\t" id
+            }
+          }
+          first = 1
+          next
+        }
+      }
+      if (line ~ /^\*\*Covered by:\*\*/) {
+        if (id != "" && first && line ~ /^\*\*Covered by:\*\* pending \(#[0-9]+\)$/) {
+          iss = line
+          sub(/^\*\*Covered by:\*\* pending \(#/, "", iss)
+          sub(/\)$/, "", iss)
+          print "pending\t" NR "\t" id "\t" iss
+        } else {
+          print "bad-marker\t" NR
+        }
+      } else if (line ~ /^\*\*Covers:\*\*/) {
+        field(substr(line, 12), NR)
+      } else if (tolower(line) ~ /^[[:space:]]*(([-*+>]|[0-9]+[.)])[[:space:]]+)*[*_]*covers[*_]*[[:space:]]*[*_]*:/) {
+        print "near-miss\t" NR "\t" line
+      }
+      if (line !~ /^[[:space:]]*$/) first = 0
+    }
+    END { if (fence) print "unclosed-fence\t" fline }
+  ' "$1"
 }
 
-# The raw content of the Covers: fields, one comma-separated piece per line.
-#
-# Only the field counts, at the start of a line. That prevents false
-# positives by construction: a sentence that happens to contain "S1" is
-# not a reference.
-covers_raw() {
-  grep '^\*\*Covers:\*\*' "$1" \
-    | sed 's/^\*\*Covers:\*\*[[:space:]]*//' \
-    | tr ',' '\n' \
-    | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
-    | grep -v '^$'
-}
-
-# The valid IDs from the Covers: fields.
-#
-# A placeholder between angle brackets is skipped: a freshly scaffolded
-# project carries `**Covers:** <F1>` from the template, and a check that
-# fails on that immediately would be disabled by tomorrow.
-covers_tokens() {
-  covers_raw "$1" | grep -E '^[A-Z]{1,2}[0-9]+[a-z]?$'
-}
-
-# Everything in a Covers: field that's neither an ID nor a placeholder.
-#
-# Reporting this separately instead of silently filtering it out. A typo
-# like `F-2`, a list with spaces instead of commas, or a field that runs
-# across two lines would otherwise vanish without a trace — and then the
-# check promises that every token resolves while it's exactly the broken
-# tokens it doesn't see.
-covers_invalid() {
-  covers_raw "$1" | grep -vE '^[A-Z]{1,2}[0-9]+[a-z]?$' | grep -v '<'
-}
+# Select rows by kind from a scan result (here-strings, see the SIGPIPE note
+# above check_references).
+ids_of() { awk -F'\t' '$1 == "id" { print $3 }' <<<"$1"; }
+tokens_of() { awk -F'\t' '$1 == "token" { print $3 }' <<<"$1"; }
 
 # spec-driven-guardrails W42, TiesL/spec-driven-guardrails#114: a
 # **Dekt:** field left over from before the Covers: cutover
@@ -102,30 +197,19 @@ dekt_leftover() {
   grep -c '^\*\*Dekt:\*\*' "$1" 2>/dev/null || true
 }
 
-prd_ids="$(ids_from_headings "$prd")"
-scenario_ids="$(ids_from_headings "$scenarios")"
+prd_scan="$(scan "$prd")"
+scenarios_scan="$(scan "$scenarios")"
+prd_ids="$(ids_of "$prd_scan")"
+scenario_ids="$(ids_of "$scenarios_scan")"
+scenario_tokens="$(tokens_of "$scenarios_scan")"
+prd_tokens="$(tokens_of "$prd_scan")"
 
-# Keep the marker grammar and its placement in one reader. A row is either
-# ID<TAB>issue or ERROR<TAB>line; only PRD.md participates.
-pending_rows="$(awk '
-  /^#+[[:space:]]+/ {
-    split($0, parts, /[[:space:]]+/)
-    id = parts[2] ~ /^[A-Z][A-Z]?[0-9]+[a-z]?$/ ? parts[2] : ""
-    first = 1
-    next
-  }
-  /^\*\*Covered by:\*\*/ {
-    if (id != "" && first && $0 ~ /^\*\*Covered by:\*\* pending \(#[0-9]+\)$/) {
-      issue = $0
-      sub(/^\*\*Covered by:\*\* pending \(#/, "", issue)
-      sub(/\)$/, "", issue)
-      print id "\t" issue
-    } else {
-      print "ERROR\t" NR
-    }
-  }
-  !/^[[:space:]]*$/ { first = 0 }
-' "$prd")"
+# The pending-marker rows of PRD.md; only PRD.md participates. A row is
+# ID<TAB>issue or ERROR<TAB>line.
+pending_rows="$(awk -F'\t' '
+  $1 == "pending" { print $3 "\t" $4 }
+  $1 == "bad-marker" { print "ERROR\t" $2 }
+' <<<"$prd_scan")"
 pending_ids=""
 while IFS="$(printf '\t')" read -r id issue; do
   [ -n "$id" ] || continue
@@ -134,7 +218,7 @@ while IFS="$(printf '\t')" read -r id issue; do
   else
     pending_ids="${pending_ids}${id}"$'\t'"${issue}"$'\n'
     if [ "$allow_pending" = 1 ]; then
-      if grep -qx "$id" <<<"$(covers_tokens "$scenarios" | sort -u)"; then
+      if grep -qx "$id" <<<"$(printf '%s\n' "$scenario_tokens" | sort -u)"; then
         warn "$id is covered but still marked pending (#$issue): delete the marker line"
       else
         warn "$id is pending its scenarios (#$issue): accepted at commit time only; promotion and CI reject the marker"
@@ -191,27 +275,40 @@ done
 # can then get SIGPIPE before it's done — pipefail then reports that
 # non-zero SIGPIPE exit, not grep's real (successful) one, and a token that
 # genuinely does exist gets wrongly reported as missing. Rare enough on a
-# quiet machine to go unnoticed; found because this repo's own test suite
+# quiet machine to go unnoticed; found because spec-driven-guardrails' own test suite
 # started running its cases in parallel (TiesL/spec-driven-guardrails#216)
 # and the resulting CPU
 # contention made the race far likelier to actually land.
 check_references() {
-  local file="$1" name="$2" targets="$3" target_name="$4" token
-  for token in $(covers_tokens "$file"); do
+  local tokens="$1" name="$2" targets="$3" target_name="$4" token
+  for token in $tokens; do
     grep -qx "$token" <<<"$targets" \
       || report "$name refers to $token, but that ID doesn't exist in $target_name"
   done
 }
-# Reporting broken tokens, in both files.
-for pair in "PRD.md:$prd" "TEST-SCENARIOS.md:$scenarios"; do
-  name="${pair%%:*}"
-  while IFS= read -r piece; do
-    [ -n "$piece" ] || continue
-    report "$name: '$piece' in a Covers: field is not a valid ID — expected comma-separated tokens like F1, S2, or S2b"
-  done <<EOF
-$(covers_invalid "${pair#*:}")
-EOF
-done
+# Reporting what the reader found wrong, in both files: each line names
+# the file, the line and the text.
+report_findings() {
+  local name="$1" rows="$2" kind line text
+  while IFS=$'\t' read -r kind line text; do
+    case "$kind" in
+      bad-piece)
+        report "$name:$line: '$text' in a Covers: field is not a valid ID — expected comma-separated tokens like F1, S2, or S2b"
+        ;;
+      empty-piece)
+        report "$name:$line: '$text' in a Covers: field has an empty piece — a Covers: field is one line of comma-separated IDs, with no trailing comma"
+        ;;
+      near-miss)
+        report "$name:$line: '$text' looks like a Covers: field but is not one — write **Covers:** at the start of the line"
+        ;;
+      unclosed-fence)
+        report "$name:$line: a code fence opened here is never closed — no heading after it is read"
+        ;;
+    esac
+  done <<<"$rows"
+}
+report_findings "PRD.md" "$prd_scan"
+report_findings "TEST-SCENARIOS.md" "$scenarios_scan"
 
 # Skipped specifically, not via an early exit, when PRD.md has no ID
 # headings: every scenario's Covers: token would otherwise be reported as
@@ -220,9 +317,9 @@ done
 # design already avoids. PRD.md's own Covers-token resolution below
 # doesn't depend on prd_ids at all, so it isn't guarded.
 if [ -n "$prd_ids" ]; then
-  check_references "$scenarios" "TEST-SCENARIOS.md" "$prd_ids" "PRD.md"
+  check_references "$scenario_tokens" "TEST-SCENARIOS.md" "$prd_ids" "PRD.md"
 fi
-check_references "$prd" "PRD.md" "$scenario_ids" "TEST-SCENARIOS.md"
+check_references "$prd_tokens" "PRD.md" "$scenario_ids" "TEST-SCENARIOS.md"
 
 # Link 1 itself: every functionality is covered by at least one scenario.
 #
@@ -237,7 +334,7 @@ check_references "$prd" "PRD.md" "$scenario_ids" "TEST-SCENARIOS.md"
 # and must not also trigger this warning: the project *is* using the
 # convention, just on the pre-migration field name — saying it "doesn't
 # carry any Covers: fields yet" would be misleading on top of redundant.
-covered="$(covers_tokens "$scenarios" | sort -u)"
+covered="$(printf '%s\n' "$scenario_tokens" | sort -u | grep -v '^$')"
 if [ -z "$covered" ] && [ "$(dekt_leftover "$scenarios")" -eq 0 ]; then
   warn "TEST-SCENARIOS.md doesn't carry any Covers: fields yet — link 1 is only enforced once the first reference appears"
   [ "$errors" -eq 0 ] && exit 0

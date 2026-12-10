@@ -50,8 +50,9 @@ A = '51178851a1f6fba76e87d046788339c02f874f03'
 # a file repeats step 2. role-contracts/SKILL.md keeps role_contracts_assert.
 ORDINARY_SOURCE_SHA256 = {
     'skills/model-choice/SKILL.md': '5a9f32c932989df06d956d162a243c060af485015416ad5bfc8c1cc656263a48',
-    'lib/model-record.sh': '527d5a3dd652da5f5e6c297fccc2e4eab278b7ef15b5ceb8bb45e3dd7cf3898b',
-    'skills/pre-merge-review/model-record-emit.sh': '872ce2f921fcfbc10baee029069b1ccd3e377bb324bc73b9b77d7c9ecfd3bd5d',
+    # #931 (A90 addendum 4): re-pinned to the bytes at approved source head eefce0a3dbe81efe13024015470dd5ce8f0797a3.
+    'lib/model-record.sh': '5007de87d84d8802c2ea5d1caf661f492693caa732240ecb67c10a16163e943a',
+    'skills/pre-merge-review/model-record-emit.sh': 'c9bee449d1f55c1c584eb8288d7d78a75f13a790c4ea339e458d46a0a99553e0',
 }
 REPO = 'laboratory/product'
 H, B = '1a2b3c4d' * 5, '9f8e7d6c' * 5
@@ -1318,20 +1319,38 @@ def role_contracts_mutants(scenario):
 
 
 def ordinary_source_mutants(scenario):
-    # #735 (D9): a one-byte change to each of the three hashed sources must fail
-    # the scenario; the unchanged scratch copy is the control and must pass.
+    # #735 (D9) and #931 (A90 addendum 4): run every mutation through the
+    # scenario with the same digest and restore the original after each run.
     with tempfile.TemporaryDirectory(prefix='mr646-ordinary-') as tmp:
         root=Path(tmp)/'repo'
         copy_tracked(ROOT,root)  # tracked files only, no .git: the hash arm runs no git
         structure_assert(root,scenario)
         for path in ORDINARY_SOURCE_SHA256:
-            data=(root/path).read_bytes()
-            check(len(data)>0,'S'+scenario+'/ordinary-source '+path+' is empty')
-            (root/path).write_bytes(bytes([data[0]^1])+data[1:])
-            try: structure_assert(root,scenario)
-            except Failure: print('KILLED S'+scenario+'/ordinary-source one-byte '+path)
-            else: raise Failure('SURVIVED S'+scenario+'/ordinary-source one-byte '+path)
-            (root/path).write_bytes(data)
+            source=root/path
+            data=source.read_bytes()
+            check(data,'S'+scenario+'/ordinary-source '+path+' is empty')
+            variants=[('one-byte',bytes([data[0]^1])+data[1:])]
+            if path=='lib/model-record.sh':
+                code_line=b'  local who reason scope\n'
+                check(data.count(code_line)==1,'S'+scenario+'/ordinary-source code line must occur once: '+path)
+                variants.extend([
+                    ('code-line edit',data.replace(code_line,b'  local who reason scope extra\n',1)),
+                    ('code-line deletion',data.replace(code_line,b'',1)),
+                    ('function append',data+b'\nlater_feature() { :; }\n'),
+                ])
+            for label,mutant in variants:
+                check(mutant!=data,'S'+scenario+'/ordinary-source mutation did not change '+path)
+                source.write_bytes(mutant)
+                try:
+                    structure_assert(root,scenario)
+                except Failure as exc:
+                    check(str(exc)=='ordinary floor/marker source changed: '+path,
+                          'S'+scenario+'/ordinary-source unexpected diagnostic for '+path+': '+str(exc))
+                    print('KILLED S'+scenario+'/ordinary-source '+label+' '+path)
+                else:
+                    raise Failure('SURVIVED S'+scenario+'/ordinary-source '+label+' '+path)
+                finally:
+                    source.write_bytes(data)
         structure_assert(root,scenario)
 
 
@@ -1397,8 +1416,9 @@ def structure_assert(root,scenario):
             else:
                 check(hashlib.sha256((root/path).read_bytes()).hexdigest()==ORDINARY_SOURCE_SHA256[path],'ordinary floor/marker source changed: '+path)
         marker=subprocess.run(['bash',str(root/'skills/pre-merge-review/model-record-emit.sh'),'--role','Developer','--stage','Implementation',
-                               '--model','lab-x-1'],capture_output=True,text=True)
-        check(marker.returncode==0 and marker.stdout.strip()==MARK%('Implementation','lab-x-1'),'model-record marker gained an effort or changed')
+                               '--model','lab-x-1'],capture_output=True)
+        expected=(MARK%('Implementation','lab-x-1')+'\n').encode()
+        check(marker.returncode==0 and marker.stdout==expected,'model-record marker gained an effort or changed')
     if scenario=='620':
         text=skill.decode()
         for clause in ('all lapse rules','verbatim words for that exact PR/decision','human-path merge','Work items into release branches','Delegation changes','Human-only recovery'):
