@@ -12,6 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
+| `v0.13.0` | 2026-12-09 | Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. |
 | `v0.12.0` | 2026-12-08 | Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. |
 | `v0.11.0` | 2026-12-05 | Less waiting on CI: two of the slowest test scenarios run in under half the time, and the macOS CI job's three parallel shards are now balanced by measured test time. |
 | `v0.10.0` | 2026-12-02 | Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. |
@@ -212,6 +213,8 @@ the native git hooks, and scaffolds `PRD.md`/`TEST-SCENARIOS.md`/issue templates
 already exist. The symlinks are created locally and never committed: a project lives at a
 different path on each machine, so no committed symlink, relative or absolute, could be right
 on all of them. Re-run `adopt.sh` any time to refresh; it's idempotent.
+
+**Under `blockReadsOutsideWorkingDirectories`.** The skill links in `.claude/skills/` point into the guardrails clone, outside your project. So with Claude Code's `permissions.blockReadsOutsideWorkingDirectories` on, the Read tool refuses the skill files. It also refuses the templates, policy files and `.claude/rules/` files in the clone that roles are told to read. In the recorded runs (Claude Code 2.1.337), the Skill tool still loaded a linked skill, and the Claude Code hooks and the native git hooks still ran. `/add-dir` on the clone grants write access as well as read access. A role that cannot read its input stops and reports the path, the tool and the refusal text; it does not read the file through Bash or another tool. The route that removes these limits is tracked in [#925](https://github.com/TiesL/spec-driven-guardrails/issues/925).
 
 Upgrading later: `./install.sh <new-tag>` in the same clone. To follow `main` live instead of
 a pinned tag (the author's own setup, across multiple machines), skip `install.sh` and set

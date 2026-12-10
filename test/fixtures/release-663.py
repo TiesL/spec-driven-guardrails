@@ -33,7 +33,10 @@ def exercise_problems(text):
     clauses = {
         'structural waiver authority': r'structural.{0,40}waiver.authority',
         'eight retained hashes': r'(?:eight|8).{0,35}(?:retained|non.gate).{0,25}hash',
-        'six scopes': r'(?:six|6).{0,25}(?:override )?scopes',
+        # A90 addendum 1 D1 (#759): seven scopes, defined once in the lib, two whole and five skip.
+        'seven scopes defined once in lib/model-record.sh':
+            r'(?:seven|7).{0,25}(?:override )?scopes.{0,30}defined once.{0,30}lib/model-record\.sh',
+        'two whole, five skip': r'(?:two|2) whole.{0,20}(?:five|5) skip',
         'nonblank authority': r'non.blank.{0,50}decided.by.{0,30}reason',
         'no panel authority': r'no.{0,20}panel.{0,20}authority',
     }
@@ -267,11 +270,15 @@ def scenario(n, t, e):
             (t.root / 'skills/pre-merge-review/SKILL.md').read_text())]
     elif n == 587:
         good = ('### S548 — authority\nStructural waiver-authority oracle; eight retained hashes. '
-                'Exactly six override scopes, non-blank decided-by and reason guards, no panel authority.\n')
+                'Exactly seven override scopes defined once in `lib/model-record.sh` (two whole, five skip), '
+                'non-blank decided-by and reason guards, no panel authority.\n')
         assert not exercise_problems(good)
-        for clause in ('Structural waiver-authority oracle;', 'eight retained hashes.', 'six override scopes,',
+        for clause in ('Structural waiver-authority oracle;', 'eight retained hashes.', 'seven override scopes',
+                       'defined once in `lib/model-record.sh`', '(two whole, five skip)',
                        'non-blank decided-by and reason guards,', 'no panel authority.'):
             assert exercise_problems(good.replace(clause, ''))
+        # The pre-#759 count no longer satisfies the oracle.
+        assert exercise_problems(good.replace('seven override scopes', 'six override scopes'))
         assert exercise_problems(good + ' Retain hashes: core, script, gate and readers.')
         text = (t.root / 'test/behavior/stage-selection-scenarios.md').read_text()
         t.failures += ['S548 exercise: ' + x for x in exercise_problems(text)]

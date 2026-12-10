@@ -187,7 +187,7 @@ pipeline-override fixtures; only evidence whose applicability is verified may su
 posting. Remove only the human source, or make conditions unverifiable: obtain
 evidence/per-item authority, no class posting. Do not pin missing-evidence prose
 or use panel records as original human words. Apply the structural waiver-authority
-oracle: exactly six override scopes, non-blank decided-by and reason guards,
+oracle: exactly seven override scopes defined once in `lib/model-record.sh` (two whole, five skip), non-blank decided-by and reason guards,
 and no panel authority. Retain the eight non-gate production hashes in the
 mechanical fixture: core, script and record/Markdown readers. Links,
 timestamps and human-looking decided-by are forgeable, not authentication.

@@ -374,3 +374,33 @@ rec_field() {
     rest="${rest:${#BASH_REMATCH[0]}}"
   done
 }
+
+# --- The pipeline-override scope list: ONE definition (#759, A90) -----------
+# `whole` scopes cover the whole item (every stage is waived); `skip` scopes
+# waive one stage. Callers ask these functions and hold no scope list.
+PO_SCOPE_TEXT='single-session, not-a-work-item, or skip=Discovery|Planning|Test|Implementation|Review'
+
+# po_scope_class <scope>: prints whole or skip and returns 0; any other value
+# prints nothing and returns 1.
+po_scope_class() {
+  case "${1-}" in
+    single-session | not-a-work-item) printf 'whole\n' ;;
+    skip=Discovery | skip=Planning | skip=Test | skip=Implementation | skip=Review) printf 'skip\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+# rec_override_scope <ok-line>: for a pipeline-override line that rec_scan
+# returned as ok, prints its scope and returns 0 when decided-by and reason
+# are non-blank and the scope is in the list. Returns 1 (nothing printed) for
+# any other line, and 2 or more when rec_field fails (never "not valid").
+rec_override_scope() {
+  local who reason scope
+  who="$(rec_field "${1-}" decided-by)" || return 2
+  reason="$(rec_field "${1-}" reason)" || return 2
+  scope="$(rec_field "${1-}" scope)" || return 2
+  case "$who" in *[![:space:]]*) : ;; *) return 1 ;; esac
+  case "$reason" in *[![:space:]]*) : ;; *) return 1 ;; esac
+  po_scope_class "$scope" >/dev/null || return 1
+  printf '%s\n' "$scope"
+}
