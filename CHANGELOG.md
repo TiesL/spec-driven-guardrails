@@ -102,6 +102,12 @@ point.
 - #988: The role-contracts skill and the score-lookup header say "highest
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
+- #979: the native pre-commit hook no longer says the full ./check runs in CI
+  unless a workflow under .github/workflows/ runs it. In a project with a
+  check, no check-commit and no such workflow, the line (and the check-commit
+  budget warning) says nothing runs at commit time and to run ./check before
+  pushing; neither message names CHANGES.md, a file only the guardrails
+  checkout has (S144, S725).
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
