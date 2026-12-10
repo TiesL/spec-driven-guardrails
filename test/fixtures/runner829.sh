@@ -114,18 +114,24 @@ runner829_run() {
 
 # --- S1068, S1069: the fork window of finding started-marker-fork-window (#985).
 # runner829_hold_env <seconds>: writes hold.env, a BASH_ENV file that holds only
-# the `bash -c run_one ... _ c03` worker ($0 is `_` and $1 is c03 there; a case
-# process has its script path as $0, so no case is slowed). The hold comes before
-# run_one runs, so before that worker can write its start marker. hold.begin
-# (pid, parent pid) is written atomically; hold.end follows the hold.
+# the `bash -c run_one ... _ c03` worker. It finds that worker by its command
+# line, which ends in ` _ c03` (a case process ends in its script path), and not
+# by `$0` and `$1`: bash 3.2, the bash that the hosted macOS leg puts first on
+# PATH (macos.yml, test/platform-identity.sh), reads BASH_ENV before it sets
+# either, so there they are the shell's own name and empty (bash 5 has set them).
+# The hold comes before run_one runs, so before that worker can write its start
+# marker. hold.begin (pid, parent pid) is written atomically; hold.end follows
+# the hold.
 runner829_hold_env() {
   cat > "$RUNNER829_DIR/hold.env" <<SH
-if [ "\${0:-}" = _ ] && [ "\${1:-}" = c03 ]; then
-  printf '%s %s\n' "\$\$" "\$PPID" > '$RUNNER829_DIR/hold.begin.tmp'
-  mv '$RUNNER829_DIR/hold.begin.tmp' '$RUNNER829_DIR/hold.begin'
-  sleep $1
-  : > '$RUNNER829_DIR/hold.end'
-fi
+case "\$(ps -o command= -p "\$\$" 2>/dev/null)" in
+  *' _ c03')
+    printf '%s %s\n' "\$\$" "\$PPID" > '$RUNNER829_DIR/hold.begin.tmp'
+    mv '$RUNNER829_DIR/hold.begin.tmp' '$RUNNER829_DIR/hold.begin'
+    sleep $1
+    : > '$RUNNER829_DIR/hold.end'
+    ;;
+esac
 SH
 }
 # runner829_wait_gone <pid> <seconds> <command-line suffix>: waits (bounded) until
@@ -183,8 +189,14 @@ runner829_window_run() {
 }
 # runner829_window_setup_ok <id> <label>: false (and a failure) when the watcher did not
 # signal the xargs inside the hold; no assertion about the runner means anything then.
+# A hold that never began is named first, whatever the watcher got to record: its own
+# give-up note races with the wait in runner829_window_run.
 runner829_window_setup_ok() {
-  local id="$1" label="$2" d="$RUNNER829_DIR"
+  local id="$1" label="$2" d="$RUNNER829_DIR" note=""
+  [ ! -e "$d/stub.setup-failure" ] || note="; the watcher recorded: $(cat "$d/stub.setup-failure")"
+  if [ ! -e "$d/hold.begin" ]; then
+    fail "$id — fixture: the hold never began, so no worker of c03 was held (hold.env did not recognise it)$note"; return 1
+  fi
   if [ -e "$d/stub.setup-failure" ]; then
     fail "$id — fixture: the watcher did not signal inside the hold: $(cat "$d/stub.setup-failure")"; return 1
   fi
