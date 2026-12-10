@@ -6,6 +6,7 @@ D5 ownership: python3 -I test/fixtures/merge-risk-646.py --d5-owning EVIDENCE_DI
 D4 ownership: python3 -I test/fixtures/merge-risk-646.py --d4-owning EVIDENCE_DIRECTORY
 D3 ownership: python3 -I test/fixtures/merge-risk-646.py --d3-owning EVIDENCE_DIRECTORY
 D2 ownership: python3 -I test/fixtures/merge-risk-646.py --d2-owning EVIDENCE_DIRECTORY
+Reuse proof: python3 -I test/fixtures/merge-risk-646.py <S number> --prove-reuse
 The independently specified control must pass before mutation credit is given.
 Baseline mode reports ALL rows, including failed controls, without mutations.
 Rule-to-row mappings are kept with the rows; scratch mutants never edit ROOT.
@@ -18,6 +19,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -2478,11 +2480,81 @@ def check(condition,message):
     if not condition: raise Failure(message)
 
 
+class NondeterministicReuse(Exception):
+    """A reused evaluator result differed from a fresh run of the same call.
+    Not a Failure, so a mutant loop can never count it as KILLED."""
+
+
+# A100 D4 M1: reuse the result of a byte-identical evaluator call within this
+# process. The identity is the bytes of every entry in the evaluator root, the
+# command (the bundle file name replaced by the SHA-256 of the bundle bytes),
+# the environment and the working directory. `record` may write an output
+# directory, so it is never reused. The root is hashed only when every other
+# part of the identity has been seen before, and the first call of each full
+# identity always runs. --prove-reuse runs each reused call again and requires
+# the same exit status, stdout and stderr as the call whose result is reused.
+PROVE_REUSE = '--prove-reuse' in sys.argv
+REUSE = {'seen': set(), 'results': {}, 'reused': 0, 'proven': 0}
+
+
+def root_digest(root):
+    """SHA-256 over every entry under root: the relative path of each directory,
+    and the relative path and bytes of each regular file. Any other entry kind
+    or any read error gives None, and that call is not reused."""
+    digest=hashlib.sha256()
+    def field(kind,value):
+        digest.update(kind); digest.update(len(value).to_bytes(8,'big')); digest.update(value)
+    def fail(error): raise error
+    try:
+        for folder,dirs,files in os.walk(root,onerror=fail):
+            dirs.sort()
+            for name in dirs:
+                path=Path(folder,name)
+                if not stat.S_ISDIR(path.lstat().st_mode): return None
+                field(b'D',os.fsencode(path.relative_to(root)))
+            for name in sorted(files):
+                path=Path(folder,name)
+                if not stat.S_ISREG(path.lstat().st_mode): return None
+                field(b'F',os.fsencode(path.relative_to(root))); field(b'B',path.read_bytes())
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+def reuse_identity(root,script,command,data,env):
+    if command=='record': return None
+    try: cwd=os.getcwd()
+    except OSError: return None
+    call=(sys.executable,'-I',script,command,'--bundle',sha(data),
+          tuple(sorted((os.environ if env is None else env).items())),cwd)
+    if call not in REUSE['seen']:
+        REUSE['seen'].add(call); return None
+    digest=root_digest(root)
+    return (call,digest) if digest else None
+
+
 def invoke(root,b,command='evaluate',env=None):
     if isinstance(b,dict): b={k:v for k,v in b.items() if not k.startswith('_')}
+    data=raw(b); script=str(root/'lib/merge-risk.py')
+    identity=reuse_identity(root,script,command,data,env)
+    stored=REUSE['results'].get(identity) if identity else None
+    if stored is not None and not PROVE_REUSE:
+        REUSE['reused']+=1
+        return subprocess.CompletedProcess(stored.args,stored.returncode,stored.stdout,stored.stderr)
     with tempfile.NamedTemporaryFile(suffix='.json') as f:
-        f.write(raw(b)); f.flush()
-        return subprocess.run([sys.executable,'-I',str(root/'lib/merge-risk.py'),command,'--bundle',f.name],capture_output=True,text=True,env=env)
+        f.write(data); f.flush()
+        p=subprocess.run([sys.executable,'-I',script,command,'--bundle',f.name],capture_output=True,text=True,env=env)
+    if stored is not None:
+        REUSE['reused']+=1
+        label='identity='+sha(repr(identity))+' command='+command+' script='+script
+        if (p.returncode,p.stdout,p.stderr)!=(stored.returncode,stored.stdout,stored.stderr):
+            print('REUSE-PROOF DIFFERENT '+label,file=sys.stderr,flush=True)
+            raise NondeterministicReuse(label)
+        REUSE['proven']+=1
+        print('REUSE-PROOF equal '+label,file=sys.stderr,flush=True)
+    elif identity:
+        REUSE['results'][identity]=p
+    return p
 
 
 def capability_assert(target,b,want,expect):
@@ -8030,3 +8102,6 @@ def main():
 if __name__=='__main__':
     try: sys.exit(main())
     except Failure as e: print('FAIL '+str(e)); sys.exit(1)
+    finally:
+        if PROVE_REUSE:
+            print(f'REUSE-PROOF total: reused={REUSE["reused"]} proven={REUSE["proven"]}',file=sys.stderr,flush=True)
