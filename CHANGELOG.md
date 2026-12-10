@@ -13,6 +13,20 @@ point.
 
 ## Unreleased
 
+- #986, #985: The Claude guard `hooks/git-guardrails` refuses `pkill` and
+  `killall` that select processes by name or pattern without a process group, a
+  parent pid or a pidfile, because every session on a machine runs as the same
+  user. The refusal comes before `CLAUDE_WORKFLOW_GUARDRAILS_OFF` is read and
+  nothing lifts it; a new `--kills-only` mode judges only this rule. For a
+  `claude` child that starts in a directory without SDG's settings link,
+  `route-child.sh` adds one inline `--settings` with that mode as a
+  `PreToolUse` hook, in every routing state (it is `unverified` until a live
+  record shows that `--settings` hooks load in `claude -p`). `test/run.sh` now
+  knows its workers by a descriptor they inherit, so it waits for a worker that
+  `xargs` forked before the worker wrote its started marker, and counts that case as
+  started. Adopted projects get the refusal with the next checkout update; a
+  `claude` child launched through `route-child.sh` gets the hook with it.
+
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-09)
 
 - #531: `pending-changes.sh` now tells a project that has neither
@@ -102,19 +116,6 @@ point.
 - #988: The role-contracts skill and the score-lookup header say "highest
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
-- #986, #985: The Claude guard `hooks/git-guardrails` refuses `pkill` and
-  `killall` that select processes by name or pattern without a process group, a
-  parent pid or a pidfile, because every session on a machine runs as the same
-  user. The refusal comes before `CLAUDE_WORKFLOW_GUARDRAILS_OFF` is read and
-  nothing lifts it; a new `--kills-only` mode judges only this rule. For a
-  `claude` child that starts in a directory without SDG's settings link,
-  `route-child.sh` adds one inline `--settings` with that mode as a
-  `PreToolUse` hook, in every routing state (it is `unverified` until a live
-  record shows that `--settings` hooks load in `claude -p`). `test/run.sh` now
-  knows its workers by a descriptor they inherit, so it waits for a worker that
-  `xargs` forked before the worker wrote its started marker, and counts that case as
-  started. Adopted projects get the refusal with the next checkout update; a
-  `claude` child launched through `route-child.sh` gets the hook with it.
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
