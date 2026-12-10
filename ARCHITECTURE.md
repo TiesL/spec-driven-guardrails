@@ -11472,7 +11472,8 @@ for the #645 panel remains unchanged.
   `answered_yes "$project_dir" process-multi-agent-roles`. Only a project that runs
   the staged pipeline launches stage processes, so no other project is asked. The
   row has `Reaches session: none`; see the hand-off bullet. Not-yes means the
-  wrapper does nothing (decision 6): answering `no` opts out of the wrapper and its
+  wrapper does nothing (decision 6; amended for a `claude` child by A61
+  addendum 1): answering `no` opts out of the wrapper and its
   pass-through header, not out of compression. A Codex child that the user's own
   `config.toml` routes through the proxy then still runs there in compress mode.
   Only `SDG_MODEL_ROUTE=off` under a yes answer sends one Codex child direct. No
@@ -11483,7 +11484,8 @@ for the #645 panel remains unchanged.
   `--`, a non-empty command; for `codex`, first word `codex` and second word exactly
   `exec` (no alias, no option before `exec`), else exit 2. Then the opt-in: not-yes
   means `exec "$@"` unchanged, with no probe and no checks. Under `off` a Claude
-  child runs unchanged; a Codex child gets its per-run direct override after the
+  child runs unchanged (both sentences except for the kill hook that A61
+  addendum 1 adds to a `claude` child); a Codex child gets its per-run direct override after the
   off-mode selection check of the Codex adapter bullet (exit 4), never a probe.
   Then the checks (exit 4), then the probe (exit 3), then `exec`.
 - **Claude adapter.** [A] Refuse when the inherited `ANTHROPIC_BASE_URL` is set and
@@ -11534,7 +11536,7 @@ for the #645 panel remains unchanged.
   the order does not matter, so the routed request, which carries the child's
   credential, never goes to an inherited `http_proxy` or `HTTPS_PROXY` (review
   round 1, `lowercase-no-proxy-not-covered`). Arguments pass byte for byte. Never `--bare`, `--setting-sources`
-  or `--settings` injection.
+  or `--settings` injection (one exception: the kill hook of A61 addendum 1).
 - **Codex adapter.** [V placement after `exec`; A the rest] With routing on, it reads
   `${CODEX_HOME:-$HOME/.codex}/config.toml` read-only. It refuses (exit 4, naming the
   file and the cause) when the file is missing or unparsable, when the effective
@@ -11861,6 +11863,65 @@ for the #645 panel remains unchanged.
   config file; a #640 or #513 launcher routes a child by its own means or falls back
   to direct after exit 3 or 4; routing text appears in `ORCHESTRATOR.md` or
   `WORKFLOW.md`.
+
+#### A61 addendum 1 (Architect, Planning, 2026-12-10) — A `claude` child whose directory does not link SDG's settings gets the kill hook from the wrapper (#986; D986-4; F75; amends A61 decision 6 and the Claude adapter's `--settings` rule)
+
+- **Decision (D986-4).** [A] The maintainer's word on Q986-R, option A as the
+  Architect recommended it (plan comment 7583825469, section 12; Pipeline log of
+  #986): "Take A. That's the best way, I think." `route-child.sh`, for a
+  `claude` child whose directory does not link SDG's settings, adds one
+  `--settings` JSON with a single PreToolUse Bash hook, `git-guardrails
+  --kills-only`. It skips the addition where the project hook loads, so a call
+  meets the kill rule once. "Directory" is the child's working directory and its
+  git top level, the two places this entry already reads for
+  `.claude/settings.json`; "links SDG's settings" is the link that
+  `settings/session-hooks.json`'s hook resolves with `readlink` (A99, Reach).
+  The mode and the rule are A99's.
+- **Condition.** [U] A live record that `--settings` hooks load in `claude -p`
+  children (surface, version, command, outcome). If that record fails, the
+  decision returns to the maintainer, and A61 stands as written before this
+  addendum until they decide again. Until the record exists the route is
+  `unverified`, and no document calls it enforcement from the installed file
+  (F57's rule).
+- **What this amends, and only this.**
+  1. Decision 6 and the "Order inside the wrapper" bullet, for a `claude`
+     child. "Not-yes means the wrapper does nothing", "under `off` a Claude
+     child runs unchanged" and "`exec "$@"` unchanged" now hold for routing:
+     no probe, no route check, no route variable, no pass-through header. The
+     kill hook is not routing, so the wrapper adds it in every routing state:
+     not-yes, `off` and routed. The wrapper is therefore no longer a no-op
+     when routing is off; that is the cost Q986-R named. `SDG_MODEL_ROUTE=off`
+     stays the only per-run input and still only switches routing off; no
+     input and no adoption answer lifts the kill hook (D986-2). For a `codex`
+     child decision 6 and the Order bullet are unchanged.
+  2. The Claude adapter's "Never `--bare`, `--setting-sources` or `--settings`
+     injection" becomes: never `--bare` or `--setting-sources`, and
+     `--settings` only as this one inline JSON. The wrapper still writes no
+     file: the JSON is an argument of the child, so "never writes a file" and
+     the Violated-when clause "the wrapper writes any settings or config file"
+     stand.
+- **Not amended.** Every other decision of A61 and its cross-references: the
+  opt-in answer and the `off` switch, the Claude settings and header checks
+  (they read each `--settings` argument for `env`; the wrapper's JSON has none,
+  so it adds no key to refuse) and their exit 4, the probe and exit 3, the
+  Codex adapter, pass-through, single definition, the session-start warning,
+  the hand-off and the disclosed risk. The caller's own arguments still pass
+  byte for byte, and the exit codes are the same four.
+- **Not decided here.** D986-4 does not say how the wrapper forms and places
+  the argument, what it does when `hooks/git-guardrails` is missing from its
+  own checkout, or how a `--settings` of the caller's own coexists with it.
+  These go to the Developer's report for Product; the maintainer decides only
+  if the answer weakens the decision above.
+- **Costs (as Q986-R named them).** The wrapper is no longer a no-op when
+  routing is off (point 1); a new guard mode (A99, Modes); `route-child.sh`
+  cases (QA); the live record (Condition).
+- **Violated when** (adds to A61's; while the Condition holds): a `claude`
+  child started through the wrapper from a directory that does not link SDG's
+  settings runs without the one kill hook, or with it twice, or a child of a
+  directory that links SDG's settings gets it; the adoption answer,
+  `SDG_MODEL_ROUTE` or a routing state switches the hook off; the wrapper adds
+  `--settings` in any other form, adds any other hook, or writes a file for
+  it; a `codex` child gets it.
 
 ### A62 — Renaming the tracked `wip/` directory to `prep/`: one move, live pointers re-pointed, history kept, S155 made non-vacuous (#713)
 
@@ -15743,6 +15804,9 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   never `--dangerously-bypass-approvals-and-sandbox`,
   `--dangerously-bypass-hook-trust`, `-s danger-full-access`, `--add-dir`,
   `--worktree`, `--ignore-rules`, `--ignore-user-config`, `--last`, `fork`.
+  The list is the launcher's own command line: the one `--settings` that
+  `route-child.sh` adds for a Claude child whose directory does not link SDG's
+  settings (A61 addendum 1) is the wrapper's, not the launcher's.
   Because no settings source is cut off, the project's hooks (git-guardrails,
   merge guard) run in every Claude child.
   - What the profile is not (disclosed in the docs). Claude merges `allow`
@@ -15778,7 +15842,8 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
 - **Test seams (QA, stubs).** PATH stubs `claude`, `codex`, `gh` that record
   argv and stdin and print a canned `stream.jsonl` or write `-o`; the real
   `route-child.sh` in a temporary git repository: answer absent runs the stub
-  unchanged, answer yes with the existing `SDG_ROUTE_PROBE` seam failing gives
+  unchanged (a `claude` stub in a directory that does not link SDG's settings
+  also gets the one `--settings` argument of A61 addendum 1), answer yes with the existing `SDG_ROUTE_PROBE` seam failing gives
   exit 3, a Codex `config.toml` without `caveman` gives exit 4 (no new seam on
   the wrapper; AC1's "calls no route logic" is asserted on argv). New seam:
   `SDG_RUN_WAIT_SECONDS`. Restart: run `wait` from a fresh shell; supervisor
@@ -20235,3 +20300,116 @@ The issues are not edited here. Product makes these changes:
 #920 and #925 ACs: none contradicted or narrowed. #938's "atomic swap" is defined by N2b (no half-written state; a two-rename window with no entry), which narrows the item's wording; that is a recommendation to Product above, not an amendment.
 
 **Violated when** (replaces addendum 3's first clause; its other clauses and those of A98 and addenda 1 and 2 stand): `sync_mirror` writes a byte anywhere but inside a staging directory it created in the same call; it renames onto an existing `.claude/sdg`, writes under or through `.claude/sdg`'s current path, or creates a link there; it acts on a link or a non-directory at `.claude/sdg`, or when `.claude` is not a real directory of the project; it runs without holding `.claude/sdg.lock`; the SessionStart hook creates `.claude/sdg` where it is absent; `adopt.sh` in a project that is not the checkout leaves an absent `.claude/sdg` absent; or a staging, old-copy or lock directory remains after a call that completed.
+
+### A99 — Name-selecting kills: refused by the Claude guard before its escape hatch, read by the reader's `--commands` mode, reached by the project hook or the wrapper's `--kills-only` hook (#986; D986-1 to D986-4; F7, F75) — Proposed 2026-12-10
+
+Status: **Proposed**, Architect, Planning, 2026-12-10, committed before the fix commit (OR24). The maintainer's decisions D986-1 to D986-4 bind it. [V prototype] is what the Planning prototype showed (not committed); [A] is a design choice; [U] stays unverified until a live record (see "Unverified until a live record").
+
+- **Decision.** [V prototype, #986 Planning] `hooks/git-guardrails`, without
+  `--merge-only`, refuses a Bash call in which any command the shell would run
+  is `pkill` with no `-g`, `-P` or `-F` (or `--pgroup`, `--parent`, `--pidfile`)
+  value, or with that restriction inverted by `-v`/`--inverse`, or is `killall`
+  without `-l`/`--list`. A signal word (`-TERM`, `-SIGPIPE`, `-9`) is never read
+  as an option cluster. One stderr message per call, exit 2; it names the
+  refused programs, says they can signal other sessions' processes, shows a pid
+  and a process-group form, and names no bypass.
+- **Order (D986-2).** The check runs after the input is read and before
+  `CLAUDE_WORKFLOW_GUARDRAILS_OFF` is consulted, in the environment or in the
+  text; nothing lifts it. Without `python3` or the reader the check is skipped
+  silently and the existing warnings follow unchanged.
+- **Modes.** [A] `hooks/git-guardrails` has three. Default: the git rules and
+  the kill rule. `--merge-only`: the merge rules only; the kill rule never runs
+  (the Codex bundle, D986-1). `--kills-only` (D986-4, new): the kill rule alone,
+  with no git rule, no merge rule and no git warning. It takes the same input
+  and gives the same verdict and text as the default mode for every AC1 to AC5
+  input, which AC6 (m) pins. It exists for the wrapper's inline hook (A61
+  addendum 1); it has no escape hatch to lift, and a missing reader or
+  `python3` fails open in it as in the default mode. It is not in the
+  prototype.
+- **Reading.** `hooks/read-command.py --commands` streams `t`/`e` records, one
+  segment per simple command the shell would run: inside `$( )`, backquotes,
+  `<( )`, `>( )`, `( )`, `{ }`, after `!` and compound keywords, and the string
+  of `bash|sh|zsh|dash|ksh -c` (depth 8); leading assignments, redirections and
+  the wrappers sudo, env, command, nohup, time, timeout, exec removed;
+  `command -v/-V` emits nothing. Heredoc bodies are cut by `without_heredocs`
+  (guard mode) for every text read. Commands read before a syntax error still
+  stream. The A79 stream and completion modes are unchanged. Policy stays in the
+  guard, which compares tokens (A79 split).
+- **Fast path.** The reader runs in this mode only when the input, with `'`,
+  `"` and `\` removed, contains `kill`.
+- **Placement constraint.** No new file under `hooks/` or
+  `skills/pre-merge-review/` (S593 pins every file there except the three
+  released paths) and no new file referenced from `git-guardrails` (S408).
+  `settings/session-hooks.json`, the Codex bundle and its list are unchanged;
+  the bundle's copy of the guard carries `--kills-only` and nothing there calls
+  it. `--merge-only` never runs the rule (Codex is covered by its sandbox,
+  D986-1). The inline `--settings` JSON of kind (b) is not a settings file; it
+  lives in `route-child.sh` (A61 addendum 1).
+- **Reach (D986-1, D986-4).** Kind (a): [V] a Claude session whose project
+  `.claude/settings.json` links SDG's `settings/session-hooks.json`; the
+  project hook runs the default mode. The main checkout and the three parallel
+  checkouts link the main checkout's file, so they get the rule once it
+  contains the merge. Kind (b): a `claude` child that `route-child.sh` starts
+  into a directory that does not link it (a clone, a scratch directory); the
+  wrapper adds one `--settings` JSON with a PreToolUse Bash hook
+  `git-guardrails --kills-only` and skips it in kind (a), so a call meets the
+  rule once. Kind (b) holds on D986-4's condition: a live record that
+  `--settings` hooks load in `claude -p` children. If it fails, the decision
+  returns to the maintainer and kind (b) is not covered. Not covered, either
+  way: a Claude session that `route-child.sh` did not start and that does not
+  load the project hook (the maintainer's own, by hand, projects that did not
+  adopt); a Codex child that `route-child.sh` starts directly. A Codex role
+  launched through `codex-role-launch.sh` is covered by its sandbox, not by
+  this rule. Coverage and limits are written once, in F7's
+  `kill-guard-coverage` block (Product writes it; its kind (b) row follows
+  D986-4 and AC8).
+- **Unverified until a live record.** [U] Each row stays `unverified` in that
+  block, and says `verified` only with a `record:` link (surface, version,
+  command, outcome; F57's rule). (1) Kind (a): a launched Claude child in an
+  adopted checkout refuses R1's shape. (2) Kind (b): the same, in a clone or
+  scratch directory through the wrapper's hook, which also needs the condition
+  above. (3) Codex: the sandbox (macOS seatbelt) stops a signal to a process
+  outside it, only through `codex-role-launch.sh`. (4) `--kills-only` and the
+  wrapper's JSON, which the prototype did not exercise. The live shape (AC6
+  (l)) is `pkill -f <token>`, R1's shape, with a token unique to that run that
+  matches only a decoy the test started and removes by pid. It is never the
+  literal `run_one`, and `killall` is never run live, so a failed guard cannot
+  signal another session's process (#983). The mechanical checks (AC6 (m)) feed
+  the guard text and run no judged command.
+- **Rejected.** A separate hook file and settings entry (S593 reserved-protection
+  edit; two messages once a second settings source loads it); a regex over the
+  text (misses wrappers, refuses data); deepening the A79 stream (moves git
+  verdict inputs). Q986-R's other routes, which D986-4 did not take: B, the
+  maintainer adds the hook to `~/.claude/settings.json` by hand (covers every
+  Claude session on the Mac; nothing checks that it is installed); C, no route;
+  and a refusal in `route-child.sh` for an unguarded directory (it would force
+  adopting every role clone, which rewrites its tracked `.gitignore`).
+- **Violated when.** An AC1-AC3 form passes; a restricted or data-only form is
+  refused; the message names a bypass; `--merge-only` judges a kill;
+  `--kills-only` judges any rule but the kill rule, or differs from the
+  default mode in verdict or text on an AC1-AC5 input; the A79 stream changes
+  for any input; while D986-4's condition holds, a `claude` child started by
+  `route-child.sh` meets the rule not at all or twice.
+
+### A100 — `test/run.sh` knows its workers by an inherited descriptor, not by a marker or a name (#985; amends #983's runner design) — Proposed 2026-12-10
+
+Status: **Proposed**, Architect, Planning, 2026-12-10, committed before the fix commit (OR24). The design of #983 is the Architect plan on that issue; this entry changes only how the runner knows its workers.
+
+- **Decision.** [V prototype, #986 Planning] `xargs` gets the write end of the
+  pipeline's last pipe as fd 9 (`9>&1 1>&3 3>&-` inside `{ …; } 3>&1`); every
+  worker inherits it at the fork, and the last stage (`cat >/dev/null`) reads to
+  end of file, so the pipeline returns only after `xargs` and every forked
+  worker have exited. A case runs with fd 9 closed (`9>&-`), so what a case
+  leaves running is not waited for. A missing `.started` after the pipeline
+  means no worker ran that case. `worker_live` (pid plus command line) is
+  removed: the runner looks up no process and signals none.
+- **Why.** A marker the worker writes cannot record a fork that happened before
+  it (#985, `started-marker-fork-window`); descriptor inheritance happens in the
+  kernel at the fork. No time constant, no name matching (AC10, AC11).
+- **Platform.** [V] bash 3.2.57 and BSD xargs on macOS. [U until CI] GNU xargs
+  keeps inherited descriptors; the Linux CI job runs QA's AC9 case, and until
+  it is green there the Linux behavior is unverified.
+- **Limits.** An outside signal that ends both `xargs` and the sink; the case
+  process of a worker an outside signal killed (#983 limit).
+- **Violated when.** The summary prints while a forked worker runs; a case's
+  leftover process delays the runner; the runner signals or matches a process.
