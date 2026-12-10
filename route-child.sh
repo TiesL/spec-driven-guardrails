@@ -11,17 +11,30 @@
 # in the child's environment, the Codex header only in the child's arguments,
 # and a routed Codex child gets only NO_PROXY and no_proxy extended.
 #
-# Order: usage, opt-in, checks, probe, exec.
+# Order: usage, kill hook, opt-in, checks, probe, exec.
 #   1. Usage, in every mode (exit 2): a known runtime, `--`, a command whose
 #      first word is the runtime (`claude` or `codex`, by basename); for codex
 #      the second word is exactly `exec`.
+#   1a. Kill hook (#986, A61 addendum 1, D986-4), a `claude` child only: when
+#      neither the working directory nor its git top level links SDG's
+#      settings, the wrapper puts one `--settings` argument right after the
+#      command word. Its value is inline JSON with a single PreToolUse Bash
+#      hook that runs `hooks/git-guardrails --kills-only` of this checkout,
+#      which refuses an unscoped pkill or killall (F7). It is added in every
+#      routing state: it is not routing, and no answer and no environment
+#      value lifts it. Where the project hook loads (the link of
+#      settings/session-hooks.json, read as that hook reads it) nothing is
+#      added, so a call meets the rule once. A `--settings` of the caller's
+#      own stays after it, byte for byte. If this checkout has no executable
+#      hooks/git-guardrails, or python3 is missing, the child runs without the
+#      hook and one stderr line says so.
 #   2. Opt-in: routing is on only when the git top level of the working
 #      directory answers `process-model-routing` yes (answered_yes,
-#      lib/changes.sh). Otherwise the command runs unchanged: the wrapper does
-#      nothing, so a Codex child that the user's own config routes through the
-#      proxy still runs there compressed. With the answer yes,
-#      SDG_MODEL_ROUTE=off (exact, lowercase) switches routing off for this
-#      run: Claude runs unchanged; Codex gets `-c model_provider="openai"`
+#      lib/changes.sh). Otherwise the command runs unchanged but for the kill
+#      hook: the wrapper does no routing, so a Codex child that the user's own
+#      config routes through the proxy still runs there compressed. With the
+#      answer yes, SDG_MODEL_ROUTE=off (exact, lowercase) switches routing off
+#      for this run: Claude gets no routing; Codex gets `-c model_provider="openai"`
 #      after `exec` and goes direct, after a check (exit 4) that no command
 #      argument, selected profile or base-URL key in config.toml would route
 #      it anyway. Any other non-empty
@@ -50,7 +63,8 @@
 # SDG_ROUTE_MANAGED_SETTINGS, when non-empty, replaces the platform's
 # managed-settings path and nothing else.
 #
-# Never adds --bare, --setting-sources or --settings, and never writes a file.
+# Never adds --bare or --setting-sources, never writes a file, and adds
+# --settings only as the one kill hook of step 1a.
 #
 # Bash 3.2-compatible: no declare -A, no mapfile, no ${var,,}. No timeout,
 # gtimeout or nc. JSON and TOML are read with python3 -I.
@@ -157,6 +171,42 @@ script_dir="$(cd "$(dirname -- "$self")" 2>/dev/null && pwd -P)" \
   || refuse "cannot read lib/changes.sh next to route-child.sh, so the opt-in cannot be read."
 
 top="$(git rev-parse --show-toplevel 2>/dev/null)" || top=""
+
+# links_sdg_settings <dir>: 0 when <dir>/.claude/settings.json is a link to SDG's
+# settings/session-hooks.json whose checkout has an executable
+# hooks/git-guardrails: the test that the project's own PreToolUse hook makes
+# (settings/session-hooks.json), so "the project hook loads" is read the same way.
+links_sdg_settings() {
+  local target wf
+  target="$(readlink "$1/.claude/settings.json" 2>/dev/null)" || return 1
+  [ -n "$target" ] || return 1
+  wf="$(dirname -- "$(dirname -- "$target")")"
+  [ -x "$wf/hooks/git-guardrails" ]
+}
+
+# kill_hook_settings <guard>: the inline JSON of the one --settings argument: a
+# single PreToolUse Bash hook that runs `<guard> --kills-only`.
+kill_hook_settings() {
+  python3 -I - "$1" <<'PY'
+import json, shlex, sys
+
+command = shlex.quote(sys.argv[1]) + " --kills-only"
+hook = {"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}
+print(json.dumps({"hooks": {"PreToolUse": [hook]}}, separators=(",", ":")))
+PY
+}
+
+# --- 1a. kill hook ---------------------------------------------------------------------
+if [ "$runtime" = claude ] && ! links_sdg_settings "$PWD" \
+  && ! { [ -n "$top" ] && links_sdg_settings "$top"; }; then
+  kill_guard="$script_dir/hooks/git-guardrails"
+  if [ -x "$kill_guard" ] && kill_hook="$(kill_hook_settings "$kill_guard")" && [ -n "$kill_hook" ]; then
+    set -- "$1" --settings "$kill_hook" "${@:2}"
+  else
+    echo "route-child: warning: no kill hook was added for this claude child ($kill_guard is not executable, or python3 is missing), so an unscoped pkill or killall is not refused in it." >&2
+  fi
+fi
+
 if [ -z "$top" ] || ! answered_yes "$top" "$OPT_IN_ID"; then
   exec "$@"
 fi
