@@ -95,6 +95,14 @@ point.
   `adopt.sh --runtime codex` again, because the orchestrator-core block that
   adoption installs in its `AGENTS.md` is a copy of `ORCHESTRATOR.md` that
   changes only on that run (S1044-S1051).
+- #998: Step 3 of "Wrapping up" in `policy/WORKFLOW.md` now tells a project with
+  no CI workflow (nothing under `.github/workflows/`), whose PR reports no
+  checks on `gh pr checks`, to skip the rest of the step and go to step 4, so
+  its first PR no longer waits five minutes on `wait-for-ci.sh` and exits 1.
+  The waiter, the merge guard and step 4 are unchanged. Claude Code adopters get
+  the sentence through the `CLAUDE.md` symlink. Codex adopters get it by
+  re-running `adopt.sh --runtime codex`, which refreshes the managed
+  `AGENTS.md` block (S1062, S1063).
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
