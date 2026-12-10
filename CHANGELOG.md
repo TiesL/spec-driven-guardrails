@@ -28,7 +28,7 @@ point.
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
 - #986, #985: The Claude guard `hooks/git-guardrails` refuses `pkill` and
-  `killall` that select processes by name or pattern without a pid group, a
+  `killall` that select processes by name or pattern without a process group, a
   parent pid or a pidfile, because every session on a machine runs as the same
   user. The refusal comes before `CLAUDE_WORKFLOW_GUARDRAILS_OFF` is read and
   nothing lifts it; a new `--kills-only` mode judges only this rule. For a
