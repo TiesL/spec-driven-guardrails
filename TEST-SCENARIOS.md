@@ -15137,15 +15137,19 @@ repeated slug gets `-1`, `-2` in document order.
   amendment of this scenario, as for its other exemptions.
 - Then (production preservation for #806): compare nonblank, non-comment
   lines in `check-traceability.sh`, its template twin and
-  `templates/check-pr-issue-link.sh` to the recorded executable-line base,
-  the release head `9f926b99f9ef8b3131c1610ebd184b87c2737e0f` (#991: #760
-  rewrote both traceability scripts on the release branch after the
-  integration base `7c0abdf73436edef40482ae3bfc73af2bf30eaa1`, so that base no
-  longer fits them; `templates/check-pr-issue-link.sh` has the same
-  executable lines at both). The executable lines and interpreter directives
-  match that base, and the two traceability scripts are byte-identical. The
-  prose falsifiers below still restore the original passages from the
-  integration base, by its line numbers.
+  `templates/check-pr-issue-link.sh` to the SHA-256 recorded in the case for
+  each script's executable lines, taken from the release head
+  `9f926b99f9ef8b3131c1610ebd184b87c2737e0f` (#991: #760 rewrote both
+  traceability scripts on the release branch after the integration base
+  `7c0abdf73436edef40482ae3bfc73af2bf30eaa1`, so that base no longer fits
+  them; `templates/check-pr-issue-link.sh` has the same executable lines at
+  both). The release head is a label: no command reads it, because a squash
+  merge of the release PR leaves it reachable from no ref, and a git lookup of
+  it would turn this case red on `main`. The executable lines and interpreter
+  directives hash to the recorded values, and the two traceability scripts are
+  byte-identical. The prose falsifiers below still restore the original
+  passages from the integration base, by its line numbers; it is a commit of
+  `main`'s own history, which a squash keeps.
 - Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: 12 path failures
   (`PRD.md`: `nfr/`, `./generate-prd-block`, `CHANGES.md`, `CLAUDE.md`;
   `ARCHITECTURE.md`: `ARCHITECTUUR.md`, `CLAUDE.md`; `ci.yml`: `adopt.sh`,

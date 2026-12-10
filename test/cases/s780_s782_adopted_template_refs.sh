@@ -193,26 +193,29 @@ if [ -n "$out" ]; then
   printf '%s\n' "$out" | sed 's/^/      /' >&2
 fi
 
-# ---- #806 AC3: compare the production scripts to the recorded bases -----
-# Two bases, one job each. $base is the #806 integration base: the AC1–AC2
+# ---- #806 AC3: compare the production scripts to the recorded executable lines
+# Two pins, one job each. $base is the #806 integration base, a commit of
+# main's own history that a squash of the release PR keeps: the AC1–AC2
 # controls below take the pre-correction prose from it and edit it by line
-# number (194, 11, 44), so it stays. $exec_base is the commit whose executable
-# lines the three scripts must keep. #760 rewrote both traceability twins on
+# number (194, 11, 44), so it stays. The executable lines of the three scripts
+# are pinned by a recorded SHA-256 (exec_digest), taken from the release head
+# $exec_base (#991). $exec_base is a label for messages and this comment; no
+# command reads it. #760 rewrote both traceability twins on
 # release/800-adopter-first-pr after $base, so $base no longer fits them;
-# $exec_base is that release head (#991). templates/check-pr-issue-link.sh has
-# the same executable lines at both.
+# templates/check-pr-issue-link.sh has the same executable lines at both.
+# Why a digest: the release PR reaches main as a squash commit, and then
+# $exec_base is reachable from no ref, so a git lookup of it here would turn
+# this case red on main. To re-pin, in the PR that changes an executable line:
+# run executable_lines on `git show <ref>:<path>`, pipe the output to
+# sha256_of, and replace that script's value in exec_digest.
 base=7c0abdf73436edef40482ae3bfc73af2bf30eaa1
 exec_base=9f926b99f9ef8b3131c1610ebd184b87c2737e0f
 base_dir="$SANDBOX/base"
-exec_dir="$SANDBOX/exec-base"
 production_scripts=(check-traceability.sh templates/check-traceability.sh templates/check-pr-issue-link.sh)
 ac3_failures_before=$_test_failures
-mkdir -p "$base_dir/templates" "$exec_dir/templates"
+mkdir -p "$base_dir/templates"
 for path in templates/check-traceability.sh templates/check-pr-issue-link.sh; do
   git -C "$TEST_REPO_ROOT" show "$base:$path" > "$base_dir/$path" || exit 1
-done
-for path in "${production_scripts[@]}"; do
-  git -C "$TEST_REPO_ROOT" show "$exec_base:$path" > "$exec_dir/$path" || exit 1
 done
 
 executable_lines() {
@@ -220,19 +223,39 @@ executable_lines() {
   LC_ALL=C awk 'NR == 1 && /^#!/ { print; next } !/^[[:space:]]*(#|$)/' "$1"
 }
 
+sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+
+# The SHA-256 of executable_lines of each script at $exec_base. The twins are
+# byte-identical there, so they share one value.
+exec_digest() {
+  case "$1" in
+    check-traceability.sh | templates/check-traceability.sh)
+      echo 4a9d9d5df0129a57685c16ff063416aa44283cfc121caf0748adf20f48538752 ;;
+    templates/check-pr-issue-link.sh)
+      echo 9fc495d2b132723f70003cdb1ea6a57224c835e0467b39cb8f79ea457f23ef99 ;;
+  esac
+}
+
+# matches_exec_base <path> <dir>: 0 when <dir>/<path> has the recorded executable
+# lines, 1 when it differs (its digest is then in $exec_observed), 2 when no
+# comparison is possible (no recorded digest, unreadable file, no digest tool).
+exec_observed=
 matches_exec_base() {
-  local path="$1" candidate="$2"
-  executable_lines "$exec_dir/$path" > "$SANDBOX/base-executable" || return 2
-  executable_lines "$candidate/$path" > "$SANDBOX/candidate-executable" || return 2
-  cmp -s "$SANDBOX/base-executable" "$SANDBOX/candidate-executable"
+  local path="$1" dir="$2" want
+  want="$(exec_digest "$path")"
+  [ -n "$want" ] || return 2
+  executable_lines "$dir/$path" > "$SANDBOX/candidate-executable" || return 2
+  exec_observed="$(sha256_of < "$SANDBOX/candidate-executable")"
+  [ -n "$exec_observed" ] || return 2
+  [ "$exec_observed" = "$want" ]
 }
 
 for path in "${production_scripts[@]}"; do
   matches_exec_base "$path" "$copy"
   case $? in
     0) ;;
-    1) fail "S780 AC3 — executable lines differ from $exec_base in $path" ;;
-    *) fail "S780 AC3 — could not compare $path to $exec_base" ;;
+    1) fail "S780 AC3 — executable lines differ from the recorded SHA-256 ($exec_base) in $path: observed $exec_observed" ;;
+    *) fail "S780 AC3 — could not compare $path to the recorded SHA-256 ($exec_base)" ;;
   esac
 done
 cmp -s "$copy/check-traceability.sh" "$copy/templates/check-traceability.sh" \
@@ -503,18 +526,23 @@ if [ "$_test_failures" -eq "$prose_failures_before" ]; then
   echo "    S780 prose controls passed: independent restorations, comment matrix, lexical rule controls and adopter-local uses"
 fi
 
-# Change the same statement in both twins. They still match each other,
-# so only the comparison to the executable-line base can catch the executable
-# change. The mutated file is made from the $exec_base copy, so the one
-# statement is all that differs from what it is compared to.
+# Change the same statement in each of the three scripts. The twins still match
+# each other, so only the comparison to the recorded executable lines can catch
+# the change. Each mutated file is made from the production copy, which must
+# match its recorded SHA-256 before the change and differ from the mutated file
+# after it, so the one statement is the only reason for a red.
 ac3_falsifier_failures_before=$_test_failures
-for path in check-traceability.sh templates/check-traceability.sh; do
-  sed 's/^set -uo pipefail$/set -u/' "$exec_dir/$path" > "$pcopy/$path" || exit 1
+for path in "${production_scripts[@]}"; do
+  matches_exec_base "$path" "$copy" \
+    || fail "S780 AC3 falsifier — the unmutated $path does not match its recorded SHA-256, so the control proves nothing"
+  sed 's/^set -uo pipefail$/set -u/' "$copy/$path" > "$pcopy/$path" || exit 1
+  ! cmp -s "$copy/$path" "$pcopy/$path" \
+    || fail "S780 AC3 falsifier — the mutation left $path unchanged"
   matches_exec_base "$path" "$pcopy"
   case $? in
-    0) fail "S780 AC3 falsifier — changed shell statement in $path matched base" ;;
+    0) fail "S780 AC3 falsifier — changed shell statement in $path matched the recorded SHA-256" ;;
     1) ;;
-    *) fail "S780 AC3 falsifier — could not compare $path to $exec_base" ;;
+    *) fail "S780 AC3 falsifier — could not compare $path to the recorded SHA-256 ($exec_base)" ;;
   esac
 done
 cmp -s "$pcopy/check-traceability.sh" "$pcopy/templates/check-traceability.sh" \
@@ -522,7 +550,7 @@ cmp -s "$pcopy/check-traceability.sh" "$pcopy/templates/check-traceability.sh" \
 
 if [ "$prose_failures_before" -eq "$ac3_failures_before" ] \
   && [ "$_test_failures" -eq "$ac3_falsifier_failures_before" ]; then
-  echo "    S780 AC3 passed: executable lines match base, and the changed statement is rejected in both twins"
+  echo "    S780 AC3 passed: executable lines match the recorded SHA-256, and the changed statement is rejected in all three scripts"
 fi
 
 # ---- S780 falsifiers (a second copy, adopted into a new fresh project) --
