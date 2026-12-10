@@ -275,7 +275,7 @@ done
 # can then get SIGPIPE before it's done — pipefail then reports that
 # non-zero SIGPIPE exit, not grep's real (successful) one, and a token that
 # genuinely does exist gets wrongly reported as missing. Rare enough on a
-# quiet machine to go unnoticed; found because this repo's own test suite
+# quiet machine to go unnoticed; found because spec-driven-guardrails' own test suite
 # started running its cases in parallel (TiesL/spec-driven-guardrails#216)
 # and the resulting CPU
 # contention made the race far likelier to actually land.

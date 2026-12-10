@@ -15047,7 +15047,7 @@ repeated slug gets `-1`, `-2` in document order.
 
 ## #758 — adoption templates carry no dangling references (release/742; F1, F4, F13)
 
-### S780 — Every reference in a freshly adopted project's template copies resolves there or is qualified as a spec-driven-guardrails reference (#758 AC1, decision 5)
+### S780 — Adopted template copies resolve or qualify references and carry none of `this repo`, `this repository` or `this work item` outside two adopter-local uses (#758 AC1, decision 5 and #806 AC1–AC3)
 **Covers:** F1
 - Given: a sandbox copy of this repo and a fresh git project (`fresh_project`)
   with an executable `check`, adopted with the copy's `adopt.sh`; then
@@ -15059,7 +15059,11 @@ repeated slug gets `-1`, `-2` in document order.
   byte-identical copy in the project; those copies are the scanned set. A
   template without one fails `S780/not-scaffolded:<template>`. A template
   `adopt.sh` stops copying needs a QA amendment, not a smaller scan.
-- When: each line of each scanned copy is read.
+- When: each line of each scanned copy is read for reference tokens, and the
+  whole text of each scanned copy is searched for `this repo`,
+  `this repository` and `this work item` across spaces, tabs and one line
+  break with an optional comment leader; the physical line of `this` is
+  reported.
 - Then (issues): every `#<digits>` not directly preceded by a letter, digit,
   `_` or `&` is written `TiesL/spec-driven-guardrails#<digits>`; any other
   fails `S780/issue:<copy>:<line>:#<digits>`. A `spec-driven-guardrails`
@@ -15099,6 +15103,53 @@ repeated slug gets `-1`, `-2` in document order.
   in `.github/workflows/ci.yml` (the project's own optional manifest that the
   steps are conditioned on, and the binary the step before unpacks). Adding
   one is a QA amendment of this scenario.
+- Then (prose, #806 lexical rule): the whole text of every copied template
+  is searched, not only comments: script and CI comments, issue-template
+  comments, Markdown prose, string literals and diagnostics. A hit is
+  `this repo`, `this repository` or `this work item`, matched
+  case-insensitively and as whole words: the character before `this` and
+  the character after the last word are not a letter, digit or underscore.
+  So `This Repo.`, `this repo's` and `this repo-level` match, while
+  `this report`, `this reporter` and `this repos` do not. The gap between
+  the words is one or more spaces or tabs, or a single line break with
+  optional indentation and, at the start of the continuation line, one
+  comment leader (`#`, `//` or `>`, with its surrounding spaces). So `this`
+  / `# repo's` and `this` / `> repository` match. A blank or leader-only
+  line between the words is a paragraph break, not a gap, and does not
+  match; HTML-comment delimiters are not leaders. No other evidence counts:
+  an introduction (`In spec-driven-guardrails, ...`), an identifying
+  parenthetical, a qualified issue token, a Markdown link, a source pointer
+  such as `(see spec-driven-guardrails F13)` or a project name elsewhere in
+  the sentence never turns a match into a pass. Report one failure per
+  occurrence as `S780/prose:<copy>:<starting line>:<phrase>`: `<copy>` is
+  the project-relative copied path, `<starting line>` is the physical line
+  of the phrase's first word, and `<phrase>` is lowercase with single
+  spaces whatever the source spelling or wrapping. Nothing else is
+  reported as prose.
+- Then (adopter-local prose): exactly two occurrences are allowed, each
+  identified by copied path and quoted content, not by file or line. In
+  `.github/ISSUE_TEMPLATE/work-item.md`, the one `this work item` in
+  `**Covers:** names what this work item realizes`. In `wait-for-ci.sh`,
+  the one `this repository` in `can't judge CI in this repository.` Any
+  other occurrence in those two files fails, including a second one in the
+  same sentence. So does an allowed sentence reworded so that the quoted
+  text no longer matches. The list is closed: a third allowed use is a QA
+  amendment of this scenario, as for its other exemptions.
+- Then (production preservation for #806): compare nonblank, non-comment
+  lines in `check-traceability.sh`, its template twin and
+  `templates/check-pr-issue-link.sh` to the SHA-256 recorded in the case for
+  each script's executable lines, taken from the release head
+  `9f926b99f9ef8b3131c1610ebd184b87c2737e0f` (#991: #760 rewrote both
+  traceability scripts on the release branch after the integration base
+  `7c0abdf73436edef40482ae3bfc73af2bf30eaa1`, so that base no longer fits
+  them; `templates/check-pr-issue-link.sh` has the same executable lines at
+  both). The release head is a label: no command reads it, because a squash
+  merge of the release PR leaves it reachable from no ref, and a git lookup of
+  it would turn this case red on `main`. The executable lines and interpreter
+  directives hash to the recorded values, and the two traceability scripts are
+  byte-identical. The prose falsifiers below still restore the original
+  passages from the integration base, by its line numbers; it is a commit of
+  `main`'s own history, which a squash keeps.
 - Red at 37ecc665ca564f2fbe16f5e0a8f17d6f7531a330: 12 path failures
   (`PRD.md`: `nfr/`, `./generate-prd-block`, `CHANGES.md`, `CLAUDE.md`;
   `ARCHITECTURE.md`: `ARCHITECTUUR.md`, `CLAUDE.md`; `ci.yml`: `adopt.sh`,
@@ -15122,6 +15173,71 @@ repeated slug gets `-1`, `-2` in document order.
   `` and `AC9` appended pass (placeholder and label), while `S99` fails (not
   in the exempt set); a new `templates/EXTRA.md` fails
   `S780/not-scaffolded`.
+- Prose falsifiers (#806, each on scratch copies of a fresh adoption):
+  1. Original passages: restoring each of the three base passages on its
+     own, in otherwise corrected copies, reports exactly that passage's
+     phrase at its starting line: `check-traceability.sh:194` (`this repo`),
+     `check-pr-issue-link.sh:11` (`this work item`) and
+     `check-pr-issue-link.sh:44` (`this repo`, wrapped with `repo's` on the
+     next comment line). The corrected copies report nothing.
+  2. Every file kind: each of the three phrases, appended in a sentence to a
+     script comment (`check-traceability.sh`), a CI comment (`ci.yml`), an
+     issue-template comment (`.github/ISSUE_TEMPLATE/work-item.md`) and
+     Markdown prose (`CONTEXT.md`), fails with the copied path and starting
+     line.
+  3. Spelling and wrapping: `THIS Repository's release-branch PRs put
+     closing references only in titles.` fails and reports
+     `this repository`. `the audit of this   WORK` followed on the next line
+     by `#   Item would keep failing.` fails and reports `this work item` at
+     the line of `this`. A wrap across each leader (`#`, `//`, `>`) fails at
+     the line of `this`.
+  4. Boundaries: `This report lists the failing PRs.` passes. `this repo's`,
+     `this repo.` and `this repo-level` fail. `this`, a blank comment line,
+     then `repo` passes.
+  5. Examples, each appended in a sentence to a script comment with all other
+     conditions equal (no `S780/prose` report is a pass; the issue, path and
+     spec-ID checks still apply and these sentences satisfy them):
+     1. `In spec-driven-guardrails, this repo's own test suite started
+        running its cases in parallel (TiesL/spec-driven-guardrails#216).`
+        fails, `this repo`.
+     2. `In spec-driven-guardrails, this repository's release-branch PRs put
+        closing references only in titles
+        (TiesL/spec-driven-guardrails#311).` fails, `this repository`.
+     3. `In spec-driven-guardrails, an audit of this work item's earlier PRs
+        would keep failing (see spec-driven-guardrails F13).` fails,
+        `this work item`.
+     4. `This repo (spec-driven-guardrails) started running its test cases
+        in parallel.` fails, `this repo`.
+     5. `This repository is named "spec-driven-guardrails".` fails,
+        `this repository`.
+     6. `This repo's own test suite started running its cases in parallel
+        (TiesL/spec-driven-guardrails#216).` fails, `this repo`.
+     7. `spec-driven-guardrails' own test suite started running its cases in
+        parallel (TiesL/spec-driven-guardrails#216).` passes.
+     8. `spec-driven-guardrails' release-branch PRs put closing references
+        only in titles (TiesL/spec-driven-guardrails#311).` passes.
+     9. `An audit of spec-driven-guardrails' earlier work items would keep
+        failing (see spec-driven-guardrails F13).` passes.
+     10. `The parallel test suite started running its cases in parallel
+         (TiesL/spec-driven-guardrails#216).` passes: no phrase, so S780 does
+         not judge attribution.
+     Rows 1 to 3 and 6 are also run with `this` and the next word on two
+     comment lines.
+  6. Adopter-local uses: both allowed occurrences pass in the unchanged
+     copies. Appending any further occurrence of any of the three phrases to
+     either file, or rewording either allowed sentence so that the quoted
+     text no longer matches, fails. These are content-specific allowances,
+     not file exemptions.
+  7. No other evidence counts: the phrase is still reported after an
+     introduction with a clause break (`whereas`, `but`, `so`), in a naming
+     construction (`This repository is named spec-driven-guardrails.`,
+     `This repo is called spec-driven-guardrails.`, `This repository is
+     named TiesL/spec-driven-guardrails#216.`), before a project name
+     (`This work item belongs to spec-driven-guardrails-tools.` and
+     `... to spec-driven-guardrails.`), beside a Markdown source link, and
+     with a project name elsewhere in the sentence.
+  Changing an executable statement in scratch fails the executable-line
+  comparison.
 - Case file: `test/cases/s780_s782_adopted_template_refs.sh`.
 
 ### S781 — The Deployability text is fixed in its `nfr/` source and the generated block stays in sync (#758 AC1)
@@ -17178,7 +17294,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 **Covers:** F80
 - Given: `local-macos-evidence.sh --help`; `WORKFLOW.md`, `AGENTS.md`, `policy/WORKFLOW.md`, `adapters/codex/AGENTS.md`; `CHANGELOG.md`; `skills/release-branch-workflow/SKILL.md`; `ARCHITECTURE.md`; `PRD.md`. Also the files that carry #884 text, a fixed list of 11: `local-macos-evidence.sh`, `wait-for-ci.sh`, `templates/wait-for-ci.sh`, `test/fixtures/lme-857.py`, `test/fixtures/lme-857-gh.py`, `test/fixtures/lme-884-compare.py`, `WORKFLOW.md`, `AGENTS.md`, `policy/WORKFLOW.md`, `adapters/codex/AGENTS.md`, `skills/release-branch-workflow/SKILL.md`.
 - When: they are read, whitespace collapsed; the 11 files are each read whole as raw text, so wording wrapped over a line break counts, and a match is located at the line where it starts.
-- Then: under `run`, `--help` says `run` accepts only the maintainer's own pull requests, states the head repository / base repository, author / authenticated login and committer conditions, the 250-commit bound, fail-closed (or "incomplete") data, the exit 2 refusal and that nothing is cloned before it; its exit-code clause for 2 still reads "2 usage, prerequisite or malformed lookup" and names the refusal; it lists `pr.not-runnable` in the "blocked, waiter=continue only while a coverable job is still queued" group and `lookup.commits` in the "blocked, waiter=stop" group; it has no wording about risk, safety, forgery, attackers, untrusted or executing code. `WORKFLOW.md` and each copy carry D884-5's clause verbatim once ("; when it reports a missing record, the orchestrating session runs `"$SPEC_DRIVEN_GUARDRAILS_DIR/local-macos-evidence.sh" run <pr-number>`, only for the maintainer's own pull requests. For any other pull request the hosted macOS job is obligatory."). `CHANGELOG.md`: `Unreleased` is empty; the v0.11.0 section never says the switch shipped `off`, and holds exactly one `#884` bullet, after the `#860` bullet, stating the maintainer's own pull requests, exit 2, `pr.not-runnable`, `wait-for-ci.sh`, `insteadOf` and `GH_REPO`, with none of that wording. The skill carries D884-8 verbatim and no "once this holds:". The A83–A89 headings each end `— Accepted <date>` with no "Planning" or "proposed". PRD F80 carries the three AC25 delta sentences verbatim (Product places them) and none of that wording. `ARCHITECTURE.md` carries `PR <n>: no local macOS run for this pull request; the hosted macOS job is obligatory.`, `pr.not-runnable` and `lookup.commits`. Each of the 11 files exists, and none carries forgery, attacker, malicious, untrusted or "guards against" wording, or a form of "execute" followed within six words by "code" (across apostrophes, comment prefixes and line breaks); each such match fails with its file and line. The generic words risk, safe, safety and unsafe are not checked in the 11 files: they are common English and code there. The list is positive, not a repository scan; `ARCHITECTURE.md` (holds the reasoning, D884-7), `TEST-SCENARIOS.md` (holds this Then) and `test/fixtures/lme-858.py` (holds the pattern) are not on it.
+- Then: under `run`, `--help` says `run` accepts only the maintainer's own pull requests, states the head repository / base repository, author / authenticated login and committer conditions, the 250-commit bound, fail-closed (or "incomplete") data, the exit 2 refusal and that nothing is cloned before it; its exit-code clause for 2 still reads "2 usage, prerequisite or malformed lookup" and names the refusal; it lists `pr.not-runnable` in the "blocked, waiter=continue only while a coverable job is still queued" group and `lookup.commits` in the "blocked, waiter=stop" group; it has no wording about risk, safety, forgery, attackers, untrusted or executing code. `WORKFLOW.md` and each copy carry D884-5's clause verbatim once ("; when it reports a missing record, the orchestrating session runs `"$SPEC_DRIVEN_GUARDRAILS_DIR/local-macos-evidence.sh" run <pr-number>`, only for the maintainer's own pull requests. For any other pull request the hosted macOS job is obligatory."). `CHANGELOG.md`: the v0.11.0 section never says the switch shipped `off`, and holds exactly one `#884` bullet, after the `#860` bullet, stating the maintainer's own pull requests, exit 2, `pr.not-runnable`, `wait-for-ci.sh`, `insteadOf` and `GH_REPO`, with none of that wording. The skill carries D884-8 verbatim and no "once this holds:". The A83–A89 headings each end `— Accepted <date>` with no "Planning" or "proposed". PRD F80 carries the three AC25 delta sentences verbatim (Product places them) and none of that wording. `ARCHITECTURE.md` carries `PR <n>: no local macOS run for this pull request; the hosted macOS job is obligatory.`, `pr.not-runnable` and `lookup.commits`. Each of the 11 files exists, and none carries forgery, attacker, malicious, untrusted or "guards against" wording, or a form of "execute" followed within six words by "code" (across apostrophes, comment prefixes and line breaks); each such match fails with its file and line. The generic words risk, safe, safety and unsafe are not checked in the 11 files: they are common English and code there. The list is positive, not a repository scan; `ARCHITECTURE.md` (holds the reasoning, D884-7), `TEST-SCENARIOS.md` (holds this Then) and `test/fixtures/lme-858.py` (holds the pattern) are not on it.
 - Seam: the public `--help` and repository text; case `test/cases/s945_lme_public_text.sh`.
 
 ### S952 — a project with no answers file is told to record yes/no answers in `WORKFLOW-ADOPTION.md`, and no output names the old file (#531 AC1, AC2)
@@ -17345,8 +17461,8 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 **Covers:** F13
 - Given: the skill; this repository's `check-commit` and `check` at `530f1bd`, where `check:33-38` is the `--no-tests --allow-pending` branch and `check:97-99` the call that forwards `--allow-pending`.
 - When: an adopter reads what the skill says about `check-commit`.
-- Then: it says `check-commit` is not scaffolded and has no template to refresh, that the adopter creates or edits it, that the project's own `check` must accept `--allow-pending` directly after `--no-tests` and forward it as the first argument to `./check-traceability.sh`, that `check-commit` must be executable, that this repository's `check-commit` and those two places in `check` are the reference (by content, no line number), and that a project without `check-commit` gets no commit-time acceptance, the marker being only a note until QA covers the heading. The pinned lines at `530f1bd` still hold the content the skill names.
-- Seam: the skill text and `git show 530f1bd:check`; case `test/cases/s993_pending_marker_check_commit_text.sh`.
+- Then: it says `check-commit` is not scaffolded and has no template to refresh, that the adopter creates or edits it, that the project's own `check` must accept `--allow-pending` directly after `--no-tests` and forward it as the first argument to `./check-traceability.sh`, that `check-commit` must be executable, that this repository's `check-commit` and those two places in `check` are the reference (by content, no line number), and that a project without `check-commit` gets no commit-time acceptance, the marker being only a note until QA covers the heading. The lines recorded from `530f1bd` still hold the content the skill names; recorded text that does not, or whose SHA-256 differs from the recorded one, is reported.
+- Seam: the skill text and the two excerpts of `check` (`check:33-38`, `check:97-99`) recorded in the case with the SHA-256 of each, taken from `530f1bd`; no command reads that commit, because a squash merge of the release PR leaves it reachable from no ref (#991); case `test/cases/s993_pending_marker_check_commit_text.sh`.
 
 ### S994 — with the project change the skill states, a commit with a valid marker passes the hook and strict `./check` rejects it (#902 AC3)
 **Covers:** F13
@@ -17782,3 +17898,35 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Controls: the classifier reads three accepted wordings of the copies (the copies named after "the generated copies"; the source and its generated copies; copies named before "are generated copies of" the source) as violating nothing, and nine mutants each as breaking exactly what they break: `policy/WORKFLOW.md` among the generated copies of the #763 entry, the same in the #903 entry, `WORKFLOW.md (with the three generated copies)` in the #762 entry, a count of two, a count of four, a file that is no copy among the copies, the source named nowhere in the #763 entry, the scenario references of the #903 entry gone, and the Codex sentence gone.
 - Red-before-green: red at the release head `0ff5ba2` and at `5448ca0`: the #763 and #903 entries list `policy/WORKFLOW.md` among the generated copies and name it as no source, and the #762 entry calls `WORKFLOW.md`, a generated file, the original and names no source; green once those three entries name the source and the generated files as the generator writes them. Putting `policy/WORKFLOW.md` back among the generated copies of the #763 or #903 entry, or writing `WORKFLOW.md (with the three generated copies)` in the #762 entry, turns it red again.
 - Seam: the generator run in a scratch copy, and the text of one CHANGELOG section read through `test/fixtures/changelog-977-facts.py`; case `test/cases/s1043_changelog_generated_copies_match_generator.sh`.
+
+### S1052 — `test/run.sh` names a worker pipeline ended by a signal, its signal and its never-started count, and exits nonzero (#983 AC4)
+**Covers:** F1, F80
+- Given: an isolated copy of the runner (`test/fixtures/runner829.sh`) with one worker (`TEST_JOBS=1`) and six fixture cases `c01` to `c06`. `c01` passes. `c02` finds its own pipeline's `xargs` as its worker's parent, refuses unless that `xargs` is a child of the copied runner (never the outer runner's `xargs`), and sends it TERM by pid. `c03` to `c06` therefore never start.
+- When: the runner runs unselected and finishes.
+- Then: it exits nonzero, and exactly one output line says how many selected cases never started; that line names the worker pipeline (`pipeline` or `xargs`), the signal (`TERM` or status `143`) and the count `4` next to `never started`. The wording is otherwise free.
+- Red-before-green: red on main `7c0abdf` (no line says that cases never started). The nonzero exit is behaviour main already has (it exits 1 there), pinned so a fix keeps it.
+- Seam: the runner's CLI (exit status and combined output); case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
+
+### S1053 — an ended worker pipeline causes no file-read error for a case that never started (#983 AC4)
+**Covers:** F1, F80
+- Given: the S1052 run.
+- When: its output at the runner's exit is read.
+- Then: it contains no `No such file or directory`. How never-started cases are counted in `Tests:` and `Cases run:` is not asserted (AC4 is silent on failure-path counts).
+- Red-before-green: red on main `7c0abdf` (`cat: …/c03.log: No such file or directory`).
+- Seam: the runner's CLI; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
+
+### S1054 — no case worker the runner started is running when it prints its summary or exits (#983 AC4)
+**Covers:** F1, F80
+- Given: the S1052 run, where `c02` keeps running after it signalled `xargs`. While it runs, `c02` watches the runner's output for its `Tests:` summary; if the summary appears it marks that and holds until the test releases it after the checks below (bounded), so a runner that does not wait is caught with no timing race.
+- When: the runner exits.
+- Then: the summary never appeared while `c02` was running; `c02` had finished; and `c02`'s worker (`$PPID` of `c02`, recorded by `c02`) is not a live process (gone or a zombie). The runner signals no worker: `c02` exits 0 on its own. This makes no claim about a case process whose worker an outside signal killed (the AC4 limit).
+- Red-before-green: red on main `7c0abdf` (the summary appears while `c02` runs, and its worker is alive at exit).
+- Seam: the runner's CLI and its started workers, observed from inside the started case; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
+
+### S1055 — a worker pipeline that ends with a nonzero status is reported with that status; the success path and an ordinary failing run are unchanged (#983 AC4, AC5)
+**Covers:** F1, F80
+- Given: (a) the S1052 setup, except that `c02` kills its own worker with KILL and exits 0, so `xargs` ends with a nonzero status and no signal of its own; the expected status is probed on the same machine from a plain `xargs` whose command is killed with KILL (1 for macOS's BSD `xargs`, 125 for GNU). (b) separately, three passing cases with the fixture's default two workers. (c) separately, three cases of which the second exits 7, with one worker, so every case runs (BSD `xargs` then also exits 1).
+- When: the runner runs unselected in each.
+- Then: (a) it exits nonzero; exactly one line says how many selected cases never started, names the worker pipeline, gives `status <probed value>` and the count `4`; a line says that started case `c02` (or `1` started case) ended without a status; no `No such file or directory` appears. (b) it exits 0 with exactly one `Tests: 3 passed.` and exactly one `Cases run: 3` line, the lines `local-macos-evidence.sh` parses, and no line mentions `never started` or `pipeline`. (c) it exits 1 and no line mentions `never started` or `pipeline`.
+- Red-before-green: (a) is red on main `7c0abdf` (no never-started line, no ended-without-status line, `No such file or directory`); its nonzero exit is main's behaviour. (b) and (c) pin behaviour main already has and are green there.
+- Seam: the runner's CLI; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.

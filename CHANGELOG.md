@@ -13,6 +13,13 @@ point.
 
 ## Unreleased
 
+- #806: Clarify historical comments in the copied check scripts by naming
+  spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
+  existing adopters must review and merge `templates/check-traceability.sh` and
+  `templates/check-pr-issue-link.sh` into their corresponding root scripts.
+  Updating SDG or rerunning ordinary adoption alone does not replace existing
+  scripts. Executable behavior is unchanged.
+
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-09)
 
 - #531: `pending-changes.sh` now tells a project that has neither
