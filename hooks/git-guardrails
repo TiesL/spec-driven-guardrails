@@ -19,10 +19,10 @@
 # to Claude. Any other status lets the command through.
 #
 # Third rule (#986, A99): a command that selects processes by name or pattern
-# (`pkill`, `killall`) and signals them is refused unless it names a pid group,
-# a parent pid or a pidfile, because every session on this machine runs as the
-# same user and such a command can signal another session's processes. It is
-# judged before the escape hatch and nothing lifts it.
+# (`pkill`, `killall`) and signals them is refused unless it is scoped to a
+# process group, a parent pid or a pidfile, because every session on this
+# machine runs as the same user and such a command can signal another session's
+# processes. It is judged before the escape hatch, and nothing lifts it.
 #
 # Modes: no argument judges all rules; --merge-only (the Codex bundle) judges
 # merges only; --kills-only (the hook that route-child.sh adds to a Claude
@@ -30,9 +30,9 @@
 #
 # Ground rule: when in doubt, allow. A missed case is annoying; a false
 # positive blocks work in four projects at once and reaches them without a
-# re-adoption, because the hook configuration is symlinked. The third rule is
-# the one exception to the escape hatch, not to this rule: what it cannot read
-# (eval, a command in a variable) it lets through.
+# re-adoption, because the hook configuration is symlinked. The escape hatch
+# lifts the first two rules and not the third; what the third cannot read
+# (eval, a command held in a variable) it lets through.
 #
 # Bash 3.2-compatible: no declare -A, no mapfile, no ${var,,}.
 
