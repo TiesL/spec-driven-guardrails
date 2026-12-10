@@ -667,6 +667,24 @@ scenario the PR under review adds that no issue's `**Covers:**` names is
 refused, while gaps that already existed stay informational. Other projects
 are unchanged.
 
+**What link 1 reads (#760, A91).** A link-1 pass must mean the script read
+what the project holds, so a gap it cannot read is a named error, not a
+silent `traceability: ok`. A heading ID may be followed by whitespace, by
+`:` or `.` and then whitespace, or directly by an em dash: `### F2: name`,
+`### F2. name` and `### F2—name` are IDs; `### F1-name` and `### Fix 2: x`
+are not. A heading inside a fenced code block (backticks or tildes) is not
+an ID, a duplicate, a reference target or a place for the pending marker. A
+fence that never closes is an error naming its line. A line that looks like
+a coverage field but is not one in the required form (no bold, the colon
+outside the bold, bulleted, indented, lower case), a field with an empty
+piece (for example a trailing comma), and a piece that contains `<` but is
+not one whole `<…>` placeholder are each reported with file, line and text.
+A whole placeholder, including the scaffold's `<F<n>>`, is still skipped, so
+a freshly scaffolded project passes with its usual warning. A missing
+`PRD.md`, a missing `TEST-SCENARIOS.md` or a project path that does not
+exist exits 1 instead of warning. Adopters get this only after refreshing
+their scaffolded copy; the steps are in A91 and the release notes.
+
 ### F14 — Blocking edges in the issue templates
 
 `**Blocked by:** #` / `**Blocks:** #` in `work-item.md` and `epic.md`.
@@ -1192,6 +1210,16 @@ piece); an epic whose Work items list has no real `#<n>` entry (only the
 unfilled template placeholder) is a finding. A well-formed issue produces
 none. Fails open without `gh`.
 
+An issue that is not a work item (OR3), such as the adoption PR's issue
+(#759), is exempt when its own comments carry a valid `pipeline-override`
+record with `scope="not-a-work-item"`, posted with `pipeline-override.sh`.
+The gate then prints one line instead of the link-4 findings:
+`issue-structure: #<n> is marked not-a-work-item by a pipeline-override record; link 4 skipped`.
+Only the issue's own comments count, never the PR description, PR comments,
+reviews or another issue. A `single-session` record does not exempt. If the
+comments cannot be read, the findings are still printed and the failure is
+warned about (A90).
+
 ### F30 — `adopt.sh` untracks a managed path already tracked before adoption (issue #243 AC2)
 
 `CLAUDE.md` committed as a real, tracked file before `adopt.sh` ever ran
@@ -1536,8 +1564,10 @@ in one body are role-played; repeated records of one stage alone are not.
 A near-miss-only stage, including an inline Planning record, is missing
 and yields `role-played: stages missing: ...` in an opted-in project.
 Only a live strict `pipeline-override` waives the checks within its stated
-scope: `single-session` waives role-play; `skip=<Stage>` waives only that
-stage's absence. Quoted or malformed overrides waive nothing. Values,
+scope: `single-session` waives role-play; `not-a-work-item` (#759) waives
+it the same way and also exempts its issue from link 4 (F29); `skip=<Stage>`
+waives only that stage's absence. `pipeline-override.sh` refuses
+`single-session` or `not-a-work-item` combined with any other scope. Quoted or malformed overrides waive nothing. Values,
 including `reason`, may contain no double quote, `<`, `>` or control byte;
 a live near-miss override is named once. Authorship cannot be verified.
 
@@ -3075,15 +3105,21 @@ push, for example `git push origin <full-sha>:refs/heads/feature/<issue>-<slug>`
 Never force-push. Open the PR at the first promotion, before Review.
 
 **Promotion condition (D6).** On the exact committed head with a clean
-working tree, `./check --no-tests` and every affected
-`./test/run.sh <fragment>` named by the Developer brief must exit 0, and
-any behavior run required by OR48(1) must be current for that commit.
-Commit generated artifacts before final validation. Record the full SHA,
-exact commands and results in the promotion's Pipeline log line, or a PR
-comment without an orchestrator. A later commit needs evidence for its own
-SHA. Keep OR48(2)'s limit of at most one full `./check` before PR opening;
-projects with a fast check may run it fully every time. WIP commits retain
-their commit-time checks; a doc-only checkpoint still needs D6 to promote.
+working tree, the project's static check and every affected check the change
+needs must exit 0. The static check is `./check --no-tests` (everything
+`./check` decides except its test suite) where the project's own `./check`
+defines that mode, and `./check` whole otherwise; in this repository, the
+affected checks are every `./test/run.sh <fragment>` the Developer brief
+names. In the multi-agent pipeline, any behavior run required by OR48(1)
+must also be current for that commit. Commit generated artifacts before
+final validation. Record the full SHA, exact commands and results in the
+promotion's Pipeline log line (in the multi-agent pipeline) or, in a
+project without it, a PR comment. A later commit needs evidence for its own
+SHA. In the multi-agent pipeline, OR48(2)'s limit of at most one full
+`./check` before PR opening holds, except where a project has no static-only
+mode and runs `./check` whole at each promotion. WIP commits retain their
+commit-time checks; a doc-only checkpoint still needs D6 to promote.
+Amended by #903 (A93).
 These checks do not guarantee platform-specific, unaffected-case or PR
 merge-result CI success.
 

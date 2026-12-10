@@ -8,8 +8,12 @@
 #   $SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh <issue> --scope <scope> [--scope <scope> ...] \
 #       --decided-by <name> --reason '<the human'"'"'s words>' [--dry-run]
 #
-# scope: single-session, or skip=Discovery|Planning|Test|Implementation|Review.
-# single-session cannot be combined with skip=, and a scope cannot repeat.
+# scope: single-session, not-a-work-item, or skip=Discovery|Planning|Test|Implementation|Review.
+# single-session and not-a-work-item stand alone (no other --scope), and a
+# scope cannot repeat. not-a-work-item marks an issue that is not a work item
+# (an adoption PR's issue, OR3); it ends link 4 of issue-structure-gate.sh for
+# that issue and waives the stage records. It may be posted once the human says
+# the issue is not a work item, also after link 4 reported it.
 # --decided-by and --reason are required, once each; there is no default and
 # no environment fallback. Pass --reason in single quotes: a double-quoted
 # shell argument expands $VAR, backticks and ! before this script sees it, and
@@ -62,7 +66,10 @@ usage: pipeline-override.sh <issue> --scope <scope> [--scope <scope> ...] --deci
 
 Posts the pipeline-override record on issue <issue>: one comment, one record
 line per scope. Run it from the project's checkout.
-  scope  single-session, or skip=Discovery|Planning|Test|Implementation|Review
+  scope  single-session, not-a-work-item, or skip=Discovery|Planning|Test|Implementation|Review
+         (single-session and not-a-work-item stand alone)
+         (not-a-work-item may be posted once the human says the issue is not a work item,
+          also after link 4 reported it)
          (abbreviated workflow: --scope skip=Planning --scope skip=Test)
 Pass --reason in single quotes, so the shell does not expand $VAR, backticks or !.
 A value is refused, never edited: ask the human for other words. Refused:
@@ -77,10 +84,10 @@ A value is refused, never edited: ask the human for other words. Refused:
     U+061C, U+FEFF)
   - more than 100 bytes (decided-by) or 1000 bytes (reason)
 Also refused: an <issue> that is not a positive integer, any other --scope than
-the closed list above, --scope single-session combined with skip=, a repeated --scope,
+the closed list above, --scope single-session or not-a-work-item combined with another --scope, a repeated --scope,
 and a missing or repeated --decided-by or --reason.
-Post it before the first commit or PR open of the work item, never after the
-merge guard fires. The merge gate reads the record only if the PR title or body names
+Post a record before the first commit or PR open of the work item, never after the
+merge guard fires (except not-a-work-item, above). The merge gate reads the record only if the PR title or body names
 the issue with a closing keyword, such as Closes #<issue>.
 --dry-run prints the comment body and posts nothing.
 EOF
@@ -155,6 +162,28 @@ esac
 [ "$have_decided_by" = 1 ] || refuse "--decided-by is required; there is no default."
 [ "$have_reason" = 1 ] || refuse "--reason is required; there is no default."
 
+# Follow a symlinked script to its real file first (pwd -P alone resolves only
+# a symlinked directory), joining a relative target to the link's physical directory.
+self="${BASH_SOURCE[0]}"
+hops=0
+while [ -L "$self" ] && [ "$hops" -lt 40 ]; do
+  target="$(readlink "$self")"
+  case "$target" in
+    /*) self="$target" ;;
+    *) self="$(cd "$(dirname "$self")" && pwd -P)/$target" ;;
+  esac
+  hops=$((hops + 1))
+done
+own_dir="$(cd "$(dirname "$self")" && pwd -P)"
+if [ ! -r "$own_dir/lib/model-record.sh" ]; then
+  die 3 "lib/model-record.sh not found next to this script ($own_dir/lib) — nothing recorded."
+fi
+if [ ! -r "$own_dir/lib/markdown.sh" ]; then
+  die 3 "lib/markdown.sh not found next to this script ($own_dir/lib) — nothing recorded."
+fi
+# shellcheck source=lib/model-record.sh
+. "$own_dir/lib/model-record.sh"
+
 # BEGIN field-checks
 # hex_of <value>: the value's bytes as " 41 42 " (space-separated lower-case
 # hex), so every byte class below is matched without a locale.
@@ -216,14 +245,11 @@ check_text() {
 check_text --decided-by "$decided_by" 100
 check_text --reason "$reason" 1000
 
-i=0 have_single=0 have_skip=0
+i=0 have_whole=""
 while [ "$i" -lt "$scope_n" ]; do
   s="${scopes[$i]}"
-  case "$s" in
-    single-session) have_single=1 ;;
-    skip=Discovery | skip=Planning | skip=Test | skip=Implementation | skip=Review) have_skip=1 ;;
-    *) refuse "--scope must be single-session or skip=Discovery|Planning|Test|Implementation|Review." ;;
-  esac
+  class="$(po_scope_class "$s")" || refuse "--scope must be $PO_SCOPE_TEXT."
+  [ "$class" != whole ] || [ "$have_whole" = not-a-work-item ] || have_whole="$s"
   j=0
   while [ "$j" -lt "$i" ]; do
     [ "${scopes[$j]}" != "$s" ] || refuse "--scope $s given more than once."
@@ -231,32 +257,10 @@ while [ "$i" -lt "$scope_n" ]; do
   done
   i=$((i + 1))
 done
-if [ "$have_single" = 1 ] && [ "$have_skip" = 1 ]; then
-  refuse "--scope single-session already waives every stage; do not combine it with skip=."
+if [ -n "$have_whole" ] && [ "$scope_n" -gt 1 ]; then
+  refuse "--scope $have_whole stands alone; do not combine it with another --scope."
 fi
 # END field-checks
-
-# Follow a symlinked script to its real file first (pwd -P alone resolves only
-# a symlinked directory), joining a relative target to the link's physical directory.
-self="${BASH_SOURCE[0]}"
-hops=0
-while [ -L "$self" ] && [ "$hops" -lt 40 ]; do
-  target="$(readlink "$self")"
-  case "$target" in
-    /*) self="$target" ;;
-    *) self="$(cd "$(dirname "$self")" && pwd -P)/$target" ;;
-  esac
-  hops=$((hops + 1))
-done
-own_dir="$(cd "$(dirname "$self")" && pwd -P)"
-if [ ! -r "$own_dir/lib/model-record.sh" ]; then
-  die 3 "lib/model-record.sh not found next to this script ($own_dir/lib) — nothing recorded."
-fi
-if [ ! -r "$own_dir/lib/markdown.sh" ]; then
-  die 3 "lib/markdown.sh not found next to this script ($own_dir/lib) — nothing recorded."
-fi
-# shellcheck source=lib/model-record.sh
-. "$own_dir/lib/model-record.sh"
 
 # The comment: record lines first, in column 0, then a blank line, then one
 # plain-text line (starts with a letter, so it can never be read as a record).

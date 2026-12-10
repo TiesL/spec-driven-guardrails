@@ -2182,6 +2182,239 @@ GATE828 = (
     (b"unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'",
      b"epic_causes; unchecked 'epic inheritance incomplete (retrieval, reader, cap, snapshot or timeout)'"),
 )
+# A90 addenda 1 D4 and 2 (#759; maintainer Q1 "as recommended", 2026-12-06;
+# RESERVED-PROTECTION EDIT, A54 D6): #759's hunks as exact count-1 pairs,
+# taken from the final bytes at c6fe0f8 (= b599b87), in file order, one line
+# of context each. pipeline-override.sh moves its lib-sourcing block above the
+# field checks (insert first, then the old copy is removed with its context).
+# The three paths stay byte-pinned, so any other change still fails.
+PO759 = (
+    (
+     b'#\n'
+     b'# scope: single-session, or skip=Discovery|Planning|Test|Implementation|Review.\n'
+     b'# single-session cannot be combined with skip=, and a scope cannot repeat.\n'
+     b'# --decided-by and --reason are required, once each; there is no default and\n',
+     b'#\n'
+     b'# scope: single-session, not-a-work-item, or skip=Discovery|Planning|Test|Implementation|Review.\n'
+     b'# single-session and not-a-work-item stand alone (no other --scope), and a\n'
+     b'# scope cannot repeat. not-a-work-item marks an issue that is not a work item\n'
+     b"# (an adoption PR's issue, OR3); it ends link 4 of issue-structure-gate.sh for\n"
+     b'# that issue and waives the stage records. It may be posted once the human says\n'
+     b'# the issue is not a work item, also after link 4 reported it.\n'
+     b'# --decided-by and --reason are required, once each; there is no default and\n'),
+    (
+     b"line per scope. Run it from the project's checkout.\n"
+     b'  scope  single-session, or skip=Discovery|Planning|Test|Implementation|Review\n'
+     b'         (abbreviated workflow: --scope skip=Planning --scope skip=Test)\n',
+     b"line per scope. Run it from the project's checkout.\n"
+     b'  scope  single-session, not-a-work-item, or skip=Discovery|Planning|Test|Implementation|Review\n'
+     b'         (single-session and not-a-work-item stand alone)\n'
+     b'         (not-a-work-item may be posted once the human says the issue is not a work item,\n'
+     b'          also after link 4 reported it)\n'
+     b'         (abbreviated workflow: --scope skip=Planning --scope skip=Test)\n'),
+    (
+     b'Also refused: an <issue> that is not a positive integer, any other --scope than\n'
+     b'the closed list above, --scope single-session combined with skip=, a repeated --scope,\n'
+     b'and a missing or repeated --decided-by or --reason.\n'
+     b'Post it before the first commit or PR open of the work item, never after the\n'
+     b'merge guard fires. The merge gate reads the record only if the PR title or body names\n'
+     b'the issue with a closing keyword, such as Closes #<issue>.\n',
+     b'Also refused: an <issue> that is not a positive integer, any other --scope than\n'
+     b'the closed list above, --scope single-session or not-a-work-item combined with another --scope, a repeated --scope,\n'
+     b'and a missing or repeated --decided-by or --reason.\n'
+     b'Post a record before the first commit or PR open of the work item, never after the\n'
+     b'merge guard fires (except not-a-work-item, above). The merge gate reads the record only if the PR title or body names\n'
+     b'the issue with a closing keyword, such as Closes #<issue>.\n'),
+    (
+     b'\n'
+     b'# BEGIN field-checks\n',
+     b'\n'
+     b'# Follow a symlinked script to its real file first (pwd -P alone resolves only\n'
+     b"# a symlinked directory), joining a relative target to the link's physical directory.\n"
+     b'self="${BASH_SOURCE[0]}"\n'
+     b'hops=0\n'
+     b'while [ -L "$self" ] && [ "$hops" -lt 40 ]; do\n'
+     b'  target="$(readlink "$self")"\n'
+     b'  case "$target" in\n'
+     b'    /*) self="$target" ;;\n'
+     b'    *) self="$(cd "$(dirname "$self")" && pwd -P)/$target" ;;\n'
+     b'  esac\n'
+     b'  hops=$((hops + 1))\n'
+     b'done\n'
+     b'own_dir="$(cd "$(dirname "$self")" && pwd -P)"\n'
+     b'if [ ! -r "$own_dir/lib/model-record.sh" ]; then\n'
+     b'  die 3 "lib/model-record.sh not found next to this script ($own_dir/lib) \xe2\x80\x94 nothing recorded."\n'
+     b'fi\n'
+     b'if [ ! -r "$own_dir/lib/markdown.sh" ]; then\n'
+     b'  die 3 "lib/markdown.sh not found next to this script ($own_dir/lib) \xe2\x80\x94 nothing recorded."\n'
+     b'fi\n'
+     b'# shellcheck source=lib/model-record.sh\n'
+     b'. "$own_dir/lib/model-record.sh"\n'
+     b'\n'
+     b'# BEGIN field-checks\n'),
+    (
+     b'\n'
+     b'i=0 have_single=0 have_skip=0\n'
+     b'while [ "$i" -lt "$scope_n" ]; do\n'
+     b'  s="${scopes[$i]}"\n'
+     b'  case "$s" in\n'
+     b'    single-session) have_single=1 ;;\n'
+     b'    skip=Discovery | skip=Planning | skip=Test | skip=Implementation | skip=Review) have_skip=1 ;;\n'
+     b'    *) refuse "--scope must be single-session or skip=Discovery|Planning|Test|Implementation|Review." ;;\n'
+     b'  esac\n'
+     b'  j=0\n',
+     b'\n'
+     b'i=0 have_whole=""\n'
+     b'while [ "$i" -lt "$scope_n" ]; do\n'
+     b'  s="${scopes[$i]}"\n'
+     b'  class="$(po_scope_class "$s")" || refuse "--scope must be $PO_SCOPE_TEXT."\n'
+     b'  [ "$class" != whole ] || [ "$have_whole" = not-a-work-item ] || have_whole="$s"\n'
+     b'  j=0\n'),
+    (
+     b'done\n'
+     b'if [ "$have_single" = 1 ] && [ "$have_skip" = 1 ]; then\n'
+     b'  refuse "--scope single-session already waives every stage; do not combine it with skip=."\n'
+     b'fi\n'
+     b'# END field-checks\n'
+     b'\n'
+     b'# Follow a symlinked script to its real file first (pwd -P alone resolves only\n'
+     b"# a symlinked directory), joining a relative target to the link's physical directory.\n"
+     b'self="${BASH_SOURCE[0]}"\n'
+     b'hops=0\n'
+     b'while [ -L "$self" ] && [ "$hops" -lt 40 ]; do\n'
+     b'  target="$(readlink "$self")"\n'
+     b'  case "$target" in\n'
+     b'    /*) self="$target" ;;\n'
+     b'    *) self="$(cd "$(dirname "$self")" && pwd -P)/$target" ;;\n'
+     b'  esac\n'
+     b'  hops=$((hops + 1))\n'
+     b'done\n'
+     b'own_dir="$(cd "$(dirname "$self")" && pwd -P)"\n'
+     b'if [ ! -r "$own_dir/lib/model-record.sh" ]; then\n'
+     b'  die 3 "lib/model-record.sh not found next to this script ($own_dir/lib) \xe2\x80\x94 nothing recorded."\n'
+     b'fi\n'
+     b'if [ ! -r "$own_dir/lib/markdown.sh" ]; then\n'
+     b'  die 3 "lib/markdown.sh not found next to this script ($own_dir/lib) \xe2\x80\x94 nothing recorded."\n'
+     b'fi\n'
+     b'# shellcheck source=lib/model-record.sh\n'
+     b'. "$own_dir/lib/model-record.sh"\n'
+     b'\n',
+     b'done\n'
+     b'if [ -n "$have_whole" ] && [ "$scope_n" -gt 1 ]; then\n'
+     b'  refuse "--scope $have_whole stands alone; do not combine it with another --scope."\n'
+     b'fi\n'
+     b'# END field-checks\n'
+     b'\n'),
+)
+GATE759 = (
+    (
+     b'    [ "$cls" = ok ] || continue\n'
+     b'    who="$(rec_field "$line" decided-by)" && reason="$(rec_field "$line" reason)" && scope="$(rec_field "$line" scope)" || exit 1\n'
+     b'    case "$who" in *[![:space:]]*) :;; *) continue;; esac\n'
+     b'    case "$reason" in *[![:space:]]*) :;; *) continue;; esac\n'
+     b'    case "$scope" in single-session|skip=Discovery|skip=Planning|skip=Test|skip=Implementation|skip=Review) printf \'%s\\n\' "$scope";; esac\n'
+     b'  done <<<"$scan"\n',
+     b'    [ "$cls" = ok ] || continue\n'
+     b'    scope="$(rec_override_scope "$line")"; rc=$?\n'
+     b'    [ "$rc" -lt 2 ] || exit 1\n'
+     b'    [ "$rc" -ne 0 ] || printf \'%s\\n\' "$scope"\n'
+     b'  done <<<"$scan"\n'),
+    (
+     b'\n'
+     b'waive_all=0\n'
+     b"skipped=' '\n",
+     b'\n'
+     b'waive_all=0 waived_single=0 waived_other=0\n'
+     b"skipped=' '\n"),
+    (
+     b'  if [ "$cls" = ok ]; then\n'
+     b'    who="$(rec_field "$line" decided-by)" && reason="$(rec_field "$line" reason)" && scope="$(rec_field "$line" scope)" || reader_failed\n'
+     b'    valid=1\n'
+     b'    case "$who" in *[![:space:]]*) :;; *) valid=0;; esac\n'
+     b'    case "$reason" in *[![:space:]]*) :;; *) valid=0;; esac\n'
+     b'    case "$scope" in single-session|skip=Discovery|skip=Planning|skip=Test|skip=Implementation|skip=Review) :;; *) valid=0;; esac\n'
+     b'    if [ "$valid" -eq 1 ]; then\n'
+     b'      if [ "$scope" = single-session ]; then waive_all=1; else skipped="$skipped${scope#skip=} "; fi\n'
+     b'      continue\n',
+     b'  if [ "$cls" = ok ]; then\n'
+     b'    scope="$(rec_override_scope "$line")"; rc=$?\n'
+     b'    [ "$rc" -lt 2 ] || reader_failed\n'
+     b'    if [ "$rc" -eq 0 ]; then\n'
+     b'      if [ "$(po_scope_class "$scope")" = whole ]; then\n'
+     b'        waive_all=1\n'
+     b'        case "$scope" in single-session) waived_single=1;; *) waived_other=1;; esac\n'
+     b'      else skipped="$skipped${scope#skip=} "; fi\n'
+     b'      continue\n'),
+    (
+     b"    # Single-session never supplies a child's missing stage coverage.\n"
+     b'    child_single="$waive_all"\n'
+     b'    waive_all=0\n',
+     b"    # Single-session never supplies a child's missing stage coverage.\n"
+     b'    child_single="$waive_all" child_single_scopes="$waived_single$waived_other"\n'
+     b'    waive_all=0\n'),
+    (
+     b'[ "$opted_in" -eq 1 ] || exit 0\n'
+     b'\n',
+     b'[ "$opted_in" -eq 1 ] || exit 0\n'
+     b'\n'
+     b'# echo_waiver <single><other> (two 0/1 digits): one waiver line per whole\n'
+     b'# scope present, single-session first.\n'
+     b'echo_waiver() {\n'
+     b'  [ "${1:0:1}" != 1 ] || echo \'model-record: a pipeline-override (scope=single-session) waived the role-play findings\'\n'
+     b'  [ "${1:1:1}" != 1 ] || echo \'model-record: a pipeline-override (scope=not-a-work-item) waived the role-play findings\'\n'
+     b'}\n'
+     b'\n'),
+    (
+     b'if [ "$child_context" -eq 1 ] && [ "${child_single:-0}" -eq 1 ] && [ -n "$in_one_text" ]; then\n'
+     b"  echo 'model-record: a pipeline-override (scope=single-session) waived the role-play findings'\n"
+     b"  in_one_text=''\n",
+     b'if [ "$child_context" -eq 1 ] && [ "${child_single:-0}" -eq 1 ] && [ -n "$in_one_text" ]; then\n'
+     b'  echo_waiver "${child_single_scopes:-00}"\n'
+     b"  in_one_text=''\n"),
+    (
+     b'if [ "$waive_all" -eq 1 ]; then\n'
+     b'  if [ -n "$in_one_text$missing$waived" ]; then echo \'model-record: a pipeline-override (scope=single-session) waived the role-play findings\'; fi\n'
+     b'  exit 0\n',
+     b'if [ "$waive_all" -eq 1 ]; then\n'
+     b'  if [ -n "$in_one_text$missing$waived" ]; then echo_waiver "$waived_single$waived_other"; fi\n'
+     b'  exit 0\n'),
+)
+SKILL759 = (
+    (
+     b"doesn't get it through. Only a human decision recorded on the issue or PR\n"
+     b'as a live `pipeline-override` marker (`scope="single-session"` or\n'
+     b'`scope="skip=<Stage>"`, with `decided-by` and `reason`; see the\n'
+     b"`role-contracts` skill's `ORCHESTRATOR.md`) waives it. Without `gh` or\n",
+     b"doesn't get it through. Only a human decision recorded on the issue or PR\n"
+     b'as a live `pipeline-override` marker (`scope="single-session"`,\n'
+     b'`scope="not-a-work-item"` or `scope="skip=<Stage>"`, with `decided-by` and `reason`; see the\n'
+     b"`role-contracts` skill's `ORCHESTRATOR.md`) waives it. Without `gh` or\n"),
+    (
+     b'\n'
+     b'Both checks fail open without `gh` or network: a warning, not a block \xe2\x80\x94\n',
+     b'\n'
+     b'An issue that is not a work item, such as the issue of an adoption PR (OR3),\n'
+     b'has neither, and the finding cannot be fixed by editing it. Mark it instead:\n'
+     b'run, from the project checkout,\n'
+     b'\n'
+     b'```\n'
+     b"$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh <issue> --scope not-a-work-item --decided-by <name> --reason '<words>'\n"
+     b'```\n'
+     b'\n'
+     b'The gate then prints one `link 4 skipped` line for that issue and no finding.\n'
+     b"Only a record in that issue's own comments counts: not the PR description, a\n"
+     b'PR comment or review, or another issue. The PR must name the issue with a\n'
+     b'closing keyword (`Closes #<issue>`). A work item run in one session uses\n'
+     b'`single-session` and is still checked at link 4. If the gate cannot read the\n'
+     b"issue's comments it warns on stderr and still reports the finding.\n"
+     b'\n'
+     b'Both checks fail open without `gh` or network: a warning, not a block \xe2\x80\x94\n'),
+)
+# #762 (A92 D5 and addendum 3): the "Command paths" pointer and the single-call "Pending adoption
+# gate", two literal count-1 pairs held in their own JSON (the proposed wording, not learned from
+# the candidate). Not a hooks/ path: no reserved protection is touched.
+SKILL762 = tuple((o.encode(), n.encode()) for o, n in json.loads(
+    (Path(__file__).with_name('backlog-762-pmr-substitutions.json')).read_text())['changes']['skills/pre-merge-review/SKILL.md'])
 # A97 (#735; maintainer D8, option A; A97 addendum 1 item 4 and addendum 3;
 # RESERVED-PROTECTION EDIT, A54 D6): the score-table change to the Review-pair
 # paragraphs of the SKILL, the gate's Review-pair check and the emitter's
@@ -2350,7 +2583,7 @@ SUBSTITUTIONS = {
         (b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
          b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
         (LINK2_ANCHOR, b'\n\n' + LINK2_PARAGRAPH + LINK2_ANCHOR),
-    ) + SKILL735,
+    ) + SKILL735 + SKILL759 + SKILL762,
     'hooks/agent-dispatch.py': (
         (b'("Fullstack Developer", "Developer", "Implementation")',
          b'("Developer", "Developer", "Implementation")'),
@@ -2360,7 +2593,8 @@ SUBSTITUTIONS = {
         (b'CONTINUABLE = re.compile(r"\\s*(?:--(?:role|stage|model|floor-basis|effort)(?=[=\\s]|$)|\\\\$)")\n',
          b'CONTINUABLE = re.compile(r"\\s*(?:--(?:role|stage|model|floor-basis|effort|launch-effort)(?=[=\\s]|$)|\\\\$)")\n'),
     ),
-    'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735,
+    'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735 + GATE759,
+    'pipeline-override.sh': PO759,
     'skills/pre-merge-review/model-record-emit.sh': EMIT735 + (
         # #953 (A97 addendum 7): exact legacy header and diagnostic.
         (b'# --effort is accepted and ignored for one release (#424, A33/A33a): effort is\n'
@@ -2377,12 +2611,16 @@ SUBSTITUTIONS = {
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
 # EDIT, A54 D6) releases two paths. A79 addendum 1 (#813, D813-3) releases
-# read-command.py from this byte pin. Their behavior is
-# covered by the respective guard, reader and completion scenarios.
+# read-command.py from this byte pin. A90 addenda 1 D4 and 2 (#759,
+# maintainer Q1 "as recommended", 2026-12-06; RESERVED-PROTECTION EDIT,
+# A54 D6) release issue-structure-gate.sh. Their behavior is covered by the
+# respective guard, reader and completion scenarios (S132 and S956-S959 for
+# issue-structure-gate.sh).
 RELEASED = {
     'hooks/git-guardrails': 'A71 addendum 1 (#767)',
     'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
     'hooks/read-command.py': 'A79 (#813)',
+    'skills/pre-merge-review/issue-structure-gate.sh': 'A90 (#759)',
 }
 PRESERVATION_BASE = 'b22b4760fa3dcfd79a1c2557899bd735c6fafefc'
 PINNED_DIRS = ('hooks', 'skills/pre-merge-review')
@@ -2416,6 +2654,7 @@ def released_oracle(table):
         'hooks/git-guardrails': 'A71 addendum 1 (#767)',
         'skills/pre-merge-review/scenario-gate.sh': 'A71 addendum 1 (#767)',
         'hooks/read-command.py': 'A79 (#813)',
+        'skills/pre-merge-review/issue-structure-gate.sh': 'A90 (#759)',
     }
     ok = (isinstance(table, dict) and len(table) <= len(allowed)
           and all(any(p.startswith(d + '/') for d in PINNED_DIRS) and at_base(p) is not None
@@ -2449,9 +2688,11 @@ def preservation_checks():
     candidates += [p.relative_to(ROOT).as_posix() for directory in PINNED_DIRS
                    for p in (ROOT / directory).rglob('*') if p.is_file()]
 
-    # The released table (#767, #813): exactly the three accepted paths.
+    # The released table (#767, #813, #759): exactly the four accepted paths.
     check(not released_oracle(RELEASED), '593/released/set/control')
-    check(sorted(RELEASED) == ['hooks/git-guardrails', 'hooks/read-command.py', 'skills/pre-merge-review/scenario-gate.sh'],
+    check(sorted(RELEASED) == ['hooks/git-guardrails', 'hooks/read-command.py',
+                               'skills/pre-merge-review/issue-structure-gate.sh',
+                               'skills/pre-merge-review/scenario-gate.sh'],
           '593/released/set/exact-paths')
     third = dict(RELEASED, **{'hooks/agent-dispatch.py': 'A71 addendum 1 (#767)'})
     check(bool(released_oracle(third)), '593/released/set/third-path', 'mutation')
@@ -2463,6 +2704,8 @@ def preservation_checks():
     check(bool(released_oracle(swapped)), '593/released/set/swapped-for-absent', 'mutation')
     wrong_reader_label = dict(RELEASED, **{'hooks/read-command.py': 'A71 addendum 1 (#767)'})
     check(bool(released_oracle(wrong_reader_label)), '593/released/set/wrong-reader-label', 'mutation')
+    wrong_759_label = dict(RELEASED, **{'skills/pre-merge-review/issue-structure-gate.sh': 'A79 (#813)'})
+    check(bool(released_oracle(wrong_759_label)), '593/released/set/wrong-759-label', 'mutation')
 
     def expected_bytes(path, subs):
         """Merge-base bytes with the path's SUBSTITUTIONS pairs, then the

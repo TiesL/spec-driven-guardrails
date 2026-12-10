@@ -13,6 +13,81 @@ point.
 
 ## Unreleased
 
+## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-09)
+
+- #531: `pending-changes.sh` now tells a project that has neither
+  `WORKFLOW-ADOPTION.md` nor `WORKFLOW-ADOPTIE.md` to record a yes/no answer
+  per change in `WORKFLOW-ADOPTION.md`; the line used to ask for a ja/nee
+  answer in `WORKFLOW-ADOPTIE.md`. It falls back to `WORKFLOW-ADOPTIE.md` only
+  when that file exists; output for a project with either file is unchanged
+  (S952-S954).
+- #759: Add the `pipeline-override.sh` scope `not-a-work-item`, for an issue
+  that is not a work item (the issue of an adoption PR). It stands alone: no
+  other `--scope` goes with it. `issue-structure-gate.sh` skips link 4 and
+  prints one `link 4 skipped` line only for an issue whose own comments hold a
+  valid record, never for a pull request, and still reports a genuine work
+  item. The closed scope list now has one definition in `lib/model-record.sh`,
+  which `pipeline-override.sh` and `model-record-gate.sh` use;
+  `lib/model-record-epic.py` accepts the new scope.
+  `skills/pre-merge-review/SKILL.md` names the scope and the command.
+- #760: `check-traceability.sh` (the scaffolded template and the byte-identical
+  root copy) reads `PRD.md` and `TEST-SCENARIOS.md` with one fence-aware reader
+  and now reports what it used to pass: a heading ID followed by `:`, `.` or an
+  em dash is read as an ID; a heading inside a fenced code block is not an ID;
+  a malformed `Covers:` field is reported by file, line and text (a piece that
+  is one whole `<...>` placeholder stays skipped, any other piece containing
+  `<` is reported); a missing `PRD.md`, a missing `TEST-SCENARIOS.md` or a
+  missing project path exits 1 and names it; a code fence that never closes is
+  an error. The header comment states the refresh steps (S964-S971).
+- #902: `skills/write-spec/SKILL.md` states the three conditions under which a
+  project accepts the pending coverage marker `**Covered by:** pending
+  (#<issue>)`: a run of `./check-traceability.sh --allow-pending .` at commit
+  time only, a current `check-traceability.sh` (with the refresh steps), and a
+  project `check-commit` that passes `--allow-pending` through its `check`. The
+  old sentence "Only `check-commit` accepts this marker" is replaced.
+- #763: Step 4 of "Wrapping up" in `policy/WORKFLOW.md` defines "CI is green"
+  for a pull request that reports no CI checks: it has nothing to wait for, so
+  "CI is green" holds for it; the merge guard prints a warning and allows the
+  merge, and no automated check stands in for CI. The merge guard itself is
+  unchanged. `policy/WORKFLOW.md` is the source of the three generated copies
+  `WORKFLOW.md`, `adapters/codex/AGENTS.md` and `AGENTS.md`, which carry the
+  same sentence (S996-S1001).
+- #903: `policy/WORKFLOW.md` names no repository-only term in D6: the first use
+  of D6 glosses it, and the D6 paragraph defines the project's static check
+  (`./check --no-tests` where the project's own `./check` defines that mode,
+  `./check` whole otherwise), and drops the whole-file stamp gate wording.
+  `policy/WORKFLOW.md` is the source of the three generated copies
+  `WORKFLOW.md`, `adapters/codex/AGENTS.md` and `AGENTS.md`, which carry the
+  same change (S1002-S1007).
+- #762 (narrowed to this release's slice; the read-restriction route is epic
+  #925): `skills/role-contracts/SKILL.md` adds two shared rules: a role whose
+  read is refused stops and reports the path, the tool and the refusal text,
+  and never reads the file another way; and a role types a guardrails script's
+  literal path, never `$SPEC_DRIVEN_GUARDRAILS_DIR/...`.
+  `skills/pre-merge-review/SKILL.md` and `policy/WORKFLOW.md` (with its three
+  generated copies) follow the literal-path rule. The pre-merge-review skill now
+  uses a single pending-changes call. `README.md` states the recorded facts under
+  `blockReadsOutsideWorkingDirectories` and offers no remedy (S1010-S1019).
+- #981: The Shared D6 sentence in `skills/role-contracts/SKILL.md` and OR46(e)
+  in `skills/role-contracts/ORCHESTRATOR.md` carry D6's condition for the
+  project's static check: `./check --no-tests` where the project's own
+  `./check` defines that mode, `./check` whole otherwise, and none to run for a
+  project with no `./check` yet. OR48(2)'s once-only limit on a full `./check`
+  does not bind the whole `./check` that D6 requires at each promotion. A
+  Claude Code project gets all three through the symlinked `role-contracts`
+  skill with no refresh. A Codex project gets the Shared sentence through its
+  linked `role-contracts` skill, but gets OR46(e) and OR48(2) only after it runs
+  `adopt.sh --runtime codex` again, because the orchestrator-core block that
+  adoption installs in its `AGENTS.md` is a copy of `ORCHESTRATOR.md` that
+  changes only on that run (S1044-S1051).
+- #998: Step 3 of "Wrapping up" in `policy/WORKFLOW.md` now tells a project with
+  no CI workflow (nothing under `.github/workflows/`), whose PR reports no
+  checks on `gh pr checks`, to skip the rest of the step and go to step 4, so
+  its first PR no longer waits five minutes on `wait-for-ci.sh` and exits 1.
+  The waiter, the merge guard and step 4 are unchanged. Claude Code adopters get
+  the sentence through the `CLAUDE.md` symlink. Codex adopters get it by
+  re-running `adopt.sh --runtime codex`, which refreshes the managed
+  `AGENTS.md` block (S1062, S1063).
 - #806: Clarify historical comments in the copied check scripts by naming
   spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
   existing adopters must review and merge `templates/check-traceability.sh` and
@@ -27,6 +102,47 @@ point.
 - #988: The role-contracts skill and the score-lookup header say "highest
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
+
+Claude Code adopters need no action for most of these changes: the changed
+`pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
+`model-record-gate.sh`, the `write-spec`, `pre-merge-review` and
+`role-contracts` skills and `WORKFLOW.md` reach them through the symlinked
+checkout. One change reaches an adopter only after it refreshes a scaffolded
+file: #760's `check-traceability.sh`. `adopt.sh` scaffolds it only when
+missing, so an existing copy keeps the old, laxer behavior. To refresh,
+`diff -u <guardrails>/templates/check-traceability.sh check-traceability.sh`
+shows local edits; `cp <guardrails>/templates/check-traceability.sh
+check-traceability.sh && chmod +x check-traceability.sh` replaces the copy and
+discards local edits; then run `./check-traceability.sh .` (and `./check` if
+your project has one), fix what they name and commit. A project that was green
+can be red after the refresh, because the script reads stricter.
+(`<guardrails>` stands for the adopter's guardrails checkout.)
+#902's pending marker needs that refreshed script and a project `check-commit`
+that passes `--allow-pending`; `adopt.sh` creates no `check-commit`, so the
+adopter edits its own (see `write-spec`). #902 itself is documentation and
+reaches adopters through the symlink, but what it describes works only after
+the refresh. #759's `not-a-work-item` scope needs no refresh: the scripts run
+from the checkout, and it is not a scaffolded file. Codex adopters
+(`adopt.sh --runtime codex`) should re-run `adopt.sh --runtime codex`: until
+then their managed `AGENTS.md` block is reported stale, because #762, #763 and
+#903 changed `adapters/codex/AGENTS.md`. Codex adopters using `adopt.sh
+--runtime codex --hooks` should run it again to clear `guard bundle: stale
+(warning)`, because #759 changed `lib/model-record.sh`,
+`lib/model-record-epic.py` and `skills/pre-merge-review/model-record-gate.sh`,
+and #953 changed `lib/model-scores.sh`, all of which are in the guard bundle
+(`adapters/codex/guard-bundle.list`);
+`hooks/git-guardrails` is not changed by this release. The managed `AGENTS.md`
+block refresh changes no merge verdict. In a project that answers
+`process-multi-agent-roles` yes, the `--hooks` refresh changes the role-play
+check when the gate reads a valid `not-a-work-item` record for the pull request
+and the stale bundle's gate prints a `role-played:` finding. The stale bundle's
+guard blocks `gh pr merge` on that line. In that case the refreshed bundle's
+gate waives the finding and prints no `role-played:` line for the guard to
+block on. The `--hooks` status reports `activation: unverified`.
+Already scaffolded copies of other templates (`check-main-via-pr.sh`,
+`wait-for-ci.sh`, `ci.yml`) are not touched by this release; the #806 entry
+above says what to do about `check-pr-issue-link.sh`. This release needs no
+`CHANGES.md` row and no meaning-version bump.
 
 ## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. (2026-12-08)
 

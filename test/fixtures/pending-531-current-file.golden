@@ -1,0 +1,7 @@
+Pending workflow changes for this project (see CHANGES.md in spec-driven-guardrails):
+  - fixture-pending — Does this project answer the second fixture row?
+Record a yes/no answer per change in WORKFLOW-ADOPTION.md.
+1 row(s) in WORKFLOW-ADOPTION.md are still waiting on substantiation.
+Replace the provisional stamp with a reasoning grounded in this project,
+or change the row to 'no' (or 'nee' in the pre-migration format) with a
+reason — while you're already on the topic.

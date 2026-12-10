@@ -1030,7 +1030,10 @@ def compatibility():
     # in the closed allowlist below: #651 (the legacy fetch/closing-scan lines the epic path
     # replaced, and three lines that gained a child-context condition) and #828 (A89
     # addendum 2: two epic-path unchecked lines that gained an `epic_causes; ` prefix, and
-    # the two job-control launches with their `$!` lines, now inside a brace group).
+    # the two job-control launches with their `$!` lines, now inside a brace group) and
+    # #759 (A90 addendum 1: the 15 lines A90 moved into lib/model-record.sh or changed: the
+    # two inline override-validity blocks, the waive_all/child_single lines and the two
+    # fixed single-session waiver echo lines).
     from collections import Counter
     allow=Counter(l.encode() for l in [
         # #828 (A89 addendum 2): exact merge-base bytes.
@@ -1049,6 +1052,22 @@ def compatibility():
         '  if [ "${present[$s]}" -eq 0 ]; then',
         'if [ "${latest_class[4]}" = ok ]; then',
         '[ -z "$waived" ] || echo "model-record: a pipeline-override waived stage absence:$waived"',
+        # #759 (A90 addendum 1): exact merge-base bytes, Counter(388e8f7 code) - Counter(b599b87 code).
+        '    who="$(rec_field "$line" decided-by)" && reason="$(rec_field "$line" reason)" && scope="$(rec_field "$line" scope)" || exit 1',
+        '    case "$who" in *[![:space:]]*) :;; *) continue;; esac',
+        '    case "$reason" in *[![:space:]]*) :;; *) continue;; esac',
+        '    case "$scope" in single-session|skip=Discovery|skip=Planning|skip=Test|skip=Implementation|skip=Review) printf \'%s\\n\' "$scope";; esac',
+        'waive_all=0',
+        '    who="$(rec_field "$line" decided-by)" && reason="$(rec_field "$line" reason)" && scope="$(rec_field "$line" scope)" || reader_failed',
+        '    valid=1',
+        '    case "$who" in *[![:space:]]*) :;; *) valid=0;; esac',
+        '    case "$reason" in *[![:space:]]*) :;; *) valid=0;; esac',
+        '    case "$scope" in single-session|skip=Discovery|skip=Planning|skip=Test|skip=Implementation|skip=Review) :;; *) valid=0;; esac',
+        '    if [ "$valid" -eq 1 ]; then',
+        '      if [ "$scope" = single-session ]; then waive_all=1; else skipped="$skipped${scope#skip=} "; fi',
+        '    child_single="$waive_all"',
+        "  echo 'model-record: a pipeline-override (scope=single-session) waived the role-play findings'",
+        '  if [ -n "$in_one_text$missing$waived" ]; then echo \'model-record: a pipeline-override (scope=single-session) waived the role-play findings\'; fi',
     ])
     # #735 (A97 addendum 1 item 5, addendum 4 finding 9): exact merge-base bytes (388e8f7) of the
     # 15 compliance-evidence.sh code lines #735 removes: the model-alone gate 2 (same-model and

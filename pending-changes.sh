@@ -35,9 +35,13 @@ changes="$workflow_dir/CHANGES.md"
 # W42/#114: the new filename takes priority; fall back to the pre-migration
 # name so a not-yet-migrated project still gets a normal pending report
 # (in addition to the migration notice below), instead of being read as
-# if it had never answered anything.
+# if it had never answered anything. Fall back only when the old file exists:
+# with neither file, $answers names the new file (a new project is pointed at
+# WORKFLOW-ADOPTION.md, never at a name it never had).
 answers="$project_dir/WORKFLOW-ADOPTION.md"
-[ -f "$answers" ] || answers="$project_dir/WORKFLOW-ADOPTIE.md"
+if [ ! -f "$answers" ] && [ -f "$project_dir/WORKFLOW-ADOPTIE.md" ]; then
+  answers="$project_dir/WORKFLOW-ADOPTIE.md"
+fi
 
 [ -f "$changes" ] || exit 0
 
