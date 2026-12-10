@@ -21123,7 +21123,7 @@ The issues are not edited here. Product makes these changes:
 
 **Violated when** (replaces addendum 3's first clause; its other clauses and those of A98 and addenda 1 and 2 stand): `sync_mirror` writes a byte anywhere but inside a staging directory it created in the same call; it renames onto an existing `.claude/sdg`, writes under or through `.claude/sdg`'s current path, or creates a link there; it acts on a link or a non-directory at `.claude/sdg`, or when `.claude` is not a real directory of the project; it runs without holding `.claude/sdg.lock`; the SessionStart hook creates `.claude/sdg` where it is absent; `adopt.sh` in a project that is not the checkout leaves an absent `.claude/sdg` absent; or a staging, old-copy or lock directory remains after a call that completed.
 
-### A99 — The pre-commit hook says CI runs `./check` only when a workflow does; the exact allowance for that edit (#979; epic #1017; F17; amends A21 state 2 and A22 "On timeout")
+### A104 — The pre-commit hook says CI runs `./check` only when a workflow does; the exact allowance for that edit (#979; epic #1017; F17; amends A21 state 2 and A22 "On timeout")
 
 Status: **Planning**, Architect, on `wip/979-precommit-no-ci-claim` at `57297aa`. Decision in force: maintainer decision 30 (2026-12-10, epic #1017 Q6 and Q6b accepted as recommended): the direction is decided; the final words of the two messages come back to the maintainer before Test (OR43), and the Developer writes none of them before that acceptance is recorded on #979. Tags: [V] read in this clone, [A] Architect decision.
 
