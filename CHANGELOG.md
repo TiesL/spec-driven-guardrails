@@ -102,6 +102,11 @@ point.
 - #988: The role-contracts skill and the score-lookup header say "highest
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
+- #1018: `skills/write-spec/SKILL.md` now says a non-empty `CI` environment
+  variable keeps the pending marker rejected even with `--allow-pending`, and
+  that an empty `CI` counts as unset. It used to say "a set `CI`", but the
+  scaffolded `check-traceability.sh` accepts the marker when `CI` is an empty
+  string. The script is unchanged, so adopters need no refresh (S990, S994).
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
