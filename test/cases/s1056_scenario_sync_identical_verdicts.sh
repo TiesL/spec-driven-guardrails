@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# S1056 — check-scenario-file-sync.sh keeps its b2f2285 verdict on identical trees (#834; A100 D2).
+# S1056 — check-scenario-file-sync.sh keeps its 57297aa verdict on identical trees (#834; A100 D2).
 # Covers: F32
 # Reference: the script at SYNC_BASE, read with git show (a shallow clone needs
-# fetch-depth: 0, as S895) and checked against its pinned blob. Candidate: this
-# checkout's script. Both run on the same tree from the same working directory,
-# so a verdict is the exit status plus the exact stdout and stderr bytes, with
-# no normalization. Each arm also shows its evidence on the reference side, so
-# an arm that reaches nothing cannot pass as "identical".
+# fetch-depth: 0, as S895). Check ancestry when origin/main exists and always
+# check the pinned blob. Candidate: this checkout's script. Both run on the
+# same tree from the same working directory. A verdict is the exit status plus
+# the exact stdout and stderr bytes, with no normalization. Each arm also shows
+# its evidence on the reference side, so an arm that reaches nothing cannot
+# pass as "identical".
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh
@@ -14,8 +15,13 @@ set -uo pipefail
 sandbox_create
 trap sandbox_destroy EXIT
 
-SYNC_BASE=b2f2285449ccff161c578328e61d4204265e65fa
+SYNC_BASE=57297aab8edf78f4fa166647f810a66e52aa25fe
 SYNC_BLOB=f671751ad04bac2eced8d0f5c9b8d81e0e813db9
+if git -C "$TEST_REPO_ROOT" show-ref --verify --quiet refs/remotes/origin/main &&
+   ! git -C "$TEST_REPO_ROOT" merge-base --is-ancestor "$SYNC_BASE" refs/remotes/origin/main; then
+  fail "reference commit $SYNC_BASE is not an ancestor of origin/main"
+  test_done
+fi
 ref="$SANDBOX/ref/check-scenario-file-sync.sh"
 cand="$TEST_REPO_ROOT/check-scenario-file-sync.sh"
 mkdir -p "$SANDBOX/ref" "$SANDBOX/cwd" "$SANDBOX/trees" "$SANDBOX/v"
