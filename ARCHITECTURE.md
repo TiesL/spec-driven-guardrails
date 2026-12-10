@@ -20303,16 +20303,61 @@ The issues are not edited here. Product makes these changes:
 
 ### A99 — Name-selecting kills: refused by the Claude guard before its escape hatch, read by the reader's `--commands` mode, reached by the project hook or the wrapper's `--kills-only` hook (#986; D986-1 to D986-4; F7, F75) — Proposed 2026-12-10
 
-Status: **Proposed**, Architect, Planning, 2026-12-10, committed before the fix commit (OR24). The maintainer's decisions D986-1 to D986-4 bind it. [V prototype] is what the Planning prototype showed (not committed); [A] is a design choice; [U] stays unverified until a live record (see "Unverified until a live record").
+Status: **Proposed**, Architect, Planning, 2026-12-10, committed before the fix commit (OR24). The maintainer's decisions D986-1 to D986-4 bind it. [V prototype] is what the Planning prototype showed (not committed); [A] is a design choice; [U] stays unverified until a live record (see "Unverified until a live record"). Amended 2026-12-10 in Review round 1 (finding `kill-scope-after-operand`, class design): the Decision bullet and "Where an option counts" below say where a scope counts; [V scratch] is what that step's scratch prototype showed (not committed).
 
 - **Decision.** [V prototype, #986 Planning] `hooks/git-guardrails`, without
   `--merge-only`, refuses a Bash call in which any command the shell would run
-  is `pkill` with no `-g`, `-P` or `-F` (or `--pgroup`, `--parent`, `--pidfile`)
-  value, or with that restriction inverted by `-v`/`--inverse`, or is `killall`
-  without `-l`/`--list`. A signal word (`-TERM`, `-SIGPIPE`, `-9`) is never read
-  as an option cluster. One stderr message per call, exit 2; it names the
-  refused programs, says they can signal other sessions' processes, shows a pid
-  and a process-group form, and names no bypass.
+  is `pkill` with no scope read as an option (`-g`, `-P` or `-F` with a value,
+  or `--pgroup`, `--parent`, `--pidfile`), or with that scope inverted by
+  `-v`/`--inverse`, or is `killall` without `-l`/`--list` read as an option
+  ("Where an option counts" says where a word is read as one). A signal word
+  (`-TERM`, `-SIGPIPE`, `-9`, in any letter case) is never read as an option
+  cluster. One stderr message per call, exit 2; it names the refused programs,
+  says they can signal other sessions' processes, shows a pid and a
+  process-group form, and names no bypass.
+- **Where an option counts.** [V this Mac] macOS `pkill` and `pgrep` are one
+  binary, and its option parsing ends at the first operand. `pgrep NONE -Z`
+  exits 1 with no usage error (`-Z` is a pattern); `pgrep -Z NONE` exits 2
+  (`illegal option`). With a decoy the Architect started, `pgrep -f TOKEN -P 1`
+  lists the decoy among 73 pids and `pgrep -P 1 -f TOKEN` lists none: a scope
+  after the first operand is more patterns, so it widens the match instead of
+  narrowing it. The man page adds that `-signal` is valid only as `pkill`'s
+  first argument. [A] procps on Linux permutes its arguments, so the same words
+  are options there (recalled, not run here). The guard allows only a command
+  that is scoped on every platform it may run on, so one rule serves both: a
+  word that grants permission (a scope, `-l`) counts as an option only where
+  the platform that reads fewer options reads it as one, and a word that takes
+  permission away (`-v`) counts where the platform that reads more does. Per
+  command:
+  1. **The scan.** An option word starts with `-` and has a second character.
+     Any other word that is not an option's value is an operand, and the first
+     operand or `--` ends the scan. `$x`, `""` and a lone `-` are operands: the
+     guard reads the text and evaluates nothing, so `pkill "$pattern" -P $$` is
+     refused. A scope (`-g`, `-P`, `-F` and their long forms) and `killall`'s
+     `-l`/`--list` count only inside the scan.
+  2. **Negation.** `-v`/`--inverse` counts anywhere before `--`. After the first
+     operand it is one more pattern on macOS and an inversion on Linux, and the
+     inversion wins: `pkill -g "$pgid" run_one -v` is refused.
+  3. **Values.** A value letter takes the rest of its cluster, or the next word
+     whatever it looks like (`-t -` in R9, `-u "$USER"`), so a value is never
+     the first operand. A letter that is a flag on one platform and takes a
+     value on another is read as a flag, so its next word is an operand: the
+     reading that scans less.
+  4. **Signal words.** Digits, or a signal name with or without `SIG`, in any
+     letter case. [V] `pgrep` imports `strcasecmp` and `sys_signame`; [A] procps
+     compares without regard to case. So `-Pipe`, `-pipe` and `-SigPipe` are
+     the signal, never `-P ipe`. A signal word is neither a scope nor an
+     operand wherever it stands: a later one is an error on macOS and the
+     signal on Linux, and it never grants a scope.
+
+  [V scratch] 84 rows fed as text to the base guard and to a prototype of this
+  rule, under bash 3.2.57 and bash 5, in the default mode and `--kills-only`:
+  every AC1 (R1-R11) and AC4 (L3 to L9) row keeps its verdict, and the
+  25 rows that change all go from allowed to refused, each with its scope or
+  `-l` after the first operand or with a signal name in mixed case. Nothing
+  becomes newly allowed. A Linux-valid order (`pkill -f run_one -P $$`) is
+  refused too; the message's own forms (`pkill -TERM -P "$ppid" <pattern>`)
+  work on both platforms.
 - **Order (D986-2).** The check runs after the input is read and before
   `CLAUDE_WORKFLOW_GUARDRAILS_OFF` is consulted, in the environment or in the
   text; nothing lifts it. Without `python3` or the reader the check is skipped
@@ -20379,13 +20424,23 @@ Status: **Proposed**, Architect, Planning, 2026-12-10, committed before the fix 
 - **Rejected.** A separate hook file and settings entry (S593 reserved-protection
   edit; two messages once a second settings source loads it); a regex over the
   text (misses wrappers, refuses data); deepening the A79 stream (moves git
-  verdict inputs). Q986-R's other routes, which D986-4 did not take: B, the
+  verdict inputs); for the scope rule, refusing every `pkill` that has a scope
+  (AC4 L3 and L4 allow it), a switch on `uname` (one text would get two
+  verdicts, the Mac's and CI's, and S1064's rows would depend on the host), and
+  letting a scope count anywhere (the Planning table: it widens the match on
+  macOS). Q986-R's other routes, which D986-4 did not take: B, the
   maintainer adds the hook to `~/.claude/settings.json` by hand (covers every
   Claude session on the Mac; nothing checks that it is installed); C, no route;
   and a refusal in `route-child.sh` for an unguarded directory (it would force
   adopting every role clone, which rewrites its tracked `.gitignore`).
 - **Violated when.** An AC1-AC3 form passes; a restricted or data-only form is
-  refused; the message names a bypass; `--merge-only` judges a kill;
+  refused; a scope or `killall`'s `-l` that follows the first operand
+  (`pkill -f run_one -P $$`, `pkill -TERM run_one -P "$ppid"`, `killall xargs
+  -l`) lets a command pass; `-v` after the first operand is ignored; a signal
+  name in mixed case (`-Pipe`, `-SigPipe`) reads as a scope; a scope before the
+  first operand (`pkill -g "$pgid" -f run_one`, `pkill -TERM -P $$`, `pkill
+  -u "$USER" -P "$ppid" run_one`) or `killall -l` is refused; the message
+  names a bypass; `--merge-only` judges a kill;
   `--kills-only` judges any rule but the kill rule, or differs from the
   default mode in verdict or text on an AC1-AC5 input; the A79 stream changes
   for any input; while D986-4's condition holds, a `claude` child started by
