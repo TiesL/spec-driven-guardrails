@@ -261,8 +261,12 @@ Open a fresh CLI/desktop session after adoption/update and verify actual loading
 `.guardrails/source/session-context.sh --runtime codex .` and each invoked
 `.agents/skills/<name>/SKILL.md` before dependent work. The same canonical
 grilling/role-contracts bodies serve both surfaces; no plugin publication is required. For
-shared scripts, resolve the local `.guardrails/source` checkout into
-`SPEC_DRIVEN_GUARDRAILS_DIR` for the session. Claude-only skill path examples map to
+shared scripts, export `SPEC_DRIVEN_GUARDRAILS_DIR` before you start the session, set to
+the physical path of the local `.guardrails/source` checkout; the session does not set it.
+A session that finds no path (none in its dispatch prompt, and `printenv
+SPEC_DRIVEN_GUARDRAILS_DIR` prints nothing) stops that step and reports that the variable
+is empty, naming the script; it does not look for the checkout another way. Claude-only
+skill path examples map to
 `.agents/skills` in Codex; runtime frontmatter is not an enforcement guarantee.
 [Official instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 documents override/deeper precedence and the default 32 KiB combined instruction budget;
