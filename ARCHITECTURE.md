@@ -19912,7 +19912,10 @@ Status: proposed, Architect, Planning, 2026-12-09. Base `release/899-test-harden
   - each problem kind: file ID without heading, heading without file, duplicate claim, duplicate heading;
   - a range header, a comma list, both unparseable-range forms;
   - tokens with ERE metacharacters (`S1.3`, `S[12]`) and an invalid ERE.
-- D3 transcript equality. For every S569 arm, the call log and the stub's stdout and exit per call are equal before and after. Every case that reaches `epic-651.py`, `release-663.py` or `codex-594.py` stays green with unedited assertions.
+- D3 transcript equality. Compare the call log and completed calls separately for each S569 arm as multisets, preserving exact arguments and multiplicities. Every completed call must have a matching log entry, byte-identical stdout and stderr, and the same exit status before and after.
+  - The sole scheduling allowance is in arm 16, `64 MiB aggregate response budget; each response under 8 MiB`, for the ten padded candidate GETs `gh api repos/fixture/project/issues/<n> -H 'Accept: application/vnd.github+json'` with `<n>` from 4300 through 4309. In each run at least nine distinct padded GETs must be logged and complete, with at most one entry and one completion per endpoint. The remaining GET may be absent or logged without a completed reply when the 64 MiB cap is reached and `Runner.all()` cancels queued work and stops in-flight reads. Verify that the arm returns unchecked because of the aggregate byte cap. All other calls require exact multiplicities, including the unpadded `issues/4309` calls in arm 10.
+  - For each of the ten padded GETs, compare its completed replies. If either run lacks a completion, replay that exact GET directly against both stubs on the identical arm-16 world outside the cancelling runner. Require exact reply bytes and exit status between replays and for any recorded completion of that GET.
+  - Every case that reaches `epic-651.py`, `release-663.py` or `codex-594.py` stays green with unedited assertions.
 - AC2 per target, on the final head:
   - each control red with its mutant and green without (S274's 10 reds and 8 greens, S854's arms, S569's boundary pairs, S654's `KILLED` lines);
   - the set of control lines a case prints (`PASS`, `KILLED`, arm labels) equal to the base run's.
