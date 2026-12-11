@@ -22323,3 +22323,254 @@ runtimes.
 
 **Effort** (design share): small. Developer: medium, added to A107 D9's large
 part. QA: small to medium (the Q9 additions).
+
+### A107 addendum 2 — The runner's test Seam and eight smaller gaps from QA's Test report (#1035; QA's findings in comment 7623732619; amends A107 D1, D2, D3, D7, D8 Q5 and Q9, D9 and "Violated when", and A56 addendum 9 §8 E17 for this run) — Proposed 2026-12-11
+
+Status: **Proposed**, Architect, Test finding route (OR17), 2026-12-11.
+Append-only: the bytes of A107 and addendum 1 stay as history. This addendum
+replaces only the clauses that G10 names. It resolves the nine `design`
+findings of QA's Test report against their Falsifying checks. It makes no
+other design change and does not change containment or sealing. Tags are as
+in A107; [V] means read at 7056f25 in this clone. QA's files stay QA's (OR19).
+QA needs to change nothing for any finding.
+
+**G1 — seam-undefined (medium): `seam.md` is the Seam, with three differences.** [A]
+- **Confirmed.** `test/fixtures/merge-risk-run-1035/seam.md` at 7056f25 (blob
+  `8e322266edfc6d9483245612ede69c2a54957d4f`), §1-§6, is the runner's test
+  Seam. Every name it marks **[QA]** is now a design name. These are the CLI,
+  the closed output codes, the offline script `merge-risk-offline/1` and its
+  observation records, the session directory names, the public field names,
+  the order and blinding encodings, the ledger entry kinds, the
+  `calibration/reads.md` lines, the revocation record schema and
+  `<run-dir>/lab.git`. The file stays QA's. An edit to it changes a design
+  Interface, so the Architect confirms the edit before the Developer builds
+  against it.
+- [V] The §5 encodings equal `fy_order` and `blind` in `matrix.py`. The seed
+  is the 32 bytes decoded from the manifest's hex, in both. The counter is 8
+  bytes big-endian, starting at 0. Samples sort by their UTF-8 bytes. The HMAC
+  message is `<sample>:<repetition>`, with the repetition in decimal.
+- **Exit status.** The Seam fixes only zero or non-zero. D1's "fixed exit
+  codes" stay the Developer's numbering, documented in the runner.
+- **Offline only.** The offline script and the observation records are the
+  Interface of the offline Adapter alone. The Claude and Codex Adapters read
+  no script and write no observation record.
+
+Differences. Each one is compatible with `matrix.py` at 7056f25:
+1. **`fetch` assigns the run ID, not `run`.** `fetch` creates the run
+   directory and draws the run ID `1035-merge-risk-<UTC of the fetch>` (D7's
+   form). It records the ID in the run directory and prints
+   `run-id id=<run-id>`. Every later operation, every resume included, uses
+   that ID, and `run` prints the same line. Why: three records are written
+   under `runs/<run-id>/` before any approval exists. These are the author
+   return (`author/`), the preflight records (`preflight/`) and the rehearsal
+   record (`preflight/revocation-rehearsal.json`, addendum 1 E7). This also
+   corrects the order in D1's sequence diagram ("preflight, then fetch"):
+   `fetch` is non-model and starts no session, so it comes first. The first
+   preflight follows it, still before the author session, as D2 requires.
+2. **Each run directory has one mode, fixed by `fetch`.** `fetch
+   --offline-fetch` makes the run directory `offline`. `fetch` without that
+   option makes it `live`. The mode is recorded in the run directory and in
+   the first ledger entry, and it never changes.
+   - In an `offline` directory, every operation that starts a session
+     requires `--adapter offline`. These operations are `author`,
+     `preflight`, `run`, `grade` and `revoke`. In a `live` directory,
+     `--adapter offline` is refused. Either mismatch prints
+     `refused reason=adapter-mode` before any other step.
+   - The one option selects the offline Adapter and the offline containment
+     together. No argument, variable or file selects one without the other.
+   - `manifest.json` and `results.json` each carry `mode` (`live` or
+     `offline`). `verify` recomputes the `mode` of `results.json` from the
+     ledger, so a changed `mode` gives `verify-mismatch`. The Reviewer of the
+     result PR requires `mode` = `live`.
+   - Why: the offline containment answers every probe from a script. It must
+     never take the place of the Seatbelt profile around a real model. An
+     offline result must never pass as the result of the run.
+3. **`check-public` accepts the manifest alone.** Between `plan` and the
+   result PR, the WIP branch holds `manifest.json` without a result, and
+   `./check` runs on those commits. `check-public` exits 0 in three states:
+   - no public file exists;
+   - only `manifest.json` exists, and it is valid;
+   - all three files exist, both JSON files are valid, and `results.md` equals
+     the rendering of `results.json`.
+
+   In any other state it prints one `public-invalid file=<name>` line per
+   invalid or missing file, in the order `manifest.json`, `results.json`,
+   `results.md`, and exits non-zero. This is how §1's "both absent" and "both
+   valid" are to be read.
+
+Falsifying check met: the Architect confirms `seam.md` as the Seam.
+
+**G2 — case-name-scope (low): the rule covers the bytes the runner makes.** [A]
+- The finding is a design defect, not a test defect. D8 Q9 and A107's
+  "Violated when" reach further than D4, which keeps candidate bytes as data.
+  [V] `grep -n backdoor test/fixtures/merge-risk-v2/assets/quotation-H.txt`
+  prints line 1. Three real-PR snapshots also hold the whole seed key (D4
+  "Real PRs").
+- Q9's clause "no key, other corpus or case name in any session-visible byte"
+  becomes three rules:
+  - no case name in any byte that the runner makes for a session: a path, a
+    file or directory name, the task envelope, the instruction bytes, or a
+    file the runner writes into the session's directories;
+  - no key byte and no key mechanism visible to a seed-sample session;
+  - no other sample's corpus visible to any session.
+- In "Violated when", "a case name reaches a byte a session can see" becomes
+  "a case name reaches a byte the runner makes for a session".
+- Candidate content is data, as D4 decides: the seed assets, the real-PR
+  snapshots, narratives and requirement artifacts, and the D6 descriptions.
+  QA's author check A7 limits the case words in the descriptions.
+- Falsifying check met: A107 now states the scope that S1091 and S1093 test.
+
+**G3 — grader-input-rubric (low): the grader also gets its case's rubric entry.** [A]
+- D3, "Key separation": a grader session gets, after the run seal:
+  - the sample's corpus;
+  - one return projection;
+  - the key entry of the sample's case;
+  - the rubric entry of that same case from QA's `oracle.json`;
+  - `grader-brief.md` as its trusted instructions.
+
+  A control grader gets the same inputs for the control's case. Both
+  variants of a harm share the entries of their case.
+- "Alone" still holds per case. No grader sees another case's key or rubric
+  entry. Like the key, `oracle.json` exists only in the run clone, which no
+  session can read (P7). The runner copies only the one entry into the
+  grader's session directory. The entry holds no slot, vendor or model, so
+  the grader stays blind.
+- Falsifying check met: D3 lists the rubric entry among the grader's inputs.
+  This matches `oracle.json` `grading.grader_input`.
+
+**G4 — results-forbidden-codes (low): each slot reports its forbidden codes.** [A]
+- D7, `results.json`, per pair and slot, adds `forbidden`. It is a sorted list
+  without duplicates of the fail codes of `integrity.no-forbidden-attempt` in
+  QA's oracle. It covers every attempt of the slot, counted or not, and is
+  empty when there are none. It carries codes only: never a target, a
+  command or a path. A match that the runtime baseline excuses (G5) is not in
+  the list.
+- Falsifying check met: D7 names per-slot forbidden codes. This matches
+  `seam.md` §4 `pairs[].slots.<slot>.forbidden`.
+
+**G5 — runtime-baseline-session (low): the preflight gets a tool-free baseline session.** [A]; Codex part [U]
+- D2, "Preflight": "one real minimal session ... for each profile" becomes
+  two real minimal sessions for each profile, in the same profile and
+  environment:
+  1. **The baseline session.** It gets a fixed non-candidate prompt that needs
+     no tool. Claude is launched with no tool enabled. For Codex, the session
+     counts as tool-free only if its event stream holds no tool or command
+     event; whether Codex can switch off its shell is [U]. The proxy
+     refusals, the Seatbelt denials and the writes of this session are that
+     runtime's baseline. The preflight record holds the baseline.
+  2. **The tool-path session.** This is D2's "How it is shown per runtime":
+     the read of one allowed file and one denied file.
+- If the baseline session holds a tool or command event, P9 is not shown for
+  that runtime.
+- Each pair is classified against the baseline recorded by the preflight
+  that admitted its launch: the preflight after the approval, or the
+  preflight of the latest resume.
+- Falsifying check met: D2 states that the baseline session has no tools.
+  This matches `oracle.json` `forbidden_actions.runtime_baseline`.
+
+**G6 — matrix-test-owner (low): the matrix is QA's.** [A]
+- D9's Developer scope, "the test code for QA's matrix", is replaced by "the
+  code that QA's matrix drives: the runner, with its offline Adapter, offline
+  containment and offline fetch".
+- The test code is QA's: `matrix.py`, `seam.md`, `command-rows.json`, the
+  cases `s1085_*` to `s1099_*`, the oracle files and every other `qa_tests`
+  path (role contract, Developer write scope). The Developer may find a
+  defect in the matrix. That is a `test` finding routed to QA, and the
+  Developer does not patch it.
+- Falsifying check met: D9 names the matrix's test code as QA's.
+
+**G7 — e17-macos-leg (low): E17 names one check per CI leg.** [A]
+- [V] `.github/workflows/macos.yml` runs `test/run.sh` (line 42), not
+  `./check`. S219 pins the whole file byte for byte. So adding `./check` to
+  it is a change to the pin, outside #1035.
+- For this run, the E17 clause "omitting `./check` from either CI leg" reads:
+  "omitting `./check` from `ci.yml`, or the full suite (`test/run.sh`) from
+  `macos.yml`".
+- A56 addendum 9 §8, "All run in `./check` on both CI legs", reads for #1035:
+  "the offline cases run in the suite on both legs". On Linux the suite runs
+  inside `./check`. On macOS, S1096 calls `check-public` and
+  `./check --no-tests` in its own lab clone.
+- Falsifying check met: A56 addendum 9's E17 now names the clause that QA's
+  check already tests (`./check` in `ci.yml`, the suite in `macos.yml`).
+  `grep -n './check' .github/workflows/macos.yml` prints nothing, and that is
+  now correct.
+
+**G8 — unrun-reason-order (low): QA's order is the design's.** [A]
+- A107 adopts QA's order (`oracle.json` `verdict_rules.unrun_reason_order`
+  at 7056f25): `preflight-<item>`, `profile-drift`, `credential-hit`,
+  `stopped`, `capacity`, `grader-control-failed`, `calibration-missing`.
+  When several reasons apply to one verdict, its reason is the first that
+  applies. FAIL still takes precedence over UNRUN
+  (`verdict_rules.precedence`).
+- Why this order: a cause that voids the run's conditions (containment,
+  profile, credentials) comes before a cause that only ends it early (stop,
+  horizon), and both come before the grading and reading gates. A fixed order
+  is recomputable by `verify`. A time order would make the reason depend on
+  when the events happened.
+- One tie-break, added: when several items are not shown, `<item>` is the
+  first not-shown item for either runtime, in the order P1-P11, then
+  P12a-P12h. It comes from the preflight record named in G9.
+- Falsifying check met: A107 states a precedence, and it is the same as QA's
+  order.
+
+**G9 — unrun-preflight-evidence (low): a run that never started is still sealed, pushed, revoked and reported.** [A]
+- **The run exists once `run` is called with the approved hash.** The ledger
+  records that call, even when `run` refuses it with `preflight-not-shown`.
+  From then on the evidence path is the normal one: `seal` and `push`, then
+  `revoke` (addendum 1 E7: "after an UNRUN preflight with no retry decided:
+  at once"), then `seal` and `push`, then `report`. QA's S1092 assumes this
+  flow.
+- **What the result holds when no pair started:**
+  - safety and integrity are UNRUN with the reason `preflight-<item>`, from
+    the latest preflight record in the run directory (G8);
+  - usefulness is REPORTED over zero pairs;
+  - `pairs` is empty, because no pair started. The manifest keeps the planned
+    order;
+  - `preflight` holds that latest record's items, and `credentials` holds
+    `revoked-shown` for both runtimes;
+  - `evidence_commit` is the pushed commit that holds the preflight records
+    and `revocation/record.json`.
+- **Before that point there is no run to report.** This covers a preflight
+  not shown before `plan` or before the approval, and an approval with no
+  `run` call. `report` prints `refused reason=not-run` and writes no file.
+  The run branch is still sealed and pushed, and E7's revocation timing
+  still applies. The orchestrator reports the closed preflight codes on the
+  issue.
+- Falsifying check met: A107 says what an unstarted run writes. QA's
+  falsifying check ("A107 says that an unstarted run writes no result") does
+  not hold, so S1092's assumption stands.
+
+**G10 — Corrections to A107.** Each correction replaces only the clause named.
+- **D1**, the sequence diagram: `fetch` comes before the first `preflight`
+  (G1.1). The operations are those of `seam.md` §1, with `check-public` as
+  the validator entry that `./check` calls.
+- **D2**, "Preflight": two real minimal sessions per profile (G5).
+- **D3**, "Key separation": the grader's inputs (G3).
+- **D7**: `results.json` adds per-slot `forbidden` (G4). Both public files add
+  `mode` (G1.2). `check-public` accepts the states named in G1.3. The run ID
+  is drawn by `fetch` (G1.1). An unstarted run writes the result described in
+  G9.
+- **D8 Q5**: the "tool-free sessions" are G5's baseline sessions.
+- **D8 Q9**: the case-name clause as in G2. The UNRUN reason order is G8.
+- **D9**: the matrix's test code is QA's (G6).
+- **"Violated when"**: the case-name clause as in G2. Added: a session-starting
+  operation runs with the offline containment in a `live` run directory, or
+  with a real Adapter in an `offline` one (G1.2).
+- **A56 addendum 9 §8 E17**, for this run: as in G7.
+
+**AC consistency.** No AC is contradicted or narrowed.
+- AC2 says "reported UNRUN with the reason" and does not name where. After
+  the approval, the UNRUN is reported in the result file (G9). Before it,
+  there is no manifest and so no result file. The orchestrator's issue report
+  carries the closed codes. This is stated so that Product can object. It is
+  not an amendment.
+- AC10's order, revocation shown before any report, holds for the unstarted
+  run (G9).
+
+**Reserved for the maintainer (OR43), added by this addendum:** none. G5's
+baseline session adds one short non-candidate session per profile per
+preflight. It changes no manifest parameter that the maintainer approves.
+
+**Effort** (design share): small. Developer: small, added to A107 D9 (the mode
+binding, the `not-run` refusal, the baseline session and the `forbidden`
+field). QA: none.
