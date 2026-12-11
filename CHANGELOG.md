@@ -132,7 +132,6 @@ point.
 - #995: `pending-changes.sh` shows the full text of wrapped adoption
   questions by joining indented continuation lines. The `CHANGES.md`
   header describes the supported format (S42, S1078).
-
 - #1011 (#986, #985): The Claude guard `hooks/git-guardrails` refuses `pkill` and
   `killall` that select processes by name or pattern without a process group, a
   parent pid or a pidfile, because every session on a machine runs as the same
