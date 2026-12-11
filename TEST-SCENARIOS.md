@@ -18047,16 +18047,6 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Red-before-green: red on `9995c36` in all four files: (i) is not told to skip (`i: wait`), because step 3 holds no skip sentence. (ii), (iii) and (iv) already reach the waiter, as the Then requires.
 - Seam: step 3 of the four files through `test/fixtures/wf998.py`; case `test/cases/s1063_step3_no_ci_skip_needs_both_facts.sh`.
 
-<<<<<<< HEAD
-### S1077 — the check-convention skill says whether a CI workflow runs the full `./check`, and no pre-commit message names `CHANGES.md` (#979 AC3, AC6)
-**Covers:** F17
-- Given: `skills/check-convention/SKILL.md` and `hooks/pre-commit`; the sentence the maintainer accepted (decision 32, Q6c, https://github.com/TiesL/spec-driven-guardrails/issues/1017#issuecomment-7601864251): the parenthesis "(one line says whether a CI workflow runs the full `./check`)" in place of "(one line says the full `./check` runs in CI)".
-- When: both files are read as text.
-- Then: (a) the paragraph that defines `check-commit` (nine lines, from "Optional third name:" to "`CHANGES.md` `ci-commit-check`).") stands exactly once with the accepted parenthesis, the old parenthesis stands nowhere, and the skill holds exactly one "(one line says"; the paragraph is typed in the case, so "no other line of the skill changes" holds for its neighbours without a revision to compare against (AC6). (b) `hooks/pre-commit` holds no "CHANGES.md", in any of its messages, printed in a given state or not (AC3; the behaviour of each state is S144's, the bytes are S725's and S593's).
-- Controls: the accepted paragraph with a hook free of `CHANGES.md` reports nothing. Five skill mutants (the old parenthesis restored; the old parenthesis reworded with "whether"; the accepted parenthesis twice; the line before it edited; the line after it edited) and three hook mutants (`CHANGES.md` added to the check-only line, to the budget warning and to the `check-commit` block message) are each reported. A mutation that applies to nothing fails the case.
-- Red-before-green: red on `55c73dc`: the paragraph is not the accepted one and the old parenthesis stands (`AC6/paragraph`, `AC6/old-parenthesis`), and `hooks/pre-commit` names `CHANGES.md` on its line 153 (`AC3/CHANGES.md`). The eight controls are green on that base.
-- Seam: the text of the two files; case `test/cases/s1077_precommit_no_ci_claim_pointers.sh`.
-=======
 ### S1070 — every README place that names the issue templates says them as a fresh adoption leaves them: the artifact exists, or the place names both conditions, `.github/ISSUE_TEMPLATE` and `process-issue-tracking` (#996 AC1)
 **Covers:** F9, F14
 - Given: a fresh `adopt.sh` run in a project with no `.github/ISSUE_TEMPLATE` and no answer to `process-issue-tracking`, and the repository's `README.md`. The README places are not a recorded list: each paragraph or table row (outside fenced code) that mentions the issue templates (the words "issue template(s)", across a line wrap too, or `ISSUE_TEMPLATE`) is one place, so the sentence at `README.md:211-213`, the `templates/ISSUE_TEMPLATE/` row at `README.md:483` and any third place are found by the same rule.
@@ -18086,4 +18076,12 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Not in this scenario: that no `CHANGES.md` row and no `**Meaning version:**` change appears (AC5) is a diff check against the base, run by the Developer; `adopt.sh --runtime codex` itself refreshing the block stays S294, S301 and S303; the CHANGELOG's list of generated copies stays S1043.
 - Red-before-green: red on `57297aa` (`entry-missing`: no `- #1019` entry). Green once the Developer adds the entry to the `## v0.13.0` section.
 - Seam: the entry read as text through `test/fixtures/codex-dir-rule-1019.py`, command `changelog`; case `test/cases/s1074_s1075_codex_unexported_dir_one_rule.sh`.
->>>>>>> d0e557bc6118f5fd24f4737ea4f126f994a39468
+
+### S1077 — the check-convention skill says whether a CI workflow runs the full `./check`, and no pre-commit message names `CHANGES.md` (#979 AC3, AC6)
+**Covers:** F17
+- Given: `skills/check-convention/SKILL.md` and `hooks/pre-commit`; the sentence the maintainer accepted (decision 32, Q6c, https://github.com/TiesL/spec-driven-guardrails/issues/1017#issuecomment-7601864251): the parenthesis "(one line says whether a CI workflow runs the full `./check`)" in place of "(one line says the full `./check` runs in CI)".
+- When: both files are read as text.
+- Then: (a) the paragraph that defines `check-commit` (nine lines, from "Optional third name:" to "`CHANGES.md` `ci-commit-check`).") stands exactly once with the accepted parenthesis, the old parenthesis stands nowhere, and the skill holds exactly one "(one line says"; the paragraph is typed in the case, so "no other line of the skill changes" holds for its neighbours without a revision to compare against (AC6). (b) `hooks/pre-commit` holds no "CHANGES.md", in any of its messages, printed in a given state or not (AC3; the behaviour of each state is S144's, the bytes are S725's and S593's).
+- Controls: the accepted paragraph with a hook free of `CHANGES.md` reports nothing. Five skill mutants (the old parenthesis restored; the old parenthesis reworded with "whether"; the accepted parenthesis twice; the line before it edited; the line after it edited) and three hook mutants (`CHANGES.md` added to the check-only line, to the budget warning and to the `check-commit` block message) are each reported. A mutation that applies to nothing fails the case.
+- Red-before-green: red on `55c73dc`: the paragraph is not the accepted one and the old parenthesis stands (`AC6/paragraph`, `AC6/old-parenthesis`), and `hooks/pre-commit` names `CHANGES.md` on its line 153 (`AC3/CHANGES.md`). The eight controls are green on that base.
+- Seam: the text of the two files; case `test/cases/s1077_precommit_no_ci_claim_pointers.sh`.
