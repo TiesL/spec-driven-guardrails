@@ -390,6 +390,38 @@ The hook rule must be `if [ -x … ]; then exec …; fi; exit 0`, **not**
 `[ -x … ] && … || exit 0` — that second form swallows exit code 2 and
 silently disables the guard while it appears to be installed.
 
+**Name-selecting kills (#986).** In a covered role session the guard also
+refuses a `pkill` or `killall` that selects by name or pattern and is not
+restricted to a pid, a process group or a parent pid, because such a command
+can signal other sessions' processes on the same Mac. The refusal is not lifted
+by `CLAUDE_WORKFLOW_GUARDRAILS_OFF=1`, and its text names no bypass (D986-2): a
+session uses a pid, a process group or its own terminal, and the text tells it
+to keep the pid when it starts a process. The guard checks that a restriction is
+present, not that the session started what the restriction names.
+
+The block below is the one place that says what the refusal covers, what it
+does not cover and what is still `unverified`. A row says `verified` only with
+a `record:` link to a live record (surface, version, command, outcome), as F57
+requires; an installed file alone is not a claim of enforcement.
+
+<!-- BEGIN kill-guard-coverage -->
+| Row | Status |
+| --- | --- |
+| Allowed: `kill <pid>`, `kill -- -<pgid>`, `pkill` with `-g`, `-P` or `-F` (or `--pgroup`, `--parent`, `--pidfile`) and without `-v`/`--inverse`, `pgrep`, `killall -l`, text that only names the commands | allowed |
+| Claude role session started through `route-child.sh` whose working directory links SDG's `settings/session-hooks.json` (an adopted checkout): kind (a), through the project hook | covered; `unverified` until a live record |
+| Claude role session started through `route-child.sh` whose working directory does not link SDG's settings (a fresh clone, a scratch directory): kind (b), through the hook the wrapper adds (F75, D986-4) | covered; `unverified` until a live record, and only while the D986-4 condition holds |
+| Kind (b) launch whose command carries its own `--settings`: the wrapper puts its kill-hook pair first and the caller's `--settings` after it, so if Claude Code keeps only one `--settings` value, the caller's replaces the kill hook with no message | `unverified`; counted as not covered until a live record shows the hook still refuses `pkill -f <token>` with the caller's own `--settings` present |
+| Kind (b) launch where the wrapper finds no executable `hooks/git-guardrails` in its own checkout, or `python3 -I` does not run: it adds no hook, prints one stderr line and starts the child (fails open, as the guard does) | not covered |
+| Every kind (b) launch, if the D986-4 condition fails (no live record that `--settings` hooks load in `claude -p` children) | not covered, until the maintainer decides again |
+| Codex role session: sandbox, macOS seatbelt, only via `codex-role-launch.sh` (the Codex bundle copy of the guard counts for nothing in such a run) | `unverified` until the live record exists |
+| Claude session not started through `route-child.sh` that does not load the project hook (the maintainer's own, hand-started, and those of projects that did not adopt the workflow) | not covered |
+| Codex child started by `route-child.sh` directly, not through `codex-role-launch.sh` | not covered |
+| `pkill`/`killall` inside a script, fixture or program a role runs | not covered |
+| Name lookups ending in `kill`: `kill $(pgrep …)`, `pgrep … \| xargs kill`, `lsof -ti … \| xargs kill` (D986-3) | not covered, known limit |
+| The value of a restriction (`pkill -g 1`, `pkill -P 1`, `kill -9 -1`) | not checked |
+| `eval`, a command in a variable, other interpreters, a computed command name, `$( )` in an unquoted heredoc body, wrappers other than sudo/env/command/nohup/time/timeout/exec | not covered |
+<!-- END kill-guard-coverage -->
+
 ### F8 — Merge guard: no merge without review evidence and green CI
 
 Same `PreToolUse` mechanism, second case: `gh pr merge` gets blocked if the
@@ -2960,7 +2992,7 @@ claims do not establish live obedience, qualification or acceptance.
 
 ### F75 — Route process-launched model children through the Caveman proxy (issue #707)
 
-**Serves:** #707 AC1–AC12.
+**Serves:** #707 AC1–AC12; amended for #986 (D986-4), see "Kill hook for a Claude child".
 One wrapper, `route-child.sh <claude|codex> -- <command> [args...]`, owns
 routing for a pipeline stage launched as a separate model process. The
 Orchestrator session, the behavior runner, and in-session Agent-tool and
@@ -3007,7 +3039,7 @@ other versions unverified, accepted like AC8). The wrapper refuses with exit 3
 and a clear message when the proxy probe does not exit 0 (only an answer counts
 as up). There is no silent direct fallback.
 
-On a routed Claude child the wrapper makes exactly five additions: the base
+On a routed Claude child the wrapper makes exactly five routing additions: the base
 URL, the first-party flag, the loopback on `NO_PROXY` and on `no_proxy`, and the
 pass-through header, each of `NO_PROXY`, `no_proxy` and
 `ANTHROPIC_CUSTOM_HEADERS` appended to its own inherited value. A routed Codex
@@ -3025,9 +3057,9 @@ unparsable `config.toml`, a `config.toml` that sets `openai_base_url` or
 would otherwise be routed while `off` promises direct; a missing `config.toml`
 passes.
 
-Not-yes means the wrapper does nothing, and the requirement says so in every
+Not-yes means the wrapper does no routing, and the requirement says so in every
 place that mentions opting out. With the answer no, pending or absent the child
-runs unchanged: a Claude child is as direct as its parent environment, and a
+runs unchanged, but for the kill hook below: a Claude child is as direct as its parent environment, and a
 Codex child follows the user's own `config.toml`, so it is routed through the
 proxy in compress mode, without the pass-through header, whenever that config
 selects the Caveman provider. Answering `no` opts out of the wrapper's routing
@@ -3037,6 +3069,24 @@ children direct or keeping their text uncut. Only `SDG_MODEL_ROUTE=off` under a
 yes answer sends a Codex child direct (decision 4); making not-yes Codex
 children direct or pass-through is not part of F75 and would need a new
 maintainer decision, since it changes what the opt-in answer controls.
+
+**Kill hook for a Claude child (#986, D986-4).** For a `claude` child whose
+working directory does not link SDG's settings, the wrapper adds one
+`--settings` argument holding a single `PreToolUse` Bash hook,
+`git-guardrails --kills-only`, which applies F7's refusal of name-selecting
+kills and nothing else. It skips the addition where the project hook loads, so a
+call meets the refusal once. The kill hook is not routing: the wrapper adds it
+in every routing state (answer not-yes, `SDG_MODEL_ROUTE=off`, routed), and no
+answer or environment value lifts it (D986-2). This amends "not-yes means the
+wrapper does nothing" and a Claude child running unchanged under `off`: for a
+Claude child the wrapper is no longer a no-op when routing is off. The JSON is
+an argument of the child, so the wrapper still writes no file, and it adds no
+other hook and no other form of `--settings`. A `codex` child gets no kill hook
+from the wrapper. The condition is a live record that `--settings` hooks load in
+`claude -p` children (surface, version, command, outcome). Until it exists the
+route is `unverified` (F57's rule) and F7's coverage block says so; if the
+record fails, the decision returns to the maintainer and this paragraph does not
+apply.
 
 The routed child sends its credential (OAuth bearer or API key) over plain HTTP
 to whatever process answers on 127.0.0.1:8787; the probe is a bare request with

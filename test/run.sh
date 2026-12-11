@@ -17,9 +17,10 @@
 # first to the least-loaded shard; all other cases are dealt out round robin.
 # The weights file is only a cost hint: a case without a row still runs.
 # If the worker pipeline (xargs) ends before every selected case ran, for
-# example because another process signalled it, the run waits for the workers it
-# started (it never signals one), prints one message naming the pipeline, its
-# signal or status and how many cases never started, and exits non-zero (#983).
+# example because another process signalled it, the run waits for every worker
+# it forked (it looks up no process by name or pid and signals none), prints one
+# message naming the pipeline, its signal or status and how many cases never
+# started, and exits non-zero (#983, #985; A100).
 
 set -uo pipefail
 
@@ -192,15 +193,19 @@ unset TEST_SHARD
 # parallel batch leaks up to $jobs sentinel directories instead of zero.
 run_one() {
   local name="$1" case_file="$here/cases/$1.sh" sentinel status start end wall user system cpu
-  # Start marker: this worker's pid. The runner reads it after the pipeline to
-  # tell a never-started case from a started one, and to wait for the worker.
-  printf '%s\n' "$$" > "$results_dir/$name.started"
+  # Start marker. The runner reads it after the pipeline to tell a never-started
+  # case from a started one. It does not wait on it: the pipeline below returns
+  # only after every forked worker has exited, so a missing marker there means
+  # that no worker ran this case.
+  : > "$results_dir/$name.started"
   sentinel="$(mktemp -d)"
   trap 'rm -rf "$sentinel"' EXIT
   start="$(date +%s 2>/dev/null || echo absent)"
   # The keyword's stderr goes to a private file; the case's streams retain
-  # their old log destination. Bash 3.2 supplies fractional R/U/S values.
-  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$sentinel" bash "$case_file" >"$results_dir/$name.log" 2>&1; } 2>"$results_dir/$name.time-raw"; then
+  # their old log destination. Bash 3.2 supplies fractional R/U/S values. The
+  # case runs with fd 9 closed (see the pipeline below), so a process it leaves
+  # running is not waited for.
+  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$sentinel" bash "$case_file" >"$results_dir/$name.log" 2>&1 9>&-; } 2>"$results_dir/$name.time-raw"; then
     status=0
   else
     status=$?
@@ -233,27 +238,27 @@ run_one() {
 export -f run_one
 export here results_dir real_home
 
+# The runner knows its workers by a descriptor they inherit, not by a marker or
+# a name (A100). xargs gets the write end of the pipe to the last stage as fd 9;
+# the kernel copies it into every worker at the fork, so there is no instant at
+# which a worker exists without it. The last stage reads to end of file, which
+# comes only after xargs and every worker have exited, even when a signal ended
+# xargs first. Nothing writes to the pipe, so nothing can block on it. Progress
+# lines keep the runner's own stdout (fd 3); fd 3 is closed again for xargs.
+# A hung case is bounded by the caller.
 xargs_status=0
 if [ "${#names[@]}" -gt 0 ]; then
-  printf '%s\n' "${names[@]}" | xargs -P "$jobs" -I{} bash -c 'run_one "$@"' _ {}
-  xargs_status="${PIPESTATUS[1]}"
+  {
+    printf '%s\n' "${names[@]}" |
+      xargs -P "$jobs" -I{} bash -c 'run_one "$@"' _ {} 9>&1 1>&3 3>&- |
+      cat >/dev/null
+    xargs_status="${PIPESTATUS[1]}"
+  } 3>&1
 fi
 
-# worker_live <pid> <name>: true while <pid> is still the worker run_one started
-# for <name>. kill -0 sends no signal; the command line check keeps a recycled
-# pid (or a zombie) from being waited on.
-worker_live() {
-  kill -0 "$1" 2>/dev/null || return 1
-  case "$(ps -o command= -p "$1" 2>/dev/null)" in
-    *" _ $2") return 0 ;;
-  esac
-  return 1
-}
-
-# After a pipeline that ended early, workers can still be running (xargs does not
-# wait for them once it is signalled). Wait for each worker this run started
-# before reading any result; never signal one. On a normal run every worker is
-# already gone, so this costs no process. A hung case is bounded by the caller.
+# Every worker that was forked has exited by now. A case without a marker was
+# never given to a worker; a case with a marker and no status was started and
+# ended without one (its worker was killed).
 never_started=0
 unfinished=0
 unfinished_names=""
@@ -263,12 +268,6 @@ if [ "${#names[@]}" -gt 0 ]; then
       never_started=$((never_started + 1))
       continue
     fi
-    pid=""
-    IFS= read -r pid < "$results_dir/$name.started" || :
-    case "$pid" in
-      ''|*[!0-9]*) ;;
-      *) while worker_live "$pid" "$name"; do sleep 0.1; done ;;
-    esac
     if [ ! -e "$results_dir/$name.status" ]; then
       unfinished=$((unfinished + 1))
       unfinished_names="$unfinished_names $name"

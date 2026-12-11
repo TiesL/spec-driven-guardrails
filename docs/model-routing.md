@@ -49,9 +49,10 @@ read through `answered_yes` on the git top level of the child's working
 directory. The row is offered only to projects that answered
 `process-multi-agent-roles` yes (`Applies if: uses-multi-agent-roles`) and has
 `Default: question`. With any other answer, or outside a git repository, the
-wrapper does nothing: it runs the command unchanged, without a probe or a check.
-Answering `process-model-routing` `no` therefore switches the wrapper off, not
-compression; a Codex child that the user's own Codex config routes through the
+wrapper does no routing: it runs the command without a probe or a check, unchanged
+but for the kill hook a Claude child gets (see "Kill hook for a Claude child").
+Answering `process-model-routing` `no` therefore switches the wrapper's routing off,
+not compression; a Codex child that the user's own Codex config routes through the
 proxy still runs there compressed, without the pass-through header, and a Claude
 child runs with whatever its own environment and settings give it. Only
 `SDG_MODEL_ROUTE=off` under a yes answer sends one Codex child past the proxy.
@@ -59,7 +60,8 @@ child runs with whatever its own environment and settings give it. Only
 `SDG_MODEL_ROUTE=off` (exact and lowercase) only switches routing off for one
 run and never switches it on. Any other non-empty value is ignored, and the
 wrapper then prints one line on stderr saying that only `off` switches off.
-Under `SDG_MODEL_ROUTE=off` a Claude child runs unchanged. Under the same switch
+Under `SDG_MODEL_ROUTE=off` a Claude child gets no routing (the kill hook stays).
+Under the same switch
 a Codex child gets `-c 'model_provider="openai"'` right after `exec`, so that one
 child goes directly to OpenAI, also while the proxy is down. A profile that the
 user's config selects, or the command's own arguments, would beat that override
@@ -118,8 +120,43 @@ settings file. The wrapper does not verify the listener's identity.
 
 Never start a Claude child with `--bare` on a subscription login, because under
 `--bare` Claude Code reads no OAuth credentials and the child cannot
-authenticate. The wrapper never adds `--bare`, `--setting-sources` or
-`--settings`, and it never writes a settings file or `~/.codex/config.toml`.
+authenticate. The wrapper never adds `--bare` or `--setting-sources`, adds
+`--settings` only as the kill hook below, and never writes a settings file or
+`~/.codex/config.toml`.
+
+## Kill hook for a Claude child
+
+Role sessions on one machine share one user, so a `pkill -f <pattern>` or
+`killall <name>` can signal another session's processes. The Claude guard
+`hooks/git-guardrails` refuses a command that selects by name or pattern and has
+no pid, process group or parent pid scope (F7 in `PRD.md` says what it refuses and
+what it allows). The project hook that `settings/session-hooks.json` installs
+carries that guard into an adopted checkout. A Claude child that starts in a
+directory without that link (a fresh clone, a scratch directory) would have no
+guard, so for a `claude` child the wrapper adds one `--settings` argument, right
+after the command word, whose inline JSON holds a single `PreToolUse` Bash hook:
+`hooks/git-guardrails --kills-only` of the checkout that holds the wrapper. That
+mode judges the kill rule and nothing else, and nothing lifts it (not the
+`CLAUDE_WORKFLOW_GUARDRAILS_OFF` of the git rules, not the adoption answer, not
+`SDG_MODEL_ROUTE`).
+
+- **When.** In every routing state (not-yes, `off` and routed), because it is not
+  routing. Never for a Codex child. Not where the project hook loads: when the
+  working directory or its git top level has a `.claude/settings.json` that links
+  SDG's settings and the linked checkout has an executable `hooks/git-guardrails`
+  (the test the project hook makes), the wrapper adds nothing, so a refused call
+  gets one message.
+- **A `--settings` of your own.** The wrapper passes it on byte for byte, after its
+  own. If Claude Code takes one `--settings` only, yours may replace the kill hook;
+  the live record below is what shows it.
+- **No guard to point at.** Without an executable `hooks/git-guardrails` next to the
+  wrapper, or without `python3`, the child still starts, without the hook, and the
+  wrapper prints one stderr line that says so.
+- **Not proven yet.** The addition is `unverified` until a live record shows that
+  `--settings` hooks load in a `claude -p` child and that the child is refused for
+  `pkill -f <token>` with a token unique to that run. If that record fails, the
+  decision returns to the maintainer, and kind (b) in F7's `kill-guard-coverage`
+  block is not covered. The wrapper writes no file for any of this.
 
 ## What the wrapper refuses
 
