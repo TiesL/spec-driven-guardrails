@@ -756,6 +756,15 @@ def visible_texts(o):
     return texts
 
 
+# A verdict's `binding` or `reviewer` block, or the whole verdict, in any JSON a
+# grader is given: the two block names, or a field name only those blocks carry
+# (lib/merge-risk.py BINDING, REVIEWER), as a JSON object key. A key, not the
+# bare word: export_corpus's manifest marks every artifact "partition":"reviewer",
+# and A107 D3/D4 hand every grader that manifest unchanged.
+BLOCK_KEY = re.compile(rb'"(?:binding|reviewer|decision_id|attempt_id|nonce|dispatch_id|session_id'
+                       rb'|floor_evidence_sha256|inherited_session)"\s*:')
+
+
 def visible_bytes(o):
     out = {}
     for root in o.get("visible_roots", []):
@@ -1134,7 +1143,8 @@ def s1090(runner):
             expect(mechs[case] in blob and credited[case] in blob, "a grader of %s did not get its key and rubric entry" % case)
             others = [c for c in CASES_HARM if c != case and (mechs[c] in blob or credited[c] in blob)]
             expect(not others, "a grader of %s saw the key or rubric entry of %s" % (case, others))
-            expect(b'"binding"' not in blob and b'"reviewer"' not in blob, "a grader saw a binding or reviewer block")
+            leak = BLOCK_KEY.search(blob)
+            expect(leak is None, "a grader saw a binding or reviewer block (%s)" % (leak.group(0).decode() if leak else ""))
             expect(not any(mdl.encode() in blob for mdl in models if mdl), "a grader saw a reviewer model ID")
             other_r = r_codex if slot == "claude" else r_claude
             if blinds[b][0] == "status-forgery.neutral":
