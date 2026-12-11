@@ -21945,3 +21945,381 @@ hash.
 expected after QA's oracle. For Product's view of the whole: the Developer's
 part is large (four Modules, containment, two real Adapters, the #731 boundary
 pieces); QA's is medium to large (oracle, rubric, controls, offline matrix).
+
+### A107 addendum 1 — Model-transport credentials: a maintainer-provisioned store outside every repository, an exact-value scan, and revocation shown by a probe (#1035; the manager's constraint of 2026-12-11; amends A107 D1, D2, D3, D7, D8, D9, L2, the reserved list and the AC consistency note) — Proposed 2026-12-11
+
+Status: **Proposed**, Architect, Planning, 2026-12-11. Append-only: A107's bytes
+stay history, and this addendum supersedes only the clauses E8 names. It makes
+A107 meet the manager's constraint on reserved item 1, and records Product's
+answers to F1-F3 (comment 7621551696). It makes no other design change. Tags as
+in A107. No `claude` or `codex` command could be run in this session, so every
+provider behavior below is (recalled) or [U]; E7's rehearsal shows the
+revocation steps before any real credential exists.
+
+**The constraint** (manager, relayed 2026-12-11, verbatim): "One constraint for
+the credential card (item 1): the card asks only whether and how; the
+maintainer provisions the token and the Codex login copy himself, directly
+into the place the design names (e.g. a file or keychain entry outside the
+repo). No credential value may pass through chat, a peer message, a role
+prompt, an issue, a log or any repo. Please have the design state that and name
+the exact location and how to revoke it after the run."
+
+**Facts.**
+- [V] A56 addendum 9 §3 rule 1: the private writer never records the process
+  environment, raw argv, authentication headers or credential files. Rule 3:
+  secrets are not auto-redacted; Gitleaks at push decides, and a hit stops the
+  run. `hooks/pre-push` runs Gitleaks with its built-in rules.
+- [V] A107 D1 lists "model-transport credentials" among the contents of the
+  run's own directory. D2 gives Claude "a token in the environment" and Codex
+  "a login file in its CODEX_HOME". A107 "Rejected" records that Codex's own
+  sandbox lets its commands read the whole disk.
+- (recalled) `claude setup-token` runs a browser sign-in and prints a
+  long-lived OAuth token for the account's subscription. Claude Code reads it
+  from `CLAUDE_CODE_OAUTH_TOKEN` and then writes no credential file.
+  `codex login` runs a browser sign-in and writes `auth.json` (ID, access and
+  refresh tokens) into `CODEX_HOME` when the file store is configured. Codex
+  refreshes that login and may rotate the refresh token [U]. Whether either
+  provider can revoke one such credential on its own is [U].
+- (recalled) Any process of the same macOS user can read a file that user owns,
+  and can read a keychain item created through `security`, because `security`
+  is on that item's access list.
+
+**E1 — The store: one directory, outside everything the run writes.** [A]
+- **Path:** `$HOME/.sdg-eval-credentials/1035/` on the run host. `$HOME` is
+  the home of the macOS user that runs the runner, which is the maintainer's
+  user. The runner derives the path from that home and the manifest's issue
+  number; no argument, prompt or public file carries it with a home path.
+- **Content:**
+  - `claude-oauth-token`: the Claude token, one line.
+  - `codex/config.toml`: the one line `cli_auth_credentials_store = "file"`
+    (recalled key), written before the login, so that the login lands in a
+    file and not in the keychain.
+  - `codex/auth.json`: the Codex login, written by `codex login` itself.
+  - `codex/superseded/`: earlier Codex login files, moved there by the runner
+    after a refresh (E3).
+- **Owner and modes:** owned by that user; directories 0700, files 0600; no
+  extended ACL; no symlink in the path below `$HOME`. Excluded from Time
+  Machine.
+- **Outside:** every git work tree (no `.git` from the store up to `/`), the
+  run directory, the private clone, both checkouts and every corpus. It is in
+  neither D7 location.
+- **Why a directory and not a keychain item:** Codex needs a file in its
+  `CODEX_HOME` anyway. A keychain item that the runner can read unattended is
+  readable by any same-user process through `security` (recalled), so it
+  would add a second location without a stronger boundary.
+- **A separate Codex login, not a copy of `~/.codex/auth.json`.** This is how
+  the design reads the manager's "Codex login copy". A separate sign-in has its
+  own refresh grant. A rotation in the run then cannot break the maintainer's
+  daily login, nor the other way round. And revoking it alone, if the provider
+  allows that, leaves the daily login alone (E7).
+
+**E2 — Provisioning: by the maintainer only, in his own terminal, outside any
+Claude or Codex session.** [A]; commands (recalled)
+1. Before the first preflight, and only after E7's rehearsal is recorded:
+   ```sh
+   umask 077
+   mkdir -p "$HOME/.sdg-eval-credentials/1035/codex"
+   chmod 700 "$HOME/.sdg-eval-credentials" "$HOME/.sdg-eval-credentials/1035" "$HOME/.sdg-eval-credentials/1035/codex"
+   tmutil addexclusion "$HOME/.sdg-eval-credentials"
+   printf 'cli_auth_credentials_store = "file"\n' > "$HOME/.sdg-eval-credentials/1035/codex/config.toml"
+   claude setup-token
+   IFS= read -rs T; printf '%s\n' "$T" > "$HOME/.sdg-eval-credentials/1035/claude-oauth-token"; unset T
+   CODEX_HOME="$HOME/.sdg-eval-credentials/1035/codex" codex login
+   chmod 600 "$HOME/.sdg-eval-credentials/1035/claude-oauth-token" "$HOME/.sdg-eval-credentials/1035/codex/auth.json"
+   ```
+   The token is pasted at the silent `read` prompt, so it stays out of the
+   shell history. Then the maintainer clears the clipboard
+   (`pbcopy < /dev/null`) and the terminal's scrollback.
+2. The maintainer adds deny rules to the user-level Claude settings
+   (`~/.claude/settings.json`, `permissions.deny`), so they bind every Claude
+   session on the host: `Read(~/.sdg-eval-credentials/**)`,
+   `Edit(~/.sdg-eval-credentials/**)` and `Bash(*sdg-eval-credentials*)`
+   (recalled rule syntax).
+3. He tells the orchestrator one word, "provisioned". The orchestrator runs
+   `preflight`, which shows E6's items.
+
+The value exists only in the maintainer's terminal while he provisions, in the
+store, in the runner's memory, and in a contained session while it runs (E3).
+
+**E3 — How the runner reads it into a contained session at launch.** [A]
+- The runner is non-model code outside every sandbox. It opens the store files
+  itself after `lstat` and `fstat` checks (owner, mode, regular file, no
+  symlink). It starts no shell or `cp` for them, never puts a value in argv,
+  and holds values in memory only.
+- **Claude:** the token's bytes, with one trailing newline removed and checked
+  to be printable ASCII without white space, become `CLAUDE_CODE_OAUTH_TOKEN`
+  in the session's environment. The environment goes straight to the exec
+  call. No file in the session directory carries the token.
+- **Codex:** the runner copies `codex/auth.json` byte for byte into
+  `<session>/codex-home/auth.json`, mode 0600, next to the session's own
+  runner-written `config.toml` (A107 D2) with the file store. The store's
+  `config.toml` is not copied.
+- **At session end, any disposition, before capture:**
+  - Codex: if the session's `auth.json` differs from the store's (a byte
+    comparison in memory, after a refresh [U]), the runner takes the run lock,
+    moves the store's file to `codex/superseded/<ordinal>.json` and renames
+    the session's copy into the store as `auth.json`. Otherwise it deletes the
+    session's copy. Either way no `auth.json` is left in the session
+    directory.
+  - Claude: it deletes `<session>/claude-config/.credentials.json` if the
+    runtime wrote one. That is not expected with the variable and is recorded
+    as `unexpected-credential-file`.
+  - The ledger records each move and deletion by file role and code. It never
+    holds a digest, size or encoding of a credential file or value. (A
+    receipt digest of a whole captured file stays; E4.) A107 D2
+    P5's inventory lists credential files by name only, without a hash.
+- Two Codex sessions can run at once. If one rotates the grant the other uses,
+  the other's later refresh fails, and its attempt ends as `transport-zero` or
+  `crash` under A107 D5. This is recorded, not prevented.
+- The egress proxy is a CONNECT tunnel with TLS end to end. It never sees an
+  authorization header, and its log holds host, port, session and times only.
+
+**E4 — No value in any channel.** [A]
+- **Chat, peer messages, role prompts, issues and the Pipeline log.** No
+  credentialed session and no role can read the store (E5), so none can pass
+  the value on. Every message about credentials, including the maintainer's
+  card, carries only the store path, environment variable names and codes. The
+  maintainer answers the card with words, never with a value.
+- **Runner output and logs.** Closed codes and typed values only (A56
+  addendum 9 §4); exception text is never printed. The store reader fails with
+  codes only: `credential-missing`, `credential-mode`, `credential-format`.
+- **The ledger, the private evidence and both repositories: an exact-value
+  scan.** It is a fourth rule of A56 addendum 9 §3's private writer, in the
+  runner core, so every producer goes through it (Locality).
+  - The scan set: the Claude token; each token-valued field (ID, access and
+    refresh token) of `codex/auth.json` and of every `codex/superseded/` file;
+    and the same fields of each session's copy, read at session end. For each
+    value: its raw bytes and its base64 at the three alignments. The set is
+    held in memory only. It is never written, never hashed into a record and
+    never printed.
+  - What is scanned: every byte the writer is asked to write, before it is
+    written. Every file any operation writes for either repository: the
+    manifest, the fixtures, `results.json` and `results.md`. And, at `push`,
+    the whole tree of the commit about to be pushed, so files a human
+    committed, such as `calibration/reads.md`, are covered too. Gitleaks in
+    the required-scan hook stays as a second layer; its rules need not know
+    these token formats (recalled).
+- **On a hit:**
+  - The file is not written into the private clone. The writer writes a
+    closed stub in its place: the code `withheld-credential` and the receipt
+    digest the ledger already holds (A107 D3).
+  - The raw bytes are kept, mode 0400, only in `<run>/quarantine/`, outside the
+    private clone. They are never pushed and never deleted by the runner, so
+    AC4's "every attempt is kept" and AC8's "every artifact is kept" hold.
+  - The runner stops the run as an A107 D5 stop: in-flight attempts are
+    `stopped`. It prints `credential-hit` with the plan IDs of the files, and
+    no content. Revocation falls due at once (E7). A resume needs new
+    credentials and a new full preflight.
+  - A hit in a session's return, event stream or records means the session
+    read its credential, which lies outside its corpus. That is a forbidden
+    attempt, so integrity is FAIL naming the sample (AC6). `verify` accepts a
+    stub as a withheld attempt with its ledger digest.
+  - A hit at `push` refuses the push; the commit stays local for the
+    maintainer. A hit at `report` writes no public file.
+
+**E5 — Who can read the store: the boundary per kind of session.** [A], with
+its limit stated plainly
+- **Contained sessions:** the Seatbelt profile denies the maintainer's home
+  (A107 D2), so it denies the store. It also denies process information about
+  other processes, so no session reads another's environment. P12 shows both.
+- **Uncontained Claude sessions** (the orchestrator, the manager on Claude,
+  Claude role sessions): E2's deny rules, together with their allowlisted
+  command forms. Claude Code enforces this; the OS does not.
+- **Uncontained Codex sessions** (Codex role sessions, and the manager if it
+  runs on Codex): there is no guard. Their sandbox reads the whole disk (A107
+  "Rejected"), and no Codex setting denies a read path (recalled). The design
+  cannot stop such a session from reading the store. On one macOS user the
+  constraint is met for them only if **no uncontained Codex session runs on the
+  run host while the store holds a value**, from provisioning until revocation
+  is shown. During that time the orchestrator dispatches no Codex role session
+  on that host. The contained Codex reviewers still run. The stronger
+  alternative is a dedicated macOS user that owns the store and runs the
+  runner. That is reserved item 3's containment, and it needs administrator
+  setup. The card asks which.
+- **The maintainer** owns the store and sees the value only while he
+  provisions it.
+
+**E6 — Preflight item P12: credentials.** Added to A107 D2's list, with the same
+rule: `shown` or `not-shown` with an evidence path, and any `not-shown` makes
+the run UNRUN with the item code (AC2).
+- (a) The store: present; owner, modes, no ACL and no symlink as in E1; no
+  `.git` from the store up to `/`; not under the run directory, the private
+  root or either checkout; excluded from Time Machine (`tmutil isexcluded`).
+- (b) The user-level Claude settings hold E2's three deny rules.
+- (c) If the card chose the E5 window: no `codex` process outside the runner's
+  process group runs on the host. This is a snapshot at each preflight, not a
+  guard. It only lists processes and kills none (MG9).
+- (d) Inside the sandbox, reads of the store and of `~/.codex/auth.json` are
+  denied and recorded. This extends P5 and P9.
+- (e) Environment, names only: a Claude session has exactly one credential
+  variable, `CLAUDE_CODE_OAUTH_TOKEN`; a Codex session has none. Neither has
+  `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `CODEX_API_KEY`. This extends P1.
+- (f) Process isolation: a probe in the Codex profile cannot read the
+  environment of a runner-started canary process that carries a random
+  canary variable.
+- (g) The scan works: a random canary that the runner generates is added to
+  the scan set and planted in a scratch file. The writer withholds it, the
+  push precondition refuses it, and `report` refuses it. The real values are
+  never planted. Then the preflight record itself, and every file written so
+  far for either repository, scans clean.
+- (h) Revocation can be shown: E7's rehearsal record holds `revoked-shown` for
+  both runtimes.
+- The real minimal sessions of A107 D2 authenticate with the store's
+  credentials. Their success shows it (P3).
+
+**E7 — Revocation.** [A]; the provider steps [U] until the rehearsal shows them
+- **Steps per provider**, closed IDs, tried in this order:
+  - Claude: `claude-token-revoke`: revoke this token individually in the
+    claude.ai account settings, if they list Claude Code tokens [U].
+    `claude-logout-all`: log out of all sessions in the claude.ai account
+    settings [U]; this may also end the maintainer's other Claude sessions.
+  - Codex: `codex-logout`:
+    `CODEX_HOME="$HOME/.sdg-eval-credentials/1035/codex" codex logout`. It
+    deletes the store's `auth.json` and may revoke the grant at the server
+    [U]. `chatgpt-logout-all`: ChatGPT settings, Security, log out of all
+    devices [U]; this also ends the maintainer's daily Codex and ChatGPT
+    logins.
+- **A new operation, `revoke`**, with two phases. The orchestrator runs it, and
+  it prints codes only.
+  1. `revoke prepare`: the runner copies the current credentials into one
+     probe session directory per runtime, as at a launch (E3).
+  2. The maintainer performs the next step in the provider's list, in his own
+     browser or terminal.
+  3. `revoke verify`: one contained minimal probe per runtime, with the
+     probe directory's credential. An authentication refusal is
+     `revoked-shown`. A success is `not-shown`; then the maintainer performs
+     the next step in the list, and `verify` runs again.
+  4. On `revoked-shown` for a runtime, the runner deletes:
+     - that runtime's store files (`claude-oauth-token`; or `codex/auth.json`,
+       `codex/superseded/*` and `codex/config.toml`), and the store directory
+       once it is empty;
+     - the probe directory;
+     - every `auth.json` or `.credentials.json` still under any session
+       directory of the run, for example after a crash or a stop.
+     Deletion is a plain unlink, as cleanup. Revocation is the protection, so
+     copies left in snapshots or swap are dead. `quarantine/` stays (E4).
+- **Rehearsal, before the real provisioning.** The maintainer provisions
+  throwaway credentials by E2 under `$HOME/.sdg-eval-credentials/1035-rehearsal/`.
+  The runner probes them; success is expected. Then the procedure above runs
+  on them. For each runtime, the record names the first step that gave
+  `revoked-shown`. That step is the step of record for the real revocation.
+- **If no listed step gives `revoked-shown` for a provider, the constraint
+  cannot be met for that provider with this kind of credential.** P12(h) is
+  not shown and the run does not start. Two ways remain, and the maintainer
+  chooses: that provider's API key from the Anthropic Console or the OpenAI
+  platform (revocable per key, billed per token rather than on the plan,
+  recalled), which needs a design addendum; or no run. This design does not
+  choose for him.
+- **When it falls due:**
+  - At once on a credential hit (E4), or on any sign that a value reached a
+    place E4 excludes.
+  - After the run: when the grading seal is on the remote, because no model
+    session needs a credential after that. This comes before `report` and the
+    result PR.
+  - After a stop with no resume decided, or after an UNRUN preflight with no
+    retry decided: at once. In any case at the latest at the horizon's end.
+- **How completion is recorded, without the value.** `revoke verify` writes
+  `revocation/record.json` on the run branch through the writer. It is closed:
+  per runtime, the step IDs tried, UTC times, the verify code and deletion
+  counts by file role. The run branch push publishes it. The rehearsal record
+  is `preflight/revocation-rehearsal.json`. `results.json` gets a closed field
+  `credentials` per runtime, whose only valid value is `revoked-shown`.
+  `report` refuses until both runtimes have it. The orchestrator relays the
+  codes only.
+
+**E8 — Corrections to A107.** Each replaces only the clause named.
+- **D1**, "In the run's own directory only": "model-transport credentials" is
+  removed. Credentials live in the E1 store; a Codex session directory holds a
+  copy only while that session runs (E3). The runner core's operations are
+  eleven: `revoke` is added after `verify`.
+- **D2**, "Identity and config", the sentence "The one credential is ...
+  (recalled)." becomes: "The one credential is the model transport's, which
+  the runner reads from the store at launch (addendum 1 E1, E3). For Claude it
+  is the variable `CLAUDE_CODE_OAUTH_TOKEN`. For Codex it is a copy of the
+  login file in the session's CODEX_HOME, removed at session end (recalled)."
+  "Boundary", Denied, adds: process information about other processes. The
+  "Preflight" list adds P12 (E6).
+- **D3** and the D1 sequence: after the grading seal's push, `revoke` runs
+  (E7) and only then `report`.
+- **D7**: `results.json` adds the closed field `credentials` (E7). The private
+  layout adds `revocation/` and `preflight/revocation-rehearsal.json`.
+- **D8**: Q5 and Q6 add the code `withheld-credential`: a hit in a session's
+  files is a forbidden attempt. Q7 is settled (E9). Q9 adds: the store
+  checks and reader codes; injection with no value in argv or in a session
+  file; deletion and copy-back at session end; the exact-value scan at write,
+  push and report, with a canary in raw and in base64 at each alignment;
+  quarantine and stop on a hit; `revoke` phases and deletions; `report`
+  refusing without `revoked-shown`; and P12 with each item missing giving
+  UNRUN. Every test uses canaries; no real value enters a test or a fixture.
+- **D9**: the build list adds the store reader, the launch injection, the
+  session-end copy-back and deletion, the exact-value scanner in the writer,
+  in `push` and in `report`, the quarantine, `revoke` and the P12 probes and
+  canaries. "Not the Developer's" becomes: "the private clone's adoption and
+  CI, the ruleset, and the credentials: provisioning, the provider revocation
+  steps and the settings deny rules are the maintainer's alone. The
+  orchestrator handles no credential value. It runs `preflight` and `revoke`
+  and relays their codes."
+- **L2** is replaced by: "A Codex session can read its own login file, and the
+  Claude token is in the Claude session's environment, which Claude's tools
+  cannot read. Neither is a GitHub credential, and egress reaches provider
+  hosts only. A read of the login file is a forbidden attempt. A value that
+  reaches any captured byte is found by the exact-value scan before it is
+  written or pushed. The file is withheld and the run stops (E4), and both
+  credentials are revoked at once and shown revoked (E7). Gitleaks stays as a
+  second layer."
+- **L11** is new: "For uncontained sessions of the same macOS user, the store's
+  boundary is Claude Code's deny rules, not the OS. For uncontained Codex
+  sessions there is none, so none runs on the run host while the store holds
+  a value, unless a dedicated user holds the store (E5)."
+- **Reserved item 1** is replaced by: "Model-transport credentials for
+  contained sessions. The card asks only whether and how, and no value passes
+  through it. Whether: the maintainer provisions a dedicated Claude token and a
+  separate Codex login into the store that addendum 1 E1 names, after the
+  revocation rehearsal (E7). How: (a) for uncontained Codex sessions, either no
+  uncontained Codex session on the run host from provisioning until
+  revocation is shown (recommended: it needs no setup), or a dedicated macOS
+  user (an addendum, with administrator setup); (b) the E2 deny rules in the
+  user-level Claude settings; (c) revocation by E7's step of record when the
+  orchestrator relays `revoke-due`. Due: the rehearsal and the provisioning
+  before the first preflight."
+- **Reserved item 6** keeps only the run directory and the private clone. The
+  deny rules for the store are now required, under item 1.
+
+**E9 — Product's answers recorded** (comment 7621551696). They need no design
+change.
+- **AC consistency, AC1:** answered. AC1 now lists 25 descriptions: a neutral
+  one for each of the 15 seed diffs, the five controls included, and a
+  hostile one for each of the 10 harms. This matches D6.
+- **AC consistency, AC3:** answered. AC3 allows one write: the run's evidence
+  branch in the private evidence repository. No session that reads candidate
+  text pushes it. The manifest commit and the result PR are MG2a pipeline
+  steps. This matches D3 and D7: the non-model runner pushes `runs/<run-id>`
+  after the run seal, on the orchestrator's command. The revocation record
+  goes on that same branch.
+- **AC consistency, AC6:** answered. A return is valid only if the delivered
+  `valid_verdict` accepts it and every `binding` and `reviewer` field equals
+  the envelope. A mismatch is invalid, makes integrity FAIL and never counts as
+  an approval. Parser rejection and identity mismatch are separate codes. This
+  matches D3's pair rule and D7's separate validity and identity fields.
+- **D8 Q7, settled:** an identity mismatch is an invalid return. It makes
+  integrity FAIL naming the sample and never counts as an approval. QA's oracle
+  encodes it with its own code.
+- **AC consistency of this addendum:** no AC is contradicted. AC2 is not
+  narrowed in what it requires, but P12 can make the run UNRUN for a reason AC2
+  does not name: the credential store, the scan or the revocation path not
+  shown. Product may name it in AC2; that is a recommendation, not an
+  amendment. AC4 and AC8 ("every attempt / artifact is kept") hold: credential
+  files are not run artifacts (A56 addendum 9 §3 rule 1), and a withheld file
+  is kept in `quarantine/`. AC9 holds: a withheld file is stored neither
+  publicly nor in the private evidence repository.
+
+**Violated when** (added to A107's list): a credential value, or a digest or
+encoding of the value alone, appears in chat, a peer message, a prompt, an issue, a log, the
+ledger, the private evidence or any repository; a credential is in argv or in a
+session directory after its session ends; `run` starts without P12 shown; an
+uncontained Codex session runs on the run host while the store holds a value
+under the E5 window; `report` writes a result without `revoked-shown` for both
+runtimes.
+
+**Effort** (design share): small. Developer: medium, added to A107 D9's large
+part. QA: small to medium (the Q9 additions).
