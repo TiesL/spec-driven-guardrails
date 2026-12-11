@@ -15182,8 +15182,10 @@ repeated slug gets `-1`, `-2` in document order.
 - Then (production preservation for #806): compare nonblank, non-comment
   lines in `check-traceability.sh`, its template twin and
   `templates/check-pr-issue-link.sh` to the SHA-256 recorded in the case for
-  each script's executable lines, taken from the release head
-  `9f926b99f9ef8b3131c1610ebd184b87c2737e0f` (#991: #760 rewrote both
+  each script's executable lines, taken from the #916 head
+  `68bd0f474fda225edc4766a8544cc3a54585aca5` (PR #1044, the traceability text
+  accepted in Decision 34; #991 first pinned the release head
+  `9f926b99f9ef8b3131c1610ebd184b87c2737e0f`: #760 rewrote both
   traceability scripts on the release branch after the integration base
   `7c0abdf73436edef40482ae3bfc73af2bf30eaa1`, so that base no longer fits
   them; `templates/check-pr-issue-link.sh` has the same executable lines at
