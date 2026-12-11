@@ -128,13 +128,10 @@ point.
   that an empty `CI` counts as unset. It used to say "a set `CI`", but the
   scaffolded `check-traceability.sh` accepts the marker when `CI` is an empty
   string. The script is unchanged, so adopters need no refresh (S990, S994).
-<<<<<<< HEAD
 - #916: `check-traceability.sh` (the scaffolded template and the byte-identical root copy) now reports a `**Covers:**` line with nothing after the label by file, line and text; no longer reads a `**Covers:**`, `**Covered by:**` or near-miss line inside a fenced code block, so a code example gives no finding, counts for no coverage and neither satisfies nor breaks a pending marker; and names a `PRD.md` or `TEST-SCENARIOS.md` that exists but cannot be read and exits 1, where it used to read it as empty and print `traceability: ok`. These changes ship with #760's in the same refresh of the scaffolded copy: an existing copy keeps the old behavior until it is refreshed, and the refresh steps are the ones in the paragraph that ends this section. Link 2 (`skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py`) now reads scenario headings as link 1 does: `### S5: x`, `### S5. x` and `### S5—x` are IDs and a heading inside a fenced code block is not. Link 2 runs from the checkout; a Codex hook bundle holds copies of both files.
-=======
 - #995: `pending-changes.sh` shows the full text of wrapped adoption
   questions by joining indented continuation lines. The `CHANGES.md`
   header describes the supported format (S42, S1078).
->>>>>>> origin/release/1017-v0-13-0-close-out
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
