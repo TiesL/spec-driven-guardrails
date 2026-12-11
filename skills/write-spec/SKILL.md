@@ -68,7 +68,7 @@ Under a `PRD.md` ID heading, Product may put `**Covered by:** pending (#<issue>)
 
 The marker is accepted only when three things hold in the project:
 
-- **Commit time only.** Only a run of `./check-traceability.sh --allow-pending .` accepts the marker. Promotion, CI and merge runs reject it, and a set `CI` environment variable keeps it rejected even with the flag.
+- **Commit time only.** Only a run of `./check-traceability.sh --allow-pending .` accepts the marker. Promotion, CI and merge runs reject it, and a non-empty `CI` environment variable keeps it rejected even with the flag (an empty `CI` counts as unset).
 - **A current `check-traceability.sh`.** `adopt.sh` never overwrites an existing copy, so a project adopted before the marker existed runs a copy that has no `--allow-pending`. Refresh it from the spec-driven-guardrails checkout, where `<guardrails>` stands for that checkout; the header of `check-traceability.sh` repeats these steps:
   - `diff -u <guardrails>/templates/check-traceability.sh check-traceability.sh` shows your local edits;
   - `cp <guardrails>/templates/check-traceability.sh check-traceability.sh && chmod +x check-traceability.sh` replaces the copy, so the copy discards your local edits;

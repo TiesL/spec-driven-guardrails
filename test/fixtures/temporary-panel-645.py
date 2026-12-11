@@ -2628,6 +2628,12 @@ HOOK695 = tuple((old.encode(), new.encode()) for old, new in
                 json.loads((ROOT / 'test/fixtures/backlog-695-substitutions.json').read_text())
                 ['changes']['hooks/pre-commit'])
 assert len(HOOK695) == 1, '593/D8: exactly one #695 native hook pair'
+# #979 (A104 decision 3; maintainer decision 32): three literal count-1 hook pairs
+# applied after the #695 pair; the hook stays whole-file pinned.
+HOOK979 = tuple((old.encode(), new.encode()) for old, new in
+                json.loads((ROOT / 'test/fixtures/backlog-979-substitutions.json').read_text())
+                ['changes']['hooks/pre-commit'])
+assert len(HOOK979) == 3, '593/979: exactly three #979 native hook pairs'
 
 
 def at_base(path):
@@ -2715,7 +2721,7 @@ def preservation_checks():
         if data is None:
             return None
         data = WIP706['controls'](path, data)
-        return apply_pairs(data, HOOK695) if path == 'hooks/pre-commit' else data
+        return apply_pairs(apply_pairs(data, HOOK695), HOOK979) if path == 'hooks/pre-commit' else data
 
     def byte_problems(released, subs, overrides=None):
         """Diagnostics for every pinned path (candidates minus released),
@@ -2757,6 +2763,13 @@ def preservation_checks():
             check(expected is not None, '593/D8/hook-pair/applies-once')
             if expected is None:
                 continue
+            before979 = expected
+            for index979, (old979, _new979) in enumerate(HOOK979):
+                check(expected.count(old979) == 1, '593/979/hook-pair/count-1/' + str(index979 + 1))
+            expected = apply_pairs(expected, HOOK979)
+            check(expected is not None, '593/979/hook-pair/applies-once')
+            if expected is None:
+                continue
         digest = hashlib.sha256(expected).digest()
         oracle = lambda data, digest=digest, path=path: [] if hashlib.sha256(data).digest() == digest else ['593/protected-byte/' + path]
         check(not oracle(expected), 'preserved assertion green at merge base ' + path)
@@ -2764,6 +2777,11 @@ def preservation_checks():
         rejects(oracle, actual, actual + b'\n', '593/protected-byte/' + path)
         if path == 'hooks/pre-commit':
             rejects(oracle, expected, before695, '593/D8/hook-pair/omitted')
+            rejects(oracle, expected, before979, '593/979/hook-pair/omitted')
+            for index979, (old979, new979) in enumerate(HOOK979):
+                tag979 = str(index979 + 1)
+                rejects(oracle, expected, expected.replace(new979, old979, 1), '593/979/hook-pair/this-omitted/' + tag979)
+                rejects(oracle, expected, expected.replace(new979, flip(new979), 1), '593/979/hook-pair/wrong/' + tag979)
             rejects(oracle, expected, expected.replace(new695, flip(new695), 1), '593/D8/hook-pair/wrong')
             rejects(oracle, expected, expected+b'!', '593/D8/hook-pair/extra-byte')
         for index, (old706, new706) in enumerate(WIP706['TABLE'].get(path, [])):

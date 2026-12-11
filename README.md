@@ -209,8 +209,10 @@ cd /path/to/your/project
 ```
 
 This symlinks `CLAUDE.md`, `.claude/settings.json` and the skills into the project, installs
-the native git hooks, and scaffolds `PRD.md`/`TEST-SCENARIOS.md`/issue templates if they don't
-already exist. The symlinks are created locally and never committed: a project lives at a
+the native git hooks, and scaffolds `PRD.md`/`TEST-SCENARIOS.md` if they don't
+already exist. It copies the issue templates only when `.github/ISSUE_TEMPLATE/` already
+exists or `process-issue-tracking` is answered yes. The symlinks are created locally and
+never committed: a project lives at a
 different path on each machine, so no committed symlink, relative or absolute, could be right
 on all of them. Re-run `adopt.sh` any time to refresh; it's idempotent.
 
@@ -261,8 +263,12 @@ Open a fresh CLI/desktop session after adoption/update and verify actual loading
 `.guardrails/source/session-context.sh --runtime codex .` and each invoked
 `.agents/skills/<name>/SKILL.md` before dependent work. The same canonical
 grilling/role-contracts bodies serve both surfaces; no plugin publication is required. For
-shared scripts, resolve the local `.guardrails/source` checkout into
-`SPEC_DRIVEN_GUARDRAILS_DIR` for the session. Claude-only skill path examples map to
+shared scripts, export `SPEC_DRIVEN_GUARDRAILS_DIR` before you start the session, set to
+the physical path of the local `.guardrails/source` checkout; the session does not set it.
+A session that finds no path (none in its dispatch prompt, and `printenv
+SPEC_DRIVEN_GUARDRAILS_DIR` prints nothing) stops that step and reports that the variable
+is empty, naming the script; it does not look for the checkout another way. Claude-only
+skill path examples map to
 `.agents/skills` in Codex; runtime frontmatter is not an enforcement guarantee.
 [Official instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 documents override/deeper precedence and the default 32 KiB combined instruction budget;
@@ -480,7 +486,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `templates/ci.yml` | Generic GitHub Actions CI that runs the project's own `check` (`check-convention` skill), plus a secret scan; npm setup only if a `package.json` exists. Scaffolded only once the project has an executable `check`. |
 | `templates/check-pr-issue-link.sh`, `templates/check-main-via-pr.sh`, `templates/wait-for-ci.sh` | Scaffolded alongside `ci.yml`: fail a PR that names no issue; detect a commit on `main` that didn't come through a PR; wait for CI at a cadence derived from recent successful runs instead of polling by hand. |
 | `templates/CONTEXT.md` | Optional project-jargon glossary, only if the project opts in. |
-| `templates/ISSUE_TEMPLATE/` | GitHub issue templates — the exception: refreshed on every `adopt.sh` run (GitHub renders them server-side, so they can't be symlinked). |
+| `templates/ISSUE_TEMPLATE/` | GitHub issue templates — the exception: refreshed on every `adopt.sh` run once `.github/ISSUE_TEMPLATE/` exists (created on the first run after `process-issue-tracking` is answered yes); GitHub renders them server-side, so they can't be symlinked. |
 
 **The machinery behind adoption:**
 
