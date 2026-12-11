@@ -18,6 +18,8 @@
 # run's effort ($RP_EFFORT, never read from the argv). Six mutants of a real argv
 # (an extra -c, the pair with another label, the pair after the profile flags,
 # --config, the attached form, no pair) must each be refused by the oracle.
+# Amendment #986 (D986-4, A61 addendum 1): a Claude child may hold the wrapper's one kill-hook `--settings`
+# pair (route-child.sh) and no other `--settings`; six planted copies of the real argv must each be refused.
 # The docs half of AC7 is S752. Red on this head: the profile file and
 # role-process.sh do not exist.
 
@@ -86,6 +88,37 @@ mutant dropped-deny 't = t.replace("Reviewer\tclaude\tdeny\tBash(gh api *)\n", "
 mutant dropped-ephemeral 't = t.replace("Reviewer\tcodex\tflag\t--ephemeral\n", "")'
 mutant dropped-ephemeral-non-reviewer 't = t.replace("Developer\tcodex\tflag\t--ephemeral\n", "")'
 
+# claude_settings_extra <argv file>: argv is one argument per line. Takes out at most one
+# `--settings <kill hook JSON>` pair (rc_args_equal_direct_but_kill_hook's rule: the value is JSON with exactly
+# one PreToolUse Bash hook whose command holds `git-guardrails` and `--kills-only`), then prints what is left
+# of any `--settings`, `--settings=...` or dangling `--settings`. Prints nothing when the child is clean.
+claude_settings_extra() {
+  python3 -I - "$1" <<'PYEOF'
+import json, sys
+
+def is_kill_hook(value):
+    try:
+        entries = json.loads(value)["hooks"]["PreToolUse"]
+        hook = entries[0]["hooks"][0]["command"]
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return False
+    return len(entries) == 1 and entries[0].get("matcher") == "Bash" \
+        and "git-guardrails" in hook and "--kills-only" in hook
+
+args = open(sys.argv[1], encoding="utf-8").read().split("\n")
+if args and args[-1] == "":
+    args.pop()
+for i, a in enumerate(args):
+    if a == "--settings" and i + 1 < len(args) and is_kill_hook(args[i + 1]):
+        del args[i:i + 2]
+        break
+    if a.startswith("--settings=") and is_kill_hook(a[len("--settings="):]):
+        del args[i]
+        break
+print("; ".join(a[:60] for a in args if a == "--settings" or a.startswith("--settings=")))
+PYEOF
+}
+
 # --- the argv each child gets ------------------------------------------------------------------------------------------------
 rp_env_set "STUB_NOSTREAM=1"
 nc=0
@@ -100,8 +133,44 @@ for role in Product Architect QA Developer Reviewer; do
   if [ -f "$a" ]; then
     out="$(python3 -I "$PF" argv "$role" claude "$RP_SDG" "$a")"
     [ -z "$out" ] || fail "S748/$role-claude-argv-is-the-profile — $(printf '%s' "$out" | head -n 4 | tr '\n' ';')"
-    for bad in --dangerously-skip-permissions bypassPermissions --setting-sources --settings --bare --restricted --add-dir --mcp-config --continue --fork-session; do
+    for bad in --dangerously-skip-permissions bypassPermissions --setting-sources --bare --restricted --add-dir --mcp-config --continue --fork-session; do
       grep -qx -- "$bad" "$a" && fail "S748/$role-claude-never-$bad — the Claude child got $bad"
+    done
+    # --settings: D986-4 / A61 addendum 1 (#986) has route-child.sh add exactly one kill-hook pair for a Claude child in
+    # a directory that does not link SDG's settings. That pair, and only that pair, is tolerated; every other --settings
+    # (a second pair, another value, the attached form, a dangling flag) is refused. Each mutant is made from this
+    # child's real argv, checked to differ from it, and must be refused; the real argv is accepted first.
+    [ -z "$(claude_settings_extra "$a")" ] || fail "S748/$role-claude-never---settings — the Claude child got a --settings other than the wrapper's one kill-hook pair: $(claude_settings_extra "$a")"
+    hook="$(grep -m1 -F -x -A1 -- --settings "$a" | tail -n 1)"
+    [ -n "$hook" ] || fail "S748/$role-claude-settings-control-source — no kill-hook pair in the child's argv to build the controls from"
+    for mut in extra-pair other-value attached dangling second-hook no-kills-only; do
+      m="$RP/settings-mutant.$role.$mut"
+      python3 -I - "$a" "$m" "$mut" "$hook" <<'PYEOF'
+import json, sys
+src, dst, kind, hook = sys.argv[1:5]
+w = open(src, encoding="utf-8").read().split("\n")
+if w and w[-1] == "":
+    w.pop()
+i = w.index("--settings")
+if kind == "extra-pair":
+    w += ["--settings", '{"hooks":{}}']
+elif kind == "other-value":
+    w[i + 1] = '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"true"}]}]}}'
+elif kind == "attached":
+    w += ["--settings=/dev/null"]
+elif kind == "dangling":
+    w[i:i + 2] = []
+    w += ["--settings"]
+elif kind == "second-hook":
+    w += ["--settings", hook]
+elif kind == "no-kills-only":
+    d = json.loads(hook)
+    d["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = d["hooks"]["PreToolUse"][0]["hooks"][0]["command"].replace(" --kills-only", "")
+    w[i + 1] = json.dumps(d, separators=(",", ":"))
+open(dst, "w", encoding="utf-8").write("\n".join(w) + "\n")
+PYEOF
+      cmp -s "$a" "$m" && fail "S748/$role-claude-settings-mutant-$mut-differs — the planted copy equals the real argv"
+      [ -n "$(claude_settings_extra "$m")" ] || fail "S748/$role-claude-settings-refuses-$mut — an extra --settings ($mut) is not refused"
     done
   else
     fail "S748/$role-claude-argv-recorded — no argv recorded for the $role Claude child"

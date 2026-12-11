@@ -54,7 +54,7 @@ routed_case() {
 $got
 expected exactly:
 $want"
-  rc_args_equal_direct || fail "S701/$label — the arguments were changed (no --bare, --setting-sources or --settings may be added)"
+  rc_args_equal_direct_but_kill_hook || fail "S701/$label — the arguments were changed (no --bare or --setting-sources, and no --settings but the one kill-hook pair of D986-4, may be added)"
   [ -z "$rc_out" ] || fail "S701/$label — the wrapper printed on stdout: $rc_out"
 }
 

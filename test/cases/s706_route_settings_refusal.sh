@@ -89,7 +89,7 @@ expect_routed() {
   rc_run claude -- "$claude" "$@"
   [ "$rc_status" = 0 ] && [ "$rc_started" = 1 ] || { fail "$label — refused: exit $rc_status, $rc_err"; return; }
   [ "$(rc_env_diff)" = "$(rc_expected_claude_diff)" ] || fail "$label — not routed as in S701"
-  rc_args_equal_direct || fail "$label — the arguments were changed"
+  rc_args_equal_direct_but_kill_hook || fail "$label — the arguments were changed (beyond the one kill-hook pair of D986-4)"
 }
 
 # --- (a)-(e) at every location ------------------------------------------------
