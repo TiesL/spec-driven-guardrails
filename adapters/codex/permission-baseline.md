@@ -246,6 +246,7 @@ Source: the accepted Architect recommendation on #594, building on #590.
 - [A] A trusted hook runs outside the sandbox, inferred from the review-screen text.
   The hook matches every Bash call; `--merge-only` is decided inside the program.
   Trust therefore authorizes execution of this code, beyond the merge policy itself.
+- Name-selecting kills (`pkill`, `killall`): `--merge-only` never judges them; F7's kill-guard-coverage block in `PRD.md` is the one statement of what covers them (a Codex role is covered by its sandbox, unverified).
 - `adopt.sh --runtime codex --hooks` installs a self-contained copy in the real directory
   `<project>/.codex/sdg-guard/`. Its thirteen files are `hooks/git-guardrails`,
   `hooks/read-command.py`, `hooks/rules.sh`, `lib/markdown.sh`, `lib/changes.sh`,

@@ -13,7 +13,7 @@ point.
 
 ## Unreleased
 
-## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-09)
+## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-11)
 
 - #531: `pending-changes.sh` now tells a project that has neither
   `WORKFLOW-ADOPTION.md` nor `WORKFLOW-ADOPTIE.md` to record a yes/no answer
@@ -133,46 +133,69 @@ point.
   questions by joining indented continuation lines. The `CHANGES.md`
   header describes the supported format (S42, S1078).
 
-Claude Code adopters need no action for most of these changes: the changed
+- #1011 (#986, #985): The Claude guard `hooks/git-guardrails` refuses `pkill` and
+  `killall` that select processes by name or pattern without a process group, a
+  parent pid or a pidfile, because every session on a machine runs as the same
+  user. The refusal comes before `CLAUDE_WORKFLOW_GUARDRAILS_OFF` is read and
+  nothing lifts it; a new `--kills-only` mode judges only this rule. For a
+  `claude` child that starts in a directory without SDG's settings link,
+  `route-child.sh` adds one inline `--settings` with that mode as a
+  `PreToolUse` hook, in every routing state (it is `unverified` until a live
+  record shows that `--settings` hooks load in `claude -p`). `test/run.sh` now
+  knows its workers by a descriptor they inherit, so it waits for a worker that
+  `xargs` forked before the worker wrote its started marker, and counts that case as
+  started. Adopted projects get the refusal with the next checkout update; a
+  `claude` child launched through `route-child.sh` gets the hook with it. Codex adopters with the optional
+  hook bundle should re-run `adopt.sh --runtime codex --hooks` to refresh its
+  copies of `hooks/git-guardrails` and `hooks/read-command.py`.
+
+Claude Code adopters need no action for most of these changes. The changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
 `model-record-gate.sh`, the `write-spec`, `pre-merge-review` and
 `role-contracts` skills and `WORKFLOW.md` reach them through the symlinked
-checkout. One change reaches an adopter only after it refreshes a scaffolded
-file: #760's `check-traceability.sh`. `adopt.sh` scaffolds it only when
-missing, so an existing copy keeps the old, laxer behavior. To refresh,
+checkout. Two scaffolded files need a manual refresh in projects that already
+have them. In `check-traceability.sh`, #760 and #916 change behavior and #806
+clarifies comments. In `check-pr-issue-link.sh`, #806 clarifies comments.
+`adopt.sh` scaffolds these files only when missing, so existing copies keep
+their old text and the existing traceability script keeps its old, laxer
+behavior. To refresh the traceability script once for all these changes,
 `diff -u <guardrails>/templates/check-traceability.sh check-traceability.sh`
-shows local edits; `cp <guardrails>/templates/check-traceability.sh
+shows local edits. `cp <guardrails>/templates/check-traceability.sh
 check-traceability.sh && chmod +x check-traceability.sh` replaces the copy and
 discards local edits; then run `./check-traceability.sh .` (and `./check` if
 your project has one), fix what they name and commit. A project that was green
 can be red after the refresh, because the script reads stricter.
-(`<guardrails>` stands for the adopter's guardrails checkout.)
-#902's pending marker needs that refreshed script and a project `check-commit`
-that passes `--allow-pending`; `adopt.sh` creates no `check-commit`, so the
-adopter edits its own (see `write-spec`). #902 itself is documentation and
-reaches adopters through the symlink, but what it describes works only after
-the refresh. #759's `not-a-work-item` scope needs no refresh: the scripts run
-from the checkout, and it is not a scaffolded file. Codex adopters
-(`adopt.sh --runtime codex`) should re-run `adopt.sh --runtime codex`: until
-then their managed `AGENTS.md` block is reported stale, because #762, #763 and
-#903 changed `adapters/codex/AGENTS.md`. Codex adopters using `adopt.sh
---runtime codex --hooks` should run it again to clear `guard bundle: stale
-(warning)`, because #759 changed `lib/model-record.sh`,
-`lib/model-record-epic.py` and `skills/pre-merge-review/model-record-gate.sh`,
-and #953 changed `lib/model-scores.sh`, all of which are in the guard bundle
-(`adapters/codex/guard-bundle.list`);
-`hooks/git-guardrails` is not changed by this release. The managed `AGENTS.md`
-block refresh changes no merge verdict. In a project that answers
-`process-multi-agent-roles` yes, the `--hooks` refresh changes the role-play
-check when the gate reads a valid `not-a-work-item` record for the pull request
-and the stale bundle's gate prints a `role-played:` finding. The stale bundle's
-guard blocks `gh pr merge` on that line. In that case the refreshed bundle's
-gate waives the finding and prints no `role-played:` line for the guard to
-block on. The `--hooks` status reports `activation: unverified`.
-Already scaffolded copies of other templates (`check-main-via-pr.sh`,
-`wait-for-ci.sh`, `ci.yml`) are not touched by this release; the #806 entry
-above says what to do about `check-pr-issue-link.sh`. This release needs no
-`CHANGES.md` row and no meaning-version bump.
+(`<guardrails>` stands for the adopter’s guardrails checkout.)
+For `check-pr-issue-link.sh`, review and merge the template’s comment changes
+into the corresponding root script as described in #806.
+#902’s pending marker needs that refreshed traceability script and a project
+`check-commit` that passes `--allow-pending`. The adopter edits its own
+`check-commit` (see `write-spec`). #902’s documentation and #759’s
+`not-a-work-item` checkout scripts arrive with the checkout update.
+Codex adopters (`adopt.sh --runtime codex`) should re-run `adopt.sh --runtime codex`: until
+then their managed `AGENTS.md` block is reported stale, because #762, #763, #903,
+#998 and #1019 changed `adapters/codex/AGENTS.md`. The same run brings #981’s
+OR46(e) and OR48(2) changes into the installed orchestrator-core block where
+that block is used. Codex adopters using `adopt.sh --runtime codex --hooks`
+should run it again to clear `guard bundle: stale (warning)`, because #759
+changed `lib/model-record.sh`, `lib/model-record-epic.py` and
+`skills/pre-merge-review/model-record-gate.sh`, #953 and #988 changed
+`lib/model-scores.sh`, #916 changed
+`skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py`, and #1011
+(#986, #985) changed `hooks/git-guardrails` and `hooks/read-command.py`.
+All are in `adapters/codex/guard-bundle.list`.
+The managed `AGENTS.md` block refresh changes no merge verdict. For #759’s
+role-play change, the `--hooks` refresh matters in a project that answers
+`process-multi-agent-roles` yes when the gate reads a valid `not-a-work-item`
+record for the pull request and the stale bundle’s gate prints a
+`role-played:` finding. The stale bundle’s guard blocks `gh pr merge` on
+that line. In that case the refreshed bundle’s gate waives the finding and
+prints no `role-played:` line for the guard to block on. The `--hooks` status
+reports `activation: unverified`.
+Already scaffolded copies of `check-main-via-pr.sh`, `wait-for-ci.sh` and
+`ci.yml` need no refresh for this release. This release needs no `CHANGES.md`
+row and no meaning-version bump. This paragraph records #1014’s release-note
+correction. #1020 has no entry because it changes only the S962 test harness.
 
 ## v0.12.0 — Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. (2026-12-08)
 

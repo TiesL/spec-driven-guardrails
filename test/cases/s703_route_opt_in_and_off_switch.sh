@@ -58,7 +58,13 @@ unchanged_run() {
   rc_run "$rt" -- "$@"
   [ "$rc_status" = 0 ] && [ "$rc_started" = 1 ] || { fail "$label — not run unchanged: exit $rc_status, started $rc_started, stderr: $rc_err"; return; }
   [ -z "$(rc_env_diff)" ] || fail "$label — environment changed: $(rc_env_diff)"
-  rc_args_equal_direct || fail "$label — arguments changed (no header override and no direct override may be added)"
+  # D986-4 (#986): a claude child in a directory that does not link SDG's settings also carries the one
+  # kill-hook --settings pair, in every routing state; S1067 pins that pair. Nothing else may be added.
+  if [ "$rt" = claude ]; then
+    rc_args_equal_direct_but_kill_hook || fail "$label — arguments changed (no header override, no direct override and no --settings but the one kill-hook pair may be added)"
+  else
+    rc_args_equal_direct || fail "$label — arguments changed (no header override and no direct override may be added)"
+  fi
   [ -z "$rc_err" ] || fail "$label — stderr is not empty: $rc_err"
   [ "$rc_probe_calls" = 0 ] || fail "$label — the probe ran"
 }

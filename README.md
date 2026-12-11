@@ -12,7 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
-| `v0.13.0` | 2026-12-09 | Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. |
+| `v0.13.0` | 2026-12-11 | Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. |
 | `v0.12.0` | 2026-12-08 | Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. |
 | `v0.11.0` | 2026-12-05 | Less waiting on CI: two of the slowest test scenarios run in under half the time, and the macOS CI job's three parallel shards are now balanced by measured test time. |
 | `v0.10.0` | 2026-12-02 | Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. |
@@ -473,7 +473,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 |---|---|
 | `WORKFLOW.md` | The workflow text (branch/PR/session steps, spec process) plus a routing table to every skill. Symlinked as `CLAUDE.md`. |
 | `settings/session-hooks.json` | `SessionStart`/`SessionEnd` hooks, `attribution.commit`. Symlinked as `.claude/settings.json`. |
-| `hooks/` | `git-guardrails` (the `PreToolUse` guard against destructive git commands, plus the merge guard; fails open on a broken environment), `push-after-commit`, and the native git hooks `pre-commit`/`pre-push`/`commit-msg`, which cover commits and pushes made outside Claude Code. |
+| `hooks/` | `git-guardrails` (the `PreToolUse` guard against destructive git commands, plus the merge guard, and the refusal of unscoped `pkill`/`killall`; fails open on a broken environment), `push-after-commit`, and the native git hooks `pre-commit`/`pre-push`/`commit-msg`, which cover commits and pushes made outside Claude Code. |
 | `skills/` | Canonical shared skills — see `WORKFLOW.md`'s routing table for the current list. Symlinked into `.claude/skills/`. |
 | `USER-CLAUDE.md` | Trigger for the per-machine adoption prompt. Symlinked as `~/.claude/CLAUDE.md`. |
 
@@ -497,7 +497,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `nfr/` | Non-functional requirement registry — one file per attribute, source for `CHANGES.md`'s `spec-*` rows and every adopted `PRD.md`. |
 | `lib/` | Shared bash: `changes.sh` (parser/predicates), `nfr.sh` (registry reader). |
 | `pending-changes.sh` | What from `CHANGES.md`/`nfr/` still needs an answer in a given project. |
-| `route-child.sh` | Optional separate-process child routing through Caveman; see `docs/model-routing.md`. |
+| `route-child.sh` | Optional separate-process child routing through Caveman, and the kill hook it gives a `claude` child that starts outside an adopted checkout; see `docs/model-routing.md`. |
 | `codex-role-launch.sh` | Launch an isolated-clone Codex role with its own Git directory writable; see `docs/codex-role-launch.md`. |
 | `role-process.sh` | Launch a pipeline role as a routed, detached process: `launch` (requires `--effort <label>`), `wait`, `resume` and `post`; see `docs/model-routing.md`. |
 | `session-context.sh` | At session start: prints no rule text; warns when the project's `CLAUDE.md` link is gone or its orchestrator-core link doesn't match its answer (Codex: the adoption status warning). |
