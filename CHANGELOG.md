@@ -88,6 +88,15 @@ point.
   the sentence through the `CLAUDE.md` symlink. Codex adopters get it by
   re-running `adopt.sh --runtime codex`, which refreshes the managed
   `AGENTS.md` block (S1062, S1063).
+- #1019: The Codex instructions no longer tell a session to set
+  `SPEC_DRIVEN_GUARDRAILS_DIR` to the `.guardrails/source` checkout, which
+  contradicted step 3 of "Wrapping up" ("If it prints nothing, stop and report
+  it"). They now say the variable is exported before the session starts, and a
+  session that finds no path stops that step and reports it, as the Shared rule
+  of `role-contracts` already says. The README's Codex setup paragraph says the
+  same. Claude Code adopters are unaffected. Codex adopters get the change by
+  re-running `adopt.sh --runtime codex`, which refreshes the managed `AGENTS.md`
+  block.
 - #806: Clarify historical comments in the copied check scripts by naming
   spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
   existing adopters must review and merge `templates/check-traceability.sh` and
