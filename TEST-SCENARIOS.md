@@ -1784,13 +1784,23 @@ something new is being added.
 
 ### S146 — A gitleaks scan runs in CI too, independent of hooks/pre-push
 **Covers:** F17
-- Given: this repo's own `.github/workflows/ci.yml` and the
-  `templates/ci.yml` adopted projects copy
-- When: read
-- Then: both include an unconditional "Secret scan (gitleaks)" step
-  calling `gitleaks git`, and a `fetch-depth: 0` checkout so the scan
+- Given: this repo's own `.github/workflows/ci.yml`, the reusable
+  `.github/workflows/secret-scan.yml` it calls (the step moved there
+  unchanged, A56 addendum 9 §2), and the `templates/ci.yml` adopted projects
+  copy (outside that move's scope)
+- When: read, comment lines dropped where stated
+- Then: this repo's `ci.yml` has a job that calls
+  `./.github/workflows/secret-scan.yml` on a non-comment `uses:` line, with no
+  `if:` in that job; `secret-scan.yml` is triggered by `workflow_call` on a
+  non-comment line and holds no non-comment `if:` line. `secret-scan.yml` and
+  `templates/ci.yml` each include an unconditional "Secret scan (gitleaks)"
+  step calling `gitleaks git`, and a `fetch-depth: 0` checkout so the scan
   sees full history, not just the shallow-clone tip — a backstop for the
-  pre-push hook, which is bypassable with `--no-verify`
+  pre-push hook, which is bypassable with `--no-verify`. The scanner's pinned
+  version and checksum are S1096's (E17)
+- Counterexamples: the call removed from `ci.yml` or only in a comment; an
+  `if:` on the calling job or in `secret-scan.yml`; the step or the full-history
+  checkout dropped from `secret-scan.yml` or from the template
 
 ### S147 — check-scenario-file-sync.sh enforces the 1:1 file-to-heading correspondence
 **Covers:** F32
@@ -3480,9 +3490,11 @@ something new is being added.
   content on `main`)
 - When: the `ubuntu-latest` job is read and the non-comment lines of `ci.yml`
   are searched case-insensitively for `macos`
-- Then: exactly one such job still runs `./check`, the gitleaks step, the link-3
-  and main-via-PR steps, `fetch-depth: 0` and its issues/pull-requests read
-  permissions, and no non-comment line of `ci.yml` contains `macos` (a runs-on,
+- Then: exactly one such job still runs `./check`, the link-3 and main-via-PR
+  steps, `fetch-depth: 0` and its issues/pull-requests read permissions;
+  `ci.yml` calls `./.github/workflows/secret-scan.yml` on a non-comment `uses:`
+  line (the gitleaks step moved there, A56 addendum 9 §2; S146 checks the scan
+  itself); and no non-comment line of `ci.yml` contains `macos` (a runs-on,
   a matrix entry, a block-list label such as `macOS`, or a step name all turn
   it red; a full-line comment that mentions it does not; a step that
   legitimately names macOS later changes this one check). It is a regression
