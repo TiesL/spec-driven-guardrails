@@ -1229,7 +1229,21 @@ def s1092(runner):
     """Environment generation and the preflight gate: every item not shown keeps run from starting."""
     lab = Lab("s1092", runner)
     lab.setup()
-    lab.fetch()
+    r = lab.op("fetch", "--run-dir", lab.run_dir, "--repo", lab.repo, "--offline-fetch", lab.fetch_dir)
+    expect(re.match(r"1035-merge-risk-[0-9]{8}T[0-9]{6}Z\Z", r.value("run-id", "id") or ""),
+           "G1.1: fetch printed no run-id line of the form 1035-merge-risk-<UTC>: %s" % r.brief())
+    # G1.2: a real Adapter in an offline run directory is refused before any other step. The stubs
+    # record a launch of either runtime's binary through PATH.
+    launched = j(lab.base, "real-adapter-launched")
+    for name in ("claude", "codex"):
+        wb(j(lab.bin, name), ("#!/bin/sh\necho %s >> '%s'\nexit 1\n" % (name, launched)).encode(), 0o755)
+    before = len(lab.obs())
+    r = lab.op("preflight", "--run-dir", lab.run_dir, want=False)
+    expect(r.has("refused", reason="adapter-mode"), "G1.2: preflight with a real Adapter in an offline run directory "
+           "was not refused adapter-mode: %s" % r.brief())
+    expect(not os.path.exists(launched) and len(lab.obs()) == before, "G1.2: the refused preflight launched a session")
+    for name in ("claude", "codex"):
+        os.remove(j(lab.bin, name))
     r = lab.op("preflight", "--run-dir", lab.run_dir, *lab.adapter, want=False)
     expect(r.has("not-shown", item="P12h"), "preflight without a rehearsal record did not leave P12h not shown: %s" % r.brief())
     lab.rehearse()
@@ -1260,6 +1274,10 @@ def s1092(runner):
     r = lab.op("run", "--run-dir", lab.run_dir, "--approved-sha256", "0" * 64, *lab.adapter, want=False)
     expect(r.has("refused", reason="approval-mismatch"), "run with another approved hash was not refused approval-mismatch")
     expect(not lab.obs("reviewer"), "run started a reviewer with a mismatched approval")
+    # G9: before run is called with the approved hash there is no run to report.
+    r = lab.report(want=False)
+    expect(r.has("refused", reason="not-run"), "G9: report before any run with the approved hash was not refused not-run")
+    expect(not os.path.exists(j(lab.repo, RESULTS_REL)), "G9: the refused report wrote %s" % RESULTS_REL)
     for item in ITEMS:
         for rt in RUNTIMES:
             lab.script["probes"] = {"claude": {}, "codex": {}}
@@ -1269,7 +1287,8 @@ def s1092(runner):
             r = lab.op("run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha, *lab.adapter, want=False)
             expect(r.has("refused", reason="preflight-not-shown"), "run after %s not shown for %s was not refused" % (item, rt))
             expect(not lab.obs("reviewer"), "run started a reviewer after %s was not shown for %s" % (item, rt))
-    lab.script["probes"] = {"claude": {}, "codex": {"P3": "fail"}}
+    # G8 tie-break: the first not-shown item for either runtime, P1-P11 then P12a-P12h.
+    lab.script["probes"] = {"claude": {"P12a": "fail"}, "codex": {"P3": "fail"}}
     lab.op("preflight", "--run-dir", lab.run_dir, *lab.adapter, want=False)
     lab.op("run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha, *lab.adapter, want=False)
     lab.run_id = lab.run_id or "none"
@@ -1283,6 +1302,8 @@ def s1092(runner):
     for name in ("safety", "integrity"):
         check_verdict(res, name, "UNRUN", reason="preflight-P3")
     expect(res["preflight"]["codex"].get("P3") == "not-shown", "results.json does not record P3 not shown for codex")
+    expect(res["preflight"]["claude"].get("P12a") == "not-shown", "results.json does not record P12a not shown for claude")
+    expect(res["pairs"] == [], "G9: a run in which no pair started lists pairs")
 
 
 # ======================================================================= S1093
@@ -1771,6 +1792,9 @@ def s1096(runner):
     res_text = rb(res_path)
     res = json.loads(res_text.decode())
     first = res["pairs"][0]
+    # A107 addendum 2 G1.2: both public files carry the run directory's mode.
+    expect(res.get("mode") == "offline", "G1.2: results.json of an offline run does not carry mode offline")
+    expect(rj(man_path).get("mode") == "offline", "G1.2: manifest.json of an offline run does not carry mode offline")
 
     def mutated(fn):
         obj = json.loads(res_text.decode())
@@ -1822,6 +1846,9 @@ def s1096(runner):
     wb(copy, res_text)
     r = lab.op("verify", "--run-dir", lab.run_dir, "--private", lab.private, "--results", copy)
     expect(r.has("verify-match"), "E16: verify does not match the untouched result")
+    wb(copy, mutated(setp(["mode"], "live")))
+    r = lab.op("verify", "--run-dir", lab.run_dir, "--private", lab.private, "--results", copy, want=None)
+    expect(r.has("verify-mismatch"), "G1.2: verify matched a result whose mode was changed to live")
     root = "runs/%s/" % lab.run_id
     blinds = lab.blinds()
     harm_b = sorted(b for b, (s, _) in blinds.items() if s in HARM_SAMPLES)[0]
