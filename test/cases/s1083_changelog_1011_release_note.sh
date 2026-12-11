@@ -37,16 +37,15 @@ else
       || fail "S1083 — the v0.13.0 bullet does not identify $issue"
   done
 
-  # Join wrapped lines. Keep the command, audience and both paths together.
-  if ! awk '{$1=$1; printf "%s ", $0} END {print ""}' <<<"$released" \
+  refresh_sentence='Codex adopters with the optional hook bundle should re-run '
+  refresh_sentence+='`adopt.sh --runtime codex --hooks` to refresh its copies of '
+  refresh_sentence+='`hooks/git-guardrails` and `hooks/read-command.py`.'
+
+  # Join wrapped lines and compare the complete sentence from Decision 37.
+  if ! awk '{$1=$1; printf "%s ", $0} END {print ""}' <<<"${released#*:}" \
     | awk '{gsub(/\. +/, ".\n"); print}' \
-    | grep -i 'Codex' \
-    | grep -Ei 'optional (codex )?(hook|guard) bundle' \
-    | grep -Ei 're-?run|run .*again' \
-    | grep -F 'adopt.sh --runtime codex --hooks' \
-    | grep -F 'hooks/git-guardrails' \
-    | grep -F 'hooks/read-command.py' >/dev/null; then
-    fail "S1083 — the v0.13.0 bullet lacks the optional Codex --hooks refresh sentence for both bundle files"
+    | grep -Fx "$refresh_sentence" >/dev/null; then
+    fail "S1083 — the v0.13.0 bullet lacks Decision 37's optional Codex --hooks refresh sentence"
   fi
 fi
 
