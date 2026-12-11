@@ -21232,3 +21232,124 @@ Status: proposed, Architect, Planning, 2026-12-08. Base `release/899-test-harden
 - **Legacy stderr (A97 addendum 7, "Dispatch and emitter"): kept, as a property of the head.** The re-scoped AC3 oracle also requires, in every row, that the stage-only run with `--effort low` writes exactly one stderr line, `model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.`, and that the stage-only run without `--effort` writes empty stderr. With the existing equality of the two forms this pins the role form too. It runs with no history, so it is stronger than #953's form, which ran only when a merge base was available. For stderr this replaces "every other byte only has to agree between the two forms"; stdout keeps that rule.
 - **Collector allowance (#953 AC3): retired with AC7.** The `resolve_stage_marker` line that #953 added to the closed collector list was an allowance for the merge-base code-line comparison, not a requirement. It goes with that comparison, as #735's `allow_evidence` does. The collector behavior #953 AC3 requires stays covered by S977 and by the #953 amendments of S190 and S237.
 - **Violated when:** S415 on the synced head reads a merge base; it keeps the #953 collector allowance or any AC7 control; it passes a stage-only run with `--effort` whose stderr is not exactly that one line, or a run without `--effort` with any stderr; or the `role-required` mutant is no longer killed in every row and effort variant.
+
+### A100 — Speed up the five slowest cases: cut process and parse cost in the validators `check` runs and in the transport stub, gate S654 on measured attribution, split no case (#834; epic #899; F27, F40, F66, F70)
+
+Status: proposed, Architect, Planning, 2026-12-09. Base `release/899-test-hardening` at `b2f2285`. Binding inputs: panel decisions D834-T1 to D834-T5. Change classes (A28): `code` for `lib/one-definition-lint.py` (and `check-scenario-file-sync.sh` if O1 below is accepted); `test` for `test/fixtures/epic-651.py` and `test/fixtures/merge-risk-646.py`. No change to `check`, `check-commit`, S895, S896 or `test/fixtures/check-differential-854.sh`. No path under skills/, policy/, hooks/, settings/, adapters/ or templates/ changes.
+
+**Evidence limit.** The Planning session could not run commands. Running a script was denied, so no step of this design is timed. Every cause below comes from reading the code, and every size is an estimate. Step 1 of the Developer's work is therefore the bounded attribution named per target. A85's rule applies: no speed claim without a measured cause.
+
+**Target set (AC1, D834-T1).** From `timing-834` (PR #974 head `e501448`, Linux run 48301631453, macOS run 48301631503), ranked by `cpu_s`. The macOS top 5 and the Linux top 5 are the same five: s274, s895, s654, s569, s854. None is an intended wait or a timeout bound: s274, s895, s854 and s569 have `cpu_s` above `wall_s`. S654 has `cpu_s` ≈ `wall_s` (Linux 138/139 s) and no sleep, so it is serial CPU work. S895's 2 s stub `sleep` is one intended wait inside one arm, negligible. The set stays the five; nothing is excluded or replaced.
+
+**Where the time goes (from code).**
+
+| Case | Cause |
+|---|---|
+| s274 | 18 nested `check --no-tests` runs on one tracked copy: 1 baseline, 10 red, 7 restoration and example greens. Linux 425 s CPU / 18 = about 24 s CPU per run. Within one run, the CPU is mostly process starts and pure-Python scanning. (a) `check-scenario-file-sync.sh` starts about 6 processes per case file and 2 `grep` calls per ID: about 4,600 starts for 766 cases. (b) `lib/one-definition-lint.py` runs pure-Python `shlex` over every line of every shell file: about 53,000 lines and 2.7 MB in `test/cases` alone. (c) `bash -n` once per script. (d) Two `head` calls per non-`.sh` file. (e) One `python3` per `.py` file (67). (f) The no-Dutch scan: `echo`, `tr` and `grep` once per file. |
+| s895 | Six `diff_run` calls, each running the pre-#854 reference `check` and the candidate on two tracked trees: 12 `check` runs (4 through `check-commit`). Both trees hold this checkout's validators, so a validator speedup reaches both sides. A change to `check` itself would reach only the candidate side. |
+| s854 | Six calls to `check` or `check-commit` on a full copy (strict, inherited, commit, CI, `--allow-pending` alone, restoration). Same per-run cost as s274. |
+| s569 | Each fake `gh` call (`epic-651.py serve`) starts Python and `json.load`s the whole world file before it answers one key. The arm "1200 aggregate REST-call budget" builds 99 children × about 1,000 timeline events, about 5-6 MB of JSON, and the gate makes up to 1,200 calls against it. So the world is parsed up to 1,200 times. Other arms add per-call Python start and `jq` (one per `--jq` call). The gate's own `jq` work is product behavior and stays. |
+| s654 | One `python3 -I lib/merge-risk.py` process per row, and per mutant one more run of its control and target rows. The script is 2,008 lines and runs as `__main__`, so it is compiled anew in every process (a main script is never byte-cached). The work is serial. Unattributed: the share of fixture-side bundle building (`control()`, `prepared()`) against the evaluator processes, and the number of byte-identical evaluator calls. |
+
+**Design per change.**
+
+*D1, shared cause, `code`: a line prefilter in `lib/one-definition-lint.py`.* D834-T3 authorizes this file. It is the only one of the three named files where this design finds a lever.
+- Rule: in `violations()`, a shell line skips `shlex` if, after deleting every `'`, `"` and `\` from the raw line, it contains none of: `model-record`, `pipeline-override:[`, `stage=(`, `live_text`, `md_strip_fences`, `rr_rounds`.
+- Why this cannot change a result: each category needs one of those substrings in a token (`pattern`), a matcher argument (`matcher`), or the joined tokens (`helper`). A posix `shlex` token is a contiguous run of the raw line with quote and escape characters removed. None of the six substrings contains a quote or a backslash. So a token holds a substring only if the stripped line holds it. A line whose `shlex` raises `ValueError` already yields nothing.
+- Heredoc tracking (`declarations` and the `active` and `pending` state) still runs on every raw line, unchanged. The `.md` `effort` pass is untouched.
+- Binding invariants:
+  - same violations, same order, same stdout banner and stderr lines, same exit;
+  - the S895 anchor line `        relative = path.relative_to(root)` occurs exactly once, inside the per-file loop and before any read, so S895's file-skip mutant still skips a whole file;
+  - no new flag, no new environment variable, no new file.
+- Module and Seam: the lint's Interface stays `check --no-tests` (its docstring says so). The prefilter is internal Depth. It adds no Seam.
+- Leverage: every `check` run in every nested-check case (about 15), both S895 sides, and the real `./check`.
+
+*D2, shared cause, code, subject to O1: batch the two scenario-sync membership checks.* Keep reference collection, including `basename`, the `sed` command substitution at reference line 69, F-2 shell expansion in the caller’s working directory, `tr`, and range handling. Keep duplicate checks, exclusions, diagnostic order and exit behavior.
+
+Use one optional POSIX `awk` scan of the generated lists. Batch only with default `IFS`, standard grep settings (fall back for `GREP_OPTIONS`) and an effective C/POSIX or ASCII-compatible UTF-8 locale. Validate every row as an ASCII alphanumeric ID, literal space, then a printable ASCII payload. Index the exact prefix before the first space, prefixing each key with a letter to preserve its string identity. Return the unmatched rows in original order to the existing reporting logic. For these rows, `^ID ` matches exactly when that key exists in the opposite list. On unsupported state, any nonconforming row or batch failure, discard the batch and run both original `grep -qE` loops, including ERE diagnostics.
+
+Set `LC_ALL=C` only for the batch. Its literal keys are independent of Bash `nocasematch` and `extglob`. Leave `BASHOPTS`, `SHELLOPTS` and the caller’s locale intact for reference globbing, parsing and grep. S1056 compares exit and both streams. Requalify speed under D834-T2.
+
+**D2 amendment.** PR #1039 Review rounds 1–2 findings `sync-id-lookup-inherits-nocasematch`, `sync-set-lookup-bare-id-line`, and `sync-header-nul-divergence` led to this [OR20 redesign](https://github.com/TiesL/spec-driven-guardrails/pull/1039#issuecomment-7605150702).
+
+*D3, `test` (shared test helper, AC3): a keyed world in `epic-651.py serve`.* On a call, `serve` hashes the world file (sha256 of its bytes). The first call for a hash writes a sidecar next to `EPIC_DATA`: one JSON file per top-level key, plus an index holding the key set and every `_`-prefixed meta key. It writes into a temporary directory under the existing `Locked` helper, then renames it. Later calls read only the index and the keys `respond()` touches: `key`, the `key + '/comments'` membership test, and `pulls/<release>`.
+- `respond()`'s logic, the call log, the counters, the concurrency record, faults, delays and the `jq` step are unchanged.
+- The writers (`run()`, the arm at `:795`, `release-663.py:120`, `codex-594.py:222`) stay unchanged. The content hash, not mtime, decides whether the sidecar is current, so a rewritten world can never be answered from a stale sidecar.
+- Deletion test: the sidecar logic lives in one place, the stub's own Module. Callers learn nothing new.
+- Expected effect: the per-call parse of the large world goes. Python start and `jq` per call stay.
+
+*D4, `test`, s654: attribution first, then two bounded levers, otherwise drop.*
+- Developer step 1: one run of `merge-risk-646.py 654` instrumented outside the tracked tree. It counts evaluator processes and their child CPU (`RUSAGE_CHILDREN`), the fixture's own CPU, and the number of byte-identical evaluator calls. The identity of a call is the bytes of every file in the evaluator root, the command, the bundle bytes and the environment.
+- Allowed levers:
+  - M1: reuse the result of a byte-identical evaluator call within one fixture process. The key is the full identity above. Each reused result is still asserted by its own row, and QA's proof run executes each reused pair twice, to show the evaluator is deterministic for it.
+  - M2: hoist pure fixture-side work that returns the same value for every row (for example re-reading `policy/merge-autonomy.json` or `RISK-REVIEW.md`), with results byte-identical.
+- If M1 and M2 together do not pass D834-T2's test (changed median below unchanged minimum), s654 is reported with its numbers and dropped. From the code, that is the likely outcome.
+- Rejected:
+  - In-process evaluation, a fork server, or a precompiled `.pyc`: each replaces the public CLI process the case's oracle names ("public evaluator ... seams only").
+  - Running rows in parallel: wall time only. CPU decides (D834-T2, D834-T4).
+  - Editing `lib/merge-risk.py`: outside D834-T3.
+
+*Not changed, with reasons.*
+- `check` step 1: replacing `head -c 2` and `head -n 1` with a builtin `read`. A file whose first bytes include a NUL is classified differently, because `read` and `$(...)` drop NULs at different points. It is not exact, so it is out.
+- `check` step 3b: one `python3` for all `.py` files. No case covers a Python syntax error in `check` (S1 covers only bash), so S895 and S896 would not see a message change. That is the uncovered risk D834-T3 flags, so it is out.
+- `check-traceability.sh`: its `templates/` twin must stay identical, and `templates/` is reserved.
+- `check-no-dutch.sh`: not proposed. One validator outside the named list (O1) bounds the widening.
+- Test-level cuts in s274, s854 and s895, all rejected:
+  - Skipping a restoration green because the tree equals the baseline tree: it is a half of a control (AC2).
+  - Calling the lint directly instead of `check`: S274 names the `check` Interface, and a green there means the whole `check` passes.
+  - A validator-selection flag: changes the Interface and the validator set (D834-T3).
+  - Parallel arms: CPU unchanged.
+
+**Product's open decision 3 (split a case): no split for any target.** AC2 and D834-T2 measure CPU per case. A split adds one baseline green `check` run and one tracked copy per part, so total CPU goes up. It only moves wall time between workers, which #856's shard weights already balance. It would also add S IDs and scenario text with no gain under the AC2 measure.
+
+**Proof the change must carry (AC2, AC3).**
+- D1 lint differential. Run the base and new lint on the same trees and require byte-identical stdout, stderr and exit:
+  - the clean tracked copy;
+  - each S274 red tree (four arms, the extensionless helper, five matcher and helper forms) and its permitted-examples green tree;
+  - the S895 `add_faults` tree, including its file-skip mutant;
+  - planted quote-split forms that must be reported by both: `grep 'model-'"record" input`, `grep model\-record input`, `live_""text() { :; }`.
+- Recommendation to QA (QA decides): make the quote-split hazard a permanent control without an extra `check` run. Add one quote-split matcher file inside an existing S274 red run, assert its own witness count from the same output, and remove it with that arm.
+- D2 sync differential (if O1 is accepted). Run the base and new script on the same trees and require byte-identical output and exit:
+  - clean;
+  - each problem kind: file ID without heading, heading without file, duplicate claim, duplicate heading;
+  - a range header, a comma list, both unparseable-range forms;
+  - tokens with ERE metacharacters (`S1.3`, `S[12]`) and an invalid ERE.
+- D3 transcript equality. Compare the call log and completed calls separately for each S569 arm as multisets, preserving exact arguments and multiplicities. Every completed call must have a matching log entry, byte-identical stdout and stderr, and the same exit status before and after.
+  - The sole scheduling allowance is in arm 16, `64 MiB aggregate response budget; each response under 8 MiB`, for the ten padded candidate GETs `gh api repos/fixture/project/issues/<n> -H 'Accept: application/vnd.github+json'` with `<n>` from 4300 through 4309. In each run at least nine distinct padded GETs must be logged and complete, with at most one entry and one completion per endpoint. The remaining GET may be absent or logged without a completed reply when the 64 MiB cap is reached and `Runner.all()` cancels queued work and stops in-flight reads. Verify that the arm returns unchecked because of the aggregate byte cap. All other calls require exact multiplicities, including the unpadded `issues/4309` calls in arm 10.
+  - For each of the ten padded GETs, compare its completed replies. If either run lacks a completion, replay that exact GET directly against both stubs on the identical arm-16 world outside the cancelling runner. Require exact reply bytes and exit status between replays and for any recorded completion of that GET.
+  - Every case that reaches `epic-651.py`, `release-663.py` or `codex-594.py` stays green with unedited assertions.
+- AC2 per target, on the final head:
+  - each control red with its mutant and green without (S274's 10 reds and 8 greens, S854's arms, S569's boundary pairs, S654's `KILLED` lines);
+  - the set of control lines a case prints (`PASS`, `KILLED`, arm labels) equal to the base run's.
+- AC3: S895, S896 and every covering case stay green, with no assertion edit.
+
+**Measurement (AC2, AC4).**
+- Per target: `/usr/bin/time -p bash test/cases/<case>.sh`, user plus sys. Unchanged = the release-side parent of the latest sync merge into the WIP head (now `5fd82ad`, of `06318f7`); changed = the final head. Their trees may differ only by #834's own commits. A later sync merge moves the unchanged side and requalifies every target. Three pairs, run serially and alternating. Record the median, min and max. A gain counts only when the changed median is below the unchanged minimum (D834-T2). If a changed minimum is above the unchanged maximum, that is a regression: remove the lever that causes it, not only the target.
+- Amended 2026-12-11 (PR #1039, OR20 follow-up): the unchanged side moved from `b2f2285` to the release-side parent of the latest sync merge; `b2f2285` numbers stay as information. Source: https://github.com/TiesL/spec-driven-guardrails/pull/1039#issuecomment-7607081735 .
+- AC4 check times come from hosted runs, as information only (D834-T4). The rows in `test/macos-case-times.tsv` come from one complete hosted macOS run under D834-T5's conditions.
+
+**D6 for this item.**
+- A clean committed head and `./check --no-tests`.
+- The five targets.
+- S896, s379 and s285 (they read the lint or its output).
+- The nested-check cases s124, s147, s170, s112, s121, s2, s181, s32, s39, s40, s41 and s5.
+- If D3 lands: every case under `test/cases` that names `epic-651`, `release-663.py` or `codex-594.py` (about 80).
+- If M1 or M2 lands: every case that runs `merge-risk-646.py`.
+- The differential evidence above, with full SHAs and commands.
+
+**Heavy runs (22:00-08:00, under the shared heavy.lock).**
+- Any full `./check` before and after.
+- The AC2 paired runs. Each is a single case, but s274 and s895 take several minutes per run and the 30 runs together take hours. Contention inflates their sys time, so run them in the night window too.
+- Hosted CI supplies AC4's check times and the weights; that needs no local heavy run.
+
+**Open decision.** O1, for the maintainer or the panel (MG12a), since D834-T3 names only `check`, `check-commit` and the lint: may this item also change `check-scenario-file-sync.sh` under D834-T3's conditions? Recommendation: yes. It is the largest single block of process starts in every `check` run, it has no `templates/` twin, and the D2 differential makes its verdict checkable. If the answer is no, D2 is dropped and the gains rest on D1 alone.
+
+**AC consistency.** None contradicted. AC1: the set is the five, with no exclusion. AC2: a target may end with no gain and be dropped (s654 likely); D834-T2 already records that narrowing. AC3: `epic-651.py` and `merge-risk-646.py` are shared test helpers, so its covering-case clause applies to them. O1 would widen D834-T3's file list, not an AC.
+
+**Effort.**
+- Design: small, done here.
+- D1: small (about 15 lines plus the differential).
+- D2: medium (a rewrite plus the differential), if accepted.
+- D3: small to medium (about 40 lines plus the transcript check).
+- D4: small (attribution); a drop is likely.
+- Measurement: several hours of night machine time.

@@ -1,15 +1,15 @@
-# Measured hosted macOS case CPU times for shard assignment in test/run.sh (A86, #856): complete hosted run 47207657534 (all three shards succeeded), source commit 65145d59867d283b2651d97b564cc2ddfef2bb30, collected 2026-12-03; source is that run's three shard top-25 lists; except s895_check_identical_verdicts, s928_lmv_guard_agree, s933_lmv_other_repos, s930_lmv_waiter and s925_lmv_log_chain, whose rows come from hosted run 47412121284 (shard 2, job 145318116780, release PR #883), source commit 1ab34cb43d8055ebe81ce7d73b151733abbc7c99, collected 2026-12-04 from that job's top-25 list. Unit: CPU milliseconds. Rows are case_name<TAB>cpu_ms (printed cpu_s rounded to milliseconds; a cpu_s=absent case gets no row); a cost hint only, unlisted cases still run.
-s274_one_definition_lint	727701
-s895_check_identical_verdicts	467957
-s654_merge_risk_binding_time_expiry	377838
-s569_exact_caps	331196
+# Measured hosted macOS case CPU times for shard assignment in test/run.sh (A86, #856): complete hosted run 47207657534 (all three shards succeeded), source commit 65145d59867d283b2651d97b564cc2ddfef2bb30, collected 2026-12-03; source is that run's three shard top-25 lists; except s928_lmv_guard_agree, s933_lmv_other_repos, s930_lmv_waiter and s925_lmv_log_chain, whose rows come from hosted run 47412121284 (shard 2, job 145318116780, release PR #883), source commit 1ab34cb43d8055ebe81ce7d73b151733abbc7c99, collected 2026-12-04 from that job's top-25 list. The rows for s274_one_definition_lint, s569_exact_caps, s654_merge_risk_binding_time_expiry, s854_strict_pending_d6, s895_check_identical_verdicts come from complete hosted run 48664810453 (all three shards succeeded), source commit 06318f7c7c3670a6d7d2e0282206209f129ab7c8, collected 2026-12-10 UTC from that run’s three shard top-25 lists. Unit: CPU milliseconds. Rows are case_name<TAB>cpu_ms (printed cpu_s rounded to milliseconds; a cpu_s=absent case gets no row); a cost hint only, unlisted cases still run.
+s274_one_definition_lint	580772
+s895_check_identical_verdicts	263817
+s654_merge_risk_binding_time_expiry	301391
+s569_exact_caps	201499
 s124_traceability_sync	208068
 s400_bundle_guard_parity	148718
 s312_agent_dispatch_denies_with_core_line	140165
 s659_merge_risk_floor_vendor_fail_closed	138177
 s170_repo_check_commit_end_to_end	132883
 s662_merge_risk_hard_stop_mapping	125544
-s854_strict_pending_d6	122317
+s854_strict_pending_d6	126246
 s112_no_sigpipe_race	109231
 s147_scenario_file_sync	104822
 s121_no_quote_break	100688

@@ -9,9 +9,18 @@ import re
 import shlex
 import sys
 
+# Every shell category needs one of these in a token or in the joined tokens.
+# A posix shlex token is a contiguous run of its line with quote and escape
+# characters removed, and no keyword holds one, so a line whose unquoted text
+# holds no keyword yields no violation and skips shlex (#834, A100 D1).
+KEYWORDS = ('model-record', 'pipeline-override:[', 'stage=(', 'live_text', 'md_strip_fences', 'rr_rounds')
+UNQUOTE = str.maketrans('', '', '\'"\\')
+
 
 def shell_lines(text):
-    """Omit comments and heredoc data; preserve executable shell tokens."""
+    """Omit comments and heredoc data; preserve executable shell tokens.
+
+    A line without a keyword yields no tokens; heredoc tracking still reads it."""
     pending = []
     active = None
     for number, line in enumerate(text.splitlines(), 1):
@@ -21,13 +30,17 @@ def shell_lines(text):
             continue
         # Delimiters are literal names in the bounded forms used by this tree.
         declarations = re.findall(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z_0-9]*)['\"]?", line)
-        try:
-            lexer = shlex.shlex(line, posix=True, punctuation_chars=';&|()<>')
-            lexer.whitespace_split = True
-            tokens = list(lexer)
-        except ValueError:
-            # Multiline quote constructs are a stated limit, not a false hit.
+        unquoted = line.translate(UNQUOTE)
+        if not any(keyword in unquoted for keyword in KEYWORDS):
             tokens = []
+        else:
+            try:
+                lexer = shlex.shlex(line, posix=True, punctuation_chars=';&|()<>')
+                lexer.whitespace_split = True
+                tokens = list(lexer)
+            except ValueError:
+                # Multiline quote constructs are a stated limit, not a false hit.
+                tokens = []
         yield number, tokens
         if declarations:
             active, pending = declarations[0], declarations[1:]

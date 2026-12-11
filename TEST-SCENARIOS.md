@@ -5139,6 +5139,21 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   passing evidence does not erase it. Verify behavior through real baseline,
   reached additions and restoration results, not a test mirroring a path string.
 
+- #834 (A100 D1) preservation controls, inside existing runs and with no extra
+  `check` run. In the pattern arm's red run a second scratch file
+  `scratch-834.sh` holds one line per shell category with its keyword split by
+  quote or escape characters in the raw line only:
+  `p="model-"'record:[[:blank:]]*'`, `grep 'model-'"record" input`,
+  `grep model\-record input` and `live_""text() { :; }`. The same run reports
+  exactly `pattern` at line 2, `matcher` at lines 3 and 4 and `helper` at
+  line 5 of that file, and the file is removed with the arm. In the final
+  permitted-examples green run, `scratch-834-heredoc.sh` holds a heredoc whose
+  opener line (`cat > /dev/null <<'DATA'`) holds no keyword and whose data
+  holds a matcher call and a helper definition: the run stays green and names
+  no line of that file. Both controls are green on the unchanged lint
+  (`b2f2285`); their red proof is a mutant lint that tests the keywords on the
+  raw line, or that skips heredoc tracking on a line it does not tokenize.
+
 ### S275 — Last reader deletion retains emitter v2 round trip
 **Covers:** F27, F39, F40
 - #429 AC1: whole working tree (excluding .git/history) contains none of the
@@ -18035,3 +18050,20 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Controls: the accepted sentence in place gives that table. Six variants give a different one, each in each of the four copies in turn and in no other copy: skip on "no checks reported" alone (skip, skip, wait, wait), on "no workflow" alone (skip, wait, wait, skip), on either fact (skip, skip, wait, skip), with no condition (skip in all four), a skip that names no step 4 (`skip-no-step4` for (i)), and the accepted sentence after the waiter instruction (wait in all four, so (i) is not told to skip before the waiter). Two paraphrases that are not the accepted sentence with a part cut out ("reports no checks" alone, "no CI workflow yet" alone) are read as the first two variants. A mutation that applies to nothing fails the case. This is a text reader, not a model run: the live check is the second hosted walk (AC7).
 - Red-before-green: red on `9995c36` in all four files: (i) is not told to skip (`i: wait`), because step 3 holds no skip sentence. (ii), (iii) and (iv) already reach the waiter, as the Then requires.
 - Seam: step 3 of the four files through `test/fixtures/wf998.py`; case `test/cases/s1063_step3_no_ci_skip_needs_both_facts.sh`.
+
+## #834 — faster slowest cases with identical verdicts (epic #899; A100; D834-T1 to T5, O1)
+
+S1056 is a preservation scenario like S895: it is green by construction when both sides use the unchanged reference script. QA's Test reports record red proof using broken candidates, a reference pin outside main, and observed divergences in the optimized gate. The reference is that script at the pinned main commit; a later intentional change to its output changes this scenario (new reference or new expectation), never the case alone. S274 keeps its controls and gains the A100 D1 controls in its own entry. The speed criterion (#834 AC2, AC4) is a paired serial measurement recorded in the PR, not a scenario; the full-tree lint differential, the S569 transcript equality and the AC2 control comparison are D6 evidence recorded in the PR, not scenarios.
+
+### S1056 — `check-scenario-file-sync.sh` keeps its `57297aa` verdict on identical trees (#834 AC3; A100 D2; O1)
+**Covers:** F32
+- Given: the script at main commit `57297aab8edf78f4fa166647f810a66e52aa25fe` (blob `f671751ad04bac2eced8d0f5c9b8d81e0e813db9`) as the reference and this checkout's script as the candidate, and small fixture trees: a clean tree with a comma list and mixed R/S/T prefixes; a tree with every problem kind at once, more than once each (a file ID without a heading, a heading without a file, an ID claimed twice including twice by one file, a duplicate heading); ranges with and without the second prefix, with spaces, descending and with mixed prefixes; both unparseable-range messages and an empty range end; header tokens that are EREs (`S1.3` against `S103`, `S[12]`) and invalid EREs (`S1(`, `S[`); a glob token (`S7?`) that matches a file in the working directory; header forms (no space after `#`, no ` — ` separator, empty, CRLF, a missing line 2) and file names the script ignores; heading forms it does and does not match (`### S5`, `### S8a`, `### F1`, `###  S6`, `#### S7`, `### SS9`, `## S10`); a tree without `TEST-SCENARIOS.md`, one without `test/cases`, and a directory that does not exist.
+- Also given the A100 D2 redesign controls:
+  - A claim `s1` and heading `S1` with `BASHOPTS=nocasematch:extglob`, and a separate claim `S1` and heading `S10`. Both reference runs exit 1 with empty stdout and two stderr diagnostics in order, first the claim without a heading, then the heading without a claim.
+  - A token `@(S77)` with `BASHOPTS=extglob` expands to the working-directory match `S77` and gives the reference success line with exit 0. With `SHELLOPTS=noglob`, a case file named with the literal case-file glob contains `S7?`. The reference sees that literal filename and token, exits 1 with empty stdout, and reports the unmatched claim followed by the unclaimed `S77` heading.
+  - With `S8é` in the working directory, the reference reports a claim of `S8?` in C and `S8é` in an installed UTF-8 locale. Both runs exit 1 with empty stdout. In a separate tree, a newline in a filename leaves a bare `S9` list row. The reference exits 1 with empty stdout and reports only the unclaimed `S9` heading.
+  - A directory matching the case-file glob reaches `sed`, witnessed through a fixture wrapper that forwards to the system `sed`. A regular case file whose header has no final newline still claims `S1`. Both reference arms exit 0 with the success line. The directory arm witnesses the call on stderr and compares any native diagnostics too. The unterminated header arm has empty stderr.
+  - A NUL byte between `S` and `1` in the header leaves the reference claim `S1` intact. Bash 3.2 and Bash 4.4 or later both give the reference success line with exit 0. Bash 3.2 has empty stderr, and Bash 4.4 or later emits the command-substitution warning. The case prints a skip reason for an unavailable Bash version or UTF-8 locale.
+- When: reference and candidate each run once per arm, as `check-scenario-file-sync.sh <tree>`, at the same invocation path, from the same working directory with the same environment and Bash interpreter.
+- Then: the pinned commit is an ancestor of `origin/main` when that ref exists, and the script is readable as the pinned blob. Per tree the candidate's exit status, stdout bytes and stderr bytes equal the reference's, with no normalization; and the reference shows each tree's evidence (the success line, each expected problem line or unparseable-range message, `directory does not exist`, or a silent exit 0), so an arm that reaches nothing cannot pass as identical.
+- Case file: `test/cases/s1056_scenario_sync_identical_verdicts.sh`.
