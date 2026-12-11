@@ -17432,7 +17432,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 **Covers:** F13
 - Given: fixtures, each with a backtick fence and again with a tilde fence: a PRD whose only `### F9` is fenced; a PRD with a real `### F9` and a fenced one; a PRD with a fenced `### F9` and a scenario `**Covers:** F9`; a scenarios file with a real `### S9` and a fenced one; a heading after a closed fence; a four-backtick fence holding a three-backtick line and a `### F9`; a marker `**Covered by:** pending (#760)` under `### F2: b`; a marker under a fenced `### F9`.
 - When: the script runs on each (the marker fixtures with `--allow-pending` and `CI` unset).
-- Then: the fenced F9 is not reported as uncovered (exit 0, no mention of F9); there is no `more than once` line for F9 or S9; the `Covers: F9` token is refused as `refers to F9`; the heading after a closed fence is read (`F2 has no scenario covering it`); the four-backtick fence stays open at the three-backtick line (exit 0); the marker under `### F2: b` is accepted (`F2 is pending its scenarios (#760)`, exit 0, no `malformed or misplaced` row); the marker under the fenced F9 attaches to no ID (no `F9 is pending` line) and is reported as `PRD.md:4 has a malformed or misplaced Covered by marker`.
+- Then: the fenced F9 is not reported as uncovered (exit 0, no mention of F9); there is no `more than once` line for F9 or S9; the `Covers: F9` token is refused as `refers to F9`; the heading after a closed fence is read (`F2 has no scenario covering it`); the four-backtick fence stays open at the three-backtick line (exit 0); the marker under `### F2: b` is accepted (`F2 is pending its scenarios (#760)`, exit 0, no `malformed or misplaced` row). Under #916 and Decision 34, the marker under the fenced F9 attaches to no ID and the run exits 0 with neither `F9 is pending` nor `malformed or misplaced`.
 - Seam: the script's command line, exit status and stderr; case `test/cases/s965_fenced_heading_is_not_an_id.sh`.
 
 ### S966 — a malformed `Covers:` field is reported by file, line and text, and the run fails (#760 AC3; A91 decisions 3, 5)
@@ -18085,3 +18085,25 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Controls: the accepted paragraph with a hook free of `CHANGES.md` reports nothing. Five skill mutants (the old parenthesis restored; the old parenthesis reworded with "whether"; the accepted parenthesis twice; the line before it edited; the line after it edited) and three hook mutants (`CHANGES.md` added to the check-only line, to the budget warning and to the `check-commit` block message) are each reported. A mutation that applies to nothing fails the case.
 - Red-before-green: red on `55c73dc`: the paragraph is not the accepted one and the old parenthesis stands (`AC6/paragraph`, `AC6/old-parenthesis`), and `hooks/pre-commit` names `CHANGES.md` on its line 153 (`AC3/CHANGES.md`). The eight controls are green on that base.
 - Seam: the text of the two files; case `test/cases/s1077_precommit_no_ci_claim_pointers.sh`.
+
+### S1080 — link 1 reports an empty `Covers:` field or an unreadable spec file (#916 AC1, AC4; A105)
+**Covers:** F13
+- **Given** a scenario with valid coverage and an extra `**Covers:**` label followed by nothing or by spaces. Separately, a project with the repository's spec files, with the read of `PRD.md`, `TEST-SCENARIOS.md`, or both forced to fail.
+- **When** `check-traceability.sh` checks each project.
+- **Then** an empty field exits 1 and reports the file, line, and full offending text with the empty-field diagnostic. Each failed read keeps the awk diagnostic on stderr and adds `traceability: <file> could not be read in <project>`. A failed read exits 1 before coverage checks and emits no success line or other diagnostics. When both reads fail, the checker names both files.
+- **Controls** include both placeholder forms (`<F1>` and `<F<n>>`), the readable spec files, and a missing-file check that stops before attempting the other file's read. A stub forces selected reads to fail even under root. A non-root run also checks a mode-000 PRD using the real awk.
+- **Seam** `check-traceability.sh` command line, status, stdout, and stderr. Case `test/cases/s1080_traceability_invalid_input.sh`.
+
+### S1081 — link 1 ignores fields, markers, and near-misses inside code fences (#916 AC2; A105)
+**Covers:** F13
+- **Given** otherwise valid spec files with backtick or tilde fences around a malformed `**Covers:**` field, a near-miss (`- **Covers:** F2` or `Covers: F3`), the only `**Covers:** F2` reference, or a pending marker below a real heading. A fixture with a valid unfenced pending marker also contains a second, malformed marker inside a fence.
+- **When** `check-traceability.sh` checks each project, using `--allow-pending` for the pending controls with `CI` unset.
+- **Then** only the unfenced malformed fields, near-misses, and strict-mode pending marker give findings. The fenced reference leaves F2 uncovered. The fenced markers neither excuse missing F2 coverage nor invalidate the real pending marker. A fence left open still gives a finding at the opening line and exits 1.
+- **Seam** `check-traceability.sh` command line, status, stdout, and stderr. Case `test/cases/s1081_traceability_fenced_fields.sh`.
+
+### S1082 — link 1 and both modes of link 2 read the same scenario heading IDs (#916 AC3; A105)
+**Covers:** F13
+- **Given** an ordinary whitespace-delimited heading and a corpus with `### S5: x`, `### S6. y`, `### S7—z`, `### S8 w`, deeper headings, two-letter prefixes, trailing letters, bare IDs and punctuation at end of line. The corpus also has hyphen and tight punctuation look-alikes, headings without a separating space, indented headings, and headings inside backtick, tilde, longer, and indented fences. A shorter or mismatched fence cannot close the open fence. A backtick in a backtick opener's info string invalidates the opener. The corpus runs with LF and CRLF, and once with a final unclosed fence.
+- **When** PRD references probe link 1's accepted IDs and `scenario-gate.sh` reads the same scenarios file in no-path and yes modes, with no issues returned by the fake GitHub CLI. Yes mode reads headings through `lib/link2.py`.
+- **Then** link 1 resolves the expected IDs and reports the rejected IDs. Each mode of link 2 lists exactly the IDs link 1 resolves, including S5 through S8 and excluding fenced S9. Only link 1 reports an unclosed fence.
+- **Seams** `check-traceability.sh` and `scenario-gate.sh` command lines, status, stdout, and stderr. Case `test/cases/s1082_scenario_heading_reader_parity.sh`.
