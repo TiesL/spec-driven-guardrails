@@ -41,8 +41,10 @@ check_gitleaks_step() {
 # This repo's own CI reaches the scan through the reusable secret-scan.yml
 # (A56 addendum 9 §2: the step moved there unchanged; #1035). Comment lines
 # are dropped first, so a commented-out call or trigger cannot pass.
-ci="$TEST_REPO_ROOT/.github/workflows/ci.yml"
-scan="$TEST_REPO_ROOT/.github/workflows/secret-scan.yml"
+# CI_YML_UNDER_TEST and SECRET_SCAN_YML_UNDER_TEST point the case at scratch
+# candidates (mutation and patch proofs), as CI_YML_UNDER_TEST does for S222.
+ci="${CI_YML_UNDER_TEST:-$TEST_REPO_ROOT/.github/workflows/ci.yml}"
+scan="${SECRET_SCAN_YML_UNDER_TEST:-$TEST_REPO_ROOT/.github/workflows/secret-scan.yml}"
 if [ ! -f "$ci" ]; then
   fail "S146 — $ci is missing"
 else
