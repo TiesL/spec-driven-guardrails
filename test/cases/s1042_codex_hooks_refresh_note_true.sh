@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1042 — the v0.13.0 Codex --hooks note matches where the guard bundle refresh changes the merge verdict (#977 AC7)
+# S1042 — the v0.13.0 Codex --hooks note matches where #759's role-play change affects the merge verdict (#977 AC7, #1014 AC4)
 # Covers: F13
 #
 # Seam: two copies of the Codex guard bundle (the files of adapters/codex/guard-bundle.list
@@ -44,8 +44,9 @@
 # line or the record is not valid: C1–C3); a form of the stale line named only as the
 # common prefix or in both forms (stages missing, stages in one text); what the guard's
 # rule does with the line, and what the refreshed gate does with it; no observed Codex
-# session; "should", not "must", for both refreshes; hooks/git-guardrails still not
-# changed by this release; the managed AGENTS.md block refresh changes no merge verdict,
+# session; "should" for both refreshes; #1011 changed hooks/git-guardrails and
+# hooks/read-command.py, which this case keeps current in both bundles. This verdict
+# comparison covers #759. The managed AGENTS.md block refresh changes no merge verdict,
 # said of that refresh alone; no new code span that starts with ./ (S991 sweeps for it);
 # and for every other sentence of the paragraph that it makes no claim about a merge verdict,
 # a block or a waiver that the reading above does not, and that what AC5 and AC7 keep is

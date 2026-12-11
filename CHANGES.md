@@ -7,8 +7,8 @@ skill.
 
 Per entry:
 
-- **Question** — closed, answerable with yes/no. Keep it on one line:
-  `pending-changes.sh` only shows that first line.
+- **Question** — closed, answerable with yes/no. It may wrap onto indented
+  lines right below it (no blank line); `pending-changes.sh` joins them.
 - **Default** — `yes` (generally desirable, unless a project has a reason to
   deviate) or `question` (no general preference, depends on the project).
   This is the **product default** per topic — a defensible starting value

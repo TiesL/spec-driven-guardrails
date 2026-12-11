@@ -96,7 +96,7 @@ gate "$outproject"
 case "$out" in *'role-played'*|*"$nawi_waiver"*) fail "S962/5 — a project that has not opted in got role-play output: $out" ;; esac
 
 # 6. The epic path: --epic-overrides prints every scope the lib accepts, the new one included.
-eo() { printf '%s\n' "$@" | "$gate_script" --epic-overrides 2>/dev/null; }
+eo() { printf '%s\n' "$@" | PATH="$fakebin:$PATH" "$gate_script" --epic-overrides 2>/dev/null; }
 got="$(eo "$(rec single-session)" "$(rec not-a-work-item)" "$(rec skip=Test)")"
 [ "$got" = "single-session
 not-a-work-item

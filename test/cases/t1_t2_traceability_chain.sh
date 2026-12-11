@@ -75,7 +75,7 @@ p="$(build ac5 \
 
 This project describes its functionality in prose, without ID headings.' \
 '### S1 — something
-**Covers:**')"
+**Covers:** F1')"
 output="$("$script" "$p" 2>&1)"; status=$?
 [ "$status" -eq 0 ] || fail "AC5 — prefix-less PRD gave exit $status instead of a warning"
 assert_contains "AC5 — a warning appears" "warning" "$output"

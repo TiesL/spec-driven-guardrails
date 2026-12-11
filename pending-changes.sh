@@ -76,17 +76,29 @@ answered() {
   [ -n "$(answered_row "$1")" ]
 }
 
-# The Question field for an id, from CHANGES.md, falling back to the NFR
-# register — same lookup the pending-report loop already did inline;
-# factored out so #254's resurfaced-row report can reuse it too.
+# Read the first Question field for an id in CHANGES.md, falling back to
+# the NFR register if it is empty. Join indented continuations with one
+# space, stopping at a blank line, field bullet, heading, or unindented line.
 entry_question() {
   local id="$1" question
   question="$(awk -v id="## $id" '
+    in_question {
+      if (!/^[[:space:]]/ || /^[[:space:]]*$/ || /^[[:space:]]*-[[:space:]]*\*\*/) exit
+      sub(/^[[:space:]]+/, "")
+      sub(/[[:space:]]+$/, "")
+      sub(/[[:space:]]+$/, "", question)
+      question = (question == "" ? $0 : question " " $0)
+      next
+    }
     $0 == id { in_entry = 1; next }
     in_entry && /\*\*Question:\*\*/ {
-      sub(/.*\*\*Question:\*\* */, ""); print; exit
+      sub(/.*\*\*Question:\*\* */, "")
+      question = $0
+      in_question = 1
+      next
     }
     in_entry && /^## / { exit }
+    END { if (in_question) print question }
   ' "$changes")"
   if [ -z "$question" ]; then
     question="$(nfr_question "$workflow_dir/nfr" "$id")"

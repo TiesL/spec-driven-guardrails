@@ -143,9 +143,13 @@ from the project checkout (use `.` for <project>). Read each invoked skill's
 SKILL.md through `.agents/skills/<name>/SKILL.md` before following it. These are
 individual links to canonical skills, including grilling and role-contracts;
 CLI and desktop share the same installation. A Markdown link is not an import.
-Resolve clone commands and the canonical skills' existing path examples by
-setting `SPEC_DRIVEN_GUARDRAILS_DIR` to the physical local `.guardrails/source`
-checkout for this session. A `.claude/skills/<name>` example in shared skill
+Clone commands and the canonical skills' existing path examples use
+`SPEC_DRIVEN_GUARDRAILS_DIR`. It is exported before the session starts, set to
+the physical path of the local `.guardrails/source` checkout; the session does
+not set it. If a step calls a guardrails script and neither your dispatch prompt
+nor `printenv SPEC_DRIVEN_GUARDRAILS_DIR` gives a path, stop that step and
+report that the variable is empty, naming the script; do not look for the
+checkout another way. A `.claude/skills/<name>` example in shared skill
 content maps to `.agents/skills/<name>` here; do not create Claude files.
 Claude-only frontmatter such as context/allowed-tools is runtime metadata,
 not evidence of Codex dispatch or enforcement. If supported-version skill
