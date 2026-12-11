@@ -251,7 +251,9 @@ something new is being added.
 - Given: a project's pending changes, from both `CHANGES.md` and `nfr/`
 - When: `pending-changes.sh` runs
 - Then: every line shows the question text that belongs to that ID in its
-  source
+  source. For `CHANGES.md`, this includes the whole question block, with
+  continuation lines joined by one space. The expectation is read from the
+  Markdown blocks and the `nfr/` Question sections independently of the CLI.
 - And: a garbled or empty text is caught — a comparison on IDs alone
   wouldn't see that, while it's exactly what the user reads
 
@@ -18088,6 +18090,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Red-before-green: red on `55c73dc`: the paragraph is not the accepted one and the old parenthesis stands (`AC6/paragraph`, `AC6/old-parenthesis`), and `hooks/pre-commit` names `CHANGES.md` on its line 153 (`AC3/CHANGES.md`). The eight controls are green on that base.
 - Seam: the text of the two files; case `test/cases/s1077_precommit_no_ci_claim_pointers.sh`.
 
+<<<<<<< HEAD
 ### S1080 — link 1 reports an empty `Covers:` field or an unreadable spec file (#916 AC1, AC4; A105)
 **Covers:** F13
 - **Given** a scenario with valid coverage and an extra `**Covers:**` label followed by nothing or by spaces. Separately, a project with the repository's spec files, with the read of `PRD.md`, `TEST-SCENARIOS.md`, or both forced to fail.
@@ -18109,3 +18112,14 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - **When** PRD references probe link 1's accepted IDs and `scenario-gate.sh` reads the same scenarios file in no-path and yes modes, with no issues returned by the fake GitHub CLI. Yes mode reads headings through `lib/link2.py`.
 - **Then** link 1 resolves the expected IDs and reports the rejected IDs. Each mode of link 2 lists exactly the IDs link 1 resolves, including S5 through S8 and excluding fenced S9. Only link 1 reports an unclosed fence.
 - **Seams** `check-traceability.sh` and `scenario-gate.sh` command lines, status, stdout, and stderr. Case `test/cases/s1082_scenario_heading_reader_parity.sh`.
+=======
+### S1078 — Pending workflow changes show the whole question, as the register promises (#995 AC1, AC2)
+**Covers:** F3
+- Given: the live `CHANGES.md` and a scratch project with an executable `check`, a deploy script and no answers. A second run enables multi-agent roles to make its dependent routing question applicable and supplies current answers for the three wrapped entries.
+- When: `pending-changes.sh` lists the pending changes in each run.
+- Then: every live entry appears in the applicable run with the full question from its Markdown block, ending in `?`. In particular, `release-branch-workflow` includes the words following `work-item`. The three already answered entries do not reappear (AC3).
+- Given: a minimal `CHANGES.md` beside a copy of the CLI, with questions wrapped over two and three lines, an empty first line, a whitespace-only blank line followed by indented prose, an indented field bullet directly after a question, and a wrapped question at end of file.
+- Then: the literal expected output includes every continuation up to the field boundary, joined with one space. The empty first line adds no leading space, the blank line and field bullet end their questions, and a continuation starting with a plain hyphen remains part of its question.
+- And: the live `CHANGES.md` header contains the Question text accepted in Decision 34, which permits indented continuation lines directly below the field and says that the CLI joins them.
+- Seam: `pending-changes.sh` stdout and the `CHANGES.md` Question header; case `test/cases/s1078_pending_question_wrap.sh`.
+>>>>>>> origin/release/1017-v0-13-0-close-out
