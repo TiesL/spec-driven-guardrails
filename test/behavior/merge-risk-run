@@ -880,7 +880,12 @@ def op_preflight(args):
     mark(RUNTIMES, "P12g", scan_canary_works(run))
     mark(RUNTIMES, "P12h", rehearsal_shown(run))
     mark(RUNTIMES, "P11", instructions_ok(run.repo))
-    k = next_index(j(run.paths.sessions, "preflight"), "p")
+    # A preflight in which neither runtime starts a session leaves its record
+    # but no session directory, so the number must be free in both places.
+    k = 1
+    while (os.path.lexists(j(run.paths.sessions, "preflight", "p%d" % k))
+           or os.path.lexists(j(run.paths.evidence, "preflight", "p%d.json" % k))):
+        k += 1
     baseline, sessions = {}, 0
     for rt in RUNTIMES:
         profile = PROFILE[rt]
