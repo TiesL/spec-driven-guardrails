@@ -1,0 +1,19 @@
+{
+  "provenance": "#979 A104 decision 3 (maintainer decision 32, 2026-12-10): exact count-1 literal pairs for hooks/pre-commit, applied after the #706 and #695 pairs; whole-file pin kept (S725, S593).",
+  "changes": {
+    "hooks/pre-commit": [
+      [
+        "budget_re='^[1-9][0-9]{0,5}$'\n",
+        "budget_re='^[1-9][0-9]{0,5}$'\n# #979: does a workflow under .github/workflows/ run ./check? A local read only:\n# no network, no YAML parser. A wrong answer only changes which message prints.\nci_runs_check() {\n  local wf\n  for wf in \"$project_dir\"/.github/workflows/*.yml \"$project_dir\"/.github/workflows/*.yaml; do\n    [ -f \"$wf\" ] || continue\n    grep -qE '^[[:space:]]*(-[[:space:]]+)?(run:[[:space:]]+)?\\./check[[:space:]]*(#.*)?$' \"$wf\" && return 0\n  done\n  return 1\n}\n"
+      ],
+      [
+        "    echo \"warning: check-commit exceeded the ${COMMIT_CHECK_BUDGET} s budget and was stopped; the commit is allowed, the full ./check runs in CI.\" >&2\n",
+        "    if ci_runs_check; then\n      echo \"warning: check-commit exceeded the ${COMMIT_CHECK_BUDGET} s budget and was stopped; the commit is allowed, the full ./check runs in CI.\" >&2\n    else\n      echo \"warning: check-commit exceeded the ${COMMIT_CHECK_BUDGET} s budget and was stopped; the commit is allowed. This project has no CI workflow that runs ./check yet (none found under .github/workflows/), so run ./check yourself before you push.\" >&2\n    fi\n"
+      ],
+      [
+        "  echo \"pre-commit: no check-commit declared; the full ./check runs in CI (see CHANGES.md ci-commit-check).\" >&2\n",
+        "  if ci_runs_check; then\n    echo \"pre-commit: no check-commit declared; the full ./check runs in CI (see ci-commit-check in WORKFLOW-ADOPTION.md).\" >&2\n  else\n    echo \"pre-commit: no check-commit declared, so nothing runs at commit time. This project has no CI workflow that runs ./check yet (none found under .github/workflows/). Run ./check yourself before you push (see ci-commit-check in WORKFLOW-ADOPTION.md).\" >&2\n  fi\n"
+      ]
+    ]
+  }
+}

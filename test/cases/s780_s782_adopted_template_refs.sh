@@ -198,9 +198,11 @@ fi
 # main's own history that a squash of the release PR keeps: the AC1–AC2
 # controls below take the pre-correction prose from it and edit it by line
 # number (194, 11, 44), so it stays. The executable lines of the three scripts
-# are pinned by a recorded SHA-256 (exec_digest), taken from the release head
-# $exec_base (#991). $exec_base is a label for messages and this comment; no
-# command reads it. #760 rewrote both traceability twins on
+# are pinned by a recorded SHA-256 (exec_digest), taken from the #916 head
+# $exec_base (PR #1044), which holds the traceability text accepted in Decision
+# 34 (#991 first pinned the release head
+# 9f926b99f9ef8b3131c1610ebd184b87c2737e0f). $exec_base is a label for messages
+# and this comment; no command reads it. #760 rewrote both traceability twins on
 # release/800-adopter-first-pr after $base, so $base no longer fits them;
 # templates/check-pr-issue-link.sh has the same executable lines at both.
 # Why a digest: the release PR reaches main as a squash commit, and then
@@ -209,7 +211,7 @@ fi
 # run executable_lines on `git show <ref>:<path>`, pipe the output to
 # sha256_of, and replace that script's value in exec_digest.
 base=7c0abdf73436edef40482ae3bfc73af2bf30eaa1
-exec_base=9f926b99f9ef8b3131c1610ebd184b87c2737e0f
+exec_base=68bd0f474fda225edc4766a8544cc3a54585aca5
 base_dir="$SANDBOX/base"
 production_scripts=(check-traceability.sh templates/check-traceability.sh templates/check-pr-issue-link.sh)
 ac3_failures_before=$_test_failures
@@ -230,7 +232,7 @@ sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shas
 exec_digest() {
   case "$1" in
     check-traceability.sh | templates/check-traceability.sh)
-      echo 4a9d9d5df0129a57685c16ff063416aa44283cfc121caf0748adf20f48538752 ;;
+      echo 2d4f57ae5a1651489fd532d9b9926d27a03e9e51ef658e6064b789feca34f61e ;;
     templates/check-pr-issue-link.sh)
       echo 9fc495d2b132723f70003cdb1ea6a57224c835e0467b39cb8f79ea457f23ef99 ;;
   esac

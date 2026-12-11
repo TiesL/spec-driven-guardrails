@@ -704,18 +704,24 @@ what the project holds, so a gap it cannot read is a named error, not a
 silent `traceability: ok`. A heading ID may be followed by whitespace, by
 `:` or `.` and then whitespace, or directly by an em dash: `### F2: name`,
 `### F2. name` and `### F2—name` are IDs; `### F1-name` and `### Fix 2: x`
-are not. A heading inside a fenced code block (backticks or tildes) is not
-an ID, a duplicate, a reference target or a place for the pending marker. A
-fence that never closes is an error naming its line. A line that looks like
-a coverage field but is not one in the required form (no bold, the colon
-outside the bold, bulleted, indented, lower case), a field with an empty
-piece (for example a trailing comma), and a piece that contains `<` but is
-not one whole `<…>` placeholder are each reported with file, line and text.
+are not. Nothing inside a fenced code block (backticks or tildes) is read:
+a heading there is not an ID, a duplicate, a reference target or a place for
+the pending marker, and a `**Covers:**` or `**Covered by:**` line there is
+neither a field nor a marker and gives no finding. A fence that never closes
+is an error naming its line. A line that looks like a coverage field but is
+not one in the required form (no bold, the colon outside the bold, bulleted,
+indented, lower case), a `**Covers:**` line with nothing after the label, a
+field with an empty piece (for example a trailing comma), and a piece that
+contains `<` but is not one whole `<…>` placeholder are each reported with
+file, line and text.
 A whole placeholder, including the scaffold's `<F<n>>`, is still skipped, so
 a freshly scaffolded project passes with its usual warning. A missing
-`PRD.md`, a missing `TEST-SCENARIOS.md` or a project path that does not
-exist exits 1 instead of warning. Adopters get this only after refreshing
-their scaffolded copy; the steps are in A91 and the release notes.
+`PRD.md`, a missing `TEST-SCENARIOS.md`, a spec file that exists but cannot be
+read or a project path that does not exist exits 1 instead of warning.
+Adopters get this only after refreshing their scaffolded copy; the steps are
+in A91 and the release notes. Link 2 reads the headings of `TEST-SCENARIOS.md`
+by the same rule (A105): the IDs it lists are the IDs link 1 reads from that
+file.
 
 ### F14 — Blocking edges in the issue templates
 

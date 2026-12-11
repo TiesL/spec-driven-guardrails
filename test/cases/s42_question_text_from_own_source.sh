@@ -14,7 +14,10 @@ project="$(fresh_project target-project)"
 adopt "$project"
 
 output="$SANDBOX/output.txt"
-"$TEST_REPO_ROOT/pending-changes.sh" "$project" > "$output" 2>/dev/null
+"$TEST_REPO_ROOT/pending-changes.sh" "$project" > "$output" 2>/dev/null || exit 1
+questions="$SANDBOX/questions.tsv"
+python3 "$TEST_REPO_ROOT/test/fixtures/changes-question-oracle.py" \
+  "$TEST_REPO_ROOT/CHANGES.md" > "$questions" || exit 1
 
 seen=0
 while IFS= read -r line; do
@@ -26,11 +29,7 @@ while IFS= read -r line; do
   shown="${line#*— }"
 
   # The expected text comes from the source where this ID is defined.
-  expected="$(awk -v search="## $id" '
-    $0 == search { in_entry = 1; next }
-    in_entry && /\*\*Question:\*\*/ { sub(/.*\*\*Question:\*\* */, ""); print; exit }
-    in_entry && /^## / { exit }
-  ' "$TEST_REPO_ROOT/CHANGES.md")"
+  expected="$(awk -F '\t' -v id="$id" '$1 == id { print substr($0, length(id) + 2); exit }' "$questions")"
   source="CHANGES.md"
   if [ -z "$expected" ]; then
     # Deliberately not via nfr_question(): that is the function being tested here.

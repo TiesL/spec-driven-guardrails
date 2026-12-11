@@ -157,10 +157,47 @@ fi
 
 [ -f "$scenarios" ] || exit 0
 
-# Same regex as check-traceability.sh's ids_from_headings: only headings
-# count, the prefix isn't fixed (F/S is customary, R/A/B/P/OP occur).
-scenario_ids="$(grep -oE '^#+[[:space:]]+[A-Z]{1,2}[0-9]+[a-z]?([[:space:]]|$)' "$scenarios" \
-  | sed 's/^#*[[:space:]]*//; s/[[:space:]]*$//')"
+# The heading rule of check-traceability.sh (link 1), A91 decisions 2 and 4 and
+# A105: only headings count, the prefix isn't fixed (F/S is customary,
+# R/A/B/P/OP occur), `### S5: x`, `### S5. x` and `### S5—x` are IDs, and a
+# heading inside a fenced code block is not. lib/link2.py reads the same rule
+# in yes mode; one parity case keeps the three readers equal.
+scenario_ids="$(LC_ALL=C awk '
+  function runlen(s, c,   n) {
+    n = 0
+    while (substr(s, n + 1, 1) == c) n++
+    return n
+  }
+  BEGIN { em = "\342\200\224"; fence = 0 }
+  {
+    line = $0
+    sub(/\r$/, "", line)
+    s = line
+    sub(/^[[:space:]]+/, "", s)
+    if (fence) {
+      n = runlen(s, fch)
+      if (n >= flen && substr(s, n + 1) ~ /^[[:space:]]*$/) fence = 0
+      next
+    }
+    c = substr(s, 1, 1)
+    if (c == "`" || c == "~") {
+      n = runlen(s, c)
+      if (n >= 3 && !(c == "`" && index(substr(s, n + 1), "`") > 0)) {
+        fence = 1; fch = c; flen = n
+        next
+      }
+    }
+    if (line ~ /^#+[[:space:]]+/) {
+      t = line
+      sub(/^#+[[:space:]]+/, "", t)
+      if (match(t, /^[A-Z][A-Z]?[0-9]+[a-z]?/)) {
+        r = substr(t, RLENGTH + 1)
+        if (r == "" || r ~ /^[[:space:]]/ || r ~ /^[:.]([[:space:]]|$)/ || substr(r, 1, 3) == em)
+          print substr(t, 1, RLENGTH)
+      }
+    }
+  }
+' "$scenarios")"
 [ -n "$scenario_ids" ] || exit 0
 
 if ! command -v gh >/dev/null 2>&1; then

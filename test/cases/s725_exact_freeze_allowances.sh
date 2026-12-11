@@ -30,8 +30,12 @@ assert len(link2)==1, 'S725/D1: exactly one Link 2 pair in ROLE_CONTRACTS_SUBSTI
 # the #706 WIP-branch pair and uses the same omission/wrong/extra controls.
 hook695=json.loads((root/'test/fixtures/backlog-695-substitutions.json').read_text())['changes']['hooks/pre-commit']
 assert len(hook695)==1, 'S725/D8: exactly one hook pair'
+# #979 (A104 decision 3, maintainer decision 32): three more literal count-1 pairs for
+# the hook, applied after the #695 pair; the hook stays whole-file pinned.
+hook979=json.loads((root/'test/fixtures/backlog-979-substitutions.json').read_text())['changes']['hooks/pre-commit']
+assert len(hook979)==3, 'S725/#979: exactly three hook pairs'
 AFTER_TABLE={'skills/role-contracts/SKILL.md': link2,
-             'hooks/pre-commit': [(old.encode(),new.encode()) for old,new in hook695]}
+             'hooks/pre-commit': [(old.encode(),new.encode()) for old,new in hook695+hook979]}
 # #784 D2 (maintainer, reserved protection; extends A71 addendum 1 Q5 to S725):
 # hooks/git-guardrails is not compared whole-file. Only #706's wip/* pair is
 # asserted: new text exactly once, old text absent. S718 and S758-S764 guard
@@ -69,6 +73,10 @@ for path in table['changes']:
                              ('D1 extra byte',expected.replace(new,new+b'!',1))):
             assert mutant != expected and not accepts(mutant), 'S725/'+label+' pair survived: '+path
             print('KILLED: S725/'+path+'/'+label)
+        # #979: omitting this one pair alone (every other pair kept) is refused too.
+        mutant=expected.replace(new,old,1)
+        assert mutant != expected and not accepts(mutant), 'S725/D1 this pair omitted survived: '+path
+        print('KILLED: S725/'+path+'/D1 this pair omitted')
     for index,(old,new) in enumerate(table['changes'][path]):
         for label,replacement in (('omitted',old.encode()),('wrong',b'UNAUTHORIZED')):
             mutant=expected.replace(new.encode(),replacement,1)

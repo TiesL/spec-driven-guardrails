@@ -66,6 +66,7 @@ done
 #   token <line> <ID>                 a valid piece of a Covers: field
 #   bad-piece <line> <text>           a piece that is not an ID or a placeholder
 #   empty-piece <line> <field text>   a trailing or doubled comma
+#   empty-field <line> <line text>    a Covers: line with nothing after the label
 #   near-miss <line> <line text>      looks like a Covers: field but is not one
 #   unclosed-fence <line>             a code fence opened here is never closed
 #
@@ -75,9 +76,10 @@ done
 # `R`/`A`/`B`/`P` and `OP` occur in existing projects, and a hardcoded list
 # would make this script unusable there on day one.
 #
-# A heading inside a fenced code block counts for nothing. A Covers: field
-# counts only at the start of a line, which prevents false positives by
-# construction: a sentence that happens to contain "S1" is not a reference.
+# A line inside a fenced code block counts for nothing: no heading, no Covers:
+# or Covered by: line, no near miss. A Covers: field counts only at the start
+# of a line, which prevents false positives by construction: a sentence that
+# happens to contain "S1" is not a reference.
 # A piece that is one whole <...> placeholder is skipped: a freshly
 # scaffolded project carries `**Covers:** <F1>` from the template, and a
 # check that fails on that immediately would be disabled by tomorrow. Every
@@ -109,7 +111,6 @@ scan() {
     }
     function field(txt, ln,   i, n, ch, d, cur, empty) {
       txt = trim(txt)
-      if (txt == "") return
       n = length(txt); d = 0; cur = ""; empty = 0
       for (i = 1; i <= n + 1; i++) {
         ch = (i <= n) ? substr(txt, i, 1) : ","
@@ -137,8 +138,8 @@ scan() {
         n = runlen(s, fch)
         if (n >= flen && substr(s, n + 1) ~ /^[[:space:]]*$/) {
           fence = 0; first = 0
-          next
         }
+        next
       } else {
         c = substr(s, 1, 1)
         if (c == "`" || c == "~") {
@@ -173,7 +174,9 @@ scan() {
           print "bad-marker\t" NR
         }
       } else if (line ~ /^\*\*Covers:\*\*/) {
-        field(substr(line, 12), NR)
+        rest = substr(line, 12)
+        if (trim(rest) == "") print "empty-field\t" NR "\t" line
+        else field(rest, NR)
       } else if (tolower(line) ~ /^[[:space:]]*(([-*+>]|[0-9]+[.)])[[:space:]]+)*[*_]*covers[*_]*[[:space:]]*[*_]*:/) {
         print "near-miss\t" NR "\t" line
       }
@@ -197,8 +200,12 @@ dekt_leftover() {
   grep -c '^\*\*Dekt:\*\*' "$1" 2>/dev/null || true
 }
 
-prd_scan="$(scan "$prd")"
-scenarios_scan="$(scan "$scenarios")"
+# A file that exists but cannot be read is missing input, not an empty file:
+# the run stops here, as it does for a missing file. awk's own message stays
+# on stderr.
+prd_scan="$(scan "$prd")" || report "PRD.md could not be read in $project"
+scenarios_scan="$(scan "$scenarios")" || report "TEST-SCENARIOS.md could not be read in $project"
+[ "$errors" -eq 0 ] || exit 1
 prd_ids="$(ids_of "$prd_scan")"
 scenario_ids="$(ids_of "$scenarios_scan")"
 scenario_tokens="$(tokens_of "$scenarios_scan")"
@@ -294,6 +301,9 @@ report_findings() {
     case "$kind" in
       bad-piece)
         report "$name:$line: '$text' in a Covers: field is not a valid ID — expected comma-separated tokens like F1, S2, or S2b"
+        ;;
+      empty-field)
+        report "$name:$line: '$text' is a Covers: field with nothing after the label — a Covers: field is one line of comma-separated IDs, with at least one ID after the label"
         ;;
       empty-piece)
         report "$name:$line: '$text' in a Covers: field has an empty piece — a Covers: field is one line of comma-separated IDs, with no trailing comma"

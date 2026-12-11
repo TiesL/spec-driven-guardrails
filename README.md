@@ -12,7 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
-| `v0.13.0` | 2026-12-09 | Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. |
+| `v0.13.0` | 2026-12-11 | Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. |
 | `v0.12.0` | 2026-12-08 | Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. |
 | `v0.11.0` | 2026-12-05 | Less waiting on CI: two of the slowest test scenarios run in under half the time, and the macOS CI job's three parallel shards are now balanced by measured test time. |
 | `v0.10.0` | 2026-12-02 | Less pipeline friction: faster CI, no deadlocks on role-split work on pre-commit hooks; deferred low-severity findings better placed on backlog; parallel pipelines coordinate on ID ranges*. |
@@ -209,8 +209,10 @@ cd /path/to/your/project
 ```
 
 This symlinks `CLAUDE.md`, `.claude/settings.json` and the skills into the project, installs
-the native git hooks, and scaffolds `PRD.md`/`TEST-SCENARIOS.md`/issue templates if they don't
-already exist. The symlinks are created locally and never committed: a project lives at a
+the native git hooks, and scaffolds `PRD.md`/`TEST-SCENARIOS.md` if they don't
+already exist. It copies the issue templates only when `.github/ISSUE_TEMPLATE/` already
+exists or `process-issue-tracking` is answered yes. The symlinks are created locally and
+never committed: a project lives at a
 different path on each machine, so no committed symlink, relative or absolute, could be right
 on all of them. Re-run `adopt.sh` any time to refresh; it's idempotent.
 
@@ -261,8 +263,12 @@ Open a fresh CLI/desktop session after adoption/update and verify actual loading
 `.guardrails/source/session-context.sh --runtime codex .` and each invoked
 `.agents/skills/<name>/SKILL.md` before dependent work. The same canonical
 grilling/role-contracts bodies serve both surfaces; no plugin publication is required. For
-shared scripts, resolve the local `.guardrails/source` checkout into
-`SPEC_DRIVEN_GUARDRAILS_DIR` for the session. Claude-only skill path examples map to
+shared scripts, export `SPEC_DRIVEN_GUARDRAILS_DIR` before you start the session, set to
+the physical path of the local `.guardrails/source` checkout; the session does not set it.
+A session that finds no path (none in its dispatch prompt, and `printenv
+SPEC_DRIVEN_GUARDRAILS_DIR` prints nothing) stops that step and reports that the variable
+is empty, naming the script; it does not look for the checkout another way. Claude-only
+skill path examples map to
 `.agents/skills` in Codex; runtime frontmatter is not an enforcement guarantee.
 [Official instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 documents override/deeper precedence and the default 32 KiB combined instruction budget;
@@ -480,7 +486,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `templates/ci.yml` | Generic GitHub Actions CI that runs the project's own `check` (`check-convention` skill), plus a secret scan; npm setup only if a `package.json` exists. Scaffolded only once the project has an executable `check`. |
 | `templates/check-pr-issue-link.sh`, `templates/check-main-via-pr.sh`, `templates/wait-for-ci.sh` | Scaffolded alongside `ci.yml`: fail a PR that names no issue; detect a commit on `main` that didn't come through a PR; wait for CI at a cadence derived from recent successful runs instead of polling by hand. |
 | `templates/CONTEXT.md` | Optional project-jargon glossary, only if the project opts in. |
-| `templates/ISSUE_TEMPLATE/` | GitHub issue templates — the exception: refreshed on every `adopt.sh` run (GitHub renders them server-side, so they can't be symlinked). |
+| `templates/ISSUE_TEMPLATE/` | GitHub issue templates — the exception: refreshed on every `adopt.sh` run once `.github/ISSUE_TEMPLATE/` exists (created on the first run after `process-issue-tracking` is answered yes); GitHub renders them server-side, so they can't be symlinked. |
 
 **The machinery behind adoption:**
 
