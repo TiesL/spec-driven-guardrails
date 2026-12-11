@@ -88,6 +88,15 @@ point.
   the sentence through the `CLAUDE.md` symlink. Codex adopters get it by
   re-running `adopt.sh --runtime codex`, which refreshes the managed
   `AGENTS.md` block (S1062, S1063).
+- #1019: The Codex instructions no longer tell a session to set
+  `SPEC_DRIVEN_GUARDRAILS_DIR` to the `.guardrails/source` checkout, which
+  contradicted step 3 of "Wrapping up" ("If it prints nothing, stop and report
+  it"). They now say the variable is exported before the session starts, and a
+  session that finds no path stops that step and reports it, as the Shared rule
+  of `role-contracts` already says. The README's Codex setup paragraph says the
+  same. Claude Code adopters are unaffected. Codex adopters get the change by
+  re-running `adopt.sh --runtime codex`, which refreshes the managed `AGENTS.md`
+  block.
 - #806: Clarify historical comments in the copied check scripts by naming
   spec-driven-guardrails explicitly. Fresh adoptions receive the clarification;
   existing adopters must review and merge `templates/check-traceability.sh` and
@@ -102,6 +111,23 @@ point.
 - #988: The role-contracts skill and the score-lookup header say "highest
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
+- #979: the native pre-commit hook no longer says the full ./check runs in CI
+  unless a workflow under .github/workflows/ runs it. In a project with a
+  check but without a check-commit, and with no such workflow, the hook says
+  nothing runs at commit time and to run ./check before pushing. When an
+  executable check-commit runs past its budget and no such workflow exists,
+  the budget warning says the commit is allowed and that no CI workflow runs
+  ./check yet. Neither message names CHANGES.md, a file only the guardrails
+  checkout has (S144, S725).
+- #996: The README no longer says `adopt.sh` always scaffolds the issue
+  templates. `adopt.sh` copies them only when `.github/ISSUE_TEMPLATE/` already exists or
+  `process-issue-tracking` is answered yes, and the `templates/ISSUE_TEMPLATE/`
+  row says the same. `adopt.sh` is unchanged (S1070).
+- #1018: `skills/write-spec/SKILL.md` now says a non-empty `CI` environment
+  variable keeps the pending marker rejected even with `--allow-pending`, and
+  that an empty `CI` counts as unset. It used to say "a set `CI`", but the
+  scaffolded `check-traceability.sh` accepts the marker when `CI` is an empty
+  string. The script is unchanged, so adopters need no refresh (S990, S994).
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,

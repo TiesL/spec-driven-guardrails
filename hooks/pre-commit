@@ -101,6 +101,16 @@ project_dir="$(git rev-parse --show-toplevel 2>/dev/null)"
 git_env_lib="$own_dir/../lib/git-env.sh"
 COMMIT_CHECK_BUDGET="${COMMIT_CHECK_BUDGET-30}"
 budget_re='^[1-9][0-9]{0,5}$'
+# #979: does a workflow under .github/workflows/ run ./check? A local read only:
+# no network, no YAML parser. A wrong answer only changes which message prints.
+ci_runs_check() {
+  local wf
+  for wf in "$project_dir"/.github/workflows/*.yml "$project_dir"/.github/workflows/*.yaml; do
+    [ -f "$wf" ] || continue
+    grep -qE '^[[:space:]]*(-[[:space:]]+)?(run:[[:space:]]+)?\./check[[:space:]]*(#.*)?$' "$wf" && return 0
+  done
+  return 1
+}
 if [ -n "$project_dir" ] && [ -x "$project_dir/check-commit" ] && [ ! -r "$git_env_lib" ]; then
   echo "warning: git hooks couldn't find lib/git-env.sh — check-commit skipped (it can't run isolated from this repo's git environment)." >&2
 elif [ -n "$project_dir" ] && [ -x "$project_dir/check-commit" ] \
@@ -137,7 +147,11 @@ elif [ -n "$project_dir" ] && [ -x "$project_dir/check-commit" ]; then
   wait "$cc_watchdog" 2>/dev/null
   set +m
   if [ -e "$cc_flag" ] && [ "$cc_status" -ne 0 ]; then
-    echo "warning: check-commit exceeded the ${COMMIT_CHECK_BUDGET} s budget and was stopped; the commit is allowed, the full ./check runs in CI." >&2
+    if ci_runs_check; then
+      echo "warning: check-commit exceeded the ${COMMIT_CHECK_BUDGET} s budget and was stopped; the commit is allowed, the full ./check runs in CI." >&2
+    else
+      echo "warning: check-commit exceeded the ${COMMIT_CHECK_BUDGET} s budget and was stopped; the commit is allowed. This project has no CI workflow that runs ./check yet (none found under .github/workflows/), so run ./check yourself before you push." >&2
+    fi
   elif [ "$cc_status" -ne 0 ]; then
     echo "Blocked by the git hook: check-commit failed." >&2
     echo >&2
@@ -150,7 +164,11 @@ elif [ -n "$project_dir" ] && [ -x "$project_dir/check-commit" ]; then
     grep -E '^[[:space:]]*traceability: warning' "$cc_out" >&2 || true
   fi
 elif [ -n "$project_dir" ] && [ -x "$project_dir/check" ]; then
-  echo "pre-commit: no check-commit declared; the full ./check runs in CI (see CHANGES.md ci-commit-check)." >&2
+  if ci_runs_check; then
+    echo "pre-commit: no check-commit declared; the full ./check runs in CI (see ci-commit-check in WORKFLOW-ADOPTION.md)." >&2
+  else
+    echo "pre-commit: no check-commit declared, so nothing runs at commit time. This project has no CI workflow that runs ./check yet (none found under .github/workflows/). Run ./check yourself before you push (see ci-commit-check in WORKFLOW-ADOPTION.md)." >&2
+  fi
 elif [ -n "$project_dir" ]; then
   echo "warning: no executable ./check at the project root — commit-time check skipped." >&2
 fi

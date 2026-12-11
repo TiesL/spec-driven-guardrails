@@ -31,7 +31,7 @@ root) — the fast, static subset of `check`, with no tests, run by
 `pre-commit` within 30 s. `check` stays the full gate, and CI calls only
 `check`. A static failure blocks the commit, a timeout lets it through with
 a warning, and a project without `check-commit` gets no commit-time check
-(one line says the full `./check` runs in CI). `adopt.sh` does not scaffold
+(one line says whether a CI workflow runs the full `./check`). `adopt.sh` does not scaffold
 it: that would turn an opt-in into a default. The `pre-commit` hook passes
 it no arguments, so what "static" means is the project's own business (see
 `CHANGES.md` `ci-commit-check`).
