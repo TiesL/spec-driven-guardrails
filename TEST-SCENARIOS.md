@@ -251,7 +251,9 @@ something new is being added.
 - Given: a project's pending changes, from both `CHANGES.md` and `nfr/`
 - When: `pending-changes.sh` runs
 - Then: every line shows the question text that belongs to that ID in its
-  source
+  source. For `CHANGES.md`, this includes the whole question block, with
+  continuation lines joined by one space. The expectation is read from the
+  Markdown blocks and the `nfr/` Question sections independently of the CLI.
 - And: a garbled or empty text is caught — a comparison on IDs alone
   wouldn't see that, while it's exactly what the user reads
 
@@ -18085,3 +18087,13 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Controls: the accepted paragraph with a hook free of `CHANGES.md` reports nothing. Five skill mutants (the old parenthesis restored; the old parenthesis reworded with "whether"; the accepted parenthesis twice; the line before it edited; the line after it edited) and three hook mutants (`CHANGES.md` added to the check-only line, to the budget warning and to the `check-commit` block message) are each reported. A mutation that applies to nothing fails the case.
 - Red-before-green: red on `55c73dc`: the paragraph is not the accepted one and the old parenthesis stands (`AC6/paragraph`, `AC6/old-parenthesis`), and `hooks/pre-commit` names `CHANGES.md` on its line 153 (`AC3/CHANGES.md`). The eight controls are green on that base.
 - Seam: the text of the two files; case `test/cases/s1077_precommit_no_ci_claim_pointers.sh`.
+
+### S1078 — Pending workflow changes show the whole question, as the register promises (#995 AC1, AC2)
+**Covers:** F3
+- Given: the live `CHANGES.md` and a scratch project with an executable `check`, a deploy script and no answers. A second run enables multi-agent roles to make its dependent routing question applicable and supplies current answers for the three wrapped entries.
+- When: `pending-changes.sh` lists the pending changes in each run.
+- Then: every live entry appears in the applicable run with the full question from its Markdown block, ending in `?`. In particular, `release-branch-workflow` includes the words following `work-item`. The three already answered entries do not reappear (AC3).
+- Given: a minimal `CHANGES.md` beside a copy of the CLI, with questions wrapped over two and three lines, an empty first line, a whitespace-only blank line followed by indented prose, an indented field bullet directly after a question, and a wrapped question at end of file.
+- Then: the literal expected output includes every continuation up to the field boundary, joined with one space. The empty first line adds no leading space, the blank line and field bullet end their questions, and a continuation starting with a plain hyphen remains part of its question.
+- And: the live `CHANGES.md` header contains the Question text accepted in Decision 34, which permits indented continuation lines directly below the field and says that the CLI joins them.
+- Seam: `pending-changes.sh` stdout and the `CHANGES.md` Question header; case `test/cases/s1078_pending_question_wrap.sh`.
