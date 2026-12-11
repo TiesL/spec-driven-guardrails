@@ -21324,7 +21324,8 @@ Set `LC_ALL=C` only for the batch. Its literal keys are independent of Bash `noc
 - AC3: S895, S896 and every covering case stay green, with no assertion edit.
 
 **Measurement (AC2, AC4).**
-- Per target: `/usr/bin/time -p bash test/cases/<case>.sh`, user plus sys. Unchanged = `b2f2285`, changed = the final head. Three pairs, run serially and alternating. Record the median, min and max. A gain counts only when the changed median is below the unchanged minimum (D834-T2).
+- Per target: `/usr/bin/time -p bash test/cases/<case>.sh`, user plus sys. Unchanged = the release-side parent of the latest sync merge into the WIP head (now `5fd82ad`, of `06318f7`); changed = the final head. Their trees may differ only by #834's own commits. A later sync merge moves the unchanged side and requalifies every target. Three pairs, run serially and alternating. Record the median, min and max. A gain counts only when the changed median is below the unchanged minimum (D834-T2). If a changed minimum is above the unchanged maximum, that is a regression: remove the lever that causes it, not only the target.
+- Amended 2026-12-11 (PR #1039, OR20 follow-up): the unchanged side moved from `b2f2285` to the release-side parent of the latest sync merge; `b2f2285` numbers stay as information. Source: https://github.com/TiesL/spec-driven-guardrails/pull/1039#issuecomment-7607081735 .
 - AC4 check times come from hosted runs, as information only (D834-T4). The rows in `test/macos-case-times.tsv` come from one complete hosted macOS run under D834-T5's conditions.
 
 **D6 for this item.**
