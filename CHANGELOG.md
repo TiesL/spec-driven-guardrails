@@ -128,6 +128,9 @@ point.
   that an empty `CI` counts as unset. It used to say "a set `CI`", but the
   scaffolded `check-traceability.sh` accepts the marker when `CI` is an empty
   string. The script is unchanged, so adopters need no refresh (S990, S994).
+- #995: `pending-changes.sh` shows the full text of wrapped adoption
+  questions by joining indented continuation lines. The `CHANGES.md`
+  header describes the supported format (S42, S1078).
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
