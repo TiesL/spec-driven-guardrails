@@ -111,18 +111,15 @@ point.
 - #988: The role-contracts skill and the score-lookup header say "highest
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
-<<<<<<< HEAD
 - #996: The README no longer says `adopt.sh` always scaffolds the issue
   templates. `adopt.sh` copies them only when `.github/ISSUE_TEMPLATE/` already exists or
   `process-issue-tracking` is answered yes, and the `templates/ISSUE_TEMPLATE/`
   row says the same. `adopt.sh` is unchanged (S1070).
-=======
 - #1018: `skills/write-spec/SKILL.md` now says a non-empty `CI` environment
   variable keeps the pending marker rejected even with `--allow-pending`, and
   that an empty `CI` counts as unset. It used to say "a set `CI`", but the
   scaffolded `check-traceability.sh` accepts the marker when `CI` is an empty
   string. The script is unchanged, so adopters need no refresh (S990, S994).
->>>>>>> 8957e3d9329e4fee465956b6b4e1130f7c629045
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
