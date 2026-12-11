@@ -19,14 +19,34 @@ set -uo pipefail
 # (#264) — stdin can only be consumed once, and both need every ref line.
 push_refs="$(cat)"
 
+# A56 addendum 9 §2 (#731, #1035): an eval run pushes with
+# CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED=1. In that mode each path below that
+# otherwise skips the check with a warning (no symlink, no rules.sh, no
+# gitleaks, gitleaks failed to run) refuses the push instead, so an eval
+# push never leaves unscanned. With the variable unset every push behaves
+# as before. CLAUDE_WORKFLOW_GUARDRAILS_OFF keeps its meaning in both modes.
+# $1 says what kept the scan from completing; $2, if given, is its output.
+refuse_if_scan_required() {
+  [ -n "${CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED:-}" ] || return 0
+  [ -z "${CLAUDE_WORKFLOW_GUARDRAILS_OFF:-}" ] || return 0
+  echo "Blocked by the git hook: $1, and CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED requires a completed secret scan." >&2
+  if [ -n "${2:-}" ]; then
+    echo "Output:" >&2
+    echo "$2" >&2
+  fi
+  exit 1
+}
+
 target="$(readlink "${BASH_SOURCE[0]}" 2>/dev/null)"
 if [ -z "$target" ]; then
+  refuse_if_scan_required "the pre-push hook is no longer a symlink to claude-workflow"
   echo "warning: the pre-push hook is no longer a symlink to claude-workflow — push check skipped." >&2
   exit 0
 fi
 own_dir="$(cd "$(dirname "$target")" 2>/dev/null && pwd)"
 rules_file="$own_dir/rules.sh"
 if [ -z "$own_dir" ] || [ ! -r "$rules_file" ]; then
+  refuse_if_scan_required "git hooks couldn't find rules.sh"
   echo "warning: git hooks couldn't find rules.sh — push check skipped." >&2
   exit 0
 fi
@@ -117,10 +137,12 @@ $ref_output"
   fi
 
   if [ "$scan_errored" -eq 1 ]; then
+    refuse_if_scan_required "gitleaks failed to run on one or more refs" "$error_output"
     echo "warning: gitleaks failed to run on one or more refs — push-time secret scan skipped for those. Output:" >&2
     echo "$error_output" >&2
   fi
 else
+  refuse_if_scan_required "gitleaks not found on PATH"
   echo "warning: gitleaks not found on PATH — push-time secret scan skipped." >&2
 fi
 
