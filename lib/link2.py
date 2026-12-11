@@ -35,7 +35,7 @@ one adapter, S773).
 
 This module owns, once: what a Covers line is (column 0, `**Covers:**`;
 for the gate also the pre-migration `**Dekt:**`), how a line splits into
-pieces (comma, trimmed), the token grammar and the heading-ID regex. The
+pieces (comma, trimmed), the token grammar and the heading rule. The
 no-path bash pipeline in scenario-gate.sh does not call it (AC9).
 """
 
@@ -44,8 +44,15 @@ import re
 import sys
 
 TOKEN = re.compile(r"^[A-Z]{1,2}[0-9]+[a-z]?$")
-# Same as check-traceability.sh's ids_from_headings and the gate's grep.
-HEADING_ID = re.compile(r"^#+[ \t\n\r\f\v]+([A-Z]{1,2}[0-9]+[a-z]?)(?:[ \t\n\r\f\v]|$)")
+SPACE = " \t\n\r\f\v"
+# The heading rule of link 1 (A91 decisions 2 and 4, A105): an ID heading is
+# `#`s, whitespace, an ID, then whitespace, the end of the line, `:` or `.`
+# and then whitespace or the end, or directly an em dash. A heading inside a
+# fenced code block is no heading. The reference reader is `scan` in
+# templates/check-traceability.sh; the awk in scenario-gate.sh is the third.
+HEADING_ID = re.compile(
+    r"^#+[ \t\n\r\f\v]+([A-Z]{1,2}[0-9]+[a-z]?)"
+    r"(?:$|[ \t\n\r\f\v]|[:.](?:$|[ \t\n\r\f\v])|\u2014)")
 COVERS = "**Covers:**"
 DEKT = "**Dekt:**"
 RELATED = re.compile(r"^## Related[ \t]*$")
@@ -90,10 +97,38 @@ def pieces(rest):
     return [p.strip() for p in rest.split(",") if p.strip()]
 
 
+def fence_open(line):
+    """(char, run) when the line opens a fenced code block, else None."""
+    stripped = line.lstrip(SPACE)
+    char = stripped[:1]
+    if char not in ("`", "~"):
+        return None
+    run = len(stripped) - len(stripped.lstrip(char))
+    if run >= 3 and not (char == "`" and "`" in stripped[run:]):
+        return char, run
+    return None
+
+
+def fence_closes(line, fence):
+    stripped = line.lstrip(SPACE)
+    run = len(stripped) - len(stripped.lstrip(fence[0]))
+    return run >= fence[1] and stripped[run:].strip(SPACE) == ""
+
+
 def heading_ids(text):
+    """Heading IDs in file order, each once; a fenced block holds none."""
     seen = []
+    fence = None
     for content, _ in split_lines(text):
-        match = HEADING_ID.match(content)
+        line = content[:-1] if content.endswith("\r") else content
+        if fence:
+            if fence_closes(line, fence):
+                fence = None
+            continue
+        fence = fence_open(line)
+        if fence:
+            continue
+        match = HEADING_ID.match(line)
         if match and match.group(1) not in seen:
             seen.append(match.group(1))
     return seen

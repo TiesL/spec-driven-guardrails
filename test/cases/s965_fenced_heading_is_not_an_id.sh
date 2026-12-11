@@ -6,9 +6,8 @@
 # directories (exit status, stderr). A91 (#760).
 # Falsifiers: a fenced `### F9` reported uncovered, counted as a duplicate,
 # resolving a Covers: token, or taking a pending marker; a marker under
-# `### F2: b` reported as an ERROR row. Fenced Covers:/marker lines are out of
-# scope; the fenced-marker fixture exits 1 because the marker is misplaced, so
-# assertions are on the F9 lines, not on exit 0.
+# `### F2: b` reported as an ERROR row. Under #916 and Decision 34, the
+# fenced-marker fixture exits 0 without a pending or misplaced marker finding.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -131,6 +130,7 @@ $fence_tick" '### S1 — x
 **Covers:** F1')"
 run --allow-pending "$p"
 case "$OUT" in *"F9 is pending"*) fail "S965 — a marker under a fenced F9 attached to F9: $OUT" ;; esac
-assert_contains "S965 — the fenced marker is reported as misplaced" "PRD.md:4 has a malformed or misplaced Covered by marker" "$OUT"
+case "$OUT" in *"malformed or misplaced"*) fail "S965 — the fenced marker was reported as misplaced: $OUT" ;; esac
+[ "$RC" -eq 0 ] || fail "S965 — a marker inside a fence gave exit $RC: $OUT"
 
 test_done "S965"
