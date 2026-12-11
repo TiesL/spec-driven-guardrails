@@ -111,7 +111,6 @@ point.
 - #988: The role-contracts skill and the score-lookup header say "highest
   numeric score" instead of "highest row" for an author without a recorded
   launch effort. The rule is unchanged.
-<<<<<<< HEAD
 - #979: the native pre-commit hook no longer says the full ./check runs in CI
   unless a workflow under .github/workflows/ runs it. In a project with a
   check but without a check-commit, and with no such workflow, the hook says
@@ -120,7 +119,6 @@ point.
   the budget warning says the commit is allowed and that no CI workflow runs
   ./check yet. Neither message names CHANGES.md, a file only the guardrails
   checkout has (S144, S725).
-=======
 - #996: The README no longer says `adopt.sh` always scaffolds the issue
   templates. `adopt.sh` copies them only when `.github/ISSUE_TEMPLATE/` already exists or
   `process-issue-tracking` is answered yes, and the `templates/ISSUE_TEMPLATE/`
@@ -130,7 +128,6 @@ point.
   that an empty `CI` counts as unset. It used to say "a set `CI`", but the
   scaffolded `check-traceability.sh` accepts the marker when `CI` is an empty
   string. The script is unchanged, so adopters need no refresh (S990, S994).
->>>>>>> d0e557bc6118f5fd24f4737ea4f126f994a39468
 
 Claude Code adopters need no action for most of these changes: the changed
 `pending-changes.sh`, `pipeline-override.sh`, `issue-structure-gate.sh`,
