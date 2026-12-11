@@ -18022,7 +18022,6 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Red-before-green: red on `9995c36` in all four files: (i) is not told to skip (`i: wait`), because step 3 holds no skip sentence. (ii), (iii) and (iv) already reach the waiter, as the Then requires.
 - Seam: step 3 of the four files through `test/fixtures/wf998.py`; case `test/cases/s1063_step3_no_ci_skip_needs_both_facts.sh`.
 
-<<<<<<< HEAD
 ### S1070 — every README place that names the issue templates says them as a fresh adoption leaves them: the artifact exists, or the place names both conditions, `.github/ISSUE_TEMPLATE` and `process-issue-tracking` (#996 AC1)
 **Covers:** F9, F14
 - Given: a fresh `adopt.sh` run in a project with no `.github/ISSUE_TEMPLATE` and no answer to `process-issue-tracking`, and the repository's `README.md`. The README places are not a recorded list: each paragraph or table row (outside fenced code) that mentions the issue templates (the words "issue template(s)", across a line wrap too, or `ISSUE_TEMPLATE`) is one place, so the sentence at `README.md:211-213`, the `templates/ISSUE_TEMPLATE/` row at `README.md:483` and any third place are found by the same rule.
@@ -18032,7 +18031,6 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Residual risk: the case proves that each place names both conditions, never that the sentence says them correctly (a sentence that names both and still says "always" passes); judging the wording stays with the Reviewer. A place whose names stand in the same paragraph but a different sentence passes. A Developer who removes every mention of the issue templates from the README passes too, which AC1 allows. AC2 is held by S139, which tests the three script states, and AC3 by S774-S779 and `check-no-dutch.sh`; neither needs a new scenario, and "no other README sentence moves" is a diff check by the Reviewer, not a prose pin.
 - Red-before-green: red on `57297aa`: two findings, the scaffold sentence ("issue templates if they don't already exist") and the file-table row, each lacking both names. Green once both places name the two conditions.
 - Seam: `README.md` text and the project that `adopt.sh` leaves behind; case `test/cases/s1070_readme_issue_template_claims_conditional.sh`.
-=======
 ### S1074 — a Codex session with no `SPEC_DRIVEN_GUARDRAILS_DIR` gets one rule in the Codex source, both generated copies, the README and the Shared rule: the variable is exported before the session, the session does not set it, and a session that finds no path stops that step and reports it (#1019 AC1, AC2)
 **Covers:** F46, F47
 - Given: five places, each read as the one paragraph that holds an anchor sentence the fix leaves alone, with whitespace collapsed and backticks dropped (a rewrap is no escape): the Codex paragraph of `adapters/codex/INSTRUCTIONS.md` (anchor: "example in shared skill content maps to"), of the generated `adapters/codex/AGENTS.md` and of the managed block of the root `AGENTS.md` (same anchor), the Codex paragraph of `README.md` (anchor: "Claude-only skill path examples map to"), and the Shared rule "Run guardrails scripts by their literal path" in `skills/role-contracts/SKILL.md`. The wording is the one the maintainer accepted in decision 32 (Q5 (a), stop and report), as the Architect worded it on #1019.
@@ -18053,4 +18051,3 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Not in this scenario: that no `CHANGES.md` row and no `**Meaning version:**` change appears (AC5) is a diff check against the base, run by the Developer; `adopt.sh --runtime codex` itself refreshing the block stays S294, S301 and S303; the CHANGELOG's list of generated copies stays S1043.
 - Red-before-green: red on `57297aa` (`entry-missing`: no `- #1019` entry). Green once the Developer adds the entry to the `## v0.13.0` section.
 - Seam: the entry read as text through `test/fixtures/codex-dir-rule-1019.py`, command `changelog`; case `test/cases/s1074_s1075_codex_unexported_dir_one_rule.sh`.
->>>>>>> 8957e3d9329e4fee465956b6b4e1130f7c629045
