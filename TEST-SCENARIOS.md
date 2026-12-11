@@ -18110,6 +18110,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Counterexamples: a runner that looks for processes by their command line (` _ c04`) and waits for or signals the look-alike; a fix that lets a case inherit the runner's pipe, so that a leftover holds the runner or its stdout for 30 s; a runner that signals a leftover.
 - Red-before-green: green on `a0fd77f`, by the spec: AC11 and AC12 pin what a fix must not change ("Green on main"). Controls, run in a scratch copy and not committed: a reference fix of the plan's design (the inherited descriptor, with `9>&-` on the case and `3>&-` on `xargs`) passes S1068 and S1069; the same fix without `9>&-`, the same fix without `3>&-`, and a fix that waits after the pipeline for processes whose command line ends in the name of a never-started case each turn S1069 red (30 s held, or the look-alike awaited); main plus a fixed 2.5 s pause turns S1068's 5 s run red.
 - Seam: the runner's CLI, its output pipe and wall time, and the pids of the look-alike and the leftover; case `test/cases/s1069_runner_matches_no_process_by_name_and_waits_for_no_leftover.sh`.
+<<<<<<< HEAD
 
 ### S1070 — every README place that names the issue templates says them as a fresh adoption leaves them: the artifact exists, or the place names both conditions, `.github/ISSUE_TEMPLATE` and `process-issue-tracking` (#996 AC1)
 **Covers:** F9, F14
@@ -18190,3 +18191,5 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Falsified by: leaving the bullet only in Unreleased, duplicating it there, omitting one of the issue IDs, or putting the refresh sentence only in the adopter paragraph or another bullet.
 - Red-before-green: the starting head has the #986/#985 note only in Unreleased.
 - Seam: the `## v0.13.0` section text of `CHANGELOG.md`, with Unreleased read for the duplicate check. Case `test/cases/s1083_changelog_1011_release_note.sh`.
+=======
+>>>>>>> origin/main

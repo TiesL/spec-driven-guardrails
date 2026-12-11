@@ -21355,6 +21355,7 @@ Status: **Proposed**, Architect, Planning, 2026-12-10, committed before the fix 
   process of a worker an outside signal killed (#983 limit).
 - **Violated when.** The summary prints while a forked worker runs; a case's
   leftover process delays the runner; the runner signals or matches a process.
+<<<<<<< HEAD
 
 ### A104 — The pre-commit hook says CI runs `./check` only when a workflow does; the exact allowance for that edit (#979; epic #1017; F17; amends A21 state 2 and A22 "On timeout")
 
@@ -21468,3 +21469,5 @@ Why this shape: it is true of the reader as built (AC2): indented, directly belo
 **Rejected.** (a) Put the three entries on one line (Q9 route (a)): leaves a rule that already failed, needs a new check to keep it true, and edits entries an adopter may have answered. (b') Join with a different boundary (stop at any bullet, or at any line whose indent is not two spaces): breaks a wrapped line that starts with a hyphen, or a field indented by hand; the `- **` test is the one the meaning-version reader already uses. (c) Move the reader into `lib/changes.sh`: a Seam with one adapter. (d) Print the whole question for every other message of `pending-changes.sh`: out of scope (#995 Out).
 
 **Violated when:** `entry_question` stops at the first line of a field that has an indented continuation; a continuation joins past a blank line, a `- **` bullet or a `## ` heading; a single-line field prints differently from before; the header says a question must be one line or that only the first line is shown; `CHANGES.md` and its snapshot differ; any of the three entries, or any `**Meaning version:**` line, changes in #995's diff; or the reader moves out of `pending-changes.sh`.
+=======
+>>>>>>> origin/main
