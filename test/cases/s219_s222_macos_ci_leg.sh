@@ -241,10 +241,12 @@ case "$lin" in
   *"- run: ./check"*) ;;
   *) fail "S222 — the Linux job no longer runs ./check" ;;
 esac
-case "$lin" in
-  *"gitleaks git"*) ;;
-  *) fail "S222 — the Linux job lost its gitleaks step" ;;
-esac
+# The gitleaks step moved to the reusable secret-scan.yml (A56 addendum 9 §2,
+# #1035); ci.yml must still call it. S146 checks the scan itself.
+yml_body="$(grep -v '^[[:space:]]*#' "$yml")"
+if ! grep -qE '^[[:space:]]*uses:[[:space:]]*\./\.github/workflows/secret-scan\.yml[[:space:]]*$' <<< "$yml_body"; then
+  fail "S222 — ci.yml no longer calls ./.github/workflows/secret-scan.yml (the gitleaks scan moved there)"
+fi
 case "$lin" in
   *"check-pr-issue-link.sh"*"check-main-via-pr.sh"*) ;;
   *) fail "S222 — the Linux job lost its PR-link or main-via-PR step" ;;

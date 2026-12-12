@@ -424,6 +424,24 @@ if [ -n "$sync_pid" ]; then
   fi
 fi
 
+# --- 3f. Public files of the merge-risk run (#1035, A107 D7) ----------------
+# `merge-risk-run check-public` is the one validator for
+# test/behavior/merge-risk-run-1035/: it accepts no public file, a valid
+# manifest.json alone, or all three files valid with results.md equal to the
+# rendering of results.json (A107 addendum 2 G1.3), and prints one
+# `public-invalid file=<name>` line per bad file otherwise. Gated on the
+# runner's own presence, same reasoning as 3c. Silent when it passes, so the
+# output of a tree without run files stays as it was. A missing python3 is an
+# error, not a skip: a public result nobody validated must not pass.
+if [ -x "$target/test/behavior/merge-risk-run" ]; then
+  if ! command -v python3 >/dev/null 2>&1; then
+    report_error "no python3 — the public merge-risk run files couldn't be validated"
+  elif ! public_output="$("$target/test/behavior/merge-risk-run" check-public --repo "$target" 2>&1)"; then
+    report_error "merge-risk-run check-public rejected the public run files:"
+    printf '%s\n' "$public_output" | sed 's/^/    /' >&2
+  fi
+fi
+
 # --- 3e. Yes-answered NFR without its PRD.md subsection yet (#134) ----------
 # A warning, not an error: a row answered "yes" a moment ago deserves a
 # short, visible grace period before its PRD.md subsection exists. Without

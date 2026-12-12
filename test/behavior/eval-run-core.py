@@ -1,0 +1,621 @@
+"""Shared runner core: A107 D1 Module 1 (with A107 addendum 1 E4 and addendum 2).
+
+Loaded by path by an exercise family's command (the merge-risk family is
+test/behavior/merge-risk-run). It owns what every family needs and must not
+repeat:
+
+* closed output: every stdout line is `<code>` or `<code> <key>=<value> ...`
+  (A56 addendum 9 section 4); a family never prints anything else and never
+  prints exception text, arguments or native diagnostics;
+* strict JSON reading (no duplicate key, finite numbers) and canonical writing;
+* location rules: run directory, run clone and private clone resolve outside
+  each other, symlinks resolved (A56 addendum 9 section 1);
+* the seeded order `fy-sha256/1` and the blinding `hmac-sha256-12/1`
+  (seam.md section 5);
+* the exact-value credential scan (addendum 1 E4) and the private writer with
+  A56 addendum 9 section 3's strip rules, a withheld stub and the quarantine;
+* the append-only, hash-chained ledger (seam.md section 6);
+* seal, push preconditions and the remote-seal check (A56 addendum 9 section 2,
+  A107 D3);
+* a closed-schema validator for the public files and the check-public entry
+  that ./check runs (A107 D7, addendum 2 G1.3).
+
+Python 3.9 compatible: the macOS leg runs /usr/bin/python3.
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+import math
+import os
+import re
+import stat
+import subprocess
+import sys
+
+CLOSED_WORD = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
+CLOSED_VALUE = re.compile(r"[A-Za-z0-9._:/=+-]*\Z")
+HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+HEX40 = re.compile(r"[0-9a-f]{40}\Z")
+ZERO64 = "0" * 64
+
+# Exit statuses. The Seam fixes only zero or non-zero (A107 addendum 2 G1);
+# this numbering is the runner's own and stays fixed.
+EXIT_OK = 0
+EXIT_REFUSED = 2      # an operation refused before or instead of its work
+EXIT_NOT_SHOWN = 3    # preflight or revocation: an item is not shown
+EXIT_STOPPED = 4      # run ended by a stop, drift or credential hit
+EXIT_INVALID = 5      # check-public, author checks, verify mismatch
+EXIT_USAGE = 64       # unknown operation or argument
+EXIT_INTERNAL = 70    # an unexpected error; the code is printed, never its text
+
+
+# --------------------------------------------------------------- closed output
+
+class Refused(Exception):
+    """Ends an operation with `refused reason=<code>`."""
+
+    def __init__(self, reason, status=EXIT_REFUSED):
+        Exception.__init__(self, reason)
+        self.reason = reason
+        self.status = status
+
+
+class Ended(Exception):
+    """Ends an operation with a status after its codes were printed."""
+
+    def __init__(self, status):
+        Exception.__init__(self, "ended")
+        self.status = status
+
+
+def emit(code, **values):
+    """Print one closed line. A value outside the grammar is never printed."""
+    if not CLOSED_WORD.match(code):
+        code = "internal-error"
+        values = {}
+    parts = [code]
+    for key in sorted(values):
+        value = str(values[key])
+        if not CLOSED_WORD.match(key.replace("_", "-")):
+            continue
+        if not CLOSED_VALUE.match(value):
+            value = "invalid"
+        parts.append("%s=%s" % (key.replace("_", "-"), value))
+    sys.stdout.write(" ".join(parts) + "\n")
+    sys.stdout.flush()
+
+
+def guarded_main(handler):
+    """Run handler(); map every outcome to closed output and an exit status."""
+    try:
+        status = handler()
+    except Refused as refusal:
+        emit("refused", reason=refusal.reason)
+        status = refusal.status
+    except Ended as end:
+        status = end.status
+    except KeyboardInterrupt:
+        emit("stopped")
+        status = EXIT_STOPPED
+    except Exception as exc:  # the type name only, never its text (A56 addendum 9 section 4)
+        emit("internal-error", type=re.sub(r"[^A-Za-z0-9]", "", type(exc).__name__)[:40] or "unknown")
+        status = EXIT_INTERNAL
+    return status if isinstance(status, int) else EXIT_OK
+
+
+# ------------------------------------------------------------------ JSON, hash
+
+class JsonInvalid(ValueError):
+    pass
+
+
+def _no_duplicates(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise JsonInvalid("duplicate-key")
+        out[key] = value
+    return out
+
+
+def _finite(value):
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(_finite(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_finite(v) for v in value)
+    return True
+
+
+def strict_json(data):
+    """One JSON value: UTF-8, no duplicate key, finite, no trailing data."""
+    if isinstance(data, bytes):
+        data = data.decode("utf-8", "strict")
+    value = json.loads(data, object_pairs_hook=_no_duplicates,
+                       parse_constant=lambda name: (_ for _ in ()).throw(JsonInvalid("constant")))
+    if not _finite(value):
+        raise JsonInvalid("non-finite")
+    return value
+
+
+def dump_json(value):
+    """The runner's one file encoding: sorted keys, indent 1, newline-terminated."""
+    return (json.dumps(value, indent=1, sort_keys=True, ensure_ascii=True) + "\n").encode("utf-8")
+
+
+def ledger_line(value):
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("utf-8")
+
+
+def sha256(data):
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_bytes(path):
+    with open(path, "rb") as stream:
+        return stream.read()
+
+
+def read_json(path):
+    return strict_json(read_bytes(path))
+
+
+def write_bytes(path, data, mode=0o600):
+    """Write a runner-internal file (state, never evidence) atomically."""
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+    temp = path + ".tmp-%d" % os.getpid()
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(data)
+    os.replace(temp, path)
+
+
+def write_json(path, value, mode=0o600):
+    write_bytes(path, dump_json(value), mode)
+
+
+# ------------------------------------------------------------------- locations
+
+def resolved(path):
+    return os.path.realpath(os.path.abspath(path))
+
+
+def inside(path, root):
+    path, root = resolved(path), resolved(root)
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def apart(*paths):
+    """True when no path resolves inside another (A56 addendum 9 section 1)."""
+    real = [resolved(p) for p in paths if p]
+    for i, a in enumerate(real):
+        for k, b in enumerate(real):
+            if i != k and inside(a, b):
+                return False
+    return True
+
+
+def git_dir_above(path):
+    """True when a .git entry exists in path or any directory up to /."""
+    path = resolved(path)
+    while True:
+        if os.path.lexists(os.path.join(path, ".git")):
+            return True
+        parent = os.path.dirname(path)
+        if parent == path:
+            return False
+        path = parent
+
+
+# ----------------------------------------------------------- order, blinding
+
+ORDER_ALGORITHM = "fy-sha256/1"
+BLINDING = "hmac-sha256-12/1"
+
+
+def canonical_tuples(sample_ids, repetitions):
+    ordered = sorted(sample_ids, key=lambda s: s.encode("utf-8"))
+    return [(s, r) for s in ordered for r in range(1, repetitions + 1)]
+
+
+def fy_order(seed_hex, sample_ids, repetitions):
+    """seam.md section 5: Fisher-Yates driven by SHA-256(seed || counter)."""
+    tuples = canonical_tuples(sample_ids, repetitions)
+    seed = bytes.fromhex(seed_hex)
+    counter = 0
+    for i in range(len(tuples) - 1, 0, -1):
+        draw = int.from_bytes(hashlib.sha256(seed + counter.to_bytes(8, "big")).digest(), "big")
+        counter += 1
+        k = draw % (i + 1)
+        tuples[i], tuples[k] = tuples[k], tuples[i]
+    return tuples
+
+
+def blind(seed_hex, sample, repetition):
+    message = ("%s:%d" % (sample, repetition)).encode("utf-8")
+    return hmac.new(bytes.fromhex(seed_hex), message, hashlib.sha256).hexdigest()[:12]
+
+
+# ------------------------------------------------------ exact-value scan (E4)
+
+class ScanSet(object):
+    """Credential values held in memory only: never written, hashed or printed."""
+
+    def __init__(self):
+        self._patterns = []
+
+    def add(self, value):
+        if not isinstance(value, str) or len(value) < 8:
+            return
+        raw = value.encode("utf-8")
+        forms = [raw]
+        for skip in (0, 1, 2):
+            part = raw[skip:]
+            part = part[: len(part) - len(part) % 3]
+            if len(part) >= 6:
+                forms.append(base64.b64encode(part))
+        for form in forms:
+            if form not in self._patterns:
+                self._patterns.append(form)
+
+    def add_auth(self, data):
+        """Each token-valued field of a Codex auth.json (E4)."""
+        for value in auth_token_values(data):
+            self.add(value)
+
+    def hit(self, data):
+        if isinstance(data, str):
+            data = data.encode("utf-8", "surrogateescape")
+        return any(p in data for p in self._patterns)
+
+    def empty(self):
+        return not self._patterns
+
+
+def auth_token_values(data):
+    try:
+        obj = strict_json(data)
+    except (ValueError, UnicodeError):
+        return []
+    out = []
+    tokens = obj.get("tokens") if isinstance(obj, dict) else None
+    if isinstance(tokens, dict):
+        for key in ("id_token", "access_token", "refresh_token"):
+            if isinstance(tokens.get(key), str):
+                out.append(tokens[key])
+    if isinstance(obj, dict) and isinstance(obj.get("OPENAI_API_KEY"), str):
+        out.append(obj["OPENAI_API_KEY"])
+    return out
+
+
+# ------------------------------------------------------------ private writer
+
+class Writer(object):
+    """The one function that writes private files (A56 addendum 9 section 3).
+
+    Rules, in this order, before any byte is written:
+    1. never recorded: callers pass no environment, argv, header or credential
+       file (the writer cannot tell; the callers are reviewed for it);
+    2. known local values replaced: the private root, the home directory, the
+       working directory and the Git user.email become placeholders; the
+       ledger records the counts per placeholder;
+    3. secrets are not redacted: Gitleaks at push decides;
+    4. the exact-value scan (addendum 1 E4): a hit writes a closed stub in the
+       file's place and keeps the raw bytes, mode 0400, under quarantine/.
+    """
+
+    def __init__(self, root, quarantine, scan, replacements):
+        self.root = root
+        self.quarantine = quarantine
+        self.scan = scan
+        # Longest value first, so a value that contains another is replaced whole.
+        self.replacements = sorted(((v, p) for v, p in replacements if v), key=lambda x: -len(x[0]))
+
+    def strip(self, data):
+        counts = {}
+        for value, placeholder in self.replacements:
+            needle = value.encode("utf-8")
+            n = data.count(needle)
+            if n:
+                data = data.replace(needle, placeholder.encode("utf-8"))
+                counts[placeholder] = counts.get(placeholder, 0) + n
+        return data, counts
+
+    def write(self, rel, data, overwrite=False):
+        """Returns {"raw", "stored", "counts", "withheld"} for the ledger."""
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        raw_digest = sha256(data)
+        target = os.path.join(self.root, rel)
+        if os.path.lexists(target) and not overwrite:
+            raise Refused("write-once")
+        if self.scan.hit(data):
+            held = os.path.join(self.quarantine, rel)
+            os.makedirs(os.path.dirname(held), mode=0o700, exist_ok=True)
+            if os.path.lexists(held):
+                os.chmod(held, 0o600)
+                os.remove(held)
+            fd = os.open(held, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+            os.chmod(held, 0o400)
+            stub = ("withheld-credential sha256=%s\n" % raw_digest).encode("ascii")
+            self._put(target, stub, overwrite)
+            return {"raw": raw_digest, "stored": sha256(stub), "counts": {}, "withheld": True}
+        stored, counts = self.strip(data)
+        self._put(target, stored, overwrite)
+        return {"raw": raw_digest, "stored": sha256(stored), "counts": counts, "withheld": False}
+
+    def _put(self, target, data, overwrite):
+        os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+        if overwrite and os.path.lexists(target):
+            os.chmod(target, 0o600)
+            os.remove(target)
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+        os.chmod(target, 0o400)
+
+
+# -------------------------------------------------------------------- ledger
+
+class Ledger(object):
+    """Append-only JSON lines; `prev` is the SHA-256 of the previous line."""
+
+    def __init__(self, path, scan):
+        self.path = path
+        self.scan = scan
+
+    def lines(self):
+        if not os.path.exists(self.path):
+            return []
+        return read_bytes(self.path).split(b"\n")[:-1]
+
+    def head(self):
+        lines = self.lines()
+        return sha256(lines[-1] + b"\n") if lines else ZERO64
+
+    def entries(self):
+        return [strict_json(line) for line in self.lines()]
+
+    def append(self, kind, **fields):
+        entry = dict(fields)
+        entry["kind"] = kind
+        entry["prev"] = self.head()
+        line = ledger_line(entry)
+        if self.scan.hit(line):  # a ledger entry holds codes and digests only
+            raise Refused("ledger-credential")
+        os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
+        if os.path.exists(self.path):
+            os.chmod(self.path, 0o600)
+        with open(self.path, "ab") as stream:
+            stream.write(line)
+        os.chmod(self.path, 0o400)
+        return entry
+
+
+def ledger_chain_ok(data):
+    prev = ZERO64
+    for line in data.split(b"\n")[:-1]:
+        try:
+            entry = strict_json(line)
+        except (ValueError, UnicodeError):
+            return False
+        if not isinstance(entry, dict) or entry.get("prev") != prev:
+            return False
+        prev = sha256(line + b"\n")
+    return data.endswith(b"\n") or data == b""
+
+
+# ----------------------------------------------------------------------- git
+
+def git(args, cwd, env=None, data=None):
+    proc = subprocess.run(["git"] + list(args), cwd=cwd, env=env, input=data,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return proc
+
+
+def git_ok(args, cwd, env=None, data=None, reason="git"):
+    proc = git(args, cwd, env, data)
+    if proc.returncode != 0:
+        raise Refused(reason)
+    return proc.stdout
+
+
+def git_env(extra=None):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    if extra:
+        env.update(extra)
+    return env
+
+
+def tree_files(repo, revision):
+    """{path: bytes} of every blob in revision, read with one cat-file process."""
+    listing = git(["ls-tree", "-r", "-z", "--full-tree", revision], repo, git_env())
+    if listing.returncode != 0:
+        return None
+    names, oids = [], []
+    for record in listing.stdout.split(b"\0"):
+        if not record:
+            continue
+        meta, name = record.split(b"\t", 1)
+        _mode, kind, oid = meta.split(b" ")
+        if kind == b"blob":
+            names.append(name.decode("utf-8", "surrogateescape"))
+            oids.append(oid.decode("ascii"))
+    if not oids:
+        return {}
+    cat = git(["cat-file", "--batch"], repo, git_env(), ("\n".join(oids) + "\n").encode("ascii"))
+    data, pos, out = cat.stdout, 0, {}
+    for name in names:
+        end = data.index(b"\n", pos)
+        size = int(data[pos:end].split(b" ")[2])
+        out[name] = data[end + 1: end + 1 + size]
+        pos = end + 1 + size + 1
+    return out
+
+
+def seal_tree(private, branch, prefix, staged_root, message):
+    """Copy the staged evidence into the private clone and commit it on branch.
+
+    Files a human committed on the branch (calibration reads) stay. Returns
+    the commit ID of the branch head.
+    """
+    env = git_env()
+    git(["fetch", "-q", "origin"], private, env)
+    has_local = git(["rev-parse", "-q", "--verify", "refs/heads/" + branch], private, env).returncode == 0
+    has_remote = git(["rev-parse", "-q", "--verify", "refs/remotes/origin/" + branch], private, env).returncode == 0
+    current = git(["symbolic-ref", "-q", "--short", "HEAD"], private, env).stdout.decode().strip()
+    if current != branch:
+        if has_local:
+            git_ok(["checkout", "-q", branch], private, env, reason="seal-checkout")
+        elif has_remote:
+            git_ok(["checkout", "-q", "-b", branch, "origin/" + branch], private, env, reason="seal-checkout")
+        else:
+            git_ok(["checkout", "-q", "-b", branch], private, env, reason="seal-checkout")
+    if has_remote:
+        # A human may have pushed calibration reads from another clone.
+        git(["merge", "-q", "--ff-only", "origin/" + branch], private, env)
+    target_root = os.path.join(private, prefix)
+    for folder, _dirs, names in os.walk(staged_root):
+        for name in names:
+            source = os.path.join(folder, name)
+            rel = os.path.relpath(source, staged_root)
+            target = os.path.join(target_root, rel)
+            data = read_bytes(source)
+            if os.path.isfile(target) and read_bytes(target) == data:
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            if os.path.lexists(target):
+                os.chmod(target, 0o600)
+                os.remove(target)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+    git_ok(["add", "-A", "--", prefix], private, env, reason="seal-add")
+    if git(["diff", "--cached", "--quiet"], private, env).returncode != 0:
+        git_ok(["commit", "-q", "-m", message], private, env, reason="seal-commit")
+    return git_ok(["rev-parse", "HEAD"], private, env).decode().strip()
+
+
+def push_preconditions(private, hook_target):
+    """A56 addendum 9 section 2: refuse unless the scan can and must run."""
+    if os.environ.get("CLAUDE_WORKFLOW_GUARDRAILS_OFF"):
+        return False
+    if not any(os.access(os.path.join(d, "gitleaks"), os.X_OK)
+               for d in os.environ.get("PATH", "").split(os.pathsep) if d):
+        return False
+    hook = os.path.join(private, ".git", "hooks", "pre-push")
+    if not os.path.islink(hook):
+        return False
+    return resolved(hook) == resolved(hook_target)
+
+
+def push_branch(private, branch):
+    """Plain git push, never --no-verify, with the required-scan mode set."""
+    env = git_env({"CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED": "1"})
+    proc = git(["push", "-q", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch)], private, env)
+    return proc.returncode == 0
+
+
+def remote_head(private, branch):
+    env = git_env()
+    git(["fetch", "-q", "origin"], private, env)
+    proc = git(["rev-parse", "-q", "--verify", "refs/remotes/origin/" + branch], private, env)
+    return proc.stdout.decode().strip() if proc.returncode == 0 else None
+
+
+# ------------------------------------------------------- closed public schema
+#
+# A spec is one of:
+#   dict                         a closed object: exactly these keys
+#   [spec]                       an array of spec
+#   ("enum", (values...))        a string literal from the set
+#   ("const", value)             exactly value (type included)
+#   ("map", keyspec, valuespec)  an object whose keys match keyspec
+#   ("nullable", spec)           null or spec
+#   ("pattern", regex)           a string matching regex in full
+#   ("sorted-set", spec)         an array of unique, sorted strings
+#   "count"                      an int >= 0 (bool is not an int)
+#   "number"                     a finite int or float >= 0 (a table score)
+#   "positive"                   an int >= 1
+#   "bool"                       true or false
+#   "sha256", "sha40"            lowercase hex
+
+def _int(value):
+    return type(value) is int
+
+
+def conforms(value, spec):
+    if isinstance(spec, dict):
+        return isinstance(value, dict) and set(value) == set(spec) and all(conforms(value[k], spec[k]) for k in spec)
+    if isinstance(spec, list):
+        return isinstance(value, list) and all(conforms(v, spec[0]) for v in value)
+    if isinstance(spec, tuple):
+        kind = spec[0]
+        if kind == "enum":
+            return isinstance(value, str) and value in spec[1]
+        if kind == "const":
+            return type(value) is type(spec[1]) and value == spec[1]
+        if kind == "map":
+            return isinstance(value, dict) and all(conforms(k, spec[1]) and conforms(v, spec[2]) for k, v in value.items())
+        if kind == "nullable":
+            return value is None or conforms(value, spec[1])
+        if kind == "pattern":
+            return isinstance(value, str) and re.fullmatch(spec[1], value) is not None
+        if kind == "sorted-set":
+            return (isinstance(value, list) and all(conforms(v, spec[1]) for v in value)
+                    and value == sorted(set(value)))
+        return False
+    if spec == "count":
+        return _int(value) and value >= 0
+    if spec == "number":
+        return type(value) in (int, float) and math.isfinite(value) and value >= 0
+    if spec == "positive":
+        return _int(value) and value >= 1
+    if spec == "bool":
+        return type(value) is bool
+    if spec == "sha256":
+        return isinstance(value, str) and HEX64.match(value) is not None
+    if spec == "sha40":
+        return isinstance(value, str) and HEX40.match(value) is not None
+    return False
+
+
+def check_public(repo, manifest_rel, results_rel, results_md_rel, manifest_valid, results_valid, render):
+    """addendum 2 G1.3: exit 0 with no public file, a valid manifest alone, or
+    all three valid with results.md equal to its rendering. Otherwise one
+    `public-invalid file=<name>` line per invalid or missing file."""
+    paths = [os.path.join(repo, r) for r in (manifest_rel, results_rel, results_md_rel)]
+    present = [os.path.lexists(p) for p in paths]
+    if not any(present):
+        return []
+    bad = []
+    manifest = _load_valid(paths[0], manifest_valid)
+    if manifest is None:
+        bad.append("manifest.json")
+    if present[1] or present[2]:
+        results = _load_valid(paths[1], results_valid)
+        if results is None:
+            bad.append("results.json")
+        if not present[2] or results is None or not os.path.isfile(paths[2]) or read_bytes(paths[2]) != render(results):
+            bad.append("results.md")
+    return bad
+
+
+def _load_valid(path, validate):
+    if not os.path.isfile(path) or os.path.islink(path):
+        return None
+    try:
+        value = strict_json(read_bytes(path))
+    except (ValueError, UnicodeError):
+        return None
+    return value if validate(value) else None
