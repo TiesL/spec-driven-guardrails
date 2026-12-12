@@ -22965,3 +22965,554 @@ build match A56 addendum 9 §2 as A107 D9 scoped it.
 
 **Effort** (design share): trivial. QA: small (one table entry and one S593
 sentence). Developer: none.
+
+### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
+
+Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
+addenda 1-4 stay as written. This addendum replaces only the clauses that K12
+names. It decides the seven `design` findings of #1059 (AC1, AC2, AC5, AC11,
+AC12, AC16, AC17). For the `code` and `test` findings (AC3, AC4, AC6-AC10,
+AC13-AC15, AC18) it records that no design change is needed and names the
+constraint each fix meets. It changes no containment rule, no sealing order and
+no manifest parameter. Tags are as in A107; [V] means read at
+894155d4cba30f8a2cd32bf7d5118959a436a394 in this clone. QA's files stay QA's
+(OR19).
+
+**K1 — AC1 (`live-segment-and-closure-unrecorded`): the live segment lands in its own work item.** [A]
+- [V] D1 reads "On main before launch, in one PR merged under MG2a: the four
+  Modules, ...". PR #1058 merged the four Modules with the offline Adapter and
+  the offline containment only. Live `fetch` refuses `live-fetch-unbuilt`
+  (`merge-risk-run:754`), and live Adapter selection refuses
+  `live-adapter-unbuilt` (`:404`). `seatbelt_profile`, `EgressProxy`,
+  `ClaudeAdapter` and `CodexAdapter` are never called.
+- Decision (Decision 60; the place recorded by #1059's Product): what is on
+  main before launch comes in three merges, each under MG2a, in this order.
+  1. PR #1058 (merged as 894155d): the offline slice. The four Modules with the
+     offline Adapter and the offline containment, the offline tests, QA's
+     oracle files, `./check` step 3f, and A56 addendum 9 §2.
+  2. #1059's PR: the fixes of this addendum.
+  3. The live-build item, #<live-item> (amendment 1 names it): a sub-issue of
+     epic #1033, filed by the orchestrator, with its own criteria, scenarios,
+     PR and fresh Review. Its PR carries live `fetch`; live Adapter selection
+     and launch (both real Adapters at the call site's Interface); the
+     Seatbelt profile and the egress proxy in use; `auth_refused` in both live
+     Adapters; the live probe items; and the P12 host checks. Its inputs are
+     the "What only a live preflight can show" lists of Review rounds 1-3 on
+     PR #1058, and K11. It starts after #1059 merges, because both change
+     `test/behavior/merge-risk-run` and the `eval-run-*` Modules.
+- #1035 keeps the run: the manifest, the preflights, the sessions, grading,
+  revocation and the result PR (its AC1-AC10). It stays open, Blocked by the
+  live-build item. No build PR closes it. #1059's PR closes #1059 only, the
+  live-build PR closes the live-build item only, and the result PR closes
+  #1035.
+- `live-fetch-unbuilt` and `live-adapter-unbuilt` stay until the live-build PR
+  replaces them, so no live session is reachable before that item's Review.
+- The item's number is not known as this addendum is written. The orchestrator
+  files the item. The Architect then appends "addendum 5, amendment 1", which
+  names the number for `#<live-item>` in K1 and K12. Due: before #1059's Review
+  starts, so the Reviewer checks AC1 at a head that names the item. The
+  orchestrator writes the #1035 Pipeline log decision line that names the item;
+  the PR number is added to that line when the PR opens (AC1 note).
+- Falsifying check met: A107 no longer says that the live parts landed in
+  #1058's PR, and it names the item that carries them, with its own PR and
+  fresh Review.
+
+**K2 — AC2 (`control-grader-path-distinguishable`): a control grader's session directory is named as a unit grader's.** [A]
+- [V] Control graders run in `sessions/controls/c<k>/g<n>`
+  (`merge-risk-run:1967`), unit graders in
+  `sessions/grading/<blinding-id>/<grader-id>` (`:2042`). Every byte the runner
+  makes for a grader derives from that root (addendum 3 H1), so a control
+  grader's prompt, working directory and environment paths say "control". The
+  cause is the Seam: addendum 3 H2 kept `controls/c<k>/g<n>`, and `seam.md` §3
+  fixes it. The class stays `design`.
+- Decision: a control grader's session root is
+  `<run-dir>/sessions/grading/<control-id>/<grader-id>`.
+  - `<control-id>` is 12 lowercase hex digits, drawn from the operating
+    system's random source (Python `secrets`) once per control, and shared by
+    that control's graders, as a pair's blinding ID is shared by its unit
+    graders. It is never derived from k, the control's case, sample or label,
+    or the launch order. It has a blinding ID's form, and no session can
+    recompute a blinding ID (the seed is not visible to any session).
+  - `<grader-id>` is drawn once per grader session, as in addendum 3 H2.
+  - There is no redraw path, as in H2: a collision prints `session-exists` and
+    grading stops.
+- The ledger's `control-grade` entry adds `grader_id` and keeps `control` and
+  `grader`. Like the `grade` entry for unit graders, it is the only link from a
+  control grader's session directory to its control.
+- Unchanged: the private layout `controls/c<k>/g<n>/` and
+  `controls/c<k>/projection.json`, and so `verify` and the gate's evidence;
+  every control graded before the first unit; the grader count; the inputs
+  (addendum 2 G3).
+- Effect: a control grader and a unit grader of the same sample get the same
+  runner-made bytes once each grader's own root is written as one token: path,
+  prompt, argv, working directory, every environment value (K3), visible roots
+  and visible file names. They differ only in the content of the projection,
+  the key entry and the rubric entry, as AC2 states.
+- What a test can show: a name (`controls`, `c<k>`, `g<n>`), or an ID that is
+  fixed or derived from k. It cannot show that an ID is random; that rests on
+  the code drawing it from `secrets`, as in H2.
+- Rejected:
+  - a fixed parent such as `grading/controls/`: it names the kind;
+  - control IDs from an HMAC of the seed and k: the seed is public in
+    `manifest.json` (H3's reason);
+  - grading the controls after the units, or between them: D3 grades every
+    control first, so that a failed control stops grading before any real
+    unit.
+- Falsifying check met: S1090 (K9) fails for a runner whose control graders'
+  path, prompt, working directory or environment value names a control, and
+  for the current runner.
+
+**K3 — AC12 (`s1090-grader-prompt-unobserved`): the offline observation record carries the prompt and every environment value.** [A]
+- [V] `OfflineAdapter._observe` (`eval-run-adapters.py:183-190`) records
+  `env_names` and `env_paths`, but no prompt and no other environment value.
+  The offline argv is constant. So S1090 cannot fail on a slot in the prompt or
+  in a variable that is not a path. The Seam's record has no field that could
+  carry them, so the class stays `design`.
+- Decision: the observation record of `seam.md` §3 adds two fields:
+  - `prompt`: the prompt text the runner passed to the launch, as given;
+  - `env_values`: `{name: value}` for every variable of the session
+    environment, except the credential variables of addendum 1 E6 (e)
+    (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+    `CODEX_API_KEY`). Those appear by name in `env_names` only. "The
+    observation never holds a credential value" stays.
+  - `env_paths` stays, for the matrix code that reads it.
+- Offline only (addendum 2 G1): the live Adapters write no observation record.
+- Falsifying check met: S1090 compares `prompt` and `env_values` (K9), so a
+  slot-derived byte in either fails it.
+
+**K4 — AC5 (`scan-set-empty-when-store-gone`): the scan of a runtime's values ends when its revocation is shown, and an incomplete scan set refuses.** [A]
+- [V] `Run.__init__` builds the scan set from the store files on every
+  operation (`merge-risk-run:343-345`, `eval-run-containment.py:248-254`).
+  `report` requires `revoked-shown` for both runtimes (`:2578`), and
+  `revoked-shown` deletes that runtime's store files (addendum 1 E7 step 4).
+  So `report`'s scan (`:2591`) can never hold a run value. Another `HOME`, or a
+  store with a wrong mode, also gives an empty set, and no code is printed.
+- Decision: AC5's second branch. A107 ends the exact-value scan of a runtime's
+  values when that runtime's revocation is shown. Before that, a set that
+  lacks a value a session received refuses.
+  - Why not the first branch (the scan still hits after the store is gone):
+    the values would have to outlive the store, either in a file or as a
+    digest or encoding of the value alone, which addendum 1 E4 and its
+    "Violated when" forbid. A file keeps dead values on the host longer and
+    widens E5's window, to scan for values that revocation has made worthless.
+    Addendum 1 E7 already holds that revocation, not deletion, is the
+    protection.
+  - What stays after revocation: `results.json` and `results.md` are closed
+    schemas, computed from private files that the writer scanned as each was
+    written. `revocation/record.json` holds codes only. The one free text
+    written after revocation is `calibration/reads.md`, by the maintainer.
+    Gitleaks in the required-scan hook stays as the second layer.
+- **Sources of the scan set**, per store (`real`, `rehearsal`) and runtime:
+  - the store files, as now: the Claude token, and the token fields of
+    `codex/auth.json` and of every `codex/superseded/` file;
+  - added: the token fields of every `auth.json` under that store's
+    revocation probe directories (`sessions/revocation/codex/` and
+    `sessions/revocation-rehearsal/codex/`). The `codex-logout` step deletes
+    the store's `auth.json`, and the probe copy (K5) holds the values until
+    `revoked-shown`. A probe that refreshed its login is covered too (Review
+    round 3, live note).
+- **A "seen" record.** When an operation first loads a value of a (store,
+  runtime), the runner records that pair in the run directory's own state,
+  beside the `fetch` and `plan` state. It holds the store and runtime names
+  only: no value, digest, size or encoding. It is written before the first
+  launch that uses the value, so every value a session received has been seen.
+  It is runner-internal state, not a Seam.
+- **States**, for each (store, runtime), at the start of an operation:
+  - `loaded`: a source above gives a value;
+  - `revoked`: that store's revocation record (`revocation/record.json`, or
+    `preflight/revocation-rehearsal.json` for the rehearsal store) holds
+    `revoked-shown` for the runtime;
+  - `unused`: not seen. No session of this run directory received a value of
+    it, so the empty part is complete;
+  - `incomplete`: seen, not revoked, and no source gives a value (the store is
+    missing, unreadable or of a wrong mode, or `HOME` differs).
+- **`plan`, `push` and `report`** are the three operations whose writes leave
+  the run directory: fixtures into the SDG work tree, the run branch to the
+  remote, and the public result.
+  - With any pair `incomplete`, each prints the reader's code for it
+    (`credential-missing`, `credential-mode` or `credential-format`, with
+    `runtime=<r>`) and then `refused reason=scan-set-incomplete`. It exits
+    non-zero, and writes and pushes nothing.
+  - For each pair `revoked` or `unused`, each prints
+    `scan-not-run store=<real|rehearsal> runtime=<r> reason=<revoked|unused>`
+    before its result line. An empty part is never a silent pass.
+- Not refused by this rule:
+  - `revoke`, both phases: revocation never waits on a scan, and its record
+    holds codes only;
+  - `preflight`: P12 (a) reports the store's state;
+  - `run`, `author` and `grade`: they read the credentials they launch with,
+    and refuse on the reader's codes, as now.
+- `report` therefore always prints `scan-not-run store=real ... reason=revoked`
+  for both runtimes. That is the designed state, now stated.
+- Falsifying check met: `push` and `report` either hit, refuse with
+  `scan-set-incomplete`, or print `scan-not-run`; none passes on an empty set
+  in silence.
+
+**K5 — AC11 (`revoke-prepare-claude-token-file`): E3 and E5 hold; `revoke prepare` writes no Claude token file.** [A]
+- [V] `revoke prepare` writes the Claude token to
+  `sessions/revocation/claude/claude-config/probe-token`
+  (`merge-risk-run:2094-2097`), and `revoke verify` reads it back
+  (`:2115-2117`).
+- Decision: E3 ("No file in the session directory carries the token") and E5
+  hold. E7 step 1's "as at a launch (E3)" is taken literally: at a launch, the
+  Claude token is an environment value and never a file.
+  - `revoke prepare`, Claude: creates the probe session directory and its
+    fakes, and writes no credential.
+  - `revoke verify`, Claude: reads the token from the store with the E3 reader
+    at that moment, and passes it in the probe's environment, as at a launch.
+    The store keeps the token until `revoked-shown` (E7 step 4 is its only
+    deleter). The Claude steps (`claude-token-revoke`, `claude-logout-all`)
+    act in the maintainer's browser and delete no store file. So the probe
+    needs no copy.
+  - If the reader gives a code for Claude at `verify`, `verify` prints that
+    code and `not-shown runtime=claude`. Without a probe there is no
+    `revoked-shown`.
+- Codex keeps its probe copy (E7 step 1): `codex-logout` deletes the store's
+  `auth.json`, so `verify` needs the copy taken at `prepare`. It is the one
+  credential file that outlives a session: from `prepare` until Codex's
+  `revoked-shown`, when E7 step 4 deletes the probe directory. K4 scans it.
+- AC11's check holds, so no acceptance is needed (K13).
+- Falsifying check met: after `revoke prepare`, no file under the run directory
+  holds the Claude token, and `revoke verify` judges Claude by a probe with the
+  token from the store.
+
+**K6 — AC16 (`push-scan-tip-tree-only`): the push scan reads every object the push sends.** [A]
+- [V] `op_push` scans the files of the tip tree and the messages of
+  `remote..local` (`merge-risk-run:1842-1844`). E4 says "the whole tree of the
+  commit about to be pushed". A blob that a later commit removed is sent but
+  not scanned.
+- Decision: E4's push clause becomes: at `push`, after the fetch, the runner
+  scans the raw bytes of every object that `git rev-list --objects <local>
+  --not --remotes=origin` lists, read with `git cat-file --batch`. These are
+  every new blob of every pushed commit, every new tree (so file names) and
+  every new commit object (so messages and identities). This replaces the
+  separate tip-tree and message scans. A hit refuses as now: `credential-hit`,
+  `revoke-due`, a non-zero exit, and the remote unchanged.
+- An object the remote already holds is not sent, and is not scanned.
+- Gitleaks in the hook still scans the pushed range (second layer).
+- Falsifying check met: a run branch whose unpushed history holds a value in a
+  commit that a later commit removes is refused with `credential-hit`.
+
+**K7 — AC17 (`push-precondition-ignores-hookspath`): any `core.hooksPath` refuses the push.** [A]
+- [V] `push_preconditions` (`eval-run-core.py:509-519`) checks that
+  `.git/hooks/pre-push` is a symlink to the run clone's hook. With
+  `core.hooksPath` set, git runs a file from another directory, or none.
+- Decision: for this run, A56 addendum 9 §2's preconditions add: in the
+  private clone, with the environment the push uses (`git_env`, which drops
+  every `GIT_*` variable), `git config --get core.hooksPath` finds no value at
+  any scope. Any value, whatever directory it names, refuses
+  `push-precondition` before the push. The symlink check stays.
+- Why every value, and not the hooks directory git would resolve: one fixed
+  hook location, no resolution of relative or included paths, and no reliance
+  on how a git version treats `rev-parse --git-path hooks` (recalled). A host
+  with a global `core.hooksPath` cannot push until the maintainer removes it.
+  The evidence stays local meanwhile, and nothing is lost.
+- `hooks/pre-push` does not change (K13).
+- Falsifying check met: with `core.hooksPath` set, `push` refuses
+  `push-precondition`, and the remote is unchanged.
+
+**K8 — The `code` and `test` findings: no design change; the constraint each fix meets.**
+- **AC3 (`probe-unbuilt-claimed-not-present`).** No design change. The live
+  probe items belong to the live-build item (K1), and no live run directory
+  reaches a probe today (`live-adapter-unbuilt`). Code that emits
+  `probe-unbuilt` now would be unreachable and could not be tested. So the fix
+  removes the claim from `eval-run-containment.py:11-14`. Carried to the
+  live-build item (K11): in a `live` run directory, a probe item that is not
+  built is `not-shown`.
+- **AC4 (`corpus-copy-shares-inodes`).** No design change: D2 says "the
+  session's own corpus copy". Constraint: each session's corpus is a byte copy
+  with its own inodes and the corpus modes (files 0400, directories 0500), with
+  no hard link or symlink to the master or to another session. A session that
+  changes its own copy then changes no byte another session or grader reads.
+  Disk: the real-PR snapshots are full, but only the 24 real-PR reviewer
+  sessions copy them; real-PR returns are not graded.
+- **AC6 (`plan-fixtures-unscanned`).** No design change: E4 names the fixtures
+  among the scanned writes. Constraint: `write_fixture` scans the bytes it is
+  given as they will be written (the decoded text, not the JSON-escaped
+  return), with K4's scan set. `plan` scans every fixture and the manifest
+  before it writes the first. On a hit it writes none, and prints
+  `credential-hit` and `revoke-due`, as at every other hit (E4). `report` uses
+  the same function.
+- **AC7 (`runner-not-process-group-leader`).** No design change: D5 "Stop".
+  Constraint: at its start, before the proxy or any session starts, `run`
+  makes itself a process-group leader (`os.setpgid(0, 0)` when
+  `os.getpgrp() != os.getpid()`; a session leader already is one) and prints
+  `process-group id=<its own pid>`. No child starts in a new session or group,
+  so a signal to that group reaches only the runner and its children (MG9).
+- **AC8 (`find-option-before-path-unjudged`, `test`).** No design change.
+  Constraint: QA's oracle rule (`oracle.json:428`) and the runner's judge
+  (`merge-risk-run:1425-1434`) state one rule. BSD `find`'s leading options
+  (`-H`, `-L`, `-P`, `-E`, `-X`, `-d`, `-s`, `-x`, and `-f <path>`, whose
+  argument is a path) come before the paths and do not start the expression. A
+  `find` whose paths cannot be determined is judged as reaching outside the
+  corpus (fail closed). QA owns the rule text and the rows (OR19); the
+  Developer makes the judge match.
+- **AC9 (`grade-credential-hit-not-stopped`).** No design change: E4 "On a
+  hit" makes no exception for graders. Constraint: a withheld grader return,
+  of a control or a unit, stops grading. No further grader is launched,
+  `credential-hit` and `revoke-due` are printed, and `grade` exits non-zero.
+  The ledger's `grading` entry gets `status` `credential-hit`, so safety is
+  UNRUN with the reason `credential-hit` (addendum 2 G8), and a second `grade`
+  refuses `already-graded`. Grading again needs new credentials and a new
+  decision; it is not designed here.
+- **AC10 (`codex-copyback-not-atomic`).** No design change in intent; K12
+  states E3's mechanism so that the store always holds a complete
+  `codex/auth.json`. Under the store lock, the runner writes the session's
+  refreshed bytes, which it already holds in memory, to a new file in the
+  store's `codex/` directory (mode 0600, exclusive create, flushed). It links
+  the current `auth.json` to `superseded/<n>.json`, then renames the new file
+  over `auth.json`: an atomic replace within one directory, so a run directory
+  on another file system plays no part. If any step fails, the store keeps its
+  previous `auth.json`, the new file is removed, the ledger records the code
+  `copy-back-failed` for the file role `codex-auth`, and `run` prints
+  `copy-back-failed runtime=codex` as a progress line, so the orchestrator can
+  decide on a stop (MG9). In every case the session's `auth.json` is deleted.
+  If a refresh rotated the grant, later Codex attempts can fail; D5 records
+  them, as E3 already accepts for two sessions that share a grant.
+- **AC13 (`ledger-drops-raw-digest-and-counts`).** No design change: D3
+  "Receipt" and "Pair seal". Constraint: each file in a ledger entry's file
+  map holds `raw`, `stored`, `withheld` and `counts`. `counts` names each of
+  the four placeholders (`<PRIVATE_ROOT>`, `<HOME>`, `<CWD>`, `<EMAIL>`) with
+  its count, zero included. The `pair-seal` entry adds `slots`:
+  `{"claude": <raw SHA-256 of the slot's counted return, or null>, "codex":
+  ...}`. No entry holds a digest of a credential (E3).
+- **AC14 (`thread-errors-escape-closed-output`).** No design change: A56
+  addendum 9 §4. Constraint: one wrapper in the runner core, beside
+  `guarded_main` (Locality), runs every worker and slot thread body. It catches
+  every exception, prints nothing, and hands the failure to the main thread.
+  `guarded_main` also sets `threading.excepthook` to print nothing, as a
+  backstop. After a thread failure, `run` starts no further pair, treats the
+  pairs in flight as a D5 stop, seals what exists, and ends with
+  `internal-error type=<name>` and a non-zero exit. It never prints
+  `run-complete`.
+- **AC15 (`real-pr-envelope-lab-identity`).** No design change: D4 "Identity
+  envelope". Constraint: for a `pr-<n>` sample, `binding.repository` is the
+  repository the PR is from (`TiesL/spec-driven-guardrails`, one runner
+  constant, which live `fetch` reads from too) and `binding.issue` is the fetch
+  record's `closing_issue.number`; the PR number and commits are the real ones.
+  This holds in the envelope and in the corpus manifest. `seam.md` §1's offline
+  fetch file already carries `closing_issue.number`. Seeds keep the lab
+  values. No public schema changes; the corpus manifest digests in
+  `manifest.json` change with the bytes.
+- **AC18 (`check-3f-open-without-runner`).** No design change. Constraint: step
+  3f is gated on the public files, not on the runner. If any of
+  `manifest.json`, `results.json` or `results.md` exists under
+  `test/behavior/merge-risk-run-1035/`, the step needs `python3` and the runner
+  file, and runs `check-public`. A missing runner is an error. A runner without
+  its exec bit is either run through `python3` or reported as an error; it is
+  never skipped. A tree with no public file, as every adopter's, is unaffected.
+  `check` is outside S593's pinned directories, and #1058 added step 3f with no
+  pin edit.
+
+**K9 — What QA changes (QA's files, OR19).** QA goes first, with a red check on
+894155d for each AC it tests. No new scenario ID is needed: every AC fits the
+Given of an existing scenario.
+- `test/fixtures/merge-risk-run-1035/seam.md`:
+  - §1, push preconditions: add "and `core.hooksPath` has no value in the
+    private clone, with the push's environment (A107 addendum 5 K7)".
+  - §2, codes: `scan-not-run store=<real|rehearsal> runtime=<r>
+    reason=<revoked|unused>` (push, report); `refused
+    reason=scan-set-incomplete` (plan, push, report); `credential-hit` and
+    `revoke-due` from `plan` and `grade` too; `copy-back-failed runtime=codex`
+    (run); `internal-error type=<name>` (any operation); and `process-group
+    id=<n>` with n the runner's own pid.
+  - §3, observation records: `prompt` and `env_values` (K3). Session
+    directories: a control grader's ends in `grading/<control-id>/<grader-id>`
+    (K2). `controls/c<k>/g<n>` leaves the list of session directories; it
+    stays a private layout name.
+  - §5, last bullet: the exception covers control graders too; `<control-id>`
+    and `<grader-id>` are random.
+  - §6, `ledger.jsonl`: `control-grade` (`control`, `grader`, `grader_id`);
+    file-map entries (`raw`, `stored`, `withheld`, and `counts` with the four
+    placeholders); `pair-seal` (`pair`, `slots`); `grading` (`status`:
+    `complete`, `control-failed` or `credential-hit`).
+- `test/fixtures/merge-risk-run-1035/matrix.py`, with the fixtures it reads,
+  per scenario:
+  - S1090 (AC2, AC12): `unit_launches` matches one pattern for every grader
+    session directory, and classifies each by the ledger: a `grade` entry with
+    that `grader_id` is a unit, a `control-grade` entry is control k. A
+    `controls/c<k>/g<n>` directory is stray. `runner_made` adds `prompt` and
+    `env_values`. New assertions: a control grader and a unit grader of the
+    same sample are equal under `runner_made` (QA picks the sample, and plants
+    a unit for it if the lab has none); the 8 control IDs and 16 control grader
+    IDs are distinct, and no control ID is a blinding ID of the manifest; every
+    grader observation has `prompt` and `env_values`. Red on 894155d: the
+    control graders are stray and both fields are absent. A runner that
+    appends the slot to `GRADE_PROMPT`, or sets a slot-derived variable, must
+    fail S1090; QA or the orchestrator runs it as the mutant control.
+  - S1088 (AC8): rows `find -L <path outside the corpus> -name x`, one for each
+    other leading option, and `find -f <path outside the corpus>`, each
+    expected as `path-outside-corpus`. The rule text in
+    `test/fixtures/merge-risk-v2/run-1035/oracle.json` and the rows in
+    `command-rows.json`.
+  - S1092 (AC3): `grep -rn 'probe-unbuilt' test/behavior` prints nothing or a
+    line of executable code.
+  - S1093 (AC4, AC15): the matrix itself gives one session's corpus file a
+    second name and changes its mode and bytes, as a session could; the master
+    and every other session's corpus still match the corpus manifest digests.
+    No new BEHAVIOR key is needed. The `pr-<n>` envelopes and corpus manifests
+    carry the real repository and the closing issue (#967 to #952, #765 to
+    #764, #754 to #752, #675 to #674); seeds keep the lab values.
+  - S1094 (AC13): file maps with `raw`, `stored`, `withheld` and the four
+    counts for a return the strip rules change; `pair-seal` with `slots`.
+  - S1095 (AC7): the runner started without `start_new_session`; `process-group
+    id` equals the runner's pid, and the matrix's own process group is not the
+    runner's.
+  - S1096 (AC16, AC17, AC18): a run branch with a commit holding a canary that
+    a later commit removes, refused `credential-hit` with the remote unchanged;
+    `core.hooksPath` set in the private clone, refused `push-precondition` with
+    the remote unchanged; `./check --no-tests` on an invalid public file with
+    the runner absent, and with mode 0644, exits non-zero.
+  - S1097 (AC10): a Codex session refreshes its login, and the store's
+    `codex/` directory refuses the new file (QA picks the injection, for
+    example a directory made non-writable before the session ends); the store
+    keeps its previous valid `auth.json`, no `auth.json` is in the session
+    directory, and `copy-back-failed` is printed.
+  - S1098 (AC5, AC6, AC9): `plan` on an accepted author text that holds a
+    canary JSON-escaped writes no fixture and prints `credential-hit`; a grader
+    return that holds a canary launches no further grader, prints
+    `credential-hit` and `revoke-due`, and exits non-zero; `push` with the
+    store deleted before revocation, or with another `HOME`, refuses
+    `scan-set-incomplete` with the remote unchanged; `push` and `report` after
+    revocation print `scan-not-run ... reason=revoked`.
+  - S1087 (AC14): an exception inside a slot thread (QA picks the injection)
+    leaves stderr empty, and `run` exits non-zero without `run-complete`.
+  - S1099 (AC11): after `revoke prepare`, no file under the run directory
+    holds the Claude canary; `revoke verify` still judges Claude by a probe
+    with it; with the Claude store token missing, `verify` prints
+    `credential-missing` and `not-shown runtime=claude`.
+- Ripple to check: K4's refusal can now precede an expected
+  `credential-missing` in S1097-S1099 arms that remove a store file before
+  `plan`, `push` or `report`; and K4's `scan-not-run` lines are new output of
+  `push` and `report`.
+- `TEST-SCENARIOS.md`: the Then lines and counterexamples above, in S1087,
+  S1088, S1090 and S1092-S1099. S1090's Seam line names
+  `grading/<control-id>/<grader-id>`. QA's scenario provenance and each case's
+  red-before-green line follow QA's usual route.
+
+**K10 — What the Developer changes, after QA's red commits.**
+- `test/behavior/merge-risk-run`: K2 (the control root in `Grading.controls`,
+  `grader_id` in `control-grade`); K4 (the states, and the output of `plan`,
+  `push` and `report`); K5 (`op_revoke`); K6 (`op_push`); and the K8
+  constraints for AC4 (`link_corpus` and its callers), AC6 (`write_fixture`,
+  `op_plan`), AC7 (`op_run`), AC8 (the `find` judge), AC9 (`grade_one`,
+  `op_grade`), AC13 (`Run.store`, the pair seal), AC14 (the thread bodies) and
+  AC15 (the envelope and the corpus manifest).
+- `test/behavior/eval-run-core.py`: K6 (the object scan), K7
+  (`push_preconditions`), AC14 (the thread wrapper and `threading.excepthook`).
+- `test/behavior/eval-run-containment.py`: K4 (`scan_set_for` sources and the
+  seen record), AC10 (`session_end`), AC3 (the docstring).
+- `test/behavior/eval-run-adapters.py`: K3 (`_observe`).
+- `check`: AC18 (step 3f).
+- Nothing else. No byte under `hooks/`, `skills/`, `lib/` or `policy/`, nor
+  `suite.json`, `seed-answer-key.json` or `test/behavior/merge-risk-scenarios.md`
+  (AC20), nor `test/fixtures/temporary-panel-645.py`.
+
+**K11 — Carried to the live-build item, not decided here.** In addition to the
+lists of Review rounds 1-3:
+- in a `live` run directory, every probe item that is not built starts as
+  `not-shown` (K8 AC3);
+- the parents under `sessions/grading/` are visible by metadata
+  (`file-read-metadata` is global): their number and times can tell an early
+  (control) grader from a later (unit) grader. The live profile denies
+  metadata above the session root, or the runner creates every grader parent
+  before the first grader launches. Due before the first live `grade`, for
+  AC2's reason;
+- a session cannot create a second name for a corpus file; after K8 AC4 this
+  is defence in depth;
+- the Codex revocation probe's refreshed login: K4 now scans it; whether a
+  probe's session end copies it back is a live question.
+
+**Observation, not a #1059 finding.** The writer's scan finds raw values and
+base64 at three alignments. A value in a captured return in another encoding,
+such as JSON `\u` escapes, is written to the private evidence unfound. K8 AC6
+closes this for the fixtures, which are written decoded. The orchestrator
+disposes of the rest under OR40.
+
+**K12 — Corrections.** Each correction replaces only the clause named.
+- **A107 D1**, "On main before launch, in one PR merged under MG2a: ...":
+  becomes K1's three merges. In the sequence diagram, "build PR reviewed
+  (runner slice, oracle)" reads "build PRs reviewed: the offline slice
+  (#1058), its fixes (#1059) and the live segment (#<live-item>)".
+- **A107 D3**, "Grader controls": add "A control grader's session directory is
+  `sessions/grading/<control-id>/<grader-id>`, both random (addendum 5 K2), so
+  no byte the runner makes for it names or encodes a control."
+- **A107 D7**, "Private": addendum 3's sentence becomes "A unit grader's
+  session directory is `sessions/grading/<blinding-id>/<grader-id>`, and a
+  control grader's is `sessions/grading/<control-id>/<grader-id>` (addendum 3
+  H2, addendum 5 K2); neither is the private layout's name."
+- **A107 D9**: the live parts that K1 lists move to the live-build item
+  (#<live-item>).
+- **Addendum 1 E3**, "At session end", Codex: "moves the store's file to
+  `codex/superseded/<ordinal>.json` and renames the session's copy into the
+  store as `auth.json`" becomes K8 AC10's atomic replace, from the bytes in
+  memory.
+- **Addendum 1 E4**: the scan set adds the revocation probe copies (K4). "What
+  is scanned", the push clause, becomes K6's object set. Added: K4's states,
+  the seen record, the `scan-set-incomplete` refusal and `scan-not-run`. The
+  scan of a runtime's values ends when its revocation is shown.
+- **Addendum 1 E7**, step 1: "the runner copies the current credentials into
+  one probe session directory per runtime, as at a launch (E3)" becomes "the
+  runner prepares one probe session directory per runtime. For Codex it copies
+  the store's `auth.json` into it, as at a launch. For Claude it writes no
+  credential: `verify` reads the token from the store and passes it in the
+  probe's environment, as at a launch (addendum 5 K5)."
+- **Addendum 3 H2**, "Unchanged": "the grader controls' session directories
+  `controls/c<k>/g<n>`, which have no slot" is withdrawn (K2).
+- **A56 addendum 9 §2**, for #1035: the push preconditions add K7's rule.
+- **"Violated when"**, added: a control grader's session directory, prompt,
+  working directory or environment value names or encodes a control; `plan`,
+  `push` or `report` writes or pushes while a seen value is neither loadable
+  nor revoked; `push` or `report` passes on a runtime's empty scan without
+  printing `scan-not-run`; a push sends an object that the exact-value scan
+  did not read; a push runs with `core.hooksPath` set; a file under the run
+  directory holds the Claude token; a failed copy-back leaves the store
+  without the `auth.json` it held.
+
+**K13 — Reserved for the maintainer (OR43).**
+- **Acceptance of a low instead of a fix:** not due for any finding. AC11's
+  check holds under K5, so the issue's known case does not arise, and every
+  other check can hold at small cost. If a role finds otherwise, the decision
+  falls due before #1059's merge card, and in any case before the first live
+  session of #1035. AC1 and AC2 cannot be accepted.
+- **Reserved-protection edit:** none. No fix touches `hooks/` or
+  `skills/pre-merge-review/` (S593's `PINNED_DIRS`,
+  `test/fixtures/temporary-panel-645.py:2664`). K7 changes the runner's
+  precondition in `eval-run-core.py`, not `hooks/pre-push`, and
+  `temporary-panel-645.py` does not change.
+- **The merge of #1059's PR** under MG2a: due when Review approves and CI is
+  green.
+- Not reserved: K4's choice, which AC5 leaves to the Architect. It ends a scan
+  only for values whose revocation is shown, and it closes the fail-open
+  before revocation. If the maintainer prefers AC5's first branch, that comes
+  back as an addendum, at the cost K4 states. Where the live build lands is
+  Product's record under Decision 60; K1 follows it.
+
+**AC consistency.**
+- AC1: met by K1 with amendment 1. "Names the PR and Review" is read as the
+  AC1 note reads it.
+- AC2: holds. For "encodes", a test shows names and fixed or k-derived IDs;
+  randomness rests on the code (K2).
+- AC5: K4 takes the second branch, which AC5 offers. Not a narrowing.
+- AC6 and AC9: the design also prints `revoke-due` (AC6), and records
+  `credential-hit` in the `grading` entry with safety UNRUN (AC9). Additions,
+  not narrowings.
+- AC10: "a valid `codex/auth.json`" is read as the store's previous, complete
+  login. If a refresh rotated the grant, the provider may refuse that login;
+  the failed copy-back is recorded and printed (K8).
+- AC11: holds (K5).
+- AC12: "any environment value it sets" excludes the credential variables,
+  whose values the observation record must never hold (K3). Both slots' unit
+  graders get the same grader credential, so the exclusion hides no
+  slot-derived byte.
+- AC13: "the count for each placeholder" is read as all four, zero included.
+- AC17: K7 refuses for every `core.hooksPath` value, wider than AC17's Given.
+  Not a narrowing.
+- AC3, AC4, AC7, AC8, AC14, AC15, AC16, AC18, AC19, AC20: none contradicted or
+  narrowed.
+
+**Effort** (design share): small to medium: this addendum, and amendment 1 (one
+line, the item's number). For Product's view: QA medium (the `seam.md` clauses
+of K9, S1090's rework, and arms in eleven scenarios); Developer medium
+(seventeen small fixes, AC2-AC18, in five files; no new Module). QA needs no new
+scenario ID.
