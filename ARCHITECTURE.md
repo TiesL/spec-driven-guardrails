@@ -22843,3 +22843,125 @@ manifest parameter, profile, grader count or budget changes.
 **Effort** (design share): small. Developer: small (one path and one ledger
 key). QA: small (three `seam.md` clauses, `unit_launches`, one S1090 assertion
 and the S1090 text).
+
+### A107 addendum 4 — The required-scan mode's exact allowance in S593's byte pin on `hooks/pre-push` (#1035; CI `check` on PR #1058, finding `s593-pre-push-unregistered`; amends A107 D9 and "Violated when", and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
+
+Status: **Proposed**, Architect, finding route (OR17/OR18), 2026-12-12.
+Append-only: A107, addenda 1-3 and A56 addendum 9 stay as written. Tags are as
+in A107. [V] means read at a96ef16315f639531686d220c2967fcc4474e820 in this
+clone. QA's files stay QA's (OR19).
+
+**J1 — The finding is a design defect.** [V]
+- CI `check` on PR #1058 fails S593 on two labels: `unchanged hooks/pre-push`
+  and `593/bytes/head-control`. S819/B fails only because it runs S593.
+- S593 pins every file under `hooks/` and `skills/pre-merge-review/`
+  (`PINNED_DIRS`, `test/fixtures/temporary-panel-645.py:2626`) to its bytes at
+  `PRESERVATION_BASE`. Only the pairs that a decision sanctions are applied:
+  `SUBSTITUTIONS` (`:2581`), the #706 table, and for `hooks/pre-commit` the
+  #695 and #979 pairs (`:2627-2636`, `:2716-2724`). `hooks/pre-push` is not
+  in `RELEASED` (`:2619`) and has no pairs.
+- c756d74 adds the required-scan mode to `hooks/pre-push` as A56 addendum 9
+  §2 and A107 D9 ask. The commit inserts 22 lines at five places and deletes
+  none. The code follows the design, so the class is not `code`.
+- S593 falsifies what it claims: a pinned file changed without a sanctioned
+  pair. The class is not `test`. QA cannot add a pair to a protection oracle
+  by its own choice: a disclosure does not authorize an oracle edit (OR19,
+  A28). #979's pairs came from A104 decision 3, an Architect decision on the
+  shape of the allowance.
+- A107 D9 puts the mode in a whole-file-pinned file and decides no
+  allowance. Neither A107 nor A56 addendum 9 names S593. A correct code change
+  cannot fix this: the mode belongs in the shared hook (A56 addendum 9 §2:
+  "There is no copy"). The class is `design`.
+- `593/bytes/head-control` has the same cause. `byte_problems` (`:2726`)
+  compares the head bytes of every pinned path with its expected bytes, so the
+  one mismatch on `hooks/pre-push` makes the list non-empty (`:2810`). CI
+  reports no other pinned path.
+
+**J2 — The allowance: five exact count-1 pairs on `hooks/pre-push` in `SUBSTITUTIONS`.** [A]
+- `hooks/pre-push` stays whole-file pinned. QA adds one entry
+  `'hooks/pre-push'` to `SUBSTITUTIONS` in
+  `test/fixtures/temporary-panel-645.py`, under a comment that names
+  `A107 addendum 4 (#1035)`. The entry holds five pairs in file order. Each
+  pair is one insertion from c756d74: the old side is the anchor line (whole
+  line, with its newline). The new side is the lines that c756d74 adds directly
+  before that anchor, then the anchor line.
+  1. Anchor `target="$(readlink "${BASH_SOURCE[0]}" 2>/dev/null)"` (`:40`).
+     Inserted: the comment, `refuse_if_scan_required() { ... }` and one blank
+     line.
+  2. Anchor `  echo "warning: the pre-push hook is no longer a symlink to claude-workflow — push check skipped." >&2`
+     (`:43`). Inserted: one `refuse_if_scan_required` call.
+  3. Anchor `  echo "warning: git hooks couldn't find rules.sh — push check skipped." >&2`
+     (`:50`). Inserted: one call.
+  4. Anchor `    echo "warning: gitleaks failed to run on one or more refs — push-time secret scan skipped for those. Output:" >&2`
+     (`:141`). Inserted: one call, with `"$error_output"`.
+  5. Anchor `  echo "warning: gitleaks not found on PATH — push-time secret scan skipped." >&2`
+     (`:146`). Inserted: one call.
+- QA copies each new side byte for byte from `git show c756d74 -- hooks/pre-push`.
+  Check: applying the five pairs to `c756d74^:hooks/pre-push` gives
+  `c756d74:hooks/pre-push`.
+- The existing `SUBSTITUTIONS` machinery covers each pair with no new code:
+  count 1 at the merge base, applies once, unapplied, wrong, twice, absent,
+  the third-line mutant (`hooks/pre-push` holds `main`, `:2`), the one-byte
+  flip and the extra-byte mutant (`:2751-2803`). `593/bytes/head-control` and
+  `593/bytes/merge-base-control` then compare the same expected bytes.
+- [U] `593/substitution/disjoint-from-706` (`:2807`) requires that the #706
+  table holds no `hooks/pre-push` entry. QA confirms that it stays green. If it
+  does not, the finding returns to the Architect.
+- Not a new reserved protection. The maintainer's D6 on #731 (2026-11-27)
+  decided "one addition" to the shared hook (A56 addendum 9 §2). The merge of
+  the build PR is the maintainer's (A107 reserved item 4, MG2a), and there the
+  maintainer sees these pairs. This follows A104 decision 3: a decided change
+  to a pinned hook gets exact pairs, not a release.
+
+**J3 — Rejected.**
+- Releasing `hooks/pre-push` from the pin (`RELEASED`). That is a
+  RESERVED-PROTECTION EDIT (A54 D6), and `593/released/set/exact-paths` pins
+  the four released paths. It would also drop the protection for every later
+  byte, where five pairs protect all of them.
+- Moving the mode into a new file under `hooks/`. A new file has no merge-base
+  bytes and fails `593/pinned-path-at-merge-base` (A62 addendum 1, "Not
+  widened"; the kill-guard placement constraint, "No new file under `hooks/`").
+  It also splits the one shared hook that A56 addendum 9 §2 keeps whole.
+- A separate JSON fixture, as #979 did (`backlog-979-substitutions.json`).
+  #979's file serves two readers, S725 and S593. `hooks/pre-push` has one
+  reader, S593, so a file would be a Seam with one adapter. `SUBSTITUTIONS`
+  already brings every per-pair control.
+- Changing `PRESERVATION_BASE`. That moves the baseline for every pinned path
+  (A62 addendum 1 kept it) and is out of #1035's scope.
+
+**J4 — Corrections.** Each correction replaces only the clause named.
+- **A107 D9**, after "the required-scan mode in `hooks/pre-push`": add "(S593
+  byte pin: five exact pairs, addendum 4 J2)".
+- **A107 "Violated when"**: add "or S593 passes while one of addendum 4's five
+  `hooks/pre-push` insertions is missing, wrong or carries an extra byte, or
+  while `hooks/pre-push` differs from its merge-base bytes in any other way".
+- **A56 addendum 9 §2**, for #1035: "The shared hook gets one addition" means
+  exactly the bytes of J2's five pairs.
+
+**J5 — What QA changes (QA's files, OR19).**
+- `test/fixtures/temporary-panel-645.py`: the `SUBSTITUTIONS` entry of J2.
+  Nothing else.
+- `TEST-SCENARIOS.md` S593: name the #1035 `hooks/pre-push` pairs in the form
+  the text already uses for the earlier sanctioned pairs. No new scenario ID.
+- Red before green: S593 is red now, at a96ef16, on the two labels of J1. It is
+  green after the entry. The entry with one pair removed is red with
+  `593/protected-byte/hooks/pre-push`.
+
+**J6 — What the Developer changes:** nothing. c756d74 stays. The Developer
+reruns S593, S819 and `./check` on QA's commit (D6).
+
+**Falsifying check.** On the head after QA's commit,
+`bash test/cases/s593_temporary_panel.sh` passes `unchanged hooks/pre-push`
+and `593/bytes/head-control`, and S819/B passes. Each of these makes S593
+fail with `593/protected-byte/hooks/pre-push`: removing any one of the five
+insertions from `hooks/pre-push`, changing one byte in any inserted text, or
+adding one byte anywhere in the file. Every other pinned path keeps its
+expected bytes.
+
+**AC consistency.** No AC is contradicted or narrowed. The allowance makes the
+build match A56 addendum 9 §2 as A107 D9 scoped it.
+
+**Reserved for the maintainer (OR43), added by this addendum:** none (J2).
+
+**Effort** (design share): trivial. QA: small (one table entry and one S593
+sentence). Developer: none.
