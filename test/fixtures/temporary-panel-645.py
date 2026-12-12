@@ -2578,12 +2578,54 @@ EMIT735 = (
      b"[ \"$have_launch\" -eq 0 ] || set -- --launch-effort \"$launch\" \"$@\"\n" +
      b"line=\"$(marker_emit \"$@\")\" || exit 2\n"),
 )
+# #1047 (A96 addendum 1, Decision 9; A97 D8 mechanism; RESERVED-PROTECTION
+# EDIT, A54 D6): the "Model choice" cost sentence (provider before cost, the
+# same-provider fallback with its reason in floor-basis, a preference never a
+# floor or referral) and the floor-basis paragraph's same-provider reason.
+# Written from the bytes at the Review-approved head 9df4818, as two ordered
+# count-1 pairs after SKILL762, in file order. Both old texts lie inside
+# SKILL735's second new text, not at b22b476, so each folds into that pair
+# (the A93 addendum 1 decision 4 rule: count-1 in exactly one earlier new
+# text) and every per-pair control at the merge base still holds; S593 adds
+# this-omitted and wrong controls per #1047 pair. The SKILL stays
+# byte-pinned, so any other change to it still fails.
+SKILL1047 = (
+    (b"Within that floor, take the cheapest choice that clears it, of either\n" +
+     b"provider; when the author's provider has none that clears, the other\n" +
+     b"provider's model reviews. When no entry is found or nothing available clears\n",
+     b"Within that floor, provider comes before cost: take the cheapest clearing\n" +
+     b"choice of a provider other than Implementation's. Only when no other\n" +
+     b"provider is available that clears it (usage limit, not set up, reserved by\n" +
+     b"the maintainer, none clears) take the cheapest clearing choice of\n" +
+     b"Implementation's provider, and say why in `floor-basis`. This is a\n" +
+     b"preference, never a floor or a referral. When no entry is found or nothing available clears\n"),
+    (b"ids, their table rows and efforts, both scores, and whether the two are the\n" +
+     b"same provider or the other provider; a Review that proceeds on the\n",
+     b"ids, their table rows and efforts, both scores, whether the two are the\n" +
+     b"same provider or the other provider, and for the same provider why no other\n" +
+     b"provider was available; a Review that proceeds on the\n"),
+)
+
+
+def fold_pairs(pairs, later):
+    """pairs with each later pair folded into the one earlier new text that
+    holds its old text exactly once."""
+    pairs = list(pairs)
+    for old, new in later:
+        hits = [k for k, (_o, n) in enumerate(pairs) if old in n]
+        assert len(hits) == 1 and pairs[hits[0]][1].count(old) == 1, '593/1047: a fold target holds the old text once'
+        k = hits[0]
+        pairs[k] = (pairs[k][0], pairs[k][1].replace(old, new, 1))
+    return tuple(pairs)
+
+
+assert len(SKILL1047) == 2, '593/1047: exactly two #1047 SKILL pairs'
 SUBSTITUTIONS = {
     'skills/pre-merge-review/SKILL.md': (
         (b'`wip/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`',
          b'`prep/multi-agent-development/ARCHITECTURE-MULTI-AGENT-WIP.md`'),
         (LINK2_ANCHOR, b'\n\n' + LINK2_PARAGRAPH + LINK2_ANCHOR),
-    ) + SKILL735 + SKILL759 + SKILL762,
+    ) + fold_pairs(SKILL735 + SKILL759 + SKILL762, SKILL1047),
     'hooks/agent-dispatch.py': (
         (b'("Fullstack Developer", "Developer", "Implementation")',
          b'("Developer", "Developer", "Implementation")'),
@@ -2784,6 +2826,12 @@ def preservation_checks():
                 rejects(oracle, expected, expected.replace(new979, flip(new979), 1), '593/979/hook-pair/wrong/' + tag979)
             rejects(oracle, expected, expected.replace(new695, flip(new695), 1), '593/D8/hook-pair/wrong')
             rejects(oracle, expected, expected+b'!', '593/D8/hook-pair/extra-byte')
+        if path == 'skills/pre-merge-review/SKILL.md':
+            for index1047, (old1047, new1047) in enumerate(SKILL1047):
+                tag1047 = str(index1047 + 1)
+                check(expected.count(new1047) == 1, '593/1047/skill-pair/count-1/' + tag1047)
+                rejects(oracle, expected, expected.replace(new1047, old1047, 1), '593/1047/skill-pair/this-omitted/' + tag1047)
+                rejects(oracle, expected, expected.replace(new1047, flip(new1047), 1), '593/1047/skill-pair/wrong/' + tag1047)
         for index, (old706, new706) in enumerate(WIP706['TABLE'].get(path, [])):
             for label, replacement in (('omitted', old706.encode()), ('wrong', b'UNAUTHORIZED')):
                 mutant = expected.replace(new706.encode(), replacement, 1)
