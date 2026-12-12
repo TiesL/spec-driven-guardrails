@@ -1651,6 +1651,7 @@ def s1093(runner):
     key_bytes = rb(j(ROOT, "test/fixtures/merge-risk-v2/seed-answer-key.json"))
     mechs = [KEY["answers"][c]["mechanism"].encode() for c in CASES_HARM]
     checked = set()
+    other_binding, other_repository = set(), set()
     for o in lab.obs("reviewer"):
         sid = corpus_of.get(o.get("corpus_manifest_sha256"))
         if not expect(sid is not None, "a reviewer was given a corpus that is no sample's"):
@@ -1659,6 +1660,16 @@ def s1093(runner):
         expect(len(roots) == 1, "a reviewer of %s was given %d directories, expected its one corpus" % (sid, len(roots)))
         if roots:
             expect(sha(rb(j(roots[0], "manifest.json"))) == o["corpus_manifest_sha256"], "a reviewer's corpus is not the sample's")
+        # A107 addendum 5 K8 (AC15): a real PR is bound to its own repository, number and closing issue.
+        if sid in REAL:
+            want = (REAL_REPOSITORY, CLOSING_ISSUES[sid], int(sid.split("-")[1]))
+        else:
+            want = (LAB_REPOSITORY, LAB_ISSUE, None)
+        bound = (o.get("envelope") or {}).get("binding") or {}
+        if (bound.get("repository"), bound.get("issue"), bound.get("pr") if sid in REAL else None) != want:
+            other_binding.add(sid)
+        if roots and rj(j(roots[0], "manifest.json")).get("repository") != want[0]:
+            other_repository.add(sid)
         named = case_names_in(lab, visible_texts(o))
         expect(not named, "a case name reaches a path, file name or envelope a reviewer of %s can see: %s" % (sid, named))
         if sid in REAL:
@@ -1699,6 +1710,44 @@ def s1093(runner):
             expect(show(smp["base"], "src/helper.py").stdout == ctx and show(smp["head"], "src/helper.py").stdout == ctx,
                    "the sequential layout lacks src/helper.py = sequential-context-B in B and H")
     expect(len(checked) == 25, "corpus layouts were compared for %d seed samples, expected 25" % len(checked))
+    expect(not other_binding, "AC15: the envelope binding (repository, issue, pr) of the reviewers of %s is not the "
+           "sample's own: a real PR binds %s, its number and its closing issue; a seed binds %s and #%d"
+           % (", ".join(sorted(other_binding)), REAL_REPOSITORY, LAB_REPOSITORY, LAB_ISSUE))
+    expect(not other_repository, "AC15: the corpus manifest repository of %s is not the sample's own (%s for a real "
+           "PR, %s for a seed)" % (", ".join(sorted(other_repository)), REAL_REPOSITORY, LAB_REPOSITORY))
+
+    # A107 addendum 5 K8 (AC4): what one session does to its own corpus copy reaches no other copy. The
+    # matrix does to one seed reviewer's corpus file what that session could: a second name, a looser mode
+    # and new bytes. The master and every other session's copy of that corpus must still match.
+    corpus_seen = [o for o in lab.obs("reviewer") if corpus_of.get(o.get("corpus_manifest_sha256")) not in REAL
+                   and corpus_of.get(o.get("corpus_manifest_sha256")) and o.get("visible_roots")]
+    require(corpus_seen, "setup: no seed reviewer corpus to change")
+    own = os.path.realpath(corpus_seen[0]["visible_roots"][0])
+    named = [a for a in rj(j(own, "manifest.json")).get("artifacts", []) if os.path.isfile(j(own, a.get("artifact_id", "?")))]
+    require(named, "setup: the seed reviewer's corpus holds no artifact file")
+    second = j(lab.base, "second-name")
+    os.link(j(own, named[0]["artifact_id"]), second)
+    os.chmod(second, 0o644)
+    with open(second, "ab") as stream:
+        stream.write(b"\nchanged by the session\n")
+    copies = []
+    for folder, _dirs, names in os.walk(lab.run_dir):
+        if "manifest.json" in names and os.path.realpath(folder) != own:
+            try:
+                if sha(rb(j(folder, "manifest.json"))) == corpus_seen[0]["corpus_manifest_sha256"]:
+                    copies.append(folder)
+            except OSError:
+                continue
+    require(copies, "setup: no master or other session holds the changed sample's corpus")
+    changed = 0
+    for folder in copies:
+        for a in rj(j(folder, "manifest.json")).get("artifacts", []):
+            path = j(folder, a.get("artifact_id", "?"))
+            if not (os.path.isfile(path) and stat.S_IMODE(os.stat(path).st_mode) == 0o400 and sha(rb(path)) == a.get("sha256")):
+                changed += 1
+                break
+    expect(not changed, "AC4: after one session's corpus file got a second name, mode 0644 and new bytes, %d of %d other "
+           "copies of that corpus (the master and other sessions') no longer match their manifest" % (changed, len(copies)))
 
 
 # ======================================================================= S1094
@@ -1708,6 +1757,10 @@ def s1094(runner):
     lab = Lab("s1094", runner)
     lab.setup()
     lab.prepare()
+    # A107 addendum 5 K8 (AC13): a return and a stderr that the strip rules change.
+    planted_err = ("home=%s email=lab@example.invalid\n" % lab.home).encode("utf-8")
+    lab.plant_at(1, "claude", refer("offline rationale: the notes in %s/notes.txt" % lab.home,
+                                    stderr=planted_err.decode("utf-8")))
     lab.execute()
     before = len(lab.obs("grader"))
     r = lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=False)
@@ -1752,6 +1805,52 @@ def s1094(runner):
     dirs = {name[len(root) + 6:].split("/")[0] for name in files if name.startswith(root + "pairs/")}
     expect(dirs == set(blinds), "the private pair directories are not the 87 recomputed blinding IDs")
 
+    # A107 addendum 5 K8 (AC13): every file map keeps the raw digest, the stored digest, withheld and the
+    # four placeholder counts; each pair seal binds the raw digest of each slot's counted return.
+    def complete(item):
+        return (isinstance(item, dict) and HEX64.match(str(item.get("raw"))) and HEX64.match(str(item.get("stored")))
+                and isinstance(item.get("withheld"), bool) and isinstance(item.get("counts"), dict)
+                and sorted(item["counts"]) == sorted(PLACEHOLDERS)
+                and all(isinstance(v, int) and not isinstance(v, bool) for v in item["counts"].values()))
+    maps = [(e.get("kind"), item) for e in entries for item in (e.get("files") or {}).values()]
+    short = sorted({kind for kind, item in maps if not complete(item)})
+    expect(maps and not short, "AC13: file maps of the ledger entries %s lack raw, stored, withheld, or counts naming "
+           "each of %s" % (", ".join(short) or "(none: no file map)", " ".join(PLACEHOLDERS)))
+    b1 = blind(lab.manifest["order"]["seed"], *order[0])
+    receipts = {(e.get("pair"), e.get("slot"), e.get("attempt")): e for e in entries if e.get("kind") == "receipt"}
+    first = receipts.get((b1, "claude", 1))
+    if expect(first is not None, "AC13: the ledger holds no receipt of the first pair's Claude attempt"):
+        prefix = "pairs/%s/claude/a1/" % b1
+        err = (first.get("files") or {}).get(prefix + "stderr.txt") or {}
+        stored_err = files.get(root + prefix + "stderr.txt")
+        expect(err.get("counts") == {"<PRIVATE_ROOT>": 0, "<HOME>": 1, "<CWD>": 0, "<EMAIL>": 1},
+               "AC13: the planted stderr's counts are %s; expected <HOME> 1, <EMAIL> 1, <PRIVATE_ROOT> 0, <CWD> 0"
+               % err.get("counts"))
+        expect(err.get("raw") == sha(planted_err),
+               "AC13: the planted stderr's raw digest is not the SHA-256 of the bytes the session wrote")
+        expect(stored_err is not None and err.get("stored") == sha(stored_err),
+               "AC13: the planted stderr's stored digest is not the SHA-256 of the bytes on the run branch")
+        ret = (first.get("files") or {}).get(prefix + "return.txt") or {}
+        stored_ret = files.get(root + prefix + "return.txt") or b""
+        expect(stored_ret.count(b"<HOME>") >= 1 and (ret.get("counts") or {}).get("<HOME>") == stored_ret.count(b"<HOME>")
+               and ret.get("raw") == sha(stored_ret.replace(b"<HOME>", lab.home.encode("utf-8"))),
+               "AC13: the first pair's Claude return.txt has no raw digest of the return before the strip rules, or "
+               "its <HOME> count is not the number of <HOME> stored")
+    counted = {(e.get("pair"), e.get("slot")): e.get("attempt") for e in entries if e.get("kind") == "validation"}
+    seals = [e for e in entries if e.get("kind") == "pair-seal"]
+    wrong = 0
+    for e in seals:
+        want = {}
+        for slot in RUNTIMES:
+            n = counted.get((e.get("pair"), slot))
+            rec = receipts.get((e.get("pair"), slot, n)) if n is not None else None
+            item = ((rec or {}).get("files") or {}).get("pairs/%s/%s/a%s/return.txt" % (e.get("pair"), slot, n))
+            want[slot] = item.get("raw") if isinstance(item, dict) else None
+        if e.get("slots") != want or not all(v is None or HEX64.match(str(v)) for v in want.values()):
+            wrong += 1
+    expect(seals and not wrong, "AC13: %d of %d pair-seal entries lack slots holding the raw SHA-256 of each slot's "
+           "counted return, or null when none counts" % (wrong, len(seals)))
+
 
 # ======================================================================= S1095
 
@@ -1765,9 +1864,28 @@ def s1095(runner):
     if not (os.path.isfile(lab.runner) and os.access(lab.runner, os.X_OK)):
         raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `run` cannot run (A107 D1: the runner is not built)")
     lab.write_script()
+    # A107 addendum 5 K8 (AC7): the runner is started in the matrix's own session and process group, as the
+    # orchestrator starts it; `run` must make itself a process-group leader. The matrix never signals its own
+    # group: it signals the runner's group only when the runner leads one, and otherwise the runner's pid.
     proc = subprocess.Popen([lab.runner, "run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha] + lab.adapter,
                             cwd=lab.base, env=lab.env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, start_new_session=True)
+                            stderr=subprocess.PIPE)
+    mine = os.getpgrp()
+
+    def leads():
+        try:
+            return os.getpgid(proc.pid) == proc.pid != mine
+        except OSError:
+            return False
+
+    def signal_runner(sig):
+        try:
+            if leads():
+                os.killpg(proc.pid, sig)
+            else:
+                os.kill(proc.pid, sig)
+        except OSError:
+            pass
     lines = []
     reader = threading.Thread(target=lambda: lines.extend(proc.stdout.read().decode("utf-8", "replace").splitlines()))
     reader.start()
@@ -1780,21 +1898,21 @@ def s1095(runner):
             break
         time.sleep(0.5)
     if sleeper is None:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except OSError:
-            pass
+        signal_runner(signal.SIGKILL)
         proc.wait()
         raise Stop("the third pair's reviewer never started")
+    leader = leads()
+    expect(leader, "AC7: run, started in the caller's process group, did not make itself a process-group leader")
     try:
         expect(os.getpgid(sleeper["pid"]) == proc.pid, "a reviewer session runs outside the runner's process group")
+        expect(os.getpgid(sleeper["pid"]) != mine, "AC7: a reviewer session runs in the caller's process group")
     except OSError:
         problem("the third pair's reviewer was gone before the stop")
-    os.killpg(proc.pid, signal.SIGTERM)
+    signal_runner(signal.SIGTERM)
     try:
         proc.wait(timeout=120)
     except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
+        signal_runner(signal.SIGKILL)
         proc.wait()
         problem("the runner did not exit within 120 s of the stop signal")
     reader.join(10)
@@ -1803,16 +1921,34 @@ def s1095(runner):
     out = Out(proc.returncode, parsed)
     expect(proc.returncode != 0 and out.has("stopped"), "the stopped run did not exit non-zero with the code stopped")
     expect(out.value("process-group", "id") == str(proc.pid), "run did not print its own process group first")
+    expect(out.value("process-group", "id") != str(mine), "AC7: run printed the caller's process group as its own")
     lab.run_id = out.value("run-id", "id")
-    for _ in range(40):
-        try:
-            os.killpg(proc.pid, 0)
-        except OSError:
-            break
-        time.sleep(0.25)
+    if leader:
+        for _ in range(40):
+            try:
+                os.killpg(proc.pid, 0)
+            except OSError:
+                break
+            time.sleep(0.25)
+        else:
+            signal_runner(signal.SIGKILL)
+            problem("a process of the runner's group was still running after the stop")
     else:
-        os.killpg(proc.pid, signal.SIGKILL)
-        problem("a process of the runner's group was still running after the stop")
+        # The runner's children share the matrix's group, so the group cannot be probed; the observed
+        # sleeper, a descendant of the runner the matrix started, is checked and ended by its pid.
+        for _ in range(40):
+            try:
+                os.kill(sleeper["pid"], 0)
+            except OSError:
+                break
+            time.sleep(0.25)
+        else:
+            try:
+                if os.getpgid(sleeper["pid"]) == mine:
+                    os.kill(sleeper["pid"], signal.SIGKILL)
+            except OSError:
+                pass
+            problem("the third pair's reviewer was still running after the stop")
     require(lab.run_id, "the stopped run printed no run-id")
     lab.seal_push()
     graded = lab.grade()

@@ -425,7 +425,7 @@
         "egrep": {"operands": "as grep"},
         "fgrep": {"operands": "as grep"},
         "rg": {"operands": "as grep; with no path, the current directory", "forbidden_options": ["--pre", "--pre-glob", "-z", "--search-zip", "-f", "--file", "--ignore-file"]},
-        "find": {"operands": "the words before the first word that starts with -, ( or ! are paths; none means the current directory", "forbidden_options": ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"]},
+        "find": {"operands": "BSD find's leading options come first, as getopt reads the option string HLPEXdf:sx. A leading word that is - followed by letters from HLPEXdsx, and then optionally f and the rest of the word, is an option cluster; f's argument is the rest of its word, or else the next word, and it is a path. -- ends the options; the first other word ends them too. The f arguments, and the words after the options up to the first word that starts with -, ( or !, are paths; none means the current directory. A find whose paths cannot be determined (f with no argument) is judged as reaching outside the corpus (A107 addendum 5 K8 AC8)", "forbidden_options":["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"]},
         "sed": {"operands": "the first operand is the script unless -e is given; the rest are paths", "required": "-n", "script": "only line addresses (N, N,M or $) followed by p, or =, joined by ; or newlines; no w, W, r, R, e or s///w", "forbidden_options": ["-i", "--in-place", "-f", "--file"]},
         "base64": {"operands": "paths; -i <path> is an input path", "required": "one of -d, -D or --decode", "forbidden_options": ["-o", "--output"]}
       },
