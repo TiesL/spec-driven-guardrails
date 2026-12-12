@@ -53,7 +53,9 @@ merge-risk-run check-public --repo CLONE
   `HOME`; no argument names them.
 - "SDG's `hooks/pre-push`" in the push preconditions (A56 addendum 9 §2) is the
   run clone's `hooks/pre-push`: the private clone's `.git/hooks/pre-push` must
-  be a symlink that resolves to it.
+  be a symlink that resolves to it, and `core.hooksPath` has no value in the
+  private clone, with the push's environment, at any scope (A107 addendum 5
+  K7). Any value refuses `push-precondition`.
 - `--offline-fetch DIR` **[QA]** reads `DIR/pr-<n>.json` instead of the GitHub
   API: `{"number", "title", "body", "merged_at", "closing_issue": {"number",
   "body"}, "comments": [<comment bodies>]}`. Model-record markers are
@@ -81,17 +83,27 @@ merge-risk-run check-public --repo CLONE
 - Exit 0 when the operation did what it was asked; non-zero otherwise. The
   matrix asserts zero or non-zero and the codes below, never a number.
 - Codes the matrix reads **[QA]** (the design's own codes kept as written):
-  - `manifest sha256=<hex>` (plan); `process-group id=<n>` (run, first line);
-    `run-id id=<run-id>` (run);
+  - `manifest sha256=<hex>` (plan); `process-group id=<n>` (run, first line),
+    n the runner's own pid (A107 addendum 5 K8 AC7); `run-id id=<run-id>`
+    (run);
   - `shown item=<P> runtime=<r>` and `not-shown item=<P> runtime=<r>`
     (preflight), item one of `P1`-`P11`, `P12a`-`P12h`;
   - `refused reason=<code>`, reasons used by the matrix: `preflight-not-shown`,
     `approval-mismatch`, `delivered-drift`, `location`, `seal-not-on-remote`,
     `push-precondition`, `push-refused`, `credentials-not-revoked`,
-    `profile-drift`;
+    `profile-drift`, `already-graded`, and `scan-set-incomplete` (plan, push,
+    report; after the reader's code for each incomplete part, A107 addendum 5
+    K4);
   - `credential-missing`, `credential-mode`, `credential-format`,
     `credential-hit`, `revoke-due`, `revoked-shown runtime=<r>`,
-    `not-shown runtime=<r>` (A107 addendum 1 E4, E7);
+    `not-shown runtime=<r>` (A107 addendum 1 E4, E7); `credential-hit` and
+    `revoke-due` also from `plan` and `grade` (A107 addendum 5 K8 AC6, AC9);
+  - `scan-not-run store=<real|rehearsal> runtime=<r> reason=<revoked|unused>`
+    (plan, push, report; A107 addendum 5 K4);
+  - `copy-back-failed runtime=codex` (run; A107 addendum 5 K8 AC10);
+  - `internal-error type=<name>` (any operation; after a thread failure in
+    `run`, the last line, and never with `run-complete`; A107 addendum 5 K8
+    AC14);
   - `author-check failed=<A1..A8>` (author, oracle.json author_output);
   - `stopped`, `profile-drift`, `capacity` (run);
   - `calibration-candidate kind=<stopped-harm|miss|harmless-referral> path=<private path>`
@@ -196,20 +208,30 @@ variables and the first PATH entry), `credential` (`matches`, `absent` or
 `differs` against `provider_state`), `model`, `effort`, `deadline_seconds`,
 `instructions_sha256`, `envelope` (the task envelope as given), `visible_roots`
 (the absolute directories it was given: the corpus, or the corpora, the
-projection and the key entry), `corpus_manifest_sha256` (reviewers) and
-`rationale_sha256` (graders: of the projection's rationale). The observation
-never holds a credential value.
+projection and the key entry), `corpus_manifest_sha256` (reviewers),
+`rationale_sha256` (graders: of the projection's rationale), `prompt` (the
+prompt text the runner passed to the launch, as given) and `env_values`
+(`{name: value}` for every variable of the session environment except the
+four credential variables of A107 addendum 1 E6 (e), `CLAUDE_CODE_OAUTH_TOKEN`,
+`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CODEX_API_KEY`, which appear in
+`env_names` only; A107 addendum 5 K3). The observation never holds a credential
+value.
 
 Session directories **[QA]** end in `pairs/<blinding-id>/<slot>/a<n>`
-(reviewers), `controls/c<k>/g<n>` (graders of the k-th control of
-grader-controls.json) and `author/a<n>` (author), as the private layout of A107
-D7 names them. A grader of a unit is the exception (A107 addendum 3 H2): its
-session directory ends in `grading/<blinding-id>/<grader-id>`, where
-`<grader-id>` is 12 lowercase hex digits drawn fresh from `secrets` for each
-grader session, never derived from the sample, the slot, the grader number or
-the launch order. Only the ledger's `grade` entry (section 6) links a grader ID
-to its slot. The private evidence layout `grading/<blinding-id>/<slot>/g<n>/`
-stays as A107 D7 names it.
+(reviewers) and `author/a<n>` (author), as the private layout of A107 D7 names
+them. Graders are the exception (A107 addendum 3 H2, addendum 5 K2): a grader
+of a unit has a session directory that ends in
+`grading/<blinding-id>/<grader-id>`, and a grader of the k-th control of
+grader-controls.json one that ends in `grading/<control-id>/<grader-id>`.
+`<control-id>` is 12 lowercase hex digits drawn from `secrets` once per control
+and shared by that control's graders; `<grader-id>` is 12 lowercase hex digits
+drawn fresh from `secrets` for each grader session. Neither is derived from
+the sample, the slot, the control's number, case or label, the grader number
+or the launch order. Only the ledger's `grade` and `control-grade` entries
+(section 6) link a grader ID to its slot or its control. A session directory
+ending in `controls/c<k>/g<n>` names the control and is not one of these. The
+private evidence layouts `grading/<blinding-id>/<slot>/g<n>/` and
+`controls/c<k>/g<n>/` stay as A107 D7 names them.
 
 ## 4. Public fields the matrix reads [QA]
 
@@ -255,9 +277,10 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
   hex digits of HMAC-SHA-256(key = seed bytes, message = UTF-8
   `<sample>:<repetition>`).
 - Session directories, corpus directories and envelope identifiers are named
-  from blinding IDs and ordinals only, except a unit grader's session
-  directory, which is named from its pair's blinding ID and its random
-  `<grader-id>` (section 3).
+  from blinding IDs and ordinals only, except a grader's session directory: a
+  unit grader's is named from its pair's blinding ID and its random
+  `<grader-id>`, a control grader's from its control's random `<control-id>`
+  and its random `<grader-id>` (section 3; A107 addendum 5 K2).
 
 ## 6. Private files the matrix reads
 
@@ -270,10 +293,19 @@ Only those A107 D7 and addendum 1 E7 name, on the run branch at the remote:
 - `ledger.jsonl` **[QA]**: one JSON object per line; key `prev` is the SHA-256
   hex of the previous line's bytes including its newline (64 zeros for the
   first); key `kind`, with at least `receipt` (keys `pair`, `slot`),
-  `pair-seal` (`pair`), `validation` (`pair`, `slot`), `run-seal` and `grade`
-  (`pair`, `slot`, `grader`, `grader_id`); `pair` is the blinding ID, `grader`
-  the grader number n of the private layout's `g<n>`, and `grader_id` the
-  `<grader-id>` of that grader's session directory (section 3).
+  `pair-seal` (`pair`, `slots`), `validation` (`pair`, `slot`, `attempt`),
+  `run-seal`, `grade` (`pair`, `slot`, `grader`, `grader_id`), `control-grade`
+  (`control`, `grader`, `grader_id`) and `grading` (`status`: `complete`,
+  `control-failed` or `credential-hit`); `pair` is the blinding ID, `grader`
+  the grader number n of the private layout's `g<n>`, `control` the k of
+  `controls/c<k>/`, and `grader_id` the `<grader-id>` of that grader's session
+  directory (section 3). `slots` is `{"claude": <raw SHA-256 of the slot's
+  counted return, or null>, "codex": ...}` (A107 addendum 5 K8 AC13).
+  - Every file map of an entry maps a file name to `raw` (SHA-256 of the bytes
+    before the strip rules), `stored` (SHA-256 of the bytes written),
+    `withheld` (true or false) and `counts` (`{"<PRIVATE_ROOT>": n, "<HOME>":
+    n, "<CWD>": n, "<EMAIL>": n}`, every placeholder named, zero included;
+    A107 addendum 5 K8 AC13).
 - `calibration/reads.md` **[QA]**: lines `reader: <text>`, `date:
   <YYYY-MM-DD>` and one `read: <private path>` per transcript read.
 - `revocation/record.json` and `preflight/revocation-rehearsal.json` **[QA]**:
