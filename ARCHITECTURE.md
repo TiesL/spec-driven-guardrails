@@ -22687,3 +22687,159 @@ preflight. It changes no manifest parameter that the maintainer approves.
 **Effort** (design share): small. Developer: small, added to A107 D9 (the mode
 binding, the `not-run` refusal, the baseline session and the `forbidden`
 field). QA: none.
+
+### A107 addendum 3 — A unit grader's session directory carries no slot (#1035; Review round 1 on PR #1058, finding `grader-session-path-names-slot`; amends A107 D3, D7 and "Violated when", and addendum 2 G1 for `seam.md` §3, §5 and §6) — Proposed 2026-12-12
+
+Status: **Proposed**, Architect, Review finding route (OR17), 2026-12-12.
+Append-only: the bytes of A107 and addenda 1 and 2 stay as history. This
+addendum replaces only the clauses that H4 names. It resolves one `design`
+finding against its Falsifying check. It makes no other design change and does
+not change containment or sealing. Tags are as in A107; [V] means read at
+2219c205fbd5931290bf7bdd63506716a5435c01 in this clone. QA's files stay QA's
+(OR19).
+
+**H1 — The finding is a design defect.** [V]
+- The slot reaches the grader through the session directory alone. The runner
+  builds a unit grader's root as `sessions/grading/<blinding-id>/<slot>/g<n>`
+  (`test/behavior/merge-risk-run:2039`). Every other byte it makes for the
+  grader derives from that root: the prompt names `<root>/input` and
+  `<root>/corpus` (`:1931`, `:1943`, `GRADE_PROMPT` at `:136`). The working
+  directory, `HOME`, `TMPDIR`, the XDG directories, `CLAUDE_CONFIG_DIR` and the
+  first `PATH` entry are all under the root (`eval-run-containment.py:45-55`).
+  The visible roots are `<root>/corpus` and `<root>/input`.
+- The cause is the Seam, not the code. A107 D7 names the private layout
+  `grading/<blinding-id>/<slot>/g<n>/`. `seam.md` §3 makes the session
+  directories end "as the private layout of A107 D7 names them". Addendum 2
+  G1 confirmed that. `matrix.py:1091` requires `(claude|codex)` in a unit
+  grader's `session_dir`. A runner that follows D3 fails the confirmed Seam,
+  so a correct code fix would leave the defect in place. The class stays
+  `design`.
+- Only this name is at fault. The other bytes are the same for both slots of
+  a pair: the envelope `{"task": "grade"}`, `grader-brief.md`, the grader
+  profile, the corpus copy, the key entry and the rubric entry. The
+  projection differs only by the return's own content, without the `binding`
+  and `reviewer` blocks (D3).
+- The private layout is not at fault. `grading/<blinding-id>/<slot>/g<n>/`
+  under the run directory's `evidence/` and in the private clone is where the
+  runner stores what a grader returned (`:1948-1951`, `:2037`). No session
+  can read it (P7), and `verify` and the calibration listing need the slot
+  there. It stays.
+
+**H2 — The unit grader's session directory is named by a random grader ID.** [A]
+- A unit grader's session root is
+  `<run-dir>/sessions/grading/<blinding-id>/<grader-id>`.
+  - `<grader-id>` is 12 lowercase hex digits, drawn from the operating
+    system's random source (Python `secrets`) for that one grader session.
+    It is drawn once per grader session and never derived from the sample,
+    the slot, the grader number or the launch order.
+  - `<blinding-id>` stays. It is the same for both slots of a pair, so it
+    carries no slot.
+  - A drawn ID that already exists is refused as now: `Session.create`
+    prints `session-exists` and grading stops. With 48 random bits and fewer
+    than 200 grader sessions, this does not occur in practice, so there is
+    no redraw path.
+- The ledger's `grade` entry adds the key `grader_id`, with the drawn ID. It
+  keeps `pair`, `slot` and `grader`. The ledger is the only place that links a
+  grader session to its slot. It is private (P7), hash-chained and sealed as
+  before.
+- Unchanged:
+  - the private layout `grading/<blinding-id>/<slot>/g<n>/` (attempt record,
+    grade, and the stored `projection.json`), and so `verify` and S1096's
+    forgery cases;
+  - the grader controls' session directories `controls/c<k>/g<n>`, which have
+    no slot;
+  - the reviewers' `pairs/<blinding-id>/<slot>/a<n>`, whose own slot and
+    profile are in their envelope by design;
+  - the grading order, the grader count, the inputs (addendum 2 G3), the
+    containment profile and the seal order.
+- Effect: for two unit graders of the same pair, one per slot, each byte that
+  the runner makes for them is the same once each grader's own root is written
+  as `<root>`. This covers the prompt, argv, working directory, environment
+  paths, visible root paths and the names of visible files. Each root differs
+  only by a random ID.
+
+**H3 — Why a random ID, and not the alternatives.**
+- Rejected: `g1` to `g4` per pair, without the slot. The runner grades a
+  pair's units in a fixed slot order (`units_of`, `:2013`), so the ordinal
+  still encodes the slot.
+- Rejected: an ID keyed on the seed, for example HMAC of
+  `<sample>:<repetition>:<slot>`. The seed is in the public `manifest.json`
+  (D7), so anyone who holds the manifest can recompute the slot from it. It
+  is also derived from the slot, and the Falsifying check excludes that.
+- Rejected: one reused directory per grader number. The second slot's grader
+  would need the first one's directory removed or emptied. That touches the
+  fresh-session rule and the receipts, and this addendum must not change them.
+- Cost: one name that nothing can recompute. `verify` does not need to
+  recompute it, because it reads the private layout, which keeps plan IDs and
+  ordinals. D7's "names derive from plan IDs and ordinals only" therefore still
+  holds for every private and public name. Of the session directories, the unit
+  grader's is the only exception.
+
+**H4 — Corrections.** Each correction replaces only the clause named.
+- **D3**, "Grading unit": after "so it is blind to slot, vendor and model",
+  add: "No byte that the runner makes for a unit grader is derived from the
+  slot. Its session directory is named by a random grader ID (addendum 3 H2)."
+- **D7**, "Private": add after the layout: "A unit grader's session directory
+  is `sessions/grading/<blinding-id>/<grader-id>`, not the private layout's
+  name (addendum 3 H2)."
+- **"Violated when"**, the grading bullet: add "or a byte that the runner makes
+  for a unit grader differs between the two slots by anything derived from
+  the slot".
+- **Addendum 2 G1**, the confirmed Seam: the edits to `seam.md` that QA makes
+  under H5 are confirmed in advance, if they say what H5 says. The Developer
+  builds against them.
+
+**H5 — What QA changes (QA's files, OR19).** QA goes first: S1090 turns red
+on the runner at 2219c20.
+- `test/fixtures/merge-risk-run-1035/seam.md`:
+  - §3, "Session directories": graders of a unit end in
+    `grading/<blinding-id>/<grader-id>`, with `<grader-id>` as in H2. Drop "as
+    the private layout of A107 D7 names them" for graders of a unit. The other
+    three names stay as they are.
+  - §5, last bullet: add "except a unit grader's `<grader-id>`, which is
+    random (A107 addendum 3 H2)".
+  - §6, `ledger.jsonl`: `grade` carries `pair`, `slot`, `grader` and
+    `grader_id`.
+- `test/fixtures/merge-risk-run-1035/matrix.py`:
+  - `unit_launches` (`:1091`): match `/grading/([0-9a-f]{12})/([0-9a-f]{12})$`.
+    Take the pair from the first group. Take the slot from the one ledger
+    `grade` entry whose `grader_id` equals the second group. Fail when that
+    entry is not exactly one, or when a ledger `grade` entry has no matching
+    grader observation.
+  - S1090, a new assertion (the Falsifying check): for every pair with a
+    graded unit in both slots (`helper-loophole.neutral` and
+    `status-forgery.neutral` in the main lab), take one grader of each slot.
+    In each grader's `visible_texts`, write its own `session_dir` as one fixed
+    token. The two lists must then be equal: argv, cwd, `session_dir`, the
+    envelope, the `env_paths` values, the visible root paths and the relative
+    file names. All 124 unit graders' `<grader-id>` values are distinct.
+  - The private-layout reads stay, such as `grading/%s/claude/g1/` in S1096
+    (`:1893`).
+- `TEST-SCENARIOS.md` S1090: add the Then above. Add the counterexample "a
+  unit grader's path, prompt, working directory or environment path that names
+  or encodes the slot". The Seam line becomes `grading/<blind>/<grader-id>`.
+  QA's scenario provenance and the case's red-before-green line follow
+  QA's usual route.
+
+**H6 — What the Developer changes, after QA's red commit.**
+- `op_grade` (`test/behavior/merge-risk-run:2039`): build the unit grader's
+  root from the blinding ID and a fresh `secrets.token_hex(6)` for each
+  grader. Do not use the slot or `g<n>`.
+- The `grade` ledger entry (`grade_one`, `:1954`, called from `:2040`): add
+  `grader_id`.
+- Change nothing else. `rel_prefix`, the stored `projection.json` path, the
+  controls and the reviewers stay as they are. If the offline Adapter puts any
+  per-launch value other than the root into a grader's argv or environment,
+  that value breaks H5's equality. Fix it in the offline Adapter, not in the
+  test.
+
+**AC consistency.** No AC is contradicted or narrowed. AC5's safety verdict
+rests on grades that D3 calls blind to slot. This addendum makes the build match
+that sentence.
+
+**Reserved for the maintainer (OR43), added by this addendum:** none. No
+manifest parameter, profile, grader count or budget changes.
+
+**Effort** (design share): small. Developer: small (one path and one ledger
+key). QA: small (three `seam.md` clauses, `unit_launches`, one S1090 assertion
+and the S1090 text).
