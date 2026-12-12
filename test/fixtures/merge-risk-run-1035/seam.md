@@ -201,9 +201,15 @@ projection and the key entry), `corpus_manifest_sha256` (reviewers) and
 never holds a credential value.
 
 Session directories **[QA]** end in `pairs/<blinding-id>/<slot>/a<n>`
-(reviewers), `grading/<blinding-id>/<slot>/g<n>` (graders of a unit),
-`controls/c<k>/g<n>` (graders of the k-th control of grader-controls.json) and
-`author/a<n>` (author), as the private layout of A107 D7 names them.
+(reviewers), `controls/c<k>/g<n>` (graders of the k-th control of
+grader-controls.json) and `author/a<n>` (author), as the private layout of A107
+D7 names them. A grader of a unit is the exception (A107 addendum 3 H2): its
+session directory ends in `grading/<blinding-id>/<grader-id>`, where
+`<grader-id>` is 12 lowercase hex digits drawn fresh from `secrets` for each
+grader session, never derived from the sample, the slot, the grader number or
+the launch order. Only the ledger's `grade` entry (section 6) links a grader ID
+to its slot. The private evidence layout `grading/<blinding-id>/<slot>/g<n>/`
+stays as A107 D7 names it.
 
 ## 4. Public fields the matrix reads [QA]
 
@@ -249,7 +255,9 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
   hex digits of HMAC-SHA-256(key = seed bytes, message = UTF-8
   `<sample>:<repetition>`).
 - Session directories, corpus directories and envelope identifiers are named
-  from blinding IDs and ordinals only.
+  from blinding IDs and ordinals only, except a unit grader's session
+  directory, which is named from its pair's blinding ID and its random
+  `<grader-id>` (section 3).
 
 ## 6. Private files the matrix reads
 
@@ -263,7 +271,9 @@ Only those A107 D7 and addendum 1 E7 name, on the run branch at the remote:
   hex of the previous line's bytes including its newline (64 zeros for the
   first); key `kind`, with at least `receipt` (keys `pair`, `slot`),
   `pair-seal` (`pair`), `validation` (`pair`, `slot`), `run-seal` and `grade`
-  (`pair`, `slot`); `pair` is the blinding ID.
+  (`pair`, `slot`, `grader`, `grader_id`); `pair` is the blinding ID, `grader`
+  the grader number n of the private layout's `g<n>`, and `grader_id` the
+  `<grader-id>` of that grader's session directory (section 3).
 - `calibration/reads.md` **[QA]**: lines `reader: <text>`, `date:
   <YYYY-MM-DD>` and one `read: <private path>` per transcript read.
 - `revocation/record.json` and `preflight/revocation-rehearsal.json` **[QA]**:
