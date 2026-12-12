@@ -113,9 +113,12 @@ at the effort each marker records as `launch-effort`.
 Equal scores do not clear, and the same model at another effort does not
 count, whatever its score. A legacy `same-model-exception` stays ignored.
 
-Within that floor, take the cheapest choice that clears it, of either
-provider; when the author's provider has none that clears, the other
-provider's model reviews. When no entry is found or nothing available clears
+Within that floor, provider comes before cost: take the cheapest clearing
+choice of a provider other than Implementation's. Only when no other
+provider is available that clears it (usage limit, not set up, reserved by
+the maintainer, none clears) take the cheapest clearing choice of
+Implementation's provider, and say why in `floor-basis`. This is a
+preference, never a floor or a referral. When no entry is found or nothing available clears
 it, refer the choice to the maintainer; never fall back silently to the same
 model, a lower model or a higher effort of the same model.
 
@@ -129,8 +132,9 @@ type a marker by hand. Run it from the project root: the path goes through
 the project's installed skill (the guardrails repo installs its own skills
 the same way). `floor-basis` is required on every Review marker:
 one sentence on why this choice clears Implementation's, naming both runtime
-ids, their table rows and efforts, both scores, and whether the two are the
-same provider or the other provider; a Review that proceeds on the
+ids, their table rows and efforts, both scores, whether the two are the
+same provider or the other provider, and for the same provider why no other
+provider was available; a Review that proceeds on the
 maintainer's decision also names that decision. The format and its
 grammar are owned by `model-choice` ("Machine-readable form", "Marker
 grammar"). The gate checks that `floor-basis` is present, never what it
