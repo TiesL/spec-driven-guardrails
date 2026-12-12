@@ -956,8 +956,9 @@ terminology and emphasizes enforcement rather than another spec generator.
   without a second consumer or requester, and new functionality was outside
   the epic. The remaining Claude Code dependency was deliberately bounded,
   not claimed as resolved ([#55](https://github.com/TiesL/spec-driven-guardrails/issues/55)).
-- **Translation:** English covered the shared repository and every literal
-  string its scripts match in other repositories. Locally owned scaffolded
+- **Translation:** Decision 3 scoped translation to layer A, physically shared
+  files, and layer B, literal strings its scripts match in other repositories.
+  The repository itself was to become English. Locally owned scaffolded
   content that those scripts do not read back was excluded; new templates
   would be English. A single migration avoided an open-ended dual-language
   period ([#57](https://github.com/TiesL/spec-driven-guardrails/issues/57)).
