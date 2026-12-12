@@ -2036,9 +2036,12 @@ def op_grade(args):
             projection = projection_of(CORE.strict_json(raw))
             run.store({"grading/%s/%s/projection.json" % (b, slot): CORE.dump_json(projection)})
             for g in range(1, grading.count + 1):
-                root = j(run.paths.sessions, "grading", b, slot, "g%d" % g)
+                # A107 addendum 3 H2: the session root carries no slot and no g<n>; only the private
+                # ledger's grader_id links this grader to its slot.
+                grader_id = secrets.token_hex(6)
+                root = j(run.paths.sessions, "grading", b, grader_id)
                 grading.grade_one(root, sid, projection, "grading/%s/%s/g%d/" % (b, slot, g), "grade",
-                                  pair=b, slot=slot, grader=g)
+                                  pair=b, slot=slot, grader=g, grader_id=grader_id)
         run.append("grading", status="complete", control=None)
     files = {"ledger.jsonl": CORE.read_bytes(run.paths.ledger), "manifest.json": CORE.read_bytes(
         j(run.paths.evidence, "manifest.json"))}
