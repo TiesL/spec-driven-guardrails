@@ -4058,6 +4058,8 @@ something new is being added.
 
 - Amendment #735 (A97, Meaning versions): `quality-review-before-merge` is at Meaning version 5 and `process-model-choice` at 3, each one above its #424 value and moved once; the `process-model-choice` entry cites #735, says the score table drives the choice, and its "Yes means" states the floor as a score against the table with cost among the choices that clear it, still says every stage records which model was used, keeps the unchanged parts (the stage's own demands, the cheapest), and no longer carries the model-alone, qualitative-only or lower-effort text; an adopter answered at v1 or v2 is re-surfaced ("answered under meaning v1, now v3", "answered under meaning v2, now v3") and a `(meaning v3)` row is quiet. This repo's own `WORKFLOW-ADOPTION.md` rows are asserted at the old or the new suffix: the design does not say whether #735's PR re-confirms them (an adoption decision).
 
+- Amendment #1047 (Decision 59 = B; A96 addendum 1 Decision 8). `process-model-choice` is at Meaning version 4 and its Meaning version note cites #1047; `quality-review-before-merge` stays 5 (S191 unchanged). This repo's own `process-model-choice` row may end with `(meaning v2)`, `(meaning v3)` or `(meaning v4)`, so the maintainer's later re-confirmation stays green (`WORKFLOW-ADOPTION.md` is not edited by #1047). A fixture project answered under v1, v2 or v3 is re-surfaced as "answered under meaning vN, now v4"; a `(meaning v4)` row is quiet. Red on `84000de`: the version is 3 and the note does not cite #1047.
+
 ### S240 — the live design and spec text and the orchestrator's text state no effort rule as current behaviour, and the Pipeline log keeps its after-the-fact effort note
 **Covers:** F39, F40, F87
 - Given: `ARCHITECTURE.md` sections A24 and A26, `PRD.md` sections F39 and F40,
@@ -4844,6 +4846,8 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
 - Test mapping: new `test/cases/s265_gate_meaning_and_docs.sh`; amend existing
   S191/S239 document tests and the usual S90 snapshot if it carries changed
   text. #663 panel 2 authorizes QA edits to these tests and scenario contracts.
+
+- Amendment #1047 (Decision 59 = B; A96 addendum 1 Decision 8). `process-model-choice` is Meaning version 4; `quality-review-before-merge` stays 5. Red on `84000de`: `process-model-choice` is 3.
 
 ### S266 — small K2 through fake gh preserves body framing under U+001E injections
 **Covers:** F27, F38, F39, F40
@@ -7175,6 +7179,8 @@ S119 fail open as before.
   "`quality-review-before-merge` unchanged" above no longer holds). Every other entry keeps
   its Meaning-version lines unchanged.
 - Red on `b1b5c43`: no entry
+
+- Amendment #1047 (Decision 59 = B; A96 addendum 1 Decision 8). One more Meaning-version move is approved, with exactly one Meaning-version line: `process-model-choice` 3 -> 4 (its base on `origin/main` is #735's 3). Every other entry keeps its Meaning-version lines unchanged. Red on `84000de`: the merge-base line is 3 and the current one is still 3, not 4. (Not on Planning's list: found by QA; without it S336 turns red on the bump.)
 
 ### Test strategy summary for S324-S336 (#516)
 - Shape: the guard (AC1-AC3) is deterministic and cheap, tested at one seam,
@@ -17836,6 +17842,8 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 
 - Amendment #953 (AC12–AC14). F11 and F39 point locally to F87/F88 for the strict-and-different ordinary Review floor. F68 points to F87/F88 and A54 D3 for the panel's at-least floor. The PRD from `480c71d` fails each local pointer assertion. F71's frozen citation stays pinned. README's Model selection paragraph uses the live table path. Replacing just that path with the dated snapshot fails with Reference intact. The optional Codex guard bundle documents the lookup Module, live table and exact ID mapping from `guard-bundle.list`, outside the repository-only inventory.
 
+- Amendment #1047 (Decision 59 = B; A96 addendum 1 Decision 8). `process-model-choice` moves once more, 3 to 4, for the Review provider order, so its Meaning version stands exactly two above its value at `da9682f` (#735 once, #1047 once); `quality-review-before-merge` stays exactly one above. Red on `84000de`: `process-model-choice` is 3.
+
 ### S982 — only `launch-effort` selects a table row: the gate and the collector read it, never the legacy `effort` attribute, and a value that is not a table label is a gap (#735 AC2; A95 Effort: Carrier; A33)
 **Covers:** F87, F88
 - Given: the gate and the collector from sandbox clones with the fixture table and mapping; markers whose `launch-effort` differs by side, carry a legacy `effort`, or hold a value that is not a table label.
@@ -17855,6 +17863,8 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Amendment #699 (A97 addendum 6, section 3; F88): OR28 and OR29 equal, byte for byte, the two lines A97 addendum 2 decided for #699 and addendum 6 confirms; the case copies them from the design, never from the candidate. Statement arms: OR28 says Review's table score is strictly higher than Implementation's, on a different table model; refers to the maintainer when none clears or a lookup gaps; and calls model and effort an estimate per job, not fixed per role, against token efficiency. OR29 says effort is chosen per job and effort differentiation and parallelism are situational. Neither says a different model is not required. The OR29 pin in `orchestrator-core-pins.tsv` is `cd4cc41f3ae41f34ffee132c73c50175a4a23a5eeb43770c57b7571667506d77` (S311 reads it).
 
 - Amendment #953 (AC1, AC2). OR28's approved D2-ii update dispatches an otherwise mappable Review again with explicit effort and refers other gaps or no eligible choice. OR30 supplies the qualitative floor, its floor score, the selected model and effort entry, its score and the cost reason for each role dispatch, including continuations and fresh Review rounds. For a legitimately unavailable value it gives the reason and applicable gap action. The prior OR29 wording and the worked dispatch example continue to apply.
+
+- Amendment #1047 (A96 addendum 1, Decisions 6 and 9; PRD F88 item 4; human decision 36). OR28 and OR39 equal, byte for byte, Decision 6's two lines; the case copies them from the addendum, never from the candidate (OR28 keeps the #953 D2-ii re-dispatch). Statement arms: OR28 says "for Review, provider before cost"; among clearing Review choices, the cheapest of a provider other than Implementation's; the four closed "not available" cases; the cheapest clearing same-provider choice as fallback; the reason logged on the Review's dispatch line, never as `reason=`; "never a floor, never a referral". OR39 says "for Review other provider first" and points to OR28. Mutation control: Decision 6's OR28 with "Preference only: never a floor, never a referral." removed fails the statement arm, and the unmutated line passes every arm. Red on `84000de`: both exact comparisons and every new arm fail.
 
 ### S984 — a row change in the real `policy/` does not change the result of the gate-v2 cases (#735 AC1, AC2; A97 addendum 5; panel P907-1)
 **Covers:** F87
@@ -17884,12 +17894,16 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Then: one paragraph says either provider may review when it clears; one that the other provider reviews when the author's provider has none that clears; one that authors (Developer, QA) should run on a less capable model than the Review; one that an author on a capable model of one provider is reviewed by a more capable model of the other provider; one that these are preferences, not floors, and the cheapest clearing choice still decides; one that this comparison governs ordinary Review and the A54 panel keeps `>=`; one that F71 (the #646 merge-risk panel) has its own floor and its sentence is left to #646; one that `floor-basis` names both runtime ids, their rows and efforts, both scores and same or other provider; one that it also names a maintainer decision. "Yes means" of `process-model-choice` says model and effort are an estimate per job, not fixed per role, and that authors should run on a less capable model than the Review as a preference, not a floor. The Meaning versions are S981's; `quality-review-before-merge` is S191's.
 - Seam: contract text, paragraph by paragraph, and the CHANGES entry; case `test/cases/s987_model_choice_provider_diversity_and_scope.sh`.
 
+- Amendment #1047 (A96 addendum 1, "Scenarios QA amends"; PRD F88 items 4 and 5; human decision 36). Retired: the arms "either provider may review when it clears", "the other provider reviews when the author's provider has none that clears" and "an author on a capable model of one provider is reviewed by a more capable model of the other provider"; the arm "preferences, not floors" accepts cost instead of "cheapest" (cost decides, for Review within the selected provider). Then, in `model-choice`, one paragraph each: (1) for Review a provider other than Implementation's comes before a cheaper same-provider choice among those that clear, whatever the author's capability; (2) only when no other provider is available that clears, on the four closed cases (usage limit, not set up, reserved by the maintainer, none clears), the cheapest clearing choice of Implementation's provider reviews and `floor-basis` says why; (3) the provider preference is a preference, never a floor and never a referral; (4) no text says "either provider may review", "already on a capable model", "cheapest-clearing rule stay(s) unchanged" or that the author's provider has none that clears; (5) the `floor-basis` paragraph asks a same-provider sentence for why no other provider was available, and its example carries such a reason; (6) the `process-model-choice` "Yes means" states (1)-(3). Statements, never bytes; no arm makes the other provider a condition for passing or a reason to refer. Red on `84000de`: (1)-(3), (5) and (6) find no paragraph, (4) finds four hits.
+
 ### S988 — pre-merge-review's "Model choice" states the strict-and-different floor in bold, the referral without a silent fallback, the provider, what floor-basis names, and the finding that stays beside a maintainer decision (#699 AC1, AC3, AC4, AC7; A97 addendum 6, section 6)
 **Covers:** F88
 - Given: the "Model choice" section of `skills/pre-merge-review/SKILL.md`. Statements, never bytes (S593 re-pins the bytes after Review).
 - When: the section is read paragraph by paragraph, and its bold spans are read as one folded text.
 - Then: a bold span says strictly higher than Implementation's looked-up table score, on a different (table) model, and the section cites #699; one paragraph says equal scores and the same model at another effort do not clear or count; one that `same-model-exception` stays ignored; one that the cheapest clearing choice is taken, of either provider, the other provider's when the author's has none; one that a gap or no clearing model refers to the maintainer with no silent fallback to the same model, a lower model or a higher effort of the same model; one that `floor-basis` names both runtime ids, rows and efforts, both scores, the provider relation and the maintainer's decision; one that `floor not met` (gate 2 `not-evidenced`) covers a Review score not strictly higher and the same table model; one that the finding stays when the Review proceeds on a maintainer decision.
 - Seam: the skill's Model choice section; case `test/cases/s988_pre_merge_review_states_strict_and_different.sh`.
+
+- Amendment #1047 (A96 addendum 1, "Scenarios QA amends"; PRD F88 item 4; human decision 36). The arm "the cheapest clearing choice is taken, of either provider, the other provider's when the author's has none" is replaced by S987's (1)-(3) for the "Model choice" section: a provider other than Implementation's before a cheaper same-provider choice; the same-provider fallback on the four closed cases with `floor-basis` saying why; a preference, never a floor or a referral. Added: no paragraph of the section says "of either provider", and the `floor-basis` paragraph names, for the same provider, why no other provider was available. Red on `84000de`: the section says "of either provider" and no paragraph states the order, the fallback, the referral-free preference or the reason.
 
 ### S989 — every place that states the ordinary Review floor states the one strict-and-different rule, the skills' descriptions no longer state the old floor, and the Reviewer section and dispatch-economy state no floor (#699 AC8; A97 addendum 6, sections 1-3, 6, 7)
 **Covers:** F88
@@ -18159,6 +18173,8 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Then: the literal expected output includes every continuation up to the field boundary, joined with one space. The empty first line adds no leading space, the blank line and field bullet end their questions, and a continuation starting with a plain hyphen remains part of its question.
 - And: the live `CHANGES.md` header contains the Question text accepted in Decision 34, which permits indented continuation lines directly below the field and says that the CLI joins them.
 - Seam: `pending-changes.sh` stdout and the `CHANGES.md` Question header; case `test/cases/s1078_pending_question_wrap.sh`.
+
+- Amendment #1047 (Decision 59 = B). The answered fixture row of `process-model-choice` is `(meaning v4)`, its current version, so it stays a current answer; at `(meaning v3)` the bump would re-surface it. A fixture re-pin, green before and after the bump. (Not on Planning's list: found by QA.)
 
 ### S1080 — link 1 reports an empty `Covers:` field or an unreadable spec file (#916 AC1, AC4; A105)
 **Covers:** F13

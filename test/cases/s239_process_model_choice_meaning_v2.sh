@@ -5,6 +5,9 @@
 # Amended by #735 (A97, Meaning versions: "process-model-choice and quality-review-before-merge move up one version each, once, in #735's PR"): the versions are 3 and 5, the
 # "Yes means" text states the table rule instead of the model-alone floor, and an adopter answered at v2 is re-surfaced. This repo's own WORKFLOW-ADOPTION.md rows
 # are not asserted at one version (the design does not say whether #735's PR re-confirms them: the maintainer's adoption decision); either the old or the new suffix passes.
+# Amended by #1047 (Decision 59 = B; A96 addendum 1 Decision 8): process-model-choice moves 3 to 4 (the Review provider order) and its Meaning version note
+# cites #1047; quality-review-before-merge stays 5. The own-row arm widens by one version, (meaning v2), v3 or v4, so the maintainer's later re-confirmation
+# stays green; adopters answered under v1, v2 or v3 are re-surfaced as now v4, and a (meaning v4) row is quiet.
 # Issue #424 (V3; A33a), AC4. The adoption-registry rule (#254) counts a
 # removed obligation as material, so `process-model-choice` (whose "Yes means"
 # said every stage records "which model/effort") bumps from the absent
@@ -35,8 +38,8 @@ trap sandbox_destroy EXIT
 # ===== each row moves once ==================================================
 [ "$(changes_meaning_version quality-review-before-merge "$changes")" = "5" ] \
   || fail "S239/#735 — quality-review-before-merge must be at Meaning version 5 (one up from #424's 4), got '$(changes_meaning_version quality-review-before-merge "$changes")'"
-[ "$(changes_meaning_version process-model-choice "$changes")" = "3" ] \
-  || fail "S239/#735 — process-model-choice must be at Meaning version 3 (one up from #424's 2), got '$(changes_meaning_version process-model-choice "$changes")'"
+[ "$(changes_meaning_version process-model-choice "$changes")" = "4" ] \
+  || fail "S239/#1047 — process-model-choice must be at Meaning version 4 (#735's 3, moved once more by #1047, Decision 59), got '$(changes_meaning_version process-model-choice "$changes")'"
 pmar="$(changes_meaning_version process-multi-agent-roles "$changes")"
 [ "$pmar" = 4 ] || fail "S239 — multi-agent meaning must now be v4 (#679)"
 
@@ -54,8 +57,10 @@ printf '%s\n' "$entry" > "$tmp_entry"
 awk '/^- \*\*Yes means:\*\*/ { f = 1 } f && /^- \*\*/ && !/^- \*\*Yes means:\*\*/ { exit } f { print }' "$tmp_entry" | LC_ALL=C tr '\n' ' ' | LC_ALL=C tr -s ' ' > "$tmp_yes"
 [ -s "$tmp_yes" ] || fail "S239 — the process-model-choice entry has no '- **Yes means:**' field"
 
-grep -qE '\*\*Meaning version:\*\*[[:space:]]*3' <<<"$entry" || fail "S239/#735 — the Meaning version field does not start with 3"
-grep -q '#735' <<<"$entry" || fail "S239/#735 — the entry does not cite #735 (why the version moved)"
+grep -qE '\*\*Meaning version:\*\*[[:space:]]*4' <<<"$entry" || fail "S239/#1047 — the Meaning version field does not start with 4"
+mv_note="$(awk '/^- \*\*Meaning version:\*\*/ { f = 1; print; next } f && /^- \*\*/ { exit } f { print }' <<<"$entry")"
+grep -q '#1047' <<<"$mv_note" \
+  || fail "S239/#1047 — the Meaning version note does not cite #1047 (why the version moved to 4)"
 grep -qiE 'score' <<<"$entry" && grep -qiE 'table' <<<"$entry" || fail "S239/#735 — the Meaning version note must say that the score table drives the choice"
 para_has_all "$tmp_yes" 'floor' 'score' 'table' 'cost' \
   || fail "S239/#735 — 'Yes means' must say the floor is stated as a score against the maintainer's table, with cost among the choices that clear it"
@@ -74,7 +79,7 @@ test_source_match -qE '\*\*Reaches session:\*\*.*gate: *skills/pre-merge-review/
 row_pmc="$(grep -E '^\| *process-model-choice *\|' "$adoption")"
 [ -n "$row_pmc" ] || fail "S239/AC4 — WORKFLOW-ADOPTION.md has no process-model-choice row"
 last="$(printf '%s' "$row_pmc" | grep -oE '\(meaning v[0-9]+\)' | tail -1)"
-case "$last" in "(meaning v2)" | "(meaning v3)") : ;; *) fail "S239/AC4 — this repo's own process-model-choice row must end with (meaning v2) or, once re-confirmed for #735, (meaning v3), got '${last:-none}'" ;; esac
+case "$last" in "(meaning v2)" | "(meaning v3)" | "(meaning v4)") : ;; *) fail "S239/AC4 — this repo's own process-model-choice row must end with (meaning v2) or, once re-confirmed for #735, (meaning v3), or for #1047, (meaning v4), got '${last:-none}'" ;; esac
 case "$row_pmc" in *"#424"*) : ;; *) fail "S239/AC4 — the re-confirmed process-model-choice row must say why (cite #424)" ;; esac
 row_qrbm="$(grep -E '^\| *quality-review-before-merge *\|' "$adoption")"
 last="$(printf '%s' "$row_qrbm" | grep -oE '\(meaning v[0-9]+\)' | tail -1)"
@@ -100,7 +105,7 @@ EOF2
   out="$(grep -E 'process-model-choice|meaning has changed' <<<"$out" || true)"
   if [ "$want" = QUIET ]; then
     case "$out" in
-      *"process-model-choice"*) fail "S239 $label — a row re-confirmed at (meaning v3) must stay quiet, got: $out" ;;
+      *"process-model-choice"*) fail "S239 $label — a row re-confirmed at (meaning v4) must stay quiet, got: $out" ;;
     esac
   else
     case "$out" in
@@ -116,9 +121,10 @@ EOF2
     fi
   fi
 }
-resurface answered-v1 "answered under the first text" "answered under meaning v1, now v3"
-resurface answered-v1-marked "re-confirmed (meaning v1)" "answered under meaning v1, now v3"
-resurface answered-v2 "re-confirmed for #424 (meaning v2)" "answered under meaning v2, now v3"
-resurface reconfirmed-v3 "re-confirmed for #735 (meaning v3)" QUIET
+resurface answered-v1 "answered under the first text" "answered under meaning v1, now v4"
+resurface answered-v1-marked "re-confirmed (meaning v1)" "answered under meaning v1, now v4"
+resurface answered-v2 "re-confirmed for #424 (meaning v2)" "answered under meaning v2, now v4"
+resurface answered-v3 "re-confirmed for #735 (meaning v3)" "answered under meaning v3, now v4"
+resurface reconfirmed-v4 "re-confirmed for #1047 (meaning v4)" QUIET
 
 test_done
