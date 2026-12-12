@@ -3531,7 +3531,8 @@ and `pre-merge-review`, and removes the contradicting text.
    Reviewer, the chooser judges what this job's output has to survive (the
    floor stays task-specific), takes the capability evidence from the table's
    exact model and effort entry, and still picks the cheapest choice among
-   those that clear the floor. No skill, rule, template or prompt fixes a
+   those that clear the floor (for Review, after F88 item 4's provider
+   order, #1047). No skill, rule, template or prompt fixes a
    model, tier or score as a floor; "Never name a model or tier" is restated
    so that it no longer contradicts a score lookup (A95).
 2. **Review against Implementation.** Review's comparison with Implementation
@@ -3575,11 +3576,15 @@ text.
 
 ### F88 — Review needs a strictly higher score on a different model; model and effort are estimated per job (issue #699; epic #907)
 
-**Serves:** #699 AC1-AC11; A97 addendum 6, A54 addendum (2026-12-07).
+**Serves:** #699 AC1-AC11; A97 addendum 6, A54 addendum (2026-12-07);
+#1047 AC1-AC6; A96 addendum 1.
 **Status: PROPOSED.** Contract text under `skills/` and `policy/` and the A54
 entry are maintainer-reserved, so this reaches `main` only through the
 maintainer's merge, on the epic's release branch
-`release/907-score-driven-model-choice`, after #735 (F87).
+`release/907-score-driven-model-choice`, after #735 (F87). #1047 (human
+decision 36 on #1034) amends items 1, 4 and 5 for the Review provider
+preference; its contract text likewise reaches `main` only through the
+maintainer's merge.
 
 F87 made the maintainer's score table the source of every model choice and set
 the Review floor, as an interim, at "at least Implementation's score". The
@@ -3595,8 +3600,9 @@ model is not required" and F87 item 2's interim "at least" for ordinary Review.
    table score is strictly higher than the Implementation model's, and the
    Review model is a different table model. The same table model at another
    effort does not count, and two runtime ids that map to one table model are
-   the same model. Equal scores do not clear the floor. Above that floor the
-   cheapest model that clears it is still chosen.
+   the same model. Equal scores do not clear the floor. Above that floor,
+   item 4's provider order comes first, and then the cheapest clearing model
+   is chosen.
 2. **Two named causes.** A Review that fails is one of two things: the same
    model, or a score that is not higher (equal scores included). Where the rule
    reports a failure, it says which. F88 states these two conditions and does
@@ -3608,18 +3614,30 @@ model is not required" and F87 item 2's interim "at least" for ordinary Review.
    or a higher effort of the same model. A Review that proceeds on the
    maintainer's decision records it in `floor-basis`; the visible finding of
    item 7 stays beside it.
-4. **Provider follows availability and is disclosed.** Either provider may
-   review when it clears item 1; the other provider is the choice when the
-   author's provider has no strictly higher model available. The Review
-   marker's `floor-basis` states both models, their table scores and whether
-   the reviewer is of the same or the other provider, in its existing one
-   sentence.
+4. **The other provider comes first, and the provider is disclosed.** Among
+   the models that clear item 1, a model of a provider other than
+   Implementation's (the score table's Provider column) is chosen over a
+   cheaper model of Implementation's provider, whatever the author's
+   capability; cost decides within that provider. When no other provider is
+   available that clears item 1 (its runtime is at its usage limit, it is not
+   set up for the project, the maintainer has reserved it for other work, or
+   none of its models clears), the cheapest clearing model of
+   Implementation's provider reviews, and the reason is recorded. When no
+   model of any provider clears, item 3 applies as it stands. This is a
+   preference: it adds no floor and no ground for referring the choice to
+   the maintainer, and a same-provider Review that clears item 1 passes as
+   any other clearing Review does (item 7 adds no finding for it). The
+   Review marker's `floor-basis` states both models, their table scores and
+   whether the reviewer is of the same or the other provider, in its
+   existing one sentence. A same-provider reviewer's sentence also says why
+   no other provider was available. In the five-role pipeline the
+   orchestrator also logs that reason on the Review's dispatch line in the
+   Pipeline log.
 5. **Diversity preferences, not extra floors.** Authors (Developer, QA) should
-   run on a less capable model than the Review, and the cheapest model that
-   clears each stage's own floor is still the choice. When an author already
-   runs on a capable model of one provider, a more capable model of the other
-   provider reviews. Developer's and QA's floors stay qualitative and
-   per-stage.
+   run on a less capable model than the Review. The cheapest model that
+   clears each stage's own floor is the choice, except that for Review
+   item 4's provider order comes first. Developer's and QA's floors stay
+   qualitative and per-stage.
 6. **Per-job estimate.** Model and effort are an estimate for each job, trading
    quality against token efficiency, not a value fixed per role. Parallelism
    and effort differentiation are situational in the current period. Every
