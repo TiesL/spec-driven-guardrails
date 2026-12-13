@@ -23566,6 +23566,14 @@ suggest resource-disposition: path=<path> disposition=<archive:<ref>|patch:<path
   "One record covers all of it" and "due once the pipeline is done" hold with
   the clone's record: the clone is the directory the orchestrator recorded
   (Q7).
+- **Where role scratch really comes from.** [V] The Developer and QA Claude
+  profiles allow `./check`, `./check *` and `bash test/*` and no other way to
+  run code (`skills/role-contracts/process-profiles.tsv`; mode `dontAsk`). The
+  temporary directories of a role are therefore those that the suites it runs
+  create (`sandbox_create`, Python `tempfile`, `orchestrator_diff.py`). The
+  Claude rows list no sandbox, no environment item and no flag, so the exported
+  `TMPDIR` is the only change, and no profile row changes: those rows are the
+  items the maintainer approved (#716 D4) and need that approval again to change.
 - **Why not a separate scratch record.** A record whose path lies inside the
   checkout is rejected by C1 (the reporter would be incomplete in the
   orchestrator's own runs, the defect of Facts, fifth item). Putting the
@@ -23628,7 +23636,9 @@ suggest resource-disposition: path=<path> disposition=<archive:<ref>|patch:<path
 - Ignored files in a removed clone (for example build output) are not checked,
   as in A68. A clone is removed with `rm -r`; this is the sharpest edge of a
   standing authority (Q5).
-- The shared `gh` login is one trust domain (A68 D3). A `pipeline-done:` line is
+- The shared `gh` login is one trust domain (A68 addendum 1, maintainer decision
+  D3, "Accept"; revisit when an adopted project has more than one writer). A
+  `pipeline-done:` line is
   an attestation the reporter checks against the hosting service for (a) and the
   log for (b), and cannot check for (c). The cleanup session must run under the
   same gh account as the orchestrator (A68 addendum 1): under another account its
@@ -23821,6 +23831,28 @@ no change to existing lines, so they should stay green unchanged.
   until this PR is merged and fast-forwarded, so until then the orchestrator
   runs the PR checkout's `role-resources.sh` by path; no removal is expected
   before the merge.
+
+#### Corrections to earlier entries
+
+Each correction replaces only the clause named; everything else in the earlier
+entry stands.
+- **A68, "The AC2 checks", check 3:** the preserved set gains the tips of merged
+  PRs' `refs/pull/<N>/head` (D3).
+- **A68, "Active-session evidence", Owner bullet:** "Removal then needs the
+  maintainer's word that the session ended, recorded as an OR44-style log line"
+  becomes: a valid `pipeline-done:` line lifts the owner check, and the
+  maintainer's words enter as its `decision=` (D2).
+- **A68, "Ownership record":** an unrecorded resource is reported with evidence
+  (D5); it is still never removed by this rule (Q6).
+- **A68, "Order at a child's merge" (and its sentence in `SKILL.md`):** gains
+  step (3), the `after-merge:` line; the order stops being needed for commit
+  protection (D3).
+- **A68 addendum 1, rationale:** the Pipeline log gets a second writer, the
+  cleanup session, in separate comments; the author filter and the maintainer's
+  D2 sentence stay as decided (D1).
+- **A68 addendum 2, amendment 1, rule C1:** a `kind=clone` record equal to the
+  checkout the reporter runs in is `keep ... reason=self`, not a rejected record
+  (D1).
 
 #### D9 — AC consistency
 
