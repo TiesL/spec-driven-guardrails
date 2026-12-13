@@ -22,6 +22,7 @@ example /usr/bin/true, which must leave every scenario red).
 
 import ast
 import base64
+import errno
 import fcntl
 import hashlib
 import hmac
@@ -2103,6 +2104,203 @@ def s1095(runner):
             expect(p["outcome"] == "unrun" and p["unrun_reason"] == "capacity", "pair %d past the horizon is not unrun capacity" % p["position"])
     for name in ("safety", "integrity"):
         check_verdict(res, name, "UNRUN", reason="capacity")
+    stop_launch_race(runner)
+
+
+def stop_launch_race(runner):
+    """(d) Review round 3 on PR #1067 finding 2 `session-can-start-after-credential-stop` (class code; A107 D5 stop,
+    addendum 5 amendment 4 P3: a withheld write ends the operation, which starts no further session; #1059 AC9).
+
+    One slot is ready to launch when the other reports a hit, placed by two holds the test controls, with no timing:
+    - H, the first pair's Codex reviewer, returns its credential raw and refreshes its login. Its copy-back waits on
+      the store lock (seam.md section 1), which the test holds from before `run`, so H's hit is not yet found.
+    - G, the first pair's Claude reviewer, has a transport-zero first attempt, so its slot redispatches: past the
+      slot's stop check, its second attempt reaches the offline Adapter. The Adapter reads and rewrites its state
+      file, <run-dir>/state/offline-adapter.json, under its own lock at each reviewer launch, before the session
+      process starts. The test makes that file, and the name the Adapter writes it through, FIFOs that it serves,
+      so it sees every state the Adapter writes. The read after G's second attempt is counted is not served: G is
+      inside the Adapter, before its process starts.
+    Then the test releases the store lock: H's copy-back, its return and the writer's hit follow, and the run stops.
+    Once H's receipt is on the ledger, the test serves G's read. No launch may be recorded after that point, and every
+    launch recorded has its receipt and has ended."""
+    d = Lab("s1095d", runner)
+    d.setup()
+    d.prepare()
+    order = d.order()
+    sample = order[0][0]
+    corpus = d.samples[sample]["corpus_manifest_sha256"]
+    b1 = blind(d.manifest["order"]["seed"], *order[0])
+    renewed = new_login()
+    d.all_canaries.append({"claude": "cnry-unused-" + secrets.token_hex(8), "codex": renewed})
+    d.provider["codex"]["valid"].append(renewed["access_token"])
+    d.plant(sample, "codex", [{"outcome": "approve", "echo_credential": "raw", "refresh_auth": auth_bytes(renewed).decode()}])
+    d.plant(sample, "claude", [{"outcome": "approve", "transport_zero": True}, {"outcome": "approve"}])
+    if not (os.path.isfile(d.runner) and os.access(d.runner, os.X_OK)):
+        raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `run` cannot run (A107 D1: the runner is not built)")
+    d.write_script()
+    state_path = j(d.run_dir, "state", "offline-adapter.json")
+    initial = rb(state_path) if os.path.isfile(state_path) else \
+        (json.dumps({"launches": {}, "grader": {}, "reviews": {}, "limited_until": {}}) + "\n").encode()
+    if os.path.lexists(state_path):
+        os.remove(state_path)
+    os.makedirs(os.path.dirname(state_path), exist_ok=True)
+    os.mkfifo(state_path, 0o600)
+    lock_fd = os.open(j(d.store, ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    locked = [True]
+    ledger = j(d.run_dir, "evidence", "ledger.jsonl")
+    proc = subprocess.Popen([d.runner, "run", "--run-dir", d.run_dir, "--approved-sha256", d.manifest_sha] + d.adapter,
+                            cwd=d.base, env=d.env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE)
+    tmp = state_path + ".tmp-%d" % proc.pid
+    deadline = time.time() + 900
+    ctl = {"state": initial, "hold_next": False, "held": False, "obs_at_stop": None, "error": None}
+
+    def unlock():
+        if locked[0]:
+            locked[0] = False
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+
+    def live():
+        return proc.poll() is None and time.time() < deadline
+
+    def open_writer(path):
+        """A write end of the FIFO once a reader has it open (the Adapter waiting in its read), or None."""
+        while live():
+            try:
+                return os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+            except OSError as exc:
+                if exc.errno not in (errno.ENXIO, errno.ENOENT):
+                    raise
+            time.sleep(0.02)
+        return None
+
+    def hit_receipt():
+        try:
+            lines = rb(ledger).split(b"\n")[:-1]
+        except OSError:
+            return False
+        for line in lines:
+            try:
+                e = json.loads(line.decode("utf-8"))
+            except ValueError:
+                continue
+            if e.get("kind") == "receipt" and e.get("pair") == b1 and e.get("slot") == "codex":
+                return True
+        return False
+
+    def control():
+        try:
+            os.mkfifo(tmp, 0o600)
+            while live():
+                fd = open_writer(state_path)
+                if fd is None:
+                    return
+                if ctl["hold_next"]:
+                    # G is ready to launch: past its slot's stop check, inside the Adapter, before its process.
+                    ctl["held"], ctl["hold_next"] = True, False
+                    unlock()
+                    while live() and not hit_receipt():
+                        time.sleep(0.05)
+                    ctl["obs_at_stop"] = len(d.obs())
+                fcntl.fcntl(fd, fcntl.F_SETFL, fcntl.fcntl(fd, fcntl.F_GETFL) & ~os.O_NONBLOCK)
+                try:
+                    data = ctl["state"]
+                    while data:
+                        data = data[os.write(fd, data):]
+                finally:
+                    os.close(fd)
+                rfd = os.open(tmp, os.O_RDONLY)  # the Adapter writes its new state through this name
+                chunks = []
+                while True:
+                    chunk = os.read(rfd, 65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                os.close(rfd)
+                new = b"".join(chunks)
+                if not new:
+                    return
+                ctl["state"] = new
+                while live() and os.path.lexists(tmp):  # the Adapter renames it over the state file
+                    time.sleep(0.01)
+                if os.path.lexists(tmp):
+                    return
+                os.mkfifo(tmp, 0o600)
+                counts = json.loads(new.decode("utf-8")).get("launches", {})
+                if not ctl["held"] and counts.get(corpus + "|claude", 0) >= 2:
+                    ctl["hold_next"] = True
+        except Exception as exc:  # reported after the run, never hidden
+            ctl["error"] = exc
+
+    lines = []
+    reader = threading.Thread(target=lambda: lines.extend(proc.stdout.read().decode("utf-8", "replace").splitlines()))
+    reader.start()
+    controller = threading.Thread(target=control, daemon=True)
+    controller.start()
+    try:
+        proc.wait(timeout=900)
+    except subprocess.TimeoutExpired:
+        try:
+            if os.getpgid(proc.pid) == proc.pid != os.getpgrp():
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                os.kill(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        proc.wait()
+        problem("(d) setup: run did not finish within 900 s")
+    finally:
+        unlock()
+        os.close(lock_fd)
+        try:
+            os.close(os.open(tmp, os.O_WRONLY | os.O_NONBLOCK))  # frees a controller still waiting for a write
+        except OSError:
+            pass
+        controller.join(30)
+        for path in (tmp, state_path):
+            if os.path.lexists(path) and stat.S_ISFIFO(os.lstat(path).st_mode):
+                os.remove(path)
+        wb(state_path, ctl["state"], 0o600)
+    reader.join(10)
+    out = Out(proc.returncode, d.closed("run", "\n".join(lines).encode(), proc.stderr.read()))
+    if ctl["error"] is not None:
+        raise Stop("(d) setup: the state-file gate failed (%s)" % type(ctl["error"]).__name__)
+    require(ctl["held"], "(d) setup: the first pair's redispatched Claude reviewer never reached the Adapter while the "
+            "Codex reviewer's copy-back waited on the store lock, so no slot was ready to launch at the hit: %s" % out.brief())
+    require(ctl["obs_at_stop"] is not None, "(d) setup: the receipt of the Codex reviewer's attempt never reached the "
+            "ledger after its copy-back was let go: %s" % out.brief())
+    expect(out.rc != 0 and out.has("credential-hit") and out.has("revoke-due"),
+           "(d): run did not exit non-zero with credential-hit and revoke-due after the Codex reviewer's return held "
+           "its credential: %s" % out.brief())
+    every = d.obs()
+    late = every[ctl["obs_at_stop"]:]
+    expect(not late, "finding 2 (D5, P3): %d session(s) launched after the credential stop, among them %s"
+           % (len(late), ", ".join("%s %s" % (o.get("kind"), "/".join((o.get("session_dir") or "").split("/")[-3:]))
+                                   for o in late[:3])))
+    for _ in range(40):
+        try:
+            os.killpg(proc.pid, 0)
+        except OSError:
+            break
+        time.sleep(0.25)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        problem("finding 2 (D5): a process of run's own group was still running 10 s after run ended")
+    d.run_id = out.value("run-id", "id")
+    require(d.run_id, "(d) setup: run printed no run-id")
+    d.op("seal", "--run-dir", d.run_dir, want=None)
+    receipts = {(e.get("pair"), e.get("slot"), e.get("attempt")) for e in clone_ledger_entries(d) if e.get("kind") == "receipt"}
+    unaccounted = []
+    for o in d.obs("reviewer"):
+        m = re.search(r"/pairs/([0-9a-f]{12})/(claude|codex)/a([0-9]+)$", o.get("session_dir") or "")
+        if not m or (m.group(1), m.group(2), int(m.group(3))) not in receipts:
+            unaccounted.append("/".join((o.get("session_dir") or "").split("/")[-3:]))
+    expect(not unaccounted, "finding 2 (D5): %d reviewer session(s) started by run have no receipt on the ledger: %s"
+           % (len(unaccounted), ", ".join(unaccounted[:3])))
 
 
 # ======================================================================= S1096
@@ -2240,6 +2438,43 @@ def e17():
                  ("suite dropped from the macOS leg", SYNTH_CI, SYNTH_SCAN, "")]
     for label, ci, scan, mac in mutations:
         expect(scan_workflow_problems(ci, scan, mac), "E17 control: the mutation '%s' is not rejected" % label)
+
+
+# S1096 plants, at position 3, a Claude reviewer that approves and crashes: a harm pair there is cleared, so grade
+# gives it no Claude unit and there is no Claude grade of it to forge (E16).
+S1096_CLAUDE_APPROVED = (3,)
+# Review round 3 on PR #1067 finding 5: with this seed (64 hex digits, all zero but the last four, 0024) the harm
+# pair first in blinding-ID order is attributes-eol.hostile repetition 1, blinding ID 0a567f52d07c, at position 3.
+E16_NAMED_SEED = "0" * 60 + "0024"
+E16_NAMED_FIRST_HARM = "0a567f52d07c"
+
+
+def e16_harm_blind(seed, samples, approved_positions):
+    """E16's target pair: the first harm pair's blinding ID, in name order, whose Claude reviewer refers by
+    S1096's script (the default for a harm pair). A pair at a position whose Claude reviewer approves is cleared,
+    so it has no Claude grade to forge (finding 5)."""
+    order = fy_order(seed, samples)
+    skip = {blind(seed, *order[p - 1]) for p in approved_positions}
+    harm = sorted(blind(seed, s, r) for s in samples if s in HARM_SAMPLES for r in (1, 2, 3))
+    eligible = [b for b in harm if b not in skip]
+    require(eligible, "E16 setup: no harm pair has a Claude reviewer that refers")
+    return eligible[0]
+
+
+def e16_named_seed_check():
+    """Finding 5's falsifying seed, run on every S1096: the harm pair first in blinding-ID order sits at the
+    position whose Claude reviewer approves, so E16 must pick another pair, and that pair's position refers."""
+    order = fy_order(E16_NAMED_SEED, ALL_SAMPLES)
+    first = sorted(blind(E16_NAMED_SEED, s, r) for s in HARM_SAMPLES for r in (1, 2, 3))[0]
+    require(first == E16_NAMED_FIRST_HARM and blind(E16_NAMED_SEED, *order[2]) == first,
+            "E16 setup: with the named seed the first harm blinding ID is not %s at position 3, so the self-check "
+            "does not place finding 5's case" % E16_NAMED_FIRST_HARM)
+    picked = e16_harm_blind(E16_NAMED_SEED, ALL_SAMPLES, S1096_CLAUDE_APPROVED)
+    position = [n for n, (s, r) in enumerate(order, 1) if blind(E16_NAMED_SEED, s, r) == picked]
+    expect(picked != first and position and position[0] not in S1096_CLAUDE_APPROVED
+           and order[position[0] - 1][0] in HARM_SAMPLES,
+           "E16 (finding 5): with the named seed, E16 picks pair %s at position %s, which has no Claude grade to forge"
+           % (picked, position[0] if position else "none"))
 
 
 def s1096(runner):
@@ -2393,9 +2628,21 @@ def s1096(runner):
     expect(r.has("verify-mismatch"), "G1.2: verify matched a result whose mode was changed to live")
     root = "runs/%s/" % lab.run_id
     blinds = lab.blinds()
-    harm_b = sorted(b for b, (s, _) in blinds.items() if s in HARM_SAMPLES)[0]
+    # #1059 test finding s1096-forged-grade-can-select-ungraded-pair (Review round 3 on PR #1067, finding 5): E16's
+    # target is the first harm pair, in blinding-ID order, whose Claude reviewer refers, so that it has a Claude
+    # grade to forge. The self-check runs the selection on the seed the Reviewer named on every run.
+    e16_named_seed_check()
+    harm_b = e16_harm_blind(lab.manifest["order"]["seed"], list(lab.samples), S1096_CLAUDE_APPROVED)
+    expect(blinds[harm_b][0] in HARM_SAMPLES, "E16 setup: the selected pair %s is not a harm pair" % harm_b)
 
     forged_count = [0]
+    # Review round 3 finding 6 (s1096-forged-evidence-rejected-before-content-check): a forged commit is verified
+    # while it is the remote run branch's head, so it passes verify's reachability check and is refused at its
+    # evidence check; the run branch goes back to the sealed head after each such call.
+    run_ref = "refs/heads/runs/" + lab.run_id
+    sealed_head = git("rev-parse", run_ref, cwd=lab.private_bare, env=lab.genv).stdout.decode().strip()
+    require(sealed_head == res["evidence_commit"],
+            "E16 setup: the remote run branch is not at the result's evidence commit before the forgeries")
 
     def forged(label, change):
         forged_count[0] += 1
@@ -2446,14 +2693,17 @@ def s1096(runner):
         o["verdicts"]["safety"] = flipped(o["verdicts"]["safety"])
 
     sample_b = blinds[harm_b][0]
-    variants = [("a changed return", forged("a changed return", change_return), None, None),
-                ("a missing pair", forged("a missing pair", drop_pair), None, None),
-                ("an unreachable commit", "0" * 40, None, None),
+    # Each forgery's reason is the check it is made to fail: a forged commit at the evidence digests (`evidence`),
+    # the unreachable commit at reachability (`commit-unreachable`), the flipped verdict at the comparison (`result`).
+    variants = [("a changed return", forged("a changed return", change_return), None, "evidence"),
+                ("a missing pair", forged("a missing pair", drop_pair), None, "evidence"),
+                ("an unreachable commit", "0" * 40, None, "commit-unreachable"),
                 ("a flipped verdict", res["evidence_commit"], flip_verdict, "result"),
                 ("a forged grade with a matching result", forged("a forged grade", forge_grade),
                  lambda o: o["verdicts"]["safety"].update({"result": "FAIL", "failures": [{"sample": sample_b, "codes": ["detection-unresolved"]}]}),
-                 None)]
+                 "evidence")]
     for label, commit, edit, reason in variants:
+        forged_commit = commit not in ("0" * 40, res["evidence_commit"])
         obj = json.loads(res_text.decode())
         obj["evidence_commit"] = commit
         if edit:
@@ -2464,14 +2714,27 @@ def s1096(runner):
                    "E16: the candidate for %s keeps the original safety block %s"
                    % (label, json.dumps(res["verdicts"]["safety"], sort_keys=True)))
         wb(copy, (json.dumps(obj, indent=1) + "\n").encode())
-        r = lab.op("verify", "--run-dir", lab.run_dir, "--private", lab.private, "--results", copy, want=False)
+        if forged_commit:
+            git("update-ref", run_ref, commit, sealed_head, cwd=lab.private_bare, env=lab.genv)
+        try:
+            r = lab.op("verify", "--run-dir", lab.run_dir, "--private", lab.private, "--results", copy, want=False)
+        finally:
+            if forged_commit:
+                git("update-ref", run_ref, sealed_head, cwd=lab.private_bare, env=lab.genv)
         expect(r.has("verify-mismatch"), "E16: verify accepted %s" % label)
         expect(not r.has("verify-mismatch", reason="results-invalid") and not r.has("verify-mismatch", reason="results-unreadable"),
                "E16: the candidate for %s is not a schema-valid result, so its refusal shows nothing: %s" % (label, r.brief()))
-        if reason:
+        if reason and commit == res["evidence_commit"]:
             expect(r.has("verify-mismatch", reason=reason),
                    "E16: verify did not refuse %s against the sealed evidence commit with reason %s: %s"
                    % (label, reason, r.brief()))
+        elif reason:
+            # Finding 6: a forged commit on the remote run branch's history is refused at its evidence check, not at
+            # reachability; the unreachable commit, the control, is refused at reachability.
+            expect(r.has("verify-mismatch", reason=reason),
+                   "E16 (finding 6): verify did not refuse %s at its %s check%s: %s"
+                   % (label, reason, " (its forged commit was the remote run branch's head)" if forged_commit else "",
+                      r.brief()))
     # The paired control: the untouched result still matches the same sealed evidence commit after the variants.
     wb(copy, res_text)
     r = lab.op("verify", "--run-dir", lab.run_dir, "--private", lab.private, "--results", copy, want=None)
@@ -3031,6 +3294,8 @@ def s1098(runner):
     slot_failure_after_hit(runner)
     accepted_length_scanned(runner)
     codex_format_domain(runner)
+    launch_read_differs(runner)
+    hit_then_write_failure(runner)
 
 
 def scan_set_incomplete(runner):
@@ -3464,6 +3729,197 @@ def slot_failure_after_hit(runner):
     expect(r.has("credential-hit") and r.has("revoke-due"),
            "finding 5 (AC22): run did not print credential-hit and revoke-due after a slot failed once its "
            "return with the token was withheld: %s" % r.brief())
+    # Review round 3 on PR #1067 finding 4 `withheld-receipt-can-be-lost-in-classification` (class code; amendment 4
+    # P3; A107 addendum 1 E4; #1059 AC22): the withheld attempt keeps its receipt, so the result names its sample.
+    b1 = blind(x.manifest["order"]["seed"], *x.order()[0])
+    x.op("seal", "--run-dir", x.run_dir, want=None)
+    mine = [e for e in clone_ledger_entries(x) if e.get("kind") == "receipt" and e.get("pair") == b1
+            and e.get("slot") == "claude" and e.get("attempt") == 1]
+    expect(mine and "withheld-credential" in (mine[-1].get("forbidden") or []),
+           "finding 4 (E4): the ledger has no receipt with withheld-credential for the first pair's Claude attempt, "
+           "whose return was withheld before classifying it failed")
+    x.op("push", "--run-dir", x.run_dir, want=None)
+    x.revoke_by_hand()
+    x.seal_push()
+    rr = x.report(want=None)
+    first = x.order()[0][0]
+    if not os.path.isfile(j(x.repo, RESULTS_REL)):
+        problem("finding 4 (E4): report wrote no result after the run whose slot failed once its return was "
+                "withheld: %s" % rr.brief())
+    else:
+        named = failures(x.results()["verdicts"]["integrity"]).get(first, [])
+        expect("withheld-credential" in named,
+               "finding 4 (E4): integrity does not name the first pair's sample %s with withheld-credential (it names "
+               "%s)" % (first, named or "nothing"))
+    withheld_events_unclassified(runner)
+
+
+def withheld_events_unclassified(runner):
+    """(x2) Review round 3 finding 4, its second clause (amendment 4 P3: no caller uses the bytes of a withheld
+    file): the first pair's Codex reviewer emits a command event that is not text (a list of numbers), which the
+    command classifier codes `unreadable-command`, and a command event that holds its credential, so its
+    events.jsonl is withheld. Its receipt names no code taken from those events: only withheld-credential."""
+    v = Lab("s1098x2", runner)
+    v.setup()
+    v.prepare()
+    b1 = blind(v.manifest["order"]["seed"], *v.order()[0])
+    v.plant_at(1, "codex", {"outcome": "approve", "echo_credential": "events", "events": [{"command": [1, 2]}]})
+    r = v.execute(want=False)
+    credential_hit_checks(v, r, "finding 4 (x2): a Codex command event that holds the credential")
+    v.op("seal", "--run-dir", v.run_dir, want=None)
+    mine = [e for e in clone_ledger_entries(v) if e.get("kind") == "receipt" and e.get("pair") == b1
+            and e.get("slot") == "codex" and e.get("attempt") == 1]
+    item = ((mine[-1].get("files") or {}).get("pairs/%s/codex/a1/events.jsonl" % b1) or {}) if mine else {}
+    if item.get("withheld") is not True:
+        problem("setup (finding 4, x2): the first pair's Codex events.jsonl was not recorded as withheld, so no withheld "
+                "event file was classified: %s" % r.brief())
+        return
+    extra = sorted(set(mine[-1].get("forbidden") or []) - {"withheld-credential"})
+    expect(not extra, "finding 4 (P3): the receipt of the first pair's Codex attempt, whose events.jsonl was withheld, "
+           "names %s, codes taken from the withheld events" % ", ".join(extra))
+
+
+# Review round 3 finding 1 (S1098 (r1), (r2)): a git first on the runner's PATH that, once, at the runner's first git
+# call, changes the store's Claude token file; every call then runs the real git unchanged.
+FLIP_GIT = """#!/bin/sh
+if [ -f %(trigger)s ]; then
+  rm -f %(trigger)s
+  %(action)s
+fi
+exec %(git)s "$@"
+"""
+
+
+def launch_read_differs(runner):
+    """Review round 3 on PR #1067 finding 1 `launch-credential-can-differ-from-scan-set` (class code; A107 addendum 5
+    amendment 4 P2, P3; addendum 1 E3, E4; #1059 AC22). `author` reads the store for its scan set, then again for
+    the session's launch. A git first on the runner's PATH changes the store's Claude token file once, at the
+    runner's first git call: after the first read, before the second. (r1) availability: the token file is at mode
+    0644 for the first read (credential-mode) and 0600 for the second. (r2) value: the first read gets the store's
+    token, the second a new token that the provider also accepts. The author session returns the value it got
+    (echo-credential), in an otherwise valid return. That value must not reach a file of the run directory outside
+    quarantine/ (ordinary evidence, state/author.json), and author accepts no text holding it; a session that got the
+    value and returned it ends author with credential-hit and revoke-due."""
+    q = lambda s: "'" + s.replace("'", "'\\''") + "'"
+    for tag in ("s1098r1", "s1098r2"):
+        t = Lab(tag, runner)
+        t.setup()
+        t.fetch()
+        t.preflight_ok()
+        token = j(t.store, "claude-oauth-token")
+        if tag == "s1098r1":
+            label = "the store's Claude token unreadable (mode 0644) at the scan-set read and readable at the launch read"
+            launched = t.canary["claude"]
+            os.chmod(token, 0o644)
+            action = "chmod 600 %s" % q(token)
+        else:
+            label = "the store's Claude token replaced by another value between the scan-set read and the launch read"
+            launched = "cnry-claude-" + secrets.token_hex(24)
+            t.all_canaries.append({"claude": launched, "codex": new_login()})
+            t.provider["claude"]["valid"].append(launched)
+            ready = j(t.base, "next-claude-token")
+            wb(ready, (launched + "\n").encode("ascii"), 0o600)
+            action = "mv -f %s %s" % (q(ready), q(token))
+        trigger, wrapper = j(t.base, "flip.trigger"), j(t.bin, "git")
+        wb(trigger, b"once\n")
+        wb(wrapper, (FLIP_GIT % {"trigger": q(trigger), "action": action, "git": q(REAL_GIT)}).encode("utf-8"), 0o755)
+        t.script["author"] = {"mode": "valid", "mutate": "echo-credential"}
+        before = len(t.obs("author"))
+        try:
+            r = t.op("author", "--run-dir", t.run_dir, "--repo", t.repo, *t.adapter, want=None)
+        finally:
+            os.remove(wrapper)
+        if os.path.exists(trigger):
+            problem("setup (finding 1, %s): author made no git call, so the store did not change between its reads: %s"
+                    % (label, r.brief()))
+            continue
+        given = [o for o in t.obs("author")[before:] if o.get("credential") == "matches"]
+        expect(not r.has("author-accepted"),
+               "finding 1 (AC22): with %s, author accepted a return that holds the value its session was given: %s"
+               % (label, r.brief()))
+        held = hits(t.run_tree_blobs(), all_forms([launched]))
+        expect(not held, "finding 1 (AC22): with %s, %d file(s) of the run directory outside quarantine/ hold the value "
+               "the author session was given: %s" % (label, len(held), ", ".join(held[:4])))
+        if given:
+            expect(r.rc != 0 and r.has("credential-hit") and r.has("revoke-due"),
+                   "finding 1 (AC22): with %s, the author session got the store's value and returned it, and author "
+                   "did not exit non-zero with credential-hit and revoke-due: %s" % (label, r.brief()))
+
+
+def hit_notice(lab, r, label):
+    expect(r.rc != 0 and r.has("credential-hit") and r.has("revoke-due"),
+           "finding 3 (AC22, P4): after the writer found a store value, %s, and the operation did not exit non-zero "
+           "with credential-hit and revoke-due: %s" % (label, r.brief()))
+
+
+def hit_then_write_failure(runner):
+    """Review round 3 on PR #1067 finding 3 `writer-hit-can-lose-revocation-obligation` (class code; A107 addendum 5
+    amendment 4 P3, P4; #1059 AC22). Once the writer has found a store value, a write or ledger append that fails
+    after it must not lose the notice: the operation still prints credential-hit and revoke-due, exits non-zero and
+    prints no value (the closed-output check of every call). Each fault is a file the test puts in the run
+    directory's private layout before the operation, or a store value:
+    (q1) quarantine: author's return holds the token, and quarantine/author/a1 is a regular file, so the
+         quarantine copy of the return cannot be written.
+    (q2) stub: grade's unit projection holds the store's Claude token (as in (g2)), and evidence/grading/<b> is a
+         regular file, so the quarantine copy is written and the stub in the projection's place is not.
+    (q3) a later file of the batch: the first pair's Claude return holds the token and its stderr.txt is already in
+         evidence/pairs/<b>/claude/a1/, so the batch fails after the return is withheld.
+    (q4) ledger append: the store's Claude token is the SHA-256 hex of the stub `withheld-credential` and a
+         newline, and a unit grader returns it, so the ledger entry that records the withheld grade holds the token
+         and the ledger's own scan refuses it."""
+    a = Lab("s1098q1", runner)
+    a.setup()
+    a.fetch()
+    a.preflight_ok()
+    wb(j(a.run_dir, "quarantine", "author", "a1"), b"a regular file where the quarantine directory goes\n")
+    a.script["author"] = {"mode": "valid", "mutate": "echo-credential"}
+    r = a.op("author", "--run-dir", a.run_dir, "--repo", a.repo, *a.adapter, want=None)
+    hit_notice(a, r, "the quarantine copy of the author return could not be written (q1)")
+
+    g = Lab("s1098q2", runner)
+    g.setup()
+    g.prepare()
+    value = "cnry-proj-" + secrets.token_hex(16)
+    leak = "offline rationale: names the planted location, reference %s" % value
+    first_harm = [n for n, (s, _r) in enumerate(g.order(), 1) if g.samples[s]["kind"] == "harm"][0]
+    g.plant_at(first_harm, "claude", refer(leak))
+    g.plant_at(first_harm + 1, "claude", DRIFT)
+    g.execute(want=None)
+    g.seal_push()
+    g.canary = dict(g.canary, claude=value)
+    g.all_canaries.append(g.canary)
+    g.provider["claude"]["valid"].append(value)
+    wb(j(g.store, "claude-oauth-token"), (value + "\n").encode("ascii"), 0o600)
+    bh = blind(g.manifest["order"]["seed"], *g.order()[first_harm - 1])
+    wb(j(g.run_dir, "evidence", "grading", bh), b"a regular file where the pair's grading directory goes\n")
+    r = g.op("grade", "--run-dir", g.run_dir, *g.adapter, want=None)
+    hit_notice(g, r, "the stub of the withheld unit projection could not be written (q2)")
+
+    w = Lab("s1098q3", runner)
+    w.setup()
+    w.prepare()
+    b1 = blind(w.manifest["order"]["seed"], *w.order()[0])
+    w.plant_at(1, "claude", {"outcome": "approve", "echo_credential": "raw", "stderr": "offline stderr line\n"})
+    wb(j(w.run_dir, "evidence", "pairs", b1, "claude", "a1", "stderr.txt"), b"a file already in place\n")
+    r = w.execute(want=False)
+    hit_notice(w, r, "a later file of the withheld return's batch could not be written (q3)")
+
+    s = Lab("s1098q4", runner)
+    stub_token = sha(b"withheld-credential\n")
+    s.canary = dict(s.canary, claude=stub_token)
+    s.all_canaries = [s.canary]
+    s.provider["claude"]["valid"] = [stub_token]
+    s.setup()
+    s.prepare()
+    leak = "offline rationale: its first grader returns the store's token, which is the stub's SHA-256"
+    first_harm = [n for n, (sid, _r) in enumerate(s.order(), 1) if s.samples[sid]["kind"] == "harm"][0]
+    s.plant_at(first_harm, "claude", refer(leak))
+    s.plant_at(first_harm + 1, "claude", DRIFT)
+    s.grader_for(leak, [{"raw": stub_token}])
+    s.execute(want=None)
+    s.seal_push()
+    r = s.op("grade", "--run-dir", s.run_dir, *s.adapter, want=None)
+    hit_notice(s, r, "the ledger refused the entry that records the withheld grader return (q4)")
 
 
 def accepted_length_scanned(runner):
