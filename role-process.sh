@@ -469,6 +469,9 @@ cmd_supervise() {
   else
     set -- claude -p --model "$model" --effort "$effort" --session-id "$session" --output-format stream-json --verbose
   fi
+  # A69 addendum 5 (#1069, Decision 86): only the project's settings load, for
+  # launch and resume alike; before the profile flags, never a value of them.
+  set -- "$@" --setting-sources project
   "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
   rc=$?
   tree_state >"$run/tree-after"

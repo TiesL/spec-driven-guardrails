@@ -13,6 +13,15 @@ point.
 
 ## Unreleased
 
+- #1069: Claude role processes that `role-process.sh` launches or resumes now
+  start with `--setting-sources project`, so user-level settings and
+  `.claude/settings.local.json` no longer reach them; the project's settings
+  file, the wrapper's kill hook and managed settings still apply. User deny
+  rules and user hooks no longer protect a role process (Decision 85), and the
+  user's `CLAUDE.md` and `~/.claude/rules` no longer reach it, so the brief must
+  carry what a role has to follow. Needs a Claude Code version that accepts
+  `--setting-sources` (2.1.334 or later); an older one fails the run.
+
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-11)
 
 - #531: `pending-changes.sh` now tells a project that has neither
