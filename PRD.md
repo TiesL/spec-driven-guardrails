@@ -3709,21 +3709,31 @@ silently widen the profile the maintainer approved item by item (#716 D4).
    linked `settings/session-hooks.json`, so `git-guardrails` still runs),
    the `--settings` kill hook that `route-child.sh` adds where no project
    hook is linked (A61 addendum 1), and managed settings. Together they are
-   the whole permission surface of a role child.
+   the whole permission surface of a role child. Project `CLAUDE.md` and
+   built-in plugins still load too.
 3. **Disclosed trade-off.** User-level deny rules and user hooks no longer
    protect role processes (accepted in Decision 85, with no launch warning).
    `docs/model-routing.md` says so where it states the profile, and the
-   profile remains "prevents accidents, not a security boundary".
+   profile remains "prevents accidents, not a security boundary". The same
+   flag also keeps the user's `~/.claude/CLAUDE.md` and `~/.claude/rules`
+   (and user skills, agents, commands and user-scope MCP servers) from
+   reaching a role child (Planning's probe on 2.1.346), so anything a role
+   must follow has to be in its brief or the project's own files. This is
+   disclosed in the same place; no mechanism carries it (see the issue's
+   Q3).
 4. **Version.** The flag needs a Claude Code version that accepts
    `--setting-sources`; verified on 2.1.334 through 2.1.346, the version the
    role processes run on 2026-12-13. A version that rejects the flag ends the
-   run as `failed`, and never runs the role with user settings.
+   run as `failed` (the real CLI exits 1 before any session output), and
+   never runs the role with user settings.
 
 **Out of scope for F91:** Codex children (`codex-role-launch.sh`), the
 routing route and its checks in `route-child.sh` (which still never adds
 `--setting-sources` itself), in-session Agent-tool subagents, the
-maintainer's interactive sessions, MCP servers and claude.ai connectors that
-do not come from settings files, and the permission profile rows themselves.
+maintainer's interactive sessions, claude.ai connectors and auto memory
+(neither comes from settings files; both unverified under the flag), any
+mechanism that carries user instructions into the child, and the permission
+profile rows themselves.
 
 ## Non-functional characteristics
 
