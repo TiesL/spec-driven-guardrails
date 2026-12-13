@@ -345,7 +345,7 @@ class Run(object):
         if not CORE.apart(self.root, self.repo, self.private):
             raise Refused("location")
         self.home = os.environ.get("HOME", "")
-        self.seen = CONT.SeenRecord(state_file(self.paths, "seen"))
+        self.parts = CONT.PartRecord(state_file(self.paths, "parts"))
         self.revoke_due = CONT.RevokeDueMark(state_file(self.paths, "revoke-due"))
         self.scan = CORE.ScanSet()
         self.sources = None
@@ -500,11 +500,12 @@ def ledger_files(entries):
 # --------------------------------------------------------- credentials, env
 
 def read_credentials(run, rehearsal=False, launch=RUNTIMES):
-    """The E3 reader, for a launch. Each runtime in `launch` whose value loaded is marked seen before the
-    launch that uses it (A107 addendum 5 K4)."""
+    """The E3 reader, for a launch. Each runtime in `launch` whose value loaded is recorded `used` in the
+    part record before the launch that uses it; a failed write refuses, so it starts no launch (A107
+    addendum 5 K4, amendment 3 N1)."""
     creds = CONT.read_store(run.home, ISSUE, rehearsal)
     loaded = {"claude": creds.claude is not None, "codex": creds.codex_auth is not None}
-    run.seen.mark("rehearsal" if rehearsal else "real", [rt for rt in launch if loaded[rt]])
+    run.parts.used("rehearsal" if rehearsal else "real", [rt for rt in launch if loaded[rt]])
     return creds
 
 
@@ -524,7 +525,8 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
                         extra=extra)
     attempt = ADP.Attempt()
     timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
-    events = CONT.session_end(session, creds, run.home, ISSUE, run.scan) if creds is not None else []
+    events = (CONT.session_end(session, creds, run.home, ISSUE, run.scan, run.parts)
+              if creds is not None else [])
     return session, env, attempt, timed_out, events
 
 
@@ -542,44 +544,47 @@ REVOCATION_RECORDS = {"real": "revocation/record.json", "rehearsal": "preflight/
 
 
 def scan_states(run):
-    """A107 addendum 5 K4: each (store, runtime) of the scan set is `loaded`, `revoked` (its revocation is
-    shown, so its scan has ended), `unused` (no session received a value of it) or `incomplete`.
+    """A107 addendum 5 K4 with amendment 3 N1: {(store, runtime): (state, causes)}, each part `loaded`,
+    `revoked` (its revocation is shown and nothing used since, so its scan has ended), `unused` (no session
+    received a value of it) or `incomplete`, with the codes that name why (CONT.PartRecord.states).
 
-    A part is `revoked` only while no current value of it loads (amendment 2 M3.1): revocation deletes the
-    store files and the probe directory (E7 step 4), so a value that loads after `revoked-shown` was
-    provisioned after it, and that revocation does not cover it."""
-    seen = run.seen.pairs()
-    states = {}
+    A part is `revoked` only while it is not used and no current value of it loads (amendment 2 M3.1,
+    amendment 3 N1): revocation deletes the store files and the probe directory (E7 step 4) and empties
+    the part's record, so a value used or loading after `revoked-shown` was provisioned after it, and that
+    revocation does not cover it."""
+    shown = {}
     for store in CONT.STORES:
         record = run.evidence_json(REVOCATION_RECORDS[store]) or {"runtimes": {}}
         for rt in RUNTIMES:
-            if run.sources[(store, rt)] is None:
-                states[(store, rt)] = "loaded"
-            elif (record["runtimes"].get(rt) or {}).get("code") == "revoked-shown":
-                states[(store, rt)] = "revoked"
-            elif (store, rt) not in seen:
-                states[(store, rt)] = "unused"
-            else:
-                states[(store, rt)] = "incomplete"
-    return states
+            shown[(store, rt)] = (record["runtimes"].get(rt) or {}).get("code") == "revoked-shown"
+    return run.parts.states(run.home, ISSUE, run.sources, shown)
+
+
+def require_complete(states):
+    """A scan set that lacks a value a session received or produced refuses `scan-set-incomplete`, after
+    each incomplete part's causes: the reader's code, the reader's code for a kept superseded file, or
+    `copy-back-failed` (A107 addendum 5 K4, amendment 3 N1)."""
+    missing = [part for part in CONT.PARTS if states[part][0] == "incomplete"]
+    if missing:
+        for store, rt in missing:
+            for code in states[(store, rt)][1]:
+                emit(code, runtime=rt, store=store)
+        raise Refused("scan-set-incomplete")
+
+
+def announce_unscanned(states):
+    """A part that is empty by design is named with `scan-not-run`, never passed in silence."""
+    for store, rt in CONT.PARTS:
+        if states[(store, rt)][0] in ("revoked", "unused"):
+            emit("scan-not-run", store=store, runtime=rt, reason=states[(store, rt)][0])
 
 
 def scan_gate(run):
-    """plan, push and report: the three writes that leave the run directory (A107 addendum 5 K4).
-
-    A scan set that lacks a value a session received refuses, after the reader's code for each missing
-    part. A part that is empty by design is named with `scan-not-run`, never passed in silence.
-    """
+    """plan and push: writes that leave the run directory (A107 addendum 5 K4); report checks the same
+    two steps in its own order."""
     states = scan_states(run)
-    parts = [(store, rt) for store in CONT.STORES for rt in RUNTIMES]
-    missing = [part for part in parts if states[part] == "incomplete"]
-    if missing:
-        for store, rt in missing:
-            emit(run.sources[(store, rt)], runtime=rt, store=store)
-        raise Refused("scan-set-incomplete")
-    for store, rt in parts:
-        if states[(store, rt)] in ("revoked", "unused"):
-            emit("scan-not-run", store=store, runtime=rt, reason=states[(store, rt)])
+    require_complete(states)
+    announce_unscanned(states)
 
 
 def announce_hit(run):
@@ -2290,11 +2295,12 @@ def op_revoke(args):
     record = run.evidence_json(rel) or {"schema": "merge-risk-revocation/1",
                                         "runtimes": {rt: {"steps": [], "deletions": {}, "code": None}
                                                      for rt in RUNTIMES}}
-    # A107 addendum 5 amendment 2 M3.1: a runtime is done only while its part is `revoked`: its record holds
-    # revoked-shown and no current value of it loads. A value provisioned after that revocation is prepared
-    # and probed again. A runtime shown revoked by this call joins `finished`.
+    # A107 addendum 5 amendment 2 M3.1 with amendment 3 N1: a runtime is done only while its part is
+    # `revoked`: its record holds revoked-shown, nothing was used since and no current value of it loads. A
+    # value provisioned after that revocation is prepared and probed again. A runtime shown revoked by this
+    # call joins `finished`.
     states = scan_states(run)
-    finished = {rt for rt in RUNTIMES if states[(store, rt)] == "revoked"}
+    finished = {rt for rt in RUNTIMES if states[(store, rt)][0] == "revoked"}
     done = lambda rt: rt in finished
     if args["phase"] == "prepare":
         if args["step"]:
@@ -2343,8 +2349,13 @@ def op_revoke(args):
         session = CONT.Session(root, rt, "revocation")
         token = creds.claude if rt == "claude" and claude_prepared else None
         has_credential = token is not None if rt == "claude" else os.path.isfile(j(session.codex_home, "auth.json"))
+        # A107 addendum 5 amendment 3 N1 (c): while a refreshed login is lost, the provider refusing the
+        # store's login shows nothing about the lost one, so the part is not probed and stays not-shown.
+        lost = "copy-back-failed" in states[(store, rt)][1]
+        if lost:
+            emit("copy-back-failed", store=store, runtime=rt)
         code = "not-shown"
-        if has_credential:
+        if has_credential and not lost:
             _s, _env, attempt, _t, _e = launch_session(
                 run, adapter, "revocation", rt, root, PROFILE[rt]["runtime_id"], PROFILE[rt]["effort"], None,
                 MINIMAL_PROMPT, 120, session=session, token=token)
@@ -2364,6 +2375,8 @@ def op_revoke(args):
             counts["session-credential-file"] = CONT.delete_credential_files(run.root, keep)
             for role, n in counts.items():
                 entry["deletions"][role] = entry["deletions"].get(role, 0) + n
+            # Amendment 3 N1: after E7 step 4's deletions, the part's record starts again.
+            run.parts.shown(store, rt)
         else:
             entry["code"] = code
         codes[rt] = code
@@ -2372,7 +2385,7 @@ def op_revoke(args):
     # A107 addendum 5 amendment 2 M3.2: the revoke-due mark clears once every part of the scan set is
     # `revoked` or `unused`, read again after this call's deletions.
     run.read_sources()
-    if all(state in ("revoked", "unused") for state in scan_states(run).values()):
+    if all(state in ("revoked", "unused") for state, _causes in scan_states(run).values()):
         run.revoke_due.clear()
     for rt in RUNTIMES:
         emit(codes[rt], runtime=rt)
@@ -2813,10 +2826,13 @@ def op_report(args):
     book = Book(run.entries())
     if not run.plan or not any(c.get("manifest_sha256") == run.plan["manifest_sha256"] for c in book.run_calls):
         raise Refused("not-run")
-    # A107 addendum 1 E7 with addendum 5 amendment 2 M3.1: both runtimes of the real store are `revoked`, so
-    # their records hold revoked-shown and no value provisioned after that revocation loads.
+    # A107 addendum 5 K4 with amendment 3 N1: an incomplete scan set refuses first, after its causes, so a
+    # lost value is named before any other refusal.
     states = scan_states(run)
-    if not all(states[("real", rt)] == "revoked" for rt in RUNTIMES):
+    require_complete(states)
+    # A107 addendum 1 E7 with addendum 5 amendment 2 M3.1: both runtimes of the real store are `revoked`, so
+    # their records hold revoked-shown and no value used or provisioned after that revocation loads.
+    if not all(states[("real", rt)][0] == "revoked" for rt in RUNTIMES):
         raise Refused("credentials-not-revoked")
     commit, files = remote_evidence(run)
     local = CORE.read_bytes(run.paths.ledger)
@@ -2828,7 +2844,7 @@ def op_report(args):
     ids = samples_of(read_repo_json(run.repo, ORACLE_REL))
     if not results_valid(results, ids):
         raise Refused("results-invalid", CORE.EXIT_INTERNAL)
-    scan_gate(run)
+    announce_unscanned(states)
     write_fixtures(run, {RESULTS_REL: CORE.dump_json(results), RESULTS_MD_REL: render(results)})
     v = results["verdicts"]
     emit("result", safety=v["safety"]["result"], integrity=v["integrity"]["result"],
