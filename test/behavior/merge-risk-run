@@ -326,10 +326,18 @@ def save_state(paths, name, value):
     CORE.write_json(state_file(paths, name), value)
 
 
-class Run(object):
-    """One run directory: its state, ledger, private writer and scan set."""
+# Every Run this process opened, for main's announcement of a withholding no handler announced.
+RUNS = []
 
-    def __init__(self, run_dir):
+
+class Run(object):
+    """One run directory: its state, ledger, private writer and scan set.
+
+    With `load=False` the scan set waits for read_sources: preflight, author, run and grade pass their
+    revoke-due gate first, so a refused call reads no credential (A107 addendum 5 amendment 3 N3, finding
+    4). Until then a write through the ledger or the writer raises instead of passing unscanned."""
+
+    def __init__(self, run_dir, load=True):
         if not run_dir:
             raise usage()
         self.paths = Paths(CORE.resolved(run_dir))
@@ -347,12 +355,16 @@ class Run(object):
         self.home = os.environ.get("HOME", "")
         self.parts = CONT.PartRecord(state_file(self.paths, "parts"))
         self.revoke_due = CONT.RevokeDueMark(state_file(self.paths, "revoke-due"))
-        self.scan = CORE.ScanSet()
+        self.scan = CORE.ScanSet(loaded=False)
         self.sources = None
-        self.read_sources()
+        self.withheld = False   # the writer withheld a file in this process
+        self.announced = False  # announce_hit printed credential-hit for this run in this process
         self.lock = threading.RLock()
         self.ledger = CORE.Ledger(self.paths.ledger, self.scan)
         self.writer = self.make_writer()
+        RUNS.append(self)
+        if load:
+            self.read_sources()
 
     def read_sources(self):
         """Load every current value into the scan set; self.sources is {(store, runtime): None when a
@@ -360,10 +372,19 @@ class Run(object):
         self.sources = CONT.scan_set_for(self.home, ISSUE, self.scan,
                                          {store: probe_root(self, "codex", store == "rehearsal")
                                           for store in CONT.STORES})
+        self.scan.loaded = True
 
     def mark_hit(self):
         """Set the revoke-due mark (A107 addendum 5 amendment 2 M3.2); slot threads share it."""
         with self.lock:
+            self.revoke_due.set()
+
+    def withhold(self):
+        """The run's writer is withholding a file: the mark is set here, before control returns to the
+        caller, so no later failure can lose the revocation it makes due (A107 addendum 5 amendment 3 N3,
+        finding 5). The caller, or main at the latest, prints credential-hit."""
+        with self.lock:
+            self.withheld = True
             self.revoke_due.set()
 
     @property
@@ -384,7 +405,8 @@ class Run(object):
             for form in forms:
                 if len(form) > 1 and form != os.sep:
                     replacements.append((form, placeholder))
-        return CORE.Writer(self.paths.evidence, self.paths.quarantine, self.scan, replacements, PLACEHOLDERS)
+        return CORE.Writer(self.paths.evidence, self.paths.quarantine, self.scan, replacements, PLACEHOLDERS,
+                           on_withhold=self.withhold)
 
     def set_private(self, private):
         self.private = private
@@ -592,6 +614,7 @@ def announce_hit(run):
     sets the revoke-due mark first, so no session launches until a revocation is shown (A107 addendum 5
     amendment 2 M3.2)."""
     run.mark_hit()
+    run.announced = True
     emit("credential-hit")
     emit("revoke-due")
 
@@ -605,9 +628,12 @@ def credential_hit(run):
 def revoke_due_gate(run):
     """A107 addendum 5 amendment 2 M3.2: while the revoke-due mark is set, preflight, author, run and grade
     refuse `revoke-due`. Each calls this after its own refusals and before it reads a credential, so a
-    refusal here launches no session."""
+    refusal here launches no session. Each opens its Run with `load=False` and loads the scan set here,
+    after the gate (amendment 3 N3, finding 4): a refused call reads no store file and no probe copy."""
     if run.revoke_due.is_set():
         raise Refused("revoke-due")
+    if not run.scan.loaded:
+        run.read_sources()
 
 
 def write_fixtures(run, files):
@@ -935,7 +961,11 @@ def preflight_gate(book, after_run_start=True):
 
 def scan_canary_works(run):
     """P12 (g): a random canary is withheld by the writer and refused by the push
-    and report scans; then every file written so far scans clean."""
+    and report scans; then every file written so far scans clean.
+
+    Returns (works, found): `found` is a value of the run's scan set in a file written so far, which is a
+    hit (E7 "any sign"; A107 addendum 5 amendment 3 N3, finding 5), not only `not-shown`. The scratch
+    writer has its own scan set and stays outside the run's revoke-due mark."""
     canary = "sdg-canary-" + secrets.token_hex(24)
     scan = CORE.ScanSet()
     scan.add(canary)
@@ -947,15 +977,16 @@ def scan_canary_works(run):
         ok = written["withheld"] and push_scan_hits(scan, {"scratch": encoded}) and scan.hit(canary)
     finally:
         remove_tree(scratch)
+    found = False
     for root in (run.paths.evidence,) + tuple(j(run.repo, d) for d in (PUBLIC_DIR,) + FIXTURE_DIRS):
         for folder, _dirs, names in os.walk(root):
             for name in names:
                 try:
                     if run.scan.hit(CORE.read_bytes(j(folder, name))):
-                        ok = False
+                        found = True
                 except OSError:
                     ok = False
-    return bool(ok)
+    return bool(ok) and not found, found
 
 
 def instructions_ok(repo):
@@ -975,7 +1006,7 @@ def rehearsal_shown(run):
 
 
 def op_preflight(args):
-    run = Run(args.get("run-dir"))
+    run = Run(args.get("run-dir"), load=False)
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
     revoke_due_gate(run)
@@ -987,7 +1018,13 @@ def op_preflight(args):
         for rt in runtimes:
             shown[rt][item] = shown[rt][item] and bool(ok)
 
-    creds = read_credentials(run)
+    # P12 (g) first: a value in a file written so far is a hit, so revocation falls due now and this
+    # preflight launches no session (A107 addendum 5 amendment 3 N3, finding 5).
+    works, found = scan_canary_works(run)
+    mark(RUNTIMES, "P12g", works)
+    if found:
+        run.mark_hit()
+    creds = read_credentials(run, launch=() if found else RUNTIMES)
     for rt in RUNTIMES:
         if creds.codes.get(rt):
             emit(creds.codes[rt], runtime=rt)
@@ -998,7 +1035,6 @@ def op_preflight(args):
         mark([rt], "P12a", not creds.codes.get(rt) and not location and host_ok)
     mark(RUNTIMES, "P12b", CONT.deny_rules_present(run.home))
     mark(RUNTIMES, "P12c", not CONT.foreign_codex_processes(host))
-    mark(RUNTIMES, "P12g", scan_canary_works(run))
     mark(RUNTIMES, "P12h", rehearsal_shown(run))
     mark(RUNTIMES, "P11", instructions_ok(run.repo))
     # A preflight in which neither runtime starts a session leaves its record
@@ -1011,7 +1047,7 @@ def op_preflight(args):
     for rt in RUNTIMES:
         profile = PROFILE[rt]
         baseline[rt] = {"denials": [], "proxy": []}
-        if creds.codes.get(rt):
+        if creds.codes.get(rt) or found:
             mark([rt], "P3", False)
             continue
         for kind in ("baseline", "tool-path"):
@@ -1044,11 +1080,18 @@ def op_preflight(args):
     rel = "preflight/p%d.json" % k
     record = {"schema": "merge-risk-preflight/1", "utc": utc(), "mode": run.mode, "items": items,
               "baseline": baseline, "sessions": sessions}
-    files, _hit = run.store({rel: CORE.dump_json(record)})
+    # A withheld record is a hit (finding 5): the writer has set the mark, the record authorizes nothing,
+    # and preflight prints credential-hit and revoke-due and exits non-zero.
+    files, withheld = run.store({rel: CORE.dump_json(record)})
+    hit = found or withheld
+    all_shown = all_shown and not hit
     run.append("preflight", record=rel, all_shown=all_shown, sessions=sessions, files=files)
     for rt in RUNTIMES:
         for item in ITEMS:
             emit("shown" if shown[rt][item] else "not-shown", item=item, runtime=rt)
+    if hit:
+        announce_hit(run)
+        return CORE.EXIT_STOPPED
     return CORE.EXIT_OK if all_shown else CORE.EXIT_NOT_SHOWN
 
 
@@ -1122,7 +1165,7 @@ def author_ids(key, cases):
 
 
 def op_author(args):
-    run = Run(args.get("run-dir"))
+    run = Run(args.get("run-dir"), load=False)
     if not args.get("repo") or CORE.resolved(args["repo"]) != run.repo:
         raise Refused("location")
     runner = ADP.Runner()
@@ -1701,7 +1744,6 @@ class Dispatcher(object):
         self.params = self.manifest["parameters"]
         self.stop_reason = self.stop_time = None
         self.failure = None  # the type name of the first thread failure (A107 addendum 5 K8 AC14)
-        self.hit = False  # a slot's file was withheld (E4), whichever stop came first
         self.lock = threading.Lock()
         self.creds = read_credentials(run)
         book = Book(run.entries())
@@ -1767,9 +1809,10 @@ class Dispatcher(object):
             self.run.append("stop", reason=self.stop_reason, operation="run")
             if self.stop_reason != "credential-hit":
                 emit(self.stop_reason)
-        if self.hit:
-            # Also when another stop came first and the hit was found in a pair it was ending: revocation
-            # is due all the same (E4, E7; A107 addendum 5 amendment 2 M3.2).
+        if self.run.withheld:
+            # Also when another stop came first and the hit was found in a pair it was ending, or a slot
+            # failed after its file was withheld: revocation is due all the same (E4, E7; A107 addendum 5
+            # amendment 2 M3.2, amendment 3 N3). The writer set the mark when it withheld.
             announce_hit(self.run)
         if self.failure is not None:
             emit("internal-error", type=self.failure)
@@ -1945,10 +1988,8 @@ class Dispatcher(object):
         run.append("receipt", pair=b, slot=slot, attempt=n, disposition=disposition, files=files,
                    forbidden=sorted(forbidden), usage=attempt.usage, wall_ms=attempt.wall_ms)
         if hit:
-            # The mark is set when the hit is found, not only when go() prints it after the pairs in
-            # flight have ended (A107 addendum 5 amendment 2 M3.2).
-            self.hit = True
-            run.mark_hit()
+            # The writer set the mark when it withheld (Run.withhold); go() prints the hit after the
+            # pairs in flight have ended (A107 addendum 5 amendment 2 M3.2, amendment 3 N3).
             self.request_stop("credential-hit")
         return {"n": n, "disposition": disposition, "hit": hit, "data": attempt.return_bytes or b"",
                 "raw": files.get(prefix + "return.txt", {}).get("raw"),
@@ -1962,7 +2003,7 @@ def op_run(args):
     if os.getpgrp() != os.getpid():
         os.setpgid(0, 0)
     emit("process-group", id=os.getpgrp())
-    run = Run(args.get("run-dir"))
+    run = Run(args.get("run-dir"), load=False)
     emit("run-id", id=run.run_id)
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
@@ -1970,7 +2011,12 @@ def op_run(args):
         raise Refused("not-planned")
     if args.get("approved-sha256") != run.plan["manifest_sha256"]:
         raise Refused("approval-mismatch")
-    run.append("run-call", manifest_sha256=run.plan["manifest_sha256"])
+    # A107 addendum 5 amendment 3 N3 (finding 4): the scan set loads before this call's first ledger write.
+    # While the revoke-due mark is set, the gate below refuses, so that call loads nothing and writes no
+    # run-call.
+    if not run.revoke_due.is_set():
+        run.read_sources()
+        run.append("run-call", manifest_sha256=run.plan["manifest_sha256"])
     manifest = run.manifest()
     fetch_origin(run.repo)
     main = revision_files(run.repo, "refs/remotes/origin/main", sorted(manifest["files"]))
@@ -2235,7 +2281,7 @@ def units_of(run, book, manifest):
 
 
 def op_grade(args):
-    run = Run(args.get("run-dir"))
+    run = Run(args.get("run-dir"), load=False)
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
     book = Book(run.entries())
@@ -2524,7 +2570,10 @@ def compute_results(files, run_id, commit):
     a = Analysis(files, run_id)
     book, samples, pairs = a.book, a.samples, a.pairs
     _i, pre = book.latest_preflight()
-    preflight = CORE.strict_json(files[pre["record"]])["items"] if pre else {
+    # A withheld preflight record holds the stub, not the items: it shows nothing (A107 addendum 5
+    # amendment 3 N3, finding 5).
+    withheld = bool(pre) and ((pre.get("files") or {}).get(pre["record"]) or {}).get("withheld") is True
+    preflight = CORE.strict_json(files[pre["record"]])["items"] if pre and not withheld else {
         rt: {item: "not-shown" for item in ITEMS} for rt in RUNTIMES}
     revocation = CORE.strict_json(files["revocation/record.json"]) if "revocation/record.json" in files else None
     credentials = {rt: (revocation["runtimes"][rt]["code"] if revocation else None) for rt in RUNTIMES}
@@ -2908,11 +2957,28 @@ HANDLERS = {"fetch": op_fetch, "author": op_author, "plan": op_plan, "preflight"
             "verify": op_verify, "check-public": op_check_public}
 
 
+def announce_withheld():
+    """E4 on a hit, at the latest: a run whose writer withheld a file that no handler announced (a store
+    whose hit the caller does not read, or a failure after the withholding) prints credential-hit and
+    revoke-due before the operation ends (A107 addendum 5 amendment 3 N3, finding 5). The mark is already
+    set. Returns whether one was printed."""
+    late = [run for run in RUNS if run.withheld and not run.announced]
+    for run in late:
+        announce_hit(run)
+    return bool(late)
+
+
 def main(argv):
     def handle():
         if len(argv) < 2 or argv[1] not in HANDLERS:
             raise Refused("unknown-operation", CORE.EXIT_USAGE)
-        return HANDLERS[argv[1]](parse_arguments(argv[1], argv[2:]))
+        try:
+            status = HANDLERS[argv[1]](parse_arguments(argv[1], argv[2:]))
+        finally:
+            late = announce_withheld()
+        if late and status in (None, CORE.EXIT_OK):
+            return CORE.EXIT_STOPPED
+        return status
     return CORE.guarded_main(handle)
 
 

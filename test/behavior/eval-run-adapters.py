@@ -198,12 +198,28 @@ class OfflineAdapter(object):
             os.replace(path + ".tmp", path)
 
     @staticmethod
-    def _credential(script, launch, env):
+    def _provider(script):
+        """seam.md section 3: {runtime: [valid credential]}, or None when the provider_state file is missing,
+        unreadable or not its JSON shape. None is a transport failure for every launch, never a refusal (A107
+        addendum 5 amendment 3 N3, finding 6)."""
         try:
-            provider = CORE.read_json(script["provider_state"])
-        except (OSError, ValueError, KeyError):
-            provider = {}
-        valid = provider.get(launch.runtime, {}).get("valid", [])
+            state = CORE.read_json(script["provider_state"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        if not isinstance(state, dict):
+            return None
+        out = {}
+        for runtime in ("claude", "codex"):
+            entry = state.get(runtime)
+            valid = entry.get("valid") if isinstance(entry, dict) else None
+            if not isinstance(valid, list) or not all(isinstance(v, str) for v in valid):
+                return None
+            out[runtime] = valid
+        return out
+
+    @staticmethod
+    def _credential(provider, launch, env):
+        valid = (provider or {}).get(launch.runtime, [])
         if launch.runtime == "claude":
             value = env.get("CLAUDE_CODE_OAUTH_TOKEN")
         else:
@@ -314,8 +330,9 @@ class OfflineAdapter(object):
 
     def launch(self, launch, env, attempt, sample_kind=None, artifacts=None, stopped=None):
         script = self.script()
-        credential, value = self._credential(script, launch, env)
-        authenticated = credential == "matches"
+        provider = self._provider(script)
+        credential, value = self._credential(provider, launch, env)
+        authenticated = provider is not None and credential == "matches"
         plan = {"model": launch.model, "effort": launch.effort}
         if launch.kind == "reviewer":
             behavior = self.reviewer_behavior(script, launch, sample_kind)
@@ -375,6 +392,11 @@ class OfflineAdapter(object):
                 attempt.auth_refused = True
             if launch.kind == "preflight" and launch.extra.get("baseline"):
                 attempt.records["denials"] = [dict(d) for d in script.get("baseline", {}).get(launch.runtime, [])]
+        if provider is None:
+            # An unavailable provider answers no launch: a transport failure, never a refusal (finding 6).
+            plan.pop("final", None)
+            plan["transport_zero"] = True
+            attempt.auth_refused = False
         argv = [sys.executable, "-I", OFFLINE_SESSION]
         stdin = json.dumps(plan).encode("utf-8")
         attempt.applied = {"template": "offline/1", "model": launch.model, "effort": launch.effort}

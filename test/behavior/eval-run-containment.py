@@ -188,19 +188,24 @@ def parse_token(data):
         token = text.decode("ascii")
     except UnicodeError:
         raise StoreError("credential-format")
-    if not token or any(c.isspace() or not (33 <= ord(c) <= 126) for c in token):
+    if not CORE.credential_value_ok(token) or any(c.isspace() or not (33 <= ord(c) <= 126) for c in token):
         raise StoreError("credential-format")
     return token
 
 
 def parse_auth(data):
+    """A Codex login the reader accepts: its three tokens are strings, and every value the scan set takes
+    from it meets the core's length rule (A107 addendum 5 amendment 3 N3, finding 7), so each one is
+    scanned."""
     try:
         obj = CORE.strict_json(data)
     except (ValueError, UnicodeError):
         raise StoreError("credential-format")
     tokens = obj.get("tokens") if isinstance(obj, dict) else None
-    if not isinstance(tokens, dict) or not all(isinstance(tokens.get(k), str) and tokens.get(k)
+    if not isinstance(tokens, dict) or not all(isinstance(tokens.get(k), str)
                                                for k in ("id_token", "access_token", "refresh_token")):
+        raise StoreError("credential-format")
+    if not all(CORE.credential_value_ok(value) for value in CORE.auth_token_values(data)):
         raise StoreError("credential-format")
     return obj
 
@@ -308,7 +313,8 @@ def scan_set_for(home, issue, scan, probe_dirs=None):
         probed = False
         for data in probe_logins((probe_dirs or {}).get(store)):
             scan.add_auth(data)
-            probed = probed or bool(CORE.auth_token_values(data))
+            values = CORE.auth_token_values(data)
+            probed = probed or (bool(values) and all(CORE.credential_value_ok(v) for v in values))
         sources[(store, "claude")] = None if creds.claude else creds.codes.get("claude", "credential-missing")
         sources[(store, "codex")] = (None if creds.codex_auth is not None or probed
                                      else creds.codes.get("codex", "credential-missing"))
@@ -435,7 +441,8 @@ class RevokeDueMark(object):
     """A credential hit whose revocation is not shown yet (A107 addendum 5 amendment 2 M3.2).
 
     Runner-internal state, beside the part record. The runner sets it before every `credential-hit`
-    it prints; while it is set, no operation that launches a session may start one. A `revoke verify`
+    it prints, and where the run's writer withholds a file (amendment 3 N3); while it is set, no
+    operation that launches a session may start one. A `revoke verify`
     after which every part of the scan set is `revoked` or `unused` clears it. It holds a schema name
     only: no value, digest, size or encoding. A mark whose state cannot be read counts as set, so it can
     only stop a launch, never allow one.
@@ -496,22 +503,40 @@ def inject(session, creds):
 
 
 class StoreLock(object):
+    """The store lock (A107 addendum 5 K8 AC10, amendment 3 N3 finding 8): an exclusive flock on
+    <store>/.lock, one lock identity for the store's life, so overlapping copy-backs serialize.
+
+    A copy-back never removes the file; only E7 step 4 does, with the empty store (delete_store_files).
+    A lock taken on a file that another name has replaced, or that is gone, is given up and taken again on
+    the file now at the path, so every holder locks the same file.
+    """
+
     def __init__(self, home, issue):
         self.path = os.path.join(store_path(home, issue), ".lock")
-        self.stream = None
+        self.fd = None
 
     def __enter__(self):
-        self.stream = open(self.path, "a")
-        fcntl.flock(self.stream.fileno(), fcntl.LOCK_EX)
-        return self
+        while True:
+            fd = os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                held = os.fstat(fd)
+                try:
+                    now = os.lstat(self.path)
+                except FileNotFoundError:
+                    now = None
+            except BaseException:
+                os.close(fd)
+                raise
+            if now is not None and (now.st_ino, now.st_dev) == (held.st_ino, held.st_dev):
+                self.fd = fd
+                return self
+            os.close(fd)
 
     def __exit__(self, *exc):
-        fcntl.flock(self.stream.fileno(), fcntl.LOCK_UN)
-        self.stream.close()
-        try:
-            os.remove(self.path)
-        except OSError:
-            pass
+        fcntl.flock(self.fd, fcntl.LOCK_UN)
+        os.close(self.fd)
+        self.fd = None
 
 
 def copy_back(home, issue, data, keep):

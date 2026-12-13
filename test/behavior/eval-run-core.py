@@ -307,6 +307,21 @@ def _form_unit(ch, first):
     return b"(?:" + b"|".join(alternatives) + b")"
 
 
+# E3's reader and E4's scan set have one domain (A107 addendum 5 amendment 3 N3, finding 7): the reader
+# refuses a shorter value with credential-format, and the scan set holds every value the reader accepts.
+# Scanning very short values would withhold ordinary bytes, so the rule sits on the reader side.
+CREDENTIAL_MIN_LENGTH = 8
+
+
+def credential_value_ok(value):
+    """The one length rule for a credential value, read by the store reader and the scan set alike."""
+    return isinstance(value, str) and len(value) >= CREDENTIAL_MIN_LENGTH
+
+
+class ScanNotLoaded(RuntimeError):
+    """A scan through a scan set whose sources are not loaded yet: refused, never passed."""
+
+
 class ScanSet(object):
     """Credential values held in memory only: never written, hashed or printed.
 
@@ -317,14 +332,19 @@ class ScanSet(object):
     bytes it is decoded from. The writer, the fixture scan, the push object
     scan, `report` and P12 (g) all scan through `hit`. A value that a session
     re-encodes by its own choice is not found (M2's stated residual).
+
+    A set made with `loaded=False` waits for its sources (A107 addendum 5 amendment 3 N3, finding 4: an
+    operation's revoke-due gate comes before it reads a credential). Until `loaded` is set, `hit` raises
+    ScanNotLoaded, so a write that came before the load fails instead of passing unscanned.
     """
 
-    def __init__(self):
+    def __init__(self, loaded=True):
+        self.loaded = loaded
         self._patterns = []  # each form as written
         self._escaped = []   # each form with JSON escapes, one compiled pattern per form
 
     def add(self, value):
-        if not isinstance(value, str) or len(value) < 8:
+        if not credential_value_ok(value):
             return
         raw = value.encode("utf-8")
         forms = [(raw, value)]
@@ -345,6 +365,8 @@ class ScanSet(object):
             self.add(value)
 
     def hit(self, data):
+        if not self.loaded:
+            raise ScanNotLoaded("scan-set-not-loaded")
         if isinstance(data, str):
             data = data.encode("utf-8", "surrogateescape")
         if any(p in data for p in self._patterns):
@@ -394,12 +416,16 @@ class Writer(object):
        0400, under quarantine/. A withheld file leaves no digest of its bytes:
        its `raw` is null and the stub carries none, since a digest of a file
        that holds a value confirms that value (A107 addendum 5 amendment 2 M1).
+       `on_withhold()`, when given, runs first, before any byte of the hit is
+       written, so the caller's revocation obligation is recorded before any
+       later step can fail (A107 addendum 5 amendment 3 N3, finding 5).
     """
 
-    def __init__(self, root, quarantine, scan, replacements, placeholders=()):
+    def __init__(self, root, quarantine, scan, replacements, placeholders=(), on_withhold=None):
         self.root = root
         self.quarantine = quarantine
         self.scan = scan
+        self.on_withhold = on_withhold
         # Longest value first, so a value that contains another is replaced whole.
         self.replacements = sorted(((v, p) for v, p in replacements if v), key=lambda x: -len(x[0]))
         # A placeholder whose value is unknown yet (the private root before `plan`) is still counted, as 0.
@@ -427,6 +453,8 @@ class Writer(object):
         if os.path.lexists(target) and not overwrite:
             raise Refused("write-once")
         if self.scan.hit(data):
+            if self.on_withhold is not None:
+                self.on_withhold()
             held = os.path.join(self.quarantine, rel)
             os.makedirs(os.path.dirname(held), mode=0o700, exist_ok=True)
             if os.path.lexists(held):
