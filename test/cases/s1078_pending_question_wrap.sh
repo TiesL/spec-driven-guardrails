@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # S1078 — Pending workflow changes show the whole question, as the register promises.
 # Covers: F3
+#
+# Amended by #1047 (Decision 59 = B): the answered fixture row of process-model-choice is at (meaning v4), its current version, so it stays a current answer.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -23,7 +25,7 @@ cat > "$project/WORKFLOW-ADOPTION.md" <<'ANS'
 | Change | Answer | Date | Notes |
 |---|---|---|---|
 | process-multi-agent-roles | yes | 2026-01-01 | (meaning v4) |
-| process-model-choice | yes | 2026-01-01 | (meaning v3) |
+| process-model-choice | yes | 2026-01-01 | (meaning v4) |
 | process-grilling-codebase-design-skills | no | 2026-01-01 | |
 | release-branch-workflow | yes | 2026-01-01 | (meaning v2) |
 ANS

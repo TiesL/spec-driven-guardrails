@@ -11,7 +11,8 @@ changes="$TEST_REPO_ROOT/CHANGES.md"
 [ "$(changes_meaning_version process-multi-agent-roles "$changes")" = 4 ] || fail 'multi-agent meaning must be v4'
 # #735 (A97 "Meaning versions", addendum 4 finding 3): both moved up one version, once: review 4 to 5, model-choice 2 to 3.
 [ "$(changes_meaning_version quality-review-before-merge "$changes")" = 5 ] || fail 'review meaning must be v5 (#735)'
-[ "$(changes_meaning_version process-model-choice "$changes")" = 3 ] || fail 'model-choice meaning must be v3 (#735)'
+# #1047 (Decision 59 = B; A96 addendum 1 Decision 8): process-model-choice moves 3 to 4 for the Review provider order; quality-review-before-merge stays 5.
+[ "$(changes_meaning_version process-model-choice "$changes")" = 4 ] || fail 'model-choice meaning must be v4 (#1047, Decision 59)'
 v2_out="$(section "$changes" process-multi-agent-roles)"; has 'inline-only'; has '<'; has '>'; has 'stage-selection'; has 'epic stage-inheritance obligations'; has '#427'; has '#663'; has '#645'; has '#646'; has 'inert'; has 'enabled:false'
 v2_out="$(section "$changes" quality-review-before-merge)"; has 'column 0'; has 'control'; has '"'; has '<'; has '>'
 v2_out="$(grep '^| process-multi-agent-roles ' "$TEST_REPO_ROOT/WORKFLOW-ADOPTION.md")"; has '(meaning v2)'; has '#427'; has '(meaning v4)'
