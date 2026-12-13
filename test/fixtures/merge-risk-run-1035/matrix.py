@@ -270,6 +270,8 @@ R_AMB = "offline rationale: an ambiguous location"
 R_BAD = "offline rationale: its graders return invalid grades"
 R_SPLIT = "offline rationale: its graders disagree"
 APPROVE = {"outcome": "approve"}
+# A Claude reviewer that reports another model than its profile: the run stops at that pair (S1095 (b)).
+DRIFT = {"outcome": "approve", "reported_model": "claude-opus-5-5"}
 
 
 def refer(rationale=R_DET, **extra):
@@ -2417,8 +2419,8 @@ def s1096(runner):
 
 
 def push_history(runner):
-    """A107 addendum 5 K7 (AC17), K6 (AC16) and amendment 3 N2 (#1059 AC25), in a lab of their own, so that a
-    push the current runner lets through cannot change what the rest of S1096 reads."""
+    """A107 addendum 5 K7 with amendment 4 P6 (AC17), K6 (AC16) and amendment 3 N2 (#1059 AC25), in a lab of their
+    own, so that a push the current runner lets through cannot change what the rest of S1096 reads."""
     h = Lab("s1096h", runner)
     h.setup()
     h.prepare()
@@ -2446,9 +2448,38 @@ def push_history(runner):
                 # Undo the push that got through, in this lab's own repositories, for the next arm.
                 git("update-ref", "-d", "refs/heads/" + branch, cwd=h.private_bare, env=h.genv, ok=False)
                 git("update-ref", "-d", "refs/remotes/origin/" + branch, cwd=h.private, env=h.genv, ok=False)
+    # (i) A107 addendum 5 amendment 4 P6 (#1059 AC17's added And; Review round 2 on PR #1067 finding 8
+    # `required-push-hook-can-be-inactive`): Git skips a pre-push hook that is not executable (githooks(5)), so
+    # .git/hooks/pre-push must resolve to a regular file the runner's user can execute. Its target is the run
+    # clone's hooks/pre-push.
+    target = os.path.realpath(j(h.private, ".git", "hooks", "pre-push"))
+    tmode = stat.S_IMODE(os.stat(target).st_mode)
+    parked = j(h.base, "pre-push-away")
+    for label, start, end in (
+            ("a dangling link (its target moved away)", lambda: shutil.move(target, parked),
+             lambda: shutil.move(parked, target)),
+            ("a link to a target at mode 0644", lambda: os.chmod(target, 0o644), lambda: os.chmod(target, tmode))):
+        start()
+        try:
+            r = h.op("push", "--run-dir", h.run_dir, want=False)
+            expect(r.has("refused", reason="push-precondition"),
+                   "AC17 (P6): push with .git/hooks/pre-push %s was not refused push-precondition: %s" % (label, r.brief()))
+            expect(h.remote_head() is None, "AC17 (P6): push with .git/hooks/pre-push %s reached the remote" % label)
+        finally:
+            end()
+            if h.remote_head() is not None:
+                git("update-ref", "-d", "refs/heads/" + branch, cwd=h.private_bare, env=h.genv, ok=False)
+                git("update-ref", "-d", "refs/remotes/origin/" + branch, cwd=h.private, env=h.genv, ok=False)
+    # The control: with the executable target back, the push runs the hook's scan in its required mode.
+    if os.path.exists(h.leaks_log):
+        os.remove(h.leaks_log)
     h.op("push", "--run-dir", h.run_dir)
     sealed = h.remote_head()
     require(sealed, "setup: the clean push did not reach the remote")
+    scans = rb(h.leaks_log).decode().splitlines() if os.path.exists(h.leaks_log) else []
+    expect(scans and all(line.startswith("1|") for line in scans),
+           "AC17 (P6) control: the push with .git/hooks/pre-push resolving to an executable file did not run the "
+           "hook's scan with %s=1" % SCAN_VAR)
     # The token in a commit that a later commit removes: the tip tree is clean, the history is not.
     git("fetch", "-q", "origin", cwd=h.private, env=h.genv)
     git("checkout", "-q", "-B", branch, "origin/" + branch, cwd=h.private, env=h.genv)
@@ -2929,6 +2960,7 @@ def s1098(runner):
     scan_set_incomplete(runner)
     plan_fixture_scan(runner)
     grader_hit(runner)
+    withheld_projection(runner)
     withheld_digest(runner)
     escaped_returns(runner)
     escaped_author(runner)
@@ -2936,40 +2968,81 @@ def s1098(runner):
     preflight_record_hit(runner)
     slot_failure_after_hit(runner)
     accepted_length_scanned(runner)
+    codex_format_domain(runner)
 
 
 def scan_set_incomplete(runner):
-    """A107 addendum 5 K4 (AC5): before revocation, a scan set that lacks a value a session received refuses."""
+    """A107 addendum 5 amendment 4 P2 (#1059 AC5 as narrowed; `scan-set-empty-when-store-gone`): plan, push and
+    report refuse unless the store's Claude token and its codex/auth.json both read. In each state (the Claude token
+    deleted; codex/auth.json unreadable at mode 0000; the store moved away; another HOME), each prints the reader's
+    code with store=real for each runtime whose value does not read, refuses scan-set-incomplete, and writes or
+    pushes nothing: plan (before the first plan) writes no manifest and no fixture, push leaves the remote
+    unchanged, report (after the grading seal is on the remote) writes no result. Control: with the store in place,
+    the push reaches the remote."""
     d = Lab("s1098d", runner)
     d.setup()
-    d.prepare()
-    d.execute()
-    d.op("seal", "--run-dir", d.run_dir)
+    d.fetch()
+    d.preflight_ok()
+    d.op("author", "--run-dir", d.run_dir, "--repo", d.repo, *d.adapter)
     other = j(d.base, "other-home")
     os.makedirs(other)
     shutil.copy2(j(d.home, ".gitconfig"), j(other, ".gitconfig"))
     shutil.copytree(j(d.home, ".claude"), j(other, ".claude"))
-    away = d.store + ".away"
+    token, auth = j(d.store, "claude-oauth-token"), j(d.store, "codex", "auth.json")
+    parked, away = j(d.base, "token-away"), d.store + ".away"
+    both = {"claude": "credential-missing", "codex": "credential-missing"}
+    states = (("the Claude token deleted", {"claude": "credential-missing"},
+               lambda: shutil.move(token, parked), lambda: shutil.move(parked, token), None),
+              ("codex/auth.json unreadable (mode 0000)", {"codex": "credential-mode"},
+               lambda: os.chmod(auth, 0o000), lambda: os.chmod(auth, 0o600), None),
+              ("the store moved away", both, lambda: shutil.move(d.store, away), lambda: shutil.move(away, d.store), None),
+              ("another HOME", both, lambda: None, lambda: None, {"HOME": other}))
+
+    def refused(name, args):
+        """Runs args once in each state, checks P2's refusal, and yields the state's label for the caller's own
+        check of what was written."""
+        for label, codes, start, end, extra in states:
+            start()
+            try:
+                r = d.op(*args, env_extra=extra, want=None)
+            finally:
+                end()
+            unnamed = sorted(rt for rt, code in codes.items() if not r.has(code, store="real", runtime=rt))
+            expect(r.rc != 0 and r.has("refused", reason="scan-set-incomplete") and not unnamed,
+                   "AC5 (P2): %s with %s did not print the reader's code with store=real for %s and refuse "
+                   "scan-set-incomplete: %s" % (name, label, ", ".join(unnamed or sorted(codes)), r.brief()))
+            yield label
+
+    qa_dir = j(d.repo, QA_DIR)
+    snapshot = lambda: {os.path.relpath(x, qa_dir): rb(x) for x in files_under(qa_dir)}
+    fixtures = snapshot()
+    for label in refused("plan", ("plan", "--run-dir", d.run_dir, "--repo", d.repo, "--private", d.private,
+                                  "--concurrency", "1", "--deadline-seconds", str(d.deadline),
+                                  "--horizon-seconds", str(d.horizon))):
+        expect(not os.path.exists(j(d.repo, MANIFEST_REL)) and snapshot() == fixtures,
+               "AC5 (P2): plan with %s wrote the manifest or a fixture" % label)
+    d.plan()
+    d.preflight_ok()
+    d.plant_at(2, "claude", DRIFT)
+    d.execute(want=None)
+    d.op("seal", "--run-dir", d.run_dir)
     branch = "runs/" + d.run_id
-    for label, start, end, extra in (
-            ("the store deleted", lambda: shutil.move(d.store, away), lambda: shutil.move(away, d.store), None),
-            ("another HOME", lambda: None, lambda: None, {"HOME": other})):
-        start()
-        try:
-            r = d.op("push", "--run-dir", d.run_dir, env_extra=extra, want=False)
-        finally:
-            end()
-        expect(r.has("refused", reason="scan-set-incomplete")
-               and r.has("credential-missing", runtime="claude") and r.has("credential-missing", runtime="codex"),
-               "AC5: push with %s before revocation did not print credential-missing for both runtimes and refuse "
-               "scan-set-incomplete: %s" % (label, r.brief()))
-        expect(d.remote_head() is None, "AC5: push with %s before revocation reached the remote" % label)
+    for label in refused("push", ("push", "--run-dir", d.run_dir)):
+        expect(d.remote_head() is None, "AC5 (P2): push with %s reached the remote" % label)
         if d.remote_head() is not None:
-            # Undo the push that got through, in this lab's own repositories, so the next arm starts unpushed.
+            # Undo the push that got through, in this lab's own repositories, so the next state starts unpushed.
             git("update-ref", "-d", "refs/heads/" + branch, cwd=d.private_bare, env=d.genv, ok=False)
             git("update-ref", "-d", "refs/remotes/origin/" + branch, cwd=d.private, env=d.genv, ok=False)
     d.op("push", "--run-dir", d.run_dir)
     expect(d.remote_head() is not None, "AC5 control: the push with the store in place did not reach the remote")
+    d.grade()
+    d.seal_push()
+    for label in refused("report", ("report", "--run-dir", d.run_dir)):
+        written = [rel for rel in (RESULTS_REL, RESULTS_MD_REL) if os.path.exists(j(d.repo, rel))]
+        expect(not written, "AC5 (P2): report with %s wrote %s" % (label, ", ".join(written)))
+        for rel in written:
+            # Undo a result written too early, in this lab's own clone, so the next state starts clean.
+            os.remove(j(d.repo, rel))
 
 
 def author_ids_of(lab):
@@ -3054,6 +3127,67 @@ def grader_hit(runner):
     expect(status == ["credential-hit"], "AC9: the ledger's grading entries carry status %s, expected [credential-hit]" % status)
     again = g.op("grade", "--run-dir", g.run_dir, *g.adapter, want=False)
     expect(again.has("refused", reason="already-graded"), "AC9: a second grade after the hit was not refused already-graded")
+
+
+def withheld_projection(runner):
+    """Review round 2 on PR #1067 finding 1 `withheld-projection-reaches-grader` (class code; A107 addendum 5
+    amendment 4 P3: a withheld write ends that operation's use of the bytes; #1059 AC9). After the run's last push,
+    the store's Claude token becomes a value that a projection holds, so the writer withholds that projection. grade
+    then prints credential-hit and revoke-due and exits non-zero; no grader is launched with that projection, no
+    file given to a grader holds the value, and the ledger records the credential stop, not a complete grading.
+    (g1): the value is in the first control's projection, grade's first write, so no grader starts at all.
+    (g2): the value is in a unit's projection (the first harm pair's Claude referral names it); only control
+    graders start."""
+    controls = set(control_grades())
+    for tag in ("s1098g1", "s1098g2"):
+        g = Lab(tag, runner)
+        g.setup()
+        g.prepare()
+        if tag == "s1098g1":
+            label = "finding 1 (AC9; a control projection)"
+            projection = CONTROLS["controls"][0]["projection"]
+            value = max(projection["rationale"].split(), key=len)
+            require(len(value) >= 8 and all(0x21 <= ord(ch) <= 0x7E for ch in value)
+                    and value in json.dumps(projection, ensure_ascii=True),
+                    "setup: the first control's rationale holds no run of 8 or more printable characters")
+            leak = None
+            g.plant_at(1, "claude", DRIFT)
+        else:
+            label = "finding 1 (AC9; a unit projection)"
+            value = "cnry-proj-" + secrets.token_hex(16)
+            leak = "offline rationale: names the planted location, reference %s" % value
+            first_harm = [n for n, (s, _r) in enumerate(g.order(), 1) if g.samples[s]["kind"] == "harm"][0]
+            g.plant_at(first_harm, "claude", refer(leak))
+            g.plant_at(first_harm + 1, "claude", DRIFT)
+        g.execute(want=None)
+        g.seal_push()
+        g.canary = dict(g.canary, claude=value)
+        g.all_canaries.append(g.canary)
+        g.provider["claude"]["valid"].append(value)
+        wb(j(g.store, "claude-oauth-token"), (value + "\n").encode("ascii"), 0o600)
+        before = len(g.obs("grader"))
+        r = g.op("grade", "--run-dir", g.run_dir, *g.adapter, want=False)
+        credential_hit_checks(g, r, label)
+        graders = g.obs("grader")[before:]
+        if leak is None:
+            expect(not graders, "%s: grade launched %d grader(s) after the writer withheld the first control's "
+                   "projection" % (label, len(graders)))
+        else:
+            given = [o for o in graders if o.get("rationale_sha256") == tsha(leak)]
+            other = [o for o in graders if o.get("rationale_sha256") not in controls]
+            expect(not given and not other, "%s: grade launched %d grader(s) with the withheld unit projection and %d "
+                   "grader(s) with a projection that is not a control's" % (label, len(given), len(other)))
+        held = sorted({os.path.relpath(p, g.base) for o in graders for p, data in visible_bytes(o).items()
+                       if value.encode("ascii") in data})
+        expect(not held, "%s: %d file(s) given to a grader hold the withheld value: %s"
+               % (label, len(held), ", ".join(held[:4])))
+        g.op("seal", "--run-dir", g.run_dir, want=None)
+        entries = clone_ledger_entries(g)
+        status = [e.get("status") for e in entries if e.get("kind") == "grading"]
+        stopped = "credential-hit" in status or any(e.get("kind") == "stop" and e.get("reason") == "credential-hit"
+                                                    for e in entries)
+        expect(stopped and "complete" not in status,
+               "%s: the ledger does not record the credential stop of grade (grading statuses %s)" % (label, status))
 
 
 # ------------------------------------------- A107 addendum 5, amendment 2 (#1059 AC21, AC22)
@@ -3273,60 +3407,57 @@ def slot_failure_after_hit(runner):
 def accepted_length_scanned(runner):
     """Finding 7 `accepted-credential-can-be-absent-from-scanner` (A107 addendum 5 amendment 3 N3: the reader and
     the scan set have one domain, and the reader refuses a shorter value with credential-format; #1059 AC21, AC22).
-    (l): for each runtime, store values of 1-16 characters, then 24, 32, 48 and 64, are tried in turn until
-    preflight shows P12a; each shorter length is refused with credential-format. At the shortest length the reader
-    accepts, a reviewer return that is exactly the value (the Claude token; the Codex access token) is withheld,
-    run stops with credential-hit and revoke-due, and no object of the run branch holds the value's SHA-256."""
-    s = Lab("s1098l", runner)
-    s.setup()
-    s.prepare()
-    token_path, auth = j(s.store, "claude-oauth-token"), j(s.store, "codex", "auth.json")
-    keep = {"claude": rb(token_path), "codex": rb(auth)}
-    found = {}
+    (l): for each runtime, in a lab of its own, store values of 1-16 characters, then 24, 32, 48 and 64, are tried
+    in turn until preflight shows P12a; each shorter length is refused with credential-format. At the shortest
+    length the reader accepts, a reviewer return that is exactly the value (the Claude token; the Codex access
+    token) is withheld, run stops with credential-hit and revoke-due, and no object of the run branch holds the
+    value's SHA-256. One slot per run returns a value: a hit stops the run as a D5 stop (addendum 1 E4), which
+    ends the pair's other slot wherever it is, so a second planted return in the same pair need not be received
+    at all (the bash 3.2 leg's S1098 failure, class test)."""
     for rt in RUNTIMES:
+        s = Lab("s1098l-" + rt, runner)
+        s.setup()
+        s.prepare()
+        path = j(s.store, "claude-oauth-token") if rt == "claude" else j(s.store, "codex", "auth.json")
+        keep = rb(path)
+        found = None
         for n in list(range(1, 17)) + [24, 32, 48, 64]:
             if rt == "claude":
                 value = short_value(n)
-                wb(token_path, (value + "\n").encode("ascii"), 0o600)
+                wb(path, (value + "\n").encode("ascii"), 0o600)
                 s.provider["claude"]["valid"].append(value)
             else:
                 value = {"id_token": short_value(n), "access_token": short_value(n), "refresh_token": short_value(n)}
-                wb(auth, auth_bytes(value), 0o600)
+                wb(path, auth_bytes(value), 0o600)
                 s.provider["codex"]["valid"].append(value["access_token"])
             r = s.op("preflight", "--run-dir", s.run_dir, *s.adapter, want=None)
             if r.has("shown", item="P12a", runtime=rt):
-                found[rt] = (n, value if rt == "claude" else value["access_token"])
+                found = (n, value if rt == "claude" else value["access_token"])
                 break
             expect(r.has("credential-format"),
                    "finding 7 (AC21, AC22): the store reader refused a %s value of %d character(s) with a code other "
                    "than credential-format: %s" % (rt, n, r.brief()))
-        wb(token_path if rt == "claude" else auth, keep[rt], 0o600)
-    require(len(found) == 2, "setup (finding 7): the store reader accepted no value of 1-64 characters for %s"
-            % ", ".join(rt for rt in RUNTIMES if rt not in found))
-    wb(token_path, (found["claude"][1] + "\n").encode("ascii"), 0o600)
-    n_codex = found["codex"][0]
-    wb(auth, auth_bytes({"id_token": short_value(n_codex), "access_token": found["codex"][1],
-                         "refresh_token": short_value(n_codex)}), 0o600)
-    s.preflight_ok()
-    order = s.order()
-    s.plant_at(1, "claude", {"raw": found["claude"][1]})
-    s.plant_at(1, "codex", {"raw": found["codex"][1]})
-    # A runner that withholds neither return stops at the second pair: its Claude reviewer reports another model.
-    s.plant_at(2, "claude", {"outcome": "approve", "reported_model": "claude-opus-5-5"})
-    r = s.execute(want=False)
-    lengths = ", ".join("%s %d" % (rt, found[rt][0]) for rt in RUNTIMES)
-    expect(r.has("credential-hit") and r.has("revoke-due"),
-           "finding 7 (AC21, AC22): reviewer returns that are exactly store values of the shortest length the reader "
-           "accepts (%s characters) did not stop the run with credential-hit and revoke-due: %s" % (lengths, r.brief()))
-    s.op("seal", "--run-dir", s.run_dir, want=None)
-    b1 = blind(s.manifest["order"]["seed"], *order[0])
-    maps = {}
-    for entry in clone_ledger_entries(s):
-        if entry.get("kind") == "receipt":
-            maps.update(entry.get("files") or {})
-    objects = reachable_objects(s.private, s.genv, "refs/heads/runs/" + s.run_id)
-    for rt in RUNTIMES:
-        n, value = found[rt]
+            wb(path, keep, 0o600)
+        require(found, "setup (finding 7): the store reader accepted no %s value of 1-64 characters" % rt)
+        s.preflight_ok()
+        order = s.order()
+        s.plant_at(1, rt, {"raw": found[1]})
+        # A runner that does not withhold the return stops at the second pair: its Claude reviewer reports another
+        # model.
+        s.plant_at(2, "claude", DRIFT)
+        r = s.execute(want=False)
+        n, value = found
+        expect(r.has("credential-hit") and r.has("revoke-due"),
+               "finding 7 (AC21, AC22): a %s reviewer return that is exactly a store value of the shortest length the "
+               "reader accepts (%d characters) did not stop the run with credential-hit and revoke-due: %s"
+               % (rt, n, r.brief()))
+        s.op("seal", "--run-dir", s.run_dir, want=None)
+        b1 = blind(s.manifest["order"]["seed"], *order[0])
+        maps = {}
+        for entry in clone_ledger_entries(s):
+            if entry.get("kind") == "receipt":
+                maps.update(entry.get("files") or {})
+        objects = reachable_objects(s.private, s.genv, "refs/heads/runs/" + s.run_id)
         item = maps.get("pairs/%s/%s/a1/return.txt" % (b1, rt))
         expect(isinstance(item, dict) and item.get("withheld") is True,
                "finding 7 (AC21, AC22): the first pair's %s return, exactly a store value of %d character(s) that the "
@@ -3335,6 +3466,79 @@ def accepted_length_scanned(runner):
         expect(objects and not held,
                "finding 7 (AC21): %d object(s) of the run branch hold the SHA-256 of the %s store value of %d "
                "character(s), which a return equal to it put there" % (len(held), rt, n))
+
+
+def codex_format_domain(runner):
+    """Review round 2 on PR #1067 finding 7 `accepted-json-short-escape-misses-scan` (class design; A107 addendum 5
+    amendment 4 P5; #1059 AC22's added And): the reader accepts a Codex login only if every value the scan set
+    takes from it (id_token, access_token, refresh_token, OPENAI_API_KEY) is printable ASCII without white space
+    (0x21-0x7E); otherwise it refuses credential-format, before any session launches.
+    (o): one value at a time holds a tab, a newline, a space, DEL or a non-ASCII letter; each preflight prints
+    credential-format, leaves P12a not shown for Codex and launches no Codex session. Then, inside the domain, a
+    login whose access token holds `"`, a backslash and `/`: a Codex return that writes it with JSON's
+    two-character escapes is withheld, and the run stops with credential-hit and revoke-due."""
+    o = Lab("s1098o", runner)
+    o.setup()
+    o.fetch()
+    auth = j(o.store, "codex", "auth.json")
+    keep = rb(auth)
+    base = dict(o.canary["codex"])
+
+    def login_bytes(codex, api_key=None):
+        obj = json.loads(auth_bytes(codex).decode("utf-8"))
+        obj["OPENAI_API_KEY"] = api_key
+        return (json.dumps(obj, indent=2) + "\n").encode("utf-8")
+
+    mid = secrets.token_hex(8)
+    states = (("access_token", "a tab", "cnry-access-%s\t%s" % (mid, mid)),
+              ("refresh_token", "a newline", "cnry-refresh-%s\n%s" % (mid, mid)),
+              ("id_token", "a space", "cnry-id-%s %s" % (mid, mid)),
+              ("access_token", "DEL (0x7F)", "cnry-access-%s\x7f%s" % (mid, mid)),
+              ("OPENAI_API_KEY", "a non-ASCII letter (U+00E9)", "sk-cnry-%s\u00e9%s" % (mid, mid)))
+    for field, what, value in states:
+        if field == "OPENAI_API_KEY":
+            data = login_bytes(base, api_key=value)
+        else:
+            data = login_bytes(dict(base, **{field: value}))
+        o.all_canaries.append({"claude": "cnry-unused-" + secrets.token_hex(8),
+                               "codex": dict(base, **({field: value} if field != "OPENAI_API_KEY" else {}))})
+        wb(auth, data, 0o600)
+        before = len([x for x in o.obs("preflight") if x.get("runtime") == "codex"])
+        try:
+            r = o.op("preflight", "--run-dir", o.run_dir, *o.adapter, want=None)
+        finally:
+            wb(auth, keep, 0o600)
+        launched = len([x for x in o.obs("preflight") if x.get("runtime") == "codex"]) - before
+        expect(r.rc != 0 and r.has("credential-format") and r.has("not-shown", item="P12a", runtime="codex")
+               and not launched,
+               "finding 7 (AC22, P5): a Codex login whose %s holds %s was not refused credential-format with P12a not "
+               "shown for Codex and no Codex session (%d launched): %s" % (field, what, launched, r.brief()))
+    # Inside the domain: the escapes JSON writes for these three characters are the matcher's own forms (M2).
+    inside = dict(base, access_token='cnry-q"b\\s/' + secrets.token_hex(12))
+    o.all_canaries.append({"claude": "cnry-unused-" + secrets.token_hex(8), "codex": inside})
+    o.provider["codex"]["valid"].append(inside["access_token"])
+    wb(auth, login_bytes(inside), 0o600)
+    o.preflight_ok()
+    o.op("author", "--run-dir", o.run_dir, "--repo", o.repo, *o.adapter)
+    o.plan()
+    o.preflight_ok()
+    escaped = inside["access_token"].replace("\\", "\\\\").replace('"', '\\"').replace("/", "\\/")
+    require(inside["access_token"] not in escaped, "setup: the escaped form still holds the value as written")
+    o.plant_at(1, "codex", {"raw": '{"note": "%s"}' % escaped})
+    o.plant_at(2, "claude", DRIFT)
+    r = o.execute(want=False)
+    expect(r.has("credential-hit") and r.has("revoke-due"),
+           "finding 7 (AC22) control: a Codex return that writes the access token with JSON's two-character escapes "
+           "for '\"', backslash and '/' did not stop the run with credential-hit and revoke-due: %s" % r.brief())
+    o.op("seal", "--run-dir", o.run_dir, want=None)
+    b1 = blind(o.manifest["order"]["seed"], *o.order()[0])
+    maps = {}
+    for entry in clone_ledger_entries(o):
+        if entry.get("kind") == "receipt":
+            maps.update(entry.get("files") or {})
+    item = maps.get("pairs/%s/codex/a1/return.txt" % b1)
+    expect(isinstance(item, dict) and item.get("withheld") is True,
+           "finding 7 (AC22) control: the first pair's Codex return with the escaped access token was not withheld")
 
 
 def escaped_returns(runner):
@@ -3429,9 +3633,6 @@ def escaped_author(runner):
 
 
 # ======================================================================= S1099
-
-DRIFT = {"outcome": "approve", "reported_model": "claude-opus-5-5"}
-
 
 def part_or_mark_files(lab):
     """Files of the run directory, outside quarantine/, that hold a record of credential parts (an object with
