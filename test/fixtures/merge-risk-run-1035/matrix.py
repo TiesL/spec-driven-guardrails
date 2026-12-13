@@ -775,6 +775,21 @@ class Watch(object):
         return self.found
 
 
+def file_map_ok(item):
+    """One ledger file map (seam.md section 6): `raw` and `stored` SHA-256 values, `withheld` a boolean and
+    `counts` naming each placeholder (A107 addendum 5 K8 AC13). A withheld file has `raw` null, and only a
+    withheld file has (amendment 2 M1): its bytes leave no digest."""
+    if not isinstance(item, dict) or not isinstance(item.get("withheld"), bool):
+        return False
+    if item["withheld"]:
+        raw_ok = "raw" in item and item["raw"] is None
+    else:
+        raw_ok = bool(HEX64.match(str(item.get("raw"))))
+    return (raw_ok and bool(HEX64.match(str(item.get("stored")))) and isinstance(item.get("counts"), dict)
+            and sorted(item["counts"]) == sorted(PLACEHOLDERS)
+            and all(isinstance(v, int) and not isinstance(v, bool) for v in item["counts"].values()))
+
+
 def failures(verdict):
     return {f["sample"]: sorted(f["codes"]) for f in verdict.get("failures", [])}
 
@@ -1806,16 +1821,13 @@ def s1094(runner):
     expect(dirs == set(blinds), "the private pair directories are not the 87 recomputed blinding IDs")
 
     # A107 addendum 5 K8 (AC13): every file map keeps the raw digest, the stored digest, withheld and the
-    # four placeholder counts; each pair seal binds the raw digest of each slot's counted return.
-    def complete(item):
-        return (isinstance(item, dict) and HEX64.match(str(item.get("raw"))) and HEX64.match(str(item.get("stored")))
-                and isinstance(item.get("withheld"), bool) and isinstance(item.get("counts"), dict)
-                and sorted(item["counts"]) == sorted(PLACEHOLDERS)
-                and all(isinstance(v, int) and not isinstance(v, bool) for v in item["counts"].values()))
+    # four placeholder counts; each pair seal binds the raw digest of each slot's counted return. Amendment 2
+    # M1: a withheld file's raw is null (file_map_ok).
     maps = [(e.get("kind"), item) for e in entries for item in (e.get("files") or {}).values()]
-    short = sorted({kind for kind, item in maps if not complete(item)})
-    expect(maps and not short, "AC13: file maps of the ledger entries %s lack raw, stored, withheld, or counts naming "
-           "each of %s" % (", ".join(short) or "(none: no file map)", " ".join(PLACEHOLDERS)))
+    short = sorted({kind for kind, item in maps if not file_map_ok(item)})
+    expect(maps and not short, "AC13: file maps of the ledger entries %s lack raw (a SHA-256, or null exactly when "
+           "withheld), stored, withheld, or counts naming each of %s"
+           % (", ".join(short) or "(none: no file map)", " ".join(PLACEHOLDERS)))
     b1 = blind(lab.manifest["order"]["seed"], *order[0])
     receipts = {(e.get("pair"), e.get("slot"), e.get("attempt")): e for e in entries if e.get("kind") == "receipt"}
     first = receipts.get((b1, "claude", 1))

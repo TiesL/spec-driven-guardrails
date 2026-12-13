@@ -91,9 +91,12 @@ merge-risk-run check-public --repo CLONE
   - `refused reason=<code>`, reasons used by the matrix: `preflight-not-shown`,
     `approval-mismatch`, `delivered-drift`, `location`, `seal-not-on-remote`,
     `push-precondition`, `push-refused`, `credentials-not-revoked`,
-    `profile-drift`, `already-graded`, and `scan-set-incomplete` (plan, push,
+    `profile-drift`, `already-graded`, `scan-set-incomplete` (plan, push,
     report; after the reader's code for each incomplete part, A107 addendum 5
-    K4);
+    K4), and `revoke-due` (preflight, author, run, grade: while a printed
+    `credential-hit` has no `revoke verify` after it that leaves every part
+    `revoked` or `unused`; after the operation's own refusals, and with no
+    session launched; A107 addendum 5 amendment 2 M3);
   - `credential-missing`, `credential-mode`, `credential-format`,
     `credential-hit`, `revoke-due`, `revoked-shown runtime=<r>`,
     `not-shown runtime=<r>` (A107 addendum 1 E4, E7); `credential-hit` and
@@ -287,8 +290,8 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
 Only those A107 D7 and addendum 1 E7 name, on the run branch at the remote:
 `runs/<run-id>/ledger.jsonl`, `calibration/reads.md`,
 `revocation/record.json`, `preflight/revocation-rehearsal.json`,
-`pairs/<blinding-id>/...`, `grading/<blinding-id>/...`, and the tree as a whole
-(for scans).
+`pairs/<blinding-id>/...`, `grading/<blinding-id>/...`, the tree as a whole,
+and every object the run branch reaches (commits, trees, blobs; for scans).
 
 - `ledger.jsonl` **[QA]**: one JSON object per line; key `prev` is the SHA-256
   hex of the previous line's bytes including its newline (64 zeros for the
@@ -300,12 +303,20 @@ Only those A107 D7 and addendum 1 E7 name, on the run branch at the remote:
   the grader number n of the private layout's `g<n>`, `control` the k of
   `controls/c<k>/`, and `grader_id` the `<grader-id>` of that grader's session
   directory (section 3). `slots` is `{"claude": <raw SHA-256 of the slot's
-  counted return, or null>, "codex": ...}` (A107 addendum 5 K8 AC13).
+  counted return, or null>, "codex": ...}` (A107 addendum 5 K8 AC13); null
+  also for a withheld return (A107 addendum 5 amendment 2 M1).
   - Every file map of an entry maps a file name to `raw` (SHA-256 of the bytes
-    before the strip rules), `stored` (SHA-256 of the bytes written),
+    before the strip rules, or null when `withheld` is true; A107 addendum 5
+    amendment 2 M1), `stored` (SHA-256 of the bytes written),
     `withheld` (true or false) and `counts` (`{"<PRIVATE_ROOT>": n, "<HOME>":
     n, "<CWD>": n, "<EMAIL>": n}`, every placeholder named, zero included;
     A107 addendum 5 K8 AC13).
+  - A withheld file's stub on the run branch is the one line
+    `withheld-credential`, with no digest (A107 addendum 5 amendment 2 M1).
+- Not pushed, read in the run directory: `quarantine/` (A107 addendum 1 E4)
+  and `state/author.json`, which holds the accepted author texts (A107
+  addendum 5 amendment 2 M2). The matrix reads only whether a file there
+  holds given bytes.
 - `calibration/reads.md` **[QA]**: lines `reader: <text>`, `date:
   <YYYY-MM-DD>` and one `read: <private path>` per transcript read.
 - `revocation/record.json` and `preflight/revocation-rehearsal.json` **[QA]**:
