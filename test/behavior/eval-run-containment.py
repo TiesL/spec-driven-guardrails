@@ -9,9 +9,10 @@ copy-back and deletion.
 Two containments, selected together with their Adapter (addendum 2 G1.2):
 * live: a deny-by-default Seatbelt profile per session (`sandbox-exec`), a
   runner-owned CONNECT proxy and fakes for gh and git. Its mechanisms are [U]
-  until the live preflight record shows them; the live probes that only a real
-  sandbox can show are fail-closed here (`probe-unbuilt`), so a live run cannot
-  start on an item nobody has shown.
+  until the live preflight record shows them. The live probes are not built
+  here: they belong to the live-build item (#1063; A107 addendum 5 K1, K8
+  AC3), and no live run directory reaches a probe today, because the live
+  Adapter refuses `live-adapter-unbuilt`.
 * offline: no sandbox; host queries and probe results come from the offline
   script (seam.md section 3). It never stands in for the Seatbelt profile
   around a real model: a live run directory refuses it.

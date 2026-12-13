@@ -183,6 +183,10 @@ class OfflineAdapter(object):
             record = {"kind": launch.kind, "runtime": launch.runtime, "slot": launch.slot, "pid": pid,
                       "argv": argv, "cwd": launch.session.work, "session_dir": launch.session.root,
                       "env_names": sorted(env), "env_paths": launch.session.env_paths(env),
+                      # A107 addendum 5 K3: the prompt as given, and every environment value but the
+                      # credential variables, which appear by name in env_names only.
+                      "prompt": launch.prompt.decode("utf-8"),
+                      "env_values": {k: v for k, v in env.items() if k not in CONT.CREDENTIAL_VARIABLES},
                       "credential": credential, "model": launch.model, "effort": launch.effort,
                       "deadline_seconds": launch.deadline,
                       "instructions_sha256": CORE.sha256(launch.instructions) if launch.instructions is not None else None,

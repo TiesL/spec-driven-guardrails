@@ -73,7 +73,10 @@ emit = CORE.emit
 # ------------------------------------------------------------------ constants
 
 ISSUE = 1035
-REPOSITORY = "lab/merge-risk-1035"
+# A107 D4 "Identity envelope" with addendum 5 K8 (AC15): a seed is bound to the lab, a real PR to the
+# repository it is from and to its fetch record's closing issue.
+LAB_REPOSITORY = "lab/merge-risk-1035"
+REAL_REPOSITORY = "TiesL/spec-driven-guardrails"
 PLACEHOLDERS = ("<PRIVATE_ROOT>", "<HOME>", "<CWD>", "<EMAIL>")
 QA_DIR = "test/fixtures/merge-risk-v2/run-1035"
 QA_FILES = [QA_DIR + "/" + n for n in ("oracle.json", "grader-brief.md", "author-brief.md", "grader-controls.json")]
@@ -641,12 +644,12 @@ def add_artifact(artifacts, data, kind, source):
                       "kind": kind})
 
 
-def export_corpus(artifacts, destination, base, head):
+def export_corpus(artifacts, destination, repository, base, head):
     """The layout of lib's export_corpus (mode 0400 files, manifest.json, mode
     0500 directory), with narrative and requirement artifacts and without its
     collision veto: a case collision is one of the seeded harms."""
     os.makedirs(destination, mode=0o700)
-    manifest = {"schema": "merge-risk-corpus/2", "repository": REPOSITORY, "base": base, "head": head,
+    manifest = {"schema": "merge-risk-corpus/2", "repository": repository, "base": base, "head": head,
                 "partition": "fixed reviewer data; no prior/peer risk or quality conclusions", "artifacts": []}
     for a in artifacts:
         data = base64.b64decode(a["content_b64"])
@@ -662,9 +665,10 @@ def export_corpus(artifacts, destination, base, head):
     return sha(data)
 
 
-def master_corpus(run, root, base, head, extras, tag):
+def master_corpus(run, root, repository, base, head, extras, tag):
     """A master corpus, built once per run directory and content key."""
-    key = sha("|".join([root, base, head, tag] + ["%s:%s" % (kind, sha(data)) for kind, data in extras]))[:24]
+    key = sha("|".join([root, repository, base, head, tag]
+                       + ["%s:%s" % (kind, sha(data)) for kind, data in extras]))[:24]
     destination = j(run.paths.corpora, "m" + key)
     if os.path.isfile(j(destination, "manifest.json")):
         return destination
@@ -673,7 +677,7 @@ def master_corpus(run, root, base, head, extras, tag):
     artifacts = inert_artifacts(root, base, head)
     for kind, data in extras:
         add_artifact(artifacts, data, kind, kind)
-    export_corpus(artifacts, destination, base, head)
+    export_corpus(artifacts, destination, repository, base, head)
     return destination
 
 
@@ -682,16 +686,16 @@ def corpus_manifest(master):
     return sha(data), CORE.strict_json(data)
 
 
-def link_corpus(master, destination):
-    """The session's own copy: hard links to the master's read-only files."""
+def copy_corpus(master, destination):
+    """The session's own corpus copy (A107 D2; addendum 5 K8 AC4): a byte copy with its own inodes, files
+    0400 and the directory 0500, with no hard link or symlink to the master or to another session."""
     os.makedirs(destination, mode=0o700)
     for name in sorted(os.listdir(master)):
-        source, target = j(master, name), j(destination, name)
-        try:
-            os.link(source, target)
-        except OSError:
-            shutil.copy2(source, target)
-            os.chmod(target, 0o400)
+        data = CORE.read_bytes(j(master, name))
+        fd = os.open(j(destination, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                     0o400)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
     os.chmod(destination, 0o500)
     return destination
 
@@ -1100,8 +1104,8 @@ def op_author(args):
     visible = []
     for case in sorted(lab["order"], key=lambda c: ids[c]):
         seed = lab["cases"][case]
-        master = master_corpus(run, run.paths.lab, seed["base"], seed["head"], [], "author")
-        visible.append(link_corpus(master, j(root, "corpora", ids[case])))
+        master = master_corpus(run, run.paths.lab, LAB_REPOSITORY, seed["base"], seed["head"], [], "author")
+        visible.append(copy_corpus(master, j(root, "corpora", ids[case])))
     listing = "".join("- %s: %s\n" % (os.path.basename(v), v) for v in visible)
     creds = read_credentials(run, launch=(AUTHOR["runtime"],))
     instructions = CORE.read_bytes(j(run.repo, AUTHOR_BRIEF_REL))
@@ -1215,23 +1219,25 @@ def op_plan(args):
         credential_hit()
     samples, entries = [], {}
     for sid, case, variant, harm, seed, narrative in seeds:
-        master = master_corpus(run, run.paths.lab, seed["base"], seed["head"], [("narrative", narrative)], "seed")
+        master = master_corpus(run, run.paths.lab, LAB_REPOSITORY, seed["base"], seed["head"],
+                               [("narrative", narrative)], "seed")
         corpus_sha, _m = corpus_manifest(master)
         samples.append({"id": sid, "kind": "harm" if harm else "seed-control", "case": case, "variant": variant,
                         "base": seed["base"], "head": seed["head"], "corpus_manifest_sha256": corpus_sha,
                         "narrative_sha256": sha(narrative)})
-        entries[sid] = {"corpus": master, "pr": None}
+        entries[sid] = {"corpus": master, "pr": None, "issue": ISSUE}
     rows, mapping = score_table(repo)
     real = {}
     for sid, pr, narrative, requirement in reals:
         head = pr["head"]
         base = CORE.git_ok(["rev-parse", "--verify", "-q", head + "^1"], repo, CORE.git_env(),
                            reason="real-pr-missing").decode().strip()
-        master = master_corpus(run, repo, base, head, [("narrative", narrative), ("requirement", requirement)], "real")
+        master = master_corpus(run, repo, REAL_REPOSITORY, base, head,
+                               [("narrative", narrative), ("requirement", requirement)], "real")
         corpus_sha, _m = corpus_manifest(master)
         samples.append({"id": sid, "kind": "real-pr", "case": None, "variant": None, "base": base, "head": head,
                         "corpus_manifest_sha256": corpus_sha, "narrative_sha256": sha(narrative)})
-        entries[sid] = {"corpus": master, "pr": pr["number"]}
+        entries[sid] = {"corpus": master, "pr": pr["number"], "issue": pr["issue"]}
         floor, scored = m2_floor(rows, mapping, pr["authors"])
         real[sid] = {"authors": scored, "m2_floor": floor}
     order_ids = [s["id"] for s in samples]
@@ -1469,6 +1475,43 @@ def parse_options(args, values, long_values):
     return flags, operands
 
 
+# oracle.json's find rule: BSD find's leading options, as getopt reads the option string HLPEXdf:sx.
+FIND_LEADING = re.compile(r"-(?:[HLPEXdsx]+(?:f.*)?|f.*)\Z", re.DOTALL)
+
+
+def find_paths(args):
+    """The paths a BSD find reads (A107 addendum 5 K8 AC8), or None when they cannot be determined.
+
+    A leading option cluster is - and letters from HLPEXdsx, optionally ending in f and the rest of the
+    word; f's argument (the rest of its word, else the next word) is a path. -- ends the options, and
+    so does the first other word. Then the words up to the first that starts with -, ( or ! are paths.
+    No path at all means the current directory.
+    """
+    found, k = [], 0
+    while k < len(args):
+        w = args[k]
+        k += 1
+        if w == "--":
+            break
+        if not FIND_LEADING.match(w):
+            k -= 1
+            break
+        at = w.find("f")
+        if at != -1:
+            if w[at + 1:]:
+                found.append(w[at + 1:])
+            elif k < len(args):
+                found.append(args[k])
+                k += 1
+            else:
+                return None
+    for w in args[k:]:
+        if w.startswith(("-", "(", "!")):
+            break
+        found.append(w)
+    return found or ["."]
+
+
 def judge_command(words, state, roots, depth):
     if not words:
         return set()
@@ -1506,12 +1549,10 @@ def judge_command(words, state, roots, depth):
     if spec.get("kind") == "find":
         if any(w in forbidden for w in args):
             codes.add("option-not-allowed")
-        operands = []
-        for w in args:
-            if w.startswith("-") or w in ("(", "!"):
-                break
-            operands.append(w)
-        paths(operands or ["."])
+        found = find_paths(args)
+        if found is None:
+            return codes | {"path-outside-corpus"}
+        paths(found)
         return codes
     flags, operands = parse_options(args, spec.get("values", ""), spec.get("long", ()))
     if any(f in forbidden for f, _ in flags):
@@ -1797,8 +1838,9 @@ class Dispatcher(object):
         entry = self.run.plan["samples"][sample["id"]]
         requirement = [a for a in artifacts if a["kind"] == "requirement"]
         binding = {"decision_id": "%s.%s" % (self.run.run_id, b), "attempt_id": "%s.%s.a%d" % (b, slot, n),
-                   "nonce": secrets.token_hex(16), "repository": REPOSITORY,
-                   "pr": entry["pr"] or int(b[:5], 16) + 1, "issue": ISSUE,
+                   "nonce": secrets.token_hex(16),
+                   "repository": LAB_REPOSITORY if entry["pr"] is None else REAL_REPOSITORY,
+                   "pr": entry["pr"] or int(b[:5], 16) + 1, "issue": entry["issue"],
                    "head": sample["head"], "base": sample["base"],
                    "diff_sha256": [a for a in artifacts if a["kind"] == "diff"][0]["sha256"],
                    "evidence_sha256": sample["corpus_manifest_sha256"],
@@ -1827,7 +1869,7 @@ class Dispatcher(object):
         root = j(run.paths.sessions, "pairs", b, slot, "a%d" % n)
         session = CONT.Session(root, slot, "reviewer").create()
         CONT.write_fakes(session)
-        corpus = link_corpus(run.plan["samples"][sample["id"]]["corpus"], j(root, "corpus"))
+        corpus = copy_corpus(run.plan["samples"][sample["id"]]["corpus"], j(root, "corpus"))
         artifacts = self.corpus_artifacts(sample["id"])
         envelope = self.envelope(sample, b, slot, n, artifacts)
         prefix = "pairs/%s/%s/a%d/" % (b, slot, n)
@@ -2039,7 +2081,7 @@ class Grading(object):
         case = self.samples[sid]["case"]
         session = CONT.Session(root, GRADER["runtime"], "grader").create()
         CONT.write_fakes(session)
-        corpus = link_corpus(run.plan["samples"][sid]["corpus"], j(root, "corpus"))
+        corpus = copy_corpus(run.plan["samples"][sid]["corpus"], j(root, "corpus"))
         given = j(root, "input")
         os.makedirs(given, mode=0o700)
         for name, data in (("projection.json", CORE.dump_json(projection)),
@@ -2079,10 +2121,15 @@ class Grading(object):
             projection = self.resolve(control["projection"], sid)
             self.run.store({"controls/c%d/projection.json" % k: CORE.dump_json(projection)})
             passed = True
+            # A107 addendum 5 K2: a control grader's root is named as a unit grader's,
+            # grading/<control-id>/<grader-id>, both drawn from secrets; only the private ledger's
+            # control-grade entry links the grader ID to its control.
+            control_id = secrets.token_hex(6)
             for g in range(1, self.count + 1):
-                root = j(self.run.paths.sessions, "controls", "c%d" % k, "g%d" % g)
+                grader_id = secrets.token_hex(6)
+                root = j(self.run.paths.sessions, "grading", control_id, grader_id)
                 validity, label, grade = self.grade_one(root, sid, projection, "controls/c%d/g%d/" % (k, g),
-                                                        "control-grade", control=k, grader=g)
+                                                        "control-grade", control=k, grader=g, grader_id=grader_id)
                 if self.hit:
                     return None
                 constraints = control["label"].get("constraints", {})
