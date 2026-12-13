@@ -3682,8 +3682,6 @@ file under `policy/`.
 
 ### F89 — Temporary role resources, second iteration: the manager removes what a finished pipeline registered, and every piling-up cause has a recorded way out (issue #1065; follows F78, #726, epic #742)
 
-**Covered by:** pending (#1065)
-
 **Serves:** #1065 AC1, AC3, AC4, AC6, AC11–AC14. **Status: PROPOSED**
 (Product, Discovery, amended 2026-12-13 after the maintainer's redirection,
 and again after Decisions 71, 72, 74, 75, 76 and 77 on #1065). Q5 to Q10 are
@@ -3790,8 +3788,6 @@ resources (Decision 72); resources the pipeline neither creates nor records
 rule does not remove.
 
 ### F90 — A pipeline keeps a registry of everything it creates, scratch included, and the manager's cleanup of the run that delivered the mechanism is its proof (issue #1065; follows F78, #726)
-
-**Covered by:** pending (#1065)
 
 **Serves:** #1065 AC5, AC7–AC10. **Status: PROPOSED** (Product, Discovery,
 amended 2026-12-13 after the maintainer's redirection, and again after

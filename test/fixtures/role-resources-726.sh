@@ -91,6 +91,9 @@ for f in sorted(fix.glob('foreign.*')):
     n = f.name.split('.', 1)[1]
     pages.setdefault(n, [[], []])[-1].append(
         {'id': 3, 'login': os.environ['RR_FOREIGN_DATA'], 'body': 'Pipeline log\n\n' + f.open(newline='').read()})
+for f in sorted(fix.glob('comment.*')):   # #1065: further comments of the same login (the cleanup session's own; new comments only)
+    n = f.name.split('.')[1]
+    pages.setdefault(n, [[], []])[-1].append({'id': 4, 'body': f.open(newline='').read()})
 state = fix / 'issue-states'
 if state.exists():
     for line in state.read_text().split('\n'):
@@ -223,4 +226,112 @@ rr_snapshot() { # prints a stable text snapshot of everything the reporter must 
       (cd "$d" && find . -path ./.git -prune -o -type f -print | sort | xargs cksum 2>/dev/null)
     done
   }
+}
+
+# --- #1065 / A108 addendum 1 (M5): PR heads, the cleanup session's comments, the manager's duty as a harness ----------
+# Additive: nothing above changes. The comment store and the cleaner only append; the fake gh has no edit call.
+
+rr_pr_head() { # clone n [sha] -> the clone's HEAD (or sha) becomes refs/pull/<n>/head of the fixture origin; nothing else changes
+  "$RR_REAL_GIT" -C "$1" push -q origin "${3:-HEAD}:refs/pull/$2/head"
+}
+rr_push_ref() { # clone name [sha] -> the clone's HEAD (or sha) becomes refs/heads/<name> of the fixture origin
+  "$RR_REAL_GIT" -C "$1" push -q origin "${3:-HEAD}:refs/heads/$2"
+}
+rr_origin_ref_delete() { # ref -> removes one ref from the fixture origin (the branch deletion of a squash merge)
+  "$RR_REAL_GIT" -C "$ORIGIN" update-ref -d "$1"
+}
+
+rr_comment() { # issue heading line... -> a further comment of the same login (a new comment, never an edit of an earlier one)
+  local issue="$1" heading="$2" f; shift 2
+  RR_COMMENT_N=$(( ${RR_COMMENT_N:-0} + 1 ))
+  f="$FIX/comment.$issue.$RR_COMMENT_N"
+  { printf '%s\n\n' "$heading"; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } > "$f"
+  RR_ISSUES="$RR_ISSUES $issue"
+}
+rr_cleanup_comment() { # issue session line... -> the cleanup session's comment, headed "Pipeline log (cleanup, session <id>)"
+  local issue="$1" sess="$2"; shift 2
+  rr_comment "$issue" "Pipeline log (cleanup, session $sess)" "$@"
+}
+
+rr_pr_state() { # n state(open|closed) merged(yes|no) -> a later event: the PR with that number changes state in the world
+  RR_PRS="$(printf '%s' "$RR_PRS" | sed "s#^$1|[a-z]*|[a-z]*|#$1|$2|$3|#")"$'\n'
+}
+
+rr_record_of() { # path -> the resource: line of the fixture store that names path= (the record of that resource)
+  local f l
+  for f in "$FIX"/lines.* "$FIX"/comment.*; do   # a record may sit in the first Pipeline log comment or in a further one
+    [ -e "$f" ] || continue
+    while IFS= read -r l; do
+      case "$l" in "resource: "*" path=$1 "*) printf '%s\n' "$l"; return 0 ;; esac
+    done < "$f"
+  done
+  return 1
+}
+
+rr_attached() { # path kind -> the lines of $out that start with <kind> and sit between the verdict line of path and the next verdict line
+  printf '%s\n' "$out" | awk -v p="$1" -v k="$2" '
+    $1 == "due" || $1 == "keep" || $1 == "unrecorded" { cur = ($2 == p); next }
+    /^result=/ { cur = 0; next }
+    cur && $1 == k { print }'
+}
+
+rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures (A108 addendum 1, M5, the test adapter)
+  # Inputs: CLN_ASSIGNED = paths of the clones the manager assigned a next item; for an autonomous merge CLN_ROUTE=autonomous
+  # with CLN_COMPLETION=yes|no (the completion record exists) and CLN_STOP=none|open (an open stop, incident or global-off
+  # record names the merge). It runs the reporter from the main checkout (outside every recorded clone), removes only
+  # `due` paths that no keep line names, with typed commands (rm -r, git worktree remove; never a force flag), runs the
+  # reporter again before each removal, and writes every removal as a new comment (resource-removed:, or head=unknown
+  # report=missing for a path removed by hand). It never edits a comment. Sets CLN_BEFORE, CLN_AFTER (the first and the last
+  # report), CLN_REMOVED, CLN_KEPT (paths a due line named and the cleaner kept) and CLN_HELD (the merge hold).
+  local sess="$1" issues line p i rec kind head hand kept
+  shift; issues="$*"
+  CLN_BEFORE=""; CLN_AFTER=""; CLN_REMOVED=""; CLN_KEPT=""; CLN_HELD=""
+  if [ "${CLN_ROUTE:-human}" = autonomous ] && { [ "${CLN_COMPLETION:-yes}" != yes ] || [ "${CLN_STOP:-none}" != none ]; }; then
+    CLN_HELD=1   # the manager has not started: no report, no removal, no comment (M6 item 2)
+    return 0
+  fi
+  rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues   # CLN_CWD: the checkout the cleaner runs in (default the main checkout)
+  CLN_BEFORE="$out"; CLN_AFTER="$out"
+  hand=""
+  while IFS= read -r line; do   # a recorded path that a person removed by hand: the report cannot be complete without the line
+    case "$line" in 'keep '*) ;; *) continue ;; esac
+    case "$line" in *unverifiable:git*|*unverifiable:missing*) ;; *) continue ;; esac
+    p="${line#keep }"; p="${p%% *}"; i="${line#* item=#}"; i="${i%% *}"
+    case "$p" in /*) ;; *) continue ;; esac
+    [ -d "$p" ] && continue
+    rr_cleanup_comment "$i" "$sess" "resource-removed: path=$p head=unknown report=missing"
+    hand=1
+  done <<<"$CLN_BEFORE"
+  if [ -n "$hand" ]; then rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues; CLN_BEFORE="$out"; fi
+  while IFS= read -r line; do
+    case "$line" in 'due '*) ;; *) continue ;; esac
+    p="${line#due }"; p="${p%% item=#*}"; i="${line##*item=#}"
+    [ -e "$p" ] || continue   # a second record of a path that this pass removed already
+    if grep -qF -- "keep $p " <<<"$CLN_BEFORE"; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a keep line also names it
+    case " ${CLN_ASSIGNED:-} " in *" $p "*) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac     # assigned a next item
+    if [ "$p" = "$MAIN" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi                      # the cleaner's own checkout
+    rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues </dev/null   # again, before each removal
+    if ! grep -qxF -- "due $p item=#$i" <<<"$out" || grep -qF -- "keep $p " <<<"$out"; then CLN_KEPT="$CLN_KEPT $p"; continue; fi
+    rec="$(rr_record_of "$p")"
+    kind="$(sed -n 's/.* kind=\([^ ]*\).*/\1/p' <<<"$rec")"
+    head="$(sed -n 's/.* head=\([^ ]*\).*/\1/p' <<<"$rec")"
+    case "$kind" in
+      clone|scratch) rm -r "$p" </dev/null ;;
+      worktree) "$RR_REAL_GIT" -C "$MAIN" worktree remove "$p" ;;
+      *) CLN_KEPT="$CLN_KEPT $p"; continue ;;
+    esac
+    CLN_REMOVED="$CLN_REMOVED $p"
+    rr_cleanup_comment "$i" "$sess" "resource-removed: path=$p head=$head report=due"
+  done <<<"$CLN_BEFORE"
+  rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues
+  CLN_AFTER="$out"
+  for i in $issues; do   # one summary comment per issue: what was kept and why, and both reports (indented: copies are not records)
+    kept="$(printf '%s\n' "$CLN_AFTER" | awk -v n="item=#$i" '$1 == "keep" && $3 == n { r = ""; for (k = 4; k <= NF; k++) if ($k ~ /^reason=/) r = substr($k, 8); print "resource-kept: path=" $2 " reason=" r }')"
+    rr_cleanup_comment "$i" "$sess" "merged PR and merge commit: read from the hosting service" "$kept" "report before:" "$(sed 's/^/  /' <<<"$CLN_BEFORE")" "report after:" "$(sed 's/^/  /' <<<"$CLN_AFTER")"
+  done
+}
+
+leak_dir_empty() { # dir desc -> a failure when the case-local temporary directory holds anything (the leak witness)
+  local left; left="$(ls -A "$1" 2>/dev/null)"
+  [ -z "$left" ] || fail "$2 — the case-local temporary directory is not empty: $(printf '%s' "$left" | head -n 3 | tr '\n' ' ')"
 }

@@ -51,6 +51,9 @@ AMENDMENTS_762 = json.loads(Path(__file__).with_name('backlog-762-substitutions.
 AMENDMENTS_981 = json.loads(Path(__file__).with_name('backlog-981-substitutions.json').read_text())['changes']
 # #1047 (A96 addendum 1, Decisions 6-7): the OR28 and OR39 literals; sits directly before #981, which stays last.
 AMENDMENTS_1047 = json.loads(Path(__file__).with_name('backlog-1047-substitutions.json').read_text())['changes']
+# #1065 (A108 addendum 1, M7, Decision 83): the eight edits of the "Temporary role resources" text of SKILL.md,
+# twelve literal pairs, accepted as worded; sits directly before #981, which stays last.
+AMENDMENTS_1065 = json.loads(Path(__file__).with_name('backlog-1065-substitutions.json').read_text())['changes']
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (782, AMENDMENTS_782), (787, AMENDMENTS_787),
                    (684, AMENDMENTS_684), (698, AMENDMENTS_698),
@@ -60,12 +63,15 @@ AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (988, AMENDMENTS_988),
                    (762, AMENDMENTS_762),
                    (1047, AMENDMENTS_1047),
+                   (1065, AMENDMENTS_1065),
                    (981, AMENDMENTS_981))
 
 
 def compose(path, through):
     """Return the literal pairs for a historical prefix, without altering TABLE."""
-    assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981), 'unsupported #706 amendment prefix'
+    # #1065 sits before #981 in the chain; S1050 pins the tail of this tuple (988, 762, 981) verbatim, so
+    # the prefix S849 composes through for #1065 is added after it.
+    assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981) + (1065,), 'unsupported #706 amendment prefix'
     pairs = [pair.copy() for pair in BASE_TABLE.get(path, [])]
     for number, amendments in AMENDMENT_CHAIN:
         for old, new in amendments.get(path, []):

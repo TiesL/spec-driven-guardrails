@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# S1106 — the autonomous merge route on fixtures: the same reporter verdicts as a human merge, no cleanup before the completion record or while an open stop names the merge, cleanup once both are settled, and only read calls (#1065 AC13; A108 addendum 1 M5, M6 item 2, M8)
+# Covers: F89
+#
+# The autonomous executor merges with a `Merge-risk decision:` trailer and then writes a completion record. The
+# reporter reads neither: it reads the hosting service for the merged PR, so the verdicts must be the same as for a
+# human merge. The manager's two holds are procedural and are proved here through the harness cleaner (rr_cleaner,
+# inputs CLN_ROUTE=autonomous, CLN_COMPLETION=yes|no, CLN_STOP=none|open): while held the manager has not started, so
+# it runs no report, writes no comment and removes nothing. Not asserted: the wording of a stop, incident or global-off
+# record (the hold is an input of the harness; the rule text that makes a real manager apply it is pinned by S1110).
+set -uo pipefail
+# shellcheck source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+# shellcheck source=../fixtures/role-resources-726.sh disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/role-resources-726.sh"
+sandbox_create
+trap sandbox_destroy EXIT
+rr_init
+G="$RR_REAL_GIT"
+LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # the case-local temporary directory (AC8)
+[ -x "$RR_SCRIPT" ] || fail "S1106 — role-resources.sh is missing or not executable at the repository root"
+MGR=S-manager; PIPE=S-pipeline
+DECISION=https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-1106
+
+mkc() { p="$(rr_clone "$2")"; rr_record "$1" clone "$p" item "$3"; }                       # issue name owner
+mkw() { p="$W/wts/$2"; "$G" -C "$MAIN" worktree add -q "$p" -b "wip/726-$2" origin/main 2>/dev/null; rr_record "$1" worktree "$p" item "$3"; }
+mks() { p="$LEAK/$2"; mkdir -p "$p"; echo n > "$p/n"; rr_record "$1" scratch "$p" item "$3"; }
+gone() { [ ! -e "$1" ] || fail "S1106 — $2: still there: $1"; }
+there() { [ -e "$1" ] || fail "S1106 — $2: gone: $1"; }
+in_removed() { case " $CLN_REMOVED " in *" $1 "*) ;; *) fail "S1106 — $2: not in the cleaner's removed set" ;; esac; }
+store_state() { { ls "$FIX" | sort | grep -E '^(comment|lines|foreign)\.' | tr '\n' ' '; wc -l < "$FIX/calls.jsonl" | tr -d ' '; } ; }   # the comment files and the number of gh calls
+
+# --- the world: two merged pipelines, 1602 by the autonomous route, 1603 by a person -----------------------------------
+rr_issue 1602 open; rr_pr 192 closed yes feature/1602-x main
+mkc 1602 a-clone "$PIPE"; a_clone="$p"; mkw 1602 a-wt "$PIPE"; a_wt="$p"; mks 1602 a-own "$MGR"; a_own="$p"
+rr_issue 1603 open; rr_pr 193 closed yes feature/1603-x main
+mkc 1603 b-clone "$PIPE"; b_clone="$p"; mks 1603 b-own "$MGR"; b_own="$p"
+
+# --- the same verdicts as a human merge -------------------------------------------------------------------------------
+rr_run --session "$MGR" --scan "$SCRATCH" 1602 1603
+expect_rc 0 "S1106 the report of the human-merge world"
+expect_result complete "S1106 the report of the human-merge world"
+human="$out"
+expect_due "$a_own" "S1106 a resource of the manager's own session after the merge into main"
+expect_due "$b_own" "S1106 a resource of the manager's own session after the merge into main (item 1603)"
+rr_log 1602 "Merge-risk decision: $DECISION"                                  # the trailer, as the orchestrator may log it
+rr_comment 1602 "Merge-risk completion" "PR 192 merged at 0123456789abcdef0123456789abcdef01234567 (squash); revert: git revert 0123456789abcdef0123456789abcdef01234567"
+rr_run --session "$MGR" --scan "$SCRATCH" 1602 1603
+expect_rc 0 "S1106 the report with the autonomous route's records"
+expect_result complete "S1106 the report with the autonomous route's records"
+[ "$out" = "$human" ] || fail "S1106 — the trailer line and the completion record change the report: $(diff <(printf '%s\n' "$human") <(printf '%s\n' "$out") | head -n 4 | tr '\n' '|')"
+[ -z "$err" ] || fail "S1106 — the autonomous route's records make the reporter write to stderr: $(printf '%s' "$err" | head -n 2)"
+# falsifying control: the comparison is not vacuous, a world with an open PR gives another report
+rr_pr_state 192 open no
+rr_run --session "$MGR" --scan "$SCRATCH" 1602 1603
+[ "$out" != "$human" ] || fail "S1106 — control: an open PR gives the same report as a merged one"
+expect_keep "$a_own" not-due "S1106 control: the PR of item 1602 is open"
+rr_pr_state 192 closed yes
+
+# --- held: no completion record yet, or an open stop, incident or global-off record names the merge ---------------------
+before="$(store_state)"
+CLN_ROUTE=autonomous CLN_COMPLETION=no CLN_STOP=none rr_cleaner "$MGR" 1602
+[ "$CLN_HELD" = 1 ] || fail "S1106 — the harness did not hold while the completion record is absent"
+[ -z "$CLN_REMOVED" ] || fail "S1106 — removed before the completion record exists: $CLN_REMOVED"
+[ "$(store_state)" = "$before" ] || fail "S1106 — the manager started (a report, a comment) before the completion record exists"
+CLN_ROUTE=autonomous CLN_COMPLETION=yes CLN_STOP=open rr_cleaner "$MGR" 1602
+[ "$CLN_HELD" = 1 ] || fail "S1106 — the harness did not hold while an open stop, incident or global-off record names the merge"
+[ -z "$CLN_REMOVED" ] || fail "S1106 — removed while an open stop names the merge: $CLN_REMOVED"
+CLN_ROUTE=autonomous CLN_COMPLETION=no CLN_STOP=open rr_cleaner "$MGR" 1602
+[ "$CLN_HELD" = 1 ] && [ -z "$CLN_REMOVED" ] || fail "S1106 — removed with both holds in force: $CLN_REMOVED"
+[ "$(store_state)" = "$before" ] || fail "S1106 — the manager started while held"
+for q in "$a_clone" "$a_wt" "$a_own"; do there "$q" "a held merge's resource"; done
+
+# --- the hold names one merge: the human-merged item is cleaned in its own pass --------------------------------------
+CLN_ROUTE=human CLN_COMPLETION=yes CLN_STOP=none rr_cleaner "$MGR" 1603
+in_removed "$b_own" "the manager's own resource of the item that no hold names"
+gone "$b_own" "the manager's own resource of the item that no hold names"
+for q in "$a_clone" "$a_wt" "$a_own"; do there "$q" "the held merge's resource after a pass for another item"; done
+out="$CLN_AFTER"
+expect_unrecorded "$a_clone" "S1106 a clone of an issue that the pass does not name is only reported"
+case " $CLN_REMOVED " in *" $a_clone "*|*" $a_wt "*|*" $a_own "*) fail "S1106 — a pass for item 1603 removed a resource of the held merge" ;; esac
+
+# --- settled: the completion record exists and no stop is open --------------------------------------------------------
+CLN_ROUTE=autonomous CLN_COMPLETION=yes CLN_STOP=none rr_cleaner "$MGR" 1602 1603
+[ -z "$CLN_HELD" ] || fail "S1106 — the harness held with the completion record present and no stop open"
+out="$CLN_BEFORE"
+expect_result complete "S1106 the report after the hold is settled"
+expect_due "$a_clone" "S1106 the orchestrator's clone is due once the completion record exists and no stop is open (lift of the foreign owner)"
+expect_due "$a_wt" "S1106 the orchestrator's worktree is due the same way"
+in_removed "$a_own" "the manager's own resource once the hold is settled"
+in_removed "$a_clone" "the foreign clone once the hold is settled"
+in_removed "$a_wt" "the foreign worktree once the hold is settled"
+for q in "$a_clone" "$a_wt" "$a_own"; do gone "$q" "after the hold is settled"; done
+out="$CLN_AFTER"
+expect_result complete "S1106 the report after the removals"
+expect_no_due "S1106 after the removals"
+all="$(cat "$FIX"/comment.* 2>/dev/null)"
+grep -qF -- "resource-removed: path=$a_clone head=" <<<"$all" || fail "S1106 — no resource-removed line for the clone of the autonomous merge"
+
+# --- only read calls --------------------------------------------------------------------------------------------------
+expect_no_witness "S1106"
+expect_no_unsupported "S1106"
+bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
+[ -z "$bad" ] || fail "S1106 — the reporter ran a git write or fetch: $(printf '%s' "$bad" | head -n 2 | tr '\n' '|')"
+leak_dir_empty "$LEAK" "S1106"
+test_done
