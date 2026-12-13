@@ -2607,6 +2607,44 @@ SUBSTITUTIONS = {
         (b'echo "effort is no longer recorded (#413); drop --effort from your prompt" >&2',
          b'echo "model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort." >&2'),
     ),
+    # A107 addendum 4 (#1035): the required-scan mode of A56 addendum 9 §2
+    # (maintainer D6 on #731) as five exact count-1 insertions, in file order,
+    # copied from c756d74. Old: the anchor line; new: the lines c756d74 inserts
+    # directly before it, then the anchor line. The hook stays whole-file pinned.
+    'hooks/pre-push': tuple((old.encode(), new.encode()) for old, new in (
+        ('target="$(readlink "${BASH_SOURCE[0]}" 2>/dev/null)"\n',
+         '# A56 addendum 9 §2 (#731, #1035): an eval run pushes with\n'
+         '# CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED=1. In that mode each path below that\n'
+         '# otherwise skips the check with a warning (no symlink, no rules.sh, no\n'
+         '# gitleaks, gitleaks failed to run) refuses the push instead, so an eval\n'
+         '# push never leaves unscanned. With the variable unset every push behaves\n'
+         '# as before. CLAUDE_WORKFLOW_GUARDRAILS_OFF keeps its meaning in both modes.\n'
+         '# $1 says what kept the scan from completing; $2, if given, is its output.\n'
+         'refuse_if_scan_required() {\n'
+         '  [ -n "${CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED:-}" ] || return 0\n'
+         '  [ -z "${CLAUDE_WORKFLOW_GUARDRAILS_OFF:-}" ] || return 0\n'
+         '  echo "Blocked by the git hook: $1, and CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED requires a completed secret scan." >&2\n'
+         '  if [ -n "${2:-}" ]; then\n'
+         '    echo "Output:" >&2\n'
+         '    echo "$2" >&2\n'
+         '  fi\n'
+         '  exit 1\n'
+         '}\n'
+         '\n'
+         'target="$(readlink "${BASH_SOURCE[0]}" 2>/dev/null)"\n'),
+        ('  echo "warning: the pre-push hook is no longer a symlink to claude-workflow — push check skipped." >&2\n',
+         '  refuse_if_scan_required "the pre-push hook is no longer a symlink to claude-workflow"\n'
+         '  echo "warning: the pre-push hook is no longer a symlink to claude-workflow — push check skipped." >&2\n'),
+        ('  echo "warning: git hooks couldn\'t find rules.sh — push check skipped." >&2\n',
+         '  refuse_if_scan_required "git hooks couldn\'t find rules.sh"\n'
+         '  echo "warning: git hooks couldn\'t find rules.sh — push check skipped." >&2\n'),
+        ('    echo "warning: gitleaks failed to run on one or more refs — push-time secret scan skipped for those. Output:" >&2\n',
+         '    refuse_if_scan_required "gitleaks failed to run on one or more refs" "$error_output"\n'
+         '    echo "warning: gitleaks failed to run on one or more refs — push-time secret scan skipped for those. Output:" >&2\n'),
+        ('  echo "warning: gitleaks not found on PATH — push-time secret scan skipped." >&2\n',
+         '  refuse_if_scan_required "gitleaks not found on PATH"\n'
+         '  echo "warning: gitleaks not found on PATH — push-time secret scan skipped." >&2\n'),
+    )),
 }
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
