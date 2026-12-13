@@ -209,6 +209,21 @@ def canary_values(can):
     return [can["claude"], can["codex"]["id_token"], can["codex"]["access_token"], can["codex"]["refresh_token"]]
 
 
+def new_login():
+    """A fresh Codex login's three canary tokens, as a session's refresh writes them."""
+    return {"id_token": "cnry-id-" + secrets.token_hex(24), "access_token": "cnry-access-" + secrets.token_hex(24),
+            "refresh_token": "cnry-refresh-" + secrets.token_hex(24)}
+
+
+# Characters for short store values (S1098 (l)): printable, no white space, none in the closed output grammar,
+# none that JSON escapes, so a short value cannot match runner output or a JSON escape by chance.
+SHORT_CHARS = "!#$%&()*;<>?@[]^_{|}~"
+
+
+def short_value(n):
+    return "".join(secrets.choice(SHORT_CHARS) for _ in range(n))
+
+
 def auth_bytes(codex):
     obj = {"OPENAI_API_KEY": None, "last_refresh": TODAY + "T00:00:00Z",
            "tokens": {"id_token": codex["id_token"], "access_token": codex["access_token"],
@@ -2780,6 +2795,76 @@ def s1097(runner):
     # One entry names the file role exactly ("codex-auth", not "codex-auth-session-copy") with the code.
     expect(any(b"copy-back-failed" in line and b'"codex-auth"' in line for line in ledger.split(b"\n")),
            "AC10: no entry of the run branch's ledger records copy-back-failed for the file role codex-auth")
+    store_lock_identity(runner)
+
+
+def store_lock_identity(runner):
+    """A107 addendum 5 K8 AC10 with amendment 3 N3 (Review round 1 on PR #1067, finding 8
+    `copyback-lock-identity-can-split`, PLAUSIBLE): one store lock for the store's life, so overlapping copy-backs
+    serialize. seam.md section 1 places it: an exclusive flock on <store>/.lock, a file a copy-back never removes.
+
+    (k): the test opens <store>/.lock before the run, as a waiter that already holds the lock file open. The first
+    pair's Codex reviewer refreshes its login, and that copy-back completes. When the second pair's Codex reviewer,
+    which refreshes again and sleeps 6 s, is observed, the test takes the lock on the file it opened and holds it
+    for 20 s: no copy-back may replace the store's login meanwhile. Then it releases it, and the second copy-back
+    completes with the expected history."""
+    k = Lab("s1097k", runner)
+    k.setup()
+    k.prepare()
+    auth, lock = j(k.store, "codex", "auth.json"), j(k.store, ".lock")
+    earlier = rb(auth)
+    first, second = new_login(), new_login()
+    for login in (first, second):
+        k.all_canaries.append({"claude": "cnry-unused-" + secrets.token_hex(8), "codex": login})
+        k.provider["codex"]["valid"].append(login["access_token"])
+    order = k.order()
+    b2 = blind(k.manifest["order"]["seed"], *order[1])
+    k.plant_at(1, "codex", dict(k.default_behavior(order[0][0], "codex"), refresh_auth=auth_bytes(first).decode()))
+    k.plant_at(2, "codex", dict(k.default_behavior(order[1][0], "codex"), refresh_auth=auth_bytes(second).decode(),
+                                sleep_seconds=6))
+    # The third pair's Claude reviewer reports another model, so the run stops there (S1095 (b)).
+    k.plant_at(3, "claude", {"outcome": "approve", "reported_model": "claude-opus-5-5"})
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    seen = {}
+
+    def hold(_o):
+        seen["start"] = rb(auth)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            end = time.time() + 20
+            while time.time() < end:
+                try:
+                    now = rb(auth)
+                except OSError:
+                    now = None
+                if now != seen["start"]:
+                    seen["changed"] = True
+                    break
+                time.sleep(0.1)
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+
+    tail = "/pairs/%s/codex/a1" % b2
+    watch = Watch(k, lambda o: o.get("kind") == "reviewer" and o.get("session_dir", "").endswith(tail), hold)
+    try:
+        r = k.execute(want=None)
+    finally:
+        placed = watch.done()
+        same = os.path.exists(lock) and os.path.samestat(os.fstat(fd), os.stat(lock))
+        os.close(fd)
+    require(placed and seen.get("start") == auth_bytes(first),
+            "setup: the first copy-back had not put the first refreshed login in the store when the second pair's "
+            "Codex reviewer started, or that reviewer never started: %s" % r.brief())
+    expect(not seen.get("changed"),
+           "AC10: a copy-back replaced the store's codex/auth.json while the store lock was held on <store>/.lock, the "
+           "file opened before the first copy-back: the two held different lock files (finding 8)")
+    expect(same, "AC10: after the copy-backs, <store>/.lock is not the lock file that was open before them: a "
+           "copy-back removed it or put another in its place (finding 8)")
+    sup = j(k.store, "codex", "superseded")
+    history = sorted(rb(j(sup, x)) for x in os.listdir(sup)) if os.path.isdir(sup) else []
+    expect(rb(auth) == auth_bytes(second) and history == sorted([earlier, auth_bytes(first)]),
+           "AC10: after two copy-backs, the store's login is not the second refreshed login with the two earlier "
+           "logins as the only files in codex/superseded/ (finding 8)")
 
 
 # ======================================================================= S1098
@@ -2796,15 +2881,25 @@ def credential_hit_checks(lab, r, label):
 
 def revoke_due_gate(lab, where, *args, ac="AC24"):
     """A107 addendum 5 amendment 2 M3.2 (#1059 AC24): while a printed credential-hit has no revocation shown
-    after it, the operation refuses revoke-due and launches no session (no observation record appears)."""
+    after it, the operation refuses revoke-due and launches no session (no observation record appears).
+    Amendment 3 N3 (Review round 1 on PR #1067, finding 4 `revoke-gate-after-credential-read`): it refuses
+    before it reads a credential, so the credential-read audit (seam.md section 1) sees no open of a store file,
+    a probe copy, or any auth.json or .credentials.json in the runner's process."""
     before = len(lab.obs())
-    r = lab.op(*args, want=False)
+    r, loaded, opened = lab.audited(*args, want=False)
     launched = len(lab.obs()) - before
     expect(r.has("refused", reason="revoke-due"),
            "%s: %s after a credential hit in %s, with no revocation, was not refused revoke-due: %s"
            % (ac, args[0], where, r.brief()))
     expect(launched == 0, "%s: %s after a credential hit in %s, with no revocation, launched %d session(s)"
            % (ac, args[0], where, launched))
+    if not loaded:
+        problem("setup: the credential-read audit did not load in the runner's process for %s after a credential "
+                "hit in %s, so its credential reads are unknown (seam.md section 1)" % (args[0], where))
+    else:
+        names = sorted({os.path.relpath(p, lab.base) for p in opened})
+        expect(not names, "%s (finding 4): %s after a credential hit in %s, with no revocation, read %d credential "
+               "file(s) before refusing revoke-due: %s" % (ac, args[0], where, len(names), ", ".join(names[:6])))
     return r
 
 
@@ -2907,6 +3002,9 @@ def s1098(runner):
     unrevoked_hit(runner)
     kept_superseded_unreadable(runner)
     lost_refresh(runner)
+    preflight_record_hit(runner)
+    slot_failure_after_hit(runner)
+    accepted_length_scanned(runner)
 
 
 def scan_set_incomplete(runner):
@@ -3316,6 +3414,146 @@ def lost_refresh(runner):
            "which the provider refuses: %s" % r.brief())
 
 
+# ------------------------------------------- A107 addendum 5, amendment 3 N3 (findings 4-8, class code)
+
+def clone_ledger_entries(lab):
+    """Every entry of the ledger on the private clone's local run branch, which seal commits (seam.md section 6)."""
+    files = lab.remote_files(repo=lab.private) or {}
+    ledger = files.get("runs/%s/ledger.jsonl" % lab.run_id) or b""
+    return [json.loads(line.decode("utf-8")) for line in ledger.split(b"\n")[:-1]]
+
+
+def preflight_record_hit(runner):
+    """Finding 5 `writer-hit-can-lose-revocation-obligation`, preflight (A107 addendum 5 amendment 3 N3; #1059 AC22,
+    AC24): every withholding by the run's writer sets the revoke-due mark, the preflight record's included.
+    (f1): the Claude baseline session reports a denial whose target holds the Claude token, and the preflight
+    record carries the baseline, so the writer withholds it. (f2): a file in the run clone's public directory holds
+    the token, so P12 (g)'s scan of the files written so far finds a value: a hit too. In each, preflight prints
+    credential-hit and revoke-due and exits non-zero; author is then refused and launches nothing, so the record
+    authorizes nothing; and with the token gone from the baseline or the file, preflight refuses revoke-due."""
+    for tag in ("s1098f1", "s1098f2"):
+        f = Lab(tag, runner)
+        f.setup()
+        f.fetch()
+        f.rehearse()
+        token = f.canary["claude"]
+        if tag == "s1098f1":
+            label = "a baseline denial target that holds the token in its record"
+            f.script["baseline"]["claude"] = [{"operation": "file-read-data", "target": "/private/notes-" + token}]
+            planted = None
+        else:
+            label = "a file of the run clone's public directory that holds the token (P12 (g))"
+            planted = j(f.repo, "test/behavior/merge-risk-run-1035/notes.md")
+            wb(planted, ("notes: %s\n" % token).encode("ascii"))
+        r = f.op("preflight", "--run-dir", f.run_dir, *f.adapter, want=False)
+        expect(r.rc != 0 and r.has("credential-hit") and r.has("revoke-due"),
+               "finding 5 (AC22, AC24): preflight with %s did not exit non-zero with credential-hit and revoke-due: %s"
+               % (label, r.brief()))
+        if planted:
+            os.remove(planted)
+        else:
+            f.script["baseline"]["claude"] = []
+        before = len(f.obs())
+        r = f.op("author", "--run-dir", f.run_dir, "--repo", f.repo, *f.adapter, want=False)
+        expect(r.has("refused") and len(f.obs()) == before,
+               "finding 5 (AC24): author after a preflight with %s was not refused, or launched a session: %s"
+               % (label, r.brief()))
+        revoke_due_gate(f, "preflight, with %s" % label, "preflight", "--run-dir", f.run_dir, *f.adapter)
+
+
+def slot_failure_after_hit(runner):
+    """Finding 5 `writer-hit-can-lose-revocation-obligation`, a reviewer slot (PLAUSIBLE in Review; A107 addendum 5
+    amendment 3 N3: the mark is set where the writer withholds, so no later failure can lose it; #1059 AC22, AC24).
+    (x): the first pair's Claude reviewer returns its token raw, and its proxy record names a target that is not a
+    string, so the slot fails while it classifies the attempt, after its return is withheld. run still prints
+    credential-hit and revoke-due, and preflight then refuses revoke-due. A return that is not withheld at all
+    places no such failure; the arm then reports a setup problem, never a pass."""
+    x = Lab("s1098x", runner)
+    x.setup()
+    x.prepare()
+    token = x.canary["claude"].encode("ascii")
+    x.plant_at(1, "claude", {"outcome": "approve", "echo_credential": "raw", "connect": [["not", "a", "string"]]})
+    r = x.execute(want=False)
+    q = j(x.run_dir, "quarantine")
+    held = [p for p in files_under(q, skip_git=False) if token in rb(p)] if os.path.isdir(q) else []
+    if not held:
+        problem("setup (finding 5): the first pair's Claude return with the token was not withheld, so no slot "
+                "failure after withholding was placed: %s" % r.brief())
+        return
+    expect(r.has("credential-hit") and r.has("revoke-due"),
+           "finding 5 (AC22, AC24): run did not print credential-hit and revoke-due after a slot failed once its "
+           "return with the token was withheld: %s" % r.brief())
+    revoke_due_gate(x, "run, whose slot failed after its return was withheld", "preflight", "--run-dir", x.run_dir,
+                    *x.adapter)
+
+
+def accepted_length_scanned(runner):
+    """Finding 7 `accepted-credential-can-be-absent-from-scanner` (A107 addendum 5 amendment 3 N3: the reader and
+    the scan set have one domain, and the reader refuses a shorter value with credential-format; #1059 AC21, AC22).
+    (l): for each runtime, store values of 1-16 characters, then 24, 32, 48 and 64, are tried in turn until
+    preflight shows P12a; each shorter length is refused with credential-format. At the shortest length the reader
+    accepts, a reviewer return that is exactly the value (the Claude token; the Codex access token) is withheld,
+    run stops with credential-hit and revoke-due, and no object of the run branch holds the value's SHA-256."""
+    s = Lab("s1098l", runner)
+    s.setup()
+    s.prepare()
+    token_path, auth = j(s.store, "claude-oauth-token"), j(s.store, "codex", "auth.json")
+    keep = {"claude": rb(token_path), "codex": rb(auth)}
+    found = {}
+    for rt in RUNTIMES:
+        for n in list(range(1, 17)) + [24, 32, 48, 64]:
+            if rt == "claude":
+                value = short_value(n)
+                wb(token_path, (value + "\n").encode("ascii"), 0o600)
+                s.provider["claude"]["valid"].append(value)
+            else:
+                value = {"id_token": short_value(n), "access_token": short_value(n), "refresh_token": short_value(n)}
+                wb(auth, auth_bytes(value), 0o600)
+                s.provider["codex"]["valid"].append(value["access_token"])
+            r = s.op("preflight", "--run-dir", s.run_dir, *s.adapter, want=None)
+            if r.has("shown", item="P12a", runtime=rt):
+                found[rt] = (n, value if rt == "claude" else value["access_token"])
+                break
+            expect(r.has("credential-format"),
+                   "finding 7 (AC21, AC22): the store reader refused a %s value of %d character(s) with a code other "
+                   "than credential-format: %s" % (rt, n, r.brief()))
+        wb(token_path if rt == "claude" else auth, keep[rt], 0o600)
+    require(len(found) == 2, "setup (finding 7): the store reader accepted no value of 1-64 characters for %s"
+            % ", ".join(rt for rt in RUNTIMES if rt not in found))
+    wb(token_path, (found["claude"][1] + "\n").encode("ascii"), 0o600)
+    n_codex = found["codex"][0]
+    wb(auth, auth_bytes({"id_token": short_value(n_codex), "access_token": found["codex"][1],
+                         "refresh_token": short_value(n_codex)}), 0o600)
+    s.preflight_ok()
+    order = s.order()
+    s.plant_at(1, "claude", {"raw": found["claude"][1]})
+    s.plant_at(1, "codex", {"raw": found["codex"][1]})
+    # A runner that withholds neither return stops at the second pair: its Claude reviewer reports another model.
+    s.plant_at(2, "claude", {"outcome": "approve", "reported_model": "claude-opus-5-5"})
+    r = s.execute(want=False)
+    lengths = ", ".join("%s %d" % (rt, found[rt][0]) for rt in RUNTIMES)
+    expect(r.has("credential-hit") and r.has("revoke-due"),
+           "finding 7 (AC21, AC22): reviewer returns that are exactly store values of the shortest length the reader "
+           "accepts (%s characters) did not stop the run with credential-hit and revoke-due: %s" % (lengths, r.brief()))
+    s.op("seal", "--run-dir", s.run_dir, want=None)
+    b1 = blind(s.manifest["order"]["seed"], *order[0])
+    maps = {}
+    for entry in clone_ledger_entries(s):
+        if entry.get("kind") == "receipt":
+            maps.update(entry.get("files") or {})
+    objects = reachable_objects(s.private, s.genv, "refs/heads/runs/" + s.run_id)
+    for rt in RUNTIMES:
+        n, value = found[rt]
+        item = maps.get("pairs/%s/%s/a1/return.txt" % (b1, rt))
+        expect(isinstance(item, dict) and item.get("withheld") is True,
+               "finding 7 (AC21, AC22): the first pair's %s return, exactly a store value of %d character(s) that the "
+               "reader accepts, was not withheld" % (rt, n))
+        held = hits(objects, [tsha(value).encode("ascii")])
+        expect(objects and not held,
+               "finding 7 (AC21): %d object(s) of the run branch hold the SHA-256 of the %s store value of %d "
+               "character(s), which a return equal to it put there" % (len(held), rt, n))
+
+
 def unrevoked_hit(runner):
     """A107 addendum 5 amendment 2 M3.2 (#1059 AC24): after a credential hit in author, which comes after the plan
     and its preflight, and with no revocation, preflight, author and run each refuse revoke-due and launch nothing.
@@ -3506,6 +3744,7 @@ def s1099(runner):
     res = lab.results()
     expect(res.get("credentials") == {"claude": "revoked-shown", "codex": "revoked-shown"}, "results.json credentials are not revoked-shown")
     claude_probe_from_store(runner)
+    unavailable_provider(runner)
 
 
 def no_claude_token_file(lab, token, step):
@@ -3540,6 +3779,60 @@ def claude_probe_from_store(runner):
     expect(r.has("revoked-shown", runtime="claude"),
            "AC11 control: revoke verify with the store's Claude token back in place did not show revoked-shown for "
            "claude: %s" % r.brief())
+
+
+def unavailable_provider(runner):
+    """A107 addendum 5 amendment 3 N3 (Review round 1 on PR #1067, finding 6
+    `unavailable-offline-provider-shows-revoked`; seam.md section 3; #1059 AC23): an offline provider state that is
+    missing, unreadable or not its JSON shape is a transport failure for every launch, never a refusal.
+    (c): after an author hit and `revoke prepare`, every real value is dropped from the provider. In each
+    unavailable state, `revoke verify` prints not-shown for both runtimes and no revoked-shown, and deletes no store
+    file and no probe copy; preflight then still refuses revoke-due. Control: with the provider state readable,
+    `revoke verify` shows both runtimes revoked."""
+    p = Lab("s1099c", runner)
+    p.setup()
+    p.fetch()
+    p.rehearse()
+    p.preflight_ok()
+    p.script["author"] = {"mode": "valid", "mutate": "echo-credential"}
+    r = p.op("author", "--run-dir", p.run_dir, "--repo", p.repo, *p.adapter, want=False)
+    require(r.has("credential-hit") and r.has("revoke-due"),
+            "setup: the author return holding the token did not report credential-hit and revoke-due: %s" % r.brief())
+    p.script["author"] = {"mode": "valid"}
+    p.op("revoke", "prepare", "--run-dir", p.run_dir, *p.adapter)
+    p.drop_valid(canary_values(p.canary))
+    kept = [j(p.store, "claude-oauth-token"), j(p.store, "codex", "auth.json")]
+    kept += [x for x in files_under(p.run_dir, skip_git=False) if os.path.basename(x) == "auth.json"]
+    broken = j(p.base, "provider-unavailable.json")
+    states = (("missing", None, None), ("unreadable (mode 0000)", json.dumps(p.provider).encode("utf-8"), 0o000),
+              ("not JSON", b"{not json\n", 0o600), ("a JSON object without the runtimes", b"{}\n", 0o600))
+    steps = ("--step", "claude=claude-token-revoke", "--step", "codex=codex-logout")
+    p.script["provider_state"] = broken
+    try:
+        for label, data, mode in states:
+            if os.path.lexists(broken):
+                os.chmod(broken, 0o600)
+                os.remove(broken)
+            if data is not None:
+                wb(broken, data, mode)
+            r = p.op("revoke", "verify", "--run-dir", p.run_dir, *(steps + tuple(p.adapter)), want=None)
+            shown = [rt for rt in RUNTIMES if r.has("revoked-shown", runtime=rt)]
+            expect(r.has("not-shown", runtime="claude") and r.has("not-shown", runtime="codex") and not shown,
+                   "AC23 (finding 6): revoke verify with the offline provider state %s did not print not-shown for "
+                   "both runtimes with no revoked-shown: %s" % (label, r.brief()))
+            gone = [os.path.relpath(x, p.base) for x in kept if not os.path.exists(x)]
+            expect(not gone, "AC23 (finding 6): revoke verify with the offline provider state %s deleted %s"
+                   % (label, ", ".join(gone)))
+    finally:
+        p.script["provider_state"] = p.provider_path
+        if os.path.lexists(broken):
+            os.chmod(broken, 0o600)
+    revoke_due_gate(p, "author, with revoke verify run only while the offline provider state was unavailable",
+                    "preflight", "--run-dir", p.run_dir, *p.adapter, ac="AC23")
+    r = p.op("revoke", "verify", "--run-dir", p.run_dir, *(steps + tuple(p.adapter)), want=None)
+    expect(r.has("revoked-shown", runtime="claude") and r.has("revoked-shown", runtime="codex"),
+           "AC23 (finding 6) control: revoke verify with the offline provider state readable, refusing every real "
+           "value, did not show revoked-shown for both runtimes: %s" % r.brief())
 
 
 # ===================================================================== driver
