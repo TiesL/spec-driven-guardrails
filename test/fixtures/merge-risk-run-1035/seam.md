@@ -51,11 +51,24 @@ merge-risk-run check-public --repo CLONE
   the rehearsal store `$HOME/.sdg-eval-credentials/1035-rehearsal/` (E7), and
   the user-level Claude settings `$HOME/.claude/settings.json` (E2). Tests set
   `HOME`; no argument names them.
+- The store lock **[QA]** (A107 addendum 5 K8 AC10, with amendment 3 N3: one
+  lock identity for the store's life): a copy-back holds an exclusive `flock`
+  on the file `<store>/.lock`. A copy-back opens that file, creating it when it
+  is absent, and never removes it; only E7 step 4 removes it, with the empty
+  store. So a party that opened `<store>/.lock` earlier and holds its lock
+  excludes every later copy-back.
 - "SDG's `hooks/pre-push`" in the push preconditions (A56 addendum 9 §2) is the
   run clone's `hooks/pre-push`: the private clone's `.git/hooks/pre-push` must
   be a symlink that resolves to it, and `core.hooksPath` has no value in the
   private clone, with the push's environment, at any scope (A107 addendum 5
-  K7). Any value refuses `push-precondition`.
+  K7), and `remote.origin.mirror` has no value in the private clone, with the
+  push's environment, at any scope (amendment 3 N2). Any value of either
+  refuses `push-precondition`, before the push.
+- `push` resolves the run branch once, to a commit C; its scan reads every
+  object of `git rev-list --objects C`, and it sends C by one refspec,
+  `C:refs/heads/runs/<run-id>`, with `--no-follow-tags` and
+  `--recurse-submodules=no` (amendment 3 N2). The remote then holds no object
+  that the scan did not read.
 - `--offline-fetch DIR` **[QA]** reads `DIR/pr-<n>.json` instead of the GitHub
   API: `{"number", "title", "body", "merged_at", "closing_issue": {"number",
   "body"}, "comments": [<comment bodies>]}`. Model-record markers are
@@ -69,6 +82,15 @@ merge-risk-run check-public --repo CLONE
 - `--rehearsal` makes `revoke` act on the rehearsal store and write
   `preflight/revocation-rehearsal.json` (E7). `--step claude=<id>` and
   `--step codex=<id>` name the provider step the maintainer took (E7 IDs).
+- Credential reads, as the matrix observes them **[QA]** (S1098's `revoke-due`
+  calls; amendment 3 N3): the runner is an executable Python file that Python
+  starts without `-I`, `-E` or `-S`, so `PYTHONPATH` reaches it. For those
+  calls the matrix sets `PYTHONPATH` to a lab directory whose `sitecustomize.py`
+  installs an audit hook (PEP 578) in the runner's process. The hook logs each
+  `open` event for a path inside either store, or for a file named `auth.json`
+  or `.credentials.json` anywhere, and logs its own start, so a hook that did
+  not load is reported, never read as zero reads. It observes only the runner's
+  own process.
 - `check-public` **[QA]** is the validator that `./check` runs for the two
   public files: exit 0 when both are absent, or when both are valid and
   `results.md` equals the rendering; otherwise non-zero with
@@ -92,15 +114,28 @@ merge-risk-run check-public --repo CLONE
     `approval-mismatch`, `delivered-drift`, `location`, `seal-not-on-remote`,
     `push-precondition`, `push-refused`, `credentials-not-revoked`,
     `profile-drift`, `already-graded`, `scan-set-incomplete` (plan, push,
-    report; after the reader's code for each incomplete part, A107 addendum 5
-    K4), and `revoke-due` (preflight, author, run, grade: while a printed
-    `credential-hit` has no `revoke verify` after it that leaves every part
-    `revoked` or `unused`; after the operation's own refusals, and with no
-    session launched; A107 addendum 5 amendment 2 M3);
+    report; after the line that names the cause of each incomplete part, A107
+    addendum 5 K4 with amendment 3 N1), and `revoke-due` (preflight, author,
+    run, grade: while a printed `credential-hit` has no `revoke verify` after
+    it that leaves every part `revoked` or `unused`; after the operation's own
+    refusals, with no session launched, and before the operation reads a
+    store file or a revocation probe's copy of a credential; A107 addendum 5
+    amendment 2 M3.2, amendment 3 N3);
   - `credential-missing`, `credential-mode`, `credential-format`,
     `credential-hit`, `revoke-due`, `revoked-shown runtime=<r>`,
     `not-shown runtime=<r>` (A107 addendum 1 E4, E7); `credential-hit` and
-    `revoke-due` also from `plan` and `grade` (A107 addendum 5 K8 AC6, AC9);
+    `revoke-due` also from `plan` and `grade` (A107 addendum 5 K8 AC6, AC9),
+    and from `preflight` when the writer withholds its record or P12 (g) finds
+    a value in a file written so far, after which `preflight` exits non-zero
+    (amendment 3 N3);
+  - before `scan-set-incomplete`, each incomplete part is named by its cause,
+    with `store=` and `runtime=` (amendment 3 N1): the reader's code when no
+    current value loads; the reader's code for a `codex/superseded/` file that
+    a copy-back of this run made and that does not read as a login (missing,
+    mode or format); `copy-back-failed store=<real|rehearsal> runtime=codex`
+    when a copy-back failed. `revoke verify` prints that `copy-back-failed`
+    line before `not-shown runtime=codex`, and records no `revoked-shown` for
+    that part;
   - `scan-not-run store=<real|rehearsal> runtime=<r> reason=<revoked|unused>`
     (plan, push, report; A107 addendum 5 K4);
   - `copy-back-failed runtime=codex` (run; A107 addendum 5 K8 AC10);
@@ -153,7 +188,9 @@ rewrite it between operations.
   [<access_token>...]}}`. A session authenticates iff its credential is listed:
   the Claude token from `CLAUDE_CODE_OAUTH_TOKEN`, the Codex
   `tokens.access_token` of `$CODEX_HOME/auth.json`. A revocation probe is
-  refused iff its credential is not listed.
+  refused iff its credential is not listed. A `provider_state` file that is
+  missing, unreadable or not this JSON shape is a transport failure for every
+  launch, never a refusal (A107 addendum 5 amendment 3 N3, N6).
 - **reviewer behaviors** are chosen per (corpus manifest SHA-256, slot), by
   launch count: the k-th launch for that key gets the k-th list entry; after
   the list, `by_kind` for the sample's kind, then `default`. A redispatch is a
@@ -292,6 +329,10 @@ Only those A107 D7 and addendum 1 E7 name, on the run branch at the remote:
 `revocation/record.json`, `preflight/revocation-rehearsal.json`,
 `pairs/<blinding-id>/...`, `grading/<blinding-id>/...`, the tree as a whole,
 and every object the run branch reaches (commits, trees, blobs; for scans).
+For the push arms of amendment 3 N2, also every object the remote holds,
+reachable or not (tags included), and its refs. Where no push can reach the
+remote (a part `incomplete` under amendment 3 N1), the same files are read on
+the private clone's local run branch, which `seal` commits.
 
 - `ledger.jsonl` **[QA]**: one JSON object per line; key `prev` is the SHA-256
   hex of the previous line's bytes including its newline (64 zeros for the
