@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S746 — `resume` continues a run's own session only inside OR12 and OR13, and refuses everything else with the reason (#716; AC5)
-# Covers: F75
+# Covers: F75, F91
 #
 # Seam: `role-process.sh resume <run> <prompt-file>` on runs made by `launch`
 # with stub children whose reported size is set through the stub's usage and
@@ -10,6 +10,8 @@
 # `effort` as it copies `model`: the resumed Claude child's argv carries the old run's
 # `--effort <label>` (resume takes no --effort of its own), and `effort` is in the sealed
 # digest. Red on this head: role-process.sh does not exist.
+# Amendment #1069 (F91; A69 addendum 5; Decision 86): every allowed resume's Claude child
+# holds `--setting-sources project` exactly once, before the profile flags, no attached form.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -68,6 +70,9 @@ allowed() {
   for bad in --continue --fork-session --last fork; do
     grep -qx -- "$bad" "$a" && fail "S746/$name-never-$bad — resume passed $bad"
   done
+  # #1069 (F91, A69 addendum 5): a resumed Claude child also loads only the project's settings
+  d="$(rp_setting_sources_problem "$a")"
+  [ -z "$d" ] || fail "S746/$name-setting-sources-project — the resumed child's argv must hold '--setting-sources project' once, before the profile flags: $d"
   # #735 (N1): the block's command ends in the run's own effort ($eff, read from the old run's meta), never the case's RP_EFFORT of the moment.
   d="$(RP_EFFORT="$eff" rp_stdin_eq "$(sed -n 's/^role=//p' "$run/meta" | head -n 1)" "$RP/prompts/cont.md" "$RP/stub/claude.$((n + 1)).stdin" "S746/$name-stdin-is-the-continuation-then-block")"
   [ -z "$d" ] || fail "$d (the resumed child's stdin is the continuation prompt then the marker block, D11)"

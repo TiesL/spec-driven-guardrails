@@ -5,6 +5,7 @@ sentence by sentence with the S709 rules, plus the profile block and the launch
 example.
 
   role-process-docs.py missing <doc>          labels of statements no sentence holds
+  role-process-docs.py stale <doc>            labels of pre-#1069 statements still present
   role-process-docs.py block <doc>            the profile rows between the markers
   role-process-docs.py example <doc>          the launch command of the first example
 
@@ -43,6 +44,20 @@ STATEMENTS = [
     ("settings-allow-merged", ["settings", "allow", "merged OR merge"]),
     ("children-run-scripts", ["script", "wrote OR write OR written", "child"]),
     ("dontask-explicit-edit-write", ["dontAsk", "Edit", "Write"]),
+    # #1069 (F91, AC5; A69 addendum 5): the setting sources a Claude role child loads, the trade-off
+    # (Decision 85), the user CLAUDE.md and rules side effect, and the version requirement
+    ("setting-sources-project", ["--setting-sources project", "only", "project"]),
+    ("user-deny-hooks-dropped", ["user", "deny", "hook", "no longer OR not apply OR do not apply OR does not apply OR not reach"]),
+    ("user-rules-in-brief", ["CLAUDE.md", "rules", "brief"]),
+    ("setting-sources-version", ["version", "--setting-sources", "accept OR accepts OR support OR supports"]),
+]
+
+# Sentences that were true before #1069 and no longer are (A69 addendum 5): a Claude role child
+# no longer merges the user's settings, and a settings source is cut off. Matched on the
+# whitespace-flattened prose, case-insensitively.
+STALE = [
+    ("user-settings-merged", "user's and the project's settings"),
+    ("no-source-cut-off", "no settings source is cut off"),
 ]
 
 
@@ -63,6 +78,11 @@ def missing(path):
     sentences = prose(path)
     return [label for label, terms in STATEMENTS
             if not any(all(has(t, s) for t in terms) for s in sentences)]
+
+
+def stale(path):
+    flat = " ".join(prose(path)).lower()
+    return [label for label, phrase in STALE if phrase.lower() in flat]
 
 
 def block(path):
@@ -95,6 +115,9 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "missing" and len(sys.argv) == 3:
         for label in missing(sys.argv[2]):
+            print(label)
+    elif cmd == "stale" and len(sys.argv) == 3:
+        for label in stale(sys.argv[2]):
             print(label)
     elif cmd == "block" and len(sys.argv) == 3:
         rows = block(sys.argv[2])

@@ -3682,8 +3682,6 @@ file under `policy/`.
 
 ### F91 — A launched Claude role process loads only the project's settings, not the user's (issue #1069)
 
-**Covered by:** pending (#1069)
-
 **Serves:** #1069 AC1-AC8; maintainer Decisions 84, 85 and 86 (2026-12-13).
 **Status: PROPOSED.** The source list is `project` only (Decision 86); the
 rejected alternative was `project,local`. The security trade-off in item 3 is
