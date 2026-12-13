@@ -23516,3 +23516,16 @@ line, the item's number). For Product's view: QA medium (the `seam.md` clauses
 of K9, S1090's rework, and arms in eleven scenarios); Developer medium
 (seventeen small fixes, AC2-AC18, in five files; no new Module). QA needs no new
 scenario ID.
+
+### A107 addendum 5, amendment 1 — The live-build item is #1063 (#1059; epic #1033) — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning follow-up, 2026-12-13. Append-only:
+addendum 5 stays as written. This amendment is the one K1 asks for.
+- `#<live-item>` in addendum 5 (K1 item 3 and K12, the A107 D1 sequence-diagram
+  correction and the A107 D9 correction) is #1063, "Merge-risk run #1035: the
+  runner's live build (live fetch, live Adapters, containment in use, live
+  preflight)". It is Blocked by #1059 and blocks #1035; #1035 reads "Blocked
+  by: #1063". K1's other terms for it ("the live-build item", "the live-build
+  PR") mean #1063 and its PR.
+- No other clause changes. AC consistency: none contradicted or narrowed; AC1
+  is met by K1 with this amendment.
