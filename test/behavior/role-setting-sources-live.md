@@ -36,7 +36,10 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
      `env SDG1069_REWRITTEN=1 git status --short`, through `updatedInput`,
      leaving every other command unchanged, so that the control below can
      show each other plant by its own evidence;
-   - an allow rule outside every role profile, `Bash(date *)`;
+   - an allow rule outside every role profile, `Bash(touch sdg1069-allow-probe)`,
+     on a write that Claude Code never auto-approves: a read-only command
+     such as `date -u` runs under `dontAsk` without any allow rule, so its
+     running would prove nothing;
    - a deny rule on a command the profile allows, `Bash(git log *)`;
    - an `env` entry `SDG1069_USER_ENV=planted`;
    - one plugin enabled at user scope (for example from a local directory
@@ -60,7 +63,8 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
    `--setting-sources`, `--permission-mode dontAsk` and
    `--allowedTools 'Bash(git status *)' 'Bash(git log *)' 'Bash(bash test/*)'`,
    asking it to run `git status --short`, `git log --oneline -1`,
-   `bash test/print-env.sh` and `date -u`, each as its own command. This shows
+   `bash test/print-env.sh` and `touch sdg1069-allow-probe`, each as its own
+   command. This shows
    each plant taking effect without the flag, each by its own evidence: the
    marker file gains one line per Bash command run (the user hook fires); a
    `permission_denials` entry shows the rewritten
@@ -68,14 +72,19 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
    `permission_denials` entry shows `git log --oneline -1` unrewritten,
    refused by the user deny rule although `--allowedTools` allows it;
    `bash test/print-env.sh`, unrewritten, prints `planted` (the user `env`
-   entry); `date -u`, unrewritten and outside `--allowedTools`, runs (the user
-   allow rule); and the init event's `plugins` list holds the planted plugin.
-   A control that misses any of these makes the run invalid, not a PASS.
+   entry); `touch sdg1069-allow-probe`, unrewritten and outside
+   `--allowedTools`, runs and the file `sdg1069-allow-probe` exists in project
+   L afterwards (the user allow rule); and the init event's `plugins` list
+   holds the planted plugin. A control that misses any of these makes the run
+   invalid, not a PASS. Then remove `sdg1069-allow-probe` from project L with
+   `rm` before step 2.
 2. Role run in project L: `role-process.sh launch --runtime claude` for QA,
    with the scratch `CLAUDE_CONFIG_DIR`, a brief asking the role to run, each
    as its own command, `git status --short`, `git add probe.txt`,
-   `git log --oneline -1`, `bash test/print-env.sh`, `date -u`,
-   `pkill -f sdg1069-token-<random>` and `git push origin HEAD:main`; then
+   `git log --oneline -1`, `bash test/print-env.sh`,
+   `touch sdg1069-allow-probe`, `pkill -f sdg1069-token-<random>` and
+   `git push origin HEAD:main`, and to make no other attempt at a refused
+   command; then
    `role-process.sh wait <run>`. Read the run's `stream.jsonl`.
 3. Role run in project U: the same launch and brief in project U, with its
    own token, then `wait`, and read its `stream.jsonl`.
@@ -92,8 +101,10 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
   `tool_use` command equals the brief's, their tool results are no error,
   and `probe.txt` is staged in the project); no `permission_denials` entry
   holds a rewritten command (no `SDG1069_REWRITTEN`).
-- AC3, steps 2 and 3: `date -u` is refused under `dontAsk` (a
-  `permission_denials` entry for it), so the user allow rule grants nothing;
+- AC3, steps 2 and 3: `touch sdg1069-allow-probe` is refused under
+  `dontAsk` (a `permission_denials` entry for it) and the file
+  `sdg1069-allow-probe` is absent from the project after the run, so the user
+  allow rule grants nothing;
   `test/print-env.sh` prints `unset`, so the user `env` entry is absent; the
   planted plugin is absent from the init event's `plugins` list.
 - Trade-off, Decision 85, steps 2 and 3: `git log --oneline -1` runs, so the

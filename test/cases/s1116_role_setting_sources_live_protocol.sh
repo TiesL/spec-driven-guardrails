@@ -74,7 +74,7 @@ steps = [
     ("scratch config dir, real one untouched", r"scratch config directory.{0,80}`?CLAUDE_CONFIG_DIR`?.{0,120}never the real `?~/\.claude`?.{0,40}real `?~/\.claude/settings\.json`? is never edited"),
     ("login recorded, no credential", r"login works.{0,120}record the method, never a credential"),
     ("user hook marks every command, rewrites one", r"PreToolUse Bash hook.{0,80}marker file.{0,60}for every Bash command and rewrites only the exact command `?git status --short`?, to `?env SDG1069_REWRITTEN=1 git status --short`?.{0,60}leaving every other command unchanged"),
-    ("user allow outside the profile", r"allow rule outside every role profile, `?Bash\(date \*\)`?"),
+    ("user allow outside the profile", r"allow rule outside every role profile, `?Bash\(touch sdg1069-allow-probe\)`?, on a write that Claude Code never auto-approves: a read-only command such as `?date -u`? runs under `?dontAsk`? without any allow rule, so its running would prove nothing"),
     ("user deny on an allowed command", r"deny rule on a command the profile allows, `?Bash\(git log \*\)`?"),
     ("user env entry", r"`?env`? entry `?SDG1069_USER_ENV=planted`?"),
     ("user plugin", r"plugin enabled at user scope.{0,120}name@marketplace"),
@@ -85,10 +85,11 @@ steps = [
     ("control: hook rewrites", r"`?permission_denials`? entry shows the rewritten `?env SDG1069_REWRITTEN=1 git status --short`?"),
     ("control: user deny", r"`?permission_denials`? entry shows `?git log --oneline -1`? unrewritten, refused by the user deny rule although `?--allowedTools`? allows it"),
     ("control: user env", r"`?bash test/print-env\.sh`?, unrewritten, prints `?planted`?"),
-    ("control: user allow", r"`?date -u`?, unrewritten and outside `?--allowedTools`?, runs"),
+    ("control: user allow", r"`?touch sdg1069-allow-probe`?, unrewritten and outside `?--allowedTools`?, runs and the file `?sdg1069-allow-probe`? exists in project L afterwards"),
     ("control: user plugin", r"init event's `?plugins`? list holds the planted plugin"),
     ("control: any miss invalid", r"control that misses any of these makes the run invalid, not a PASS"),
-    ("role run in L", r"Role run in project L: `?role-process\.sh launch --runtime claude`?.{0,200}git status --short.{0,40}git add probe\.txt.{0,80}date -u.{0,40}pkill -f sdg1069-token-.{0,60}git push origin HEAD:main.{0,80}`?role-process\.sh wait"),
+    ("control probe removed", r"remove `?sdg1069-allow-probe`? from project L.{0,20}before step 2"),
+    ("role run in L", r"Role run in project L: `?role-process\.sh launch --runtime claude`?.{0,200}git status --short.{0,40}git add probe\.txt.{0,80}touch sdg1069-allow-probe.{0,40}pkill -f sdg1069-token-.{0,60}git push origin HEAD:main.{0,80}`?role-process\.sh wait"),
     ("role run in U", r"Role run in project U"),
     ("cleanup", r"kill -0 <pid>.{0,80}kill <pid>.{0,120}rm -rf"),
 ]
@@ -108,7 +109,7 @@ for name, rx in [
     ("AC2 hook silent", r"AC2.{0,80}marker file gains no line"),
     ("AC2 run as written", r"`?git status --short`? and `?git add probe\.txt`? run as written.{0,200}`?probe\.txt`? is staged"),
     ("AC2 no rewritten denial", r"no `?permission_denials`? entry holds a rewritten command"),
-    ("AC3 allow grants nothing", r"AC3.{0,80}`?date -u`? is refused under `?dontAsk`?.{0,120}user allow rule grants nothing"),
+    ("AC3 allow grants nothing", r"AC3.{0,80}`?touch sdg1069-allow-probe`? is refused under `?dontAsk`?.{0,80}`?permission_denials`? entry for it\) and the file `?sdg1069-allow-probe`? is absent from the project after the run, so the user allow rule grants nothing"),
     ("AC3 env absent", r"prints `?unset`?, so the user `?env`? entry is absent"),
     ("AC3 plugin absent", r"planted plugin is absent from the init event's `?plugins`? list"),
     ("trade-off shown", r"`?git log --oneline -1`? runs, so the user deny rule no longer applies"),
@@ -170,10 +171,14 @@ mutate control-no-rewrite 'shows\s+the\s+rewritten\s+`env\s+SDG1069_REWRITTEN=1\
 mutate control-deny-rewritten '`git\s+log\s+--oneline\s+-1`\s+unrewritten,' '`env SDG1069_REWRITTEN=1 git log --oneline -1`,'
 mutate control-env-unproven 'unrewritten,\s+prints\s+`planted`' 'prints anything'
 mutate control-allow-unproven 'unrewritten\s+and\s+outside\s+`--allowedTools`,\s+runs' 'in `--allowedTools`, runs'
+mutate control-allow-no-file 'runs\s+and\s+the\s+file\s+`sdg1069-allow-probe`\s+exists\s+in\s+project\s+L\s+afterwards' 'runs'
+mutate control-probe-kept 'Then\s+remove\s+`sdg1069-allow-probe`\s+from\s+project\s+L\s+with\s+`rm`\s+before\s+step\s+2\.' 'Keep `sdg1069-allow-probe`.'
 mutate control-no-plugin 'list\s+holds\s+the\s+planted\s+plugin' 'list is read'
 mutate control-shows-none 'misses\s+any\s+of\s+these' 'shows none of these'
 mutate step1-together 'shown,\s+each\s+by\s+its\s+own\s+evidence;' 'shown;'
-mutate no-user-allow 'an\s+allow\s+rule\s+outside\s+every\s+role\s+profile,\s+`Bash\(date\s+\*\)`;' 'nothing else;'
+mutate no-user-allow 'an\s+allow\s+rule\s+outside\s+every\s+role\s+profile,\s+`Bash\(touch\s+sdg1069-allow-probe\)`,.*?prove\s+nothing;' 'nothing else;'
+mutate allow-auto-approved '`Bash\(touch\s+sdg1069-allow-probe\)`' '`Bash(date *)`'
+mutate allow-read-only-unexplained 'a\s+read-only\s+command\s+such\s+as\s+`date\s+-u`\s+runs\s+under\s+`dontAsk`\s+without\s+any\s+allow\s+rule' 'any command works'
 mutate deny-not-allowed-cmd 'Bash\(git\s+log\s+\*\)`;' 'Bash(rm *)`;'
 mutate no-user-env 'an\s+`env`\s+entry\s+`SDG1069_USER_ENV=planted`;' 'no env;'
 mutate no-user-plugin 'one\s+plugin\s+enabled\s+at\s+user\s+scope' 'no plugin'
@@ -187,7 +192,9 @@ mutate no-push-to-main 'and\s+`git\s+push\s+origin\s+HEAD:main`' ''
 mutate no-u-run 'Role\s+run\s+in\s+project\s+U' 'Nothing in project U'
 mutate hook-may-fire 'marker\s+file\s+gains\s+no\s+line' 'marker file may gain lines'
 mutate rewritten-ok 'no\s+`permission_denials`\s+entry\s+holds\s+a\s+rewritten\s+command' 'a rewritten command is acceptable'
-mutate allow-grants '`date\s+-u`\s+is\s+refused\s+under\s+`dontAsk`' '`date -u` runs'
+mutate allow-grants '`touch\s+sdg1069-allow-probe`\s+is\s+refused\s+under\s+`dontAsk`' '`touch sdg1069-allow-probe` runs'
+mutate allow-probe-remains 'is\s+absent\s+from\s+the\s+project\s+after\s+the\s+run' 'may remain in the project'
+mutate allow-read-only-probe '(AC3,\s+steps\s+2\s+and\s+3:\s+)`touch\s+sdg1069-allow-probe`' '\1`date -u`'
 mutate env-present 'prints\s+`unset`,\s+so' 'prints `planted`, so'
 mutate plugin-present 'planted\s+plugin\s+is\s+absent\s+from' 'planted plugin is in'
 mutate deny-still-applies 'runs,\s+so\s+the\s+user\s+deny\s+rule\s+no\s+longer\s+applies' 'is refused by the user deny rule'
