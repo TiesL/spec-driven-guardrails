@@ -3682,7 +3682,7 @@ file under `policy/`.
 
 ### F91 — A launched Claude role process loads only the project's settings, not the user's (issue #1069)
 
-**Serves:** #1069 AC1-AC8; maintainer Decisions 84, 85 and 86 (2026-12-13).
+**Serves:** #1069 AC1-AC8; maintainer Decisions 84, 85, 86 and 87 (2026-12-13).
 **Status: PROPOSED.** The source list is `project` only (Decision 86); the
 rejected alternative was `project,local`. The security trade-off in item 3 is
 accepted (Decision 85).
@@ -3717,8 +3717,8 @@ silently widen the profile the maintainer approved item by item (#716 D4).
    (and user skills, agents, commands and user-scope MCP servers) from
    reaching a role child (Planning's probe on 2.1.346), so anything a role
    must follow has to be in its brief or the project's own files. This is
-   disclosed in the same place; no mechanism carries it (see the issue's
-   Q3).
+   disclosed in the same place; no mechanism carries it (accepted in Decision
+   87: accept and disclose, no follow-up item, no `project,user`).
 4. **Version.** The flag needs a Claude Code version that accepts
    `--setting-sources`; verified on 2.1.334 through 2.1.346, the version the
    role processes run on 2026-12-13. A version that rejects the flag ends the
