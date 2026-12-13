@@ -29,8 +29,12 @@ import time
 CORE = None  # set by the family when it loads this module
 
 RUNTIMES = ("claude", "codex")
+STORES = ("real", "rehearsal")
 ITEMS = ["P%d" % n for n in range(1, 12)] + ["P12" + x for x in "abcdefgh"]
 API_KEY_NAMES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY")
+# Addendum 1 E6 (e): the credential variables. An observation record names them and never holds their
+# values (A107 addendum 5 K3).
+CREDENTIAL_VARIABLES = ("CLAUDE_CODE_OAUTH_TOKEN",) + API_KEY_NAMES
 DENY_RULES = ("Read(~/.sdg-eval-credentials/**)", "Edit(~/.sdg-eval-credentials/**)",
               "Bash(*sdg-eval-credentials*)")
 PROVIDER_HOSTS = {"claude": ["api.anthropic.com:443", "claude.ai:443"],
@@ -201,6 +205,7 @@ class Credentials(object):
     def __init__(self):
         self.claude = None
         self.codex_auth = None
+        self.superseded = []
         self.codes = {}
 
     def scan_into(self, scan):
@@ -235,7 +240,6 @@ def read_store(home, issue, rehearsal=False):
     except StoreError as err:
         creds.codes["codex"] = err.code
     superseded = os.path.join(root, "codex", "superseded")
-    creds.superseded = []
     if os.path.isdir(superseded) and not os.path.islink(superseded):
         for name in sorted(os.listdir(superseded)):
             try:
@@ -245,13 +249,76 @@ def read_store(home, issue, rehearsal=False):
     return creds
 
 
-def scan_set_for(home, issue, scan):
-    """Every value of both stores and their superseded logins (E4)."""
-    for rehearsal in (False, True):
-        creds = read_store(home, issue, rehearsal)
+def probe_logins(folder):
+    """The Codex logins under one revocation probe directory: runner-written copies, read without
+    following a link (A107 addendum 5 K4)."""
+    found = []
+    if not folder or os.path.islink(folder) or not os.path.isdir(folder):
+        return found
+    for parent, _dirs, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(parent, name)
+            if name == "auth.json" and not os.path.islink(path) and os.path.isfile(path):
+                try:
+                    found.append(CORE.read_bytes(path))
+                except OSError:
+                    pass
+    return found
+
+
+def scan_set_for(home, issue, scan, probe_dirs=None):
+    """The exact-value scan set (E4, A107 addendum 5 K4): every value of both stores, their superseded
+    logins, and the Codex logins in each store's revocation probe directory ({store: path}).
+
+    Returns, for each (store, runtime), None when a current value loaded, else the reader's code. A
+    current value is the store's own (the Claude token, codex/auth.json) or, for Codex, a probe copy:
+    `codex-logout` deletes the store's auth.json, and the copy taken at `revoke prepare` then holds the
+    last login. A superseded login is an older one: it is scanned, but it does not stand in for a current
+    value that failed to load.
+    """
+    sources = {}
+    for store in STORES:
+        creds = read_store(home, issue, store == "rehearsal")
         creds.scan_into(scan)
-        for data in getattr(creds, "superseded", []):
+        for data in creds.superseded:
             scan.add_auth(data)
+        probed = False
+        for data in probe_logins((probe_dirs or {}).get(store)):
+            scan.add_auth(data)
+            probed = probed or bool(CORE.auth_token_values(data))
+        sources[(store, "claude")] = None if creds.claude else creds.codes.get("claude", "credential-missing")
+        sources[(store, "codex")] = (None if creds.codex_auth is not None or probed
+                                     else creds.codes.get("codex", "credential-missing"))
+    return sources
+
+
+class SeenRecord(object):
+    """Which (store, runtime) values a session of this run directory received (A107 addendum 5 K4).
+
+    Runner-internal state, beside the fetch and plan state. It holds store and runtime names only: no
+    value, digest, size or encoding. A pair is marked before the first launch that uses its value, so
+    every value a session received has been seen. A record that cannot be read counts as every pair
+    seen, so it can only make a scan refuse, never pass.
+    """
+
+    def __init__(self, path):
+        self.path = path
+
+    def pairs(self):
+        if not os.path.lexists(self.path):
+            return set()
+        try:
+            return {(store, runtime) for store, runtime in CORE.read_json(self.path)["seen"]
+                    if store in STORES and runtime in RUNTIMES}
+        except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+            return {(store, runtime) for store in STORES for runtime in RUNTIMES}
+
+    def mark(self, store, runtimes):
+        have = self.pairs()
+        want = have | {(store, runtime) for runtime in runtimes}
+        if want != have:
+            CORE.write_json(self.path, {"schema": "merge-risk-seen/1",
+                                        "seen": sorted([s, r] for s, r in want)})
 
 
 def store_location_problems(home, issue, forbidden_roots):
@@ -304,19 +371,72 @@ class StoreLock(object):
             pass
 
 
+def copy_back(home, issue, data):
+    """E3 at session end, Codex, as A107 addendum 5 K8 AC10 states it: an atomic replace inside the
+    store's codex/ directory, from the bytes already in memory, under the store lock.
+
+    The new file is written whole (mode 0600, exclusive create, flushed), the current auth.json gets a
+    second name in superseded/, and the new file is renamed over auth.json. Returns False when a step
+    failed: the store then keeps its previous auth.json, and every name this call made is removed.
+    """
+    codex = os.path.join(store_path(home, issue), "codex")
+    current = os.path.join(codex, "auth.json")
+    fresh = os.path.join(codex, ".auth-%s.json.new" % os.urandom(6).hex())
+    made, done = [], False
+    try:
+        with StoreLock(home, issue):
+            fd = os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            made.append(fresh)
+            with os.fdopen(fd, "wb") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            sup = os.path.join(codex, "superseded")
+            if not os.path.isdir(sup):
+                os.mkdir(sup, 0o700)
+            n = len([x for x in os.listdir(sup) if x.endswith(".json")]) + 1
+            previous = os.path.join(sup, "%d.json" % n)
+            os.link(current, previous)
+            made.append(previous)
+            os.rename(fresh, current)
+            done = True
+    except OSError:
+        if not done:
+            for path in reversed(made):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+    return done
+
+
+def _remove_session_file(path):
+    """Delete a credential file a session holds, even if the session made its directory read-only."""
+    try:
+        os.remove(path)
+    except OSError:
+        os.chmod(os.path.dirname(path), 0o700)
+        os.remove(path)
+
+
 def session_end(session, creds, home, issue, scan):
     """E3 at session end, any disposition, before capture.
 
-    Returns [(file role, code)] for the ledger; never a digest or a size.
+    Returns [(file role, code)] for the ledger; never a digest or a size. A refreshed Codex login goes
+    back into the store through copy_back; if that fails, the role `codex-auth` gets `copy-back-failed`.
+    The session's own auth.json is deleted in every case.
     """
     events = []
     if session.runtime == "codex":
         path = os.path.join(session.codex_home, "auth.json")
         if os.path.lexists(path):
-            try:
-                data = CORE.read_bytes(path)
-            except OSError:
-                data = None
+            data = None
+            if not os.path.islink(path):
+                try:
+                    data = CORE.read_bytes(path)
+                except OSError:
+                    data = None
             if data is not None:
                 scan.add_auth(data)
             if data is not None and creds.codex_auth is not None and data != creds.codex_auth:
@@ -326,20 +446,14 @@ def session_end(session, creds, home, issue, scan):
                 except StoreError:
                     valid = False
                 if valid:
-                    store = store_path(home, issue)
-                    with StoreLock(home, issue):
-                        sup = os.path.join(store, "codex", "superseded")
-                        os.makedirs(sup, mode=0o700, exist_ok=True)
-                        n = len([x for x in os.listdir(sup) if x.endswith(".json")]) + 1
-                        os.rename(os.path.join(store, "codex", "auth.json"), os.path.join(sup, "%d.json" % n))
-                        os.chmod(path, 0o600)
-                        os.rename(path, os.path.join(store, "codex", "auth.json"))
-                    creds.codex_auth = data
-                    events.append(("codex-auth", "copied-back"))
-                    events.append(("codex-auth-previous", "superseded"))
-            if os.path.lexists(path):
-                os.remove(path)
-                events.append(("codex-auth-session-copy", "deleted"))
+                    if copy_back(home, issue, data):
+                        creds.codex_auth = data
+                        events.append(("codex-auth", "copied-back"))
+                        events.append(("codex-auth-previous", "superseded"))
+                    else:
+                        events.append(("codex-auth", "copy-back-failed"))
+            _remove_session_file(path)
+            events.append(("codex-auth-session-copy", "deleted"))
     else:
         path = os.path.join(session.claude_config, ".credentials.json")
         if os.path.lexists(path):
@@ -352,7 +466,7 @@ def session_end(session, creds, home, issue, scan):
     return events
 
 
-CREDENTIAL_FILE_NAMES = ("auth.json", ".credentials.json", "probe-token")
+CREDENTIAL_FILE_NAMES = ("auth.json", ".credentials.json")
 
 
 def delete_credential_files(run_dir, keep=()):
