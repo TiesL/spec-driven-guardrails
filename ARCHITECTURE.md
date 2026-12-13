@@ -24108,3 +24108,349 @@ arms and the ripple); Developer small to medium (one state Module replacing
 `record_credential_events`, `op_push`, `unpushed_objects`, `push_branch` and
 `push_preconditions`). Nothing under `hooks/`, `skills/`, `lib/` or `policy/`,
 nor the AC20 files.
+
+### A107 addendum 5, amendment 4 — Credential handling in proportion: scan before publishing and stop on a hit; revocation by the maintainer's written procedure; no revocation proof and no Codex login tracking in the runner (#1059; epic #1033; the maintainer's direction on PR #1067 after the OR20 redesign step; Review round 2 on PR #1067; amends addendum 1 E1, E4, E6, E7, E8 and "Violated when", addendum 5 K4, K5, K8 AC10, K11 and K12, amendment 2 M3, M4 and M5, amendment 3 N1, N3, N4 and N5, and A56 addendum 9 §2 for this run) — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning follow-up, 2026-12-13. Append-only:
+addendum 5 and amendments 1-3 stay as written. This amendment replaces only
+the clauses that P9 names. [V] means read at
+33eb885968689a7df62bd02be3bc1dd05f0bab8b in this clone. QA's files stay QA's
+(OR19).
+
+**The direction.** The maintainer, relayed verbatim by the manager session,
+2026-12-13: "Yeah, so not only the refresh token can be revoked, but if it's
+being used, then only the usage within the subscription is going to be used
+up by somebody let's say, malicious which is also again undesirable, but let's
+put it into perspective. That doesn't have financial consequences." On the
+manager's proposal (keep: scan before publishing and block on a hit; simplify:
+on a hit the maintainer revokes by hand, following a written procedure, no
+revocation-proof machinery; drop: the Codex token-lifecycle tracking): "Yes,
+and you can also say, even if there's paid usage on top of that, that's also
+based on budget, which means if the budget is consumed, yes, there's money
+lost, but it's not endless." The orchestrator records it as a numbered
+decision. This amendment follows it.
+- Reading: a model-transport credential is a revocable token whose misuse
+  costs usage that a budget bounds. The design keeps what keeps a value out of
+  what the run publishes, and the human step that ends a value's life. It drops
+  what proves a revocation inside the runner, and what tracks a Codex login
+  across refreshes for that proof.
+- Unchanged, because it guards something other than a model token: the
+  containment of every session that reads candidate text (no GitHub
+  credential, fake `gh` and `git`, provider-only egress; A107 D2, #1035 AC2 and
+  AC3, built by #1063), and Gitleaks in the required pre-push hook (A56
+  addendum 9 §2).
+
+**P1 — Kept as built.** The store, provisioning and the deny rules (addendum 1
+E1, E2); the reader, the launch injection and no Claude token file (E3, K5's
+launch rule); the atomic Codex copy-back with its superseded files and one
+lock identity (K8 AC10, amendment 3 N3 item 8), because it keeps the store's
+login usable; the exact-value scan at every write and at `plan`, `push` and
+`report`, raw, in base64 and with JSON escapes (E4, M2), with one length domain
+for the reader and the scan (N3 item 7); no digest of a withheld file (M1); the
+push of one scanned commit and its whole closure, one refspec, no tags,
+`remote.origin.mirror` and `core.hooksPath` refused (K6 as N2, K7); P12 (a)-(g),
+including the canary test of the scan (E6); a grader return's hit stopping
+grading (K8 AC9).
+
+**P2 — The scan set and the publishing gate.** [A] Replaces K4's seen record,
+states and output, as amended by M3.1, M4 and N1.
+- Sources: the store's Claude token; the token fields of its `codex/auth.json`
+  and of every `codex/superseded/` file that reads; and, in the process that ran
+  a Codex session, that session's copy read at session end (E4, unchanged).
+  Probe copies are no longer sources. There is one store: the rehearsal store
+  goes with E7's rehearsal (P4).
+- Gate: `plan`, `push` and `report` refuse unless the store's Claude token and
+  its `codex/auth.json` both read with the E3 reader. Before the refusal each
+  prints the reader's code with `store=real` and `runtime=<r>`, then
+  `refused reason=scan-set-incomplete`. It writes and pushes nothing. A
+  superseded file that does not read is not scanned and does not refuse.
+- Gone: the seen record, the part record (`used`, `kept`, `lost`), the states
+  `loaded`, `revoked`, `unused` and `incomplete`, `scan-not-run`, and the
+  `copy-back-failed store=` line before the refusal. `copy-back-failed
+  runtime=codex` from `run` stays (K8 AC10).
+- Why this suffices under the direction:
+  - the store keeps its values, live or revoked, until the run's last
+    publication (P4 step 5). While anything is left to publish, the set is
+    therefore not empty, and a store that is missing early, or another `HOME`,
+    refuses (AC5's case);
+  - a value that left the store (a refresh that failed to copy back, a login
+    replaced after a hit) was in the scan set of the process that held it, and
+    every write of that process was scanned with it. No later runner path
+    writes it. What the scan never covered (M2's residual, a value a human
+    pastes) is unchanged;
+  - a value that leaks anyway is revoked by P4, at the latest after the run.
+
+**P3 — On a hit.** [A] E4 "On a hit" stands: the file is withheld, its bytes go
+to quarantine, the run stops as a D5 stop, the runner prints `credential-hit`
+and `revoke-due`, and exits non-zero; `push` and `report` refuse and change
+nothing.
+- A withheld write ends that operation's use of the bytes. No caller decodes,
+  passes on or launches a session with them, and the operation starts no
+  further session. The writer's Interface makes this the default; only the
+  receipt path, which records the withheld attempt, handles it explicitly.
+  This is M2's stated constraint, made structural, and it decides Review
+  round 2 finding 1 (`withheld-projection-reaches-grader`, class `code`).
+  Deletion test: the per-caller checks of the hit flag, and main's backstop
+  for them, go away.
+- No state carries a hit across operations: the revoke-due mark and its gate
+  (M3.2) go. A resume is the maintainer's decision after P4's revocation and new
+  credentials, with a new full preflight (E4). After `revoke-due`, the
+  orchestrator runs no `preflight`, `author`, `run` or `grade` until the
+  maintainer says so. That is process, not runner state.
+
+**P4 — Revocation: the maintainer's written procedure.** [A]; provider steps
+(recalled) and [U]. Replaces E7's `revoke` operation, its probes, the
+rehearsal, `revocation/record.json` and `report`'s revocation gate.
+- When it falls due: as E7 states. At once on `revoke-due` or any sign that a
+  value reached a place E4 excludes; when the grading seal is on the remote; after
+  a stop with no resume decided, or an UNRUN preflight with no retry decided;
+  at the latest when the horizon ends.
+- Steps, by the maintainer only, in his own browser or terminal, outside any
+  Claude or Codex session:
+  1. Claude: revoke the run's token in the claude.ai account settings, if they
+     list it [U]. If they do not, log out of all sessions there [U]; that also
+     ends his other Claude sessions.
+  2. Codex: in the ChatGPT settings, log out of all devices [U]; that also ends
+     his daily Codex and ChatGPT logins. Not `codex logout` on the store before
+     step 5: it deletes the store's `auth.json`, which P2 needs, and whether it
+     revokes at the server is [U].
+  3. Optional check: one prompt in his own terminal with the store's
+     credential. An authentication error shows the step worked. If the prompt
+     is answered, he takes the account-wide step of item 1.
+  4. He tells the orchestrator "revoked". The orchestrator records the word in
+     the Pipeline log. Words and codes only (E4).
+  5. The store stays in place, with its values dead, until the run's last
+     publication: the last `push` and the result PR's `report`. After the
+     result PR merges, he deletes it, with
+     `rm -rf "$HOME/.sdg-eval-credentials/1035"`. He also deletes every
+     `auth.json` or `.credentials.json` that a crash left under the run
+     directory's `sessions/`.
+- The orchestrator asks for step 4 when the grading seal is on the remote, and
+  runs `report` after the word. The result PR's merge card names the word. The
+  runner checks none of this.
+- What the runner no longer claims: that a revocation took effect.
+  `results.json` has no `credentials` field.
+- Cost, stated: no probe shows that a step worked. If a step fails without a
+  sign, the token lives out its natural life: for the Claude token about a
+  year (recalled), for the Codex grant until it is revoked. The account-wide
+  steps and the optional check address this.
+
+**P5 — Review round 2 finding 7 (`accepted-json-short-escape-misses-scan`):
+one character domain for the reader and the scan.** [A]
+- [V] `parse_token` already requires printable ASCII without white space for
+  the Claude token (`eval-run-containment.py:191`). `parse_auth` checks only the
+  length of the Codex values (`:208`).
+- Rule: the E3 reader accepts a Codex login only if every value the scan set
+  takes from it (`auth_token_values`, `eval-run-core.py:381-394`) meets
+  `credential_value_ok` and is printable ASCII without white space (0x21-0x7E).
+  Otherwise it refuses `credential-format`. One predicate in the core serves both
+  readers.
+- Why it closes the finding: within that domain, JSON's escape grammar (RFC
+  8259 §7) gives exactly M2's forms: `\uXXXX` for any character, and the
+  two-character escapes for `"`, `\` and `/`. The other two-character escapes
+  stand for control characters, which are outside the domain. Real logins are
+  JWTs and token strings, which are inside it (recalled). A login outside it
+  refuses at P12 (a), before any session.
+- Rejected: adding the control escapes to the matcher. The reader and the
+  matcher would then keep two lists that must agree.
+
+**P6 — Review round 2 finding 8 (`required-push-hook-can-be-inactive`): the
+hook Git runs is executable.** [A] githooks(5): "Hooks that don't have the
+executable bit set are ignored."
+- Rule: A56 addendum 9 §2's push preconditions, with K7, add one test. The
+  target that `.git/hooks/pre-push` resolves to is a regular file that the
+  runner's user can execute. Otherwise `push` refuses `push-precondition`.
+  With K7's `core.hooksPath` refusal, this covers every condition under which
+  Git skips `pre-push`.
+- Why kept under the direction: Gitleaks guards secrets other than the model
+  tokens in the evidence push. `hooks/pre-push` does not change, so no
+  reserved-protection edit is needed. Binding the hook's bytes to main stays
+  #1063 AC8.
+
+**P7 — Removed from the runner.** [V] locations at 33eb885.
+- `revoke`, both phases, with `--rehearsal` and `--step`, and its probe
+  directories (`merge-risk-run:2328-2438`).
+- `preflight/revocation-rehearsal.json`, `revocation/record.json`, P12 (h)
+  (`rehearsal_shown`, `:1003-1005`).
+- `report`'s `credentials-not-revoked` refusal, and `credentials` in
+  `results.json` and `results.md` (`:2619`, `:2795`, `:2826`).
+- `PartRecord`, `RevokeDueMark` and `read_superseded`
+  (`eval-run-containment.py:263-277`, `:324-471`); the probe-copy sources of
+  `scan_set_for` (`:280-321`); `scan_states`, `require_complete`'s part
+  causes and `announce_unscanned` (`merge-risk-run:565-609`); the mark's gate
+  in `preflight`, `author`, `run` and `grade`; the `used`, `kept` and `lost`
+  writes.
+- The offline Adapter's authentication refusal, if only `revoke` reads it (the
+  Developer checks).
+
+**P8 — Review round 2 on PR #1067, and the deferred low.**
+- 1 `withheld-projection-reaches-grader`: stays, class `code` (P3). Its
+  Falsifying check holds without "preserves the mark", because the mark is
+  removed.
+- 2 `push-scan-tip-tree-only` (replacement refs, grafts, a shallow clone):
+  dismissed, with reasons.
+  - Only a process of the maintainer's user can create a replacement ref or an
+    `info/grafts` file in the runner's private clone. No contained session can
+    write that clone (A107 D2, D7). Neither the clone nor the runner's fetch
+    brings `refs/replace/*` (recalled: the default refspec takes branches).
+  - A shallow clone cannot send an object it lacks.
+  - A process of that user can read the store itself. So the finding guards
+    nothing that the store's own boundary does not already give away. N2
+    stays.
+- 3 `prior-revocation-revives-after-source-loss`: closed by removal (P7): no
+  part record, no mark.
+- 4 `scan-set-empty-when-store-gone` (the `lost` write fails): closed by
+  removal. A refresh that failed to copy back was scanned in its own process
+  (P2), and P4's Codex step revokes it with the rest of the login.
+- 5 `unusable-codex-probe-counts-as-credential`: closed by removal: no `revoke
+  verify`, no probe copy.
+- 6 `unchanged-session-can-restore-rotated-login`: closed as a revocation
+  defect. What is left is functional: the store can be left holding a
+  rotated-out login, so later Codex attempts fail and D5 records them (E3).
+  That is #1063's existing input "Two Codex sessions and one refresh grant".
+  Nothing new is carried.
+- 7 `accepted-json-short-escape-misses-scan`: stays, class `design` (P5).
+- 8 `required-push-hook-can-be-inactive`: stays, class `design` (P6).
+- The redesign step's own observation, a runner killed during a Codex session:
+  closed. No record depends on it, and P4 step 5 removes the file it leaves.
+- `s1093-real-pr-observations-can-be-absent` (`test`, low): unchanged,
+  deferred under OR40.
+- Not carried to #1063: no lineage criterion. The redesign step's option (a)
+  is withdrawn.
+
+**P9 — Corrections.** Each replaces only the clause named.
+- **Addendum 1 E1**: the rehearsal store goes with E7's rehearsal.
+- **Addendum 1 E4**, "On a hit": "A resume needs new credentials and a new full
+  preflight after the revocation is shown (M3)" becomes "after the maintainer's
+  revocation by amendment 4 P4". P3's constraint is added.
+- **Addendum 1 E6**: (h) is withdrawn.
+- **Addendum 1 E7**: replaced by P4. P4 keeps "When it falls due".
+- **Addendum 1 E8**:
+  - D1: the runner core's operations are ten; `revoke` is withdrawn.
+  - D3 and the D1 sequence: "after the grading seal's push, `revoke` runs (E7)
+    and only then `report`" becomes "after the grading seal's push, the
+    maintainer revokes by P4, and the orchestrator runs `report` after his
+    word".
+  - D7: `results.json`'s `credentials`, and the private paths `revocation/` and
+    `preflight/revocation-rehearsal.json`, are withdrawn.
+  - D8 Q9 and D9: `revoke`, its phases and deletions, and `report` refusing
+    without `revoked-shown` are withdrawn.
+  - L2: "both credentials are revoked at once and shown revoked (E7)" becomes
+    "both credentials are revoked at once by the maintainer (amendment 4 P4)".
+  - Reserved item 1: "(c) revocation by E7's step of record" becomes "(c)
+    revocation by amendment 4 P4"; "Due: the rehearsal and the provisioning
+    before the first preflight" becomes "Due: the provisioning before the
+    first preflight".
+- **Addendum 1 "Violated when"**: "`report` writes a result without
+  `revoked-shown` for both runtimes" is withdrawn. "A credential is in argv or
+  in a session directory after its session ends" adds "except after a crash,
+  until P4 step 5".
+- **Addendum 5 K4**: P2.
+- **Addendum 5 K5**: its `revoke prepare` and `revoke verify` rules go with
+  `revoke`. Its launch rule stays: no file under the run directory holds the
+  Claude token (E3).
+- **Addendum 5 K8 AC10**: amendment 3 N4's addition ("A failed copy-back sets
+  the part's `lost`") is withdrawn.
+- **Addendum 5 K11**, carried to #1063:
+  - "the Codex revocation probe's refreshed login" is withdrawn;
+  - amendment 2 M5's event-stream line stays as an input that #1063's
+    Architect may build or dispose of with a record;
+  - M5's line from M2's recommendation 1 stays until the maintainer's decision
+    on M2's residual (P10);
+  - amendment 3 N4's two additions are withdrawn. No lost login is held. The
+    run directory's deny rules stay reserved item 6, optional.
+- **Addendum 5 K12 "Violated when"**: "`plan`, `push` or `report` writes or
+  pushes while a seen value is neither loadable nor revoked" becomes "while the
+  store's Claude token or `codex/auth.json` does not read"; "`push` or `report`
+  passes on a runtime's empty scan without printing `scan-not-run`" is
+  withdrawn.
+- **Amendment 2**:
+  - M3.1 and M3.2 are withdrawn. M3's limit goes with them: no runner state
+    tells old values from new ones;
+  - M4's "or a probe copy" clause is withdrawn;
+  - M5's corrections of E7 and of K4's `revoked` are withdrawn, and so are its
+    "Violated when" lines on `revoked-shown` and on a launch before a shown
+    revocation;
+  - M1, M2 and their corrections stay.
+- **Amendment 3**:
+  - N1 is withdrawn, with its states, output and `revoke verify` rule;
+  - N3 item 4 is withdrawn with the mark;
+  - N3 item 5 keeps "a withheld preflight record makes `preflight` print
+    `credential-hit` and `revoke-due` and exit non-zero" and P12 (g)'s hit.
+    It loses the mark;
+  - N3 item 6 is withdrawn with `revoke verify`. N3 items 7 and 8 stay, and
+    item 7 is extended by P5;
+  - N4's corrections of K4, K8 AC10, M3 and E7 are withdrawn, and so are its
+    "Violated when" lines on parts and on `revoked-shown`. Its N2 lines stay;
+  - N5 is withdrawn. No state can hold a lost login, so nothing is reserved.
+- **A56 addendum 9 §2**, for this run: P6's test is added.
+- **"Violated when"**, added:
+  - a caller uses, passes on or launches with bytes that the writer withheld;
+  - a push runs while the pre-push hook Git would run is not an executable
+    regular file;
+  - the reader accepts a Codex value outside 0x21-0x7E.
+
+**P10 — Reserved and recommendations (OR43).**
+- The numbered decision that records the direction. It changes #1035 AC10,
+  which the maintainer approved: no probe, no rehearsal, and no
+  `revoked-shown` in the result. Product rewords AC10. The direction's words
+  already decide it, so no new question is needed.
+- **M2's residual (decision 6, shared with #1063).** Recommendation: accept it
+  now. Under the direction, a value that a Codex reviewer re-encodes into the
+  private evidence repository costs bounded usage, and P4 revokes it after the
+  run. #1063 AC13 then drops. It needs a Seatbelt rule that tells the runtime's
+  own reads apart from its commands' reads [U]. The alternative: keep AC13 as
+  a criterion that must be built.
+- **The credential card's item (a), the E5 window.** Not due before
+  provisioning. Recommendation: no window. An uncontained Codex session on the
+  run host already holds the maintainer's daily Codex login, which is worth at
+  least as much as the run's. P12 (c) then goes. The alternatives: the window,
+  or a dedicated macOS user.
+- Reserved-protection edit: none. P6 reads the hook's mode and changes no byte
+  under `hooks/` or `skills/pre-merge-review/`.
+
+**P11 — For QA and the Developer (the `design` route).**
+- QA (OR19), `seam.md`:
+  - §1: no `revoke` command line, no rehearsal store, and P6 in the push
+    preconditions;
+  - §2: `scan-not-run`, `credentials-not-revoked`, `revoked-shown`,
+    `not-shown`, `copy-back-failed store=` and the `revoke-due` refusal are
+    withdrawn. `credential-hit` and `revoke-due` stay as output;
+  - §3: the provider refusal, if only `revoke` used it;
+  - §6 and §7: no `credentials`, and none of P7's private paths.
+- QA, `matrix.py` and `TEST-SCENARIOS.md`:
+  - S1099 is rewritten to P2 and P4's runner side, or withdrawn (QA picks);
+  - S1092 loses its P12 (h) arm;
+  - S1098 loses its arms for AC23, AC24 and AC26 and for the mark;
+  - new arms: finding 1, with a control projection and a unit projection that
+    the writer withholds; finding 7, with a Codex value that holds a control
+    character refused `credential-format`; finding 8, with a dangling link and
+    a mode-0644 target refused, and an executable control that pushes;
+  - ripple: an arm that runs `plan`, `push` or `report` with no store now
+    expects `scan-set-incomplete`.
+- The Developer: P7's removals, and P3, P5 and P6. Nothing under `hooks/`,
+  `skills/`, `lib/` or `policy/`, nor the AC20 files.
+
+**AC consistency** (recommendations for Product; details in the Architect's
+report on PR #1067).
+- #1059:
+  - AC1-AC4, AC6-AC10, AC12-AC18, AC21, AC22 and AC25 hold as worded;
+  - AC5 narrows to P2's refusal;
+  - AC11, AC23, AC24 and AC26 drop: their Givens name removed code;
+  - AC19 gains the state "withdrawn: the code removed by the numbered
+    decision";
+  - AC20's note on #1035's criteria gains AC10's rewording.
+- #1035 AC10: three clauses change (P10).
+- #1063:
+  - AC6 loses P12 (h) and the live `revoke verify` line;
+  - the scope loses `auth_refused` for revocation;
+  - AC13 depends on decision 6;
+  - AC14 becomes an ordinary input.
+
+**Effort** (design share): small, this amendment. For Product's view:
+- QA: medium, mostly removals, plus three arm sets;
+- Developer: small to medium, mostly deletions, plus three small fixes;
+- Review: medium to small. The surface shrinks, and every remaining rule can
+  have its cases listed in full.
+- #1063 loses the lineage share and the live revocation probe, and also AC13
+  if decision 6 accepts the residual.
