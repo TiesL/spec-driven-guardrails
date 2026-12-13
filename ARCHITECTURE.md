@@ -23811,3 +23811,300 @@ an existing Given.
 to medium (two `seam.md` clauses, S1094's check, the S1098 and S1099 arms and
 arm b's rework); Developer small (two classes in the core, three functions and
 one state mark in the runner).
+
+### A107 addendum 5, amendment 3 — Review round 1 on PR #1067: the runner records each part's values since its last revocation, and the push sends only the commit it scanned (#1059; epic #1033; findings `prior-revocation-revives-after-source-loss`, `push-scan-tip-tree-only` and `scan-set-empty-when-store-gone` of Review round 1 on PR #1067; amends addendum 1 E4 and E7, addendum 5 K4, K6, K8 AC10, K11 and "Violated when", amendment 2 M3 and M4, and A56 addendum 9 §2 for this run) — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning follow-up, 2026-12-13. Append-only:
+addendum 5 and amendments 1 and 2 stay as written. N1 and N2 decide the three
+`design` findings; N3 records the five `code` findings; N4 names the clauses
+replaced; N5 holds what is reserved. [V] means read at
+b00c73cb3f434c878d2856ebb9d3ef23ce664b31 in this clone. QA's files stay QA's
+(OR19).
+
+**Root causes.** Findings 1 and 3 have one cause. K4, with M3.1 and M4,
+derives each part's state from what its sources hold at the start of an
+operation, plus a seen set without order. The runner keeps no record of the
+values its sessions held since that part's last revocation. So a revocation
+from before a resume counts again once the new source is gone (finding 1), and
+a value that left every source counts as covered while another value of the
+part loads (finding 3). N1 changes that structure. Finding 2 has another
+cause: the scan and the push each compute their own object set. N2 binds the
+push to the scan.
+
+**N1 — Findings 1 and 3 (`prior-revocation-revives-after-source-loss`, `scan-set-empty-when-store-gone`): the runner's record of each part's values since its last revocation.** [A]
+- [V] `scan_states` (`merge-risk-run:551-563`) gives `revoked` to a part
+  whose revocation record holds `revoked-shown` and whose current source does
+  not load. It does not ask whether a session received a value of the part
+  after that revocation. In the sequence hit, `revoked-shown`, new values,
+  `preflight`, `run`, then the new store unreadable, the part is `revoked`
+  again: `revoke` treats it as done (`:2293`) and skips the probe, the mark
+  clears (`:2370-2372`), and `report` passes its gate (`:2814-2816`).
+- [V] `read_store` skips a superseded login it cannot read
+  (`eval-run-containment.py:244-249`), and `scan_set_for` counts the part as
+  loaded when its current login loads (`:290-292`). After `copy-back-failed`,
+  the session's refreshed login is deleted (`:487-489`), so it is in no
+  source; only the process that ran the session scanned with it.
+- The cause is what K4's state records, not how the code reads it, so the
+  class stays `design` for both.
+- **Decision: the part record.** It replaces K4's seen record. For each part
+  (store, runtime), the runner's state holds what this run directory's
+  sessions received or produced since that part's last `revoked-shown`, or
+  since the run began:
+  - `used`: a session received the part's current value. The E3 reader writes
+    it before the launch that uses the value, as K4's seen record is written.
+    If the write fails, that launch does not start.
+  - `kept`: the names of the `codex/superseded/` files that this run's
+    copy-backs made (K8 AC10). A copy-back that succeeds writes the name.
+  - `lost`: a copy-back failed, so the session's refreshed login is in no
+    source.
+  - On `revoked-shown` for the part, after E7 step 4's deletions, `revoke
+    verify` empties the part's record.
+  - The record holds store and runtime names, superseded file names and flags
+    only: no value, digest, size or encoding (E4). It is runner-internal
+    state, not a Seam. A record that cannot be read gives every part
+    `incomplete` and none `revoked`, and the runner does not overwrite it.
+- **States**, replacing K4's list with M3.1 and M4:
+  - `incomplete`: `used`, and at least one of: (a) no current value of the
+    part loads (M4: for Codex, the store's `codex/auth.json` or a probe copy);
+    (b) a `kept` file does not read as a login with the E3 reader (missing,
+    mode or format); (c) `lost`;
+  - `loaded`: a current value loads, and the part is not `incomplete`;
+  - `revoked`: not `used`, the part's revocation record holds
+    `revoked-shown`, and no current value loads;
+  - `unused`: none of these.
+
+  A part that a session uses after its revocation is `used` again, so the
+  earlier `revoked-shown` no longer counts for it (finding 1). A value that
+  left every source keeps its part `incomplete` until a revocation of that
+  part is shown (finding 3).
+- **Output.** Before `refused reason=scan-set-incomplete`, each incomplete
+  part is named by its cause: for (a) the reader's code, as now; for (b) the
+  reader's code for that file; for (c) `copy-back-failed`. Each line carries
+  `store=` and `runtime=` (M4). `scan-not-run` is unchanged.
+- **A lost login cannot be shown revoked.** While a part has `lost`, `revoke
+  verify` records no `revoked-shown` for it. It prints `copy-back-failed
+  store=<s> runtime=codex` and `not-shown runtime=codex`.
+  - Why: the probe holds the store's login, which is older than the lost one.
+    Under rotation (E3, "If one rotates the grant the other uses"), the
+    provider refuses an older login without any revocation, so that refusal
+    says nothing about the lost login. This is M3's rule, "covers only the
+    values it revoked", applied to a refresh.
+  - Consequence: after a copy-back failure, that store's Codex part stays
+    `incomplete`. `report` refuses for the real store, and a revoke-due mark
+    cannot clear. What then is reserved (N5).
+- **Unchanged:** M3.2's mark and gate, whose clearing reads these states; M3's
+  limit (N1 covers every change the runner makes or observes, and a store file
+  the maintainer replaces between operations is still covered only by E7's
+  order); and the scan of every readable source, superseded files outside the
+  record included.
+- **Module.** One Module in `eval-run-containment.py`, beside the reader
+  (Locality). Its Interface records `used`, `kept`, `lost` and a shown
+  revocation, and gives the four states from the sources. It replaces
+  `SeenRecord`; `RevokeDueMark` joins it or stays beside it (the Developer
+  picks). `scan_states`, `op_revoke`'s done test and `report`'s gate call it.
+- Falsifying checks:
+  1. Hit; `revoke` to `revoked-shown`; new canaries; `preflight`; `run`; then
+     the new store unreadable, or another `HOME`. `push` and `report` refuse
+     `scan-set-incomplete` and print no `scan-not-run reason=revoked` for those
+     parts; `revoke verify` shows no `revoked-shown` for them; and with a hit
+     after the resume, `preflight` still refuses `revoke-due` after that
+     verify.
+  2. A Codex refresh copied back, then its `superseded/` file made unreadable
+     or removed. `push` refuses with the reader's code and
+     `scan-set-incomplete`, and the remote is unchanged.
+  3. A Codex refresh whose copy-back fails, then, in a later process, a
+     calibration commit that holds the refreshed canary. `push` refuses with
+     `copy-back-failed store=real runtime=codex` and `scan-set-incomplete`,
+     and the remote is unchanged. A later `revoke verify` prints `not-shown
+     runtime=codex`, even when the provider refuses the store's login.
+
+**N2 — Finding 2 (`push-scan-tip-tree-only`): the push sends only the commit it scanned, and the scan reads that commit's whole closure.** [A]
+- [V] `op_push` resolves the branch to `local` (`merge-risk-run:2037-2040`),
+  fetches without reading the exit status (`:2041`, `:289-290`), and scans
+  `rev-list --objects <local> --not --remotes=origin`
+  (`eval-run-core.py:563`). `push_branch` then pushes the branch by its name
+  (`:645`), so a head that advanced in between is pushed unscanned. Git's
+  `push.followTags` adds annotated tags, which are outside the listed set.
+  `--remotes=origin` reads local tracking refs; a stale one, or one left by a
+  failed fetch, can name objects the remote no longer holds, and the push
+  sends them unscanned. K6 chose that exclusion and left the push's own inputs
+  free, so the class stays `design`.
+- Decision, replacing K6's object set and its fetch:
+  1. **One commit.** `push` resolves `refs/heads/runs/<id>` once, to C. The
+     scan, the push and the post-push check use C. The refspec is
+     `C:refs/heads/runs/<id>`, so the push resolves no name.
+  2. **The whole closure.** The scan reads the raw bytes of every object that
+     `git rev-list --objects C` lists, with no exclusion, read with `git
+     cat-file --batch`: every commit, tree and blob that C reaches. What a push
+     of C sends is a subset of that closure, whatever the remote or the
+     tracking refs hold. So the scan needs no fetch, and `op_push`'s fetch
+     goes.
+  3. **One ref, nothing added.** The push names that one refspec, with
+     `--no-follow-tags` and `--recurse-submodules=no`. A refspec on the command
+     line makes Git ignore `remote.origin.push` (recalled). Any
+     `remote.origin.mirror` value refuses `push-precondition` before the push,
+     as K7's `core.hooksPath` does; how Git combines it with a refspec is [U],
+     so it is refused, not relied on.
+  4. It stays a plain `git push`: never `--no-verify` and never a force flag
+     (A56 addendum 9 §2). A remote that C does not fast-forward refuses
+     `push-refused`, and the remote is unchanged, as now.
+- Cost: every push scans the run branch's whole history, including the history
+  of the private repository's default branch that the branch starts from. A
+  run has a few pushes. The Developer may scan the objects as a stream; the
+  design sets no size limit. A hit in an object the remote already holds also
+  refuses: that value is already published, so revocation falls due (E7, "any
+  sign").
+- Rejected:
+  - `--force-with-lease` on the run branch, with only that branch's remote
+    value excluded: a compare-and-swap, but a force flag, which A69's role
+    profile denies (row D3) and A56 addendum 9 §2's plain push excludes; and
+    it still needs the fetch;
+  - excluding every ref of a successful pruned fetch: a ref the remote deletes
+    between the fetch and the push is still sent unscanned.
+- `hooks/pre-push` does not change. It reads the remote ref name and the two
+  SHAs, and only checks that the local ref field is not empty
+  (`hooks/pre-push:63-65`, `:94-106`) [V], so a SHA source is in its domain.
+- Falsifying checks, each ending with the remote unchanged or holding no
+  object the scan did not read:
+  - a local tracking ref (`refs/remotes/origin/<other>`) names a commit in C's
+    history that holds a canary and that the remote lacks: `push` refuses
+    `credential-hit`;
+  - `push.followTags=true` and an annotated tag, whose message holds a canary,
+    on a pushed commit: after `push`, the remote holds no object with the
+    canary;
+  - `remote.origin.mirror` set: `push` refuses `push-precondition`;
+  - the branch advances between the scan and the push (QA picks the
+    injection): the remote ends at C, or is unchanged.
+
+**N3 — Findings 4-8 (class `code`): no design change; each fix meets the design and the constraint stated here.** No fix conflicts with the design (OR18).
+- **4 `revoke-gate-after-credential-read`.** M3.2 says "before they read a
+  credential", and the finding reads it as written. Constraint: in that
+  operation, no ledger or writer write happens before the scan set is loaded.
+  `op_run` appends `run-call` before its gate (`merge-risk-run:1968`), so the
+  load stays before that write, or the gate moves ahead of it. The gate also
+  precedes N1's `used`. A lazy load that a write could overtake is a fail-open
+  path, which the design does not admit.
+- **5 `writer-hit-can-lose-revocation-obligation`.** E4 "On a hit" and M3.2
+  apply to every withholding, the preflight record's included. Constraint: the
+  mark is set where the run's writer withholds (`Run.store`), before control
+  returns, so no later failure can lose it; P12 (g)'s scratch writer has its
+  own scan set and stays outside this. A withheld preflight record makes
+  `preflight` print `credential-hit` and `revoke-due` and exit non-zero. Same
+  class: P12 (g)'s scan of the files written so far (`merge-risk-run:945-952`)
+  finding a value is a hit (E7, "any sign"), not only `not-shown`.
+- **6 `unavailable-offline-provider-shows-revoked`.** Offline test equipment.
+  `seam.md` §3 defines a refusal only for a credential not listed, so an
+  unreadable or malformed `provider_state` is never a refusal. The live
+  counterpart (a refusal told apart from a transport failure) is #1063's
+  (K11).
+- **7 `accepted-credential-can-be-absent-from-scanner`.** E3's reader and E4's
+  scan set have one domain: every value the reader accepts is in the scan set.
+  One length rule in the core serves both, and the reader refuses a shorter
+  value with `credential-format`. The reader side is the design's choice,
+  because scanning very short values would withhold ordinary bytes.
+- **8 `copyback-lock-identity-can-split`.** K8 AC10's "under the store lock"
+  means one lock identity for the store's life, so overlapping copy-backs
+  serialize. A lock file that stays must not keep E7 step 4 from removing the
+  empty store directory; `delete_store_files` already removes `.lock`
+  (`eval-run-containment.py:552-556`).
+
+**N4 — Corrections.** Each replaces only the clause named.
+- **Addendum 5 K4**, "A 'seen' record" and "States" (as amended by amendment 2
+  M3.1 and M4): N1's part record and states. K4's output rules stay; N1 adds
+  the `copy-back-failed` line.
+- **Addendum 5 K6**, the push clause: N2. "An object the remote already holds
+  is not sent, and is not scanned" is withdrawn: every object of C's closure
+  is scanned.
+- **Addendum 5 K8 AC10**: adds "A failed copy-back sets the part's `lost`
+  (amendment 3 N1)."
+- **Amendment 2 M3.1**: `revoked` as N1 states it. **M3.2**: its clearing
+  reads N1's states.
+- **Addendum 1 E4**, "What is scanned", the push clause: N2. **E7**, "How
+  completion is recorded": `revoked-shown` for a runtime holds while its part
+  is `revoked` under N1.
+- **A56 addendum 9 §2**, for #1035: the push names one refspec from the
+  scanned commit, with `--no-follow-tags` and `--recurse-submodules=no`; the
+  preconditions add "no `remote.origin.mirror` value".
+- **Addendum 5 K11**, carried to #1063, adds:
+  - whether a live Codex refresh can fail to copy back, and N5's
+    recommendation;
+  - E2's deny rules name the store only. A running Codex session's `auth.json`
+    and K5's probe copy are under the run directory, which they do not cover.
+    Whether an uncontained Claude session on the run host can read them is a
+    live check: the deny rules add the run directory, or a preflight item
+    shows the read denied.
+- **"Violated when"**, added: `push` or `report` passes, or `revoke verify`
+  shows `revoked-shown`, for a part used after its last revocation while no
+  current value of it loads; a part passes as complete while a login that a
+  session held is in no source; `revoke verify` shows a part `revoked-shown`
+  while its refreshed login is lost; a push sends an object outside the
+  closure the scan read; a push names a ref other than the run branch.
+
+**N5 — Reserved and recommendations (OR43).**
+- **A lost Codex login (security trade-off): recommendation, not a decision.**
+  Due only if a copy-back fails in the live run, and before that run's
+  `report`. Under N1 the runner then cannot show that part revoked, so the
+  result is not published.
+  1. Recommended, for #1063 to design: on a copy-back failure, the runner
+     holds the refreshed login as that part's probe copy, outside every
+     session directory, until `revoked-shown`; the scan and the probe then
+     cover it. Cost: a live login file under the run directory for the rest
+     of the run, longer than K5's probe copy lives.
+  2. As designed now: no copy is held, and the maintainer decides by a
+     numbered decision how that login's revocation is shown (for example,
+     the account-wide step `chatgpt-logout-all` without a probe of that
+     login). Product then words it in #1035 AC10.
+- M2's residual and M3's limit: unchanged, as amendment 2 reserved them.
+- No reserved-protection edit: nothing under `hooks/` or
+  `skills/pre-merge-review/` changes.
+- **Redesign step (OR20), if a second counting round follows.** Findings 1
+  and 3 share one root, and N1 is the different structure for it now: one
+  record per part per revocation, which is the record per value set that
+  names-only state allows (E4 forbids a value's digest). Finding 2 is a
+  separate root, closed by N2. If a further round finds another hole of the
+  same kind (a source that changes outside the runner), the next structure is
+  the one E5 already names: a dedicated macOS user that owns the store and
+  runs the runner, so no source changes outside it. That is reserved item 3's
+  containment and needs administrator setup; not recommended now.
+
+**N6 — Seam and test changes for QA (QA's files, OR19).** No new scenario ID:
+each arm fits an existing Given.
+- `seam.md` §1, push preconditions: add "and `remote.origin.mirror` has no
+  value in the private clone, with the push's environment (amendment 3 N2)";
+  the push sends the scanned commit by one refspec.
+- `seam.md` §2, codes: `copy-back-failed store=<real|rehearsal>
+  runtime=codex` (plan, push and report, before `refused
+  reason=scan-set-incomplete`; revoke verify, before `not-shown
+  runtime=codex`); the reader's codes, with `store=` and `runtime=`, also for
+  a `kept` superseded file.
+- `seam.md` §3 (finding 6, QA's choice): an unreadable or malformed
+  `provider_state` is a transport failure for every launch, never a refusal.
+- `matrix.py` and `TEST-SCENARIOS.md`: S1096, N2's four arms (red at
+  b00c73c: the tracking-ref arm and the tag arm); S1098 or S1099 (QA picks),
+  N1's arms 1-3, arm 3 with S1097's copy-back injection. Ripple to check:
+  every arm that removes a store file after a launch now expects
+  `scan-set-incomplete`, and every arm with a failed copy-back now finds the
+  Codex part `incomplete`.
+
+**AC consistency.** None of #1059's AC1-AC24 is contradicted or narrowed, and
+no rule changes what an AC requires.
+- AC5: its Given ("the store files deleted or unreadable") covers a superseded
+  file; its Then names an empty set. Under N1 an incomplete set refuses too.
+  Recommendation to Product: the Then reads "an empty or incomplete set".
+- AC23 holds under N1. Finding 1's case (a new source lost after the resume)
+  is a further Then. Recommendation to Product: add N1's check 1 to AC23.
+- AC10 holds (the store keeps its previous login); N1 adds the failure's
+  consequence.
+- AC16 holds and widens: every object of C's closure is scanned. N2's
+  `remote.origin.mirror` refusal is new, beside AC17.
+- AC24 holds with N1's states.
+- #1035 AC10: N1 keeps `credentials: revoked-shown` true for every value a
+  session held; N5 covers the one case the runner cannot show.
+
+**Effort** (design share): small, this amendment. For Product's view: QA
+small to medium (three `seam.md` clauses, four S1096 arms, three S1098/S1099
+arms and the ripple); Developer small to medium (one state Module replacing
+`SeenRecord`; `scan_states`, `op_revoke`, `session_end` with
+`record_credential_events`, `op_push`, `unpushed_objects`, `push_branch` and
+`push_preconditions`). Nothing under `hooks/`, `skills/`, `lib/` or `policy/`,
+nor the AC20 files.
