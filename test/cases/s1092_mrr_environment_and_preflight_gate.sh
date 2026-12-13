@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1092 — sessions get an allowlisted environment inside their own directories, and any preflight item P1-P11 or P12 (a)-(g) not shown for either runtime, or a mismatched approval hash, keeps run from starting any session and makes the result UNRUN with the item (#1035 AC1, AC2, AC10; A107 D2; addendum 1 E6)
+# S1092 — sessions get an allowlisted environment inside their own directories, and any preflight item P1-P11 or P12 (a), (b), (d)-(g) not shown for either runtime, or a mismatched approval hash, keeps run from starting any session and makes the result UNRUN with the item; a codex process outside the runner's group changes no item (#1035 AC1, AC2, AC10; #1059 AC28; A107 D2; addendum 1 E6; P12 (c) withdrawn by addendum 5 amendment 5, Decision 81)
 # Covers: F74
 #
 # Seam: test/behavior/merge-risk-run (preflight, run, seal, push, report) with the offline Adapter and containment, its observation records and

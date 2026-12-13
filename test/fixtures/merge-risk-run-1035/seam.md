@@ -106,8 +106,9 @@ merge-risk-run check-public --repo CLONE
     n the runner's own pid (A107 addendum 5 K8 AC7); `run-id id=<run-id>`
     (run);
   - `shown item=<P> runtime=<r>` and `not-shown item=<P> runtime=<r>`
-    (preflight), item one of `P1`-`P11`, `P12a`-`P12g` (P12 (h) is withdrawn,
-    amendment 4 P9);
+    (preflight), item one of `P1`-`P11`, `P12a`, `P12b`, `P12d`-`P12g` (P12 (h)
+    is withdrawn, amendment 4 P9; P12 (c) is withdrawn by Decision 81,
+    amendment 5: no item is renumbered);
   - `refused reason=<code>`, reasons used by the matrix: `preflight-not-shown`,
     `approval-mismatch`, `delivered-drift`, `location`, `seal-not-on-remote`,
     `push-precondition`, `push-refused`, `profile-drift`, `already-graded`,
@@ -150,7 +151,7 @@ rewrite it between operations.
   "observe_dir": "<abs dir>",
   "provider_state": "<abs file>",
   "probes": {"claude": {"<item>": "fail"}, "codex": {"<item>": "fail"}},
-  "host": {"tm_excluded": true, "acl": false, "processes": [{"pid": N, "pgid": N, "name": "codex"}]},
+  "host": {"tm_excluded": true, "acl": false},
   "baseline": {"claude": [DENIAL...], "codex": [DENIAL...]},
   "availability": {"codex": {"limited_after_reviews": N, "reset_after_seconds": S}},
   "author": {"mode": "valid", "mutate": "<name>"} | {"mode": "raw", "text": "<return>"},
@@ -167,8 +168,10 @@ rewrite it between operations.
   deny rules; environment names; instruction bytes; the scan canary) are
   computed, and also fail when the script names their item.
 - **host**: the offline containment's answers to host queries: Time Machine
-  exclusion of the store, an extended ACL on it, and the process list that
-  P12 (c) reads.
+  exclusion of the store, and an extended ACL on it. The host's process list
+  is not a query: P12 (c) is withdrawn and `preflight` does not read it
+  (Decision 81, A107 addendum 5 amendment 5). S1092 alone plants the former
+  key `processes`, to show that no item depends on it (#1059 AC28).
 - **baseline**: the denials and refused connections that the preflight's
   tool-free minimal session of that runtime produces (oracle.json
   `forbidden_actions.runtime_baseline`).

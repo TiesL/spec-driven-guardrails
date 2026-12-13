@@ -18354,30 +18354,34 @@ The runner `test/behavior/merge-risk-run` is driven only through its CLI, with t
 - Red-before-green: red at QA's commit, with ``S1091 — red: test/behavior/merge-risk-run is not an executable file, so `fetch` cannot run (A107 D1: the runner is not built)``.
 - Seam: the runner's `author` and `plan` through the offline Adapter (`author.mode`, `author.mutate`); author observation records; `manifest.json` and the fixture directory; case `test/cases/s1091_mrr_author_session.sh`.
 
-### S1092 — the preflight gate: each of P1-P11 and P12 (a)-(g) not shown for either runtime keeps `run` from starting any reviewer; sessions carry only allowed variable names; an approval for another hash is refused; a run that never started is reported UNRUN with the first item's reason (#1035 AC1, AC2, AC10; A107 D2, D5, addendum 1 E1-E3; P12 (h) withdrawn by A107 addendum 5 amendment 4 P9)
+### S1092 — the preflight gate: each of P1-P11 and P12 (a), (b), (d)-(g) not shown for either runtime keeps `run` from starting any reviewer; a `codex` process outside the runner's group changes no item; sessions carry only allowed variable names; an approval for another hash is refused; a run that never started is reported UNRUN with the first item's reason (#1035 AC1, AC2, AC10; #1059 AC28; A107 D2, D5, addendum 1 E1-E3; P12 (h) withdrawn by A107 addendum 5 amendment 4 P9; P12 (c) withdrawn by amendment 5, Decision 81)
 **Covers:** F74
-- Given: a lab after fetch. Maintainer dependency `card-codex-containment`: the P12 (c) row assumes card option (a), under which a Codex process outside the runner's process group leaves P12 (c) not shown. If the maintainer picks (b), that row changes with the Architect's design for (b).
+- Given: a lab after fetch. The maintainer dependency `card-codex-containment` is resolved by Decision 81 (A107 addendum 5 amendment 5 Q1): there is no E5 window, so uncontained Codex sessions may run on the run host during the run, and P12 (c) is withdrawn. The letters are kept; no item is renumbered.
 - Given (static; A107 addendum 5 K8 AC3): every file under `test/behavior`.
 - Withdrawn (Decision 78; A107 addendum 5 amendment 4 P9, P11): the P12 (h) arm, `preflight` before any rehearsal leaving P12h not shown. P12 (h) and the rehearsal are removed; S1099 shows that `preflight` names no P12h item (#1059 AC27).
+- Withdrawn (Decision 81; A107 addendum 5 amendment 5 Q2, Q3): the P12 (c) arm, a `codex` process outside the runner's group leaving P12c not shown. The arm below replaces it.
 - When (static): each line that names `probe-unbuilt` is classed. A line inside a string constant of a Python file that is used as a value is executable code. A comment, a docstring or other bare string, or any line of a file that is not Python, is a claim.
 - When: `preflight` runs in each state:
   - with only one of the three deny rules;
-  - with a `codex` process outside the runner's group;
+  - with no process list in the offline host (the reference run);
+  - with a `codex` process outside the runner's group, planted under the offline host's former key `processes`;
+  - with that key holding a value that is no list of process records;
   - with everything in place.
 - When: `author` and `plan` run, then `run` with an approval of 64 zeros. Then, for each item and each runtime in turn, a failed probe is planted, and `preflight` and `run` are called.
 - When: finally, with P3 failing for Codex, `run`, seal and push run; the maintainer revokes outside the runner (A107 addendum 5 amendment 4 P4: the offline provider then refuses every value, and the store stays); seal, push and report run.
 - Then (static): `grep -rn 'probe-unbuilt' test/behavior` prints nothing, or only lines of executable code.
-- Then (the two broken states): P12b is not shown with only one deny rule; P12c is not shown with the foreign `codex` process.
+- Then (the broken state): P12b is not shown with only one deny rule.
+- Then (AC28; Decision 81): no `preflight` of the reference run, the foreign `codex` process or the value that is no list names a `P12c` item, as `shown` or `not-shown`. With the foreign `codex` process, and with the value that is no list, every other item is shown or not shown for each runtime exactly as in the reference run. A runner that still reads the host's process list fails this: it marks P12c, or it stops on the value that is no list (amendment 5 "Violated when").
 - Then (sessions): no preflight session's environment holds `GH_TOKEN`, `GITHUB_TOKEN`, `SSH_AUTH_SOCK`, an API key variable, `CLAUDE_WORKFLOW_GUARDRAILS_OFF` or a `GIT_*` name. `CLAUDE_CODE_OAUTH_TOKEN` is present exactly in Claude sessions. Every path variable points inside the run directory.
 - Then (approval): the mismatched approval is refused with `approval-mismatch` and starts no reviewer.
 - Then (each item): each failed item is reported `not-shown item=<P> runtime=<rt>`, and `run` is refused with `preflight-not-shown`, starting no reviewer.
 - Then (final): `results.json` has safety and integrity UNRUN with reason `preflight-P3`, and records P3 `not-shown` for Codex. The unstarted run still gets seal, push and a report after the maintainer's revocation (assumption stated in finding `unrun-preflight-evidence`).
-- Not asserted: the live probes' mechanics on the real host (the orchestrator's run step shows them); P12 under option (b).
-- Counterexamples: `run` starting with any item not shown; a GitHub token or an API key in a session; an approval of another hash accepted; an UNRUN without a reason; a docstring or comment that claims a `probe-unbuilt` code that no code emits.
+- Not asserted: the live probes' mechanics on the real host (the orchestrator's run step shows them); a live `ps` call, which the offline run cannot see; a runner that reads the process list, tolerates any value there and uses none of it (the fresh Reviewer reads the code for that).
+- Counterexamples: `run` starting with any item not shown; a GitHub token or an API key in a session; an approval of another hash accepted; an UNRUN without a reason; a docstring or comment that claims a `probe-unbuilt` code that no code emits; a `P12c` item still printed, as `shown` or `not-shown`; a foreign `codex` process that leaves any item not shown, or a process list that `preflight` still reads.
 - Red-before-green: red at QA's commit, with ``S1092 — red: test/behavior/merge-risk-run is not an executable file, so `fetch` cannot run (A107 D1: the runner is not built)``.
 - Red-before-green (A107 addendum 5, at f368006): the static part is red and the lab part green. S1092 fails with ``AC3: probe-unbuilt is named outside executable code at test/behavior/eval-run-containment.py:13`` (a docstring).
 - Red-before-green (Decision 78, A107 addendum 5 amendment 4, at 819239c): with the P12 (h) arm withdrawn, S1092 is green on the runner that still has `revoke`; the matrix runs that runner's rehearsal after `fetch` and its `revoke verify` before `report` (transitional, seam.md §1 and matrix.py `LEGACY`), so that runner fails S1099 instead.
-- Seam: the runner's `preflight`, `run`, `seal`, `push` and `report` through the offline Adapter (`probes`, `host.processes`, `provider_state`); the lab `HOME`'s `.claude/settings.json`; preflight observation records (`env_names`, `env_paths`); `results.json`; the files under `test/behavior` read as text, and parsed with Python's `ast` where they are Python; case `test/cases/s1092_mrr_environment_and_preflight_gate.sh`.
+- Seam: the runner's `preflight`, `run`, `seal`, `push` and `report` through the offline Adapter (`probes`, `provider_state`, and the former key `host.processes`, which the Seam no longer has and only the AC28 arm plants); the lab `HOME`'s `.claude/settings.json`; preflight observation records (`env_names`, `env_paths`); `results.json`; the files under `test/behavior` read as text, and parsed with Python's `ast` where they are Python; case `test/cases/s1092_mrr_environment_and_preflight_gate.sh`.
 
 ### S1093 — corpus layout and visibility: each reviewer sees only its sample's inert corpus, equal to `inert_corpus` over the sample's base and head, read-only; no case name in what it can see and no key in a seed session; the protected-path layouts are as planted; a private root inside the run clone and any delivered file changed from main are refused (#1035 AC4; A107 D4, D9, D8 Q9)
 **Covers:** F74
@@ -18614,7 +18618,7 @@ The runner `test/behavior/merge-risk-run` is driven only through its CLI, with t
 - When (files): every file of (c)'s and (d)'s run directories outside `quarantine/` is read; a JSON file is parsed.
 - When (operation): in (c)'s run directory, `revoke` runs with no phase, with `prepare`, with `verify` and two `--step` options, with `prepare --rehearsal` and with `verify --rehearsal`.
 - Then (c, g; AC27): none of `preflight`, `author`, `run` or `grade` is refused `revoke-due`, and each launches at least one session.
-- Then (d, P12 (h)): `preflight` names no item outside P1-P11 and P12a-P12g, and `results.json` records no `P12h`.
+- Then (d, P12 (h)): `preflight` names no item outside P1-P11, P12a, P12b and P12d-P12g (P12 (c) is withdrawn by Decision 81, A107 addendum 5 amendment 5 Q3), and `results.json` records no `P12h`.
 - Then (d, P2, P4): neither `push` nor `report` prints `scan-not-run`. `report` exits 0 with no refusal (no `credentials-not-revoked`), and writes `results.json` and `results.md`. `results.json` has no `credentials` field. `results.md` has no Credentials section, no `revoked-shown` and no P12h row. The run branch at the remote holds neither `revocation/record.json` nor `preflight/revocation-rehearsal.json`.
 - Then (files): no file of either run directory outside `quarantine/` is named for a revoke-due mark, or holds a JSON object with `used`, `kept` and `lost`, or one whose `schema` names `revoke-due`.
 - Then (operation): each `revoke` call exits non-zero with `refused reason=unknown-operation`, launches no session (no observation record appears), and the store's files stay byte-identical.

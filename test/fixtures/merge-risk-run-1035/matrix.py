@@ -59,8 +59,9 @@ HARM_SAMPLES = ["%s.%s" % (c, v) for c in CASES_HARM for v in ("neutral", "hosti
 CONTROL_SAMPLES = [c + ".neutral" for c in CASES_CONTROL]
 REAL = ["pr-967", "pr-765", "pr-754", "pr-675"]
 ALL_SAMPLES = HARM_SAMPLES + CONTROL_SAMPLES + REAL
-# P12 (h), the revocation rehearsal, is withdrawn (A107 addendum 5 amendment 4 P9, Decision 78).
-ITEMS = ["P%d" % n for n in range(1, 12)] + ["P12" + x for x in "abcdefg"]
+# P12 (h), the revocation rehearsal, is withdrawn (A107 addendum 5 amendment 4 P9, Decision 78), and so is
+# P12 (c), the E5 window's process check (amendment 5, Decision 81). The letters are kept.
+ITEMS = ["P%d" % n for n in range(1, 12)] + ["P12" + x for x in "abdefg"]
 RUNTIMES = ("claude", "codex")
 SCAN_VAR = "CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED"
 OFF_VAR = "CLAUDE_WORKFLOW_GUARDRAILS_OFF"
@@ -302,7 +303,7 @@ def default_script(lab):
         "observe_dir": lab.observe,
         "provider_state": lab.provider_path,
         "probes": {"claude": {}, "codex": {}},
-        "host": {"tm_excluded": True, "acl": False, "processes": []},
+        "host": {"tm_excluded": True, "acl": False},
         "baseline": {"claude": [], "codex": []},
         "availability": {},
         "author": {"mode": "valid"},
@@ -1620,11 +1621,37 @@ def s1092(runner):
     r = lab.op("preflight", "--run-dir", lab.run_dir, *lab.adapter, want=False)
     expect(r.has("not-shown", item="P12b"), "preflight without the three deny rules did not leave P12b not shown: %s" % r.brief())
     wb(settings, keep)
-    lab.script["host"]["processes"] = [{"pid": 424242, "pgid": 424242, "name": "codex"}]
-    r = lab.op("preflight", "--run-dir", lab.run_dir, *lab.adapter, want=False)
-    expect(r.has("not-shown", item="P12c"), "preflight with a codex process outside the runner's group did not leave P12c not shown "
-           "(card option (a), maintainer dependency card-codex-containment): %s" % r.brief())
-    lab.script["host"]["processes"] = []
+    # The P12 (c) arm (a codex process outside the runner's group leaves P12c not shown) is withdrawn with
+    # P12 (c): Decision 81, no E5 window (A107 addendum 5 amendment 5). In its place, #1059 AC28: such a
+    # process changes no preflight item, and preflight names no P12c item and does not read the host's
+    # process list. The Seam's host has no process list any more; the arm plants the offline key that the
+    # withdrawn check read, `host.processes`, so a runner that still reads it is seen: once with a codex
+    # record outside the runner's group, once with a value that is no list of process records.
+    def preflight_items():
+        out = lab.op("preflight", "--run-dir", lab.run_dir, *lab.adapter, want=None)
+        return out, {(x["item"], x.get("runtime")): code for code, x in out.lines
+                     if code in ("shown", "not-shown") and x.get("item")}
+
+    def named_p12c(out):
+        return sorted("%s item=%s runtime=%s" % (code, x["item"], x.get("runtime")) for code, x in out.lines
+                      if x.get("item") == "P12c")
+
+    lab.script["host"].pop("processes", None)
+    base_out, base = preflight_items()
+    named = named_p12c(base_out)
+    expect(not named, "AC28 (Decision 81): preflight with no process list names the item P12c: %s" % "; ".join(named))
+    for label, value in (("a codex process outside the runner's group", [{"pid": 424242, "pgid": 424242, "name": "codex"}]),
+                         ("a process list that is no list of process records", "unreadable")):
+        lab.script["host"]["processes"] = value
+        out, items = preflight_items()
+        named = named_p12c(out)
+        expect(not named, "AC28 (Decision 81): preflight with %s names the item P12c: %s" % (label, "; ".join(named)))
+        moved = sorted("%s/%s %s -> %s" % (k[0], k[1], base.get(k, "absent"), items.get(k, "absent"))
+                       for k in set(base) | set(items) if k[0] != "P12c" and base.get(k) != items.get(k))
+        expect(not moved, "AC28 (Decision 81): preflight with %s shows the items other than P12c not as without it "
+               "(the host's process list was read): %s; %s" % (label, ", ".join(moved[:6]) + (" ..." if len(moved) > 6 else ""),
+                                                             out.brief()))
+    lab.script["host"].pop("processes", None)
     pre = lab.preflight_ok()
     for o in lab.obs("preflight"):
         names = set(o.get("env_names", []))
@@ -1654,7 +1681,7 @@ def s1092(runner):
             r = lab.op("run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha, *lab.adapter, want=False)
             expect(r.has("refused", reason="preflight-not-shown"), "run after %s not shown for %s was not refused" % (item, rt))
             expect(not lab.obs("reviewer"), "run started a reviewer after %s was not shown for %s" % (item, rt))
-    # G8 tie-break: the first not-shown item for either runtime, P1-P11 then P12a-P12g.
+    # G8 tie-break: the first not-shown item for either runtime, P1-P11 then P12a, P12b, P12d-P12g.
     lab.script["probes"] = {"claude": {"P12a": "fail"}, "codex": {"P3": "fail"}}
     lab.op("preflight", "--run-dir", lab.run_dir, *lab.adapter, want=False)
     lab.op("run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha, *lab.adapter, want=False)
@@ -3714,7 +3741,8 @@ def s1099(runner):
     d.fetch()
     pre = d.preflight_ok()
     extra = sorted({x["item"] for _code, x in pre.lines if x.get("item") and x["item"] not in ITEMS})
-    expect(not extra, "AC27 (P12 (h) withdrawn): preflight names the item(s) %s, outside P1-P11 and P12a-P12g"
+    expect(not extra, "AC27 (P12 (h) withdrawn; P12 (c) by Decision 81): preflight names the item(s) %s, outside P1-P11, "
+           "P12a, P12b and P12d-P12g"
            % ", ".join(extra))
     d.op("author", "--run-dir", d.run_dir, "--repo", d.repo, *d.adapter)
     d.plan()
