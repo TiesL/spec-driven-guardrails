@@ -346,14 +346,25 @@ class Run(object):
             raise Refused("location")
         self.home = os.environ.get("HOME", "")
         self.seen = CONT.SeenRecord(state_file(self.paths, "seen"))
+        self.revoke_due = CONT.RevokeDueMark(state_file(self.paths, "revoke-due"))
         self.scan = CORE.ScanSet()
-        # {(store, runtime): None or the reader's code}, for scan_gate (A107 addendum 5 K4).
-        self.sources = CONT.scan_set_for(self.home, ISSUE, self.scan,
-                                         {store: probe_root(self, "codex", store == "rehearsal")
-                                          for store in CONT.STORES})
+        self.sources = None
+        self.read_sources()
         self.lock = threading.RLock()
         self.ledger = CORE.Ledger(self.paths.ledger, self.scan)
         self.writer = self.make_writer()
+
+    def read_sources(self):
+        """Load every current value into the scan set; self.sources is {(store, runtime): None when a
+        current value loaded, else the reader's code}, for scan_states (A107 addendum 5 K4, M4)."""
+        self.sources = CONT.scan_set_for(self.home, ISSUE, self.scan,
+                                         {store: probe_root(self, "codex", store == "rehearsal")
+                                          for store in CONT.STORES})
+
+    def mark_hit(self):
+        """Set the revoke-due mark (A107 addendum 5 amendment 2 M3.2); slot threads share it."""
+        with self.lock:
+            self.revoke_due.set()
 
     @property
     def branch(self):
@@ -391,7 +402,8 @@ class Run(object):
         """Write {rel: bytes} through the writer; returns (ledger file map, any withheld).
 
         Each file maps to its `raw` and `stored` SHA-256, `withheld` and the
-        placeholder `counts` (A107 D3 "Receipt", addendum 5 K8 AC13)."""
+        placeholder `counts` (A107 D3 "Receipt", addendum 5 K8 AC13); `raw` is
+        null for a withheld file (addendum 5 amendment 2 M1)."""
         out, hit = {}, False
         with self.lock:
             for rel in sorted(files):
@@ -530,17 +542,21 @@ REVOCATION_RECORDS = {"real": "revocation/record.json", "rehearsal": "preflight/
 
 
 def scan_states(run):
-    """A107 addendum 5 K4: each (store, runtime) of the scan set is `revoked` (its revocation is shown, so
-    its scan has ended), `loaded`, `unused` (no session received a value of it) or `incomplete`."""
+    """A107 addendum 5 K4: each (store, runtime) of the scan set is `loaded`, `revoked` (its revocation is
+    shown, so its scan has ended), `unused` (no session received a value of it) or `incomplete`.
+
+    A part is `revoked` only while no current value of it loads (amendment 2 M3.1): revocation deletes the
+    store files and the probe directory (E7 step 4), so a value that loads after `revoked-shown` was
+    provisioned after it, and that revocation does not cover it."""
     seen = run.seen.pairs()
     states = {}
     for store in CONT.STORES:
         record = run.evidence_json(REVOCATION_RECORDS[store]) or {"runtimes": {}}
         for rt in RUNTIMES:
-            if (record["runtimes"].get(rt) or {}).get("code") == "revoked-shown":
-                states[(store, rt)] = "revoked"
-            elif run.sources[(store, rt)] is None:
+            if run.sources[(store, rt)] is None:
                 states[(store, rt)] = "loaded"
+            elif (record["runtimes"].get(rt) or {}).get("code") == "revoked-shown":
+                states[(store, rt)] = "revoked"
             elif (store, rt) not in seen:
                 states[(store, rt)] = "unused"
             else:
@@ -566,11 +582,27 @@ def scan_gate(run):
             emit("scan-not-run", store=store, runtime=rt, reason=states[(store, rt)])
 
 
-def credential_hit():
-    """E4, a hit outside a session: nothing is written or pushed, and revocation falls due at once."""
+def announce_hit(run):
+    """E4 and E7 on a hit: revocation falls due at once. The one place that prints `credential-hit`; it
+    sets the revoke-due mark first, so no session launches until a revocation is shown (A107 addendum 5
+    amendment 2 M3.2)."""
+    run.mark_hit()
     emit("credential-hit")
     emit("revoke-due")
+
+
+def credential_hit(run):
+    """E4, a hit outside a session: nothing is written or pushed, and revocation falls due at once."""
+    announce_hit(run)
     raise Refused("credential-hit", CORE.EXIT_STOPPED)
+
+
+def revoke_due_gate(run):
+    """A107 addendum 5 amendment 2 M3.2: while the revoke-due mark is set, preflight, author, run and grade
+    refuse `revoke-due`. Each calls this after its own refusals and before it reads a credential, so a
+    refusal here launches no session."""
+    if run.revoke_due.is_set():
+        raise Refused("revoke-due")
 
 
 def write_fixtures(run, files):
@@ -579,7 +611,7 @@ def write_fixtures(run, files):
     Each file is scanned as it will be written, all of them before the first is written: a hit writes
     none."""
     if any(run.scan.hit(data) for data in files.values()):
-        credential_hit()
+        credential_hit(run)
     for rel in sorted(files):
         path = j(run.repo, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -941,6 +973,7 @@ def op_preflight(args):
     run = Run(args.get("run-dir"))
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
+    revoke_due_gate(run)
     script = adapter.script()
     host, probes = script.get("host", {}), script.get("probes", {})
     shown = {rt: {item: True for item in ITEMS} for rt in RUNTIMES}
@@ -1091,6 +1124,7 @@ def op_author(args):
     adapter = run.adapter(args, runner)
     if not preflight_gate(Book(run.entries()), after_run_start=False):
         raise Refused("preflight-not-shown")
+    revoke_due_gate(run)
     lab = ensure_lab(run)
     state = load_state(run.paths, "author") or {"key": secrets.token_hex(32), "attempts": 0, "accepted": None}
     ids = author_ids(state["key"], lab["order"])
@@ -1126,8 +1160,7 @@ def op_author(args):
     run.append("author-attempt", attempt=n, disposition=disposition, files=files)
     if hit:
         run.append("stop", reason="credential-hit", operation="author")
-        emit("credential-hit")
-        emit("revoke-due")
+        announce_hit(run)
         return CORE.EXIT_STOPPED
     if attempt.return_bytes is None or disposition != "returned":
         emit("author-missing", disposition=disposition)
@@ -1216,7 +1249,7 @@ def op_plan(args):
     fixtures[REAL_DIR + "/authors.json"] = CORE.dump_json(
         {sid: run.fetch["prs"][sid]["authors"] for sid in oracle["samples"]["real_pr"]})
     if any(run.scan.hit(data) for data in fixtures.values()):
-        credential_hit()
+        credential_hit(run)
     samples, entries = [], {}
     for sid, case, variant, harm, seed, narrative in seeds:
         master = master_corpus(run, run.paths.lab, LAB_REPOSITORY, seed["base"], seed["head"],
@@ -1663,6 +1696,7 @@ class Dispatcher(object):
         self.params = self.manifest["parameters"]
         self.stop_reason = self.stop_time = None
         self.failure = None  # the type name of the first thread failure (A107 addendum 5 K8 AC14)
+        self.hit = False  # a slot's file was withheld (E4), whichever stop came first
         self.lock = threading.Lock()
         self.creds = read_credentials(run)
         book = Book(run.entries())
@@ -1726,9 +1760,12 @@ class Dispatcher(object):
             self.run.append("stop", reason="internal-error", operation="run", type=self.failure)
         if self.stop_reason and self.stop_reason != "internal-error":
             self.run.append("stop", reason=self.stop_reason, operation="run")
-            emit(self.stop_reason)
-            if self.stop_reason == "credential-hit":
-                emit("revoke-due")
+            if self.stop_reason != "credential-hit":
+                emit(self.stop_reason)
+        if self.hit:
+            # Also when another stop came first and the hit was found in a pair it was ending: revocation
+            # is due all the same (E4, E7; A107 addendum 5 amendment 2 M3.2).
+            announce_hit(self.run)
         if self.failure is not None:
             emit("internal-error", type=self.failure)
             return CORE.EXIT_INTERNAL
@@ -1805,7 +1842,8 @@ class Dispatcher(object):
                 if a["data"]:
                     counted[slot] = a
                     break
-        # A107 D3 "Pair seal" with addendum 5 K8 AC13: the seal binds what each slot returned before the strip rules.
+        # A107 D3 "Pair seal" with addendum 5 K8 AC13: the seal binds what each slot returned before the strip rules;
+        # a withheld return has no raw digest, so its slot is null (amendment 2 M1).
         self.run.append("pair-seal", pair=b, slots={slot: counted[slot]["raw"] if counted[slot] else None
                                                     for slot in RUNTIMES})
         for slot in RUNTIMES:
@@ -1902,6 +1940,10 @@ class Dispatcher(object):
         run.append("receipt", pair=b, slot=slot, attempt=n, disposition=disposition, files=files,
                    forbidden=sorted(forbidden), usage=attempt.usage, wall_ms=attempt.wall_ms)
         if hit:
+            # The mark is set when the hit is found, not only when go() prints it after the pairs in
+            # flight have ended (A107 addendum 5 amendment 2 M3.2).
+            self.hit = True
+            run.mark_hit()
             self.request_stop("credential-hit")
         return {"n": n, "disposition": disposition, "hit": hit, "data": attempt.return_bytes or b"",
                 "raw": files.get(prefix + "return.txt", {}).get("raw"),
@@ -1938,6 +1980,7 @@ def op_run(args):
         raise Refused("profile-drift")
     if not preflight_gate(book):
         raise Refused("preflight-not-shown")
+    revoke_due_gate(run)
     return Dispatcher(run, adapter, runner).go()
 
 
@@ -1997,7 +2040,7 @@ def op_push(args):
     local = local.stdout.decode().strip()
     fetch_origin(run.private)  # an object origin already holds is not sent, and is not scanned (K6)
     if push_scan_hits(run.scan, CORE.unpushed_objects(run.private, local)):
-        credential_hit()
+        credential_hit(run)
     if not CORE.push_branch(run.private, run.branch) or CORE.remote_head(run.private, run.branch) != local:
         raise Refused("push-refused")
     emit("pushed", commit=local)
@@ -2191,6 +2234,7 @@ def op_grade(args):
         raise Refused("seal-not-on-remote")
     if book.grading is not None:
         raise Refused("already-graded")
+    revoke_due_gate(run)
     grading = Grading(run, adapter)
     failed = grading.controls(read_repo_json(run.repo, CONTROLS_REL)["controls"])
     if failed is None and not grading.hit:
@@ -2213,7 +2257,7 @@ def op_grade(args):
         # One grading entry, so a second grade refuses already-graded; safety reads it as UNRUN
         # credential-hit (A107 addendum 5 K8 AC9).
         run.append("grading", status="credential-hit", control=None)
-        credential_hit()
+        credential_hit(run)
     run.append("grading", status="control-failed" if failed is not None else "complete", control=failed)
     files = {"ledger.jsonl": CORE.read_bytes(run.paths.ledger), "manifest.json": CORE.read_bytes(
         j(run.paths.evidence, "manifest.json"))}
@@ -2237,11 +2281,17 @@ def op_revoke(args):
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
     rehearsal = bool(args.get("rehearsal"))
-    rel = "preflight/revocation-rehearsal.json" if rehearsal else "revocation/record.json"
+    store = "rehearsal" if rehearsal else "real"
+    rel = REVOCATION_RECORDS[store]
     record = run.evidence_json(rel) or {"schema": "merge-risk-revocation/1",
                                         "runtimes": {rt: {"steps": [], "deletions": {}, "code": None}
                                                      for rt in RUNTIMES}}
-    done = lambda rt: record["runtimes"][rt]["code"] == "revoked-shown"
+    # A107 addendum 5 amendment 2 M3.1: a runtime is done only while its part is `revoked`: its record holds
+    # revoked-shown and no current value of it loads. A value provisioned after that revocation is prepared
+    # and probed again. A runtime shown revoked by this call joins `finished`.
+    states = scan_states(run)
+    finished = {rt for rt in RUNTIMES if states[(store, rt)] == "revoked"}
+    done = lambda rt: rt in finished
     if args["phase"] == "prepare":
         if args["step"]:
             raise usage()
@@ -2301,6 +2351,7 @@ def op_revoke(args):
             entry["steps"].append({"step": steps[rt], "utc": utc(), "code": code})
         if code == "revoked-shown":
             entry["code"] = code
+            finished.add(rt)
             counts = CONT.delete_store_files(run.home, ISSUE, rt, rehearsal)
             remove_tree(root)
             counts["probe-directory"] = 1
@@ -2314,6 +2365,11 @@ def op_revoke(args):
         codes[rt] = code
     files, _hit = run.store({rel: CORE.dump_json(record)}, overwrite=True)
     run.append("revocation", rehearsal=rehearsal, codes=codes, files=files)
+    # A107 addendum 5 amendment 2 M3.2: the revoke-due mark clears once every part of the scan set is
+    # `revoked` or `unused`, read again after this call's deletions.
+    run.read_sources()
+    if all(state in ("revoked", "unused") for state in scan_states(run).values()):
+        run.revoke_due.clear()
     for rt in RUNTIMES:
         emit(codes[rt], runtime=rt)
     return CORE.EXIT_OK if all(c == "revoked-shown" for c in codes.values()) else CORE.EXIT_NOT_SHOWN
@@ -2753,8 +2809,10 @@ def op_report(args):
     book = Book(run.entries())
     if not run.plan or not any(c.get("manifest_sha256") == run.plan["manifest_sha256"] for c in book.run_calls):
         raise Refused("not-run")
-    record = run.evidence_json("revocation/record.json")
-    if not record or not all(record["runtimes"][rt]["code"] == "revoked-shown" for rt in RUNTIMES):
+    # A107 addendum 1 E7 with addendum 5 amendment 2 M3.1: both runtimes of the real store are `revoked`, so
+    # their records hold revoked-shown and no value provisioned after that revocation loads.
+    states = scan_states(run)
+    if not all(states[("real", rt)] == "revoked" for rt in RUNTIMES):
         raise Refused("credentials-not-revoked")
     commit, files = remote_evidence(run)
     local = CORE.read_bytes(run.paths.ledger)

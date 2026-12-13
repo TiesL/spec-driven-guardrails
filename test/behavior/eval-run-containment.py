@@ -322,6 +322,39 @@ class SeenRecord(object):
                                         "seen": sorted([s, r] for s, r in want)})
 
 
+class RevokeDueMark(object):
+    """A credential hit whose revocation is not shown yet (A107 addendum 5 amendment 2 M3.2).
+
+    Runner-internal state, beside the seen record. The runner sets it before every `credential-hit`
+    it prints; while it is set, no operation that launches a session may start one. A `revoke verify`
+    after which every part of the scan set is `revoked` or `unused` clears it. It holds a schema name
+    only: no value, digest, size or encoding. A mark whose state cannot be read counts as set, so it can
+    only stop a launch, never allow one.
+    """
+
+    def __init__(self, path):
+        self.path = path
+
+    def is_set(self):
+        try:
+            os.lstat(self.path)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
+        return True
+
+    def set(self):
+        if not self.is_set():
+            CORE.write_json(self.path, {"schema": "merge-risk-revoke-due/1"})
+
+    def clear(self):
+        try:
+            os.remove(self.path)
+        except FileNotFoundError:
+            pass
+
+
 def store_location_problems(home, issue, forbidden_roots):
     """P12 (a) beyond the reader: no .git up to /, outside the run and both checkouts."""
     root = store_path(home, issue)
