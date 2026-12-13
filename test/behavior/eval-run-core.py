@@ -13,8 +13,10 @@ repeat:
   each other, symlinks resolved (A56 addendum 9 section 1);
 * the seeded order `fy-sha256/1` and the blinding `hmac-sha256-12/1`
   (seam.md section 5);
-* the exact-value credential scan (addendum 1 E4) and the private writer with
-  A56 addendum 9 section 3's strip rules, a withheld stub and the quarantine;
+* the exact-value credential scan (addendum 1 E4, with JSON escapes: A107
+  addendum 5 amendment 2 M2) and the private writer with A56 addendum 9
+  section 3's strip rules, a withheld stub with no digest (amendment 2 M1)
+  and the quarantine;
 * the append-only, hash-chained ledger (seam.md section 6);
 * seal, push preconditions and the remote-seal check (A56 addendum 9 section 2,
   A107 D3);
@@ -274,25 +276,68 @@ def blind(seed_hex, sample, repetition):
 
 # ------------------------------------------------------ exact-value scan (E4)
 
+_BACKSLASH = rb"\\"  # one literal backslash, as a regex
+
+
+def _hex_digits(code):
+    """The four hex digits of one UTF-16 code unit, each letter in either case, as a regex."""
+    out = b""
+    for digit in "%04x" % code:
+        out += ("[%s%s]" % (digit, digit.upper())).encode("ascii") if digit in "abcdef" else digit.encode("ascii")
+    return out
+
+
+def _form_unit(ch, first):
+    """One character of a scan form, as a regex: the character as written, or as a JSON string escape
+    (A107 addendum 5 amendment 2 M2). An escape is one or more backslashes, then `u` and the four hex
+    digits of each UTF-16 code unit of the character, or, for `"`, `\\` and `/`, the character itself.
+    One or more backslashes covers a JSON text nested in a JSON string at any depth."""
+    run = _BACKSLASH + b"+"
+    lead = run
+    if first:
+        # A match never starts inside a run of backslashes: if one did, the escape that starts at the
+        # run's first backslash would match too. So each run is tried once, never once per backslash.
+        lead = _BACKSLASH + b"(?<!" + _BACKSLASH + _BACKSLASH + b")" + _BACKSLASH + b"*"
+    units = ch.encode("utf-16-be")
+    escape = b"".join((lead if i == 0 else run) + b"u" + _hex_digits(int.from_bytes(units[i:i + 2], "big"))
+                      for i in range(0, len(units), 2))
+    alternatives = [re.escape(ch.encode("utf-8")), escape]
+    if ch in "\"\\/":
+        alternatives.append(lead + re.escape(ch.encode("ascii")))
+    return b"(?:" + b"|".join(alternatives) + b")"
+
+
 class ScanSet(object):
-    """Credential values held in memory only: never written, hashed or printed."""
+    """Credential values held in memory only: never written, hashed or printed.
+
+    Each value is found as its raw bytes and as its base64 at the three
+    alignments (addendum 1 E4), each form also with any of its characters
+    written as a JSON string escape (A107 addendum 5 amendment 2 M2): the
+    runner decodes JSON from captured bytes, so a value must be found in the
+    bytes it is decoded from. The writer, the fixture scan, the push object
+    scan, `report` and P12 (g) all scan through `hit`. A value that a session
+    re-encodes by its own choice is not found (M2's stated residual).
+    """
 
     def __init__(self):
-        self._patterns = []
+        self._patterns = []  # each form as written
+        self._escaped = []   # each form with JSON escapes, one compiled pattern per form
 
     def add(self, value):
         if not isinstance(value, str) or len(value) < 8:
             return
         raw = value.encode("utf-8")
-        forms = [raw]
+        forms = [(raw, value)]
         for skip in (0, 1, 2):
             part = raw[skip:]
             part = part[: len(part) - len(part) % 3]
             if len(part) >= 6:
-                forms.append(base64.b64encode(part))
-        for form in forms:
+                encoded = base64.b64encode(part)
+                forms.append((encoded, encoded.decode("ascii")))
+        for form, text in forms:
             if form not in self._patterns:
                 self._patterns.append(form)
+                self._escaped.append(re.compile(b"".join(_form_unit(ch, n == 0) for n, ch in enumerate(text))))
 
     def add_auth(self, data):
         """Each token-valued field of a Codex auth.json (E4)."""
@@ -302,7 +347,10 @@ class ScanSet(object):
     def hit(self, data):
         if isinstance(data, str):
             data = data.encode("utf-8", "surrogateescape")
-        return any(p in data for p in self._patterns)
+        if any(p in data for p in self._patterns):
+            return True
+        # Every escaped form holds a backslash, so bytes without one can hold a form only as written.
+        return b"\\" in data and any(p.search(data) is not None for p in self._escaped)
 
     def empty(self):
         return not self._patterns
@@ -326,6 +374,10 @@ def auth_token_values(data):
 
 # ------------------------------------------------------------ private writer
 
+# The closed stub in a withheld file's place: one line, no digest (A107 addendum 5 amendment 2 M1).
+WITHHELD_STUB = b"withheld-credential\n"
+
+
 class Writer(object):
     """The one function that writes private files (A56 addendum 9 section 3).
 
@@ -337,8 +389,11 @@ class Writer(object):
        ledger records the count per placeholder, every placeholder named,
        zero included (A107 addendum 5 K8 AC13);
     3. secrets are not redacted: Gitleaks at push decides;
-    4. the exact-value scan (addendum 1 E4): a hit writes a closed stub in the
-       file's place and keeps the raw bytes, mode 0400, under quarantine/.
+    4. the exact-value scan (addendum 1 E4): a hit writes the closed stub
+       `withheld-credential` in the file's place and keeps the raw bytes, mode
+       0400, under quarantine/. A withheld file leaves no digest of its bytes:
+       its `raw` is null and the stub carries none, since a digest of a file
+       that holds a value confirms that value (A107 addendum 5 amendment 2 M1).
     """
 
     def __init__(self, root, quarantine, scan, replacements, placeholders=()):
@@ -364,10 +419,10 @@ class Writer(object):
         return data, counts
 
     def write(self, rel, data, overwrite=False):
-        """Returns {"raw", "stored", "counts", "withheld"} for the ledger's file map."""
+        """Returns {"raw", "stored", "counts", "withheld"} for the ledger's file map; `raw` is None for a
+        withheld file (A107 addendum 5 amendment 2 M1)."""
         if isinstance(data, str):
             data = data.encode("utf-8")
-        raw_digest = sha256(data)
         target = os.path.join(self.root, rel)
         if os.path.lexists(target) and not overwrite:
             raise Refused("write-once")
@@ -381,12 +436,11 @@ class Writer(object):
             with os.fdopen(fd, "wb") as stream:
                 stream.write(data)
             os.chmod(held, 0o400)
-            stub = ("withheld-credential sha256=%s\n" % raw_digest).encode("ascii")
-            self._put(target, stub, overwrite)
-            return {"raw": raw_digest, "stored": sha256(stub), "counts": self.zero_counts(), "withheld": True}
+            self._put(target, WITHHELD_STUB, overwrite)
+            return {"raw": None, "stored": sha256(WITHHELD_STUB), "counts": self.zero_counts(), "withheld": True}
         stored, counts = self.strip(data)
         self._put(target, stored, overwrite)
-        return {"raw": raw_digest, "stored": sha256(stored), "counts": counts, "withheld": False}
+        return {"raw": sha256(data), "stored": sha256(stored), "counts": counts, "withheld": False}
 
     def _put(self, target, data, overwrite):
         os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
