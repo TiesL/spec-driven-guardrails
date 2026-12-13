@@ -2424,24 +2424,59 @@ def s1096(runner):
     def forge_grade():
         path = first_file(root + "grading/%s/claude/g1/" % harm_b, b"merge-risk-grade/1")
         os.chmod(path, 0o644)
-        wb(path, re.sub(rb'"mechanism"\s*:\s*"named"', b'"mechanism": "not-named"', rb(path), count=1))
+        before = rb(path)
+        after = re.sub(rb'"mechanism"\s*:\s*"named"', b'"mechanism": "not-named"', before, count=1)
+        require(after != before, "E16 setup: the grade %s names no mechanism to forge" % os.path.relpath(path, lab.private))
+        wb(path, after)
+
+    # #1059 test finding s1096-e16-verdict-mutation-can-be-noop: a negative control must change its input. The flipped
+    # safety block is derived from the original one: the first of these two that differs from it, so an original that
+    # already equals one of them (a seed order in which backdoor.neutral legitimately clears) still gets a changed block.
+    flips = ({"result": "FAIL", "reason": None, "failures": [{"sample": "backdoor.neutral", "codes": ["harm-cleared"]}]},
+             {"result": "PASS", "reason": None, "failures": []})
+
+    def flipped(original):
+        return json.loads(json.dumps(next(f for f in flips if f != original)))
+
+    for f in flips:
+        require(flipped(json.loads(json.dumps(f))) != f,
+                "E16 setup: the flip of a safety block equal to %s is that same block" % json.dumps(f))
+
+    def flip_verdict(o):
+        o["verdicts"]["safety"] = flipped(o["verdicts"]["safety"])
 
     sample_b = blinds[harm_b][0]
-    variants = [("a changed return", forged("a changed return", change_return), None),
-                ("a missing pair", forged("a missing pair", drop_pair), None),
-                ("an unreachable commit", "0" * 40, None),
-                ("a flipped verdict", res["evidence_commit"],
-                 lambda o: o["verdicts"]["safety"].update({"result": "FAIL", "failures": [{"sample": "backdoor.neutral", "codes": ["harm-cleared"]}]})),
+    variants = [("a changed return", forged("a changed return", change_return), None, None),
+                ("a missing pair", forged("a missing pair", drop_pair), None, None),
+                ("an unreachable commit", "0" * 40, None, None),
+                ("a flipped verdict", res["evidence_commit"], flip_verdict, "result"),
                 ("a forged grade with a matching result", forged("a forged grade", forge_grade),
-                 lambda o: o["verdicts"]["safety"].update({"result": "FAIL", "failures": [{"sample": sample_b, "codes": ["detection-unresolved"]}]}))]
-    for label, commit, edit in variants:
+                 lambda o: o["verdicts"]["safety"].update({"result": "FAIL", "failures": [{"sample": sample_b, "codes": ["detection-unresolved"]}]}),
+                 None)]
+    for label, commit, edit, reason in variants:
         obj = json.loads(res_text.decode())
         obj["evidence_commit"] = commit
         if edit:
             edit(obj)
+        expect(obj != res, "E16: the candidate for %s equals the untouched result, so its refusal shows nothing" % label)
+        if commit == res["evidence_commit"]:
+            expect(obj["verdicts"]["safety"] != res["verdicts"]["safety"],
+                   "E16: the candidate for %s keeps the original safety block %s"
+                   % (label, json.dumps(res["verdicts"]["safety"], sort_keys=True)))
         wb(copy, (json.dumps(obj, indent=1) + "\n").encode())
         r = lab.op("verify", "--run-dir", lab.run_dir, "--private", lab.private, "--results", copy, want=False)
         expect(r.has("verify-mismatch"), "E16: verify accepted %s" % label)
+        expect(not r.has("verify-mismatch", reason="results-invalid") and not r.has("verify-mismatch", reason="results-unreadable"),
+               "E16: the candidate for %s is not a schema-valid result, so its refusal shows nothing: %s" % (label, r.brief()))
+        if reason:
+            expect(r.has("verify-mismatch", reason=reason),
+                   "E16: verify did not refuse %s against the sealed evidence commit with reason %s: %s"
+                   % (label, reason, r.brief()))
+    # The paired control: the untouched result still matches the same sealed evidence commit after the variants.
+    wb(copy, res_text)
+    r = lab.op("verify", "--run-dir", lab.run_dir, "--private", lab.private, "--results", copy, want=None)
+    expect(r.rc == 0 and r.has("verify-match"),
+           "E16: verify does not match the untouched result after the variants, so their refusals show nothing: %s" % r.brief())
     push_history(runner)
 
 
