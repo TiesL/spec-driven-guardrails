@@ -27,6 +27,7 @@ Python 3.9 compatible: the macOS leg runs /usr/bin/python3.
 """
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -399,12 +400,30 @@ WITHHELD_STUB = b"withheld-credential\n"
 class Withheld(Exception):
     """The writer withheld a file (E4). It ends the operation that wrote it: no caller uses, passes on or
     launches a session with the bytes, and the operation starts no further session (A107 addendum 5
-    amendment 4 P3). `files` is the whole batch's ledger file map, for the caller that records the withheld
-    attempt; that caller handles it explicitly, every other caller does not see it."""
+    amendment 4 P3). `files` is the batch's ledger file map, for the caller that records the withheld
+    attempt; that caller handles it explicitly, every other caller does not see it.
 
-    def __init__(self, files):
+    Once a value is found, no later failure replaces it (Review round 3 finding 3): a write of the batch
+    that fails after the scan found a value, or a failure while the caller records the attempt, ends the
+    operation as Withheld all the same. `failure` is that failure, or None; `files` then holds only the
+    files written before it."""
+
+    def __init__(self, files, failure=None):
         Exception.__init__(self, "withheld")
         self.files = files
+        self.failure = failure
+
+    @contextlib.contextmanager
+    def recorded(self):
+        """The caller's record of the withheld attempt: whatever fails inside, Withheld leaves the block."""
+        try:
+            yield self
+        except Exception as err:
+            if err is self:
+                raise
+            if self.failure is None:
+                self.failure = err
+            raise self from err
 
 
 class Writer(object):
@@ -451,15 +470,17 @@ class Writer(object):
                 counts[placeholder] += n
         return data, counts
 
-    def write(self, rel, data, overwrite=False):
+    def write(self, rel, data, overwrite=False, hit=None):
         """Returns {"raw", "stored", "counts", "withheld"} for the ledger's file map; `raw` is None for a
-        withheld file (A107 addendum 5 amendment 2 M1)."""
+        withheld file (A107 addendum 5 amendment 2 M1). `hit` is the scan's answer when the caller has it."""
         if isinstance(data, str):
             data = data.encode("utf-8")
         target = os.path.join(self.root, rel)
         if os.path.lexists(target) and not overwrite:
             raise Refused("write-once")
-        if self.scan.hit(data):
+        if hit is None:
+            hit = self.scan.hit(data)
+        if hit:
             held =os.path.join(self.quarantine, rel)
             os.makedirs(os.path.dirname(held), mode=0o700, exist_ok=True)
             if os.path.lexists(held):
@@ -476,10 +497,20 @@ class Writer(object):
         return {"raw": sha256(data), "stored": sha256(stored), "counts": counts, "withheld": False}
 
     def write_all(self, files, overwrite=False):
-        """Write {rel: bytes} in name order; returns {rel: file map}. If any file was withheld, raises
-        Withheld with the whole map once the batch is written."""
-        out = {rel: self.write(rel, files[rel], overwrite) for rel in sorted(files)}
-        if any(item["withheld"] for item in out.values()):
+        """Write {rel: bytes} in name order; returns {rel: file map}. The whole batch is scanned first. If
+        any file holds a value, raises Withheld with the map once the batch is written, or, when a write
+        fails, with the map so far and that failure (Review round 3 finding 3)."""
+        data = {rel: files[rel].encode("utf-8") if isinstance(files[rel], str) else files[rel] for rel in files}
+        held = {rel: self.scan.hit(data[rel]) for rel in data}
+        out = {}
+        try:
+            for rel in sorted(data):
+                out[rel] = self.write(rel, data[rel], overwrite, hit=held[rel])
+        except Exception as err:
+            if not any(held.values()):
+                raise
+            raise Withheld(out, err) from err
+        if any(held.values()):
             raise Withheld(out)
         return out
 
