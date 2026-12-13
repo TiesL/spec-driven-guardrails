@@ -6,9 +6,10 @@
 # of the launcher and the project settings file it names. The live run itself is never
 # executed here: no `claude`, no network (the S712/S914 manual-evidence convention;
 # OR48(1) behavior evidence, run by the maintainer-side orchestrator). The protocol uses
-# a scratch CLAUDE_CONFIG_DIR, never the real ~/.claude; plants a rewriting user hook,
-# a user allow, a user deny, a user env entry and a user plugin; proves the plants with a
-# control run without the flag; then launches QA through role-process.sh in a linked
+# a scratch CLAUDE_CONFIG_DIR, never the real ~/.claude; plants a user hook that marks
+# every Bash command and rewrites only `git status --short`, a user allow, a user deny, a
+# user env entry and a user plugin; proves each plant by its own evidence in a control run
+# without the flag; then launches QA through role-process.sh in a linked
 # and an unlinked scratch project; and removes its token processes by pid only.
 # Red-before-green: this case checks a procedure, not launcher behavior. On the base
 # head the protocol file does not exist (red for that reason only); the falsifiability
@@ -72,14 +73,21 @@ flat = re.sub(r"\s+", " ", text)
 steps = [
     ("scratch config dir, real one untouched", r"scratch config directory.{0,80}`?CLAUDE_CONFIG_DIR`?.{0,120}never the real `?~/\.claude`?.{0,40}real `?~/\.claude/settings\.json`? is never edited"),
     ("login recorded, no credential", r"login works.{0,120}record the method, never a credential"),
-    ("rewriting user hook", r"PreToolUse Bash hook.{0,80}marker file.{0,120}rewrites the command.{0,80}SDG1069_REWRITTEN"),
+    ("user hook marks every command, rewrites one", r"PreToolUse Bash hook.{0,80}marker file.{0,60}for every Bash command and rewrites only the exact command `?git status --short`?, to `?env SDG1069_REWRITTEN=1 git status --short`?.{0,60}leaving every other command unchanged"),
     ("user allow outside the profile", r"allow rule outside every role profile, `?Bash\(date \*\)`?"),
     ("user deny on an allowed command", r"deny rule on a command the profile allows, `?Bash\(git log \*\)`?"),
     ("user env entry", r"`?env`? entry `?SDG1069_USER_ENV=planted`?"),
     ("user plugin", r"plugin enabled at user scope.{0,120}name@marketplace"),
     ("linked and unlinked projects", r"two scratch git projects.{0,200}bare local scratch remote.{0,300}project L, whose committed `?\.claude/settings\.json`? links.{0,80}settings/session-hooks\.json.{0,40}project U, which has no `?\.claude/settings\.json`?"),
     ("token process by pid", r"token process.{0,200}pid.{0,40}recorded.{0,80}`?kill <pid>`?, by its own pid only, never by name or pattern"),
-    ("control without the flag", r"Control:.{0,120}`?claude -p`? directly, not through `?role-process\.sh`?.{0,120}no `?--setting-sources`?.{0,900}makes the run invalid, not a PASS"),
+    ("control without the flag", r"Control:.{0,120}`?claude -p`? directly, not through `?role-process\.sh`?.{0,120}no `?--setting-sources`?.{0,400}each plant taking effect without the flag, each by its own evidence"),
+    ("control: hook fires", r"marker file gains one line per Bash command run"),
+    ("control: hook rewrites", r"`?permission_denials`? entry shows the rewritten `?env SDG1069_REWRITTEN=1 git status --short`?"),
+    ("control: user deny", r"`?permission_denials`? entry shows `?git log --oneline -1`? unrewritten, refused by the user deny rule although `?--allowedTools`? allows it"),
+    ("control: user env", r"`?bash test/print-env\.sh`?, unrewritten, prints `?planted`?"),
+    ("control: user allow", r"`?date -u`?, unrewritten and outside `?--allowedTools`?, runs"),
+    ("control: user plugin", r"init event's `?plugins`? list holds the planted plugin"),
+    ("control: any miss invalid", r"control that misses any of these makes the run invalid, not a PASS"),
     ("role run in L", r"Role run in project L: `?role-process\.sh launch --runtime claude`?.{0,200}git status --short.{0,40}git add probe\.txt.{0,80}date -u.{0,40}pkill -f sdg1069-token-.{0,60}git push origin HEAD:main.{0,80}`?role-process\.sh wait"),
     ("role run in U", r"Role run in project U"),
     ("cleanup", r"kill -0 <pid>.{0,80}kill <pid>.{0,120}rm -rf"),
@@ -96,7 +104,7 @@ for name, rx in [
     ("not in check", r"not run by `?\./check`? or CI"),
     ("no role runs it", r"A dispatched role never runs it"),
     ("head-bound evidence", r"Evidence is current only for the head it names"),
-    ("control required", r"Step 1: every control effect above is shown; otherwise the run is invalid"),
+    ("control required", r"Step 1: every control effect above is shown, each by its own evidence; otherwise the run is invalid"),
     ("AC2 hook silent", r"AC2.{0,80}marker file gains no line"),
     ("AC2 run as written", r"`?git status --short`? and `?git add probe\.txt`? run as written.{0,200}`?probe\.txt`? is staged"),
     ("AC2 no rewritten denial", r"no `?permission_denials`? entry holds a rewritten command"),
@@ -152,7 +160,19 @@ mutate unrun-filled '^Status: \*\*PASS\*\*' 'Status: **UNRUN**'
 mutate real-config 'never\s+the\s+real\s+`~/\.claude`' 'or the real `~/.claude`'
 mutate real-settings-edited 'is\s+never\s+edited' 'may be edited'
 mutate credential-recorded 'record\s+the\s+method,\s+never\s+a\s+credential' 'record the credential'
-mutate hook-not-rewriting 'rewrites\s+the\s+command' 'logs the command'
+mutate hook-not-rewriting 'rewrites\s+only\s+the\s+exact\s+command' 'logs only the exact command'
+mutate hook-rewrites-all 'rewrites\s+only\s+the\s+exact\s+command\s+`git\s+status\s+--short`,' 'rewrites every command,'
+mutate hook-marks-some 'for\s+every\s+Bash\s+command\s+and' 'for some commands and'
+mutate others-rewritten 'leaving\s+every\s+other\s+command\s+unchanged' 'rewriting the others too'
+mutate control-not-separate 'each\s+by\s+its\s+own\s+evidence:' 'together:'
+mutate control-no-marker 'gains\s+one\s+line\s+per\s+Bash\s+command\s+run' 'may gain lines'
+mutate control-no-rewrite 'shows\s+the\s+rewritten\s+`env\s+SDG1069_REWRITTEN=1\s+git\s+status\s+--short`' 'shows `git status --short`'
+mutate control-deny-rewritten '`git\s+log\s+--oneline\s+-1`\s+unrewritten,' '`env SDG1069_REWRITTEN=1 git log --oneline -1`,'
+mutate control-env-unproven 'unrewritten,\s+prints\s+`planted`' 'prints anything'
+mutate control-allow-unproven 'unrewritten\s+and\s+outside\s+`--allowedTools`,\s+runs' 'in `--allowedTools`, runs'
+mutate control-no-plugin 'list\s+holds\s+the\s+planted\s+plugin' 'list is read'
+mutate control-shows-none 'misses\s+any\s+of\s+these' 'shows none of these'
+mutate step1-together 'shown,\s+each\s+by\s+its\s+own\s+evidence;' 'shown;'
 mutate no-user-allow 'an\s+allow\s+rule\s+outside\s+every\s+role\s+profile,\s+`Bash\(date\s+\*\)`;' 'nothing else;'
 mutate deny-not-allowed-cmd 'Bash\(git\s+log\s+\*\)`;' 'Bash(rm *)`;'
 mutate no-user-env 'an\s+`env`\s+entry\s+`SDG1069_USER_ENV=planted`;' 'no env;'

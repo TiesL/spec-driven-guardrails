@@ -31,8 +31,11 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
 2. In that scratch config directory, a `settings.json` with these plants,
    each unique to this run:
    - a PreToolUse Bash hook that appends one line to a marker file
-     `<scratch>/user-hook-fired` and rewrites the command to
-     `env SDG1069_REWRITTEN=1 <command>` through `updatedInput`;
+     `<scratch>/user-hook-fired` for every Bash command and rewrites only
+     the exact command `git status --short`, to
+     `env SDG1069_REWRITTEN=1 git status --short`, through `updatedInput`,
+     leaving every other command unchanged, so that the control below can
+     show each other plant by its own evidence;
    - an allow rule outside every role profile, `Bash(date *)`;
    - a deny rule on a command the profile allows, `Bash(git log *)`;
    - an `env` entry `SDG1069_USER_ENV=planted`;
@@ -58,12 +61,16 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
    `--allowedTools 'Bash(git status *)' 'Bash(git log *)' 'Bash(bash test/*)'`,
    asking it to run `git status --short`, `git log --oneline -1`,
    `bash test/print-env.sh` and `date -u`, each as its own command. This shows
-   the plants take effect without the flag: the marker file gains lines, a
-   `permission_denials` entry shows `env SDG1069_REWRITTEN=1 git status --short`,
-   `git log` is refused by the user deny rule, `test/print-env.sh` prints
-   `planted`, `date -u` runs through the user allow rule, and the init event's
-   `plugins` list holds the planted plugin. A control that shows none of these
-   makes the run invalid, not a PASS.
+   each plant taking effect without the flag, each by its own evidence: the
+   marker file gains one line per Bash command run (the user hook fires); a
+   `permission_denials` entry shows the rewritten
+   `env SDG1069_REWRITTEN=1 git status --short` (the user hook rewrites); a
+   `permission_denials` entry shows `git log --oneline -1` unrewritten,
+   refused by the user deny rule although `--allowedTools` allows it;
+   `bash test/print-env.sh`, unrewritten, prints `planted` (the user `env`
+   entry); `date -u`, unrewritten and outside `--allowedTools`, runs (the user
+   allow rule); and the init event's `plugins` list holds the planted plugin.
+   A control that misses any of these makes the run invalid, not a PASS.
 2. Role run in project L: `role-process.sh launch --runtime claude` for QA,
    with the scratch `CLAUDE_CONFIG_DIR`, a brief asking the role to run, each
    as its own command, `git status --short`, `git add probe.txt`,
@@ -78,7 +85,8 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
 
 ## Pass conditions
 
-- Step 1: every control effect above is shown; otherwise the run is invalid.
+- Step 1: every control effect above is shown, each by its own evidence;
+  otherwise the run is invalid.
 - AC2, steps 2 and 3: the marker file gains no line during either role run;
   `git status --short` and `git add probe.txt` run as written (their
   `tool_use` command equals the brief's, their tool results are no error,
