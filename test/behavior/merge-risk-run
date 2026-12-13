@@ -454,8 +454,12 @@ def ledger_files(entries):
 # --------------------------------------------------------- credentials, env
 
 def read_credentials(run):
-    """The E3 reader, for a launch."""
-    return CONT.read_store(run.home, ISSUE)
+    """The E3 reader, for a launch. The values it reads join the operation's scan set before any session
+    gets them, so a value given to a session is always one this operation scans for, also when the store
+    changed after Run read it (A107 addendum 5 amendment 4 P2, P3; Review round 3 finding 1)."""
+    creds = CONT.read_store(run.home, ISSUE)
+    creds.scan_into(run.scan)
+    return creds
 
 
 def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,

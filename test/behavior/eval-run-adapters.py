@@ -70,7 +70,12 @@ class Runner(object):
     """Starts a process in the runner's own process group and captures it.
 
     The child is never put in a new session or group: a stop signals the
-    group, and a deadline signals only this child (A107 D5)."""
+    group, and a deadline signals only this child (A107 D5).
+
+    A start and a stop exclude each other under one lock: a child is started
+    and registered before the stop takes its list, so the stop signals it, or
+    the stop came first and no child starts (Review round 3 finding 2). A
+    launch that a stop came before returns an attempt with no exit status."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -79,9 +84,12 @@ class Runner(object):
 
     def run(self, argv, env, cwd, stdin_bytes, deadline, attempt, on_start=None):
         attempt.started = time.time()
-        proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE)
         with self.lock:
+            if self.stopping:
+                attempt.ended = time.time()
+                return False
+            proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
             self.active.append(proc)
         if on_start:
             on_start(proc.pid)
@@ -116,8 +124,8 @@ class Runner(object):
         return timed_out[0]
 
     def stop_all(self):
-        self.stopping = True
         with self.lock:
+            self.stopping = True
             procs = list(self.active)
         for proc in procs:
             try:
