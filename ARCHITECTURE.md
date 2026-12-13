@@ -15814,6 +15814,11 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   settings (A61 addendum 1) is the wrapper's, not the launcher's.
   Because no settings source is cut off, the project's hooks (git-guardrails,
   merge guard) run in every Claude child.
+  *Amended by A69 addendum 5 (#1069):* `--setting-sources project` moves from
+  the never-passed list to every Claude child's command line, so only the
+  project's settings file (plus `--settings` and managed settings) loads; the
+  project's hooks still run. The user-file half of the next bullet no longer
+  holds for a Claude child.
   - What the profile is not (disclosed in the docs). Claude merges `allow`
     rules from the user's and the project's settings files with these, so the
     effective allowlist can be wider; the `deny` items win over any allow and
@@ -16290,6 +16295,144 @@ role runs only, and Claude parity is a separate backlog item.
 #### A69 addendum 4 (Architect, Planning, 2026-12-06): one `-c` pair for the effort (#735 N1)
 
 Amends addendum 3's "Decision: the Codex launch" and its never-passed list. The Codex child starts as `codex-role-launch.sh -- codex exec -m <id> -c model_reasoning_effort=<label> <profile flags> --json -o <run>/report.md -`. `-c` is passed exactly once, only as that pair, with the run's effort. Every other `-c` or `--config` stays never-passed. The decision, the reason, the oracle and the docs sentence are in A97 addendum 4.
+
+#### A69 addendum 5 (Architect, Planning, 2026-12-13): a Claude role child loads only the project's settings (#1069; F91; Decisions 85 and 86; amends A69 "Permission profile")
+
+Status: PROPOSAL. Why an addendum and no new number: the change is one
+argument on the command line that A69 owns, and it reverses one item of A69's
+never-passed list and one sentence of its disclosure. A reader of A69 must
+find it there (Locality); a separate A110 would split one Module's command
+line over two entries. A110-A111 stay unused.
+
+- **Decision: where the flag goes.** `role-process.sh`'s `cmd_supervise` is
+  the one place that builds a Claude child's command line, for `launch` and
+  `resume` alike. Both of its `claude -p ...` forms get
+  `--setting-sources project` (Decision 86), once, in the fixed head of the
+  command line (before the profile flags, so it can never be read as a value
+  of the variadic `--allowedTools`/`--disallowedTools`). The Developer keeps
+  the two forms from diverging: the flag is written once, as part of what the
+  two forms share, not copied into each branch. The Module's Interface does
+  not change: no new verb, option, environment variable, `meta` key or digest
+  field. It is a constant of the runtime adapter, not a launch field, so a
+  `resume` of a run started before this change also gets it (narrower, never
+  wider). Not in `process-profiles.tsv` (its rows are out of scope, the value
+  is per runtime and not per role, and S748 keeps the file free of it); not in
+  `route-child.sh` (A61: it passes the child's arguments byte for byte and
+  never adds `--setting-sources`; unchanged); not on the Codex command line.
+  Deletion test: no new Module, wrapper or second launch path; the change is
+  one argument inside the existing Claude adapter.
+- **Fail closed (AC6).** The flag travels in the child's own argv, so no
+  session can start without it: there is no version pre-check, no retry
+  without the flag and no fallback (each would be the path that runs the role
+  with user settings). [V] Claude Code 2.1.346 exits 1 before any session
+  output on an unknown option (`error: unknown option '--no-such-flag-1069'`)
+  and on a bad value (`Error processing --setting-sources: Invalid setting
+  source: bogus. Valid options are: user, project, local`). The existing
+  classification then gives `failed reason=exit` with the last `stderr.log`
+  lines as evidence (A69 step 4). Limit: exit 2, 3 or 4 with an empty
+  `stream.jsonl` is classified `halt wrapper-exit=<n>` (A69 step 3, the
+  wrapper's codes), so a CLI that rejected the flag with one of those codes
+  would surface as a halt, still with nothing run. The real CLI uses 1.
+- **`route-child.sh` (AC4), unchanged.** [V] On 2.1.346 a `--settings` value
+  still loads under `--setting-sources project` (probe: an inline
+  `{"permissions":{"defaultMode":"dontAsk"}}` set the init event's
+  `permissionMode` to `dontAsk`), and so do managed settings, which
+  `--setting-sources` does not cover. The wrapper's decision reads the
+  project's `.claude/settings.json` link, which is the `project` source the
+  child still loads: a linked project gets `git-guardrails` from that file, an
+  unlinked one gets the wrapper's `--settings` kill hook, exactly as before.
+  The wrapper's settings `env` checks keep reading the user file and
+  `.claude/settings.local.json` (stricter than needed, unchanged on purpose).
+- **What the child loads, recorded (AC8).** Probe, Claude Code 2.1.346,
+  2026-12-13, no network: `claude -p` in a trusted temporary git project with
+  a planted temporary `HOME` (user `CLAUDE.md`, `~/.claude/rules/*.md`, user
+  skill, agent and command, a user settings file with a hook, allow, deny,
+  `env` and `defaultMode`, a user-scope MCP server in `~/.claude.json`, and a
+  `.claude/settings.local.json` setting `defaultMode`), an API key and
+  `ANTHROPIC_BASE_URL` pointing to a loopback stub that recorded each request
+  body and answered 400. Compared: the init event and the request bodies.
+
+  | Input | all sources (today) | `--setting-sources project` |
+  | --- | --- | --- |
+  | user `~/.claude/CLAUDE.md` | loaded | not loaded |
+  | user `~/.claude/rules/*.md` | loaded | not loaded |
+  | user skills, agents, commands (`~/.claude/skills`, `agents`, `commands`) | loaded | not loaded |
+  | user-scope MCP server (`~/.claude.json`) | started (`source: user`) | absent from `mcp_servers` |
+  | `.claude/settings.local.json` | loaded (`permissionMode: plan`) | not loaded (`default`) |
+  | project `CLAUDE.md` | loaded | loaded |
+  | `--settings` value | — | loaded |
+  | built-in plugins (`cc-plugin-*@builtin`) | loaded | loaded |
+
+  Not shown by this probe: claude.ai connectors (they come from the claude.ai
+  login, not from a settings file, and API-key auth disables them, so they
+  are expected to still load in a logged-in role child: unverified); auto
+  memory under `~/.claude/projects/<project>/memory` (the probe run did not
+  complete: unknown); user hooks, allow, deny and `env` taking effect and
+  user-enabled plugins (they need a tool call or an installed plugin: AC2 and
+  AC3 check them). The record changes no behavior. Consequence worth knowing:
+  user rules such as a language rule no longer reach a role child, so a brief
+  carries what the role must follow.
+- **Version requirement (AC5).** A `claude` whose `--setting-sources`
+  accepts `project`: verified on 2.1.346 (help text and the probe above);
+  Discovery found the flag in every installed version, 2.1.334 through
+  2.1.346. No minimum is pinned in code; an older CLI fails closed as above.
+- **Trade-off (Decision 85, AC5).** User-level deny rules and user hooks no
+  longer apply to a Claude role child, and neither do local settings. Its
+  permission surface is the role's profile, the project's settings file
+  (`git-guardrails`), the wrapper's `--settings` kill hook where no project
+  hook is linked, and managed settings. A69's disclosure bullet changes: the
+  effective allowlist can still be wider than the profile through the
+  project's own settings file, no longer through the user's or the local
+  file. The profile still prevents accidents and is not a security boundary.
+  No launch warning.
+- **Docs (AC5) and notice (AC7).** `docs/model-routing.md`, section
+  "Permission profile": the disclosure paragraph names the loaded sources,
+  the trade-off, "not a security boundary" and the version requirement, and
+  drops "Because no settings source is cut off" and the user-file half of the
+  merge sentence; "Launching a role" names the flag where it shows the Claude
+  command line. The adopter notice is one `CHANGELOG.md` bullet under
+  `## Unreleased` (OR42, A20 rule): adopters get the change through the shared
+  checkout with no choice to make (Decision 85 has no opt-out), so there is no
+  `CHANGES.md` entry and no meaning-version bump. It states the change, the
+  trade-off and the version requirement.
+- **Seams for QA (behavior, not implementation).**
+  1. AC1: the argv of the PATH `claude` stub (existing `role-process-helpers.sh`
+     seam) for `launch` and `resume`: `--setting-sources` occurs exactly once,
+     followed by `project`, no `--setting-sources=` form; the Codex child's
+     argv (through `codex-role-launch.sh`) has none.
+  2. AC4, argv half: the real `route-child.sh` with the stub, in a project
+     that links SDG's settings and in one that does not: the flag still once,
+     the kill-hook `--settings` pair only in the unlinked one.
+  3. AC6: a PATH `claude` stub that, when its argv holds `--setting-sources`,
+     prints a usage error to stderr, writes no stdout and exits 1; `wait`
+     prints `failed reason=exit` with that error in the evidence, and the
+     stub's call log shows exactly one call, carrying the flag.
+  4. AC2, AC3, AC4 guard half: these need the real CLI, so they are behavior
+     evidence (OR48(1)), not a `./check` case (CI has no `claude`). Seam: Claude
+     Code's own user-settings location (`HOME` or `CLAUDE_CONFIG_DIR`) as the
+     adapter for a planted user settings file; observables in the child's
+     `stream.jsonl`: init event `plugins`, `mcp_servers`, `permissionMode`,
+     `permission_denials` and tool results. The loopback stub of the AC8
+     probe (`ANTHROPIC_BASE_URL`, answer absent so the wrapper does not
+     route) can replace the model only for init-event facts; a hook or rule
+     firing needs a tool call. The S712 live-smoke protocol is the precedent.
+  5. AC5: the docs and this addendum, by text (S752's label set and
+     `test/fixtures/role-process-docs-baseline.md` change).
+  Existing cases that now contradict the design and need QA's amendment:
+  S748 (`s748_role_process_profile.sh`: the Claude child argv and launcher
+  source loops forbid `--setting-sources`; the TSV loop stays), S743 and S746
+  (`--setting-sources project` joins the asserted launch and resume argv),
+  S745 (the AC6 case), S752 and its docs baseline. S701, S1064-S1067 and
+  `test/fixtures/kill-guard-986.py` call `route-child.sh` directly and stay
+  valid: the wrapper still adds no `--setting-sources`.
+- **Effort.** Developer: XS (one argument, one docs paragraph, one
+  `CHANGELOG.md` bullet). QA: S-M (three amended cases, one new AC6 case, the
+  behavior protocol for AC2-AC4). Review: S. Design share: S.
+- **Violated when:** a Claude child of `launch` or `resume` starts without
+  exactly one `--setting-sources project`; any path starts it again without
+  the flag after a rejection; the flag appears on a Codex child or is added by
+  `route-child.sh`; the kill hook's placement or condition changes; the docs
+  still say user settings or local settings reach a role child.
 
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
