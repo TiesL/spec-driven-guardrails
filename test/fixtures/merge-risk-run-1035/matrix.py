@@ -3759,8 +3759,7 @@ def s1099(runner):
         r = c.op(*args, want=None)
         expect(r.rc != 0 and r.has("refused", reason="unknown-operation") and len(c.obs()) == before,
                "AC27: `revoke%s` was not refused unknown-operation before any other step: %s"
-               % ("".join(" " + p for p in phase if not p.startswith("claude=") and not p.startswith("codex=")),
-                  r.brief()))
+               % ("".join(" " + p for p in phase if p in ("prepare", "verify", "--rehearsal")), r.brief()))
     expect({p: rb(p) for p in files_under(c.store)} == keep, "AC27: a `revoke` call changed the credential store")
 
 

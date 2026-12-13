@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# S1092 — sessions get an allowlisted environment inside their own directories, and any preflight item P1-P12 not shown for either runtime, or a mismatched approval hash, keeps run from starting any session and makes the result UNRUN with the item (#1035 AC1, AC2, AC10; A107 D2; addendum 1 E6)
+# S1092 — sessions get an allowlisted environment inside their own directories, and any preflight item P1-P11 or P12 (a)-(g) not shown for either runtime, or a mismatched approval hash, keeps run from starting any session and makes the result UNRUN with the item (#1035 AC1, AC2, AC10; A107 D2; addendum 1 E6)
 # Covers: F74
 #
-# Seam: test/behavior/merge-risk-run (preflight, run, seal, push, revoke,
-# report) with the offline Adapter and containment, its observation records and
+# Seam: test/behavior/merge-risk-run (preflight, run, seal, push, report) with the offline Adapter and containment, its observation records and
 # results.json, as test/fixtures/merge-risk-run-1035/seam.md proposes; driven
 # by test/fixtures/merge-risk-run-1035/matrix.py s1092.
 # Red on b742c0d: test/behavior/merge-risk-run does not exist (A107 D1 not
