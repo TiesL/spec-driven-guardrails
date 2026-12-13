@@ -3684,10 +3684,10 @@ file under `policy/`.
 
 **Covered by:** pending (#1069)
 
-**Serves:** #1069 AC1-AC8; maintainer Decision 84 (2026-12-13).
-**Status: PROPOSED.** The exact source list waits on open decision Q2 of
-the #1069 Discovery report. The recommended answer is `project`; the
-alternative is `project,local`.
+**Serves:** #1069 AC1-AC8; maintainer Decisions 84, 85 and 86 (2026-12-13).
+**Status: PROPOSED.** The source list is `project` only (Decision 86); the
+rejected alternative was `project,local`. The security trade-off in item 3 is
+accepted (Decision 85).
 
 A Claude child started by `role-process.sh` (F75, A69) loads every settings
 source today, including the maintainer's own `~/.claude/settings.json`. On
@@ -3700,9 +3700,9 @@ would break role launches in the same way, and user-level allow rules can
 silently widen the profile the maintainer approved item by item (#716 D4).
 
 1. **Project sources only.** Every Claude child that `role-process.sh`
-   starts (`launch` and `resume`) gets `--setting-sources project` (pending
-   Q2; `project,local` if the maintainer keeps local settings). User-level
-   settings stop applying to the role child: permissions (allow, deny,
+   starts (`launch` and `resume`) gets `--setting-sources project` (Decision
+   86; `project,local` was rejected, so `.claude/settings.local.json` is
+   dropped too). User-level settings stop applying to the role child: permissions (allow, deny,
    default mode), hooks, `env` and enabled plugins.
 2. **What still applies.** The role's permission profile
    (`process-profiles.tsv`), the project's `.claude/settings.json` (the
@@ -3711,9 +3711,9 @@ silently widen the profile the maintainer approved item by item (#716 D4).
    hook is linked (A61 addendum 1), and managed settings. Together they are
    the whole permission surface of a role child.
 3. **Disclosed trade-off.** User-level deny rules and user hooks no longer
-   protect role processes. `docs/model-routing.md` says so where it states the
-   profile, and the profile remains "prevents accidents, not a security
-   boundary".
+   protect role processes (accepted in Decision 85, with no launch warning).
+   `docs/model-routing.md` says so where it states the profile, and the
+   profile remains "prevents accidents, not a security boundary".
 4. **Version.** The flag needs a Claude Code version that accepts
    `--setting-sources`; verified on 2.1.334 through 2.1.346, the version the
    role processes run on 2026-12-13. A version that rejects the flag ends the
