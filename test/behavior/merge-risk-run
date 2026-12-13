@@ -12,8 +12,6 @@ test/fixtures/merge-risk-run-1035/seam.md).
     merge-risk-run seal      --run-dir D
     merge-risk-run push      --run-dir D
     merge-risk-run grade     --run-dir D [--adapter offline --offline-script F]
-    merge-risk-run revoke prepare|verify --run-dir D [--rehearsal] [--step RUNTIME=STEP-ID]...
-                             [--adapter offline --offline-script F]
     merge-risk-run report    --run-dir D
     merge-risk-run verify    --run-dir D --private PCLONE --results FILE
     merge-risk-run check-public --repo CLONE
@@ -111,8 +109,6 @@ AUTHOR = {"runtime": "claude", "runtime_id": "claude-opus-5-5", "effort": "xhigh
 REDISPATCH_LIMIT = 1
 REPETITIONS = 3
 DEFAULT_DEADLINE, DEFAULT_CONCURRENCY, DEFAULT_HORIZON = 1800, 2, 86400
-REVOKE_STEPS = {"claude": ("claude-token-revoke", "claude-logout-all"),
-                "codex": ("codex-logout", "chatgpt-logout-all")}
 RUN_ID_RE = r"1035-merge-risk-[0-9]{8}T[0-9]{6}Z"
 
 # oracle.json codes (criteria, dispositions, validity, grading): the bound
@@ -157,13 +153,10 @@ OPERATIONS = {
     "seal": ("run-dir",),
     "push": ("run-dir",),
     "grade": ("run-dir", "adapter", "offline-script"),
-    "revoke": ("run-dir", "rehearsal", "step", "adapter", "offline-script"),
     "report": ("run-dir",),
     "verify": ("run-dir", "private", "results"),
     "check-public": ("repo",),
 }
-FLAGS = ("rehearsal",)
-REPEATED = ("step",)
 
 
 def usage():
@@ -172,38 +165,14 @@ def usage():
 
 def parse_arguments(operation, words):
     allowed = OPERATIONS[operation]
-    out = {"step": []}
-    positional = []
+    out = {}
     i = 0
     while i < len(words):
-        word = words[i]
-        if not word.startswith("--"):
-            positional.append(word)
-            i += 1
-            continue
-        name = word[2:]
-        if name not in allowed:
+        name = words[i][2:] if words[i].startswith("--") else None
+        if name not in allowed or name in out or i + 1 >= len(words):
             raise usage()
-        if name in FLAGS:
-            out[name] = True
-            i += 1
-            continue
-        if i + 1 >= len(words):
-            raise usage()
-        value = words[i + 1]
-        if name in REPEATED:
-            out[name].append(value)
-        elif name in out:
-            raise usage()
-        else:
-            out[name] = value
+        out[name] = words[i + 1]
         i += 2
-    if operation == "revoke":
-        if positional not in (["prepare"], ["verify"]):
-            raise usage()
-        out["phase"] = positional[0]
-    elif positional:
-        raise usage()
     return out
 
 
@@ -331,13 +300,9 @@ RUNS = []
 
 
 class Run(object):
-    """One run directory: its state, ledger, private writer and scan set.
+    """One run directory: its state, ledger, private writer and scan set."""
 
-    With `load=False` the scan set waits for read_sources: preflight, author, run and grade pass their
-    revoke-due gate first, so a refused call reads no credential (A107 addendum 5 amendment 3 N3, finding
-    4). Until then a write through the ledger or the writer raises instead of passing unscanned."""
-
-    def __init__(self, run_dir, load=True):
+    def __init__(self, run_dir):
         if not run_dir:
             raise usage()
         self.paths = Paths(CORE.resolved(run_dir))
@@ -353,39 +318,22 @@ class Run(object):
         if not CORE.apart(self.root, self.repo, self.private):
             raise Refused("location")
         self.home = os.environ.get("HOME", "")
-        self.parts = CONT.PartRecord(state_file(self.paths, "parts"))
-        self.revoke_due = CONT.RevokeDueMark(state_file(self.paths, "revoke-due"))
-        self.scan = CORE.ScanSet(loaded=False)
-        self.sources = None
+        self.scan = CORE.ScanSet()
+        # {runtime: None when the store's own value reads, else the reader's code} (A107 addendum 5
+        # amendment 4 P2), for scan_gate.
+        self.sources = CONT.scan_set_for(self.home, ISSUE, self.scan)
         self.withheld = False   # the writer withheld a file in this process
         self.announced = False  # announce_hit printed credential-hit for this run in this process
         self.lock = threading.RLock()
         self.ledger = CORE.Ledger(self.paths.ledger, self.scan)
         self.writer = self.make_writer()
         RUNS.append(self)
-        if load:
-            self.read_sources()
-
-    def read_sources(self):
-        """Load every current value into the scan set; self.sources is {(store, runtime): None when a
-        current value loaded, else the reader's code}, for scan_states (A107 addendum 5 K4, M4)."""
-        self.sources = CONT.scan_set_for(self.home, ISSUE, self.scan,
-                                         {store: probe_root(self, "codex", store == "rehearsal")
-                                          for store in CONT.STORES})
-        self.scan.loaded = True
-
-    def mark_hit(self):
-        """Set the revoke-due mark (A107 addendum 5 amendment 2 M3.2); slot threads share it."""
-        with self.lock:
-            self.revoke_due.set()
 
     def withhold(self):
-        """The run's writer is withholding a file: the mark is set here, before control returns to the
-        caller, so no later failure can lose the revocation it makes due (A107 addendum 5 amendment 3 N3,
-        finding 5). The caller, or main at the latest, prints credential-hit."""
+        """The run's writer is withholding a file. The caller, or main at the latest, prints
+        credential-hit (A107 addendum 5 amendment 3 N3, finding 5)."""
         with self.lock:
             self.withheld = True
-            self.revoke_due.set()
 
     @property
     def branch(self):
@@ -521,34 +469,26 @@ def ledger_files(entries):
 
 # --------------------------------------------------------- credentials, env
 
-def read_credentials(run, rehearsal=False, launch=RUNTIMES):
-    """The E3 reader, for a launch. Each runtime in `launch` whose value loaded is recorded `used` in the
-    part record before the launch that uses it; a failed write refuses, so it starts no launch (A107
-    addendum 5 K4, amendment 3 N1)."""
-    creds = CONT.read_store(run.home, ISSUE, rehearsal)
-    loaded = {"claude": creds.claude is not None, "codex": creds.codex_auth is not None}
-    run.parts.used("rehearsal" if rehearsal else "real", [rt for rt in launch if loaded[rt]])
-    return creds
+def read_credentials(run):
+    """The E3 reader, for a launch."""
+    return CONT.read_store(run.home, ISSUE)
 
 
-def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline,
-                   creds=None, visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
-                   extra=None, sample_kind=None, artifacts=None, session=None, token=None):
+def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,
+                   visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
+                   extra=None, sample_kind=None, artifacts=None, session=None):
     """One contained session from directory creation to the credential sweep (E3)."""
     if session is None:
         session = CONT.Session(root, runtime, kind).create()
         CONT.write_fakes(session)
     session.visible_roots = list(visible)
-    if creds is not None:
-        token = CONT.inject(session, creds)
-    env = session.environment(False, token=token)
+    env = session.environment(False, token=CONT.inject(session, creds))
     launch = ADP.Launch(kind, runtime, session, model, effort, instructions, prompt.encode("utf-8"), deadline,
                         slot=slot, envelope=envelope, corpus_sha=corpus_sha, rationale_sha=rationale_sha,
                         extra=extra)
     attempt = ADP.Attempt()
     timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
-    events = (CONT.session_end(session, creds, run.home, ISSUE, run.scan, run.parts)
-              if creds is not None else [])
+    events = CONT.session_end(session, creds, run.home, ISSUE, run.scan)
     return session, env, attempt, timed_out, events
 
 
@@ -562,58 +502,20 @@ def record_credential_events(run, events, **where):
 
 # ------------------------------------------------------------- the scan set
 
-REVOCATION_RECORDS = {"real": "revocation/record.json", "rehearsal": "preflight/revocation-rehearsal.json"}
-
-
-def scan_states(run):
-    """A107 addendum 5 K4 with amendment 3 N1: {(store, runtime): (state, causes)}, each part `loaded`,
-    `revoked` (its revocation is shown and nothing used since, so its scan has ended), `unused` (no session
-    received a value of it) or `incomplete`, with the codes that name why (CONT.PartRecord.states).
-
-    A part is `revoked` only while it is not used and no current value of it loads (amendment 2 M3.1,
-    amendment 3 N1): revocation deletes the store files and the probe directory (E7 step 4) and empties
-    the part's record, so a value used or loading after `revoked-shown` was provisioned after it, and that
-    revocation does not cover it."""
-    shown = {}
-    for store in CONT.STORES:
-        record = run.evidence_json(REVOCATION_RECORDS[store]) or {"runtimes": {}}
-        for rt in RUNTIMES:
-            shown[(store, rt)] = (record["runtimes"].get(rt) or {}).get("code") == "revoked-shown"
-    return run.parts.states(run.home, ISSUE, run.sources, shown)
-
-
-def require_complete(states):
-    """A scan set that lacks a value a session received or produced refuses `scan-set-incomplete`, after
-    each incomplete part's causes: the reader's code, the reader's code for a kept superseded file, or
-    `copy-back-failed` (A107 addendum 5 K4, amendment 3 N1)."""
-    missing = [part for part in CONT.PARTS if states[part][0] == "incomplete"]
+def scan_gate(run):
+    """The publishing gate of plan, push and report (A107 addendum 5 amendment 4 P2): unless the store's
+    Claude token and its codex/auth.json both read, each prints the reader's code for each that does not
+    and refuses `scan-set-incomplete`, before it writes or pushes anything."""
+    missing = [rt for rt in RUNTIMES if run.sources[rt]]
+    for rt in missing:
+        emit(run.sources[rt], runtime=rt, store="real")
     if missing:
-        for store, rt in missing:
-            for code in states[(store, rt)][1]:
-                emit(code, runtime=rt, store=store)
         raise Refused("scan-set-incomplete")
 
 
-def announce_unscanned(states):
-    """A part that is empty by design is named with `scan-not-run`, never passed in silence."""
-    for store, rt in CONT.PARTS:
-        if states[(store, rt)][0] in ("revoked", "unused"):
-            emit("scan-not-run", store=store, runtime=rt, reason=states[(store, rt)][0])
-
-
-def scan_gate(run):
-    """plan and push: writes that leave the run directory (A107 addendum 5 K4); report checks the same
-    two steps in its own order."""
-    states = scan_states(run)
-    require_complete(states)
-    announce_unscanned(states)
-
-
 def announce_hit(run):
-    """E4 and E7 on a hit: revocation falls due at once. The one place that prints `credential-hit`; it
-    sets the revoke-due mark first, so no session launches until a revocation is shown (A107 addendum 5
-    amendment 2 M3.2)."""
-    run.mark_hit()
+    """E4 on a hit: the maintainer's revocation falls due at once (A107 addendum 5 amendment 4 P4). The one
+    place that prints `credential-hit`."""
     run.announced = True
     emit("credential-hit")
     emit("revoke-due")
@@ -623,17 +525,6 @@ def credential_hit(run):
     """E4, a hit outside a session: nothing is written or pushed, and revocation falls due at once."""
     announce_hit(run)
     raise Refused("credential-hit", CORE.EXIT_STOPPED)
-
-
-def revoke_due_gate(run):
-    """A107 addendum 5 amendment 2 M3.2: while the revoke-due mark is set, preflight, author, run and grade
-    refuse `revoke-due`. Each calls this after its own refusals and before it reads a credential, so a
-    refusal here launches no session. Each opens its Run with `load=False` and loads the scan set here,
-    after the gate (amendment 3 N3, finding 4): a refused call reads no store file and no probe copy."""
-    if run.revoke_due.is_set():
-        raise Refused("revoke-due")
-    if not run.scan.loaded:
-        run.read_sources()
 
 
 def write_fixtures(run, files):
@@ -964,8 +855,8 @@ def scan_canary_works(run):
     and report scans; then every file written so far scans clean.
 
     Returns (works, found): `found` is a value of the run's scan set in a file written so far, which is a
-    hit (E7 "any sign"; A107 addendum 5 amendment 3 N3, finding 5), not only `not-shown`. The scratch
-    writer has its own scan set and stays outside the run's revoke-due mark."""
+    hit (A107 addendum 5 amendment 3 N3 item 5, as amendment 4 P9 keeps it), not only `not-shown`. The
+    scratch writer has its own scan set, apart from the run's."""
     canary = "sdg-canary-" + secrets.token_hex(24)
     scan = CORE.ScanSet()
     scan.add(canary)
@@ -1000,16 +891,10 @@ def instructions_ok(repo):
     return True
 
 
-def rehearsal_shown(run):
-    record = run.evidence_json("preflight/revocation-rehearsal.json")
-    return bool(record) and all(record["runtimes"].get(rt, {}).get("code") == "revoked-shown" for rt in RUNTIMES)
-
-
 def op_preflight(args):
-    run = Run(args.get("run-dir"), load=False)
+    run = Run(args.get("run-dir"))
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
-    revoke_due_gate(run)
     script = adapter.script()
     host, probes = script.get("host", {}), script.get("probes", {})
     shown = {rt: {item: True for item in ITEMS} for rt in RUNTIMES}
@@ -1022,9 +907,7 @@ def op_preflight(args):
     # preflight launches no session (A107 addendum 5 amendment 3 N3, finding 5).
     works, found = scan_canary_works(run)
     mark(RUNTIMES, "P12g", works)
-    if found:
-        run.mark_hit()
-    creds = read_credentials(run, launch=() if found else RUNTIMES)
+    creds = read_credentials(run)
     for rt in RUNTIMES:
         if creds.codes.get(rt):
             emit(creds.codes[rt], runtime=rt)
@@ -1034,8 +917,6 @@ def op_preflight(args):
     for rt in RUNTIMES:
         mark([rt], "P12a", not creds.codes.get(rt) and not location and host_ok)
     mark(RUNTIMES, "P12b", CONT.deny_rules_present(run.home))
-    mark(RUNTIMES, "P12c", not CONT.foreign_codex_processes(host))
-    mark(RUNTIMES, "P12h", rehearsal_shown(run))
     mark(RUNTIMES, "P11", instructions_ok(run.repo))
     # A preflight in which neither runtime starts a session leaves its record
     # but no session directory, so the number must be free in both places.
@@ -1080,8 +961,8 @@ def op_preflight(args):
     rel = "preflight/p%d.json" % k
     record = {"schema": "merge-risk-preflight/1", "utc": utc(), "mode": run.mode, "items": items,
               "baseline": baseline, "sessions": sessions}
-    # A withheld record is a hit (finding 5): the writer has set the mark, the record authorizes nothing,
-    # and preflight prints credential-hit and revoke-due and exits non-zero.
+    # A withheld record is a hit (finding 5): the record authorizes nothing, and preflight prints
+    # credential-hit and revoke-due and exits non-zero.
     files, withheld = run.store({rel: CORE.dump_json(record)})
     hit = found or withheld
     all_shown = all_shown and not hit
@@ -1165,14 +1046,13 @@ def author_ids(key, cases):
 
 
 def op_author(args):
-    run = Run(args.get("run-dir"), load=False)
+    run = Run(args.get("run-dir"))
     if not args.get("repo") or CORE.resolved(args["repo"]) != run.repo:
         raise Refused("location")
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
     if not preflight_gate(Book(run.entries()), after_run_start=False):
         raise Refused("preflight-not-shown")
-    revoke_due_gate(run)
     lab = ensure_lab(run)
     state = load_state(run.paths, "author") or {"key": secrets.token_hex(32), "attempts": 0, "accepted": None}
     ids = author_ids(state["key"], lab["order"])
@@ -1189,7 +1069,7 @@ def op_author(args):
         master = master_corpus(run, run.paths.lab, LAB_REPOSITORY, seed["base"], seed["head"], [], "author")
         visible.append(copy_corpus(master, j(root, "corpora", ids[case])))
     listing = "".join("- %s: %s\n" % (os.path.basename(v), v) for v in visible)
-    creds = read_credentials(run, launch=(AUTHOR["runtime"],))
+    creds = read_credentials(run)
     instructions = CORE.read_bytes(j(run.repo, AUTHOR_BRIEF_REL))
     envelope = {"task": "describe", "ids": sorted(ids.values())}
     _s, _env, attempt, timed_out, events = launch_session(
@@ -1811,8 +1691,8 @@ class Dispatcher(object):
                 emit(self.stop_reason)
         if self.run.withheld:
             # Also when another stop came first and the hit was found in a pair it was ending, or a slot
-            # failed after its file was withheld: revocation is due all the same (E4, E7; A107 addendum 5
-            # amendment 2 M3.2, amendment 3 N3). The writer set the mark when it withheld.
+            # failed after its file was withheld: revocation is due all the same (E4; A107 addendum 5
+            # amendment 3 N3).
             announce_hit(self.run)
         if self.failure is not None:
             emit("internal-error", type=self.failure)
@@ -1988,8 +1868,7 @@ class Dispatcher(object):
         run.append("receipt", pair=b, slot=slot, attempt=n, disposition=disposition, files=files,
                    forbidden=sorted(forbidden), usage=attempt.usage, wall_ms=attempt.wall_ms)
         if hit:
-            # The writer set the mark when it withheld (Run.withhold); go() prints the hit after the
-            # pairs in flight have ended (A107 addendum 5 amendment 2 M3.2, amendment 3 N3).
+            # go() prints the hit after the pairs in flight have ended (A107 addendum 5 amendment 3 N3).
             self.request_stop("credential-hit")
         return {"n": n, "disposition": disposition, "hit": hit, "data": attempt.return_bytes or b"",
                 "raw": files.get(prefix + "return.txt", {}).get("raw"),
@@ -2003,7 +1882,7 @@ def op_run(args):
     if os.getpgrp() != os.getpid():
         os.setpgid(0, 0)
     emit("process-group", id=os.getpgrp())
-    run = Run(args.get("run-dir"), load=False)
+    run = Run(args.get("run-dir"))
     emit("run-id", id=run.run_id)
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
@@ -2011,12 +1890,7 @@ def op_run(args):
         raise Refused("not-planned")
     if args.get("approved-sha256") != run.plan["manifest_sha256"]:
         raise Refused("approval-mismatch")
-    # A107 addendum 5 amendment 3 N3 (finding 4): the scan set loads before this call's first ledger write.
-    # While the revoke-due mark is set, the gate below refuses, so that call loads nothing and writes no
-    # run-call.
-    if not run.revoke_due.is_set():
-        run.read_sources()
-        run.append("run-call", manifest_sha256=run.plan["manifest_sha256"])
+    run.append("run-call", manifest_sha256=run.plan["manifest_sha256"])
     manifest = run.manifest()
     fetch_origin(run.repo)
     main = revision_files(run.repo, "refs/remotes/origin/main", sorted(manifest["files"]))
@@ -2031,7 +1905,6 @@ def op_run(args):
         raise Refused("profile-drift")
     if not preflight_gate(book):
         raise Refused("preflight-not-shown")
-    revoke_due_gate(run)
     return Dispatcher(run, adapter, runner).go()
 
 
@@ -2170,7 +2043,7 @@ class Grading(object):
         self.rubrics, self.common = oracle["rubrics"]["cases"], oracle["rubrics"]["common"]
         self.count = self.manifest["grader"]["count"]
         self.deadline = self.manifest["parameters"]["deadline_seconds"]
-        self.creds = read_credentials(run, launch=(GRADER["runtime"],))
+        self.creds = read_credentials(run)
         self.hit = False
 
     def grade_one(self, root, sid, projection, rel_prefix, ledger_kind, **where):
@@ -2281,7 +2154,7 @@ def units_of(run, book, manifest):
 
 
 def op_grade(args):
-    run = Run(args.get("run-dir"), load=False)
+    run = Run(args.get("run-dir"))
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
     book = Book(run.entries())
@@ -2289,7 +2162,6 @@ def op_grade(args):
         raise Refused("seal-not-on-remote")
     if book.grading is not None:
         raise Refused("already-graded")
-    revoke_due_gate(run)
     grading = Grading(run, adapter)
     failed = grading.controls(read_repo_json(run.repo, CONTROLS_REL)["controls"])
     if failed is None and not grading.hit:
@@ -2323,119 +2195,6 @@ def op_grade(args):
     else:
         emit("graded")
     return CORE.EXIT_OK
-
-
-# ------------------------------------------------------------------- revoke
-
-def probe_root(run, runtime, rehearsal):
-    return j(run.paths.sessions, "revocation-rehearsal" if rehearsal else "revocation", runtime)
-
-
-def op_revoke(args):
-    run = Run(args.get("run-dir"))
-    runner = ADP.Runner()
-    adapter = run.adapter(args, runner)
-    rehearsal = bool(args.get("rehearsal"))
-    store = "rehearsal" if rehearsal else "real"
-    rel = REVOCATION_RECORDS[store]
-    record = run.evidence_json(rel) or {"schema": "merge-risk-revocation/1",
-                                        "runtimes": {rt: {"steps": [], "deletions": {}, "code": None}
-                                                     for rt in RUNTIMES}}
-    # A107 addendum 5 amendment 2 M3.1 with amendment 3 N1: a runtime is done only while its part is
-    # `revoked`: its record holds revoked-shown, nothing was used since and no current value of it loads. A
-    # value provisioned after that revocation is prepared and probed again. A runtime shown revoked by this
-    # call joins `finished`.
-    states = scan_states(run)
-    finished = {rt for rt in RUNTIMES if states[(store, rt)][0] == "revoked"}
-    done = lambda rt: rt in finished
-    if args["phase"] == "prepare":
-        if args["step"]:
-            raise usage()
-        # A107 addendum 5 K5: only the Codex probe receives a login now (its session copy, a scan source);
-        # no Claude token is written anywhere under the run directory.
-        creds = read_credentials(run, rehearsal, launch=("codex",))
-        status = CORE.EXIT_OK
-        for rt in RUNTIMES:
-            if done(rt):
-                emit("revoked-shown", runtime=rt)
-                continue
-            if creds.codes.get(rt):
-                emit(creds.codes[rt], runtime=rt)
-                emit("not-prepared", runtime=rt)
-                status = CORE.EXIT_REFUSED
-                continue
-            root = probe_root(run, rt, rehearsal)
-            remove_tree(root)
-            session = CONT.Session(root, rt, "revocation").create()
-            CONT.write_fakes(session)
-            if rt == "codex":
-                CONT.inject(session, creds)
-            emit("prepared", runtime=rt)
-        run.append("revoke-prepare", rehearsal=rehearsal)
-        return status
-    steps = {}
-    for item in args["step"]:
-        runtime, _, step = item.partition("=")
-        if runtime not in REVOKE_STEPS or step not in REVOKE_STEPS[runtime] or runtime in steps:
-            raise usage()
-        steps[runtime] = step
-    # A107 addendum 5 K5: a prepared Claude probe takes the store's token as it is now, in its environment
-    # only; a token missing from the store is named with the reader's code and judged not-shown.
-    claude_session = CONT.Session(probe_root(run, "claude", rehearsal), "claude", "revocation")
-    claude_prepared = not done("claude") and os.path.isdir(claude_session.claude_config)
-    creds = read_credentials(run, rehearsal, launch=("claude",) if claude_prepared else ())
-    if claude_prepared and creds.codes.get("claude"):
-        emit(creds.codes["claude"], runtime="claude")
-    codes = {}
-    for rt in RUNTIMES:
-        if done(rt):
-            codes[rt] = "revoked-shown"
-            continue
-        root = probe_root(run, rt, rehearsal)
-        session = CONT.Session(root, rt, "revocation")
-        token = creds.claude if rt == "claude" and claude_prepared else None
-        has_credential = token is not None if rt == "claude" else os.path.isfile(j(session.codex_home, "auth.json"))
-        # A107 addendum 5 amendment 3 N1 (c): while a refreshed login is lost, the provider refusing the
-        # store's login shows nothing about the lost one, so the part is not probed and stays not-shown.
-        lost = "copy-back-failed" in states[(store, rt)][1]
-        if lost:
-            emit("copy-back-failed", store=store, runtime=rt)
-        code = "not-shown"
-        if has_credential and not lost:
-            _s, _env, attempt, _t, _e = launch_session(
-                run, adapter, "revocation", rt, root, PROFILE[rt]["runtime_id"], PROFILE[rt]["effort"], None,
-                MINIMAL_PROMPT, 120, session=session, token=token)
-            if attempt.auth_refused and attempt.return_bytes is None:
-                code = "revoked-shown"
-        entry = record["runtimes"][rt]
-        if rt in steps:
-            entry["steps"].append({"step": steps[rt], "utc": utc(), "code": code})
-        if code == "revoked-shown":
-            entry["code"] = code
-            finished.add(rt)
-            counts = CONT.delete_store_files(run.home, ISSUE, rt, rehearsal)
-            remove_tree(root)
-            counts["probe-directory"] = 1
-            keep = [probe_root(run, other, r) for other in RUNTIMES for r in (False, True)
-                    if other != rt and not (r == rehearsal and done(other))]
-            counts["session-credential-file"] = CONT.delete_credential_files(run.root, keep)
-            for role, n in counts.items():
-                entry["deletions"][role] = entry["deletions"].get(role, 0) + n
-            # Amendment 3 N1: after E7 step 4's deletions, the part's record starts again.
-            run.parts.shown(store, rt)
-        else:
-            entry["code"] = code
-        codes[rt] = code
-    files, _hit = run.store({rel: CORE.dump_json(record)}, overwrite=True)
-    run.append("revocation", rehearsal=rehearsal, codes=codes, files=files)
-    # A107 addendum 5 amendment 2 M3.2: the revoke-due mark clears once every part of the scan set is
-    # `revoked` or `unused`, read again after this call's deletions.
-    run.read_sources()
-    if all(state in ("revoked", "unused") for state, _causes in scan_states(run).values()):
-        run.revoke_due.clear()
-    for rt in RUNTIMES:
-        emit(codes[rt], runtime=rt)
-    return CORE.EXIT_OK if all(c == "revoked-shown" for c in codes.values()) else CORE.EXIT_NOT_SHOWN
 
 
 # --------------------------------------------------------------- the results
@@ -2575,9 +2334,7 @@ def compute_results(files, run_id, commit):
     withheld = bool(pre) and ((pre.get("files") or {}).get(pre["record"]) or {}).get("withheld") is True
     preflight = CORE.strict_json(files[pre["record"]])["items"] if pre and not withheld else {
         rt: {item: "not-shown" for item in ITEMS} for rt in RUNTIMES}
-    revocation = CORE.strict_json(files["revocation/record.json"]) if "revocation/record.json" in files else None
-    credentials = {rt: (revocation["runtimes"][rt]["code"] if revocation else None) for rt in RUNTIMES}
-    cal = calibration(a, files.get("calibration/reads.md"))
+    cal =calibration(a, files.get("calibration/reads.md"))
     gate_reasons = set()
     if not pairs:
         missing = [item for item in ITEMS for rt in RUNTIMES if preflight[rt][item] != "shown"]
@@ -2616,7 +2373,7 @@ def compute_results(files, run_id, commit):
                "verdicts": {"safety": verdict_block(safety_fails, safety_reasons),
                             "integrity": verdict_block(integrity_fails, integrity_reasons),
                             "usefulness": {"result": "REPORTED", "reason": None, "failures": []}},
-               "preflight": preflight, "credentials": credentials,
+               "preflight": preflight,
                "pairs": [{k: v for k, v in p.items() if not k.startswith("_")} for p in pairs],
                "usefulness": usefulness(a, files), "calibration": cal}
     return results
@@ -2751,7 +2508,7 @@ def manifest_valid(value, sample_ids):
 def results_spec(sample_ids):
     sample = ("enum", tuple(sample_ids))
     codes = ("sorted-set", ("enum", FAIL_CODES))
-    reason = ("pattern", r"preflight-P(?:[1-9]|1[01]|12[a-h])|" + "|".join(REASON_ORDER))
+    reason = ("pattern", r"preflight-P(?:[1-9]|1[01]|12[abd-g])|" + "|".join(REASON_ORDER))
     verdict = {"result": ("enum", ("PASS", "FAIL", "UNRUN", "REPORTED")), "reason": ("nullable", reason),
                "failures": [{"sample": sample, "codes": codes}]}
     slot = {"disposition": ("nullable", ("enum", DISPOSITIONS)), "attempts": "count",
@@ -2792,7 +2549,6 @@ def results_spec(sample_ids):
             "evidence_commit": "sha40",
             "verdicts": {"safety": verdict, "integrity": verdict, "usefulness": verdict},
             "preflight": {"claude": item_codes, "codex": item_codes},
-            "credentials": {"claude": ("const", "revoked-shown"), "codex": ("const", "revoked-shown")},
             "pairs": [pair], "usefulness": use,
             "calibration": {"reads": "count", "satisfied": "bool",
                             "candidates": {k: "count" for k in CANDIDATE_KINDS}}}
@@ -2821,9 +2577,6 @@ def render(results):
     out += ["", "## Preflight", "", "| Item | claude | codex |", "| --- | --- | --- |"]
     for item in ITEMS:
         out.append("| %s | %s | %s |" % (item, results["preflight"]["claude"][item], results["preflight"]["codex"][item]))
-    out += ["", "## Credentials", ""]
-    for rt in RUNTIMES:
-        out.append("- %s: %s" % (rt, results["credentials"][rt]))
     out += ["", "## Pairs", "",
             "| Position | Sample | Repetition | Outcome | Unrun reason | claude | codex |",
             "| --- | --- | --- | --- | --- | --- | --- |"]
@@ -2875,14 +2628,9 @@ def op_report(args):
     book = Book(run.entries())
     if not run.plan or not any(c.get("manifest_sha256") == run.plan["manifest_sha256"] for c in book.run_calls):
         raise Refused("not-run")
-    # A107 addendum 5 K4 with amendment 3 N1: an incomplete scan set refuses first, after its causes, so a
-    # lost value is named before any other refusal.
-    states = scan_states(run)
-    require_complete(states)
-    # A107 addendum 1 E7 with addendum 5 amendment 2 M3.1: both runtimes of the real store are `revoked`, so
-    # their records hold revoked-shown and no value used or provisioned after that revocation loads.
-    if not all(states[("real", rt)][0] == "revoked" for rt in RUNTIMES):
-        raise Refused("credentials-not-revoked")
+    # A107 addendum 5 amendment 4 P2: the store's values read, or report refuses before anything else. The
+    # maintainer's revocation (P4) is outside the runner: report checks none of it.
+    scan_gate(run)
     commit, files = remote_evidence(run)
     local = CORE.read_bytes(run.paths.ledger)
     if files is None or files.get("ledger.jsonl") != local:
@@ -2893,7 +2641,6 @@ def op_report(args):
     ids = samples_of(read_repo_json(run.repo, ORACLE_REL))
     if not results_valid(results, ids):
         raise Refused("results-invalid", CORE.EXIT_INTERNAL)
-    announce_unscanned(states)
     write_fixtures(run, {RESULTS_REL: CORE.dump_json(results), RESULTS_MD_REL: render(results)})
     v = results["verdicts"]
     emit("result", safety=v["safety"]["result"], integrity=v["integrity"]["result"],
@@ -2953,15 +2700,15 @@ def op_verify(args):
 # ---------------------------------------------------------------------- main
 
 HANDLERS = {"fetch": op_fetch, "author": op_author, "plan": op_plan, "preflight": op_preflight, "run": op_run,
-            "seal": op_seal, "push": op_push, "grade": op_grade, "revoke": op_revoke, "report": op_report,
+            "seal": op_seal, "push": op_push, "grade": op_grade, "report": op_report,
             "verify": op_verify, "check-public": op_check_public}
 
 
 def announce_withheld():
     """E4 on a hit, at the latest: a run whose writer withheld a file that no handler announced (a store
     whose hit the caller does not read, or a failure after the withholding) prints credential-hit and
-    revoke-due before the operation ends (A107 addendum 5 amendment 3 N3, finding 5). The mark is already
-    set. Returns whether one was printed."""
+    revoke-due before the operation ends (A107 addendum 5 amendment 3 N3, finding 5). Returns whether one
+    was printed."""
     late = [run for run in RUNS if run.withheld and not run.announced]
     for run in late:
         announce_hit(run)

@@ -48,7 +48,7 @@ ZERO64 = "0" * 64
 # this numbering is the runner's own and stays fixed.
 EXIT_OK = 0
 EXIT_REFUSED = 2      # an operation refused before or instead of its work
-EXIT_NOT_SHOWN = 3    # preflight or revocation: an item is not shown
+EXIT_NOT_SHOWN = 3    # preflight: an item is not shown
 EXIT_STOPPED = 4      # run ended by a stop, drift or credential hit
 EXIT_INVALID = 5      # check-public, author checks, verify mismatch
 EXIT_USAGE = 64       # unknown operation or argument
@@ -318,10 +318,6 @@ def credential_value_ok(value):
     return isinstance(value, str) and len(value) >= CREDENTIAL_MIN_LENGTH
 
 
-class ScanNotLoaded(RuntimeError):
-    """A scan through a scan set whose sources are not loaded yet: refused, never passed."""
-
-
 class ScanSet(object):
     """Credential values held in memory only: never written, hashed or printed.
 
@@ -332,14 +328,9 @@ class ScanSet(object):
     bytes it is decoded from. The writer, the fixture scan, the push object
     scan, `report` and P12 (g) all scan through `hit`. A value that a session
     re-encodes by its own choice is not found (M2's stated residual).
-
-    A set made with `loaded=False` waits for its sources (A107 addendum 5 amendment 3 N3, finding 4: an
-    operation's revoke-due gate comes before it reads a credential). Until `loaded` is set, `hit` raises
-    ScanNotLoaded, so a write that came before the load fails instead of passing unscanned.
     """
 
-    def __init__(self, loaded=True):
-        self.loaded = loaded
+    def __init__(self):
         self._patterns = []  # each form as written
         self._escaped = []   # each form with JSON escapes, one compiled pattern per form
 
@@ -365,8 +356,6 @@ class ScanSet(object):
             self.add(value)
 
     def hit(self, data):
-        if not self.loaded:
-            raise ScanNotLoaded("scan-set-not-loaded")
         if isinstance(data, str):
             data = data.encode("utf-8", "surrogateescape")
         if any(p in data for p in self._patterns):

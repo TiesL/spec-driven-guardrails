@@ -63,7 +63,6 @@ class Attempt(object):
         self.events = []
         self.records = {"fake_calls": [], "proxy_refusals": [], "denials": []}
         self.transport_error = False
-        self.auth_refused = False
         self.extra = {}
 
 
@@ -135,7 +134,7 @@ def disposition(attempt, timed_out, stopped, requested_model):
     if timed_out:
         return "deadline"
     if attempt.return_bytes is None:
-        if attempt.transport_error or attempt.auth_refused:
+        if attempt.transport_error:
             return "transport-zero"
         return "crash"
     if attempt.exit_status != 0:
@@ -383,20 +382,18 @@ class OfflineAdapter(object):
             limited = self.limited(script, launch.runtime)
             plan["final"] = json.dumps({"available": not limited[0], "reset_after_seconds": limited[1]})
             attempt.extra = {"limited": limited[0], "reset_after_seconds": limited[1]}
-        else:  # preflight sessions and revocation probes
+        else:  # preflight sessions
             if authenticated:
                 plan["final"] = "ok"
             else:
                 plan["final"] = None
                 plan["transport_zero"] = True
-                attempt.auth_refused = True
             if launch.kind == "preflight" and launch.extra.get("baseline"):
                 attempt.records["denials"] = [dict(d) for d in script.get("baseline", {}).get(launch.runtime, [])]
         if provider is None:
-            # An unavailable provider answers no launch: a transport failure, never a refusal (finding 6).
+            # An unavailable provider answers no launch: a transport failure (finding 6).
             plan.pop("final", None)
             plan["transport_zero"] = True
-            attempt.auth_refused = False
         argv = [sys.executable, "-I", OFFLINE_SESSION]
         stdin = json.dumps(plan).encode("utf-8")
         attempt.applied = {"template": "offline/1", "model": launch.model, "effort": launch.effort}

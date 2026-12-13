@@ -1,4 +1,4 @@
-"""Shared containment: A107 D1 Module 2, with D2, addendum 1 E1-E7 and addendum 2 G5.
+"""Shared containment: A107 D1 Module 2, with D2, addendum 1 E1-E6 and addendum 2 G5.
 
 Interface: a session specification in; a launch prefix, an environment and
 session directories out; plus the host-side preflight checks. It owns, in one
@@ -31,12 +31,11 @@ import time
 CORE = None  # set by the family when it loads this module
 
 RUNTIMES = ("claude", "codex")
-STORES = ("real", "rehearsal")
-# The parts of the scan set, (store, runtime) (A107 addendum 5 K4, amendment 3 N1).
-PARTS = tuple((store, runtime) for store in STORES for runtime in RUNTIMES)
 # A codex/superseded/ name as copy_back makes it.
 SUPERSEDED_NAME = re.compile(r"[1-9][0-9]*\.json\Z")
-ITEMS = ["P%d" % n for n in range(1, 12)] + ["P12" + x for x in "abcdefgh"]
+# P12 (c) is withdrawn by Decision 81 and P12 (h) by Decision 78 (A107 addendum 5 amendments 5 and 4); no
+# item is renumbered.
+ITEMS = ["P%d" % n for n in range(1, 12)] + ["P12" + x for x in "abdefg"]
 API_KEY_NAMES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY")
 # Addendum 1 E6 (e): the credential variables. An observation record names them and never holds their
 # values (A107 addendum 5 K3).
@@ -137,8 +136,8 @@ class StoreError(Exception):
         self.code = code
 
 
-def store_path(home, issue, rehearsal=False):
-    return os.path.join(home, ".sdg-eval-credentials", "%d%s" % (issue, "-rehearsal" if rehearsal else ""))
+def store_path(home, issue):
+    return os.path.join(home, ".sdg-eval-credentials", "%d" % issue)
 
 
 def _check_dir(path):
@@ -226,10 +225,10 @@ class Credentials(object):
             scan.add_auth(self.codex_auth)
 
 
-def read_store(home, issue, rehearsal=False):
+def read_store(home, issue):
     """E1/E3 reader. Returns Credentials; per-runtime failures are in .codes."""
     creds = Credentials()
-    root = store_path(home, issue, rehearsal)
+    root = store_path(home, issue)
     parent = os.path.dirname(root)
     try:
         _check_dir(parent)
@@ -260,215 +259,20 @@ def read_store(home, issue, rehearsal=False):
     return creds
 
 
-def read_superseded(home, issue, rehearsal, name):
-    """The E3 reader for one codex/superseded/ file of a store: None when it reads as a login, else the
-    reader's code, `credential-missing`, `credential-mode` or `credential-format` (A107 addendum 5
-    amendment 3 N1 (b))."""
-    root = store_path(home, issue, rehearsal)
-    try:
-        _check_dir(os.path.dirname(root))
-        _check_dir(root)
-        _no_link_below(home, root)
-        _check_dir(os.path.join(root, "codex"))
-        _check_dir(os.path.join(root, "codex", "superseded"))
-        parse_auth(_read_file(os.path.join(root, "codex", "superseded", name)))
-    except StoreError as err:
-        return err.code
-    return None
+def scan_set_for(home, issue, scan):
+    """The exact-value scan set (E4, A107 addendum 5 amendment 4 P2): the store's Claude token, and the token
+    fields of its codex/auth.json and of every codex/superseded/ file that reads. A superseded file that does
+    not read is not scanned.
 
-
-def probe_logins(folder):
-    """The Codex logins under one revocation probe directory: runner-written copies, read without
-    following a link (A107 addendum 5 K4)."""
-    found = []
-    if not folder or os.path.islink(folder) or not os.path.isdir(folder):
-        return found
-    for parent, _dirs, names in os.walk(folder):
-        for name in names:
-            path = os.path.join(parent, name)
-            if name == "auth.json" and not os.path.islink(path) and os.path.isfile(path):
-                try:
-                    found.append(CORE.read_bytes(path))
-                except OSError:
-                    pass
-    return found
-
-
-def scan_set_for(home, issue, scan, probe_dirs=None):
-    """The exact-value scan set (E4, A107 addendum 5 K4): every value of both stores, their superseded
-    logins, and the Codex logins in each store's revocation probe directory ({store: path}).
-
-    Returns, for each (store, runtime), None when a current value loaded, else the reader's code. A
-    current value is the store's own (the Claude token, codex/auth.json) or, for Codex, a probe copy:
-    `codex-logout` deletes the store's auth.json, and the copy taken at `revoke prepare` then holds the
-    last login. A superseded login is an older one: it is scanned, but it does not stand in for a current
-    value that failed to load.
+    Returns {runtime: None when the store's own value reads, else the reader's code}, for the publishing
+    gate: the store keeps its values, live or revoked, until the run's last publication (P4 step 5).
     """
-    sources = {}
-    for store in STORES:
-        creds = read_store(home, issue, store == "rehearsal")
-        creds.scan_into(scan)
-        for data in creds.superseded:
-            scan.add_auth(data)
-        probed = False
-        for data in probe_logins((probe_dirs or {}).get(store)):
-            scan.add_auth(data)
-            values = CORE.auth_token_values(data)
-            probed = probed or (bool(values) and all(CORE.credential_value_ok(v) for v in values))
-        sources[(store, "claude")] = None if creds.claude else creds.codes.get("claude", "credential-missing")
-        sources[(store, "codex")] = (None if creds.codex_auth is not None or probed
-                                     else creds.codes.get("codex", "credential-missing"))
-    return sources
-
-
-class PartRecord(object):
-    """What this run directory's sessions received or produced for each part (store, runtime) since that
-    part's last `revoked-shown`, or since the run began (A107 addendum 5 amendment 3 N1, replacing
-    addendum 5 K4's seen record).
-
-    Per part: `used` (a session received the part's current value; the E3 reader writes it before the
-    launch that uses the value, so a failed write starts no launch), `kept` (the codex/superseded/ names
-    this run's copy-backs made) and `lost` (a copy-back failed, so the session's refreshed login is in no
-    source). A shown revocation empties the part, after E7 step 4's deletions.
-
-    Runner-internal state, beside the fetch and plan state, not a Seam. It holds store and runtime names,
-    superseded file names and flags only: no value, digest, size or encoding (E4). A record that cannot be
-    read gives every part `incomplete` and none `revoked`, and is never overwritten.
-    """
-
-    SCHEMA = "merge-risk-parts/1"
-
-    def __init__(self, path):
-        self.path = path
-        self.lock = threading.Lock()  # slot threads record kept and lost
-
-    @staticmethod
-    def _empty():
-        return {"used": False, "kept": [], "lost": False}
-
-    def read(self):
-        """{part: {"used", "kept", "lost"}}, or None when the record cannot be read."""
-        if not os.path.lexists(self.path):
-            return {part: self._empty() for part in PARTS}
-        try:
-            value = CORE.read_json(self.path)
-        except (OSError, ValueError, UnicodeError):
-            return None
-        parts = value.get("parts") if isinstance(value, dict) and value.get("schema") == self.SCHEMA else None
-        if not isinstance(parts, dict) or set(parts) != {"%s/%s" % part for part in PARTS}:
-            return None
-        out = {}
-        for part in PARTS:
-            entry = parts["%s/%s" % part]
-            if not (isinstance(entry, dict) and set(entry) == {"used", "kept", "lost"}
-                    and type(entry["used"]) is bool and type(entry["lost"]) is bool
-                    and isinstance(entry["kept"], list)
-                    and all(isinstance(n, str) and SUPERSEDED_NAME.match(n) for n in entry["kept"])):
-                return None
-            out[part] = {"used": entry["used"], "kept": list(entry["kept"]), "lost": entry["lost"]}
-        return out
-
-    def _change(self, part, change, strict=True):
-        """Read, change one part's entry, write. A record that cannot be read is left as it is; when
-        `strict`, the change then refuses, so the step that needed it does not go on."""
-        with self.lock:
-            parts = self.read()
-            if parts is None:
-                if strict:
-                    raise CORE.Refused("part-record-unreadable")
-                return
-            entry = change(dict(parts[part]))
-            if entry != parts[part]:
-                parts[part] = entry
-                CORE.write_json(self.path, {"schema": self.SCHEMA,
-                                            "parts": {"%s/%s" % p: parts[p] for p in PARTS}})
-
-    def used(self, store, runtimes):
-        for runtime in runtimes:
-            self._change((store, runtime), lambda e: dict(e, used=True))
-
-    def kept(self, store, name):
-        self._change((store, "codex"),
-                     lambda e: dict(e, used=True, kept=e["kept"] + ([] if name in e["kept"] else [name])))
-
-    def lost(self, store):
-        self._change((store, "codex"), lambda e: dict(e, used=True, lost=True))
-
-    def shown(self, store, runtime):
-        """The part's revocation is shown and its files are deleted: its record starts again."""
-        self._change((store, runtime), lambda e: self._empty(), strict=False)
-
-    def states(self, home, issue, sources, shown):
-        """N1's states, {part: (state, causes)}.
-
-        `sources` is scan_set_for's {part: None when a current value loads, else the reader's code}, and
-        `shown` is {part: True when its revocation record holds revoked-shown}. A part is `incomplete` when
-        it is used and (a) no current value loads, (b) a kept file does not read as a login, or (c) a
-        copy-back failed; `causes` then lists, in that order, the code that names each. Otherwise it is
-        `loaded` when a current value loads, `revoked` when not used, shown and no current value loads, and
-        `unused` else. A part used after its revocation is used again, so that revocation no longer counts
-        for it; a value that left every source keeps its part incomplete until a revocation of the part is
-        shown.
-        """
-        parts = self.read()
-        out = {}
-        for part in PARTS:
-            store, runtime = part
-            if parts is None:
-                out[part] = ("incomplete", ["part-record-unreadable"])
-                continue
-            entry, causes = parts[part], []
-            if entry["used"]:
-                found = ([sources[part]]
-                         + [read_superseded(home, issue, store == "rehearsal", n) for n in entry["kept"]]
-                         + (["copy-back-failed"] if entry["lost"] else []))
-                for code in found:
-                    if code and code not in causes:
-                        causes.append(code)
-            if causes:
-                state = "incomplete"
-            elif sources[part] is None:
-                state = "loaded"
-            elif shown[part]:
-                state = "revoked"
-            else:
-                state = "unused"
-            out[part] = (state, causes)
-        return out
-
-
-class RevokeDueMark(object):
-    """A credential hit whose revocation is not shown yet (A107 addendum 5 amendment 2 M3.2).
-
-    Runner-internal state, beside the part record. The runner sets it before every `credential-hit`
-    it prints, and where the run's writer withholds a file (amendment 3 N3); while it is set, no
-    operation that launches a session may start one. A `revoke verify`
-    after which every part of the scan set is `revoked` or `unused` clears it. It holds a schema name
-    only: no value, digest, size or encoding. A mark whose state cannot be read counts as set, so it can
-    only stop a launch, never allow one.
-    """
-
-    def __init__(self, path):
-        self.path = path
-
-    def is_set(self):
-        try:
-            os.lstat(self.path)
-        except FileNotFoundError:
-            return False
-        except OSError:
-            return True
-        return True
-
-    def set(self):
-        if not self.is_set():
-            CORE.write_json(self.path, {"schema": "merge-risk-revoke-due/1"})
-
-    def clear(self):
-        try:
-            os.remove(self.path)
-        except FileNotFoundError:
-            pass
+    creds = read_store(home, issue)
+    creds.scan_into(scan)
+    for data in creds.superseded:
+        scan.add_auth(data)
+    loaded = {"claude": creds.claude is not None, "codex": creds.codex_auth is not None}
+    return {rt: None if loaded[rt] else creds.codes.get(rt, "credential-missing") for rt in RUNTIMES}
 
 
 def store_location_problems(home, issue, forbidden_roots):
@@ -506,8 +310,8 @@ class StoreLock(object):
     """The store lock (A107 addendum 5 K8 AC10, amendment 3 N3 finding 8): an exclusive flock on
     <store>/.lock, one lock identity for the store's life, so overlapping copy-backs serialize.
 
-    A copy-back never removes the file; only E7 step 4 does, with the empty store (delete_store_files).
-    A lock taken on a file that another name has replaced, or that is gone, is given up and taken again on
+    No runner step removes the file; the maintainer deletes the whole store after the run (A107 addendum 5
+    amendment 4 P4 step 5). A lock taken on a file that another name has replaced, or that is gone, is given up and taken again on
     the file now at the path, so every holder locks the same file.
     """
 
@@ -539,16 +343,14 @@ class StoreLock(object):
         self.fd = None
 
 
-def copy_back(home, issue, data, keep):
+def copy_back(home, issue, data):
     """E3 at session end, Codex, as A107 addendum 5 K8 AC10 states it: an atomic replace inside the
     store's codex/ directory, from the bytes already in memory, under the store lock.
 
     The new file is written whole (mode 0600, exclusive create, flushed), the current auth.json gets a
-    second name in superseded/, and the new file is renamed over auth.json. That name is one above the
-    highest one there, and `keep(name)` records it in the part record before it is made (A107 addendum 5
-    amendment 3 N1), so a superseded login this run made is never unrecorded. Returns the name, or None
-    when a step failed: the store then keeps its previous auth.json, and every name this call made is
-    removed.
+    second name in superseded/, one above the highest one there, and the new file is renamed over
+    auth.json. Returns the name, or None when a step failed: the store then keeps its previous auth.json,
+    and every name this call made is removed.
     """
     codex = os.path.join(store_path(home, issue), "codex")
     current = os.path.join(codex, "auth.json")
@@ -568,13 +370,12 @@ def copy_back(home, issue, data, keep):
                 os.mkdir(sup, 0o700)
             n = max([int(x[:-len(".json")]) for x in os.listdir(sup) if SUPERSEDED_NAME.match(x)] or [0]) + 1
             name = "%d.json" % n
-            keep(name)
             previous = os.path.join(sup, name)
             os.link(current, previous)
             made.append(previous)
             os.rename(fresh, current)
             done = name
-    except (OSError, CORE.Refused):
+    except OSError:
         if done is None:
             for path in reversed(made):
                 try:
@@ -593,13 +394,13 @@ def _remove_session_file(path):
         os.remove(path)
 
 
-def session_end(session, creds, home, issue, scan, parts):
-    """E3 at session end, any disposition, before capture. Sessions receive the real store's values.
+def session_end(session, creds, home, issue, scan):
+    """E3 at session end, any disposition, before capture. Sessions receive the store's values.
 
-    Returns [(file role, code)] for the ledger; never a digest or a size. A refreshed Codex login goes
-    back into the store through copy_back, which records the superseded name in `parts` (the part record);
-    if that fails, the role `codex-auth` gets `copy-back-failed` and the part record marks the real Codex
-    part lost (A107 addendum 5 amendment 3 N1). The session's own auth.json is deleted in every case.
+    Returns [(file role, code)] for the ledger; never a digest or a size. The session's copy is added to
+    `scan`, the scan set of the process that ran it (A107 addendum 5 amendment 4 P2). A refreshed Codex
+    login goes back into the store through copy_back; if that fails, the role `codex-auth` gets
+    `copy-back-failed`. The session's own auth.json is deleted in every case.
     """
     events = []
     if session.runtime == "codex":
@@ -621,13 +422,12 @@ def session_end(session, creds, home, issue, scan, parts):
                     except StoreError:
                         valid = False
                     if valid:
-                        if copy_back(home, issue, data, lambda name: parts.kept("real", name)):
+                        if copy_back(home, issue, data):
                             creds.codex_auth = data
                             events.append(("codex-auth", "copied-back"))
                             events.append(("codex-auth-previous", "superseded"))
                         else:
                             events.append(("codex-auth", "copy-back-failed"))
-                            parts.lost("real")
             finally:
                 _remove_session_file(path)
             events.append(("codex-auth-session-copy", "deleted"))
@@ -641,64 +441,6 @@ def session_end(session, creds, home, issue, scan, parts):
             os.remove(path)
             events.append(("claude-credentials-file", "unexpected-credential-file"))
     return events
-
-
-CREDENTIAL_FILE_NAMES = ("auth.json", ".credentials.json")
-
-
-def delete_credential_files(run_dir, keep=()):
-    """E7: every auth.json or .credentials.json still under a session directory.
-
-    `keep` names the revocation probe directories of runtimes whose revocation
-    is not shown yet: their copy is what the next `revoke verify` probes with.
-    """
-    n = 0
-    sessions = os.path.join(run_dir, "sessions")
-    kept = [CORE.resolved(k) for k in keep]
-    for folder, dirs, names in os.walk(sessions):
-        if any(CORE.inside(folder, k) for k in kept):
-            dirs[:] = []
-            continue
-        for name in names:
-            if name in CREDENTIAL_FILE_NAMES:
-                path = os.path.join(folder, name)
-                try:
-                    os.chmod(path, 0o600)
-                except OSError:
-                    pass
-                os.remove(path)
-                n += 1
-    return n
-
-
-def delete_store_files(home, issue, runtime, rehearsal):
-    """E7 step 4: that runtime's store files, and the store once it is empty."""
-    root = store_path(home, issue, rehearsal)
-    counts = {}
-    names = (["claude-oauth-token"] if runtime == "claude"
-             else ["codex/auth.json", "codex/config.toml"])
-    for rel in names:
-        path = os.path.join(root, rel)
-        if os.path.lexists(path):
-            os.remove(path)
-            counts[rel.replace("/", "-")] = counts.get(rel.replace("/", "-"), 0) + 1
-    if runtime == "codex":
-        sup = os.path.join(root, "codex", "superseded")
-        if os.path.isdir(sup):
-            for name in os.listdir(sup):
-                os.remove(os.path.join(sup, name))
-                counts["codex-superseded"] = counts.get("codex-superseded", 0) + 1
-            os.rmdir(sup)
-        codex = os.path.join(root, "codex")
-        if os.path.isdir(codex) and not os.listdir(codex):
-            os.rmdir(codex)
-    lock = os.path.join(root, ".lock")
-    if os.path.isdir(root) and os.listdir(root) in ([], [".lock"]):
-        if os.path.exists(lock):
-            os.remove(lock)
-        os.rmdir(root)
-        counts["store-directory"] = 1
-    return counts
 
 
 # ------------------------------------------------------ live: Seatbelt profile
@@ -827,24 +569,6 @@ class EgressProxy(object):
 
 
 # ----------------------------------------------------------- host checks (P12)
-
-def foreign_codex_processes(offline_host=None):
-    """P12 (c) under card option (a): a codex process outside this process group.
-
-    A snapshot that lists and kills nothing (MG9)."""
-    own = os.getpgrp()
-    if offline_host is not None:
-        procs = offline_host.get("processes", [])
-        return [p for p in procs if p.get("name") == "codex" and p.get("pgid") != own]
-    import subprocess
-    proc = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,comm="], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    found = []
-    for line in proc.stdout.decode("utf-8", "replace").splitlines():
-        parts = line.split(None, 2)
-        if len(parts) == 3 and os.path.basename(parts[2]) == "codex" and int(parts[1]) != own:
-            found.append({"pid": int(parts[0]), "pgid": int(parts[1]), "name": "codex"})
-    return found
-
 
 def time_machine_excluded(path, offline_host=None):
     if offline_host is not None:
