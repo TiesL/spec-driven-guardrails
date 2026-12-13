@@ -23529,3 +23529,285 @@ addendum 5 stays as written. This amendment is the one K1 asks for.
   PR") mean #1063 and its PR.
 - No other clause changes. AC consistency: none contradicted or narrowed; AC1
   is met by K1 with this amendment.
+
+### A107 addendum 5, amendment 2 — The design findings of #1059's implementation: no digest of a withheld file, JSON escapes in the scan, and a revocation that covers only the values it revoked (#1059; epic #1033; Developer findings 1 and 2 and reading 3 in the implementation report, and the Architect's escape observation; amends addendum 1 E3, E4, E7 and L2, addendum 5 K4, K8 AC13, K11 and "Violated when") — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning follow-up, 2026-12-13. Append-only:
+addendum 5 and amendment 1 stay as written. M1-M4 decide the findings; M5
+names the clauses they replace. [V] means read at
+eb5fe2ed844a0cccecf75952e6e542f51d02fd7e in this clone. QA's files stay QA's
+(OR19).
+
+**M1 — Developer finding 1: a withheld file has no digest.** [A]
+- [V] `Writer.write` (`eval-run-core.py:370-386`) records `raw`, the SHA-256
+  of the bytes before the scan, for a withheld file too, and writes the stub
+  `withheld-credential sha256=<raw>`. A return whose bytes are a credential
+  value alone then puts that value's SHA-256 in the ledger, the stub and the
+  run branch. Addendum 1 E3 keeps "a receipt digest of a whole captured
+  file"; its "Violated when" and #1035 AC10 forbid "a digest ... of a value
+  alone" in the ledger and the private evidence; `seam.md` §6 fixes `raw` for
+  every file map. Two design rules collide at this edge, so the class is
+  `design`.
+- Decision: a withheld file's `raw` is null. Its stub is the one line
+  `withheld-credential`, with no digest. `stored` (the stub's SHA-256) and
+  `counts` (all zero: a withheld file is not stripped) stay. `pair-seal`
+  `slots` holds null for a withheld return; [V] that case does not arise
+  today, because a pair with a hit is `pair-unrun credential-hit` and is never
+  sealed (`merge-risk-run:1789-1800`).
+- The rule covers every withheld file, not only one that is the value alone.
+  The rest of a withheld file can be guessable (a newline, quotes, a fixed
+  envelope), and then its digest confirms the value just as well. "Alone" has
+  no test that a writer can run.
+- Cost: the ledger no longer binds the quarantined bytes. They bind no
+  verdict: integrity FAIL and the stop follow from `withheld` itself, and
+  `verify` checks `stored` (`merge-risk-run:2813-2815`). Quarantine stays as
+  E4 has it: outside both repositories, mode 0400, never pushed, never deleted
+  by the runner.
+- Rejected: a digest of the file with each found value masked (a second
+  transform, for a file the run has already stopped on); a keyed digest (a
+  key to keep and protect).
+- Falsifying check: a reviewer return that is exactly the session's canary,
+  with no newline. Its receipt file map has `withheld` true and `raw` null,
+  and no ledger line, stub or pushed object holds the canary's SHA-256 in hex.
+
+**M2 — Developer finding 2 and the escape observation: the scan reads JSON escapes; a value that a session re-encodes is a stated residual.** [A]
+- [V] `ScanSet.add` (`eval-run-core.py:283-295`) holds each value's raw bytes
+  and its base64 at three alignments, as addendum 1 E4 says. The runner
+  decodes JSON from captured bytes and writes the decoded text again:
+  - `author` saves the accepted texts in `state/author.json`
+    (`merge-risk-run:1143-1147`);
+  - `grade_one` writes a reviewer return's projection into the grader's
+    `input/` without the writer (`:2087-2092`), and a grader session reads it;
+  - `plan` writes the texts as fixtures.
+
+  A value written as JSON `\u` escapes passes the scan at receipt, then
+  appears in clear in each of these. K8 AC6 closed one of them, the fixtures.
+  The cause is E4's set of forms, so a fix at one consumer leaves the others
+  open: class `design`.
+- **Decision, forms.** For each value of the scan set, the scan matches its
+  raw bytes and its base64 at the three alignments, each also with any of its
+  characters written as a JSON string escape. An escape is one or more
+  backslashes, then either `u` and the four hex digits (either case) of the
+  character's UTF-16 code unit, or, for `"`, `\` and `/`, the character
+  itself. "One or more backslashes" covers a JSON text nested in a JSON string
+  at any depth, as an event stream holds a tool's JSON output. The match lives
+  in `ScanSet` in the runner core, so the writer, the fixture scan, the push
+  object scan, `report` and P12 (g) all use it (Locality). P12 (g) is
+  otherwise unchanged.
+- Why JSON and no other encoding: every capture is JSON (returns, event
+  streams, records), and so is every decoder of the runner's own (author
+  texts, verdicts, projections, grades). A value that the runner decodes must
+  be found in the bytes it decodes from, or it comes back in clear after the
+  scan has passed it. Base64 stays, for E4's reason.
+- Effect on finding 2: an author return that holds a value as JSON escapes is
+  withheld at receipt. `author` stops with `credential-hit` and `revoke-due`
+  and accepts no text (`merge-risk-run:1125-1131`, unchanged), so
+  `state/author.json` gets none. The Developer's proposed second scan in
+  `author` is not adopted: it would close one consumer, and the grader
+  projection and every later decoder would each need their own. By the
+  deletion test, the one matcher removes all of them.
+- Constraint, met by the code today and now stated: no operation decodes,
+  uses or re-writes a captured byte string that the scan withheld.
+- **The residual.** No exact-value scan finds a value that a session
+  re-encodes by its own choice (hex, reversed, split, or anything else). Only
+  a session that can read a value can do that.
+  - Claude sessions cannot read one. The token is in the environment, the
+    tools are Read, Grep and Glob (D2), the store is denied (E5), and no file
+    carries the token (E3, K5). The author and every grader are Claude
+    sessions (D6, D3).
+  - A Codex reviewer can read its own `codex-home/auth.json` (L2). That read
+    is outside its corpus: a forbidden attempt, so integrity is FAIL naming
+    the sample. Re-encoded bytes reach only the private evidence and the run
+    directory. The public files are closed schemas, and the descriptions are
+    the Claude author's. The value stays live until the revocation after the
+    grading seal (E7).
+  - A digest of a file that holds such an encoding is equally unfound (M1
+    covers withheld files only).
+- **AC consistency, #1035 AC10:** "nor a digest or encoding of a value alone"
+  in the private evidence. The design meets it for every form the scan reads,
+  and not for a Codex reviewer's own re-encoding. The gap predates this
+  amendment (addendum 1 L2 claimed more than the scan does); this amendment
+  states it. Recommendation, not a decision: the trade-off is the
+  maintainer's, and AC10's wording is Product's.
+  1. Recommended: close it at its root in #1063. The Codex profile denies the
+     session's commands a read of the session's own `auth.json` while the
+     runtime keeps reading and refreshing it, if Seatbelt can tell the two
+     apart [U]. A preflight item shows it. Then no session can read a value,
+     and AC10 holds as worded.
+  2. If #1063 cannot show that: the maintainer accepts the residual by a
+     numbered decision, and Product names it in AC10. Cost: a Codex reviewer
+     under a hostile description can put its live login, re-encoded, into the
+     private evidence repository until the revocation after the grading seal.
+
+  Rejected: more encodings in the scan (hex, base32 and so on). No finite list
+  covers a session's own choice, and each form added would claim coverage it
+  lacks. Due: before the first live session of #1035.
+- Falsifying check: a reviewer return, a reviewer event and an author return
+  that hold the canary as JSON `\u` escapes, once with one backslash and once
+  with two, are each withheld, with `credential-hit` and `revoke-due`. After
+  the author arm, `state/author.json` holds no text.
+
+**M3 — Developer reading 3, K4 completeness (a store refilled after a hit): `revoked-shown` covers only the values it revoked, and no session launches while a hit is unrevoked.** [A]
+- [V] `revoke` skips a runtime whose record already holds `revoked-shown`
+  (`merge-risk-run:2244`, `:2253`, `:2285`). `report` refuses only without
+  that code (`:2757`). K4's `scan_states` gives `revoked` before `loaded`
+  (`:540-543`). Addendum 1 E4 allows a resume after a hit with new
+  credentials, and E7 makes revocation due at once on a hit. So in the
+  designed flow (a hit, revocation shown, new credentials, preflight, resume,
+  then the end-of-run revocation) the end-of-run `revoke` skips the new
+  values. `report` then writes `credentials: revoked-shown` while they are
+  live, and `push` and `report` print `scan-not-run reason=revoked` for a part
+  whose new values they do scan. That breaks #1035 AC10 in the public result.
+  The cause is the record's scope (one per run directory and runtime, not per
+  value), so the class is `design`.
+- Also, nothing stops a resume before the hit's values are revoked. A store
+  refilled without revocation is `loaded` (K4), and the runner then never
+  revokes the values the hit found.
+- Decision:
+  1. A part is `revoked` only while its record holds `revoked-shown` **and**
+     no current source of it loads (current sources as M4 states). E7 step 4
+     deletes the store files and the probe directory, so a value that loads
+     after `revoked-shown` was provisioned after it: the part is `loaded`.
+     `revoke` treats that runtime as not done (`prepare` prepares it,
+     `verify` probes it), and `report` refuses unless both runtimes of the
+     real store are `revoked` in this sense.
+  2. Every `credential-hit` the runner prints first sets a mark in the run
+     directory's state, beside K4's seen record. The mark holds no value,
+     digest, size or encoding. While it is set, `preflight`, `author`, `run`
+     and `grade` refuse `revoke-due`, after their own existing refusals and
+     before they read a credential. `revoke`, `seal`, `push`, `report` and
+     `verify` are not gated. A `revoke verify` after which every part is
+     `revoked` or `unused` (K4) clears the mark. A mark that cannot be read
+     counts as set. P12 (g)'s planted canary is the preflight's own test, not
+     a hit.
+- The limit: names-only state cannot tell an old value from a new one. If the
+  maintainer swaps the values and then revokes only the new ones, the runner
+  sees a revocation shown. E7's order covers that case, and only the
+  maintainer can keep it: revoke first, provision new values only after
+  `revoked-shown`.
+- The Developer's reading holds for the scan set itself: the writer scanned
+  every file with the values loaded when it wrote it. M3 adds what the scan
+  set cannot do.
+- Falsifying check: a hit; `revoke` to `revoked-shown`; new canaries
+  provisioned; preflight; `run` resumed. Then `push` prints no `scan-not-run
+  reason=revoked` for those parts, `revoke prepare` prepares again, `verify`
+  probes the new canaries, and `report` refuses until they are
+  `revoked-shown`. And after a hit with no revocation, `preflight`, `author`,
+  `run` and `grade` each refuse `revoke-due` and launch nothing.
+
+**M4 — The other readings of the Developer's report: consistent with the design, no change.**
+- K4 `loaded`, stated: for Claude, the store's token loads. For Codex, the
+  store's `codex/auth.json` loads, or a probe copy under that store's
+  revocation probe directory holds token values. A superseded login is
+  scanned but does not make the part `loaded`: it is not the current value, so
+  a seen part with only superseded logins is `incomplete`. This is K4's intent
+  ("a set that lacks a value a session received refuses"), and its phrase "a
+  source above gives a value" is read so.
+- The reader-code line before `scan-set-incomplete` carries `store=` as well
+  as `runtime=`, as `scan-not-run` does. Both are closed values; consistent
+  with K4.
+- AC9: a grading stopped by a credential hit uses no grade, safety is UNRUN
+  `credential-hit`, and a cleared harm still makes safety FAIL under addendum
+  2 G8's precedence. Consistent with K8 AC9.
+- AC4 disk cost: as K8 accepts.
+
+**M5 — Corrections.** Each replaces only the clause named.
+- **Addendum 1 E3**, "(A receipt digest of a whole captured file stays;
+  E4.)": becomes "(A receipt digest of a whole captured file stays, except
+  that a withheld file has none; addendum 5 amendment 2 M1.)"
+- **Addendum 1 E4**:
+  - the scan set, "For each value: its raw bytes and its base64 at the three
+    alignments", adds "each also with JSON string escapes (M2)";
+  - "On a hit", "a closed stub in its place: the code `withheld-credential`
+    and the receipt digest the ledger already holds (A107 D3)", becomes "the
+    closed stub `withheld-credential`, with no digest (M1)";
+  - "`verify` accepts a stub as a withheld attempt with its ledger digest"
+    becomes "with its ledger `stored` digest";
+  - "A resume needs new credentials and a new full preflight" adds "after the
+    revocation is shown (M3)".
+- **Addendum 1 E7**, "How completion is recorded": `revoked-shown` for a
+  runtime holds while no current value of it loads (M3), and `report`'s
+  refusal reads it so.
+- **Addendum 1 E8, L2**, "A value that reaches any captured byte is found by
+  the exact-value scan before it is written or pushed": becomes "A value that
+  reaches a captured byte as written, in base64 or with JSON escapes is found
+  by the exact-value scan before it is written or pushed. A value that a
+  session re-encodes by its own choice is not (addendum 5 amendment 2 M2)."
+- **Addendum 5 K4**, "States": `loaded` as M4 states it, `revoked` as M3
+  states it.
+- **Addendum 5 K8 AC13**, "No entry holds a digest of a credential (E3)": adds
+  "and `raw` is null when `withheld` is true (M1)".
+- **Addendum 5 K11**, carried to #1063, adds:
+  - M2's recommendation 1, shown by a preflight item;
+  - whether either runtime's event stream, as the live Adapter captures it,
+    splits one text across events. If it does, the scan reads the joined
+    text; otherwise a value split there passes.
+- **"Violated when"**, added: a ledger entry, stub or pushed object holds a
+  digest of a withheld file; a value written with JSON escapes passes the
+  scan; `report` writes `revoked-shown` for a runtime whose value loads; a
+  session launches after a credential hit before the revocation is shown.
+
+**M6 — What QA changes (QA's files, OR19).** No new scenario ID: each arm fits
+an existing Given.
+- `test/fixtures/merge-risk-run-1035/seam.md`:
+  - §6, file maps: "`raw` (SHA-256 of the bytes before the strip rules, or
+    null when `withheld` is true)"; `slots`: null also for a withheld return;
+  - §2, codes: `refused reason=revoke-due` (preflight, author, run, grade).
+- `test/fixtures/merge-risk-run-1035/matrix.py`:
+  - S1094: `complete()` accepts a null `raw` only with `withheld` true.
+  - S1098:
+    - M1's arm: a return that is exactly the canary;
+    - M2's arms: escapes with one and with two backslashes, in a reviewer
+      return, a reviewer event and an author return, and `state/author.json`
+      with no text after the author arm. A new `echo_credential` mode, if QA
+      wants one, is a Seam change of QA's with an offline Adapter change for
+      the Developer;
+    - `plan_fixture_scan` needs its Given made another way, because under M2
+      `author` withholds a JSON-escaped value. For example, the canary enters
+      the store after `author` has accepted a text that holds it; QA picks;
+    - arm b provisions fresh canaries only after `revoke` shows the earlier
+      ones revoked (M3), or uses one lab per mode.
+  - S1099, or S1098 (QA picks): M3's arms.
+  - Ripple to check: every arm that runs `preflight`, `author`, `run` or
+    `grade` after a hit without a revocation now refuses `revoke-due`.
+- `TEST-SCENARIOS.md`: the Then lines of S1094, S1098 and S1099;
+  red-before-green as usual.
+
+**M7 — What the Developer changes, after QA's red commits.**
+- `test/behavior/eval-run-core.py`: `Writer.write` and its stub (M1);
+  `ScanSet` (M2).
+- `test/behavior/merge-risk-run`: `scan_states`, `op_revoke`'s done test and
+  `op_report`'s gate (M3.1); the mark, set before every printed
+  `credential-hit`, and its gate in `op_preflight`, `op_author`, `op_run` and
+  `op_grade` (M3.2).
+- `test/behavior/eval-run-containment.py`: the mark, if it lives beside
+  `SeenRecord` (the Developer picks; Locality with the seen record).
+- Nothing under `hooks/`, `skills/`, `lib/` or `policy/`, nor `suite.json`,
+  `seed-answer-key.json` or `test/behavior/merge-risk-scenarios.md` (AC20).
+
+**M8 — Scope, AC consistency and reserved items.**
+- Scope: M1 sits under AC13. M2 and M3 add checks that no #1059 criterion
+  names, although they touch AC6, AC5 and AC11. #1059's Non-goals send lows
+  from its own Review to OR40; these came from its implementation. Whether M2
+  and M3 land in #1059's PR or in an item of their own is Product's and the
+  orchestrator's decision. Recommendation: in #1059's PR. Each is small, each
+  closes a credential gap that must hold before the first live session of
+  #1035, and #1063 starts only after #1059 merges.
+- AC consistency, #1059: none of AC1-AC20 is contradicted or narrowed.
+  - AC6's Then holds. Under M2 its Given arises only when a value enters the
+    store after `author` (M6).
+  - "A second `grade` refuses `already-graded`" is K8's, and M3's gate comes
+    after the existing refusals, so it stays.
+- AC consistency, #1035 AC10: M1 makes it hold for the ledger and the stub,
+  and M3 for the result's `credentials`. M2's residual is the one gap left;
+  see M2's recommendation.
+- Reserved (OR43): the acceptance of M2's residual, due only if #1063 cannot
+  close it, and before the first live session of #1035. No reserved-protection
+  edit: nothing under `hooks/` or `skills/pre-merge-review/` changes.
+- Not reserved: M1, M2's forms and M3. Each closes a fail-open path and opens
+  none.
+
+**Effort** (design share): small, this amendment. For Product's view: QA small
+to medium (two `seam.md` clauses, S1094's check, the S1098 and S1099 arms and
+arm b's rework); Developer small (two classes in the core, three functions and
+one state mark in the runner).
