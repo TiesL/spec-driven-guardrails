@@ -712,9 +712,12 @@ class Lab(object):
     def grader_for(self, rationale, grades):
         self.script["grader"]["by_rationale_sha256"][tsha(rationale)] = list(grades)
 
-    def remote_files(self, ref=None):
+    def remote_files(self, ref=None, repo=None):
+        """{path: bytes} of the run branch's tree at the private remote, or in `repo` (the private clone, whose
+        local run branch seal writes)."""
         ref = ref or "refs/heads/runs/" + (self.run_id or "")
-        ls = git("ls-tree", "-r", "-z", ref, cwd=self.private_bare, env=self.genv, ok=False)
+        repo = repo or self.private_bare
+        ls = git("ls-tree", "-r", "-z", ref, cwd=repo, env=self.genv, ok=False)
         if ls.returncode != 0:
             return None
         names, oids = [], []
@@ -728,7 +731,7 @@ class Lab(object):
                 oids.append(oid.decode())
         if not oids:
             return {}
-        cat = git("cat-file", "--batch", cwd=self.private_bare, env=self.genv, data=("\n".join(oids) + "\n").encode())
+        cat = git("cat-file", "--batch", cwd=repo, env=self.genv, data=("\n".join(oids) + "\n").encode())
         data, pos, out = cat.stdout, 0, {}
         for name in names:
             end = data.index(b"\n", pos)
@@ -2771,8 +2774,9 @@ def s1097(runner):
     expect(not hits(v.run_tree_blobs(skip_quarantine=False), all_forms(list(renewed.values()))),
            "AC10: the refreshed login's values are in a file of the run directory after the copy-back failed")
     v.op("seal", "--run-dir", v.run_dir, want=None)
-    v.op("push", "--run-dir", v.run_dir, want=None)
-    ledger = (v.remote_files() or {}).get("runs/%s/ledger.jsonl" % v.run_id, b"")
+    # Amendment 3 N1: after a failed copy-back the Codex part is `incomplete`, so push refuses (S1098 (n3));
+    # the ledger is read from the private clone's local run branch, which seal wrote.
+    ledger = (v.remote_files(repo=v.private) or {}).get("runs/%s/ledger.jsonl" % v.run_id, b"")
     # One entry names the file role exactly ("codex-auth", not "codex-auth-session-copy") with the code.
     expect(any(b"copy-back-failed" in line and b'"codex-auth"' in line for line in ledger.split(b"\n")),
            "AC10: no entry of the run branch's ledger records copy-back-failed for the file role codex-auth")
@@ -2790,17 +2794,17 @@ def credential_hit_checks(lab, r, label):
     expect(all(stat.S_IMODE(os.lstat(p).st_mode) == 0o400 for p in held), "%s: a quarantined file is not mode 0400" % label)
 
 
-def revoke_due_gate(lab, where, *args):
+def revoke_due_gate(lab, where, *args, ac="AC24"):
     """A107 addendum 5 amendment 2 M3.2 (#1059 AC24): while a printed credential-hit has no revocation shown
     after it, the operation refuses revoke-due and launches no session (no observation record appears)."""
     before = len(lab.obs())
     r = lab.op(*args, want=False)
     launched = len(lab.obs()) - before
     expect(r.has("refused", reason="revoke-due"),
-           "AC24: %s after a credential hit in %s, with no revocation, was not refused revoke-due: %s"
-           % (args[0], where, r.brief()))
-    expect(launched == 0, "AC24: %s after a credential hit in %s, with no revocation, launched %d session(s)"
-           % (args[0], where, launched))
+           "%s: %s after a credential hit in %s, with no revocation, was not refused revoke-due: %s"
+           % (ac, args[0], where, r.brief()))
+    expect(launched == 0, "%s: %s after a credential hit in %s, with no revocation, launched %d session(s)"
+           % (ac, args[0], where, launched))
     return r
 
 
@@ -2901,6 +2905,8 @@ def s1098(runner):
     escaped_returns(runner)
     escaped_author(runner)
     unrevoked_hit(runner)
+    kept_superseded_unreadable(runner)
+    lost_refresh(runner)
 
 
 def scan_set_incomplete(runner):
@@ -3117,6 +3123,7 @@ def resumed_revocation(b, pushed):
     live = [rt for rt in RUNTIMES if pushed.has("scan-not-run", store="real", runtime=rt, reason="revoked")]
     expect(not live, "AC23: push printed scan-not-run reason=revoked for %s, whose values provisioned after the "
            "revocation load" % ", ".join("real/" + rt for rt in live))
+    lost_source_after_resume(b)
     r = b.report(want=False)
     expect(r.has("refused", reason="credentials-not-revoked") and not os.path.exists(j(b.repo, RESULTS_REL)),
            "AC23: report did not refuse credentials-not-revoked while values provisioned after the revocation load: "
@@ -3150,6 +3157,163 @@ def resumed_revocation(b, pushed):
                "reason=revoked for %s" % (label, ", ".join("real/" + rt for rt in quiet)))
     expect(b.results().get("credentials") == {"claude": "revoked-shown", "codex": "revoked-shown"},
            "AC23 control: results.json credentials are not revoked-shown once the new values are revoked")
+
+
+def lost_source_after_resume(b):
+    """A107 addendum 5 amendment 3 N1 check 1 (#1059 AC23's added And), in S1098 (b) right after the push that
+    follows the last run: that run used values provisioned after a shown revocation, and hit. With the store of
+    those values moved away, or under another HOME, the earlier revocation does not count again: push and report
+    refuse scan-set-incomplete after the reader's code, with no scan-not-run reason=revoked for the real store;
+    revoke verify (no prepare) shows no revoked-shown; and preflight then still refuses revoke-due."""
+    other = j(b.base, "other-home")
+    os.makedirs(other)
+    shutil.copy2(j(b.home, ".gitconfig"), j(other, ".gitconfig"))
+    shutil.copytree(j(b.home, ".claude"), j(other, ".claude"))
+    away = b.store + ".away"
+    for label, start, end, extra in (
+            ("the new values' store moved away", lambda: shutil.move(b.store, away), lambda: shutil.move(away, b.store),
+             None),
+            ("another HOME", lambda: None, lambda: None, {"HOME": other})):
+        start()
+        try:
+            pushed = b.op("push", "--run-dir", b.run_dir, env_extra=extra, want=False)
+            reported = b.op("report", "--run-dir", b.run_dir, env_extra=extra, want=False)
+            verified = b.op("revoke", "verify", "--run-dir", b.run_dir, "--step", "claude=claude-token-revoke",
+                            "--step", "codex=codex-logout", *b.adapter, env_extra=extra, want=None)
+        finally:
+            end()
+        for name, out in (("push", pushed), ("report", reported)):
+            revived = [rt for rt in RUNTIMES if out.has("scan-not-run", store="real", runtime=rt, reason="revoked")]
+            named = all(out.has("credential-missing", store="real", runtime=rt) for rt in RUNTIMES)
+            expect(out.has("refused", reason="scan-set-incomplete") and named and not revived,
+                   "AC23: %s with %s, after the resumed run, did not print credential-missing store=real for both "
+                   "runtimes and refuse scan-set-incomplete with no scan-not-run reason=revoked for the real store: %s"
+                   % (name, label, out.brief()))
+        written = [rel for rel in (RESULTS_REL, RESULTS_MD_REL) if os.path.exists(j(b.repo, rel))]
+        expect(not written, "AC23: report with %s, after the resumed run, wrote %s" % (label, ", ".join(written)))
+        for rel in written:
+            # Undo a result written too early, in this lab's own clone, so the rest of (b) starts clean.
+            os.remove(j(b.repo, rel))
+        shown = [rt for rt in RUNTIMES if verified.has("revoked-shown", runtime=rt)]
+        expect(not shown, "AC23: revoke verify with %s showed revoked-shown for %s, whose values provisioned after "
+               "the last revocation are still accepted" % (label, ", ".join(shown)))
+        revoke_due_gate(b, "the resumed run, then revoke verify with %s" % label, "preflight", "--run-dir",
+                        b.run_dir, *b.adapter, ac="AC23")
+
+
+def kept_superseded_unreadable(runner):
+    """A107 addendum 5 amendment 3 N1 check 2 (#1059 AC5; its Given covers a superseded file): a Codex refresh
+    copied back keeps the earlier login as the one file in codex/superseded/. With that file at mode 0644, or
+    removed, push of a commit that holds the earlier login's access token prints the reader's code, refuses
+    scan-set-incomplete and leaves the remote unchanged. Control: with the file back, a clean push reaches it."""
+    n = Lab("s1098n2", runner)
+    n.setup()
+    n.prepare()
+    auth = j(n.store, "codex", "auth.json")
+    earlier = rb(auth)
+    renewed = {"id_token": "cnry-id-" + secrets.token_hex(24), "access_token": "cnry-access-" + secrets.token_hex(24),
+               "refresh_token": "cnry-refresh-" + secrets.token_hex(24)}
+    n.all_canaries.append({"claude": "cnry-unused-" + secrets.token_hex(8), "codex": renewed})
+    n.provider["codex"]["valid"].append(renewed["access_token"])
+    order = n.order()
+    n.plant_at(1, "codex", dict(n.default_behavior(order[0][0], "codex"), refresh_auth=auth_bytes(renewed).decode()))
+    # The second pair's Claude reviewer reports another model, so the run stops there (S1095 (b)).
+    n.plant_at(2, "claude", {"outcome": "approve", "reported_model": "claude-opus-5-5"})
+    n.execute(want=None)
+    sup = j(n.store, "codex", "superseded")
+    kept = [j(sup, x) for x in sorted(os.listdir(sup))] if os.path.isdir(sup) else []
+    require(rb(auth) == auth_bytes(renewed) and len(kept) == 1 and rb(kept[0]) == earlier,
+            "setup: the first pair's refreshed Codex login was not copied back with the earlier login as the one "
+            "file in codex/superseded/")
+    n.op("seal", "--run-dir", n.run_dir)
+    branch = "runs/" + n.run_id
+    sealed = git("rev-parse", "refs/heads/" + branch, cwd=n.private, env=n.genv).stdout.decode().strip()
+    git("checkout", "-q", branch, cwd=n.private, env=n.genv)
+    away = j(n.base, "superseded-away")
+    mode = stat.S_IMODE(os.lstat(kept[0]).st_mode)
+    note = ("reader: lab maintainer\ndate: %s\nread: %s\n" % (TODAY, n.canary["codex"]["access_token"])).encode()
+    for label, code, start, end in (
+            ("at mode 0644", "credential-mode", lambda: os.chmod(kept[0], 0o644), lambda: os.chmod(kept[0], mode)),
+            ("removed", "credential-missing", lambda: shutil.move(kept[0], away), lambda: shutil.move(away, kept[0]))):
+        private_commit(n, "calibration/reads.md", note, "calibration reads")
+        start()
+        try:
+            r = n.op("push", "--run-dir", n.run_dir, want=False)
+        finally:
+            end()
+        expect(r.has(code, store="real", runtime="codex") and r.has("refused", reason="scan-set-incomplete"),
+               "AC5: push with the earlier Codex login's codex/superseded/ file %s did not print %s store=real "
+               "runtime=codex and refuse scan-set-incomplete: %s" % (label, code, r.brief()))
+        expect(n.remote_head() is None, "AC5: push of a commit holding the earlier Codex login's access token, with "
+               "its codex/superseded/ file %s, reached the remote" % label)
+        if n.remote_head() is not None:
+            # Undo the push that got through, in this lab's own repositories, so the next state starts unpushed.
+            git("update-ref", "-d", "refs/heads/" + branch, cwd=n.private_bare, env=n.genv, ok=False)
+            git("update-ref", "-d", "refs/remotes/origin/" + branch, cwd=n.private, env=n.genv, ok=False)
+        git("checkout", "-q", "-B", branch, sealed, cwd=n.private, env=n.genv)
+    r = n.op("push", "--run-dir", n.run_dir, want=None)
+    expect(n.remote_head() == sealed, "AC5 control: the clean push with the codex/superseded/ file in place did not "
+           "reach the remote: %s" % r.brief())
+
+
+def lost_refresh(runner):
+    """A107 addendum 5 amendment 3 N1 check 3 (#1059 AC26), with S1097 (v)'s copy-back injection: the first
+    pair's refreshed Codex login fails to copy back, so it is in no source. In later processes: push of a commit
+    holding the refreshed access token, and report, each print copy-back-failed store=real runtime=codex and
+    refuse scan-set-incomplete; revoke verify prints that line and not-shown runtime=codex, with no revoked-shown
+    for Codex, although the provider refuses the store's login."""
+    k = Lab("s1098n3", runner)
+    k.setup()
+    k.prepare()
+    codex_dir = j(k.store, "codex")
+    renewed = {"id_token": "cnry-id-" + secrets.token_hex(24), "access_token": "cnry-access-" + secrets.token_hex(24),
+               "refresh_token": "cnry-refresh-" + secrets.token_hex(24)}
+    k.all_canaries.append({"claude": "cnry-unused-" + secrets.token_hex(8), "codex": renewed})
+    k.provider["codex"]["valid"].append(renewed["access_token"])
+    order = k.order()
+    b1 = blind(k.manifest["order"]["seed"], *order[0])
+    k.plant_at(1, "codex", dict(k.default_behavior(order[0][0], "codex"), refresh_auth=auth_bytes(renewed).decode(),
+                                sleep_seconds=6))
+    k.plant_at(2, "claude", {"outcome": "approve", "reported_model": "claude-opus-5-5"})
+    tail = "/pairs/%s/codex/a1" % b1
+    watch = Watch(k, lambda o: o.get("kind") == "reviewer" and o.get("session_dir", "").endswith(tail),
+                  lambda o: os.chmod(codex_dir, 0o500))
+    try:
+        r = k.execute(want=None)
+    finally:
+        placed = watch.done()
+        os.chmod(codex_dir, 0o700)
+    require(placed and r.has("copy-back-failed", runtime="codex"),
+            "setup: the first pair's refreshed Codex login did not fail to copy back: %s" % r.brief())
+    k.op("seal", "--run-dir", k.run_dir)
+    branch = "runs/" + k.run_id
+    git("checkout", "-q", branch, cwd=k.private, env=k.genv)
+    private_commit(k, "calibration/reads.md",
+                   ("reader: lab maintainer\ndate: %s\nread: %s\n" % (TODAY, renewed["access_token"])).encode(),
+                   "calibration reads")
+    lost = lambda out: out.has("copy-back-failed", store="real", runtime="codex")
+    r = k.op("push", "--run-dir", k.run_dir, want=False)
+    expect(lost(r) and r.has("refused", reason="scan-set-incomplete"),
+           "AC26: push after the refreshed Codex login failed to copy back did not print copy-back-failed store=real "
+           "runtime=codex and refuse scan-set-incomplete: %s" % r.brief())
+    expect(k.remote_head() is None, "AC26: push of a commit holding the refreshed Codex login's access token, after "
+           "its copy-back failed, reached the remote")
+    r = k.report(want=False)
+    written = [rel for rel in (RESULTS_REL, RESULTS_MD_REL) if os.path.exists(j(k.repo, rel))]
+    expect(lost(r) and r.has("refused", reason="scan-set-incomplete") and not written,
+           "AC26: report after the refreshed Codex login failed to copy back did not print copy-back-failed "
+           "store=real runtime=codex and refuse scan-set-incomplete, with no result written: %s" % r.brief())
+    k.op("revoke", "prepare", "--run-dir", k.run_dir, *k.adapter, want=None)
+    k.drop_valid([v for c in k.all_canaries for v in canary_values(c)])
+    r = k.op("revoke", "verify", "--run-dir", k.run_dir, "--step", "claude=claude-token-revoke",
+             "--step", "codex=codex-logout", *k.adapter, want=None)
+    expect(lost(r) and r.has("not-shown", runtime="codex") and not r.has("revoked-shown", runtime="codex"),
+           "AC26: revoke verify, with the provider refusing the store's Codex login, did not print copy-back-failed "
+           "store=real runtime=codex and not-shown runtime=codex with no revoked-shown for codex: %s" % r.brief())
+    expect(os.path.isfile(j(k.store, "codex", "auth.json")),
+           "AC26: revoke verify deleted the store's Codex login although the refreshed login is lost")
+    expect(r.has("revoked-shown", runtime="claude"), "AC26 control: revoke verify did not show the Claude revocation, "
+           "which the provider refuses: %s" % r.brief())
 
 
 def unrevoked_hit(runner):
