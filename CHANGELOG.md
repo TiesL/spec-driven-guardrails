@@ -999,6 +999,8 @@ missing practice evidence before changes began.
 - **Coverage beyond Claude:** The original guard covered commands Claude ran,
   not a separate terminal, IDE or second machine. Session notices, CI,
   push-after-commit and project Git hooks extended protection; CI also detected
-  changes to `main` outside a PR. Existing projects historically needed
-  renewed adoption on each machine and user-level installation for the new
-  skills; existing scaffolded files were not overwritten.
+  changes to `main` outside a PR. After this release, adopters needed to run
+  `adopt.sh` again in every adopted project on every machine they used, and
+  `adopt.sh --user` once on each machine. The latter installed the user-level
+  `adopt-workflow` skill that the updated `USER-CLAUDE.md` referenced. Existing
+  scaffolded files were not overwritten.
