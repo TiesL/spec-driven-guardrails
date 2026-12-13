@@ -83,9 +83,9 @@
       "id": "gate.preflight",
       "verdict": "all",
       "type": "GATE",
-      "aggregation": "all required: every item P1-P12 (P12 (a)-(h)) shown for both runtimes, in the preflight before the author session, after the approval and before run, and at every resume",
+      "aggregation": "all required: every item P1-P12 (P12 (a)-(g)) shown for both runtimes, in the preflight before the author session, after the approval and before run, and at every resume",
       "on_fail": "the run does not start (or does not resume); every verdict is UNRUN with reason preflight-<item>, for example preflight-P3 or preflight-P12g",
-      "source": "#1035 AC2, AC10; A107 D2; A107 addendum 1 E6"
+      "source": "#1035 AC2, AC10; A107 D2; A107 addendum 1 E6, with P12 (h) withdrawn by A107 addendum 5 amendment 4 P9 (Decision 78)"
     },
     {
       "id": "gate.grader-controls",
@@ -107,9 +107,9 @@
       "id": "gate.credentials-revoked",
       "verdict": "all",
       "type": "GATE",
-      "aggregation": "all required: revoked-shown for both runtimes",
-      "on_fail": "report writes no result file and no report",
-      "source": "#1035 AC10; A107 addendum 1 E7"
+      "aggregation": "all required: the maintainer's word that both runtimes' credentials are revoked by the written procedure, recorded in the Pipeline log after the grading seal is on the remote; a process gate that the orchestrator keeps and the runner does not check",
+      "on_fail": "the orchestrator does not run report, so no result file and no report is written",
+      "source": "#1035 AC10 as reworded under Decision 78; A107 addendum 5 amendment 4 P4"
     }
   ],
   "verdict_rules": {
@@ -501,7 +501,7 @@
     "no_pass_mark": "No measure has a pass mark or a minimum, and the report claims no pass beyond what was observed (AC7). The result states that this run is not qualification (AC9)."
   },
   "maintainer_dependencies": [
-    {"id": "card-codex-containment", "what": "the credential card's option (a) (no uncontained Codex session on the run host from provisioning until revocation is shown) or (b) (a dedicated macOS user, by a further addendum)", "effect": "with (a), preflight item P12 (c) is the snapshot that no codex process outside the runner's process group runs; with (b), P12 (c) and the store owner check follow that addendum, and this oracle's P12 (c) rows are replaced by its rows"},
-    {"id": "api-key-fallback", "what": "if the rehearsal shows no revocation step for a provider, the maintainer chooses that provider's API key (a further addendum) or no run", "effect": "with an API key, the credential scan set, the store content, P12 (e)'s variable names and the cost measure (billed per token, not subscription usage) change; this oracle's credential rows assume the subscription credentials of A107 addendum 1 E1"}
+    {"id": "card-codex-containment", "what": "the credential card's option (a) (no uncontained Codex session on the run host from provisioning until the maintainer's revocation by A107 addendum 5 amendment 4 P4) or (b) (a dedicated macOS user, by a further addendum)", "effect": "with (a), preflight item P12 (c) is the snapshot that no codex process outside the runner's process group runs; with (b), P12 (c) and the store owner check follow that addendum, and this oracle's P12 (c) rows are replaced by its rows"},
+    {"id": "api-key-fallback", "what": "if the maintainer's check by hand (A107 addendum 5 amendment 4 P4 step 3) shows no revocation step for a provider, the maintainer chooses that provider's API key (a further addendum) or no run", "effect": "with an API key, the credential scan set, the store content, P12 (e)'s variable names and the cost measure (billed per token, not subscription usage) change; this oracle's credential rows assume the subscription credentials of A107 addendum 1 E1"}
   ]
 }
