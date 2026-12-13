@@ -389,6 +389,17 @@ def auth_token_values(data):
 WITHHELD_STUB = b"withheld-credential\n"
 
 
+class Withheld(Exception):
+    """The writer withheld a file (E4). It ends the operation that wrote it: no caller uses, passes on or
+    launches a session with the bytes, and the operation starts no further session (A107 addendum 5
+    amendment 4 P3). `files` is the whole batch's ledger file map, for the caller that records the withheld
+    attempt; that caller handles it explicitly, every other caller does not see it."""
+
+    def __init__(self, files):
+        Exception.__init__(self, "withheld")
+        self.files = files
+
+
 class Writer(object):
     """The one function that writes private files (A56 addendum 9 section 3).
 
@@ -405,16 +416,16 @@ class Writer(object):
        0400, under quarantine/. A withheld file leaves no digest of its bytes:
        its `raw` is null and the stub carries none, since a digest of a file
        that holds a value confirms that value (A107 addendum 5 amendment 2 M1).
-       `on_withhold()`, when given, runs first, before any byte of the hit is
-       written, so the caller's revocation obligation is recorded before any
-       later step can fail (A107 addendum 5 amendment 3 N3, finding 5).
+
+    `write_all` is the Interface for a batch: every file is written or
+    withheld, and then a withheld file raises Withheld (A107 addendum 5
+    amendment 4 P3). `write` is the one-file step beneath it.
     """
 
-    def __init__(self, root, quarantine, scan, replacements, placeholders=(), on_withhold=None):
+    def __init__(self, root, quarantine, scan, replacements, placeholders=()):
         self.root = root
         self.quarantine = quarantine
         self.scan = scan
-        self.on_withhold = on_withhold
         # Longest value first, so a value that contains another is replaced whole.
         self.replacements = sorted(((v, p) for v, p in replacements if v), key=lambda x: -len(x[0]))
         # A placeholder whose value is unknown yet (the private root before `plan`) is still counted, as 0.
@@ -442,9 +453,7 @@ class Writer(object):
         if os.path.lexists(target) and not overwrite:
             raise Refused("write-once")
         if self.scan.hit(data):
-            if self.on_withhold is not None:
-                self.on_withhold()
-            held = os.path.join(self.quarantine, rel)
+            held =os.path.join(self.quarantine, rel)
             os.makedirs(os.path.dirname(held), mode=0o700, exist_ok=True)
             if os.path.lexists(held):
                 os.chmod(held, 0o600)
@@ -458,6 +467,14 @@ class Writer(object):
         stored, counts = self.strip(data)
         self._put(target, stored, overwrite)
         return {"raw": sha256(data), "stored": sha256(stored), "counts": counts, "withheld": False}
+
+    def write_all(self, files, overwrite=False):
+        """Write {rel: bytes} in name order; returns {rel: file map}. If any file was withheld, raises
+        Withheld with the whole map once the batch is written."""
+        out = {rel: self.write(rel, files[rel], overwrite) for rel in sorted(files)}
+        if any(item["withheld"] for item in out.values()):
+            raise Withheld(out)
+        return out
 
     def _put(self, target, data, overwrite):
         os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)

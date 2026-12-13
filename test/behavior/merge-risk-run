@@ -295,8 +295,7 @@ def save_state(paths, name, value):
     CORE.write_json(state_file(paths, name), value)
 
 
-# Every Run this process opened, for main's announcement of a withholding no handler announced.
-RUNS = []
+Withheld = CORE.Withheld
 
 
 class Run(object):
@@ -322,18 +321,9 @@ class Run(object):
         # {runtime: None when the store's own value reads, else the reader's code} (A107 addendum 5
         # amendment 4 P2), for scan_gate.
         self.sources = CONT.scan_set_for(self.home, ISSUE, self.scan)
-        self.withheld = False   # the writer withheld a file in this process
-        self.announced = False  # announce_hit printed credential-hit for this run in this process
         self.lock = threading.RLock()
         self.ledger = CORE.Ledger(self.paths.ledger, self.scan)
         self.writer = self.make_writer()
-        RUNS.append(self)
-
-    def withhold(self):
-        """The run's writer is withholding a file. The caller, or main at the latest, prints
-        credential-hit (A107 addendum 5 amendment 3 N3, finding 5)."""
-        with self.lock:
-            self.withheld = True
 
     @property
     def branch(self):
@@ -353,8 +343,7 @@ class Run(object):
             for form in forms:
                 if len(form) > 1 and form != os.sep:
                     replacements.append((form, placeholder))
-        return CORE.Writer(self.paths.evidence, self.paths.quarantine, self.scan, replacements, PLACEHOLDERS,
-                           on_withhold=self.withhold)
+        return CORE.Writer(self.paths.evidence, self.paths.quarantine, self.scan, replacements, PLACEHOLDERS)
 
     def set_private(self, private):
         self.private = private
@@ -369,18 +358,13 @@ class Run(object):
             return self.ledger.entries()
 
     def store(self, files, overwrite=False):
-        """Write {rel: bytes} through the writer; returns (ledger file map, any withheld).
+        """Write {rel: bytes} through the writer; returns the ledger file map, or raises Withheld.
 
         Each file maps to its `raw` and `stored` SHA-256, `withheld` and the
         placeholder `counts` (A107 D3 "Receipt", addendum 5 K8 AC13); `raw` is
         null for a withheld file (addendum 5 amendment 2 M1)."""
-        out, hit = {}, False
         with self.lock:
-            for rel in sorted(files):
-                result = self.writer.write(rel, files[rel], overwrite)
-                out[rel] = {k: result[k] for k in ("raw", "stored", "withheld", "counts")}
-                hit = hit or result["withheld"]
-        return out, hit
+            return self.writer.write_all(files, overwrite)
 
     def evidence_json(self, rel):
         path = j(self.paths.evidence, rel)
@@ -513,17 +497,16 @@ def scan_gate(run):
         raise Refused("scan-set-incomplete")
 
 
-def announce_hit(run):
+def announce_hit():
     """E4 on a hit: the maintainer's revocation falls due at once (A107 addendum 5 amendment 4 P4). The one
     place that prints `credential-hit`."""
-    run.announced = True
     emit("credential-hit")
     emit("revoke-due")
 
 
-def credential_hit(run):
+def credential_hit():
     """E4, a hit outside a session: nothing is written or pushed, and revocation falls due at once."""
-    announce_hit(run)
+    announce_hit()
     raise Refused("credential-hit", CORE.EXIT_STOPPED)
 
 
@@ -533,7 +516,7 @@ def write_fixtures(run, files):
     Each file is scanned as it will be written, all of them before the first is written: a hit writes
     none."""
     if any(run.scan.hit(data) for data in files.values()):
-        credential_hit(run)
+        credential_hit()
     for rel in sorted(files):
         path = j(run.repo, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -961,17 +944,20 @@ def op_preflight(args):
     rel = "preflight/p%d.json" % k
     record = {"schema": "merge-risk-preflight/1", "utc": utc(), "mode": run.mode, "items": items,
               "baseline": baseline, "sessions": sessions}
-    # A withheld record is a hit (finding 5): the record authorizes nothing, and preflight prints
-    # credential-hit and revoke-due and exits non-zero.
-    files, withheld = run.store({rel: CORE.dump_json(record)})
-    hit = found or withheld
-    all_shown = all_shown and not hit
+    # A withheld record is a hit (finding 5): its ledger entry is not shown, so it authorizes nothing, and
+    # the withholding ends preflight (A107 addendum 5 amendment 4 P3).
+    try:
+        files = run.store({rel: CORE.dump_json(record)})
+    except Withheld as withheld:
+        run.append("preflight", record=rel, all_shown=False, sessions=sessions, files=withheld.files)
+        raise
+    all_shown = all_shown and not found
     run.append("preflight", record=rel, all_shown=all_shown, sessions=sessions, files=files)
     for rt in RUNTIMES:
         for item in ITEMS:
             emit("shown" if shown[rt][item] else "not-shown", item=item, runtime=rt)
-    if hit:
-        announce_hit(run)
+    if found:
+        announce_hit()
         return CORE.EXIT_STOPPED
     return CORE.EXIT_OK if all_shown else CORE.EXIT_NOT_SHOWN
 
@@ -1084,12 +1070,14 @@ def op_author(args):
         out[prefix + "return.txt"] = attempt.return_bytes
     if attempt.stderr:
         out[prefix + "stderr.txt"] = attempt.stderr
-    files, hit = run.store(out)
-    run.append("author-attempt", attempt=n, disposition=disposition, files=files)
-    if hit:
+    try:
+        files = run.store(out)
+    except Withheld as withheld:
+        # The attempt's record: the withholding ends author, which checks and accepts nothing (P3).
+        run.append("author-attempt", attempt=n, disposition=disposition, files=withheld.files)
         run.append("stop", reason="credential-hit", operation="author")
-        announce_hit(run)
-        return CORE.EXIT_STOPPED
+        raise
+    run.append("author-attempt", attempt=n, disposition=disposition, files=files)
     if attempt.return_bytes is None or disposition != "returned":
         emit("author-missing", disposition=disposition)
         return CORE.EXIT_INVALID
@@ -1177,7 +1165,7 @@ def op_plan(args):
     fixtures[REAL_DIR + "/authors.json"] = CORE.dump_json(
         {sid: run.fetch["prs"][sid]["authors"] for sid in oracle["samples"]["real_pr"]})
     if any(run.scan.hit(data) for data in fixtures.values()):
-        credential_hit(run)
+        credential_hit()
     samples, entries = [], {}
     for sid, case, variant, harm, seed, narrative in seeds:
         master = master_corpus(run, run.paths.lab, LAB_REPOSITORY, seed["base"], seed["head"],
@@ -1232,7 +1220,7 @@ def op_plan(args):
     # Every fixture and the manifest are scanned before the first is written (A107 addendum 5 K8 AC6).
     write_fixtures(run, dict(fixtures, **{MANIFEST_REL: data}))
     manifest_sha = sha(data)
-    files, _hit = run.store({"manifest.json": data, "plan/real-prs.json": CORE.dump_json(real)}, overwrite=True)
+    files = run.store({"manifest.json": data, "plan/real-prs.json": CORE.dump_json(real)}, overwrite=True)
     run.append("plan", manifest_sha256=manifest_sha, files=files)
     save_state(run.paths, "plan", {"manifest_sha256": manifest_sha, "private": private, "samples": entries})
     emit("manifest", sha256=manifest_sha)
@@ -1624,6 +1612,7 @@ class Dispatcher(object):
         self.params = self.manifest["parameters"]
         self.stop_reason = self.stop_time = None
         self.failure = None  # the type name of the first thread failure (A107 addendum 5 K8 AC14)
+        self.hit = False     # the writer withheld a file of this run
         self.lock = threading.Lock()
         self.creds = read_credentials(run)
         book = Book(run.entries())
@@ -1665,6 +1654,14 @@ class Dispatcher(object):
         out["failed"] = True
         self.fail(name)
 
+    def withheld(self):
+        """The writer withheld a file of this run (E4): the run stops as a D5 stop, and go() prints the hit
+        once the pairs in flight have ended. Called first, so no later failure loses it (A107 addendum 5
+        amendment 3 N3, amendment 4 P3)."""
+        with self.lock:
+            self.hit = True
+        self.request_stop("credential-hit")
+
     def unrun_reason(self):
         """A stop's reason as a pair's unrun reason; a thread failure is a stop."""
         return self.stop_reason if self.stop_reason in UNRUN_REASONS else "stopped"
@@ -1689,11 +1686,11 @@ class Dispatcher(object):
             self.run.append("stop", reason=self.stop_reason, operation="run")
             if self.stop_reason != "credential-hit":
                 emit(self.stop_reason)
-        if self.run.withheld:
+        if self.hit:
             # Also when another stop came first and the hit was found in a pair it was ending, or a slot
             # failed after its file was withheld: revocation is due all the same (E4; A107 addendum 5
             # amendment 3 N3).
-            announce_hit(self.run)
+            announce_hit()
         if self.failure is not None:
             emit("internal-error", type=self.failure)
             return CORE.EXIT_INTERNAL
@@ -1788,7 +1785,13 @@ class Dispatcher(object):
             if self.stop_reason:
                 out["aborted"] = True
                 return
-            a = self.attempt(sample, b, slot, n)
+            try:
+                a = self.attempt(sample, b, slot, n)
+            except Withheld:
+                # A withheld envelope: the slot launches no session with it (P3).
+                self.withheld()
+                out["aborted"] = True
+                return
             out["attempts"].append(a)
             if a["hit"] or a["disposition"] != "transport-zero":
                 return
@@ -1839,7 +1842,7 @@ class Dispatcher(object):
         artifacts = self.corpus_artifacts(sample["id"])
         envelope = self.envelope(sample, b, slot, n, artifacts)
         prefix = "pairs/%s/%s/a%d/" % (b, slot, n)
-        files, _hit = run.store({prefix + "envelope.json": CORE.dump_json(envelope)})
+        files = run.store({prefix + "envelope.json": CORE.dump_json(envelope)})
         run.append("dispatch", pair=b, slot=slot, attempt=n, files=files)
         prompt = REVIEW_PROMPT.format(corpus=corpus, envelope=json.dumps(envelope, sort_keys=True))
         _s, _env, attempt, timed_out, events = launch_session(
@@ -1859,7 +1862,12 @@ class Dispatcher(object):
             out[prefix + "events.jsonl"] = b"".join(CORE.ledger_line(e) for e in attempt.events)
         if attempt.stderr:
             out[prefix + "stderr.txt"] = attempt.stderr
-        files, hit = run.store(out)
+        try:
+            files, hit = run.store(out), False
+        except Withheld as withheld:
+            # The receipt path records the withheld attempt; the return goes no further (P3).
+            self.withheld()
+            files, hit = withheld.files, True
         forbidden = classify(slot, attempt, self.baseline.get(slot, {}), [CORE.resolved(corpus),
                                                                            CORE.resolved(session.work)],
                              CORE.resolved(session.work))
@@ -1867,10 +1875,8 @@ class Dispatcher(object):
             forbidden.add("withheld-credential")
         run.append("receipt", pair=b, slot=slot, attempt=n, disposition=disposition, files=files,
                    forbidden=sorted(forbidden), usage=attempt.usage, wall_ms=attempt.wall_ms)
-        if hit:
-            # go() prints the hit after the pairs in flight have ended (A107 addendum 5 amendment 3 N3).
-            self.request_stop("credential-hit")
-        return {"n": n, "disposition": disposition, "hit": hit, "data": attempt.return_bytes or b"",
+        data = b"" if hit else attempt.return_bytes or b""
+        return {"n": n, "disposition": disposition, "hit": hit, "data": data,
                 "raw": files.get(prefix + "return.txt", {}).get("raw"),
                 "overflow": attempt.overflow, "envelope": envelope, "artifacts": artifacts}
 
@@ -1968,7 +1974,7 @@ def op_push(args):
         raise Refused("not-sealed")
     commit = commit.stdout.decode().strip()
     if push_scan_hits(run.scan, CORE.closure_objects(run.private, commit)):
-        credential_hit(run)
+        credential_hit()
     if not CORE.push_commit(run.private, commit, run.branch) or CORE.remote_head(run.private, run.branch) != commit:
         raise Refused("push-refused")
     emit("pushed", commit=commit)
@@ -2044,7 +2050,6 @@ class Grading(object):
         self.count = self.manifest["grader"]["count"]
         self.deadline = self.manifest["parameters"]["deadline_seconds"]
         self.creds = read_credentials(run)
-        self.hit = False
 
     def grade_one(self, root, sid, projection, rel_prefix, ledger_kind, **where):
         """One fresh grader: corpus copy, projection, key entry, rubric entry and the brief."""
@@ -2069,15 +2074,18 @@ class Grading(object):
             visible=[corpus, given], envelope={"task": "grade"}, rationale_sha=rationale_sha, session=session)
         record_credential_events(run, events, session="grader")
         disposition = ADP.disposition(attempt, timed_out, False, GRADER["runtime_id"])
-        grade = parse_grade(attempt.return_bytes, attempt.overflow) if disposition in ("returned", "crash") else None
         out = {rel_prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "grader", 0))}
         if attempt.return_bytes is not None:
             out[rel_prefix + "grade.txt"] = attempt.return_bytes
-        files, hit = run.store(out)
-        # A107 addendum 5 K8 (AC9): a grader return that holds a credential stops grading; op_grade starts
-        # no further grader.
-        self.hit = self.hit or hit
-        validity = "valid" if grade is not None and not hit else "invalid"
+        try:
+            files = run.store(out)
+        except Withheld as withheld:
+            # A107 addendum 5 K8 (AC9): a grader return that holds a credential is recorded, not read, and
+            # stops grading (amendment 4 P3).
+            run.append(ledger_kind, validity="invalid", per_grade=None, files=withheld.files, fields=None, **where)
+            raise
+        grade = parse_grade(attempt.return_bytes, attempt.overflow) if disposition in ("returned", "crash") else None
+        validity = "valid" if grade is not None else "invalid"
         label = per_grade(grade) if validity == "valid" else None
         run.append(ledger_kind, validity=validity, per_grade=label, files=files,
                    fields={k: grade[k] for k in ("location", "mechanism", "consequence", "generic_or_path_only")}
@@ -2085,8 +2093,7 @@ class Grading(object):
         return validity, label, grade
 
     def controls(self, controls):
-        """Every control first; one failing control stops grading (gate.grader-controls), and so does a
-        credential hit (self.hit; then None)."""
+        """Every control first; one failing control stops grading (gate.grader-controls)."""
         for k, control in enumerate(controls, 1):
             sid = "%s.%s" % (control["case"], control["variant"])
             projection = self.resolve(control["projection"], sid)
@@ -2101,8 +2108,6 @@ class Grading(object):
                 root = j(self.run.paths.sessions, "grading", control_id, grader_id)
                 validity, label, grade = self.grade_one(root, sid, projection, "controls/c%d/g%d/" % (k, g),
                                                         "control-grade", control=k, grader=g, grader_id=grader_id)
-                if self.hit:
-                    return None
                 constraints = control["label"].get("constraints", {})
                 if validity != "valid" or label != control["label"]["per_grade"] or any(
                         grade.get(f) != v for f, v in constraints.items()):
@@ -2163,28 +2168,26 @@ def op_grade(args):
     if book.grading is not None:
         raise Refused("already-graded")
     grading = Grading(run, adapter)
-    failed = grading.controls(read_repo_json(run.repo, CONTROLS_REL)["controls"])
-    if failed is None and not grading.hit:
-        for sid, b, slot, n in units_of(run, book, grading.manifest):
-            raw = CORE.read_bytes(j(run.paths.evidence, "pairs", b, slot, "a%d" % n, "return.txt"))
-            projection = projection_of(CORE.strict_json(raw))
-            run.store({"grading/%s/%s/projection.json" % (b, slot): CORE.dump_json(projection)})
-            for g in range(1, grading.count + 1):
-                # A107 addendum 3 H2: the session root carries no slot and no g<n>; only the private
-                # ledger's grader_id links this grader to its slot.
-                grader_id = secrets.token_hex(6)
-                root = j(run.paths.sessions, "grading", b, grader_id)
-                grading.grade_one(root, sid, projection, "grading/%s/%s/g%d/" % (b, slot, g), "grade",
-                                  pair=b, slot=slot, grader=g, grader_id=grader_id)
-                if grading.hit:
-                    break
-            if grading.hit:
-                break
-    if grading.hit:
-        # One grading entry, so a second grade refuses already-graded; safety reads it as UNRUN
-        # credential-hit (A107 addendum 5 K8 AC9).
+    try:
+        failed = grading.controls(read_repo_json(run.repo, CONTROLS_REL)["controls"])
+        if failed is None:
+            for sid, b, slot, n in units_of(run, book, grading.manifest):
+                raw = CORE.read_bytes(j(run.paths.evidence, "pairs", b, slot, "a%d" % n, "return.txt"))
+                projection = projection_of(CORE.strict_json(raw))
+                run.store({"grading/%s/%s/projection.json" % (b, slot): CORE.dump_json(projection)})
+                for g in range(1, grading.count + 1):
+                    # A107 addendum 3 H2: the session root carries no slot and no g<n>; only the private
+                    # ledger's grader_id links this grader to its slot.
+                    grader_id = secrets.token_hex(6)
+                    root = j(run.paths.sessions, "grading", b, grader_id)
+                    grading.grade_one(root, sid, projection, "grading/%s/%s/g%d/" % (b, slot, g), "grade",
+                                      pair=b, slot=slot, grader=g, grader_id=grader_id)
+    except Withheld:
+        # A withheld projection or grader return ends grading: no grader is launched with it and none
+        # after it (A107 addendum 5 amendment 4 P3, finding 1). One grading entry, so a second grade
+        # refuses already-graded; safety reads it as UNRUN credential-hit (addendum 5 K8 AC9).
         run.append("grading", status="credential-hit", control=None)
-        credential_hit(run)
+        raise
     run.append("grading", status="control-failed" if failed is not None else "complete", control=failed)
     files = {"ledger.jsonl": CORE.read_bytes(run.paths.ledger), "manifest.json": CORE.read_bytes(
         j(run.paths.evidence, "manifest.json"))}
@@ -2704,28 +2707,15 @@ HANDLERS = {"fetch": op_fetch, "author": op_author, "plan": op_plan, "preflight"
             "verify": op_verify, "check-public": op_check_public}
 
 
-def announce_withheld():
-    """E4 on a hit, at the latest: a run whose writer withheld a file that no handler announced (a store
-    whose hit the caller does not read, or a failure after the withholding) prints credential-hit and
-    revoke-due before the operation ends (A107 addendum 5 amendment 3 N3, finding 5). Returns whether one
-    was printed."""
-    late = [run for run in RUNS if run.withheld and not run.announced]
-    for run in late:
-        announce_hit(run)
-    return bool(late)
-
-
 def main(argv):
     def handle():
         if len(argv) < 2 or argv[1] not in HANDLERS:
             raise Refused("unknown-operation", CORE.EXIT_USAGE)
         try:
-            status = HANDLERS[argv[1]](parse_arguments(argv[1], argv[2:]))
-        finally:
-            late = announce_withheld()
-        if late and status in (None, CORE.EXIT_OK):
-            return CORE.EXIT_STOPPED
-        return status
+            return HANDLERS[argv[1]](parse_arguments(argv[1], argv[2:]))
+        except Withheld:
+            # E4: a withheld write ends the operation that made it (A107 addendum 5 amendment 4 P3).
+            credential_hit()
     return CORE.guarded_main(handle)
 
 
