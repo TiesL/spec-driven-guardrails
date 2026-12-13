@@ -3680,6 +3680,116 @@ of #699 depends on it.
 F87 item 3), the F71 text, the merge-risk panel (`merge-risk-panel`), and any
 file under `policy/`.
 
+### F89 — Temporary role resources, second iteration: every piling-up cause has a recorded way to removal (issue #1065; follows F78, #726, epic #742)
+
+**Covered by:** pending (#1065)
+
+**Serves:** #1065 AC1–AC4 and AC11. **Status: PROPOSED** (Product, Discovery,
+2026-12-13). Items marked [Q1]–[Q3] wait for the maintainer's answers on
+#1065. Rule text under `skills/` and `policy/` is maintainer-reserved.
+
+F78 made recording, checking and removal of temporary role resources a rule.
+It did not stop stale resources piling up: on 2026-12-13 a one-off cleanup
+removed 459 items, each group approved by the maintainer. Three causes sit in
+the removal rule itself (read at main `9b2c445`, not executed):
+
+1. **Unrecorded resources have no way out.** A resource without a `resource:`
+   line is only listed `unrecorded`, with no evidence, and "never removed by
+   this rule". The reporter lists only linked worktrees and git clones whose
+   `origin` equals the checkout's; a non-git scratch directory is never listed.
+2. **Work closed without a merge waits for a disposition line**
+   (`closed-unmerged`), and the report gives the human nothing to judge it by.
+3. **A resource of another session can never be `due`.** The reporter adds
+   `active:owner-unverified` whenever `session=` differs from `--session` and
+   the record has no `agent=` whose dispatch line shows a reported size. An
+   orchestrator's own clone or scratch directory has no `agent=`, so it stays
+   `keep` from every later session (a new session id follows each `/clear`).
+   The maintainer's word that the session ended, which the rule names, has no
+   way into the reporter.
+
+Requirements:
+
+1. **Unrecorded resources are reported with evidence.** Every unrecorded
+   worktree, git clone and non-git directory under an explicit `--scan`
+   directory is listed with the same data-loss evidence a recorded resource
+   gets (uncommitted change, commit on no remote ref, open PR, stash, running
+   process or lock), grouped so one human decision can cover a group.
+2. **[Q1] Unrecorded resources can be removed only on the maintainer's word.**
+   The word names the resource or its group and is logged by URL. Every check
+   that applies to the kind still has to pass; the word waives none. Without
+   it the resource is kept, as in F78.
+3. **[Q2] Closed without merge stays decided by a disposition,** now with the
+   evidence in the report (what is on no remote ref, what is dirty, where the
+   work is preserved) and the disposition line ready to record. One decision
+   URL may cover a group. A disposition never waives a check (unchanged).
+4. **[Q3] A resource of an ended session can become `due` from another
+   session** on positive evidence that the session ended: a line the owning
+   session wrote at its end, or the maintainer's logged word. Without either,
+   an unknown or live owner counts as in use, as today (F78 D9).
+5. **No new authority.** The reporter stays read-only and writes nothing.
+   There is still no force flag, no destructive git operation, no hook,
+   session-start run or merge gate, and no change to the always-loaded core.
+   Roles never remove a resource.
+
+**Out of scope for F89:** the manager's automatic clone removal and lease
+(#519, epic #513); remote branch and archive ref deletion (F76); resources of
+the agent runtimes (`/private/tmp/claude-501`, `/private/tmp/codex-*`), which
+`--scan` may list but the pipeline neither creates nor records.
+
+### F90 — A run's own clone and scratch are recorded at creation or cleaned by their creator, and the mechanism cleans the run that delivered it (issue #1065; follows F78, #726)
+
+**Covered by:** pending (#1065)
+
+**Serves:** #1065 AC5–AC10. **Status: PROPOSED** (Product, Discovery,
+2026-12-13). Rule text under `skills/` and `policy/` is maintainer-reserved.
+
+Two causes of the pile are about creation, not removal:
+
+1. **A pipeline's own clone has no owner.** The manager creates the clone
+   (`sdg-parallel/a-716`, `b-800`, `c-930`, `d-1040`) and the orchestrator
+   starts in it; no one writes a `resource:` line for it, so it is
+   `unrecorded` for ever. The orchestrator cannot remove the clone it runs in
+   (its own process holds it).
+2. **Scratch is not recorded.** Role processes create folders in the temporary
+   directory with ordinary tools, and the orchestrator does not log each one.
+   One source is a tool that never cleans up: `test/behavior/orchestrator_diff.py`
+   creates `orch-diff-*` with `tempfile.mkdtemp` and has no removal on any exit
+   path (264 folders in four days, 9–13 Dec).
+
+Requirements:
+
+1. **The orchestrator records the clone it runs in** when it starts its
+   Pipeline log: kind, path, session, item, base and head, in the F78 record
+   form. A session outside that clone, running from the guardrails checkout
+   with `--scan` of the clone's parent, finds it `due` after the item's PR
+   merged and the orchestrator's session ended, and removes it. No orchestrator
+   removes the clone it runs in.
+2. **Role scratch lands under a directory the orchestrator recorded before the
+   dispatch,** for everything a role creates through the temporary-directory
+   facility. One record then covers all of it, and the directory is due at the
+   item's merge. How is the Architect's design. A folder a role creates by
+   absolute path stays covered by F78's stage-report duty and by F89's
+   unrecorded report.
+3. **A tool that makes a temporary directory removes it on every exit path.**
+   `orchestrator_diff.py` first (completed run, budget stop, usage error,
+   exception). The new scenarios of this item leave nothing in the temporary
+   directory. Other leaks in the suite are measured and reported, not
+   in scope to fix here.
+4. **The mechanism is proved on the run that delivers it.** Before the merge:
+   scenarios on fixture resources run report, removal and a second report,
+   and leave nothing behind; the new reporter is run read-only from the PR
+   checkout against this run's own live resources. After the merge and the
+   fast-forward of the pinned checkout (the workflow scripts a run uses come
+   from that checkout, so a new mechanism governs this run's resources only
+   then), a session outside the run's clone removes the run's resources, and
+   the before and after reports are posted on the issue. This proof runs after
+   the merge, so it cannot gate it; a failed proof is a defect, not a waived
+   check.
+
+**Out of scope for F90:** the manager's clone provisioning, lease and cap
+(#519); resources of the agent runtimes; a session-start or hook-driven
+removal.
+
 ## Non-functional characteristics
 
 ### Security
