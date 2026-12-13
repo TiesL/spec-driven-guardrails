@@ -3685,17 +3685,22 @@ file under `policy/`.
 **Covered by:** pending (#1065)
 
 **Serves:** #1065 AC1, AC3, AC4, AC6, AC11–AC14. **Status: PROPOSED**
-(Product, Discovery, amended 2026-12-13 after the maintainer's redirection).
-Items marked [Q5] and [Q6] wait for the maintainer's answers on #1065. Rule
-text under `skills/` and `policy/` is maintainer-reserved.
+(Product, Discovery, amended 2026-12-13 after the maintainer's redirection,
+and again after Decisions 71, 72, 74, 75, 76 and 77 on #1065). Q5 to Q10 are
+decided. Decision 77 (Q10): (a) the exact rule wording is accepted by the
+maintainer later, once the Architect's A108 addendum exists (pending); (b) the
+manager's cleanup comment is headed `Pipeline log (cleanup, session <id>)`;
+(c) no meaning-version bump of `process-multi-agent-roles`. Rule text under
+`skills/` and `policy/` stays maintainer-reserved.
 
 F78 made recording, checking and removal of temporary role resources a rule.
 It did not stop stale resources piling up: on 2026-12-13 a one-off cleanup
 removed 459 items, each group approved by the maintainer. The maintainer then
 redirected the solution: the pipeline does not clean up after itself (it cannot
 while it still runs); the pipeline keeps a registry (F90), and the manager,
-once it has established that the pipeline is done, cleans up, also after an
-autonomous merge. Three causes sit in the removal rule itself (read at main
+once the item's PR is merged into `main`, cleans up on its own, also after an
+autonomous merge. The merge is the end of the pipeline: no end line exists
+(Decision 75). Three causes sit in the removal rule itself (read at main
 `9b2c445`, not executed):
 
 1. **Unrecorded resources have no way out.** A resource without a `resource:`
@@ -3720,65 +3725,81 @@ Requirements:
    directory is listed with the same data-loss evidence a recorded resource
    gets (uncommitted change, commit on no remote ref, open PR, stash, running
    process or lock), grouped so one human decision can cover a group. They
-   stay unremoved ([Q6]: removal on the maintainer's word, F78's "never
-   removed" relaxed, is withdrawn from this item and returns only if the
-   maintainer answers so).
+   stay unremoved (Decision 72: no removal path for unrecorded resources in
+   this item, F78's "never removed" stands; a follow-up item only if the next
+   leftover report shows gaps).
 2. **Closed without merge stays decided by a disposition,** now with the
    evidence in the report (what is on no remote ref, what is dirty, where the
    work is preserved) and the disposition line ready to record. One decision
-   URL may cover a group. A disposition never waives a check (unchanged; D3
-   and D10 of #726 stand).
+   URL may cover a group. A disposition never waives a data-loss check
+   (unchanged; D3 and D10 of #726 stand); its one extra effect is stated in
+   requirement 3.
 3. **A resource of a finished pipeline can become `due` from another session**
-   (the manager's) on positive evidence that its owner finished: the manager's
-   recorded "done" (requirement 5), a line the owning session wrote at its
-   end, or the maintainer's logged word. Without any, an unknown or live owner
-   counts as in use, as today (F78 D9). [Q5]
-4. **The manager removes what a done pipeline registered.** It runs the
+   (the manager's) once the item's PR is merged into `main` (requirement 5);
+   nothing is recorded for this. For work closed without a merge, a valid
+   `resource-disposition:` line counts as "that session is over" for that one
+   path (Decision 75) and waives no other check. Without either, an unknown or
+   live owner counts as in use, as today (F78 D9).
+4. **The manager removes what a done pipeline registered, as a standing duty**
+   (Decision 71): no per-pipeline approval, a report afterward. It runs the
    reporter from outside every clone, removes only `due` resources without
-   force, records and reports each removal and each keep, and lists a done
-   clone whose orchestrator session is still open as waiting for that session
-   to close. It never removes a resource of a running pipeline, a clone it
+   force, records each removal and each keep in its own cleanup comment
+   (headed `Pipeline log (cleanup, session <id>)`, Decision 77), reports them
+   with the PR and merge commit it read, and lists a done clone whose
+   orchestrator session is still open as waiting for that session to close. It never removes a resource of a running pipeline, a clone it
    assigned a next item to, an unrecorded resource, or the clone it runs in.
    A project with no manager follows the same rule with any session outside the
-   resource. [Q5]
-5. **"Done" comes from durable evidence, whoever merged.** An item whose PR
-   targets `main` is done when the PR is merged into `main` (read from the
-   hosting service, whichever session, route or web page merged it), the
-   orchestrator's after-merge steps are recorded as finished, and the manager
-   assigned no further item to the clone. A PR closed without merge is never
-   done. Items merged into a release branch and release-scope resources keep
-   F78's due events.
+   resource.
+5. **"Done" is the merge into `main`, read from GitHub, whoever merged.** An
+   item whose PR targets `main` is done when the PR is merged into `main`
+   (read from the hosting service, whichever session, route or web page merged
+   it; Decision 75). No end line of any kind exists: no `after-merge:`, no
+   `pipeline-done:`, no `scope=pipeline`, and the orchestrator's after-merge
+   steps are not a condition. The manager never removes a clone it assigned a
+   next item to; that safeguard is the manager's own, not a recorded fact. A PR
+   closed without merge is never done. For an item whose PR targets a release
+   branch, only the item's own orchestrator removes its item-scope resources at
+   that merge (F78's due event, unchanged); the pipeline's clone and the
+   epic-wide resources become due at the release's merge into `main`
+   (Decision 76).
 6. **An autonomous merge changes nothing about cleanup.** After a merge under
    the `merge-risk-panel` delegation the manager cleans up as after a human
    merge, in a separate step after the merge's completion record, outside the
    credentialed executor and never added to the merge command's path. The
-   panel, its configuration and the merge guard stay unchanged. A merge that an
-   open stop, incident or global-off record names keeps its pipeline's
-   resources until the maintainer words otherwise.
+   panel, its configuration and the merge guard stay unchanged. After an
+   autonomous merge the manager holds cleanup while an open stop, incident or
+   global-off record names that merge (Decision 75; a check the manager makes,
+   not a line).
 7. **Commit protection survives a squash merge.** A clone whose commits are the
    work of a squash-merged PR, with its branches and the WIP ref deleted, does
    not report `local-commits`; a clone with a commit in no remote ref and not
    in the merged PR still does.
 8. **One new authority, nothing automatic.** The only new removal authority is
-   the manager's (requirement 4). The reporter stays read-only and writes
-   nothing. There is still no force flag, no destructive git operation, no
-   hook, session-start run or merge gate, and no change to the always-loaded
-   core. Roles never remove a resource.
+   the manager's (requirement 4, Decision 71). The reporter stays read-only and
+   writes nothing. No end-of-pipeline line is written or read. There is still
+   no force flag, no destructive git operation, no hook, session-start run or
+   merge gate, and no change to the always-loaded core. Roles never remove a
+   resource.
 
 **Out of scope for F89:** the manager's skill, code, scheduling, clone
 provisioning, lease and cap (#519, #520, epic #513); any change to
 `skills/merge-risk-panel/**` or the merge route; remote branch and archive ref
-deletion (F76); resources the pipeline neither creates nor records (agent
-runtimes, app and system folders), which `--scan` may list but this rule does
-not remove.
+deletion (F76); any end-of-pipeline line (Decision 75); removal of unrecorded
+resources (Decision 72); resources the pipeline neither creates nor records
+(agent runtimes, app and system folders), which `--scan` may list but this
+rule does not remove.
 
 ### F90 — A pipeline keeps a registry of everything it creates, scratch included, and the manager's cleanup of the run that delivered the mechanism is its proof (issue #1065; follows F78, #726)
 
 **Covered by:** pending (#1065)
 
 **Serves:** #1065 AC5, AC7–AC10. **Status: PROPOSED** (Product, Discovery,
-amended 2026-12-13 after the maintainer's redirection). Rule text under
-`skills/` and `policy/` is maintainer-reserved.
+amended 2026-12-13 after the maintainer's redirection, and again after
+Decisions 71, 72, 74, 75, 76 and 77 on #1065). Q10 is decided (Decision 77):
+the exact rule wording is accepted by the maintainer later, once the
+Architect's A108 addendum exists (pending); the manager's cleanup comment is
+headed `Pipeline log (cleanup, session <id>)`; no meaning-version bump. Rule
+text under `skills/` and `policy/` stays maintainer-reserved.
 
 Two causes of the pile are about creation, not removal:
 
@@ -3805,11 +3826,14 @@ Requirements:
    Pipeline-log comment). A resource the registry lacks shows in F89's
    unrecorded report as a registry defect. How (format, place, who writes) is
    the Architect's design.
-2. **Role scratch lands under a directory the orchestrator recorded before the
-   dispatch,** for everything a role creates through the temporary-directory
-   facility. One record then covers all of it, and the directory is due once
-   the pipeline is done (F89 requirement 5). How is the Architect's design. A
-   folder a role creates by absolute path stays covered by F78's stage-report
+2. **Role scratch lands inside the pipeline's registered clone,** for
+   everything a role process the launcher started creates through the
+   temporary-directory facility: the launcher gives each such process a
+   `TMPDIR` inside the clone (Decision 74). The clone's record (requirement 1,
+   registered before the first dispatch) is then the one record that covers all
+   of it, and the directory is due once the pipeline is done (F89 requirement
+   5). How is the Architect's design. A folder a role creates by absolute path,
+   and a role the launcher did not start, stay covered by F78's stage-report
    duty and by F89's unrecorded report.
 3. **A tool that makes a temporary directory removes it on every exit path.**
    `orchestrator_diff.py` first (completed run, budget stop, usage error,
@@ -3818,15 +3842,18 @@ Requirements:
    in scope to fix here.
 4. **The mechanism is proved on the pipeline that delivers it.** Before the
    merge: scenarios on fixture resources (registered and merged, held-open
-   clone, clone with a next item, squash-merged clone, closed-unmerged, ended
-   foreign session, non-git scratch, unrecorded, a PR merged by another route)
-   run report, the manager's removal and a second report, and leave nothing
-   behind; the new reporter is run read-only from the PR checkout against this
-   run's own live registry. After the merge and the fast-forward of the pinned
-   checkout (the workflow scripts a run uses come from that checkout, so a new
-   mechanism governs this run's resources only then), the manager establishes
-   that the pipeline is done, removes what is `due` from outside the run's
-   clone, and posts the before and after reports on the issue. Every registered
+   clone, clone with a next item, squash-merged clone, closed-unmerged with and
+   without a valid disposition line, non-git scratch, unrecorded, a PR merged
+   by another route including the hold while a stop, incident or global-off
+   record names the merge, a release-branch item and the release's merge into
+   `main`) run report, the manager's removal and a second report, and leave
+   nothing behind; the new reporter is run read-only from the PR checkout
+   against this run's own live registry. After the merge and the fast-forward
+   of the pinned checkout (the workflow scripts a run uses come from that
+   checkout, so a new mechanism governs this run's resources only then), the
+   manager reads that the PR is merged into `main`, removes what is `due` from
+   outside the run's clone, and posts the before and after reports on the
+   issue, in its cleanup comment. Every registered
    resource is gone or kept with a true, reported reason (the clone: its
    session is still open). This proof runs after the merge, so it cannot gate
    it; a failed proof is a defect, not a waived check. The autonomous merge
