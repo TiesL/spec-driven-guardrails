@@ -24215,8 +24215,12 @@ rehearsal, `revocation/record.json` and `report`'s revocation gate.
      step 5: it deletes the store's `auth.json`, which P2 needs, and whether it
      revokes at the server is [U].
   3. Optional check: one prompt in his own terminal with the store's
-     credential. An authentication error shows the step worked. If the prompt
-     is answered, he takes the account-wide step of item 1.
+     credential. An authentication error shows the step worked. If the Claude
+     prompt is answered, he takes the account-wide step of item 1. If the
+     Codex prompt is answered after item 2, he tells the orchestrator, and
+     the next step is his decision. An access token issued before the step
+     may keep working until it expires [U]. The check replaces, by hand, E7's
+     rehearsal, which was to find the step that revokes.
   4. He tells the orchestrator "revoked". The orchestrator records the word in
      the Pipeline log. Words and codes only (E4).
   5. The store stays in place, with its values dead, until the run's last
