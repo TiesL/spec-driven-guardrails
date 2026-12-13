@@ -24458,3 +24458,109 @@ report on PR #1067).
   have its cases listed in full.
 - #1063 loses the lineage share and the live revocation probe, and also AC13
   if decision 6 accepts the residual.
+
+### A107 addendum 5, amendment 5 — No E5 window: uncontained Codex sessions may run on the run host, and P12 (c) goes (#1059; epic #1033; Decision 81; amends addendum 1 E4, E5, E6, E8 and "Violated when", addendum 2 G8, addendum 5 K11, and amendment 4 P1 and P10) — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning, 2026-12-13. Append-only: addendum 1,
+addendum 5 and amendments 1-4 stay as written. This amendment replaces only
+the clauses that Q2 names. [V] means read at
+e6f73c5b724fd5fb8e73d4de03fcb8f5980ab935 in this clone. QA's files stay QA's
+(OR19).
+
+**Q1 — Decision 81.** [A] The maintainer, on amendment 4 P10's item "the
+credential card's item (a), the E5 window", relayed verbatim: "Yeah, drop the
+window." That was the recommended option.
+- Rule: no window. Uncontained Codex sessions (Codex role sessions, and the
+  manager on Codex) may run on the run host while the store holds a value. The
+  orchestrator may dispatch them during the run. The runner does not look for
+  them.
+- Reason: an uncontained Codex session on the run host can already read the
+  maintainer's daily Codex login, which is worth at least as much as the
+  run's, so the window guarded nothing that such a session does not already
+  have.
+- What is accepted: such a session can read the store, as E5 already states.
+  A value it reads and puts in chat, an issue or a PR is outside the
+  exact-value scan. Under Decision 78 that costs usage that a budget bounds,
+  and amendment 4 P4 revokes it. The dedicated macOS user stays reserved item
+  3's containment, not chosen.
+
+**Q2 — Corrections.** Each replaces only the clause named.
+- **Addendum 1 E4**, "Chat, peer messages ...": "No credentialed session and
+  no role can read the store (E5), so none can pass the value on" becomes "No
+  contained session and no uncontained Claude session can read the store
+  (E5). An uncontained Codex session can (amendment 5 Q1)".
+- **Addendum 1 E5**, "Uncontained Codex sessions": from "On one macOS user the
+  constraint is met" to "The card asks which." is replaced by "Decision 81
+  accepts this: no window (amendment 5 Q1). The dedicated macOS user stays
+  reserved item 3's containment."
+- **Addendum 1 E6**: (c) is withdrawn. P12 is (a), (b) and (d)-(g). The
+  letters are kept; none is renumbered.
+- **Addendum 1 E8**:
+  - L11: "so none runs on the run host while the store holds a value, unless
+    a dedicated user holds the store (E5)" becomes "and Decision 81 accepts
+    that (amendment 5 Q1)";
+  - Reserved item 1, How (a): decided by Decision 81, no window. The card
+    keeps (b) and (c).
+- **Addendum 1 "Violated when"**: "an uncontained Codex session runs on the
+  run host while the store holds a value under the E5 window" is withdrawn.
+- **Addendum 2 G8**, tie-break: "P12a-P12h" becomes "P12a, P12b, P12d-P12g".
+- **Addendum 5 K11**: "the P12 host checks" carried to #1063 are (a) and (b).
+- **Amendment 4 P1**: "P12 (a)-(g)" becomes "P12 (a), (b), (d)-(g)".
+- **Amendment 4 P10**: the item "the E5 window" is decided (Q1).
+- **"Violated when"**, added: `preflight` names a P12c item, or reads the
+  host's process list.
+
+**Q3 — For QA and the Developer (the `design` route).** [V] locations at
+e6f73c5.
+- The Developer:
+  - `merge-risk-run:1037`: the `P12c` mark goes;
+  - `eval-run-containment.py:831-846`: `foreign_codex_processes` goes;
+  - `eval-run-containment.py:39`: `ITEMS` drops `P12c` (and `P12h`, by
+    amendment 4 P7). The offline host's `processes` key is then read by
+    nothing.
+- QA (OR19):
+  - `seam.md:109`, the item list: `P12a`, `P12b`, `P12d`-`P12g`;
+  - `seam.md:153` and `:169-171`, **host**: `processes` and "the process list
+    that P12 (c) reads" go;
+  - `matrix.py:63` `ITEMS` drops `P12c`; `:305` drops `processes`;
+  - `matrix.py:1622-1627`, S1092's P12c arm: withdrawn. Recommended in its
+    place: with a `codex` process outside the runner's group, `preflight`
+    names no `P12c` item and shows every other item. That arm is red against
+    `merge-risk-run:1037` today;
+  - `matrix.py:1657` and `:3717`, and S1099's Then (d): the allowed set is
+    P1-P11, `P12a`, `P12b`, `P12d`-`P12g`;
+  - `TEST-SCENARIOS.md` S1092: the title's "P12 (a)-(g)" becomes "P12 (a),
+    (b), (d)-(g)"; the Given's maintainer dependency `card-codex-containment`
+    is resolved by Decision 81; the When "with a `codex` process outside the
+    runner's group" and the Then "P12c is not shown with the foreign `codex`
+    process" become the arm above;
+  - `test/cases/s1092_mrr_environment_and_preflight_gate.sh:2`, the header:
+    as the title;
+  - `oracle.json:86-87` and `:504`: P12 is (a), (b), (d)-(g); the dependency
+    `card-codex-containment` is decided by Decision 81, option (a) as the
+    Architect worded it in amendment 4 P10 (no window), and P12 (c) is
+    withdrawn.
+- No new scenario ID. Nothing under `hooks/`, `skills/`, `lib/` or `policy/`.
+
+**AC consistency** (recommendations for Product).
+- #1035 AC10, the preflight list: the item "the containment for uncontained
+  Codex sessions that the maintainer chose on the credential card;" is
+  dropped. Note added: "Decision 81: no containment for uncontained Codex
+  sessions; they may run on the run host during the run." The description's
+  "No role and no credentialed session can read that store" becomes "No
+  contained session and no uncontained Claude session can read that store".
+- #1063 AC6: "P12 (a)-(g)" becomes "P12 (a), (b) and (d)-(g)". The scope's
+  "P12 (a)-(g)" changes the same way, and "The P12 host checks (addendum 1 E6
+  (a)-(c))" becomes "(a) and (b)". The reserved E5 item becomes decided.
+- #1059: no AC is contradicted or narrowed.
+  - AC20's And gains "and Decision 81" after "Decision 78".
+  - Proposed AC28: "Given the runner at the merge head, When `preflight` runs
+    with a `codex` process outside the runner's process group, Then it names
+    no P12c item, and every other item is as without that process (Decision
+    81)."
+  - The body's "P12 (a)-(g)" becomes "P12 (a), (b), (d)-(g)". The reserved E5
+    item moves to "Decided since", as Decision 81.
+
+**Effort** (design share): small, this amendment. For Product's view: QA
+small (one arm replaced, item lists, the Seam's host key); Developer small
+(three deletions).
