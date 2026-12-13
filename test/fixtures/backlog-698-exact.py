@@ -129,6 +129,13 @@ assert list(a1065) == [path] and len(a1065[path]) == 12, 'S849: #1065 allowance 
 expected_762 = expected
 expected = apply_exact(expected_762, a1065[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 1065)), link2) == expected, 'S849: #1065 chain differs from composed prefix'
+# Reverse control, computed from the allowance alone (it does not read the candidate): taking the twelve new
+# texts out again, last pair first, gives back the state before #1065.
+reversed_1065 = expected
+for old, new in reversed(a1065[path]):
+    assert reversed_1065.count(new.encode()) == 1, 'S849: a #1065 text must occur once in the allowed file'
+    reversed_1065 = reversed_1065.replace(new.encode(), old.encode(), 1)
+assert reversed_1065 == expected_762, 'S849: #1065 reverse control escaped'
 # #981 / A93 addendum 1: the Shared D6 sentence carries D6's condition, one count-1 pair applied last. The
 # sentence is written out here (copied from the addendum's proposal, never derived from the pair file), so the
 # pin does not trust the pair file. A changed wording changes only a981_new here and `new` in the pair file.
@@ -159,11 +166,6 @@ assert expected_1065 != actual, 'S849: #981 omission control escaped'
 assert expected_762 != actual, 'S849: #1065 omission control escaped'
 assert expected_762.replace(a762[path][0][1].encode(), a762[path][0][0].encode(), 1) == expected_988, 'S849: A92 reverse control escaped'
 assert actual.replace(a981_new.encode(), a981_old.encode(), 1) == expected_1065, 'S849: #981 reverse control escaped'
-reversed_1065 = expected_1065
-for old, new in reversed(a1065[path]):
-    assert reversed_1065.count(new.encode()) == 1, 'S849: a #1065 text must occur once in the file'
-    reversed_1065 = reversed_1065.replace(new.encode(), old.encode(), 1)
-assert reversed_1065 == expected_762, 'S849: #1065 reverse control escaped'
 for omitted in range(len(pairs)):
     mutant = source
     for index, (old, new) in enumerate(pairs):
