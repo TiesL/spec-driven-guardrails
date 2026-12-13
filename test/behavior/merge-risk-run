@@ -74,6 +74,7 @@ emit = CORE.emit
 
 ISSUE = 1035
 REPOSITORY = "lab/merge-risk-1035"
+PLACEHOLDERS = ("<PRIVATE_ROOT>", "<HOME>", "<CWD>", "<EMAIL>")
 QA_DIR = "test/fixtures/merge-risk-v2/run-1035"
 QA_FILES = [QA_DIR + "/" + n for n in ("oracle.json", "grader-brief.md", "author-brief.md", "grader-controls.json")]
 ORACLE_REL, GRADER_BRIEF_REL, AUTHOR_BRIEF_REL, CONTROLS_REL = QA_FILES
@@ -365,7 +366,7 @@ class Run(object):
             for form in forms:
                 if len(form) > 1 and form != os.sep:
                     replacements.append((form, placeholder))
-        return CORE.Writer(self.paths.evidence, self.paths.quarantine, self.scan, replacements)
+        return CORE.Writer(self.paths.evidence, self.paths.quarantine, self.scan, replacements, PLACEHOLDERS)
 
     def set_private(self, private):
         self.private = private
@@ -380,12 +381,15 @@ class Run(object):
             return self.ledger.entries()
 
     def store(self, files, overwrite=False):
-        """Write {rel: bytes} through the writer; returns (ledger file map, any withheld)."""
+        """Write {rel: bytes} through the writer; returns (ledger file map, any withheld).
+
+        Each file maps to its `raw` and `stored` SHA-256, `withheld` and the
+        placeholder `counts` (A107 D3 "Receipt", addendum 5 K8 AC13)."""
         out, hit = {}, False
         with self.lock:
             for rel in sorted(files):
                 result = self.writer.write(rel, files[rel], overwrite)
-                out[rel] = {"stored": result["stored"], "withheld": result["withheld"]}
+                out[rel] = {k: result[k] for k in ("raw", "stored", "withheld", "counts")}
                 hit = hit or result["withheld"]
         return out, hit
 
@@ -1540,6 +1544,7 @@ class Dispatcher(object):
         self.order = CORE.fy_order(self.seed, list(self.samples), REPETITIONS)
         self.params = self.manifest["parameters"]
         self.stop_reason = self.stop_time = None
+        self.failure = None  # the type name of the first thread failure (A107 addendum 5 K8 AC14)
         self.lock = threading.Lock()
         self.creds = read_credentials(run)
         book = Book(run.entries())
@@ -1569,11 +1574,27 @@ class Dispatcher(object):
                 self.stop_reason, self.stop_time = reason, time.time()
         self.runner.stop_all()
 
+    def fail(self, name):
+        """A thread failed (A107 addendum 5 K8 AC14): no further pair starts, and the
+        pairs in flight end as at a D5 stop."""
+        with self.lock:
+            if self.failure is None:
+                self.failure = name
+        self.request_stop("internal-error")
+
+    def slot_failed(self, out, name):
+        out["failed"] = True
+        self.fail(name)
+
+    def unrun_reason(self):
+        """A stop's reason as a pair's unrun reason; a thread failure is a stop."""
+        return self.stop_reason if self.stop_reason in UNRUN_REASONS else "stopped"
+
     def go(self):
         self.run.append("run-start", pending=len(self.pending), preflight=self.preflight)
         previous = signal.signal(signal.SIGTERM, lambda _s, _f: self.request_stop("stopped"))
         try:
-            workers = [threading.Thread(target=self.worker, daemon=True)
+            workers = [CORE.guarded_thread(self.worker, on_error=self.fail)
                        for _ in range(max(1, min(self.params["concurrency"], len(self.pending))))]
             for w in workers:
                 w.start()
@@ -1582,11 +1603,18 @@ class Dispatcher(object):
                     w.join(0.2)
         finally:
             signal.signal(signal.SIGTERM, previous)
-        if self.stop_reason:
+        if self.failure is not None:
+            # Before any other stop entry, so the last stop names the reason the unreached pairs share.
+            self.run.append("stop", reason="internal-error", operation="run", type=self.failure)
+        if self.stop_reason and self.stop_reason != "internal-error":
             self.run.append("stop", reason=self.stop_reason, operation="run")
             emit(self.stop_reason)
             if self.stop_reason == "credential-hit":
                 emit("revoke-due")
+        if self.failure is not None:
+            emit("internal-error", type=self.failure)
+            return CORE.EXIT_INTERNAL
+        if self.stop_reason:
             return CORE.EXIT_STOPPED
         emit("run-complete", pairs=len(self.order))
         return CORE.EXIT_OK
@@ -1630,46 +1658,48 @@ class Dispatcher(object):
 
     def run_pair(self, position, sid, rep, b):
         sample = self.samples[sid]
-        results = {}
-        threads = [threading.Thread(target=self.run_slot, args=(sample, b, slot, results), daemon=True)
+        results = {slot: {"attempts": [], "aborted": False, "failed": False} for slot in RUNTIMES}
+        threads = [CORE.guarded_thread(self.run_slot, (sample, b, slot, results[slot]),
+                                       on_error=lambda name, out=results[slot]: self.slot_failed(out, name))
                    for slot in RUNTIMES]
         for t in threads:
             t.start()
         while any(t.is_alive() for t in threads):
             for t in threads:
                 t.join(0.2)
-        attempts = [a for slot in RUNTIMES for a in results.get(slot, {}).get("attempts", [])]
+        attempts = [a for slot in RUNTIMES for a in results[slot]["attempts"]]
         if any(a["hit"] for a in attempts):
             reason = "credential-hit"
         elif any(a["disposition"] == "profile-drift" for a in attempts):
             reason = "profile-drift"
         elif any(a["disposition"] == "stopped" for a in attempts) or any(
-                results.get(slot, {}).get("aborted") for slot in RUNTIMES):
-            reason = self.stop_reason or "stopped"
+                results[slot]["aborted"] or results[slot]["failed"] for slot in RUNTIMES):
+            reason = self.unrun_reason()
         else:
             reason = None
         if reason:
             self.run.append("pair-unrun", pair=b, reason=reason)
             return
-        self.run.append("pair-seal", pair=b)
+        counted = {}
         for slot in RUNTIMES:
-            counted = None
+            counted[slot] = None
             for a in results[slot]["attempts"]:
                 if a["data"]:
-                    counted = a
+                    counted[slot] = a
                     break
-            if counted is None:
+        # A107 D3 "Pair seal" with addendum 5 K8 AC13: the seal binds what each slot returned before the strip rules.
+        self.run.append("pair-seal", pair=b, slots={slot: counted[slot]["raw"] if counted[slot] else None
+                                                    for slot in RUNTIMES})
+        for slot in RUNTIMES:
+            a = counted[slot]
+            if a is None:
                 self.run.append("validation", pair=b, slot=slot, attempt=None, validity="missing-return",
                                 outcome=None)
                 continue
-            validity, outcome, _v = check_return(counted["data"], counted["overflow"], counted["envelope"],
-                                                 counted["artifacts"])
-            self.run.append("validation", pair=b, slot=slot, attempt=counted["n"], validity=validity,
-                            outcome=outcome)
+            validity, outcome, _v = check_return(a["data"], a["overflow"], a["envelope"], a["artifacts"])
+            self.run.append("validation", pair=b, slot=slot, attempt=a["n"], validity=validity, outcome=outcome)
 
-    def run_slot(self, sample, b, slot, results):
-        out = {"attempts": [], "aborted": False}
-        results[slot] = out
+    def run_slot(self, sample, b, slot, out):
         for n in range(1, 2 + REDISPATCH_LIMIT):
             if self.stop_reason:
                 out["aborted"] = True
@@ -1755,10 +1785,16 @@ class Dispatcher(object):
         if hit:
             self.request_stop("credential-hit")
         return {"n": n, "disposition": disposition, "hit": hit, "data": attempt.return_bytes or b"",
+                "raw": files.get(prefix + "return.txt", {}).get("raw"),
                 "overflow": attempt.overflow, "envelope": envelope, "artifacts": artifacts}
 
 
 def op_run(args):
+    # A107 D5 "Stop" with addendum 5 K8 AC7: before any proxy or session starts, the runner leads its own
+    # process group (a session leader already does), so a signal to that group reaches only the runner and
+    # its children, never the caller (MG9). No child starts in a new session or group.
+    if os.getpgrp() != os.getpid():
+        os.setpgid(0, 0)
     emit("process-group", id=os.getpgrp())
     run = Run(args.get("run-dir"))
     emit("run-id", id=run.run_id)

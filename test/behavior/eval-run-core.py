@@ -6,7 +6,8 @@ repeat:
 
 * closed output: every stdout line is `<code>` or `<code> <key>=<value> ...`
   (A56 addendum 9 section 4); a family never prints anything else and never
-  prints exception text, arguments or native diagnostics;
+  prints exception text, arguments or native diagnostics, from any thread
+  (A107 addendum 5 K8 AC14);
 * strict JSON reading (no duplicate key, finite numbers) and canonical writing;
 * location rules: run directory, run clone and private clone resolve outside
   each other, symlinks resolved (A56 addendum 9 section 1);
@@ -33,6 +34,7 @@ import re
 import stat
 import subprocess
 import sys
+import threading
 
 CLOSED_WORD = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 CLOSED_VALUE = re.compile(r"[A-Za-z0-9._:/=+-]*\Z")
@@ -87,8 +89,35 @@ def emit(code, **values):
     sys.stdout.flush()
 
 
+def type_name(exc):
+    """The one part of an exception that output may carry: its type name, closed."""
+    return re.sub(r"[^A-Za-z0-9]", "", type(exc).__name__)[:40] or "unknown"
+
+
+def _silent_thread_exception(_args):
+    """Backstop for a thread body that is not run through guarded_thread: print nothing."""
+
+
+def guarded_thread(body, args=(), on_error=None):
+    """A thread whose body cannot reach the output (A107 addendum 5 K8 AC14).
+
+    Every worker and slot thread of a family runs through here. An exception
+    in body prints nothing: its type name goes to on_error, which hands the
+    failure to the main thread, and the main thread ends the operation with
+    `internal-error type=<name>`.
+    """
+    def run():
+        try:
+            body(*args)
+        except BaseException as exc:  # the type name only, never its text
+            if on_error is not None:
+                on_error(type_name(exc))
+    return threading.Thread(target=run, daemon=True)
+
+
 def guarded_main(handler):
     """Run handler(); map every outcome to closed output and an exit status."""
+    threading.excepthook = _silent_thread_exception
     try:
         status = handler()
     except Refused as refusal:
@@ -100,7 +129,7 @@ def guarded_main(handler):
         emit("stopped")
         status = EXIT_STOPPED
     except Exception as exc:  # the type name only, never its text (A56 addendum 9 section 4)
-        emit("internal-error", type=re.sub(r"[^A-Za-z0-9]", "", type(exc).__name__)[:40] or "unknown")
+        emit("internal-error", type=type_name(exc))
         status = EXIT_INTERNAL
     return status if isinstance(status, int) else EXIT_OK
 
@@ -305,31 +334,37 @@ class Writer(object):
        file (the writer cannot tell; the callers are reviewed for it);
     2. known local values replaced: the private root, the home directory, the
        working directory and the Git user.email become placeholders; the
-       ledger records the counts per placeholder;
+       ledger records the count per placeholder, every placeholder named,
+       zero included (A107 addendum 5 K8 AC13);
     3. secrets are not redacted: Gitleaks at push decides;
     4. the exact-value scan (addendum 1 E4): a hit writes a closed stub in the
        file's place and keeps the raw bytes, mode 0400, under quarantine/.
     """
 
-    def __init__(self, root, quarantine, scan, replacements):
+    def __init__(self, root, quarantine, scan, replacements, placeholders=()):
         self.root = root
         self.quarantine = quarantine
         self.scan = scan
         # Longest value first, so a value that contains another is replaced whole.
         self.replacements = sorted(((v, p) for v, p in replacements if v), key=lambda x: -len(x[0]))
+        # A placeholder whose value is unknown yet (the private root before `plan`) is still counted, as 0.
+        self.placeholders = sorted(set(placeholders) | {p for _v, p in self.replacements})
+
+    def zero_counts(self):
+        return {p: 0 for p in self.placeholders}
 
     def strip(self, data):
-        counts = {}
+        counts = self.zero_counts()
         for value, placeholder in self.replacements:
             needle = value.encode("utf-8")
             n = data.count(needle)
             if n:
                 data = data.replace(needle, placeholder.encode("utf-8"))
-                counts[placeholder] = counts.get(placeholder, 0) + n
+                counts[placeholder] += n
         return data, counts
 
     def write(self, rel, data, overwrite=False):
-        """Returns {"raw", "stored", "counts", "withheld"} for the ledger."""
+        """Returns {"raw", "stored", "counts", "withheld"} for the ledger's file map."""
         if isinstance(data, str):
             data = data.encode("utf-8")
         raw_digest = sha256(data)
@@ -348,7 +383,7 @@ class Writer(object):
             os.chmod(held, 0o400)
             stub = ("withheld-credential sha256=%s\n" % raw_digest).encode("ascii")
             self._put(target, stub, overwrite)
-            return {"raw": raw_digest, "stored": sha256(stub), "counts": {}, "withheld": True}
+            return {"raw": raw_digest, "stored": sha256(stub), "counts": self.zero_counts(), "withheld": True}
         stored, counts = self.strip(data)
         self._put(target, stored, overwrite)
         return {"raw": raw_digest, "stored": sha256(stored), "counts": counts, "withheld": False}
