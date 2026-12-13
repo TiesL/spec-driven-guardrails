@@ -318,6 +318,13 @@ def credential_value_ok(value):
     return isinstance(value, str) and len(value) >= CREDENTIAL_MIN_LENGTH
 
 
+def store_value_ok(value):
+    """What the store reader accepts as a value, for the Claude token and for every value the scan set takes
+    from a Codex login: the length rule, and printable ASCII without white space (0x21-0x7E). In that domain
+    JSON's escapes are exactly the forms the scan set matches (A107 addendum 5 amendment 4 P5)."""
+    return credential_value_ok(value) and all(0x21 <= ord(c) <= 0x7E for c in value)
+
+
 class ScanSet(object):
     """Credential values held in memory only: never written, hashed or printed.
 
@@ -673,7 +680,10 @@ def push_preconditions(private, hook_target):
     hook = os.path.join(private, ".git", "hooks", "pre-push")
     if not os.path.islink(hook):
         return False
-    return resolved(hook) == resolved(hook_target)
+    # A107 addendum 5 amendment 4 P6: Git ignores a hook it cannot execute (githooks(5)), so the target must
+    # be a regular file that this user can execute; a dangling link is none.
+    target = resolved(hook)
+    return target == resolved(hook_target) and os.path.isfile(target) and os.access(target, os.X_OK)
 
 
 def push_commit(private, commit, branch):

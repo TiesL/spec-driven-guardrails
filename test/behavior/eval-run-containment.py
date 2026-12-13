@@ -187,15 +187,15 @@ def parse_token(data):
         token = text.decode("ascii")
     except UnicodeError:
         raise StoreError("credential-format")
-    if not CORE.credential_value_ok(token) or any(c.isspace() or not (33 <= ord(c) <= 126) for c in token):
+    if not CORE.store_value_ok(token):
         raise StoreError("credential-format")
     return token
 
 
 def parse_auth(data):
     """A Codex login the reader accepts: its three tokens are strings, and every value the scan set takes
-    from it meets the core's length rule (A107 addendum 5 amendment 3 N3, finding 7), so each one is
-    scanned."""
+    from it meets the core's length rule and character domain (A107 addendum 5 amendment 3 N3 item 7,
+    amendment 4 P5), so each one is scanned in every form it can be written in."""
     try:
         obj = CORE.strict_json(data)
     except (ValueError, UnicodeError):
@@ -204,7 +204,7 @@ def parse_auth(data):
     if not isinstance(tokens, dict) or not all(isinstance(tokens.get(k), str)
                                                for k in ("id_token", "access_token", "refresh_token")):
         raise StoreError("credential-format")
-    if not all(CORE.credential_value_ok(value) for value in CORE.auth_token_values(data)):
+    if not all(CORE.store_value_ok(value) for value in CORE.auth_token_values(data)):
         raise StoreError("credential-format")
     return obj
 
