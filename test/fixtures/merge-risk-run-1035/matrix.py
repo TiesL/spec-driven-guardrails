@@ -22,6 +22,7 @@ example /usr/bin/true, which must leave every scenario red).
 
 import ast
 import base64
+import fcntl
 import hashlib
 import hmac
 import importlib.util
@@ -306,6 +307,42 @@ def path_without_gitleaks(shim):
         else:
             keep.append(entry)
     return os.pathsep.join([shim] + keep)
+
+
+AUDIT_HOOK = '''"""The matrix's credential-read audit (seam.md section 1): logs, in this Python process, each open of a path
+inside one of MRR_AUDIT_ROOTS or of a file named auth.json or .credentials.json, and logs its own start. It never
+raises into the process it observes."""
+import os
+import sys
+
+
+def _install():
+    log = os.environ.get("MRR_AUDIT_LOG")
+    if not log:
+        return
+    fd = os.open(log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    roots = tuple(os.path.realpath(r) for r in os.environ.get("MRR_AUDIT_ROOTS", "").split(os.pathsep) if r)
+    names = ("auth.json", ".credentials.json")
+    os.write(fd, ("start %d\\n" % os.getpid()).encode("ascii"))
+
+    def hook(event, args):
+        if event != "open" or not args or isinstance(args[0], int):
+            return
+        try:
+            path = os.path.abspath(os.fsdecode(args[0]))
+            if os.path.basename(path) in names or any(path == r or path.startswith(r + os.sep) for r in roots):
+                os.write(fd, ("open %s\\n" % path).encode("utf-8", "replace"))
+        except Exception:
+            pass
+
+    sys.addaudithook(hook)
+
+
+try:
+    _install()
+except Exception:
+    pass
+'''
 
 
 class Out(object):
@@ -711,6 +748,28 @@ class Lab(object):
         require(files is not None, "the run branch is not at the remote after push")
         ledger = files.get("runs/%s/ledger.jsonl" % self.run_id) or b""
         return [json.loads(line.decode("utf-8")) for line in ledger.split(b"\n")[:-1]]
+
+    def audit_env(self, home=None):
+        """PYTHONPATH and the variables of the credential-read audit (seam.md section 1): a lab directory whose
+        sitecustomize.py logs each open, in the runner's process, of a path inside a store under `home` (this
+        lab's HOME by default) or of a file named auth.json or .credentials.json."""
+        folder = j(self.base, "audit")
+        if not os.path.isfile(j(folder, "sitecustomize.py")):
+            wb(j(folder, "sitecustomize.py"), AUDIT_HOOK.encode("utf-8"))
+        return {"PYTHONPATH": folder, "MRR_AUDIT_LOG": j(self.base, "audit.log"),
+                "MRR_AUDIT_ROOTS": j(home or self.home, ".sdg-eval-credentials")}
+
+    def audited(self, *args, **kw):
+        """lab.op under the credential-read audit; returns (Out, whether the hook loaded, the paths it saw opened)."""
+        log = j(self.base, "audit.log")
+        if os.path.exists(log):
+            os.remove(log)
+        extra = dict(kw.pop("env_extra", None) or {})
+        extra.update(self.audit_env(extra.get("HOME")))
+        r = self.op(*args, env_extra=extra, **kw)
+        lines = rb(log).decode("utf-8", "replace").splitlines() if os.path.exists(log) else []
+        return r, any(line.startswith("start ") for line in lines), [line[5:] for line in lines
+                                                                       if line.startswith("open ")]
 
     def run_tree_blobs(self, skip_quarantine=True):
         out = {}
@@ -2376,8 +2435,8 @@ def s1096(runner):
 
 
 def push_history(runner):
-    """A107 addendum 5 K7 (AC17) and K6 (AC16), in a lab of their own, so that a push the current runner lets
-    through cannot change what the rest of S1096 reads."""
+    """A107 addendum 5 K7 (AC17), K6 (AC16) and amendment 3 N2 (#1059 AC25), in a lab of their own, so that a
+    push the current runner lets through cannot change what the rest of S1096 reads."""
     h = Lab("s1096h", runner)
     h.setup()
     h.prepare()
@@ -2423,6 +2482,170 @@ def push_history(runner):
            "AC16: push of a run branch whose unpushed history holds the token in a commit that a later commit "
            "removes was not refused with credential-hit and revoke-due: %s" % r.brief())
     expect(h.remote_head() == sealed, "AC16: push of a run branch whose unpushed history holds the token changed the remote")
+    push_closure(h, branch, sealed)
+
+
+def remote_refs(lab):
+    """{ref: object id} of every ref the private remote holds."""
+    out = git("for-each-ref", "--format=%(refname) %(objectname)", cwd=lab.private_bare, env=lab.genv).stdout
+    return dict(line.split(" ", 1) for line in out.decode("utf-8").splitlines() if line)
+
+
+def restore_remote(lab, refs):
+    """Put the private remote's refs back to `refs`, in this lab's own repositories, after a push that got through,
+    so that the next arm starts from the same remote; the private clone's tracking refs follow."""
+    now = remote_refs(lab)
+    for ref in now:
+        if ref not in refs:
+            git("update-ref", "-d", ref, cwd=lab.private_bare, env=lab.genv, ok=False)
+    for ref, oid in refs.items():
+        if now.get(ref) != oid:
+            git("update-ref", ref, oid, cwd=lab.private_bare, env=lab.genv, ok=False)
+    git("fetch", "-q", "--prune", "--no-tags", "origin", cwd=lab.private, env=lab.genv, ok=False)
+
+
+def reachable_objects(repo, env, *tips):
+    """{object id: bytes} of every object reachable from tips (default: every ref, annotated tag objects
+    included), read with one cat-file process."""
+    listed = git("rev-list", "--objects", *(tips or ("--all",)), cwd=repo, env=env, ok=False)
+    if listed.returncode != 0:
+        return {}
+    oids = sorted({line.split(b" ")[0].decode() for line in listed.stdout.splitlines() if line.strip()})
+    if not oids:
+        return {}
+    cat = git("cat-file", "--batch", cwd=repo, env=env, data=("\n".join(oids) + "\n").encode())
+    data, pos, out = cat.stdout, 0, {}
+    for oid in oids:
+        end = data.index(b"\n", pos)
+        size = int(data[pos:end].split(b" ")[2])
+        out[oid] = data[end + 1: end + 1 + size]
+        pos = end + 1 + size + 1
+    return out
+
+
+def private_commit(lab, rel, data, message):
+    """A commit on the checked-out run branch of the private clone, as a human makes one; returns its ID."""
+    wb(j(lab.private, "runs", lab.run_id, rel), data)
+    git("add", "-A", cwd=lab.private, env=lab.genv)
+    git("commit", "-q", "-m", message, cwd=lab.private, env=lab.genv)
+    return git("rev-parse", "HEAD", cwd=lab.private, env=lab.genv).stdout.decode().strip()
+
+
+ADVANCE_GIT = """#!/bin/sh
+# S1096 (h4): a git on the runner's PATH that, once, advances the run branch just before a `git push` runs,
+# so the branch moves between push's scan and its push. Every call then runs the real git unchanged.
+for word in "$@"; do
+  if [ "$word" = push ] && [ -f %(trigger)s ]; then
+    rm -f %(trigger)s
+    (
+      cd %(private)s || exit 1
+      GIT_INDEX_FILE=%(index)s
+      export GIT_INDEX_FILE
+      blob=$(printf '%%s\\n' %(text)s | %(git)s hash-object -w --stdin) &&
+      %(git)s read-tree %(ref)s &&
+      %(git)s update-index --add --cacheinfo "100644,$blob,%(path)s" &&
+      tree=$(%(git)s write-tree) &&
+      commit=$(%(git)s commit-tree "$tree" -p %(ref)s -m 'calibration note added during push') &&
+      %(git)s update-ref %(ref)s "$commit"
+      rm -f "$GIT_INDEX_FILE"
+    )
+    break
+  fi
+done
+exec %(git)s "$@"
+"""
+
+
+def push_closure(h, branch, sealed):
+    """A107 addendum 5 amendment 3 N2 (#1059 AC25): every object a push sends lies in the closure of the one
+    commit the scan read, whatever the tracking refs, the tag configuration or the branch do in between; and a
+    remote.origin.mirror value refuses push-precondition. Each arm ends with the remote put back as it was."""
+    every = all_forms([v for c in h.all_canaries for v in canary_values(c)])
+    head_of = lambda: git("rev-parse", "refs/heads/" + branch, cwd=h.private, env=h.genv).stdout.decode().strip()
+    # (h1) A local tracking ref names the branch's tip, whose parent holds the token; the remote lacks both.
+    refs = remote_refs(h)
+    stale = "refs/remotes/origin/runs/stale-tracking-ref"
+    git("update-ref", stale, head_of(), cwd=h.private, env=h.genv)
+    try:
+        r = h.op("push", "--run-dir", h.run_dir, want=False)
+        expect(r.has("credential-hit") and r.has("revoke-due"),
+               "AC25: push of a run branch whose history holds the token in a commit that a stale local tracking "
+               "ref names, and that the remote lacks, was not refused with credential-hit and revoke-due: %s"
+               % r.brief())
+        expect(h.remote_head() == sealed and not hits(reachable_objects(h.private_bare, h.genv), every),
+               "AC25: push with a stale local tracking ref changed the remote, which now holds an object with the "
+               "token that the scan did not read")
+    finally:
+        git("update-ref", "-d", stale, cwd=h.private, env=h.genv, ok=False)
+        restore_remote(h, refs)
+    # The branch goes back to the clean seal; each arm below adds a clean commit for its push to send.
+    git("checkout", "-q", "-B", branch, sealed, cwd=h.private, env=h.genv)
+    # (h2) push.followTags, and an annotated tag on the pushed commit whose message holds the token.
+    refs = remote_refs(h)
+    private_commit(h, "calibration/notes-h2.md", b"a calibration note with no credential\n", "calibration note h2")
+    git("tag", "-a", "mrr-calibration-tag", "-m", "release note %s" % h.canary["claude"], cwd=h.private, env=h.genv)
+    git("config", "push.followTags", "true", cwd=h.private, env=h.genv)
+    try:
+        r = h.op("push", "--run-dir", h.run_dir, want=None)
+        held = hits(reachable_objects(h.private_bare, h.genv), every)
+        expect(not held, "AC25: with push.followTags set and an annotated tag whose message holds the token on the "
+               "pushed commit, %d object(s) of the remote hold the token after push: %s" % (len(held), r.brief()))
+        expect("refs/tags/mrr-calibration-tag" not in remote_refs(h),
+               "AC25: with push.followTags set, push sent the annotated tag along with the run branch")
+    finally:
+        git("config", "--unset", "push.followTags", cwd=h.private, env=h.genv, ok=False)
+        git("tag", "-d", "mrr-calibration-tag", cwd=h.private, env=h.genv, ok=False)
+        restore_remote(h, refs)
+    # (h3) remote.origin.mirror set, at either scope, with any value.
+    refs = remote_refs(h)
+    private_commit(h, "calibration/notes-h3.md", b"another calibration note with no credential\n", "calibration note h3")
+    gitconfig = j(h.home, ".gitconfig")
+    keep_cfg = rb(gitconfig)
+    for scope, value in (("the private clone", "true"), ("the user's global config", "false")):
+        if scope == "the private clone":
+            git("config", "remote.origin.mirror", value, cwd=h.private, env=h.genv)
+        else:
+            wb(gitconfig, keep_cfg + ('[remote "origin"]\n\tmirror = %s\n' % value).encode("utf-8"))
+        try:
+            r = h.op("push", "--run-dir", h.run_dir, want=False)
+            expect(r.has("refused", reason="push-precondition"),
+                   "AC25: push with remote.origin.mirror=%s in %s was not refused push-precondition: %s"
+                   % (value, scope, r.brief()))
+            expect(remote_refs(h) == refs, "AC25: push with remote.origin.mirror=%s in %s changed the remote"
+                   % (value, scope))
+        finally:
+            git("config", "--local", "--unset", "remote.origin.mirror", cwd=h.private, env=h.genv, ok=False)
+            wb(gitconfig, keep_cfg)
+            restore_remote(h, refs)
+    # (h4) The branch advances between push's scan and its push: a git on the runner's PATH adds a commit that
+    # holds the token to the run branch once, just before the `git push` the runner starts.
+    refs = remote_refs(h)
+    start = head_of()
+    trigger, wrapper = j(h.base, "advance.trigger"), j(h.bin, "git")
+    q = lambda s: "'" + s.replace("'", "'\\''") + "'"
+    wb(trigger, b"once\n")
+    wb(wrapper, (ADVANCE_GIT % {"trigger": q(trigger), "private": q(h.private), "index": q(j(h.base, "advance.index")),
+                                "text": q("calibration note: %s" % h.canary["claude"]), "git": q(REAL_GIT),
+                                "ref": q("refs/heads/" + branch),
+                                "path": "runs/%s/calibration/advanced.md" % h.run_id}).encode("utf-8"), 0o755)
+    try:
+        r = h.op("push", "--run-dir", h.run_dir, want=None)
+    finally:
+        os.remove(wrapper)
+    advanced = head_of()
+    if os.path.exists(trigger) or advanced == start:
+        problem("AC25 setup: push never started `git push` (%s), so the branch advance between scan and push was "
+                "not placed" % r.brief())
+        return
+    at = h.remote_head()
+    expect(at in (refs.get("refs/heads/" + branch), start),
+           "AC25: the run branch advanced between push's scan and its push, and the remote ended at %s, neither the "
+           "commit push started from nor the remote's earlier head: %s"
+           % ("the advanced commit" if at == advanced else "another commit", r.brief()))
+    held = hits(reachable_objects(h.private_bare, h.genv, "refs/heads/" + branch), every)
+    expect(not held, "AC25: after the branch advanced between scan and push, %d object(s) the remote run branch "
+           "reaches hold the token" % len(held))
+    restore_remote(h, refs)
 
 
 # ======================================================================= S1097

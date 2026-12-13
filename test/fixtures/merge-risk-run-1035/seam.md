@@ -329,8 +329,8 @@ Only those A107 D7 and addendum 1 E7 name, on the run branch at the remote:
 `revocation/record.json`, `preflight/revocation-rehearsal.json`,
 `pairs/<blinding-id>/...`, `grading/<blinding-id>/...`, the tree as a whole,
 and every object the run branch reaches (commits, trees, blobs; for scans).
-For the push arms of amendment 3 N2, also every object the remote holds,
-reachable or not (tags included), and its refs. Where no push can reach the
+For the push arms of amendment 3 N2, also the remote's refs (tags included)
+and every object any of them reaches. Where no push can reach the
 remote (a part `incomplete` under amendment 3 N1), the same files are read on
 the private clone's local run branch, which `seal` commits.
 
