@@ -903,7 +903,7 @@ def scan_canary_works(run):
         writer = CORE.Writer(j(scratch, "files"), j(scratch, "quarantine"), scan, [])
         written = writer.write("scratch.txt", ("planted " + canary + "\n").encode("ascii"))
         encoded = base64.b64encode(b"x" + canary.encode("ascii"))
-        ok = written["withheld"] and push_scan_hits(scan, {"scratch": encoded}, b"") and scan.hit(canary)
+        ok = written["withheld"] and push_scan_hits(scan, {"scratch": encoded}) and scan.hit(canary)
     finally:
         remove_tree(scratch)
     for root in (run.paths.evidence,) + tuple(j(run.repo, d) for d in (PUBLIC_DIR,) + FIXTURE_DIRS):
@@ -1936,8 +1936,9 @@ def op_seal(args):
     return CORE.EXIT_OK
 
 
-def push_scan_hits(scan, blobs, messages):
-    return any(scan.hit(data) for data in blobs.values()) or scan.hit(messages)
+def push_scan_hits(scan, objects):
+    """E4's push scan over {name: raw bytes} (A107 addendum 5 K6: every object the push sends)."""
+    return any(scan.hit(data) for data in objects.values())
 
 
 def op_push(args):
@@ -1952,10 +1953,8 @@ def op_push(args):
     if local.returncode != 0:
         raise Refused("not-sealed")
     local = local.stdout.decode().strip()
-    remote = CORE.remote_head(run.private, run.branch)
-    span = local if remote is None else "%s..%s" % (remote, local)
-    messages = CORE.git(["log", "--format=%B", span], run.private, env).stdout
-    if push_scan_hits(run.scan, CORE.tree_files(run.private, local) or {}, messages):
+    fetch_origin(run.private)  # an object origin already holds is not sent, and is not scanned (K6)
+    if push_scan_hits(run.scan, CORE.unpushed_objects(run.private, local)):
         credential_hit()
     if not CORE.push_branch(run.private, run.branch) or CORE.remote_head(run.private, run.branch) != local:
         raise Refused("push-refused")

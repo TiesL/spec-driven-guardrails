@@ -498,6 +498,33 @@ def tree_files(repo, revision):
     return out
 
 
+def unpushed_objects(repo, local):
+    """A107 addendum 5 K6: the raw bytes of every object a push of `local` sends, {object id: bytes}.
+
+    The objects are those `git rev-list --objects <local> --not --remotes=origin` lists (every new
+    commit, tree and blob, so messages, identities and file names too), read with one cat-file
+    process. Call after the fetch. A listing or an object that cannot be read refuses `push-refused`.
+    """
+    env = git_env()
+    listing = git_ok(["rev-list", "--objects", local, "--not", "--remotes=origin"], repo, env,
+                     reason="push-refused")
+    oids = [line.split(b" ", 1)[0].decode("ascii") for line in listing.split(b"\n") if line]
+    if not oids:
+        return {}
+    data = git_ok(["cat-file", "--batch"], repo, env, ("\n".join(oids) + "\n").encode("ascii"),
+                  reason="push-refused")
+    out, pos = {}, 0
+    for oid in oids:
+        end = data.find(b"\n", pos)
+        header = data[pos:end].split(b" ") if end != -1 else []
+        if len(header) != 3 or header[0].decode("ascii", "replace") != oid:
+            raise Refused("push-refused")
+        size = int(header[2])
+        out[oid] = data[end + 1: end + 1 + size]
+        pos = end + 1 + size + 1
+    return out
+
+
 def seal_tree(private, branch, prefix, staged_root, message):
     """Copy the staged evidence into the private clone and commit it on branch.
 
@@ -547,6 +574,10 @@ def push_preconditions(private, hook_target):
         return False
     if not any(os.access(os.path.join(d, "gitleaks"), os.X_OK)
                for d in os.environ.get("PATH", "").split(os.pathsep) if d):
+        return False
+    # A107 addendum 5 K7: with the push's environment, core.hooksPath has no value at any scope; any
+    # value, whatever it names, refuses (exit 1 is "not set"; 0 is a value, anything else an error).
+    if git(["config", "--get", "core.hooksPath"], private, git_env()).returncode != 1:
         return False
     hook = os.path.join(private, ".git", "hooks", "pre-push")
     if not os.path.islink(hook):
