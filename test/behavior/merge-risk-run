@@ -2022,7 +2022,8 @@ def op_seal(args):
 
 
 def push_scan_hits(scan, objects):
-    """E4's push scan over {name: raw bytes} (A107 addendum 5 K6: every object the push sends)."""
+    """E4's push scan over {name: raw bytes} (A107 addendum 5 amendment 3 N2: every object the pushed commit
+    reaches)."""
     return any(scan.hit(data) for data in objects.values())
 
 
@@ -2033,17 +2034,20 @@ def op_push(args):
     if not CORE.push_preconditions(run.private, j(run.repo, "hooks", "pre-push")):
         raise Refused("push-precondition")
     scan_gate(run)
-    env = CORE.git_env()
-    local = CORE.git(["rev-parse", "-q", "--verify", "refs/heads/" + run.branch], run.private, env)
-    if local.returncode != 0:
+    # A107 addendum 5 amendment 3 N2: the run branch is resolved once, to C. The scan reads C's whole
+    # closure, with no fetch and no exclusion, and the push sends C by a refspec that names no other ref, so
+    # a branch that moves meanwhile, a stale tracking ref or a tag setting cannot add an unscanned object. An
+    # object the remote already holds is scanned too: a hit there means the value is already published.
+    commit = CORE.git(["rev-parse", "-q", "--verify", "refs/heads/%s^{commit}" % run.branch], run.private,
+                      CORE.git_env())
+    if commit.returncode != 0:
         raise Refused("not-sealed")
-    local = local.stdout.decode().strip()
-    fetch_origin(run.private)  # an object origin already holds is not sent, and is not scanned (K6)
-    if push_scan_hits(run.scan, CORE.unpushed_objects(run.private, local)):
+    commit = commit.stdout.decode().strip()
+    if push_scan_hits(run.scan, CORE.closure_objects(run.private, commit)):
         credential_hit(run)
-    if not CORE.push_branch(run.private, run.branch) or CORE.remote_head(run.private, run.branch) != local:
+    if not CORE.push_commit(run.private, commit, run.branch) or CORE.remote_head(run.private, run.branch) != commit:
         raise Refused("push-refused")
-    emit("pushed", commit=local)
+    emit("pushed", commit=commit)
     return CORE.EXIT_OK
 
 

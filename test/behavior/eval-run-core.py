@@ -552,16 +552,16 @@ def tree_files(repo, revision):
     return out
 
 
-def unpushed_objects(repo, local):
-    """A107 addendum 5 K6: the raw bytes of every object a push of `local` sends, {object id: bytes}.
+def closure_objects(repo, commit):
+    """A107 addendum 5 amendment 3 N2: the raw bytes of every object `commit` reaches, {object id: bytes}.
 
-    The objects are those `git rev-list --objects <local> --not --remotes=origin` lists (every new
-    commit, tree and blob, so messages, identities and file names too), read with one cat-file
-    process. Call after the fetch. A listing or an object that cannot be read refuses `push-refused`.
+    The objects are those `git rev-list --objects <commit>` lists, with no exclusion: every commit, tree
+    and blob, so messages, identities and file names too, read with one cat-file process. A push of that
+    one commit sends a subset of them, whatever the remote or the local tracking refs hold, so no fetch
+    comes first. A listing or an object that cannot be read refuses `push-refused`.
     """
     env = git_env()
-    listing = git_ok(["rev-list", "--objects", local, "--not", "--remotes=origin"], repo, env,
-                     reason="push-refused")
+    listing = git_ok(["rev-list", "--objects", commit], repo, env, reason="push-refused")
     oids = [line.split(b" ", 1)[0].decode("ascii") for line in listing.split(b"\n") if line]
     if not oids:
         return {}
@@ -629,20 +629,27 @@ def push_preconditions(private, hook_target):
     if not any(os.access(os.path.join(d, "gitleaks"), os.X_OK)
                for d in os.environ.get("PATH", "").split(os.pathsep) if d):
         return False
-    # A107 addendum 5 K7: with the push's environment, core.hooksPath has no value at any scope; any
-    # value, whatever it names, refuses (exit 1 is "not set"; 0 is a value, anything else an error).
-    if git(["config", "--get", "core.hooksPath"], private, git_env()).returncode != 1:
-        return False
+    # A107 addendum 5 K7 and amendment 3 N2: with the push's environment, neither core.hooksPath nor
+    # remote.origin.mirror has a value at any scope; any value, whatever it says, refuses (exit 1 is "not
+    # set"; 0 is a value, anything else an error). How Git combines a mirror setting with a refspec is not
+    # relied on.
+    for key in ("core.hooksPath", "remote.origin.mirror"):
+        if git(["config", "--get", key], private, git_env()).returncode != 1:
+            return False
     hook = os.path.join(private, ".git", "hooks", "pre-push")
     if not os.path.islink(hook):
         return False
     return resolved(hook) == resolved(hook_target)
 
 
-def push_branch(private, branch):
-    """Plain git push, never --no-verify, with the required-scan mode set."""
+def push_commit(private, commit, branch):
+    """Plain git push, never --no-verify and never a force flag, with the required-scan mode set (A56
+    addendum 9 section 2). It sends the one commit the scan read, by one refspec that resolves no name,
+    and nothing Git would add: no tag (--no-follow-tags) and no submodule (A107 addendum 5 amendment 3 N2).
+    A refspec on the command line makes Git ignore remote.origin.push."""
     env = git_env({"CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED": "1"})
-    proc = git(["push", "-q", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch)], private, env)
+    proc = git(["push", "-q", "--no-follow-tags", "--recurse-submodules=no", "origin",
+                "%s:refs/heads/%s" % (commit, branch)], private, env)
     return proc.returncode == 0
 
 
