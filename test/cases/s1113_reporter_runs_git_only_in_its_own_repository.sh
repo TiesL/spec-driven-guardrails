@@ -27,6 +27,9 @@
 #      (a mode-only change under core.filemode=false reads clean; a symlink checked out as a file under core.symlinks=false reads
 #      clean; a tracked file renamed by letter case reads clean under core.ignorecase=true, only where the volume folds case); an
 #      include.path in the clone's configuration, core.excludesFile and the other keys do not.
+#   9. a linked worktree record counts HEAD and refs/heads/* of the shared repository and no other ref (P3; Review round 3): a commit that only a
+#      tag, a ref under refs/custom/ or a refs/remotes/codex-role/ ref of the reporter's checkout holds leaves a clean linked worktree `due`
+#      and keeps a clone (rule C counts every ref of a clone); an unpublished commit on any local branch of the repository keeps the worktree.
 # The case arm of item 7 (core.ignorecase) needs a volume that folds letter case: the case says in its output whether it ran.
 # Not asserted: the order of reasons beyond the tokens, the number or the order of the reporter's git calls, the wording of notes.
 set -uo pipefail
@@ -275,6 +278,49 @@ expect_due "$pl" "S1113 arm 7 control: a clean clone gives no reason"
 [ -z "$ic" ] || expect_due "$ic" "S1113 arm 7 core.ignorecase=true crosses: a tracked file renamed by letter case reads clean"
 no_marker "arm 7 an include in a clone's configuration"
 witness "arm 7" 1
+
+# --- 9. a linked worktree counts HEAD and refs/heads/* of the shared repository, never its tags, role refs or other refs (P3, review round 3) ------
+# `git worktree remove` loses no ref of the repository, so a commit that only a shared tag, a ref of a tool's own namespace or a role branch that was
+# fetched into the reporter's checkout (refs/remotes/codex-role/...) holds is no commit of the worktree. A clone counts every ref (rule C).
+"$G" -C "$MAIN" worktree add -q "$W/wts/tag-wt" -b wip/726-tag-wt origin/main >/dev/null 2>&1 || fail "S1113 — arm 9: the fixture could not add a linked worktree to the reporter's checkout"
+rr_issue 2091 open; rr_pr 3091 closed yes feature/2091-x main; rr_record 2091 worktree "$W/wts/tag-wt" item
+for cls in refs/tags/only-tag refs/custom/held refs/remotes/codex-role/2091/run; do
+  rr_commit "$MAIN" "held only by $cls"; held="$("$G" -C "$MAIN" rev-parse HEAD)"
+  "$G" -C "$MAIN" update-ref "$cls" "$held" && "$G" -C "$MAIN" reset -q --hard origin/main \
+    || fail "S1113 — arm 9: the fixture could not move the commit that only $cls holds off the branch of the reporter's checkout"
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" 2091
+  expect_rc 0 "S1113 arm 9 $cls"
+  expect_result complete "S1113 arm 9 $cls"
+  quiet "arm 9 $cls"
+  expect_due "$W/wts/tag-wt" "S1113 arm 9 a commit that only $cls of the shared repository holds is no commit of a linked worktree: removing the worktree loses no ref (its counted set is HEAD and refs/heads/*)"
+  "$G" -C "$MAIN" update-ref -d "$cls"
+done
+SC9="$W/scan9"; mkdir -p "$SC9"; C9=(); k=0
+for cls in refs/tags/only-tag refs/custom/held refs/remotes/codex-role/2091/run; do   # controls: the same ref in a clone keeps it (rule C counts every ref of a clone)
+  k=$((k + 1)); mkrec "$((2100 + k))" "ref-clone-$k" "$SC9"; c="$p"; C9[$k]="$c"
+  rr_commit "$c" "held only by $cls"; held="$("$G" -C "$c" rev-parse HEAD)"
+  "$G" -C "$c" update-ref "$cls" "$held" && "$G" -C "$c" reset -q --hard origin/main \
+    || fail "S1113 — arm 9: the fixture could not move the commit that only $cls holds off the branch of the clone"
+done
+rr_ctx_reset
+rr_run --session "$RR_SESSION" --scan "$SC9" 2101 2102 2103
+expect_rc 0 "S1113 arm 9 clones"
+expect_result complete "S1113 arm 9 clones"
+quiet "arm 9 clones"
+expect_keep "${C9[1]}" local-commits "S1113 arm 9 control: a commit that only a tag of the clone holds keeps the clone (rule C)"
+expect_keep "${C9[2]}" local-commits "S1113 arm 9 control: a commit that only a ref under refs/custom/ of the clone holds keeps the clone (rule C)"
+expect_keep "${C9[3]}" local-commits "S1113 arm 9 control: a commit that only a refs/remotes/codex-role/ ref of the clone holds keeps the clone (rule C)"
+"$G" -C "$MAIN" worktree add -q "$W/wts/own-wt" -b wip/726-own-wt origin/main >/dev/null 2>&1 || fail "S1113 — arm 9: the fixture could not add a second linked worktree to the reporter's checkout"
+rr_commit "$W/wts/own-wt" "own work"
+rr_issue 2092 open; rr_pr 3092 closed yes feature/2092-x main; rr_record 2092 worktree "$W/wts/own-wt" item
+rr_ctx_reset
+rr_run --session "$RR_SESSION" 2091 2092
+expect_rc 0 "S1113 arm 9 branches"
+expect_result complete "S1113 arm 9 branches"
+quiet "arm 9 branches"
+expect_keep "$W/wts/own-wt" local-commits "S1113 arm 9 control: a commit on the worktree's own branch is counted (HEAD)"
+expect_keep "$W/wts/tag-wt" local-commits "S1113 arm 9 control: an unpublished commit on another local branch of the shared repository is counted (refs/heads/*), so a clean worktree is kept while that branch exists"
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1113 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1113"
