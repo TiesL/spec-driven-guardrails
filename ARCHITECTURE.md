@@ -24564,3 +24564,173 @@ e6f73c5.
 **Effort** (design share): small, this amendment. For Product's view: QA
 small (one arm replaced, item lists, the Seam's host key); Developer small
 (three deletions).
+
+### A107 addendum 5, amendment 6 — One owner per fact: a hit is announced where it is found, one store read per operation, one stop in the Runner (#1059; epic #1033; second OR20 redesign step on PR #1067; Review round 4 findings 1-5; amends addendum 1 E4 "On a hit", amendment 3 N3 item 5, and amendment 4 P2 and P3) — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only: addendum 5
+and amendments 1-5 stay as written. This amendment replaces only the clauses
+that R6 names. [V] means read at 62b359ffc00259222686bbc77ee9862ecf0269b4 in
+this clone. QA's files stay QA's (OR19).
+
+**R0 — Why the fix rounds do not converge.** [V] Three facts each live in two
+places. Every fix since amendment 4 kept both copies and made them agree at one
+more point. Each Review round then found a new interleaving or I/O order
+between the copies.
+- The hit. The Writer finds it. A `Withheld` exception carries it through
+  the callers. The operation prints it at its end: in `go()`
+  (`merge-risk-run:1695`), at the end of `op_preflight` (`:964`), or in
+  `main` (`:2744`). Any write, ledger append or other exception in between
+  can delay or replace it. This is Review round 3 finding 3 and round 4
+  finding 1.
+- The credential values. Each operation reads the store twice: once in `Run`
+  for the scan set (`:323`), and once in `read_credentials` for launch
+  (`:460`). This is round 3 finding 1 and round 4 finding 2.
+- The stop. The dispatcher keeps `stop_reason` and `stop_time` under its
+  lock (`:1645-1649`). The Runner keeps `stopping` under another lock
+  (`eval-run-adapters.py:85-134`). This is round 3 finding 2 and round 4
+  findings 3 and 5.
+
+Rule: each fact gets one owner, and the second copy goes. Deletion test: the
+synchronizing code goes, and no caller takes it over.
+
+**R1 — A hit is announced where it is found.** [A] Supersedes the order in
+E4 "On a hit" and P3 for the notice only. What P3 says about withheld bytes,
+the stop and no further session stands.
+- The runner has one hit latch per process. It sits in the runner core,
+  beside `emit` and `guarded_main` (Locality).
+- Every place that finds a value calls the latch at once, before any further
+  write, ledger append or launch. These places are:
+  - the Writer's batch scan, before quarantine;
+  - P12 (g)'s scan of the files written so far;
+  - `write_fixtures`;
+  - the publication scans of `plan`, `push` and `report`.
+  Grader and author returns are covered because they pass through the Writer.
+  The Writer gets the latch as a constructor argument. P12 (g)'s scratch
+  Writer gets none: its canary is a test of the scan, not a run value.
+- The latch prints `credential-hit` and `revoke-due` once per process. Each
+  line is written whole and flushed, from any thread.
+- The process then exits non-zero in every case. With no other failure, the
+  exit is `EXIT_STOPPED`. If the operation also fails, it prints
+  `internal-error` and keeps that non-zero code. Neither replaces the notice.
+- `Withheld` stays as P3's control flow: it ends the operation's use of the
+  bytes, and the receipt path still records the withheld attempt. It no
+  longer carries the duty to report.
+- Removed: `Dispatcher.hit`, the late `announce_hit` calls, `main`'s
+  announcement for `Withheld`, and `Withheld.failure` with `recorded()` if
+  nothing else needs them (the Developer checks).
+- The hit lines can come before other lines of the same operation. No
+  criterion orders them.
+
+**R2 — One store read per operation.** [A] Amends P2 "Sources".
+- `Run` reads the store once, with the E3 reader. That one `Credentials`
+  object gives the operation its scan set (with the superseded files) and
+  the launch credentials of every session it starts. `read_credentials`'
+  second read goes.
+- `session_end` updates the same object after a copy-back, as it does today.
+  So P12 (g), every write, every scan and every launch use one set.
+- A store change during an operation reaches the next operation.
+- P12 (a)'s codes and the P2 gate come from the same read.
+
+**R3 — One stop, owned by the Runner.** [A] Amends P3 "starts no further
+session".
+- The Runner's stop is the run's stop. Under the Runner's lock, the stop sets
+  `stopping`, takes the stop time and snapshots the children. Only the first
+  stop takes the time. The stop then signals the snapshot and returns the time.
+- The dispatcher records its reason after that, with the Runner's time. The
+  dispatcher's own clock goes.
+- So each child either started before the recorded stop time and is in the
+  snapshot, which signals it, or it does not start.
+- A launch the Runner refused is not a session:
+  - `Runner.run` answers "not started";
+  - the Adapter attaches no records and writes no observation;
+  - the dispatcher writes no receipt and no attempt files for it;
+  - the slot ends as aborted, and the pair is unrun with the stop's reason.
+  Its `dispatch` entry and envelope stay, so the dispatch is accounted for.
+  The reviewer session count, which counts receipts, therefore counts started
+  sessions. The same holds for availability, grader and author launches.
+- Rejected: launching one session at a time. That closes the stop race only,
+  not R1's or R2's class. It also multiplies the run's wall time against the
+  horizon (A107 D5).
+
+**R4 — What the offline runner guarantees, and what it does not.** [A] This
+follows the maintainer's proportionate direction (Decision 78).
+- Guaranteed, each with one check:
+  1. A found value prints both notices, and the process exits non-zero,
+     whatever fails after it (R1).
+  2. The credential given to any session is in the scan set of every write
+     and every scan of its operation (R2).
+  3. No child starts after the recorded stop, and every child that started is
+     signalled (R3).
+  4. As before: P2's gate, P3's no use of withheld bytes, N2's push closure,
+     P5's character domain and P6's hook.
+- Not guaranteed: complete bookkeeping after a hit, or after a fault in the run's
+  own private directory, such as an unwritable ledger or a full disk. Such a
+  failure prints `internal-error` beside the notice. Under P3, nothing runs on
+  that run directory until the maintainer decides. A finding that loses only
+  such bookkeeping, while items 1-4 hold, is outside this design.
+- Outside the design: a store value equal to a fixed string that the runner
+  writes, such as the stub's SHA-256 or an output code. The providers issue
+  the values. Nobody the design guards against chooses them, and a random
+  match has probability about 2^-256 for the stub digest.
+
+**R5 — Review round 4 on PR #1067.**
+- 1 `writer-hit-can-lose-revocation-obligation`: reported `code`, ruled
+  `design` (R0, R1). A patch at its two named places would leave the
+  late announcement in place, as round 3's fix did.
+- 2 `preflight-can-certify-an-earlier-scan-set`: reported `code`, ruled
+  `design` (R2).
+- 3 `session-can-start-after-credential-stop`: reported `code`, ruled
+  `design` (R3).
+- 4 `withheld-reviewer-receipt-can-collide-with-store-value`: dismissed
+  (R4, the third item). S1098(q4)'s value stays valid as a fault injection.
+- 5 `suppressed-reviewer-launch-counts-as-a-session`: reported `code`, ruled
+  `design` (R3: the Runner had no "not started" answer).
+- 6 `s1095-stop-race-fixture-can-block-hit-worker`: `test`. It applies to
+  S1095(d) as QA rewrites it to R3.
+- 7 `s1096-reachability-control-stops-before-forgeries`: `test`. QA's
+  evidence only.
+
+**R6 — Corrections.** Each replaces only the clause named.
+- **Addendum 1 E4**, "On a hit": the notice is printed first, at detection
+  (R1). The other steps keep their order.
+- **Amendment 3 N3 item 5**, as amendment 4 P9 keeps it: a withheld preflight
+  record, or a value that P12 (g) finds, prints both notices at detection.
+  `preflight` exits non-zero.
+- **Amendment 4 P2**, "Sources": one read per operation (R2).
+- **Amendment 4 P3**: R1 for the notice, R3 for "starts no further session".
+- **"Violated when"**, added:
+  - a hit's notice is printed after a write, ledger append or launch that
+    follows its detection in the same operation;
+  - an operation reads the store more than once;
+  - a child starts after the run's recorded stop time;
+  - a launch that the Runner refused gets a receipt, records or a session
+    count.
+
+**R7 — For QA and the Developer (the `design` route).**
+- The Developer: R1, R2 and R3. Mostly moves and deletions, with nothing
+  under `hooks/`, `skills/`, `lib/` or `policy/`, and none of the AC20 files.
+- QA (OR19):
+  - S1098: finding 1's two Falsifying checks as arms. One is a final stop
+    append that fails after a reviewer hit. The other is a preflight append
+    that fails after P12 (g) finds a value. Arms that assert the hit lines
+    come last are adjusted to R1;
+  - S1098(r1, r2): the store changes between two operations, and each
+    operation scans with its own read. Finding 2's check is an arm: existing
+    evidence holds the value the store gives for launch, so `preflight`
+    prints the hit before any probe and leaves no authorizing entry;
+  - S1095(d): rewritten to R3's check, which is finding 3's. Finding 5's
+    check, no receipt and no records for a refused launch, is added. The
+    hold point lies outside the Adapter's lock (finding 6);
+  - S1096: the negative control is re-run and recorded as finding 7's check
+    states. No file change is expected.
+- No new scenario ID is needed. QA decides.
+
+**AC consistency.** No #1059 AC is contradicted or narrowed. AC9, AC14 and
+AC22 hold as worded. R1 is how their "printed" holds under a fault. R4 states
+the design's limits and narrows no criterion. #1035 and #1063: no change, and
+nothing moves to #1063.
+
+**Effort** (design share): small, this amendment. For Product's view:
+- Developer: small to medium, a net deletion;
+- QA: medium, with S1095(d) rewritten and three S1098 arms;
+- Review: medium to small, with one check per guarantee in R4.
