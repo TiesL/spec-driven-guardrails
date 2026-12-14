@@ -198,8 +198,17 @@ expect_no_unsupported() { [ ! -s "$FIX/unsupported.jsonl" ] || fail "$1 — fake
 
 # Denylist of git subcommands a read-only reporter must never run.
 rr_git_write_calls() { # git-calls file -> offending lines
+  # The subcommand is read after every leading global option: -C <x>, -c <x>, --git-dir=<x>, --work-tree=<x> and
+  # --no-optional-locks, in any order (#1065, A108 addendum 2 N9: a call through --git-dir= was never judged).
   awk '
-    { sub(/^(-C [^ ]+ )+/, ""); sub(/^(-c [^ ]+ )+/, ""); cmd=$1; sub0=$2 }
+    { do { n = 0
+           if (sub(/^-C [^ ]+ /, "")) n = 1
+           else if (sub(/^-c [^ ]+ /, "")) n = 1
+           else if (sub(/^--git-dir=[^ ]+ /, "")) n = 1
+           else if (sub(/^--work-tree=[^ ]+ /, "")) n = 1
+           else if (sub(/^--no-optional-locks /, "")) n = 1
+         } while (n)
+      cmd=$1; sub0=$2 }
     cmd ~ /^(fetch|pull|push|commit|add|rm|reset|clean|checkout|switch|restore|merge|rebase|cherry-pick|tag|gc|prune|update-ref|init|clone|apply|am|revert|mv|notes|replace|pack-refs|repack|maintenance)$/ { print; next }
     cmd=="stash" && sub0!="list" && sub0!="show" { print; next }
     cmd=="worktree" && sub0!="list" { print; next }
@@ -334,4 +343,68 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
 leak_dir_empty() { # dir desc -> a failure when the case-local temporary directory holds anything (the leak witness)
   local left; left="$(ls -A "$1" 2>/dev/null)"
   [ -z "$left" ] || fail "$2 — the case-local temporary directory is not empty: $(printf '%s' "$left" | head -n 3 | tr '\n' ' ')"
+}
+
+# --- #1065 / A108 addendum 2 (N9): a role clone made the launcher's way, byte snapshots, stale index metadata ---------------
+# Additive: nothing above changes except the normalizer of rr_git_write_calls, which now reads away more leading options.
+# The launcher's own command (role-process.sh, make_role_clone), at the position claim_run gives the run directory:
+#   git clone -q --no-local --branch <branch> -- <invoking top> <git dir>/sdg-runs/<issue>/<seq>-<Stage>-<16 hex>/clone
+
+rr_clone_in() { # dir name -> a clone of the fixture origin in dir (rr_clone for another scan directory), on wip/726-<name>
+  mkdir -p "$1"
+  "$RR_REAL_GIT" clone -q "$ORIGIN" "$1/$2" 2>/dev/null
+  "$RR_REAL_GIT" -C "$1/$2" checkout -q -b "wip/726-$2"
+  echo "$1/$2"
+}
+
+rr_role_clone() { # pipeline-clone [issue [stage]] -> a role clone made with the launcher's command at the launcher's position; its run directory is the parent
+  local pc="$1" issue="${2:-716}" stage="${3:-Review}" gd br seq run
+  gd="$("$RR_REAL_GIT" -C "$pc" rev-parse --absolute-git-dir)" || return 1
+  br="$("$RR_REAL_GIT" -C "$pc" rev-parse --abbrev-ref HEAD)" || return 1
+  seq=$(( $(ls "$gd/sdg-runs/$issue" 2>/dev/null | wc -l | tr -d ' ') + 1 ))
+  run="$gd/sdg-runs/$issue/$seq-$stage-$(printf '%016x' $((0xa1b2c3d4e5f6 + seq)))"
+  mkdir -p "$run/inputs" || return 1
+  "$RR_REAL_GIT" clone -q --no-local --branch "$br" -- "$pc" "$run/clone" >/dev/null 2>&1 || return 1
+  echo "$run/clone"
+}
+rr_role_edit() { echo edit >> "$1/f"; }                                       # a tracked file changed: dirty
+rr_role_untracked() { echo note > "$1/${2:-role-note.txt}"; }                 # an untracked file: dirty
+rr_role_commit() { "$RR_REAL_GIT" -C "$1" commit -q --allow-empty -m "role work $RANDOM$RANDOM"; }   # a commit that only this role clone holds
+rr_role_stash() { echo s >> "$1/f"; "$RR_REAL_GIT" -C "$1" stash -q; }        # one stash entry
+rr_role_lock() { mkdir -p "$(dirname "$1/.git/$2")"; : > "$1/.git/$2"; }      # an empty lock file at .git/<rel>
+rr_role_gitfile() { rm -rf "$1/.git"; printf 'gitdir: %s\n' "$RR_W/no-such-git-dir" > "$1/.git"; }   # .git is a gitfile: not what git clone makes
+rr_role_link() { mv "$1/.git/$2" "$1/.git/$2.real" && ln -s "$2.real" "$1/.git/$2"; }   # .git/<refs|objects|HEAD> is a link: not what git clone makes
+rr_role_fetch() { # pipeline-clone role-clone -> the role's branch is fetched into refs/remotes/codex-role/<issue>/<run> of the pipeline clone, as the supervisor does when a child ends
+  local pc="$1" rcl="$2" run issue br
+  run="$(basename "$(dirname "$rcl")")"; issue="$(basename "$(dirname "$(dirname "$rcl")")")"
+  br="$("$RR_REAL_GIT" -C "$rcl" rev-parse --abbrev-ref HEAD)"
+  "$RR_REAL_GIT" -C "$pc" fetch -q --no-tags --no-write-fetch-head "file://$rcl" "refs/heads/$br:refs/remotes/codex-role/$issue/$run" 2>/dev/null
+}
+
+rr_stale() { touch -t 200001010000 "$1/f"; }   # the cached stat data of the tracked file f no longer matches it; its content is the same
+rr_index_sig() { # clone -> size, modification time (ns) and sha256 of its .git/index; reads the file only, never runs git
+  python3 -I -c '
+import hashlib, os, sys
+s = os.stat(sys.argv[1])
+print(s.st_size, s.st_mtime_ns, hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1/.git/index"
+}
+rr_tree_sum() { # dir -> one line per directory, file and link under dir (kind, name, checksum or target), sorted; never runs git
+  ( cd "$1" && find . -print | LC_ALL=C sort | while IFS= read -r f; do
+      if [ -L "$f" ]; then printf 'L %s %s\n' "$f" "$(readlink "$f")"
+      elif [ -d "$f" ]; then printf 'D %s\n' "$f"
+      else printf 'F %s %s\n' "$f" "$(cksum < "$f" | tr -d '\n')"; fi
+    done )
+}
+rr_index_witness_works() { # desc -> a failure unless, on a clone of its own, a plain `git status` rewrites a stale index and GIT_OPTIONAL_LOCKS=0 does not (so the index witnesses can fail)
+  local c="$W/stale-control" a b
+  rm -rf "$c"
+  "$RR_REAL_GIT" clone -q "$ORIGIN" "$c" 2>/dev/null || { fail "$1 control — cannot make the stale-index control clone"; return 0; }
+  rr_stale "$c"; a="$(rr_index_sig "$c")"
+  GIT_OPTIONAL_LOCKS=0 "$RR_REAL_GIT" -C "$c" status --porcelain >/dev/null 2>&1
+  b="$(rr_index_sig "$c")"
+  [ -n "$a" ] && [ "$a" = "$b" ] || fail "$1 control — git status with GIT_OPTIONAL_LOCKS=0 changed the index of the control clone"
+  "$RR_REAL_GIT" -C "$c" status --porcelain >/dev/null 2>&1
+  b="$(rr_index_sig "$c")"
+  [ "$a" != "$b" ] || fail "$1 control — a plain git status did not rewrite a stale index: the index witness cannot fail"
+  rm -rf "$c"
 }
