@@ -2,7 +2,13 @@
 # On-request, advisory report on temporary role resources (clone, worktree,
 # scratch directory, stash): A68 / #726, #787. Read-only: gh GETs, git reads, lsof.
 # No fetch, no ref update, no removal, no log write. Removal is the
-# orchestrator's, from a `due` line (skills/role-contracts, Temporary role resources).
+# orchestrator's or the cleanup session's, from a `due` line (skills/role-contracts, Temporary role resources).
+# A108 / #1065: check 6's owner clause does not apply to a resource whose item's PR is merged into main
+# (scope=release: whose release PR is) or whose path a valid resource-disposition covers; no other check is lifted.
+# A clone record of the checkout the reporter runs in is kept with reason=self, not rejected. Check 3 also counts the
+# tip of a merged PR's refs/pull/<n>/head. The lock check skips <git dir>/sdg-runs and codex-role-tmp. Extra output,
+# never `due`: an `evidence` line after each unrecorded path, an `at-stake` and a `suggest` line after each
+# closed-unmerged keep. One helper (git_evidence) serves recorded resources, unrecorded paths and the at-stake line.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
 # note or an `unverifiable:` reason, and the run ends result=incomplete.
@@ -40,7 +46,7 @@ top="$(git rev-parse --show-toplevel 2>/dev/null && printf x)" || { echo 'role-r
 top="${top%x}"; top="${top%?}"
 box="$(mktemp -d)" || exit 1
 trap 'rm -rf "$box"' EXIT
-incomplete=0; out=()
+incomplete=0; out=(); nl=$'\n'
 note() { echo "role-resources.sh: $*" >&2; incomplete=1; }
 
 norm() { # path -> canonical form; non-zero, no output, when an existing directory cannot be canonicalised
@@ -126,6 +132,12 @@ pr_merged_item() { # n -> 0 when a feature|fix/<n>-* PR merged
 pr_merged_release() { # n -> 0 when a release/<n>-* PR into main merged
   awk -F'\t' -v n="$1" '$3=="true" && $5=="main" && ($4 ~ ("^release/" n "-")) {f=1} END{exit !f}' "$box/prs"
 }
+pr_merged_item_main() { # n -> 0 when a feature|fix/<n>-* PR into main merged (a PR into a release branch lifts nothing)
+  awk -F'\t' -v n="$1" '$3=="true" && $5=="main" && ($4 ~ ("^(feature|fix)/" n "-")) {f=1} END{exit !f}' "$box/prs"
+}
+pr_merged_number() { # n -> 0 when PR number n is merged, whatever its base
+  awk -F'\t' -v n="$1" '$1==n && $3=="true" {f=1} END{exit !f}' "$box/prs"
+}
 open_pr_for() { # item branches... -> 0 when an open PR matches the item pattern or a branch, 1 when none, 2 when unknown
   local item="$1" b; shift
   awk -F'\t' -v n="$item" '$2=="open" && ($4 ~ ("^(feature|fix)/" n "-")) {f=1} END{exit !f}' "$box/prs"
@@ -194,6 +206,9 @@ agent_returned() { # agent -> 0 when a dispatch line has the word agent=<agent> 
       if (ag && tk && tl) f = 1 }
     END { exit !f }' "$box/dispatch"
 }
+owner_lifted() { # scope item path -> 0 when check 6's owner clause does not apply (A108 M3): merged into main, or a valid disposition
+  { [ "$pulls_ok" = 1 ] && if [ "$1" = release ]; then pr_merged_release "$2"; else pr_merged_item_main "$2"; fi; } || has_disposition "$3"
+}
 
 # --- 3b. worktree list, read once: protected set P, main worktree, linked worktrees ----------
 # P holds every canonical worktree entry plus the canonical checkout top. The main worktree
@@ -235,6 +250,9 @@ for s in ${scans[@]+"${scans[@]}"}; do
   if r="$(canon_dir "$s")"; then printf '%s\n' "$r" >> "$box/roots"
   else note "--scan directory cannot be canonicalised; dropped as a root: $(printf '%s' "$s" | tr -c ' -~' '?')"; fi
 done
+has_removed() { # path -> 0 when a resource-removed: line names exactly this recorded path (anchored on path and head=)
+  awk -v p="resource-removed: path=$1 head=" 'index($0, p) == 1 { f = 1 } END { exit !f }' "$box/removed"
+}
 canon_path=''
 path_ok() { # kind path -> 0 when the path may name a resource of that kind; sets canon_path
   local kind="$1" p="$2" c r q
@@ -252,7 +270,9 @@ path_ok() { # kind path -> 0 when the path may name a resource of that kind; set
   [ "$home_ok" = 1 ] && [ "$wt_ok" = 1 ] || return 1
   ! is_within "$home_n" "$c" || return 1
   if [ "$kind" = worktree ]; then
-    grep -qxF -- "$c" "$box/wts_n" || return 1
+    # A worktree that git no longer lists was removed. Only a resource-removed: line for it keeps the record valid, and
+    # check_resource then hides it. Without that line the record stays invalid and the run incomplete (fail-closed; A108 M5).
+    grep -qxF -- "$c" "$box/wts_n" || { [ ! -e "$p" ] && has_removed "$p"; } || return 1
     while IFS= read -r q; do
       [ "$q" != "$c" ] || continue
       ! is_within "$q" "$c" && ! is_within "$c" "$q" || return 1
@@ -260,6 +280,7 @@ path_ok() { # kind path -> 0 when the path may name a resource of that kind; set
     return 0
   fi
   while IFS= read -r q; do
+    [ "$kind" = clone ] && [ "$c" = "$top_n" ] && [ "$q" = "$top_n" ] && continue   # the checkout this run is in: a self record (A108 D1)
     ! is_within "$c" "$q" && ! is_within "$q" "$c" || return 1
   done < "$box/P"
   while IFS= read -r r; do
@@ -288,16 +309,94 @@ validate_record() { # line -> 0 when valid; else sets bad_field
 
 # --- 4. per recorded resource ---------------------------------------------------------------
 : > "$box/seen"
+git_dir_of() { # path -> its absolute git directory, exact; non-zero when git cannot read it or it has a control character
+  local g; g="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null && printf x)" || return 1   # sentinel: invariant E
+  g="${g%x}"; g="${g%?}"
+  ! has_ctl "$g" || return 1
+  printf '%s' "$g"
+}
+glob_escape() { printf '%s' "$1" | sed 's/[][\*?]/\\&/g'; }   # a path inside a find -path pattern is compared exactly (invariant E)
+# The git evidence of one path (A108 D5), one helper for recorded resources, unrecorded paths and the at-stake line.
+# Sets ev (the reasons of checks 2-6 in their order, comma separated) and ev_unpushed, ev_dirty, ev_stash, ev_heldby.
+# It never sets `incomplete`: a recorded resource adds each reason through its own add(), an unrecorded path never does.
+# items: the work items to look for an open PR of (empty: those that the local wip/<n>-* branch names give);
+# stake 1: also list what holds HEAD (held-by); note-pulls 1: an unreadable PR list is a reason of its own.
+ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
+evr() { ev="${ev:+$ev,}$1"; }
+git_evidence() { # path canonical-path git-dir items stake note-pulls
+  local p="$1" c="$2" gd="$3" items="$4" stake="$5" note_pulls="$6" d lines sha ref name n b refs r pr gp tips_ok=0 hit stashed
+  ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
+  if d="$(git -C "$p" status --porcelain 2>/dev/null)"; then   # check 2
+    if [ -z "$d" ]; then ev_dirty=no; else ev_dirty=yes; evr dirty; fi
+  else evr unverifiable:status; fi
+  # check 3: the tips that count are the remote heads and the heads of merged PRs, when they exist in the clone
+  if lines="$(git -C "$p" ls-remote origin 'refs/heads/*' 'refs/pull/*/head' 2>/dev/null)"; then
+    tips_ok=1; : > "$box/tips"
+    while IFS=$'\t' read -r sha ref; do
+      case "$ref" in
+        refs/heads/*) name="${ref#refs/heads/}" ;;
+        refs/pull/*/head) n="${ref#refs/pull/}"; n="${n%/head}"; name="pr$n"
+          { [ "$pulls_ok" = 1 ] && pr_merged_number "$n"; } || continue ;;
+        *) continue ;;
+      esac
+      git -C "$p" cat-file -e "$sha^{commit}" 2>/dev/null && printf '%s\t%s\n' "$sha" "$name" >> "$box/tips"
+    done <<< "$lines"
+    # shellcheck disable=SC2046
+    if d="$(git -C "$p" rev-list HEAD --branches --not $(cut -f1 "$box/tips") 2>/dev/null)"; then
+      if [ -z "$d" ]; then ev_unpushed=0; else evr local-commits; ev_unpushed="$(printf '%s\n' "$d" | grep -c .)"; fi
+    else evr unverifiable:rev-list; fi
+  else evr unverifiable:ls-remote; fi
+  if [ "$pulls_ok" = 1 ]; then   # check 4
+    if refs="$(git -C "$p" for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null)"; then
+      if [ -z "$items" ]; then
+        for b in $refs; do
+          case "$b" in wip/[0-9]*-*) n="${b#wip/}"; n="${n%%-*}"; case "$n" in *[!0-9]*) ;; *) items="$items $n" ;; esac ;; esac
+        done
+        [ -n "$items" ] || items=0
+      fi
+      pr=1
+      for n in $items; do
+        # shellcheck disable=SC2086
+        open_pr_for "$n" $refs; r=$?
+        case $r in 0) pr=0; break ;; 1) ;; *) pr=2; break ;; esac
+      done
+      case $pr in 0) evr open-pr ;; 2) evr unverifiable:pulls ;; esac
+    else evr unverifiable:git; fi
+  elif [ "$note_pulls" = 1 ]; then evr unverifiable:pulls; fi
+  if git -C "$p" stash list --format=%H > "$box/stashes" 2>/dev/null; then   # check 5
+    ev_stash=0; stashed=0
+    while IFS= read -r sha; do
+      ev_stash=$((ev_stash + 1))
+      [ "$stashed" = 1 ] || has_disposition "$sha" || stashed=1
+    done < "$box/stashes"
+    [ "$stashed" = 0 ] || evr stash
+  else evr unverifiable:stash; fi
+  if [ "$lsof_ok" = 0 ]; then evr unverifiable:lsof; elif cwd_under "$p" "$c"; then evr active:lsof; fi   # check 6
+  gp="$(glob_escape "$gd")"
+  find "$gd" \( -path "$gp/sdg-runs" -o -path "$gp/codex-role-tmp" \) -prune -o -name '*.lock' -print > "$box/locks" 2>/dev/null || evr unverifiable:lock
+  [ ! -s "$box/locks" ] || evr active:lock
+  if [ "$stake" = 1 ] && [ "$tips_ok" = 1 ]; then   # what already holds HEAD: remote heads by name, merged PRs as pr<N>
+    hit=''
+    while IFS=$'\t' read -r sha name; do
+      [ -n "$sha" ] || continue
+      git -C "$p" merge-base --is-ancestor HEAD "$sha" 2>/dev/null && hit="${hit:+$hit,}$name"
+    done < "$box/tips"
+    ev_heldby="${hit:-none}"
+  fi
+}
 check_resource() { # one resource: line
-  local line="$1" kind path owner agent item scope reasons="" tips sha d gd
+  local line="$1" kind path owner agent item scope reasons="" gd r stake=0
   kind="$(kv "$line" kind)"; path="$(kv "$line" path)"; owner="$(kv "$line" session)"
   agent="$(kv "$line" agent)"; item="$(kv "$line" item)"; item="${item#\#}"; scope="$(kv "$line" scope)"
+  ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
   if ! validate_record "$line"; then
     note "resource record rejected (invalid $bad_field): $(printf '%s' "$line" | tr -c ' -~' '?')"
     return 0
   fi
   printf '%s\n' "$canon_path" >> "$box/seen"
-  awk -v p="resource-removed: path=$path head=" 'index($0, p) == 1 { f = 1 } END { exit !f }' "$box/removed" && return 0
+  has_removed "$path" && return 0
+  # the clone this run is in: kept, said so, before any due event (A108 D1); the orchestrator cannot remove it
+  if [ "$kind" = clone ] && [ "$canon_path" = "$top_n" ]; then out+=("keep $path item=#$item reason=self"); return 0; fi
   add() { reasons="${reasons:+$reasons,}$1"; case "$1" in unverifiable*) incomplete=1 ;; esac; }
 
   # due event
@@ -324,65 +423,76 @@ check_resource() { # one resource: line
     scratch)
       if [ ! -d "$path" ]; then add unverifiable:missing; else
         if [ "$lsof_ok" = 0 ]; then add unverifiable:lsof; elif cwd_under "$path" "$canon_path"; then add active:lsof; fi
-        [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || add active:owner-unverified
+        [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || owner_lifted "$scope" "$item" "$path" || add active:owner-unverified
       fi ;;
     *)
-      if [ ! -d "$path" ] || ! gd="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null && printf x)" \
-          || { gd="${gd%x}"; gd="${gd%?}"; has_ctl "$gd"; }; then
+      if [ ! -d "$path" ] || ! gd="$(git_dir_of "$path")"; then
         add unverifiable:git
       else
-        if d="$(git -C "$path" status --porcelain 2>/dev/null)"; then
-          [ -z "$d" ] || add dirty
-        else add unverifiable:status; fi
-        if tips="$(git -C "$path" ls-remote --heads origin 2>/dev/null | cut -f1)"; then
-          : > "$box/tips"
-          for sha in $tips; do git -C "$path" cat-file -e "$sha^{commit}" 2>/dev/null && printf '%s\n' "$sha" >> "$box/tips"; done
-          # shellcheck disable=SC2046
-          if d="$(git -C "$path" rev-list HEAD --branches --not $(cat "$box/tips") 2>/dev/null)"; then
-            [ -z "$d" ] || add local-commits
-          else add unverifiable:rev-list; fi
-        else add unverifiable:ls-remote; fi
-        if [ "$pulls_ok" = 1 ]; then
-          if refs="$(git -C "$path" for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null)"; then
-            # shellcheck disable=SC2086
-            open_pr_for "$item" $refs
-            case $? in 0) add open-pr ;; 1) ;; *) add unverifiable:pulls ;; esac
-          else add unverifiable:git; fi
-        fi
-        if git -C "$path" stash list --format=%H > "$box/stashes" 2>/dev/null; then
-          while IFS= read -r sha; do has_disposition "$sha" || { add stash; break; }; done < "$box/stashes"
-        else add unverifiable:stash; fi
-        if [ "$lsof_ok" = 0 ]; then add unverifiable:lsof; elif cwd_under "$path" "$canon_path"; then add active:lsof; fi
-        find "$gd" -name '*.lock' > "$box/locks" 2>/dev/null || add unverifiable:lock
-        [ ! -s "$box/locks" ] || add active:lock
-        [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || add active:owner-unverified
+        case ",$reasons," in *,closed-unmerged,*) stake=1 ;; esac
+        git_evidence "$path" "$canon_path" "$gd" "$item" "$stake" 0
+        while IFS= read -r r; do [ -z "$r" ] || add "$r"; done <<< "${ev//,/$nl}"
+        [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || owner_lifted "$scope" "$item" "$path" || add active:owner-unverified
       fi ;;
   esac
   if [ -z "$reasons" ]; then out+=("due $path item=#$item")
-  else out+=("keep $path item=#$item reason=$reasons"); fi
+  else
+    out+=("keep $path item=#$item reason=$reasons")
+    case ",$reasons," in   # what is at stake and the line to complete, never a due line (A108 D5)
+      *,closed-unmerged,*)
+        case "$kind" in clone|worktree) out+=("at-stake $path item=#$item unpushed=$ev_unpushed dirty=$ev_dirty stash=$ev_stash held-by=$ev_heldby") ;; esac
+        out+=("suggest resource-disposition: path=$path disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>") ;;
+    esac
+  fi
 }
 while IFS= read -r l; do check_resource "$l"; done < "$box/res"
 
-# --- 5. unrecorded: worktrees of this checkout and clones under --scan ----------------------
-report_unrecorded() { # path
+# --- 5. unrecorded: worktrees of this checkout, clones and other directories under --scan ------
+# Each is reported with one evidence line (A108 D5). Evidence is advice, never a removal reason: it never ends the run incomplete.
+group_of() { # path -> its base name without the last - or . separated token; the whole name when no token is left
+  local b="${1##*/}" g
+  g="${b%[-.]*}"
+  if [ -n "$g" ]; then printf '%s' "$g"; else printf '%s' "$b"; fi
+}
+is_checkout() { # dir -> 0 when the top level of the git checkout holding it is the directory itself, both exact
+  local t a b
+  t="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null && printf x)" || return 1
+  t="${t%x}"; t="${t%?}"
+  a="$(norm "$t")" || return 1
+  b="$(norm "$1")" || return 1
+  [ "$a" = "$b" ]
+}
+report_unrecorded() { # path kind(worktree|clone|directory)
   has_ctl "$1" && { note "unrecorded path with a control character: $(printf '%s' "$1" | tr -c ' -~' '?')"; return 0; }
-  local n; n="$(norm "$1")" || n="$1"
+  local n reasons=none gd; n="$(norm "$1")" || n="$1"
   [ "$n" = "$top_n" ] && return 0
   grep -qxF -- "$n" "$box/seen" && return 0
   printf '%s\n' "$n" >> "$box/seen"
   out+=("unrecorded $1")
+  if [ "$2" = directory ]; then   # no git evidence exists for it: only a process in it
+    if [ "$lsof_ok" = 0 ]; then reasons=unverifiable:lsof; elif cwd_under "$1" "$n"; then reasons=active:lsof; fi
+  elif gd="$(git_dir_of "$1")"; then
+    git_evidence "$1" "$n" "$gd" '' 0 1
+    [ -z "$ev" ] || reasons="$ev"
+  else reasons=unverifiable:git; fi
+  out+=("evidence $1 kind=$2 group=$(group_of "$1") reasons=$reasons")
 }
 if [ "$log_failed" = 0 ]; then
   if [ "$wt_ok" = 1 ]; then
-    while IFS= read -r w; do report_unrecorded "$w"; done < "$box/wts"
+    while IFS= read -r w; do report_unrecorded "$w" worktree; done < "$box/wts"
   fi
   origin="$(git -C "$top" remote get-url origin 2>/dev/null)"
   for s in ${scans[@]+"${scans[@]}"}; do
     [ -n "$s" ] && [ -d "$s" ] || continue
     for sub in "$s"/*/; do
       sub="${sub%/}"; [ -d "$sub" ] || continue
-      [ "$(git -C "$sub" remote get-url origin 2>/dev/null)" = "$origin" ] && [ -n "$origin" ] || continue
-      report_unrecorded "$sub"
+      mine=0; [ -n "$origin" ] && [ "$(git -C "$sub" remote get-url origin 2>/dev/null)" = "$origin" ] && mine=1
+      if has_ctl "$sub"; then   # not an exact path: dropped; only a clone of this origin ends the run incomplete, as before
+        if [ "$mine" = 1 ]; then report_unrecorded "$sub" clone
+        else echo "role-resources.sh: unrecorded directory with a control character: $(printf '%s' "$sub" | tr -c ' -~' '?')" >&2; fi
+      elif is_checkout "$sub"; then
+        [ "$mine" = 1 ] && report_unrecorded "$sub" clone   # another project's checkout stays unlisted
+      else report_unrecorded "$sub" directory; fi
     done
   done
 fi
