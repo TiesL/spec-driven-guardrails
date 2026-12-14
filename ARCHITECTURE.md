@@ -26777,6 +26777,326 @@ Early signals: `unread:git-dir` that names `refs`, `REBASE_HEAD` or `AUTO_MERGE`
 written); `unverifiable:run` for a path that a copy of a rejected record names (W4 (c)); a Review
 round 4 that counts under OR20 on a finding that W2 names.
 
+### A108 addendum 6 — Design Y, the OR20 redesign step after Review rounds 3 and 4: the view takes the account's three values under one rule, names its ignore file in every case, and a clone's own configuration wins (#1065; PR #1071 Review round 4 finding `cleanup-view-ignore-source-differs-from-account`; amends addendum 4 Q3 point 3, the paragraph of Q5 on the account's ignore file and falsifying check (29), addendum 5 W2 item 4, the falsifying checks and "Violated when"; adds rule Y and no other mechanism) — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14, fresh dispatch for the OR20 step of PR #1071.
+Review round 3 (comment 7697971800, at b15584d) and round 4 (comment 7715809450, at 6d58b47) both
+counted. Append-only: the bytes of A108 and addenda 1-5 stay as history. Where this addendum and
+they differ, this addendum rules for the clauses that Y5 names, and nothing else in them changes.
+Tags: [V] read in this clone at 6d58b47 and not executed; [Q] shown by QA on its git (addendum 5
+W8); [A] a design choice; [U] unverified until the named arm shows it; (recalled) platform
+knowledge not run here. The one new scenario ID is S1134; S1135 stays free (Y6). Decisions 71-83,
+92 and 94 stand and none is reopened. Rule text, `PRD.md`, `policy/`, the profile and
+`ORCHESTRATOR.md` do not change.
+
+#### Y1 — The OR20 record, and the class of each instance
+
+**Why the step is due.** Addendum 3 was the recorded OR20 step after rounds 1 and 2, so the count
+started again after it. Round 3 reported six findings of severity medium or high and counted.
+Round 4 reports one open finding, `cleanup-view-ignore-source-differs-from-account`, severity
+medium, tier W1.1, and counts (W3 item 5). That is two counting rounds in a row. The count starts
+again after this step: Review round 5 is the first round of the new count.
+
+**Does the design change?** Yes, narrowly. Rules L, X (the closed environment and the scope
+probe), H and U (the copy of `info/exclude`), Decision 94 and the tiers W1-W3 stay as they are.
+One clause of addendum 4 is replaced by a closed form (Y2). The finding is a side effect of the
+round-3 fix, as the Reviewer says: rule X closed the account's files, and the view's ignore file
+was then rebuilt from three values by a mechanism. [V] The mechanism is `acct_values` and `vb`
+(`role-resources.sh:454-472`, `:487-512`). It reads each value with `git -C "$top" config` and no
+scope (`:458`, `:467`). For an unset `core.excludesFile` it takes `$XDG_CONFIG_HOME/git/ignore`
+when that variable is absolute, else `$HOME/.config/git/ignore`, when the file exists
+(`:460-461`). It empties a value that is not absolute or holds a control character, `"` or `\`
+(`:463-464`) and then writes no `excludesFile` line (`:465`). `vb` appends the result to every
+view (`:501`) and reads four booleans of the clone's own `config` (`:498-500`), but never its
+`core.excludesFile`, `core.autocrlf`, `core.eol` or an include. The mechanism has four members
+that depart from what the account's own `git status` reads in the clone (the reference of Y2):
+
+| Instance | What differs | Class (OR18) |
+|---|---|---|
+| (a) | the account's `core.excludesFile` is set and cannot be written (relative, empty, `"` or `\`): the view's key stays unset, so git's default fills it, and the account's own git reads no default when the key is set (recalled) | `code` |
+| (b) | `XDG_CONFIG_HOME` is non-empty and relative: git's default is `$XDG_CONFIG_HOME/git/ignore`, and the reporter names `$HOME/.config/git/ignore` | `code` |
+| (c) | the read has no scope, so a value that only the reporter checkout's own local configuration sets crosses to every clone | `code` (ruling below) |
+| (d), found in this step | a clone's own `core.excludesFile`, or an include in its `config`, is what its owner's git reads, and the view carries the account's file in its place | `design` |
+
+**(a) and (b): `code`.** The Reviewer's class stands. A value that cannot be carried is meant to
+give the view nothing (Q3 point 3: "is not a value"; the comment at `:464`), and the code gives it
+git's default, because an unset key means the default. Q3 point 3 says that the reporter names
+"that default path" when git does not find it; for a relative `XDG_CONFIG_HOME` the path that it
+names is another one. Neither needs a decision.
+
+**(c): `code`, and the wording is not the decision.** Q3 point 3 says "three values that it reads
+in its own repository". The decision is the heading of that point, "What crosses from the
+account", and Q5's "The account's own ignore file crosses". The words say where the reporter asks,
+not whose values count: a clone's owner never reads the checkout's local configuration (rule T
+gives every repository its own). Y2 replaces the words so that the question is not asked again.
+
+**(d): `design`.** [V] The path: the account's global ignore file names `scratch.md`; clone D's own
+`config` sets `core.excludesFile` to another file that does not; D holds an untracked
+`scratch.md`. The account's own `git status --porcelain` in D prints `?? scratch.md`, because the
+local key replaces the global one (recalled). `:458` reads the account's value, `:501` writes it
+into D's view, the view's status is empty, no other check keeps D, and D reads `due`. Q5's paragraph
+on the account's ignore file says that a clone's own key not crossing makes the view err toward
+keep; with an account file in the view it errs toward `due`. A Developer who follows Q3 point 3 and Q5 to the letter
+ships this. S1113 arm 7 (`test/cases/s1113_reporter_runs_git_only_in_its_own_repository.sh:257`,
+`:275`) pins the other direction only: a file that only the clone's own key ignores reads `dirty`.
+The instance has the slug of the finding and its tier, W1.1 (W3 item 3).
+
+**One cause.** Q3 point 3 and Q5 state what crosses by mechanism and never state what a crossing
+must achieve. Each member sits in one clause: (a) in the silence about a value that is set and
+cannot be written, (b) in "the reporter writes that default path", (c) in "reads in its own
+repository", (d) in "without it the view errs toward keep". It is Q1's pattern again: a boundary
+stated by listing, one member found per round. Y2 states the guarantee once. The route (OR17) is
+Architect (here), QA, Developer, a fresh Reviewer, because one instance is `design`; (a)-(c) ride
+on it under the same slug. The severity stays the Reviewer's, medium.
+
+#### Y2 — Rule Y [A]
+
+**Rule Y.** The ignore sources of a view are three: the `.gitignore` files of the read work tree
+(data that the account's own git reads too), `<git dir>/info/exclude` (rule U) and at most one
+global file, which is a file that the account's own git also reads in that clone. The reference is
+check 2 of the rule text: `git status --porcelain` run in the clone by the account that cleans, in
+the reporter's environment ("the account's own git"). A view therefore ignores no more than the
+account's own git does, and a file that the account's own git shows as untracked is shown by the
+view.
+
+What crosses stays as Q3 point 3 has it, three values read once per run. These conditions are new:
+
+1. **The account's value of a key** (`core.excludesFile`, `core.autocrlf`, `core.eol`) is the value
+   that wins among the values of scope `system`, `global` and `command`, as git reads them where
+   the reporter runs. A value of scope `local` or `worktree` is the reporter checkout's own, which
+   no clone's owner reads, and never counts. `config --show-scope` names the scope of each value
+   (recalled, git 2.26; the probe of rule X already uses it). *Unset* is exactly the answer "no
+   scope of the account sets the key". A key that is set without a value that the reporter can
+   write exactly is *set, no value*, and so is a read that fails. For the ignore file that is an
+   empty value, a value that is not an absolute path after `--type=path` expansion, and one that
+   holds a control character, `"` or `\`; for the two others it is a value outside the fixed sets
+   of `:469`. The mechanism of the read is the Developer's; (36)-(38) decide.
+2. **The ignore file is always named.** In every view the configuration (its `config` or the
+   reporter's command line, as rule X allows) names `core.excludesFile`. The value is the account's
+   ignore file F or the empty file. F is the account's value when the key has one. When the key is
+   unset, F is git's default for it: `$XDG_CONFIG_HOME/git/ignore` when that variable is set and
+   not empty, else `$HOME/.config/git/ignore` (git-config(1)); a relative result, an unset `HOME`
+   or a name that point 1 excludes is no file. *Set, no value* gives the empty file and never git's
+   default, because the account's own git reads no default when the key is set (recalled). The
+   empty file is `/dev/null` or an empty file of the box ([U], the S1134 premise: a view that names
+   it applies no default although `HOME/.config/git/ignore` exists). A view's git thus finds no
+   ignore file that the reporter did not name.
+3. **The clone's own say.** A clone's `config` is read as data (rule T: that file only, no include,
+   no program) for whether it *names* a key: it holds the key in any form, an empty value included,
+   or it holds any include (`include.path`, `includeIf.*.path`). A `config` that cannot be read as
+   data names every key. Its owner's git then reads that value, or one that the reporter cannot
+   see, so the view takes no value of the account for that key: the empty file for the ignore file,
+   no line for `core.autocrlf` and `core.eol`. The clone's own value still does not cross (Q5): what
+   only it ignores reads `dirty` (R5). `config.worktree` needs no test: it is on no list of rule L,
+   so a clone that holds one is kept before this matters.
+4. **Unchanged.** The four booleans of P2 point 2 stay the only values that cross from the read
+   repository. A linked worktree of the reporter's checkout is read in place with its own git and
+   is no view.
+
+**Why it holds.** Take a clone D. If D's `config` names the ignore key or an include, its view
+reads no global file. Otherwise the account's own git reads, in D, the account's value of the key
+or, when that is unset, git's default, and the view reads that same file, or the empty file when
+the reporter cannot write the name exactly. In every case the global file of the view is the
+account's own git's file, or none. Rule X is untouched: a path and two plain values are data and
+name no program, and a clone's `config` is read as data, as the four booleans already are.
+
+**Cost, stated.** A clone whose `config` names a key or holds an include, and an account whose
+ignore file cannot be written exactly, read `dirty` for a file that only the account's ignore file
+ignores. That is a false keep (R5, W2 item 1).
+
+**Strongest argument against** (decided [A]). The reporter now owns a copy of git's rule for the
+default ignore file, and a git that changes the rule makes the copy wrong without a signal. The
+alternative is to leave the key unset where no scope and no clone names it and let the view's git
+compute the default from the same environment. That needs no copy, and Y3 rejects it: the guarantee
+would then hold only on a git that finds the default under rule X's variables, which QA showed on
+one git [Q] and a design cannot promise for another. The copy is two lines, and S1131 runs C and D
+and the arms of Y6 go red on a git that disagrees.
+
+Vocabulary of the `codebase-design` skill: the account's values stay one small piece of data that
+the evidence Module computes once per run; `vb` gains one question about the clone; the Interface
+(verdicts, reason words) does not change and no Seam moves. Deletion test: delete rule Y and Q3
+point 3 and Q5 are again mechanisms without a guarantee.
+
+#### Y3 — Rejected [A]
+
+- *Leave the key unset where no scope and no clone names it.* The view's git would compute the
+  default itself. Rejected (see "Strongest argument against"): the guarantee would depend on a
+  lookup that the reporter does not make, and a key that is sometimes named and sometimes not gives
+  two kinds of view to test. One statement without a condition is what a check can hold.
+- *Read the account's values in a scratch repository, so that no local scope exists.* Simpler to
+  state. Rejected: a conditional include of the account (`includeIf "gitdir:..."`) is then judged
+  at a path under the box, where no clone sits, and not where the reporter and its sibling clones
+  sit. R18 narrows with the read in the checkout; it would widen.
+- *Carry the checkout's local scope as well.* That is (c).
+- *Follow a clone's includes as data.* An include path of a clone is a path in an untrusted file;
+  following it reads a second untrusted file, which rule T does not allow a view to do. Such a clone
+  reads `dirty`.
+- *Let the three values never cross.* Every clean clone with a file that the account's ignore file
+  hides would read `dirty`, and every cleanup would be held back (S1131's counterexample).
+
+#### Y4 — Residuals [A]
+
+- **R18, a conditional include of the account.** The account's values are judged where the
+  reporter runs. If the account's system or global file sets one of the three keys under a
+  conditional include (`gitdir:`, `onbranch:`, `hasconfig:`) and a clone matches that include
+  differently from the reporter's checkout, the account's own git reads another value in that clone
+  than the view does, and the view can hide a file that the account's git shows. The trigger needs
+  that include, a clone that matches it differently, and a file that only one of the two ignore
+  files names. A clone's `config` is not read to find out (rule T).
+- **R19, conversions.** `core.autocrlf`, `core.eol`, the account's default global attributes file
+  (the view's git still reads `git/attributes` under `XDG_CONFIG_HOME` or `HOME`; an attributes
+  file names no program without a definition, which rule X removed) and the `.gitattributes` of the
+  work tree select conversions. A conversion can hide only a difference that it calls equal: line
+  endings, a text encoding, an `$Id$` expansion. It never hides a difference of content. So a view
+  can read clean a file that the account's own git reads modified, when the whole difference is of
+  that form, and `due` can follow. Rule Y applies its conditions to the two keys; the attributes
+  files stay as they are.
+- **R5, narrowed.** What stays in R5 is as Q5 wrote it, and a clone whose `config` names a key or
+  holds an include gets no account ignore file (Y2 point 3), a false keep.
+
+R18 and R19 are accepted by this addendum as [A], as R15-R17 were, and the maintainer is asked to
+confirm them (Y8). Addendum 5 W2 item 4 reads "... R17 among them, and R18 and R19 of addendum 6"
+while this stands; an objection by the maintainer reopens Y4 and nothing else.
+
+#### Y5 — Corrections to addenda 4 and 5
+
+Each replaces only the clause named.
+- **Q3 point 3** (what crosses, and the default): replaced by Y2 points 1-3. Its last sentence, that
+  the default ignore file "applies when git still finds it" and that the reporter writes that
+  default path "if git does not", is withdrawn: no view depends on what its git finds. The words
+  "that it reads in its own repository" are withdrawn: the values are the account's (Y1).
+- **Q5, the paragraph on the account's ignore file** ("The account's own ignore file crosses under
+  Q3 point 3 ..." to "... errs toward keep."): replaced by this. The account's ignore file crosses
+  under rule Y and only where the account's own git reads it in that clone. `core.excludesFile` of
+  the read repository's own `config` does not cross as a value, and a clone that names the key, or
+  holds an include, gets no account ignore file (Y2 point 3). The paragraph on R5 after it stands.
+- **Q8, the line on P2 point 2:** the view's configuration names `core.excludesFile` in every view
+  and holds `core.autocrlf` and `core.eol` only under Y2.
+- **Falsifying check (29)** reads: a file that only `info/exclude` ignores gives `dirty`, or an
+  unignored untracked file does not. The account's ignore file is held by (36)-(38).
+- **S1131:** its premise lines about the default ignore file become information that the case
+  prints, not a premise of the build. No run of it changes. S1113 arm 7 stays as it is.
+- **The comment at `role-resources.sh:464`** ("errs toward keep") becomes true under Y2 point 2.
+
+#### Y6 — What QA pins [A]
+
+IDs come from S1134-S1135 only. One new scenario, **S1134** (`Covers: F89, F90`), in a case file of
+its own; S1135 stays free. The static check, the sync of cases to `TEST-SCENARIOS.md` and the list
+of S1109 take the new case. QA may put the arms into S1131 instead; the arms and the oracle are the
+same either way. Each arm marked red is red at 6d58b47 by design and QA confirms that by running
+it; the controls are green by design. Every arm keeps the case-local `TMPDIR` witness of S1109.
+
+**The oracle is the account's own git.** Each arm prints a premise line: `git status --porcelain
+--untracked-files=normal --ignore-submodules=all`, run in the clone with the `HOME`,
+`XDG_CONFIG_HOME` and `GIT_CONFIG_*` of the reporter's run, prints `?? <file>` (or ` M <file>` for
+a conversion arm). The arm fails with `premise broken` otherwise. This is the comparison that the
+finding is about: without it an arm shows that a clone reads `dirty`, not that its owner's status
+would.
+
+Arms, one clone each, otherwise `due` (a merged item, the reporter's own session):
+1. (a), red: the account's `core.excludesFile` is a relative path; separately it is empty;
+   separately an absolute path that holds `"`, and one that holds `\`. Each value names a file that
+   does not name the untracked file, and `HOME/.config/git/ignore` names it, so that the account's
+   own status prints it. Expected `keep ... dirty`.
+2. (b), red: a non-empty relative `XDG_CONFIG_HOME`, and `HOME/.config/git/ignore` names the file.
+   Expected `keep ... dirty`.
+3. (c), red: `core.excludesFile` set only in the reporter checkout's own local configuration, to an
+   absolute file that names the untracked file. Expected `keep ... dirty`. The same for
+   `core.autocrlf=true` in that local configuration and a clone file that differs from its blob in
+   line endings only.
+4. (d), red: the clone's own `config` sets `core.excludesFile` to another file while the account's
+   global file names the untracked file; the same with an `include.path` in the clone's `config`
+   whose file sets the key; the same for `core.autocrlf` (account `true`, clone's own `false`, a
+   CRLF-only difference). Expected `keep ... dirty`.
+5. Controls, green: an absolute clean value crosses (S1131 run A); the default under `HOME` and the
+   default under an absolute `XDG_CONFIG_HOME` cross (runs C and D); a value of scope `system`
+   (`GIT_CONFIG_SYSTEM`) and one of scope `command` (`GIT_CONFIG_COUNT`) cross; with no account
+   configuration the file reads `dirty` (run B); a clone's own `core.excludesFile` still leaves what
+   only it ignores `dirty` (S1113 arm 7). Each crossing control is `due`.
+
+Not asserted: a clone whose `config` holds an include that sets none of the three keys (Y2 point 3
+reads it `dirty`; a later design may follow includes); how the reporter names the empty file;
+`core.eol` (W2 item 3); the order of reasons beyond the tokens.
+
+Counterexamples: a reporter that leaves the key unset when a value does not cross; one that names
+`$HOME/.config/git/ignore` while `XDG_CONFIG_HOME` is non-empty; one that reads the checkout's local
+scope; one that carries the account's file for a clone whose own configuration names the key; one
+that never carries the account's file (S1131 run A and runs C and D red).
+
+#### Y7 — What the Developer builds [A]
+
+About 30 lines in `role-resources.sh`, one file. `acct_values`: the read by scope, git's default by
+the documented rule, the empty file, the two plain values. `vb`: the per-clone question whether the
+clone's `config` names a key or holds an include (three states, set, unset and unreadable; unreadable
+counts as set), and the key named in every view. The header comment gains rule Y in the style of
+T, C, I, R, G, L, X, H and U, and the comment at `:464` is corrected. Hint, not a requirement: a
+value with a tab or a newline is a control character and no value, so the first tab of a
+`--show-scope` line splits scope from value safely. CHANGELOG: the #1065 line gains one clause for
+rule Y and S1134. Not changed: `role-process.sh`, rule text, profile, `ORCHESTRATOR.md`,
+`policy/`, `pipeline-log-fields.sh`, `CHANGES.md`, `PRD.md`, and the case files, fixtures and shim
+abilities (QA's scope). Checks (OR48) as in W7: the cases that QA's report names, the full
+`./check` at most once, S1109 once before the last promotion, the live probe of Q10 (OR46(a))
+unchanged.
+
+#### Y8 — Review round 5, AC consistency, reserved for the maintainer, effort
+
+**Review round 5.** The brief is W5's with these changes. The open slug is
+`cleanup-view-ignore-source-differs-from-account`, by link to comment 7715809450 and with no
+summary. Y is read first for the ignore source, then Q3 and Q5 only where Y points. W1 items 1 and
+3 and W3 are the tiers. A case that Y2 lists as a cost (a clone with a key or an include reads
+`dirty`) is a false keep, W2 item 1. The security trigger list applies; the untrusted input here is
+a clone's `config`, read as data for the names of keys (no value of it is used), and the account's
+path, written into a configuration file between quotes.
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and `out/issue-1065-body.md`. None is
+contradicted or narrowed: rule Y turns some `due` into `keep ... dirty` and never the other way,
+so AC1, AC4, AC6 and AC12 hold. AC10: [V] the `config` of the pipeline clone of this item names none
+of the three keys and holds no include (read at 6d58b47), so its view still carries the account's
+values and rule U's `out/` pattern, and the launcher's role clones (`git clone --no-local`,
+`role-process.sh:625`) hold none either. The live probe of Q10 stays.
+
+**Reserved for the maintainer (OR43).** One batched question, two parts. This addendum takes the
+recommended answer as [A] until the maintainer answers; an objection reopens Y4 only.
+1. **R18.** Options: (A) accept as written [recommended]; (B) the account's three values do not
+   cross at all when the account's system or global file holds any `includeIf` key, at the cost of
+   a false keep for every such account; (C) judge the include per clone, which needs git on the
+   clone's own configuration, and rule T forbids that. Strongest argument against A: W3 item 3
+   says that a false `due` is never W2, and A leaves one narrow path to it. Against B: accounts
+   that use `includeIf` for an identity, not for ignore rules, are the common case, and B would
+   hold back every cleanup of theirs.
+2. **R19.** Options: (A) accept [recommended]; (B) carry `core.attributesFile`, or its default,
+   under the same conditions (about 10 lines and one arm). Strongest argument against A: a file
+   whose only change is its line endings can read clean and `due`. Against B: "none" is not the
+   keep direction for attributes (an attribute can switch a conversion off as well as on), so B
+   must carry the same file, and the gain is a difference of form only.
+
+**Effort.** QA: small (one scenario; fixture abilities for a relative `XDG_CONFIG_HOME`, a path
+with `"`, a local configuration in the reporter's checkout and an oracle run). Developer: small.
+Reviewer: medium; W1 items 1 and 3 are the scope; the security trigger list applies.
+
+**Falsifying check** (adds to (1)-(35)). The design is wrong if, on fixtures: (36) a clone reads
+`due` while the account's own `git status --porcelain` in it prints a file that the view did not,
+and the only reason is an ignore file or a conversion value that the account's own git does not
+read in that clone: an account `core.excludesFile` that is set and cannot be written (relative,
+empty, `"`, `\`), or a non-empty relative `XDG_CONFIG_HOME`, with `HOME/.config/git/ignore`
+naming the file; a value that only the reporter checkout's local configuration sets (an ignore file
+or `core.autocrlf`); or a clone whose own `config` names the key or holds an include while the
+account's value names the file; (37) a view's git reads an ignore file that the reporter did not
+name: a view without a `core.excludesFile` line, or a set key that did not cross leaving git's
+default in place; (38) the account's ignore file, as a clean absolute value, as the default under
+`HOME` or under an absolute `XDG_CONFIG_HOME`, or as a value of scope `system` or `command`, does
+not reach a clone whose own configuration names nothing, so that a clean clone with a file that only
+it ignores reads `dirty`.
+
+**Violated when** (adds to addenda 1-5). A clone is removed while the account's own `git status`
+shows a file that its view hid with a file that the account's git does not read there; a view's
+git reads an ignore file that the reporter did not name.
+
+Early signals: a view without a `core.excludesFile` line (rule Y not built as written); an S1134
+premise line that no longer prints the file (the arm shows nothing); `dirty` on a clone whose own
+`config` holds an include or one of the three keys (Y2's cost, R5); a Review round 5 that counts
+under OR20 on a finding that Y2 lists as a cost or Y4 as a residual.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
