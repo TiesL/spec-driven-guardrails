@@ -242,6 +242,22 @@ def concurrency(delta):
         Path(path).write_text(json.dumps(state))
 
 
+def read_receipt(path):
+    """A89 addendum 3 R2: the one S570 receipt reader. Returns the record (a JSON
+    object with integer pids (two), pgid and child_pgid) or None; never raises."""
+    try:
+        record = json.loads(Path(path).read_bytes().decode('utf-8'))
+    except (OSError, ValueError):
+        return None
+    def integer(value):
+        return isinstance(value, int) and not isinstance(value, bool)
+    if not (isinstance(record, dict) and isinstance(record.get('pids'), list)
+            and len(record['pids']) == 2 and all(integer(p) for p in record['pids'])
+            and integer(record.get('pgid')) and integer(record.get('child_pgid'))):
+        return None
+    return record
+
+
 def serve():
     args = sys.argv[2:]
     if args[:2] == ['pr', 'view']:
@@ -345,9 +361,14 @@ while time.monotonic() < end:
                 staged.write_text({'empty': '', 'partial': text[:len(text) // 2]}[fault['receipt']])
                 os.replace(staged, log + '.pids')
             else:
-                Path(os.environ['EPIC_LOG'] + '.pids').write_text(json.dumps(
+                # A89 addendum 3 R1: publish whole. Write a temporary file in the
+                # same directory, then rename it, so a reader sees no receipt or
+                # the complete record. The S570 arm removes the temporary name.
+                staged = Path(log + '.pids-staged')
+                staged.write_text(json.dumps(
                     {'pids': [os.getpid(), child.pid], 'pgid': os.getpgrp(),
                      'child_pgid': os.getpgid(child.pid)}))
+                os.replace(staged, log + '.pids')
             if early_exit:
                 # Exit successfully while the detached child keeps both response
                 # pipes open; the live-parent cleanup arm cannot catch this case.
@@ -938,7 +959,8 @@ def scenario(n, t):
             ready = Path(t.env['EPIC_LOG'] + '.orphan-ready')
             returned = Path(t.env['EPIC_LOG'] + '.gate-returned')
             injected = (Path(t.env['EPIC_LOG'] + '.pids-full'), Path(t.env['EPIC_LOG'] + '.pids-injected'))
-            for marker_file in (receipt, orphan, ready, returned) + injected:
+            staged = Path(t.env['EPIC_LOG'] + '.pids-staged')
+            for marker_file in (receipt, orphan, ready, returned, staged) + injected:
                 marker_file.unlink(missing_ok=True)
             groups = []
             supervisor = (os.getpid(), os.getpgrp())
@@ -953,8 +975,9 @@ def scenario(n, t):
                 returned.touch()
                 if not receipt.exists():
                     t.failures.append(label + ': injection not reached')
+                elif (record := read_receipt(receipt)) is None:
+                    t.failures.append(label + ': receipt unreadable (check)')
                 else:
-                    record = json.loads(receipt.read_text())
                     groups = [record['pgid'], record['child_pgid']]
                     assert groups == record['pids'] and groups[0] != groups[1]
                     assert os.getpgrp() not in groups, 'fixture must own separate groups'
@@ -998,8 +1021,11 @@ def scenario(n, t):
             finally:
                 # A RED regression must not leak its deliberately hung processes.
                 if receipt.exists() and not groups:
-                    record = json.loads(receipt.read_text())
-                    groups = [record['pgid'], record['child_pgid']]
+                    record = read_receipt(receipt)
+                    if record is None:
+                        t.failures.append(label + ': receipt unreadable (cleanup)')
+                    else:
+                        groups = [record['pgid'], record['child_pgid']]
                 if sentinel.poll() is None:
                     sentinel.kill()
                 sentinel.wait()
