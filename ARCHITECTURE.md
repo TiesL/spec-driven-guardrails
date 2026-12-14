@@ -25128,9 +25128,14 @@ launcher's shape.
   1. Kept, with `role-clone:lock` and not `active:lock`: `index.lock`, `HEAD.lock`,
      `refs/heads/x.lock` and `packed-refs.lock` in the role clone's `.git`.
   2. `due`: a lock in `<run>/tmp`, in the role clone's `.git/codex-role-tmp/`, in
-     `<run>/inputs/`; a lock-named file, tracked and untracked, in the role clone's working
-     tree (`Cargo.lock`); a repository that a tool made inside `<run>/tmp` with an
-     `index.lock` of its own; a link at `<run>` or at `clone` to a directory that holds a lock.
+     `<run>/inputs/`; a lock-named file in the role clone's working tree (`Cargo.lock`) that is
+     tracked and unmodified, or untracked and ignored; a repository that a tool made inside
+     `<run>/tmp` with an `index.lock` of its own; a link at `<run>` or at `clone` to a
+     directory that holds a lock. Kept with `role-clone:dirty`, and neither `role-clone:lock`
+     nor `active:lock`: an untracked lock-named file in the working tree that nothing ignores.
+     It is no git lock (the `lock` probe searches `<role clone>/.git` only), but N3 point 3
+     counts every untracked file as dirty, and an unignored untracked lockfile is unsaved work.
+     N3 point 3 is the design; this row follows it.
   3. With `RR_FIND_MODE=fail`: `unverifiable:role-clone`, the run `incomplete`.
   The existing rows stay green unchanged: their paths hold no `clone` directory.
 - **S1100** (unrecorded evidence). An unrecorded clone with a dirty role clone, one with an
