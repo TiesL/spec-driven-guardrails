@@ -437,7 +437,7 @@ class Lab(object):
             if git("cat-file", "-e", commit + "^{commit}", cwd=ROOT, env=g, ok=False).returncode != 0:
                 raise Stop("setup: this checkout lacks the real-PR commits; the matrix needs full history")
         head = git("rev-parse", "HEAD", cwd=ROOT, env=g).stdout.decode().strip()
-        git("clone", "-q", "--shared", "--no-checkout", ROOT, self.src, env=g)
+        git("clone", "-q", "--shared", "--no-checkout", "-c", "maintenance.auto=false", "-c", "gc.auto=0", ROOT, self.src, env=g)
         git("checkout", "-q", "-B", "main", head, cwd=self.src, env=g)
         changed = git("diff", "--name-only", "-z", "HEAD", cwd=ROOT, env=g).stdout.split(b"\0")
         others = git("ls-files", "-z", "--others", "--exclude-standard", cwd=ROOT, env=g).stdout.split(b"\0")
