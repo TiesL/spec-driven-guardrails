@@ -49,7 +49,8 @@ A = '51178851a1f6fba76e87d046788339c02f874f03'
 # their sha256 at X and changes nothing else in this file. Any later edit of
 # a file repeats step 2. role-contracts/SKILL.md keeps role_contracts_assert.
 ORDINARY_SOURCE_SHA256 = {
-    'skills/model-choice/SKILL.md': '5a9f32c932989df06d956d162a243c060af485015416ad5bfc8c1cc656263a48',
+    # #1047 (A96 addendum 1, Decision 9; D9 step 2): re-pinned to the bytes at Review-approved head 9df481870edb5d2ba236465bb9e39600cdee4eec (previous 5a9f32c9...).
+    'skills/model-choice/SKILL.md': 'f13c2fb189df15c4731d8693a060fdcf224f0be841770533884a8b550430f8dd',
     # #931 (A90 addendum 4): re-pinned to the bytes at approved source head eefce0a3dbe81efe13024015470dd5ce8f0797a3.
     'lib/model-record.sh': '5007de87d84d8802c2ea5d1caf661f492693caa732240ecb67c10a16163e943a',
     'skills/pre-merge-review/model-record-emit.sh': 'c9bee449d1f55c1c584eb8288d7d78a75f13a790c4ea339e458d46a0a99553e0',

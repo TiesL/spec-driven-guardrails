@@ -21,7 +21,8 @@ from whichever model handled a previous stage, and state that judgment as a
 floor score: the lowest score in the tracked score table you judge enough
 for this job. Evidence: a choice is eligible when its exact table entry
 scores at least the floor score. Cost: among the eligible choices, take the
-cheapest; cost stays a recorded judgment, because the repository holds no
+cheapest (for Review, after the provider order under "Per-stage floors");
+cost stays a recorded judgment, because the repository holds no
 price table (a smaller model and a lower effort are usually cheaper).
 
 No fixed rubric. The floor is a per-task judgment call, the same as the
@@ -93,7 +94,7 @@ records as `launch-effort`. Equal scores do not clear. The same model at
 another effort does not count, whatever its score: it has the same training
 data and so the same blind spots, which is what a Review exists to get
 past. Two runtime ids mapped to one table model are one model. Among the
-choices that clear, take the cheapest.
+choices that clear, take the cheapest of the provider chosen below.
 
 When a lookup finds no entry (an unmapped id, a missing or duplicated row,
 an invalid table), or no available model clears the comparison, refer the
@@ -103,14 +104,21 @@ the maintainer's decision names that decision in its `floor-basis`; the
 gate's `floor not met` finding stays beside it, because the decision does
 not change the pair.
 
-Either provider may review when its model clears. When the author's
-provider has no model that clears, the other provider's model reviews.
+For Review, provider comes before cost. Among the choices that clear, take
+the cheapest of a provider other than Implementation's (the table's Provider
+column), whatever the author's capability. Only when no other provider is
+available that clears (its runtime is at its usage limit, it is not set up
+for the project, the maintainer has reserved it for other work, or none of
+its choices clears) take the cheapest clearing choice of Implementation's
+provider, and say why in `floor-basis`. This is a preference, never a floor
+or a referral: a same-provider Review that clears passes the gate, and the
+referral grounds above stay the only ones.
 
 **Diversity preferences.** Authors (Developer, QA) should run on a less
-capable model than the Review will. An author already on a capable model of
-one provider is reviewed by a more capable model of the other provider.
-These are preferences, not floors: each stage's own floor and the
-cheapest-clearing rule stay unchanged.
+capable model than the Review will. Review prefers a provider other than
+Implementation's (above). These are preferences, not floors: each stage's
+own floor is unchanged, and cost decides among the clearing choices, for
+Review within the provider the order above selects.
 
 **Scope.** This comparison governs ordinary Review. The A54 D3 temporary
 decision panel keeps `>=` on the same table (`role-contracts`, "Independent
@@ -172,8 +180,9 @@ Review marker, one sentence of free text (#392):
 `floor-basis` is one sentence of free text on why this choice clears
 Implementation's: name both runtime ids, their table rows and efforts (or
 `unrecorded`), both scores, and whether the two are the same provider or the
-other provider, for example "claude-x high 50 against claude-y high 45, same
-provider". A Review that proceeds on the maintainer's decision also names
+other provider; a same-provider sentence also says why no other provider was
+available, for example "claude-x high 50 against claude-y high 45, same
+provider: the other provider is at its usage limit". A Review that proceeds on the maintainer's decision also names
 that decision. A human weighs that sentence; the gate never reads it, only that
 it is present. It may not contain a double quote, `<`, `>` or a control
 character such as a newline; the emitter also refuses the extended controls

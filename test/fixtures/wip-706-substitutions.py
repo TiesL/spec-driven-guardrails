@@ -49,6 +49,8 @@ AMENDMENTS_762 = json.loads(Path(__file__).with_name('backlog-762-substitutions.
 # #981 (A93 addendum 1): the Shared D6 sentence, OR46(e) and OR48(2) carry D6's condition and exception,
 # the OR46 and OR48 covered_by cells name OB105 and OB106, and the scenario file gains both. Literal JSON.
 AMENDMENTS_981 = json.loads(Path(__file__).with_name('backlog-981-substitutions.json').read_text())['changes']
+# #1047 (A96 addendum 1, Decisions 6-7): the OR28 and OR39 literals; sits directly before #981, which stays last.
+AMENDMENTS_1047 = json.loads(Path(__file__).with_name('backlog-1047-substitutions.json').read_text())['changes']
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (782, AMENDMENTS_782), (787, AMENDMENTS_787),
                    (684, AMENDMENTS_684), (698, AMENDMENTS_698),
@@ -57,6 +59,7 @@ AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (699, AMENDMENTS_699), (953, AMENDMENTS_953),
                    (988, AMENDMENTS_988),
                    (762, AMENDMENTS_762),
+                   (1047, AMENDMENTS_1047),
                    (981, AMENDMENTS_981))
 
 

@@ -501,19 +501,28 @@ the shared parser warns if it has no `Applies if`.
   Planning, Test authoring, Implementation, Review) — not only at review?
 - **Default:** yes
 - **Applies if:** always
-- **Meaning version:** 3 — #735 (A95-A97; epic #907): the score table
-  drives the choice. Each floor is stated as a floor score against
+- **Meaning version:** 4 — #1047 (A96 addendum 1): for Review, provider
+  comes before cost. A clearing choice of a provider other than
+  Implementation's is taken before a cheaper one of Implementation's
+  provider; a same-provider Review's `floor-basis` says why no other
+  provider was available. v3 (#735, A95-A97; epic #907) made the score
+  table drive the choice: each floor is stated as a floor score against
   `policy/MODEL-SCORES.md`, the evidence is the table's exact entry for the
   model and the effort, and an effort counts only where the dispatch set it
   (`launch-effort`). v2 (#424) had taken effort out of the marker. A project
-  that answered under v2 or v1 is re-surfaced to re-confirm (#254).
+  that answered under v3, v2 or v1 is re-surfaced to re-confirm (#254).
 - **Yes means:** each stage's floor is assessed on that stage's own
   demands, never inherited from a previous stage's model, and stated as a
   floor score against the tracked score table; no skill or rule fixes a
   model, tier or score, so the rule doesn't go stale as new models ship. A
   choice is eligible when its exact table entry (model and effort) scores at
   least the floor score; among those, cost decides: the cheapest choice that
-  clears it. Model and effort are an estimate per job, trading quality
+  clears it. For Review, provider comes first: a clearing choice of a
+  provider other than Implementation's is taken before a cheaper one of
+  Implementation's provider. When no other provider is available that
+  clears, the cheapest clearing choice of Implementation's provider reviews
+  and its `floor-basis` says why. This is a preference: never a referral,
+  never a floor. Model and effort are an estimate per job, trading quality
   against token efficiency, not fixed per role. Review's floor score is
   Implementation's looked-up score, which the Review must beat strictly on a
   different table model (#699); authors (Developer, QA) should run on a

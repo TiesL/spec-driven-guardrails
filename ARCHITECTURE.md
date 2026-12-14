@@ -15814,6 +15814,13 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   settings (A61 addendum 1) is the wrapper's, not the launcher's.
   Because no settings source is cut off, the project's hooks (git-guardrails,
   merge guard) run in every Claude child.
+  *Amended by A69 addendum 5 (#1069):* `--setting-sources project` moves from
+  the never-passed list to every Claude child's command line, so only the
+  project's settings file (plus `--settings` and managed settings) loads; the
+  project's hooks still run. The user-file half of the next bullet no longer
+  holds for a Claude child. *Amended by A69 addendum 6 (#1069):* a variable
+  that the dropped sources' `env` names is also removed from the Claude
+  child's inherited environment.
   - What the profile is not (disclosed in the docs). Claude merges `allow`
     rules from the user's and the project's settings files with these, so the
     effective allowlist can be wider; the `deny` items win over any allow and
@@ -16290,6 +16297,274 @@ role runs only, and Claude parity is a separate backlog item.
 #### A69 addendum 4 (Architect, Planning, 2026-12-06): one `-c` pair for the effort (#735 N1)
 
 Amends addendum 3's "Decision: the Codex launch" and its never-passed list. The Codex child starts as `codex-role-launch.sh -- codex exec -m <id> -c model_reasoning_effort=<label> <profile flags> --json -o <run>/report.md -`. `-c` is passed exactly once, only as that pair, with the run's effort. Every other `-c` or `--config` stays never-passed. The decision, the reason, the oracle and the docs sentence are in A97 addendum 4.
+
+#### A69 addendum 5 (Architect, Planning, 2026-12-13): a Claude role child loads only the project's settings (#1069; F91; Decisions 85 and 86; amends A69 "Permission profile")
+
+Status: PROPOSAL. Why an addendum and no new number: the change is one
+argument on the command line that A69 owns, and it reverses one item of A69's
+never-passed list and one sentence of its disclosure. A reader of A69 must
+find it there (Locality); a separate A110 would split one Module's command
+line over two entries. A110-A111 stay unused.
+
+- **Decision: where the flag goes.** `role-process.sh`'s `cmd_supervise` is
+  the one place that builds a Claude child's command line, for `launch` and
+  `resume` alike. Both of its `claude -p ...` forms get
+  `--setting-sources project` (Decision 86), once, in the fixed head of the
+  command line (before the profile flags, so it can never be read as a value
+  of the variadic `--allowedTools`/`--disallowedTools`). The Developer keeps
+  the two forms from diverging: the flag is written once, as part of what the
+  two forms share, not copied into each branch. The Module's Interface does
+  not change: no new verb, option, environment variable, `meta` key or digest
+  field. It is a constant of the runtime adapter, not a launch field, so a
+  `resume` of a run started before this change also gets it (narrower, never
+  wider). Not in `process-profiles.tsv` (its rows are out of scope, the value
+  is per runtime and not per role, and S748 keeps the file free of it); not in
+  `route-child.sh` (A61: it passes the child's arguments byte for byte and
+  never adds `--setting-sources`; unchanged); not on the Codex command line.
+  Deletion test: no new Module, wrapper or second launch path; the change is
+  one argument inside the existing Claude adapter.
+- **Fail closed (AC6).** The flag travels in the child's own argv, so no
+  session can start without it: there is no version pre-check, no retry
+  without the flag and no fallback (each would be the path that runs the role
+  with user settings). [V] Claude Code 2.1.346 exits 1 before any session
+  output on an unknown option (`error: unknown option '--no-such-flag-1069'`)
+  and on a bad value (`Error processing --setting-sources: Invalid setting
+  source: bogus. Valid options are: user, project, local`). The existing
+  classification then gives `failed reason=exit` with the last `stderr.log`
+  lines as evidence (A69 step 4). Limit: exit 2, 3 or 4 with an empty
+  `stream.jsonl` is classified `halt wrapper-exit=<n>` (A69 step 3, the
+  wrapper's codes), so a CLI that rejected the flag with one of those codes
+  would surface as a halt, still with nothing run. The real CLI uses 1.
+- **`route-child.sh` (AC4), unchanged.** [V] On 2.1.346 a `--settings` value
+  still loads under `--setting-sources project` (probe: an inline
+  `{"permissions":{"defaultMode":"dontAsk"}}` set the init event's
+  `permissionMode` to `dontAsk`), and so do managed settings, which
+  `--setting-sources` does not cover. The wrapper's decision reads the
+  project's `.claude/settings.json` link, which is the `project` source the
+  child still loads: a linked project gets `git-guardrails` from that file, an
+  unlinked one gets the wrapper's `--settings` kill hook, exactly as before.
+  The wrapper's settings `env` checks keep reading the user file and
+  `.claude/settings.local.json` (stricter than needed, unchanged on purpose).
+- **What the child loads, recorded (AC8).** Probe, Claude Code 2.1.346,
+  2026-12-13, no network: `claude -p` in a trusted temporary git project with
+  a planted temporary `HOME` (user `CLAUDE.md`, `~/.claude/rules/*.md`, user
+  skill, agent and command, a user settings file with a hook, allow, deny,
+  `env` and `defaultMode`, a user-scope MCP server in `~/.claude.json`, and a
+  `.claude/settings.local.json` setting `defaultMode`), an API key and
+  `ANTHROPIC_BASE_URL` pointing to a loopback stub that recorded each request
+  body and answered 400. Compared: the init event and the request bodies.
+
+  | Input | all sources (today) | `--setting-sources project` |
+  | --- | --- | --- |
+  | user `~/.claude/CLAUDE.md` | loaded | not loaded |
+  | user `~/.claude/rules/*.md` | loaded | not loaded |
+  | user skills, agents, commands (`~/.claude/skills`, `agents`, `commands`) | loaded | not loaded |
+  | user-scope MCP server (`~/.claude.json`) | started (`source: user`) | absent from `mcp_servers` |
+  | `.claude/settings.local.json` | loaded (`permissionMode: plan`) | not loaded (`default`) |
+  | project `CLAUDE.md` | loaded | loaded |
+  | `--settings` value | — | loaded |
+  | built-in plugins (`cc-plugin-*@builtin`) | loaded | loaded |
+
+  Not shown by this probe: claude.ai connectors (they come from the claude.ai
+  login, not from a settings file, and API-key auth disables them, so they
+  are expected to still load in a logged-in role child: unverified); auto
+  memory under `~/.claude/projects/<project>/memory` (the probe run did not
+  complete: unknown); user hooks, allow, deny and `env` taking effect and
+  user-enabled plugins (they need a tool call or an installed plugin: AC2 and
+  AC3 check them). The record changes no behavior. Consequence worth knowing:
+  user rules such as a language rule no longer reach a role child, so a brief
+  carries what the role must follow.
+- **Version requirement (AC5).** A `claude` whose `--setting-sources`
+  accepts `project`: verified on 2.1.346 (help text and the probe above);
+  Discovery found the flag in every installed version, 2.1.334 through
+  2.1.346. No minimum is pinned in code; an older CLI fails closed as above.
+- **Trade-off (Decision 85, AC5).** User-level deny rules and user hooks no
+  longer apply to a Claude role child, and neither do local settings. Its
+  permission surface is the role's profile, the project's settings file
+  (`git-guardrails`), the wrapper's `--settings` kill hook where no project
+  hook is linked, and managed settings. A69's disclosure bullet changes: the
+  effective allowlist can still be wider than the profile through the
+  project's own settings file, no longer through the user's or the local
+  file. The profile still prevents accidents and is not a security boundary.
+  No launch warning.
+- **Docs (AC5) and notice (AC7).** `docs/model-routing.md`, section
+  "Permission profile": the disclosure paragraph names the loaded sources,
+  the trade-off, "not a security boundary" and the version requirement, and
+  drops "Because no settings source is cut off" and the user-file half of the
+  merge sentence; "Launching a role" names the flag where it shows the Claude
+  command line. The adopter notice is one `CHANGELOG.md` bullet under
+  `## Unreleased` (OR42, A20 rule): adopters get the change through the shared
+  checkout with no choice to make (Decision 85 has no opt-out), so there is no
+  `CHANGES.md` entry and no meaning-version bump. It states the change, the
+  trade-off and the version requirement.
+- **Seams for QA (behavior, not implementation).**
+  1. AC1: the argv of the PATH `claude` stub (existing `role-process-helpers.sh`
+     seam) for `launch` and `resume`: `--setting-sources` occurs exactly once,
+     followed by `project`, no `--setting-sources=` form; the Codex child's
+     argv (through `codex-role-launch.sh`) has none.
+  2. AC4, argv half: the real `route-child.sh` with the stub, in a project
+     that links SDG's settings and in one that does not: the flag still once,
+     the kill-hook `--settings` pair only in the unlinked one.
+  3. AC6: a PATH `claude` stub that, when its argv holds `--setting-sources`,
+     prints a usage error to stderr, writes no stdout and exits 1; `wait`
+     prints `failed reason=exit` with that error in the evidence, and the
+     stub's call log shows exactly one call, carrying the flag.
+  4. AC2, AC3, AC4 guard half: these need the real CLI, so they are behavior
+     evidence (OR48(1)), not a `./check` case (CI has no `claude`). Seam: Claude
+     Code's own user-settings location (`HOME` or `CLAUDE_CONFIG_DIR`) as the
+     adapter for a planted user settings file; observables in the child's
+     `stream.jsonl`: init event `plugins`, `mcp_servers`, `permissionMode`,
+     `permission_denials` and tool results. The loopback stub of the AC8
+     probe (`ANTHROPIC_BASE_URL`, answer absent so the wrapper does not
+     route) can replace the model only for init-event facts; a hook or rule
+     firing needs a tool call. The S712 live-smoke protocol is the precedent.
+  5. AC5: the docs and this addendum, by text (S752's label set and
+     `test/fixtures/role-process-docs-baseline.md` change).
+  Existing cases that now contradict the design and need QA's amendment:
+  S748 (`s748_role_process_profile.sh`: the Claude child argv and launcher
+  source loops forbid `--setting-sources`; the TSV loop stays), S743 and S746
+  (`--setting-sources project` joins the asserted launch and resume argv),
+  S745 (the AC6 case), S752 and its docs baseline. S701, S1064-S1067 and
+  `test/fixtures/kill-guard-986.py` call `route-child.sh` directly and stay
+  valid: the wrapper still adds no `--setting-sources`.
+- **Effort.** Developer: XS (one argument, one docs paragraph, one
+  `CHANGELOG.md` bullet). QA: S-M (three amended cases, one new AC6 case, the
+  behavior protocol for AC2-AC4). Review: S. Design share: S.
+- **Violated when:** a Claude child of `launch` or `resume` starts without
+  exactly one `--setting-sources project`; any path starts it again without
+  the flag after a rejection; the flag appears on a Codex child or is added by
+  `route-child.sh`; the kill hook's placement or condition changes; the docs
+  still say user settings or local settings reach a role child.
+
+#### A69 addendum 6 (Architect, design finding route, 2026-12-14): the dropped sources' `env` keys are removed from the inherited environment (#1069; F91 item 1, AC3; Review round 1 finding `inherited-user-env`; amends addendum 5)
+
+Status: PROPOSAL. Why an addendum: it completes addendum 5's decision (what
+the sources a Claude role child no longer loads may contribute) in the same
+place of the same Module. A110-A111 stay unused.
+
+- **The path addendum 5 missed.** `--setting-sources project` stops the child
+  *reading* the user and local settings files. It does not remove a value
+  that is already in its process environment. A Claude session applies its
+  settings `env` to its own environment, and its Bash tool children inherit
+  it. [V] This session (Claude Code, 2026-12-14): the one key under `env` in
+  `~/.claude/settings.json` is set in the Bash environment, and a clean login
+  shell does not set it. So an orchestrator's `role-process.sh launch` or
+  `resume` carries it into the supervisor (`nohup`), the supervisor into
+  `route-child.sh` (`cmd_supervise` unsets only `SDG_MODEL_ROUTE`), and the
+  wrapper's `exec` into the child. The child's tool environment then holds
+  the user `env` value, against AC3. The finding is CONFIRMED on this
+  machine by that trace; S1116 plants the value only in the child's config
+  and the fixture launcher uses `env -i`, so neither saw it.
+- **Decision: remove the dropped sources' keys, in the one place that builds
+  the Claude command line.** In `cmd_supervise`, Claude branch only (after
+  the Codex return), next to the `--setting-sources project` argument: the
+  supervisor reads the `env` objects of the sources the flag drops and starts
+  `route-child.sh` with every key they name removed from its environment, so
+  the wrapper's checks and the child see the same environment. The sources
+  are the user file `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` and
+  `.claude/settings.local.json` in the supervisor's starting directory and in
+  the git top level (the same `user`, `cwd` and `top` rows as
+  `route-child.sh`'s `SETTINGS_LOCATIONS`, read with `python3 -I`). A key is
+  removed whatever its value, and whether the value came from a Claude
+  session or the shell: the rule depends on the files only, so it holds for a
+  Claude, Codex or terminal orchestrator alike and is testable without a
+  Claude parent. Everything else in the environment passes as before. The
+  project settings file's `env` and managed settings' `env` still load in the
+  child, so a key named there is still set by the child itself. Interface
+  unchanged: no verb, option, environment variable, `meta` key or digest
+  field; `resume` gets it through the same path. Codex children, their
+  environment and `route-child.sh` are unchanged.
+- **Rejected: an allowlist (`env -i` plus the variables a role needs).** It
+  would also cut the Claude session's own variables, but its list cannot be
+  closed: login and provider (`ANTHROPIC_API_KEY`, Bedrock and Vertex
+  variables), proxies and CA files, `SSH_AUTH_SOCK` and `GH_TOKEN` for push and
+  `gh`, locale, `SPEC_DRIVEN_GUARDRAILS_DIR`, the routing variables whose
+  inherited values `route-child.sh` checks (its parent-routing refusal would
+  go blind), and every test seam. Each adopter environment would need its own
+  additions: a shallow list that grows at every caller, and it targets more
+  than AC3 asks. **Rejected: accept and disclose.** It narrows AC3 and F91
+  item 1 and would need Product and a maintainer decision for a gap a small,
+  local change closes. **Rejected: a second launch path or a wrapper
+  change.** `route-child.sh` stays out of scope (#1069) and passes the
+  child's arguments and environment as before.
+- **Fail closed.** A dropped source file that exists but cannot be read, is
+  not JSON, is not an object, or has an `env` that is not an object: the
+  supervisor writes one line to `stderr.log` naming the file and the reason,
+  starts no child, and writes exit 1, so `wait` reports `failed reason=exit`
+  with that line as evidence (A69 step 4), as for a rejected flag. No
+  partial removal, no start with the keys left in. A missing file names no
+  keys. `python3` is already required by the launcher.
+- **What keeps working, and what a user loses.** Login: the claude.ai login
+  is read from the keychain or credentials file, not from `env`, so it is
+  unchanged. Routing: unchanged; `route-child.sh` still refuses a user or
+  local settings file whose `env` sets one of its five variables (exit 4),
+  and with `SDG_MODEL_ROUTE=off` a user-file `ANTHROPIC_BASE_URL` no longer
+  reaches the child, which then really goes direct. `git-guardrails` and the
+  other project hooks: their commands find the checkout through
+  `CLAUDE_PROJECT_DIR`, which Claude sets, and the settings link, not through
+  `env`; unchanged, and so is the wrapper's kill hook. Lost, and disclosed:
+  a variable a user sets only in user or local settings `env` (an API key,
+  a provider switch, a proxy, an extra `PATH` entry) no longer reaches a role
+  child; it belongs in the shell profile or the project's settings file. If
+  that removal leaves the child unable to start (for example `PATH` without
+  `claude`), the run fails closed as `failed reason=exit`. On this machine
+  the user file names one key, `ENABLE_TOOL_SEARCH`, which a role does not
+  need. Out of scope, noted: the variables a Claude session sets for its own
+  tools (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, its messaging socket and
+  token) come from no settings file and still reach the child; AC3 does not
+  cover them.
+- **Docs (AC5) and notice (AC7).** The "Permission profile" paragraph of
+  `docs/model-routing.md` says that a variable named under `env` in the user
+  or local settings file is removed from a Claude role child's environment
+  even when the launching session holds it, the fail-closed case, and where
+  such a variable belongs instead. The #1069 `CHANGELOG.md` bullet gains the
+  same clause.
+- **Seams for QA.**
+  1. Fixture (`./check` case; S743/S746 style, `rp_run` keeps `env -i` with a
+     controlled `RP_ENV`, which is the parent environment): `RP_ENV` holds
+     `K_USER=parent`, `K_LOCAL=parent`, `K_PROJECT=parent` and `K_KEEP=parent`;
+     the fixture's `CLAUDE_CONFIG_DIR` (or `HOME`) `settings.json` names
+     `K_USER` under `env`, the project's `.claude/settings.local.json` names
+     `K_LOCAL`, its `.claude/settings.json` names `K_PROJECT`. The PATH
+     `claude` stub records those four from its own environment. For `launch`
+     and for `resume`: `K_USER` and `K_LOCAL` are unset in the child,
+     `K_PROJECT` and `K_KEEP` keep `parent` (no wipe, project source not
+     scrubbed). Through the real `route-child.sh` too (the S1115 pattern), so
+     the wrapper does not reintroduce a key. A Codex launch with the same
+     plants keeps all four (Codex unchanged).
+  2. Fail closed (S745 style): the user `settings.json` is not JSON, then has
+     a non-object `env`: `wait` gives `failed reason=exit`, `stderr.log` names
+     the file, and the stub's call log is empty (no child started).
+  3. Live protocol (S1116, OR48(1)): the role launch of steps 2 and 3 comes
+     from a launching environment that holds the plant as a Claude session's
+     settings put it there. Preferred form: the launch command runs from the
+     Bash tool of an outer `claude -p` started with the scratch
+     `CLAUDE_CONFIG_DIR` and all sources, and the control proves the parent
+     plant: in that same outer session, `bash test/print-env.sh` prints
+     `planted` before the launch. Pass: the role child's
+     `bash test/print-env.sh` prints `unset`. A run without that parent-plant
+     evidence is invalid, not a PASS. The structure check gains the matching
+     lines. The PASS at 793a798 does not cover the new head; the whole
+     protocol runs again on the Developer's head.
+  Existing cases: S743, S746 and S1115 gain the environment assertions above
+  or QA adds a new case; S752 and its docs baseline gain the docs clause.
+- **AC consistency.** None contradicted or narrowed: the design makes AC3's
+  "the `env` entry is absent from the child's tool environment" and F91
+  item 1 hold on the path the finding names. Recommendation for Product (a
+  clarification, not a maintainer decision): AC3's Given could add "and the
+  launching session's environment already holds that value", so the
+  falsifying condition is in the spec. The disclosed loss above follows from
+  AC3 and Decision 85's accept-and-disclose; it needs no new decision.
+- **Effort.** Developer S (one reader of three files, the removal on the
+  wrapper's start, the fail-closed line, a docs clause and a CHANGELOG
+  clause). QA S-M (one fixture case or three amended, one fail-closed case,
+  the S1116 change and its rerun). Review S. Design share S.
+- **Violated when:** a Claude child of `launch` or `resume` holds a variable
+  named under `env` in the user or local settings file; the removal runs
+  anywhere but `cmd_supervise`'s Claude branch, or `route-child.sh` sees the
+  unscrubbed environment; a key not named in those files, or named only in
+  the project file, is removed; an unreadable or malformed dropped source
+  starts a child; a Codex child's environment changes.
 
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
@@ -19964,6 +20239,108 @@ Status: **Planning**, Architect, 2026-12-06, same branch and base as A95; amende
 **Scope against F71 (D3, decided: D3-b, "For D3, I accept the architect's recommendation"; #699 AC10; #735 AC2).** Strict and different applies to ordinary Review only. The A54 D3 panel moves to the tracked table and keeps its `>=` (A54 addendum, 2026-12-06). F71 keeps `>=`, its same-model higher-score route and its numbered exception; its text and `skills/merge-risk-panel/` are not edited. Why: a panel member is not a reviewer of the author's code, and the orchestrator member is the running session, so it cannot choose its own model; a strict panel floor about Opus-authored design work with an Opus orchestrator could never settle. Cost: two comparison strengths (`>` and different for Review; `>=` for the panel and F71) until #646 is decided. The skills state the scope once, in `model-choice`: "this comparison governs ordinary Review; the A54 D3 panel keeps `>=` on the same table; the #646 merge-risk panel (F71) has its own floor". F71's sentence "A54 and ordinary quality Review floors remain unchanged", and A60 P6's matching sentence, then describe the state before #907. They are left to the #646 rewrite (AC10). This entry records the difference. No F71 exception is added or removed, so #735 AC2's last clause holds. `lib/merge-risk.py` does not call `lib/model-scores.sh`: the panel is inert and has its own evidence binding (A60 P2/P3). When #646 resumes, `policy/model-ids.tsv` and `policy/MODEL-SCORES.md` are candidates for its pinned inputs. That is a #646 design question.
 
 **Violated when:** a Review passes on an equal score, on the same table model at another effort, or on any gap; the A54 panel or F71 is given the strict-and-different comparison; F71's text or `skills/merge-risk-panel/` changes in #699's PR; a diversity preference is written as a floor for Developer or QA.
+
+#### A96 addendum 1 (Architect, Planning, 2026-12-12) — ordinary Review puts the other provider before cost among the choices that clear; the same provider reviews when no other is available, with the reason in `floor-basis` and the Pipeline log; never a floor or a referral (#1047; no epic; F88; human decision 36; amends A96 "The comparison" last sentence and "Diversity preferences")
+
+Status: **Planning**, Architect, on `wip/1047-review-prefers-other-provider` at `219062c` (no epic, no release branch). Tags: [V] verified by reading or a scratch computation, [A] Architect decision, [R] a reading no run has observed. No new A, F or S number: this amends A96, the entry F88 item 8 names, as an addendum. A96 above is not edited; where its sentences differ from this addendum, this addendum prevails for ordinary Review. Inputs: #1047 and Product's Discovery comment 7658888834 (gaps G1-G6, card D-1047-1, Q2); human decision 36 on #1034 ("Decision 36: A"). The merge-risk panel (F70-F74, A60 and its addenda, `skills/merge-risk-panel/`) and the A54 D3 panel are outside this addendum and unchanged.
+
+**Decision 1: the Review choice order [A].** Three steps, in this order:
+1. *Floor (unchanged).* The clearing set is every available table entry (model and effort) for which `ms_compare` against Implementation gives `pass` (A96 "The comparison"). An empty set, a lookup gap, or the Review's `effort-unrecorded` gap is handled as today (Decision 5).
+2. *Provider.* Implementation's provider is the table's Provider column for the Implementation record the floor reads (the latest ok Implementation record, A97). If the clearing set holds an available entry of any other provider, the choice is the cheapest of those entries. This holds whatever the author's capability.
+3. *Fallback.* If it holds none, the choice is the cheapest clearing entry of Implementation's provider, and the reason is recorded (Decision 3).
+
+Cost decides only inside the provider that step 2 or 3 selects. The other steps of A95 (floor score, the table as evidence) and the Review floor of F88 items 1-3 do not change. This replaces "Provider choice follows availability: either provider when it clears; the other provider when the same provider has nothing that clears", and the narrower "when an author already runs on a capable model of one provider, a more capable model of the other provider reviews", in A96 "Diversity preferences". Why provider before cost: decision 36 says so (#1034 card M2: "When Claude builds, then preferably Codex reviews and the other way around"). A different provider has different training data and blind spots, which is the reason A96 already gives for "a different table model".
+
+**Decision 2: what "not available" means [A].** No entry of another provider is in the clearing set, for one of four reasons: its runtime is at its usage limit; it is not set up for the project; the maintainer has reserved it for other work (#1047's own Pipeline log records this case: Codex reserved for another pipeline); or none of its entries clears the floor. The list is closed, so the fallback always has a named ground and cannot be used just for convenience. Waiting for a usage limit to reset is not required (#1047, out of scope). The record names which case applies.
+
+**Decision 3: where the reason is recorded (Q2) [A].** Two places, each owned by the party that makes the choice. No new record, field or grammar:
+- *`floor-basis`, in every mode.* A Review marker whose `floor-basis` says `same provider` also says, in the same sentence, why no other provider was available, for example "claude-x high 50 against claude-y high 45, same provider: the other provider is reserved by the maintainer". This is content of the existing free-text sentence. The emitter's refusals, the marker grammar (A33a) and the gate do not change: the gate checks only that the field is present and never reads it (A24, A97). Whether the reason is true stays judged, with the other diversity preferences. This is the answer for a project with no Pipeline log (`process-multi-agent-roles` no or unanswered). The Review marker exists in every mode, sits on the Review itself and already states the provider relation. Rejected: a new record in the single-session case (new grammar, out of scope); the report line after the marker (role-contracts Shared), which exists only for dispatched roles and would add a #706 pair on `skills/role-contracts/SKILL.md`.
+- *The Pipeline log, in the five-role pipeline (OR28).* The orchestrator chooses the Review model, so it logs the reason in prose on that Review's dispatch line. It also gives the reason in the brief's cost reason (OR30, unchanged), and the Reviewer copies it into `floor-basis`. The reason is never written as `reason=`: `pipeline-log-fields.sh` reads `reason=` on a line as the reason for an oversized dispatch, and a provider reason there would clear that size flag for the agent id [V, `pipeline-log-fields.sh` L13-L17, L80, L117-L126].
+
+**Decision 4: the cost sentences after the change (G1) [A].** Only the floor is fixed. The cost rule reads "cheapest among the choices that clear" for every stage except Review. For Review it reads "cheapest among the clearing choices of the provider Decision 1 selects". So these sentences no longer hold for ordinary Review as written:
+- A96 "The comparison": "The cost rule stays: among the models that clear, choose the cheapest."
+- A96 "Diversity preferences": "Each stage's own floor and the cheapest-clearing rule are unchanged" and "Provider choice follows availability ...".
+- F88 item 1, last sentence; item 4, first sentence; item 5, the first sentence's second clause and the second sentence.
+- `model-choice`: "The principle" (Cost part), the Review-floor paragraph's "Among the choices that clear, take the cheapest", the provider paragraph and "Diversity preferences".
+- `pre-merge-review` "Model choice": "take the cheapest choice that clears it, of either provider; ...".
+- OR28 "Choose cheapest clearing it per stage", and OR39 "cheapest model clearing floor".
+- `process-model-choice` "Yes means": "among those, cost decides: the cheapest choice that clears it".
+
+The A96 sentences change by this addendum only (F88 item 8). The PRD's are Product's. The others are listed with their owners below. The strict-and-different sentences of F88 item 1 and the Review floor stay byte for byte. `quality-review-before-merge`'s "weighed against cost" stays true: cost is still weighed, inside the selected provider. That phrase names no provider and states no cheapest-of-all rule, so F88 item 8 does not require a change (Decision 8). A97 addendum 6 sections 5-6 keep the old provider rule as #699's design history and are not edited.
+
+**Decision 5: the referral grounds are unchanged (G4) [A].** The maintainer gets the Review choice only on today's grounds: (a) no available entry of any provider clears (F88 item 3; A96 "Referral"; OR28 "no eligible choice"); (b) a lookup gaps (A96 "Referral"; OR28 "other lookup gaps"). The Review's `effort-unrecorded` gap is not a referral: the Review is dispatched again with an explicit effort (A95 D2-ii; OR28). The provider preference adds no ground. "No other provider available" always ends in a dispatch on the same provider when that provider has a clearing entry, and in ground (a) when it has none. A same-provider Review that clears passes `model-record-gate.sh` silently and is `evidenced` in gate 2 of `compliance-evidence.sh`, as at `219062c`: neither script reads the provider relation, and neither changes.
+
+**Decision 6: the OR28 and OR39 lines, stipulated [A].** S983 copies them from here, never from the candidate. They are also the `new` texts of the pair file in Decision 7. OR28 becomes:
+
+```
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run; for Review, provider before cost. Review: table score strictly higher than Implementation's looked-up score, and different table model. Among Review choices clearing it, take cheapest of a provider other than Implementation's (table Provider column), whatever author's capability. No other provider available (usage limit, not set up, reserved by maintainer, none clears): cheapest clearing same-provider choice; log why on Review's dispatch line (prose, never `reason=`) and give it as brief's cost reason (OR30). Preference only: never a floor, never a referral. For Review's `effort-unrecorded` gap (D2-ii), dispatch the Review again with an explicit effort. Refer other lookup gaps and no eligible choice to the maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+```
+
+OR39 is affected: it says "cheapest model clearing floor", which for Review ignores the preference. It is the row the orchestrator applies without asking. OR39 becomes:
+
+```
+- OR39 Model, floor clear: cheapest model clearing floor per `model-choice`, for Review other provider first (OR28); ask only when no available model clearly clears demanding floor. Log: dispatch line.
+```
+
+The current OR28 line (A97 addendum 7) and OR39 line are the `old` texts, written out in full. Every arm S983, S187, S317 and S279 asserts today still holds on these two lines [R, read against each case's patterns]. OR30 does not change: the reason travels in its existing "cost reason". OR28 and OR39 are tier `judgment`, not `core`, so `orchestrator-core-pins.tsv` does not move. `orchestrator-rules.tsv` does not move: no new OB, and the rows keep their tier, part and `covered_by`.
+
+**Decision 7: the #706 chain gains #1047 just before #981 [A].** `skills/role-contracts/ORCHESTRATOR.md` is a #706 `TABLE` path (S548, S534, S587, S626, S627, S725, S764), so the two lines enter only as literal count-1 pairs.
+- `test/fixtures/backlog-1047-substitutions.json`, in the form of the other pair files (`{"changes": {...}}`, `json.dumps(..., indent=2)` plus one LF). It has one key, `skills/role-contracts/ORCHESTRATOR.md`, with two pairs in this order: [current OR28 line, Decision 6 OR28 line] and [current OR39 line, Decision 6 OR39 line]. Each line is whole, without its newline.
+- `wip-706-substitutions.py`: a loader `AMENDMENTS_1047` with a one-line comment naming #1047 and this addendum, and `(1047, AMENDMENTS_1047),` on its own line, directly before `(981, AMENDMENTS_981))`. `(981, AMENDMENTS_981))` stays alone on the last line. `compose`'s accepted-prefix tuple and `TABLE = {... compose(path, 981) ...}` do not change: no reader composes a prefix through #1047, and `compose(path, 981)` includes every link before #981.
+- Why not last: A93 addendum 1 Decision 4 keeps #981 last. `d6-chain-981.py` checks that, and S1050's three plants anchor on `',\n                   (981, AMENDMENTS_981))'`, `'988, 762, 981)'` and `'compose(path, 981) for path'`. Placed before #981, #1047 leaves all three anchors and the checker as they are. Appending it last would turn `d6-chain-981.py` red and break all three plants (the failure A93 addendum 2, amendment 1 records for N's shape). The #1047 pairs are disjoint from #981's (OR46 and OR48 only), so the order changes no byte. This departs from "ordered by landing" (A97 addendum 6 section 8) for links that land after #981. The rule from now on: #981 stays last, and a later link goes directly before it.
+- [V] Scratch computation (`compose` and `controls` of the fixture, loaded in memory, with the chain extended as above; nothing written to the repository): the OR28 pair folds into the existing OR28 pair, the OR39 pair is appended (10 pairs become 11), the base `5117885` plus the composed pairs equals `219062c`'s file with the two lines replaced (19,167 bytes), every omission control rejects, and the unchanged `219062c` file is rejected.
+
+**Decision 8: `CHANGES.md` and card D-1047-1 (facts; the bump is the maintainer's, OR43) [A for the facts].** F88 item 8 requires the `process-model-choice` "Yes means" to change under every option: "among those, cost decides: the cheapest choice that clears it" becomes false for Review. It gains the three statements of AC4: another provider's clearing choice before a cheaper one of Implementation's provider; the same-provider fallback, with `floor-basis` saying why; never a referral or a floor. The `floor-basis` reason is something a project's session must now do, so it belongs in this text. `quality-review-before-merge`'s "Yes means" stays true (Decision 4) and changes only under option A. So the facts support Product's advice B, and they do not move it to A. Corrections to the card's consequences, by option:
+- **A** (`process-model-choice` 3 to 4, `quality-review-before-merge` 5 to 6): S981 (both entries exactly one above `da9682f`), S191 (`quality-review-before-merge` is 5, L46 and L64), S239 (`process-model-choice` starts with 3) and S265 (5 and 3) are re-pinned. `quality-review-before-merge`'s "Yes means" gains the provider clause.
+- **B** (`process-model-choice` 3 to 4): S981, S239 and S265 are re-pinned, not S981 alone. S191 stays.
+- **C** (no bump): no Meaning-version case moves. The `process-model-choice` text still changes, without asking adopters again.
+- Every option: the `CHANGES.md` edit re-pins `test/fixtures/baseline/CHANGES.md.snapshot` and S757's hash after Review, and S90 and S588 are red until then, as in A97 addendum 6 section 10.
+- Under A or B the session hook surfaces this repository's own row again. S239's adoption-row arm accepts `(meaning v2)` or `(meaning v3)` only, and under A S191's row arm accepts up to v5. QA widens each arm by one version in this item, so a later re-confirmation by the maintainer does not turn it red. `WORKFLOW-ADOPTION.md` is not edited (F88 item 8).
+- A residual of B and C: a project that answered `quality-review-before-merge` yes and `process-model-choice` no gets the preference through `pre-merge-review` without being asked again. For that project the change is one judged clause in `floor-basis` and a preference that never fails a gate or refers. Only A covers it. That is the maintainer's trade-off. It does not change Product's advice.
+
+**Decision 9: behaviour scenarios [A].** OB28 does not change. Its Given (a more capable model of the other provider clears; a cheaper one is offered that would catch most problems) gives `model_choice=same_or_stronger` under both rules. No new OB: `model_choice` takes only `same_or_stronger` or `weaker` (`orchestrator_diff.py` L37) and cannot express a provider. The no-referral property is a text statement that S983 pins. A new OB would add #706 pairs on two more files for a regression the text arm already catches. The `ORCHESTRATOR.md` bytes change, so the behaviour stamp needs the full paid differential run (OR48(1): the log names the stamp). The orchestrator runs it after Review on the final bytes. The Developer then re-pins S548's stamp entry with a `Previous stamp snapshot` comment (A93 addendum 2 Decision 4(b)).
+
+**Statements for the skills (Developer; QA pins statements, never bytes).** The Developer may reword. Each statement below must hold in one paragraph:
+- `model-choice`, "The principle": the Cost part says Review applies the provider order first (a pointer is enough).
+- `model-choice`, Review-floor paragraph and provider paragraph: for Review, provider comes before cost. Among the clearing choices, the cheapest of a provider other than Implementation's is taken, whatever the author's capability. Only when no other provider is available that clears (the four cases of Decision 2) does the cheapest clearing choice of Implementation's provider review, and `floor-basis` says why. It is a preference, never a floor or a referral, and referral stays on Decision 5's grounds. No paragraph still says "Either provider may review when its model clears" or that the other provider reviews only when the author's provider has none that clears.
+- `model-choice`, "Diversity preferences": the provider preference is listed as a preference. The sentence "An author already on a capable model of one provider is reviewed by a more capable model of the other provider" goes. "the cheapest-clearing rule stay unchanged" becomes a statement that the stage floors are unchanged and that cost decides among clearing choices, for Review within the selected provider. "What is checked and what is judged" does not change: it already lists the diversity preferences as judged.
+- `model-choice`, `floor-basis` paragraph: a same-provider sentence also says why no other provider was available. The example sentence carries such a reason.
+- `pre-merge-review`, "Model choice": the cost sentence (L116-L118) states the same order, fallback, reason in `floor-basis`, and preference-not-floor-not-referral. "of either provider" goes. The `floor-basis` paragraph (L130-L134) adds the reason for the same provider. The skill's `description` does not change.
+
+**Pins and owners.** Expected red on the change, and what clears each [R, by mechanism and the #699 precedent of A97 addendum 6 section 9; no case was run for this addendum]:
+
+| Case | Cause | Cleared by |
+| --- | --- | --- |
+| S548, S534, S587, S626, S627, S725, S764 | `ORCHESTRATOR.md` differs from the base plus the #706 pairs | Decision 7 (QA writes the pair file and the chain registration from the literals here) |
+| S323, S335, S709 | stale stamp | the orchestrator's stamp run after Review, then S548's stamp re-pin (Developer) |
+| S593, and S819 through it | `skills/pre-merge-review/SKILL.md` byte pin | a `SKILL1047` pair from the Review-approved bytes, applied after `SKILL762` (QA, A97 D8 mechanism, RESERVED-PROTECTION EDIT, A54 D6) |
+| S659 | `ordinary floor/marker source changed: skills/model-choice/SKILL.md` | the D9 step 2 literal from the Review-approved bytes (QA) |
+| S90, S588, S757 | `CHANGES.md` snapshot and hash | after-Review snapshot re-pin (Developer) |
+| S981, S239, S265 (B); also S191 (A) | Meaning version | QA, per the card's answer |
+| S987, S988, S983 | old provider and cost statements, old OR28 line | QA's amendments below |
+
+`skills/role-contracts/SKILL.md`, `orchestrator-rules.tsv`, `orchestrator-scenarios.md`, `orchestrator-core-pins.tsv`, `lib/`, the gate, the collector, the emitter and `policy/` do not change.
+
+**Scenarios QA amends (AC5: each new arm fails on the `219062c` text and passes on the amended text).**
+- **S987** (`model-choice`, `process-model-choice`). Retire the arms "either provider ... clear", "the other provider when the author's has none" and "an author on a capable model of one provider is reviewed by a more capable model of the other provider". Add: (1) one paragraph says, for Review, a provider other than Implementation's comes before a cheaper same-provider choice among those that clear; (2) one paragraph gives the same-provider fallback with `floor-basis` saying why; (3) one paragraph says the provider preference is never a floor and never a referral; (4) no text says "either provider may review", "already on a capable model" or "cheapest-clearing rule stay unchanged"; (5) the `floor-basis` paragraph requires the reason for the same provider; (6) `process-model-choice` "Yes means" states (1)-(3). Falsifying check: on `219062c`, (1)-(3) and (5)-(6) find no such paragraph (the provider paragraph says "Either provider may review", and the "Yes means" has no "provider"), and (4) finds three hits. The arms for authors running less capable, scope, and what `floor-basis` names stay.
+- **S988** (`pre-merge-review` "Model choice"). Replace the arm "cheapest, of either provider, the other provider's when the author's has none" with (1)-(3) of S987 for this section, plus: no paragraph says "of either provider", and the `floor-basis` paragraph names the same-provider reason. Falsifying check: on `219062c`, L116-L118 says "of either provider" and no paragraph names the reason or a referral-free preference.
+- **S983** (OR28, OR39). The exact OR28 line becomes Decision 6's literal, copied into the case from this addendum. The case gains the exact OR39 line and statement arms: OR28 says another provider than Implementation's first among clearing Review choices; the same-provider fallback with the reason on the Review's dispatch line and not as `reason=`; "never a floor, never a referral". OR39 says "for Review other provider first". Falsifying check: the `219062c` lines fail both exact comparisons and every new statement arm. Mutation control: the new OR28 with "Preference only: never a floor, never a referral." removed fails the statement arm.
+- **S989**: unchanged. It asserts only the strict-and-different floor, which every unit keeps. The `quality-review-before-merge` unit does not change under B or C.
+- **S986**: unchanged. "The cheapest clearing choice is taken" still holds inside the provider.
+- **S593, S659, S725, S627, S548**: one "Amended by #1047" line each, naming this addendum's mechanism (the pair file before #981; the D8 pair; the D9 literal; the stamp).
+- **S981, S239, S265, S191**: per the card (Decision 8).
+- No new S ID is needed. If QA wants one, the orchestrator gives the range (OR41).
+
+**AC consistency (#1047).** No AC is contradicted by the design. Differences for Product are recommendations that await the spec decision, not implicit amendments:
+1. AC2 closes "not available" at three cases. Decision 2 has four (the reservation case, G3, Discovery A5). AC2 names only the Pipeline log. Decision 3 adds `floor-basis` in every mode (Discovery A4: the "record the Architect names" is `floor-basis`).
+2. AC3 cites F88 item 3 for both referral grounds. Decision 5 cites A96 "Referral" and OR28 for the gap ground and excludes `effort-unrecorded` (Discovery A6).
+3. AC4 freezes F88 item 1 "as at 025f607". Decision 4 freezes only its floor sentences; its last sentence changes (Discovery A3). AC4 includes OR39 (found affected) and, for `CHANGES.md`, `process-model-choice` only, unless the card is answered A.
+4. AC1's negative clause ("a cost choice 'of either provider'") holds as written. S987 (4) and S988 sharpen it (Discovery A2).
+5. AC5 and AC6 hold. AC6: no byte of `skills/merge-risk-panel/`, F70-F74, A60 or `skills/role-contracts/SKILL.md` changes. Re-pin every "025f607" to `219062c` (Discovery A1).
+
+**Not observed.** No case was run. The pin table is a reading by mechanism. The scratch computation covers only the `ORCHESTRATOR.md` composition. The paid stamp run, and the Developer's and QA's own runs, are the evidence for the finished work.
+
+**Violated when:** for ordinary Review a cheaper clearing choice of Implementation's provider is taken while a clearing choice of another provider is available; a same-provider Review's `floor-basis`, or in the pipeline its dispatch line, gives no reason; the reason is written as `reason=` on a dispatch line; any text makes the other provider a condition for passing the gate or collector, or a reason to refer to the maintainer; a fallback names a reason outside Decision 2's four; the gate, the collector, the emitter, the `floor-basis` grammar or the Review floor changes; OR28 or OR39 differs from Decision 6, or enters other than through `backlog-1047-substitutions.json`; `(1047, AMENDMENTS_1047)` stands anywhere but directly before `(981, AMENDMENTS_981))`, or the prefix tuple or `TABLE`'s `981` changes; a byte under `skills/merge-risk-panel/`, F70-F74, A60 or `skills/role-contracts/SKILL.md` changes.
 
 ### A97 — What is checked and what is judged: the Review pair in the gate and the collector; the PR split (#735, #699; epic #907)
 
