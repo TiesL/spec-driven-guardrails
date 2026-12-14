@@ -24734,3 +24734,96 @@ nothing moves to #1063.
 - Developer: small to medium, a net deletion;
 - QA: medium, with S1095(d) rewritten and three S1098 arms;
 - Review: medium to small, with one check per guarantee in R4.
+
+### A107 addendum 5, amendment 7 — The release guarantee narrowed to the boundary, the notice and the published verdict; two round-5 behaviors stated as tested, not guaranteed; their guarantee moves to a follow-up iteration (#1059; epic #1033; Decision 90; amends amendment 6 R4, addendum 1 E6 (g) as amendment 3 N3 item 5 and amendment 4 P9 keep it, and amendment 4 P4 step 5) — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only: addendum 5
+and amendments 1-6 stay as written. This amendment replaces only the clauses
+that W4 names. [V] means read at 7a4c09377dbd7747f80ec230cd21497bd0ef0849 in
+this clone. No code, test, fixture or scenario changes with it (OR19).
+
+**W0 — Why.** Decision 90: the guarantee is narrowed to what can leave the
+machine and the notice to revoke (option B), and the code stays as it is. The
+parts cut from the guarantee move to a follow-up issue, as an iteration on the
+current implementation. So the code does more than this design guarantees.
+W2 names that extra behavior, so that it reads as intended and tested, not as
+dead code. The follow-up designs its guarantee, and a Reviewer then verifies
+the code against that design.
+
+**W1 — Guaranteed. Review blocks on these.** Replaces R4's "Guaranteed".
+1. A found value prints `credential-hit` and `revoke-due` at detection, and
+   the process exits non-zero, whatever fails after it (R1).
+2. One store read per operation. Its values are the scan set of every write
+   and scan of that operation, and the credential of every session it starts
+   (R2).
+3. R3 in full:
+   - no child starts after the recorded stop;
+   - every child started before it is signalled (`Runner.stop_all` sends
+     SIGTERM to each started child; its descendants are #1063's live proof);
+   - a launch that the Runner refused is not a session: no receipt, no
+     records, no session count.
+4. A pair that a stop ends is unrun with that stop's reason, as `unrun_reason`
+   reads it under the dispatcher's lock (`merge-risk-run:1643-1669`).
+   [V] The reason is published: per pair in `results.json`, and as the
+   verdict's reason. Unreached pairs take the last stop's reason (`:2269`),
+   and `REASON_ORDER` (`:127`) ranks `stopped` before `capacity`. So a pair
+   wrongly labelled `stopped` during a capacity stop would change the
+   published UNRUN reason. Check: S1095 (e).
+5. Publication: P2's gate, N2's push closure, P5's character domain, P6's
+   hook, and the scans of `plan`, `push` and `report`.
+6. P3: withheld bytes are not used further, and a hit stops the run.
+
+R4's "Not guaranteed" (bookkeeping after a hit, or after a fault in the run's
+own private directory) and "Outside the design" (a store value equal to a
+fixed string) stand.
+
+**W2 — Current behavior beyond the guarantee.** [V] The code does the
+following. Each piece has a scenario arm that was red without it and is green
+now. The arm stays as its check. Neither piece is guaranteed here.
+- (a) A launch that raises after the credential injection still gets the
+  session sweep. `CONT.session_end` runs in `launch_session`'s `finally`
+  (`merge-risk-run:469-479`, `eval-run-containment.py:396-442`). It deletes
+  the session's login copy and copies a refreshed Codex login back to the
+  store. Check: S1097 (i). Known limits:
+  - an exception inside `session_end` replaces the launch's exception and can
+    leave the sweep partial [PLAUSIBLE];
+  - S1097 (i) cannot tell a fault before injection from one after it (QA's
+    disclosed limit);
+  - the copy-back after a launch error is read from the code, not run.
+- (b) P12 (g) is `not-shown` when a directory under its roots cannot be
+  listed, other than a missing path, or when a file cannot be read
+  (`merge-risk-run:853-871`). Check: S1098 (g3). Known limit: `os.walk` does
+  not follow a directory symlink, so such a directory is neither searched nor
+  counted as unlisted [PLAUSIBLE]. The runner creates no symlink under these
+  roots.
+
+**W3 — Findings.** A new defect in W2 (a) or (b) is a low under OR40 and does
+not block #1067. Its disposition is the follow-up issue. A defect that
+breaks a W1 item blocks as before. If a finding's tier is disputed, the
+Architect rules on it. Review round 5 findings 1-3 are fixed at 7a4c093:
+finding 1 in W2 (b), finding 2 in W2 (a), finding 3 in W1 item 4.
+
+**W4 — Corrections.** Each replaces only the clause named.
+- **Amendment 6 R4**, "Guaranteed": W1.
+- **Addendum 1 E6 (g)**, its last sentence, as amendment 3 N3 item 5 and
+  amendment 4 P9 keep it: "the preflight record itself, and every file
+  written so far for either repository, scans clean" reads: the preflight
+  record, and every file that P12 (g) read, scan clean; a value found prints
+  both notices (R1). That P12 (g) read every file is W2 (b), not guaranteed.
+- **Amendment 4 P4** step 5: "every `auth.json` or `.credentials.json` that a
+  crash left" reads "that a crash or a handled fault left". This is the
+  maintainer's fallback for W2 (a)'s limits.
+- **Amendment 6 R6** "Violated when": unchanged.
+
+**W5 — The follow-up iteration.** Product files it under epic #1033. It
+designs and guarantees W2 (a) and (b), including their named limits, and the
+Developer brings the code to that design. Until then W2 describes the code.
+
+**AC consistency.** No #1059 AC is contradicted or narrowed. AC5-AC10, AC14,
+AC21, AC22 and AC25 test fixed cases that hold as worded. W1 narrows only
+what Review generalizes beyond them. #1035 and #1063: no change. Scenarios:
+no change. S1095 (e) checks W1 item 4; S1097 (i) and S1098 (g3) check W2.
+
+**Effort** (design share): small, this amendment. QA and the Developer:
+none for #1067. Review round 6: one check per W1 item. The follow-up's design
+share: small.
