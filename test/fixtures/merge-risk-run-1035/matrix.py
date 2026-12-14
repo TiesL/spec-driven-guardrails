@@ -2107,6 +2107,7 @@ def s1095(runner):
         check_verdict(res, name, "UNRUN", reason="capacity")
     stop_launch_race(runner)
     pair_stop_reason_race(runner)
+    repeated_term_stop(runner)
 
 
 def held_launch(tag, runner, second, on_receipt=None):
@@ -2405,7 +2406,10 @@ def stop_launch_race(runner):
 # the hook writes `<FIFO>.loaded`, delivers the process's first SIGTERM to another process (the stop's signal to a
 # child) and then holds the signalling thread on a read of the FIFO, which the test ends. Every other signal, and every
 # later SIGTERM, passes unchanged. Session children run with -I and an environment the runner builds, so none loads it.
-HOLD_HOOK = '''"""S1095 (e) test hook, written by test/fixtures/merge-risk-run-1035/matrix.py (HOLD_HOOK)."""
+# S1095 (f) (Review round 6 finding 2) also sets MRR_QA_SIGNAL_LOG: then the hook makes a pipe the interpreter's signal
+# wakeup fd and appends every byte read from it to that file, so each signal the runner receives is recorded when its C
+# handler runs, before its Python handler can run, by a thread that needs no lock of the runner's.
+HOLD_HOOK = '''"""S1095 (e) and (f) test hook, written by test/fixtures/merge-risk-run-1035/matrix.py (HOLD_HOOK)."""
 import os
 import signal
 import threading
@@ -2436,6 +2440,22 @@ if _FIFO:
             _hold()
 
     os.kill, os.killpg = _held_kill, _held_killpg
+
+    _LOG = os.environ.get("MRR_QA_SIGNAL_LOG")
+    if _LOG:
+        _wake_r, _wake_w = os.pipe()
+        os.set_blocking(_wake_w, False)
+        signal.set_wakeup_fd(_wake_w)
+        _log = os.open(_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+
+        def _record():
+            while True:
+                data = os.read(_wake_r, 64)
+                if not data:
+                    return
+                os.write(_log, data)
+
+        threading.Thread(target=_record, daemon=True).start()
 '''
 
 
@@ -2643,6 +2663,173 @@ def pair_stop_reason_race(runner):
            "(e): the first pair, whose reviewer drifted, is not unrun profile-drift")
     for name in ("safety", "integrity"):
         check_verdict(res, name, "UNRUN", reason="profile-drift")
+
+
+def repeated_term_stop(runner):
+    """(f) Review round 6 on PR #1067 finding 2 `repeated-term-can-deadlock-dispatcher-stop` (class code; A107 D5,
+    addendum 5 amendment 6 R3 with amendment 8 X2: the SIGTERM handler `run` installs only records the request, and the
+    main thread acts on it; #1059 AC9). A lab through `plan` with concurrency 1; the first pair's Claude and Codex
+    reviewers both approve after 600 s. The test's hook (HOLD_HOOK, with MRR_QA_SIGNAL_LOG) holds the run's stop inside
+    its signalling and records each signal the runner receives. The order, with no timing:
+    - once both reviewers of the first pair have started, in the runner's own process group, the test sends TERM to
+      the runner's pid only (an operator stop). The stop's first SIGTERM reaches one of the two children and is held;
+      the other child is not signalled yet;
+    - while the stop is held, the test sends a second TERM to the runner's pid, and lets the stop go on only once the
+      hook has recorded both TERMs, so the second one is received while the first stop is held.
+    Then (X2): `run` exits within 120 s of that release, with the stop status 4 and the code `stopped`; its ledger's
+    `stop` entry says `stopped`; and both children have ended. If `run` has not exited by then, the test ends `run`'s
+    own process group (by the pid it started, after checking that `run` leads that group), so a deadlocked runner gives
+    failing lines, never a hung suite. If the hook was not loaded, the children were not both seen in `run`'s group, no
+    stop signal was held, or the second TERM was not recorded during the hold, the arm reports a setup problem, never
+    a pass."""
+    f = Lab("s1095f", runner)
+    f.setup()
+    f.prepare()
+    b1 = blind(f.manifest["order"]["seed"], *f.order()[0])
+    slots = ("claude", "codex")
+    for slot in slots:
+        f.plant_at(1, slot, {"outcome": "approve", "sleep_seconds": 600})
+    if not (os.path.isfile(f.runner) and os.access(f.runner, os.X_OK)):
+        raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `run` cannot run (A107 D1: the runner is not built)")
+    f.write_script()
+    userbase = j(f.base, "pyuser")
+    for sub in [("lib", "python")] + [("lib", "python3.%d" % m) for m in range(6, 21)]:
+        wb(j(userbase, *(sub + ("site-packages", "usercustomize.py"))), HOLD_HOOK.encode("utf-8"))
+    fifo, log = j(f.base, "signal-hold"), j(f.base, "signal-log")
+    os.mkfifo(fifo, 0o600)
+    ledger = j(f.run_dir, "evidence", "ledger.jsonl")
+    mine = os.getpgrp()
+    proc = subprocess.Popen([f.runner, "run", "--run-dir", f.run_dir, "--approved-sha256", f.manifest_sha] + f.adapter,
+                            cwd=f.base, env=f.env({"PYTHONUSERBASE": userbase, "MRR_QA_HOLD_SIGNAL": fifo,
+                                                   "MRR_QA_SIGNAL_LOG": log}),
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    lines = []
+    reader = threading.Thread(target=lambda: lines.extend(proc.stdout.read().decode("utf-8", "replace").splitlines()))
+    reader.start()
+
+    def leads():
+        try:
+            return os.getpgid(proc.pid) == proc.pid != mine
+        except OSError:
+            return False
+
+    def in_group(pid):
+        try:
+            return os.getpgid(pid) == proc.pid
+        except OSError:
+            return False
+
+    def end_run():
+        """Ends `run`'s own process group by the pid the test started, or only that pid if it leads no group."""
+        try:
+            if leads():
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                os.kill(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        proc.wait()
+
+    def terms():
+        try:
+            return rb(log).count(bytes([signal.SIGTERM]))
+        except OSError:
+            return 0
+
+    def child(slot):
+        for o in f.obs("reviewer"):
+            if (o.get("session_dir") or "").endswith("/pairs/%s/%s/a1" % (b1, slot)):
+                return o
+        return None
+
+    ctl = {"pids": {}, "held": False, "terms": 0, "exited": False, "running": []}
+    hold = None
+    try:
+        deadline = time.time() + 300
+        while proc.poll() is None and time.time() < deadline:
+            found = {slot: child(slot) for slot in slots}
+            if all(found.values()):
+                ctl["pids"] = {slot: o.get("pid") for slot, o in found.items()}
+                break
+            time.sleep(0.05)
+        if not (len(ctl["pids"]) == 2 and all(isinstance(p, int) and in_group(p) for p in ctl["pids"].values())
+                and leads() and proc.poll() is None):
+            end_run()
+        else:
+            os.kill(proc.pid, signal.SIGTERM)
+            end = time.time() + 60
+            while proc.poll() is None and time.time() < end:
+                try:
+                    hold = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                except OSError as exc:
+                    if exc.errno not in (errno.ENXIO, errno.ENOENT):
+                        raise
+                    time.sleep(0.02)
+                    continue
+                ctl["held"] = True
+                break
+            if ctl["held"]:
+                os.kill(proc.pid, signal.SIGTERM)
+                end = time.time() + 30
+                while proc.poll() is None and time.time() < end and terms() < 2:
+                    time.sleep(0.02)
+                ctl["terms"] = terms()
+            if hold is not None:
+                os.close(hold)
+                hold = None
+            try:
+                proc.wait(timeout=120)
+                ctl["exited"] = True
+                for _ in range(40):
+                    if not any(in_group(p) for p in ctl["pids"].values()):
+                        break
+                    time.sleep(0.25)
+            except subprocess.TimeoutExpired:
+                pass
+            ctl["running"] = sorted(slot for slot, p in ctl["pids"].items() if in_group(p))
+            if not ctl["exited"] or ctl["running"]:
+                end_run()
+                if ctl["running"]:
+                    for p in ctl["pids"].values():
+                        try:
+                            if in_group(p):
+                                os.kill(p, signal.SIGKILL)
+                        except OSError:
+                            pass
+    finally:
+        if hold is not None:
+            os.close(hold)
+        if proc.poll() is None:
+            end_run()
+        if os.path.lexists(fifo):
+            os.remove(fifo)
+    reader.join(10)
+    out = Out(proc.returncode, f.closed("run", "\n".join(lines).encode(), proc.stderr.read()))
+    require(os.path.isfile(fifo + ".loaded"), "(f) setup: the runner's interpreter did not load the test's hook "
+            "(usercustomize under PYTHONUSERBASE), so no stop signal could be held: %s" % out.brief())
+    require(len(ctl["pids"]) == 2 and all(isinstance(p, int) for p in ctl["pids"].values()),
+            "(f) setup: the first pair's two reviewers were not both seen running: %s" % out.brief())
+    require(ctl["held"], "(f) setup: no stop signal reached a child after the first TERM, so the stop was never held, "
+            "or run does not lead its process group: %s" % out.brief())
+    require(ctl["terms"] >= 2, "(f) setup: the hook recorded %d TERM(s) before the stop was let go; the second TERM "
+            "did not reach run while its first stop was held" % ctl["terms"])
+    expect(ctl["exited"], "round 6 finding 2 (X2, R3): run did not exit within 120 s after a second TERM reached it "
+           "while its first stop was held in its signalling; the test ended run's process group")
+    expect(not ctl["running"], "round 6 finding 2 (X2, R3): after a second TERM during the stop's signalling, the "
+           "first pair's %s reviewer, started before the stop, was still running %s"
+           % (" and ".join(ctl["running"]), "after run exited" if ctl["exited"] else "120 s later"))
+    if ctl["exited"]:
+        expect(out.rc == 4 and out.has("stopped"), "round 6 finding 2 (X2): run, stopped by TERM and then TERM again "
+               "during the stop, did not exit with the stop status 4 and the code stopped: exit %s, %s"
+               % (out.rc, out.brief()))
+    try:
+        stops = [x.get("reason") for x in (json.loads(line.decode("utf-8")) for line in rb(ledger).split(b"\n")[:-1])
+                 if x.get("kind") == "stop"]
+    except (OSError, ValueError):
+        stops = []
+    expect(stops and all(x == "stopped" for x in stops),
+           "round 6 finding 2 (X2): after a second TERM during the stop's signalling, the run's stop entries on the "
+           "ledger are %s, expected stopped" % (", ".join(str(x) for x in stops) or "none"))
 
 
 # ======================================================================= S1096
