@@ -69,7 +69,7 @@ AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
 
 def compose(path, through):
     """Return the literal pairs for a historical prefix, without altering TABLE."""
-    # #1065 sits before #981 in the chain; S1050 pins the tail of this tuple (988, 762, 981) verbatim, so
+    # #1065 sits before #981 in the chain; S1050 pins the tail of the tuple on the next line verbatim, so
     # the prefix S849 composes through for #1065 is added after it.
     assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981) + (1065,), 'unsupported #706 amendment prefix'
     pairs = [pair.copy() for pair in BASE_TABLE.get(path, [])]
