@@ -1618,6 +1618,7 @@ class Dispatcher(object):
         self.params = self.manifest["parameters"]
         self.stop_reason = None  # the first stop's reason; its time is the Runner's (amendment 6 R3)
         self.failure = None  # the type name of the first thread failure (A107 addendum 5 K8 AC14)
+        self.stop_requested = False  # an operator TERM not yet acted on (amendment 8 X2)
         self.lock = threading.Lock()
         book = Book(run.entries())
         _i, entry = book.latest_preflight()
@@ -1668,9 +1669,20 @@ class Dispatcher(object):
         with self.lock:
             return self.stop_reason if self.stop_reason in UNRUN_REASONS else "stopped"
 
+    def record_stop_request(self, _signum, _frame):
+        """The SIGTERM handler (amendment 8 X2): it records the request and nothing else. It takes no
+        lock, signals nothing and writes nothing, so a TERM during a stop cannot wait on that stop."""
+        self.stop_requested = True
+
+    def act_on_stop_request(self):
+        """Main thread only (amendment 8 X2): a recorded TERM becomes the operator's stop here."""
+        if self.stop_requested:
+            self.stop_requested = False
+            self.request_stop("stopped")
+
     def go(self):
         self.run.append("run-start", pending=len(self.pending), preflight=self.preflight)
-        previous = signal.signal(signal.SIGTERM, lambda _s, _f: self.request_stop("stopped"))
+        previous = signal.signal(signal.SIGTERM, self.record_stop_request)
         try:
             workers = [CORE.guarded_thread(self.worker, on_error=self.fail)
                        for _ in range(max(1, min(self.params["concurrency"], len(self.pending))))]
@@ -1679,8 +1691,10 @@ class Dispatcher(object):
             while any(w.is_alive() for w in workers):
                 for w in workers:
                     w.join(0.2)
+                    self.act_on_stop_request()
         finally:
             signal.signal(signal.SIGTERM, previous)
+        self.act_on_stop_request()
         if self.failure is not None:
             # Before any other stop entry, so the last stop names the reason the unreached pairs share.
             self.run.append("stop", reason="internal-error", operation="run", type=self.failure)
