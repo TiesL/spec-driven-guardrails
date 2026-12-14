@@ -491,7 +491,7 @@ PY
 }
 
 cmd_supervise() {
-  local run="$1" top runtime role model effort session resumes rc args=() a fields=() unsets=() n i
+  local run="$1" top runtime role model effort session resumes rc args=() a fields=() unsets=() routeoff=() n i
   [ -d "$run" ] || exit 2
   top="$(meta_get "$run" top)"
   runtime="$(meta_get "$run" runtime)"
@@ -502,7 +502,7 @@ cmd_supervise() {
   resumes="$(meta_get "$run" resumes)"
   while IFS= read -r a; do args+=("$a"); done < <(profile_args "$role" "$runtime")
   unset SDG_MODEL_ROUTE
-  [ -z "$(meta_get "$run" route_off)" ] || export SDG_MODEL_ROUTE=off
+  [ -z "$(meta_get "$run" route_off)" ] || { export SDG_MODEL_ROUTE=off; routeoff=(SDG_MODEL_ROUTE=off); }
   if [ "$runtime" = codex ]; then
     supervise_codex "$run" "$top" "$model" "$effort" ${args[@]+"${args[@]}"}
     return
@@ -533,7 +533,9 @@ cmd_supervise() {
   # A69 addendum 5 (#1069, Decision 86): only the project's settings load, for
   # launch and resume alike; before the profile flags, never a value of them.
   set -- "$@" --setting-sources project
-  env ${unsets[@]+"${unsets[@]}"} "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} \
+  # The off switch is applied after the removals: a dropped source that names
+  # SDG_MODEL_ROUTE must not remove the launcher's own --route-off.
+  env ${unsets[@]+"${unsets[@]}"} ${routeoff[@]+"${routeoff[@]}"} "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} \
     <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
   rc=$?
   tree_state >"$run/tree-after"
