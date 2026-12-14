@@ -6,14 +6,17 @@ repeat:
 
 * closed output: every stdout line is `<code>` or `<code> <key>=<value> ...`
   (A56 addendum 9 section 4); a family never prints anything else and never
-  prints exception text, arguments or native diagnostics;
+  prints exception text, arguments or native diagnostics, from any thread
+  (A107 addendum 5 K8 AC14);
 * strict JSON reading (no duplicate key, finite numbers) and canonical writing;
 * location rules: run directory, run clone and private clone resolve outside
   each other, symlinks resolved (A56 addendum 9 section 1);
 * the seeded order `fy-sha256/1` and the blinding `hmac-sha256-12/1`
   (seam.md section 5);
-* the exact-value credential scan (addendum 1 E4) and the private writer with
-  A56 addendum 9 section 3's strip rules, a withheld stub and the quarantine;
+* the exact-value credential scan (addendum 1 E4, with JSON escapes: A107
+  addendum 5 amendment 2 M2) and the private writer with A56 addendum 9
+  section 3's strip rules, a withheld stub with no digest (amendment 2 M1)
+  and the quarantine;
 * the append-only, hash-chained ledger (seam.md section 6);
 * seal, push preconditions and the remote-seal check (A56 addendum 9 section 2,
   A107 D3);
@@ -33,6 +36,7 @@ import re
 import stat
 import subprocess
 import sys
+import threading
 
 CLOSED_WORD = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 CLOSED_VALUE = re.compile(r"[A-Za-z0-9._:/=+-]*\Z")
@@ -44,7 +48,7 @@ ZERO64 = "0" * 64
 # this numbering is the runner's own and stays fixed.
 EXIT_OK = 0
 EXIT_REFUSED = 2      # an operation refused before or instead of its work
-EXIT_NOT_SHOWN = 3    # preflight or revocation: an item is not shown
+EXIT_NOT_SHOWN = 3    # preflight: an item is not shown
 EXIT_STOPPED = 4      # run ended by a stop, drift or credential hit
 EXIT_INVALID = 5      # check-public, author checks, verify mismatch
 EXIT_USAGE = 64       # unknown operation or argument
@@ -70,8 +74,13 @@ class Ended(Exception):
         self.status = status
 
 
+_OUTPUT = threading.Lock()   # one line at a time, from any thread
+_HIT = threading.Lock()
+_hit_announced = [False]
+
+
 def emit(code, **values):
-    """Print one closed line. A value outside the grammar is never printed."""
+    """Print one closed line, whole and flushed. A value outside the grammar is never printed."""
     if not CLOSED_WORD.match(code):
         code = "internal-error"
         values = {}
@@ -83,12 +92,53 @@ def emit(code, **values):
         if not CLOSED_VALUE.match(value):
             value = "invalid"
         parts.append("%s=%s" % (key.replace("_", "-"), value))
-    sys.stdout.write(" ".join(parts) + "\n")
-    sys.stdout.flush()
+    with _OUTPUT:
+        sys.stdout.write(" ".join(parts) + "\n")
+        sys.stdout.flush()
+
+
+def announce_hit():
+    """The process's one hit latch (A107 addendum 5 amendment 6 R1). Every place that finds a store value
+    calls it at once, before any further write, ledger append or launch: it prints `credential-hit` and
+    `revoke-due`, once per process, and from then on the process exits non-zero (guarded_main)."""
+    with _HIT:
+        if _hit_announced[0]:
+            return
+        _hit_announced[0] = True
+        emit("credential-hit")
+        emit("revoke-due")
+
+
+def type_name(exc):
+    """The one part of an exception that output may carry: its type name, closed."""
+    return re.sub(r"[^A-Za-z0-9]", "", type(exc).__name__)[:40] or "unknown"
+
+
+def _silent_thread_exception(_args):
+    """Backstop for a thread body that is not run through guarded_thread: print nothing."""
+
+
+def guarded_thread(body, args=(), on_error=None):
+    """A thread whose body cannot reach the output (A107 addendum 5 K8 AC14).
+
+    Every worker and slot thread of a family runs through here. An exception
+    in body prints nothing: its type name goes to on_error, which hands the
+    failure to the main thread, and the main thread ends the operation with
+    `internal-error type=<name>`.
+    """
+    def run():
+        try:
+            body(*args)
+        except BaseException as exc:  # the type name only, never its text
+            if on_error is not None:
+                on_error(type_name(exc))
+    return threading.Thread(target=run, daemon=True)
 
 
 def guarded_main(handler):
-    """Run handler(); map every outcome to closed output and an exit status."""
+    """Run handler(); map every outcome to closed output and an exit status. After a hit the status is
+    non-zero in every case: EXIT_STOPPED with no other failure, else the failure's own (amendment 6 R1)."""
+    threading.excepthook = _silent_thread_exception
     try:
         status = handler()
     except Refused as refusal:
@@ -100,9 +150,13 @@ def guarded_main(handler):
         emit("stopped")
         status = EXIT_STOPPED
     except Exception as exc:  # the type name only, never its text (A56 addendum 9 section 4)
-        emit("internal-error", type=re.sub(r"[^A-Za-z0-9]", "", type(exc).__name__)[:40] or "unknown")
+        emit("internal-error", type=type_name(exc))
         status = EXIT_INTERNAL
-    return status if isinstance(status, int) else EXIT_OK
+    status = status if isinstance(status, int) else EXIT_OK
+    with _HIT:
+        if _hit_announced[0] and status == EXIT_OK:
+            status = EXIT_STOPPED
+    return status
 
 
 # ------------------------------------------------------------------ JSON, hash
@@ -245,25 +299,86 @@ def blind(seed_hex, sample, repetition):
 
 # ------------------------------------------------------ exact-value scan (E4)
 
+_BACKSLASH = rb"\\"  # one literal backslash, as a regex
+
+
+def _hex_digits(code):
+    """The four hex digits of one UTF-16 code unit, each letter in either case, as a regex."""
+    out = b""
+    for digit in "%04x" % code:
+        out += ("[%s%s]" % (digit, digit.upper())).encode("ascii") if digit in "abcdef" else digit.encode("ascii")
+    return out
+
+
+def _form_unit(ch, first):
+    """One character of a scan form, as a regex: the character as written, or as a JSON string escape
+    (A107 addendum 5 amendment 2 M2). An escape is one or more backslashes, then `u` and the four hex
+    digits of each UTF-16 code unit of the character, or, for `"`, `\\` and `/`, the character itself.
+    One or more backslashes covers a JSON text nested in a JSON string at any depth."""
+    run = _BACKSLASH + b"+"
+    lead = run
+    if first:
+        # A match never starts inside a run of backslashes: if one did, the escape that starts at the
+        # run's first backslash would match too. So each run is tried once, never once per backslash.
+        lead = _BACKSLASH + b"(?<!" + _BACKSLASH + _BACKSLASH + b")" + _BACKSLASH + b"*"
+    units = ch.encode("utf-16-be")
+    escape = b"".join((lead if i == 0 else run) + b"u" + _hex_digits(int.from_bytes(units[i:i + 2], "big"))
+                      for i in range(0, len(units), 2))
+    alternatives = [re.escape(ch.encode("utf-8")), escape]
+    if ch in "\"\\/":
+        alternatives.append(lead + re.escape(ch.encode("ascii")))
+    return b"(?:" + b"|".join(alternatives) + b")"
+
+
+# E3's reader and E4's scan set have one domain (A107 addendum 5 amendment 3 N3, finding 7): the reader
+# refuses a shorter value with credential-format, and the scan set holds every value the reader accepts.
+# Scanning very short values would withhold ordinary bytes, so the rule sits on the reader side.
+CREDENTIAL_MIN_LENGTH = 8
+
+
+def credential_value_ok(value):
+    """The one length rule for a credential value, read by the store reader and the scan set alike."""
+    return isinstance(value, str) and len(value) >= CREDENTIAL_MIN_LENGTH
+
+
+def store_value_ok(value):
+    """What the store reader accepts as a value, for the Claude token and for every value the scan set takes
+    from a Codex login: the length rule, and printable ASCII without white space (0x21-0x7E). In that domain
+    JSON's escapes are exactly the forms the scan set matches (A107 addendum 5 amendment 4 P5)."""
+    return credential_value_ok(value) and all(0x21 <= ord(c) <= 0x7E for c in value)
+
+
 class ScanSet(object):
-    """Credential values held in memory only: never written, hashed or printed."""
+    """Credential values held in memory only: never written, hashed or printed.
+
+    Each value is found as its raw bytes and as its base64 at the three
+    alignments (addendum 1 E4), each form also with any of its characters
+    written as a JSON string escape (A107 addendum 5 amendment 2 M2): the
+    runner decodes JSON from captured bytes, so a value must be found in the
+    bytes it is decoded from. The writer, the fixture scan, the push object
+    scan, `report` and P12 (g) all scan through `hit`. A value that a session
+    re-encodes by its own choice is not found (M2's stated residual).
+    """
 
     def __init__(self):
-        self._patterns = []
+        self._patterns = []  # each form as written
+        self._escaped = []   # each form with JSON escapes, one compiled pattern per form
 
     def add(self, value):
-        if not isinstance(value, str) or len(value) < 8:
+        if not credential_value_ok(value):
             return
         raw = value.encode("utf-8")
-        forms = [raw]
+        forms = [(raw, value)]
         for skip in (0, 1, 2):
             part = raw[skip:]
             part = part[: len(part) - len(part) % 3]
             if len(part) >= 6:
-                forms.append(base64.b64encode(part))
-        for form in forms:
+                encoded = base64.b64encode(part)
+                forms.append((encoded, encoded.decode("ascii")))
+        for form, text in forms:
             if form not in self._patterns:
                 self._patterns.append(form)
+                self._escaped.append(re.compile(b"".join(_form_unit(ch, n == 0) for n, ch in enumerate(text))))
 
     def add_auth(self, data):
         """Each token-valued field of a Codex auth.json (E4)."""
@@ -273,7 +388,10 @@ class ScanSet(object):
     def hit(self, data):
         if isinstance(data, str):
             data = data.encode("utf-8", "surrogateescape")
-        return any(p in data for p in self._patterns)
+        if any(p in data for p in self._patterns):
+            return True
+        # Every escaped form holds a backslash, so bytes without one can hold a form only as written.
+        return b"\\" in data and any(p.search(data) is not None for p in self._escaped)
 
     def empty(self):
         return not self._patterns
@@ -297,6 +415,22 @@ def auth_token_values(data):
 
 # ------------------------------------------------------------ private writer
 
+# The closed stub in a withheld file's place: one line, no digest (A107 addendum 5 amendment 2 M1).
+WITHHELD_STUB = b"withheld-credential\n"
+
+
+class Withheld(Exception):
+    """The writer withheld a file (E4). It ends the operation that wrote it: no caller uses, passes on or
+    launches a session with the bytes, and the operation starts no further session (A107 addendum 5
+    amendment 4 P3). `files` is the batch's ledger file map, for the caller that records the withheld
+    attempt; that caller handles it explicitly, every other caller does not see it. It carries no duty to
+    report: the writer's latch announced the hit before the batch was written (amendment 6 R1)."""
+
+    def __init__(self, files):
+        Exception.__init__(self, "withheld")
+        self.files = files
+
+
 class Writer(object):
     """The one function that writes private files (A56 addendum 9 section 3).
 
@@ -305,39 +439,58 @@ class Writer(object):
        file (the writer cannot tell; the callers are reviewed for it);
     2. known local values replaced: the private root, the home directory, the
        working directory and the Git user.email become placeholders; the
-       ledger records the counts per placeholder;
+       ledger records the count per placeholder, every placeholder named,
+       zero included (A107 addendum 5 K8 AC13);
     3. secrets are not redacted: Gitleaks at push decides;
-    4. the exact-value scan (addendum 1 E4): a hit writes a closed stub in the
-       file's place and keeps the raw bytes, mode 0400, under quarantine/.
+    4. the exact-value scan (addendum 1 E4): a hit writes the closed stub
+       `withheld-credential` in the file's place and keeps the raw bytes, mode
+       0400, under quarantine/. A withheld file leaves no digest of its bytes:
+       its `raw` is null and the stub carries none, since a digest of a file
+       that holds a value confirms that value (A107 addendum 5 amendment 2 M1).
+
+    `write_all` is the Interface for a batch: every file is written or
+    withheld, and then a withheld file raises Withheld (A107 addendum 5
+    amendment 4 P3). `write` is the one-file step beneath it. `on_hit` is
+    the process's hit latch, called once the batch scan finds a value and
+    before any file is written (amendment 6 R1); a scratch writer whose
+    value is a canary gets none.
     """
 
-    def __init__(self, root, quarantine, scan, replacements):
+    def __init__(self, root, quarantine, scan, replacements, placeholders=(), on_hit=None):
         self.root = root
         self.quarantine = quarantine
         self.scan = scan
+        self.on_hit = on_hit
         # Longest value first, so a value that contains another is replaced whole.
         self.replacements = sorted(((v, p) for v, p in replacements if v), key=lambda x: -len(x[0]))
+        # A placeholder whose value is unknown yet (the private root before `plan`) is still counted, as 0.
+        self.placeholders = sorted(set(placeholders) | {p for _v, p in self.replacements})
+
+    def zero_counts(self):
+        return {p: 0 for p in self.placeholders}
 
     def strip(self, data):
-        counts = {}
+        counts = self.zero_counts()
         for value, placeholder in self.replacements:
             needle = value.encode("utf-8")
             n = data.count(needle)
             if n:
                 data = data.replace(needle, placeholder.encode("utf-8"))
-                counts[placeholder] = counts.get(placeholder, 0) + n
+                counts[placeholder] += n
         return data, counts
 
-    def write(self, rel, data, overwrite=False):
-        """Returns {"raw", "stored", "counts", "withheld"} for the ledger."""
+    def write(self, rel, data, overwrite=False, hit=None):
+        """Returns {"raw", "stored", "counts", "withheld"} for the ledger's file map; `raw` is None for a
+        withheld file (A107 addendum 5 amendment 2 M1). `hit` is the scan's answer when the caller has it."""
         if isinstance(data, str):
             data = data.encode("utf-8")
-        raw_digest = sha256(data)
         target = os.path.join(self.root, rel)
         if os.path.lexists(target) and not overwrite:
             raise Refused("write-once")
-        if self.scan.hit(data):
-            held = os.path.join(self.quarantine, rel)
+        if hit is None:
+            hit = self.scan.hit(data)
+        if hit:
+            held =os.path.join(self.quarantine, rel)
             os.makedirs(os.path.dirname(held), mode=0o700, exist_ok=True)
             if os.path.lexists(held):
                 os.chmod(held, 0o600)
@@ -346,12 +499,24 @@ class Writer(object):
             with os.fdopen(fd, "wb") as stream:
                 stream.write(data)
             os.chmod(held, 0o400)
-            stub = ("withheld-credential sha256=%s\n" % raw_digest).encode("ascii")
-            self._put(target, stub, overwrite)
-            return {"raw": raw_digest, "stored": sha256(stub), "counts": {}, "withheld": True}
+            self._put(target, WITHHELD_STUB, overwrite)
+            return {"raw": None, "stored": sha256(WITHHELD_STUB), "counts": self.zero_counts(), "withheld": True}
         stored, counts = self.strip(data)
         self._put(target, stored, overwrite)
-        return {"raw": raw_digest, "stored": sha256(stored), "counts": counts, "withheld": False}
+        return {"raw": sha256(data), "stored": sha256(stored), "counts": counts, "withheld": False}
+
+    def write_all(self, files, overwrite=False):
+        """Write {rel: bytes} in name order; returns {rel: file map}. The whole batch is scanned first, and a
+        value found is announced then (amendment 6 R1). If any file holds a value, raises Withheld with the
+        map once the batch is written; a write that fails raises its own failure."""
+        data = {rel: files[rel].encode("utf-8") if isinstance(files[rel], str) else files[rel] for rel in files}
+        held = {rel: self.scan.hit(data[rel]) for rel in data}
+        if any(held.values()) and self.on_hit is not None:
+            self.on_hit()
+        out = {rel: self.write(rel, data[rel], overwrite, hit=held[rel]) for rel in sorted(data)}
+        if any(held.values()):
+            raise Withheld(out)
+        return out
 
     def _put(self, target, data, overwrite):
         os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
@@ -463,6 +628,33 @@ def tree_files(repo, revision):
     return out
 
 
+def closure_objects(repo, commit):
+    """A107 addendum 5 amendment 3 N2: the raw bytes of every object `commit` reaches, {object id: bytes}.
+
+    The objects are those `git rev-list --objects <commit>` lists, with no exclusion: every commit, tree
+    and blob, so messages, identities and file names too, read with one cat-file process. A push of that
+    one commit sends a subset of them, whatever the remote or the local tracking refs hold, so no fetch
+    comes first. A listing or an object that cannot be read refuses `push-refused`.
+    """
+    env = git_env()
+    listing = git_ok(["rev-list", "--objects", commit], repo, env, reason="push-refused")
+    oids = [line.split(b" ", 1)[0].decode("ascii") for line in listing.split(b"\n") if line]
+    if not oids:
+        return {}
+    data = git_ok(["cat-file", "--batch"], repo, env, ("\n".join(oids) + "\n").encode("ascii"),
+                  reason="push-refused")
+    out, pos = {}, 0
+    for oid in oids:
+        end = data.find(b"\n", pos)
+        header = data[pos:end].split(b" ") if end != -1 else []
+        if len(header) != 3 or header[0].decode("ascii", "replace") != oid:
+            raise Refused("push-refused")
+        size = int(header[2])
+        out[oid] = data[end + 1: end + 1 + size]
+        pos = end + 1 + size + 1
+    return out
+
+
 def seal_tree(private, branch, prefix, staged_root, message):
     """Copy the staged evidence into the private clone and commit it on branch.
 
@@ -513,16 +705,30 @@ def push_preconditions(private, hook_target):
     if not any(os.access(os.path.join(d, "gitleaks"), os.X_OK)
                for d in os.environ.get("PATH", "").split(os.pathsep) if d):
         return False
+    # A107 addendum 5 K7 and amendment 3 N2: with the push's environment, neither core.hooksPath nor
+    # remote.origin.mirror has a value at any scope; any value, whatever it says, refuses (exit 1 is "not
+    # set"; 0 is a value, anything else an error). How Git combines a mirror setting with a refspec is not
+    # relied on.
+    for key in ("core.hooksPath", "remote.origin.mirror"):
+        if git(["config", "--get", key], private, git_env()).returncode != 1:
+            return False
     hook = os.path.join(private, ".git", "hooks", "pre-push")
     if not os.path.islink(hook):
         return False
-    return resolved(hook) == resolved(hook_target)
+    # A107 addendum 5 amendment 4 P6: Git ignores a hook it cannot execute (githooks(5)), so the target must
+    # be a regular file that this user can execute; a dangling link is none.
+    target = resolved(hook)
+    return target == resolved(hook_target) and os.path.isfile(target) and os.access(target, os.X_OK)
 
 
-def push_branch(private, branch):
-    """Plain git push, never --no-verify, with the required-scan mode set."""
+def push_commit(private, commit, branch):
+    """Plain git push, never --no-verify and never a force flag, with the required-scan mode set (A56
+    addendum 9 section 2). It sends the one commit the scan read, by one refspec that resolves no name,
+    and nothing Git would add: no tag (--no-follow-tags) and no submodule (A107 addendum 5 amendment 3 N2).
+    A refspec on the command line makes Git ignore remote.origin.push."""
     env = git_env({"CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED": "1"})
-    proc = git(["push", "-q", "origin", "refs/heads/%s:refs/heads/%s" % (branch, branch)], private, env)
+    proc = git(["push", "-q", "--no-follow-tags", "--recurse-submodules=no", "origin",
+                "%s:refs/heads/%s" % (commit, branch)], private, env)
     return proc.returncode == 0
 
 
