@@ -248,7 +248,7 @@ nothing_read "GH_REPO makes the {owner}/{repo} calls resolve to another reposito
 RR_REPO_FAIL=1 rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
 nothing_read "the API's answer is unreadable"
 : > "$FIX/calls.jsonl"
-RR_CLONE_URL= rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
+RR_CLONE_URL='' rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
 nothing_read "the API answers with no clone URL"
 "$G" init -q "$W/no-origin"
 : > "$FIX/calls.jsonl"

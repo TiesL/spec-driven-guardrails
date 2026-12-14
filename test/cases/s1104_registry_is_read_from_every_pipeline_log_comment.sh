@@ -112,7 +112,7 @@ for i in "${!heads[@]}"; do
   rr_issue "$N" open; rr_pr $((160 + i)) closed yes "feature/$N-x" main
   hc="$(rr_clone_in "$W/scan-h$i" c)"
   rr_comment "$N" "$H" "$(recline "$N" "$hc")"
-  if plf_found "$N"; then oracle=read; else oracle=unread; fi
+  if plf_found "$N"; then oracle="read"; else oracle="unread"; fi
   [ "$oracle" = "$want" ] || fail "S1104 control — pipeline-log-fields.sh answers '$oracle' for the heading $hq, the table expects '$want'"
   rr_run --session "$MGR" --scan "$W/scan-h$i" "$N"
   expect_rc 0 "S1104 heading $hq"
