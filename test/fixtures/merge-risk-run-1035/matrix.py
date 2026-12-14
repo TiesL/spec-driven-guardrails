@@ -28,6 +28,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import stat
@@ -65,6 +66,8 @@ CLOSED = re.compile(r"[a-z0-9][a-z0-9-]*( [a-z0-9][a-z0-9-]*=[A-Za-z0-9._:/=+-]*
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 TODAY = "2026-12-11"
 REAL_GIT = shutil.which("git") or "/usr/bin/git"
+GIT_STDERR_MAX = 800
+REDACTED = "<redacted>"
 
 PROBLEMS = []
 SID = ["s0000"]
@@ -137,8 +140,36 @@ def git(*args, cwd=None, env=None, ok=True, data=None):
     proc = subprocess.run([REAL_GIT] + list(args), cwd=cwd, env=env, input=data,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if ok and proc.returncode != 0:
-        raise Stop("setup: git %s exited %d" % (args[0], proc.returncode))
+        raise Stop(git_failure(args, cwd, proc))
     return proc
+
+
+def redact(text):
+    """text with every canary of every live lab, raw and base64, replaced by <redacted> (A112 D1)."""
+    values = []
+    for lab in LABS:
+        for can in getattr(lab, "all_canaries", ()):
+            values.extend(canary_values(can))
+    for pattern in all_forms(values):
+        text = text.replace(pattern.decode("utf-8"), REDACTED)
+    return text
+
+
+def git_failure(args, cwd, proc):
+    """One line for a failed git call: command, exit code, directory, redacted and bounded stderr (A112 D1)."""
+    if cwd is not None:
+        where = str(cwd)
+    else:
+        try:
+            where = os.getcwd() + " (inherited)"
+        except OSError:
+            where = "(unreadable)"
+    head = "setup: git %s exited %d in %s" % (" ".join(shlex.quote(str(a)) for a in args), proc.returncode, where)
+    lines = [x.strip() for x in redact(proc.stderr.decode("utf-8", "replace")).splitlines()]
+    text = " | ".join(x for x in lines if x) or "(no stderr)"
+    if len(text) > GIT_STDERR_MAX:
+        text = "%s [+%d more characters]" % (text[:GIT_STDERR_MAX], len(text) - GIT_STDERR_MAX)
+    return "%s: %s" % (redact(head), text)
 
 
 def in_git_tree(path):
