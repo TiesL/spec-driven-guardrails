@@ -3,7 +3,7 @@
 # Covers: F74
 #
 # Seam: the four oracle files read as data, and test/behavior/merge-risk-run
-# (fetch, revoke --rehearsal, preflight, author, plan, run) with the offline
+# (fetch, preflight, author, plan, run) with the offline
 # Adapter, as test/fixtures/merge-risk-run-1035/seam.md proposes; driven by
 # test/fixtures/merge-risk-run-1035/matrix.py s1085.
 # Red on b742c0d: the oracle part is green; the runner part is red because
