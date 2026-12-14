@@ -24767,3 +24767,512 @@ record names an autonomous merge; an end-of-pipeline line or `scope=pipeline` is
 written, read or accepted; a cleanup session edits a comment; a force flag or
 `--remove` mode is added; the reporter writes anything; any of `ORCHESTRATOR.md`,
 `policy/`, the panel files or `CHANGES.md` changes in this PR.
+
+### A108 addendum 2 — Design N: a launcher-created role clone is part of the clone that holds it and is read without running its configuration; ordinary scratch locks stay pruned (#1065; Review round 1 finding `cleanup-prunes-nested-role-git-state`; amends A108 D6's lock-prune companion, its Facts and "Accepted residuals", addendum 1 M8 (S1100-S1103, S1105, S1106, S1112, S1114) and M10, the falsifying check and "Violated when") — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14, fresh dispatch for one `design`-class
+Review finding (PR #1071, Review round 1, comment 7686093638, head 44b4e65). Append-only:
+the bytes of A108 and addendum 1 stay as history. Where this addendum and they differ, this
+addendum rules for the clauses that N8 names, and nothing else in them changes. Tags are as
+before: [V] means read in this clone at 44b4e65 and not executed; [A] is a design choice; [U]
+stays unverified until the named probe shows it; (recalled) is platform knowledge not run
+here. IDs owned by this item stay S1100-S1114, A108-A109 and F89-F90; this addendum adds none
+and uses the spare S1114 (N9). Decisions 71-83 stand and none is reopened. Decision 83
+accepted the rule text of addendum 1 M7 as worded; this design needs no change to that text
+(N6).
+
+#### N1 — The finding, and the part of A108 that caused it
+
+Facts. [V]
+- The Codex branch of the launcher makes one fresh clone per run. `make_role_clone` runs
+  `git clone -q --no-local --branch <branch> -- <invoking top> <run>/clone`
+  (`role-process.sh:555-568`, called at `:649`), and the run directory is
+  `<git-common-dir>/sdg-runs/<issue>/<seq>-<stage>-<digest>/` (`claim_run`, `:422-438`;
+  header comment, `:17-30`). A role clone is therefore a complete Git repository inside the
+  pipeline clone's git directory: a working tree, and a `.git` with its own refs, index,
+  stash and lock files. Its `origin` is the pipeline clone's own path.
+- The child runs in that clone with write access to its `.git` (`supervise_codex`,
+  `:519-521`; `codex-role-launch.sh:166`, `--add-dir "$clone_git"`). After a normal exit and
+  a clean drift check the supervisor fetches the role's branch into
+  `refs/remotes/codex-role/<issue>/<run>` of the pipeline clone (`:532`); after drift
+  (exit 97) or a failed fetch it fetches nothing (`:528-529`, `:537-538`).
+- The launcher runs no git in a role clone after the child starts, because "a role could
+  plant config that git would run" (`:142-145`, on `tree_walk`). The drift check that guards
+  this reads `config`, `config.worktree`, `commondir`, `worktrees` and `hooks/` only
+  (`codex-role-launch.sh:107-148`); `info/` files, refs and the working tree are not in it.
+- The reporter prunes `$gd/sdg-runs` as a whole from the lock search
+  (`role-resources.sh:376`), and nothing else reads that subtree. Check 2 is `git status` of
+  the pipeline clone's own working tree (`:329`; a git directory is never part of a working
+  tree). Check 3 is `rev-list HEAD --branches` over the clone's own refs (`:345`);
+  `refs/remotes/codex-role/*` is in neither set.
+- So a pipeline clone whose item PR is merged can read `due` while
+  `<gd>/sdg-runs/<issue>/<run>/clone` holds an edit that was never committed, a commit that
+  was never fetched (drift, a failed fetch, a supervisor that died), a stash, or the
+  `index.lock` of a git process that was killed, and `rm -r <clone>` removes all of it. The
+  finding stands, and it is a design finding: A108 D6 treated everything under `sdg-runs/` as
+  scratch ("Run directories go with the clone", Accepted residuals). That is true of
+  `<run>/tmp`, of the run records and of the Codex role's `codex-role-tmp`. It is false of
+  `<run>/clone`.
+- A108 Facts, fourth item, puts `codex-role-tmp/` in the pipeline clone's git directory. It
+  lies in the *role* clone's git directory, `<run>/clone/.git/codex-role-tmp`
+  (`codex-role-launch.sh:39, 96`, run with the role clone as its working directory,
+  `role-process.sh:519-520`). The prune of `$gd/codex-role-tmp` that E5(b) accepted therefore
+  matches nothing that the pipeline's launcher makes. It is redundant with the `sdg-runs`
+  prune and harmless, and it is not touched.
+- A Claude run makes no clone: its child runs in the pipeline clone itself, and `<run>/tmp` is
+  plain scratch. Only Codex runs create nested Git state.
+
+#### N2 — The decision [A]
+
+**A launcher-created role clone is part of the clone that holds it.** `git_evidence`, the one
+helper that answers "what would `rm -r <clone>` lose", gets one more source after the lock
+search: the role clones at `<git dir>/sdg-runs/<issue>/<run>/clone`. Each is read as untrusted
+input, through a view that runs none of its own configuration (N3), and answers four
+questions: is anything uncommitted, does it hold a commit that no preserved tip holds, does it
+hold a stash, does its own git directory hold a lock. The answers enter the clone's reasons as
+`role-clone:dirty`, `role-clone:local-commits`, `role-clone:stash` and `role-clone:lock`; a
+probe that cannot answer enters as `unverifiable:role-clone`. Everything else under
+`sdg-runs/` stays pruned, so an ordinary scratch lock still permits cleanup. No line kind,
+scope, launcher change, rule-text sentence or removal authority is added.
+
+Vocabulary as in the `codebase-design` skill.
+- **Module.** The evidence helper stays the one deep Module for removal safety. Its
+  Interface does not grow: same arguments, same lines, five more reason words. The view, the
+  four reads and the enumeration sit behind it. Leverage: recorded clones, unrecorded clones
+  and the `closed-unmerged` report all get the new source with no caller change, and the
+  cleanup session, the harness cleaner and the rule text keep reading one signal, the `keep`
+  line. Locality: what a clone's removal loses is decided in one place, and what the launcher
+  puts where is written once, in the launcher's header. Deletion test: delete the source and
+  the finding returns, in all three callers.
+- **Seam.** The launcher's run-directory layout, `<git dir>/sdg-runs/<issue>/<run>/clone`.
+  Writer: `role-process.sh` (`claim_run`, `make_role_clone`). Reader: the reporter. Two
+  adapters: the real launcher (the world of S946, with its stub `codex`) and the reporter
+  fixtures' builder, which runs the same `git clone --no-local` command. Two adapters make a
+  real Seam. S1114 holds both to one shape, so a launcher change that moves the clone fails
+  a reporter scenario instead of hiding the clone again.
+
+#### N3 — The reading rules [A]
+
+1. **What a role clone is.** A real directory named `clone`, exactly three levels below
+   `<git dir>/sdg-runs`:
+   `find "$gd/sdg-runs" -mindepth 3 -maxdepth 3 -name clone -type d -print0`. `find` does not
+   follow links, and that is wanted: what lies behind a link lies outside the pipeline
+   clone, and `rm -r` of the clone removes the link, not its target, so nothing is at stake
+   there. Position decides, not content. A repository that a tool makes inside `<run>/tmp` or
+   in `codex-role-tmp` is ordinary scratch, and so are the locks in them (AC7, Decision 74:
+   what a role creates through the temporary-directory facility, a `git clone` into it
+   included, goes away with the clone). Only a clone that the launcher itself made, at the
+   launcher's own path, is work the pipeline owns. A record of kind `worktree` gets no
+   search: its runs' directories live under the main checkout's git directory and survive
+   `git worktree remove`. A failed enumeration is `unverifiable:role-clone`, and so is a path
+   with a control character (invariant E).
+2. **The role clone is untrusted input.** A Codex role has write access to its `.git`, so
+   its `config`, `info/` files, hooks and `commondir` may say anything. Git runs programs on
+   their say (recalled): `core.fsmonitor` and a `filter.*.clean` that `.gitattributes`
+   selects, during `status`; `remote.origin.uploadpack`, during `ls-remote`; and
+   `core.hooksPath`, `core.pager`, `diff.external` and `core.sshCommand` in other commands.
+   The reporter therefore runs no git in a role clone and lets git read nothing of its `.git`
+   as configuration. It builds a view in its own temporary box (removed on exit) and points
+   git at that:
+   - `config`: a copy of the pipeline clone's own `config`. It is trusted exactly as much as
+     every other git call that the reporter makes in that clone, and it carries the
+     filesystem-behaviour keys that `git clone` wrote there (`core.filemode`,
+     `core.ignorecase`, `core.precomposeunicode`), so a clean role clone reads clean on macOS.
+   - `objects`, `refs` and `packed-refs`: links to the role clone's own, used for reading.
+   - `HEAD` and `index`: copies, so that git may refresh a copy and never the original.
+   - The role clone's `.git`, `objects`, `refs` and `HEAD` must be what `git clone` makes
+     (real directories and files, no link, no gitfile), and `index` and `packed-refs` the
+     same when they exist. Otherwise: `unverifiable:role-clone`.
+   - Git runs as `git --git-dir=<view> --work-tree=<role clone> -c core.fsmonitor=false`,
+     with `GIT_OPTIONAL_LOCKS=0` and with the location variables cleared that
+     `codex-role-launch.sh:20-28` refuses (`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`,
+     `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`).
+   A role can still *select*, with `.gitattributes`, a filter driver that the user's own or
+   the pipeline clone's configuration defines; it cannot define one. That is the exposure of
+   every `git status` the user runs.
+3. **The four questions**, in this order. A probe that fails adds `unverifiable` to that role
+   clone's answers and does not stop the others.
+   - `dirty`: `status --porcelain --untracked-files=normal` on the view prints anything. The
+     mode is forced on the command line so that no copied setting hides untracked files.
+     Ignored files are not checked, as in A68.
+   - `local-commits`: the pipeline clone's own git, with the role clone's `objects` directory
+     added as an alternate for that one command (`GIT_ALTERNATE_OBJECT_DIRECTORIES`; a path
+     with a colon cannot be given, so it is `unverifiable`), runs
+     `rev-list <role HEAD> <role branch tips> --not <the preserved tips of check 3>` and
+     prints anything. The role clone's tips come from the view (`rev-parse HEAD^{commit}`,
+     `for-each-ref refs/heads`). The preserved tips are the list that check 3 has just built:
+     remote heads and merged PR heads that exist in the pipeline clone. The question is asked
+     in the pipeline clone's object store, not the role clone's, because the head that must
+     hold a role's commit after a merge (the merged PR head) is newer than the role clone and
+     absent from it. A commit that the supervisor fetched is in both stores; a commit that
+     was never fetched is visible only through the alternate and counts as unique. The
+     question is skipped when check 3 could not build its list: `unverifiable:ls-remote`
+     already holds the clone.
+   - `stash`: `for-each-ref refs/stash` on the view prints a ref.
+   - `lock`: `find <role clone>/.git \( -path <role clone>/.git/codex-role-tmp \) -prune -o -name '*.lock' -print`
+     prints a file. This is the predicate of the clone's own lock check, except that
+     the role's `codex-role-tmp` (its `TMPDIR`) is the scratch and the rest of its git
+     directory is git's.
+   Not asked: `open-pr` (the item is the pipeline clone's, and check 4 has it) and
+   `active:lsof` (a process whose working directory is in a role clone is under the pipeline
+   clone's path, which check 6 reads).
+4. **Reasons.** For each of the four answers that any role clone gives, the clone's reasons
+   gain `role-clone:dirty`, `role-clone:local-commits`, `role-clone:stash` or
+   `role-clone:lock`, once each however many role clones give it, and any failed probe gains
+   `unverifiable:role-clone` once. They come after `active:lock` and before
+   `active:owner-unverified`, in that order. A recorded clone then reads `keep` (an
+   `unverifiable:*` reason ends the run `incomplete`, Rule O, as for every probe). An
+   unrecorded clone's `evidence` line shows the same words and never makes the run
+   incomplete. No line kind, no `evidence` kind and no field of `at-stake` is added: its
+   counts stay those of the pipeline clone itself, and a person finds the role clones at
+   `<clone>/.git/sdg-runs/<issue>/<run>/clone`. Example:
+   `keep /…/a-742b item=#1065 reason=role-clone:dirty,role-clone:local-commits`.
+5. **A role clone with nothing to say is invisible.** A clean role clone whose tips are held
+   gives no reason. The common case, a Codex Review clone that is unchanged and sits at a
+   head that a remote head or a merged PR holds, reads `due` once the clone's own checks
+   pass. That is the case of the run that delivers this item, which reviews on Codex.
+
+#### N4 — Shape of the code [A]
+
+The Developer may restructure it if the falsifying checks hold. Three things carry the
+design: the view, the alternate and the enumeration bound to the launcher's position.
+
+```bash
+rc_view() { # <pipeline git dir> <role clone> <view dir> -> 0 when built; nothing of the clone's configuration is copied or linked
+  local gd="$1" g="$2/.git" f
+  [ -d "$g" ] && [ ! -L "$g" ] && [ -d "$g/objects" ] && [ ! -L "$g/objects" ] \
+    && [ -d "$g/refs" ] && [ ! -L "$g/refs" ] && [ -f "$g/HEAD" ] && [ ! -L "$g/HEAD" ] \
+    && [ -f "$gd/config" ] || return 1
+  for f in index packed-refs; do   # each is absent, or a regular file and no link
+    [ ! -e "$g/$f" ] && [ ! -L "$g/$f" ] && continue
+    [ -f "$g/$f" ] && [ ! -L "$g/$f" ] || return 1
+  done
+  mkdir "$3" && cp "$gd/config" "$3/config" && cp "$g/HEAD" "$3/HEAD" || return 1
+  ln -s "$g/objects" "$3/objects" && ln -s "$g/refs" "$3/refs" || return 1
+  [ ! -e "$g/index" ] || cp "$g/index" "$3/index" || return 1
+  [ ! -e "$g/packed-refs" ] || ln -s "$g/packed-refs" "$3/packed-refs" || return 1
+}
+# with $v the view, $c the role clone, $p the pipeline clone; the status of every read is checked, a failure is `unverifiable`
+rcg() { env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
+          -u GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_OPTIONAL_LOCKS=0 \
+          git --git-dir="$v" --work-tree="$c" -c core.fsmonitor=false "$@"; }
+rcg status --porcelain --untracked-files=normal                 # dirty: any output
+rcg for-each-ref --format='%(objectname)' refs/stash            # stash: any output
+tips="$(rcg rev-parse -q --verify 'HEAD^{commit}') $(rcg for-each-ref --format='%(objectname)' refs/heads)"
+GIT_ALTERNATE_OBJECT_DIRECTORIES="$c/.git/objects" \
+  git -C "$p" rev-list $tips --not $(cut -f1 "$box/tips")       # local-commits: any output
+find "$c/.git" \( -path "$(glob_escape "$c/.git")/codex-role-tmp" \) -prune -o -name '*.lock' -print   # lock: any output
+```
+
+Per clone the view is built in `$box/rcview` (removed before the next clone; the box is
+removed on exit, and nothing outside the box is ever an argument of that `rm`). The
+enumeration of N3 point 1 runs once per `git_evidence` call whose git directory has an
+`sdg-runs`. About 55 lines in all [A]: view 14, the four reads 24, enumeration and glue 17.
+
+#### N5 — Why this is enough, what is rejected, what stays [A]
+
+`rm -r <pipeline clone>` loses what lies inside the clone and nothing else. Inside it are:
+the working tree (check 2); the refs and objects (check 3, with the merged PR heads of AC14);
+the stash (check 5); processes and locks (check 6); the launcher-made role clones (N3);
+ignored files; and scratch and run records. The first five are checked, ignored files are
+A68's accepted residual, and the last group is R6 and R7 below. Nothing a role produces sits
+in a place that no check names.
+
+**Rejected.**
+- *Drop the `sdg-runs` prune* (the finding's literal remedy). Every `*.lock` file in
+  `<run>/tmp`, in a role clone's working tree and in its objects would keep the pipeline
+  clone for ever: a tool's leftover, a tracked `Cargo.lock` or `yarn.lock` (recalled:
+  common in adopted projects). That defeats AC7 and AC10.
+- *Narrow the prune to `<run>/tmp` and `codex-role-tmp`.* The lock search would walk each role
+  clone's working tree and match lock-named files there. It also covers locks only, not an
+  uncommitted edit, an unfetched commit or a stash, which the finding names as well.
+- *Keep the pipeline clone while any role clone exists.* A pipeline that reviews on Codex,
+  this one, would never be `due`.
+- *Call `git_evidence` on the role clone.* It would run the role's configuration (N3 point 2).
+  The role clone's `origin` is also the pipeline clone's own path, so its `ls-remote` tips are
+  the pipeline clone's local branches, which prove nothing about GitHub.
+- *Register role clones as `kind=clone` records.* Containment rule C1 rejects a path inside
+  the checkout. Changing that is rule text, plus a new orchestrator line per Codex dispatch,
+  plus a registry that must be right before it can protect anything.
+- *Read the run's `tree-before`, `tree-after` and `fetch` files.* They record the end of the
+  run, not now. A Developer clone whose tree legitimately changed would stay kept for ever,
+  and it is a second mechanism next to the first.
+- *Let the launcher or the orchestrator remove a role clone after its run.* The launcher has
+  no authority to remove (A108, rejected alternatives). An orchestrator duty is rule text, and
+  neither covers a run that crashed.
+
+**Accepted residuals** (added to those of A108 and addendum 1):
+- **R4, ignored files in a role clone** are not checked, as in A68.
+- **R5, a false keep, never a false `due`.** A role clone that `status` reads as modified for
+  a reason that the copied configuration does not reproduce (a line-ending conversion that a
+  user-level setting made, a filter driver) keeps the pipeline clone and is reported. A person
+  removes that role clone by hand (it is not a recorded path, so no line is needed) and the
+  next run reads the clone `due`.
+- **R6, run records.** `report.md`, `stream.jsonl`, `prompt.md`, `inputs/` and `meta` record a
+  run; they are not work. The orchestrator posts a role's report before the merge
+  (`role-process.sh post`), and an unposted report is a failed or abandoned run that the
+  Pipeline log names.
+- **R7, work left in scratch.** A repository that a role made inside `<run>/tmp` leaves with
+  the clone (Decision 74, AC7).
+- **R8, fetched role commits.** A role commit that the supervisor fetched into
+  `refs/remotes/codex-role/*` is in no set that check 3 reads. The role clone holds the same
+  commit and is read for as long as it exists, and nothing removes a role clone alone: the
+  launcher never does, the cleanup session removes recorded paths only, and the orchestrator
+  removes one deliberately after a drift. If a later change removes role clones alone, check
+  3 must count `--glob='refs/remotes/codex-role/*'` in the same change.
+- **R9, blast radius.** A role clone that cannot be read as a plain clone makes a recorded
+  clone's run `incomplete` (Rule O) until a person repairs or removes it, as every other
+  unreadable probe does.
+
+#### N6 — Rule text: no change [A]
+
+Addendum 1 M7 stays as accepted (Decision 83). S1111's twelve pairs, S741 and S1110 are not
+touched. Checked sentence by sentence: E5(b)'s "except under `sdg-runs/` and `codex-role-tmp/`"
+is the exception of the `active:lock` reason, and this design leaves that search and its
+prune as they are. Check 2 ("`git status --porcelain` is not empty") and check 3 ("a local
+commit is on no ... tip") stay true of the clone's own tree and refs. The new words come from
+a separate probe. No sentence of E1-E8 calls a role clone scratch. The cleanup session never
+reads the new words, because it removes only `due` paths that no `keep` line names.
+
+For the maintainer, not a request. A reader of E5(b) alone may take "except under
+`sdg-runs/`" to mean that nothing under that directory ever keeps a clone. The reporter now
+keeps a clone for a lock inside a launcher-made role clone's own git directory, under another
+reason. If he wants the text to say so the next time he touches the subsection, one sentence
+at the end of check 6 would do: "A clone the launcher made (`sdg-runs/<issue>/<run>/clone`) is
+checked as part of the clone for an edit, a commit on no preserved tip, a stash and a lock
+(`role-clone:<check>`)." That is a candidate only. No pair is proposed here and the design
+does not depend on it.
+
+#### N7 — The other findings of the round: which has a design cause (OR18)
+
+I did not have the text of these findings: the read of the Review comment was refused, and
+the brief gave titles. I judged each from its name, from A108 and addendum 1, and from the
+code. QA and the Developer should read each finding's own text first.
+- `cleanup-keep-path-alias` — code. M5 and E6 say "never removes a path that a `keep` line
+  also names", and the reporter already compares canonical paths for its own `seen` list
+  (`:396`) but prints the recorded spelling, so two records that name one directory in two
+  spellings can read `due` for one and `keep` for the other. The intended rule is
+  unambiguous: one verdict per canonical path, the strictest wins. No design change.
+- `cleanup-disposition-placeholder-authorizes-removal` — code, with one sentence of A108 D5
+  made exact. D5 says the `suggest` placeholders "make it invalid until a human fills them".
+  That holds for `disposition=<…>`. It does not hold for `decision=<URL>`, which
+  `has_disposition` accepts as any non-empty word (`:186-190`). The rule text already says
+  `discard` "requires the URL of the maintainer's explicit words". So the requirement is: a
+  `decision=` that is not an `https://` URL is not a valid disposition, and a `suggest` line
+  pasted back as it stands never validates. No design change.
+- `cleanup-merged-pr-ref-repository-mismatch` — code, with a precondition that D3 left out
+  (if the finding is what its name says). D3 matches `refs/pull/<N>/head` tips read from the
+  *clone's* `origin` against the PR list of the repository of the *reporter's* working
+  directory (`gh api repos/{owner}/{repo}`), and never says that the two must be one
+  repository. Requirement [A]: a merged-PR tip counts as preserved only when the clone's
+  `origin` URL equals the `origin` URL of the checkout the reporter runs in (the comparison
+  the unrecorded section already makes for clones under `--scan`, `:489`); otherwise only
+  remote heads count, which is check 3's original set and errs toward keep. The cause is a
+  design silence. The fix is about four lines in one place and no Module or Seam moves, so
+  the class can stay `code`; this paragraph is the Architect step that OR17 would otherwise
+  ask for, and QA's red test should name the precondition.
+- `cleanup-advisory-status-refreshes-index` — code. The design says read-only (A108 header,
+  AC11), and `git status` takes optional locks and may rewrite the index (recalled).
+  `GIT_OPTIONAL_LOCKS=0` on every reporter git call closes it, and N3 already runs the role
+  clones' `status` that way, on a copy of the index. QA's red test needs a byte comparison of
+  `.git/index` and the absence of `index.lock`, because the fixtures' write denylist
+  (`rr_git_write_calls`) does not list `status`. An observation in the same line, not a
+  finding: check 2's `status` inherits `status.showUntrackedFiles` from the clone's
+  configuration; `--untracked-files=normal` on the command line keeps a setting from hiding
+  untracked files there too.
+- `cleanup-proof-plan-misses-merge-gates` (spec) is Product's and was not in my input. If
+  Product's amendment of the proof plan changes what the design must show, that Architect
+  step is separate (OR17, spec route).
+
+#### N8 — Corrections to A108 and addendum 1
+
+Each correction replaces only the clause named; everything else stands.
+- **A108 Facts, fourth item:** `codex-role-tmp/` lies in the role clone's git directory
+  (`<run>/clone/.git/codex-role-tmp`), not in the pipeline clone's (N1).
+- **A108 D6, "Companion: the lock check prunes the run directories":** the prune stays as
+  written and as accepted (E5(b)). Its last sentence, "Git's own locks ... are outside those
+  two directories", is true of the pipeline clone's own git directory and false of a role
+  clone, whose git directory lies under `sdg-runs/`. N3 closes that with a separate probe.
+- **A108 "Accepted residuals", last bullet** ("Run directories (`.git/sdg-runs`) go with the
+  clone"): true of `<run>/tmp`, `codex-role-tmp` and the run records (R6); not true of a
+  launcher-made role clone, which N3 reads.
+- **A108 D5, `evidence`:** `reasons` gains the words `role-clone:dirty`,
+  `role-clone:local-commits`, `role-clone:stash`, `role-clone:lock` and
+  `unverifiable:role-clone`, after `active:lock`.
+- **Addendum 1 M8:** "S1107, S1108, S1109, S1112 unchanged from D7" no longer holds for S1112,
+  which gains the arms of N9; S1100, S1101, S1102, S1103, S1105 and S1106 gain arms; S1114,
+  the spare, is used.
+- **Addendum 1 M10:** `role-resources.sh` gains about 55 lines (N4), and the probes gain the
+  one of N10.
+- **Addendum 1 "Falsifying check" and "Violated when":** extended below; every earlier item
+  stays.
+
+#### N9 — What QA pins (adds to addendum 1 M8) [A]
+
+No rule-text pair is added, so S1111's twelve pairs, S741 and S1110 stay as they are. Every
+new arm runs with a case-local `TMPDIR` that it asserts empty (S1109's witness; the view lives
+in the reporter's own box, which the reporter removes on exit). Arms that read behaviour this
+addendum adds are red at 44b4e65 by design; QA confirms each by running it. A role clone in a
+fixture is made with the launcher's own command, `git clone -q --no-local --branch <wip branch>
+-- <clone> <clone>/.git/sdg-runs/<issue>/<seq>-<Stage>-<16 hex>/clone`, so the fixture has the
+launcher's shape.
+
+- **S1112** (the lock prune; its title's claim gains "and a lock in a launcher-created role
+  clone's own git directory still does"). New rows, each a recorded clone of an item merged by
+  the reporter's own session, as the existing rows are, with one role clone:
+  1. Kept, with `role-clone:lock` and not `active:lock`: `index.lock`, `HEAD.lock`,
+     `refs/heads/x.lock` and `packed-refs.lock` in the role clone's `.git`.
+  2. `due`: a lock in `<run>/tmp`, in the role clone's `.git/codex-role-tmp/`, in
+     `<run>/inputs/`; a lock-named file, tracked and untracked, in the role clone's working
+     tree (`Cargo.lock`); a repository that a tool made inside `<run>/tmp` with an
+     `index.lock` of its own; a link at `<run>` or at `clone` to a directory that holds a lock.
+  3. With `RR_FIND_MODE=fail`: `unverifiable:role-clone`, the run `incomplete`.
+  The existing rows stay green unchanged: their paths hold no `clone` directory.
+- **S1100** (unrecorded evidence). An unrecorded clone with a dirty role clone, one with an
+  unfetched commit, one with a stash, one with a lock and one with an unreadable role clone:
+  its single `evidence` line shows the matching `role-clone:*` or `unverifiable:role-clone`
+  word and keeps its shape (`reasons=` is one word without a space); the clone stays
+  `unrecorded`, never `due`; the run stays `complete` even when the nested probes fail.
+- **S1101** (closed-unmerged). A closed-unmerged clone with a role clone that holds an
+  unpreserved commit reads `keep ... closed-unmerged,role-clone:local-commits`; its
+  `at-stake` line has the same fields and counts the pipeline clone only; a valid disposition
+  does not make it `due`.
+- **S1102** (the lift), item 5: a role clone holding any of the four makes a lifted
+  foreign-owner clone still `keep`.
+- **S1103** (squash-merged clone), orders A and B of M8, with Codex-Review-shaped role clones.
+  A role clone at the merged PR head: `due`, no false keep. A role clone with one more commit
+  that nothing holds: `keep ... role-clone:local-commits`. The same commit also pushed to a
+  remote head: `due`. The same commit fetched into the pipeline clone's
+  `refs/remotes/codex-role/*` and merged nowhere: still `keep`. The same commit merged into
+  the WIP branch and pushed: `due`.
+- **S1105** (cleanup end to end). A merged pipeline clone with a clean role clone is removed
+  with it. A second pipeline clone with a dirty role clone is not removed: the file is still
+  on disk, the report after the pass still lists the clone kept with `role-clone:dirty`, and
+  the harness cleaner's removed set excludes it.
+- **S1106** (read-only witness). Nothing under a role clone changes in any byte (a checksum
+  list of every file under the role clone, `.git/index` included, before and after), no
+  `index.lock` appears, and no git call in the shim's log has a role clone as `-C` or as
+  `--git-dir` (the view, under the reporter's box, is the only `--git-dir`).
+- **S1114** (the spare, now used; `Covers: F89, F90`, and QA's report lists it so that
+  `covers-apply.sh` adds it to the issue's Covers line). Title proposal: "a role clone made by
+  the real Codex launcher is read by the reporter as part of the clone that holds it,
+  without running its configuration". Given the world of S946 (the stub `codex` commits
+  `made-by-child.txt` and leaves `leftover.txt`), launched with the real
+  `role-process.sh launch --runtime codex`, and the project recorded as a clone of a merged
+  item with an `origin` added to the fixture project:
+  1. The report reads `keep ... role-clone:dirty,role-clone:local-commits` (the leftover; the
+     child's commit, fetched into `refs/remotes/codex-role/*` and merged nowhere). After the
+     leftover is removed and the commit is merged and pushed: `due`. This holds the reader to
+     the writer (the Seam).
+  2. Planted configuration in the role clone: `core.fsmonitor`, `core.hooksPath`, `core.pager`,
+     `diff.external`, `core.sshCommand`, `[remote "origin"] uploadpack` and a
+     `filter.x.clean` that a `.gitattributes` line selects, each a script that writes a marker
+     file. No marker exists after the run, the reasons equal those without the plant, and no
+     file under the role clone changed.
+  3. Unreadable: `.git` replaced by a gitfile, `refs` or `objects` or `HEAD` replaced by a
+     link: `unverifiable:role-clone`. A link at `clone` or at `sdg-runs/<issue>` to a
+     directory that holds work: ignored (nothing inside the pipeline clone is at stake).
+  4. Control: a clean role clone at a held head gives no reason.
+
+Pinned files and fixtures that change (all additive):
+- `test/fixtures/role-resources-726.sh`: a role-clone builder (options: an edit, an untracked
+  file, a commit, a stash, a lock); `rr_git_write_calls` strips `--git-dir=*`, `--work-tree=*`
+  and `--no-optional-locks` as well as `-C x` and `-c x` before it reads the subcommand
+  (today a call through `--git-dir=` is never judged); a snapshot of every file under a role
+  clone next to `rr_snapshot`.
+- `test/fixtures/role-resources-726-git.sh` may gain a mode that fails a call that has
+  `--git-dir=`, for the unreadable arms. The fake `find` needs no change: it logs and passes
+  through, and `RR_FIND_MODE=fail` fails every call.
+- `rr_attached` and `rr_has_reason` already read the new words (`token(:.*)?`).
+- S1100 lines 94-104 and S1101 lines 109-110 (no recorded line carries an `evidence` line; one
+  `evidence` shape) stay true: no line kind and no `evidence` kind is added.
+- Not changed: `test/fixtures/backlog-1065-substitutions.json`, S741, S1110, S1107's `TMPDIR`
+  assertions, `process-profiles.tsv`.
+
+#### N10 — What the Developer changes, and probes
+
+- `role-resources.sh`: the nested source in `git_evidence` (N3, N4), the header comment. About
+  55 lines [A]. Still bash 3.2, no write outside the reporter's own box, no fetch. No launcher
+  change, no rule text, no profile, no `ORCHESTRATOR.md`, `policy/`, panel or `CHANGES.md`
+  change. CHANGELOG: if the Unreleased line for #1065 states the lock prune, add its exception
+  in the same sentence (I did not read the line).
+- Probe (OR46(a), not a scenario): the new reporter, read-only, from the PR checkout, run from
+  outside the pipeline clone against #1065's live registry. It prints no `role-clone:*`
+  reason for the pipeline clone's own Codex Review role clones (clean, at heads that
+  `origin/wip/1065-...` holds), and a byte snapshot of those role clones before and after the
+  run is equal. That is the false-keep check on real clones, and the real-world check that the
+  view reads a role clone cleanly.
+- [U] that a real macOS `git status` through the view reads a freshly cloned tree as clean when
+  the tracked names are not ASCII. S1114 item 4 shows it for ASCII only; the probe shows it for
+  this repository's role clones.
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and against the acceptance criteria of
+the issue body as exported to `out/issue-1065-body.md`. The `gh` read that would have shown
+the Review finding itself was refused in this session (see the Planning report).
+- **None is contradicted. None is narrowed.** AC1 asks that a clone's evidence cover "a
+  process or lock in it", and AC3 that a disposition never waive a data-loss check: a role
+  clone is in the clone, and the new reasons are data-loss checks that no disposition lifts
+  (only the owner clause is lifted, M3). AC4 and AC6: `due` still needs every other check
+  passing, and the cleanup session removes only `due` paths that no `keep` line names. AC7:
+  the clone stays the one directory that covers a role's scratch, a `git clone` that a role
+  makes into its temporary directory is still scratch, and the launcher-made role clone is not
+  created through that facility; "that directory is `due` once the pipeline is done" keeps
+  AC4's proviso "every other check passing". AC9: its fixture list gains the arms of N9.
+  AC10: "removed or kept with a reason that is true and reported" holds; this run's own Codex
+  Review clones are expected clean (probe, N10), so the clone is kept only for its open
+  session. AC11: the reporter still writes nothing to a clone, a log or a ref (the view is in
+  its own temporary box). AC14: "a clone with any commit that is in no remote ref and not in
+  the merged PR still reports `local-commits` and is kept" holds for a commit inside a role
+  clone, which is kept and spelled `role-clone:local-commits`.
+- **One addition that no AC states and none contradicts:** nested role clones count toward the
+  clone's data-loss evidence (AC1, AC3, AC14). Product may state it in F89 requirements 1 and
+  7 (OR17); the build needs no decision first.
+
+**Reserved for the maintainer (OR43), after this addendum.** Nothing new. The wording of M7 is
+accepted (Decision 83) and is unchanged here; N6 holds one observation and no request. No
+change to `policy/`, `ORCHESTRATOR.md`, `skills/merge-risk-panel/**`, its configuration, the
+merge guard, `CHANGES.md` or any version is proposed.
+
+**Effort** (design share). This addendum: done. A further small step (about one hour) if the
+Reviewer disputes the view of N3 or the probe of N10 shows a false keep on a real role clone.
+QA: medium (S1114 new; arms in S1100, S1101, S1102, S1103, S1105, S1106 and S1112; three
+fixture additions). Developer: small to medium, about 55 lines [A] in `role-resources.sh` and
+nothing else. Reviewer: medium; the security trigger list applies (a reader of untrusted
+repositories on the removal path).
+
+**Falsifying check** (adds to addendum 1's; its items (1)-(8) stay). The design is wrong if, on
+fixtures: (9) a pipeline clone with every own check passing and its item merged into `main`
+reads `due`, or prints no `keep`, while a role clone made by the launcher's own command at
+`sdg-runs/<issue>/<run>/clone` holds a modified or untracked file; a commit that no remote
+head and no merged PR head holds (one that exists only in the role clone, and one fetched into
+`refs/remotes/codex-role/*` and merged nowhere); a stash entry; or a `*.lock` file under its
+own `.git` outside `codex-role-tmp/` (`index.lock`, `HEAD.lock`, `refs/heads/*.lock`,
+`packed-refs.lock`); (10) the same clone reads anything but `due` when every role clone is
+clean and every tip is held by a remote head or a merged PR head (a false keep: the Codex
+Review clone at the PR head), in either order of cleanup and WIP-ref deletion; (11) a `*.lock`
+file in `<run>/tmp`, in `<run>/clone/.git/codex-role-tmp`, in a repository that a tool made
+inside `<run>/tmp`, in `<run>/inputs`, or in a role clone's working tree keeps the clone;
+(12) the reporter runs, or lets git run, anything that a role clone's own `config`,
+`config.worktree`, `hooks/`, `info/` files or `commondir` define (a planted `core.fsmonitor`,
+`core.hooksPath`, `core.pager`, `diff.external`, `core.sshCommand`, `remote.origin.uploadpack`
+or a `filter.*.clean` that `.gitattributes` selects leaves a marker file), or changes one byte
+under a role clone (the index refreshed, a lock created, a ref written); (13) a role clone
+that is not what `git clone` makes (its `.git` a gitfile or a link; `objects`, `refs`, `HEAD`,
+`index` or `packed-refs` a link or of the wrong type), or a probe that fails (`status`,
+`rev-parse`, `for-each-ref`, `rev-list`, the lock search, the enumeration), is read as clean
+or `due`, or ends a recorded clone's run `complete`, or a failed probe on an unrecorded clone
+ends the run `incomplete`; (14) a link at `sdg-runs/<issue>`, at `<run>` or at `clone`, or a
+repository behind one, keeps the clone; (15) a new reason is printed as `due`, changes an
+existing line, or adds a line kind, an `evidence` kind or a field of `at-stake`; (16) the
+launcher's layout and the reporter's differ and S1114 stays green.
+
+**Violated when** (adds to addendum 1's). A clone is removed while a launcher-created role
+clone in it holds an uncommitted change, a commit that no preserved tip holds, a stash or a
+Git lock; the reporter runs a role clone's own configuration, or writes into a role clone; an
+ordinary scratch lock under `sdg-runs/` keeps a clone for ever (AC10).
+
+Early signals: a pipeline clone that used Codex Review stays `keep ... role-clone:local-commits`
+after its merge (look at the role clone's head: a checkpoint commit after the last promotion
+is true data at stake, any other head is a defect of N3); a clean role clone reads
+`role-clone:dirty` on macOS (the configuration copy should have prevented it); a marker file
+appears after a reporter run in a role clone.
