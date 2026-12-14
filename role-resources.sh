@@ -8,9 +8,12 @@
 # never a placeholder); no other check is lifted.
 # A clone record of the checkout the reporter runs in is kept with reason=self, not rejected. Check 3 also counts the
 # tip of a merged PR's refs/pull/<n>/head, in a clone of this checkout's own origin only. The lock check skips
-# <git dir>/sdg-runs and codex-role-tmp. Extra output, never `due`: an `evidence` line after each unrecorded path, an
-# `at-stake` and a `suggest` line after each closed-unmerged keep. One helper (git_evidence) serves recorded resources,
-# unrecorded paths and the at-stake line. Every git call has optional locks off: a report never refreshes an index.
+# <git dir>/sdg-runs and codex-role-tmp, except that a clone the launcher made at <git dir>/sdg-runs/<issue>/<run>/clone is
+# read as part of the clone that holds it (A108 addendum 2): role-clone:dirty, role-clone:local-commits, role-clone:stash,
+# role-clone:lock, or unverifiable:role-clone. It is read through a view that runs none of its own configuration.
+# Extra output, never `due`: an `evidence` line after each unrecorded path, an `at-stake` and a `suggest` line after each
+# closed-unmerged keep. One helper (git_evidence) serves recorded resources, unrecorded paths and the at-stake line.
+# Every git call has optional locks off: a report never refreshes an index.
 # A directory recorded under two spellings gets one verdict, the strictest: no due line for a directory that a keep line names.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
@@ -331,8 +334,66 @@ git_dir_of() { # path -> its absolute git directory, exact; non-zero when git ca
   printf '%s' "$g"
 }
 glob_escape() { printf '%s' "$1" | sed 's/[][\*?]/\\&/g'; }   # a path inside a find -path pattern is compared exactly (invariant E)
+# Role clones (A108 addendum 2): a clone that the launcher made at <git dir>/sdg-runs/<issue>/<run>/clone is part of the clone
+# that holds it, and removing the clone removes it. It is untrusted input (a Codex role writes its own .git, and git runs the
+# programs that a configuration names), so no git runs in it and no git reads its configuration. Git reads a view in the box:
+# a copy of the pipeline clone's own config, copies of HEAD and index (cp -p: the index keeps its modification time, so a racily
+# clean entry stays detectable), and links to the role clone's objects, refs and packed-refs. Anything that is not what
+# git clone makes (a gitfile, a link, the wrong file type) is unverifiable, never clean.
+rcg() { # view role-clone git-args... -> git on the view with the role clone as its work tree
+  local v="$1" c="$2"; shift 2
+  env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+    GIT_OPTIONAL_LOCKS=0 git --git-dir="$v" --work-tree="$c" -c core.fsmonitor=false "$@" </dev/null
+}
+rc_view() { # pipeline-git-dir role-clone view -> 0 when the view is built
+  local gd="$1" g="$2/.git" f
+  [ -f "$gd/config" ] && [ -d "$g" ] && [ ! -L "$g" ] || return 1
+  for f in objects refs; do [ -d "$g/$f" ] && [ ! -L "$g/$f" ] || return 1; done
+  [ -f "$g/HEAD" ] && [ ! -L "$g/HEAD" ] || return 1
+  for f in index packed-refs; do   # each is absent, or a regular file and no link
+    { [ ! -e "$g/$f" ] && [ ! -L "$g/$f" ]; } || { [ -f "$g/$f" ] && [ ! -L "$g/$f" ]; } || return 1
+  done
+  mkdir "$3" && cp "$gd/config" "$3/config" && cp "$g/HEAD" "$3/HEAD" || return 1
+  ln -s "$g/objects" "$3/objects" && ln -s "$g/refs" "$3/refs" || return 1
+  [ ! -e "$g/index" ] || cp -p "$g/index" "$3/index" || return 1
+  [ ! -e "$g/packed-refs" ] || ln -s "$g/packed-refs" "$3/packed-refs" || return 1
+}
+# Four questions per role clone, each with its own failure (rc_bad): is anything uncommitted, does it hold a commit that no
+# preserved tip of check 3 holds, does it hold a stash, does its own git directory hold a lock (its codex-role-tmp is scratch).
+# Sets rc_dirty, rc_commits, rc_stash and rc_lock to 1 when any role clone of the clone has it, and rc_bad to 1 when a probe failed.
+rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_bad=0
+role_clones() { # pipeline-git-dir pipeline-clone tips-ok -> reads every role clone of that git directory
+  local gd="$1" p="$2" ok="$3" c v="$box/rcview" d t r
+  rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_bad=0
+  [ -d "$gd/sdg-runs" ] || return 0
+  # -type d and find's own refusal to follow links: a link at <issue>, <run> or clone is ignored (nothing inside the clone is behind it)
+  find "$gd/sdg-runs" -mindepth 3 -maxdepth 3 -name clone -type d -print0 > "$box/rcs" 2>/dev/null || { rc_bad=1; return 0; }
+  while IFS= read -r -d '' c; do
+    if has_ctl "$c"; then rc_bad=1; continue; fi   # not an exact path (invariant E)
+    rm -rf "$v"
+    if rc_view "$gd" "$c" "$v"; then
+      if d="$(rcg "$v" "$c" status --porcelain --untracked-files=normal 2>/dev/null)"; then [ -z "$d" ] || rc_dirty=1; else rc_bad=1; fi
+      if d="$(rcg "$v" "$c" for-each-ref --format='%(objectname)' refs/stash 2>/dev/null)"; then [ -z "$d" ] || rc_stash=1; else rc_bad=1; fi
+      if [ "$ok" = 1 ]; then   # skipped when check 3 built no list: unverifiable:ls-remote holds the clone already
+        # the pipeline clone's object store, with this role clone's objects added for the one command: a commit that was never fetched is seen too
+        if t="$(rcg "$v" "$c" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)" \
+            && r="$(rcg "$v" "$c" for-each-ref --format='%(objectname)' refs/heads 2>/dev/null)" \
+            && case "$c" in *:*) false ;; esac; then   # a path with a colon cannot be an alternate
+          # shellcheck disable=SC2046,SC2086
+          if d="$(GIT_ALTERNATE_OBJECT_DIRECTORIES="$c/.git/objects" git -C "$p" rev-list $t $r --not $(cut -f1 "$box/tips") 2>/dev/null </dev/null)"; then
+            [ -z "$d" ] || rc_commits=1
+          else rc_bad=1; fi
+        else rc_bad=1; fi
+      fi
+    else rc_bad=1; fi
+    if find "$c/.git" \( -path "$(glob_escape "$c/.git")/codex-role-tmp" \) -prune -o -name '*.lock' -print > "$box/rcl" 2>/dev/null; then
+      [ ! -s "$box/rcl" ] || rc_lock=1
+    else rc_bad=1; fi
+  done < "$box/rcs"
+  rm -rf "$v"
+}
 # The git evidence of one path (A108 D5), one helper for recorded resources, unrecorded paths and the at-stake line.
-# Sets ev (the reasons of checks 2-6 in their order, comma separated) and ev_unpushed, ev_dirty, ev_stash, ev_heldby.
+# Sets ev (the reasons of checks 2-6 in their order, then the role-clone words, comma separated) and ev_unpushed, ev_dirty, ev_stash, ev_heldby.
 # It never sets `incomplete`: a recorded resource adds each reason through its own add(), an unrecorded path never does.
 # items: the work items to look for an open PR of (empty: those that the local wip/<n>-* branch names give);
 # stake 1: also list what holds HEAD (held-by); note-pulls 1: an unreadable PR list is a reason of its own.
@@ -391,6 +452,13 @@ git_evidence() { # path canonical-path git-dir items stake note-pulls
   gp="$(glob_escape "$gd")"
   find "$gd" \( -path "$gp/sdg-runs" -o -path "$gp/codex-role-tmp" \) -prune -o -name '*.lock' -print > "$box/locks" 2>/dev/null || evr unverifiable:lock
   [ ! -s "$box/locks" ] || evr active:lock
+  # the launcher's role clones inside this clone: one word each however many clones give it; after the lock check, before the owner clause
+  role_clones "$gd" "$p" "$tips_ok"
+  [ "$rc_dirty" = 0 ] || evr role-clone:dirty
+  [ "$rc_commits" = 0 ] || evr role-clone:local-commits
+  [ "$rc_stash" = 0 ] || evr role-clone:stash
+  [ "$rc_lock" = 0 ] || evr role-clone:lock
+  [ "$rc_bad" = 0 ] || evr unverifiable:role-clone
   if [ "$stake" = 1 ] && [ "$tips_ok" = 1 ]; then   # what already holds HEAD: remote heads by name, merged PRs as pr<N>
     hit=''
     while IFS=$'\t' read -r sha name; do
