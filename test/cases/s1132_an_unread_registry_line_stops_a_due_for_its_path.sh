@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# S1132 — a resource reads due only while no resource: line of the login that sits in no Pipeline log comment, and that no logged record accounts for, names its directory or its stash: such a line is no record, so the resource reads keep ... unverifiable:registry, the run is incomplete and a note names the issue and the path; a quotation of a logged record, a placeholder, a path that does not exist, another directory and a line of another login change nothing, and after the record moves into a recognised log the item reads not-due (#1065 review round 3; A108 addendum 4 Q4, rule H)
+# S1132 — a resource reads due only while no resource: line of the login that sits in no Pipeline log comment, and that no accepted record accounts for, names its directory or its stash: such a line is no record, so the resource reads keep ... unverifiable:registry, the run is incomplete and a note names the issue and the path (a record that the run rejected accounts for no copy of itself: the copy is held the same way, and its reason is the registry, not the run); a quotation of an accepted record, a placeholder, a path that does not exist, another directory and a line of another login change nothing, and after the record moves into a recognised log the item reads not-due (#1065 review round 3; A108 addendum 4 Q4, rule H; addendum 5 W4 (c))
 # Covers: F89
 #
 # The finding: an open item's record for a directory that a finished item's record also names sits in a comment of the authenticated login
 # whose heading no reader recognises, next to a recognised Pipeline log. The log of that issue is not empty, so P6 point 2 never looks, and the
 # directory reads due although another item holds it. Rule H: for every issue on the command line the reporter also reads the lines that start
 # with `resource: ` in the comments of the login that are no Pipeline log. Such a line is no record (it starts no check, lifts nothing, prints
-# no line of its own). It is accounted for when a record read from a Pipeline log has the same path, as text, and the same item (its item=
-# word, or else the issue that holds the comment). An unaccounted line whose path is the same directory (rule I) or the same stash SHA as a
+# no line of its own). It is accounted for when a record that the run accepted (one that passes validation: a rejected record draws a note,
+# holds nothing and accounts for no copy of itself, A108 addendum 5 W4 (c)) has the same path, as text, and the same item (its item= word,
+# or else the issue that holds the comment). An unaccounted line whose path is the same directory (rule I) or the same stash SHA as a
 # resource that would read due turns that resource into `keep ... reason=unverifiable:registry`, ends the run incomplete (so every other due of
 # that run reads unverifiable:run, rule O) and gets a note that names the issue and the path.
 #   1. the finding, in four shapes: a prose line before the record under one heading, the record first under a bold heading, a handover heading
@@ -18,9 +19,15 @@
 #      with the item word), then a placeholder, a path that does not exist, another existing directory and a line without a path word;
 #   4. the same line in a comment of another login: nothing; and with the login's own comment added next to it: held;
 #   5. the record moves into the recognised log: keep ... not-due and complete (the stale copy outside the log is now accounted for);
-#   6. a stash: an unread line with the same stash SHA holds it; a quotation of its logged record does not.
-# Green by design at the base head: every control, the foreign login, the repair, and the premise lines; red: the findings of 1, 2, 4 (second
-# run), 5 (first run) and 6 (first run).
+#   6. a stash: an unread line with the same stash SHA holds it; a quotation of its logged record does not;
+#   7. a copy of a record that the run rejected (A108 addendum 5 W4 (c)): a finished item's record of a clone is valid and logged; the open
+#      item's logged record of the same clone has scope=bogus, so the run rejects it (a note, the run incomplete), and a comment of the login
+#      outside the log holds a copy of that record. The rejected record accounts for no copy of itself, so the copy is an unread line and the
+#      clone reads keep ... unverifiable:registry, not unverifiable:run (a reader that accounts for a copy by every logged line, the rejected
+#      ones included, reads unverifiable:run). The arm asserts the reason word and not the note: the rejected record's own note already names
+#      the path and the item. The run is incomplete and prints no due line (rule O): the arm's own control, which is green before the change.
+# Green by design at the base head: every control, the foreign login, the repair, the premise lines and world 7's incomplete run without a due
+# line; red: the findings of 1, 2, 4 (second run), 5 (first run), 6 (first run) and the reason word of 7.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -34,8 +41,8 @@ R="$TEST_REPO_ROOT"
 LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # the case-local temporary directory (AC8)
 [ -x "$RR_SCRIPT" ] || fail "S1132 — role-resources.sh is missing or not executable at the repository root"
 
-recline() { # issue path [dir whose HEAD the head= word names] -> a clone record line, as the orchestrator writes it
-  printf 'resource: kind=clone path=%s session=%s item=#%s scope=item base=main head=%s created=2026-11-28T10:00:00Z' "$2" "$RR_SESSION" "$1" "$(rr_head "${3:-$2}")"
+recline() { # issue path [dir whose HEAD the head= word names [scope]] -> a clone record line, as the orchestrator writes it (scope item unless one is given)
+  printf 'resource: kind=clone path=%s session=%s item=#%s scope=%s base=main head=%s created=2026-11-28T10:00:00Z' "$2" "$RR_SESSION" "$1" "${4:-item}" "$(rr_head "${3:-$2}")"
 }
 stashline() { # issue sha -> a stash record line
   printf 'resource: kind=stash path=%s session=%s item=#%s scope=item base=main head=%s created=2026-11-28T10:00:00Z' "$2" "$RR_SESSION" "$1" "$(rr_head "$MAIN")"
@@ -218,6 +225,27 @@ expect_result complete "S1132 world 6, quotation: a quotation of the logged stas
 quiet "world 6, quotation"
 expect_due "$ST2" "S1132 world 6 control: the stash that its own QA report quotes is due"
 [ "$("$G" -C "$MAIN" stash list | wc -l | tr -d ' ')" = 2 ] || fail "S1132 — the reporter dropped a stash"
+
+# --- 7. a copy of a record that the run rejected is held, and its reason is the registry, not the run ----------------------------------------------
+# A108 addendum 5 W4 (c): a line is accounted for by a record that the run accepted. The finished item's record of the clone is valid and logged.
+# The open item's logged record of the same clone has scope=bogus, which validate_record rejects (a note, the run incomplete, nothing held), and a
+# comment of the login outside the log holds a copy of that record. The rejected record accounts for no copy of itself, so the copy is an unread
+# line (its item is #3370, the item of the finished record is #3371): the clone reads keep ... unverifiable:registry. A reader that accounts for
+# a copy by every logged line, the rejected ones included, finds no unread line, and the clone reads unverifiable:run (rule O) instead.
+SD7="$W/scan-7"; mkdir -p "$SD7"
+mkopen 3370
+mkmerged "$SD7" j-rejected 3371; J1="$PC"
+BAD7="$(recline 3370 "$J1" "$J1" bogus)"
+rr_log 3370 "$BAD7"
+rr_comment 3370 "$H_A" "$BAD7"
+rr_run --session "$RR_SESSION" --scan "$SD7" 3370 3371
+expect_rc 0 "S1132 world 7"
+quiet "world 7"
+grep -qF 'invalid scope' <<<"$err" || fail "S1132 — world 7: the fixture's logged record of the open item was not rejected as an invalid scope, so the arm holds no rejected record (stderr: $(printf '%s' "$err" | head -n 3 | tr '\n' '|'))"
+expect_result incomplete "S1132 world 7 control: the rejected logged record ends the run incomplete, and an incomplete run prints no due line (rule O)"
+expect_keep "$J1" unverifiable:registry "S1132 world 7: the copy of a record that the run rejected is an unread line, for the rejected record accounts for no copy of itself: the clone of the finished item is held, with the registry as its reason"
+expect_keep_not "$J1" unverifiable:run "S1132 world 7: the reason is the registry and not the run (a reader that accounts for a copy by every logged line, the rejected ones included, reads unverifiable:run)"
+if grep -qF 'item=#3370' <<<"$out"; then fail "S1132 — world 7: a rejected record or a line outside a log gave a line of its own on standard output: $(grep -F 'item=#3370' <<<"$out" | head -n 1)"; fi
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1132 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1132"
