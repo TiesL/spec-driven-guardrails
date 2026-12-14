@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# S1103 — a clone whose commits are exactly a squash-merged PR's head is not local-commits once the WIP ref and the PR branch are deleted; any other commit still is, a launcher-made role clone's commit included; a merged PR's head counts only in a clone of the reporter checkout's own origin; the running clone's own record is kept with reason self (#1065 AC14, AC4; A108 D3, addendum 1 M8, addendum 2 N9)
+# S1103 — a clone whose commits are exactly a squash-merged PR's head is not local-commits once the WIP ref and the PR branch are deleted; any other commit still is, a launcher-made role clone's commit included and a commit that only a local tag, a note or any other ref holds; a run reads one repository (the API's, the checkout's origin and a clone's origin must agree); a merged PR's head counts only in a clone of the reporter checkout's own origin; the running clone's own record is kept with reason self (#1065 AC14, AC4; A108 D3, addendum 1 M8, addendum 2 N9, addendum 3 rules C and R)
 # Covers: F89
+#
+# Addendum 3 (review round 2): rule C, every ref of a clone and of a role clone holds work (a lightweight or annotated tag, a note,
+# refs/x/y, refs/remotes/codex-role/*), except what is a copy of origin (a tag with the same name and object on origin, refs/remotes/origin/*,
+# the stash); rule R, the API, the checkout's origin and each clone's origin are one repository, and a run that cannot show that reads nothing
+# from the hosting service (a mismatch, GH_REPO, an unreadable or empty answer, a checkout with no origin) and a clone of another origin is
+# unverifiable:ls-remote.
 #
 # The merged PR head is created on the fixture origin the way GitHub keeps it, as refs/pull/<n>/head (a push of the
 # clone's HEAD to that ref); the PR branch and the WIP ref are never created in order A and are deleted in order B.
@@ -124,9 +130,138 @@ expect_result complete "S1103 role clones, the WIP ref deleted"
 expect_keep "$rl_pushed" role-clone:local-commits "S1103 after the remote head is deleted the role clone's commit is on no ref again"
 expect_due "$rl_prhead" "S1103 the merged PR head still holds the role clone's commit after the WIP ref is deleted"
 
-# --- review r1 finding 4: a merged PR of this repository preserves nothing in a clone of another repository -------------------
+# --- A108 addendum 3 rule C (P3): every commit that a ref of the clone holds counts, not only HEAD and the branches ------------------
+# A commit that only a local tag, a note, a ref of any other namespace or a remote-tracking ref of another remote holds is lost
+# with the clone. Each row is a recorded clone of a merged item (own session, so only check 3 decides) whose one commit is held by
+# one such ref and by no branch (the branch is back at the published tip), and the controls that must not become keeps.
+# The world has a scan directory of its own: a run reads every clone under the directory it is given, and the older rows are many.
+SCR="$W/scan-refs"; mkdir -p "$SCR"
+mkref() { # issue name kind -> $p: a recorded clone with one commit that only a ref of that kind holds (held: a tag on the published tip, no extra commit)
+  local sha
+  rr_issue "$1" open; rr_pr "$(( $1 - 1200 ))" closed yes "feature/$1-a" main
+  p="$(rr_clone_in "$SCR" "$2")"; rr_record "$1" clone "$p" item
+  case "$3" in
+    held) "$G" -C "$p" tag "t-$2" HEAD ;;
+    notes) "$G" -C "$p" notes --ref=x add -m "note of $2" HEAD ;;
+    *) rr_commit "$p" only-here; sha="$(rr_head "$p")"
+       case "$3" in
+         light) "$G" -C "$p" tag "t-$2" "$sha" ;;
+         annot) "$G" -C "$p" tag -a -m "tag $2" "t-$2" "$sha" ;;
+         xy) "$G" -C "$p" update-ref refs/x/y "$sha" ;;
+         codex) "$G" -C "$p" update-ref refs/remotes/codex-role/9/abc "$sha" ;;
+         stale) "$G" -C "$p" update-ref refs/remotes/origin/gone "$sha" ;;
+         twin) "$G" -C "$p" tag "t-$2" "$sha"; "$G" -C "$p" push -q origin "refs/tags/t-$2" ;;
+         twin-ann) "$G" -C "$p" tag -a -m "tag $2" "t-$2" "$sha"; "$G" -C "$p" push -q origin "refs/tags/t-$2" ;;
+         diff) "$G" -C "$p" tag -f "t-$2" "$sha" >/dev/null ;;   # the clone fetched origin's t-rf-diff when it was made: the local tag now names another object
+       esac
+       "$G" -C "$p" reset -q --hard HEAD~1 ;;
+  esac
+}
+mkrefr() { # issue name kind -> $p, $r: a recorded clone with a clean launcher-made role clone whose one commit only a ref of that kind in the role clone holds
+  local sha
+  rr_issue "$1" open; rr_pr "$(( $1 - 1200 ))" closed yes "feature/$1-a" main
+  p="$(rr_clone_in "$SCR" "$2")"; rr_record "$1" clone "$p" item; r="$(rr_role_clone "$p" "$1" Review)"
+  [ -d "$r/.git" ] || fail "S1103 — the fixture could not make a role clone for $2"
+  case "$3" in
+    held) "$G" -C "$r" tag "t-$2" HEAD ;;
+    notes) "$G" -C "$r" notes --ref=x add -m "note of $2" HEAD ;;
+    *) rr_role_commit "$r"; sha="$(rr_head "$r")"
+       case "$3" in
+         light) "$G" -C "$r" tag "t-$2" "$sha" ;;
+         annot) "$G" -C "$r" tag -a -m "tag $2" "t-$2" "$sha" ;;
+         xy) "$G" -C "$r" update-ref refs/x/y "$sha" ;;
+       esac
+       "$G" -C "$r" reset -q --hard HEAD~1 ;;
+  esac
+}
+# the role clone rows are made first: no tag of origin exists yet, so a role clone holds none that is origin's copy
+mkrefr 1350 rr-light light;  rr_light="$p"
+mkrefr 1351 rr-annot annot;  rr_annot="$p"
+mkrefr 1352 rr-notes notes;  rr_notes="$p"
+mkrefr 1353 rr-xy xy;        rr_xy="$p"
+mkrefr 1354 rr-held held;    rr_held="$p"
+mkdir -p "$W/work"; "$G" clone -q "$ORIGIN" "$W/work/tagsrc" 2>/dev/null; rr_commit "$W/work/tagsrc" other-object
+"$G" -C "$W/work/tagsrc" tag t-rf-diff && "$G" -C "$W/work/tagsrc" push -q origin refs/tags/t-rf-diff   # origin has the tag t-rf-diff: another object than the clone's tag of that name
+mkref 1340 rf-light light;   rf_light="$p"
+mkref 1341 rf-annot annot;   rf_annot="$p"
+mkref 1342 rf-notes notes;   rf_notes="$p"
+mkref 1343 rf-xy xy;         rf_xy="$p"
+mkref 1344 rf-codex codex;   rf_codex="$p"
+mkref 1345 rf-held held;     rf_held="$p"
+mkref 1346 rf-twin twin;     rf_twin="$p"
+mkref 1347 rf-twin-ann twin-ann; rf_twin_ann="$p"
+mkref 1348 rf-diff diff;     rf_diff="$p"
+mkref 1349 rf-stale stale;   rf_stale="$p"
+rr_run --session "$RR_SESSION" --scan "$SCR" 1340 1341 1342 1343 1344 1345 1346 1347 1348 1349 1350 1351 1352 1353 1354
+expect_rc 0 "S1103 refs"
+expect_result complete "S1103 refs: a ref that holds work is a reason to keep, not a failed probe"
+expect_no_unsupported "S1103 refs"
+expect_keep "$rf_light" local-commits "S1103 a commit that only a lightweight tag holds is lost with the clone: kept"
+expect_keep "$rf_annot" local-commits "S1103 a commit that only an annotated tag holds is lost with the clone: kept"
+expect_keep "$rf_notes" local-commits "S1103 a notes commit that only refs/notes/x holds is lost with the clone: kept"
+expect_keep "$rf_xy" local-commits "S1103 a commit that only refs/x/y holds (a namespace a tool invents) is lost with the clone: kept"
+expect_keep "$rf_codex" local-commits "S1103 a commit that only refs/remotes/codex-role/* holds, with no role clone left, is lost with the clone: kept"
+expect_keep "$rf_diff" local-commits "S1103 a tag whose name origin has with another object is not origin's copy: its commit is kept"
+expect_due "$rf_held" "S1103 control: a tag on a commit that a preserved tip holds keeps nothing"
+expect_due "$rf_twin" "S1103 control: a tag whose name and object origin also advertises is origin's copy (a fetched release tag): due"
+expect_due "$rf_twin_ann" "S1103 control: an annotated tag whose name and object origin also advertises is origin's copy: due"
+expect_due "$rf_stale" "S1103 residual R10, pinned: a commit that only a stale refs/remotes/origin/* copy holds is not this clone's work: due"
+for q in "$rr_light" "$rr_annot" "$rr_notes" "$rr_xy"; do
+  expect_keep "$q" role-clone:local-commits "S1103 a commit that only a tag, a note or another ref of a role clone holds is lost with the clone that holds it: kept"
+  expect_keep_not "$q" local-commits "S1103 the word is the role clone's: the pipeline clone's own refs hold nothing extra"
+done
+expect_due "$rr_held" "S1103 control: a tag in a role clone on a commit that a preserved tip holds keeps nothing"
+for q in "$rf_light" "$rf_annot" "$rf_notes" "$rf_xy" "$rf_codex" "$rf_diff" "$rf_held" "$rf_twin" "$rf_twin_ann" "$rf_stale" "$rr_light" "$rr_annot" "$rr_notes" "$rr_xy" "$rr_held"; do
+  [ -e "$q" ] || fail "S1103 — the reporter removed $q"
+done
+
+# --- A108 addendum 3 rule R (P5): a run reads one repository; the API, the checkout's origin and each clone's origin must agree ------
+# A clone whose commits a merged PR head of this repository holds, and a registry that reads `due` for it: any run that cannot
+# show that the hosting service's repository is the checkout's origin reads nothing from the service.
+SCQ="$W/scan-repo"; mkdir -p "$SCQ"   # a scan directory of its own, for the same reason
+rr_issue 1330 open; rr_pr 130 closed yes feature/1330-a main
+sq_r="$(rr_clone_in "$SCQ" sq-r)"; rr_record 1330 clone "$sq_r" item; rr_commit "$sq_r" c1; rr_commit "$sq_r" c2; rr_pr_head "$sq_r" 130
+rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
+expect_result complete "S1103 repository control"
+expect_due "$sq_r" "S1103 control: with the API and the checkout agreeing, the merged PR's head preserves the clone's commits: due"
+gh_calls_ok() { # desc -> a failure when the reporter asked the hosting service anything but which repository its {owner}/{repo} calls resolve to
+  local bad
+  bad="$(grep -v -F -e '"repos/{owner}/{repo}"' "$FIX/calls.jsonl")"
+  [ -z "$bad" ] || fail "$1 — gh was asked a call other than the repository's: $(head -n 1 <<<"$bad")"
+  bad="$(grep -F -e '"repos/{owner}/{repo}/' -e '"user"' "$FIX/calls.jsonl")"
+  [ -z "$bad" ] || fail "$1 — gh was asked for a registry, an issue, a PR list or the login: $(head -n 1 <<<"$bad")"
+}
+nothing_read() { # desc [needle...] -> a failure unless the run printed only result=incomplete, made no gh read but the repository's, and said so on stderr (naming each needle)
+  local d="$1" n; shift
+  [ "$out" = "result=incomplete" ] || fail "S1103 — $d: expected the output to be exactly 'result=incomplete', got: $(printf '%s' "$out" | head -n 3 | tr '\n' '|')"
+  gh_calls_ok "S1103 $d"
+  [ -n "$err" ] || fail "S1103 — $d: the run said nothing on stderr (a note is expected)"
+  for n in "$@"; do case "$err" in *"$n"*) ;; *) fail "S1103 — $d: the note does not name $n: $(printf '%s' "$err" | head -n 2)" ;; esac; done
+}
+: > "$FIX/calls.jsonl"
+RR_CLONE_URL="$W/other.git" rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
+nothing_read "the API names another repository than the checkout's origin" "$ORIGIN" "$W/other.git"
+: > "$FIX/calls.jsonl"
+GH_REPO=Other/repo rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
+nothing_read "GH_REPO makes the {owner}/{repo} calls resolve to another repository" "$ORIGIN" "$W/Other-repo.git"
+: > "$FIX/calls.jsonl"
+RR_REPO_FAIL=1 rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
+nothing_read "the API's answer is unreadable"
+: > "$FIX/calls.jsonl"
+RR_CLONE_URL= rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
+nothing_read "the API answers with no clone URL"
+"$G" init -q "$W/no-origin"
+: > "$FIX/calls.jsonl"
+rr_run --cwd "$W/no-origin" --session "$RR_SESSION" --scan "$SCQ" 1330
+nothing_read "the checkout has no origin to compare"
+rr_run --session "$RR_SESSION" --scan "$SCQ" 1330
+expect_due "$sq_r" "S1103 control: the matching repository reads as before once the mismatch is gone"
+[ -e "$sq_r" ] || fail "S1103 — the reporter removed $sq_r"
+
+# --- review r1 finding 4, as rule R point 3 states it: a clone is judged against the remote tips only when its own origin is the checkout's ---
 # The reporter reads which PR numbers merged from its own repository; refs/pull/<n>/head of the clone's own origin is a
-# different repository's PR <n>. Only a clone whose origin is the reporter checkout's origin may count a merged PR's head.
+# different repository's PR <n>. A clone of another origin is not judged against the tips of this repository, and it never
+# starts a transport of its own (the tips come from the reporter's one ls-remote): unverifiable:ls-remote, kept, run incomplete.
 "$G" clone -q --bare "$ORIGIN" "$W/other.git" 2>/dev/null
 mkother() { # issue name pr ref -> a recorded clone of the other repository; its one commit beyond main is held only by <ref> of that repository
   p="$SCRATCH/$2"; "$G" clone -q "$W/other.git" "$p" 2>/dev/null; "$G" -C "$p" checkout -q -b "wip/726-$2"
@@ -134,12 +269,12 @@ mkother() { # issue name pr ref -> a recorded clone of the other repository; its
 }
 rr_issue 1326 open; rr_pr 126 closed yes feature/1326-a main; mkother 1326 mm-pr 126 refs/pull/126/head;      mm_pr="$p"
 rr_issue 1327 open; rr_pr 127 closed yes feature/1327-a main; mkother 1327 mm-head 127 refs/heads/wip/1327-a; mm_head="$p"
-rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1326 1327 1301
-expect_result complete "S1103 another repository's clones"
-expect_keep "$mm_pr" local-commits "S1103 a merged PR 126 of this repository does not preserve what another repository's refs/pull/126/head holds"
-no_unverifiable "$mm_pr" "S1103 a clone of another repository is no reason to call a probe unreadable"
-expect_due "$mm_head" "S1103 control: a remote head of the clone's own origin holds the commit, whichever repository that is"
-expect_due "$a" "S1103 control: the clone of this repository's origin still counts the merged PR's head"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1326 1327
+expect_result incomplete "S1103 another repository's clones: their tips are not read, so the probe that needs them could not run"
+expect_keep "$mm_pr" unverifiable:ls-remote "S1103 a merged PR 126 of this repository does not preserve what another repository's refs/pull/126/head holds: kept, not judged"
+expect_keep "$mm_head" unverifiable:ls-remote "S1103 a clone of another origin is not judged against this repository's remote heads either (replaces the round 1 control)"
+for q in "$mm_pr" "$mm_head"; do [ -e "$q" ] || fail "S1103 — the reporter removed $q"; done
+# (the control, the clone of this repository's origin that a merged PR's head holds, is `a` of order A and `sq-r` above: both due)
 
 leak_dir_empty "$LEAK" "S1103"
 test_done

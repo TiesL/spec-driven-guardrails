@@ -98,6 +98,14 @@ bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
 [ -z "$bad" ] || fail "S740 — git write or fetch call: $(printf '%s' "$bad" | head -n 3 | tr '\n' '|')"
 grep -q 'ls-remote' "$FIX/git-calls.txt" || fail "S740 — local-commits compares against git ls-remote origin tips; none was run"
 grep -Eq -- '--force|(^| )-f( |$)' "$FIX/git-calls.txt" && fail "S740 — a force flag reached git"
+# (#1065, A108 addendum 3 rule T) a clone of this world is read through a view, never in place: no git call takes one as its own
+# directory (-C <clone>, --git-dir=<clone> or <clone>/.git), whether it is recorded or only listed. The linked worktree $wt belongs to
+# the reporter's own repository and is read in place; every other call names the checkout or a view in the reporter's box.
+for q in "$due_clone" "$dirty_clone" "$closed_clone" "$open_clone" "$unrec_clone" "$unrec_second" "$stash_clone"; do
+  if grep -qF -e "-C $q" -e "--git-dir=$q" -e "--git-dir $q" "$FIX/git-calls.txt"; then
+    fail "S740 — a git call took a clone as its own directory (its own configuration would run): $(grep -F -e "-C $q" -e "--git-dir=$q" -e "--git-dir $q" "$FIX/git-calls.txt" | head -n 1)"
+  fi
+done
 
 # the lock search runs through the fake find on PATH; with it failing the reporter still changes nothing (#787 AC7)
 [ -s "$FIX/find-calls.txt" ] || fail "S740 — the lock search did not run through the PATH find (the witness cannot see it)"
