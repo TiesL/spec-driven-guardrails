@@ -430,13 +430,25 @@ fi
 # manifest.json alone, or all three files valid with results.md equal to the
 # rendering of results.json (A107 addendum 2 G1.3), and prints one
 # `public-invalid file=<name>` line per bad file otherwise. Gated on the
-# runner's own presence, same reasoning as 3c. Silent when it passes, so the
-# output of a tree without run files stays as it was. A missing python3 is an
-# error, not a skip: a public result nobody validated must not pass.
-if [ -x "$target/test/behavior/merge-risk-run" ]; then
+# public files, not on the runner (A107 addendum 5 K8 AC18): once any of
+# them exists, a missing python3 or a missing runner is an error, not a
+# skip, and the runner is run through python3, so a lost exec bit cannot
+# skip it either. A public result nobody validated must not pass. A tree with
+# no public file, as every adopter's, is unaffected. Silent when it passes,
+# so the output of a tree without run files stays as it was.
+public_dir="$target/test/behavior/merge-risk-run-1035"
+public_present=0
+for public_name in manifest.json results.json results.md; do
+  if [ -e "$public_dir/$public_name" ] || [ -L "$public_dir/$public_name" ]; then
+    public_present=1
+  fi
+done
+if [ "$public_present" -eq 1 ]; then
   if ! command -v python3 >/dev/null 2>&1; then
     report_error "no python3 — the public merge-risk run files couldn't be validated"
-  elif ! public_output="$("$target/test/behavior/merge-risk-run" check-public --repo "$target" 2>&1)"; then
+  elif [ ! -f "$target/test/behavior/merge-risk-run" ]; then
+    report_error "test/behavior/merge-risk-run is missing — the public merge-risk run files couldn't be validated"
+  elif ! public_output="$(python3 -I "$target/test/behavior/merge-risk-run" check-public --repo "$target" 2>&1)"; then
     report_error "merge-risk-run check-public rejected the public run files:"
     printf '%s\n' "$public_output" | sed 's/^/    /' >&2
   fi
