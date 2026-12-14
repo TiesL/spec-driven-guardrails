@@ -466,13 +466,17 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
         session = CONT.Session(root, runtime, kind).create()
         CONT.write_fakes(session)
     session.visible_roots = list(visible)
-    env = session.environment(False, token=CONT.inject(session, creds))
-    launch = ADP.Launch(kind, runtime, session, model, effort, instructions, prompt.encode("utf-8"), deadline,
-                        slot=slot, envelope=envelope, corpus_sha=corpus_sha, rationale_sha=rationale_sha,
-                        extra=extra)
-    attempt = ADP.Attempt()
-    timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
-    events = CONT.session_end(session, creds, run.home, ISSUE, run.scan)
+    try:
+        env = session.environment(False, token=CONT.inject(session, creds))
+        launch = ADP.Launch(kind, runtime, session, model, effort, instructions, prompt.encode("utf-8"), deadline,
+                            slot=slot, envelope=envelope, corpus_sha=corpus_sha, rationale_sha=rationale_sha,
+                            extra=extra)
+        attempt = ADP.Attempt()
+        timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+    finally:
+        # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
+        # credential outlives its launch (Review round 5 finding 2).
+        events = CONT.session_end(session, creds, run.home, ISSUE, run.scan)
     return session, env, attempt, timed_out, events
 
 
@@ -847,8 +851,16 @@ def scan_canary_works(run):
     finally:
         remove_tree(scratch)
     found = False
+    unlisted = []
+
+    def not_listed(error):
+        # A directory the search cannot list is not searched, so the scan has not shown it clean (Review
+        # round 5 finding 1). A path that does not exist holds nothing to search.
+        if not isinstance(error, FileNotFoundError):
+            unlisted.append(error)
+
     for root in (run.paths.evidence,) + tuple(j(run.repo, d) for d in (PUBLIC_DIR,) + FIXTURE_DIRS):
-        for folder, _dirs, names in os.walk(root):
+        for folder, _dirs, names in os.walk(root, onerror=not_listed):
             for name in names:
                 try:
                     if run.scan.hit(CORE.read_bytes(j(folder, name))):
@@ -856,7 +868,7 @@ def scan_canary_works(run):
                         found = True
                 except OSError:
                     ok = False
-    return bool(ok) and not found, found
+    return bool(ok) and not unlisted and not found, found
 
 
 def instructions_ok(repo):
@@ -1650,8 +1662,11 @@ class Dispatcher(object):
         self.fail(name)
 
     def unrun_reason(self):
-        """A stop's reason as a pair's unrun reason; a thread failure is a stop."""
-        return self.stop_reason if self.stop_reason in UNRUN_REASONS else "stopped"
+        """A stop's reason as a pair's unrun reason; a thread failure is a stop. Read under the lock that
+        request_stop holds from the Runner's stop to its reason, so a pair that ends while the stop signals
+        reads that stop's reason, never none (Review round 5 finding 3)."""
+        with self.lock:
+            return self.stop_reason if self.stop_reason in UNRUN_REASONS else "stopped"
 
     def go(self):
         self.run.append("run-start", pending=len(self.pending), preflight=self.preflight)
