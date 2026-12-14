@@ -18,17 +18,23 @@ point.
   foreign session ended: `role-resources.sh` lifts the owner clause of check 6
   for a resource whose item's PR is merged into `main` (`scope=release`: whose
   release PR is) or whose path has a valid `resource-disposition:` line, and
-  no other check. It keeps the clone it runs in as `reason=self` instead of
-  rejecting its record, counts the head of a merged PR as a kept commit (so a
-  squash-merged clone's commits stay protected), skips `sdg-runs/` and
-  `codex-role-tmp/` in the lock check, keeps the record of a removed worktree
+  no other check (a disposition needs an https decision URL, never a
+  placeholder). It keeps the clone it runs in as `reason=self` instead of
+  rejecting its record, counts the head of a merged PR as a kept commit, in a
+  clone of its own origin only (so a squash-merged clone's commits stay
+  protected), skips `sdg-runs/` and `codex-role-tmp/` in the lock check except
+  that a role clone the launcher made under `sdg-runs/` is read as part of the
+  clone that holds it (an edit, a commit on no preserved ref, a stash or a lock
+  in it keeps the clone, as `role-clone:<check>`), reports one verdict for a
+  directory recorded under two spellings, runs every git call with optional
+  locks off, keeps the record of a removed worktree
   valid when a `resource-removed:` line names it, and prints `evidence`,
   `at-stake` and `suggest` lines for what is not recorded or was closed
   without a merge. `role-process.sh` gives a Claude role a private `TMPDIR`
   inside its run directory, `test/behavior/orchestrator_diff.py` removes its
   work directory on every exit path it can handle, and the "Temporary role
   resources" text of `skills/role-contracts/SKILL.md` gains the cleanup
-  session's duty (S1100-S1112).
+  session's duty (S1100-S1112, S1114).
 
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-11)
 
