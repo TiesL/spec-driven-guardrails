@@ -7,6 +7,9 @@
 #             either spelling, or a GIT_DIR in the environment) exits 1 with no output: the reporter's view of a role
 #             clone is the only caller that does so, so each of its reads fails
 printf '%s\n' "$*" >> "$RR726_FIXTURE/git-calls.txt"
+# #1065, A108 addendum 3 (rule T): the context of every call, for the witness that git runs only in the reporter's own
+# repository: working directory (physical), GIT_DIR and GIT_WORK_TREE of the environment, then the arguments. One line a call.
+printf '%s\t%s\t%s\t%s\n' "$(pwd -P)" "${GIT_DIR:-}" "${GIT_WORK_TREE:-}" "$*" >> "$RR726_FIXTURE/git-ctx.txt"
 case "${RR_GIT_MODE:-}" in
   wtfail) case " $* " in *" worktree list "*) echo "git: fixture failure" >&2; exit 1 ;; esac ;;
   wtpartial) case " $* " in *" worktree list "*) "$RR_REAL_GIT" "$@" | tr '\0' '\n' | head -n 1; exit 1 ;; esac ;;

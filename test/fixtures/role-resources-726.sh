@@ -31,7 +31,7 @@ rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git" "$W/bin/find" "$W/bin/awk" "$W/bin/grep"
   RR_PATH="$W/bin:$PATH"
   : > "$FIX/calls.jsonl"; : > "$FIX/witness.jsonl"; : > "$FIX/unsupported.jsonl"
-  : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"; : > "$FIX/find-calls.txt"
+  : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"; : > "$FIX/find-calls.txt"; : > "$FIX/git-ctx.txt"
   RR_PRS=""; RR_ISSUES=""; RR_FAILURE=""
   RR_LOGIN="orch-maintainer"; RR_USER_FAIL=""; RR_FOREIGN_LOGIN="mallory"  # gh api user: login, failure (A68 Addendum 1)
   rr_clone_dirs=""
@@ -74,8 +74,10 @@ rr_pr() { # number state(open|closed) merged(yes|no) head base
 rr_issue() { RR_ISSUES="$RR_ISSUES $1"; printf '%s %s\n' "$1" "$2" >> "$FIX/issue-states"; } # issue open|closed
 
 rr_world() { # (re)writes world.json from the collected lines, PRs and issue states
+  # #1065, A108 addendum 3: the clone URL that `gh api repos/{owner}/{repo}` answers is the fixture origin unless RR_CLONE_URL says
+  # otherwise (set and empty: an empty answer); RR_REPO_FAIL makes that one read fail. Both come from the caller's environment.
   RR_PRS_DATA="$RR_PRS" RR_FAILURE_DATA="$RR_FAILURE" RR_LOGIN_DATA="$RR_LOGIN" RR_USER_FAIL_DATA="$RR_USER_FAIL" \
-    RR_FOREIGN_DATA="$RR_FOREIGN_LOGIN" python3 -I - "$FIX" <<'PY'
+    RR_FOREIGN_DATA="$RR_FOREIGN_LOGIN" RR_CLONE_URL_DATA="${RR_CLONE_URL-$ORIGIN}" RR_REPO_FAIL_DATA="${RR_REPO_FAIL:-}" python3 -I - "$FIX" <<'PY'
 import json, os, sys
 from pathlib import Path
 fix = Path(sys.argv[1])
@@ -108,6 +110,7 @@ for line in os.environ['RR_PRS_DATA'].split('\n'):
 (fix / 'world.json').write_text(json.dumps({
     'repo': 'Fixture/repo-726', 'pages': pages, 'issues': issues, 'prs': prs,
     'failure': os.environ.get('RR_FAILURE_DATA', ''),
+    'clone_url': os.environ.get('RR_CLONE_URL_DATA', ''), 'repo_failure': bool(os.environ.get('RR_REPO_FAIL_DATA')),
     'login': os.environ.get('RR_LOGIN_DATA', ''), 'user_failure': bool(os.environ.get('RR_USER_FAIL_DATA'))}))
 PY
 }
@@ -407,4 +410,75 @@ rr_index_witness_works() { # desc -> a failure unless, on a clone of its own, a 
   b="$(rr_index_sig "$c")"
   [ "$a" != "$b" ] || fail "$1 control — a plain git status did not rewrite a stale index: the index witness cannot fail"
   rm -rf "$c"
+}
+
+# --- #1065 / A108 addendum 3 (rule T, P10): marker scripts, planted configuration, the call witness, the case-folding probe -----
+# Additive: nothing above changes except rr_init (it also empties git-ctx.txt, the shim's call context log) and rr_world (it also
+# writes the clone URL that `gh api repos/{owner}/{repo}` answers: RR_CLONE_URL, default the fixture origin, and RR_REPO_FAIL).
+
+RR_MARK=""
+rr_marker_init() { # -> $RR_MARK: an empty directory for marker files, and the scripts that rr_plant_config names
+  RR_MARK="$W/markers"; rm -rf "$RR_MARK"; mkdir -p "$RR_MARK/hooks"
+  rr_mkscript fsmonitor 'exit 0' "$RR_MARK/fsmonitor.sh"
+  rr_mkscript pager 'cat' "$RR_MARK/pager.sh"
+  rr_mkscript diffext 'exit 0' "$RR_MARK/diffext.sh"
+  rr_mkscript ssh 'exit 1' "$RR_MARK/ssh.sh"
+  rr_mkscript uploadpack "exec '$RR_REAL_GIT' upload-pack \"\$@\"" "$RR_MARK/uploadpack.sh"   # the real git, never the shim: only the reporter's own calls are logged
+  rr_mkscript filter 'cat' "$RR_MARK/clean.sh"
+  local h
+  for h in post-index-change reference-transaction post-checkout pre-commit; do rr_mkscript "hook-$h" 'exit 0' "$RR_MARK/hooks/$h"; done
+}
+rr_mkscript() { # name body path -> an executable script that writes $RR_MARK/fired-<name> and then runs body
+  printf '#!/bin/sh\n: > "%s/fired-%s"\n%s\n' "$RR_MARK" "$1" "$2" > "$3"; chmod +x "$3"
+}
+rr_fired() { # -> the marker files that exist, as one line of names
+  local f out=""
+  for f in "$RR_MARK"/fired-*; do [ -e "$f" ] && out="$out${f##*/} "; done
+  printf '%s' "$out"
+}
+rr_fired_clear() { rm -f "$RR_MARK"/fired-*; }
+rr_plant_config() { # config-file -> every setting that names a program, each at a marker script (writing the file runs nothing)
+  local c="$1"
+  "$RR_REAL_GIT" config --file "$c" core.fsmonitor "$RR_MARK/fsmonitor.sh"
+  "$RR_REAL_GIT" config --file "$c" core.hooksPath "$RR_MARK/hooks"
+  "$RR_REAL_GIT" config --file "$c" core.pager "$RR_MARK/pager.sh"
+  "$RR_REAL_GIT" config --file "$c" diff.external "$RR_MARK/diffext.sh"
+  "$RR_REAL_GIT" config --file "$c" core.sshCommand "$RR_MARK/ssh.sh"
+  "$RR_REAL_GIT" config --file "$c" remote.origin.uploadpack "$RR_MARK/uploadpack.sh"
+  "$RR_REAL_GIT" config --file "$c" filter.x.clean "$RR_MARK/clean.sh"
+}
+rr_attr_files() { # clone -> an untracked .gitattributes that selects the filter x for the tracked file f, whose cached stat data no longer matches
+  printf 'f filter=x\n' > "$1/.gitattributes"; rr_stale "$1"
+}
+rr_unprotected() { # clone-copy -> what an unprotected reader does in it: git status and git ls-remote, with the clone's own configuration
+  ( cd "$1" && { "$RR_REAL_GIT" status --porcelain; "$RR_REAL_GIT" ls-remote origin; } >/dev/null 2>&1 )
+}
+rr_case_folds() { # dir -> 0 when the volume of dir treats two spellings that differ in letter case as one name
+  local a="$1/CaseProbe$$" b="$1/caseprobe$$" r=1
+  mkdir "$a" 2>/dev/null || return 1
+  [ -d "$b" ] && r=0
+  rmdir "$a"
+  return $r
+}
+
+rr_ctx_reset() { : > "$FIX/git-ctx.txt"; }
+rr_ctx_calls() { # main leak [worktree...] -> one line a git call of the shim's log: own|view|foreign TAB subcommand TAB cwd, GIT_DIR and arguments
+  # own: the working directory or -C names the reporter's checkout or a linked worktree of it. view: --git-dir (or GIT_DIR) lies under
+  # the reporter's box (leak = the temporary directory it makes its box in). foreign: any other repository a call could read.
+  local main="$1" leak="$2"; shift 2
+  awk -F'\t' -v main="$main" -v leak="$leak" -v wts=" $* " '
+    function own(d) { return d == main || index(wts, " " d " ") > 0 }
+    { gd = $2; dir = ""; n = split($4, a, " "); i = 1
+      while (i <= n) {
+        if (a[i] == "-C" && i < n) { dir = a[i + 1]; i += 2 }
+        else if ((a[i] == "-c" || a[i] == "--work-tree") && i < n) { i += 2 }
+        else if (a[i] ~ /^--git-dir=/) { gd = substr(a[i], 11); i++ }
+        else if (a[i] == "--git-dir" && i < n) { gd = a[i + 1]; i += 2 }
+        else if (a[i] ~ /^--work-tree=/ || a[i] == "--no-optional-locks" || a[i] == "--no-replace-objects") { i++ }
+        else break
+      }
+      if (gd != "") w = (index(gd, leak "/") == 1) ? "view" : "foreign"
+      else if (dir != "") w = own(dir) ? "own" : "foreign"
+      else w = own($1) ? "own" : "foreign"
+      printf "%s\t%s\t%s\n", w, a[i], "cwd=" $1 " GIT_DIR=" $2 " " $4 }' "$FIX/git-ctx.txt"
 }
