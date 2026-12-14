@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S745 — `wait` reports one state and classifies how a run ended: running, done, halt, failed, supervisor-gone, tree-changed (#716; AC4)
-# Covers: F75
+# Covers: F75, F91
 #
 # Seam: `role-process.sh wait <run>` on runs made by `launch` with stub
 # children. The wrapper's exit 3 and 4 come from the real route-child.sh
@@ -9,6 +9,9 @@
 # run directory is snapshotted to show `wait` changes nothing. A child that
 # exits 3 itself is the control for "halt". Red on this head: role-process.sh
 # does not exist.
+# Amendment #1069 (AC6; F91 item 4; A69 addendum 5): a stub `claude` that rejects
+# `--setting-sources` (usage error on stderr, no stdout, exit 1) makes `wait` report
+# `failed reason=exit` with that error, and the stub was called exactly once, with the flag.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -78,6 +81,25 @@ done
 grep -q 'err-line-1' <<<"$rp_out" && fail "S745/failed-exit-only-last-five — err-line-1 is printed (only the last five lines)"
 rp_env_del STUB_EXIT
 rp_env_del STUB_STDERR
+
+# #1069 AC6 (F91 item 4, A69 addendum 5 "Fail closed"): a `claude` that rejects
+# --setting-sources (usage error on stderr, no stdout, exit 1, as the real CLI) ends the run
+# failed reason=exit with its error, after exactly one call that carried the flag: no retry
+# without it, no fallback. On a launcher without the flag the stub runs normally (done): red.
+rp_reset_logs
+rp_env_set "STUB_REJECT_FLAG=--setting-sources"
+rp_launch QA claude "issue:$RP_WORK_ITEM"
+[ "$rp_st" = 0 ] || fail "S745/unsupported-cli-launch-exit — launch exited $rp_st: $rp_err"
+rp_until 20 test -e "$RP_RUN/exit" || fail "S745/unsupported-cli-run-ends — no exit sentinel"
+state_is unsupported-cli-failed "$RP_RUN" failed reason=exit
+[ "$(cat "$RP_RUN/exit" 2>/dev/null)" = 1 ] || fail "S745/unsupported-cli-exit-1 — the exit sentinel holds '$(cat "$RP_RUN/exit" 2>/dev/null)', not the CLI's 1"
+grep -qF -- "error: unknown option '--setting-sources'" "$RP_RUN/stderr.log" 2>/dev/null || fail "S745/unsupported-cli-error-in-stderr-log — stderr.log lacks the CLI's usage error"
+grep -qF -- "error: unknown option '--setting-sources'" <<<"$rp_out" || fail "S745/unsupported-cli-error-printed — wait does not print the CLI's usage error: $rp_out"
+[ "$(rp_claude_calls)" = 1 ] || fail "S745/unsupported-cli-one-call — the claude CLI was called $(rp_claude_calls) times, expected exactly once (no retry without the flag)"
+d="$(rp_setting_sources_problem "$RP/stub/claude.1.argv")"
+[ -z "$d" ] || fail "S745/unsupported-cli-call-carries-flag — the one call must carry '--setting-sources project': $d"
+[ ! -s "$RP_RUN/stream.jsonl" ] || fail "S745/unsupported-cli-no-session-output — the rejected call left stream output (fixture fidelity)"
+rp_env_del STUB_REJECT_FLAG
 
 rp_reset_logs
 rp_env_set "STUB_NOSTREAM=1"

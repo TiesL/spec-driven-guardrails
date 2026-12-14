@@ -40,11 +40,25 @@ A Codex orchestrator under workspace-write cannot create the run directory, beca
 
 The Claude profile prevents accidents and is not a security boundary.
 
-Claude merges the allow rules of the user's and the project's settings files, so the effective list can be merged wider.
+Claude merges the allow rules of the project's settings file with the profile, so the effective list can be merged wider.
 
 A child can run a script it wrote, so the profile cannot stop a hostile child.
 
 Claude children run in `dontAsk` mode with explicit Edit and Write allows, so the profile is the whole grant.
+
+Every Claude child gets `--setting-sources project`, so it loads only the project's settings file, the `--settings` value and managed settings.
+
+User-level deny rules and user hooks no longer apply to a role child.
+
+The user's `CLAUDE.md` and `~/.claude/rules` do not reach a role child, so the brief must carry anything the role has to follow.
+
+The launcher needs a Claude Code version that accepts `--setting-sources`; an older one fails the run.
+
+A variable named under `env` in the user's settings file or in `.claude/settings.local.json` is removed from a Claude role child's environment, even when the launching session already holds it.
+
+Such an `env` value, for example an API key, a provider switch, a proxy or an extra `PATH` entry, belongs in the shell profile or the project's `.claude/settings.json` instead.
+
+If one of those settings files exists but is not JSON, is not an object or has an `env` that is not an object, the run fails closed as `failed reason=exit` and no child starts.
 
 <!-- BEGIN process-profiles -->
 ```

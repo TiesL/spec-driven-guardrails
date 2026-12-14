@@ -321,6 +321,9 @@ usage error.
   above shows no `no stdin data received` warning. `--route-off` runs that one
   child direct and unmetered (`SDG_MODEL_ROUTE=off` on the wrapper) and records
   the human's words in the run's `meta`.
+  A Claude child's command line, for `launch` and `resume` alike, is `claude -p`
+  with the model, effort, session and stream flags, then `--setting-sources
+  project`, then the profile flags (A69 addendum 5, #1069).
   After the brief check, `launch` appends one fixed block, "Your model-record
   command (added by the launcher)", to the run's `prompt.md`: after the brief,
   and for Codex before the inputs block. It gives the role one command,
@@ -451,13 +454,37 @@ network off, `/tmp` and `$TMPDIR` excluded) is `codex-role-launch.sh`'s. No prof
 profile allows `model-record-emit.sh`.
 
 The Claude profile prevents accidents but is not a security boundary.
-Claude merges the allow rules of the user's and the project's settings files
-with these items, so the effective allowlist can be wider; the deny items win
-over any allow. A child that wrote a script under `test/` can run it through an
+Every Claude child starts with `--setting-sources project`, so it loads only the
+project's settings file (`.claude/settings.json`), plus a `--settings` value
+the wrapper passes and managed settings; the user's settings and
+`.claude/settings.local.json` are not loaded (A69 addendum 5, #1069).
+A variable that the user's settings file or `.claude/settings.local.json`
+names under `env` is removed from a Claude role child's environment, even
+when the launching session already holds it (A69 addendum 6), so such a
+user `env` value (an API key, a provider switch, a proxy, a `PATH` entry)
+no longer reaches the child.
+Such a variable belongs in the shell profile or in the `env` of the project's
+`.claude/settings.json` instead.
+If one of those two settings files exists but cannot be read, is not JSON, is
+not a JSON object or has an `env` that is not an object, no child starts and
+the run fails closed (`failed reason=exit`, with a `stderr.log` line naming
+the file).
+Claude merges the allow rules of the project's settings file with these items,
+so the effective allowlist can be wider; the deny items win over any allow.
+A child that wrote a script under `test/` can run it through an
 allowed check command, and that script can do what the profile does not list.
-Because no settings source is cut off, the project's hooks (git-guardrails, the
-merge guard) still run in every Claude child, and they stay the push and merge
-guards. The Codex sandbox is a real boundary for the network, but inside its
+The project's hooks (git-guardrails, the merge guard) still run in every Claude
+child, and they stay the push and merge guards; where the project links no
+hooks, the wrapper's `--settings` kill hook stands in, as before.
+User deny rules and user hooks no longer apply to a Claude role child: the
+maintainer accepted that trade-off (Decision 85), and no launch warning is
+given.
+The user's `~/.claude/CLAUDE.md` and `~/.claude/rules` no longer reach a role
+child either, so the brief must carry any such rule the role has to follow.
+The child needs a Claude Code version whose `--setting-sources` accepts
+`project` (verified on 2.1.346; present from 2.1.334); an older CLI rejects
+the flag and the run fails closed (`failed reason=exit`), with no retry
+without it. The Codex sandbox is a real boundary for the network, but inside its
 role clone a Codex child may run any command; the Reviewer's no-edit property is
 checked from outside, by the tree check of `wait`.
 
