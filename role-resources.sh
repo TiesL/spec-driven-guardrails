@@ -4,11 +4,14 @@
 # No fetch, no ref update, no removal, no log write. Removal is the
 # orchestrator's or the cleanup session's, from a `due` line (skills/role-contracts, Temporary role resources).
 # A108 / #1065: check 6's owner clause does not apply to a resource whose item's PR is merged into main
-# (scope=release: whose release PR is) or whose path a valid resource-disposition covers; no other check is lifted.
+# (scope=release: whose release PR is) or whose path a valid resource-disposition covers (its decision an https URL,
+# never a placeholder); no other check is lifted.
 # A clone record of the checkout the reporter runs in is kept with reason=self, not rejected. Check 3 also counts the
-# tip of a merged PR's refs/pull/<n>/head. The lock check skips <git dir>/sdg-runs and codex-role-tmp. Extra output,
-# never `due`: an `evidence` line after each unrecorded path, an `at-stake` and a `suggest` line after each
-# closed-unmerged keep. One helper (git_evidence) serves recorded resources, unrecorded paths and the at-stake line.
+# tip of a merged PR's refs/pull/<n>/head, in a clone of this checkout's own origin only. The lock check skips
+# <git dir>/sdg-runs and codex-role-tmp. Extra output, never `due`: an `evidence` line after each unrecorded path, an
+# `at-stake` and a `suggest` line after each closed-unmerged keep. One helper (git_evidence) serves recorded resources,
+# unrecorded paths and the at-stake line. Every git call has optional locks off: a report never refreshes an index.
+# A directory recorded under two spellings gets one verdict, the strictest: no due line for a directory that a keep line names.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
 # note or an `unverifiable:` reason, and the run ends result=incomplete.
@@ -25,6 +28,7 @@
 set -uo pipefail
 export LC_ALL=C
 unset CDPATH
+export GIT_OPTIONAL_LOCKS=0   # no git call of this report may refresh or lock an index (git status does, unless told not to)
 
 usage() { echo 'usage: role-resources.sh --session <current session id> [--scan <dir>]... <issue>...'; }
 
@@ -69,6 +73,9 @@ has_line() { grep -qxF -- "$2" "$1"; }
 top_n="$(norm "$top")" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
 ! has_ctl "$top_n" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
 have_gh=1; command -v gh >/dev/null 2>&1 || have_gh=0
+# The repository of this checkout. A PR number names a pull request only inside one repository, so the head of a merged PR
+# counts as preserved work only in a clone of this same origin (check 3); another repository's refs/pull/<n>/head is no PR here.
+origin="$(git -C "$top" remote get-url origin 2>/dev/null)"
 
 # --- 1. records, dispositions, dispatch lines: only from "Pipeline log" comments ---------
 : > "$box/res"; : > "$box/disp"; : > "$box/removed"; : > "$box/dispatch"
@@ -181,15 +188,17 @@ words_bad() { # body allowed-keys -> prints the first offence, nothing when the 
       } }'
 }
 has_disposition() { # path -> 0 when a valid resource-disposition covers it
-  local l d w
+  local l d c w
   while IFS= read -r l; do
     w="$(words_bad "${l#resource-disposition: }" 'path disposition decision')" || continue
     [ -z "$w" ] || continue
-    [ -n "$(kv "$l" decision)" ] || continue
+    c="$(kv "$l" decision)"
+    case "$c" in https://?*) ;; *) continue ;; esac   # the decision is a URL: a placeholder (<URL>), TBD or an http value is none
     [ "$(kv "$l" path)" = "$1" ] || continue
     d="$(kv "$l" disposition)"
+    case "$c$d" in *[\<\>]*) continue ;; esac            # an unfinished line still holds a <placeholder>
     case "$d" in
-      archive:*|patch:*) return 0 ;;
+      archive:?*|patch:?*) return 0 ;;
       discard) return 0 ;;
     esac
   done < "$box/disp"
@@ -308,7 +317,13 @@ validate_record() { # line -> 0 when valid; else sets bad_field
 }
 
 # --- 4. per recorded resource ---------------------------------------------------------------
-: > "$box/seen"
+: > "$box/seen"; : > "$box/verd"   # verd: one line per due or keep verdict, "<verdict> <canonical path> <path as recorded>", tab separated
+shadowed() { # path as recorded -> 0 when a keep verdict names the same directory under another spelling (the end of the run)
+  awk -F'\t' -v s="$1" '
+    $1 == "due" && $3 == s { c = $2 }
+    $1 == "keep" { n++; kc[n] = $2; ks[n] = $3 }
+    END { for (i = 1; i <= n; i++) if (c != "" && kc[i] == c && ks[i] != s) exit 0; exit 1 }' "$box/verd"
+}
 git_dir_of() { # path -> its absolute git directory, exact; non-zero when git cannot read it or it has a control character
   local g; g="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null && printf x)" || return 1   # sentinel: invariant E
   g="${g%x}"; g="${g%?}"
@@ -324,19 +339,20 @@ glob_escape() { printf '%s' "$1" | sed 's/[][\*?]/\\&/g'; }   # a path inside a 
 ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
 evr() { ev="${ev:+$ev,}$1"; }
 git_evidence() { # path canonical-path git-dir items stake note-pulls
-  local p="$1" c="$2" gd="$3" items="$4" stake="$5" note_pulls="$6" d lines sha ref name n b refs r pr gp tips_ok=0 hit stashed
+  local p="$1" c="$2" gd="$3" items="$4" stake="$5" note_pulls="$6" d lines sha ref name n b refs r pr gp tips_ok=0 hit stashed same=0
   ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
-  if d="$(git -C "$p" status --porcelain 2>/dev/null)"; then   # check 2
+  if d="$(git -C "$p" status --porcelain --untracked-files=normal 2>/dev/null)"; then   # check 2 (the mode is forced: no setting of the clone hides an untracked file)
     if [ -z "$d" ]; then ev_dirty=no; else ev_dirty=yes; evr dirty; fi
   else evr unverifiable:status; fi
-  # check 3: the tips that count are the remote heads and the heads of merged PRs, when they exist in the clone
+  [ -n "$origin" ] && [ "$(git -C "$p" remote get-url origin 2>/dev/null)" = "$origin" ] && same=1   # a clone of this checkout's own origin
+  # check 3: the tips that count are the remote heads and the heads of merged PRs (of this checkout's repository only), when they exist in the clone
   if lines="$(git -C "$p" ls-remote origin 'refs/heads/*' 'refs/pull/*/head' 2>/dev/null)"; then
     tips_ok=1; : > "$box/tips"
     while IFS=$'\t' read -r sha ref; do
       case "$ref" in
         refs/heads/*) name="${ref#refs/heads/}" ;;
         refs/pull/*/head) n="${ref#refs/pull/}"; n="${n%/head}"; name="pr$n"
-          { [ "$pulls_ok" = 1 ] && pr_merged_number "$n"; } || continue ;;
+          { [ "$pulls_ok" = 1 ] && [ "$same" = 1 ] && pr_merged_number "$n"; } || continue ;;
         *) continue ;;
       esac
       git -C "$p" cat-file -e "$sha^{commit}" 2>/dev/null && printf '%s\t%s\n' "$sha" "$name" >> "$box/tips"
@@ -396,7 +412,9 @@ check_resource() { # one resource: line
   printf '%s\n' "$canon_path" >> "$box/seen"
   has_removed "$path" && return 0
   # the clone this run is in: kept, said so, before any due event (A108 D1); the orchestrator cannot remove it
-  if [ "$kind" = clone ] && [ "$canon_path" = "$top_n" ]; then out+=("keep $path item=#$item reason=self"); return 0; fi
+  if [ "$kind" = clone ] && [ "$canon_path" = "$top_n" ]; then
+    out+=("keep $path item=#$item reason=self"); printf 'keep\t%s\t%s\n' "$canon_path" "$path" >> "$box/verd"; return 0
+  fi
   add() { reasons="${reasons:+$reasons,}$1"; case "$1" in unverifiable*) incomplete=1 ;; esac; }
 
   # due event
@@ -435,9 +453,9 @@ check_resource() { # one resource: line
         [ "$owner" = "$session" ] || { [ -n "$agent" ] && agent_returned "$agent"; } || owner_lifted "$scope" "$item" "$path" || add active:owner-unverified
       fi ;;
   esac
-  if [ -z "$reasons" ]; then out+=("due $path item=#$item")
+  if [ -z "$reasons" ]; then out+=("due $path item=#$item"); printf 'due\t%s\t%s\n' "$canon_path" "$path" >> "$box/verd"
   else
-    out+=("keep $path item=#$item reason=$reasons")
+    out+=("keep $path item=#$item reason=$reasons"); printf 'keep\t%s\t%s\n' "$canon_path" "$path" >> "$box/verd"
     case ",$reasons," in   # what is at stake and the line to complete, never a due line (A108 D5)
       *,closed-unmerged,*)
         case "$kind" in clone|worktree) out+=("at-stake $path item=#$item unpushed=$ev_unpushed dirty=$ev_dirty stash=$ev_stash held-by=$ev_heldby") ;; esac
@@ -481,7 +499,6 @@ if [ "$log_failed" = 0 ]; then
   if [ "$wt_ok" = 1 ]; then
     while IFS= read -r w; do report_unrecorded "$w" worktree; done < "$box/wts"
   fi
-  origin="$(git -C "$top" remote get-url origin 2>/dev/null)"
   for s in ${scans[@]+"${scans[@]}"}; do
     [ -n "$s" ] && [ -d "$s" ] || continue
     for sub in "$s"/*/; do
@@ -499,7 +516,13 @@ fi
 
 for l in ${out[@]+"${out[@]}"}; do
   case "$l" in
-    'due '*) [ "$incomplete" = 0 ] && echo "$l" || echo "keep ${l#due } reason=unverifiable:run" ;;
+    'due '*)
+      if [ "$incomplete" = 1 ]; then echo "keep ${l#due } reason=unverifiable:run"; continue; fi
+      # One verdict per directory, the strictest (review r1): two records may spell one directory in two ways (/tmp, /private/tmp),
+      # and a reader that matches the printed paths would not see that a keep line holds the directory a due line names. So a due
+      # line is not printed for a directory that a keep line names under another spelling. The same spelling needs no help: the keep line is read next to it.
+      sp="${l#due }"; sp="${sp%% item=#*}"
+      shadowed "$sp" || echo "$l" ;;
     *) echo "$l" ;;
   esac
 done
