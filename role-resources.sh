@@ -322,10 +322,16 @@ validate_record() { # line -> 0 when valid; else sets bad_field
 # --- 4. per recorded resource ---------------------------------------------------------------
 : > "$box/seen"; : > "$box/verd"   # verd: one line per due or keep verdict, "<verdict> <canonical path> <path as recorded>", tab separated
 shadowed() { # path as recorded -> 0 when a keep verdict names the same directory under another spelling (the end of the run)
-  awk -F'\t' -v s="$1" '
-    $1 == "due" && $3 == s { c = $2 }
-    $1 == "keep" { n++; kc[n] = $2; ks[n] = $3 }
-    END { for (i = 1; i <= n; i++) if (c != "" && kc[i] == c && ks[i] != s) exit 0; exit 1 }' "$box/verd"
+  # Compared in shell, not in awk: an awk -v value has its backslash escapes processed, and invariant E wants the path exact.
+  local v c s canon=''
+  while IFS=$'\t' read -r v c s; do
+    [ "$v" = due ] && [ "$s" = "$1" ] && canon="$c"
+  done < "$box/verd"
+  [ -n "$canon" ] || return 1
+  while IFS=$'\t' read -r v c s; do
+    if [ "$v" = keep ] && [ "$c" = "$canon" ] && [ "$s" != "$1" ]; then return 0; fi
+  done < "$box/verd"
+  return 1
 }
 git_dir_of() { # path -> its absolute git directory, exact; non-zero when git cannot read it or it has a control character
   local g; g="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null && printf x)" || return 1   # sentinel: invariant E
