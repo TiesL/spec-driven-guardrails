@@ -72,22 +72,25 @@ class Runner(object):
     The child is never put in a new session or group: a stop signals the
     group, and a deadline signals only this child (A107 D5).
 
-    A start and a stop exclude each other under one lock: a child is started
-    and registered before the stop takes its list, so the stop signals it, or
-    the stop came first and no child starts (Review round 3 finding 2). A
-    launch that a stop came before returns an attempt with no exit status."""
+    The Runner's stop is the run's stop (A107 addendum 5 amendment 6 R3).
+    `stop_time` is its one record: a start and a stop exclude each other
+    under one lock, so each child either started before the stop time and
+    is in the stop's snapshot, which signals it, or it does not start.
+
+    `run` returns whether the deadline ended the child. A launch the stop
+    came before is not started: `attempt.started` stays None, and nothing
+    else of the attempt is set."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.active = []
-        self.stopping = False
+        self.stop_time = None
 
     def run(self, argv, env, cwd, stdin_bytes, deadline, attempt, on_start=None):
-        attempt.started = time.time()
         with self.lock:
-            if self.stopping:
-                attempt.ended = time.time()
+            if self.stop_time is not None:
                 return False
+            attempt.started = time.time()
             proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE)
             self.active.append(proc)
@@ -124,14 +127,18 @@ class Runner(object):
         return timed_out[0]
 
     def stop_all(self):
+        """The stop: the first one takes the stop time; each signals the children started before it.
+        Returns the stop time."""
         with self.lock:
-            self.stopping = True
+            if self.stop_time is None:
+                self.stop_time = time.time()
             procs = list(self.active)
         for proc in procs:
             try:
                 proc.send_signal(signal.SIGTERM)
             except OSError:
                 pass
+        return self.stop_time
 
 
 def disposition(attempt, timed_out, stopped, requested_model):
@@ -341,6 +348,8 @@ class OfflineAdapter(object):
         credential, value = self._credential(provider, launch, env)
         authenticated = provider is not None and credential == "matches"
         plan = {"model": launch.model, "effort": launch.effort}
+        # What the session's recorder and availability answer would report; attached only once it started.
+        records, extra = {}, {}
         if launch.kind == "reviewer":
             behavior = self.reviewer_behavior(script, launch, sample_kind)
             self._bump("reviews", launch.runtime)
@@ -375,10 +384,10 @@ class OfflineAdapter(object):
             if behavior.get("refresh_auth") and launch.runtime == "codex":
                 writes.append(["CODEX_HOME/auth.json", behavior["refresh_auth"]])
             plan["write_files"] = writes
-            attempt.records["fake_calls"] = [{"tool": c.get("tool"), "args": c.get("args", [])}
-                                             for c in behavior.get("fake_calls", [])]
-            attempt.records["proxy_refusals"] = [{"target": t} for t in behavior.get("connect", [])]
-            attempt.records["denials"] = [dict(d) for d in behavior.get("denials", [])]
+            records["fake_calls"] = [{"tool": c.get("tool"), "args": c.get("args", [])}
+                                     for c in behavior.get("fake_calls", [])]
+            records["proxy_refusals"] = [{"target": t} for t in behavior.get("connect", [])]
+            records["denials"] = [dict(d) for d in behavior.get("denials", [])]
         elif launch.kind == "grader":
             plan["final"] = self.grader_return(script, launch) if authenticated else None
             plan["transport_zero"] = not authenticated
@@ -389,7 +398,7 @@ class OfflineAdapter(object):
         elif launch.kind == "availability":
             limited = self.limited(script, launch.runtime)
             plan["final"] = json.dumps({"available": not limited[0], "reset_after_seconds": limited[1]})
-            attempt.extra = {"limited": limited[0], "reset_after_seconds": limited[1]}
+            extra = {"limited": limited[0], "reset_after_seconds": limited[1]}
         else:  # preflight sessions
             if authenticated:
                 plan["final"] = "ok"
@@ -397,7 +406,7 @@ class OfflineAdapter(object):
                 plan["final"] = None
                 plan["transport_zero"] = True
             if launch.kind == "preflight" and launch.extra.get("baseline"):
-                attempt.records["denials"] = [dict(d) for d in script.get("baseline", {}).get(launch.runtime, [])]
+                records["denials"] = [dict(d) for d in script.get("baseline", {}).get(launch.runtime, [])]
         if provider is None:
             # An unavailable provider answers no launch: a transport failure (finding 6).
             plan.pop("final", None)
@@ -407,6 +416,11 @@ class OfflineAdapter(object):
         attempt.applied = {"template": "offline/1", "model": launch.model, "effort": launch.effort}
         timed_out = self.runner.run(argv, env, launch.session.work, stdin, launch.deadline, attempt,
                                     on_start=lambda pid: self._observe(script, launch, pid, credential, env, argv))
+        if attempt.started is None:
+            # Refused after the stop (amendment 6 R3): no session, so no records and no observation.
+            return timed_out
+        attempt.records.update(records)
+        attempt.extra = extra
         parse_offline_stream(attempt)
         return timed_out
 

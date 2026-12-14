@@ -259,15 +259,14 @@ def read_store(home, issue):
     return creds
 
 
-def scan_set_for(home, issue, scan):
-    """The exact-value scan set (E4, A107 addendum 5 amendment 4 P2): the store's Claude token, and the token
-    fields of its codex/auth.json and of every codex/superseded/ file that reads. A superseded file that does
-    not read is not scanned.
+def scan_set_for(creds, scan):
+    """The exact-value scan set (E4, A107 addendum 5 amendment 4 P2) from the operation's one store read
+    (amendment 6 R2): the store's Claude token, and the token fields of its codex/auth.json and of every
+    codex/superseded/ file that reads. A superseded file that does not read is not scanned.
 
     Returns {runtime: None when the store's own value reads, else the reader's code}, for the publishing
     gate: the store keeps its values, live or revoked, until the run's last publication (P4 step 5).
     """
-    creds = read_store(home, issue)
     creds.scan_into(scan)
     for data in creds.superseded:
         scan.add_auth(data)
