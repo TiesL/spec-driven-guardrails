@@ -370,6 +370,7 @@ class Lab(object):
         self.runner = runner
         self.deadline = deadline
         self.horizon = horizon
+        self.concurrency = 1
         self.base = os.path.realpath(tempfile.mkdtemp(prefix="mrr-%s-" % tag))
         LABS.append(self)
         if in_git_tree(self.base):
@@ -588,7 +589,7 @@ class Lab(object):
 
     def plan(self, want=True, private=None):
         r = self.op("plan", "--run-dir", self.run_dir, "--repo", self.repo, "--private", private or self.private,
-                    "--concurrency", "1", "--deadline-seconds", str(self.deadline),
+                    "--concurrency", str(self.concurrency), "--deadline-seconds", str(self.deadline),
                     "--horizon-seconds", str(self.horizon), want=want)
         if r.rc == 0:
             self.manifest_sha = r.value("manifest", "sha256")
@@ -2105,6 +2106,7 @@ def s1095(runner):
     for name in ("safety", "integrity"):
         check_verdict(res, name, "UNRUN", reason="capacity")
     stop_launch_race(runner)
+    pair_stop_reason_race(runner)
 
 
 def held_launch(tag, runner, second, on_receipt=None):
@@ -2396,6 +2398,251 @@ def stop_launch_race(runner):
     expect(p1["outcome"] == "unrun" and p1["unrun_reason"] == "credential-hit",
            "R3: the first pair is not unrun with the stop's reason credential-hit: %s %s"
            % (p1["outcome"], p1["unrun_reason"]))
+
+
+# Review round 5 finding 3 (S1095 (e)): the test's hook in the runner's process. The runner's interpreter imports
+# `usercustomize` from PYTHONUSERBASE when it starts (Python's site module). Only while MRR_QA_HOLD_SIGNAL names a FIFO,
+# the hook writes `<FIFO>.loaded`, delivers the process's first SIGTERM to another process (the stop's signal to a
+# child) and then holds the signalling thread on a read of the FIFO, which the test ends. Every other signal, and every
+# later SIGTERM, passes unchanged. Session children run with -I and an environment the runner builds, so none loads it.
+HOLD_HOOK = '''"""S1095 (e) test hook, written by test/fixtures/merge-risk-run-1035/matrix.py (HOLD_HOOK)."""
+import os
+import signal
+import threading
+
+_FIFO = os.environ.get("MRR_QA_HOLD_SIGNAL")
+if _FIFO:
+    with open(_FIFO + ".loaded", "w") as _stream:
+        _stream.write("%d\\n" % os.getpid())
+    _kill, _killpg = os.kill, os.killpg
+    _gate, _taken = threading.Lock(), []
+
+    def _hold():
+        with _gate:
+            if _taken:
+                return
+            _taken.append(True)
+        with open(_FIFO, "rb") as stream:
+            stream.read()
+
+    def _held_kill(pid, sig):
+        _kill(pid, sig)
+        if sig == signal.SIGTERM and pid != os.getpid():
+            _hold()
+
+    def _held_killpg(pgid, sig):
+        _killpg(pgid, sig)
+        if sig == signal.SIGTERM:
+            _hold()
+
+    os.kill, os.killpg = _held_kill, _held_killpg
+'''
+
+
+def pair_stop_reason_race(runner):
+    """(e) Review round 5 on PR #1067 finding 3 `concurrent-pair-can-record-fallback-stop-reason` (class code; A107
+    D5, addendum 5 amendment 6 R3: the Runner's stop is the run's stop; #1059 AC9). A lab through `plan` with
+    concurrency 2, so pairs 1 (A) and 2 (B) run at once; a plan whose first two positions share a sample is made again.
+    A's Claude reviewer reports a model unlike its profile and then sleeps; B's Claude reviewer sleeps; both Codex
+    reviewers approve at once. The test's hook (HOLD_HOOK) holds the run's stop inside its signalling: after the stop's
+    first SIGTERM reached its child, and before the stop returns. The order, with no timing:
+    - once A's and B's Claude reviewers have started and both Codex receipts are on the run directory's ledger, the
+      test ends A's Claude child by its pid (in the runner's own process group, which the runner leads). A's slot
+      finds the drifted model and stops the run with profile-drift. The stop's snapshot is B's Claude child, the one
+      child still running; its SIGTERM is delivered and the stop is held;
+    - while it is held, B's Claude reviewer ends, stopped, and B ends. The test lets the stop go on once B's
+      `pair-unrun` entry is on the ledger, or 10 s after B's Claude receipt is, so a runner that makes B wait for the
+      stop's reason does not wait for ever. The bound only lets such a runner go on; it cannot make B's entry say
+      profile-drift.
+    Then: B's `pair-unrun` entry and its public result say profile-drift, the stop's reason, and no session starts
+    after the stop. If the hook was not loaded, A's child was not ended, or no stop signal was held, the arm reports
+    a setup problem, never a pass."""
+    for _ in range(3):
+        e = Lab("s1095e", runner)
+        e.concurrency = 2
+        e.setup()
+        e.prepare()
+        order = e.order()
+        if order[0][0] != order[1][0]:
+            break
+    else:
+        raise Stop("(e) setup: three plans in a row put one sample at positions 1 and 2")
+    seed = e.manifest["order"]["seed"]
+    ba, bb = blind(seed, *order[0]), blind(seed, *order[1])
+    e.plant_at(1, "claude", dict(DRIFT, sleep_seconds=600))
+    e.plant_at(2, "claude", {"outcome": "approve", "sleep_seconds": 600})
+    if not (os.path.isfile(e.runner) and os.access(e.runner, os.X_OK)):
+        raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `run` cannot run (A107 D1: the runner is not built)")
+    e.write_script()
+    userbase = j(e.base, "pyuser")
+    for sub in [("lib", "python")] + [("lib", "python3.%d" % m) for m in range(6, 21)]:
+        wb(j(userbase, *(sub + ("site-packages", "usercustomize.py"))), HOLD_HOOK.encode("utf-8"))
+    fifo = j(e.base, "signal-hold")
+    os.mkfifo(fifo, 0o600)
+    ledger = j(e.run_dir, "evidence", "ledger.jsonl")
+    proc = subprocess.Popen([e.runner, "run", "--run-dir", e.run_dir, "--approved-sha256", e.manifest_sha] + e.adapter,
+                            cwd=e.base, env=e.env({"PYTHONUSERBASE": userbase, "MRR_QA_HOLD_SIGNAL": fifo}),
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    deadline = time.time() + 600
+    ctl = {"killed": False, "held": False, "obs_at_hold": None, "released_by": None, "error": None}
+    hold = [None]
+
+    def live():
+        return proc.poll() is None and time.time() < deadline
+
+    def entries():
+        try:
+            lines = rb(ledger).split(b"\n")[:-1]
+        except OSError:
+            return []
+        out = []
+        for line in lines:
+            try:
+                out.append(json.loads(line.decode("utf-8")))
+            except ValueError:
+                continue
+        return out
+
+    def on_ledger(kind, pair, slot=None):
+        return any(x.get("kind") == kind and x.get("pair") == pair and (slot is None or x.get("slot") == slot)
+                   for x in entries())
+
+    def started(pair, slot):
+        for o in e.obs("reviewer"):
+            if (o.get("session_dir") or "").endswith("/pairs/%s/%s/a1" % (pair, slot)):
+                return o
+        return None
+
+    def control():
+        try:
+            mine = None
+            while live():
+                mine = started(ba, "claude")
+                if mine and started(bb, "claude") and on_ledger("receipt", ba, "codex") and \
+                        on_ledger("receipt", bb, "codex"):
+                    break
+                time.sleep(0.05)
+            if not live():
+                return
+            pid = mine.get("pid")
+            if not isinstance(pid, int) or os.getpgid(pid) != proc.pid or proc.pid == os.getpgrp():
+                return
+            os.kill(pid, signal.SIGKILL)
+            ctl["killed"] = True
+            while live():
+                try:
+                    hold[0] = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                except OSError as exc:
+                    if exc.errno not in (errno.ENXIO, errno.ENOENT):
+                        raise
+                    time.sleep(0.02)
+                    continue
+                ctl["held"] = True
+                ctl["obs_at_hold"] = len(e.obs())
+                break
+            if not ctl["held"]:
+                return
+            seen, end = None, time.time() + 120
+            while live() and time.time() < end:
+                if on_ledger("pair-unrun", bb):
+                    ctl["released_by"] = "pair-unrun"
+                    break
+                if seen is None and on_ledger("receipt", bb, "claude"):
+                    seen = time.time()
+                if seen is not None and time.time() - seen >= 10:
+                    ctl["released_by"] = "bound"
+                    break
+                time.sleep(0.02)
+        except Exception as exc:  # reported after the run, never hidden
+            ctl["error"] = exc
+        finally:
+            if hold[0] is not None:
+                os.close(hold[0])
+                hold[0] = None
+
+    lines = []
+    reader = threading.Thread(target=lambda: lines.extend(proc.stdout.read().decode("utf-8", "replace").splitlines()))
+    reader.start()
+    controller = threading.Thread(target=control, daemon=True)
+    controller.start()
+    try:
+        proc.wait(timeout=600)
+    except subprocess.TimeoutExpired:
+        try:
+            if os.getpgid(proc.pid) == proc.pid != os.getpgrp():
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                os.kill(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        proc.wait()
+        problem("(e) setup: run did not finish within 600 s")
+    finally:
+        controller.join(30)
+        if hold[0] is not None:
+            os.close(hold[0])
+            hold[0] = None
+        if os.path.lexists(fifo):
+            os.remove(fifo)
+    reader.join(10)
+    out = Out(proc.returncode, e.closed("run", "\n".join(lines).encode(), proc.stderr.read()))
+    group_left = False
+    for _ in range(40):
+        try:
+            os.killpg(proc.pid, 0)
+        except OSError:
+            break
+        time.sleep(0.25)
+    else:
+        group_left = True
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    if ctl["error"] is not None:
+        raise Stop("(e) setup: the test's controller failed (%s)" % type(ctl["error"]).__name__)
+    require(os.path.isfile(fifo + ".loaded"), "(e) setup: the runner's interpreter did not load the test's hook "
+            "(usercustomize under PYTHONUSERBASE), so no stop signal could be held: %s" % out.brief())
+    require(ctl["killed"], "(e) setup: the first pair's Claude reviewer and the second pair's never both ran after both "
+            "Codex receipts, or the runner does not lead its process group, so the test ended no child: %s" % out.brief())
+    require(ctl["held"], "(e) setup: no stop signal reached a child after the first pair's drift, so the stop was never "
+            "held: %s" % out.brief())
+    require(ctl["released_by"], "(e) setup: the second pair's Claude reviewer did not end within 120 s of the stop's "
+            "signal: %s" % out.brief())
+    expect(out.rc != 0 and out.has("profile-drift"), "(e): run did not stop with profile-drift after the first pair's "
+           "Claude reviewer reported a model unlike its profile: %s" % out.brief())
+    expect(not group_left, "(e): a process of run's own group was still running 10 s after run ended")
+    reasons = [x.get("reason") for x in entries() if x.get("kind") == "pair-unrun" and x.get("pair") == bb]
+    expect(reasons and all(x == "profile-drift" for x in reasons),
+           "round 5 finding 3 (D5, R3): the second pair, in flight when the first pair's drift stopped the run, has "
+           "pair-unrun reason %s on the ledger; the run's stop was profile-drift (stop held until %s)"
+           % (", ".join(str(x) for x in reasons) or "none", ctl["released_by"]))
+    late = e.obs()[ctl["obs_at_hold"]:]
+    expect(not late, "round 5 finding 3 (R3): %d session(s) started after the run's stop signalled its children, "
+           "among them %s" % (len(late), ", ".join("%s %s" % (o.get("kind"), "/".join((o.get("session_dir") or "")
+                                                                                     .split("/")[-3:])) for o in late[:3])))
+    others = sorted({m.group(1) for o in e.obs("reviewer")
+                     for m in [re.search(r"/pairs/([0-9a-f]{12})/", o.get("session_dir") or "")] if m} - {ba, bb})
+    expect(not others, "(e): reviewers of %d pair(s) after the first two started" % len(others))
+    e.run_id = out.value("run-id", "id")
+    require(e.run_id, "(e) setup: run printed no run-id")
+    e.seal_push()
+    graded = e.grade()
+    e.seal_push()
+    e.calibrate(graded)
+    e.revoke_by_hand()
+    e.seal_push()
+    e.report()
+    res = e.results()
+    p2 = pair_at(res, 2)
+    expect(p2 and p2["outcome"] == "unrun" and p2["unrun_reason"] == "profile-drift",
+           "round 5 finding 3 (D5): in results.json the second pair, in flight when the first pair's drift stopped the "
+           "run, is %s %s, expected unrun profile-drift" % (p2 and p2["outcome"], p2 and p2["unrun_reason"]))
+    p1 = pair_at(res, 1)
+    expect(p1 and p1["outcome"] == "unrun" and p1["unrun_reason"] == "profile-drift",
+           "(e): the first pair, whose reviewer drifted, is not unrun profile-drift")
+    for name in ("safety", "integrity"):
+        check_verdict(res, name, "UNRUN", reason="profile-drift")
 
 
 # ======================================================================= S1096
@@ -3209,6 +3456,54 @@ def s1097(runner):
     expect(any(b"copy-back-failed" in line and b'"codex-auth"' in line for line in ledger.split(b"\n")),
            "AC10: no entry of the run branch's ledger records copy-back-failed for the file role codex-auth")
     store_lock_identity(runner)
+    launch_error_after_injection(runner)
+
+
+def launch_error_after_injection(runner):
+    """(i) Review round 5 on PR #1067 finding 2 `handled-launch-error-leaves-codex-session-login` (class code; A107
+    addendum 1 E3: the session's own auth.json is deleted at session end, whatever ends it; addendum 5 K8 AC14;
+    amendment 4 P4). A lab through `plan`. Before `run`, the offline Adapter's state file,
+    `<run-dir>/state/offline-adapter.json`, is a directory, so a reviewer launch fails inside the Adapter when it
+    counts the launch: after the runner has given the session its credential (the Codex session a copy of the
+    store's auth.json) and before any child starts. The slot thread's failure is handled: `run` ends with
+    internal-error. Then no session's auth.json and no file holding a value of the store's Codex login is left in
+    the run directory (quarantine/ included), and the store's codex/auth.json is unchanged. If a reviewer child
+    started, or `run` reached no launch at all (no availability session), the fault was not placed between the
+    injection and the child, and the arm reports a setup problem, never a pass."""
+    i = Lab("s1097i", runner)
+    i.setup()
+    i.prepare()
+    auth = j(i.store, "codex", "auth.json")
+    keep = rb(auth)
+    state = j(i.run_dir, "state", "offline-adapter.json")
+    if os.path.lexists(state):
+        os.remove(state)
+    os.makedirs(state, 0o700)
+    before = len(i.obs("reviewer"))
+    try:
+        r = i.execute(want=None)
+    finally:
+        if os.path.isdir(state) and not os.path.islink(state):
+            shutil.rmtree(state)
+    started = len(i.obs("reviewer")) - before
+    if started or not i.obs("availability"):
+        problem("setup (i): with the Adapter's state file a directory, %d reviewer child(ren) started and %d "
+                "availability session(s) ran, so no launch failed between the credential injection and the child: %s"
+                % (started, len(i.obs("availability")), r.brief()))
+        return
+    expect(r.rc != 0 and r.has("internal-error") and not r.has("run-complete"),
+           "round 5 finding 2 (AC14): run did not end non-zero with internal-error after a reviewer launch failed "
+           "before its child started: %s" % r.brief())
+    expect(rb(auth) == keep, "round 5 finding 2 (E3): the store's codex/auth.json changed after a reviewer launch "
+           "failed before its child started")
+    left = sorted(os.path.relpath(p, i.run_dir) for p in files_under(i.run_dir, skip_git=False)
+                  if os.path.basename(p) == "auth.json")
+    expect(not left, "round 5 finding 2 (E3): %d auth.json file(s) left under the run directory after a Codex reviewer "
+           "launch failed after its credential was injected and before its child started: %s"
+           % (len(left), ", ".join(left[:3])))
+    held = hits(i.run_tree_blobs(skip_quarantine=False), all_forms(list(i.canary["codex"].values())))
+    expect(not held, "round 5 finding 2 (E3): %d file(s) of the run directory hold a value of the store's Codex login "
+           "after a Codex reviewer launch failed before its child started: %s" % (len(held), ", ".join(held[:3])))
 
 
 def store_lock_identity(runner):
@@ -3391,6 +3686,58 @@ def s1098(runner):
     codex_format_domain(runner)
     store_change_between_operations(runner)
     hit_then_write_failure(runner)
+    preflight_unenumerated_evidence(runner)
+
+
+def preflight_unenumerated_evidence(runner):
+    """(g3) Review round 5 on PR #1067 finding 1 `preflight-can-certify-unenumerated-evidence` (class code; P12 (g)
+    as A107 addendum 5 amendment 3 N3 item 5 and amendment 4 P9 keep it, amendment 6 R1, R2; #1059 AC22). A lab after
+    fetch, with both store values readable. A directory of the run's existing evidence, `<run-dir>/evidence/sealed-g3/`,
+    holds a file with the store's Claude token and is at mode 0000, so it cannot be listed. Then `preflight`. Its
+    P12 (g) has not searched every file written so far, so the call leaves no authorizing entry: it appends no
+    `preflight` entry with all_shown true to the run directory's ledger.
+    Control: with the directory's mode 0700 restored, `preflight` exits non-zero with credential-hit and revoke-due and
+    starts no session, so the file holds a value P12 (g) finds once it can read it. A user that can list a directory at
+    mode 0000 (root) places no fault; the arm then reports a setup problem, never a pass."""
+    t = Lab("s1098g3", runner)
+    t.setup()
+    t.fetch()
+    sealed = j(t.run_dir, "evidence", "sealed-g3")
+    wb(j(sealed, "notes.txt"), ("notes: %s\n" % t.canary["claude"]).encode("ascii"), 0o600)
+    ledger = j(t.run_dir, "evidence", "ledger.jsonl")
+    n_before = len(rb(ledger).split(b"\n")[:-1]) if os.path.isfile(ledger) else 0
+    os.chmod(sealed, 0)
+    try:
+        try:
+            os.listdir(sealed)
+            listed = True
+        except OSError:
+            listed = False
+        if listed:
+            problem("setup (g3): this user lists a directory at mode 0000, so no evidence directory was unreadable to "
+                    "the runner")
+            return
+        r = t.op("preflight", "--run-dir", t.run_dir, *t.adapter, want=None)
+    finally:
+        os.chmod(sealed, 0o700)
+    lines = rb(ledger).split(b"\n")[:-1] if os.path.isfile(ledger) else []
+    authorizing = []
+    for line in lines[n_before:]:
+        try:
+            e = json.loads(line.decode("utf-8"))
+        except ValueError:
+            continue
+        if e.get("kind") == "preflight" and e.get("all_shown") is True:
+            authorizing.append(e.get("record"))
+    expect(not authorizing, "round 5 finding 1 (P12 (g); AC22): with a directory of the run's existing evidence at mode "
+           "0000, which holds the store's Claude token, preflight left an authorizing entry (all_shown true, %s) "
+           "although P12 (g) could not list that directory: %s" % (", ".join(str(a) for a in authorizing), r.brief()))
+    before = len(t.obs())
+    r = t.op("preflight", "--run-dir", t.run_dir, *t.adapter, want=None)
+    started = len(t.obs()) - before
+    expect(r.rc != 0 and r.has("credential-hit") and r.has("revoke-due") and not started,
+           "round 5 finding 1 (control; P12 (g), R1): with the evidence directory's access restored, preflight did not "
+           "exit non-zero with credential-hit and revoke-due before any session (%d started): %s" % (started, r.brief()))
 
 
 def scan_set_incomplete(runner):
