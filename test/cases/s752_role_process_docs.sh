@@ -17,6 +17,12 @@
 # hooks no longer apply; the user's `CLAUDE.md` and rules do not reach the child, so the brief
 # carries what the role must follow; the version requirement. Two pre-#1069 statements must be
 # gone ("user's and the project's settings", "no settings source is cut off"), with controls.
+# Amendment #1069 (AC5, AC3; A69 addendum 6, Review round 1 finding inherited-user-env): three more
+# statements, each one sentence with its baseline paragraph and deletion control: a variable named
+# under `env` in the user's or `.claude/settings.local.json` file is removed from a Claude role
+# child's environment even when the launching session holds it (`user-env-removed`); such a value
+# belongs in the shell profile or the project's `.claude/settings.json` (`user-env-belongs`); a
+# malformed source fails the run closed (`user-env-fail-closed`).
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -59,7 +65,7 @@ grep -q 'route-child.sh" claude -- claude -p' "$DOCS" || fail "S752/keeps-raw-wr
 
 # --- deletion controls on the synthetic baseline ---------------------------------------------------------------------------------
 [ -z "$(python3 -I "$DF" missing "$BASE")" ] || fail "S752/control-baseline-passes — the synthetic baseline fails its own checker: $(python3 -I "$DF" missing "$BASE" | tr '\n' ' ')"
-labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write setting-sources-project user-deny-hooks-dropped user-rules-in-brief setting-sources-version"
+labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write setting-sources-project user-deny-hooks-dropped user-rules-in-brief setting-sources-version user-env-removed user-env-belongs user-env-fail-closed"
 k=0
 for label in $labels; do
   k=$((k + 1))

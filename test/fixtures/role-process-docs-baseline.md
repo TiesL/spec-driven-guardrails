@@ -54,6 +54,12 @@ The user's `CLAUDE.md` and `~/.claude/rules` do not reach a role child, so the b
 
 The launcher needs a Claude Code version that accepts `--setting-sources`; an older one fails the run.
 
+A variable named under `env` in the user's settings file or in `.claude/settings.local.json` is removed from a Claude role child's environment, even when the launching session already holds it.
+
+Such an `env` value, for example an API key, a provider switch, a proxy or an extra `PATH` entry, belongs in the shell profile or the project's `.claude/settings.json` instead.
+
+If one of those settings files exists but is not JSON, is not an object or has an `env` that is not an object, the run fails closed as `failed reason=exit` and no child starts.
+
 <!-- BEGIN process-profiles -->
 ```
 Product	claude	mode	dontAsk

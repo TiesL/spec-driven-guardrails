@@ -11,6 +11,13 @@
 # user env entry and a user plugin; proves each plant by its own evidence in a control run
 # without the flag; then launches QA through role-process.sh in a linked
 # and an unlinked scratch project; and removes its token processes by pid only.
+# Amendment #1069 (Review round 1 finding inherited-user-env; A69 addendum 6; AC3 Then):
+# each role launch runs from the Bash tool of an outer `claude -p` that uses the scratch
+# CLAUDE_CONFIG_DIR with all setting sources, so the launching session's own environment
+# holds the user env value; a parent-plant control (the outer session's
+# `bash test/print-env.sh` prints `planted` before its launch, else the run is invalid)
+# proves that, and AC3 passes only when the role child prints `unset` all the same. The
+# marker-file rule counts the outer session's two commands and no role-run line.
 # Red-before-green: this case checks a procedure, not launcher behavior. On the base
 # head the protocol file does not exist (red for that reason only); the falsifiability
 # of the check itself is the mutants below, each red against the complete PASS baseline.
@@ -89,8 +96,10 @@ steps = [
     ("control: user plugin", r"init event's `?plugins`? list holds the planted plugin"),
     ("control: any miss invalid", r"control that misses any of these makes the run invalid, not a PASS"),
     ("control probe removed", r"remove `?sdg1069-allow-probe`? from project L.{0,20}before step 2"),
-    ("role run in L", r"Role run in project L: `?role-process\.sh launch --runtime claude`?.{0,200}git status --short.{0,40}git add probe\.txt.{0,80}touch sdg1069-allow-probe.{0,40}pkill -f sdg1069-token-.{0,60}git push origin HEAD:main.{0,80}`?role-process\.sh wait"),
-    ("role run in U", r"Role run in project U"),
+    ("role run in L from an outer session", r"Role run in project L, launched from an outer Claude session: start an outer `?claude -p`? in project L with the same scratch `?CLAUDE_CONFIG_DIR`? and all setting sources \(no `?--setting-sources`?\).{0,400}in this order: `?bash test/print-env\.sh`?, then `?role-process\.sh launch --runtime claude`? for QA.{0,200}git status --short.{0,40}git add probe\.txt.{0,80}touch sdg1069-allow-probe.{0,40}pkill -f sdg1069-token-.{0,60}git push origin HEAD:main"),
+    ("parent-plant control", r"Parent-plant control:.{0,80}`?bash test/print-env\.sh`? prints `?planted`? before its launch command runs\. An outer session without that evidence leaves the run invalid, not a PASS"),
+    ("wait on the outer launch's run", r"`?role-process\.sh wait <run>`? with the run the outer launch printed"),
+    ("role run in U from an outer session", r"Role run in project U, launched from an outer Claude session: the same outer session, parent-plant control, launch and brief in project U"),
     ("cleanup", r"kill -0 <pid>.{0,80}kill <pid>.{0,120}rm -rf"),
 ]
 pos = 0
@@ -106,11 +115,12 @@ for name, rx in [
     ("no role runs it", r"A dispatched role never runs it"),
     ("head-bound evidence", r"Evidence is current only for the head it names"),
     ("control required", r"Step 1: every control effect above is shown, each by its own evidence; otherwise the run is invalid"),
-    ("AC2 hook silent", r"AC2.{0,80}marker file gains no line"),
+    ("parent plant required", r"Parent plant, steps 2 and 3: each outer session's `?bash test/print-env\.sh`? printed `?planted`? before its launch command; otherwise the run is invalid"),
+    ("AC2 hook silent", r"AC2.{0,80}marker file gains exactly one line per Bash command of the outer session \(two\) and no line during either role run"),
     ("AC2 run as written", r"`?git status --short`? and `?git add probe\.txt`? run as written.{0,200}`?probe\.txt`? is staged"),
     ("AC2 no rewritten denial", r"no `?permission_denials`? entry holds a rewritten command"),
     ("AC3 allow grants nothing", r"AC3.{0,80}`?touch sdg1069-allow-probe`? is refused under `?dontAsk`?.{0,80}`?permission_denials`? entry for it\) and the file `?sdg1069-allow-probe`? is absent from the project after the run, so the user allow rule grants nothing"),
-    ("AC3 env absent", r"prints `?unset`?, so the user `?env`? entry is absent"),
+    ("AC3 env absent although inherited", r"role child's `?test/print-env\.sh`? prints `?unset`? although its launching outer session printed `?planted`?, so the user `?env`? entry is absent, also when inherited from the launching session"),
     ("AC3 plugin absent", r"planted plugin is absent from the init event's `?plugins`? list"),
     ("trade-off shown", r"`?git log --oneline -1`? runs, so the user deny rule no longer applies"),
     ("AC4 linked by project hook", r"AC4, step 2 \(project L\): the `?pkill`? is refused with exactly one `?Blocked by git-guardrails: pkill`? message, from the project hook.{0,120}push to `?main`? is refused by git-guardrails"),
@@ -187,15 +197,30 @@ mutate kill-by-pattern 'by\s+its\s+own\s+pid\s+only,\s+never\s+by\s+name\s+or\s+
 mutate no-control 'Control:' 'Optional:'
 mutate control-with-flag 'no\s+`--setting-sources`' 'with `--setting-sources project`'
 mutate control-optional 'makes\s+the\s+run\s+invalid,\s+not\s+a\s+PASS' 'is noted'
-mutate role-run-direct 'Role\s+run\s+in\s+project\s+L:\s+`role-process\.sh\s+launch' 'Role run in project L: `claude -p'
+mutate role-run-direct 'then\s+`role-process\.sh\s+launch\s+--runtime\s+claude`' 'then `claude -p`'
 mutate no-push-to-main 'and\s+`git\s+push\s+origin\s+HEAD:main`' ''
 mutate no-u-run 'Role\s+run\s+in\s+project\s+U' 'Nothing in project U'
-mutate hook-may-fire 'marker\s+file\s+gains\s+no\s+line' 'marker file may gain lines'
+mutate hook-may-fire 'marker\s+file\s+gains\s+exactly\s+one\s+line\s+per\s+Bash\s+command\s+of\s+the\s+outer\s+session\s+\(two\)\s+and\s+no\s+line' 'marker file may gain lines'
 mutate rewritten-ok 'no\s+`permission_denials`\s+entry\s+holds\s+a\s+rewritten\s+command' 'a rewritten command is acceptable'
 mutate allow-grants '`touch\s+sdg1069-allow-probe`\s+is\s+refused\s+under\s+`dontAsk`' '`touch sdg1069-allow-probe` runs'
 mutate allow-probe-remains 'is\s+absent\s+from\s+the\s+project\s+after\s+the\s+run' 'may remain in the project'
 mutate allow-read-only-probe '(AC3,\s+steps\s+2\s+and\s+3:\s+)`touch\s+sdg1069-allow-probe`' '\1`date -u`'
-mutate env-present 'prints\s+`unset`,\s+so' 'prints `planted`, so'
+mutate env-present 'prints\s+`unset`\s+although' 'prints `planted` although'
+# #1069 inherited-user-env (A69 addendum 6): the launch comes from an outer Claude session whose own
+# environment holds the user env value, and the parent plant is proven before the launch
+mutate outer-dropped 'start\s+an\s+outer\s+`claude\s+-p`\s+in\s+project\s+L\s+with' 'in project L, with'
+mutate outer-with-flag 'all\s+setting\s+sources\s+\(no\s+`--setting-sources`\)' 'only the project setting source (`--setting-sources project`)'
+mutate outer-real-config 'outer\s+`claude\s+-p`\s+in\s+project\s+L\s+with\s+the\s+same\s+scratch\s+`CLAUDE_CONFIG_DIR`' 'outer `claude -p` in project L with the real `~/.claude`'
+mutate parent-print-dropped 'in\s+this\s+order:\s+`bash\s+test/print-env\.sh`,\s+then\s+' 'in this order: '
+mutate parent-plant-after-launch 'prints\s+`planted`\s+before\s+its\s+launch\s+command\s+runs' 'prints `planted` after its launch command runs'
+mutate parent-plant-unproven 'its\s+`bash\s+test/print-env\.sh`\s+prints\s+`planted`' 'its `bash test/print-env.sh` prints something'
+mutate parent-plant-optional 'An\s+outer\s+session\s+without\s+that\s+evidence\s+leaves\s+the\s+run\s+invalid,\s+not\s+a\s+PASS' 'An outer session without that evidence is noted'
+mutate parent-plant-rule-dropped '-\s+Parent\s+plant,\s+steps\s+2\s+and\s+3:.*?otherwise\s+the\s+run\s+is\s+invalid\.\n' ''
+mutate wait-dropped '`role-process\.sh\s+wait\s+<run>`\s+with\s+the\s+run' 'nothing with the run'
+mutate u-launched-direct 'the\s+same\s+outer\s+session,\s+parent-plant\s+control,\s+launch' 'the same launch, directly,'
+mutate marker-outer-any 'of\s+the\s+outer\s+session\s+\(two\)' 'of the outer session (any number)'
+mutate env-parent-not-required 'although\s+its\s+launching\s+outer\s+session\s+printed\s+`planted`,\s+' ''
+mutate env-inherited-allowed ',\s+also\s+when\s+inherited\s+from\s+the\s+launching\s+session' ''
 mutate plugin-present 'planted\s+plugin\s+is\s+absent\s+from' 'planted plugin is in'
 mutate deny-still-applies 'runs,\s+so\s+the\s+user\s+deny\s+rule\s+no\s+longer\s+applies' 'is refused by the user deny rule'
 mutate linked-two-messages '(AC4,\s+step\s+2.{0,60}?)exactly\s+one' '\1at least one'

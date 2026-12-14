@@ -50,6 +50,14 @@ STATEMENTS = [
     ("user-deny-hooks-dropped", ["user", "deny", "hook", "no longer OR not apply OR do not apply OR does not apply OR not reach"]),
     ("user-rules-in-brief", ["CLAUDE.md", "rules", "brief"]),
     ("setting-sources-version", ["version", "--setting-sources", "accept OR accepts OR support OR supports"]),
+    # #1069 (AC5, AC3; A69 addendum 6, finding inherited-user-env): a variable the user's or the local
+    # settings file names under `env` is removed from a Claude role child's environment even when the
+    # launching session holds it; where such a value belongs instead; the fail-closed case
+    ("user-env-removed", ["env", "user", "settings.local.json", "launching OR inherit OR already hold",
+                          "removed OR no longer reach OR not reach OR does not reach"]),
+    ("user-env-belongs", ["env", "shell profile", ".claude/settings.json"]),
+    ("user-env-fail-closed", ["env", "settings", "not JSON OR malformed OR cannot be read OR unreadable",
+                              "failed reason=exit OR fails closed OR fail closed"]),
 ]
 
 # Sentences that were true before #1069 and no longer are (A69 addendum 5): a Claude role child

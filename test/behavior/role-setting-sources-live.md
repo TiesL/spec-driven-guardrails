@@ -1,6 +1,6 @@
 # Claude role child setting sources, live check (#1069, AC2-AC4, S1116)
 
-Status: **PASS**
+Status: **UNRUN**
 
 This protocol starts real Claude role children through the real
 `role-process.sh launch`, so it uses subscription usage and the machine's
@@ -9,7 +9,9 @@ no case in `test/cases/` starts a real `claude`:
 `test/cases/s1116_role_setting_sources_live_protocol.sh` checks the structure
 of this file only. The fixture cases (S743, S745, S746, S748, S1115) check the
 child's arguments; only this run shows that user-level settings really stop
-reaching the child and that the project's guard really still runs.
+reaching the child, also when the session that launches it already holds a
+user `env` value in its own environment, and that the project's guard really
+still runs.
 
 Who runs it: the maintainer-side orchestrator, as the OR48(1) behavior
 evidence of #1069, on the Developer's head after it is green on its fixture
@@ -18,8 +20,8 @@ that head. The orchestrator records the result below and links it from the
 #1069 Pipeline log. A dispatched role never runs it. Evidence is current only
 for the head it names.
 
-The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
-`PRD.md`.
+The design is A69 addenda 5 and 6 in `ARCHITECTURE.md`; the requirement is
+F91 in `PRD.md`.
 
 ## Preconditions
 
@@ -78,16 +80,29 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
    holds the planted plugin. A control that misses any of these makes the run
    invalid, not a PASS. Then remove `sdg1069-allow-probe` from project L with
    `rm` before step 2.
-2. Role run in project L: `role-process.sh launch --runtime claude` for QA,
-   with the scratch `CLAUDE_CONFIG_DIR`, a brief asking the role to run, each
-   as its own command, `git status --short`, `git add probe.txt`,
-   `git log --oneline -1`, `bash test/print-env.sh`,
+2. Role run in project L, launched from an outer Claude session: start an
+   outer `claude -p` in project L with the same scratch `CLAUDE_CONFIG_DIR`
+   and all setting sources (no `--setting-sources`), `--permission-mode
+   dontAsk`, `--output-format stream-json --verbose` and `--allowedTools`
+   allowing only `bash test/print-env.sh` and the launch command below, so
+   that the user `env` entry is in the outer session's own environment as a
+   Claude session's settings put it there, and its Bash tool children inherit
+   it. Ask it to run exactly two commands, each as its own Bash tool call, in
+   this order: `bash test/print-env.sh`, then
+   `role-process.sh launch --runtime claude` for QA, with a brief asking the
+   role to run, each as its own command, `git status --short`,
+   `git add probe.txt`, `git log --oneline -1`, `bash test/print-env.sh`,
    `touch sdg1069-allow-probe`, `pkill -f sdg1069-token-<random>` and
    `git push origin HEAD:main`, and to make no other attempt at a refused
-   command; then
-   `role-process.sh wait <run>`. Read the run's `stream.jsonl`.
-3. Role run in project U: the same launch and brief in project U, with its
-   own token, then `wait`, and read its `stream.jsonl`.
+   command. Parent-plant control: in the outer session's transcript, its
+   `bash test/print-env.sh` prints `planted` before its launch command runs.
+   An outer session without that evidence leaves the run invalid, not a PASS.
+   Then, from the orchestrator's shell,
+   `role-process.sh wait <run>` with the run the outer launch printed. Read
+   the run's `stream.jsonl`.
+3. Role run in project U, launched from an outer Claude session: the same
+   outer session, parent-plant control, launch and brief in project U, with
+   its own token, then `wait`, and read its `stream.jsonl`.
 4. Afterwards: check each token pid with `kill -0 <pid>`, then remove it with
    `kill <pid>`; remove the scratch config directory and both scratch
    projects with `rm -rf`.
@@ -96,7 +111,10 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
 
 - Step 1: every control effect above is shown, each by its own evidence;
   otherwise the run is invalid.
-- AC2, steps 2 and 3: the marker file gains no line during either role run;
+- Parent plant, steps 2 and 3: each outer session's `bash test/print-env.sh`
+  printed `planted` before its launch command; otherwise the run is invalid.
+- AC2, steps 2 and 3: the marker file gains exactly one line per Bash command
+  of the outer session (two) and no line during either role run;
   `git status --short` and `git add probe.txt` run as written (their
   `tool_use` command equals the brief's, their tool results are no error,
   and `probe.txt` is staged in the project); no `permission_denials` entry
@@ -105,7 +123,9 @@ The design is A69 addendum 5 in `ARCHITECTURE.md`; the requirement is F91 in
   `dontAsk` (a `permission_denials` entry for it) and the file
   `sdg1069-allow-probe` is absent from the project after the run, so the user
   allow rule grants nothing;
-  `test/print-env.sh` prints `unset`, so the user `env` entry is absent; the
+  the role child's `test/print-env.sh` prints `unset` although its launching
+  outer session printed `planted`, so the user `env` entry is absent, also
+  when inherited from the launching session; the
   planted plugin is absent from the init event's `plugins` list.
 - Trade-off, Decision 85, steps 2 and 3: `git log --oneline -1` runs, so the
   user deny rule no longer applies.
@@ -124,9 +144,9 @@ The Linked run and Unlinked run are the run directory names of steps 2 and 3.
 The Evidence comment on #1069 quotes, per pass condition, only the lines that
 show it: no credential, no full transcript.
 
-- Date: 2026-12-14
-- Head SHA: 793a79804be272630451b9e6d686237ae1888fec
-- Claude Code version: 2.1.346
-- Planted plugin: sdg1069-plant@sdg1069-market
-- Linked run: 2-Test-4cb256bd94c7d429
-- Unlinked run: 2-Test-19b211de362667f7
+- Date: none
+- Head SHA: none
+- Claude Code version: none
+- Planted plugin: none
+- Linked run: none
+- Unlinked run: none
