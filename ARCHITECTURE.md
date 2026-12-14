@@ -25204,3 +25204,85 @@ no change. S1095 (e) checks W1 item 4; S1097 (i) and S1098 (g3) check W2.
 **Effort** (design share): small, this amendment. QA and the Developer:
 none for #1067. Review round 6: one check per W1 item. The follow-up's design
 share: small.
+
+### A107 addendum 5, amendment 8 — A pair's published reason by fixed precedence; the stop signal handler only records the request; W1 item 2 states the writes it covers (#1059; epic #1033; Review round 6 findings 1-3; amends amendment 7 W1 items 2 and 4) — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only:
+addendum 5 and amendments 1-7 stay as written. This amendment replaces only
+W1 items 2 and 4 of amendment 7, and adds X2 to R3. [V] means read at
+4573b69b80918d2d292be531b4aac4060db7c0e8 in this clone. Decision 90 stands:
+nothing here narrows the boundary, the notice or the published verdict.
+
+**X0 — Why.** Review round 6 found two gaps in amendment 7's wording and one
+defect. Finding 1: W1 item 4 does not say which reason wins when a pair has its
+own evidence and another worker's stop came first. The code's order is right;
+the wording is incomplete. Finding 2: the SIGTERM handler runs the stop itself,
+under a lock that the same thread may already hold. Finding 3: W1 item 2 says
+"every write", but state files are not written through the scan set.
+
+**X1 — W1 item 4 reads:** A pair that ends unrun publishes one reason, chosen
+in this order:
+1. `credential-hit`, if any of its attempts hit;
+2. `profile-drift`, if any of its attempts has disposition `profile-drift`;
+3. otherwise the recorded first stop's reason, as `unrun_reason` reads it
+   under the dispatcher's lock.
+
+A pair's reason can differ from the run's recorded stop. The run's `stop`
+entry names the first stop; the pair names its own evidence first.
+[V] This is the code (`merge-risk-run:1748-1756`).
+
+Why this order, and not the first stop alone:
+- `ADP.disposition` labels an attempt `stopped` when it ended at or after the
+  stop time (`eval-run-adapters.py:144-148`). So a `profile-drift` attempt
+  ended before the stop. The drift happened first; only the order of the
+  `request_stop` calls made the other stop first.
+- `REASON_ORDER` ranks `profile-drift` first because a drifted reviewer
+  voids the run's profile claim. Publishing `capacity` for that pair would
+  publish a weaker UNRUN reason than the evidence shows.
+- `credential-hit` already takes this precedence; nobody wants it hidden
+  under another stop's reason.
+
+Checks: S1095 (b) (pair 2, the drifted pair, publishes `profile-drift`) and
+S1095 (e) (pair B, with no evidence of its own, publishes the stop's reason).
+That step 2 holds when another reason's stop came first is read from the code
+[V]; no arm forces that order, and none is required for #1067.
+
+**X2 — Stop request by signal. Added to R3, guaranteed under W1 item 3.**
+The SIGTERM handler that `run` installs records the request and nothing else.
+It takes no lock, signals no process and writes nothing. The main thread acts
+on the request: at each poll of its join loop, and once after the loop, it
+calls `request_stop("stopped")`. A repeated TERM sets the same request again
+and changes nothing. Reason: a Python handler runs on the main thread between
+bytecodes, so a handler that takes a lock can wait on itself. Both the
+dispatcher's lock and the Runner's lock are `threading.Lock`. A re-entrant
+lock is not the rule: a re-entered `request_stop` would still wait on the
+Runner's lock. Violated when a second TERM, delivered while the first stop is
+signalling, keeps any started child unsignalled, keeps `stopped` from being
+recorded as the run's stop, or keeps `run` from exiting with the stop status.
+
+**X3 — W1 item 2 reads:** One store read per operation, made when it opens its
+`Run`. Its values are the scan set of every write through that `Run`'s Writer
+(`run.store`) and ledger, and of every scan the operation makes, and the
+credential of every session it starts. A file under `state/` (`save_state`)
+is not a scanned write. Text reaches a state file in two ways:
+- `author` stores the session's return through the Writer first, so its
+  accepted texts were scanned in that operation;
+- `fetch` writes fetched text to `state/fetch.json` before it opens its `Run`,
+  unscanned. The first scan of that text is `plan`'s fixture scan, before any
+  fixture byte is written (`merge-risk-run:1153-1170`). A value found there
+  prints both notices (W1 item 1), and the boundary refuses it (W1 item 5).
+
+So a store value in fetched text stays in a local state file until `plan`, and
+its notice comes at `plan`, not at `fetch`. That text is a PR's own public
+text; the boundary and the notice hold.
+
+**X4 — Findings.** Round 6 finding 1: design (OR18), fixed by X1; no code
+change. Finding 2: code against R3; X2 fixes the shape of the fix. Finding 3:
+design, fixed by X3; no code change.
+
+**AC consistency.** No #1059 AC is contradicted or narrowed. #1035 and #1063:
+no change. Scenarios: QA adds one arm for X2; no other change.
+
+**Effort** (design share): small, this amendment. QA: small, one arm for X2.
+Developer: small, the handler and the join loop. Review round 7: one check per
+W1 item, as amended.
