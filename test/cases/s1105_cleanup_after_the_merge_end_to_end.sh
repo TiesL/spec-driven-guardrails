@@ -13,8 +13,11 @@
 # manager's own clone and a running pipeline. Last (A108 addendum 2 and review round 1): a merged clone with a clean
 # launcher-made role clone (removed whole) and one with an edited role clone (kept, the file still on disk), and one
 # clone recorded under two spellings (a link to the scan directory and its own path) for a merged item and an open
-# follow-on item, in both orders (never removed), and for two merged items (removed once). Not asserted: the wording
-# of the cleanup comment beyond its lines.
+# follow-on item, in both orders (never removed), and for two merged items (removed once). Last (A108 addendum 3, rule I):
+# one verdict per resource, the strictest, the same spelling included (next-b, and one stash recorded for a merged and an
+# open item), and, on a volume that folds letter case (the case says whether those arms ran), directories compared by
+# identity instead of spelling: a verdict merge, a self record, containment, a process directory and a recorded path against
+# a scanned one, each spelled in two cases. Not asserted: the wording of the cleanup comment beyond its lines.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -101,9 +104,11 @@ expect_due "$cu_disp" "S1105 closed without a merge, with a valid disposition: d
 expect_due "$ended" "S1105 a resource of an ended foreign session, merged into main, is due"
 expect_keep "$held" active:lsof "S1105 a clone whose session is still open stays kept"
 expect_due "$next_a" "S1105 the reporter reads next-a as due; only the manager knows it has a next item"
+# (#1065, A108 addendum 3 rule I, one verdict per resource, the strictest) the open follow-on item keeps next-b, so no due line names it,
+# although the merged item's record alone would make it due, and the clone is spelled the same in both records
 l="$(rr_verdict "$next_b")"
-case "$l" in *"due $next_b item=#1503"*) ;; *) fail "S1105 — next-b has no due line for its merged item: $l" ;; esac
 case "$l" in *"keep $next_b item=#1513 reason="*not-due*) ;; *) fail "S1105 — next-b has no keep ... not-due line for the follow-on item: $l" ;; esac
+if grep -q '^due ' <<<"$l"; then fail "S1105 — next-b has a due line although the open follow-on item keeps it (one verdict per resource, the strictest): $(grep '^due ' <<<"$l" | head -n 1)"; fi
 expect_keep "$cu_bare" closed-unmerged "S1105 closed without a merge and no disposition stays kept"
 expect_keep "$pipe_rel" not-due "S1105 the release PR is still open"
 expect_no_line "$hand" "S1105 a path removed by hand has no verdict line once its removed line exists"
@@ -112,20 +117,19 @@ expect_unrecorded "$SCRATCH/orch-diff-zz1" "S1105 an unrecorded directory is onl
 
 for q in "$p1" "$p1w" "$p1s" "$squash" "$cu_disp" "$ended"; do in_removed "$q" "a due and unheld resource"; gone "$q" "a due and unheld resource"; done
 for q in "$held" "$next_a" "$next_b" "$cu_bare" "$pipe_rel" "$unrec" "$SCRATCH/orch-diff-zz1"; do not_removed "$q" "a held, kept or unrecorded resource"; there "$q" "a held, kept or unrecorded resource"; done
-for q in "$next_a" "$next_b"; do
-  case " $CLN_KEPT " in *" $q "*) ;; *) fail "S1105 — a clone with a next item is not in the cleaner's kept set: $q" ;; esac
-done
+# only next-a reaches the cleaner as a due line that it holds back itself; next-b has no due line (rule I), see above
+case " $CLN_KEPT " in *" $next_a "*) ;; *) fail "S1105 — a clone with a next item is not in the cleaner's kept set: $next_a" ;; esac
 removed_line "$hand" || fail "S1105 — no resource-removed line for the hand-removed path"
 grep -qF -- "resource-removed: path=$hand head=unknown report=missing" "$FIX"/comment.* || fail "S1105 — the hand-removed line is not head=unknown report=missing"
 for q in "$p1" "$p1w" "$p1s" "$squash" "$cu_disp" "$ended"; do removed_line "$q" || fail "S1105 — no resource-removed line for $q"; done
 all="$(cat "$FIX"/comment.*)"
 grep -qF -- "resource-kept: path=$held reason=" <<<"$all" || fail "S1105 — the cleanup comment lacks the resource-kept line of the clone that is waiting"
-# the second report: no due line besides the two clones the manager holds back itself
+# the second report: no due line besides the one clone the manager holds back itself (next-b is kept by its follow-on item: no due line)
 out="$CLN_AFTER"
 expect_result complete "S1105 the second report is complete"
 while IFS= read -r l; do
   q="${l#due }"; q="${q%% item=#*}"
-  case "$q" in "$next_a"|"$next_b") ;; *) fail "S1105 — a due line is left after the removals: $l" ;; esac
+  case "$q" in "$next_a") ;; *) fail "S1105 — a due line is left after the removals: $l" ;; esac
 done < <(grep '^due ' <<<"$out")
 rr_git_bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
 [ -z "$rr_git_bad" ] || fail "S1105 — the reporter ran a git write or fetch: $(printf '%s' "$rr_git_bad" | head -n 2 | tr '\n' '|')"
@@ -256,6 +260,114 @@ pa3="$(rr_clone pa3)"; rr_record 1554 clone "$AL/pa3" item "$PIPE"; rr_record 15
 rr_cleaner "$MGR" 1554 1555
 gone "$pa3" "(c) control: two records of one directory that are both due remove it"
 case " $CLN_REMOVED " in *" $pa3 "*|*" $AL/pa3 "*) ;; *) fail "S1105 — (c) control: the clone that both records call due is not in the cleaner's removed set" ;; esac
+
+# --- A108 addendum 3, rule I (P4): one verdict per resource, the strictest, the same spelling included; a stash is compared by SHA -------
+# (d) one stash recorded twice: the merged item's record has a valid disposition (due on its own), the open follow-on item's record
+# keeps it. The two records spell it the same, so no spelling helps the reader: only the rule does.
+echo s >> "$MAIN/f"; "$G" -C "$MAIN" stash -q
+st="$("$G" -C "$MAIN" rev-parse 'stash@{0}')"
+rr_issue 1560 open; rr_pr 198 closed yes feature/1560-x main; rr_issue 1561 open; rr_pr 199 open no feature/1561-x main
+rr_record 1560 stash "$st" item "$PIPE"; rr_record 1561 stash "$st" item "$PIPE"
+rr_log 1560 "resource-disposition: path=$st disposition=archive:archive/1560-stash decision=$URL"
+rr_run --session "$MGR" 1560 1561
+expect_result complete "S1105 (d) the report of the stash world"
+l="$(rr_verdict "$st")"
+case "$l" in *"keep $st item=#1561 reason="*not-due*) ;; *) fail "S1105 — (d) the stash has no keep ... not-due line for the open follow-on item: $l" ;; esac
+if grep -q '^due ' <<<"$l"; then fail "S1105 — (d) a stash that the open follow-on item keeps has a due line (one verdict per resource, the strictest): $(grep '^due ' <<<"$l" | head -n 1)"; fi
+[ "$("$G" -C "$MAIN" stash list | wc -l | tr -d ' ')" = 1 ] || fail "S1105 — (d) the reporter changed the stash list"
+
+# --- the same rule on a volume that folds letter case (P4: device and inode, never spelling) --------------------------------------
+# `Name` and `name` are one directory there. Every arm below spells one directory in two cases; they own a scan directory and need
+# such a volume, so they say whether they ran. The records spell the directory's letter case; the report prints the recorded spelling.
+dir_lines() { # dir -> the due, keep and unrecorded lines of $out whose path is that directory, under any spelling (same device and inode)
+  local l p
+  while IFS= read -r l; do
+    p="${l#* }"; p="${p%% *}"
+    if [ -d "$p" ] && [ "$p" -ef "$1" ]; then printf '%s\n' "$l"; fi
+  done < <(grep -E '^(due|keep|unrecorded) ' <<<"$out")
+}
+due_vs_keep_ef() { # desc -> a failure when a due line of $out names a directory that a keep line also names, whatever the spelling
+  local l q k
+  while IFS= read -r l; do
+    q="${l#due }"; q="${q%% item=#*}"
+    while IFS= read -r k; do
+      k="${k#keep }"; k="${k%% item=#*}"
+      if [ -d "$q" ] && [ -d "$k" ] && [ "$q" -ef "$k" ]; then fail "S1105 — $1: a due line names $q and a keep line names $k, the same directory"; fi
+    done < <(grep '^keep ' <<<"$out")
+  done < <(grep '^due ' <<<"$out")
+}
+rejected_record() { # path desc -> no verdict line names that path and stderr names that record: it did not validate
+  [ -z "$(rr_verdict "$1")" ] || fail "S1105 — $2: a verdict line names $1: $(rr_verdict "$1" | head -n 1)"
+  grep -qF -- "path=$1 " <<<"$err" || fail "S1105 — $2: stderr does not name the record path=$1 (stderr: $(printf '%s' "$err" | head -n 2))"
+}
+if rr_case_folds "$W"; then
+  echo "S1105 case arms: ran"
+  CF="$W/scan-case"; mkdir -p "$CF"
+  # (1) verdict merge: the merged item's record spells the clone in the other case, the open follow-on item's record in its own
+  rr_issue 1570 open; rr_pr 210 closed yes feature/1570-x main; rr_issue 1571 open; rr_pr 211 open no feature/1571-x main
+  cf1="$(rr_clone_in "$CF" cf1)"
+  rr_record 1570 clone "$CF/CF1" item "$PIPE"; rr_record 1571 clone "$cf1" item "$PIPE"
+  rr_run --session "$MGR" --scan "$CF" 1570 1571   # the report first, while the directory is there to be compared; then the manager's pass
+  expect_result complete "S1105 case arm 1: the report of the world with two spellings in two cases"
+  keep_seen=0
+  while IFS= read -r l; do
+    case "$l" in keep\ *) rr_has_reason "$l" not-due && keep_seen=1 ;; esac
+  done < <(dir_lines "$cf1")
+  [ "$keep_seen" = 1 ] || fail "S1105 — case arm 1: no keep ... not-due line names the clone that the open follow-on item holds, under either spelling"
+  due_vs_keep_ef "case arm 1 (a record of the merged item spelled in the other case and a record of the open follow-on item)"
+  SCRATCH="$CF" rr_cleaner "$MGR" 1570 1571
+  there "$cf1" "case arm 1: a clone that the open follow-on item holds, recorded in two cases"
+  not_removed "$CF/CF1" "case arm 1: a clone that the open follow-on item holds"; not_removed "$cf1" "case arm 1: a clone that the open follow-on item holds"
+  # (2) self record: the clone the reporter runs in, recorded in the other case, is kept with reason self and listed once
+  rr_issue 1572 open; rr_pr 212 closed yes feature/1572-x main
+  cfs="$(rr_clone_in "$CF" cfself)"
+  rr_record 1572 clone "$CF/CFSELF" item "$PIPE"
+  rr_run --cwd "$cfs" --session "$MGR" --scan "$CF" 1572
+  expect_result complete "S1105 case arm 2: the report of a run in a clone that is recorded in the other case"
+  l="$(dir_lines "$cfs")"
+  if [ "$(grep -c . <<<"$l")" != 1 ]; then
+    fail "S1105 — case arm 2: expected one line for the clone the reporter runs in, under any spelling, got: $(tr '\n' '|' <<<"$l")"
+  else
+    case "$l" in
+      keep\ *) rr_has_reason "$l" self || fail "S1105 — case arm 2: the record of the clone the reporter runs in, spelled in the other case, lacks reason=self: $l" ;;
+      *) fail "S1105 — case arm 2: expected keep ... reason=self for the clone the reporter runs in, got: $l" ;;
+    esac
+  fi
+  # (3) containment: a record that equals, contains or lies inside the checkout or a linked worktree of it is rejected, spelled in the other case
+  rr_issue 1573 open; rr_pr 213 closed yes feature/1573-x main
+  mkdir -p "$CF/cfnest"
+  cfk="$(rr_clone_in "$CF/cfnest" inner)"; mkdir "$cfk/scratch-in"
+  "$G" -C "$cfk" worktree add -q "$CF/cfwt" -b wip/726-cfwt HEAD 2>/dev/null || fail "S1105 — case arm 3: the fixture could not add a linked worktree"
+  rr_record 1573 scratch "$CF/CFNEST/INNER" item "$PIPE"
+  rr_record 1573 scratch "$CF/CFNEST" item "$PIPE"
+  rr_record 1573 scratch "$CF/CFNEST/INNER/scratch-in" item "$PIPE"
+  rr_record 1573 scratch "$CF/CFWT" item "$PIPE"
+  rr_run --cwd "$cfk" --session "$MGR" --scan "$CF" 1573
+  rejected_record "$CF/CFNEST/INNER" "S1105 case arm 3: a record of the checkout itself, spelled in the other case, is rejected"
+  rejected_record "$CF/CFNEST" "S1105 case arm 3: a record of a directory that contains the checkout, spelled in the other case, is rejected"
+  rejected_record "$CF/CFNEST/INNER/scratch-in" "S1105 case arm 3: a record of a directory inside the checkout, spelled in the other case, is rejected"
+  rejected_record "$CF/CFWT" "S1105 case arm 3: a record of a linked worktree of the checkout, spelled in the other case, is rejected"
+  expect_result incomplete "S1105 case arm 3: a rejected record ends the run incomplete"
+  # (4) a process directory in the other case, and (5) recorded against scanned in the other case
+  rr_issue 1575 open; rr_pr 215 closed yes feature/1575-x main
+  rr_issue 1576 open; rr_pr 216 closed yes feature/1576-x main
+  rr_issue 1577 open; rr_pr 217 closed yes feature/1577-x main
+  cfl="$(rr_clone_in "$CF" cfl)"; rr_record 1575 clone "$cfl" item "$PIPE"
+  cfl2="$(rr_clone_in "$CF" cfl2)"; mkdir "$cfl2/sub"; rr_record 1576 clone "$cfl2" item "$PIPE"
+  cfs5="$(rr_clone_in "$CF" cfseen)"; rr_record 1577 clone "$CF/CFSEEN" item "$PIPE"
+  RR_LSOF_MODE=hit RR_LSOF_HIT="$CF/CFL" RR_LSOF_DECOY="$CF/CFL2/sub" rr_run --session "$MGR" --scan "$CF" 1575 1576 1577
+  expect_result complete "S1105 case arms 4 and 5: the report of the process and scan world"
+  expect_keep "$cfl" active:lsof "S1105 case arm 4: a process whose directory is the clone, spelled in the other case, keeps it"
+  expect_keep "$cfl2" active:lsof "S1105 case arm 4: a process whose directory lies inside the clone, spelled in the other case, keeps it"
+  l="$(dir_lines "$cfs5")"
+  if [ "$(grep -c . <<<"$l")" != 1 ]; then
+    fail "S1105 — case arm 5: expected the recorded clone listed once, under any spelling, got: $(tr '\n' '|' <<<"$l")"
+  else
+    case "$l" in due\ *) ;; *) fail "S1105 — case arm 5: the one line that lists the recorded clone is not its verdict: $l" ;; esac
+  fi
+else
+  echo "S1105 case arms: skipped (case-sensitive volume)"
+fi
 
 leak_dir_empty "$LEAK" "S1105"
 test_done
