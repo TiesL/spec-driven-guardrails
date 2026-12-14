@@ -550,9 +550,10 @@ cmd_supervise() {
   # A69 addendum 5 (#1069, Decision 86): only the project's settings load, for
   # launch and resume alike; before the profile flags, never a value of them.
   set -- "$@" --setting-sources project
-  # The off switch is applied after the removals: a dropped source that names
-  # SDG_MODEL_ROUTE must not remove the launcher's own --route-off.
-  env ${unsets[@]+"${unsets[@]}"} ${routeoff[@]+"${routeoff[@]}"} "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} \
+  # What the launcher itself sets for the child is applied after the removals and wins over them: a dropped source that
+  # names SDG_MODEL_ROUTE must not remove the launcher's own --route-off, nor one that names TMPDIR the run's private
+  # directory (A108 addendum 4 Q6; AC7), at launch and at resume.
+  env ${unsets[@]+"${unsets[@]}"} ${routeoff[@]+"${routeoff[@]}"} TMPDIR="$run/tmp" "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} \
     <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
   rc=$?
   tree_state >"$run/tree-after"
