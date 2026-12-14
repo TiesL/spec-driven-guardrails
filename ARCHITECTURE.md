@@ -25298,3 +25298,481 @@ after its merge (look at the role clone's head: a checkpoint commit after the la
 is true data at stake, any other head is a defect of N3); a clean role clone reads
 `role-clone:dirty` on macOS (the configuration copy should have prevented it); a marker file
 appears after a reporter run in a role clone.
+
+### A108 addendum 3 — Design P, the OR20 redesign step: the reporter runs Git only in its own repository, counts every local ref, compares directories by identity, and reads one repository and one registry (#1065; PR #1071 Review round 2; amends A108 D1, D3 and D5, addendum 1 M8 and M10, addendum 2 N3, N4, N7 and N9, the falsifying checks and "Violated when") — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14, fresh dispatch for the OR20 redesign
+step. Two consecutive Review rounds on PR #1071 reported open high findings (round 1 at
+44b4e65, round 2 at 38b5303, comment 7689981733). Append-only: the bytes of A108 and addenda
+1 and 2 stay as history. Where this addendum and they differ, this addendum rules for the
+clauses that P9 names, and nothing else in them changes. Tags as before: [V] read in this clone
+at 38b5303 and not executed; [A] a design choice; [U] unverified until the named probe shows
+it; (recalled) platform knowledge not run here. IDs stay S1100-S1114, A108-A109 and F89-F90;
+this addendum uses the unused S1113 (P10) and adds no other ID. Decisions 71-83 stand and none
+is reopened. The rule text of addendum 1 M7 (Decision 83) is not changed (P8).
+
+#### P1 — Why two rounds left instances open
+
+Each of the six open findings is an instance of a rule that the design never stated, so each
+fix closed the instance that the Reviewer named and left its neighbours.
+
+| Finding (round 2) | Fixed so far | The unstated rule | Closed by |
+|---|---|---|---|
+| `cleanup-unrecorded-clone-config-trust` | role clones only (N3) | which repositories may run their own configuration | P2 |
+| `cleanup-prunes-nested-role-git-state` (tags) | `HEAD` and branches | which refs hold work that `rm -r` loses | P3 |
+| `cleanup-keep-path-alias` | symlink spellings | when two paths are one directory | P4 |
+| `cleanup-merged-pr-ref-repository-mismatch` | clone origin against checkout origin | that every evidence source is one repository | P5 |
+| `cleanup-pipeline-log-heading-drops-hold` | nothing | what a Pipeline log comment is, for every reader | P6 |
+| `cleanup-disposition-placeholder-authorizes-removal` | a deny-list of placeholders | what a decision value is | P7 |
+
+Facts. [V]
+- The reporter runs git, with the read repository's own configuration, in every recorded clone
+  and worktree and in every direct child of a `--scan` directory: `git -C "$sub" remote
+  get-url origin` (`role-resources.sh:580`), `rev-parse --show-toplevel` (`:551`), `status`
+  (`:411`), `ls-remote origin` (`:416`), `rev-list` (`:428`), `for-each-ref` (`:433`), `stash
+  list` (`:449`), `merge-base` (`:472`), `rev-parse --absolute-git-dir` (`:337`). Only role
+  clones are read through a view (`:349-366`). A child of `/tmp` that is no repository makes
+  git search upward, so a `.git` planted at the scan root is read for every child.
+- The role-clone view copies the configuration of the clone that holds it (`:362`). When the
+  cleanup session runs outside every clone (M5), that clone is itself a repository the session
+  never worked in.
+- Check 3 counts `HEAD --branches` (`:428`); a role clone counts `HEAD` and `refs/heads`
+  (`:385-386`). Tags, `refs/remotes/codex-role/*` (R8), notes and every other namespace are not
+  counted.
+- Paths are compared as strings after `cd -P` and `pwd` (`norm`, `:59-67`): the self record
+  (`:489`), containment (`is_within`, `:247-251`, `:283-300`), the `seen` list (`:561`), the
+  process directories of `lsof` (`cwd_under`, `:170-176`) and the verdict merge (`shadowed`,
+  `:324-334`). On a case-insensitive volume two spellings of one directory differ as strings
+  (Review round 2, confirmed read-only on this volume). `shadowed` also skips a `keep` verdict
+  of the same spelling (`:332`), and S1105 lines 104-106 require both lines.
+- `gh api "repos/{owner}/{repo}/..."` (`:96`, `:121`, `:133`) resolves the repository from
+  `GH_REPO`, `gh repo set-default` or the remotes of the working directory (recalled). Nothing
+  compares that repository with `origin` (`:81`). The registry, the issue states and the PR
+  list all come from it, so a redirect moves all three, not only the merged PR heads.
+- The reporter recognises a log with `startswith("Pipeline log")` (`:97`);
+  `pipeline-log-fields.sh:54` uses `test("^\\s*#*\\s*Pipeline log")`. A log headed
+  `## Pipeline log` passes the field check and is skipped by the reporter, which then ends
+  `result=complete` with no records (observed on #1065).
+- `has_disposition` accepts `https://?*` (`:199`), so `https:///record` is a decision.
+
+#### P2 — Trust: the reporter runs Git only in its own repository [A]
+
+**Rule T.** The reporter's own repository is the checkout it was started in and that
+checkout's linked worktrees (`git worktree list`). Only there does git run with a repository's
+own configuration. Every other repository (a recorded clone, an unrecorded directory under
+`--scan`, a role clone) is untrusted input: no git process has it as working directory, as
+`-C` or as a place to discover a repository from, and git reads nothing of it as
+configuration. It is read through the **view**, which addendum 2 built for role clones and
+which now is the one reader for all of them.
+
+Why the record does not make a clone trusted: the orchestrator copies a role's entry into the
+log (A68), so a recorded clone may be role-made, and a pipeline clone is a place where roles
+ran. Why the origin does not either: a matching `origin` URL is a line in a file that anyone
+who can write under `/tmp` can write (the finding).
+
+1. **Classifying a `--scan` child without git.** Position and file type decide:
+   - `<sub>/.git` is a real directory (no link) with regular files `config` and `HEAD`: a
+     plain clone. Its origin URL is read as data (point 3). Equal to the reporter's repository
+     (P5): `unrecorded`, `evidence kind=clone`, read through the view. Different: another
+     project's, unlisted, as today.
+   - `<sub>/.git` exists in any other shape (a gitfile, a link, a file): `unrecorded`,
+     `evidence kind=directory reasons=unverifiable:git` plus the `lsof` word. Listing is the
+     safe direction: an unrecorded line never leads to a removal.
+   - No `.git`: `kind=directory`, as today. No upward search happens, so a `.git` at the scan
+     root or above it is never read.
+   - A linked worktree of the reporter's own repository is listed first, from the worktree
+     list, as today.
+2. **The view** (replaces N3 point 2's configuration source; the rest of N3 point 2 stands).
+   Built in the reporter's box for one repository at a time:
+   - `config`: written by the reporter, never copied. It holds `core.repositoryformatversion =
+     0`, `core.bare = false` and at most four values taken as data from the read repository's
+     `config`: `core.filemode`, `core.ignorecase`, `core.precomposeunicode`, `core.symlinks`,
+     each only when it reads as a boolean. These four name filesystem behaviour and no program,
+     and they are what makes a clean clone read clean on macOS. No other key crosses.
+   - `objects`, `refs`, `packed-refs` and `logs`: links, for reading. `HEAD` and `index`:
+     copies; the index with its modification time kept (`cp -p`), because git decides whether
+     an entry is racily clean against the index file's own time. This accepts point 2 of the
+     Developer's report.
+   - The shape test of N3 point 2 applies to every read repository: `.git`, `objects`, `refs`
+     real directories, `HEAD` a regular file, `index`, `packed-refs` and `logs` each absent or
+     real. Anything else is `unverifiable:git` (for a role clone: `unverifiable:role-clone`).
+   - Git runs as N3 wrote it, with three additions: `GIT_NO_REPLACE_OBJECTS=1`; `status` gets
+     `--ignore-submodules=all`; and every call names `--git-dir=<view>`, so no call discovers a
+     repository. The addition for `status` is needed because git answers "is this submodule
+     modified" by running git inside the submodule, with the submodule's own configuration
+     (recalled; [U], probe in S1113), and that hole is in N3 as built.
+3. **Reading a value as data.** The origin URL and the four booleans are read from the file
+   `<repository>/.git/config` by a call that treats the file as text and loads no repository
+   from it: `git config --file <that file> --no-includes --get <key>`, run in the reporter's
+   own repository (recalled: `--file` reads that one file and follows no include; [U], probe
+   in S1113). A value with a control character is not a value.
+4. **What the view cannot read is said, never guessed** (the finding's own check: "identifies
+   any evidence it cannot safely obtain"). Two parts of a clone lie outside the view, and
+   `rm -r` loses both:
+   - a populated submodule: an index entry of mode 160000 whose path holds a `.git` entry.
+     Reason `unread:submodule`.
+   - a linked worktree of the read clone: any entry under `<git dir>/worktrees/`. Its `HEAD`,
+     index and per-worktree refs live there. Reason `unread:worktree`.
+   - in a role clone either gives `role-clone:unread`.
+   These are plain keep reasons, not `unverifiable:*`: they are facts, not failed probes, so
+   they keep that one resource and do not end the run `incomplete`. A person looks, then
+   removes or repairs. An unpopulated submodule entry holds nothing and gives no reason.
+5. **One reader, two adapters.** `git_evidence` takes its reader as an argument: the plain
+   `git -C <path>` for the reporter's own worktrees, the view for everything else. Every probe
+   of checks 2-5 and the `at-stake` line goes through that reader, so a new probe cannot pick
+   the wrong one. `git_dir_of` for an untrusted clone is `<path>/.git` when the shape test
+   passes; no git is asked.
+6. **`ls-remote` leaves the clones** (P5): it runs once per run, in the reporter's own
+   repository. No transport ever starts from an untrusted repository's configuration, which
+   also removes `remote.origin.uploadpack`, `core.sshCommand` and credential settings of a
+   clone from the picture.
+
+Vocabulary of the `codebase-design` skill. The evidence helper stays the one deep Module; its
+Interface is unchanged but for three reason words. The view is its one Seam to untrusted
+repositories, with two adapters in production (clone, role clone), which makes it real.
+Deletion test: delete the view and three findings return (this one, round 1's index write,
+round 1's nested state). Locality: "what may run" is decided in one function.
+
+**Rejected.**
+- *A deny-list of `-c key=` overrides for unrecorded clones.* The list of keys that name a
+  program grows with git; N3 already had to name seven, and the submodule path shows one that a
+  list misses.
+- *Trust a clone that the registry records.* See above: a record is copied from a role's
+  report.
+- *Rely on git's ownership check (`safe.directory`).* It stops another user's repository. The
+  threat here is a role that runs as the same user.
+- *Skip evidence for unrecorded clones.* AC1 asks for it, and the view gives it safely.
+
+#### P3 — Reference completeness: what `rm -r <clone>` loses [A]
+
+**Rule C.** For a clone, check 3 counts every commit reachable from `HEAD` or from **any ref**
+of the clone, except the refs that are copies of what `origin` has or that another check
+owns:
+
+| Excluded | Why |
+|---|---|
+| `refs/remotes/origin/*` | A copy of an origin branch, made by a fetch. It is not work of this clone. Counting it would keep every clone that fetched while another item was open: that item's later head is absent locally, so nothing local holds the stale copy. |
+| a tag whose name and object origin also advertises | The same object under the same name is on origin now. This is why a fetched release tag never keeps a clone. A local tag with another object, or with no remote twin, is counted. |
+| `refs/stash` | Check 5 owns it, with its disposition. |
+
+Everything else is counted: branches, local tags, `refs/remotes/<any other remote>/*`
+(`refs/remotes/codex-role/*` included, which closes R8 of addendum 2), `refs/notes/*`,
+`refs/replace/*`, `refs/bisect/*`, `refs/original/*` and any namespace a tool invents. The
+preserved set does not change: remote heads and merged PR heads that exist locally (D3). So no
+commit becomes removable that was kept before; the rule only adds keeps.
+
+- The one `ls-remote` of P5 also asks for `refs/tags/*`, for the twin test only. A remote tag
+  is not a preserved tip.
+- A ref that names no commit (a tag of a tree or a blob) makes `rev-list` fail:
+  `unverifiable:rev-list`, kept.
+- **A role clone** counts by the same rule: `HEAD` and every ref of the role clone except
+  `refs/stash` and `refs/remotes/origin/*` (its origin is the clone that holds it, whose own
+  check 3 counts those branches). This replaces "role branch tips" in N3 point 3.
+- **A worktree record** is unchanged (`HEAD --branches`): `git worktree remove` loses no ref of
+  the repository, and the existing check already errs toward keep.
+- Outside refs: a linked worktree's `HEAD` is P2 point 4. Reflog-only and unreachable commits
+  are not counted, as in A68: git itself treats them as garbage after expiry.
+
+The finding's two halves follow: a commit held only by a local tag keeps the clone
+(`local-commits`, or `role-clone:local-commits`), and a tag on a commit that a preserved tip
+holds permits cleanup, because only unheld commits are counted.
+
+**Rejected.** *Count remote tags as preserved tips.* It widens the preserved set, changes the
+parenthesis of check 3 in the rule text, and the twin test gives the same result for the case
+that matters. *Count `refs/remotes/origin/*`.* False keeps in every parallel pipeline (table).
+
+#### P4 — Directory identity: device and inode, never spelling [A]
+
+**Rule I.** Two paths are the same directory when they have the same device and inode
+(`[ a -ef b ]`; a bash builtin, bash 3.2 has it (recalled)). A path lies inside a directory
+when one of its ancestors, or the path itself, is that directory by the same test. No decision
+that can make a resource removable is taken by comparing path strings. This covers letter
+case, Unicode normalisation, links and mounts in one rule, and `norm` stays for invariant E
+and for printing.
+
+Every comparison follows the rule:
+
+| Comparison | Today, when the spelling differs | With rule I |
+|---|---|---|
+| verdict merge | `due` printed next to another record's `keep` | one verdict |
+| self record | not seen as self, then judged as an ordinary clone | `reason=self` |
+| containment (checkout, worktrees, home, roots) | "equal, contains, inside" not detected | rejected as before |
+| process directories of `lsof` | a live process missed, `active:lsof` absent | `active:lsof` |
+| recorded against scanned (`seen`) | one directory listed `due` and `unrecorded` | listed once |
+
+**One verdict per resource, the strictest.** When any record of a run gives a directory a
+`keep`, no `due` line is printed for that directory, **whatever the spelling, the same
+spelling included**. This settles point 1 of the Developer's report: S1105's `next-b` rows
+change (QA's file), and the reporter's guarantee becomes "no `due` line names a directory that
+a `keep` line of the same run names". The cleanup session's own rule in M7 ("never removes a
+path that a `keep` line also names") stays as a second line of defence and stays true. A stash
+is compared by its SHA.
+
+What stays textual, on purpose: a follow-up line (`resource-removed:`,
+`resource-disposition:`) covers the path it spells, as E4 says ("for its own path"). A
+different spelling there lifts nothing and hides nothing, which errs toward keep.
+
+A path that does not exist is the same directory as nothing; such a record is kept already
+(`unverifiable:missing`, `unverifiable:git`) or hidden by its `resource-removed:` line.
+
+**Rejected.** *One canonical spelling* (`realpath`, `/bin/pwd -P`): whether it returns the
+on-disk case differs per platform and cannot be shown in a fixture on a case-sensitive volume.
+*Reject a record whose spelling is not the on-disk one*: it needs the same unavailable
+primitive.
+
+#### P5 — One repository [A]
+
+**Rule R.** A run reads one repository. Three sources must name it, and each mismatch fails
+closed:
+
+1. **The API.** Once, before any other `gh` read, the reporter asks the API which repository
+   its `{owner}/{repo}` calls resolve to (`gh api repos/{owner}/{repo} --jq .clone_url`) and
+   compares it with the `origin` URL of its own checkout by **repository key**: host, owner
+   and name in lower case, without a trailing `/` or `.git`, when the URL has one of the forms
+   `https://host/o/r`, `git@host:o/r`, `ssh://git@host/o/r`, `git://host/o/r`; otherwise the
+   URL itself. On a mismatch, an unreadable answer or a checkout with no `origin`, the run
+   reads nothing from `gh`: the same state as "`gh` is unavailable" today (a note that names
+   both keys, no record read, so no resource line and no unrecorded listing,
+   `result=incomplete`). `GH_REPO`, `gh repo
+   set-default` and a second remote can then no longer lend another repository's registry,
+   issue states, merged flags or PR numbers. The environment does not change within a run, so
+   the later calls resolve as the checked one did.
+2. **The tips.** `git ls-remote origin 'refs/heads/*' 'refs/pull/*/head' 'refs/tags/*'` runs
+   once per run in the reporter's own repository. The list is the same for every clone;
+   per clone only "does this tip exist here" is asked, through the reader.
+3. **The clone.** A clone is judged against that list only when the key of its own origin URL
+   (read as data, P2 point 3) equals the reporter's. Otherwise its tips are not read:
+   `unverifiable:ls-remote`, kept. This replaces "counts remote heads only" of N7: a URL out of
+   an untrusted file never starts a transport.
+
+The class moves from `code` to **`design`** (OR18): D3 and N7 each named one of the three
+equalities and never the rule. No Module or Seam moves; the fix is about fifteen lines.
+
+Accepted cost: a checkout whose `origin` is an alias that maps to another host name (an SSH
+host alias, `url.*.insteadOf`) fails rule R's first test and reads `incomplete`, with a note
+that names both keys. Early signal: that note on a maintainer's machine.
+
+#### P6 — One registry [A]
+
+**Rule G.**
+1. **One heading rule for every reader.** A Pipeline log comment is a comment whose body
+   matches the predicate of `pipeline-log-fields.sh:54` (optional white space, optional `#`
+   marks, then `Pipeline log`), written by the authenticated login. The reporter uses that
+   predicate; `pipeline-log-fields.sh` is not changed. A scenario holds the two readers to one
+   answer for a table of headings, so the next reader cannot drift. `Pipeline log (cleanup,
+   session <id>)` matches as before.
+2. **A registry that the reporter cannot recognise is unread, not empty.** For an issue named
+   on the command line: when no comment of the login is recognised as a Pipeline log, and a
+   comment of the login holds a line that starts with `resource: `, `resource-disposition: `
+   or `resource-removed: `, the reporter notes "registry lines of #n are in no Pipeline log
+   comment" and the run ends `incomplete`. An issue with no such line and no log reads as
+   today.
+
+Point 2 is per issue on purpose. A role report that quotes a `resource:` line sits next to the
+real log on every pipeline issue, and must not block a run.
+
+**Residual R12.** An issue with a recognised log and a second comment whose heading is wrong:
+the lines of the second are unread. Each such line fails toward keep (a missing record reads
+`unrecorded`, a missing disposition or dispatch line lifts nothing, a missing removed line
+ends the run `incomplete`).
+
+#### P7 — The decision value (code class; the requirement, OR18)
+
+Stays `code`. Requirement: `decision=` is valid only when it matches a positive grammar, not
+when it avoids known placeholders: `https://`, a host of one or more dot-separated labels
+(`A-Za-z0-9-`, not empty, no leading or trailing hyphen) with at least one dot, an optional
+`:<digits>`, then `/` and at least one more printable character; no `<`, `>` or user part.
+`https:///record`, `https://x`, `https://host` and `https://.com/x` are not decisions. The
+check runs in a way that keeps the value exact (no `awk -v`, point 7 of the Developer's
+report).
+
+**Residual R11, stated so that it is not found a third time.** The reporter does not fetch and
+cannot know that a well-formed URL holds the maintainer's words. The authority of a
+disposition is its author: the line is read only from a Pipeline log comment of the
+authenticated account (A68). The grammar catches an unfinished line; it authenticates nothing.
+
+#### P8 — Rule text: no change [A]
+
+Addendum 1 M7 stays as accepted (Decision 83). Checked against each rule of P2-P7:
+- "Run ... from the main checkout" names the reporter's own repository (rule T).
+- Check 2 and check 3 keep their meaning. "A local commit" is a commit under a ref of the
+  clone that is not a copy of an origin ref (rule C); the preserved set in the parenthesis is
+  unchanged.
+- "It prints one line per resource" is now true for a directory that two records name.
+- "never removes a path that a `keep` line also names" (E6) stays true and stays needed.
+- "read only from Pipeline log comments by the authenticated gh account" is what rule G
+  applies; a comment headed `## Pipeline log` is a Pipeline log comment.
+- "`discard` requires the URL of the maintainer's explicit words": P7 asks for a URL.
+- The new reason words (`unread:submodule`, `unread:worktree`, `role-clone:unread`) are named
+  nowhere in the text, like `role-clone:*` (N6); "any failed or unreadable check adds a reason
+  and keeps the resource" covers them.
+
+For the maintainer, not a request: check 3's parenthesis could one day say what is counted
+("every local ref except copies of origin's"), next to the candidate sentence of N6. No pair
+is proposed and the design does not depend on it.
+
+#### P9 — Corrections to A108 and addenda 1 and 2
+
+Each replaces only the clause named.
+- **A108 D1, "Heading, and OR22":** "the reporter already reads every comment ... whose body
+  starts with "Pipeline log"" reads: whose body matches the heading rule of P6.
+- **A108 D3, "Commit protection":** the `ls-remote` call runs once, in the reporter's own
+  repository, with `refs/tags/*` added (P5); the counted set is rule C.
+- **A108 D5, `evidence`:** `kind=directory` may carry `unverifiable:git` (P2 point 1);
+  `reasons` gains `unread:submodule`, `unread:worktree` and `role-clone:unread`, after the
+  role-clone words and before `unverifiable:role-clone`.
+- **Addendum 2 N3 point 2:** the view's `config` is written by the reporter (P2 point 2), not
+  copied from the clone that holds the role clone. **N3 point 3, `local-commits`:** the tips
+  are rule C's; the command runs through the holder's reader.
+- **Addendum 2 N4:** `rc_view` becomes the view builder for every untrusted repository.
+- **Addendum 2 N7:** `cleanup-keep-path-alias` is closed by rule I, same spelling included;
+  `cleanup-merged-pr-ref-repository-mismatch` by rule R; the decision requirement by P7.
+- **Addendum 2 R8** is closed (rule C counts `refs/remotes/codex-role/*`). **R5** gains: a file
+  that only the read repository's `info/exclude` ignores reads as untracked.
+- **Addendum 1 M10:** `role-resources.sh` changes by about 110 lines [A].
+
+**Accepted residuals** (added): R11 (P7), R12 (P6), and
+- **R10, a stale copy of a deleted origin branch.** A commit that only `refs/remotes/origin/*`
+  holds, on a branch that origin no longer has, is not counted. That is the behaviour since
+  A68. Deleting a remote branch has its own rule (F76, Wrapping up step 6).
+- **R13, a repository that lies about itself.** A role that removes its own refs, plants
+  grafts or rewrites its index hides its own work. The view stops it from running code; it
+  does not make it honest.
+- **R14, formats the view does not carry.** A clone with `extensions.*` (SHA-256 objects,
+  reftable refs, a partial clone) reads `unverifiable:*` and is kept. Revisit when git makes
+  reftable the default.
+
+#### P10 — What QA pins [A]
+
+No rule-text pair changes: S1111's twelve pairs, S741 and S1110 stay. Arms that read
+behaviour of this addendum are red at 38b5303 by design; QA confirms each by running it. Every
+arm keeps the case-local `TMPDIR` witness of S1109.
+
+- **S1113** (the unused number, now used; `Covers: F89, F90`). Title proposal: "the reporter
+  runs git only in its own repository and reads every other repository through a view".
+  1. Planted configuration (the list of S1114 item 2) in an unrecorded clone under `--scan`
+     and in a recorded clone: no marker file, and each report line equals that of an unplanted
+     twin.
+  2. A `.git` with a planted `core.fsmonitor` at the scan root: no marker; the children are
+     listed `kind=directory`.
+  3. A recorded clone with a populated submodule whose own configuration is planted: no
+     marker, `keep ... unread:submodule`, the run `complete`. The same entry unpopulated: no
+     reason.
+  4. A recorded clone with a linked worktree: `unread:worktree`. A role clone with either:
+     `role-clone:unread`.
+  5. Shape: `.git` a gitfile or a link. Under `--scan`: `evidence kind=directory
+     reasons=unverifiable:git`. Recorded: `unverifiable:git`, the run `incomplete`.
+  6. Call witness over the shim's git log: every call has `-C` of the reporter's checkout or
+     one of its worktrees, or a `--git-dir` under the reporter's box; exactly one `ls-remote`
+     per run, in the reporter's checkout; no file under any read clone changed (index bytes
+     and modification time).
+  7. Data read as data: an `include.path` in a read clone's `config` changes nothing; the four
+     booleans cross (a clone with `core.filemode=false` and a mode-only change reads clean)
+     and no other key does.
+  8. Control: a clean clone, a clean role clone and a clean linked worktree of the reporter's
+     checkout give no reason.
+- **S1103.** Tags and refs, each for the clone and for a role clone: a commit only under a
+  lightweight tag, under an annotated tag, under `refs/notes/x`, under `refs/x/y`: kept
+  (`local-commits`, `role-clone:local-commits`). A tag on a held commit: `due`. A tag whose
+  name and object origin has, on a commit that no head holds: `due`. The same name with
+  another object: kept. A commit only under `refs/remotes/codex-role/*`, with no role clone
+  left: kept. A commit only under a stale `refs/remotes/origin/gone`: `due` (R10, pinned as
+  the stated residual). Repository: the fake `gh` answers another repository for
+  `repos/{owner}/{repo}`, with a registry that would otherwise read `due`: no `due` line, no
+  resource line, no unrecorded listing, a note that names both keys, `result=incomplete`; the
+  same with `GH_REPO` set and with an unreadable answer. A recorded clone of another origin:
+  `unverifiable:ls-remote` (replaces round 1's "remote heads only" row).
+- **S1105.** Same spelling: the `next-b` rows (lines 104-106) change to "a `keep` line for
+  #1513 and no `due` line". Another letter case, on a volume that folds case: the same; the
+  self record in another case reads `reason=self`; a record that names the checkout in another
+  case is rejected; a process whose directory is spelled in another case gives `active:lsof`.
+  The case arms state in their output whether they ran; on a case-sensitive volume they report
+  a skip, and the promotion evidence must hold one run where they ran (macOS).
+- **S1101, S1102.** The decision table of P7: four refused values, two accepted
+  (`https://github.com/o/r/issues/1#issuecomment-2`, `https://host.example:8443/x`); with a
+  refused value both `closed-unmerged` and `active:owner-unverified` stay.
+- **S1104.** A heading table (`Pipeline log`, `## Pipeline log`, `  Pipeline log`,
+  `#Pipeline log`, `**Pipeline log**`, `Log`): the reporter reads a record exactly where
+  `pipeline-log-fields.sh` finds the log. An issue whose only comment with registry lines is
+  not recognised: `result=incomplete`, no `due`. An issue with no log and no registry line: as
+  today. A follow-on item's `keep` record in a `## Pipeline log` comment holds the shared
+  clone (the finding's scenario).
+- **S1100, S1114, S740.** Existing arms stay; the view is now the reader in S1100, and S740's
+  witness of N9 reads `--git-dir` calls for every clone. S1114 gains: planted configuration
+  in the *pipeline clone's own* `config` does not run when the reporter runs from another
+  checkout.
+- **Fixtures.** The fake `gh` gains `repos/{owner}/{repo}` with a `clone_url` (the fixture
+  origin by default, another value on request). Failure modes of the git shim that select a
+  call by `-C <clone>` need a `--git-dir` form; this is the largest part of QA's work, and
+  S736-S739 may need their selectors moved without a change of assertion.
+
+#### P11 — What the Developer changes, effort, checks
+
+- `role-resources.sh` only: the view for every untrusted repository and the reader argument
+  (P2), the scan classification, the counted refs (P3), the identity tests (P4), the
+  repository test and the single `ls-remote` (P5), the heading predicate and the unread
+  registry (P6), the decision grammar (P7), the header comment. About 110 lines [A]. Still
+  bash 3.2, read-only, no fetch. No launcher, rule text, profile, `ORCHESTRATOR.md`,
+  `policy/`, panel, `pipeline-log-fields.sh` or `CHANGES.md` change. CHANGELOG: the #1065 line
+  gains the scenario S1113 and one clause per rule.
+- Probes (OR46(a)): the live read of N10 again, from outside the pipeline clone; it must print
+  no `unread:*`, no `local-commits` and no `role-clone:*` for the #1065 pipeline clone (its
+  fetched tags have origin twins, its `codex-role` refs sit at reviewed heads).
+- [U], each with its arm: git runs a submodule's configuration during `status` (S1113 item 3);
+  `git config --file --no-includes` follows no include (item 7); `-ef` on a case-folding
+  volume (S1105).
+
+**AC consistency.** Read against `PRD.md` F89, F90 and `out/issue-1065-body.md`.
+- **None is contradicted. None is narrowed.** AC1 (evidence for unrecorded resources): still
+  given, now without running their configuration; a part that cannot be read is named. AC3: a
+  disposition lifts the owner clause only, and P7 tightens what a disposition is. AC4, AC6,
+  AC12: `due` needs every check; rules R and G only add cases that read `keep` or
+  `incomplete`. AC5: the registry is every Pipeline log comment of the login, by one heading
+  rule. AC7, AC8: untouched. AC9: its fixture list gains P10. AC10: the false-keep probe of
+  P11. AC11: the reporter writes nothing; it now also runs nothing that a read repository
+  names. AC13: untouched. AC14: "a clone with any commit that is in no remote ref and not in
+  the merged PR still reports `local-commits`" now also holds for a commit under a tag or any
+  other local ref; "does not report `local-commits`" for the squash-merged clone holds (S1103,
+  orders A and B, stay green).
+- **One reading that Product may want to state (OR17), no decision needed for the build:**
+  AC14's "in no remote ref" is read as A68 reads it: a commit that only a stale copy of a
+  deleted origin branch holds is not this clone's work (R10). The code at `main` behaves so.
+- **Additions that no AC states and none contradicts:** rules T, I, R and G.
+
+**Reserved for the maintainer (OR43).** Nothing. No rule text, version, `policy/`,
+`ORCHESTRATOR.md`, panel or merge-guard change is proposed. Every rule here keeps more than
+before and removes nothing that was kept, with one exception that follows the accepted text:
+a registry line in a comment headed `## Pipeline log` now counts (P6).
+
+**Effort** (design share: done). QA: large (S1113 new; arms in S1100-S1105, S1114, S740; shim
+selectors). Developer: medium to large, one file. Reviewer: medium; the security trigger list
+applies.
+
+**Falsifying check** (adds to (1)-(16)). The design is wrong if, on fixtures: (17) any git
+process runs with a repository other than the reporter's checkout and its worktrees as working
+directory, `-C` or discovered repository, or a program that such a repository's `config`,
+hooks, `.gitmodules` or submodule configuration names leaves a marker; (18) an unrecorded
+clone of the reporter's origin is not listed, or a part that the view cannot read gives no
+word; (19) a clone reads `due` while a commit that no preserved tip holds is reachable from
+`HEAD` or any ref other than `refs/stash`, `refs/remotes/origin/*` or a tag that origin has
+with the same object, or while it holds a populated submodule or a linked worktree; (20) a tag
+on a held commit, or a fetched tag with an origin twin, keeps a clone; (21) any record keeps a
+directory and a `due` line names that directory in any spelling, the same one included, or a
+process in it spelled otherwise is missed, or the checkout in another spelling is not `self`;
+(22) the API resolves another repository than the checkout's `origin`, or a clone has another
+origin, and any line reads `due` or a merged PR head counts; (23) a comment that
+`pipeline-log-fields.sh` reads as the Pipeline log is skipped by the reporter, or an issue
+whose registry lines sit in no recognised log ends `complete`; (24) a `decision=` outside the
+grammar of P7 lifts anything; (25) the #1065 pipeline clone, after its merge and with its
+session closed, reads anything but `due` (a false keep from rules C, T or R).
+
+**Violated when** (adds to addenda 1 and 2). The reporter runs git inside a repository it was
+not started in; a clone is removed while a local ref, a submodule or a linked worktree in it
+holds work; a directory is removed that a record keeps under another spelling; a run reads
+its registry, issue states or PR list from another repository than its checkout's; a Pipeline
+log that the field check accepts is not read; a malformed decision lifts the owner clause.
+
+Early signals: `unread:*` on a pipeline clone of a project with submodules (expected, a person
+decides); `local-commits` on a clone whose only extra ref is a tag (look for a tag that was
+never pushed); the note of rule R on a machine with an SSH host alias; `unverifiable:git` on
+every clone after a git upgrade (R14).
