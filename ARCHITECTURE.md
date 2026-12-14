@@ -26425,3 +26425,354 @@ that names it sits unread; a clone that its owner's status reads clean is kept a
 Early signals: `unread:git-dir` on a clean clone (a name for R16); `unverifiable:git` on every
 view after a git upgrade (the scope probe); `unverifiable:registry` (a record to move into the
 log); `dirty` on a clone with filter-managed files (R5).
+
+### A108 addendum 5 — Decision 94: all of Design Q is built; a blocking list and a tier rule for Review round 4; two list corrections and one definition (#1065; Decision 94; PR #1071; amends addendum 4 Q2, Q4, Q9 and Q10, the falsifying checks and "Violated when"; adds no mechanism) — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14, fresh dispatch under Decision 94 (Pipeline
+log, issue #1065 comment 7669285545), after the scope proposal (PR #1071 comment 7700222496), the
+OR45 answer (comment 7702374648) and QA's Test report (issue #1065 comment 7700437145).
+Append-only: the bytes of A108 and addenda 1-4 stay as history. Where this addendum and they
+differ, this addendum rules for the clauses that W4 names, and nothing else in them changes.
+Tags: [V] read in this clone at 89a27a8 and not executed; [Q] observed by QA on its machine's
+git, in the Test report above, and not run here; [A] a design choice; (recalled) platform
+knowledge not run here. No new A, F, scenario or finding ID is used: S1134 and S1135 stay free.
+This addendum decides scope and tiers and corrects three clauses. It adds no mechanism and no
+rule text.
+
+#### W0 — The decision, and what it does to addendum 4
+
+Decision 94, the maintainer's words relayed by the manager: "For decision 94, I will follow your
+advice."
+- **D1 = A.** All of Design Q is built: rules L, X, H and U (addendum 4 Q2-Q5) and the two code
+  findings (Q6). Nothing is deferred, and no follow-up issue is filed for it.
+- **D2 lapses.** AC6 and F89 requirement 4 keep their absolute wording. Product adds no sentence.
+- **D3.** The account defines no clean or smudge filter. The cost that rule X states (a file that
+  an account filter manages may read `dirty`, Q3, R5) is empty here.
+- **D4 = yes.** Review round 4 uses W1 as its blocking list and W3 as its tier rule.
+- The decision endorses Q7's reading of "any other comment counts for nothing": a line outside a
+  Pipeline log gives no record, no lift and no report line, and the reporter declines to print
+  `due` for a path while an unread registry line names it. Rule H and P6 point 2 stand on that
+  reading. No rule-text sentence is needed, and the paragraph of Q7 that is "for the maintainer,
+  not a request" is settled.
+
+Why a tier rule. Rounds 1-3 reported 5, 5 and 6 findings of medium or high severity (scope
+proposal, section 1). What converged was what a closed form states: identity by device and
+inode, the decision grammar, one repository. What kept yielding instances was a class that is
+recognised by listing examples. W1 states each guarantee as a closed form and says what a defect
+in it is. W2 names what the code and the tests show without promising it. W3 puts a defect in the
+tier of its piece. W4 repairs two lists and one definition that QA's tests and a second reading
+of Q4 showed to be wrong. Nothing in addendum 4 is withdrawn, deferred or narrowed.
+
+#### W1 — The blocking list: a defect in any of these six is medium or high [A]
+
+OR17 routes such a finding by its cause. Each item states a guarantee and what a defect in it
+is. A case that an item does not name is not in the item: it is W2, or it keeps its ordinary
+severity under W3. Items 2, 4 and 5 name causes of a false `due`; items 3 and 6 guarantee
+something else.
+
+1. **No false `due`.** A resource reads `due` only when its due event and checks 1-7 of the
+   accepted rule text hold for the data of the run (`skills/role-contracts/SKILL.md:354-388`).
+   Rule O is part of it: a run that ends `incomplete` prints no `due` line (`:771`). A defect: a
+   `due` line for a resource that one of them keeps, or a `due` line in an incomplete run.
+2. **Rule L's safe default** (Q2, with the lists as W4 corrects them). A resource reads `due` only
+   when every direct entry of the git directory that its removal deletes is on the list for its
+   kind, an "empty only" entry (`modules` and `worktrees`; for a linked worktree also `refs`)
+   being empty. Anything else is a `keep` with a named reason: `unread:git-dir`;
+   `unread:submodule` (`modules` with any entry, which a deinitialised submodule leaves, or a
+   populated gitlink); `unread:worktree` (`worktrees` with any entry); `role-clone:unread` on the
+   holder for a role clone; `unverifiable:git` or `unverifiable:role-clone` for a directory that
+   cannot be listed. An unfinished operation (`rebase-merge`, `rebase-apply`, `sequencer`,
+   `MERGE_HEAD`, `MERGE_AUTOSTASH`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_LOG`) is on no
+   list. A defect: a `due` for a resource whose git directory holds such an entry.
+3. **No program runs on a read repository** (rules T and X). A recorded clone, a clone under
+   `--scan` and a role clone are read through a view: their own configuration, hooks, filters and
+   submodule configuration never run (rule T). The account's programs never
+   run on them either (rule X): the view's git reads one configuration file, the scope probe
+   shows that, and a probe that fails or shows another scope means that no view is read
+   (`unverifiable:git`, no `due`). A defect: a program that a read repository's configuration
+   names, or that the account's global or system configuration or `GIT_CONFIG_*` defines, runs
+   while the reporter reads that repository. The reporter's own checkout and its linked worktrees
+   stay trusted (R15) and are not in this item.
+4. **Identity** (rules I and R, the decision grammar of P7). Two paths are one directory when
+   their device and inode are the same, never by spelling; a run reads one repository; a decision
+   is a value of P7's grammar and never a placeholder. A defect: a `due` where a link, a letter
+   case or a trailing slash hides a keep for the same directory; a pull request number of
+   another repository counts; a placeholder or an `http` value lifts `closed-unmerged` or the
+   owner clause.
+5. **Registry** (rule G and rule H). P6 point 2 stands as written. A defect: a record,
+   disposition or dispatch line taken as such from a comment that is no recognised log; a
+   recognised log that is not read; the reporter and `pipeline-log-fields.sh` giving two answers
+   for one heading (S1104); a `due` that rule H forbids. Rule H, in its closed form:
+   - **No `due` line names a directory (the same directory by rule I) or a stash (the same SHA)
+     that an unread registry line names.**
+   - An *unread registry line* is a line that (i) starts with `resource: ` at a line start, one
+     trailing CR per line read away as the log reader does (`:150-155`); (ii) sits in a comment
+     of the authenticated login that is no recognised log, in an issue that is on the command
+     line; (iii) has a readable path, which is exactly one word `path=<value>` whose value is not
+     empty and holds no control character; and (iv) is not accounted for. It is accounted for
+     when a record that the run accepted has the same `path=` text and the same item. The item of
+     a record is its `item=` word. The item of the line is its `item=` word when that is `#` and
+     digits, else the issue that holds its comment. Nothing else is compared: kind, session,
+     scope and the other words are not.
+   - A would-be `due` resource is named when its path and the line's path are one directory by
+     device and inode or, for a stash, the same SHA as text. Containment is not compared: a path
+     inside or around the directory is another directory, as in the one-verdict test for a
+     logged keep (`held_by_keep`, `:387-395`).
+   - Effect: the resource reads `keep ... reason=unverifiable:registry`, the run ends
+     `incomplete`, and a note names the issue and the path. It holds for all four kinds because a
+     `due` line is made in one place (`:688`). A failed read of the login's comments, for any
+     issue on the command line, fails closed: a note and an incomplete run, as at `:139-149`.
+   - Not held, by design, and not findings: a line that starts with anything but `resource: ` (a
+     `> ` quotation, a bullet, an indent); a line in a comment of another login; a line in an
+     issue that is not on the command line (R12); a line with no readable path (R12, narrowed);
+     a line whose path names no would-be `due` of the run (a placeholder, a path that does not
+     exist, another directory); a line that an accepted record accounts for; and the other three
+     line kinds outside a log, `resource-disposition:`, `resource-removed:` and `dispatch:`,
+     which only lift or hide and do nothing unread. A claim that one of those three gives a false
+     `due` must be shown on a fixture; shown, it is item 1.
+6. **AC7 and AC10.** AC7: a Claude role that the launcher starts has the run's private `TMPDIR`
+   whatever a dropped settings source names under `env`, at launch and at resume (Q6). AC10: the
+   pipeline clone of this item, with its ignored `out/` directory and the role clones that the
+   launcher made in it, reads `due` once the merge is done and its session is closed (rule U;
+   QA's read of its git directory at 89a27a8 shows listed names only [Q]). A defect: a Claude
+   child without the run's `TMPDIR`, or with another one; the proof clone or such a role clone
+   kept for a reason that its own checks do not show.
+
+#### W2 — Tested, not guaranteed: a defect in any of these is low [A]
+
+The code and QA's tests show this behavior; the design does not promise it. A defect is low
+(OR40): fixed in the PR when it is tagged `trivial` and the conditions of OR40 hold (one
+trivial-fix commit per PR), otherwise deferred to the one bundled issue of the PR. No follow-up
+issue is filed for a guarantee (D1); the bundled issue of OR40 holds the lows and nothing else.
+1. **A false keep, hold or `incomplete`** outside what W3 excludes: a resource kept for a reason
+   that its own checks do not show. In it: R16 (a name in a git directory that holds no work and
+   is on no list; adding it is a design-class change with a stated reason and a control arm, as
+   R16 says); R5 (a clone whose own `config` sets line-ending conversion reads `dirty`; a file
+   that an account filter manages reads `dirty`, and none exists here, D3); an over-hold of rule
+   H, which is a hold on a fenced example or on a quotation that spells its path another way than
+   the logged record does (the closed form holds both, and the Reviewer may report either as a
+   low), or any hold that the closed form does not demand. A hold on a line that is a mis-filed
+   record is rule H doing its work, not an over-hold.
+2. **Wording and order:** notes, the standard-error advice (the names that `unread:git-dir`
+   prints), the order of reasons beyond the tokens, and the `evidence` lines of unrecorded
+   directories.
+3. **What S1130-S1133 list as not asserted:** an unlistable directory, `core.eol`, an unrecorded
+   linked worktree's evidence line, a quotation that is spelled differently from its record.
+4. **An accepted residual as addenda 3 and 4 wrote it** (R5, R11, R12 as narrowed, R13, R15, R16
+   and R17 among them): a hole that the residual's own words cover is no defect.
+
+#### W3 — The tier rule [A]
+
+1. A defect in a W2 piece is low.
+2. A false keep, hold or `incomplete` is low unless it keeps the AC10 proof clone, or a role clone
+   that the launcher made in it, from reading `due` when its own state allows it. Then it is W1
+   item 6.
+3. A false `due` is never W2, whatever its cause: a list gap, a respelling, a heading, a line
+   kind. It is W1 item 1. A claim that a W2 piece prints a `due` line must be shown, on
+   a fixture or by the data and the code path with line numbers; shown, the piece is W1
+   (falsifying check (35)).
+4. A defect in anything that neither W1 nor W2 names keeps its ordinary severity (OR17, OR40).
+5. Round 4 counts under OR20 only if it reports an open finding of medium or high severity. W1 and
+   W3 say which findings those are.
+
+The strongest argument against W3 (decided, D4): it narrows what the round can catch, so a hole
+in a W2 piece ships as a known limit. The mitigation is item 3: every false `due` stays W1.
+
+#### W4 — Corrections to addendum 4 [A]
+
+R16 asks that a name enter a list only with a stated reason and a control arm. The same is asked
+here of each correction, with its falsifying check.
+
+**(a) `REBASE_HEAD` and `AUTO_MERGE` join the lists.** Q2's list for a clone and a role clone
+gains the two names in the group "left by a finished command". So does its list for a linked
+worktree's private directory: `ORIG_HEAD` and `FETCH_HEAD`, which that list already holds, are
+per worktree, and so are these two (recalled).
+- *Reason.* [Q] After `git rebase --continue` a clone's git directory holds `REBASE_HEAD`, and
+  after a rebase that ran to its end it holds `AUTO_MERGE`; after `--abort` it holds neither
+  (S1130 world 2 prints both). Each is a pseudo-ref that the operation writes while it works: one
+  commit id, one tree id (recalled). `REBASE_HEAD` names an original commit that the finished
+  rebase has re-applied, which is where `ORIG_HEAD` stands: reachable from no ref, "unreachable,
+  as in A68". `AUTO_MERGE` names the automatic merge result with its conflict markers, derived
+  from the two sides; the resolution is in a commit, the index or the work tree, which checks 2
+  and 3 read.
+- *Why it is safe.* `rebase-merge`, `rebase-apply`, `sequencer`, `MERGE_HEAD`, `MERGE_AUTOSTASH`,
+  `CHERRY_PICK_HEAD`, `REVERT_HEAD` and `BISECT_LOG` stay on no list. Each entry is judged alone,
+  so a stopped operation keeps its resource whatever names stand beside it.
+- *Control arm.* S1130 world 2 (the stopped autostash rebase stays `unread:git-dir`; the clones
+  left by `--continue` and by a rebase run to its end read `due`) and the planted pair of W6.
+- *Falsifying check.* (32).
+
+**(b) An empty `refs` joins the list for a linked worktree.** That list gains `refs` on an "empty
+only" line, as `modules` and `worktrees` are for a clone: an empty `refs` is on the list, and any
+entry in it gives `unread:git-dir`. Q2's sentence "Its `refs` entry is not on the worktree list"
+is replaced by this one.
+- *Reason.* [Q] `git worktree add` writes `refs` into the private directory as an empty
+  directory, so a worktree list without it keeps every clean linked worktree. Q2's list text and
+  Q9 item 5 disagreed: Q9 pinned "a clean linked worktree reads `due`", and QA's controls
+  `ctl-wt` and `lst-wt` follow it. Q9 is right and the list text is amended. Per-worktree refs
+  (`refs/bisect`, `refs/worktree`, `refs/rewritten`) live under `refs` and go with the worktree
+  (recalled), so an entry there is kept. "Empty" means that `ls -A` prints nothing; an empty
+  subdirectory is an entry, a false keep (W2).
+- *Control arm.* S1130 world 4: the two worktrees with a ref under `refs/worktree/` stay
+  `unread:git-dir`, and the two clean ones stay `due`.
+- *Falsifying check.* (33).
+
+**(c) "Accounted for" means by an accepted record.** In Q4, "a record that was read from a
+Pipeline log comment" reads: a record that the run accepted, one that passes `validate_record`
+(`:367-383`). A record that fails it draws a note (`:636-639`), holds nothing and accounts for no
+copy of itself.
+- *The stake, corrected.* The OR45 answer called the edge a false `due`: a finished item's valid
+  record, an invalid record of the open item and a copy of that record outside the log. It is
+  not one. The note of a rejected record sets `incomplete` (`:72`), and `:771` turns every `due`
+  line of an incomplete run into `keep ... unverifiable:run`. A run is complete only when every
+  logged `resource:` line was accepted, and then the two readings give the same set. So the
+  readings cannot differ in whether a `due` line is printed. What the accepted reading gives is
+  one definition (an unread line is one that no accepted record accounts for) and a held path
+  that says why: `unverifiable:registry` and a note that names the copy, not `unverifiable:run`
+  alone.
+- *Tier.* The edge is safe because rule O holds (W1 item 1). A deviation changes a reason word
+  and a note in a run that is already incomplete: W2. A `due` line in that run is W1 item 1.
+- *Control arm.* S1132 gains one arm (W6).
+- *Falsifying check.* (34).
+
+#### W5 — The brief of Review round 4
+
+Besides the fields of OR15, the brief (OR14-OR16, OR47) carries:
+1. **Links:** Decision 94 and this addendum (commit and section); the PR number and head SHA; the
+   diff command; QA's artifact and the comparison log (OR46(c)); `finding-carryforward-gate.sh`
+   with its output; the Pipeline log.
+2. **The open slugs, by link** to the Reviewer's own finding comments, as inputs to re-check
+   against the new head (OR16): `cleanup-deinitialized-submodule-loses-local-work`,
+   `cleanup-mixed-log-headings-drop-shared-resource-hold`,
+   `claude-dropped-env-scrub-removes-role-tmpdir`, `cleanup-view-runs-inherited-git-filters`,
+   `cleanup-worktree-counts-shared-nonbranch-refs`, `cleanup-ac10-proof-clone-false-dirty`. No
+   summary of them.
+3. **Scope.** W1 is the blocking list, W3 is the tier rule, and W2 names what is low. The brief
+   names these sections and does not copy them. The Reviewer reads this addendum first and reads
+   addenda 1-4 only where an item of W1 points (Q2-Q6, P2-P7, N3). The Reviewer's security
+   trigger list applies (Q10).
+4. **Report form.** Each finding states its tier (`W1.<n>`, `W2` or `outside W`), its class
+   (OR17), its severity and, for a low, its fix cost and the `trivial` tag (OR40). A finding that
+   claims a false `due` shows how the line is printed. A case that W1 item 5 lists as not held, or
+   a residual that W2 item 4 names, is no finding.
+
+#### W6 — What QA amends: nothing is withdrawn, and no ID is new [A]
+
+S1134 and S1135 stay free. QA runs each amended case, one per call, and writes the superseding
+artifact for the QA comparison (OR46(c)).
+- **S1130, for W4 (a) and (b).** These amendments are guards that are green today and go red
+  under a literal reading of addendum 4's lists, as the controls already there do. They are not
+  red by design.
+  1. World 2: the clone left by `--continue` and the clone left by a rebase that ran to its end
+     are asserted `due` where their git directory holds listed names only (they are printed
+     today). Plant the pair as well, so that no arm depends on what a git version leaves: a file
+     `REBASE_HEAD` (a commit id) and a file `AUTO_MERGE` (a tree id) beside listed names in a
+     clean clone, in a role clone made the launcher's way and in a clean linked worktree: `due`.
+     The same pair beside a `MERGE_HEAD` (a stopped merge) keeps the clone: `unread:git-dir`.
+  2. World 3's control with every listed name gains the two names.
+  3. World 4: the controls `ctl-wt` and `lst-wt` stay as they are. The scenario text drops the
+     sentences that record the conflict: "printed and not asserted" in Then (2), "which the list
+     of Q2 for a worktree does not name" in Then (4), the words about what a person does with the
+     two names in "Not asserted", and "to the letter (no `refs`)" in Red-before-green. It states
+     W4 (a) and (b) instead.
+- **S1132, one arm for W4 (c) (world 7).** A finished item's record of clone D is valid and
+  logged. The open item's logged record of D is invalid (for example `scope=bogus`, which fails
+  `validate_record` at `:375`), and a comment of the login outside the log holds a copy of that
+  record. The run is `incomplete`; no `due` line is printed (rule O, the arm's own control); D
+  reads `keep ... reason=unverifiable:registry` (an implementation that accounts for a copy by
+  every logged line, rejected ones included, reads `unverifiable:run`, so the arm tells the two
+  readings apart). The arm asserts the reason word and not the note: the rejected record's own
+  note already names the path and the item. A copy of an accepted record needs no new arm;
+  worlds 3 and 5 hold it for a complete run. The arm is red today and green under the accepted
+  reading.
+- No new scenario file: the list of S1109 stays at eighteen. The static check
+  (`./check --no-tests`, with the sync of cases to TEST-SCENARIOS.md) stays green.
+
+#### W7 — What the Developer builds [A]
+
+Addendum 4 Q2-Q6 as W4 corrects them. About 85 lines [A]: L 25, X 25, H 20, U 8 and the two
+fixes about 7.
+- `role-resources.sh`:
+  1. Rule L (Q2, W4 (a) and (b)): the lists as data in one place; `unread:git-dir`, its
+     standard-error advice and the other two words.
+  2. Rule X (Q3): the closed environment of `vg`; the scope probe once per run before the first
+     view; fail closed.
+  3. Rule H (Q4, W1 item 5, W4 (c)): for every issue on the command line a read of the login's
+     comments that are no recognised log, for lines that start with `resource: `; a failed read is
+     a note and an incomplete run. The set of accepted records (path text and item) is filled
+     where `check_resource` has validated a record (`:636-640`). The test and the hold are a pass
+     of their own over the `due` lines, before the printing loop (`:768-779`), so that the
+     `incomplete` of a hold is set before the first `due` line meets rule O (`:771`). The pass
+     skips a `due` line that rule I suppresses: one verdict line per directory (S1132 world 5).
+  4. Rule U (Q5): `vb` copies `<git dir>/info/exclude` into the view when `info` is a real
+     directory and `exclude` a regular file, and nothing else under `info`.
+  5. The worktree ref set (Q6): a worktree record counts `HEAD` and `refs/heads/*` (P3).
+     `counted_refs` (`:471`) serves worktree records at `:569` and counts more; clones and role
+     clones keep rule C.
+  6. The header comment gains rules L, X, H and U in the style of T, C, I, R and G.
+- `role-process.sh`: what the launcher itself sets for the child (`TMPDIR`, the route switch) is
+  applied after the removals and wins over them, at launch and at resume (Q6; `:553-555` does it
+  for the route switch, `:544` sets `TMPDIR` before them).
+- CHANGELOG: the #1065 line gains S1130-S1133 and one clause per rule (Q10).
+- Not changed: the case files, fixtures and shim abilities (QA's scope); rule text; the profile;
+  `ORCHESTRATOR.md`; `policy/`; the panel; `pipeline-log-fields.sh`; `CHANGES.md`; `PRD.md` (D2).
+- Checks (OR48): the brief names the cases that QA's Test report lists as must go green and must
+  stay green. The full `./check` runs at most once before the PR opens; S1109 once before the last
+  promotion. The probe of Q10 (OR46(a)) stays: the live read, from outside the pipeline clone,
+  prints no `dirty`, no `unread:*` and no `unverifiable:registry` for the #1065 pipeline clone. A
+  stray line there is repaired as Q4 says.
+
+#### W8 — QA's conflict on Q2's lists, AC consistency, effort and checks
+
+**QA's conflict (R16 of the Test report, OR19): resolved, both points.** Point 1 (`REBASE_HEAD`
+and `AUTO_MERGE` are on no list) by W4 (a). Point 2 (the empty `refs`) by W4 (b), for QA's
+reading, which is also Q9 item 5's. At detection the spec and QA's tests were byte-identical
+(89a27a8). This addendum is the spec patch (A12: patch before revert). The class is `design`: a
+list that Q2 left too narrow, a design-class change under R16. The route is OR17: Architect (here),
+QA, Developer, a fresh Reviewer. No test of QA changes direction: QA adds assertions and amends
+the scenario text that records the conflict (W6). The literal reading of Q2's worktree list is
+withdrawn.
+
+**The [U] items of Q10 are shown [Q].** A deinitialised submodule keeps `modules/<name>`; an
+autostash sits under `rebase-merge` while the work tree reads clean and `git stash list` is
+empty; `git worktree add` writes `commondir gitdir HEAD index logs ORIG_HEAD refs`; the four
+variables close the five configuration sources on QA's git and leave both default ignore files
+in place; a `.gitignore` that holds `*` hides its directory (R13). Not shown: the git version
+(QA could not name it) and `core.eol` (no observable difference; W2 item 3).
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and `out/issue-1065-body.md`. None is
+contradicted or narrowed by this addendum. D2 lapses, so AC6 and F89 requirement 4 keep "never
+removes a resource of a running pipeline": checks 2-6 carry it for the records the reporter
+reads, and rule H for a record line outside a log that names the path. What stays outside is R12
+as narrowed, accepted since addendum 3. AC1, AC4, AC5, AC7, AC10 and AC12 read as in addendum
+4's "AC consistency". W4 (a) and (b) remove keeps, each only for a name that holds no work
+(reasons in W4).
+
+**Reserved for the maintainer (OR43).** Nothing new. D2 lapses, so Product adds no sentence. No
+rule text, version, `policy/`, `ORCHESTRATOR.md`, panel or merge-guard change. W4 (a) and (b) are
+list changes that R16 assigns to design, with a reason and a control arm. For the maintainer, not
+a request: W4 (c) corrects the OR45 answer's statement of its own stake (no false `due`, so W2);
+Decision 94 does not rest on that statement.
+
+**Effort.** QA: small (amend S1130, one arm in S1132). Developer: medium, two files. Reviewer:
+medium; W1 is the scope; the security trigger list applies.
+
+**Falsifying check** (adds to (1)-(31)). The design is wrong if, on fixtures: (32) a clone, a
+role clone or a linked worktree whose git directory holds listed names and `REBASE_HEAD` or
+`AUTO_MERGE` and nothing else reads a keep for it, or the same clone reads `due` with
+`rebase-merge`, `rebase-apply`, `sequencer`, `MERGE_HEAD`, `MERGE_AUTOSTASH`, `CHERRY_PICK_HEAD`,
+`REVERT_HEAD` or `BISECT_LOG` beside it; (33) a clean linked worktree whose private directory
+holds listed names and an empty `refs` reads `unread:git-dir`, or one whose `refs` holds an entry
+reads `due`; (34) a copy of a record that `validate_record` rejected counts as accounted for (the
+held path reads `unverifiable:run`, not `unverifiable:registry`), or a copy of an accepted record
+does not (a quotation blocks a complete run); (35) a defect that W2 names prints a `due` line for
+a resource that a check keeps: that piece is then W1.
+
+**Violated when** (adds to addenda 1-4). A clean linked worktree, or a clone left by a finished
+rebase or merge, is kept as `unread:git-dir` for `refs`, `REBASE_HEAD` or `AUTO_MERGE`; a stray
+registry line is accounted for by a record that the run rejected; a finding that shows a false
+`due` is rated low or deferred as a W2 piece.
+
+Early signals: `unread:git-dir` that names `refs`, `REBASE_HEAD` or `AUTO_MERGE` (W4 not built as
+written); `unverifiable:run` for a path that a copy of a rejected record names (W4 (c)); a Review
+round 4 that counts under OR20 on a finding that W2 names.
