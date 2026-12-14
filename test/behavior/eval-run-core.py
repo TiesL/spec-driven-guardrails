@@ -27,7 +27,6 @@ Python 3.9 compatible: the macOS leg runs /usr/bin/python3.
 """
 
 import base64
-import contextlib
 import hashlib
 import hmac
 import json
@@ -75,8 +74,13 @@ class Ended(Exception):
         self.status = status
 
 
+_OUTPUT = threading.Lock()   # one line at a time, from any thread
+_HIT = threading.Lock()
+_hit_announced = [False]
+
+
 def emit(code, **values):
-    """Print one closed line. A value outside the grammar is never printed."""
+    """Print one closed line, whole and flushed. A value outside the grammar is never printed."""
     if not CLOSED_WORD.match(code):
         code = "internal-error"
         values = {}
@@ -88,8 +92,21 @@ def emit(code, **values):
         if not CLOSED_VALUE.match(value):
             value = "invalid"
         parts.append("%s=%s" % (key.replace("_", "-"), value))
-    sys.stdout.write(" ".join(parts) + "\n")
-    sys.stdout.flush()
+    with _OUTPUT:
+        sys.stdout.write(" ".join(parts) + "\n")
+        sys.stdout.flush()
+
+
+def announce_hit():
+    """The process's one hit latch (A107 addendum 5 amendment 6 R1). Every place that finds a store value
+    calls it at once, before any further write, ledger append or launch: it prints `credential-hit` and
+    `revoke-due`, once per process, and from then on the process exits non-zero (guarded_main)."""
+    with _HIT:
+        if _hit_announced[0]:
+            return
+        _hit_announced[0] = True
+        emit("credential-hit")
+        emit("revoke-due")
 
 
 def type_name(exc):
@@ -119,7 +136,8 @@ def guarded_thread(body, args=(), on_error=None):
 
 
 def guarded_main(handler):
-    """Run handler(); map every outcome to closed output and an exit status."""
+    """Run handler(); map every outcome to closed output and an exit status. After a hit the status is
+    non-zero in every case: EXIT_STOPPED with no other failure, else the failure's own (amendment 6 R1)."""
     threading.excepthook = _silent_thread_exception
     try:
         status = handler()
@@ -134,7 +152,11 @@ def guarded_main(handler):
     except Exception as exc:  # the type name only, never its text (A56 addendum 9 section 4)
         emit("internal-error", type=type_name(exc))
         status = EXIT_INTERNAL
-    return status if isinstance(status, int) else EXIT_OK
+    status = status if isinstance(status, int) else EXIT_OK
+    with _HIT:
+        if _hit_announced[0] and status == EXIT_OK:
+            status = EXIT_STOPPED
+    return status
 
 
 # ------------------------------------------------------------------ JSON, hash
@@ -401,29 +423,12 @@ class Withheld(Exception):
     """The writer withheld a file (E4). It ends the operation that wrote it: no caller uses, passes on or
     launches a session with the bytes, and the operation starts no further session (A107 addendum 5
     amendment 4 P3). `files` is the batch's ledger file map, for the caller that records the withheld
-    attempt; that caller handles it explicitly, every other caller does not see it.
+    attempt; that caller handles it explicitly, every other caller does not see it. It carries no duty to
+    report: the writer's latch announced the hit before the batch was written (amendment 6 R1)."""
 
-    Once a value is found, no later failure replaces it (Review round 3 finding 3): a write of the batch
-    that fails after the scan found a value, or a failure while the caller records the attempt, ends the
-    operation as Withheld all the same. `failure` is that failure, or None; `files` then holds only the
-    files written before it."""
-
-    def __init__(self, files, failure=None):
+    def __init__(self, files):
         Exception.__init__(self, "withheld")
         self.files = files
-        self.failure = failure
-
-    @contextlib.contextmanager
-    def recorded(self):
-        """The caller's record of the withheld attempt: whatever fails inside, Withheld leaves the block."""
-        try:
-            yield self
-        except Exception as err:
-            if err is self:
-                raise
-            if self.failure is None:
-                self.failure = err
-            raise self from err
 
 
 class Writer(object):
@@ -445,13 +450,17 @@ class Writer(object):
 
     `write_all` is the Interface for a batch: every file is written or
     withheld, and then a withheld file raises Withheld (A107 addendum 5
-    amendment 4 P3). `write` is the one-file step beneath it.
+    amendment 4 P3). `write` is the one-file step beneath it. `on_hit` is
+    the process's hit latch, called once the batch scan finds a value and
+    before any file is written (amendment 6 R1); a scratch writer whose
+    value is a canary gets none.
     """
 
-    def __init__(self, root, quarantine, scan, replacements, placeholders=()):
+    def __init__(self, root, quarantine, scan, replacements, placeholders=(), on_hit=None):
         self.root = root
         self.quarantine = quarantine
         self.scan = scan
+        self.on_hit = on_hit
         # Longest value first, so a value that contains another is replaced whole.
         self.replacements = sorted(((v, p) for v, p in replacements if v), key=lambda x: -len(x[0]))
         # A placeholder whose value is unknown yet (the private root before `plan`) is still counted, as 0.
@@ -497,19 +506,14 @@ class Writer(object):
         return {"raw": sha256(data), "stored": sha256(stored), "counts": counts, "withheld": False}
 
     def write_all(self, files, overwrite=False):
-        """Write {rel: bytes} in name order; returns {rel: file map}. The whole batch is scanned first. If
-        any file holds a value, raises Withheld with the map once the batch is written, or, when a write
-        fails, with the map so far and that failure (Review round 3 finding 3)."""
+        """Write {rel: bytes} in name order; returns {rel: file map}. The whole batch is scanned first, and a
+        value found is announced then (amendment 6 R1). If any file holds a value, raises Withheld with the
+        map once the batch is written; a write that fails raises its own failure."""
         data = {rel: files[rel].encode("utf-8") if isinstance(files[rel], str) else files[rel] for rel in files}
         held = {rel: self.scan.hit(data[rel]) for rel in data}
-        out = {}
-        try:
-            for rel in sorted(data):
-                out[rel] = self.write(rel, data[rel], overwrite, hit=held[rel])
-        except Exception as err:
-            if not any(held.values()):
-                raise
-            raise Withheld(out, err) from err
+        if any(held.values()) and self.on_hit is not None:
+            self.on_hit()
+        out = {rel: self.write(rel, data[rel], overwrite, hit=held[rel]) for rel in sorted(data)}
         if any(held.values()):
             raise Withheld(out)
         return out

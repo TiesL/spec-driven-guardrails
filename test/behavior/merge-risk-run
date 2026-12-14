@@ -347,7 +347,8 @@ class Run(object):
             for form in forms:
                 if len(form) > 1 and form != os.sep:
                     replacements.append((form, placeholder))
-        return CORE.Writer(self.paths.evidence, self.paths.quarantine, self.scan, replacements, PLACEHOLDERS)
+        return CORE.Writer(self.paths.evidence, self.paths.quarantine, self.scan, replacements, PLACEHOLDERS,
+                           on_hit=CORE.announce_hit)
 
     def set_private(self, private):
         self.private = private
@@ -496,16 +497,10 @@ def scan_gate(run):
         raise Refused("scan-set-incomplete")
 
 
-def announce_hit():
-    """E4 on a hit: the maintainer's revocation falls due at once (A107 addendum 5 amendment 4 P4). The one
-    place that prints `credential-hit`."""
-    emit("credential-hit")
-    emit("revoke-due")
-
-
 def credential_hit():
-    """E4, a hit outside a session: nothing is written or pushed, and revocation falls due at once."""
-    announce_hit()
+    """E4, a hit outside a session: announced at detection (A107 addendum 5 amendment 6 R1), and nothing is
+    written or pushed."""
+    CORE.announce_hit()
     raise Refused("credential-hit", CORE.EXIT_STOPPED)
 
 
@@ -837,8 +832,9 @@ def scan_canary_works(run):
     and report scans; then every file written so far scans clean.
 
     Returns (works, found): `found` is a value of the run's scan set in a file written so far, which is a
-    hit (A107 addendum 5 amendment 3 N3 item 5, as amendment 4 P9 keeps it), not only `not-shown`. The
-    scratch writer has its own scan set, apart from the run's."""
+    hit (A107 addendum 5 amendment 3 N3 item 5, as amendment 4 P9 keeps it), not only `not-shown`, and is
+    announced where it is found (amendment 6 R1). The scratch writer has its own scan set, apart from the
+    run's, and no latch: its canary is a test of the scan."""
     canary = "sdg-canary-" + secrets.token_hex(24)
     scan = CORE.ScanSet()
     scan.add(canary)
@@ -856,6 +852,7 @@ def scan_canary_works(run):
             for name in names:
                 try:
                     if run.scan.hit(CORE.read_bytes(j(folder, name))):
+                        CORE.announce_hit()
                         found = True
                 except OSError:
                     ok = False
@@ -948,8 +945,7 @@ def op_preflight(args):
     try:
         files = run.store({rel: CORE.dump_json(record)})
     except Withheld as withheld:
-        with withheld.recorded():
-            run.append("preflight", record=rel, all_shown=False, sessions=sessions, files=withheld.files)
+        run.append("preflight", record=rel, all_shown=False, sessions=sessions, files=withheld.files)
         raise
     all_shown = all_shown and not found
     run.append("preflight", record=rel, all_shown=all_shown, sessions=sessions, files=files)
@@ -957,7 +953,6 @@ def op_preflight(args):
         for item in ITEMS:
             emit("shown" if shown[rt][item] else "not-shown", item=item, runtime=rt)
     if found:
-        announce_hit()
         return CORE.EXIT_STOPPED
     return CORE.EXIT_OK if all_shown else CORE.EXIT_NOT_SHOWN
 
@@ -1073,9 +1068,8 @@ def op_author(args):
         files = run.store(out)
     except Withheld as withheld:
         # The attempt's record: the withholding ends author, which checks and accepts nothing (P3).
-        with withheld.recorded():
-            run.append("author-attempt", attempt=n, disposition=disposition, files=withheld.files)
-            run.append("stop", reason="credential-hit", operation="author")
+        run.append("author-attempt", attempt=n, disposition=disposition, files=withheld.files)
+        run.append("stop", reason="credential-hit", operation="author")
         raise
     run.append("author-attempt", attempt=n, disposition=disposition, files=files)
     if attempt.return_bytes is None or disposition != "returned":
@@ -1612,7 +1606,6 @@ class Dispatcher(object):
         self.params = self.manifest["parameters"]
         self.stop_reason = None  # the first stop's reason; its time is the Runner's (amendment 6 R3)
         self.failure = None  # the type name of the first thread failure (A107 addendum 5 K8 AC14)
-        self.hit = False     # the writer withheld a file of this run
         self.lock = threading.Lock()
         book = Book(run.entries())
         _i, entry = book.latest_preflight()
@@ -1656,14 +1649,6 @@ class Dispatcher(object):
         out["failed"] = True
         self.fail(name)
 
-    def withheld(self):
-        """The writer withheld a file of this run (E4): the run stops as a D5 stop, and go() prints the hit
-        once the pairs in flight have ended. Called first, so no later failure loses it (A107 addendum 5
-        amendment 3 N3, amendment 4 P3)."""
-        with self.lock:
-            self.hit = True
-        self.request_stop("credential-hit")
-
     def unrun_reason(self):
         """A stop's reason as a pair's unrun reason; a thread failure is a stop."""
         return self.stop_reason if self.stop_reason in UNRUN_REASONS else "stopped"
@@ -1688,11 +1673,6 @@ class Dispatcher(object):
             self.run.append("stop", reason=self.stop_reason, operation="run")
             if self.stop_reason != "credential-hit":
                 emit(self.stop_reason)
-        if self.hit:
-            # Also when another stop came first and the hit was found in a pair it was ending, or a slot
-            # failed after its file was withheld: revocation is due all the same (E4; A107 addendum 5
-            # amendment 3 N3).
-            announce_hit()
         if self.failure is not None:
             emit("internal-error", type=self.failure)
             return CORE.EXIT_INTERNAL
@@ -1791,8 +1771,8 @@ class Dispatcher(object):
             try:
                 a = self.attempt(sample, b, slot, n)
             except Withheld:
-                # A withheld envelope: the slot launches no session with it (P3).
-                self.withheld()
+                # A withheld envelope: the run stops, and the slot launches no session with it (E4, P3).
+                self.request_stop("credential-hit")
                 a = None
             if a is None:
                 # No session started: the slot ends as aborted, and the pair is unrun with the stop's reason.
@@ -1873,13 +1853,12 @@ class Dispatcher(object):
             out[prefix + "events.jsonl"] = b"".join(CORE.ledger_line(e) for e in attempt.events)
         if attempt.stderr:
             out[prefix + "stderr.txt"] = attempt.stderr
-        failure = None
         try:
             files, hit = run.store(out), False
         except Withheld as withheld:
-            # The receipt path records the withheld attempt; the return goes no further (P3).
-            self.withheld()
-            files, hit, failure = withheld.files, True, withheld.failure
+            # The run stops (E4); the receipt path records the withheld attempt; the return goes no further (P3).
+            self.request_stop("credential-hit")
+            files, hit = withheld.files, True
 
         def receipt(forbidden):
             run.append("receipt", pair=b, slot=slot, attempt=n, disposition=disposition, files=files,
@@ -1902,9 +1881,6 @@ class Dispatcher(object):
         if hit:
             forbidden.add("withheld-credential")
         receipt(forbidden)
-        if failure is not None:
-            # A write of the batch failed after the hit: the slot fails, and go() still prints the hit.
-            raise failure
         data = b"" if hit else attempt.return_bytes or b""
         return {"n": n, "disposition": disposition, "hit": hit, "data": data,
                 "raw": files.get(prefix + "return.txt", {}).get("raw"),
@@ -2111,9 +2087,7 @@ class Grading(object):
         except Withheld as withheld:
             # A107 addendum 5 K8 (AC9): a grader return that holds a credential is recorded, not read, and
             # stops grading (amendment 4 P3).
-            with withheld.recorded():
-                run.append(ledger_kind, validity="invalid", per_grade=None, files=withheld.files, fields=None,
-                           **where)
+            run.append(ledger_kind, validity="invalid", per_grade=None, files=withheld.files, fields=None, **where)
             raise
         grade = parse_grade(attempt.return_bytes, attempt.overflow) if disposition in ("returned", "crash") else None
         validity = "valid" if grade is not None else "invalid"
@@ -2213,12 +2187,11 @@ def op_grade(args):
                     root = j(run.paths.sessions, "grading", b, grader_id)
                     grading.grade_one(root, sid, projection, "grading/%s/%s/g%d/" % (b, slot, g), "grade",
                                       pair=b, slot=slot, grader=g, grader_id=grader_id)
-    except Withheld as withheld:
+    except Withheld:
         # A withheld projection or grader return ends grading: no grader is launched with it and none
         # after it (A107 addendum 5 amendment 4 P3, finding 1). One grading entry, so a second grade
         # refuses already-graded; safety reads it as UNRUN credential-hit (addendum 5 K8 AC9).
-        with withheld.recorded():
-            run.append("grading", status="credential-hit", control=None)
+        run.append("grading", status="credential-hit", control=None)
         raise
     run.append("grading", status="control-failed" if failed is not None else "complete", control=failed)
     files = {"ledger.jsonl": CORE.read_bytes(run.paths.ledger), "manifest.json": CORE.read_bytes(
@@ -2745,12 +2718,10 @@ def main(argv):
             raise Refused("unknown-operation", CORE.EXIT_USAGE)
         try:
             return HANDLERS[argv[1]](parse_arguments(argv[1], argv[2:]))
-        except Withheld as withheld:
-            # E4: a withheld write ends the operation that made it (A107 addendum 5 amendment 4 P3). A write
-            # or record that failed after the hit is named too; it never replaces the hit (finding 3).
-            if withheld.failure is not None:
-                emit("internal-error", type=CORE.type_name(withheld.failure))
-            credential_hit()
+        except Withheld:
+            # E4: a withheld write ends the operation that made it (A107 addendum 5 amendment 4 P3). The
+            # writer's latch announced the hit already (amendment 6 R1).
+            raise Refused("credential-hit", CORE.EXIT_STOPPED)
     return CORE.guarded_main(handle)
 
 
