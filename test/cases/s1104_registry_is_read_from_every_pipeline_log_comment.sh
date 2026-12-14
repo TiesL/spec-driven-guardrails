@@ -4,6 +4,9 @@
 #
 # Green by design at the base head except the last assertion of the missing-record row (the evidence line is new).
 # The cleaner is the test adapter of the manager's duty (rr_cleaner in the fixture library); it only appends comments.
+# Last (A108 addendum 3, rule G): a table of Pipeline log headings, held to the one answer of pipeline-log-fields.sh (a heading it reads, the
+# reporter reads; a registry line under a heading it does not read ends the run incomplete with a note), two controls that must not block a
+# run (no registry line; a role report next to the real log), and a follow-on item whose record sits under a `## Pipeline log` heading.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -88,6 +91,70 @@ case "$plf" in *missing*|*"over the limit"*) fail "S1104 — a cleanup comment l
 printf '%s\n' 'dispatch: agent=a-9 role=QA stage=Test model=claude-sonnet-5-5' >> "$body"
 plf="$(PATH="$fakebin:$PATH" RR_COMMENT_BODY="$body" "$R/pipeline-log-fields.sh" 1401 2>&1)"
 case "$plf" in *missing*) ;; *) fail "S1104 control — a dispatch line without continued= was not reported next to the cleanup comments; the checker is not looking: $plf" ;; esac
+
+# --- A108 addendum 3, rule G: one heading rule for every reader; a registry the reporter cannot recognise is unread, not empty --------
+# The rule is the checker's own predicate (pipeline-log-fields.sh: optional white space, optional # marks, then "Pipeline log"). The table asks
+# the checker, through the same fake service, whether it finds a log in a comment with each heading; the reporter must read the record in that
+# comment exactly then, so that the next reader cannot drift. Under a heading the checker does not read, a comment of the login that holds a
+# registry line is an unread registry: the run ends incomplete, with a note, never complete with an empty registry.
+plf_found() { # issue -> 0 when pipeline-log-fields.sh finds a Pipeline log comment on the issue (the world is written first)
+  local msg
+  rr_world
+  msg="$(PATH="$W/bin:$PATH" "$R/pipeline-log-fields.sh" "$1" 2>&1)"
+  case "$msg" in *"no Pipeline log comment found"*) return 1 ;; esac
+  return 0
+}
+heads=('Pipeline log' '## Pipeline log' '  Pipeline log' '#Pipeline log' '### Pipeline log (cleanup, session S-x)' $'\tPipeline log'
+  'Pipeline log (cleanup, session S-x)' 'Pipeline logs' '**Pipeline log**' 'Log' 'pipeline log' 'Pipeline Log' '# # Pipeline log')
+wants=(read read read read read read read read unread unread unread unread unread)
+for i in "${!heads[@]}"; do
+  H="${heads[$i]}"; want="${wants[$i]}"; N=$((1450 + i)); hq="'${H//$'\t'/<TAB>}'"
+  rr_issue "$N" open; rr_pr $((160 + i)) closed yes "feature/$N-x" main
+  hc="$(rr_clone_in "$W/scan-h$i" c)"
+  rr_comment "$N" "$H" "$(recline "$N" "$hc")"
+  if plf_found "$N"; then oracle=read; else oracle=unread; fi
+  [ "$oracle" = "$want" ] || fail "S1104 control — pipeline-log-fields.sh answers '$oracle' for the heading $hq, the table expects '$want'"
+  rr_run --session "$MGR" --scan "$W/scan-h$i" "$N"
+  expect_rc 0 "S1104 heading $hq"
+  if [ "$oracle" = read ]; then
+    expect_result complete "S1104 the heading $hq is a Pipeline log for pipeline-log-fields.sh, so it is one for the reporter"
+    expect_due "$hc" "S1104 the record in a comment headed $hq is read: the reporter reads every heading the checker reads"
+  else
+    expect_result incomplete "S1104 the heading $hq is no Pipeline log for pipeline-log-fields.sh: a registry line under it is an unread registry, not an empty one"
+    grep -qF -- "#$N" <<<"$err" || fail "S1104 — the heading $hq: the note does not name issue #$N (stderr: $(printf '%s' "$err" | head -n 2))"
+  fi
+done
+
+# controls: an issue with no registry line reads as today whatever its headings are, and a role report that quotes a resource: line next to
+# the real log blocks no run (the rule is per issue); the quoted record is unread, so its clone reads unrecorded, which fails toward keep
+rr_issue 1470 open
+rr_comment 1470 'Log' 'nothing to record here' 'dispatch: agent=a-1 role=QA stage=Test model=claude-sonnet-5-5 continued=no rule=OR13 tokens=1k tools=1'
+rr_run --session "$MGR" 1470
+expect_rc 0 "S1104 an issue with no registry line"
+expect_result complete "S1104 a comment under an unrecognised heading that holds no registry line leaves the registry empty, as before"
+rr_issue 1471 open; rr_pr 171 closed yes feature/1471-x main
+q1="$(rr_clone_in "$W/scan-h-ctl" q1)"; q2="$(rr_clone_in "$W/scan-h-ctl" q2)"
+rr_log 1471 "$(recline 1471 "$q1")"
+rr_comment 1471 'QA report' "$(recline 1471 "$q2")"
+rr_run --session "$MGR" --scan "$W/scan-h-ctl" 1471
+expect_result complete "S1104 a role report that quotes a resource: line next to the real log blocks no run"
+expect_due "$q1" "S1104 the record in the recognised log is read"
+expect_unrecorded "$q2" "S1104 the record quoted under another heading is unread: the clone reads unrecorded"
+
+# a follow-on item that records the clone under a ## Pipeline log heading holds it: no due line, and the manager removes nothing
+SCH="$W/scan-hold"
+rr_issue 1472 open; rr_pr 172 closed yes feature/1472-x main
+rr_issue 1473 open; rr_pr 173 open no feature/1473-x main
+hold="$(rr_clone_in "$SCH" hold)"
+rr_log 1472 "$(recline 1472 "$hold")"
+rr_comment 1473 '## Pipeline log' "$(recline 1473 "$hold")"
+rr_run --session "$MGR" --scan "$SCH" 1472 1473
+expect_result complete "S1104 the report of the follow-on world"
+l="$(rr_verdict "$hold")"
+case "$l" in *"keep $hold item=#1473 reason="*not-due*) ;; *) fail "S1104 — the open follow-on item's record under a ## Pipeline log heading is unread: no keep ... not-due line for the clone: $l" ;; esac
+if grep -q '^due ' <<<"$l"; then fail "S1104 — a due line names a clone that an open follow-on item holds (its record sits under a ## Pipeline log heading): $(grep '^due ' <<<"$l" | head -n 1)"; fi
+SCRATCH="$SCH" rr_cleaner "$MGR" 1472 1473
+[ -d "$hold" ] || fail "S1104 — the manager removed a clone that an open follow-on item holds (its record sits under a ## Pipeline log heading)"
 
 leak_dir_empty "$LEAK" "S1104"
 test_done
