@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# S1101 — a closed-unmerged resource comes with an at-stake line (clone and worktree) and a ready-to-complete suggest line (every kind); one decision URL covers a group; a disposition still waives no data-loss check (#1065 AC3; A108 D5 and addendum 1 M8)
+# S1101 — a closed-unmerged resource comes with an at-stake line (clone and worktree) and a ready-to-complete suggest line (every kind); one decision URL covers a group; a disposition still waives no data-loss check, not even for a role clone inside the clone, and only a decision that is an https URL makes a disposition (#1065 AC3; A108 D5, addendum 1 M8, addendum 2 N9)
 # Covers: F89
 #
 # World: issue 1101 closed with its PR closed unmerged. A clone with two commits on no ref, a dirty tree and a stash
 # entry; a clone whose commit a remote head holds; a clone held by a remote head and by a merged PR head; a linked
 # worktree with one unpushed commit; a scratch directory; two clones one decision URL covers; a dirty clone with a
-# valid disposition; and (last) a stash record. Not asserted: the order of the at-stake and suggest lines among
-# themselves, the spelling of the placeholders inside the angle brackets, and the order of held-by entries.
+# valid disposition; and a stash record. Then (A108 addendum 2): a clean clone whose launcher-made role clone holds a
+# commit nothing else holds, with and without a valid disposition (the clone's own at-stake line is unchanged); clones
+# whose disposition line is no disposition because its decision is the printed placeholder `<URL>` (the suggest line
+# with only its action filled in), `TBD`, an http URL or `none`; and stash records with a placeholder and with an https
+# decision. Not asserted: the order of the at-stake and suggest lines among themselves, the spelling of the
+# placeholders inside the angle brackets, and the order of held-by entries.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -153,6 +157,74 @@ rr_run --session "$RR_SESSION" 1111
 expect_keep "$sha" closed-unmerged "S1101 a stash record without a disposition"
 [ -z "$(rr_attached "$sha" at-stake)" ] || fail "S1101 — a stash record got an at-stake line"
 expect_suggest "$sha" "S1101 a stash record gets the suggest line only"
+
+# --- A108 addendum 2 (N9): a role clone inside the clone is part of it; a closed-unmerged clone still names its work ----
+rc1="$(rr_clone rc1)"; rr_record 1101 clone "$rc1" item
+rcl1="$(rr_role_clone "$rc1" 1101 Developer)"; rr_role_commit "$rcl1"   # a commit that only the role clone holds
+[ -d "$rcl1/.git" ] || fail "S1101 — the fixture could not make a role clone"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1101
+expect_keep "$rc1" closed-unmerged "S1101 a clone whose role clone holds a commit, and no disposition"
+expect_keep "$rc1" role-clone:local-commits "S1101 the commit that only the role clone holds is named, next to closed-unmerged"
+expect_atstake "$rc1" 0 no 0 "S1101 the at-stake line counts the pipeline clone itself, as before (a clean clone at a remote head)"
+expect_suggest "$rc1" "S1101 a closed-unmerged clone with a role clone still gets the suggest line"
+rr_log 1101 "resource-disposition: path=$rc1 disposition=discard decision=$URL"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1101
+expect_keep "$rc1" role-clone:local-commits "S1101 a valid disposition waives no data-loss check of the role clone either"
+expect_keep_not "$rc1" closed-unmerged "S1101 a covered clone is no longer closed-unmerged"
+for k in at-stake suggest evidence; do
+  [ -z "$(rr_attached "$rc1" "$k")" ] || fail "S1101 — a $k line follows a keep line that is not closed-unmerged: $(rr_attached "$rc1" "$k")"
+done
+
+# --- a disposition needs a real decision: a placeholder, or a value that is no https URL, is no disposition (review r1 finding 3) ---
+mkbad() { # name disposition decision -> $p: a clean clone of issue 1101 whose only disposition line carries exactly that decision value
+  p="$(rr_clone "$1")"; rr_record 1101 clone "$p" item
+  rr_log 1101 "resource-disposition: path=$p disposition=$2 decision=$3"
+}
+pu="$(rr_clone pd-url)"; rr_record 1101 clone "$pu" item              # its disposition line is made from the suggest line below
+mkbad pd-tbd   archive:archive/1101-x TBD;                       pd_tbd="$p"
+mkbad pd-http  patch:patch/1101-x.diff http://example.invalid/x; pd_http="$p"
+mkbad pd-none  discard none;                                     pd_none="$p"
+mkbad pd-ok    discard "$URL";                                   pd_ok="$p"     # control: an https URL
+mkbad pd-rev   '<archive:<ref>|patch:<path>|discard>' "$URL";    pd_rev="$p"    # control: the action is still the placeholder
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1101
+s="$(rr_attached "$pu" suggest)"
+if [ -z "$s" ]; then
+  fail "S1101 — no suggest line for the clean closed-unmerged clone; the half-filled paste check cannot run"
+else
+  body="${s#suggest resource-disposition: }"; half="resource-disposition:"
+  set -f
+  for w in $body; do
+    case "$w" in
+      disposition=*) half="$half disposition=discard" ;;   # the action is filled in; decision=<URL> is left as it was printed
+      *) half="$half $w" ;;
+    esac
+  done
+  set +f
+  case "$half" in *"decision=<"*) ;; *) fail "S1101 — the suggest line has no decision placeholder to leave in place: $s" ;; esac
+  rr_log 1101 "$half"
+  rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1101
+  expect_keep "$pu" closed-unmerged "S1101 the suggest line with only its action filled in still holds the placeholder decision=<URL>: no disposition"
+fi
+expect_keep "$pd_tbd" closed-unmerged "S1101 decision=TBD is no disposition"
+expect_keep "$pd_http" closed-unmerged "S1101 an http (not https) decision is no disposition"
+expect_keep "$pd_none" closed-unmerged "S1101 decision=none is no disposition"
+for q in "$pu" "$pd_tbd" "$pd_http" "$pd_none"; do
+  expect_suggest "$q" "S1101 a clone whose disposition line is no disposition keeps its suggest line"
+done
+expect_due "$pd_ok" "S1101 control: the same line with an https URL is a disposition"
+expect_keep "$pd_rev" closed-unmerged "S1101 control: a disposition whose action is still the placeholder stays no disposition"
+
+# the same for a stash record: a placeholder decision leaves it unprotected, a real URL protects it
+echo t >> "$MAIN/f"; "$G" -C "$MAIN" stash -q; sha2="$("$G" -C "$MAIN" rev-parse refs/stash)"
+echo u >> "$MAIN/f"; "$G" -C "$MAIN" stash -q; sha3="$("$G" -C "$MAIN" rev-parse refs/stash)"
+rr_record 1111 stash "$sha2" item
+rr_record 1111 stash "$sha3" item
+rr_log 1111 "resource-disposition: path=$sha2 disposition=discard decision=<URL>"
+rr_log 1111 "resource-disposition: path=$sha3 disposition=discard decision=$URL"
+rr_run --session "$RR_SESSION" 1111
+expect_keep "$sha2" closed-unmerged "S1101 a stash record whose decision is the placeholder is no disposition"
+expect_keep "$sha2" stash "S1101 the stash stays unprotected with a placeholder decision"
+expect_due "$sha3" "S1101 control: a stash record with an https decision is covered"
 
 leak_dir_empty "$LEAK" "S1101"
 test_done

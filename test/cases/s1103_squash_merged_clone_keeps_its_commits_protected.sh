@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# S1103 — a clone whose commits are exactly a squash-merged PR's head is not local-commits once the WIP ref and the PR branch are deleted; any other commit still is; the running clone's own record is kept with reason self (#1065 AC14, AC4; A108 D3, addendum 1 M8)
+# S1103 — a clone whose commits are exactly a squash-merged PR's head is not local-commits once the WIP ref and the PR branch are deleted; any other commit still is, a launcher-made role clone's commit included; a merged PR's head counts only in a clone of the reporter checkout's own origin; the running clone's own record is kept with reason self (#1065 AC14, AC4; A108 D3, addendum 1 M8, addendum 2 N9)
 # Covers: F89
 #
 # The merged PR head is created on the fixture origin the way GitHub keeps it, as refs/pull/<n>/head (a push of the
 # clone's HEAD to that ref); the PR branch and the WIP ref are never created in order A and are deleted in order B.
-# Every record has the running session as its owner, so only the commit check decides. Not asserted: the order
-# of reasons beyond tokens, and the wording of the note for a rejected record.
+# Every record has the running session as its owner, so only the commit check decides. Last (A108 addendum 2): role
+# clones the launcher made inside merged-PR-head clones (clean, with a commit nothing holds, with a commit fetched
+# into refs/remotes/codex-role/*, with a commit a remote head, the WIP branch or a merged PR head holds) and clones of
+# a second repository whose only unmerged work is held by a PR ref that another repository's merged PR shares a number
+# with. Not asserted: the order of reasons beyond tokens, and the wording of the note for a rejected record.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -84,6 +87,59 @@ rr_rawrec 1311 "kind=clone path=$SCRATCH session=$RR_SESSION item=#1311 scope=it
 rr_run --cwd "$self" --session "$RR_SESSION" --scan "$SCRATCH" 1311
 expect_rejected_not_due "$self/inner" "S1103 a record inside the checkout is still rejected"
 expect_rejected_not_due "$SCRATCH" "S1103 a record that contains the checkout is still rejected"
+
+# --- A108 addendum 2 (N9): the commits of a launcher-made role clone inside a squash-merged clone are protected the same way ---
+# The role clone is made as the launcher makes it; a commit of its own is "fetched" the way the supervisor does when a child ends.
+mkr() { # issue name pr -> a recorded clone (own session) with two commits that merged PR <pr>'s head holds; its role clone is in $r
+  mkc "$1" "$2"; rr_pr_head "$p" "$3"; r="$(rr_role_clone "$p" "$1" Review)"
+  [ -d "$r/.git" ] || fail "S1103 — the fixture could not make a role clone for $2"
+}
+rr_issue 1320 open; rr_pr 120 closed yes feature/1320-a main; mkr 1320 rl-clean 120;   rl_clean="$p"
+rr_issue 1321 open; rr_pr 121 closed yes feature/1321-a main; mkr 1321 rl-commit 121;  rl_commit="$p"; rr_role_commit "$r"
+rr_issue 1322 open; rr_pr 122 closed yes feature/1322-a main; mkr 1322 rl-fetched 122; rl_fetched="$p"; rr_role_commit "$r"; rr_role_fetch "$p" "$r"
+rr_issue 1323 open; rr_pr 123 closed yes feature/1323-a main; mkr 1323 rl-pushed 123;  rl_pushed="$p"; rr_role_commit "$r"; rr_role_fetch "$p" "$r"
+"$G" -C "$p" push -q origin "$(rr_head "$r"):refs/heads/wip/1323-a"                     # a remote head now holds the role clone's commit
+rr_issue 1324 open; rr_pr 124 closed yes feature/1324-a main; mkr 1324 rl-ff 124;      rl_ff="$p"; rr_role_commit "$r"; rr_role_fetch "$p" "$r"
+"$G" -C "$p" merge -q --ff-only "$(rr_head "$r")" && rr_push_ref "$p" wip/1324-a        # merged into the WIP branch and pushed
+rr_issue 1325 open; rr_pr 125 closed yes feature/1325-a main; mkr 1325 rl-prhead 125;  rl_prhead="$p"; rr_role_commit "$r"; rr_role_fetch "$p" "$r"
+rr_pr_head "$p" 125 "$(rr_head "$r")"                                                   # the merged PR's head is the role clone's commit
+
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1320 1321 1322 1323 1324 1325
+expect_rc 0 "S1103 role clones"
+expect_result complete "S1103 role clones: every probe could run"
+expect_no_unsupported "S1103 role clones"
+expect_due "$rl_clean" "S1103 control: a clean role clone inside a clone that a merged PR head holds is no reason"
+expect_keep "$rl_commit" role-clone:local-commits "S1103 a commit only a role clone holds is on no remote head and in no merged PR head"
+expect_keep_not "$rl_commit" local-commits "S1103 the word is the role clone's: the clone's own commits are all preserved"
+no_unverifiable "$rl_commit" "S1103 a role clone's commit is no reason to call a probe unreadable"
+expect_keep "$rl_fetched" role-clone:local-commits "S1103 a commit fetched into refs/remotes/codex-role/* and merged nowhere is not preserved"
+expect_due "$rl_pushed" "S1103 control: a role clone's commit that a remote head holds is preserved"
+expect_due "$rl_ff" "S1103 control: a role clone's commit merged into the WIP branch and pushed is preserved"
+expect_due "$rl_prhead" "S1103 control: a role clone's commit that a merged PR head holds is preserved"
+for q in "$rl_clean" "$rl_commit" "$rl_fetched" "$rl_pushed" "$rl_ff" "$rl_prhead"; do [ -e "$q" ] || fail "S1103 — the reporter removed $q"; done
+# after the WIP ref is deleted (the squash merge's branch deletion), the commit that only a role clone and a codex-role ref hold is on no ref again
+rr_origin_ref_delete refs/heads/wip/1323-a
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1320 1321 1322 1323 1324 1325
+expect_result complete "S1103 role clones, the WIP ref deleted"
+expect_keep "$rl_pushed" role-clone:local-commits "S1103 after the remote head is deleted the role clone's commit is on no ref again"
+expect_due "$rl_prhead" "S1103 the merged PR head still holds the role clone's commit after the WIP ref is deleted"
+
+# --- review r1 finding 4: a merged PR of this repository preserves nothing in a clone of another repository -------------------
+# The reporter reads which PR numbers merged from its own repository; refs/pull/<n>/head of the clone's own origin is a
+# different repository's PR <n>. Only a clone whose origin is the reporter checkout's origin may count a merged PR's head.
+"$G" clone -q --bare "$ORIGIN" "$W/other.git" 2>/dev/null
+mkother() { # issue name pr ref -> a recorded clone of the other repository; its one commit beyond main is held only by <ref> of that repository
+  p="$SCRATCH/$2"; "$G" clone -q "$W/other.git" "$p" 2>/dev/null; "$G" -C "$p" checkout -q -b "wip/726-$2"
+  rr_record "$1" clone "$p" item; rr_commit "$p" only-here; "$G" -C "$p" push -q origin "HEAD:$4"
+}
+rr_issue 1326 open; rr_pr 126 closed yes feature/1326-a main; mkother 1326 mm-pr 126 refs/pull/126/head;      mm_pr="$p"
+rr_issue 1327 open; rr_pr 127 closed yes feature/1327-a main; mkother 1327 mm-head 127 refs/heads/wip/1327-a; mm_head="$p"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1326 1327 1301
+expect_result complete "S1103 another repository's clones"
+expect_keep "$mm_pr" local-commits "S1103 a merged PR 126 of this repository does not preserve what another repository's refs/pull/126/head holds"
+no_unverifiable "$mm_pr" "S1103 a clone of another repository is no reason to call a probe unreadable"
+expect_due "$mm_head" "S1103 control: a remote head of the clone's own origin holds the commit, whichever repository that is"
+expect_due "$a" "S1103 control: the clone of this repository's origin still counts the merged PR's head"
 
 leak_dir_empty "$LEAK" "S1103"
 test_done

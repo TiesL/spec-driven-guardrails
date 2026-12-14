@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1105 — the manager's cleanup after the merge, on fixtures: report, removal of exactly what is due and unheld, a second report with no unheld due line, nothing left in the temporary directory, and every hold kept (#1065 AC6, AC9, AC12; A108 addendum 1 M5, M8)
+# S1105 — the manager's cleanup after the merge, on fixtures: report, removal of exactly what is due and unheld, a second report with no unheld due line, nothing left in the temporary directory, and every hold kept, the work in a role clone inside a clone and a record of the same directory under another spelling included (#1065 AC6, AC9, AC12; A108 addendum 1 M5, M8, addendum 2 N9)
 # Covers: F89, F90
 #
 # The manager is the harness rr_cleaner (the test adapter of M5): it runs the reporter from the main checkout,
@@ -10,7 +10,11 @@
 # squash-merged clone, closed-unmerged without and with a valid disposition, a resource of an ended foreign session,
 # a path removed by hand, a release-branch item (the child's own session removes its scope=item scratch at its merge;
 # the pipeline clone, a scope=release record, waits for the release PR), unrecorded paths, an incomplete report, the
-# manager's own clone and a running pipeline. Not asserted: the wording of the cleanup comment beyond its lines.
+# manager's own clone and a running pipeline. Last (A108 addendum 2 and review round 1): a merged clone with a clean
+# launcher-made role clone (removed whole) and one with an edited role clone (kept, the file still on disk), and one
+# clone recorded under two spellings (a link to the scan directory and its own path) for a merged item and an open
+# follow-on item, in both orders (never removed), and for two merged items (removed once). Not asserted: the wording
+# of the cleanup comment beyond its lines.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -169,6 +173,89 @@ expect_keep "$mgr" self "S1105 the clone the manager runs in is kept, never due"
 expect_keep "$runp" not-due "S1105 a running pipeline (its PR is open) is kept"
 [ -z "$CLN_REMOVED" ] || fail "S1105 — the manager removed the clone it runs in or a running pipeline: $CLN_REMOVED"
 there "$mgr" "the manager's own clone"; there "$runp" "a running pipeline's clone"
+
+# --- A108 addendum 2 (N9): a role clone goes with the pipeline clone that holds it, and holds the pipeline clone back when it has work ---
+rr_issue 1540 open; rr_pr 190 closed yes feature/1540-x main
+mkc 1540 rc-clean "$PIPE"; rc_clean="$p"; rcl_clean="$(rr_role_clone "$rc_clean" 1540 Developer)"
+rr_issue 1541 open; rr_pr 191 closed yes feature/1541-x main
+mkc 1541 rc-dirty "$PIPE"; rc_dirty="$p"; rcl_dirty="$(rr_role_clone "$rc_dirty" 1541 Developer)"; rr_role_edit "$rcl_dirty"
+[ -d "$rcl_clean/.git" ] && [ -d "$rcl_dirty/.git" ] || fail "S1105 — the fixture could not make the role clones"
+rr_cleaner "$MGR" 1540 1541
+out="$CLN_BEFORE"
+expect_due "$rc_clean" "S1105 a merged clone whose role clone is clean is due"
+expect_keep "$rc_dirty" role-clone:dirty "S1105 a merged clone whose role clone holds an edit is kept for it"
+expect_keep_not "$rc_dirty" active:owner-unverified "S1105 the merge lifts the owner clause; only the role clone's work keeps the clone"
+in_removed "$rc_clean" "a due clone is removed whole, its role clone with it"
+gone "$rc_clean" "a due clone is removed whole, its role clone with it"
+gone "$rcl_clean" "the role clone of a removed clone"
+not_removed "$rc_dirty" "a clone whose role clone has unsaved work"
+there "$rc_dirty" "a clone whose role clone has unsaved work"
+there "$rcl_dirty/f" "the role clone's own edited file"
+grep -q 'edit' "$rcl_dirty/f" || fail "S1105 — the edit in the role clone is gone"
+out="$CLN_AFTER"
+expect_result complete "S1105 the report after the role-clone pass"
+expect_keep "$rc_dirty" role-clone:dirty "S1105 the report after the pass still lists the clone kept for its role clone's edit"
+rr_git_bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
+[ -z "$rr_git_bad" ] || fail "S1105 — a role clone was read through a git write or fetch: $(printf '%s' "$rr_git_bad" | head -n 2 | tr '\n' '|')"
+expect_no_witness "S1105 role clones"
+
+# --- review r1 finding 2: two records of one directory under two spellings give one verdict, the strictest ---------------
+# $W/alias-scratch is a link to the scan directory (as /tmp is to /private/tmp): the same clone is recorded by its link spelling
+# for a merged item (due) and by its own spelling for an open follow-on item (keep), and the other way round.
+ln -s "$SCRATCH" "$W/alias-scratch"
+canon_of() { # path -> its physical path; a directory that is gone is read through its parent, so a verdict can be judged after a removal
+  local d b
+  if [ -d "$1" ] && ( cd -P "$1" 2>/dev/null && pwd ); then return 0; fi
+  d="$(dirname "$1")"; b="$(basename "$1")"
+  ( cd -P "$d" 2>/dev/null && printf '%s/%s\n' "$(pwd)" "$b" ) || printf '%s\n' "$1"
+}
+due_vs_keep() { # desc -> a failure when a due line of $out names a directory that a keep line also names, under any spelling
+  local l q k cq ck
+  while IFS= read -r l; do
+    q="${l#due }"; q="${q%% item=#*}"; cq="$(canon_of "$q")"
+    while IFS= read -r k; do
+      k="${k#keep }"; k="${k%% item=#*}"; ck="$(canon_of "$k")"
+      [ "$cq" != "$ck" ] || fail "S1105 — $1: a due line names $q and a keep line names $k, the same directory"
+    done < <(grep '^keep ' <<<"$out")
+  done < <(grep '^due ' <<<"$out")
+}
+keep_for_dir() { # dir token desc -> a failure unless some keep line of $out names this directory, under any spelling, with that reason
+  local k kp cdir; cdir="$(canon_of "$1")"
+  while IFS= read -r k; do
+    kp="${k#keep }"; kp="${kp%% item=#*}"
+    if [ "$(canon_of "$kp")" = "$cdir" ] && rr_has_reason "$k" "$2"; then return 0; fi
+  done < <(grep '^keep ' <<<"$out")
+  fail "$3 — no keep line with reason $2 names $1 under any spelling"
+}
+AL="$W/alias-scratch"
+# Each world has its own pass: a removal through one spelling leaves the other record of that directory unreadable, which
+# would end the next report incomplete and hide a removal that the same bug makes in the next world.
+# (a) due by the link spelling (merged item), kept by the directory's own spelling (open follow-on item)
+rr_issue 1550 open; rr_pr 192 closed yes feature/1550-x main; rr_issue 1551 open; rr_pr 193 open no feature/1551-x main
+pa1="$(rr_clone pa1)"; rr_record 1550 clone "$AL/pa1" item "$PIPE"; rr_record 1551 clone "$pa1" item "$PIPE"
+rr_cleaner "$MGR" 1550 1551
+out="$CLN_BEFORE"
+expect_result complete "S1105 the report of the alias world (a)"
+keep_for_dir "$pa1" not-due "S1105 (a) the open follow-on item holds the clone (recorded by its own spelling; the merged item by the link)"
+due_vs_keep "(a) a record of the merged item by the link and a record of the open follow-on item"
+there "$pa1" "(a) a clone that the open follow-on item holds, recorded under two spellings"
+not_removed "$pa1" "(a) a clone that the open follow-on item holds"; not_removed "$AL/pa1" "(a) a clone that the open follow-on item holds"
+# (b) due by the directory's own spelling, kept by the link spelling
+rr_issue 1552 open; rr_pr 194 closed yes feature/1552-x main; rr_issue 1553 open; rr_pr 195 open no feature/1553-x main
+pa2="$(rr_clone pa2)"; rr_record 1552 clone "$pa2" item "$PIPE"; rr_record 1553 clone "$AL/pa2" item "$PIPE"
+rr_cleaner "$MGR" 1552 1553
+out="$CLN_BEFORE"
+expect_result complete "S1105 the report of the alias world (b)"
+keep_for_dir "$pa2" not-due "S1105 (b) the open follow-on item holds the clone (recorded by the link; the merged item by its own spelling)"
+due_vs_keep "(b) a record of the merged item and a record of the open follow-on item by the link"
+there "$pa2" "(b) a clone that the open follow-on item holds, recorded under two spellings"
+not_removed "$pa2" "(b) a clone that the open follow-on item holds"; not_removed "$AL/pa2" "(b) a clone that the open follow-on item holds"
+# (c) control: both records are due, whatever the spelling; the clone is removed
+rr_issue 1554 open; rr_pr 196 closed yes feature/1554-x main; rr_issue 1555 open; rr_pr 197 closed yes feature/1555-x main
+pa3="$(rr_clone pa3)"; rr_record 1554 clone "$AL/pa3" item "$PIPE"; rr_record 1555 clone "$pa3" item "$PIPE"
+rr_cleaner "$MGR" 1554 1555
+gone "$pa3" "(c) control: two records of one directory that are both due remove it"
+case " $CLN_REMOVED " in *" $pa3 "*|*" $AL/pa3 "*) ;; *) fail "S1105 — (c) control: the clone that both records call due is not in the cleaner's removed set" ;; esac
 
 leak_dir_empty "$LEAK" "S1105"
 test_done

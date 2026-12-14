@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# S1102 — the owner clause of a foreign session's resource is lifted by exactly two facts, the item's PR merged into main (for scope=release: the release PR) or a valid disposition for that path, never by another line, and never in place of another check (#1065 AC4, AC12; A108 addendum 1 M3, M8)
+# S1102 — the owner clause of a foreign session's resource is lifted by exactly two facts, the item's PR merged into main (for scope=release: the release PR) or a valid disposition for that path (its decision an https URL), never by another line, and never in place of another check, the work in a launcher-made role clone inside the clone included (#1065 AC4, AC12; A108 addendum 1 M3, M8, addendum 2 N9)
 # Covers: F89
 #
 # World: every record has a foreign owner (session S-other, no agent=). Rows: the item PR merged into main (clone,
 # worktree, scratch: due); merged into a release branch, open, none, closed unmerged (kept, owner-unverified);
 # scope=release (due once the release PR merged into main, not-due while open); a valid disposition (due), and a
-# disposition for another path, without decision=, a pasted suggest line and one from a foreign login (kept); each
-# other check still keeps a lifted resource; a stash record; item=#12 against feature/123-x; after-merge: and
-# pipeline-done: lines; scope=pipeline. Not asserted: the order of reasons beyond the tokens, the wording of notes.
+# disposition for another path, without decision=, a pasted suggest line, one from a foreign login and one whose
+# decision is a placeholder (`<URL>`), `TBD` or an http URL (kept, owner-unverified, closed-unmerged); each
+# other check still keeps a lifted resource, among them (A108 addendum 2) the work in a role clone inside it: a dirty
+# one, one with a commit nothing else holds, one with a stash entry, one with a lock in its git directory (each kept for
+# its role-clone reason, the owner clause lifted) and a clean one (due); a stash record; item=#12 against
+# feature/123-x; after-merge: and pipeline-done: lines; scope=pipeline. Not asserted: the order of reasons beyond the
+# tokens, the wording of notes.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -57,6 +61,13 @@ rr_issue 1212 closed; rr_pr 32 closed no feature/1212-x main; fc 1212 h-suggest;
 rr_log 1212 "suggest resource-disposition: path=$h_s disposition=discard decision=$URL"
 rr_issue 1213 closed; rr_pr 33 closed no feature/1213-x main; fc 1213 h-foreign; h_f="$p"
 rr_forge 1213 "resource-disposition: path=$h_f disposition=discard decision=$URL"
+# 4b. a disposition whose decision is a placeholder, or a value that is no https URL, is no disposition (review r1 finding 3)
+rr_issue 1214 closed; rr_pr 34 closed no feature/1214-x main; fc 1214 h-placeholder; h_ph="$p"
+rr_log 1214 "resource-disposition: path=$h_ph disposition=discard decision=<URL>"
+rr_issue 1215 closed; rr_pr 35 closed no feature/1215-x main; fc 1215 h-tbd; h_tb="$p"
+rr_log 1215 "resource-disposition: path=$h_tb disposition=archive:archive/1215-x decision=TBD"
+rr_issue 1216 closed; rr_pr 36 closed no feature/1216-x main; fc 1216 h-http; h_ht="$p"
+rr_log 1216 "resource-disposition: path=$h_ht disposition=patch:patch/1216-x.diff decision=http://example.invalid/x"
 # 5. a lifted resource is still kept by every other check
 rr_issue 1220 open; rr_pr 40 closed yes feature/1220-x main; fc 1220 i-dirty; i_d="$p"; echo d >> "$i_d/f"
 rr_issue 1221 open; rr_pr 41 closed yes feature/1221-x main; fc 1221 i-commits; i_c="$p"; rr_commit "$i_c" unpushed
@@ -64,6 +75,13 @@ rr_issue 1222 open; rr_pr 42 closed yes feature/1222-x main; rr_pr 43 open no fe
 rr_issue 1223 open; rr_pr 44 closed yes feature/1223-x main; fc 1223 i-stash; i_t="$p"; echo s >> "$i_t/f"; "$G" -C "$i_t" stash -q
 rr_issue 1224 open; rr_pr 45 closed yes feature/1224-x main; fc 1224 i-lsof; i_l="$p"
 rr_issue 1225 open; rr_pr 46 closed yes feature/1225-x main; fc 1225 i-lock; i_k="$p"; : > "$i_k/.git/index.lock"
+# 5b. (A108 addendum 2, N9) a lifted resource is also kept by the work in a launcher-made role clone inside it; a clean one is no reason
+rr_issue 1241 open; rr_pr 51 closed yes feature/1241-x main; fc 1241 m-dirty;  m_d="$p"; r="$(rr_role_clone "$p" 1241 Developer)"; rr_role_edit "$r"
+rr_issue 1242 open; rr_pr 52 closed yes feature/1242-x main; fc 1242 m-commit; m_c="$p"; r="$(rr_role_clone "$p" 1242 Developer)"; rr_role_commit "$r"
+rr_issue 1243 open; rr_pr 53 closed yes feature/1243-x main; fc 1243 m-stash;  m_t="$p"; r="$(rr_role_clone "$p" 1243 Reviewer)"; rr_role_stash "$r"
+rr_issue 1244 open; rr_pr 54 closed yes feature/1244-x main; fc 1244 m-lock;   m_k="$p"; r="$(rr_role_clone "$p" 1244 Reviewer)"; rr_role_lock "$r" index.lock
+rr_issue 1245 open; rr_pr 55 closed yes feature/1245-x main; fc 1245 m-clean;  m_n="$p"; r="$(rr_role_clone "$p" 1245 Reviewer)"
+[ -d "$r/.git" ] || fail "S1102 — the fixture could not make a role clone"
 # 7. item=#12 is not lifted by a merged feature/123-x
 rr_issue 12 open; rr_pr 47 closed yes feature/123-x main; fc 12 j-item12; j_i="$p"
 # 8. after-merge: and pipeline-done: lines lift nothing (the PR of the item is open)
@@ -71,7 +89,7 @@ rr_issue 1230 open; rr_pr 77 open no feature/1230-x main; fc 1230 k-lines; k_l="
 # green control: the running session's own resource, merged into main, is due as before
 rr_issue 1240 open; rr_pr 48 closed yes feature/1240-x main; p="$(rr_clone own)"; rr_record 1240 clone "$p" item; own="$p"
 
-ISSUES="1201 1202 1203 1204 1205 1206 1207 1208 1210 1211 1212 1213 1220 1221 1222 1223 1224 1225 12 1230 1240"
+ISSUES="1201 1202 1203 1204 1205 1206 1207 1208 1210 1211 1212 1213 1214 1215 1216 1220 1221 1222 1223 1224 1225 1241 1242 1243 1244 1245 12 1230 1240"
 RR_LSOF_MODE=hit RR_LSOF_HIT="$i_l" rr_run --session "$RR_SESSION" --scan "$SCRATCH" $ISSUES
 expect_rc 0 "S1102"
 expect_result complete "S1102 every row is readable"
@@ -103,6 +121,10 @@ for q in "$h_p" "$h_n" "$h_s" "$h_f"; do
   expect_keep "$q" active:owner-unverified "S1102 a disposition that is not valid for this path lifts nothing"
   expect_keep "$q" closed-unmerged "S1102 and the path stays closed-unmerged"
 done
+for q in "$h_ph" "$h_tb" "$h_ht"; do   # the action is filled in, the decision is the printed placeholder, TBD, or an http URL
+  expect_keep "$q" active:owner-unverified "S1102 a half-filled disposition (decision is a placeholder or no https URL) lifts no owner clause"
+  expect_keep "$q" closed-unmerged "S1102 and the path stays closed-unmerged"
+done
 # 5.
 expect_keep "$i_d" dirty "S1102 a lifted dirty clone is kept"
 expect_keep_not "$i_d" active:owner-unverified "S1102 the owner clause is lifted for the dirty clone, only the dirty check keeps it"
@@ -116,6 +138,17 @@ expect_keep "$i_l" active:lsof "S1102 a lifted clone with a process in it is kep
 expect_keep_not "$i_l" active:owner-unverified "S1102 the owner clause is lifted for the clone with a process"
 expect_keep "$i_k" active:lock "S1102 a lifted clone with a lock file is kept"
 expect_keep_not "$i_k" active:owner-unverified "S1102 the owner clause is lifted for the clone with a lock file"
+# 5b. the same four checks for the work in a role clone inside the lifted clone
+expect_keep "$m_d" role-clone:dirty "S1102 a lifted clone whose role clone has an edited file is kept"
+expect_keep_not "$m_d" active:owner-unverified "S1102 the owner clause is lifted for the clone with a dirty role clone"
+expect_keep "$m_c" role-clone:local-commits "S1102 a lifted clone whose role clone holds a commit nothing else holds is kept"
+expect_keep_not "$m_c" active:owner-unverified "S1102 the owner clause is lifted for the clone with a role clone's commit"
+expect_keep "$m_t" role-clone:stash "S1102 a lifted clone whose role clone has a stash entry is kept"
+expect_keep_not "$m_t" active:owner-unverified "S1102 the owner clause is lifted for the clone with a role clone's stash entry"
+expect_keep "$m_k" role-clone:lock "S1102 a lifted clone with a lock in its role clone's git directory is kept"
+expect_keep_not "$m_k" active:lock "S1102 the lock of a role clone is no lock of the clone itself"
+expect_keep_not "$m_k" active:owner-unverified "S1102 the owner clause is lifted for the clone with a role clone's lock"
+expect_due "$m_n" "S1102 control: a lifted clone with a clean role clone is due"
 # 7.
 expect_keep "$j_i" not-due "S1102 item=#12 is not matched by the merged feature/123-x"
 expect_keep "$j_i" active:owner-unverified "S1102 so nothing is lifted for item=#12"
