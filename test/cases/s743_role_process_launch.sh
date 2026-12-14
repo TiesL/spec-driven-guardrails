@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S743 — A launch starts the role as one detached, routed process fed from a file, with no stdin stall (#716; AC1, AC2 mechanical half)
-# Covers: F75
+# Covers: F75, F91
 #
 # Seam: `role-process.sh launch` as a process, with PATH stubs for claude,
 # codex and gh, a recording copy of route-child.sh (and the real one for the
@@ -11,6 +11,9 @@
 # `model_reasoning_effort=<label>` as two arguments, `-m <id>` kept), `meta` holds `effort=<label>`
 # right after `model=`, and a missing or other value is a usage error (exit 2) checked before the
 # brief check, with nothing started and no run directory.
+# Amendment #1069 (F91; A69 addendum 5; Decision 86): the Claude child's argv holds
+# `--setting-sources project` exactly once, before the profile flags, and no attached
+# form; the Codex child's argv holds no `--setting-sources` in any form.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -73,6 +76,9 @@ grep -qx -- '--model' "$a" && grep -qx -- "$RP_CLAUDE_MODEL" "$a" || fail "S743/
   || fail "S743/claude-effort — the child's argv must hold --effort xhigh once, as two arguments: $(tr '\n' ' ' <"$a")"
 [ "$(sed -n 's/^effort=//p' "$RP_RUN/meta" | head -n 1)" = xhigh ] || fail "S743/meta-effort — meta has no effort=xhigh line"
 [ "$(grep -A1 '^model=' "$RP_RUN/meta" | sed -n 2p)" = effort=xhigh ] || fail "S743/meta-effort-after-model — effort= must be the line right after model= in meta"
+# #1069 (F91, A69 addendum 5): the Claude child loads only the project's settings
+d="$(rp_setting_sources_problem "$a")"
+[ -z "$d" ] || fail "S743/claude-setting-sources-project — the Claude child's argv must hold '--setting-sources project' once, before the profile flags: $d"
 [ "$a" != /dev/null ] && grep -q 'ROLE SESSION' "$a" && fail "S743/no-positional-prompt — the prompt text is in argv, not on stdin"
 for bad in --continue --last --fork-session fork; do
   [ "$a" != /dev/null ] && grep -qx -- "$bad" "$a" && fail "S743/never-$bad — the Claude child got $bad"
@@ -115,9 +121,10 @@ grep -qx -- "$RP_CODEX_MODEL" "$a" || fail "S743/codex-model — the model id is
 [ "$(awk '$0 == "-c" { getline; print }' "$a" | grep -c '^model_reasoning_effort=max$')" = 1 ] \
   || fail "S743/codex-effort — the Codex argv must hold '-c' then 'model_reasoning_effort=max' as two arguments: $(tr '\n' ' ' <"$a")"
 [ "$(sed -n 's/^effort=//p' "$RP_RUN/meta" | head -n 1)" = max ] || fail "S743/codex-meta-effort — meta has no effort=max line"
-for bad in --continue --last --fork-session fork resume -C --cd --sandbox; do
+for bad in --continue --last --fork-session fork resume -C --cd --sandbox --setting-sources; do
   [ "$a" != /dev/null ] && grep -qx -- "$bad" "$a" && fail "S743/codex-never-$bad — the Codex launch got $bad"
 done
+[ "$a" != /dev/null ] && grep -q -- '^--setting-sources=' "$a" && fail "S743/codex-never---setting-sources= — the Codex launch got an attached --setting-sources (#1069: Codex children are unchanged)"
 # A69 addendum 3: through codex-role-launch.sh, in the role clone, never in the invoking checkout
 [ "$(cat "$RP/stub/codex.1.cwd" 2>/dev/null)" = "$(rp_real "$RP_RUN/clone")" ] || fail "S743/codex-child-cwd-is-the-role-clone — the Codex child ran in '$(cat "$RP/stub/codex.1.cwd" 2>/dev/null)', not in <run>/clone"
 [ "$a" != /dev/null ] && [ "$(grep -cx -- '--add-dir' "$a")" = 1 ] && grep -qx -- '--ignore-rules' "$a" || fail "S743/codex-through-the-launcher — the Codex argv lacks the launcher's one --add-dir or its --ignore-rules"

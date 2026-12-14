@@ -99,6 +99,17 @@ printf '%s\n' "$@" >"$d/claude.$n.argv"
 if [ -t 0 ]; then : >"$d/claude.$n.stdin"; else cat >"$d/claude.$n.stdin"; fi
 pwd >"$d/claude.$n.cwd"
 env >"$d/claude.$n.env"
+# STUB_REJECT_FLAG (#1069 AC6): a CLI that does not know that option, as the real one
+# behaves: a usage error on stderr, nothing on stdout, exit 1, before any session output.
+if [ -n "${STUB_REJECT_FLAG:-}" ]; then
+  for a in "$@"; do
+    case "$a" in
+      "$STUB_REJECT_FLAG" | "$STUB_REJECT_FLAG"=*)
+        printf "error: unknown option '%s'\n" "$STUB_REJECT_FLAG" >&2
+        exit 1 ;;
+    esac
+  done
+fi
 if [ ! -s "$d/claude.$n.stdin" ]; then
   echo "Warning: no stdin data received in 3s, proceeding without it." >&2
 fi
@@ -403,6 +414,38 @@ rp_wait() {
 # rp_field <line> <name>: value of name=value in a space-separated line.
 rp_field() {
   printf '%s\n' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -n 1
+}
+
+# rp_setting_sources_problem <argv-file> (#1069 F91, A69 addendum 5): prints one line
+# when a Claude child's argv (one argument per line) does not carry the setting-sources
+# flag as decided: exactly one `--setting-sources`, its value `project` (Decision 86) as
+# the next argument, no attached `--setting-sources=...` form, and the pair before every
+# profile flag (`--permission-mode`, `--allowedTools`, `--disallowedTools`), so it is
+# never read as a value of a variadic list. Prints nothing when the argv is right.
+rp_setting_sources_problem() {
+  python3 -I - "$1" <<'PY'
+import sys
+try:
+    w = open(sys.argv[1], encoding="utf-8").read().split("\n")
+except OSError:
+    print("no argv recorded"); sys.exit(0)
+if w and w[-1] == "":
+    w.pop()
+attached = [a for a in w if a.startswith("--setting-sources=")]
+n = w.count("--setting-sources")
+if attached:
+    print("attached form %r" % attached[0][:60])
+elif n != 1:
+    print("--setting-sources appears %d times, expected once" % n)
+else:
+    i = w.index("--setting-sources")
+    v = w[i + 1] if i + 1 < len(w) else "<none>"
+    profile = [j for j, a in enumerate(w) if a in ("--permission-mode", "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools")]
+    if v != "project":
+        print("--setting-sources value is %r, expected 'project'" % v)
+    elif profile and i > min(profile):
+        print("--setting-sources project comes after a profile flag (%s)" % w[min(profile)])
+PY
 }
 
 # rp_claude_calls / rp_codex_calls: how many times the stub child started.

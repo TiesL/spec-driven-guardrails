@@ -3859,6 +3859,63 @@ Requirements:
 cap (#519, #520, epic #513); resources the pipeline neither creates nor
 records; a session-start or hook-driven removal.
 
+### F91 — A launched Claude role process loads only the project's settings, not the user's (issue #1069)
+
+**Serves:** #1069 AC1-AC8; maintainer Decisions 84, 85, 86 and 87 (2026-12-13).
+**Status: PROPOSED.** The source list is `project` only (Decision 86); the
+rejected alternative was `project,local`. The security trade-off in item 3 is
+accepted (Decision 85).
+
+A Claude child started by `role-process.sh` (F75, A69) loads every settings
+source today, including the maintainer's own `~/.claude/settings.json`. On
+2026-12-13 a user-level PreToolUse hook (the Caveman `shrink-hook`) rewrote a
+role's `git add PRD.md` into a command that no longer matched the role's
+permission profile, so `dontAsk` mode refused it and the role could not
+commit (#1065). The run's init event also showed user-level plugins loaded
+into the role child. A rewriting or blocking user hook on an adopter's machine
+would break role launches in the same way, and user-level allow rules can
+silently widen the profile the maintainer approved item by item (#716 D4).
+
+1. **Project sources only.** Every Claude child that `role-process.sh`
+   starts (`launch` and `resume`) gets `--setting-sources project` (Decision
+   86; `project,local` was rejected, so `.claude/settings.local.json` is
+   dropped too). User-level settings stop applying to the role child: permissions (allow, deny,
+   default mode), hooks, `env` and enabled plugins.
+2. **What still applies.** The role's permission profile
+   (`process-profiles.tsv`), the project's `.claude/settings.json` (the
+   linked `settings/session-hooks.json`, so `git-guardrails` still runs),
+   the `--settings` kill hook that `route-child.sh` adds where no project
+   hook is linked (A61 addendum 1), and managed settings. Together they are
+   the whole permission surface of a role child. Project `CLAUDE.md` and
+   built-in plugins still load too.
+3. **Disclosed trade-off.** User-level deny rules and user hooks no longer
+   protect role processes (accepted in Decision 85, with no launch warning).
+   `docs/model-routing.md` says so where it states the profile, and the
+   profile remains "prevents accidents, not a security boundary". The same
+   flag also keeps the user's `~/.claude/CLAUDE.md` and `~/.claude/rules`
+   (and user skills, agents, commands and user-scope MCP servers) from
+   reaching a role child (Planning's probe on 2.1.346), so anything a role
+   must follow has to be in its brief or the project's own files. This is
+   disclosed in the same place; no mechanism carries it (accepted in Decision
+   87: accept and disclose, no follow-up item, no `project,user`).
+   The same flag also keeps an `env` value set only in the user's or
+   `.claude/settings.local.json` `env` from reaching a role child (for example an
+   API key, a provider switch, a proxy or an extra `PATH` entry); such a value
+   belongs in the shell profile or the project's `.claude/settings.json`.
+4. **Version.** The flag needs a Claude Code version that accepts
+   `--setting-sources`; verified on 2.1.334 through 2.1.346, the version the
+   role processes run on 2026-12-13. A version that rejects the flag ends the
+   run as `failed` (the real CLI exits 1 before any session output), and
+   never runs the role with user settings.
+
+**Out of scope for F91:** Codex children (`codex-role-launch.sh`), the
+routing route and its checks in `route-child.sh` (which still never adds
+`--setting-sources` itself), in-session Agent-tool subagents, the
+maintainer's interactive sessions, claude.ai connectors and auto memory
+(neither comes from settings files; both unverified under the flag), any
+mechanism that carries user instructions into the child, and the permission
+profile rows themselves.
+
 ## Non-functional characteristics
 
 ### Security

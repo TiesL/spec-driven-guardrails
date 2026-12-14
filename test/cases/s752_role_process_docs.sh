@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S752 — The docs state what the Module does and does not do, item for item, and the launch example runs as written (#716; AC11, AC7 docs half, AC2 example)
-# Covers: F75
+# Covers: F75, F91
 #
 # Seam: docs/model-routing.md read through test/fixtures/role-process-docs.py
 # (one sentence must hold all terms of a statement, S709's rule), the rows
@@ -11,6 +11,18 @@
 # a profile block with a row dropped must not match. A61's single-definition
 # strings are guarded by S700 and S709 unchanged. Red on this head: the docs
 # have none of these statements.
+# Amendment #1069 (AC5; F91; A69 addendum 5): four more statements, each in one sentence and
+# each with its baseline paragraph and deletion control: the Claude child gets
+# `--setting-sources project` and loads only the project's settings; user-level deny rules and
+# hooks no longer apply; the user's `CLAUDE.md` and rules do not reach the child, so the brief
+# carries what the role must follow; the version requirement. Two pre-#1069 statements must be
+# gone ("user's and the project's settings", "no settings source is cut off"), with controls.
+# Amendment #1069 (AC5, AC3; A69 addendum 6, Review round 1 finding inherited-user-env): three more
+# statements, each one sentence with its baseline paragraph and deletion control: a variable named
+# under `env` in the user's or `.claude/settings.local.json` file is removed from a Claude role
+# child's environment even when the launching session holds it (`user-env-removed`); such a value
+# belongs in the shell profile or the project's `.claude/settings.json` (`user-env-belongs`); a
+# malformed source fails the run closed (`user-env-fail-closed`).
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -40,6 +52,11 @@ for label in $miss; do
   fail "S752/statement-$label — no sentence of docs/model-routing.md makes the '$label' statement"
 done
 grep -q 'model_provider="openai"' "$DOCS" || fail "S752/codex-direct-flag — the docs never write model_provider=\"openai\""
+# #1069 (F91, AC5; A69 addendum 5): the pre-#1069 statements that a Claude role child merges the user's
+# settings and that no settings source is cut off are gone
+for label in $(python3 -I "$DF" stale "$DOCS"); do
+  fail "S752/stale-$label — docs/model-routing.md still makes the pre-#1069 '$label' statement"
+done
 
 # preserved: the old sections stay
 grep -qx '## Who is routed' "$DOCS" || fail "S752/keeps-who-is-routed — the 'Who is routed' section is gone"
@@ -48,7 +65,7 @@ grep -q 'route-child.sh" claude -- claude -p' "$DOCS" || fail "S752/keeps-raw-wr
 
 # --- deletion controls on the synthetic baseline ---------------------------------------------------------------------------------
 [ -z "$(python3 -I "$DF" missing "$BASE")" ] || fail "S752/control-baseline-passes — the synthetic baseline fails its own checker: $(python3 -I "$DF" missing "$BASE" | tr '\n' ' ')"
-labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write"
+labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write setting-sources-project user-deny-hooks-dropped user-rules-in-brief setting-sources-version user-env-removed user-env-belongs user-env-fail-closed"
 k=0
 for label in $labels; do
   k=$((k + 1))
@@ -60,6 +77,14 @@ del paras[k]
 open(sys.argv[2], "w", encoding="utf-8").write("\n\n".join(paras))
 PY
   miss="$(python3 -I "$DF" missing "$RP/mutant.md")" && grep -qx "$label" <<<"$miss" || fail "S752/control-delete-$label — deleting the '$label' paragraph is not reported"
+done
+
+# stale-statement controls: the baseline has none; each stale sentence appended to it is reported
+[ -z "$(python3 -I "$DF" stale "$BASE")" ] || fail "S752/control-baseline-not-stale — the synthetic baseline holds a stale statement: $(python3 -I "$DF" stale "$BASE" | tr '\n' ' ')"
+for pair in "user-settings-merged|Claude merges the allow rules of the user's and the project's settings files with these items." \
+            "no-source-cut-off|Because no settings source is cut off, the project's hooks still run in every Claude child."; do
+  { cat "$BASE"; printf '\n%s\n' "${pair#*|}"; } >"$RP/stale.md"
+  grep -qx "${pair%%|*}" <<<"$(python3 -I "$DF" stale "$RP/stale.md")" || fail "S752/control-stale-${pair%%|*} — the appended stale sentence is not reported"
 done
 
 # --- the profile block against the profile file -------------------------------------------------------------------------------
