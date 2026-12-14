@@ -24768,7 +24768,7 @@ written, read or accepted; a cleanup session edits a comment; a force flag or
 `--remove` mode is added; the reporter writes anything; any of `ORCHESTRATOR.md`,
 `policy/`, the panel files or `CHANGES.md` changes in this PR.
 
-### A108 addendum 2 — Design N: a launcher-created role clone is part of the clone that holds it and is read without running its configuration; ordinary scratch locks stay pruned (#1065; Review round 1 finding `cleanup-prunes-nested-role-git-state`; amends A108 D6's lock-prune companion, its Facts and "Accepted residuals", addendum 1 M8 (S1100-S1103, S1105, S1106, S1112, S1114) and M10, the falsifying check and "Violated when") — Proposed 2026-12-14
+### A108 addendum 2 — Design N: a launcher-created role clone is part of the clone that holds it and is read without running its configuration; ordinary scratch locks stay pruned (#1065; Review round 1 finding `cleanup-prunes-nested-role-git-state`; amends A108 D6's lock-prune companion, its Facts and "Accepted residuals", addendum 1 M8 (S1100-S1103, S1105, S1112, S1114, and S740 outside its range) and M10, the falsifying check and "Violated when") — Proposed 2026-12-14
 
 Status: **Proposed**, Architect, Planning, 2026-12-14, fresh dispatch for one `design`-class
 Review finding (PR #1071, Review round 1, comment 7686093638, head 44b4e65). Append-only:
@@ -24885,8 +24885,11 @@ Vocabulary as in the `codebase-design` skill.
      same when they exist. Otherwise: `unverifiable:role-clone`.
    - Git runs as `git --git-dir=<view> --work-tree=<role clone> -c core.fsmonitor=false`,
      with `GIT_OPTIONAL_LOCKS=0` and with the location variables cleared that
-     `codex-role-launch.sh:20-28` refuses (`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`,
-     `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`).
+     `codex-role-launch.sh:20-28` also refuses (`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`,
+     `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`). The
+     launcher refuses further names (the `GIT_CONFIG*` family and `GIT_TEMPLATE_DIR`); they
+     redirect configuration, not location, and the reporter leaves them as its caller set
+     them, as in every git call it already makes.
    A role can still *select*, with `.gitattributes`, a filter driver that the user's own or
    the pipeline clone's configuration defines; it cannot define one. That is the exposure of
    every `git status` the user runs.
@@ -25100,8 +25103,10 @@ Each correction replaces only the clause named; everything else stands.
   `role-clone:local-commits`, `role-clone:stash`, `role-clone:lock` and
   `unverifiable:role-clone`, after `active:lock`.
 - **Addendum 1 M8:** "S1107, S1108, S1109, S1112 unchanged from D7" no longer holds for S1112,
-  which gains the arms of N9; S1100, S1101, S1102, S1103, S1105 and S1106 gain arms; S1114,
-  the spare, is used.
+  which gains the arms of N9; S1100, S1101, S1102, S1103 and S1105 gain arms; S1114, the
+  spare, is used. S740 (the #726 report-only witness, which M8 does not list) gains one arm,
+  and the last bullet of M8's fixture list ("S736-S740 ... should stay green unchanged")
+  reads: their existing assertions stay as they are. S1106 is not changed.
 - **Addendum 1 M10:** `role-resources.sh` gains about 55 lines (N4), and the probes gain the
   one of N10.
 - **Addendum 1 "Falsifying check" and "Violated when":** extended below; every earlier item
@@ -25149,10 +25154,22 @@ launcher's shape.
   with it. A second pipeline clone with a dirty role clone is not removed: the file is still
   on disk, the report after the pass still lists the clone kept with `role-clone:dirty`, and
   the harness cleaner's removed set excludes it.
-- **S1106** (read-only witness). Nothing under a role clone changes in any byte (a checksum
-  list of every file under the role clone, `.git/index` included, before and after), no
-  `index.lock` appears, and no git call in the shim's log has a role clone as `-C` or as
-  `--git-dir` (the view, under the reporter's box, is the only `--git-dir`).
+- **S740** (the #726 report-only witness; M8 does not list it, but it is the one scenario that
+  runs the reporter with a before/after snapshot, a git write denylist, a failing-`find` run
+  and a write-injection control, so the read-only claim for role clones belongs there). One
+  arm, added to its bundle as a new clone with its own record, so that no existing line of
+  the scenario changes: the clone holds four role clones, one clean, one dirty, one with a
+  lock in its own `.git` and one unreadable (a gitfile instead of `.git`). After the run, and
+  after the run with `RR_FIND_MODE=fail`: every file under every role clone has the same name
+  and checksum as before (`.git/index` included, so no lock appears or disappears and no
+  index is refreshed), no call in the shim's git log has a role clone as `-C` or as
+  `--git-dir` (the view, under the reporter's own box, is the only `--git-dir`), and
+  `rr_git_write_calls` reports nothing. The denylist controls at the top of S740 gain two
+  lines so that the witness can fail on the new call shape: `--git-dir=/x fetch origin` is
+  flagged, and `--git-dir=/x --work-tree=/y status --porcelain` is not. S1105 and S1106
+  already apply `rr_git_write_calls` to every git call of their runs (S1105 line 126, S1106
+  line 103), so with the extended normalizer a role clone that an S1105 arm reads is judged
+  there too; S1106 needs no arm of its own.
 - **S1114** (the spare, now used; `Covers: F89, F90`, and QA's report lists it so that
   `covers-apply.sh` adds it to the issue's Covers line). Title proposal: "a role clone made by
   the real Codex launcher is read by the reporter as part of the clone that holds it,
@@ -25235,7 +25252,7 @@ merge guard, `CHANGES.md` or any version is proposed.
 
 **Effort** (design share). This addendum: done. A further small step (about one hour) if the
 Reviewer disputes the view of N3 or the probe of N10 shows a false keep on a real role clone.
-QA: medium (S1114 new; arms in S1100, S1101, S1102, S1103, S1105, S1106 and S1112; three
+QA: medium (S1114 new; arms in S740, S1100, S1101, S1102, S1103, S1105 and S1112; three
 fixture additions). Developer: small to medium, about 55 lines [A] in `role-resources.sh` and
 nothing else. Reviewer: medium; the security trigger list applies (a reader of untrusted
 repositories on the removal path).
