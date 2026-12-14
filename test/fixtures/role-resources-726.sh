@@ -32,6 +32,7 @@ rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   RR_PATH="$W/bin:$PATH"
   : > "$FIX/calls.jsonl"; : > "$FIX/witness.jsonl"; : > "$FIX/unsupported.jsonl"
   : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"; : > "$FIX/find-calls.txt"; : > "$FIX/git-ctx.txt"
+  : > "$FIX/git-env.txt"; : > "$FIX/git-view.txt"   # #1065, A108 addendum 4: the shim's per-call configuration variables and per-view info entries
   RR_PRS=""; RR_ISSUES=""; RR_FAILURE=""
   RR_LOGIN="orch-maintainer"; RR_USER_FAIL=""; RR_FOREIGN_LOGIN="mallory"  # gh api user: login, failure (A68 Addendum 1)
   rr_clone_dirs=""
@@ -96,6 +97,10 @@ for f in sorted(fix.glob('foreign.*')):
 for f in sorted(fix.glob('comment.*')):   # #1065: further comments of the same login (the cleanup session's own; new comments only)
     n = f.name.split('.')[1]
     pages.setdefault(n, [[], []])[-1].append({'id': 4, 'body': f.open(newline='').read()})
+for f in sorted(fix.glob('fcomment.*')):   # #1065, A108 addendum 4: further comments of the foreign login, under the heading the caller chose
+    n = f.name.split('.')[1]
+    pages.setdefault(n, [[], []])[-1].append(
+        {'id': 5, 'login': os.environ['RR_FOREIGN_DATA'], 'body': f.open(newline='').read()})
 state = fix / 'issue-states'
 if state.exists():
     for line in state.read_text().split('\n'):
@@ -461,7 +466,7 @@ rr_case_folds() { # dir -> 0 when the volume of dir treats two spellings that di
   return $r
 }
 
-rr_ctx_reset() { : > "$FIX/git-ctx.txt"; }
+rr_ctx_reset() { : > "$FIX/git-ctx.txt"; : > "$FIX/git-env.txt"; : > "$FIX/git-view.txt"; }
 rr_ctx_calls() { # main leak [worktree...] -> one line a git call of the shim's log: own|view|foreign TAB subcommand TAB cwd, GIT_DIR and arguments
   # own: the working directory or -C names the reporter's checkout or a linked worktree of it. view: --git-dir (or GIT_DIR) lies under
   # the reporter's box (leak = the temporary directory it makes its box in). foreign: any other repository a call could read.
@@ -481,4 +486,47 @@ rr_ctx_calls() { # main leak [worktree...] -> one line a git call of the shim's 
       else if (dir != "") w = own(dir) ? "own" : "foreign"
       else w = own($1) ? "own" : "foreign"
       printf "%s\t%s\t%s\n", w, a[i], "cwd=" $1 " GIT_DIR=" $2 " " $4 }' "$FIX/git-ctx.txt"
+}
+
+# --- #1065 / A108 addendum 4 (rules X, H, U and L): the shim's environment and info logs, a foreign comment under a chosen heading ----
+# Additive: nothing above changes except rr_init and rr_ctx_reset (they also empty git-env.txt and git-view.txt) and rr_world (it also
+# serves the comments that rr_forge_comment writes). The shim modes scopeglobal and scopefail are described in role-resources-726-git.sh.
+
+rr_forge_comment() { # issue heading line... -> a further comment of the foreign login under the heading the caller chose (a new comment, never an edit)
+  local issue="$1" heading="$2" f; shift 2
+  RR_COMMENT_N=$(( ${RR_COMMENT_N:-0} + 1 ))
+  f="$FIX/fcomment.$issue.$RR_COMMENT_N"
+  { printf '%s\n\n' "$heading"; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } > "$f"
+  RR_ISSUES="$RR_ISSUES $issue"
+}
+
+rr_view_env() { # leak -> the lines of the shim's environment log (git-env.txt) of every call that names a git directory under leak: a view in the reporter's box
+  awk -F'\t' -v leak="$1" '
+    { n = split($1, a, " "); gd = ""
+      for (i = 1; i <= n; i++) {
+        if (a[i] ~ /^--git-dir=/) gd = substr(a[i], 11)
+        else if (a[i] == "--git-dir" && i < n) gd = a[i + 1]
+      }
+      if (gd != "" && index(gd, leak "/") == 1) print }' "$FIX/git-env.txt"
+}
+rr_view_env_bad() { # leak -> the lines of rr_view_env that do not carry the closed configuration of rule X; empty output: every call of a view is closed
+  # It adds GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_SYSTEM=/dev/null, GIT_CONFIG_NOSYSTEM=1 and GIT_ATTR_NOSYSTEM=1, and clears GIT_CONFIG_COUNT
+  # (not set, empty or 0), GIT_CONFIG_PARAMETERS and GIT_CONFIG (not set or empty).
+  rr_view_env "$1" | awk -F'\t' '
+    { ok = 1
+      for (i = 2; i <= NF; i++) v[substr($i, 1, index($i, "=") - 1)] = substr($i, index($i, "=") + 1)
+      if (v["GIT_CONFIG_GLOBAL"] != "/dev/null") ok = 0
+      if (v["GIT_CONFIG_SYSTEM"] != "/dev/null") ok = 0
+      if (v["GIT_CONFIG_NOSYSTEM"] != "1") ok = 0
+      if (v["GIT_ATTR_NOSYSTEM"] != "1") ok = 0
+      if (!(v["GIT_CONFIG_COUNT"] == "<unset>" || v["GIT_CONFIG_COUNT"] == "" || v["GIT_CONFIG_COUNT"] == "0")) ok = 0
+      if (!(v["GIT_CONFIG_PARAMETERS"] == "<unset>" || v["GIT_CONFIG_PARAMETERS"] == "")) ok = 0
+      if (!(v["GIT_CONFIG"] == "<unset>" || v["GIT_CONFIG"] == "")) ok = 0
+      if (!ok) print }'
+}
+rr_view_info_extra() { # leak -> what a view of the reporter's box held under its info directory besides exclude, one <git dir>:<name> a line (a link as info: <git dir>:info-is-a-link); empty output: nothing
+  awk -F'\t' -v leak="$1" '
+    index($1, leak "/") == 1 {
+      if ($2 == "link") print $1 ":info-is-a-link"
+      else { n = split($2, a, ":"); for (i = 2; i <= n; i++) if (a[i] != "exclude") print $1 ":" a[i] } }' "$FIX/git-view.txt" | sort -u
 }
