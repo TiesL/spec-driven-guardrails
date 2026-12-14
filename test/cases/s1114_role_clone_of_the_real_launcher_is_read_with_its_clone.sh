@@ -15,6 +15,10 @@
 # uploadpack), so that the empty result proves something. Last, role clones that the fixture makes in the launcher's shape
 # and then breaks (.git a gitfile; refs, objects or HEAD a link) read unverifiable:role-clone and end the run incomplete, while
 # a link at clone or at sdg-runs/<issue> to a directory outside the clone, and a clean role clone, give no reason.
+# (A108 addendum 3, rules T and R) The reporter runs from a second checkout of the project's origin, with the fake hosting service
+# answering that origin's URL (the clone it reads must share the repository of the checkout and of the service). After section 3 the
+# same settings are planted in the recorded clone's own .git/config, with the clone dirty so that they would have work to do: none may
+# run, the reasons and every byte of the clone stay as they were, and an unprotected git on a copy runs three of them (the control).
 # Not asserted: the order of reasons beyond the tokens, the number of git calls the reader makes, the wording of notes.
 set -uo pipefail
 # shellcheck disable=SC2154,SC2034
@@ -48,6 +52,15 @@ shape_ok() { # role-clone pipeline-clone desc -> a failure unless the role clone
 reasons_of() { rr_verdict "$1" | sed -n 's/.* reason=\([^ ]*\).*/\1/p'; }
 fired_markers() { local f out=""; for f in "$MARK"/fired-*; do [ -e "$f" ] && out="$out${f##*/} "; done; printf '%s' "$out"; }   # the marker files the planted scripts wrote
 
+# (#1065, A108 addendum 3, rules T and R) The reporter runs in its own repository, and the repository that the hosting service answers for must
+# be the one its checkout and the clone it reads share. The project of this case has its own origin (the bare remote of the launcher's fixture),
+# so the reporter runs from a second checkout of that origin, with the fake service answering that origin's URL, not from the main checkout of
+# the other fixture world; the runs over the clones of the other world (section 4) keep that checkout and the default answer.
+REPCO="$W/reporter-co"
+PURL="$RP/remote.git"
+"$G" clone -q --branch main "$PURL" "$REPCO" 2>/dev/null || { fail "S1114 — the fixture could not clone the project's origin for the reporter"; test_done; }
+rr_run_p() { RR_CLONE_URL="$PURL" rr_run --cwd "$REPCO" "$@"; }   # the reporter, run from a checkout of the project's origin
+
 # --- the launcher makes a role clone; the child leaves a file and one commit --------------------------------------------
 rp_env_set "STUB_RESULT=$(rp_report Developer "$RP_CODEX_MODEL")"
 rp_env_set "STUB_TOUCH=leftover.txt"    # an untracked file: the role clone is dirty
@@ -67,7 +80,7 @@ shape_ok "$RCL" "$PROJ" "the real launcher's role clone"
 rr_issue 716 open; rr_pr 71 closed yes feature/716-x main
 rr_record 716 clone "$PROJ" item
 SCAN="$(rp_real "$RC")"
-rr_run --session "$RR_SESSION" --scan "$SCAN" 716
+rr_run_p --session "$RR_SESSION" --scan "$SCAN" 716
 expect_rc 0 "S1114 first report"
 expect_result complete "S1114 first report"
 expect_no_unsupported "S1114 first report"
@@ -99,7 +112,7 @@ touch -t 200001010000 "$RCL/README.md"                    # ... whose cached sta
 rm -f "$MARK"/fired-*                                     # (writing the configuration above ran nothing; this is only a precaution)
 tree_before="$(rr_tree_sum "$RCL")"
 : > "$FIX/git-calls.txt"
-rr_run --session "$RR_SESSION" --scan "$SCAN" 716
+rr_run_p --session "$RR_SESSION" --scan "$SCAN" 716
 expect_rc 0 "S1114 planted configuration"
 expect_result complete "S1114 planted configuration"
 expect_keep "$PROJ" role-clone:dirty "S1114 planted configuration: the role clone is still read (the checks below are not vacuous)"
@@ -122,11 +135,51 @@ rm -rf "$W/ctl"; rm -f "$MARK"/fired-*
 rm -f "$RCL/leftover.txt" "$RCL/.gitattributes"
 "$G" -C "$PROJ" merge -q --ff-only "$ref" || fail "S1114 — the fixture could not merge the fetched child commit into the WIP branch"
 "$G" -C "$PROJ" push -q origin "wip/$RP_WORK_ITEM-fixture" || fail "S1114 — the fixture could not push the WIP branch"
-rr_run --session "$RR_SESSION" --scan "$SCAN" 716
+rr_run_p --session "$RR_SESSION" --scan "$SCAN" 716
 expect_result complete "S1114 after the merge and the push"
 expect_due "$PROJ" "S1114 with the file gone and the commit merged and pushed, the role clone is no reason"
 fired="$(fired_markers)"
 [ -z "$fired" ] || fail "S1114 — the reporter ran configuration of a role clone after the merge ($fired)"
+
+# --- 3b. the configuration of the recorded clone itself is never run either (A108 addendum 3, rule T) -------------------------------------
+# The recorded clone is as untrusted as its role clone: a role, or a bug, can write its .git/config. The reporter runs from another checkout
+# (REPCO), so none of the settings below may run when it reads $PROJ. $PROJ is made dirty first (an untracked .gitattributes that selects a
+# clean filter for a tracked file whose cached stat data is stale), so that the filter, the file system monitor and the index refresh would
+# have work to do; the reasons are recorded before the settings are planted and must not change, and no byte of the clone may change.
+printf 'README.md filter=x\n' > "$PROJ/.gitattributes"
+touch -t 200001010000 "$PROJ/README.md"
+rr_run_p --session "$RR_SESSION" --scan "$SCAN" 716
+expect_result complete "S1114 the recorded clone made dirty, before the settings are planted"
+expect_keep "$PROJ" dirty "S1114 the recorded clone's untracked .gitattributes is named (the checks below are not vacuous)"
+base_reasons="$(reasons_of "$PROJ")"
+"$G" -C "$PROJ" config core.fsmonitor "$MARK/fsmonitor.sh"
+"$G" -C "$PROJ" config core.hooksPath "$MARK/hooks"
+"$G" -C "$PROJ" config core.pager "$MARK/pager.sh"
+"$G" -C "$PROJ" config diff.external "$MARK/diffext.sh"
+"$G" -C "$PROJ" config core.sshCommand "$MARK/ssh.sh"
+"$G" -C "$PROJ" config remote.origin.uploadpack "$MARK/uploadpack.sh"
+"$G" -C "$PROJ" config filter.x.clean "$MARK/clean.sh"
+rm -f "$MARK"/fired-*
+tree_before="$(rr_tree_sum "$PROJ")"; index_before="$(rr_index_sig "$PROJ")"
+: > "$FIX/git-calls.txt"
+rr_run_p --session "$RR_SESSION" --scan "$SCAN" 716
+expect_rc 0 "S1114 planted configuration in the recorded clone"
+expect_result complete "S1114 planted configuration in the recorded clone"
+expect_keep "$PROJ" dirty "S1114 planted configuration in the recorded clone: it is still read"
+[ "$(reasons_of "$PROJ")" = "$base_reasons" ] || fail "S1114 — the configuration planted in the recorded clone changed its reasons: '$base_reasons' became '$(reasons_of "$PROJ")'"
+fired="$(fired_markers)"
+[ -z "$fired" ] || fail "S1114 — the reporter ran the configuration of the clone it was reading (a marker was written: $fired)"
+[ "$(rr_tree_sum "$PROJ")" = "$tree_before" ] || fail "S1114 — the reporter changed a file under the recorded clone: $(diff <(printf '%s\n' "$tree_before") <(rr_tree_sum "$PROJ") | head -n 4 | tr '\n' '|')"
+[ "$(rr_index_sig "$PROJ")" = "$index_before" ] || fail "S1114 — the reporter rewrote the index of the recorded clone"
+[ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1114 — the reporter ran a git write or fetch: $(rr_git_write_calls "$FIX/git-calls.txt" | head -n 2 | tr '\n' '|')"
+expect_no_witness "S1114 planted configuration in the recorded clone"
+# control: unprotected git on a copy of the recorded clone does run what the reporter must not
+rm -rf "$W/ctl"; mkdir -p "$W/ctl"; cp -R "$PROJ" "$W/ctl/clone"
+( cd "$W/ctl/clone" && { "$G" status --porcelain; "$G" ls-remote origin; } >/dev/null 2>&1 )
+for m in fsmonitor filter uploadpack; do
+  [ -e "$MARK/fired-$m" ] || fail "S1114 control — unprotected git did not run the planted $m in the recorded clone: an empty marker directory above would prove nothing about it"
+done
+rm -rf "$W/ctl"; rm -f "$MARK"/fired-*
 
 # --- 4. a role clone that cannot be read as a plain clone is unverifiable, never clean ------------------------------------------
 mkv() { # issue pr name -> $p: a recorded clone of merged item <issue> in the scan directory; its role clone, made as the launcher makes one, is $r

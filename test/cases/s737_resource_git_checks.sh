@@ -155,15 +155,17 @@ grep -q 'worktree list' <<< "$err" || fail "S737 E1 pair: no note about the fail
 # symlink to a git directory called gd<LF> (git strips whitespace from a literal gitfile path, so the literal route is
 # unreachable here) gets the sibling gd searched for locks. The sibling is empty; index.lock sits in gd<LF>. At 170de85 the
 # record is due; green: the git directory cannot be read exactly, so the record is kept with unverifiable:git.
+# (#1065, A108 addendum 3, rule T) The control is a plain clone, no longer a clone whose gitfile names an ordinary directory: the reporter
+# reads a recorded clone only when its .git is a real directory with a regular config and HEAD, and every other shape, a gitfile with an
+# ordinary name included, is unverifiable:git (S1113 holds that table). The control still shows that nothing but the shape of the git
+# directory keeps a34: the same item state, an ordinary clone with no lock, is due.
 LF=$'\n'
 rr_issue 882 open; rr_pr 122 closed yes feature/882-x release/742-process-hygiene
-mkdir -p "$W/gd${LF}" "$W/gd" "$W/gd2"
+mkdir -p "$W/gd${LF}" "$W/gd"
 a34="$(rr_clone gdlf)"; a34ok="$(rr_clone gdok)"
 mv "$a34/.git"/* "$W/gd${LF}/"; rmdir "$a34/.git"; ln -s "$W/gd${LF}" "$W/gdlink"; printf 'gitdir: %s\n' "$W/gdlink" > "$a34/.git"
-mv "$a34ok/.git"/* "$W/gd2/"; rmdir "$a34ok/.git"; printf 'gitdir: %s\n' "$W/gd2" > "$a34ok/.git"
 : > "$W/gd${LF}/index.lock"
 "$G" -C "$a34" rev-parse --git-dir >/dev/null 2>&1 || fail "S737 A3-4 — fixture: git does not read the gitfile of the newline git directory"
-"$G" -C "$a34ok" rev-parse --git-dir >/dev/null 2>&1 || fail "S737 A3-4 — fixture: git does not read the control gitfile"
 rr_record 882 clone "$a34" item
 rr_issue 1882 open; rr_pr 1122 closed yes feature/1882-x release/742-process-hygiene
 rr_record 1882 clone "$a34ok" item
@@ -174,6 +176,6 @@ expect_keep "$a34" unverifiable:git "S737 A3-4 a git directory whose name ends i
 expect_result incomplete "S737 A3-4"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1882
 expect_result complete "S737 A3-4 control run"
-expect_due "$a34ok" "S737 A3-4 control: a clone whose git directory has an ordinary name and no locks is due"
+expect_due "$a34ok" "S737 A3-4 control: an ordinary clone with no lock is due"
 
 test_done
