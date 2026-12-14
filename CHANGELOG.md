@@ -29,27 +29,40 @@ point.
   clone, as `role-clone:<check>`), keeps the record of a removed worktree
   valid when a `resource-removed:` line names it, and prints `evidence`,
   `at-stake` and `suggest` lines for what is not recorded or was closed
-  without a merge. Six rules hold it together. Git runs with a repository's own
+  without a merge. Ten rules hold it together. Git runs with a repository's own
   configuration only in the checkout the report runs in and its linked
   worktrees: every other repository (a recorded clone, a clone under `--scan`,
   a role clone) is read through a view the report builds in its own box, and a
   populated submodule or a linked worktree that no read covers is named
   (`unread:submodule`, `unread:worktree`), never guessed; every git call runs
-  with optional locks off. A commit that any ref of a clone holds counts as
+  with optional locks off. A resource reads `due` only when every entry of
+  the git directory that its removal deletes is on a list for its kind (a
+  deinitialised submodule under `modules`, an unfinished rebase or merge, a
+  per-worktree ref or any other name that is not listed keeps it, as
+  `unread:submodule`, `unread:git-dir` or `role-clone:unread`, and the names
+  go to standard error). The view's git reads one configuration file: the
+  account's global and system files and `GIT_CONFIG_*` are closed, a probe
+  shows it once per run (otherwise no view is read), `core.excludesFile`,
+  `core.autocrlf` and `core.eol` cross as data, and the view honours
+  `info/exclude`. A commit that any ref of a clone holds counts as
   work, a tag, a note or a ref of a tool's own invention included, except a
-  copy of what origin has. Two paths are one directory when their device and
+  copy of what origin has; a linked worktree counts `HEAD` and `refs/heads/*`
+  only. Two paths are one directory when their device and
   inode agree, never by their spelling, and a directory that any record keeps
   gets no `due` line. A run reads one repository: the hosting service, the
   checkout's origin and each clone's origin must agree, `git ls-remote` runs
   once, and a run that cannot show the agreement reads nothing from the
   service. A Pipeline log is any comment whose heading
   `pipeline-log-fields.sh` accepts, and a registry line in no such comment is
-  an unread registry, not an empty one. `role-process.sh` gives a Claude role a
-  private `TMPDIR` inside its run directory,
+  an unread registry, not an empty one, and no `due` line names a directory
+  or stash that a `resource:` line of the login in a comment that is no log
+  names, unless an accepted record accounts for it (`unverifiable:registry`).
+  `role-process.sh` gives a Claude role a private `TMPDIR` inside its run
+  directory, which a dropped settings source cannot remove,
   `test/behavior/orchestrator_diff.py` removes its work directory on every exit
   path it can handle, and the "Temporary role resources" text of
   `skills/role-contracts/SKILL.md` gains the cleanup session's duty
-  (S1100-S1114).
+  (S1100-S1114, S1130-S1133).
 - #1069: Claude role processes that `role-process.sh` launches or resumes now
   start with `--setting-sources project`, so user-level settings and
   `.claude/settings.local.json` no longer reach them; the project's settings

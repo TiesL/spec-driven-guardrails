@@ -28,6 +28,23 @@
 #      it. ls-remote runs once, in this checkout. A run that cannot show it reads nothing from gh (the state of gh being unavailable).
 #   G  A Pipeline log comment is one whose body matches the heading rule of pipeline-log-fields.sh. A registry line that sits in no
 #      recognised comment of an issue that has no recognised log is an unread registry: the run is incomplete.
+# A108 addendum 4 (Design Q) and addendum 5 (Decision 94), four more rules and the worktree ref set:
+#   L  A resource reads due only when every direct entry of the git directory that its removal deletes (a clone's .git, a role clone's
+#      .git, a linked worktree's private directory) is on the list for its kind (gd_listed). modules and worktrees (a worktree's refs)
+#      count when empty. Any other entry is kept: modules with an entry unread:submodule, worktrees with an entry unread:worktree,
+#      anything else unread:git-dir (role-clone:unread on the holder), a directory that cannot be listed unverifiable:git. An unfinished
+#      operation (rebase-merge, MERGE_HEAD, ...) is on no list. These are plain keeps: the run stays complete, the names go to standard error.
+#   X  A git process on a view takes its configuration from the view's config and the command line only: vg closes the account's global
+#      and system files and the GIT_CONFIG_* variables, and once per run a probe (config --list --show-scope) must show every value
+#      as local or command, else no view is read (unverifiable:git). Three values of the account cross as data: core.excludesFile
+#      (or the default ignore file), core.autocrlf and core.eol, read in this checkout.
+#   H  No due line names a directory (rule I) or a stash that an unread registry line names: a line that starts with `resource: ` in a
+#      comment of the login that is no recognised log, in an issue on the command line, with exactly one non-empty path= word, and that no
+#      accepted record accounts for (same path text, same item). The resource reads keep ... unverifiable:registry and the run is
+#      incomplete. The pass runs over the due lines before rule O, so a held path says why.
+#   U  The view holds a copy of <git dir>/info/exclude (a pattern list, no program) when info is a real directory and exclude a regular
+#      file, no link, and nothing else of info.
+#   A linked worktree counts HEAD and refs/heads/* (P3); removing it loses no other ref of the shared repository.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
 # note or an `unverifiable:` reason, and the run ends result=incomplete.
@@ -111,6 +128,7 @@ printable() { printf '%s' "$1" | tr -c ' -~' '?'; }
 
 # --- 1. records, dispositions, dispatch lines: only from "Pipeline log" comments ---------
 : > "$box/res"; : > "$box/disp"; : > "$box/removed"; : > "$box/dispatch"
+: > "$box/acc"; : > "$box/unreadH"   # acc: the records this run accepted (item and path text); unreadH: unread registry lines (rule H: issue, item, path)
 log_failed=0
 if [ "$have_gh" = 1 ]; then
   # Rule R, before any other gh read: the repository that the {owner}/{repo} calls resolve to is this checkout's origin.
@@ -140,12 +158,27 @@ if [ "$have_gh" = 1 ] && [ -n "$login" ]; then
         --jq ".[] | select(.user.login == \"$login\") | (.body // \"\") | select(test(\"$heading_re\"))" > "$box/log.$n" 2>/dev/null; then
       note "Pipeline log of #$n unreadable"; log_failed=1; continue
     fi
-    if [ ! -s "$box/log.$n" ]; then   # no recognised log: a registry line in any other comment of the login is an unread registry, not an empty one
-      if ! gh api "repos/{owner}/{repo}/issues/$n/comments" --paginate \
-          --jq ".[] | select(.user.login == \"$login\") | (.body // \"\") | select(test(\"$registry_re\"))" > "$box/unread.$n" 2>/dev/null; then
-        note "Pipeline log of #$n unreadable"; log_failed=1; continue
-      fi
-      if [ -s "$box/unread.$n" ]; then note "registry lines of #$n are in no Pipeline log comment"; log_failed=1; continue; fi
+    # The comments of the login that are no recognised log and hold a registry line (rule H reads their resource: lines). With no recognised
+    # log, such a line is an unread registry, not an empty one: the run is incomplete.
+    if ! gh api "repos/{owner}/{repo}/issues/$n/comments" --paginate \
+        --jq ".[] | select(.user.login == \"$login\") | (.body // \"\") | select(test(\"$heading_re\") | not) | select(test(\"$registry_re\"))" > "$box/unread.$n" 2>/dev/null; then
+      note "Pipeline log of #$n unreadable"; log_failed=1; continue
+    fi
+    if [ ! -s "$box/log.$n" ] && [ -s "$box/unread.$n" ]; then note "registry lines of #$n are in no Pipeline log comment"; log_failed=1; continue; fi
+    # Rule H: the unread record lines of this issue, one trailing CR per line read away; the path is the one path= word, the item the item= word
+    # when it is # and digits, else this issue. A line with no readable path (not exactly one non-empty path= word without a control character) holds nothing.
+    if ! awk -F'[ ]' -v iss="$n" '
+        { sub(/\r$/, "") }
+        index($0, "resource: ") != 1 { next }
+        { np = 0; ni = 0; p = ""; it = ""
+          for (i = 1; i <= NF; i++) {
+            if (index($i, "path=") == 1) { np++; p = substr($i, 6) }
+            if (index($i, "item=") == 1) { ni++; if (substr($i, 6) ~ /^#[0-9]+$/) it = substr($i, 6) }
+          }
+          if (np != 1 || p == "" || p ~ /[[:cntrl:]]/) next
+          if (ni != 1 || it == "") it = "#" iss
+          printf "%s\t%s\t%s\n", iss, it, p }' "$box/unread.$n" >> "$box/unreadH" 2>/dev/null; then
+      note "Pipeline log of #$n unreadable"; log_failed=1; continue
     fi
     # one trailing CR per line (a log edited in the browser); a second CR or one inside a line stays an offence
     if awk '{ sub(/\r$/, ""); print }' "$box/log.$n" > "$box/log.$n.lf" 2>/dev/null; then
@@ -417,8 +450,43 @@ same_repo() { # clone work tree -> 0 when the clone's own origin (read as data) 
   local u; u="$(cfg_get "$1/.git/config" remote.origin.url)" || return 1
   [ -n "$u" ] && [ -n "$origin_key" ] && [ "$(repo_key "$u")" = "$origin_key" ]
 }
+acct_cfg=''; acct_state=new
+acct_values() { # -> $acct_cfg: the values of the account that cross to a view as data, read once in this checkout (rule X): core.excludesFile (else the default ignore file), core.autocrlf, core.eol
+  local v k
+  [ "$acct_state" = new ] || return 0
+  acct_state=done; acct_cfg=''
+  if v="$(git -C "$top" config --type=path --get core.excludesFile 2>/dev/null && printf x)"; then v="${v%x}"; v="${v%?}"
+  else   # unset: the default ignore file of the account applies when it exists
+    case "${XDG_CONFIG_HOME:-}" in /*) v="$XDG_CONFIG_HOME/git/ignore" ;; *) case "${HOME:-}" in /*) v="$HOME/.config/git/ignore" ;; *) v='' ;; esac ;; esac
+    [ -f "$v" ] || v=''
+  fi
+  case "$v" in /*) ! has_ctl "$v" || v='' ;; *) v='' ;; esac
+  case "$v" in *\\*|*\"*) v='' ;; esac   # a value that the config syntax would need to escape does not cross: the view errs toward keep
+  [ -z "$v" ] || acct_cfg="$acct_cfg"$'\texcludesFile = "'"$v"$'"\n'
+  for k in autocrlf eol; do
+    if v="$(git -C "$top" config --get "core.$k" 2>/dev/null)"; then
+      v="$(printf '%s' "$v" | tr 'A-Z' 'a-z')"
+      case "$k:$v" in autocrlf:true|autocrlf:false|autocrlf:input|eol:lf|eol:crlf|eol:native) acct_cfg="$acct_cfg"$'\t'"$k = $v"$'\n' ;; esac
+    fi
+  done
+}
+view_state=new   # new, ok or failed
+view_closed() { # -> 0 when a git process on a view takes its configuration only from the view's config and the command line (rule X); the probe runs once per run
+  local v="$box/probe" l
+  [ "$view_state" = new ] || { [ "$view_state" = ok ]; return; }
+  view_state=failed
+  mkdir "$v" && printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n' > "$v/config" && printf 'ref: refs/heads/probe\n' > "$v/HEAD" \
+    && mkdir "$v/objects" "$v/refs" || return 1
+  l="$(vg "$v" "$box" config --list --show-scope 2>/dev/null)" || return 1   # every value in scope local or command; any other scope is a source outside the view
+  [ -n "$l" ] || return 1
+  while IFS= read -r l; do
+    case "$l" in local$'\t'*|command$'\t'*) ;; *) return 1 ;; esac
+  done <<< "$l"
+  view_state=ok
+}
 vb() { # work-tree view -> 0 when the view of the repository in work-tree/.git is built at view
   local c="$1" v="$2" g="$1/.git" f k b cfg
+  view_closed || return 1   # rule X: no view is read unless the closure of the configuration sources is shown
   [ -d "$g" ] && [ ! -L "$g" ] && [ -f "$g/config" ] && [ ! -L "$g/config" ] || return 1
   for f in objects refs; do [ -d "$g/$f" ] && [ ! -L "$g/$f" ] || return 1; done
   [ -f "$g/HEAD" ] && [ ! -L "$g/HEAD" ] || return 1
@@ -430,17 +498,26 @@ vb() { # work-tree view -> 0 when the view of the repository in work-tree/.git i
   for k in filemode ignorecase precomposeunicode symlinks; do   # four settings of the file system, each only when it reads as a boolean; no program, no other key
     if b="$(cfg_get "$g/config" "core.$k" --bool)"; then case "$b" in true|false) cfg="$cfg"$'\t'"$k = $b"$'\n' ;; esac; fi
   done
+  acct_values; cfg="$cfg$acct_cfg"   # rule X: the account's three values cross as data, so a clean clone reads clean
   mkdir "$v" && printf '%s' "$cfg" > "$v/config" && cp "$g/HEAD" "$v/HEAD" || return 1
   ln -s "$g/objects" "$v/objects" && ln -s "$g/refs" "$v/refs" || return 1
   [ ! -e "$g/index" ] || cp -p "$g/index" "$v/index" || return 1
   [ ! -e "$g/packed-refs" ] || ln -s "$g/packed-refs" "$v/packed-refs" || return 1
   [ ! -e "$g/logs" ] || ln -s "$g/logs" "$v/logs" || return 1
+  # Rule U: ignore rules are the read repository's data. info/exclude is a pattern list (no program); any other shape is not copied, which errs
+  # toward keep, and nothing else under info is (info/attributes and the rest stay out).
+  if [ -d "$g/info" ] && [ ! -L "$g/info" ] && [ -f "$g/info/exclude" ] && [ ! -L "$g/info/exclude" ]; then
+    mkdir "$v/info" && cp "$g/info/exclude" "$v/info/exclude" || return 1
+  fi
 }
 rg_in=/dev/null; vg_alt=''
 vg() { # view work-tree git-args... -> git on the view, which names its git directory itself (no discovery); $vg_alt: object directories added for the one call
+  # Rule X: the account's global and system files and the GIT_CONFIG_* variables are closed, so the view's config and the command line are the only sources.
   local v="$1" w="$2"; shift 2
   env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+    -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG \
     ${vg_alt:+GIT_ALTERNATE_OBJECT_DIRECTORIES="$vg_alt"} GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 \
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \
     git --git-dir="$v" --work-tree="$w" -c core.fsmonitor=false "$@" < "$rg_in"
 }
 # The reader of the repository under evidence: rd_view empty is this checkout or a linked worktree of it, read in place; otherwise the view.
@@ -449,16 +526,48 @@ rg() { # git-args... -> git in the repository under evidence
   if [ -n "$rd_view" ]; then vg "$rd_view" "$rd_path" "$@"
   else env ${vg_alt:+GIT_ALTERNATE_OBJECT_DIRECTORIES="$vg_alt"} git -C "$rd_path" "$@" < "$rg_in"; fi
 }
-un_sub=0; un_wt=0
-unread_probe() { # view work-tree -> sets un_sub and un_wt to 1 for what no read of the view covers; non-zero when a probe failed
-  # a populated submodule (an index entry of mode 160000 whose path holds a .git entry) and a linked worktree (any entry under
-  # <git dir>/worktrees): their HEAD, index, refs and configuration live outside the view. A person looks; these are facts, not failed probes.
-  local g="$2/.git" d ent path
-  un_sub=0; un_wt=0
-  if [ -d "$g/worktrees" ]; then
-    d="$(ls -A "$g/worktrees" 2>/dev/null)" || return 1
-    [ -z "$d" ] || un_wt=1
-  fi
+un_sub=0; un_wt=0; un_gd=0
+gd_listed() { # kind(clone|role|worktree) name -> 0 when the name is on the list of rule L for that kind (the names that hold no work and that a check or a rule reads)
+  case "$2" in HEAD|index|logs|ORIG_HEAD|FETCH_HEAD|COMMIT_EDITMSG|REBASE_HEAD|AUTO_MERGE|*.lock) return 0 ;; esac   # a .lock is the lock check's own
+  case "$1:$2" in
+    worktree:gitdir|worktree:commondir|clone:sdg-runs) return 0 ;;   # sdg-runs only in a clone (the launcher's role clones inside it are read by role_clones)
+    worktree:*) return 1 ;;
+  esac
+  case "$2" in packed-refs|refs|objects|config|info|codex-role-tmp|description|hooks|branches|gc.log|fsmonitor--daemon|fsmonitor--daemon.ipc) return 0 ;; esac
+  return 1
+}
+dir_empty() { # path -> 0 when it is a real directory (no link) that holds no entry; any doubt is not empty (the entry is then kept)
+  local x
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -r "$1" ] && [ -x "$1" ] || return 1
+  for x in "$1"/* "$1"/.[!.]* "$1"/..?*; do { [ -e "$x" ] || [ -L "$x" ]; } && return 1; done
+  return 0
+}
+gd_probe() { # git-dir kind(clone|role|worktree) -> rule L: sets un_sub, un_wt and un_gd to 1 for an entry that is on no list; non-zero when the directory cannot be listed
+  # Names are read by shell glob, exactly (invariant E: no splitter). modules and worktrees (for a worktree, refs) are on the list when empty only.
+  local g="$1" kind="$2" e name unl=''
+  un_sub=0; un_wt=0; un_gd=0
+  [ -d "$g" ] && [ -r "$g" ] && [ -x "$g" ] || return 1
+  for e in "$g"/* "$g"/.[!.]* "$g"/..?*; do
+    { [ -e "$e" ] || [ -L "$e" ]; } || continue
+    name="${e##*/}"
+    if gd_listed "$kind" "$name"; then continue; fi
+    case "$kind:$name" in
+      clone:modules|role:modules) dir_empty "$e" || un_sub=1 ;;
+      clone:worktrees|role:worktrees) dir_empty "$e" || un_wt=1 ;;
+      worktree:refs) dir_empty "$e" || { un_gd=1; unl="$unl $(printable "$name")"; } ;;
+      *) un_gd=1; unl="$unl $(printable "$name")" ;;
+    esac
+  done
+  # advice for a person, not a result: the run stays complete (R16: a name is added to a list with a reason and a control arm)
+  [ -z "$unl" ] || echo "role-resources.sh: the git directory $(printable "$g") holds entries on no list of rule L (unread:git-dir):$unl" >&2
+  return 0
+}
+unread_probe() { # view work-tree [role] -> sets un_sub, un_wt and un_gd to 1 for what no read of the view covers; non-zero when a probe failed
+  # Rule L's list of the git directory (a populated submodule's git directory under modules, a linked worktree under worktrees, any unlisted name)
+  # and a populated submodule (an index entry of mode 160000 whose path holds a .git entry): their HEAD, index, refs and configuration live
+  # outside the view. A person looks; these are facts, not failed probes.
+  local ent path
+  gd_probe "$2/.git" "${3:-clone}" || return 1
   vg "$1" "$2" ls-files -s -z > "$box/idx" 2>/dev/null || return 1
   while IFS= read -r -d '' ent; do
     case "$ent" in
@@ -468,10 +577,11 @@ unread_probe() { # view work-tree -> sets un_sub and un_wt to 1 for what no read
   done < "$box/idx"
   return 0
 }
-counted_refs() { # reader... -> the object of every ref that holds work (rule C): all but refs/stash, refs/remotes/origin/* and a tag that origin has with the same object
+counted_refs() { # reader... -> the object of every ref that holds work (rule C): all but refs/stash, refs/remotes/origin/* and a tag that origin has with the same object; $cr_heads=1 (a linked worktree, P3): refs/heads/* only
   local name sha
   "$@" for-each-ref --format='%(refname) %(objectname)' > "$box/refs" 2>/dev/null || return 1
   while IFS=' ' read -r name sha; do
+    [ "${cr_heads:-0}" = 0 ] || case "$name" in refs/heads/*) ;; *) continue ;; esac   # removing a linked worktree loses no ref of the shared repository
     case "$name" in
       refs/stash|refs/remotes/origin/*) continue ;;
       refs/tags/*) ! grep -qxF -- "${name#refs/tags/}"$'\t'"$sha" "$box/rtags" || continue ;;
@@ -522,7 +632,7 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
     if vb "$c" "$v"; then
       if d="$(vg "$v" "$c" status --porcelain --untracked-files=normal --ignore-submodules=all 2>/dev/null)"; then [ -z "$d" ] || rc_dirty=1; else rc_bad=1; fi
       if d="$(vg "$v" "$c" for-each-ref --format='%(objectname)' refs/stash 2>/dev/null)"; then [ -z "$d" ] || rc_stash=1; else rc_bad=1; fi
-      if unread_probe "$v" "$c"; then [ "$un_sub$un_wt" = 00 ] || rc_unread=1; else rc_bad=1; fi
+      if unread_probe "$v" "$c" role; then [ "$un_sub$un_wt$un_gd" = 000 ] || rc_unread=1; else rc_bad=1; fi
       if [ "$ok" = 1 ]; then   # skipped when check 3 built no list: unverifiable:ls-remote holds the clone already
         # the holder's object store, with this role clone's objects added for the one command: a commit that was never fetched is seen too
         if t="$(vg "$v" "$c" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)" \
@@ -539,7 +649,7 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
       [ ! -s "$box/rcl" ] || rc_lock=1
     else rc_bad=1; fi
   done < "$box/rcs"
-  rm -rf "$v"; un_sub=0; un_wt=0   # what a role clone's probe found is rc_unread, never the holder's own unread:*
+  rm -rf "$v"; un_sub=0; un_wt=0; un_gd=0   # what a role clone's probe found is rc_unread, never the holder's own unread:*
 }
 # The git evidence of one path (A108 D5), one helper for recorded resources, unrecorded paths and the at-stake line.
 # Sets ev (the reasons of checks 2-6 in their order, then the role-clone words, comma separated) and ev_unpushed, ev_dirty, ev_stash, ev_heldby.
@@ -549,9 +659,10 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
 ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
 evr() { ev="${ev:+$ev,}$1"; }
 git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own: this checkout or a linked worktree of it; view: any other repository)
-  local p="$1" c="$2" gd="$3" items="$4" stake="$5" note_pulls="$6" reader="$7" d lines sha name n b refs r pr gp tips_ok=0 hit stashed ok=1 pos
+  local p="$1" c="$2" gd="$3" items="$4" stake="$5" note_pulls="$6" reader="$7" d lines sha name n b refs r pr gp tips_ok=0 hit stashed ok=1 pos heads=0 k
   ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
-  rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_unread=0; rc_bad=0; un_sub=0; un_wt=0
+  rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_unread=0; rc_bad=0; un_sub=0; un_wt=0; un_gd=0
+  [ "$reader" != own ] || heads=1
   rd_path="$p"; rd_view=''
   if [ "$reader" = view ]; then   # rule T: an untrusted repository is read through its view, or not at all
     rd_view="$box/pview"; rm -rf "$rd_view"
@@ -566,7 +677,7 @@ git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own
   if [ "$reader" = own ] || same_repo "$p"; then
     [ "$tips_state" != new ] || tips_load
     if [ "$tips_state" != ok ]; then evr unverifiable:ls-remote
-    elif tips_here && pos="$(counted_refs rg)"; then
+    elif tips_here && pos="$(cr_heads=$heads counted_refs rg)"; then   # a linked worktree (reader own) counts HEAD and refs/heads/*, a clone every ref (rule C)
       tips_ok=1
       # shellcheck disable=SC2046,SC2086
       if d="$(rg rev-list HEAD $pos --not $(cut -f1 "$box/ctips") 2>/dev/null)"; then
@@ -604,11 +715,19 @@ git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own
   gp="$(glob_escape "$gd")"
   find "$gd" \( -path "$gp/sdg-runs" -o -path "$gp/codex-role-tmp" \) -prune -o -name '*.lock' -print > "$box/locks" 2>/dev/null || evr unverifiable:lock
   [ ! -s "$box/locks" ] || evr active:lock
-  if [ "$ok" = 1 ]; then
-    # the launcher's role clones inside this clone: one word each however many clones give it; after the lock check, before the owner clause
+  if [ "$ok" = 1 ] || [ "$view_state" = failed ]; then
+    # the launcher's role clones inside this clone: one word each however many clones give it; after the lock check, before the owner clause.
+    # When the closure probe of rule X failed no view is built: each role clone then reads unverifiable:role-clone, and no git runs on any view.
     role_clones "$gd" "$tips_ok"
-    # a part of the repository that no read covers (a populated submodule, a linked worktree) is named, never guessed (an own worktree has none)
-    if [ "$reader" = view ]; then unread_probe "$rd_view" "$p" || evr unverifiable:git; fi
+  fi
+  if [ "$ok" = 1 ]; then
+    # a part of the repository that no read covers (a populated or deinitialised submodule, a linked worktree, any entry of the git directory that is on no
+    # list, rule L) is named, never guessed; a linked worktree of this checkout has its private directory listed (a main worktree's git directory is a clone's)
+    if [ "$reader" = view ]; then unread_probe "$rd_view" "$p" || evr unverifiable:git
+    else
+      k=worktree; [ -f "$gd/commondir" ] || k=clone
+      gd_probe "$gd" "$k" || evr unverifiable:git
+    fi
   fi
   [ "$rc_dirty" = 0 ] || evr role-clone:dirty
   [ "$rc_commits" = 0 ] || evr role-clone:local-commits
@@ -617,6 +736,7 @@ git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own
   [ "$rc_unread" = 0 ] || evr role-clone:unread
   [ "$un_sub" = 0 ] || evr unread:submodule
   [ "$un_wt" = 0 ] || evr unread:worktree
+  [ "$un_gd" = 0 ] || evr unread:git-dir
   [ "$rc_bad" = 0 ] || evr unverifiable:role-clone
   if [ "$stake" = 1 ] && [ "$tips_ok" = 1 ]; then   # what already holds HEAD: remote heads by name, merged PRs as pr<N>
     hit=''
@@ -638,6 +758,7 @@ check_resource() { # one resource: line
     return 0
   fi
   printf '%s\n' "$canon_path" >> "$box/seen"
+  printf '#%s\t%s\n' "$item" "$path" >> "$box/acc"   # an accepted record (rule H): its item and its path as the record spells it
   has_removed "$path" && return 0
   # the clone this run is in: kept, said so, before any due event (A108 D1); the orchestrator cannot remove it
   if [ "$kind" = clone ] && [ "$canon_path" -ef "$top" ]; then   # the same directory by device and inode, in whatever letter case it is spelled (rule I)
@@ -762,6 +883,37 @@ if [ "$log_failed" = 0 ]; then
         esac
       fi
     done
+  done
+fi
+
+# Rule H, a pass of its own over the due lines and before rule O below, so that the incomplete run that a hold ends is in place when the first
+# due line is judged and a held path says why (unverifiable:registry, not unverifiable:run). An unread registry line (a resource: line of the login
+# in a comment that is no recognised log, with a readable path) that no accepted record accounts for (same item, same path text) holds the due
+# resource whose path is the same directory (device and inode, an absolute path only) or the same stash SHA. Containment is not compared.
+registry_names() { # due-path line-path -> 0 when both name one directory by device and inode, or one stash by its SHA
+  case "$1" in
+    /*) [ "$1" = "$2" ] || { case "$2" in /*) [ "$1" -ef "$2" ] ;; *) false ;; esac; } ;;
+    *) [ "$1" = "$2" ] ;;
+  esac
+}
+if [ -s "$box/unreadH" ]; then
+  i=0
+  while [ "$i" -lt "${#out[@]}" ]; do
+    l="${out[$i]}"
+    case "$l" in
+      'due '*)
+        sp="${l#due }"; sp="${sp%% item=#*}"
+        if ! held_by_keep "$sp"; then   # a due line that rule I suppresses is no due line: one verdict per directory
+          while IFS=$'\t' read -r ui uit up; do
+            registry_names "$sp" "$up" || continue
+            ! grep -qxF -- "$uit"$'\t'"$up" "$box/acc" || continue   # accounted for: a quotation of an accepted record changes nothing
+            out[i]="keep ${l#due } reason=unverifiable:registry"; printf 'keep\t%s\n' "$sp" >> "$box/verd"
+            note "a registry line of #$ui names $(printable "$up"), which no accepted record of $(printable "$uit") accounts for: it is in no Pipeline log comment, so $(printable "$sp") is kept; move the record into a Pipeline log comment"
+            break
+          done < "$box/unreadH"
+        fi ;;
+    esac
+    i=$((i + 1))
   done
 fi
 
