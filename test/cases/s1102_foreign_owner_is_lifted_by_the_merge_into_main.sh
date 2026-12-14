@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# S1102 — the owner clause of a foreign session's resource is lifted by exactly two facts, the item's PR merged into main (for scope=release: the release PR) or a valid disposition for that path (its decision an https URL), never by another line, and never in place of another check, the work in a launcher-made role clone inside the clone included (#1065 AC4, AC12; A108 addendum 1 M3, M8, addendum 2 N9)
+# S1102 — the owner clause of a foreign session's resource is lifted by exactly two facts, the item's PR merged into main (for scope=release: the release PR) or a valid disposition for that path (its decision follows the grammar of a decision: an https URL with a dotted host and a path), never by another line, and never in place of another check, the work in a launcher-made role clone inside the clone included (#1065 AC4, AC12; A108 addendum 1 M3, M8, addendum 2 N9, addendum 3 P7)
 # Covers: F89
 #
 # World: every record has a foreign owner (session S-other, no agent=). Rows: the item PR merged into main (clone,
 # worktree, scratch: due); merged into a release branch, open, none, closed unmerged (kept, owner-unverified);
 # scope=release (due once the release PR merged into main, not-due while open); a valid disposition (due), and a
 # disposition for another path, without decision=, a pasted suggest line, one from a foreign login and one whose
-# decision is a placeholder (`<URL>`), `TBD` or an http URL (kept, owner-unverified, closed-unmerged); each
+# decision is a placeholder (`<URL>`), `TBD` or an http URL, or (A108 addendum 3, P7) an `https://` value that breaks the
+# grammar of a decision (`https:///record`, `https://x`, `https://host`, `https://.com/x`) (kept, owner-unverified,
+# closed-unmerged), against two decisions that follow it (due); each
 # other check still keeps a lifted resource, among them (A108 addendum 2) the work in a role clone inside it: a dirty
 # one, one with a commit nothing else holds, one with a stash entry, one with a lock in its git directory (each kept for
 # its role-clone reason, the owner clause lifted) and a clean one (due); a stash record; item=#12 against
@@ -68,6 +70,20 @@ rr_issue 1215 closed; rr_pr 35 closed no feature/1215-x main; fc 1215 h-tbd; h_t
 rr_log 1215 "resource-disposition: path=$h_tb disposition=archive:archive/1215-x decision=TBD"
 rr_issue 1216 closed; rr_pr 36 closed no feature/1216-x main; fc 1216 h-http; h_ht="$p"
 rr_log 1216 "resource-disposition: path=$h_ht disposition=patch:patch/1216-x.diff decision=http://example.invalid/x"
+# 4c. (A108 addendum 3, P7) a decision must follow the grammar of a decision: https://, a host with a dot, an optional port, / and a path.
+# The four values the design names are no decision; two that follow it are. (S1101 holds the full table.)
+rr_issue 1217 closed; rr_pr 37 closed no feature/1217-x main; fc 1217 h-g-nohost; h_g1="$p"
+rr_log 1217 "resource-disposition: path=$h_g1 disposition=discard decision=https:///record"
+rr_issue 1218 closed; rr_pr 38 closed no feature/1218-x main; fc 1218 h-g-nodot; h_g2="$p"
+rr_log 1218 "resource-disposition: path=$h_g2 disposition=discard decision=https://x"
+rr_issue 1219 closed; rr_pr 39 closed no feature/1219-x main; fc 1219 h-g-hostonly; h_g3="$p"
+rr_log 1219 "resource-disposition: path=$h_g3 disposition=discard decision=https://host"
+rr_issue 1209 closed; rr_pr 29 closed no feature/1209-x main; fc 1209 h-g-label; h_g4="$p"
+rr_log 1209 "resource-disposition: path=$h_g4 disposition=discard decision=https://.com/x"
+rr_issue 1227 closed; rr_pr 56 closed no feature/1227-x main; fc 1227 h-g-ok1; h_o1="$p"
+rr_log 1227 "resource-disposition: path=$h_o1 disposition=discard decision=https://github.com/o/r/issues/1#issuecomment-2"
+rr_issue 1228 closed; rr_pr 57 closed no feature/1228-x main; fc 1228 h-g-ok2; h_o2="$p"
+rr_log 1228 "resource-disposition: path=$h_o2 disposition=discard decision=https://host.example:8443/x"
 # 5. a lifted resource is still kept by every other check
 rr_issue 1220 open; rr_pr 40 closed yes feature/1220-x main; fc 1220 i-dirty; i_d="$p"; echo d >> "$i_d/f"
 rr_issue 1221 open; rr_pr 41 closed yes feature/1221-x main; fc 1221 i-commits; i_c="$p"; rr_commit "$i_c" unpushed
@@ -89,7 +105,7 @@ rr_issue 1230 open; rr_pr 77 open no feature/1230-x main; fc 1230 k-lines; k_l="
 # green control: the running session's own resource, merged into main, is due as before
 rr_issue 1240 open; rr_pr 48 closed yes feature/1240-x main; p="$(rr_clone own)"; rr_record 1240 clone "$p" item; own="$p"
 
-ISSUES="1201 1202 1203 1204 1205 1206 1207 1208 1210 1211 1212 1213 1214 1215 1216 1220 1221 1222 1223 1224 1225 1241 1242 1243 1244 1245 12 1230 1240"
+ISSUES="1201 1202 1203 1204 1205 1206 1207 1208 1210 1211 1212 1213 1214 1215 1216 1217 1218 1219 1209 1227 1228 1220 1221 1222 1223 1224 1225 1241 1242 1243 1244 1245 12 1230 1240"
 RR_LSOF_MODE=hit RR_LSOF_HIT="$i_l" rr_run --session "$RR_SESSION" --scan "$SCRATCH" $ISSUES
 expect_rc 0 "S1102"
 expect_result complete "S1102 every row is readable"
@@ -125,6 +141,13 @@ for q in "$h_ph" "$h_tb" "$h_ht"; do   # the action is filled in, the decision i
   expect_keep "$q" active:owner-unverified "S1102 a half-filled disposition (decision is a placeholder or no https URL) lifts no owner clause"
   expect_keep "$q" closed-unmerged "S1102 and the path stays closed-unmerged"
 done
+# 4c. a decision that breaks the grammar is no disposition: it lifts no owner clause and leaves the path closed-unmerged
+for q in "$h_g1" "$h_g2" "$h_g3" "$h_g4"; do
+  expect_keep "$q" active:owner-unverified "S1102 a decision that is no grammatical URL (https:///record, https://x, https://host, https://.com/x) lifts no owner clause"
+  expect_keep "$q" closed-unmerged "S1102 and the path stays closed-unmerged, whatever the decision starts with"
+done
+expect_due "$h_o1" "S1102 a decision that follows the grammar (https://github.com/o/r/issues/1#issuecomment-2) lifts the owner clause for its path"
+expect_due "$h_o2" "S1102 a decision with a port (https://host.example:8443/x) follows the grammar and lifts the owner clause"
 # 5.
 expect_keep "$i_d" dirty "S1102 a lifted dirty clone is kept"
 expect_keep_not "$i_d" active:owner-unverified "S1102 the owner clause is lifted for the dirty clone, only the dirty check keeps it"

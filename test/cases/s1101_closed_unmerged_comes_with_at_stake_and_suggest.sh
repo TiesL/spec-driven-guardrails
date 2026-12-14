@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1101 — a closed-unmerged resource comes with an at-stake line (clone and worktree) and a ready-to-complete suggest line (every kind); one decision URL covers a group; a disposition still waives no data-loss check, not even for a role clone inside the clone, and only a decision that is an https URL makes a disposition (#1065 AC3; A108 D5, addendum 1 M8, addendum 2 N9)
+# S1101 — a closed-unmerged resource comes with an at-stake line (clone and worktree) and a ready-to-complete suggest line (every kind); one decision URL covers a group; a disposition still waives no data-loss check, not even for a role clone inside the clone, and only a decision that follows the grammar of a decision (an https URL with a dotted host and a path) makes a disposition (#1065 AC3; A108 D5, addendum 1 M8, addendum 2 N9, addendum 3 P7)
 # Covers: F89
 #
 # World: issue 1101 closed with its PR closed unmerged. A clone with two commits on no ref, a dirty tree and a stash
@@ -9,8 +9,11 @@
 # commit nothing else holds, with and without a valid disposition (the clone's own at-stake line is unchanged); clones
 # whose disposition line is no disposition because its decision is the printed placeholder `<URL>` (the suggest line
 # with only its action filled in), `TBD`, an http URL or `none`; and stash records with a placeholder and with an https
-# decision. Not asserted: the order of the at-stake and suggest lines among themselves, the spelling of the
-# placeholders inside the angle brackets, and the order of held-by entries.
+# decision. Then (A108 addendum 3, P7) a table of decision values that the grammar alone refuses (no host, a host with no
+# dot, an empty or hyphen-edged label, a user part, a port that is no number, no path, an angle bracket) or accepts, in clones
+# of an issue and a scan directory of their own, and a stash whose decision is `https://x`. Not asserted: the order of the
+# at-stake and suggest lines among themselves, the spelling of the placeholders inside the angle brackets, and the order of
+# held-by entries.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -214,17 +217,54 @@ done
 expect_due "$pd_ok" "S1101 control: the same line with an https URL is a disposition"
 expect_keep "$pd_rev" closed-unmerged "S1101 control: a disposition whose action is still the placeholder stays no disposition"
 
-# the same for a stash record: a placeholder decision leaves it unprotected, a real URL protects it
+# --- the decision is judged by a positive grammar, not by a list of known placeholders (A108 addendum 3, P7) --------------------
+# `https://`, a host of dot-separated labels (A-Za-z0-9-, none empty, none with a leading or trailing hyphen) with at least one dot, an
+# optional :<digits>, then `/` and at least one more printable character; no `<`, `>` or user part. Each value below stands for one
+# clause of that grammar, in a clone of its own (a scan directory and an issue of their own, so that the report stays small).
+SCD="$W/scan-decision"
+rr_issue 1120 closed; rr_pr 21 closed no feature/1120-x main
+mkdec() { # name decision -> $p: a clean clone of issue 1120 whose only disposition line carries exactly that decision value
+  p="$(rr_clone_in "$SCD" "$1")"; rr_record 1120 clone "$p" item
+  rr_log 1120 "resource-disposition: path=$p disposition=discard decision=$2"
+}
+refused=('https:///record' 'https://x' 'https://host' 'https://.com/x' 'https://github.com' 'https://host/x' 'https://host.example/'
+  'https://:8443/x' 'https://user@host.example/x' 'https://host.example:x/y' 'https://-host.example/x' 'https://host-.example/x'
+  'https://host..example/x' 'https://github.com/<o>/r')
+accepted=("$URL" 'https://host.example:8443/x' 'https://a.b/c' 'https://GitHub.com/o/r/issues/1' 'https://gitlab-ci.example.org/o/r/-/issues/1')
+ref_p=(); acc_p=(); i=0
+for v in "${refused[@]}"; do mkdec "dr$i" "$v"; ref_p[$i]="$p"; i=$((i + 1)); done
+i=0
+for v in "${accepted[@]}"; do mkdec "da$i" "$v"; acc_p[$i]="$p"; i=$((i + 1)); done
+rr_run --session "$RR_SESSION" --scan "$SCD" 1120
+expect_rc 0 "S1101 the decision table"
+expect_result complete "S1101 the decision table"
+i=0
+for v in "${refused[@]}"; do
+  expect_keep "${ref_p[$i]}" closed-unmerged "S1101 decision=$v is no disposition (it breaks the grammar of a decision)"
+  i=$((i + 1))
+done
+i=0
+for v in "${accepted[@]}"; do
+  expect_due "${acc_p[$i]}" "S1101 decision=$v follows the grammar: a disposition"
+  i=$((i + 1))
+done
+
+# the same for a stash record: a placeholder decision leaves it unprotected, a real URL protects it, a value that is no decision does not
 echo t >> "$MAIN/f"; "$G" -C "$MAIN" stash -q; sha2="$("$G" -C "$MAIN" rev-parse refs/stash)"
 echo u >> "$MAIN/f"; "$G" -C "$MAIN" stash -q; sha3="$("$G" -C "$MAIN" rev-parse refs/stash)"
+echo v >> "$MAIN/f"; "$G" -C "$MAIN" stash -q; sha4="$("$G" -C "$MAIN" rev-parse refs/stash)"
 rr_record 1111 stash "$sha2" item
 rr_record 1111 stash "$sha3" item
+rr_record 1111 stash "$sha4" item
 rr_log 1111 "resource-disposition: path=$sha2 disposition=discard decision=<URL>"
 rr_log 1111 "resource-disposition: path=$sha3 disposition=discard decision=$URL"
+rr_log 1111 "resource-disposition: path=$sha4 disposition=discard decision=https://x"
 rr_run --session "$RR_SESSION" 1111
 expect_keep "$sha2" closed-unmerged "S1101 a stash record whose decision is the placeholder is no disposition"
 expect_keep "$sha2" stash "S1101 the stash stays unprotected with a placeholder decision"
 expect_due "$sha3" "S1101 control: a stash record with an https decision is covered"
+expect_keep "$sha4" closed-unmerged "S1101 a stash record whose decision is https://x (no dot, no path) is no disposition"
+expect_keep "$sha4" stash "S1101 the stash stays unprotected with a decision that breaks the grammar"
 
 leak_dir_empty "$LEAK" "S1101"
 test_done
