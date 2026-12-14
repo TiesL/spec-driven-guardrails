@@ -12,7 +12,7 @@ git failure takes: the git() helper and Lab.setup(). It looks only at what
 those raise or return: the text of the Stop, the process, and the calls the
 stand-in saw. It names no function of matrix.py beyond the ones the matrix's
 own scenarios already use (git, Lab, Stop, LABS, REAL_GIT, RUNNER,
-canary_values, all_forms).
+canary_values, new_canaries, all_forms, and each lab's all_canaries).
 
 Prints one line per problem, "S11xx/<check> -- <what is wrong>"; exit 0 when
 there is none, 1 otherwise. No network, no real credential: every canary is a
@@ -278,14 +278,18 @@ def s1127():
     SID[0] = "S1127"
     work = scratch("cwd")
     labs = [m.Lab("s1127a", m.RUNNER), m.Lab("s1127b", m.RUNNER)]
+    # A live lab holds its planted set and every set the matrix appends to all_canaries (a renewed login,
+    # as the renewal scenarios do). The withdrawn rehearsal (#1067) is not in it, so lab.rehearsal is None here.
+    for lab in labs:
+        lab.all_canaries.append(m.new_canaries())
     # LABS also holds stubs without canaries (matrix.py hook_mode); a failure must still be reported.
     m.LABS.append(type("L", (), {"base": labs[0].base})())
     names = ("claude", "codex-id", "codex-access", "codex-refresh")
     secrets = []
     for number, lab in enumerate(labs):
-        for kind, can in (("canary", lab.canary), ("rehearsal", lab.rehearsal)):
+        for index, can in enumerate(lab.all_canaries):
             for name, value in zip(names, m.canary_values(can)):
-                secrets.append(("lab%d %s %s" % (number, kind, name), value))
+                secrets.append(("lab%d set%d %s" % (number, index, name), value))
     known = set(m.all_forms([v for _, v in secrets]))
     for label, value in secrets:
         if not all(f.encode("utf-8") in known for f in forms_of(value)):
