@@ -1,6 +1,6 @@
 # Claude role child setting sources, live check (#1069, AC2-AC4, S1116)
 
-Status: **UNRUN**
+Status: **PASS**
 
 This protocol starts real Claude role children through the real
 `role-process.sh launch`, so it uses subscription usage and the machine's
@@ -124,9 +124,9 @@ The Linked run and Unlinked run are the run directory names of steps 2 and 3.
 The Evidence comment on #1069 quotes, per pass condition, only the lines that
 show it: no credential, no full transcript.
 
-- Date: none
-- Head SHA: none
-- Claude Code version: none
-- Planted plugin: none
-- Linked run: none
-- Unlinked run: none
+- Date: 2026-12-14
+- Head SHA: 793a79804be272630451b9e6d686237ae1888fec
+- Claude Code version: 2.1.346
+- Planted plugin: sdg1069-plant@sdg1069-market
+- Linked run: 2-Test-4cb256bd94c7d429
+- Unlinked run: 2-Test-19b211de362667f7
