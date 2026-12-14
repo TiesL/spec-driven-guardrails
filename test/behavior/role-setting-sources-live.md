@@ -145,8 +145,8 @@ The Evidence comment on #1069 quotes, per pass condition, only the lines that
 show it: no credential, no full transcript.
 
 - Date: 2026-12-14
-- Head SHA: 29e737b4c41a7f0fcce75d4bfe7696493e3de999
+- Head SHA: d31a0ce13eb5f61980ee847e1fc80a5bda36f822
 - Claude Code version: 2.1.346
 - Planted plugin: sdg1069-plant@sdg1069-market
-- Linked run: 3-Test-e29a962460a45319
-- Unlinked run: 3-Test-046f739305d24876
+- Linked run: 5-Test-245f15ef6dd2e160
+- Unlinked run: 4-Test-40fe2aca6b9b253d
