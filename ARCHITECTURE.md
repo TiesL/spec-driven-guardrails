@@ -26051,3 +26051,377 @@ Early signals: `unread:*` on a pipeline clone of a project with submodules (expe
 decides); `local-commits` on a clone whose only extra ref is a tag (look for a tag that was
 never pushed); the note of rule R on a machine with an SSH host alias; `unverifiable:git` on
 every clone after a git upgrade (R14).
+
+### A108 addendum 4 — Design Q: every entry of a removed git directory is on a list, the view's git reads one configuration file, an unread registry line stops a `due` for its path, and ignore rules are the read repository's data (#1065; PR #1071 Review round 3; amends addendum 2 N3 and N5, addendum 3 P2, P6 and P9, the falsifying checks and "Violated when") — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14, fresh dispatch for the design-class
+findings of Review round 3 (PR #1071 at b15584d, comment 7697971800). Append-only: the bytes of
+A108 and addenda 1-3 stay as history. Where this addendum and they differ, this addendum rules
+for the clauses that Q8 names, and nothing else in them changes. Tags as before: [V] read in
+this clone at b15584d and not executed; [A] a design choice; [U] unverified until the named
+arm shows it; (recalled) platform knowledge not run here. New scenario IDs come from
+S1130-S1135 only (Q9). Decisions 71-83 and 92 stand and none is reopened. The rule text of
+addendum 1 M7 (Decision 83) is not changed (Q7).
+
+#### Q1 — Why round 3 found new edges of the same boundaries
+
+Addendum 3 stated each boundary as a rule and then listed its members by example. Each round-3
+finding is a member that the list missed. Addendum 4 replaces each list of examples by a
+closed statement: what is not named is kept, or is not read at all.
+
+| Finding (round 3) | Design defect | The open list in addendum 2 or 3 | Closed by |
+|---|---|---|---|
+| `cleanup-deinitialized-submodule-loses-local-work` | yes | P2 point 4 names two parts that the view cannot read | Q2, rule L |
+| `cleanup-view-runs-inherited-git-filters` | yes | N3 point 2 accepts that a role selects a filter of the account | Q3, rule X |
+| `cleanup-mixed-log-headings-drop-shared-resource-hold` | yes | P6 tests an unread registry per issue; R12 assumes the path reads `unrecorded` | Q4, rule H |
+| `cleanup-ac10-proof-clone-false-dirty` | yes | P9 adds the `info/exclude` false keep to R5 | Q5, rule U |
+
+Facts. [V]
+- `unread_probe` (`role-resources.sh:453-470`) looks at `<git dir>/worktrees` and at an index
+  entry of mode 160000 whose path holds a `.git` entry. Nothing looks at `<git dir>/modules`
+  or at any other entry of the git directory. N5 says "Nothing a role produces sits in a place
+  that no check names"; that sentence was never enforced.
+- `vg` (`:439-445`) clears six location variables and sets `core.fsmonitor=false`. The
+  account's global and system configuration and the `GIT_CONFIG_*` variables still load, so a
+  filter that they define can be selected by a `.gitattributes` file of the read work tree.
+  N3 point 2 accepted that in words.
+- The registry read (`:135-149`) asks for registry lines outside a Pipeline log only when the
+  issue has no recognised log.
+- `vb` (`:420-438`) builds no `info` directory, so the view ignores `info/exclude`.
+- The rule text says of check 2: "`git status --porcelain` is not empty", and of comments:
+  "any other comment counts for nothing" (`skills/role-contracts/SKILL.md:370`, `:338`).
+
+#### Q2 — Rule L: every entry of a removed git directory is on a list [A]
+
+**Rule L.** Removing a resource deletes one git directory: `<clone>/.git` for a clone,
+`<role clone>/.git` for a role clone, and the private directory `<common dir>/worktrees/<name>`
+for a linked worktree. A resource can read `due` only when every direct entry of that
+directory is on the list for its kind. An entry that is not on the list is kept and named. The
+reporter never needs to know what an unlisted entry is.
+
+List for a clone and a role clone:
+
+| Group | Entries | Why it may be there |
+|---|---|---|
+| read by a check | `HEAD`, `index`, `packed-refs`, `refs`, `objects`, `logs`, `config` | checks 2, 3 and 5, and values read as data |
+| ignore rules | `info` | Q5 |
+| own rule | `sdg-runs` (clone only), `codex-role-tmp`, any name ending in `.lock` | N3 and Decision 74; the lock check |
+| own rule, empty only | `modules`, `worktrees` | with any entry: `unread:submodule`, `unread:worktree` |
+| left by a finished command | `description`, `hooks`, `branches`, `COMMIT_EDITMSG`, `FETCH_HEAD`, `ORIG_HEAD`, `gc.log`, `fsmonitor--daemon`, `fsmonitor--daemon.ipc` | holds no work; a commit that only `ORIG_HEAD` or `FETCH_HEAD` holds is unreachable, as in A68 |
+
+List for a linked worktree's private directory: `HEAD`, `index`, `gitdir`, `commondir`,
+`logs`, `ORIG_HEAD`, `FETCH_HEAD`, `COMMIT_EDITMSG` and any name ending in `.lock` ([U], what
+`git worktree add` writes; the clean-worktree control of S1130 shows it).
+
+Reasons:
+- `modules` with any entry, or a populated gitlink path (P2 point 4, unchanged):
+  `unread:submodule`. A deinitialized submodule keeps its git directory under `modules`
+  (recalled; [U], S1130), so it is kept. A clone that never initialised a submodule has no
+  `modules` entry and gives no reason.
+- `worktrees` with any entry: `unread:worktree` (unchanged).
+- any other unlisted entry: `unread:git-dir`, a new word, after `unread:worktree`.
+- in a role clone each of these gives `role-clone:unread` (unchanged word).
+- a directory that cannot be listed: `unverifiable:git` (role clone: `unverifiable:role-clone`).
+
+These stay plain keep reasons, as in P2 point 4: they keep one resource and do not end the run
+`incomplete`. For `unread:git-dir` the reporter also prints the unlisted names on standard
+error, as advice that does not change the result, so that a person need not search.
+
+What the rule closes beyond the finding:
+- **An unfinished operation.** `rebase-merge`, `rebase-apply`, `sequencer`, `MERGE_HEAD`,
+  `MERGE_AUTOSTASH`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` and `BISECT_LOG` are not on the list. A
+  rebase or merge started with autostash keeps the only copy of uncommitted changes in such an
+  entry, outside `refs/stash`, while the work tree can read clean (recalled; [U], S1130).
+- **Per-worktree refs.** `refs/bisect`, `refs/worktree` and `refs/rewritten` live in the
+  worktree's private directory (recalled), and `git worktree remove` deletes them. Its `refs`
+  entry is not on the worktree list. P3's counted set for a worktree stays `HEAD` and
+  `refs/heads/*` (the code finding `cleanup-worktree-counts-shared-nonbranch-refs`).
+- **Formats and tools.** `shallow`, `reftable`, `lfs`, `annex`, `rr-cache` and whatever a tool
+  adds are kept until someone shows that the name holds no work.
+
+The work tree needs no list. A tracked file is check 2, an untracked one too, a populated
+gitlink is `unread:submodule`, and an ignored file is R4.
+
+Vocabulary of the `codebase-design` skill: the list is data in one place inside the evidence
+Module, its Interface gains one reason word, and no Seam moves. Deletion test: delete the list
+and N5's sentence is again a claim that nothing checks.
+
+**Rejected.**
+- *Add `modules` to `unread_probe`.* It closes the instance. The autostash entry above is the
+  next one.
+- *Read a retained submodule through a view.* Its origin is another repository. Rule R reads
+  one repository and starts no transport from an untrusted URL, so nothing could say that its
+  commits are held.
+- *A list of entries that hold work.* It is the open list again.
+
+**Residual R16.** The list is a judgment per name. An unlisted name that holds no work gives a
+false keep with a word that names the cause. A name is added only with a stated reason and a
+control arm, as a design-class change.
+
+#### Q3 — Rule X: the view's git reads one configuration file [A]
+
+**Rule X.** A git process that reads an untrusted repository takes its configuration from
+exactly one file, the view's `config`, which the reporter writes, plus the reporter's own
+command line. The account's global and system files and the configuration variables of the
+environment are not read. No filter, hook path or other program is then defined anywhere, so
+nothing in the read work tree can select one. This withdraws the last paragraph of N3 point 2
+and its sentence about the `GIT_CONFIG*` family.
+
+1. **The call.** `vg` adds `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_SYSTEM=/dev/null`,
+   `GIT_CONFIG_NOSYSTEM=1` and `GIT_ATTR_NOSYSTEM=1`, and clears `GIT_CONFIG_COUNT`,
+   `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG` (recalled: the first two need git 2.32; [U],
+   S1131).
+2. **The closure is shown, not assumed.** Once per run, before the first read of a view, the
+   reporter asks a view's git for its configuration with the scope of each value
+   (`config --list --show-scope`) and requires every value to have the scope `local` or
+   `command`. Any other scope, or a failed call, means that no view is read in that run: every
+   repository that needs one reads `unverifiable:git`. An older git, or a later git with a new
+   configuration source, then fails closed instead of running the account's programs.
+3. **What crosses from the account, as data.** A clean clone must read clean, so the reporter
+   writes into the view's `config` three values that it reads in its own repository:
+   `core.excludesFile` (read as a path), `core.autocrlf` and `core.eol`. They name no program.
+   A value with a control character is not a value. If `core.excludesFile` is unset, the
+   account's default ignore file applies when git still finds it ([U], S1131; if git does not,
+   the reporter writes that default path when the file exists).
+4. **The four booleans of P2 point 2 stay** the only values that cross from the read
+   repository.
+5. **Programs that the environment names** (`GIT_EXTERNAL_DIFF`, `GIT_SSH`, `GIT_PAGER`) are
+   the caller's own and no content of a repository selects them. The view runs `status`,
+   `ls-files`, `for-each-ref`, `rev-parse`, `rev-list`, `cat-file`, `stash list` and
+   `merge-base`, none of which starts them when the output is no terminal (recalled).
+
+Cost, stated: a file that a filter of the account manages (Git LFS, for one) is compared
+without that filter when git has to compare content, and may read `dirty`. That is a false
+keep and stays in R5.
+
+**Rejected.**
+- *Override each filter that the account defines with an empty one.* It is a deny-list of
+  program keys, which P2 rejected for the same reason.
+- *Point git at another source of attributes.* It depends on a newer git and leaves every
+  other key that names a program.
+
+**Residual R15.** The reporter's own checkout and its linked worktrees stay trusted (rule T,
+not reopened). A `.gitattributes` file in such a worktree can select a filter that the
+account or that repository defines, which is the exposure of the account's own `git status`
+there.
+
+#### Q4 — Rule H: an unread registry line stops a `due` for its path [A]
+
+The finding needs two issues on the command line. A finished item's record makes a directory
+`due`. An open item's record for the same directory sits in a comment of the same account that
+is no recognised Pipeline log, next to a recognised one. P6 point 2 does not look, because the
+issue has a log, and R12's "reads `unrecorded`" is false, because the other issue records the
+path.
+
+**Rule H.** For every issue on the command line the reporter also reads the lines that start
+with `resource: ` in the comments of the authenticated login that are no Pipeline log comment.
+Such a line is no record: it starts no check, lifts nothing and prints no line of its own.
+- Its path is its `path=` word and its item is its `item=` word (`#` and digits), or else the
+  issue that holds the comment.
+- It is **accounted for** when a record that was read from a Pipeline log comment has the same
+  path, as text, and the same item. A role report that quotes a logged record is the routine
+  case, and it changes nothing.
+- A line that is not accounted for is an **unread registry line**. A resource that would read
+  `due`, and whose path is the same directory by rule I or the same stash SHA, reads
+  `keep ... reason=unverifiable:registry` instead. That word ends the run `incomplete`, as an
+  unread registry does in P6 point 2, and a note names the issue and the path.
+- An unread line whose path is no would-be `due` of the run changes nothing. An example line,
+  a placeholder or a path that does not exist cannot block a run.
+
+P6 point 2 stays as written. Unread `resource-disposition:`, `resource-removed:` and
+`dispatch:` lines need no rule, because each only lifts or hides, and unread it does neither.
+A record is the one line kind that holds, so it is the one that rule H reads.
+
+Repair: a session adds the record to a Pipeline log comment. The next run then judges it as
+the record that it is; for an open item that is `not-due`.
+
+**Rejected.**
+- *End every run `incomplete` when any registry line sits outside a log.* Role reports quote
+  such lines on every pipeline issue, so no run would end `complete`.
+- *Read records from every comment of the login.* The rule text reads the registry only from
+  Pipeline log comments.
+- *Print a `keep` line of its own for the unread path.* It would make a comment that is no log
+  a source of report lines.
+
+**Residual R12, narrowed.** An unread record line is caught by rule H when its `path=` word
+names the directory. A line that is both outside a log and without a readable path is two
+faults in one line and holds nothing. An issue that is not on the command line is not read, as
+before.
+
+#### Q5 — Rule U: ignore rules are the read repository's data [A]
+
+**Rule U.** The view honours `<git dir>/info/exclude`. `vb` copies it to `<view>/info/exclude`
+when `info` is a real directory and `exclude` a regular file, neither a link. Any other shape
+is not copied, which errs toward keep. Nothing else under `info` is copied.
+
+Why the view must honour it:
+- Check 2 is defined by the rule text as `git status --porcelain`, and that command honours
+  the file. The proof clone of AC10 reads clean for its owner and `dirty` for the reporter,
+  and `dirty` is then not a true keep reason.
+- The file is a list of patterns. It names no program and is no configuration, so rule T and
+  rule X hold.
+- It gives a role no new way to hide work. A `.gitignore` that holds `*` ignores itself and
+  its whole directory in every `git status` (recalled; [U], S1133). Hiding is R13, and ignored
+  files are R4 since A68.
+
+The account's own ignore file crosses under Q3 point 3. Together they make "ignored" mean in
+the view what it means in the owner's status. `core.excludesFile` of the read repository's own
+`config` does not cross: it is a key of an untrusted file, and without it the view errs toward
+keep.
+
+R5 loses the clause that P9 added. What stays in R5: a file that an account filter manages
+(Q3), and a clone whose own `config` sets line-ending conversion.
+
+#### Q6 — The two code-class findings (stay `code`, OR18)
+
+- `claude-dropped-env-scrub-removes-role-tmpdir`: no design is missing. Addendum 1 D6 gives
+  the child a private `TMPDIR`. The requirement, stated once for QA: what the launcher itself
+  sets for the child (`TMPDIR`, the route switch) is applied after the removals and wins over
+  them, for launch and for resume. `role-process.sh:553-555` already does this for the route
+  switch.
+- `cleanup-worktree-counts-shared-nonbranch-refs`: P3 stands as written. A worktree record
+  counts `HEAD` and `refs/heads/*`, a clone counts by rule C. Rule L covers the refs that a
+  worktree owns alone.
+
+#### Q7 — Rule text: no change [A]
+
+Addendum 1 M7 stays byte for byte. Checked per rule:
+- Rule L and rule X: "Any failed or unreadable check adds a reason and keeps the resource"
+  covers `unread:git-dir`. No sentence names the configuration that git runs with.
+- Rule U: check 2's "`git status --porcelain` is not empty" is now what the view computes.
+- Rule H: "Records, follow-up lines and dispatch: lines are read only from Pipeline log
+  comments ...; any other comment counts for nothing." A line outside a log still gives no
+  record, no lift and no report line. The reporter only declines to print `due` for a path
+  while a registry line that names it is unread. P6 point 2 already reads the sentence this
+  way, and rule H widens the case, not the reading.
+
+For the maintainer, not a request: if "counts for nothing" is meant to forbid that reading
+too, rule H and P6 point 2 fall together and R12 returns as an accepted residual. A clause
+such as "an unread registry line of that account keeps its path" would then be the text that
+allows them. The design does not depend on a new sentence.
+
+#### Q8 — Corrections to addenda 2 and 3
+
+Each replaces only the clause named.
+- **Addendum 2 N3 point 2:** the paragraph "A role can still *select* ..." and the sentence
+  that leaves the `GIT_CONFIG*` family as the caller set it are withdrawn (rule X).
+- **Addendum 2 N5:** "Nothing a role produces sits in a place that no check names" holds by
+  rule L, not by enumeration.
+- **Addendum 3 P2 point 2:** the view's `config` also holds the three account values of Q3,
+  and the view holds a copy of `info/exclude` (Q5). **P2 point 4:** the two named parts become
+  rule L's list; `unread:git-dir` joins the words.
+- **Addendum 3 P6:** R12 reads as narrowed in Q4.
+- **Addendum 3 P9:** the sentence "**R5** gains ..." is withdrawn. **A108 D5, `evidence`:**
+  `reasons` gains `unread:git-dir` after `unread:worktree`.
+- **Falsifying check (25)** reads: the #1065 pipeline clone, after its merge and with its
+  session closed, with its ignored `out/` directory in place, reads `due`.
+
+**Accepted residuals** (added): R15 (Q3), R16 (Q2), and
+- **R17, a clone that others borrow from.** A repository elsewhere that names this clone's
+  objects as an alternate breaks when the clone goes. The reporter cannot see it, as in A68.
+
+#### Q9 — What QA pins [A]
+
+No rule-text pair changes: S1111, S741 and S1110 stay. Each new arm is red at b15584d by
+design, and QA confirms that by running it. Every arm keeps the case-local `TMPDIR` witness of
+S1109. IDs come from S1130-S1135 (OR41); S1134 and S1135 stay free for QA.
+
+- **S1130, rule L** (`Covers: F89, F90`).
+  1. A submodule that was initialised, given an unpublished commit on a local branch and then
+     deinitialized: `keep ... unread:submodule`, the run `complete`. The same inside a role
+     clone: `role-clone:unread`.
+  2. Control: a fresh clone whose submodule was never initialised reads `due`.
+  3. A rebase stopped with a clean work tree and an autostash entry: `unread:git-dir`. The
+     same clone after the rebase ends (an `ORIG_HEAD` remains): `due`.
+  4. An unlisted directory and an unlisted file in the git directory: `unread:git-dir`, and
+     standard error names them. Each listed name present: `due`.
+  5. A linked worktree of the reporter's checkout with a ref under `refs/worktree/`:
+     `unread:git-dir`. Control: a clean linked worktree reads `due`.
+  6. An unrecorded clone under `--scan` shows the same words on its `evidence` line.
+- **S1131, rule X** (`Covers: F89, F90`).
+  1. A marker filter defined in the account's global file, in a system file
+     (`GIT_CONFIG_SYSTEM`), in `GIT_CONFIG_COUNT` and in `GIT_CONFIG_PARAMETERS`, and selected
+     by `.gitattributes` in a recorded clone, an unrecorded clone and a role clone, on a file
+     whose content git must compare: no marker, and the verdict of an unplanted twin.
+  2. Witness over the shim's log: every git call with a `--git-dir` under the box carries the
+     variables of Q3 point 1.
+  3. A git that reports another scope in the probe of Q3 point 2: no view is read,
+     `unverifiable:git`, no `due`.
+  4. A file that only the account's excludes file ignores: no `dirty`. An account
+     `core.autocrlf` under which a clean checkout reads clean: no `dirty`.
+  5. Control: a linked worktree of the reporter's checkout is still read in place.
+- **S1132, rule H** (`Covers: F89`).
+  1. The finding: two issues, one directory, the open item's record in a comment of the login
+     with a malformed heading next to a recognised log: no `due` for the directory,
+     `unverifiable:registry`, `result=incomplete`, and a note that names issue and path.
+  2. The same directory under another spelling: the same.
+  3. Controls, each `due` and `complete`: a quotation of a logged record (same path and item);
+     a placeholder line; a line whose path does not exist; a line for another directory.
+  4. The same line in a comment of another login: nothing.
+  5. After the record moves into a recognised log: `keep ... not-due`, `complete`.
+- **S1133, rule U** (`Covers: F89, F90`).
+  1. A file ignored only by `info/exclude`: no `dirty`, for a clone and for a role clone. The
+     same file without the pattern: `dirty`.
+  2. `info/exclude` as a link, and `info` as a link: not honoured, `dirty`.
+  3. No marker from a planted `info/attributes`.
+- **Existing scenarios.** S1113's arms stay; its "unpopulated: no reason" arm is the control
+  of S1130 item 2. S1104 stays. The two code findings fit S1107 or S1118 (the `TMPDIR` arm)
+  and S1113 (a shared tag that holds an unpublished commit keeps a clone and leaves a clean
+  linked worktree `due`).
+- **Fixtures.** The fake `gh` must serve a comment of the login with a chosen heading next to
+  a log. The git shim must record the environment of a call.
+
+#### Q10 — What the Developer changes, AC consistency, checks
+
+- `role-resources.sh`: the entry list and its three words (Q2), the environment of `vg` and
+  the scope probe (Q3), the three account values and the copy of `info/exclude` in `vb` (Q3,
+  Q5), the read of unread registry lines and the `unverifiable:registry` verdict (Q4), the
+  header comment. About 80 lines [A]. `role-process.sh`: the code finding only. CHANGELOG: the
+  #1065 line gains S1130-S1133 and one clause per rule. No rule text, profile,
+  `ORCHESTRATOR.md`, `policy/`, panel, `pipeline-log-fields.sh` or `CHANGES.md` change.
+- Probe (OR46(a)): the live read of N10 again, from outside the pipeline clone. It must print
+  no `dirty` and no `unread:*` for the #1065 pipeline clone. [U]: the entries of that clone's
+  git directory were not read for this addendum; an `unread:git-dir` there names an entry for
+  R16 to decide.
+- [U], each with its arm: a deinitialized submodule keeps `modules/<name>`, and where an
+  autostash is kept (S1130); what `git worktree add` writes (S1130); the configuration
+  variables close every source, and the default ignore file under them (S1131); a `.gitignore`
+  that holds `*` hides its directory (S1133).
+
+**AC consistency.** Read against `PRD.md` F89, F90 and `out/issue-1065-body.md`.
+- **None is contradicted. None is narrowed.** AC1: evidence still given; `unread:git-dir`
+  joins it. AC4, AC6, AC12: `due` needs every check; rules L and H only add `keep` or
+  `incomplete`. AC5: a registry line outside a log now shows as a registry defect when it
+  matters. AC7: restored by the code finding's fix. AC10: rule U removes the false `dirty`, so
+  the clone's keep reasons are true ones. AC11: the reporter writes nothing and now runs no
+  program of the account on a read repository. AC14: untouched.
+- Rules X and U remove keeps. Rule U removes only a keep that the owner's own
+  `git status --porcelain` never showed. Rule X removes none on a clean clone.
+
+**Reserved for the maintainer (OR43).** Nothing is proposed that needs a decision: no rule
+text, version, `policy/`, `ORCHESTRATOR.md`, panel or merge-guard change. One reading is
+stated openly in Q7 (rule H against "counts for nothing").
+
+**Effort.** QA: large (four new scenarios, two fixture abilities). Developer: medium, one file
+plus the code finding. Reviewer: medium; the security trigger list applies.
+
+**Falsifying check** (adds to (1)-(25)). The design is wrong if, on fixtures: (26) a resource
+reads `due` while its git directory holds an entry outside the list of Q2, a retained
+submodule or an unfinished operation included, or a fresh clone with a never-initialised
+submodule is kept for it; (27) a git process on a view reads a value from any source but the
+view's `config` and its command line, or a filter that the account defines leaves a marker,
+or a failed scope probe still lets a view be read; (28) a `due` line names a directory or
+stash that a `resource:` line of the login, outside a Pipeline log and not accounted for,
+names, or a quotation of a logged record blocks a run; (29) a file that only `info/exclude` or
+the account's ignore file ignores gives `dirty`, or an unignored untracked file does not; (30)
+a Claude child starts without the run's private `TMPDIR`; (31) an unlisted name gives no word
+on standard error.
+
+**Violated when** (adds to addenda 1-3). A clone or worktree is removed while its git
+directory holds state that no check read; a program of the account runs on a repository that
+the reporter was not started in; a directory is removed while a record line of the account
+that names it sits unread; a clone that its owner's status reads clean is kept as `dirty`.
+
+Early signals: `unread:git-dir` on a clean clone (a name for R16); `unverifiable:git` on every
+view after a git upgrade (the scope probe); `unverifiable:registry` (a record to move into the
+log); `dirty` on a clone with filter-managed files (R5).
