@@ -19,22 +19,37 @@ point.
   for a resource whose item's PR is merged into `main` (`scope=release`: whose
   release PR is) or whose path has a valid `resource-disposition:` line, and
   no other check (a disposition needs an https decision URL, never a
-  placeholder). It keeps the clone it runs in as `reason=self` instead of
-  rejecting its record, counts the head of a merged PR as a kept commit, in a
-  clone of its own origin only (so a squash-merged clone's commits stay
-  protected), skips `sdg-runs/` and `codex-role-tmp/` in the lock check except
+  placeholder: a decision is `https://`, a dotted host, an optional port and a
+  path, and nothing else). It keeps the clone it runs in as `reason=self`
+  instead of rejecting its record, counts the head of a merged PR as a kept
+  commit, skips `sdg-runs/` and `codex-role-tmp/` in the lock check except
   that a role clone the launcher made under `sdg-runs/` is read as part of the
-  clone that holds it (an edit, a commit on no preserved ref, a stash or a lock
-  in it keeps the clone, as `role-clone:<check>`), reports one verdict for a
-  directory recorded under two spellings, runs every git call with optional
-  locks off, keeps the record of a removed worktree
+  clone that holds it (an edit, a commit on no preserved ref, a stash, a lock,
+  or a linked worktree or populated submodule that no read covers keeps the
+  clone, as `role-clone:<check>`), keeps the record of a removed worktree
   valid when a `resource-removed:` line names it, and prints `evidence`,
   `at-stake` and `suggest` lines for what is not recorded or was closed
-  without a merge. `role-process.sh` gives a Claude role a private `TMPDIR`
-  inside its run directory, `test/behavior/orchestrator_diff.py` removes its
-  work directory on every exit path it can handle, and the "Temporary role
-  resources" text of `skills/role-contracts/SKILL.md` gains the cleanup
-  session's duty (S1100-S1112, S1114).
+  without a merge. Six rules hold it together. Git runs with a repository's own
+  configuration only in the checkout the report runs in and its linked
+  worktrees: every other repository (a recorded clone, a clone under `--scan`,
+  a role clone) is read through a view the report builds in its own box, and a
+  populated submodule or a linked worktree that no read covers is named
+  (`unread:submodule`, `unread:worktree`), never guessed; every git call runs
+  with optional locks off. A commit that any ref of a clone holds counts as
+  work, a tag, a note or a ref of a tool's own invention included, except a
+  copy of what origin has. Two paths are one directory when their device and
+  inode agree, never by their spelling, and a directory that any record keeps
+  gets no `due` line. A run reads one repository: the hosting service, the
+  checkout's origin and each clone's origin must agree, `git ls-remote` runs
+  once, and a run that cannot show the agreement reads nothing from the
+  service. A Pipeline log is any comment whose heading
+  `pipeline-log-fields.sh` accepts, and a registry line in no such comment is
+  an unread registry, not an empty one. `role-process.sh` gives a Claude role a
+  private `TMPDIR` inside its run directory,
+  `test/behavior/orchestrator_diff.py` removes its work directory on every exit
+  path it can handle, and the "Temporary role resources" text of
+  `skills/role-contracts/SKILL.md` gains the cleanup session's duty
+  (S1100-S1114).
 
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-11)
 
