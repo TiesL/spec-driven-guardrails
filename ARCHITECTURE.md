@@ -15818,7 +15818,9 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   the never-passed list to every Claude child's command line, so only the
   project's settings file (plus `--settings` and managed settings) loads; the
   project's hooks still run. The user-file half of the next bullet no longer
-  holds for a Claude child.
+  holds for a Claude child. *Amended by A69 addendum 6 (#1069):* a variable
+  that the dropped sources' `env` names is also removed from the Claude
+  child's inherited environment.
   - What the profile is not (disclosed in the docs). Claude merges `allow`
     rules from the user's and the project's settings files with these, so the
     effective allowlist can be wider; the `deny` items win over any allow and
@@ -16433,6 +16435,136 @@ line over two entries. A110-A111 stay unused.
   the flag after a rejection; the flag appears on a Codex child or is added by
   `route-child.sh`; the kill hook's placement or condition changes; the docs
   still say user settings or local settings reach a role child.
+
+#### A69 addendum 6 (Architect, design finding route, 2026-12-14): the dropped sources' `env` keys are removed from the inherited environment (#1069; F91 item 1, AC3; Review round 1 finding `inherited-user-env`; amends addendum 5)
+
+Status: PROPOSAL. Why an addendum: it completes addendum 5's decision (what
+the sources a Claude role child no longer loads may contribute) in the same
+place of the same Module. A110-A111 stay unused.
+
+- **The path addendum 5 missed.** `--setting-sources project` stops the child
+  *reading* the user and local settings files. It does not remove a value
+  that is already in its process environment. A Claude session applies its
+  settings `env` to its own environment, and its Bash tool children inherit
+  it. [V] This session (Claude Code, 2026-12-14): the one key under `env` in
+  `~/.claude/settings.json` is set in the Bash environment, and a clean login
+  shell does not set it. So an orchestrator's `role-process.sh launch` or
+  `resume` carries it into the supervisor (`nohup`), the supervisor into
+  `route-child.sh` (`cmd_supervise` unsets only `SDG_MODEL_ROUTE`), and the
+  wrapper's `exec` into the child. The child's tool environment then holds
+  the user `env` value, against AC3. The finding is CONFIRMED on this
+  machine by that trace; S1116 plants the value only in the child's config
+  and the fixture launcher uses `env -i`, so neither saw it.
+- **Decision: remove the dropped sources' keys, in the one place that builds
+  the Claude command line.** In `cmd_supervise`, Claude branch only (after
+  the Codex return), next to the `--setting-sources project` argument: the
+  supervisor reads the `env` objects of the sources the flag drops and starts
+  `route-child.sh` with every key they name removed from its environment, so
+  the wrapper's checks and the child see the same environment. The sources
+  are the user file `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` and
+  `.claude/settings.local.json` in the supervisor's starting directory and in
+  the git top level (the same `user`, `cwd` and `top` rows as
+  `route-child.sh`'s `SETTINGS_LOCATIONS`, read with `python3 -I`). A key is
+  removed whatever its value, and whether the value came from a Claude
+  session or the shell: the rule depends on the files only, so it holds for a
+  Claude, Codex or terminal orchestrator alike and is testable without a
+  Claude parent. Everything else in the environment passes as before. The
+  project settings file's `env` and managed settings' `env` still load in the
+  child, so a key named there is still set by the child itself. Interface
+  unchanged: no verb, option, environment variable, `meta` key or digest
+  field; `resume` gets it through the same path. Codex children, their
+  environment and `route-child.sh` are unchanged.
+- **Rejected: an allowlist (`env -i` plus the variables a role needs).** It
+  would also cut the Claude session's own variables, but its list cannot be
+  closed: login and provider (`ANTHROPIC_API_KEY`, Bedrock and Vertex
+  variables), proxies and CA files, `SSH_AUTH_SOCK` and `GH_TOKEN` for push and
+  `gh`, locale, `SPEC_DRIVEN_GUARDRAILS_DIR`, the routing variables whose
+  inherited values `route-child.sh` checks (its parent-routing refusal would
+  go blind), and every test seam. Each adopter environment would need its own
+  additions: a shallow list that grows at every caller, and it targets more
+  than AC3 asks. **Rejected: accept and disclose.** It narrows AC3 and F91
+  item 1 and would need Product and a maintainer decision for a gap a small,
+  local change closes. **Rejected: a second launch path or a wrapper
+  change.** `route-child.sh` stays out of scope (#1069) and passes the
+  child's arguments and environment as before.
+- **Fail closed.** A dropped source file that exists but cannot be read, is
+  not JSON, is not an object, or has an `env` that is not an object: the
+  supervisor writes one line to `stderr.log` naming the file and the reason,
+  starts no child, and writes exit 1, so `wait` reports `failed reason=exit`
+  with that line as evidence (A69 step 4), as for a rejected flag. No
+  partial removal, no start with the keys left in. A missing file names no
+  keys. `python3` is already required by the launcher.
+- **What keeps working, and what a user loses.** Login: the claude.ai login
+  is read from the keychain or credentials file, not from `env`, so it is
+  unchanged. Routing: unchanged; `route-child.sh` still refuses a user or
+  local settings file whose `env` sets one of its five variables (exit 4),
+  and with `SDG_MODEL_ROUTE=off` a user-file `ANTHROPIC_BASE_URL` no longer
+  reaches the child, which then really goes direct. `git-guardrails` and the
+  other project hooks: their commands find the checkout through
+  `CLAUDE_PROJECT_DIR`, which Claude sets, and the settings link, not through
+  `env`; unchanged, and so is the wrapper's kill hook. Lost, and disclosed:
+  a variable a user sets only in user or local settings `env` (an API key,
+  a provider switch, a proxy, an extra `PATH` entry) no longer reaches a role
+  child; it belongs in the shell profile or the project's settings file. If
+  that removal leaves the child unable to start (for example `PATH` without
+  `claude`), the run fails closed as `failed reason=exit`. On this machine
+  the user file names one key, `ENABLE_TOOL_SEARCH`, which a role does not
+  need. Out of scope, noted: the variables a Claude session sets for its own
+  tools (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, its messaging socket and
+  token) come from no settings file and still reach the child; AC3 does not
+  cover them.
+- **Docs (AC5) and notice (AC7).** The "Permission profile" paragraph of
+  `docs/model-routing.md` says that a variable named under `env` in the user
+  or local settings file is removed from a Claude role child's environment
+  even when the launching session holds it, the fail-closed case, and where
+  such a variable belongs instead. The #1069 `CHANGELOG.md` bullet gains the
+  same clause.
+- **Seams for QA.**
+  1. Fixture (`./check` case; S743/S746 style, `rp_run` keeps `env -i` with a
+     controlled `RP_ENV`, which is the parent environment): `RP_ENV` holds
+     `K_USER=parent`, `K_LOCAL=parent`, `K_PROJECT=parent` and `K_KEEP=parent`;
+     the fixture's `CLAUDE_CONFIG_DIR` (or `HOME`) `settings.json` names
+     `K_USER` under `env`, the project's `.claude/settings.local.json` names
+     `K_LOCAL`, its `.claude/settings.json` names `K_PROJECT`. The PATH
+     `claude` stub records those four from its own environment. For `launch`
+     and for `resume`: `K_USER` and `K_LOCAL` are unset in the child,
+     `K_PROJECT` and `K_KEEP` keep `parent` (no wipe, project source not
+     scrubbed). Through the real `route-child.sh` too (the S1115 pattern), so
+     the wrapper does not reintroduce a key. A Codex launch with the same
+     plants keeps all four (Codex unchanged).
+  2. Fail closed (S745 style): the user `settings.json` is not JSON, then has
+     a non-object `env`: `wait` gives `failed reason=exit`, `stderr.log` names
+     the file, and the stub's call log is empty (no child started).
+  3. Live protocol (S1116, OR48(1)): the role launch of steps 2 and 3 comes
+     from a launching environment that holds the plant as a Claude session's
+     settings put it there. Preferred form: the launch command runs from the
+     Bash tool of an outer `claude -p` started with the scratch
+     `CLAUDE_CONFIG_DIR` and all sources, and the control proves the parent
+     plant: in that same outer session, `bash test/print-env.sh` prints
+     `planted` before the launch. Pass: the role child's
+     `bash test/print-env.sh` prints `unset`. A run without that parent-plant
+     evidence is invalid, not a PASS. The structure check gains the matching
+     lines. The PASS at 793a798 does not cover the new head; the whole
+     protocol runs again on the Developer's head.
+  Existing cases: S743, S746 and S1115 gain the environment assertions above
+  or QA adds a new case; S752 and its docs baseline gain the docs clause.
+- **AC consistency.** None contradicted or narrowed: the design makes AC3's
+  "the `env` entry is absent from the child's tool environment" and F91
+  item 1 hold on the path the finding names. Recommendation for Product (a
+  clarification, not a maintainer decision): AC3's Given could add "and the
+  launching session's environment already holds that value", so the
+  falsifying condition is in the spec. The disclosed loss above follows from
+  AC3 and Decision 85's accept-and-disclose; it needs no new decision.
+- **Effort.** Developer S (one reader of three files, the removal on the
+  wrapper's start, the fail-closed line, a docs clause and a CHANGELOG
+  clause). QA S-M (one fixture case or three amended, one fail-closed case,
+  the S1116 change and its rerun). Review S. Design share S.
+- **Violated when:** a Claude child of `launch` or `resume` holds a variable
+  named under `env` in the user or local settings file; the removal runs
+  anywhere but `cmd_supervise`'s Claude branch, or `route-child.sh` sees the
+  unscrubbed environment; a key not named in those files, or named only in
+  the project file, is removed; an unreadable or malformed dropped source
+  starts a child; a Codex child's environment changes.
 
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
