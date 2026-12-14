@@ -458,6 +458,17 @@ Every Claude child starts with `--setting-sources project`, so it loads only the
 project's settings file (`.claude/settings.json`), plus a `--settings` value
 the wrapper passes and managed settings; the user's settings and
 `.claude/settings.local.json` are not loaded (A69 addendum 5, #1069).
+A variable that the user's settings file or `.claude/settings.local.json`
+names under `env` is removed from a Claude role child's environment, even
+when the launching session already holds it (A69 addendum 6), so such a
+user `env` value (an API key, a provider switch, a proxy, a `PATH` entry)
+no longer reaches the child.
+Such a variable belongs in the shell profile or in the `env` of the project's
+`.claude/settings.json` instead.
+If one of those two settings files exists but cannot be read, is not JSON, is
+not a JSON object or has an `env` that is not an object, no child starts and
+the run fails closed (`failed reason=exit`, with a `stderr.log` line naming
+the file).
 Claude merges the allow rules of the project's settings file with these items,
 so the effective allowlist can be wider; the deny items win over any allow.
 A child that wrote a script under `test/` can run it through an
