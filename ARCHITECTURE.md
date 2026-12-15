@@ -25440,6 +25440,203 @@ no change. Scenarios: QA adds one arm for X2; no other change.
 **Effort** (design share): small, this amendment. QA: small, one arm for X2.
 Developer: small, the handler and the join loop. Review round 7: one check per
 W1 item, as amended.
+
+### A107 addendum 5, amendment 9 — The session sweep after a raised launch and P12 (g)'s completeness guaranteed; amendment 7 W2 retired (#1074; epic #1033; Decision 90; replaces amendment 7 W2, narrows amendment 6 R4 for one case, amends amendment 7 W4) — Proposed 2026-12-15
+
+Status: **Proposed**, Architect, Planning, 2026-12-15. Append-only:
+addendum 5 and amendments 1-8 stay as written. This amendment replaces
+amendment 7 W2 and the clauses that Y7 names. [V] means read at
+06b72d76e7baf832297b5b26b9c771cacc2b91a4 in this clone. Amendment 7 W1, as
+amendment 8 X1-X3 amends it, does not change.
+
+**Y0 — Why.** Decision 90 and amendment 7 W5: the follow-up designs and
+guarantees W2 (a) and (b), with their named limits, so that a Reviewer can
+verify the code against a design. Y1-Y4 state piece A, Y5 states piece B.
+Both answer #1074's design questions 1-5.
+
+**Y1 — Piece A, guaranteed: a launch that raises after the injection still
+gets the whole sweep.** [V] `launch_session` runs `CONT.inject` and
+`adapter.launch` in a `try`, and `CONT.session_end` in its `finally`
+(`merge-risk-run:469-479`). That stays. The sweep's steps, in this order:
+1. Read the session copy (Codex `auth.json`, Claude `.credentials.json`),
+   unless it is a link, and add it to the scan set.
+2. Codex only: copy a valid login that differs from the store's back to the
+   store (K8 AC10, unchanged).
+3. Delete the session copy. Both runtimes use the one removal step that Codex
+   uses today (`_remove_session_file`: unlink; if refused, the parent
+   directory to 0700 and unlink again). [V] Today Claude uses a bare
+   `os.remove`.
+
+Every step runs, whatever an earlier step did. A step that fails is an event,
+not an exception:
+- the read fails: the role of the session copy gets `unread`, and step 2 is
+  skipped for lack of bytes;
+- the copy-back fails: `codex-auth` gets `copy-back-failed`, as today;
+- the deletion is refused twice: the role of the session copy gets `left`,
+  with the file's path relative to the run directory.
+
+**Y2 — Bookkeeping of the sweep (question 1).** Product's view followed: the
+events are recorded, for a launch that raised as for one that returned.
+`launch_session` records them itself, right after `session_end`:
+- first the progress lines: `copy-back-failed runtime=codex` (as today) and
+  `credential-file-left runtime=<r> path=<path relative to the run
+  directory>` (Y4);
+- then one `credential-file` ledger entry per event, with the location keys
+  that the caller passes (session, pair, slot, attempt), as today.
+
+This narrows amendment 6 R4 for this case only. A ledger append that fails is
+still a fault in the run's private directory (R4): the progress lines are
+already printed, so the maintainer's list does not depend on the ledger.
+Reason: a copy-back changes the store, and a store change with no record
+leaves the evidence short of what happened.
+
+**Y3 — Which fault is reported (question 2).** Product's view followed. The
+launch's exception is the operation's fault: it ends the operation as a
+raised launch does today (`internal-error type=<the launch's type>`). The
+sweep and its recording never replace it. If either raises while a launch
+exception is in flight, the runner prints `sweep-error type=<name>` at once,
+and the launch's exception goes on. With no launch fault, an exception of the
+sweep or its recording is the operation's fault, as today. Reason: Python
+lets an exception raised in a `finally` replace the one in flight, so the
+`finally` body must be guarded; and the launch's fault is the cause, the
+sweep's a consequence.
+
+**Y4 — A deletion the operating system refuses (question 3).** The runner
+prints `credential-file-left` with the path (Y2), records `left` in the
+ledger, and does not retry later. The operation exits non-zero in every case:
+- with a launch fault, by that fault (Y3);
+- without one, `launch_session` raises `SessionCopyLeft` after recording, so
+  the operation ends `internal-error type=SessionCopyLeft`, and nothing
+  captures that session's return.
+
+The printed paths are the list for the maintainer's manual step (amendment 4
+P4 step 5, as amendment 7 W4 extends it).
+
+Named limits of piece A:
+- A session copy that is a link, or that does not read, is not added to the
+  scan set and is not copied back. Its deletion still runs. W1 item 2 covers
+  the store value given to the session; a value the session wrote that the
+  runner cannot read is outside it, as before.
+- A runner process that dies (SIGKILL, power loss) runs no sweep. P4 step 5
+  stays the fallback.
+- The sweep covers the two E3 file names. Other copies a session might make
+  are E3's and the Seatbelt profile's (#1063).
+- A failing ledger append loses the ledger entries, not the progress lines
+  (R4).
+
+**Y5 — Piece B, guaranteed: P12 (g) prints `shown` only after it read every
+entry under its roots.** The roots stay as they are (`merge-risk-run:862`).
+The search follows no link and opens no entry before it knows its type. Each
+root and each entry is classified without following a link:
+- a directory: listed and descended. A listing that fails for a reason other
+  than "does not exist" is an unread entry.
+- a regular file: opened read-only with `O_NOFOLLOW` and `O_NONBLOCK`; `fstat`
+  must still show a regular file; then read whole and searched. A failure for
+  a reason other than "does not exist" is an unread entry.
+- a symbolic link, to a directory, a file or nothing (question 4): unread.
+  Never followed, never opened.
+- any other type, such as a named pipe, a socket or a device (question 5):
+  unread. Never opened.
+- a root or entry that does not exist when it is listed or opened holds
+  nothing to search (#1074 AC6, as `not_listed` treats a listing today).
+
+One unread entry makes P12 (g) `not-shown` for both runtimes, so the
+`preflight` entry has `all_shown` false. A value found in a file that was read
+still calls the hit latch at once (amendment 6 R1, W1 item 1), unchanged.
+`O_NOFOLLOW`, `O_NONBLOCK` and the `fstat` check are there because the type
+check and the open are two calls: an entry swapped for a link or a pipe
+between them is then refused, not followed or waited on.
+
+Question 4, Product's view followed: links count as not read. Following one
+reads outside the roots: its target can be the store, any file of the user,
+or a loop. The runner writes no link under these roots ([V] it writes with
+`O_NOFOLLOW`, for example `copy_corpus` at `merge-risk-run:630`; no symlink
+is tracked under `test/fixtures`). So a link is itself a sign that something
+else wrote there, and stopping costs nothing on a correct run. Nothing leaves
+unscanned: what publication carries is scanned at `plan`, `push` and `report`
+(W1 item 5), whether or not P12 (g) read it.
+
+Question 5: an entry that is not a directory or a regular file counts as not
+read. Skipping it would make `shown` mean "read every regular file", a weaker
+claim. The runner writes none, so this too costs nothing on a correct run.
+
+Named limits of piece B:
+- P12 (g) reads the tree once. A file written after its search is the
+  Writer's (R1) and publication's (W1 item 5).
+- A hard link under a root is a regular file and is read like one.
+- P12 (g) does not name the unread entry. The maintainer finds it under the
+  roots.
+
+**Y6 — Seams.** Each change sits in a Module that exists; no new Seam is
+added to the runner.
+- `launch_session` (`merge-risk-run:461`) becomes the one owner of the sweep
+  and its bookkeeping. Its Interface takes the ledger location keys, and
+  `record_credential_events` folds into it. Deletion test: the five caller
+  lines (`:931`, `:1071`, `:1749`, `:1871`, `:2116`) go, and no caller takes
+  the work over. Locality: the order of Y2 and the guard of Y3 live in one
+  place.
+- `session_end` (`eval-run-containment.py:396`) gets deeper: one Interface
+  (session, credentials, store, scan set; returns events) that contains each
+  step's failure and returns `unread`, `copy-back-failed`, `deleted` or
+  `left`, with the path for `left`. It raises only on an unforeseen fault,
+  which Y3 handles.
+- Where P12 (g) decides an entry is unread: the walk in `scan_canary_works`
+  (`merge-risk-run:853-871`). The `os.walk` and `CORE.read_bytes` pair there
+  is replaced by a walk that classifies each entry as Y5 states. It stays
+  private to `merge-risk-run`: it has one caller, so it gets no Seam in the
+  core (one Adapter is a hypothetical Seam). `CORE.read_bytes` does not
+  change for its other callers.
+- Test Seam for piece A: the offline Adapter, which already sits at the
+  Adapter Seam beside the live Adapters. Its script (seam.md section 3, QA's)
+  gets a launch fault: for a matching launch kind and runtime, the Adapter
+  raises at one of two points, `before-child` (after it read the session's
+  credential, before the child starts) or `after-child` (after the child
+  exited and its stream was read). Before it raises, it writes a fault record
+  beside its observations, with the `credential` state it read (`matches`,
+  `differs` or `absent`). That record shows that the fault came after the
+  injection (#1074 AC5). The Developer builds it in `OfflineAdapter.launch`.
+
+**Y7 — Corrections.** Each replaces only the clause named.
+- **Amendment 7 W2**: replaced by Y1-Y5. No behavior of the runner is
+  described as beyond the guarantee any more.
+- **Amendment 7 W3**: closed with W2. A defect in Y1-Y5 found in #1074's
+  Review is a finding of that Review.
+- **Amendment 7 W4**, its correction of addendum 1 E6 (g): "That P12 (g) read
+  every file is W2 (b), not guaranteed" reads: P12 (g) reads every entry
+  under its roots, or it is `not-shown` (Y5).
+- **Amendment 6 R4**, "Not guaranteed": except the sweep events of a raised
+  launch (Y2).
+- **Amendment 6 R6** "Violated when", added:
+  - a session copy of a credential remains after its launch, and no
+    `credential-file-left` line names it;
+  - an operation whose launch raised names another fault than the launch's
+    in `internal-error`;
+  - a raised launch's sweep events are not in the ledger, while no append
+    failed;
+  - P12 (g) prints `shown` while an entry under its roots was not read;
+  - P12 (g) opens a link or an entry that is not a regular file, or waits
+    on one.
+
+**Y8 — For QA and the Developer.**
+- The Developer: Y1-Y4 in `session_end` and `launch_session`, Y5 in
+  `scan_canary_works`, Y6's launch fault in the offline Adapter. Nothing
+  under `lib/`, `policy/`, `skills/`, and none of #1035's bound files.
+- QA (OR19): seam.md section 2 gets `credential-file-left` and
+  `sweep-error`; section 3 gets the launch fault. Arms go to S1097 (piece A)
+  and S1098 (piece B). No new scenario ID is needed. QA decides.
+
+**AC consistency.** No #1074 AC is contradicted or narrowed. AC7 takes its
+`not-shown` branch. AC6's "a path that does not exist" applies to entries as
+to listings. AC2's "the form the design sets" is Y4. #1059's ACs, #1035 and
+#1063: no change. A fact in #1074's body: the `O_NOFOLLOW` open at
+`merge-risk-run:630` is `copy_corpus`'s, not the Writer's; no AC depends on
+it.
+
+**Effort** (design share): small, this amendment. Developer: small, four
+places, about 100 changed lines, a net deletion at the callers. QA: small to
+medium, about ten arms on the existing lab helpers. Review: one check per
+"Violated when" line of Y7.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
