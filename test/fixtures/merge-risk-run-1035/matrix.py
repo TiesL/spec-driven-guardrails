@@ -3814,6 +3814,13 @@ def s1097(runner):
     for faulted in (True, False):
         for runtime in ("codex", "claude"):
             copy_behind_unsearchable_parent(runner, runtime, faulted)
+    # #1090 (A107 addendum 5 amendment 10): (i11) AC2, (i12) AC4, (i13) AC6 for each runtime, through the command
+    # line; AC1 and AC5 in the in-process harness (h1)-(h3), seam.md section 7.
+    pipe_session_copy(runner)
+    claude_removal_retry(runner)
+    for runtime in ("codex", "claude"):
+        no_copy_behind_unsearchable_parent(runner, runtime)
+    in_process(runner, "s1097")
 
 
 # #1074 piece A (A107 addendum 5 amendment 9 Y1-Y4, Y6): the sweep after a launch that raised after the injection.
@@ -4281,6 +4288,200 @@ def copy_behind_unsearchable_parent(runner, runtime, faulted):
               ", ".join(str(t) for t in types) or "none", r.rc))
 
 
+# #1090 (A107 addendum 5 amendment 10, Z1-Z3): the sweep's edges, through the command line and the Watch hook.
+PIPE_LIMIT = 180
+
+
+def credential_codes(lab, role, where):
+    """The codes of the run directory's `credential-file` entries with this role at these keys."""
+    return [e.get("code") for e in run_dir_ledger(lab) if e.get("kind") == "credential-file" and e.get("role") == role
+            and bool(where) and all(e.get(k) == v for k, v in where.items())]
+
+
+def pipe_session_copy(runner):
+    """(i11) #1090 AC2 (amendment 10 Z1; Review round 1 on PR #1089 finding 3 `sweep-read-blocks-on-pipe-copy`).
+    A lab through `plan`. The first pair's Codex reviewer sleeps 4 s, and every Codex reviewer launch raises
+    `after-child`. When its observation record appears, the test puts a named pipe that no process writes in the
+    place of the session's `auth.json`. `run` starts in a new session under the arm's own limit (PIPE_LIMIT s), past
+    which the test kills the process group it started (MG9: by its id, never by name or pattern). Then `run` ends
+    within the limit with the launch's fault, the pipe is gone, and the run directory's ledger has
+    `codex-auth-session-copy` `unread` and `deleted` with the launch's keys."""
+    arm = "(i11)"
+    p = faulted_lab("s1097i11", runner)
+    order = p.order()
+    p.plant_at(1, "codex", dict(p.default_behavior(order[0][0], "codex"), sleep_seconds=4))
+    launch_fault(p, "reviewer", "codex", "after-child")
+    seen = {}
+
+    def to_pipe(o):
+        path = j(o["env_paths"]["CODEX_HOME"], "auth.json")
+        os.remove(path)
+        os.mkfifo(path, 0o600)
+        seen["path"] = path
+        seen["pipe"] = stat.S_ISFIFO(os.lstat(path).st_mode)
+
+    watch = first_codex_watch(p, to_pipe)
+    try:
+        r = bounded_op(p, PIPE_LIMIT, "run", "--run-dir", p.run_dir, "--approved-sha256", p.manifest_sha, *p.adapter)
+    finally:
+        placed = watch.done()
+        path = seen.get("path")
+        seen["after"] = bool(path) and os.path.lexists(path)
+        if seen["after"]:
+            os.remove(path)
+    if not placed or not seen.get("pipe"):
+        problem("setup %s: the first pair's Codex reviewer never started, or no named pipe took the place of its "
+                "auth.json: %s" % (arm, r.brief() if r else "run killed at the limit"))
+        return
+    if r is None:
+        problem("#1090 AC2 (Z1) %s: with a named pipe that no process writes in the place of the Codex session's "
+                "auth.json, run did not end within %d s; the test killed the process group it started"
+                % (arm, PIPE_LIMIT))
+        return
+    rec = after_injection(p, arm, "reviewer", "codex", "after-child", r)
+    if rec is None:
+        return
+    launch_fault_reported(r, arm)
+    where = fault_where(rec)
+    codes = credential_codes(p, "codex-auth-session-copy", where)
+    expect("unread" in codes and "deleted" in codes and not seen["after"],
+           "#1090 AC2 (Z1) %s: with a named pipe in the place of the Codex session's auth.json, the pipe was not "
+           "deleted, or the run directory's ledger lacks codex-auth-session-copy unread or deleted with the launch's "
+           "keys (codes recorded for it: %s; pipe left: %s)"
+           % (arm, ", ".join(str(c) for c in codes) or "none", "yes" if seen["after"] else "no"))
+
+
+def claude_removal_retry(runner):
+    """(i12) #1090 AC4 (Review round 1 on PR #1089 finding 5 `s1097-no-arm-for-claude-removal-retry`, as narrowed in
+    round 2; amendment 9 Y1 step 3). A lab through `plan`. The first pair's Claude reviewer sleeps 4 s; no launch
+    raises. When its observation record appears, the test writes `.credentials.json` into `CLAUDE_CONFIG_DIR` (as
+    the runtime would; the offline child writes its files only after its sleep) and sets that directory to mode
+    0500, so a first unlink of the copy is refused. After `run` the test sets it back to 0700. Then the copy is gone,
+    the run directory's ledger has `claude-credentials-file` `unexpected-credential-file` with the launch's keys and
+    no `left` entry for it, and `run` printed no `credential-file-left`. A runner that removes Claude's copy with
+    one unlink only names it `left` and fails. A user that may write into a mode 0500 directory (root) places no
+    fault: setup problem."""
+    arm = "(i12)"
+    d = faulted_lab("s1097i12", runner)
+    order = d.order()
+    d.plant_at(1, "claude", dict(d.default_behavior(order[0][0], "claude"), sleep_seconds=4))
+    seen = {}
+
+    def lock_parent(o):
+        parent = o["env_paths"]["CLAUDE_CONFIG_DIR"]
+        copy = j(parent, ".credentials.json")
+        wb(copy, b'{"note": "written by the runtime"}\n', 0o600)
+        seen["parent"], seen["copy"], seen["session_dir"] = parent, copy, o.get("session_dir")
+        seen["present"] = os.path.isfile(copy)
+        os.chmod(parent, 0o500)
+        seen["writable"] = os.access(parent, os.W_OK)
+
+    tail = "/pairs/%s/claude/a1" % blind(d.manifest["order"]["seed"], *order[0])
+    watch = Watch(d, lambda o: o.get("kind") == "reviewer" and o.get("session_dir", "").endswith(tail), lock_parent)
+    try:
+        r = d.execute(want=None)
+    finally:
+        placed = watch.done()
+        if "parent" in seen and os.path.isdir(seen["parent"]):
+            os.chmod(seen["parent"], 0o700)
+    if not placed or not seen.get("present") or seen.get("writable", True):
+        problem("setup %s: the first pair's Claude reviewer never started, its .credentials.json did not exist, or "
+                "this user may still write into its mode 0500 CLAUDE_CONFIG_DIR, so no first unlink was refused: %s"
+                % (arm, r.brief()))
+        return
+    where = fault_where({"session_dir": seen["session_dir"]})
+    codes = credential_codes(d, "claude-credentials-file", where)
+    printed = [x.get("path") for x in r.all("credential-file-left")]
+    expect(not os.path.lexists(seen["copy"]) and "unexpected-credential-file" in codes and "left" not in codes
+           and not printed,
+           "#1090 AC4 (Y1 step 3) %s: with the Claude session's CLAUDE_CONFIG_DIR at mode 0500 when its launch ended, "
+           "the runner did not remove its .credentials.json after the first unlink was refused: the copy %s, codes "
+           "recorded for it: %s; printed left paths: %s"
+           % (arm, "remains" if os.path.lexists(seen["copy"]) else "is gone",
+              ", ".join(str(c) for c in codes) or "none", ", ".join(str(x) for x in printed) or "none"))
+
+
+def no_copy_behind_unsearchable_parent(runner, runtime):
+    """(i13) #1090 AC6 for Codex and Claude (amendment 10 Z2; Review round 2 on PR #1089 finding 7
+    `sweep-records-absent-copy-behind-unsearchable-parent`). As (i9), with no copy: a lab through `plan`, the first
+    pair's reviewer of `runtime` sleeps 4 s, and every reviewer launch of `runtime` raises `after-child`. When its
+    observation record appears, the test removes the session copy if there is one (Codex: the injected `auth.json`;
+    Claude: there is none, the offline child writes its files only after its sleep and writes none here) and sets
+    the copy's parent directory (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`) to mode 0000. After `run` the test sets it back
+    to 0700. Then `run` ends with the launch's fault (Y3), the run directory's ledger has no `credential-file` entry
+    for the role (`codex-auth-session-copy`, `claude-credentials-file`) with the launch's keys (no deletion code,
+    no `unread`, no `left`), and `run` printed no `credential-file-left`. A user that still searches a mode 0000
+    directory (root) places no fault: setup problem."""
+    arm = "(i13)"
+    label = "%s %s" % (arm, runtime)
+    d = faulted_lab("s1097i13%s" % runtime[:2], runner)
+    order = d.order()
+    d.plant_at(1, runtime, dict(d.default_behavior(order[0][0], runtime), sleep_seconds=4))
+    launch_fault(d, "reviewer", runtime, "after-child")
+    codex = runtime == "codex"
+    var, name = ("CODEX_HOME", "auth.json") if codex else ("CLAUDE_CONFIG_DIR", ".credentials.json")
+    role = "codex-auth-session-copy" if codex else "claude-credentials-file"
+    seen = {}
+
+    def empty_and_lock(o):
+        parent = o["env_paths"][var]
+        copy = j(parent, name)
+        if os.path.lexists(copy):
+            os.remove(copy)
+        seen["parent"], seen["copy"] = parent, copy
+        seen["absent"] = not os.path.lexists(copy)
+        os.chmod(parent, 0)
+        seen["searchable"] = os.access(parent, os.X_OK)
+
+    tail = "/pairs/%s/%s/a1" % (blind(d.manifest["order"]["seed"], *order[0]), runtime)
+    watch = Watch(d, lambda o: o.get("kind") == "reviewer" and o.get("session_dir", "").endswith(tail),
+                  empty_and_lock)
+    try:
+        r = d.execute(want=None)
+    finally:
+        placed = watch.done()
+        if "parent" in seen and os.path.isdir(seen["parent"]):
+            os.chmod(seen["parent"], 0o700)
+    if not placed or not seen.get("absent") or seen.get("searchable", True):
+        problem("setup %s: the first pair's %s reviewer never started, its %s could not be removed, or this user "
+                "still searches its mode 0000 parent directory, so no absent copy was hidden from the sweep: %s"
+                % (label, runtime, name, r.brief()))
+        return
+    rec = after_injection(d, label, "reviewer", runtime, "after-child", r)
+    if rec is None:
+        return
+    launch_fault_reported(r, label)
+    codes = credential_codes(d, role, fault_where(rec))
+    printed = [x.get("path") for x in r.all("credential-file-left")]
+    expect(not codes and not printed,
+           "#1090 AC6 (Z2) %s: with no %s behind a parent directory at mode 0000 when the launch raised, the run "
+           "directory's ledger records %s for the session, or run printed credential-file-left, although the session "
+           "had no copy (codes recorded for it: %s; printed left paths: %s)"
+           % (label, name, role, ", ".join(str(c) for c in codes) or "none",
+              ", ".join(str(x) for x in printed) or "none"))
+
+
+# #1090 AC1, AC3, AC5: the in-process harness (H), seam.md section 7. It runs in a process of its own, under its own
+# limit; past it, subprocess.run kills the one process it started (MG9).
+HARNESS = j(HERE, "sweep_walk_1090.py")
+HARNESS_LIMIT = 300
+
+
+def in_process(runner, part):
+    try:
+        proc = subprocess.run([sys.executable, "-I", HARNESS, part, runner], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=HARNESS_LIMIT)
+    except subprocess.TimeoutExpired:
+        problem("#1090 (H): the in-process harness (%s) did not end within %d s and was killed" % (part, HARNESS_LIMIT))
+        return
+    lines = [x for x in proc.stdout.decode("utf-8", "replace").splitlines() if x.strip()]
+    prefix = SID[0].upper() + " — "
+    for line in lines:
+        PROBLEMS.append(line if line.startswith(prefix) else prefix + line)
+    if proc.returncode != 0 and not lines:
+        problem("#1090 (H): the in-process harness (%s) exited %d without naming a problem" % (part, proc.returncode))
+
+
 def store_lock_identity(runner):
     """A107 addendum 5 K8 AC10 with amendment 3 N3 (Review round 1 on PR #1067, finding 8
     `copyback-lock-identity-can-split`, PLAUSIBLE): one store lock for the store's life, so overlapping copy-backs
@@ -4463,6 +4664,8 @@ def s1098(runner):
     hit_then_write_failure(runner)
     preflight_unenumerated_evidence(runner)
     p12g_completeness(runner)
+    # #1090 AC3 (A107 addendum 5 amendment 10 Z4): (g9)-(g11) in the in-process harness, seam.md section 7.
+    in_process(runner, "s1098")
 
 
 def preflight_unenumerated_evidence(runner):
