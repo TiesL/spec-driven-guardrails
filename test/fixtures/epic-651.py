@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import time
+import traceback
 from urllib.parse import parse_qs
 
 STAMP = '2026-11-03T00:00:00Z'
@@ -241,6 +242,22 @@ def concurrency(delta):
         Path(path).write_text(json.dumps(state))
 
 
+def read_receipt(path):
+    """A89 addendum 3 R2: the one S570 receipt reader. Returns the record (a JSON
+    object with integer pids (two), pgid and child_pgid) or None; never raises."""
+    try:
+        record = json.loads(Path(path).read_bytes().decode('utf-8'))
+    except (OSError, ValueError):
+        return None
+    def integer(value):
+        return isinstance(value, int) and not isinstance(value, bool)
+    if not (isinstance(record, dict) and isinstance(record.get('pids'), list)
+            and len(record['pids']) == 2 and all(integer(p) for p in record['pids'])
+            and integer(record.get('pgid')) and integer(record.get('child_pgid'))):
+        return None
+    return record
+
+
 def serve():
     args = sys.argv[2:]
     if args[:2] == ['pr', 'view']:
@@ -331,9 +348,27 @@ while time.monotonic() < end:
             end = time.monotonic() + 60
             while not Path(log + '.orphan-ready').exists() and time.monotonic() < end:
                 time.sleep(0.05)
-            Path(os.environ['EPIC_LOG'] + '.pids').write_text(json.dumps(
-                {'pids': [os.getpid(), child.pid], 'pgid': os.getpgrp(),
-                 'child_pgid': os.getpgid(child.pid)}))
+            if fault.get('receipt'):
+                # A89 addendum 3 injection Seam (#1015 AC4): publish an
+                # unreadable receipt ('empty', or 'partial': a prefix of the
+                # record) whole, so its text is final when the watchdog sees it.
+                # The full record goes first to a side file that only the S570
+                # self-test reads, for its own leak check and backstop kill.
+                text = json.dumps({'pids': [os.getpid(), child.pid], 'pgid': os.getpgrp(),
+                                   'child_pgid': os.getpgid(child.pid)})
+                Path(log + '.pids-full').write_text(text)
+                staged = Path(log + '.pids-injected')
+                staged.write_text({'empty': '', 'partial': text[:len(text) // 2]}[fault['receipt']])
+                os.replace(staged, log + '.pids')
+            else:
+                # A89 addendum 3 R1: publish whole. Write a temporary file in the
+                # same directory, then rename it, so a reader sees no receipt or
+                # the complete record. The S570 arm removes the temporary name.
+                staged = Path(log + '.pids-staged')
+                staged.write_text(json.dumps(
+                    {'pids': [os.getpid(), child.pid], 'pgid': os.getpgrp(),
+                     'child_pgid': os.getpgid(child.pid)}))
+                os.replace(staged, log + '.pids')
             if early_exit:
                 # Exit successfully while the detached child keeps both response
                 # pipes open; the live-parent cleanup arm cannot catch this case.
@@ -907,22 +942,32 @@ def scenario(n, t):
         # Repository detail now belongs to unbounded compatibility recognition.
         # Fault the first bounded epic detail instead, after recognition, so
         # the unchanged early-parent-exit cleanup oracle exercises inheritance.
-        for early_exit in (False, True):
+        # One arm body for the two real arms and the injected arms below; it
+        # stores its label and sentinel in `arm` so a caller can still see them
+        # when the arm raises.
+        def hung_call_arm(early_exit, arm, unreadable=None):
             a = world(); a['_fault'] = {'key': 'issues/608' if early_exit else 'issues/609/timeline',
                                       'mode': 'hung-descendant', 'early_exit': early_exit}
             label = ('S570 early-exit cleanup: early-parent-exit descendant' if early_exit
                      else 'S570 orphan survival: hung-call descendant')
+            if unreadable:
+                a['_fault']['receipt'] = unreadable
+                label = f'S570 unreadable receipt ({unreadable}): hung-call descendant'
+            arm['label'] = label
             receipt = Path(t.env['EPIC_LOG'] + '.pids')
             orphan = Path(t.env['EPIC_LOG'] + '.orphan-survived')
             ready = Path(t.env['EPIC_LOG'] + '.orphan-ready')
             returned = Path(t.env['EPIC_LOG'] + '.gate-returned')
-            for marker_file in (receipt, orphan, ready, returned):
+            injected = (Path(t.env['EPIC_LOG'] + '.pids-full'), Path(t.env['EPIC_LOG'] + '.pids-injected'))
+            staged = Path(t.env['EPIC_LOG'] + '.pids-staged')
+            for marker_file in (receipt, orphan, ready, returned, staged) + injected:
                 marker_file.unlink(missing_ok=True)
             groups = []
             supervisor = (os.getpid(), os.getpgrp())
             sentinel = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'],
                                         start_new_session=True, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            arm['sentinel'] = sentinel
             try:
                 # The watchdog cause proves the supervisor's SIGTERM path did the
                 # cleanup; no 60 s read limit may have ended the call instead.
@@ -930,8 +975,9 @@ def scenario(n, t):
                 returned.touch()
                 if not receipt.exists():
                     t.failures.append(label + ': injection not reached')
+                elif (record := read_receipt(receipt)) is None:
+                    t.failures.append(label + ': receipt unreadable (check)')
                 else:
-                    record = json.loads(receipt.read_text())
                     groups = [record['pgid'], record['child_pgid']]
                     assert groups == record['pids'] and groups[0] != groups[1]
                     assert os.getpgrp() not in groups, 'fixture must own separate groups'
@@ -975,8 +1021,11 @@ def scenario(n, t):
             finally:
                 # A RED regression must not leak its deliberately hung processes.
                 if receipt.exists() and not groups:
-                    record = json.loads(receipt.read_text())
-                    groups = [record['pgid'], record['child_pgid']]
+                    record = read_receipt(receipt)
+                    if record is None:
+                        t.failures.append(label + ': receipt unreadable (cleanup)')
+                    else:
+                        groups = [record['pgid'], record['child_pgid']]
                 if sentinel.poll() is None:
                     sentinel.kill()
                 sentinel.wait()
@@ -985,6 +1034,118 @@ def scenario(n, t):
                         os.killpg(group, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
+
+        for early_exit in (False, True):
+            hung_call_arm(early_exit, {})
+
+        def live(pids, groups):
+            """The recorded PIDs and PGIDs that can still be signalled."""
+            def signalable(send, target):
+                try:
+                    send(target, 0)
+                    return True
+                except (ProcessLookupError, PermissionError):
+                    return False
+            return ([p for p in pids if signalable(os.kill, p)],
+                    [g for g in groups if signalable(os.killpg, g)])
+
+        # A89 addendum 3 (#1015 AC1, AC2, AC4): the live-parent arm again, with
+        # an empty and with a partial receipt published whole (the injection
+        # Seam in serve()), so the watchdog still fires and the arm reads an
+        # unreadable receipt in its check and in its cleanup. The arm must end
+        # in exactly those two named failures (removed here), never raise, and
+        # reap its sentinel; the gate must leave no PID or PGID of the full
+        # record, which only this self-test reads, and it is killed regardless.
+        for unreadable in ('empty', 'partial'):
+            arm, before = {}, len(t.failures)
+            try:
+                hung_call_arm(False, arm, unreadable)
+            except Exception as error:  # the defect: a traceback, not an outcome
+                def own(exc):
+                    return [f.lineno for f in traceback.extract_tb(exc.__traceback__)
+                            if Path(f.filename).name == Path(__file__).name]
+                # Name the fixture line that raised and, if the raise happened
+                # while another of the fixture's own exceptions was handled
+                # (skipping library-internal ones), that line too.
+                context = error.__context__
+                while context is not None and not own(context):
+                    context = context.__context__
+                during = (f' (while handling {type(context).__name__} at line {own(context)[-1]})'
+                          if context is not None else '')
+                t.failures.append(f'{arm.get("label", "S570 unreadable receipt")}: arm raised '
+                                  f'{type(error).__name__} at line {(own(error) or ["?"])[-1]}: {error}{during}')
+            label = arm.get('label', f'S570 unreadable receipt ({unreadable})')
+            new = t.failures[before:]
+            del t.failures[before:]
+            named = [f for f in new if f.startswith(label + ': receipt unreadable')]
+            t.failures.extend(f for f in new if f not in named)
+            if len(named) != 2:
+                t.failures.append(f'{label}: expected the named failure "{label}: receipt unreadable" '
+                                  f'from the check and from the cleanup (2), got {len(named)}')
+            sentinel = arm.get('sentinel')
+            if sentinel is not None and sentinel.poll() is None:
+                t.failures.append(label + ': sentinel not reaped by the arm cleanup')
+                sentinel.kill()
+                sentinel.wait()
+            try:
+                record = json.loads(Path(t.env['EPIC_LOG'] + '.pids-full').read_text())
+                pids, groups = record['pids'], [record['pgid'], record['child_pgid']]
+            except (OSError, ValueError, KeyError, TypeError):
+                t.failures.append(label + ': injection not reached (no full record)')
+                continue
+            end = time.monotonic() + 30
+            alive, live_groups = live(pids, groups)
+            orphan = Path(t.env['EPIC_LOG'] + '.orphan-survived')
+            while (alive or live_groups) and not orphan.exists() and time.monotonic() < end:
+                time.sleep(0.1)
+                alive, live_groups = live(pids, groups)
+            if alive or live_groups:
+                t.failures.append(f'{label}: surviving pids {alive}; pgids {live_groups}')
+            if orphan.exists():
+                t.failures.append(label + ': orphan-survived marker written')
+            for group in groups:
+                try:
+                    os.killpg(group, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+
+        # A89 addendum 3 R2: the one receipt reader, read_receipt(path), returns
+        # the record only for a JSON object with integer pids (two), pgid and
+        # child_pgid, and None otherwise; it never raises. Files only, no gate.
+        reader = globals().get('read_receipt')
+        if reader is None:
+            t.failures.append('S570 receipt reader: read_receipt(path) is not defined (A89 addendum 3 R2)')
+        else:
+            whole = {'pids': [101, 102], 'pgid': 101, 'child_pgid': 102}
+            text = json.dumps(whole)
+            forms = {'complete': text, 'empty': '', 'partial': text[:len(text) // 2], 'not JSON': '{broken',
+                     'not UTF-8': b'\xff\xfe{', 'array': '[101, 102]', 'null': 'null', 'number': '101',
+                     'no child_pgid': json.dumps({'pids': [101, 102], 'pgid': 101}),
+                     'no pids': json.dumps({'pgid': 101, 'child_pgid': 102}),
+                     'string pgid': json.dumps(dict(whole, pgid='101')),
+                     'float child_pgid': json.dumps(dict(whole, child_pgid=102.5)),
+                     'one pid': json.dumps(dict(whole, pids=[101])),
+                     'three pids': json.dumps(dict(whole, pids=[101, 102, 103])),
+                     'string pid': json.dumps(dict(whole, pids=[101, '102'])),
+                     'pids object': json.dumps(dict(whole, pids={'101': 102})),
+                     'missing file': None, 'directory': None}
+            probe = t.sandbox / 'receipt-probe'
+            for form, raw in forms.items():
+                if probe.is_dir():
+                    probe.rmdir()
+                probe.unlink(missing_ok=True)
+                if form == 'directory':
+                    probe.mkdir()
+                elif raw is not None:
+                    probe.write_bytes(raw if isinstance(raw, bytes) else raw.encode())
+                want = whole if form == 'complete' else None
+                try:
+                    got = reader(probe)
+                except Exception as error:
+                    t.failures.append(f'S570 receipt reader ({form}): raised {type(error).__name__}: {error}')
+                    continue
+                if got != want:
+                    t.failures.append(f'S570 receipt reader ({form}): returned {got!r}, expected {want!r}')
 
         # A shell scan blocks after detail acquisition: the whole-evaluation
         # bound must cover this, independently of the per-call read limit. A

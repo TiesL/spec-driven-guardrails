@@ -19275,6 +19275,63 @@ Loop-back from CI on PR #889 head `c028738` (finding class `design`, OR18; findi
 - **Falsifiers.** On the new head: `s415_role_stage_compatibility`, `s593_temporary_panel` and `s819_tracked_copy_helper` are green. A gate copy with any other merge-base code line edited still fails S415 AC7. Under option A, a one-byte change to the gate outside the pairs, or a pair left unapplied, still fails S593.
 - **AC consistency.** No #828 AC is contradicted or narrowed. The scope line "no change to production limits" is unaffected. The pins change only to accept the gate change that AC2 and AC3 require.
 
+#### A89 addendum 3 (Architect, Planning, 2026-12-14): S570's hung-call receipt is published whole; an unreadable receipt is a named failure, never a crash (#1015; F66, S570; adds to A89 addendum 1's Seams row "`serve()` hung-descendant protocol")
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only: A89
+addendum 1 stays as written. Read at fce6e81 in this clone. Fixture only: no
+production file changes.
+
+**Why.** The receipt `$EPIC_LOG.pids` is the Interface between the fake `gh`
+(`serve()`, `test/fixtures/epic-651.py:334`) and three readers: the copied
+watchdog (`[ -e "$EPIC_LOG.pids" ]`, `:904-905`), the S570 arm (`:934` and the
+`finally` at `:978`) and the S583/S584 arm (`test/fixtures/release-663.py:150`,
+`:182`). `Path.write_text` creates and truncates the file when it opens it and
+writes the bytes when it closes it. Between the two, the file exists and is
+empty. The copied watchdog fires on existence, and the gate's cleanup then
+SIGSTOPs and SIGKILLs the writer, so an empty receipt can be final. A late
+writer that is still alive can also be caught between the two steps. Either
+way `json.loads` raises (#1015, CI run 48614612684).
+
+**R1 — The writer publishes the receipt whole.** `serve()` writes the record to
+a temporary file in the same directory and then renames it to
+`$EPIC_LOG.pids` (`os.replace`). A reader sees no receipt or the complete
+record, never a part of it. The watchdog, its trigger and its cause are
+unchanged. The temporary name is not `$EPIC_LOG.pids`; the S570 arm removes it
+with its other marker files.
+
+**R2 — One reader, which never raises.** One function in `epic-651.py` reads
+the receipt. It returns the record when the text is a JSON object with
+integer `pids` (two), `pgid` and `child_pgid`, and nothing otherwise. Both
+S570 reads use it. An existing receipt that it cannot read is a named failure
+of the arm, in the body and in the `finally`. The `finally` still kills and
+reaps the sentinel and every group it could read. No retry and no sleep: the
+writer publishes once, so a receipt that is unreadable at cleanup stays
+unreadable, and a wait would only lengthen a red arm.
+
+**R3 — No other fallback.** When the receipt is never readable, cleanup cannot
+name the fixture's groups. The arm is red by name, and the fake processes end
+by their own caps (`gh` after 30 s, the child after at most 240 s). A second
+record channel was rejected: after R1 it would serve no real variation (the
+two-adapters rule).
+
+**Injection Seam (#1015 AC4).** A key `receipt` on the hung-descendant `_fault`
+(`'empty'` or `'partial'`). `serve()` then publishes that text in place of the
+record, and the full record at a side path that only the self-test reads, for
+its own leak check and backstop kill. The test drives it through the existing
+`_fault` Seam, on the same arm code as the two real arms. The other malformed
+forms are checked by calling the R2 reader on files directly.
+
+**Not in scope.** `release-663.py` keeps its own two reads; R1 already removes
+the race there. Why a gate could return before a live `gh` wrote its receipt
+(one reading of the CI excerpt) is not known; after R2 the next occurrence
+names its failure instead of crashing.
+
+**AC consistency.** No #1015 AC is contradicted or narrowed. AC2's "readable on
+a later attempt" is the `finally`'s read after the body's read; R2 keeps it.
+
+**Effort** (design share): small. QA: small, one injected arm and the reader
+checks. Developer: small, about 25 lines in one file.
+
 ### A90 — `scope="not-a-work-item"` on the `pipeline-override` record, one closed scope list in `lib/model-record.sh`, and link 4 reads only the issue's own comments (#759; epic #800; F29, F38; amends A18 AC6) — Proposed 2026-12-06
 
 Status: **Planning**, Architect, on `wip/759-not-a-work-item-override` at `d67812f`. Decision in force: maintainer decision P1/A1, option B (issue #800, Architect decision 1).
