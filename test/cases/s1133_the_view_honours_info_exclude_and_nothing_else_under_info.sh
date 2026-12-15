@@ -1,24 +1,29 @@
 #!/usr/bin/env bash
-# S1133 — the view of a repository honours the ignore rules of that repository's own git directory, info/exclude, and nothing else under info: a file that only info/exclude ignores gives no dirty reason for a recorded clone, an unrecorded clone and a role clone, a file that nothing ignores still does, and info/exclude as a link, info as a link and an info/attributes file are not honoured (#1065 review round 3; A108 addendum 4 Q5, rule U)
+# S1133 — the view of a repository honours the ignore rules and the attributes of that repository's own git directory, info/exclude and info/attributes, and nothing else under info: a file that only info/exclude ignores gives no dirty reason for a recorded clone, an unrecorded clone and a role clone, a file that nothing ignores still does, info/exclude as a link and info as a link are not honoured, a regular info/attributes file is, and a filter that it selects runs no program (#1065 review round 3; A108 addendum 4 Q5, rule U; addendum 6 Y2a)
 # Covers: F89, F90
 #
 # The finding: a clone that its owner's `git status --porcelain` reads clean (the live pipeline clone keeps `out/` in .git/info/exclude) reads
 # `dirty` for the reporter, because the view that the reporter builds (rule T) never held info/exclude. Rule U: the view honours
 # <git dir>/info/exclude. vb copies it to <view>/info/exclude when `info` is a real directory and `exclude` a regular file, neither a link; any other
 # shape is not copied, which errs toward keep; nothing else under `info` is copied; the clone's own core.excludesFile does not cross (S1113 arm 7).
+# A108 addendum 6 Y2a (Decision 100 = B) extends rule U to <git dir>/info/attributes, by the same shape test: it has the highest precedence of the
+# attribute sources, so a view without it converts (or does not convert) a file where the account's own git does not (S1134 Red 5 holds the verdicts).
 # One world, one run (the shim logs what each view held under its info directory):
 #   - recorded clones: ignored only by info/exclude (the patterns `out/` and a file name, with files in out/ and out/deep/) -> due; the same files
 #     without the patterns -> dirty; the patterns and one more untracked file that nothing ignores -> dirty; a holder whose role clone has its
 #     own info/exclude -> due, and without it -> role-clone:dirty;
-#   - not honoured, so dirty: info/exclude as a link to a file that holds the pattern, info as a link to a directory that holds it; a work-tree
-#     CRLF file that an info/attributes `text` rule would make clean for the owner (premise: the owner's status reads clean, the twin without the
-#     attributes reads modified);
+#   - not honoured, so dirty: info/exclude as a link to a file that holds the pattern, info as a link to a directory that holds it;
+#   - honoured, so due (arm 8, flipped by Y2a, red at 6d58b47): a regular info/attributes `crlf.txt text` that makes a work-tree CRLF file clean for
+#     the owner (premise: the owner's status reads clean, the twin without the attributes reads modified);
 #   - an unrecorded clone with the pattern reads `reasons=none`, its twin reads `dirty`; a linked worktree of the reporter's own checkout is read in
 #     place and honours the shared info/exclude;
-#   - the witness: no view held anything under info but exclude (an entry such as attributes, or info itself as a link, is one).
-# A marker program cannot show the attributes arm: a filter that info/attributes selects needs a definition, and no definition reaches a view
-# (rule X, S1131), so the status of the CRLF file and the witness stand for it.
-# Green by design at the base head: every arm except the three that need the copy (the recorded clone, the holder, the unrecorded clone).
+#   - no marker (the security arm for the copy of info/attributes, "item 3" of A108 addendum 4 Q9, green at 6d58b47 and to stay green): a recorded
+#     clone whose info/attributes selects a filter for a stale tracked file and whose own configuration defines that filter runs no program; the
+#     control runs unprotected git on a copy of it, which does run the filter, so that an empty marker directory proves something;
+#   - the witness: no view held anything under info but exclude and attributes (any other entry, or info itself as a link, is one; arm 8's clone
+#     holds one more entry, extra-note, so that a copy of the whole directory is caught).
+# Green by design at the base head: every arm except the three that need the copy of info/exclude (the recorded clone, the holder, the unrecorded
+# clone) and arm 8, which needs the copy of info/attributes.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -31,6 +36,7 @@ unset XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_COUNT GIT_C
 G="$RR_REAL_GIT"
 LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # the case-local temporary directory (AC8)
 [ -x "$RR_SCRIPT" ] || fail "S1133 — role-resources.sh is missing or not executable at the repository root"
+rr_marker_init   # the marker directory and the script that the filter of the marker arm runs (clean.sh writes fired-filter)
 
 mkrec() { # issue name dir [branch [git clone option...]] -> a clone in dir recorded for the merged item <issue> (its PR is <issue>+1000): $p
   local issue="$1" name="$2" dir="$3" br="${4:-}"; shift 3; [ "$#" -eq 0 ] || shift
@@ -98,13 +104,15 @@ mkrec 3406 ux-link-file "$SC"; U6="$p"
 echo ignored-note.txt > "$W/pat/exclude-file"; rm "$U6/.git/info/exclude"; ln -s "$W/pat/exclude-file" "$U6/.git/info/exclude"; echo x > "$U6/ignored-note.txt"
 mkrec 3407 ux-link-info "$SC"; U7="$p"
 mv "$U7/.git/info" "$W/pat/info-dir"; echo ignored-note.txt >> "$W/pat/info-dir/exclude"; ln -s "$W/pat/info-dir" "$U7/.git/info"; echo x > "$U7/ignored-note.txt"
-crlf_clone 3408 ux-attr; U8="$p"; printf 'crlf.txt text\n' > "$U8/.git/info/attributes"
+crlf_clone 3408 ux-attr; U8="$p"; printf 'crlf.txt text\n' > "$U8/.git/info/attributes"; echo x > "$U8/.git/info/extra-note"   # extra-note: a copy of the whole info directory would carry it
 crlf_clone 3409 ux-attr-twin; U9="$p"
 mkunrec "$SC" u-ex; UN1="$p"; plant "$UN1" 'out/' 'ignored-note.txt'; untracked "$UN1"
 mkunrec "$SC" u-ex-twin; UN2="$p"; untracked "$UN2"
 printf 'ignored-note.txt\n' >> "$MAIN/.git/info/exclude"   # the shared info/exclude of the reporter's checkout and its linked worktrees
 mkwt 3410 ux-wt; UW="$p"; echo x > "$UW/ignored-note.txt"
-ISSUES=(3401 3402 3403 3404 3405 3406 3407 3408 3409 3410)
+mkrec 3411 ux-mk "$SC"; U10="$p"   # the marker arm: info/attributes selects the filter x for the tracked file f, whose stat data is out of date, and the clone's own configuration defines x
+printf 'f filter=x\n' > "$U10/.git/info/attributes"; "$G" config --file "$U10/.git/config" filter.x.clean "$RR_MARK/clean.sh"; rr_stale "$U10"
+ISSUES=(3401 3402 3403 3404 3405 3406 3407 3408 3409 3410 3411)
 
 # premises, shown on this git without the reporter: what the owner's own status says, and what the attribute would do
 rm -rf "$W/ctl"; mkdir -p "$W/ctl"
@@ -114,6 +122,11 @@ cp -R "$U1" "$W/ctl/c1"; cp -R "$U2" "$W/ctl/c2"; cp -R "$U8" "$W/ctl/c8"; cp -R
 [ -z "$("$G" -C "$W/ctl/c8" status --porcelain 2>&1)" ] || fail "S1133 — premise broken: with info/attributes holding 'crlf.txt text' the CRLF file still reads modified for its owner, so the attributes arm proves nothing: $("$G" -C "$W/ctl/c8" status --porcelain 2>&1 | head -n 1)"
 [ -n "$("$G" -C "$W/ctl/c9" status --porcelain 2>&1)" ] || fail "S1133 — premise broken: the CRLF file reads clean without the attributes, so the attributes arm proves nothing"
 echo "S1133 premise: the owner's own status reads the clone with the patterns in info/exclude clean, the twin without them modified; with info/attributes 'crlf.txt text' the CRLF file reads clean, without it modified"
+rm -rf "$W/ctl"; mkdir -p "$W/ctl"; cp -R "$U10" "$W/ctl/c10"; rr_fired_clear
+rr_unprotected "$W/ctl/c10"
+[ -e "$RR_MARK/fired-filter" ] || fail "S1133 control — unprotected git on a copy of the marker clone did not run the filter that its info/attributes selects: an empty marker directory would prove nothing"
+echo "S1133 premise: unprotected git runs the filter that a clone's info/attributes selects (its marker is written): $([ -e "$RR_MARK/fired-filter" ] && echo yes || echo no)"
+rr_fired_clear
 rm -rf "$W/ctl"; mkdir -p "$W/ctl/gi"
 "$G" clone -q "$ORIGIN" "$W/ctl/gi/c" 2>/dev/null; mkdir -p "$W/ctl/gi/c/d"; echo '*' > "$W/ctl/gi/c/d/.gitignore"; echo x > "$W/ctl/gi/c/d/file"
 gi="$("$G" -C "$W/ctl/gi/c" status --porcelain 2>&1)"
@@ -135,15 +148,17 @@ expect_due "$U4" "S1133: a role clone whose own info/exclude ignores its untrack
 expect_keep "$U5" role-clone:dirty "S1133 control: the same files in a role clone without the patterns give its holder role-clone:dirty"
 expect_keep "$U6" dirty "S1133: info/exclude as a link is not honoured (any other shape is not copied, which errs toward keep)"
 expect_keep "$U7" dirty "S1133: info as a link is not honoured (the whole directory is not copied)"
-expect_keep "$U8" dirty "S1133: an info/attributes file is not honoured: the CRLF file that a text rule would make clean for the owner reads dirty here (nothing else under info is copied)"
+expect_due "$U8" "S1133: a regular info/attributes file is honoured (A108 addendum 6 Y2a): the CRLF file that a text rule makes clean for the owner reads clean here too"
 expect_keep "$U9" dirty "S1133 control: the CRLF file without the attributes reads dirty"
+expect_due "$U10" "S1133: a filter that a planted info/attributes selects runs no program, and the clone reads as clean as without the file"
+[ -z "$(rr_fired)" ] || fail "S1133 — a program ran on a clone that the reporter read, though no view holds a definition of it (markers written: $(rr_fired))"
 ev_is "$UN1" none "S1133: an unrecorded clone whose info/exclude ignores its untracked files shows no reason"
 ev_has "$UN2" dirty "S1133 control: the unrecorded twin without the patterns"
 expect_due "$UW" "S1133 control: a linked worktree of the reporter's own checkout is read in place, with the shared info/exclude"
 views="$(awk -F'\t' -v leak="$LEAK" 'index($1, leak "/") == 1' "$FIX/git-view.txt")"
 [ -n "$views" ] || fail "S1133 — the shim logged no view of the reporter's box under its info directory, so the witness cannot judge"
-extra="$(rr_view_info_extra "$LEAK")"
-[ -z "$extra" ] || fail "S1133 — a view held more than info/exclude under info (the witness lists each: <git dir>:<name>): $(printf '%s\n' "$extra" | head -n 3 | tr '\n' ' ')"
+extra="$(rr_view_info_extra "$LEAK" attributes)"
+[ -z "$extra" ] || fail "S1133 — a view held more than info/exclude and info/attributes under info (the witness lists each: <git dir>:<name>): $(printf '%s\n' "$extra" | head -n 3 | tr '\n' ' ')"
 
 expect_no_witness "S1133"
 leak_dir_empty "$LEAK" "S1133"

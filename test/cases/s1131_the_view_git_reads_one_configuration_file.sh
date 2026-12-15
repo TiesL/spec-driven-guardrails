@@ -5,8 +5,9 @@
 # Rule X: the view's git reads the view's own `config` plus the command line. `vg` adds GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_SYSTEM=/dev/null,
 # GIT_CONFIG_NOSYSTEM=1 and GIT_ATTR_NOSYSTEM=1 and clears GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS and GIT_CONFIG; once per run, before a view is
 # read, a probe (`config --list --show-scope`) must show every value in the scope `local` or `command`, else no view is read and every
-# repository that needs one reads unverifiable:git; core.excludesFile, core.autocrlf and core.eol of the reporter's own repository cross to the
-# view as data, so a clean clone still reads clean. Each part runs the reporter with the account's configuration planted only around that run
+# repository that needs one reads unverifiable:git; the account's core.excludesFile (or its default ignore file), core.autocrlf and core.eol cross to the
+# view as data, so a clean clone still reads clean (a value that only the reporter checkout's own configuration sets does not: S1134, A108 addendum 6).
+# Each part runs the reporter with the account's configuration planted only around that run
 # (RR_HOME for the global file, GIT_CONFIG_SYSTEM, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL): the fixture's own git never sees it.
 #   1. five clean filters, one per source, each selected by a tracked `.gitattributes` for a file whose stat data is out of date (so git must
 #      hash it) and that a running filter turns into other content: a recorded clone, an unrecorded clone and a role clone, each with a twin
@@ -134,7 +135,8 @@ rm -rf "$W/ctl"; mkdir -p "$W/ctl"; cp -R "$R" "$W/ctl/clone"; rr_fired_clear; G
 rm -rf "$W/ctl"; rr_fired_clear
 
 # premise (the [U] of A108 addendum 4 Q10, shown on this git without the reporter): rule X's four variables and three clears close every
-# source, so none of the five filters runs, and the account's default ignore file still applies under them
+# source, so none of the five filters runs. The two lines about the default ignore file under them are information that the case prints, not a premise
+# of the build (A108 addendum 6 Y5): the reporter names the account's ignore file in every view, whatever this git finds
 closed() { # command... -> the command runs with the environment that rule X gives a view's git
   env -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 "$@"
 }
@@ -152,10 +154,10 @@ echo ignored-by-default.txt > "$W/dflt/h/.config/git/ignore"; echo ignored-by-xd
 "$G" clone -q -b wip/726-flt-plain "$ORIGIN" "$W/dflt/clone" 2>/dev/null; echo x > "$W/dflt/clone/ignored-by-default.txt"; echo x > "$W/dflt/clone/ignored-by-xdg.txt"
 dflt_home="$(HOME="$W/dflt/h" closed "$G" -C "$W/dflt/clone" status --porcelain 2>&1)"
 dflt_xdg="$(HOME="$W/dflt/none" XDG_CONFIG_HOME="$W/dflt/x" closed "$G" -C "$W/dflt/clone" status --porcelain 2>&1)"
-if [ "$dflt_home" = "?? ignored-by-xdg.txt" ]; then echo "S1131 premise: under rule X's variables git still finds the default ignore file HOME/.config/git/ignore: yes"
-else echo "S1131 premise: under rule X's variables git still finds the default ignore file HOME/.config/git/ignore: no (status: '$dflt_home'): the reporter must write core.excludesFile into the view from that path"; fi
-if [ "$dflt_xdg" = "?? ignored-by-default.txt" ]; then echo "S1131 premise: under rule X's variables git still finds the default ignore file XDG_CONFIG_HOME/git/ignore: yes"
-else echo "S1131 premise: under rule X's variables git still finds the default ignore file XDG_CONFIG_HOME/git/ignore: no (status: '$dflt_xdg'): the reporter must write core.excludesFile into the view from that path"; fi
+if [ "$dflt_home" = "?? ignored-by-xdg.txt" ]; then echo "S1131 information: under rule X's variables git still finds the default ignore file HOME/.config/git/ignore: yes"
+else echo "S1131 information: under rule X's variables git still finds the default ignore file HOME/.config/git/ignore: no (status: '$dflt_home')"; fi
+if [ "$dflt_xdg" = "?? ignored-by-default.txt" ]; then echo "S1131 information: under rule X's variables git still finds the default ignore file XDG_CONFIG_HOME/git/ignore: yes"
+else echo "S1131 information: under rule X's variables git still finds the default ignore file XDG_CONFIG_HOME/git/ignore: no (status: '$dflt_xdg')"; fi
 rm -rf "$W/dflt"
 
 # --- 0. an ordinary run: nothing planted, every clone is read once the probe has shown the view closed -------------------------------------------

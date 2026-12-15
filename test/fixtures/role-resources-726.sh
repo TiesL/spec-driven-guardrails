@@ -524,9 +524,10 @@ rr_view_env_bad() { # leak -> the lines of rr_view_env that do not carry the clo
       if (!(v["GIT_CONFIG"] == "<unset>" || v["GIT_CONFIG"] == "")) ok = 0
       if (!ok) print }'
 }
-rr_view_info_extra() { # leak -> what a view of the reporter's box held under its info directory besides exclude, one <git dir>:<name> a line (a link as info: <git dir>:info-is-a-link); empty output: nothing
-  awk -F'\t' -v leak="$1" '
+rr_view_info_extra() { # leak [allowed-name...] -> what a view of the reporter's box held under its info directory besides exclude and the allowed names (A108 addendum 6 Y2a allows attributes), one <git dir>:<name> a line (a link as info: <git dir>:info-is-a-link); empty output: nothing
+  local leak="$1"; shift
+  awk -F'\t' -v leak="$leak" -v ok=" exclude $* " '
     index($1, leak "/") == 1 {
       if ($2 == "link") print $1 ":info-is-a-link"
-      else { n = split($2, a, ":"); for (i = 2; i <= n; i++) if (a[i] != "exclude") print $1 ":" a[i] } }' "$FIX/git-view.txt" | sort -u
+      else { n = split($2, a, ":"); for (i = 2; i <= n; i++) if (index(ok, " " a[i] " ") == 0) print $1 ":" a[i] } }' "$FIX/git-view.txt" | sort -u
 }
