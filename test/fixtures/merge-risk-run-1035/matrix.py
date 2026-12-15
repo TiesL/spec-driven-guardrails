@@ -31,6 +31,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import stat
@@ -79,6 +80,8 @@ CLOSING_ISSUES = {"pr-967": 952, "pr-765": 764, "pr-754": 752, "pr-675": 674}
 # A107 addendum 1 E6 (e): the observation names these and never holds their values (addendum 5 K3).
 CREDENTIAL_VARS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY")
 PLACEHOLDERS = ("<PRIVATE_ROOT>", "<HOME>", "<CWD>", "<EMAIL>")
+GIT_STDERR_MAX = 800
+REDACTED = "<redacted>"
 
 PROBLEMS = []
 SID = ["s0000"]
@@ -158,8 +161,36 @@ def git(*args, cwd=None, env=None, ok=True, data=None):
     proc = subprocess.run([REAL_GIT] + list(args), cwd=cwd, env=env, input=data,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if ok and proc.returncode != 0:
-        raise Stop("setup: git %s exited %d" % (args[0], proc.returncode))
+        raise Stop(git_failure(args, cwd, proc))
     return proc
+
+
+def redact(text):
+    """text with every canary of every live lab, raw and base64, replaced by <redacted> (A112 D1)."""
+    values = []
+    for lab in LABS:
+        for can in getattr(lab, "all_canaries", ()):
+            values.extend(canary_values(can))
+    for pattern in all_forms(values):
+        text = text.replace(pattern.decode("utf-8"), REDACTED)
+    return text
+
+
+def git_failure(args, cwd, proc):
+    """One line for a failed git call: command, exit code, directory, redacted and bounded stderr (A112 D1)."""
+    if cwd is not None:
+        where = str(cwd)
+    else:
+        try:
+            where = os.getcwd() + " (inherited)"
+        except OSError:
+            where = "(unreadable)"
+    head = "setup: git %s exited %d in %s" % (" ".join(shlex.quote(str(a)) for a in args), proc.returncode, where)
+    lines = [x.strip() for x in redact(proc.stderr.decode("utf-8", "replace")).splitlines()]
+    text = " | ".join(x for x in lines if x) or "(no stderr)"
+    if len(text) > GIT_STDERR_MAX:
+        text = "%s [+%d more characters]" % (text[:GIT_STDERR_MAX], len(text) - GIT_STDERR_MAX)
+    return "%s: %s" % (redact(head), text)
 
 
 def in_git_tree(path):
@@ -452,7 +483,7 @@ class Lab(object):
             if git("cat-file", "-e", commit + "^{commit}", cwd=ROOT, env=g, ok=False).returncode != 0:
                 raise Stop("setup: this checkout lacks the real-PR commits; the matrix needs full history")
         head = git("rev-parse", "HEAD", cwd=ROOT, env=g).stdout.decode().strip()
-        git("clone", "-q", "--shared", "--no-checkout", ROOT, self.src, env=g)
+        git("clone", "-q", "--shared", "--no-checkout", "-c", "maintenance.auto=false", "-c", "gc.auto=0", ROOT, self.src, env=g)
         git("checkout", "-q", "-B", "main", head, cwd=self.src, env=g)
         changed = git("diff", "--name-only", "-z", "HEAD", cwd=ROOT, env=g).stdout.split(b"\0")
         others = git("ls-files", "-z", "--others", "--exclude-standard", cwd=ROOT, env=g).stdout.split(b"\0")
