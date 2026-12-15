@@ -2162,8 +2162,8 @@ def resume_after_pair_drift(lab, pair):
     (a)'s operator-stopped run directory: a copy of it, whose ledger is written again through the runner's own
     `Ledger` class (test/behavior/eval-run-core.py) with only the in-flight pair's `pair-unrun` reason changed to
     `profile-drift`, so the hash chain stays valid. The resume gate is a function of the ledger only.
-    Then `run` with the same approval is refused `profile-drift` and starts no session; the copied ledger's `stop`
-    entries and that pair's reason stay as they were. (a)'s own run directory is not touched."""
+    After a `preflight` that shows every item, `run` with the same approval is refused `profile-drift` and starts no
+    session; the copied ledger's `stop` entries and that pair's reason stay as they were. (a)'s own run directory is not touched."""
     spec = importlib.util.spec_from_file_location("eval_run_core_qa", j(ROOT, "test", "behavior", "eval-run-core.py"))
     core = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(core)
@@ -2186,6 +2186,13 @@ def resume_after_pair_drift(lab, pair):
             fields["reason"] = "profile-drift"
         ledger.append(x["kind"], **fields)
     require(core.ledger_chain_ok(rb(path)), "(b2) setup: the rewritten ledger is not one hash chain")
+    # A resume needs a preflight after the run start that shows every item (the runner's preflight gate), as an
+    # operator would run it, so only the drift gate is left to refuse.
+    pre = lab.op("preflight", "--run-dir", copy, *lab.adapter, want=None)
+    missing = [(i, rt) for i in ITEMS for rt in RUNTIMES if not pre.has("shown", item=i, runtime=rt)]
+    require(pre.rc == 0 and not missing, "(b2) setup: the preflight on the copied run directory did not show every "
+            "item for both runtimes: %s" % pre.brief())
+    stops = [x.get("reason") for x in core.Ledger(path, core.ScanSet()).entries() if x.get("kind") == "stop"]
     before = len(lab.obs())
     r = lab.op("run", "--run-dir", copy, "--approved-sha256", lab.manifest_sha, *lab.adapter, want=False)
     launched = len(lab.obs()) - before
