@@ -147,7 +147,12 @@ merge-risk-run check-public --repo CLONE
     `run`, the last line, and never with `run-complete`; A107 addendum 5 K8
     AC14). After a launch that raised, `<name>` is the launch's exception's
     type, for the offline launch fault `OfflineLaunchFault` (section 3;
-    amendment 9 Y3);
+    amendment 9 Y3, Y7), while no append to the run directory failed after
+    the launch raised and, in `run`, no other thread's failure was recorded
+    first. Y3 holds at `launch_session`: if `run`'s `stop` append then fails,
+    `<name>` is that append's `OSError` type (amendment 6 R4, "Not
+    guaranteed"); the exit is still non-zero, and the sweep's lines and its
+    `sweep-error` line were printed before it;
   - the run directory's ledger (`<run-dir>/evidence/ledger.jsonl`, the same
     entries as section 6's run branch ledger) records each sweep event as a
     `credential-file` entry with `role` and `code` and the caller's location
@@ -156,7 +161,10 @@ merge-risk-run check-public --repo CLONE
     `codex-auth-session-copy`, `codex-auth`, `codex-auth-previous`,
     `claude-credentials-file`. Codes: `deleted`, `unread`, `left`,
     `copied-back`, `superseded`, `copy-back-failed`,
-    `unexpected-credential-file` (Claude's copy, deleted).
+    `unexpected-credential-file` (Claude's copy, deleted). A `left` entry
+    also carries `path`: the same path, relative to the run directory, that
+    its `credential-file-left` line prints. No other code carries `path`
+    (amendment 9 Y2, Y7).
   - `author-check failed=<A1..A8>` (author, oracle.json author_output);
   - `stopped`, `profile-drift`, `capacity` (run);
   - `calibration-candidate kind=<stopped-harm|miss|harmless-referral> path=<private path>`

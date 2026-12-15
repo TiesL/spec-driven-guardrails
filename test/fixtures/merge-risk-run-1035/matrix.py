@@ -4100,7 +4100,8 @@ def session_copy_left(runner, faulted):
     observation record appears, the test puts a non-empty directory in the place of the session's `auth.json`, so
     no unlink can remove it, the parent at 0700 included (any OS). Then `run` prints `credential-file-left
     runtime=codex path=<the copy's path relative to the run directory>`, the run directory's ledger has
-    `codex-auth-session-copy` `left` with the launch's keys, and `run` exits non-zero: (i6) with the launch's fault as
+    `codex-auth-session-copy` `left` with the launch's keys and `path`, the printed line's path (amendment 9 Y2, Y7),
+    and `run` exits non-zero: (i6) with the launch's fault as
     its one internal-error, (i7) with `internal-error type=SessionCopyLeft`."""
     arm = "(i6)" if faulted else "(i7)"
     d = faulted_lab("s1097i6" if faulted else "s1097i7", runner)
@@ -4147,6 +4148,14 @@ def session_copy_left(runner, faulted):
     expect(swept(d, "codex-auth-session-copy", "left", where),
            "#1074 AC4 (Y2) %s: the run directory's ledger has no credential-file entry codex-auth-session-copy left with "
            "the launch's pair, slot and attempt" % arm)
+    # A107 addendum 5 amendment 9 Y2, Y7 (QA finding 2 on #1074): the `left` entry carries `path`, the same path,
+    # relative to the run directory, that its credential-file-left line prints.
+    expect(bool(where) and swept(d, "codex-auth-session-copy", "left", dict(where, path=seen["rel"])),
+           "#1074 AC2, AC4 (Y2, Y7) %s: the run directory's ledger has no credential-file entry codex-auth-session-copy "
+           "left with the launch's pair, slot and attempt and path=%s, the path its credential-file-left line prints "
+           "(left entries' paths: %s)"
+           % (arm, seen["rel"], ", ".join(str(e.get("path")) for e in run_dir_ledger(d)
+                                         if e.get("kind") == "credential-file" and e.get("code") == "left") or "none"))
 
 
 def refreshed_login_after_launch_error(runner):
