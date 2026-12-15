@@ -42,10 +42,16 @@ point.
   `unread:submodule`, `unread:git-dir` or `role-clone:unread`, and the names
   go to standard error). The view's git reads one configuration file: the
   account's global and system files and `GIT_CONFIG_*` are closed, a probe
-  shows it once per run (otherwise no view is read), `core.excludesFile`,
-  `core.autocrlf` and `core.eol` cross as data, and the view honours
-  `info/exclude`. A commit that any ref of a clone holds counts as
-  work, a tag, a note or a ref of a tool's own invention included, except a
+  shows it once per run (otherwise no view is read), the account's
+  `core.excludesFile`, `core.attributesFile` (each with git's default when
+  unset), `core.autocrlf` and `core.eol` cross as data, only where the
+  account's own git reads them in that clone (the checkout's own local scope
+  never counts; a clone whose own config names a key or holds an include gets
+  none; the two conversion values cross only beside an attributes file that
+  is known exactly), every view names both files, and the view honours
+  `info/exclude` and `info/attributes`. A commit that any ref of a clone
+  holds counts as work, a tag, a note or a ref of a tool's own invention
+  included, except a
   copy of what origin has; a linked worktree counts `HEAD` and `refs/heads/*`
   only. Two paths are one directory when their device and
   inode agree, never by their spelling, and a directory that any record keeps
@@ -62,7 +68,7 @@ point.
   `test/behavior/orchestrator_diff.py` removes its work directory on every exit
   path it can handle, and the "Temporary role resources" text of
   `skills/role-contracts/SKILL.md` gains the cleanup session's duty
-  (S1100-S1114, S1130-S1133).
+  (S1100-S1114, S1130-S1134).
 - #1069: Claude role processes that `role-process.sh` launches or resumes now
   start with `--setting-sources project`, so user-level settings and
   `.claude/settings.local.json` no longer reach them; the project's settings
