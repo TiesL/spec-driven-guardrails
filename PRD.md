@@ -3832,8 +3832,9 @@ for the PR head, the PR's base branch and `main` when the guard checks. The head
    way of naming the PR and the repository that the guard accepts today.
 5. **Ancestry cannot be evaluated: stop (maintainer decision 105).** For a
    release merge by squash or rebase, the guard refuses with a remedy when the
-   local repository is shallow, when it lacks the head, base or `main` commit, or
-   when the ID of `main` cannot be obtained. The remedy for missing history is a
+   local repository is shallow, when it lacks the head, base or `main` commit,
+   when git cannot walk the history between them, or when the ID of `main` or of
+   the base tip cannot be obtained. The remedy for missing history is a
    `git fetch`, which is the caller's step: the guard uses the commit IDs GitHub
    reports, never a local branch name, and it never fetches. A merge commit needs
    no ancestry evaluation and is not refused here. This departs from F8's
