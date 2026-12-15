@@ -36,14 +36,23 @@
 #      operation (rebase-merge, MERGE_HEAD, ...) is on no list. These are plain keeps: the run stays complete, the names go to standard error.
 #   X  A git process on a view takes its configuration from the view's config and the command line only: vg closes the account's global
 #      and system files and the GIT_CONFIG_* variables, and once per run a probe (config --list --show-scope) must show every value
-#      as local or command, else no view is read (unverifiable:git). Three values of the account cross as data: core.excludesFile
-#      (or the default ignore file), core.autocrlf and core.eol, read in this checkout.
+#      as local or command, else no view is read (unverifiable:git). Four values of the account cross as data under rule Y: core.excludesFile,
+#      core.attributesFile (each with git's default when unset), core.autocrlf and core.eol, read in this checkout.
 #   H  No due line names a directory (rule I) or a stash that an unread registry line names: a line that starts with `resource: ` in a
 #      comment of the login that is no recognised log, in an issue on the command line, with exactly one non-empty path= word, and that no
 #      accepted record accounts for (same path text, same item). The resource reads keep ... unverifiable:registry and the run is
 #      incomplete. The pass runs over the due lines before rule O, so a held path says why.
-#   U  The view holds a copy of <git dir>/info/exclude (a pattern list, no program) when info is a real directory and exclude a regular
-#      file, no link, and nothing else of info.
+#   U  The view holds a copy of <git dir>/info/exclude (a pattern list) and of <git dir>/info/attributes (attribute assignments), no program in
+#      either, each when info is a real directory and the file a regular file, no link, and nothing else of info.
+# A108 addendum 6 (Design Y), one more rule:
+#   Y  The reference is the account's own `git status --porcelain` in the clone: a view ignores no more than it and converts no more than it.
+#      The account's value of core.excludesFile, core.attributesFile, core.autocrlf and core.eol is the one that wins among the scopes system,
+#      global and command; the checkout's local and worktree scope never counts. Every view names both files, the account's file or an empty
+#      one (/dev/null), and git's default (XDG_CONFIG_HOME/git/<name> when that is not empty, else HOME/.config/git/<name>) is named by the
+#      reporter, never left to the view's git. A key that is set to a value that cannot be written exactly (relative, empty, a control character,
+#      a double quote or a backslash; a conversion value outside the fixed sets) gives the empty file, never the default. A clone whose own config
+#      (read as data) names a key or holds an include gets no account value for that key. The conversion values cross as a group, only beside an
+#      attributes file that the reporter knows exactly (the account's file, or a default that names no file): an attribute can switch a conversion off.
 #   A linked worktree counts HEAD and refs/heads/* (P3); removing it loses no other ref of the shared repository.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
@@ -450,25 +459,89 @@ same_repo() { # clone work tree -> 0 when the clone's own origin (read as data) 
   local u; u="$(cfg_get "$1/.git/config" remote.origin.url)" || return 1
   [ -n "$u" ] && [ -n "$origin_key" ] && [ "$(repo_key "$u")" = "$origin_key" ]
 }
-acct_cfg=''; acct_state=new
-acct_values() { # -> $acct_cfg: the values of the account that cross to a view as data, read once in this checkout (rule X): core.excludesFile (else the default ignore file), core.autocrlf, core.eol
-  local v k
-  [ "$acct_state" = new ] || return 0
-  acct_state=done; acct_cfg=''
-  if v="$(git -C "$top" config --type=path --get core.excludesFile 2>/dev/null && printf x)"; then v="${v%x}"; v="${v%?}"
-  else   # unset: the default ignore file of the account applies when it exists
-    case "${XDG_CONFIG_HOME:-}" in /*) v="$XDG_CONFIG_HOME/git/ignore" ;; *) case "${HOME:-}" in /*) v="$HOME/.config/git/ignore" ;; *) v='' ;; esac ;; esac
-    [ -f "$v" ] || v=''
-  fi
-  case "$v" in /*) ! has_ctl "$v" || v='' ;; *) v='' ;; esac
-  case "$v" in *\\*|*\"*) v='' ;; esac   # a value that the config syntax would need to escape does not cross: the view errs toward keep
-  [ -z "$v" ] || acct_cfg="$acct_cfg"$'\texcludesFile = "'"$v"$'"\n'
-  for k in autocrlf eol; do
-    if v="$(git -C "$top" config --get "core.$k" 2>/dev/null)"; then
-      v="$(printf '%s' "$v" | tr 'A-Z' 'a-z')"
-      case "$k:$v" in autocrlf:true|autocrlf:false|autocrlf:input|eol:lf|eol:crlf|eol:native) acct_cfg="$acct_cfg"$'\t'"$k = $v"$'\n' ;; esac
-    fi
+# Rule Y (A108 addendum 6): the account's own `git status` in a clone is the reference. A view ignores no more than it, and converts no more than it.
+# The account's value of a key is the one that wins among the scopes system, global and command: the checkout's own local and worktree scope is
+# never a clone owner's. The view always names its ignore file and its attributes file (the account's file F, or an empty one), so its git finds no
+# global file that the reporter did not name. A value that cannot be written exactly gives the empty file, never git's default.
+acct_ign=''; acct_attr=''; acct_attr_known=no; acct_crlf=''; acct_eol=''; acct_wt=''; acct_state=new
+exact_path() { # path -> 0 when the reporter can write it into a configuration file exactly: absolute, no control character, no double quote, no backslash
+  case "$1" in /*) ;; *) return 1 ;; esac
+  ! has_ctl "$1" || return 1
+  case "$1" in *\\*|*\"*) return 1 ;; esac
+}
+acct_read() { # key [git-config-option] -> $ar_st: unset (no scope of the account sets it), value ($ar_val: the winning value) or nov (set, but not to a value that is exact)
+  # Only the scopes system, global and command count. The scope of each value is asked for only where the checkout's own local or worktree scope sets the
+  # key too, the one case in which the account's value cannot be told by its place: the probe of rule X (config --show-scope on the view) is the one
+  # per run that S1131 counts, and a run that reads no such key asks for no scope here.
+  local f="$box/acct.v" o rc l s=''
+  ar_st=unset; ar_val=''
+  git -C "$top" config -z ${2:+"$2"} --get-all "$1" > "$f" 2>/dev/null; rc=$?   # NUL after each value: a value that spans lines is read exactly
+  case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
+  for l in --local ${acct_wt:+--worktree}; do   # --includes: a value that a local file includes is local too
+    git -C "$top" config "$l" --includes --get-all "$1" > /dev/null 2>&1; rc=$?
+    case "$rc" in 0) s=1 ;; 1) ;; *) ar_st=nov; return 0 ;; esac
   done
+  if [ -z "$s" ]; then   # every value is the account's, and the last one wins
+    while IFS= read -r -d '' l; do ar_st=value; ar_val="$l"; done < "$f"
+  else
+    o="$(git -C "$top" config --show-scope ${2:+"$2"} --get-all "$1" 2>/dev/null; printf 'x%s' "$?")"   # sentinel and status: invariant E
+    rc="${o##*x}"; o="${o%x*}"; o="${o%$'\n'}"   # the here-string below adds the one newline back
+    case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
+    while IFS= read -r l; do
+      case "$l" in
+        system$'\t'*|global$'\t'*|command$'\t'*) ar_st=value; ar_val="${l#*$'\t'}" ;;   # a later value wins
+        local$'\t'*|worktree$'\t'*) ;;   # the reporter checkout's own: no clone's owner reads it
+        *) ar_st=nov; ar_val=''; return 0 ;;   # not a scope and a value (a value that spans lines): not exact
+      esac
+    done <<< "$o"
+  fi
+  [ "$ar_st" != value ] || ! has_ctl "$ar_val" || { ar_st=nov; ar_val=''; }
+}
+acct_file() { # key default-name -> $af_path: the account's global file of that kind (F; '' is the empty file); $af_known: yes when the reporter knows exactly which file its owner's git reads (F, or git's default that names no file), else no
+  local v
+  af_path=''; af_known=no
+  acct_read "$1" --type=path
+  case "$ar_st" in
+    value) if exact_path "$ar_val"; then af_path="$ar_val"; af_known=yes; fi ;;
+    unset)   # git's default: $XDG_CONFIG_HOME/git/<name> when that is set and not empty, else $HOME/.config/git/<name>; a relative or unset one is unknown
+      if [ -n "${XDG_CONFIG_HOME:-}" ]; then v="$XDG_CONFIG_HOME/git/$2"
+      elif [ -n "${HOME:-}" ]; then v="$HOME/.config/git/$2"
+      else v=''; fi
+      if exact_path "$v"; then af_known=yes; [ ! -f "$v" ] || af_path="$v"; fi ;;
+  esac
+}
+acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_eol: the account's four values that cross to a view as data, read once in this checkout (rule Y)
+  local k v
+  [ "$acct_state" = new ] || return 0
+  acct_state=done
+  # a worktree scope exists only under extensions.worktreeConfig (git refuses --worktree in a repository with linked worktrees otherwise)
+  [ "$(git -C "$top" config --type=bool --get extensions.worktreeConfig 2>/dev/null)" != true ] || acct_wt=1
+  acct_file core.excludesFile ignore; acct_ign="$af_path"
+  acct_file core.attributesFile attributes; acct_attr="$af_path"; acct_attr_known="$af_known"
+  for k in autocrlf eol; do   # a value outside the fixed sets is no value
+    acct_read "core.$k"; v=''
+    if [ "$ar_st" = value ]; then
+      v="$(printf '%s' "$ar_val" | tr 'A-Z' 'a-z')"
+      case "$k:$v" in autocrlf:true|autocrlf:false|autocrlf:input|eol:lf|eol:crlf|eol:native) ;; *) v='' ;; esac
+    fi
+    if [ "$k" = autocrlf ]; then acct_crlf="$v"; else acct_eol="$v"; fi
+  done
+}
+clone_says() { # clone config file -> $sy_ign, $sy_attr, $sy_crlf, $sy_eol: 1 when that clone's own config names the key in any form (an empty value included) or holds any include, or cannot be read as data; else 0
+  local n l
+  sy_ign=1; sy_attr=1; sy_crlf=1; sy_eol=1
+  n="$(git -C "$top" config --file "$1" --no-includes --list --name-only 2>/dev/null && printf x)" || return 0   # that file only, as data (rule T)
+  n="${n%x}"
+  sy_ign=0; sy_attr=0; sy_crlf=0; sy_eol=0
+  while IFS= read -r l; do
+    case "$l" in
+      core.excludesfile) sy_ign=1 ;;
+      core.attributesfile) sy_attr=1 ;;
+      core.autocrlf) sy_crlf=1 ;;
+      core.eol) sy_eol=1 ;;
+      include.path|includeif.*.path) sy_ign=1; sy_attr=1; sy_crlf=1; sy_eol=1 ;;   # an include may set any key: its file is not followed
+    esac
+  done <<< "$n"
 }
 view_state=new   # new, ok or failed
 view_closed() { # -> 0 when a git process on a view takes its configuration only from the view's config and the command line (rule X); the probe runs once per run
@@ -485,7 +558,7 @@ view_closed() { # -> 0 when a git process on a view takes its configuration only
   view_state=ok
 }
 vb() { # work-tree view -> 0 when the view of the repository in work-tree/.git is built at view
-  local c="$1" v="$2" g="$1/.git" f k b cfg
+  local c="$1" v="$2" g="$1/.git" f k b cfg ign attr
   view_closed || return 1   # rule X: no view is read unless the closure of the configuration sources is shown
   [ -d "$g" ] && [ ! -L "$g" ] && [ -f "$g/config" ] && [ ! -L "$g/config" ] || return 1
   for f in objects refs; do [ -d "$g/$f" ] && [ ! -L "$g/$f" ] || return 1; done
@@ -498,16 +571,32 @@ vb() { # work-tree view -> 0 when the view of the repository in work-tree/.git i
   for k in filemode ignorecase precomposeunicode symlinks; do   # four settings of the file system, each only when it reads as a boolean; no program, no other key
     if b="$(cfg_get "$g/config" "core.$k" --bool)"; then case "$b" in true|false) cfg="$cfg"$'\t'"$k = $b"$'\n' ;; esac; fi
   done
-  acct_values; cfg="$cfg$acct_cfg"   # rule X: the account's three values cross as data, so a clean clone reads clean
+  # Rule Y: the account's four values cross as data, so a clean clone reads clean, and only where the account's own git reads them in this clone.
+  # A clone whose own config names a key (or holds an include, or cannot be read as data) gets no account value for it: the empty file, or no line.
+  acct_values; clone_says "$g/config"
+  ign="$acct_ign"; [ "$sy_ign" = 0 ] || ign=''
+  attr="$acct_attr"; [ "$sy_attr" = 0 ] || attr=''
+  cfg="$cfg"$'\texcludesFile = "'"${ign:-/dev/null}"$'"\n\tattributesFile = "'"${attr:-/dev/null}"$'"\n'   # both files are named in every view
+  # The conversion group: autocrlf and eol cross only beside an attributes file that the reporter knows exactly (an attribute can switch a conversion off).
+  if [ "$sy_attr" = 0 ] && [ "$acct_attr_known" = yes ]; then
+    [ "$sy_crlf" != 0 ] || [ -z "$acct_crlf" ] || cfg="$cfg"$'\tautocrlf = '"$acct_crlf"$'\n'
+    [ "$sy_eol" != 0 ] || [ -z "$acct_eol" ] || cfg="$cfg"$'\teol = '"$acct_eol"$'\n'
+  fi
   mkdir "$v" && printf '%s' "$cfg" > "$v/config" && cp "$g/HEAD" "$v/HEAD" || return 1
   ln -s "$g/objects" "$v/objects" && ln -s "$g/refs" "$v/refs" || return 1
   [ ! -e "$g/index" ] || cp -p "$g/index" "$v/index" || return 1
   [ ! -e "$g/packed-refs" ] || ln -s "$g/packed-refs" "$v/packed-refs" || return 1
   [ ! -e "$g/logs" ] || ln -s "$g/logs" "$v/logs" || return 1
-  # Rule U: ignore rules are the read repository's data. info/exclude is a pattern list (no program); any other shape is not copied, which errs
-  # toward keep, and nothing else under info is (info/attributes and the rest stay out).
-  if [ -d "$g/info" ] && [ ! -L "$g/info" ] && [ -f "$g/info/exclude" ] && [ ! -L "$g/info/exclude" ]; then
-    mkdir "$v/info" && cp "$g/info/exclude" "$v/info/exclude" || return 1
+  # Rule U: ignore rules and attributes are the read repository's data. info/exclude is a pattern list and info/attributes a list of attribute
+  # assignments, as a .gitattributes file is (no program: rule X leaves no driver in a view). Each is copied when info is a real directory and it
+  # a regular file, no link; any other shape is not copied. Nothing else under info is.
+  if [ -d "$g/info" ] && [ ! -L "$g/info" ]; then
+    for f in exclude attributes; do
+      if [ -f "$g/info/$f" ] && [ ! -L "$g/info/$f" ]; then
+        [ -d "$v/info" ] || mkdir "$v/info" || return 1
+        cp "$g/info/$f" "$v/info/$f" || return 1
+      fi
+    done
   fi
 }
 rg_in=/dev/null; vg_alt=''
