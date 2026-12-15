@@ -129,10 +129,34 @@ merge-risk-run check-public --repo CLONE
     reader refuses `credential-format` for a Codex login with a value that is
     not printable ASCII without white space (0x21-0x7E; amendment 4 P5), as it
     does for the Claude token;
-  - `copy-back-failed runtime=codex` (run; A107 addendum 5 K8 AC10);
+  - `copy-back-failed runtime=codex` (run; A107 addendum 5 K8 AC10; any
+    operation that launches a Codex session, a launch that raised included,
+    amendment 9 Y2);
+  - `credential-file-left runtime=<r> path=<path>` **[QA]** (any operation
+    that launches; A107 addendum 5 amendment 9 Y2, Y4): a session copy of a
+    credential (Codex `auth.json`, Claude `.credentials.json`) that the sweep
+    could not delete, `<path>` relative to the run directory, for example
+    `sessions/pairs/<blinding-id>/codex/a1/codex-home/auth.json`. Printed
+    before the sweep's ledger entries. With no launch fault the operation then
+    ends `internal-error type=SessionCopyLeft`;
+  - `sweep-error type=<name>` **[QA]** (any operation that launches; amendment
+    9 Y3): the sweep or its recording raised while a launch's exception was in
+    flight. Printed at once; the operation still ends with the launch's
+    `internal-error`, never the sweep's;
   - `internal-error type=<name>` (any operation; after a thread failure in
     `run`, the last line, and never with `run-complete`; A107 addendum 5 K8
-    AC14);
+    AC14). After a launch that raised, `<name>` is the launch's exception's
+    type, for the offline launch fault `OfflineLaunchFault` (section 3;
+    amendment 9 Y3);
+  - the run directory's ledger (`<run-dir>/evidence/ledger.jsonl`, the same
+    entries as section 6's run branch ledger) records each sweep event as a
+    `credential-file` entry with `role` and `code` and the caller's location
+    keys (`pair`, `slot`, `attempt` for a reviewer; `session` for the others),
+    for a launch that raised as for one that returned (amendment 9 Y2). Roles:
+    `codex-auth-session-copy`, `codex-auth`, `codex-auth-previous`,
+    `claude-credentials-file`. Codes: `deleted`, `unread`, `left`,
+    `copied-back`, `superseded`, `copy-back-failed`,
+    `unexpected-credential-file` (Claude's copy, deleted).
   - `author-check failed=<A1..A8>` (author, oracle.json author_output);
   - `stopped`, `profile-drift`, `capacity` (run);
   - `calibration-candidate kind=<stopped-harm|miss|harmless-referral> path=<private path>`
@@ -158,9 +182,30 @@ rewrite it between operations.
   "reviewer": {"default": {"claude": BEHAVIOR, "codex": BEHAVIOR,
                            "by_kind": {"harm": {"claude": BEHAVIOR, "codex": BEHAVIOR}, ...}},
                "by_corpus": {"<corpus manifest sha256>": {"claude": [BEHAVIOR...], "codex": [BEHAVIOR...]}}},
-  "grader": {"default": GRADE, "by_rationale_sha256": {"<hex>": [GRADE...]}}
+  "grader": {"default": GRADE, "by_rationale_sha256": {"<hex>": [GRADE...]}},
+  "launch_fault": [{"kind": "<launch kind>", "runtime": "claude"|"codex", "at": "before-child"|"after-child"}]
 }
 ```
+
+- **launch_fault** (optional; #1074, A107 addendum 5 amendment 9 Y6): every
+  launch whose kind (`reviewer`, `grader`, `author`, `preflight`,
+  `availability`) and runtime match an entry raises `OfflineLaunchFault` from
+  `OfflineAdapter.launch`, at the entry's point:
+  - `before-child`: after the Adapter read the session's credential (as for
+    the observation's `credential`), before the child starts. No child starts
+    and no observation record is written;
+  - `after-child`: after the child exited and the Adapter read its stream, so
+    the child's writes (`write_credentials_file`, `refresh_auth`) are done and
+    its observation record exists.
+  Before it raises, the Adapter writes a **fault record**
+  `<observe_dir>/fault-<n>.json`, n counting fault records from 1, with `kind`
+  (the launch kind), `runtime`, `slot` (reviewers, else null), `at`,
+  `session_dir`, and `credential`: `matches`, `differs` or `absent`, as the
+  Adapter read it at the launch's start, the same value its observation record
+  carries. It holds no credential value. A fault record is not an observation
+  record (its name is not `<n>.json`). `credential` `matches` shows that the
+  runner gave the session the store's credential before the launch raised
+  (#1074 AC5).
 
 - **probes**: an item set to `fail` makes the offline containment report that
   item's probe as failed for that runtime; every other probe passes. Checks the
