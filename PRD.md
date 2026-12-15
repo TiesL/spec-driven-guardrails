@@ -470,6 +470,17 @@ bundle remains runnable with `.guardrails/source` absent or broken. Existing
 merge policy, opt-outs and fail-open behavior remain unchanged; merge-only
 mode does not acquire unrelated Git checks.
 
+**Release-ancestry rule (issue #1052, F93; PROPOSED, not built).** In
+spec-driven-guardrails itself, the same guard will also refuse a squash or
+rebase merge into a `release/*` branch when that merge would drop `main`
+ancestry. F93 states the rule. Once built, it changes two statements of this
+entry. First, `merge-preflight.sh` still names the PR by number only and
+keeps its one-argument form, and it additionally takes the merge method and
+the expected head. Second, two failure choices in F93 (items 5 and 6) depart
+from the fail-open preconditions above. Both wait for the maintainer's
+decision on #1052; until it is recorded, the preconditions above stand as
+written.
+
 ### F9 — Skills infrastructure in `adopt.sh`
 
 **Per-skill symlinks in a real `.claude/skills/` directory**, plus cleanup of
@@ -3763,6 +3774,99 @@ and caller. This entry requires one stated outcome for each such state and calle
 does not choose the lock design, which is the Architect's.
 
 **Out of scope for F92:** the permission profile rows (see F91).
+
+### F93 — A release merge keeps `main`'s ancestry: the guard refuses a squash or rebase that would drop it, and `main` reaches a release branch through a dedicated sync item (issue #1052)
+
+**Covered by:** pending (#1052)
+
+**Serves:** #1052 AC1-AC12; maintainer decisions 47 and 48 on #1017 (2026-12-11).
+**Status: PROPOSED, not built.** Items 5 and 6 wait for the maintainer's decision
+on #1052. The exact verdict of every graph shape, argument form and failure is in
+#1052's acceptance criteria; this entry names the functionality and does not restate
+the tables.
+
+Work item #1014 merged `main` (`025f607`) into its branch and resolved the conflicts
+there. PR #1048 was then squash-merged into `release/1017-v0-13-0-close-out`. The
+squash kept the files and dropped the history: its only parent was the old release
+tip, so `main` was not an ancestor of the release branch, the release PR conflicted
+again in three documents, and repair item #1050 had to restore the ancestry with a
+merge commit. Nothing in the merge flow looked at the merge method. In epic #800 the
+same loss was avoided only because the merger chose a merge commit by hand (#991,
+#994).
+
+Terms. *This repository* is spec-driven-guardrails, as the merge guard already
+identifies it (A88). A *release merge* is a `gh pr merge` in this repository whose PR
+base is a `release/*` branch. *Head*, *base* and *main* are the commits GitHub reports
+for the PR head, the PR's base branch and `main` when the guard checks. The head
+*carries imported `main` ancestry* when some commit is contained in both the head and
+`main` and is not contained in the base.
+
+1. **The rule.** In this repository, the merge guard refuses a release merge by
+   squash or rebase when the head carries imported `main` ancestry. The refusal
+   names the PR, the base branch, the method and each newest imported commit by its
+   full ID, and it points to the sync route of item 9. A merge commit (`--merge`)
+   keeps the ancestry, so this rule never refuses it. The rule reads ancestry only:
+   content copied by cherry-pick is not detected, and the guard does not check that
+   a merge-commit merge is a dedicated sync item.
+2. **No false refusals.** A squash or rebase stays allowed when the release branch
+   merely trails `main`, when the head only contains merge commits of its own
+   release base, and when the base already contains every `main` commit the head
+   carries.
+3. **Method, deferred execution and expected head.** A release merge must name
+   exactly one method. No method, two different methods or `--auto` (the merge
+   would run later, on commits the guard has not seen) is refused with a remedy.
+   The value of another option never counts as a method flag. When the command
+   gives an expected head (`--match-head-commit`), a value that is not the PR's
+   current head is refused.
+4. **One verdict at every entry point.** The Claude hook, the hook's `--merge-only`
+   mode and `merge-preflight.sh` give the same verdict for the same merge, for every
+   way of naming the PR and the repository that the guard accepts today.
+5. **Ancestry cannot be evaluated (proposed: stop; waits for the maintainer's
+   confirmation).** For a release merge by squash or rebase, the guard refuses with
+   a remedy when the local repository is shallow, when it lacks the head, base or
+   `main` commit, or when the ID of `main` cannot be obtained. The guard uses the
+   commit IDs GitHub reports, never a local branch name, and it never fetches.
+6. **The PR's base cannot be established (reserved; the maintainer decides).** The
+   guard then cannot tell whether a merge in this repository is a release merge.
+   The options on #1052 are: stop unless the method is a merge commit; warn and
+   allow as F8 does today; or warn and allow at the guard while the orchestrator
+   rule requires the guard's positive verdict before a release merge. Until the
+   decision is recorded, F8's fail-open preconditions stand.
+7. **Current identities, reported.** Every check uses the identities of that
+   moment; no verdict is reused. A passing release merge reports the PR, the method
+   and the head, base and `main` IDs the guard judged, so that the Pipeline log
+   can carry them.
+8. **Nothing else changes.** A merge whose base is not a `release/*` branch
+   (including a release branch's own merge into `main`), a merge in another
+   repository, and a merge whose repository cannot be identified get exactly the
+   verdict and output they get today. The existing gates keep their own refusals
+   on a release merge, and the existing escape hatches lift this rule as they lift
+   the other merge checks.
+9. **The sync route (`release-branch-workflow` skill).** `main` reaches a release
+   branch only through a dedicated sync work item, merged with a merge commit and
+   never by squash or rebase. An ordinary work-item PR that already took in `main`
+   waits: the sync item lands first, the PR is then updated from the release base,
+   its evidence and Review are refreshed for the new head, and it merges by squash.
+   After a sync merge and before the sync item is closed, the merger verifies that
+   the intended `main` commit is an ancestor of the new release tip. Before the
+   holistic review and again before the release PR's confirmation request, the
+   merger verifies that the release branch contains current `main`. An escape hatch
+   is never used to land a merge this rule refused.
+10. **The orchestrator.** Immediately before a release merge the orchestrator runs
+    the preflight with the method and the reviewed head, merges with the same
+    method and expected head, and logs the PR, the method and the three commit IDs.
+    It runs the preflight again when the base or `main` moved. It does not work
+    around a refusal, routes a conflicted sync to the owning roles (A49, OR19), and
+    does not close a sync item whose ancestry postcheck fails.
+
+**Limits, stated and not fixed.** Release branches stay unprotected, so a merge in
+the GitHub web UI, a hook-less session that skips the preflight, and the explicit
+escape hatches bypass this local guard. The rule applies in this repository only;
+adopted projects get the skill's sync route as guidance and no new refusal.
+
+**Out of scope for F93:** branch protection on release branches, a rule for adopted
+projects, any change to how a release branch merges into `main`, and repair of a
+release branch that already lost ancestry (the sync route covers it).
 
 ## Non-functional characteristics
 
