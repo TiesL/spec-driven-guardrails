@@ -3811,6 +3811,9 @@ def s1097(runner):
     session_copy_left(runner, True)
     session_copy_left(runner, False)
     refreshed_login_after_launch_error(runner)
+    for faulted in (True, False):
+        for runtime in ("codex", "claude"):
+            copy_behind_unsearchable_parent(runner, runtime, faulted)
 
 
 # #1074 piece A (A107 addendum 5 amendment 9 Y1-Y4, Y6): the sweep after a launch that raised after the injection.
@@ -4191,6 +4194,91 @@ def refreshed_login_after_launch_error(runner):
     expect(swept(f, "codex-auth", "copied-back", where) and swept(f, "codex-auth-previous", "superseded", where),
            "#1074 AC4 (Y2) (i8): the run directory's ledger lacks codex-auth copied-back or codex-auth-previous "
            "superseded with the faulted launch's pair, slot and attempt")
+
+
+def copy_behind_unsearchable_parent(runner, runtime, faulted):
+    """(i9) with a launch fault, (i10) without, each for Codex and Claude: #1074 AC1, AC2, AC4, AC5 (amendment 9 Y1,
+    Y2, Y4; Y7's "a session copy of a credential remains after its launch, and no credential-file-left line names
+    it"). Review round 1 on PR #1089, finding 1 `sweep-skips-copy-behind-unsearchable-parent` (class code). A lab
+    through `plan`. The first pair's reviewer of `runtime` sleeps 4 s; in (i9) every reviewer launch of `runtime`
+    raises `after-child`. When its observation record appears, the test makes sure the session copy exists (Codex:
+    the injected `auth.json`; Claude: it writes `.credentials.json` itself, as the runtime would, because the offline
+    child writes its files only after its sleep) and sets the copy's parent directory (`CODEX_HOME`,
+    `CLAUDE_CONFIG_DIR`) to mode 0000, so the copy is behind a directory that cannot be searched when the launch
+    ends. After `run` the test sets that directory back to 0700. Then either the copy is gone and the run directory's
+    ledger has the role's deletion code (`codex-auth-session-copy` `deleted`, `claude-credentials-file`
+    `unexpected-credential-file`) with the launch's keys; or `run` printed `credential-file-left runtime=<runtime>
+    path=<the copy's path>`, the ledger has the role's `left` entry with the launch's keys and that `path`, and `run`
+    exited non-zero: (i10) with `internal-error type=SessionCopyLeft` as its one internal-error. (i9) always ends
+    with the launch's fault as its one internal-error (Y3). A user for whom the copy is still visible behind a mode
+    0000 directory (root) places no fault: setup problem."""
+    arm = "(i9)" if faulted else "(i10)"
+    label = "%s %s" % (arm, runtime)
+    d = faulted_lab("s1097%s%s" % ("i9" if faulted else "i10", runtime[:2]), runner)
+    order = d.order()
+    d.plant_at(1, runtime, dict(d.default_behavior(order[0][0], runtime), sleep_seconds=4))
+    if faulted:
+        launch_fault(d, "reviewer", runtime, "after-child")
+    codex = runtime == "codex"
+    var, name = ("CODEX_HOME", "auth.json") if codex else ("CLAUDE_CONFIG_DIR", ".credentials.json")
+    role = "codex-auth-session-copy" if codex else "claude-credentials-file"
+    gone_code = "deleted" if codex else "unexpected-credential-file"
+    seen = {}
+
+    def lock_parent(o):
+        parent = o["env_paths"][var]
+        copy = j(parent, name)
+        if not codex:
+            wb(copy, b'{"note": "written by the runtime"}\n', 0o600)
+        seen["parent"], seen["copy"], seen["session_dir"] = parent, copy, o.get("session_dir")
+        seen["rel"] = os.path.relpath(os.path.realpath(copy), os.path.realpath(d.run_dir))
+        seen["present"] = os.path.isfile(copy)
+        os.chmod(parent, 0)
+        seen["visible"] = os.path.lexists(copy)
+
+    tail = "/pairs/%s/%s/a1" % (blind(d.manifest["order"]["seed"], *order[0]), runtime)
+    watch = Watch(d, lambda o: o.get("kind") == "reviewer" and o.get("session_dir", "").endswith(tail), lock_parent)
+    try:
+        r = d.execute(want=None)
+    finally:
+        placed = watch.done()
+        # Restore the mode, so the checks below and the lab's clean-up can enter the directory.
+        if "parent" in seen and os.path.isdir(seen["parent"]):
+            os.chmod(seen["parent"], 0o700)
+    if not placed or not seen.get("present") or seen.get("visible", True):
+        problem("setup %s: the first pair's %s reviewer never started, its %s did not exist, or it is still visible "
+                "behind its mode 0000 parent directory, so no copy was hidden from the sweep: %s"
+                % (label, runtime, name, r.brief()))
+        return
+    if faulted:
+        rec = after_injection(d, label, "reviewer", runtime, "after-child", r)
+        if rec is None:
+            return
+        launch_fault_reported(r, label)
+        where = fault_where(rec)
+    else:
+        where = fault_where({"session_dir": seen["session_dir"]})
+    types = [x.get("type") for x in r.all("internal-error")]
+    printed = [x.get("path") for x in r.all("credential-file-left")]
+    codes = [e.get("code") for e in run_dir_ledger(d) if e.get("kind") == "credential-file" and e.get("role") == role
+             and bool(where) and all(e.get(k) == v for k, v in where.items())]
+    if not os.path.lexists(seen["copy"]):
+        expect(swept(d, role, gone_code, where),
+               "#1074 AC4 (Y2) %s: the session copy behind its mode 0000 parent directory is gone, and the run "
+               "directory's ledger has no credential-file entry %s %s with the launch's pair, slot and attempt "
+               "(codes recorded for it: %s)" % (label, role, gone_code, ", ".join(str(c) for c in codes) or "none"))
+        return
+    named = r.has("credential-file-left", runtime=runtime, path=seen["rel"]) and \
+        swept(d, role, "left", dict(where or {}, path=seen["rel"])) and r.rc != 0 and not r.has("run-complete") and \
+        (faulted or types == ["SessionCopyLeft"])
+    expect(named, "#1074 AC1, AC2 (Y1, Y2, Y4, Y7) %s: the session copy %s, behind a parent directory at mode 0000 when "
+           "the launch %s, remains after run, and run did not name it: no credential-file-left runtime=%s path=%s, "
+           "no %s left entry with that path and the launch's keys, or no non-zero exit%s (printed left paths: %s; "
+           "codes recorded for it: %s; internal-error types: %s; exit %s)"
+           % (label, seen["rel"], "raised" if faulted else "returned", runtime, seen["rel"], role,
+              "" if faulted else " with internal-error type=SessionCopyLeft as its one internal-error",
+              ", ".join(str(p) for p in printed) or "none", ", ".join(str(c) for c in codes) or "none",
+              ", ".join(str(t) for t in types) or "none", r.rc))
 
 
 def store_lock_identity(runner):

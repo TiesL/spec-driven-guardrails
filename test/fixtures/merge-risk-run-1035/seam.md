@@ -136,7 +136,10 @@ merge-risk-run check-public --repo CLONE
     that launches; A107 addendum 5 amendment 9 Y2, Y4): a session copy of a
     credential (Codex `auth.json`, Claude `.credentials.json`) that the sweep
     could not delete, `<path>` relative to the run directory, for example
-    `sessions/pairs/<blinding-id>/codex/a1/codex-home/auth.json`. Printed
+    `sessions/pairs/<blinding-id>/codex/a1/codex-home/auth.json`. A copy
+    whose parent directory the session left unsearchable (mode 0000) is a
+    copy all the same: the sweep deletes it or names it here (Review round 1
+    on PR #1089, finding 1; amendment 9 Y7). Printed
     before the sweep's ledger entries. With no launch fault the operation then
     ends `internal-error type=SessionCopyLeft`;
   - `sweep-error type=<name>` **[QA]** (any operation that launches; amendment
