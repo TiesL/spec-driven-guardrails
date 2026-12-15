@@ -393,6 +393,19 @@ def _remove_session_file(path):
         os.remove(path)
 
 
+def _session_file_present(path):
+    """Whether a name is at `path`, a link included, without following it. Only "does not exist" (ENOENT,
+    ENOTDIR) is absence: a name the runner cannot see, for example behind a parent directory the session made
+    unsearchable, counts as present, so the sweep still deletes or names it (#1089 finding 1)."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    return True
+
+
 def session_end(session, creds, home, issue, scan):
     """E3 at session end, any disposition, a launch that raised included, before capture (A107 addendum 5
     amendment 9 Y1). Sessions receive the store's values.
@@ -413,7 +426,7 @@ def session_end(session, creds, home, issue, scan):
         path, role = os.path.join(session.codex_home, "auth.json"), "codex-auth-session-copy"
     else:
         path, role = os.path.join(session.claude_config, ".credentials.json"), "claude-credentials-file"
-    if not os.path.lexists(path):
+    if not _session_file_present(path):
         return events
     try:
         data = None
@@ -442,7 +455,7 @@ def session_end(session, creds, home, issue, scan):
             _remove_session_file(path)
         except OSError:
             pass
-        if os.path.lexists(path):
+        if _session_file_present(path):
             events.append((role, "left", path))
         else:
             events.append((role, "deleted" if codex else "unexpected-credential-file"))
