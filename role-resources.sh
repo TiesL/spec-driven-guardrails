@@ -474,7 +474,7 @@ acct_read() { # key [git-config-option] -> $ar_st: unset (no scope of the accoun
   # key too, the one case in which the account's value cannot be told by its place: the probe of rule X (config --show-scope on the view) is the one
   # per run that S1131 counts, and a run that reads no such key asks for no scope here.
   local f="$box/acct.v" o rc l s=''
-  ar_st=unset; ar_val=''
+  ar_st='unset'; ar_val=''
   git -C "$top" config -z ${2:+"$2"} --get-all "$1" > "$f" 2>/dev/null; rc=$?   # NUL after each value: a value that spans lines is read exactly
   case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
   for l in --local ${acct_wt:+--worktree}; do   # --includes: a value that a local file includes is local too
@@ -513,7 +513,7 @@ acct_file() { # key default-name -> $af_path: the account's global file of that 
 acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_eol: the account's four values that cross to a view as data, read once in this checkout (rule Y)
   local k v
   [ "$acct_state" = new ] || return 0
-  acct_state=done
+  acct_state='done'
   # a worktree scope exists only under extensions.worktreeConfig (git refuses --worktree in a repository with linked worktrees otherwise)
   [ "$(git -C "$top" config --type=bool --get extensions.worktreeConfig 2>/dev/null)" != true ] || acct_wt=1
   acct_file core.excludesFile ignore; acct_ign="$af_path"
@@ -521,7 +521,7 @@ acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_
   for k in autocrlf eol; do   # a value outside the fixed sets is no value
     acct_read "core.$k"; v=''
     if [ "$ar_st" = value ]; then
-      v="$(printf '%s' "$ar_val" | tr 'A-Z' 'a-z')"
+      v="$(printf '%s' "$ar_val" | tr '[:upper:]' '[:lower:]')"
       case "$k:$v" in autocrlf:true|autocrlf:false|autocrlf:input|eol:lf|eol:crlf|eol:native) ;; *) v='' ;; esac
     fi
     if [ "$k" = autocrlf ]; then acct_crlf="$v"; else acct_eol="$v"; fi
