@@ -444,7 +444,13 @@ checks is not a red flag, CI is optional, see F6); a substantiated `no` row
 for `quality-review-before-merge` in `WORKFLOW-ADOPTION.md` disables both
 checks for that project (local grep, no network); and there's an explicit
 override that loudly reports what's being skipped — the same philosophy as
-the deploy guards.
+the deploy guards. One exception, in spec-driven-guardrails itself only and
+once F93 is built (issue #1052, maintainer decisions 104 and 105): when the
+PR's base cannot be established, a squash, rebase, method-less or `--auto`
+merge is refused instead of allowed, and a squash or rebase into a known
+`release/*` branch is refused when its ancestry cannot be evaluated (F93
+items 5 and 6). A plain `--merge` there, and every merge in an adopted
+project, keep the fail-open rule above.
 
 **Extended with an up-to-date check (issue #516).** Parallel work items can
 take the same S/F/A number, and CI does not re-run when the base moves, so a
@@ -476,10 +482,11 @@ rebase merge into a `release/*` branch when that merge would drop `main`
 ancestry. F93 states the rule. Once built, it changes two statements of this
 entry. First, `merge-preflight.sh` still names the PR by number only and
 keeps its one-argument form, and it additionally takes the merge method and
-the expected head. Second, two failure choices in F93 (items 5 and 6) depart
-from the fail-open preconditions above. Both wait for the maintainer's
-decision on #1052; until it is recorded, the preconditions above stand as
-written.
+the expected head. Second, two failure rules in F93 (items 5 and 6) depart
+from the fail-open preconditions above, in this repository only. The
+maintainer decided both on #1052 (decisions 104 and 105, 2026-12-15); the
+preconditions paragraph above carries the exception sentence. Until F93 is
+built, the guard still fails open in those cases.
 
 ### F9 — Skills infrastructure in `adopt.sh`
 
@@ -3779,9 +3786,11 @@ does not choose the lock design, which is the Architect's.
 
 **Covered by:** pending (#1052)
 
-**Serves:** #1052 AC1-AC12; maintainer decisions 47 and 48 on #1017 (2026-12-11).
-**Status: PROPOSED, not built.** Items 5 and 6 wait for the maintainer's decision
-on #1052. The exact verdict of every graph shape, argument form and failure is in
+**Serves:** #1052 AC1-AC12; maintainer decisions 47 and 48 on #1017 (2026-12-11);
+maintainer decisions 104, 105 and 106 on #1052 (2026-12-15).
+**Status: PROPOSED, not built.** Items 5 and 6 and the escape-hatch clause of
+item 8 are decided by the maintainer (decisions 105, 104 and 106 on #1052). The
+exact verdict of every graph shape, argument form and failure is in
 #1052's acceptance criteria; this entry names the functionality and does not restate
 the tables.
 
@@ -3821,27 +3830,35 @@ for the PR head, the PR's base branch and `main` when the guard checks. The head
 4. **One verdict at every entry point.** The Claude hook, the hook's `--merge-only`
    mode and `merge-preflight.sh` give the same verdict for the same merge, for every
    way of naming the PR and the repository that the guard accepts today.
-5. **Ancestry cannot be evaluated (proposed: stop; waits for the maintainer's
-   confirmation).** For a release merge by squash or rebase, the guard refuses with
-   a remedy when the local repository is shallow, when it lacks the head, base or
-   `main` commit, or when the ID of `main` cannot be obtained. The guard uses the
-   commit IDs GitHub reports, never a local branch name, and it never fetches.
-6. **The PR's base cannot be established (reserved; the maintainer decides).** The
-   guard then cannot tell whether a merge in this repository is a release merge.
-   The options on #1052 are: stop unless the method is a merge commit; warn and
-   allow as F8 does today; or warn and allow at the guard while the orchestrator
-   rule requires the guard's positive verdict before a release merge. Until the
-   decision is recorded, F8's fail-open preconditions stand.
+5. **Ancestry cannot be evaluated: stop (maintainer decision 105).** For a
+   release merge by squash or rebase, the guard refuses with a remedy when the
+   local repository is shallow, when it lacks the head, base or `main` commit, or
+   when the ID of `main` cannot be obtained. The remedy for missing history is a
+   `git fetch`, which is the caller's step: the guard uses the commit IDs GitHub
+   reports, never a local branch name, and it never fetches. A merge commit needs
+   no ancestry evaluation and is not refused here. This departs from F8's
+   fail-open preconditions, for release merges in this repository only.
+6. **The PR's base cannot be established: stop, unless the method is a merge
+   commit (maintainer decision 104).** The guard then cannot tell whether a merge
+   in this repository is a release merge. A squash, a rebase, a merge that names
+   no method or two methods, and an `--auto` merge are refused with a remedy
+   (retry when GitHub answers; name the PR by number). A plain `--merge` keeps
+   today's behavior: the existing warnings, allowed. The stop therefore also
+   holds a `main`-bound squash in this repository for as long as the base cannot
+   be established, because the guard cannot tell it apart; the maintainer
+   accepted that with the decision. This is the exception to F8's fail-open
+   preconditions; adopted projects are not affected.
 7. **Current identities, reported.** Every check uses the identities of that
    moment; no verdict is reused. A passing release merge reports the PR, the method
    and the head, base and `main` IDs the guard judged, so that the Pipeline log
    can carry them.
-8. **Nothing else changes.** A merge whose base is not a `release/*` branch
-   (including a release branch's own merge into `main`), a merge in another
-   repository, and a merge whose repository cannot be identified get exactly the
-   verdict and output they get today. The existing gates keep their own refusals
-   on a release merge, and the existing escape hatches lift this rule as they lift
-   the other merge checks.
+8. **Nothing else changes.** A merge whose base is established and is not a
+   `release/*` branch (including a release branch's own merge into `main`), a
+   merge in another repository, and a merge whose repository cannot be identified
+   get exactly the verdict and output they get today. The existing gates keep
+   their own refusals on a release merge. The existing escape hatches lift this
+   rule, the stops of items 5 and 6 included, as they lift the other merge checks
+   (maintainer decision 106); item 9 forbids using one to land a refused merge.
 9. **The sync route (`release-branch-workflow` skill).** `main` reaches a release
    branch only through a dedicated sync work item, merged with a merge commit and
    never by squash or rebase. An ordinary work-item PR that already took in `main`
@@ -3890,7 +3907,12 @@ idempotent — "running it twice yields an identical tree" becomes a test.
 Strongly relevant. Hard requirement: a hook never blocks a session. The new
 `PreToolUse` hooks (F7, F8) are the exception — they're *supposed* to block,
 but must fail to *allow* if they're broken themselves (and F8 also without
-`gh` or network), and the `if/exec/fi` form is decisive for that.
+`gh` or network), and the `if/exec/fi` form is decisive for that. One
+exception to F8's part of this, decided on #1052 (maintainer decisions 104 and
+105) and not built yet: in spec-driven-guardrails itself, F8 refuses instead of
+allowing in the two cases of F93 items 5 and 6 (the PR's base cannot be
+established, or a release merge's ancestry cannot be evaluated). Adopted
+projects keep the rule as written, and the `if/exec/fi` form is not changed.
 `check-traceability.sh` warns and proceeds without `gh` or network, following
 the existing rule from the deploy guards.
 
