@@ -19275,6 +19275,63 @@ Loop-back from CI on PR #889 head `c028738` (finding class `design`, OR18; findi
 - **Falsifiers.** On the new head: `s415_role_stage_compatibility`, `s593_temporary_panel` and `s819_tracked_copy_helper` are green. A gate copy with any other merge-base code line edited still fails S415 AC7. Under option A, a one-byte change to the gate outside the pairs, or a pair left unapplied, still fails S593.
 - **AC consistency.** No #828 AC is contradicted or narrowed. The scope line "no change to production limits" is unaffected. The pins change only to accept the gate change that AC2 and AC3 require.
 
+#### A89 addendum 3 (Architect, Planning, 2026-12-14): S570's hung-call receipt is published whole; an unreadable receipt is a named failure, never a crash (#1015; F66, S570; adds to A89 addendum 1's Seams row "`serve()` hung-descendant protocol")
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only: A89
+addendum 1 stays as written. Read at fce6e81 in this clone. Fixture only: no
+production file changes.
+
+**Why.** The receipt `$EPIC_LOG.pids` is the Interface between the fake `gh`
+(`serve()`, `test/fixtures/epic-651.py:334`) and three readers: the copied
+watchdog (`[ -e "$EPIC_LOG.pids" ]`, `:904-905`), the S570 arm (`:934` and the
+`finally` at `:978`) and the S583/S584 arm (`test/fixtures/release-663.py:150`,
+`:182`). `Path.write_text` creates and truncates the file when it opens it and
+writes the bytes when it closes it. Between the two, the file exists and is
+empty. The copied watchdog fires on existence, and the gate's cleanup then
+SIGSTOPs and SIGKILLs the writer, so an empty receipt can be final. A late
+writer that is still alive can also be caught between the two steps. Either
+way `json.loads` raises (#1015, CI run 48614612684).
+
+**R1 — The writer publishes the receipt whole.** `serve()` writes the record to
+a temporary file in the same directory and then renames it to
+`$EPIC_LOG.pids` (`os.replace`). A reader sees no receipt or the complete
+record, never a part of it. The watchdog, its trigger and its cause are
+unchanged. The temporary name is not `$EPIC_LOG.pids`; the S570 arm removes it
+with its other marker files.
+
+**R2 — One reader, which never raises.** One function in `epic-651.py` reads
+the receipt. It returns the record when the text is a JSON object with
+integer `pids` (two), `pgid` and `child_pgid`, and nothing otherwise. Both
+S570 reads use it. An existing receipt that it cannot read is a named failure
+of the arm, in the body and in the `finally`. The `finally` still kills and
+reaps the sentinel and every group it could read. No retry and no sleep: the
+writer publishes once, so a receipt that is unreadable at cleanup stays
+unreadable, and a wait would only lengthen a red arm.
+
+**R3 — No other fallback.** When the receipt is never readable, cleanup cannot
+name the fixture's groups. The arm is red by name, and the fake processes end
+by their own caps (`gh` after 30 s, the child after at most 240 s). A second
+record channel was rejected: after R1 it would serve no real variation (the
+two-adapters rule).
+
+**Injection Seam (#1015 AC4).** A key `receipt` on the hung-descendant `_fault`
+(`'empty'` or `'partial'`). `serve()` then publishes that text in place of the
+record, and the full record at a side path that only the self-test reads, for
+its own leak check and backstop kill. The test drives it through the existing
+`_fault` Seam, on the same arm code as the two real arms. The other malformed
+forms are checked by calling the R2 reader on files directly.
+
+**Not in scope.** `release-663.py` keeps its own two reads; R1 already removes
+the race there. Why a gate could return before a live `gh` wrote its receipt
+(one reading of the CI excerpt) is not known; after R2 the next occurrence
+names its failure instead of crashing.
+
+**AC consistency.** No #1015 AC is contradicted or narrowed. AC2's "readable on
+a later attempt" is the `finally`'s read after the body's read; R2 keeps it.
+
+**Effort** (design share): small. QA: small, one injected arm and the reader
+checks. Developer: small, about 25 lines in one file.
+
 ### A90 — `scope="not-a-work-item"` on the `pipeline-override` record, one closed scope list in `lib/model-record.sh`, and link 4 reads only the issue's own comments (#759; epic #800; F29, F38; amends A18 AC6) — Proposed 2026-12-06
 
 Status: **Planning**, Architect, on `wip/759-not-a-work-item-override` at `d67812f`. Decision in force: maintainer decision P1/A1, option B (issue #800, Architect decision 1).
@@ -25570,3 +25627,13 @@ Honest limit: the local base run reproduces the writer (every iteration) but not
 - **`gc.auto=0` stays.** On a git that has `git maintenance`, `maintenance.auto=false` alone removes the process and `gc.auto=0` alone does not (QA, Apple Git 2.54.0, and `exp.py`: the spawn is `maintenance run --auto`); so `gc.auto=0` is not what S1136 guards. It stays because it costs one `-c` token on the same call and covers git versions that predate `git maintenance` (before 2.29), where a commit runs `gc --auto` detached, which the key switches off (recalled: not run here, no such git on this machine; this is the reason, and nothing in CI checks it). If a reviewer wants the single key, dropping `gc.auto=0` changes no assertion and no behavior on the two gits in use.
 - **Fixed wording (replaces the lines it names; the rest of addendum 1 stands).** Q1: the scenario is S1136, and its assertion (2) is "no process whose worktree is `src` and whose command is `maintenance`, `gc` or `commit-graph`, and no `child_start` of such a command by a process of `src`", not "no child process anywhere". Falsifying check, last sentence: "Dropping `-c maintenance.auto=false` from the clone call, or moving it after the `commit`, turns S1136 red; dropping `-c gc.auto=0` does not on a git with `git maintenance` (accepted: it is the older spelling and is not guarded)". R1's last bullet on a fix-arm stop widens to the new text: a fix-arm stop on the clone of `src` (matrix line 462) with either `hardlink different from source` under `objects/info/commit-graphs` or `failed to copy file ... objects/maintenance.lock` means the identification is incomplete (addendum 2); the same texts at another clone site are recorded with the line and read as exposure (5) or (6), not counted. The base arm's count is unchanged (any `FAIL: S1xxx — setup: git ... exited <rc>` line).
 - **AC consistency.** None contradicted or narrowed. AC5 ("the cause itself rather than only changing timing") is met as before; AC4 holds (no retry, no wait); AC6 holds (F1 is repository config of `src` only).
+
+**A112 addendum 1, amendment 2 — the clean-checkout probe answers C5 for the clean profile only; F1 has nothing to stop on a clean natural tree; the natural cause stays open (#1078; Proposed 2026-12-15).** Answers the deferred Review finding `a112-c5-natural-ci-link-unrecorded` (https://github.com/TiesL/spec-driven-guardrails/pull/1077#issuecomment-7704821501). Append-only: addendum 1 and its first amendment stay as written; this entry replaces none of their lines and reads against C5's text. Tags as in addendum 1. Nothing here was run: it reads the AC5 run's log and the #1075 Pipeline log (comment 7697156679). No new ID.
+- **What the probe showed.** [V] AC5 run 49316305910 (https://github.com/TiesL/spec-driven-guardrails/actions/runs/49316305910), `probe` job, arm=base, git 2.56.1, `ubuntu-latest`, `PYTHONDONTWRITEBYTECODE=1` set in that job: one case (`s1085_mrr_oracle_complete_and_bound`) run twice on the probe job's checkout. Variant `clean` (`tree_status_lines=0`): `lab_commit_in_src=no` and `background_processes_under_src=0`. Variant `dirty` (one untracked file, `tree_status_lines=1`): `lab_commit_in_src=yes`, with `git maintenance run --auto --quiet --detach` started by `commit` and `git commit-graph write --split --reachable --no-progress` started by that maintenance, both under `src`. The fix arm (c1b3b4f) shows the same two variants with `src` free of both processes in the dirty one. [V] The clean variant still ran maintenance in the lab's other repositories (`repo`, `origin.git` through `receive-pack`, `private`); addendum 1 left those alone by design and amendment 1 gave their exposure. This is the recorded #1075 Pipeline log line: "on a clean checkout the lab makes no commit in `src`".
+- **What that answers in C5.** [V] The mechanism C5 names holds as C5 states it: `Lab.build_repos` commits in `src` only when its cached diff is non-empty (`git diff --cached --quiet`, then `git commit -q -m "lab: this working tree"`), so a clean checkout starts no `src` writer and F1's mechanism cannot fire there. [U] on one case: the probe ran `s1085` only, on the probe job's checkout, not a natural `./check` run, so it shows the branch the lab takes, not what a natural run's tree looks like at that moment. C5's closing sentence "The probes below settle it" is answered for the clean profile (no commit) and for the dirty profile (commit and writer, both arms as above). It is not answered for the question C5 actually leaves open: whether the natural CI tree is dirty.
+- **Consequence for F1 and for the natural failures.** [A] F1 stops the writer on any tree the lab commits, clean or dirty. On a clean natural tree the lab makes no commit, no writer runs, and F1 removes no cause there. [V] `./check` exports `PYTHONDONTWRITEBYTECODE=1` (`check` line 30) and CI runs `./check` (`ci.yml` line 54). [A] From that I infer that `lib/__pycache__` is not what dirties a natural tree; this is an inference, not an observation, because no natural run printed tree state. [V] `.gitignore` on e84db2f has no `pycache` entry (0 matches), so a stray `.pyc` would show as untracked if one were written, but nothing writes it under `./check`. Therefore the two natural failures (run 49227271851, S1095; run 49236310752 attempt 1, S1090) are tied to H7 only if the natural tree is dirty when the MRR cases run. [U] That is not observed: neither natural run printed tree state (only the probe prints `tree_status_lines`; the stress arm jobs print none and did not set `PYTHONDONTWRITEBYTECODE`, only the probe job did). The stress profile's dirty source, `lib/__pycache__/merge-risk.*.pyc`, is (recalled) and not measured, and it does not carry over to natural CI for the reason above. The source of a dirty natural tree, if there is one, is not identified. The natural cause is open.
+- **What is not claimed.** [A] Nothing in addendum 1 or here states that F1 alone fixes the natural `./check` flake. What the AC5 run shows is [V]: on the stress profile the base arm stopped 5 times in 64 passes and the fix arm 0 times in 64. [A] These counts support F1 against H7 where the lab commits, if the stress labs' trees were dirty; the stress arm jobs did not measure tree state (only the probe jobs print `tree_status_lines`) and the dirty source is (recalled). They say nothing about a natural run whose tree is clean. The earlier "per-lab rates are close (0.33% natural, 0.45% stress), which weakly suggests one mechanism" in C5 stays weak and is not strengthened. Not narrowed or withdrawn: H7 as the writer behind the stress stops, F1, AC5's pass rule, or the decision that no retry is adopted.
+- **The watch.** [A] #1075 AC7 is the watch for the natural failure: a recurrence of `setup: git ... exited` after F1 reopens #1075. Reading such a recurrence: stderr naming `hardlink different from source` under `objects/info/commit-graphs` (or `failed to copy file ... objects/maintenance.lock`) on the clone of `src` (`matrix.py` line 508 on e84db2f) means the natural tree was dirty and F1 is incomplete, which is addendum 2; any other stderr is a different cause. A clean recurrence-free period is not evidence that the natural cause was H7, because a clean natural tree needs no fix.
+- **Current locations (note only).** [V] On e84db2f the lines addendum 1 cites for `matrix.py` are at: the lab's cached-diff test and commit 506-507 (cited 460-461), `clone --bare src origin.git` 508 (cited 462), F1's `clone --shared --no-checkout -c maintenance.auto=false -c gc.auto=0` 486 (cited 440), s1093's `importlib` load of `lib/merge-risk.py` 1764 (cited 1439-1441). Recorded here so a reader need not search; the old lines are not corrected, since the record is append-only and each cited number is tied to its stated head (3ca2039, 841bfb0).
+- **AC consistency.** [A] None contradicted. Narrowing: none that changes an AC. Precisions: AC1's "states that F1's mechanism cannot fire on a clean checkout" is written with the one-case, probe-checkout limit AC1 asks for; AC2's "the dirty state is not observed" and "the cause is open" are stated as [U]; AC3's watch is #1075 AC7 and no claim that F1 alone fixes the natural flake; the change touches `ARCHITECTURE.md` only and removes no existing line.
+- **Reserved items.** None (OR43): no version bump, no outward-facing act, no security trade-off, no departure from a recommendation. The wording is spec-touching and is the Architect's to draft under Planning.
