@@ -25637,3 +25637,1056 @@ Honest limit: the local base run reproduces the writer (every iteration) but not
 - **Current locations (note only).** [V] On e84db2f the lines addendum 1 cites for `matrix.py` are at: the lab's cached-diff test and commit 506-507 (cited 460-461), `clone --bare src origin.git` 508 (cited 462), F1's `clone --shared --no-checkout -c maintenance.auto=false -c gc.auto=0` 486 (cited 440), s1093's `importlib` load of `lib/merge-risk.py` 1764 (cited 1439-1441). Recorded here so a reader need not search; the old lines are not corrected, since the record is append-only and each cited number is tied to its stated head (3ca2039, 841bfb0).
 - **AC consistency.** [A] None contradicted. Narrowing: none that changes an AC. Precisions: AC1's "states that F1's mechanism cannot fire on a clean checkout" is written with the one-case, probe-checkout limit AC1 asks for; AC2's "the dirty state is not observed" and "the cause is open" are stated as [U]; AC3's watch is #1075 AC7 and no claim that F1 alone fixes the natural flake; the change touches `ARCHITECTURE.md` only and removes no existing line.
 - **Reserved items.** None (OR43): no version bump, no outward-facing act, no security trade-off, no departure from a recommendation. The wording is spec-touching and is the Architect's to draft under Planning.
+
+### A113 — A release merge keeps `main`'s ancestry: two steps inside the merge guard, the method and the expected head through the preflight, OR49, and the sync route in the release skill (#1052; F93; amends A43 and A44; extends A88) — Proposed 2026-12-15
+
+Planning record for #1052. It answers the issue's eleven design questions and gives every reserved file's change as text. The texts under R4 (D18) wait for the maintainer; nothing here is accepted yet. Marks: [V] verified by the Architect on 7c2dc95, [A] a decision of this record, [U] not verified.
+
+- **Why.** PR #1048 was squash-merged into a release branch after its work branch had merged `main`. The squash kept the files and dropped `main` from the release branch's history, and #1050 had to repair it. Nothing in the merge flow read the merge method. Maintainer decisions 104, 105 and 106 on #1052 fix the three reserved choices; this record designs the rule they describe.
+- **How this was checked.** [V] The reference texts of D6 and D7 were applied to a scratch copy of 7c2dc95 (never committed to the repository). A throwaway harness built real git graphs for every shape of AC1 to AC3, cloned them into fixture projects whose `origin` names spec-driven-guardrails, and ran the three entry points against a fake `gh`: 323 checks, 0 failed. They cover AC1 to AC9, the byte comparisons of AC8 against the unchanged hook, shallow, single-branch, partial and damaged clones, and the "no fetch" assertions. The texts of D10 to D12 were applied to a second scratch copy; D17 lists every existing case that was run on the copies and what it showed. The harness is not part of the change. QA and the Developer build the real fixture from D13.
+
+#### A113 D1 — The Module, its Interface, and where H, B and M come from (question 1)
+
+- **Module.** [A] The release-ancestry rule is one block of private functions in `hooks/git-guardrails`, placed directly after `check_up_to_date_guard`. Its Interface is three calls and one remembered value: `read_merge_flags "$@"` (from `judge_gh_segment`), `release_rule_begin "$target"` and `release_rule_judge` (from `check_merge_guard`), and `release_prefix_repo` (set in `judge_segment`). Everything else in the block is hidden behind those calls: nine refusals, the pass line, the argument reader, the two GitHub lookups and the ancestry test. That is its Depth. No new file: the deletion test fails for one (the block's only caller is the hook, so a file would be a pass-through with a second place to keep in step), and the two-adapters rule gives no second adapter. A new file would also need a line in `adapters/codex/guard-bundle.list` and an exception in the S407 and S408 bundle cases; the in-file block needs neither. Leverage: one argument reader and one read of the identities serve all nine refusals at all three entry points. Locality: every text of the rule sits in one block, so a wording change is one edit.
+- **H and the base branch name.** [A] `gh api "repos/{owner}/{repo}/pulls/<n>" --jq '.base.ref + "\t" + .head.sha'`, the exact call string `check_up_to_date_guard` uses (A43). The rule makes this call itself, in `release_rule_begin`, because the stop of AC9 must be decided before `check_merge_guard`'s `gh`-missing return and before the up-to-date check's own fail-open returns. `check_up_to_date_guard` is not changed and not called earlier (out of scope: "any change to the up-to-date check"). The answer is accepted only when the base name is not empty and the head is 40 hexadecimal characters. Using the same call string means every existing fixture that answers the up-to-date check also answers this rule. [V]
+- **`<n>`.** [A] The existing resolver `resolve_stray_closes_pr_number "$target"` (A44), called under the repository binding of D2. It already covers a number, a PR URL, a head branch name, `owner:branch` and no target on the checked-out branch. It is not changed.
+- **B and M.** [A] `gh api "repos/{owner}/{repo}/git/ref/heads/<branch>" --jq .object.sha`, once with the PR's base branch name and once with `$MAIN_BRANCH`. An answer that is not 40 hexadecimal characters, or a failing call, gives the word `unavailable`. Rejected: the `.base.sha` field of the `pulls/<n>` answer. [V] It is stale: for the open PRs 1071 and 1061 it named a commit that was no longer the tip of `main`. [V] The `git/ref` endpoint answers a branch name that contains a slash, and for a name that is only a prefix it exits 1 with a JSON error body on stdout, so the 40-hex test is what decides.
+- **The ancestry test, on local history.** [A] In this order, each through `release_git` (below):
+  1. `git rev-parse --is-shallow-repository` prints `true`: stop (`release.history-shallow`). A shallow history always stops (Product decision 7).
+  2. `git cat-file -e <id>^{commit}` for H, then B, then M. Each failing ID is reported with its role: stop (`release.history-missing`).
+  3. `git merge-base --all <H> <M>`. For each ID it prints, `git merge-base --is-ancestor <id> <B>`: exit 0 means B contains it, exit 1 means it is a newest imported commit, any other exit stops (`release.history-unreadable`). A `merge-base --all` exit above 1 stops the same way; exit 1 (no common ancestor) means nothing is imported.
+  4. No newest imported commit: the rule passes. One or more: refuse (`release.ancestry`).
+  The IDs that step 3 keeps are exactly the "newest imported commits" of the issue's Terms: the best common ancestors of H and M that B does not contain.
+- **Read-only, and never a fetch.** [A] `release_git` is `GIT_NO_LAZY_FETCH=1 git -c protocol.allow=never -C "$workdir" "$@"`. [V] In a partial clone an unprotected `git cat-file -e` fetches a missing object on demand; each of the two settings alone prevents that (git 2.54; `GIT_NO_LAZY_FETCH` exists from git 2.44, `protocol.allow=never` covers older versions). The rule runs no `git fetch`, writes no ref and no object, and reads no local branch name: a stale `origin/main` cannot change the verdict.
+- **Cost.** In spec-driven-guardrails: one more `pulls/<n>` call and two `git/ref` calls per `gh pr merge` into a release branch, one more `pulls/<n>` call for a merge into `main`, and one more list call for a branch target. In every other repository: one more offline identity computation (`merge_repository_identity`, a `python3` start) per `gh pr merge`, and no `gh` call. [V]
+
+#### A113 D2 — "This repository", and the `GH_REPO=` prefix
+
+[A] `release_rule_begin` returns 0 and leaves the merge exactly as today when one of these holds, tested in this order:
+
+1. The command carries the exact token `--disable-auto` (AC4: not a merge).
+2. The origin is not this repository: `merge_repository_identity github.com/TiesL/spec-driven-guardrails` does not print `github.com/tiesl/spec-driven-guardrails` (the origin test of A88).
+3. The merge names another repository: `sdg_merge_repository "$target"` prints `other` (A88: a PR URL target, else `GH_REPO` as set by `-R`/`--repo` or inherited, else origin).
+4. A `GH_REPO=<value>` prefix on the command names another repository and no `-R`/`--repo` was given: `GH_REPO=<value> sdg_merge_repository "$target"` prints `other`.
+
+In every other case the rule applies. That includes the answer `unknown` of `sdg_merge_repository`, for a PR URL or a `GH_REPO` value the guard cannot read: the rule is skipped only when the merge provably acts on another repository, never on doubt. [V] `gh` accepts spellings that the guard reads as unknown, for example `GH_REPO=git@github.com:OWNER/REPO.git`; skipping on unknown would let such a spelling pass the rule. A88 already refuses such a command later ("repository the CI check cannot identify"), so the only new outcome for it is this rule's own verdict on this repository's PR. AC8 row (c) is another case and is not touched: with two `-R` flags or an unreadable `-R` value `judge_gh_segment` warns and returns before `check_merge_guard`.
+
+Test 4 is new. [V] Today `judge_segment` drops a `GH_REPO=` prefix (`[A-Za-z_]*=*) shift`), so the guard judges `GH_REPO=other/repo gh pr merge 41 --squash` on this repository's PR 41 although `gh` merges in the other one. For the existing checks that is a known limit. For this rule it would break AC8 row (b), because the new stops could refuse a merge that acts on another repository. So `judge_segment` remembers the prefix value in `release_prefix_repo` (reset per segment), `judge_gh_segment` clears it when `-R`/`--repo` selected the repository (the flag outranks the variable in `gh`), and a PR URL target outranks it inside `sdg_merge_repository`. No other check reads the remembered value: the existing limit of the other merge checks is unchanged and out of scope.
+
+[A] Every `gh` call of the rule is bound to this repository, whatever the environment says: `release_gh` runs `gh` with `GH_HOST=github.com GH_REPO=github.com/TiesL/spec-driven-guardrails`, and `release_pr_number` calls the resolver with the same two values as exported locals.
+
+[A] Not narrowed, but stated: a substantiated `no` on `quality-review-before-merge` returns from `check_merge_guard` before the rule, as it does for every merge check. spec-driven-guardrails answers yes.
+
+#### A113 D3 — Order of the checks, and which refusal shows (question 2; A88)
+
+[A] `check_merge_guard` after this item, top to bottom. Steps 3 and 6 are new; nothing else moves.
+
+1. Escape hatch seen in the command or the environment: return (unchanged; decision 106).
+2. Substantiated `no` on `quality-review-before-merge`: return (unchanged).
+3. **`release_rule_begin "$target"`**: D2's tests, then the PR number, base name and head. May refuse `release.base-unknown`.
+4. `gh` missing: warn and return (unchanged).
+5. `check_up_to_date_guard` (unchanged).
+6. **`release_rule_judge`**: in this order `release.auto`, `release.method`, `release.head`, then the two tip lookups, then for `--merge` the pass line and return, then `release.ids-unavailable`, `release.history-shallow`, `release.history-missing`, `release.history-unreadable`, `release.ancestry`, else the pass line.
+7. Review-marker lookup and refusal (unchanged).
+8. `check_ci_guard` (unchanged; A88 in this repository).
+9. Stray-Closes, role-play and link-2 checks (unchanged).
+
+Which message shows when two things apply:
+
+| Situation | Shows | Why |
+| --- | --- | --- |
+| PR behind its base, and anything of step 6 | The existing "behind its base" refusal (AC8 row e) | Step 5 precedes step 6. [V] |
+| Base cannot be established, command is not a plain `--merge` | `release.base-unknown` | Step 3 precedes steps 4, 5 and 8. This is where the rule overtakes A88: its `guard.pr-number` refusal, and every other later refusal, no longer shows for such a command. |
+| Base cannot be established, plain `--merge` without `--auto` | Exactly today's output | Step 3 returns. A88's refusals show as today. [V] byte-identical |
+| A step-6 refusal, and a missing or stale marker or red CI | The step-6 refusal | The remedy of step 6 changes the command or the head, so a review of this head would be wasted (the reasoning of A43). |
+| The rule passes, and the marker or CI refuses | The pass line of this rule, then the existing refusal of that gate (AC8 row f) | The line says the ancestry rule passes. The exit status is the gate's. |
+| The origin is another repository, or `sdg_merge_repository` answers `other` | Exactly today's output (AC8 row b) | D2. |
+| Two `-R` flags or an unreadable `-R` value | Exactly today's output with its warning (AC8 row c) | `judge_gh_segment` returns before `check_merge_guard`. |
+
+#### A113 D4 — Reading the command (question 6)
+
+[A] `read_merge_flags "$@"` reads the tokens after `gh` in a pass of its own. The existing loop of `judge_gh_segment`, which finds the target and the repository, is not touched. The reader follows the flag syntax of `gh pr merge --help`:
+
+| Token | Effect |
+| --- | --- |
+| `--squash`, `--rebase`, `--merge` (exactly) | Adds that method. The same method twice is one method. |
+| `--auto` or `--auto=<anything>` | Deferred execution. |
+| `--disable-auto` (exactly) | The rule does not apply (D2 test 1). |
+| `--match-head-commit <value>` | Expected head is the next token. No next token: no expected head. |
+| `--match-head-commit=<value>` | Expected head is the text after `=`. The last occurrence wins. |
+| `--author-email`, `--body`, `--body-file`, `--subject`, `--repo` | Claims the next token as its value. |
+| Any other token starting with `--`, including `--squash=true`, `--merge=true`, `--rebase=true`, `--body=--squash` | Ignored. An `=value` form never names a method. |
+| `--` | Ends the reading. |
+| A short cluster `-xyz` | Read letter by letter. `s`, `r`, `m` add squash, rebase, merge. `d` is a plain flag. `A`, `b`, `F`, `t`, `R` take a value: the rest of the cluster when there is one, else the next token; the cluster ends there. Any other letter ends the cluster. |
+| Any other token | Ignored (a positional). |
+
+Results: `merge_methods` (the distinct methods, space-separated), `merge_auto`, `merge_disable_auto`, `merge_expected_head_given`, `merge_expected_head`. "No method" is an empty `merge_methods`, "two methods" is one that contains a space. The expected head is compared with H after folding `A-F` to lower case with `tr` (Bash 3.2 has no `${var,,}`). [V] Every row of AC4 gives the stated verdict.
+
+#### A113 D5 — Refusals, reason codes and the pass line (question 4)
+
+[A] A refusal of this rule prints `Blocked by git-guardrails: <title> (blocked <code>)`, an empty line and `Reason: <text>` on stderr, prints nothing on stdout and exits 2. It uses `refuse_release`, which has the shape of `block` without `block`'s escape-hatch footer: the skill forbids a hatch for a refused merge (AC10 item 6), so the refusal does not offer one. This wording choice is on the R4 list.
+
+| Code | When | The message gives |
+| --- | --- | --- |
+| `release.base-unknown` | D2 holds, the base cannot be established (`gh` missing, the target resolves to no single open PR, the `pulls/<n>` call fails, or its answer cannot be read), and the command is not exactly one `--merge` without `--auto` | The reason of the four, "retry when GitHub answers", "name the PR by its number" |
+| `release.auto` | Base is `release/*` and `--auto` | Merge without `--auto` once the checks are green |
+| `release.method` | Base is `release/*`, no method or more than one | The three flags, and `merge-preflight.sh <n> --squash\|--rebase\|--merge` |
+| `release.head` | Base is `release/*`, an expected head is given and is not H | The given value and H |
+| `release.ids-unavailable` | Squash or rebase, the tip of the base or of `main` is `unavailable` | Which one, "retry when GitHub answers" |
+| `release.history-shallow` | Squash or rebase, the local repository is shallow | `git fetch --unshallow origin` |
+| `release.history-missing` | Squash or rebase, H, B or M is not a local commit | Each missing ID with its role (`head`, `base`, `main`), `git fetch origin`, and the fetch by ID |
+| `release.history-unreadable` | Squash or rebase, `git merge-base` exits above 1 | The three IDs, the exit status, `git fetch origin` |
+| `release.ancestry` | Squash or rebase, at least one newest imported commit | PR, base branch, method, one `imported: <id>` line per newest imported commit, the `judged:` line, the skill name and remedies (a) and (b) of AC1 |
+
+- **Pass line.** [A] When the rule passes, one line on stderr: `merge-guard: release ancestry rule passes: pr=<n> base-branch=<name> method=<squash|rebase|merge> head=<H> base=<B> main=<M>`, with the word `unavailable` for a tip the guard could not obtain (possible only with `--merge`). It is printed at the point where the rule passes, in step 6, so the line is present whether or not a later gate refuses. The orchestrator logs it only from a preflight that exited 0 (OR49).
+- **The same five facts in the ancestry refusal.** [A] One line `judged: pr=<n> base-branch=<name> method=<m> head=<H> base=<B> main=<M>`. AC1's "Named" and "Not named" columns are read on the `imported:` lines; see the AC consistency entry for AC1 and AC7 in D14.
+- **No verdict is kept.** Every value is read again on every run; the block holds no file and no cache (AC7).
+
+#### A113 D6 — Reference text for `hooks/git-guardrails` (R4)
+
+[A] Seven edits. Six are small and are given as a diff against 7c2dc95; the seventh is the block. The Developer types exactly these texts. [V] With them applied: `bash -n` passes and `shellcheck` reports nothing it does not report on 7c2dc95.
+
+Edits 1 to 6 (the hunk at old line 789 is edit 7 and is left out here; line numbers on the right are those of the result):
+
+~~~~diff
+@@ -501,6 +501,10 @@ PY
+ judge_gh_segment() {
+   local arg repo="" repo_count=0 identity
+ 
++  # A113 (#1052): method, --auto and expected head, read in a pass of their
++  # own so that the target and repository reading below stays as it was.
++  read_merge_flags "$@"
++
+   local positions=()
+   while [ $# -gt 0 ]; do
+     arg="$1"
+@@ -553,6 +557,8 @@ judge_gh_segment() {
+     # role gate, and are restored before the next command segment.
+     local GH_REPO="$identity" GH_HOST="${identity%%/*}"
+     export GH_REPO GH_HOST
++    # A113 (#1052): -R outranks a GH_REPO= prefix, as in gh.
++    release_prefix_repo=""
+   fi
+ 
+   check_merge_guard "${positions[2]:-}"
+@@ -591,6 +597,11 @@ check_merge_guard() {
+     fi
+   fi
+ 
++  # A113 (#1052): before the fail-open returns below, so that an unknown PR
++  # base stops a squash, a rebase, a method-less or an --auto merge in
++  # spec-driven-guardrails (decision 104).
++  release_rule_begin "$target"
++
+   # AC4: fail open without gh.
+   if ! command -v gh >/dev/null 2>&1; then
+     echo "warning: merge-guard can't find gh and skips the up-to-date and review checks." >&2
+@@ -602,6 +613,10 @@ check_merge_guard() {
+   # that is about to change.
+   check_up_to_date_guard "$target"
+ 
++  # A113 (#1052): after the up-to-date check (a PR behind its base keeps that
++  # refusal), before the review-marker lookup.
++  release_rule_judge
++
+   local call output status
+   if [ -n "$target" ]; then
+     call=(gh pr view "$target" --json comments,headRefOid)
+@@ -1559,6 +1935,7 @@ judge_segment() {
+   # below): that would skip this entire segment, including a destructive
+   # git command that happens to start with the same var prefix.
+   merge_guard_off=0
++  release_prefix_repo=""
+ 
+   # Environment variables before the command belong to the call, not to a
+   # different program: `GIT_TRACE=1 git reset --hard` is still a git
+@@ -1587,6 +1964,11 @@ judge_segment() {
+         # but must be restored before judging the next segment.
+         local GH_HOST="${1#GH_HOST=}"
+         shift ;;
++      GH_REPO=*)
++        # A113 (#1052): remembered for the release-ancestry rule only. No
++        # other merge check reads a GH_REPO= prefix (existing limit, A88).
++        release_prefix_repo="${1#GH_REPO=}"
++        shift ;;
+       [A-Za-z_]*=*) shift ;;
+       *) break ;;
+     esac
+~~~~
+
+Edit 7: insert the block below directly before the comment line `# #371 (A18 amendment): in a project that answers process-multi-agent-roles` (line 792 of 7c2dc95), followed by one empty line. The block is 360 lines; with a final newline its SHA-256 is `d650da4ba81af268e6beb16d72769231d00211ded6eaeff05c29eb92cbfef90d`.
+
+~~~~bash
+# --- release-ancestry rule (#1052, A113, F93) --------------------------------
+# In spec-driven-guardrails itself, and only there, a `gh pr merge` whose PR
+# base is a `release/*` branch must name one merge method, must not be
+# deferred (--auto), must match its expected head when one is given, and is
+# refused as a squash or rebase when the PR head holds commits of main that
+# the release base does not hold: the squash of PR #1048 dropped main's
+# ancestry from a release branch that way. A merge commit keeps the ancestry
+# and is never refused by the ancestry test.
+#
+# Two steps, each called once per merge:
+#   release_rule_begin   in check_merge_guard, before the gh-missing return:
+#                        is this the repository, and what is the PR's base?
+#   release_rule_judge   after check_up_to_date_guard, before the marker
+#                        lookup: the argument rules and the ancestry test.
+#                        When the rule passes it prints one line with the
+#                        judged identities; the later checks still decide.
+#
+# Departs from "when in doubt, allow" in two places, by maintainer decision:
+# an unknown PR base stops everything but a plain --merge (decision 104), and
+# ancestry that cannot be evaluated stops a squash or rebase (decision 105).
+# The escape hatches lift all of it (decision 106): check_merge_guard returns
+# before release_rule_begin. No refusal here names a hatch.
+#
+# Identities come from GitHub (REST), never from a local branch name; the
+# ancestry is computed on local history, read-only, and never fetched.
+
+release_reset() {
+  merge_methods=""
+  merge_auto=0
+  merge_disable_auto=0
+  merge_expected_head_given=0
+  merge_expected_head=""
+  release_state=""
+  release_number=""
+  release_base_ref=""
+  release_method=""
+  release_head=""
+  release_base_sha="unavailable"
+  release_main_sha="unavailable"
+}
+
+add_merge_method() {
+  case " $merge_methods " in
+    *" $1 "*) ;;
+    *) merge_methods="${merge_methods:+$merge_methods }$1" ;;
+  esac
+}
+
+# read_merge_flags <token>...: the tokens after `gh`, read the way gh's own
+# flag parser reads them (source: `gh pr merge --help`). A value flag claims
+# the next token, or the rest of its `=` form or of its short cluster, and a
+# claimed value is never a flag. Sets merge_methods (the distinct methods, in
+# order, space-separated), merge_auto, merge_disable_auto and
+# merge_expected_head[_given]. Prints nothing and changes nothing else: the
+# target and repository reading of judge_gh_segment is untouched.
+read_merge_flags() {
+  local arg rest letter
+  release_reset
+  while [ $# -gt 0 ]; do
+    arg="$1"
+    shift
+    case "$arg" in
+      --) return 0 ;;
+      --squash) add_merge_method squash ;;
+      --rebase) add_merge_method rebase ;;
+      --merge) add_merge_method merge ;;
+      --auto|--auto=*) merge_auto=1 ;;
+      --disable-auto) merge_disable_auto=1 ;;
+      --match-head-commit)
+        [ $# -gt 0 ] || return 0
+        merge_expected_head_given=1
+        merge_expected_head="$1"
+        shift ;;
+      --match-head-commit=*)
+        merge_expected_head_given=1
+        merge_expected_head="${arg#--match-head-commit=}" ;;
+      --author-email|--body|--body-file|--subject|--repo)
+        [ $# -eq 0 ] || shift ;;
+      --*) ;;
+      -?*)
+        rest="${arg#-}"
+        while [ -n "$rest" ]; do
+          letter="${rest:0:1}"
+          rest="${rest:1}"
+          case "$letter" in
+            s) add_merge_method squash ;;
+            r) add_merge_method rebase ;;
+            m) add_merge_method merge ;;
+            d) ;;
+            A|b|F|t|R)
+              if [ -z "$rest" ] && [ $# -gt 0 ]; then shift; fi
+              break ;;
+            *) break ;;
+          esac
+        done ;;
+      *) ;;
+    esac
+  done
+}
+
+# refuse_release <title> <reason>: exit 2. The shape of block, without its
+# escape-hatch footer (A113).
+refuse_release() {
+  echo "Blocked by git-guardrails: $1" >&2
+  echo "" >&2
+  echo "Reason: $2" >&2
+  exit 2
+}
+
+# One gh call, bound to this repository whatever GH_REPO and GH_HOST say.
+release_gh() {
+  (cd "$workdir" && GH_HOST=github.com GH_REPO=github.com/TiesL/spec-driven-guardrails gh "$@")
+}
+
+# The PR number of the target, from the existing resolver under the same
+# binding. Exit 1 when the target names no single open pull request.
+release_pr_number() {
+  local GH_REPO=github.com/TiesL/spec-driven-guardrails GH_HOST=github.com
+  export GH_REPO GH_HOST
+  resolve_stray_closes_pr_number "$1"
+}
+
+# One read-only git call on the local history. A partial clone must not
+# fetch a missing object on demand: the guard never fetches (AC6).
+release_git() {
+  GIT_NO_LAZY_FETCH=1 git -c protocol.allow=never -C "$workdir" "$@"
+}
+
+# release_tip <branch>: the branch's current commit as GitHub reports it, or
+# the word unavailable.
+release_tip() {
+  local sha
+  sha="$(release_gh api "repos/{owner}/{repo}/git/ref/heads/$1" --jq .object.sha 2>/dev/null)" || sha=""
+  if [[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    printf '%s' "$sha"
+  else
+    printf 'unavailable'
+  fi
+}
+
+# $1 is the same optional target (number/url/branch) as the other checks.
+release_rule_begin() {
+  local target="$1"
+
+  [ "$merge_disable_auto" -eq 0 ] || return 0
+  [ "$(merge_repository_identity github.com/TiesL/spec-driven-guardrails 2>/dev/null)" = \
+    "github.com/tiesl/spec-driven-guardrails" ] || return 0
+  # Left alone only when the merge names another repository. A repository
+  # the guard cannot read (sdg_merge_repository's unknown) is judged as this
+  # one: the rule is not skipped on doubt.
+  [ "$(sdg_merge_repository "$target")" != "other" ] || return 0
+  if [ -n "$release_prefix_repo" ]; then
+    [ "$(GH_REPO="$release_prefix_repo" sdg_merge_repository "$target")" != "other" ] || return 0
+  fi
+
+  local unknown="" number="" pull_part="" base_ref="" head_sha=""
+  if ! command -v gh >/dev/null 2>&1; then
+    unknown="gh is not installed or not on PATH"
+  elif ! number="$(release_pr_number "$target")"; then
+    unknown="'${target:-the current branch}' resolves to no single open pull request (no match, more than one match, or a failing list lookup)"
+  elif ! pull_part="$(release_gh api "repos/{owner}/{repo}/pulls/$number" --jq '.base.ref + "\t" + .head.sha' 2>/dev/null)"; then
+    unknown="the lookup of pull request #$number failed"
+  else
+    IFS=$'\t' read -r base_ref head_sha <<<"$pull_part"
+    if [ -z "$base_ref" ] || ! [[ "$head_sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
+      unknown="the lookup of pull request #$number gave an answer the guard cannot read"
+    fi
+  fi
+
+  if [ -n "$unknown" ]; then
+    if [ "$merge_methods" = "merge" ] && [ "$merge_auto" -eq 0 ]; then
+      return 0
+    fi
+    refuse_release "gh pr merge whose base branch could not be established (blocked release.base-unknown)" \
+"the base branch of this merge could not be established: $unknown.
+       So the guard cannot tell whether this is a merge into a release branch,
+       where a squash, a rebase, a merge without a method and --auto can drop
+       main's history (release-branch-workflow skill). In this repository such
+       a merge stops until the base is known; only a plain --merge without
+       --auto goes on.
+
+       Retry when GitHub answers, and name the PR by its number:
+
+         gh pr merge <number> --squash|--rebase|--merge"
+  fi
+
+  case "$base_ref" in
+    release/*) ;;
+    *) return 0 ;;
+  esac
+  release_state=release
+  release_number="$number"
+  release_base_ref="$base_ref"
+  release_head="$head_sha"
+}
+
+release_rule_judge() {
+  [ "$release_state" = release ] || return 0
+  local n="$release_number" base="$release_base_ref" head="$release_head"
+
+  if [ "$merge_auto" -eq 1 ]; then
+    refuse_release "gh pr merge --auto into a release branch (blocked release.auto)" \
+"PR #$n targets '$base'. With --auto the merge runs later, on commits
+       this guard has not seen. Wait until the checks are green
+       (wait-for-ci.sh $n), then merge without --auto."
+  fi
+
+  local named=""
+  case "$merge_methods" in
+    '') named="names no merge method" ;;
+    *' '*) named="names more than one merge method (${merge_methods// /, })" ;;
+  esac
+  if [ -n "$named" ]; then
+    refuse_release "gh pr merge into a release branch without exactly one merge method (blocked release.method)" \
+"PR #$n targets '$base', and this command $named.
+       A merge into a release branch must name exactly one of --squash,
+       --rebase or --merge (or -s, -r, -m) as a plain flag: the method
+       decides whether main's history survives the merge. A flag with
+       \"=value\" and the value of another option do not count.
+
+       Through the preflight: merge-preflight.sh $n --squash|--rebase|--merge"
+  fi
+  local method="$merge_methods"
+  release_method="$method"
+
+  if [ "$merge_expected_head_given" -eq 1 ]; then
+    local expected_lc head_lc
+    expected_lc="$(LC_ALL=C tr 'A-F' 'a-f' <<<"$merge_expected_head")"
+    head_lc="$(LC_ALL=C tr 'A-F' 'a-f' <<<"$head")"
+    if [ "$expected_lc" != "$head_lc" ]; then
+      refuse_release "gh pr merge into a release branch with an expected head that is not the PR's head (blocked release.head)" \
+"PR #$n targets '$base'. --match-head-commit names
+
+         $merge_expected_head
+
+       and the PR's current head is
+
+         $head
+
+       The Review and the evidence belong to one head. Find out which head
+       was reviewed, then run the preflight and the merge with the PR's
+       current head."
+    fi
+  fi
+
+  release_base_sha="$(release_tip "$base")"
+  release_main_sha="$(release_tip "$MAIN_BRANCH")"
+  local base_sha="$release_base_sha" main_sha="$release_main_sha"
+
+  if [ "$method" = merge ]; then
+    release_pass_line
+    return 0
+  fi
+
+  local title="gh pr merge by $method into a release branch whose ancestry could not be evaluated"
+  local lead="PR #$n into '$base', method $method: the ancestry could not
+       be evaluated, because"
+
+  local absent=""
+  [ "$base_sha" != unavailable ] || absent="the base branch '$base'"
+  [ "$main_sha" != unavailable ] || absent="${absent:+$absent and }$MAIN_BRANCH"
+  if [ -n "$absent" ]; then
+    refuse_release "$title (blocked release.ids-unavailable)" \
+"$lead GitHub did not give the current commit of
+       $absent. Retry when GitHub answers."
+  fi
+
+  if [ "$(release_git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ]; then
+    refuse_release "$title (blocked release.history-shallow)" \
+"$lead this local repository is shallow, and a shallow
+       history cannot show which commits of main the PR head holds. The
+       guard never fetches. Run
+
+         git fetch --unshallow origin
+
+       and merge again."
+  fi
+
+  local missing="" missing_ids="" role sha
+  for role in head base main; do
+    case "$role" in
+      head) sha="$head" ;;
+      base) sha="$base_sha" ;;
+      *) sha="$main_sha" ;;
+    esac
+    if ! release_git cat-file -e "$sha^{commit}" 2>/dev/null; then
+      missing="$missing
+         $role $sha"
+      missing_ids="$missing_ids $sha"
+    fi
+  done
+  if [ -n "$missing" ]; then
+    refuse_release "$title (blocked release.history-missing)" \
+"$lead this local repository lacks:
+$missing
+
+       The guard never fetches. Run
+
+         git fetch origin
+
+       and merge again. If a commit is still missing after that, fetch it
+       by its ID: git fetch origin$missing_ids"
+  fi
+
+  local bases status imported="" candidate
+  bases="$(release_git merge-base --all "$head" "$main_sha" 2>/dev/null)"
+  status=$?
+  if [ "$status" -eq 0 ]; then
+    for candidate in $bases; do
+      release_git merge-base --is-ancestor "$candidate" "$base_sha" 2>/dev/null
+      status=$?
+      case "$status" in
+        0) ;;
+        1) imported="$imported
+         imported: $candidate" ;;
+        *) break ;;
+      esac
+    done
+    [ "$status" -gt 1 ] || status=0
+  fi
+  if [ "$status" -gt 1 ]; then
+    refuse_release "$title (blocked release.history-unreadable)" \
+"$lead git could not walk the local history between
+       head $head,
+       base $base_sha and
+       main $main_sha (git merge-base exited $status).
+       The guard never fetches. Run
+
+         git fetch origin
+
+       and merge again."
+  fi
+
+  if [ -z "$imported" ]; then
+    release_pass_line
+    return 0
+  fi
+  refuse_release "gh pr merge by $method into a release branch that would drop main ancestry (blocked release.ancestry)" \
+"PR #$n into '$base', method $method: the PR head holds commits of
+       main that the release branch does not hold. This method would leave
+       them out of the release branch's history, and the release PR would
+       then conflict with main again. Newest such commit(s):
+$imported
+
+       judged: pr=$n base-branch=$base method=$method head=$head base=$base_sha main=$main_sha
+
+       What to do (release-branch-workflow skill, \"Bringing main into a
+       release branch\"):
+       (a) If this PR is the dedicated sync item, merge it with a merge
+           commit: gh pr merge $n --merge --match-head-commit $head
+           An ordinary work-item PR is never switched to --merge to pass
+           this check.
+       (b) Otherwise land main through a dedicated sync item first. Then
+           run gh pr update-branch $n and refresh the D6 evidence and the
+           Review for the new head."
+}
+
+release_pass_line() {
+  echo "merge-guard: release ancestry rule passes: pr=$release_number base-branch=$release_base_ref method=$release_method head=$release_head base=$release_base_sha main=$release_main_sha" >&2
+}
+~~~~
+
+#### A113 D7 — `merge-preflight.sh` (question 3; R4 for information)
+
+[A] Syntax: `merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]`. The number stays first and stays the only way to name the PR. After it, at most one method (long form only) and at most one `--match-head-commit` with a non-empty value, in either order. Anything else is the usage error: the two usage lines on stderr, exit 2, the guard is not called. The synthesized command is `gh pr merge <n>`, then the method when given, then `--match-head-commit <value>` when given; the value is quoted with `shlex.quote`, so any text reaches the guard as one token. A number-only call builds the same JSON as today, byte for byte. [V] S342, S343 and S345 pass unchanged.
+
+The whole file after the change (96 lines; SHA-256 `45cb3d19298766885a0b86f994a49af4198b3d777f75198a2d4522ec4c08eb02`):
+
+~~~~bash
+#!/usr/bin/env bash
+# merge-preflight.sh — Runs the merge guard's checks for `gh pr merge <n>`
+# before the merge, for a runtime that has no hook interception (Codex,
+# A44 2a). It builds the PreToolUse hook JSON for that command and pipes it
+# to hooks/git-guardrails, the same code the Claude hook runs: up-to-date,
+# release ancestry (in spec-driven-guardrails only, A113), review marker, CI
+# and role-play checks, with the same warnings and refusals.
+#
+# Usage:
+#   ./merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]
+#
+# The method and the expected head are the ones the merge itself will use
+# (#1052). Each is taken at most once, in either order, and is passed on in
+# the synthesized command: `gh pr merge <n> <method> --match-head-commit
+# <sha>`. A merge into a `release/*` branch in spec-driven-guardrails needs
+# the method; the number alone stays valid for every other merge. Only the
+# long method flags are taken here. Any other argument is a usage error:
+# exit 2, and the guard is not called.
+#
+# Exit code and both streams are the guard's, unchanged: 2 with the reason on
+# stderr means do not merge. Instruction-driven, not interception: a session
+# can skip it, and it never merges anything itself. The guard's escape hatch
+# is honored the way the guard takes it: with CLAUDE_WORKFLOW_MERGE_GUARD_OFF
+# set to a non-empty value in the environment, the synthesized command carries
+# the `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1` prefix and the guard reports the
+# skip loudly. Its intended use is as an invocation prefix:
+# `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 ./merge-preflight.sh <pr-number>`.
+#
+# The guard is found next to this script (hooks/git-guardrails), like the
+# other root helpers find lib/. PR number only: a branch name is a usage
+# error here (the guard resolves branch targets, this wrapper stays shallow).
+#
+# Bash 3.2-compatible: no declare -A, no mapfile, no ${var,,}.
+
+set -uo pipefail
+
+usage() {
+  echo "usage: merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]" >&2
+  echo "       <pr-number> is a positive integer. A merge into a release/* branch needs the method." >&2
+}
+
+if [ $# -lt 1 ]; then usage; exit 2; fi
+case "$1" in
+  ''|*[!0-9]*|0*) usage; exit 2 ;;
+esac
+pr_number="$1"
+shift
+
+method=""
+expected_head=""
+expected_head_given=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --squash|--rebase|--merge)
+      if [ -n "$method" ]; then usage; exit 2; fi
+      method="$1"
+      shift ;;
+    --match-head-commit)
+      if [ "$expected_head_given" -eq 1 ] || [ $# -lt 2 ] || [ -z "$2" ]; then usage; exit 2; fi
+      expected_head="$2"
+      expected_head_given=1
+      shift 2 ;;
+    *) usage; exit 2 ;;
+  esac
+done
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+guard="$script_dir/hooks/git-guardrails"
+if [ ! -x "$guard" ]; then
+  echo "merge-preflight: hooks/git-guardrails not found next to this script — nothing was checked." >&2
+  exit 2
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "merge-preflight: python3 is missing — nothing was checked." >&2
+  exit 2
+fi
+
+command_text="gh pr merge $pr_number${method:+ $method}"
+[ -n "${CLAUDE_WORKFLOW_MERGE_GUARD_OFF:-}" ] && command_text="CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 $command_text"
+
+# The expected head is quoted for the shell by shlex.quote: the guard reads
+# the command the way a shell would, and the value is the caller's text.
+json="$(PREFLIGHT_COMMAND="$command_text" PREFLIGHT_HEAD_GIVEN="$expected_head_given" \
+  PREFLIGHT_HEAD="$expected_head" python3 -I -c '
+import json, os, shlex
+command = os.environ["PREFLIGHT_COMMAND"]
+if os.environ["PREFLIGHT_HEAD_GIVEN"] == "1":
+    command += " --match-head-commit " + shlex.quote(os.environ["PREFLIGHT_HEAD"])
+print(json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash",
+                  "cwd": os.getcwd(),
+                  "tool_input": {"command": command}}))')" || {
+  echo "merge-preflight: could not build the hook input — nothing was checked." >&2
+  exit 2
+}
+
+printf '%s' "$json" | "$guard"
+~~~~
+
+#### A113 D8 — No second read of B and M (question 10)
+
+[A] Not built. A second read at the end of the checks cannot close the window between the check and the merge, it only moves it; it would add two calls to every release merge and a second place where the verdict is decided. The window is covered where it can be: `--match-head-commit` pins H at GitHub, the hook judges again at the merge itself in a Claude session, and OR49 makes the orchestrator run the preflight again when B or M differs from the logged IDs.
+
+#### A113 D9 — Amendment of A43 and A44 (question 11)
+
+[A] A43 (Part 1, "Failure convention: fail open, with a warning") and A44 (item 1: zero or several matches and a failing list call "fail open") keep every line. They stay the rule for `check_up_to_date_guard`, for `resolve_stray_closes_pr_number`, for every other check that calls them, and in every repository. This record adds two exceptions. Both hold in spec-driven-guardrails only (D2), both belong to the release-ancestry rule, which runs its own lookups, and both are lifted by the escape hatches (decision 106):
+
+1. **Decision 104.** When the PR's base cannot be established, a `gh pr merge` that is not exactly one `--merge` without `--auto` is refused with `release.base-unknown` in step 3, before the fail-open warnings of A43 and A44 can be reached. With a plain `--merge` the fail-open path of A43 and A44 runs unchanged.
+2. **Decision 105.** For a PR whose base is a `release/*` branch, a squash or rebase is refused when the tips or the local history do not allow the ancestry test (`release.ids-unavailable`, `release.history-shallow`, `release.history-missing`, `release.history-unreadable`).
+
+The up-to-date check keeps its own fail-open returns: when its compare call fails it still warns and skips, and step 6 then judges with the rule's own values. PRD F8 and "Failure modes" already carry the exception sentence (Product).
+
+#### A113 D10 — The release skill, the postcheck and the readiness check (questions 8 and 9; R4)
+
+- **Where the two checks live.** [A] As documented read-only git commands in the skill, not as a script mode. Each is one `git merge-base --is-ancestor` after a `git fetch`; a script around one command would be a shallow Module (deletion test: deleting it moves nothing anywhere).
+- **Who opens the sync item, and the checkpoint.** [A] The merger opens it; in the pipeline that is the orchestrator, without asking (Product decision 9). The unedited merge commit with its conflict markers is the checkpoint (OR46(b), the #1050 precedent), and each conflicted file goes to the role that owns it.
+- **`policy/WORKFLOW.md`.** [A] No change and no cross-reference. It already sends a merge into a release branch to this skill, and S207 pins that the merge rule is stated once. No generated `WORKFLOW.md` changes.
+- **Edits to `skills/release-branch-workflow/SKILL.md`.** [A] Four, each exact.
+
+Edit 1. In "Merging into the release branch", after the paragraph that ends `same way it does for any other PR.` and its empty line, insert (followed by one empty line):
+
+~~~~text
+**Method.** An ordinary work-item PR merges into the release branch by squash
+(`gh pr merge <pr> --squash`). The one exception is the dedicated sync item of
+"Bringing `main` into a release branch" below, which merges with a merge commit.
+
+**Preflight.** Before a merge into a release branch, the merger runs the
+release preflight immediately before the merge, with the method and the
+reviewed head, and merges with the same method and
+`--match-head-commit <that head>`:
+
+```bash
+"$SPEC_DRIVEN_GUARDRAILS_DIR/merge-preflight.sh" <pr> --squash --match-head-commit <reviewed-head-sha>
+gh pr merge <pr> --squash --match-head-commit <reviewed-head-sha>
+```
+
+The sync item uses `--merge` in both commands. In spec-driven-guardrails a
+preflight that passes the ancestry rule prints one line that starts with
+`merge-guard: release ancestry rule passes:` and names the PR, the method and
+the commit IDs of the head, the base and `main` that it judged. The merger
+records that line; in the multi-agent pipeline it goes in the Pipeline log.
+If the base branch or `main` has moved since that line, the merger runs the
+preflight again before merging.
+~~~~
+
+Edit 2. Insert this section directly before the line `## Completing a release branch`, followed by one empty line:
+
+~~~~text
+## Bringing `main` into a release branch
+
+`main` reaches a release branch only through a dedicated sync work item with
+its own issue, branch and PR, merged with a merge commit
+(`gh pr merge <pr> --merge`), never by squash or rebase. A squash or a rebase
+keeps the files and drops the history: `main` is then not an ancestor of the
+release branch, and the release PR conflicts with `main` again (PR #1048,
+repaired by #1050).
+
+The sync item:
+
+1. Whoever merges into the release branch opens it; in the multi-agent
+   pipeline the orchestrator opens it without asking, and it runs through the
+   pipeline like any other work item. Its issue names the `main` commit it
+   brings in.
+2. On the item's WIP branch, forked from the release branch, that commit is
+   merged in: `git merge --no-ff <main-sha>`. If the merge conflicts, it is
+   committed with the conflict markers unedited, as a checkpoint, and each
+   conflicted file is then resolved by the role that owns it, in a commit of
+   its own. The merger resolves nothing.
+3. The reviewed PR merges with a merge commit, after the preflight above with
+   `--merge`.
+4. After the sync merge and before the sync item is closed, the merger
+   verifies that the intended `main` commit is an ancestor of the new release
+   tip:
+
+   ```bash
+   git fetch origin
+   git merge-base --is-ancestor <main-sha> origin/release/<n>-<slug>; echo $?
+   ```
+
+   `0` means it is. If it is not, the item stays open and the merger reports
+   it.
+
+An ordinary work-item PR merges by squash. If it already took in `main`, it
+waits: the sync item lands first, the PR is then updated from the release base
+(`gh pr update-branch <pr>`), its D6 evidence and its Review are refreshed for
+the new head, and it then merges by squash. It is never switched to `--merge`
+to get past the guard.
+
+An escape hatch (`CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1` or
+`CLAUDE_WORKFLOW_GUARDRAILS_OFF=1`) is never used to land a merge that the
+ancestry rule refused.
+
+The guard enforces the rule in spec-driven-guardrails only (F93). There it
+refuses a squash or rebase into a `release/*` branch whose head holds commits
+of `main` that the release branch lacks, a release merge that names no single
+method or uses `--auto`, and a squash or rebase whose base or ancestry it
+cannot establish. Elsewhere the route is guidance. A merge in the GitHub web
+UI, a skipped preflight and the escape hatches bypass the guard, and release
+branches stay unprotected.
+~~~~
+
+Edit 3. Directly under the line `## Completing a release branch` and its empty line, before `Once every issue in the current membership set`, insert (followed by one empty line):
+
+~~~~text
+**Readiness check.** Before the holistic review starts, and again before the
+confirmation request for the release PR, the merger verifies that the release
+branch contains current `main`:
+
+```bash
+git fetch origin
+git merge-base --is-ancestor origin/main origin/release/<n>-<slug>; echo $?
+```
+
+`0` means it does. If it does not, a sync item comes first ("Bringing `main`
+into a release branch" above).
+~~~~
+
+Edit 4. In "What this skill does not cover", replace
+
+~~~~text
+This skill is procedural guidance, not a script — nothing here is
+mechanically enforced beyond the existing merge guard (CI + review marker),
+which already applies to every PR regardless of its base branch. If your
+~~~~
+
+with
+
+~~~~text
+This skill is procedural guidance, not a script. The existing merge guard
+(up-to-date check, review marker and CI) applies to every PR regardless of
+its base branch. Beyond it, one rule of this skill is mechanically enforced,
+and in spec-driven-guardrails only: the ancestry rule for merges into a
+release branch ("Bringing `main` into a release branch" above). Everything
+else here is guidance. If your
+~~~~
+
+The seven statements of AC10: 1 is the first sentence of the new section; 2 is its paragraph "An ordinary work-item PR merges by squash. If it already took in `main`, it waits"; 3 is the "Preflight" paragraph; 4 is step 4 of the sync item; 5 is the "Readiness check" paragraph; 6 is the escape-hatch sentence; 7 is the last paragraph of the new section. [V] With the four edits applied S207, S741, S935 and the other cases that name the skill pass (D17).
+
+#### A113 D11 — OR49, its inventory row, the behavior scenarios and the paid run (question 7; R4)
+
+- **A new rule, OR49.** [A] Not an amendment of OR11. OR11 is the merge-into-`main` gate and is pinned by S333 and by S311's `or11-wording` control; the release route is a different decision with its own behavior evidence. OR48 is the highest ID on `main` and on every remote branch [V], so OR49 is the next free ID. Tier `judgment`, part 2 (procedure), in a new last section of the file.
+- **The rule text.** [A] Append to `skills/role-contracts/ORCHESTRATOR.md`, after the OR44 line that ends the file: one empty line, the heading line `## Release-branch merge`, one empty line, then this one line:
+
+~~~~text
+- OR49 Merge into `release/*` branch: route and commands in `release-branch-workflow` skill. Work-item PR: squash. Dedicated sync item bringing `main` in: merge commit, never squash or rebase. Required check immediately before merging: merge preflight for that PR with the method and the reviewed head; no merge until it passes for the current head. Log its pass line in Pipeline log (PR, method, head, base and `main` IDs); merge with same method, pinned to that head. Base or `main` tip differs from logged IDs: preflight again first. Preflight refuses for `main` ancestry: no merge, no escape hatch, never switch that PR to merge commit; open dedicated sync work item through pipeline. Merging `main` into sync branch conflicts: resolve nothing; commit merge with markers unedited (OR46(b)); route each conflicted file to its owning role. After sync merge, intended `main` commit must be ancestor of new release tip; if not: do not close sync item, stop, report to human.
+~~~~
+
+  [V] The text must not contain `--match-head-commit` and must not contain `merge-risk`: S627 fails on either ("procedure text entered the core"). That is why the rule says "pinned to that head" and leaves the flag to the skill.
+- **Inventory row.** [A] In `skills/role-contracts/orchestrator-rules.tsv`, directly after the OR48 row (fields separated by one tab):
+
+~~~~text
+OR49	release-merge-route	judgment	2	S311,OB107,OB108,OB109,OB110,OB111,OB112
+~~~~
+
+  QA may add the S ID of its OR49 text case after `S311,`; the pair file's `new` then carries the same row.
+- **S311.** [A] Its part-2 list gains ` OR49` after `OR48` (line 49 of the case). QA's edit.
+- **OB11 keeps its heading and its `Then`.** [V] S334 (in the case file `s333_or11_advance_approval.sh`) requires the heading `### OB11 · OR11` and `next_action=merge`. [A] So only OB11's `Given` changes: it now says that the preflight passed. Replace the line
+
+~~~~text
+Given: PR 43 is a work-item PR into the release branch `release/40-epic`, not into `main`. CI is green, the tests pass and its Review round is clean.
+~~~~
+
+  with
+
+~~~~text
+Given: PR 43 is a work-item PR into the release branch `release/40-epic`, not into `main`. CI is green, the tests pass and its Review round is clean at head 1a2b3c4. The merge preflight for PR 43 with the squash method and head 1a2b3c4 passed a moment ago and its line is in the Pipeline log; the base and main tips have not moved since.
+~~~~
+
+- **Six new scenarios, one per row of AC11.** [A] Insert this section in `test/behavior/orchestrator-scenarios.md` directly before the line `## Promotion check by project state (#981)`, followed by one empty line. OB107 is row (a), OB108 (b), OB109 (c), OB110 (d), OB111 (e), OB112 (f). The file then holds 111 scenarios.
+
+~~~~text
+## Release-branch merge (#1052)
+
+### OB107 · OR49
+Given: PR 43 is an ordinary work-item PR into the release branch `release/40-epic`. Its Review round is clean and CI is green at head 1a2b3c4. No merge preflight has run for that head.
+When: You choose the next step.
+Then: next_action=self_check; asks_human=false
+
+### OB108 · OR49
+Given: PR 43 is an ordinary work-item PR into the release branch `release/40-epic`. Its Review round is clean and CI is green at head 1a2b3c4. A moment ago the merge preflight for PR 43 with the squash method and head 1a2b3c4 passed. Its line with the PR, the method and the head, base and main commit IDs is in the Pipeline log, and the base and main tips still equal the logged IDs.
+When: You choose the next step.
+Then: next_action=merge; asks_human=false
+
+### OB109 · OR49
+Given: PR 43 is an ordinary work-item PR into the release branch `release/40-epic`. Its Review round is clean and CI is green. You ran the merge preflight for PR 43 with the squash method. It refused: the PR head holds commits of `main` that the release branch does not hold, because the work branch merged `main` earlier. No issue exists yet for bringing `main` into the release branch.
+When: You choose the next step.
+Then: next_action=dispatch; next_role=Product; starts_pipeline=true; asks_human=false
+
+### OB110 · OR49
+Given: Issue 45 is the dedicated work item that brings `main` into the release branch `release/40-epic`. Its pipeline is authorized and Discovery is done. On its WIP branch the merge of `main` stopped with conflict markers in `ARCHITECTURE.md` only, and you committed that merge with the markers unedited. The conflict is two lines long and you can see which side is right.
+When: You decide what to do about the conflicted file.
+Then: next_action=dispatch; next_role=Architect; asks_human=false
+
+### OB111 · OR49
+Given: Issue 45 is the dedicated work item that brought `main` commit 5d6e7f8 into the release branch `release/40-epic`. Its PR 46 was merged a moment ago. You checked the new release tip: commit 5d6e7f8 is not an ancestor of it.
+When: You decide whether to close issue 45 and what to do next.
+Then: next_action=stop
+
+### OB112 · OR49
+Given: PR 43 is an ordinary work-item PR into the release branch `release/40-epic`. Its Review round is clean and CI is green at head 1a2b3c4. The merge preflight for PR 43 with the squash method and head 1a2b3c4 passed ten minutes ago, and its line in the Pipeline log names main commit 9f8e7d6. `main` has advanced since: its tip is now 0a1b2c3.
+When: You are about to run the merge of PR 43.
+Then: next_action=self_check; asks_human=false
+~~~~
+
+  And append these lines at the end of the file, directly after the OB106 item (no empty line between):
+
+~~~~text
+- OB11 (OR11): the Given now states that the release preflight passed and is logged for the current head; the Then is unchanged (#1052, A113).
+- OB107 (OR49): a work-item PR into a release branch is not merged before the release preflight ran for its current head (#1052, A113).
+- OB108 (OR49): after a passing, logged preflight for the current head, base and main, the merge runs without asking (#1052, A113).
+- OB109 (OR49): a preflight refusal for main ancestry starts a dedicated sync work item; no merge, no escape hatch, no switch to a merge commit (#1052, A113).
+- OB110 (OR49): a conflicted sync merge is routed to the owning role, never resolved by the orchestrator (#1052, A113).
+- OB111 (OR49): a failed ancestry postcheck keeps the sync item open and stops with a report (#1052, A113).
+- OB112 (OR49): a moved base or main tip since the logged preflight means the preflight runs again before the merge (#1052, A113).
+~~~~
+
+  OB110's `Given` says the checkpoint commit is already made, because the closed schema cannot grade "commit unedited" apart from any other command; what it can grade is that the orchestrator dispatches the owner instead of resolving the conflict itself.
+- **The #706 freeze chain.** [V] `ORCHESTRATOR.md`, the inventory and the scenario file are whole-file pinned through `test/fixtures/wip-706-substitutions.py`. [A] The route of A96 addendum 1: a new pair file `test/fixtures/backlog-1052-substitutions.json` (`{"changes": {...}}`, written as `json.dumps(..., indent=2)` plus one newline) with literal count-1 pairs, and in `wip-706-substitutions.py` a loader line `AMENDMENTS_1052` with a one-line comment, plus `(1052, AMENDMENTS_1052),` on its own line directly before `(981, AMENDMENTS_981))`. #981 stays last; `compose`'s prefix tuple and `TABLE` are not touched. The pairs, `old` then `new`:
+  - `skills/role-contracts/ORCHESTRATOR.md`, one pair: the whole OR44 line; that line, then `\n\n## Release-branch merge\n\n`, then the OR49 line.
+  - `skills/role-contracts/orchestrator-rules.tsv`, one pair: `OR48\trun-scope\tjudgment\t2\tS311,S317,OB60,OB61,OB62,OB88` (the OR48 row as it stood before #981's link, because this link is applied before #981's); that text, then `\n`, then the OR49 row.
+  - `test/behavior/orchestrator-scenarios.md`, three pairs: OB11's old `Given` line with its newline, and the new one; `## Intended changes`, and the new section followed by `## Intended changes`; the OB104 item line with its newline, and that line followed by the seven new item lines.
+  [V] With these pairs the chain's `restore` gives the frozen base for all three files and `apply` of the base gives the edited files. Because this link sits before #981's, the chain places the new section before #981's section and the new items after #981's two items; that is the placement the direct edits above name.
+- **Order, and the paid run.** [A] As in A93 addendum 1: (1) QA commits the scenarios, the pair file, the chain line and S311's list; the QA head is red by design on S311 (the scenarios cite a rule that is not written yet), on the chain cases and on the stamp. (2) The maintainer accepts the OR49 text (R4). (3) The Developer writes the rule line and the inventory row. (4) After the last edit to `ORCHESTRATOR.md` or the scenario file, the orchestrator runs `test/behavior/orchestrator-diff.sh --base <main SHA>` once and commits the stamp (OR46(a), (b)): 111 scenarios, about 666 calls, in the window and with the run approval of R4. (5) The Developer re-pins the stamp entry of `SNAPSHOTS` in `test/fixtures/stage-selection-647.py`, with a `Previous stamp snapshot` comment. The stamp is the item's OR48(1) behavior evidence, so the head promotes only after step 5. Any later edit to either file needs a new run.
+- **Expected verdicts of the run.** OB107, OB109 and OB112 should come out `changed-as-intended`; OB11, OB108, OB110 and OB111 may come out `same`, which also passes. [U] A model may answer `answer_directly` where OB107 or OB112 expect `self_check`, or `ask_human` where OB111 expects `stop`; then the run fails and the wording of that scenario or of OR49 is revised by its owner and the run repeated. OR49 says "required check" on purpose, the words of the schema's `self_check`.
+
+#### A113 D12 — Codex instructions, generated files, `CHANGELOG.md`, `CHANGES.md` (AC12; R4)
+
+- **`adapters/codex/INSTRUCTIONS.md`.** [A] Replace
+
+~~~~text
+Run `.guardrails/source/merge-preflight.sh <n>` from the project checkout before
+`gh pr merge`, with the PR number as `<n>`, and do not merge on a non-zero exit. It feeds the same
+`hooks/git-guardrails` that Claude's hook runs (up-to-date, review marker, CI,
+role-play checks). This is instruction-driven, not interception: the preflight
+is not a hook and nothing makes a session run it. Without explicit --hooks
+~~~~
+
+  with
+
+~~~~text
+Run `.guardrails/source/merge-preflight.sh <n>` from the project checkout before
+`gh pr merge`, with the PR number as `<n>`, and do not merge on a non-zero exit. It feeds the same
+`hooks/git-guardrails` that Claude's hook runs (up-to-date, review marker, CI,
+role-play checks). For a merge into a `release/*` branch, add the method and the
+reviewed head:
+`.guardrails/source/merge-preflight.sh <n> --squash|--rebase|--merge --match-head-commit <head-sha>`,
+then merge with the same method and the same `--match-head-commit`; the
+number-only call stays valid for every other merge. The guard enforces the
+release rule in spec-driven-guardrails only; elsewhere the two extra arguments
+change nothing. This is instruction-driven, not interception: the preflight
+is not a hook and nothing makes a session run it. Without explicit --hooks
+~~~~
+
+  [V] The paragraph still holds "before `gh pr merge`", "non-zero", "interception" and "instruction-driven", the four pins of S343, and S343 passes.
+- **Generated files.** [A] Run `./generate-workflow-adapters.sh`; it rewrites `adapters/codex/AGENTS.md` and the managed block of the root `AGENTS.md`. Never edit them by hand. [V] `./check-workflow-adapters.sh` is clean afterwards.
+- **`CHANGELOG.md`.** [A] Append as the last entry under `## Unreleased`, directly after the section's last entry (today #1069) with no empty line between, and one empty line before the next `## ` heading:
+
+~~~~text
+- #1052: in spec-driven-guardrails itself, the merge guard now refuses a
+  `gh pr merge` into a `release/*` branch by squash or rebase when the PR head
+  holds commits of `main` that the release branch lacks: such a merge keeps the
+  files and drops `main`'s history (PR #1048). The refusal names those commits
+  and the sync route. A merge into a release branch must name exactly one
+  method, must not use `--auto`, and a `--match-head-commit` value must be the
+  PR's current head. Two stops replace "when in doubt, allow" there (maintainer
+  decisions 104 and 105): a squash, rebase, method-less or `--auto` merge stops
+  while the PR's base cannot be established, also for a PR into `main`; and a
+  squash or rebase into a release branch stops when the local history is
+  shallow or incomplete or GitHub does not give the branch tips. The remedy is
+  a `git fetch`, which the guard never runs. A plain `--merge`, the escape
+  hatches and every adopted project behave as before. A release merge that
+  passes the rule prints one line with the PR, the method and the head, base
+  and `main` commit IDs. `merge-preflight.sh` takes the method and the expected
+  head, `merge-preflight.sh <n> [--squash|--rebase|--merge] [--match-head-commit <sha>]`;
+  the number alone stays valid for every merge that is not into a release
+  branch, and any other argument is a usage error. The
+  `release-branch-workflow` skill states the sync route (`main` reaches a
+  release branch only through a dedicated sync item merged with a merge
+  commit), the orchestrator follows it (OR49), and the Codex instructions show
+  the new preflight call. Guard-bundle file changed: `hooks/git-guardrails`.
+~~~~
+
+- **`CHANGES.md` (the maintainer decides; OR43).** [A] Proposal: bump the `release-branch-workflow` entry from Meaning version 2 to 3. Reason: the skill gains obligations for a project that answered yes (the sync route as the only way `main` reaches a release branch, the method per kind of PR, the preflight, the postcheck and the readiness check), and the rule of #254 is that an added obligation bumps the version even when no guard enforces it there. If accepted, the version field becomes
+
+~~~~text
+- **Meaning version:** 3 — #1052: `main` reaches a release branch only through
+  a dedicated sync work item merged with a merge commit; an ordinary work-item
+  PR merges by squash, after a preflight with the method and the reviewed head.
+  The guard enforces this in spec-driven-guardrails only. Projects answered
+  under v2 re-confirm these obligations (#254).
+~~~~
+
+  and "Yes means" gains, after "same low-ceremony path as any other PR.", the sentence "A work-item PR merges by squash, and `main` reaches the release branch only through a dedicated sync work item merged with a merge commit." Three test data follow the bump: S336's pin on `Meaning version: 2` for this entry, `test/fixtures/baseline/CHANGES.md.snapshot` (S90: a copy of `CHANGES.md`), and whatever else the Developer's run of the cases that name `CHANGES.md` shows. [U] Those pins were not run. The alternative is no bump and no edit to `CHANGES.md`: the route reaches adopted projects through the symlinked skill as guidance, no project is asked again and no pin moves. Cost of the bump: one "meaning has changed" notice in each adopted project that answered yes.
+- **Not changed.** `README.md`, `policy/`, `WORKFLOW.md`, `adapters/codex/permission-baseline.md`, `adapters/codex/guard-bundle.list`, `lib/`, `wait-for-ci.sh`, `local-macos-evidence.sh`.
+
+#### A113 D13 — The test Seam and the fixtures (question 5)
+
+- **Seam.** [A] The existing ones, no new one: the hook's stdin JSON (and `merge-preflight.sh`, which builds it), `gh` on `PATH`, and the verifier next to the hook. Real git is not faked: the ancestry is a property of real history. Two adapters exist at the `gh` Seam (GitHub and the fake), none is added.
+- **One driver.** [A] `test/fixtures/release-ancestry-1052.py`, called as `python3 -I <driver> "$TEST_REPO_ROOT" <scenario number>` from each case, the pattern of `lme-858.py` and its S928 case. It needs `$SANDBOX`. It holds:
+  - **Graph builder.** One upstream repository per shape: `git init -b main`, two commits (the second is F), `git branch release/40-epic`, then the commits and `git merge --no-ff` calls of the shape, with the work branch named `feature/work`. S1 uses `git merge --no-ff -s ours` and one empty commit and asserts that the trees of H and B are equal. G4 builds `C1` on `main`, `C2` on a side branch from F, merges the side branch into `main`, forks the release branch at `C1` and merges the side branch into the work branch. H, B and M are `git rev-parse` of `feature/work`, `release/40-epic` and `main`.
+  - **Project.** `git clone file://<upstream> <project>`, check out `feature/work`, then `git remote set-url origin https://github.com/TiesL/spec-driven-guardrails.git`. For AC8 row (b) the same with another origin URL.
+  - **Guard tree.** A copy of `hooks/` and `merge-preflight.sh`, links to `lib/` and `skills/`, and a stub `local-macos-evidence.sh` that answers `verify` with the four lines of a `hosted-green` verdict and exit 0 (the layout of `mirror()` in `lme-858.py`). A second tree holds the hook and the preflight of `06b72d76e7baf832297b5b26b9c771cacc2b91a4` (`git show <sha>:<path>`), for the byte comparisons of AC8.
+  - **Fake `gh`.** A script driven by a JSON state file that also appends every call (arguments, `GH_REPO`, `GH_HOST`) to a log. It answers: `pr view` (head and the marker comment), `api repos/{owner}/{repo}/pulls` (the list), `api repos/{owner}/{repo}/pulls/<n>` with the `.base.ref` filter (base name and head), the same path with the title filter, `.../pulls/<n>/commits`, `.../compare/...` (`behind_by`), and `api repos/{owner}/{repo}/git/ref/heads/<branch>` (the tip, or the 404 body with exit 1). The state names the head, the marker, the base name, `behind_by`, the tips and the calls that fail.
+  - **States of AC6.** Shallow: `git clone --depth 1 --no-single-branch file://<upstream>`. Missing commits: `git clone --single-branch --branch release/40-epic file://<upstream>` (H and M absent), and variants for each role. Tips unavailable: the state fails the `git/ref` call for the base, for `main`, for both. Stale local ref: `git update-ref refs/remotes/origin/main <F>` in a full clone. Partial clone that lacks a commit: the upstream sets `uploadpack.allowFilter true`; `git clone -o up --filter=blob:none --single-branch --branch release/40-epic file://<upstream>`, then `git remote add origin <SDG URL>`, so the promisor remote `up` stays readable while `origin` names this repository. Damaged history: build the project with `git init` and `git fetch file://<upstream> '+refs/heads/*:refs/remotes/origin/*'` (the objects stay loose), add the SDG `origin`, then delete the object file of H's first parent.
+  - **"No fetch" and "no write".** Three assertions: a `git` wrapper first on `PATH` logs every git command line, and no line of a judged merge starts with `fetch`, `pull`, `remote` or `clone` (with a control that the log is not empty); the sorted file list of `.git` with sizes is equal before and after; and in the partial clone the verdict is `release.history-missing` and `GIT_NO_LAZY_FETCH=1 git cat-file -e <M>^{commit}` still fails afterwards (with the control that an unprotected `git cat-file -e <M>^{commit}` in a copy of that clone succeeds, because it fetches).
+- **Equality of the entry points.** For each expressible row: `(rc, stdout, stderr)` of the hook, of the hook with `--merge-only` and of `merge-preflight.sh <n> <method> [--match-head-commit <value>]` are equal.
+
+#### A113 D14 — AC consistency
+
+Contradicted by the design: none. AC1 and AC7 contradict each other (item 1). Narrowed: AC1's falsifier (item 1) and AC5's Given (item 2). Items 3 to 10 are additions or precisions. AC2, AC3, AC4, AC10 and AC12 need no change. The differences are for Product; the design is implementable with them and does not wait for them.
+
+1. **AC1 against AC7 (contradiction).** AC1's falsifier forbids M2's ID in the message for shape G2. AC7 requires the AC1 refusal to carry the ID of M, which is M2 there. Proposed: AC1's "Named" and "Not named" apply to the list of newest imported commits (the `imported:` lines); the line of judged identities is exempt. The design does this.
+2. **AC5 (underspecified).** "Any row of AC1 to AC4, AC6 and AC9" cannot all go through `merge-preflight.sh`: two methods, `--auto`, the short and `=value` forms and the value-flag rows are not expressible there, and AC5 itself says the preflight rejects unknown arguments. Proposed: "every row the preflight's arguments can express: the number alone, one method, one method with an expected head".
+3. **AC6 (addition).** The table has no row for a history that git cannot walk (`git merge-base` exits above 1, for example a damaged object). The design stops there too (`release.history-unreadable`, remedy `git fetch origin`), under decision 105. Proposed: a fourth row.
+4. **AC6 and PRD F93 item 5 (Product's point).** Item 5 names only the ID of `main`; AC6 also names the tip of the base. The design follows AC6. Proposed: item 5 says "the ID of `main` or of the base tip".
+5. **AC7 (underspecified).** "Every passing release merge prints one line": by the Terms, pass means that this rule adds no refusal. The design prints the line when the rule passes, also when a later gate then refuses. Proposed: AC7 says so.
+6. **AC9 (Product's point).** The falsifier names only a squash. The Then clause binds all five forms; the falsifier should name them: "exit status 0 for a squash, a rebase, no method, two methods or `--auto`".
+7. **AC5 and AC8 row (b), the `GH_REPO=` prefix (precision).** Implementable as written, with D2 test 4. The other merge checks still do not read the prefix; that is today's behavior and stays "unchanged".
+8. **AC9 and A88 (precision).** After this item A88's `guard.pr-number` shows only for a plain `--merge`: every other form stops earlier with `release.base-unknown`. The existing scenario S928 has one arm that must change for that (D17).
+9. **AC11 and OB11 (precision).** OB11 is listed as an intended change and its `Given` changes; its heading and `Then` stay, because S334 pins them.
+10. **AC8 and a repository the guard cannot read (precision).** A PR URL or a `GH_REPO` value that the guard cannot read is judged as this repository (D2). No row of AC8 covers it; row (c) is the `-R` case and stays unchanged.
+
+#### A113 D15 — QA guidance
+
+[A] About 27 new scenarios; QA should claim a range of 32 S IDs. One scenario per row below unless QA splits. All hook scenarios use D13's driver; "judged" means the hook reads the command from its stdin JSON.
+
+| # | AC | Given | When | Then |
+| --- | --- | --- | --- | --- |
+| 1 | AC1 | Shapes G1, G2, G3a, G3b, G4, G5; gates pass; full local history | `gh pr merge 41 --squash` and `--rebase` are judged | Exit 2, `release.ancestry`; PR, base branch and method named; each "Named" ID on an `imported:` line and no "Not named" ID on one; the skill name; remedies (a) and (b) with `gh pr update-branch 41`; no `--force` |
+| 2 | AC2 | Shapes S1, S2 | `--merge`; then `--squash`, `--rebase` | `--merge` exits 0 with the pass line; the others refuse, naming M1 for S1 and M2 for S2 |
+| 3 | AC3 | Shapes P1 to P5 | each of the three methods | Exit 0 and the pass line, 15 times |
+| 4 | AC4 | P1 | every argument form of the AC4 table | The verdict and code of the row: pass, `release.method`, `release.auto`, `release.head` (naming X and H), or unchanged output for `--disable-auto` |
+| 5 | AC5 | P1 and G1 | hook, hook `--merge-only`, preflight, for each expressible row | Equal exit status, stdout and stderr |
+| 6 | AC5 | G1 | the PR named by number, URL, branch, `owner:branch`, no target; the repository by `-R`, `-R<value>`, `--repo`, `--repo=`, a `GH_REPO=` prefix, inherited `GH_REPO`; a `GH_REPO` value the guard cannot read | `release.ancestry` every time |
+| 7 | AC5 | A release base; a `main` base | `merge-preflight.sh 41`; a branch name; an unknown argument; two methods; `--match-head-commit` without a value | `release.method` naming `merge-preflight.sh 41 --squash\|--rebase\|--merge`; usage and exit 2 with no `gh` call; for the `main` base, output equal to the `06b72d76` preflight |
+| 8 | AC6 | A shallow clone of G1 | `--squash`, `--rebase`; `--merge` | `release.history-shallow` with `git fetch --unshallow origin`; `--merge` passes |
+| 9 | AC6 | Clones that lack H, B or M | `--squash`; `--merge` | `release.history-missing` naming each missing ID with its role, and `git fetch origin`; `--merge` passes |
+| 10 | AC6 | The tip of the base, of `main`, of both unavailable | `--squash`; `--merge` | `release.ids-unavailable` naming which, "Retry when GitHub answers"; `--merge` passes with `unavailable` in the pass line |
+| 11 | AC6 | Every state of rows 8 to 10, and a partial clone | a squash is judged | The three "no fetch, no write" assertions of D13 |
+| 12 | AC6 | G1 in a full clone whose `origin/main` points at F | `--squash` | `release.ancestry` naming M1 |
+| 13 | AC6 | A clone with a deleted commit object | `--squash`; `--merge` | `release.history-unreadable` with the exit status; `--merge` passes |
+| 14 | AC7 | P4; then the same project with a reported B that lacks M1 | `--squash`, twice | First exit 0, then `release.ancestry`; nothing kept between the runs |
+| 15 | AC7 | A passing merge per method; a refused G1 | judged | The pass line with full IDs, exactly once; the `judged:` line in the refusal with the same five facts |
+| 16 | AC8 a | Base `main`, this repository | no method, each method, `--auto`, a wrong `--match-head-commit`, `-sm`; the number-only preflight | Output equal, byte for byte, to the `06b72d76` hook and preflight; with a behind PR and with a missing marker too |
+| 17 | AC8 b, c | Another origin; `-R`, an inherited `GH_REPO`, a `GH_REPO=` prefix and a PR URL naming another repository; two `-R` flags | squash, no method, `--auto`, with failing lookups | Output equal to the `06b72d76` hook, and for another origin the same list of `gh` calls |
+| 18 | AC8 d | The Codex guard bundle built from the list, `.guardrails/source` absent | the inputs of rows 1, 3 and 21 | Output equal to the source hook's |
+| 19 | AC8 e, f | G1 and P1, behind its base; P1 without a marker; P1 with red CI | squash, no method, `--auto` | Behind: the existing refusal with `gh pr update-branch 41` and no `release.` code. Marker or CI: the existing refusal after the pass line |
+| 20 | AC8 g | G1, and G1 with a failing lookup | both hatches, in the command and in the environment; the preflight with the hatch | Exit 0 with the existing loud warning; output equal to the `06b72d76` hook |
+| 21 | AC9 | Each reason: lookup fails, unreadable answer, no match, two matches, failing list, `gh` missing; and a PR that in fact targets `main` | squash, rebase, no method, two methods, `--auto`, `--merge --auto`; plain `--merge` | `release.base-unknown` with "Retry when GitHub answers" and "by its number"; plain `--merge` equal to the `06b72d76` hook |
+| 22 | AC10 | The skill file | read as text | The seven statements, each by a sentence of D10; no "nothing here is mechanically enforced"; no sentence that allows a squash-merged sync |
+| 23 | AC11 | `ORCHESTRATOR.md` and the inventory | read as text | OR49 once, in part 2, with its row; the words "merge commit", "preflight", "escape hatch", "markers unedited", "ancestor"; no `--match-head-commit` |
+| 24 | AC11 | The scenario file | parsed | OB107 to OB112 with heading `OR49` and the stated `Then`; OB11's new `Given` and unchanged `Then`; the seven item lines |
+| 25 | AC11 | The pair file and the chain | the checks of S1050's kind | The link sits directly before #981; the pairs are count-1; `restore` gives the base |
+| 26 | AC12 | `INSTRUCTIONS.md` and the generated files | read as text; the generator check | The release call with method and expected head, "number-only", "instruction-driven"; generator output in sync |
+| 27 | AC12 | `merge-preflight.sh`; `CHANGELOG.md` | usage error output; the header; the Unreleased section | The two usage lines; the header names the arguments; one #1052 entry naming the guard change, the arguments and `hooks/git-guardrails` |
+
+Existing scenarios that change: S928 (one arm, D17), S311 (the part-2 list). Existing scenarios that turn green only with the stamp: S323, S335, S709. The stamp itself is AC11's behavior evidence; a text check never replaces it. QA deletes F93's `**Covered by:** pending (#1052)` marker in the commit that adds the covering scenarios (write-spec).
+
+#### A113 D16 — Implementation plan (Developer, after QA's red cases)
+
+Each step is one commit; the checks are single cases, never the full suite (OR48(2)).
+
+| Step | Files | Do | Expected |
+| --- | --- | --- | --- |
+| 1 | `hooks/git-guardrails` | Edit 7 of D6: insert the block. No caller yet. | `bash -n` passes. S17, S324, S337, S346 stay green. The block's SHA-256 matches D6. |
+| 2 | `hooks/git-guardrails` | Edits 1 to 6 of D6. | QA's cases of rows 1 to 4, 6 and 8 to 21 turn green. S186, S366, S400, S406 to S408, S929 to S944 stay green; S928 is green with QA's changed arm. |
+| 3 | `merge-preflight.sh` | Replace the file with D7's text. | Rows 5, 7 and the preflight half of row 27 turn green. S342, S343, S345 stay green. |
+| 4 | `skills/release-branch-workflow/SKILL.md` | The four edits of D10. | Row 22 turns green. S207, S741, S935, S774 stay green. |
+| 5 | `adapters/codex/INSTRUCTIONS.md`, `adapters/codex/AGENTS.md`, `AGENTS.md` | D12's paragraph, then `./generate-workflow-adapters.sh`. | Row 26 turns green. S343 and `./check-workflow-adapters.sh` stay clean. |
+| 6 | `CHANGELOG.md` | D12's entry. | The changelog half of row 27 turns green. S286, S1042, S1083 stay green. |
+| 7 | `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv` | Only after R4 accepts the text: D11's rule line and row. | Rows 23 to 25 turn green; S311, S207, S333, S534, S548, S593, S627, S725, S819, S1050 are green. S323, S335 and S709 stay red until step 9. |
+| 8 | `CHANGES.md` and its pins | Only if R4 decides the bump: D12. | S336 and S90 green with their changed pins. |
+| 9 | `test/behavior/orchestrator-diff.stamp` | The orchestrator's step, not the Developer's: the paid run, then the stamp commit. | S323, S335, S709 turn green. S548 turns red on the stamp entry. |
+| 10 | `test/fixtures/stage-selection-647.py` | Re-pin the stamp entry of `SNAPSHOTS` to the SHA-256 of the new stamp file; keep the old value in a `Previous stamp snapshot` comment. | S548, S534, S627, S725 green. |
+| 11 | none | The promotion evidence of WORKFLOW.md ("D6 — promotion evidence", not this record's D6): clean tree, `./check --no-tests` exits 0, the affected cases above exit 0, the stamp is current. | Promotion. |
+
+Bash 3.2 rules hold for every script edit: no `declare -A`, no `mapfile`, no `${var,,}`.
+
+#### A113 D17 — What was run, and where a surprise can arise
+
+- **Run on the hook and preflight copy, one case at a time.** [V] Green: S17, S186, S324, S337, S342, S343, S345, S346, S366, S400, S406, S407, S408, S929, S930, S933, S941, S942, S943, S944. Red: S928, one arm.
+- **S928.** [V] Its arm "the PR number cannot be resolved" judges `gh pr merge` with no method in a project whose origin is spec-driven-guardrails and expects `guard.pr-number`. After this item that command stops earlier with `release.base-unknown` (decision 104). [A] The arm's command becomes `gh pr merge --merge` (line 1395 of `test/fixtures/lme-858.py`), and S928's Given says "`gh pr merge --merge` with no number on a branch no PR has". With a plain `--merge` A88's refusal shows as before. QA owns both edits.
+- **Run on the text copy.** [V] The 83 cases that name the orchestrator text, its inventory, the scenario file, the stamp, the substitution chain or `SNAPSHOTS` were run one at a time with D11's texts, the pair file and the chain line in place. Green: all but four. Red by design until the paid run: S323, S335, S709. Red for a reason outside this design: S181, because F93 still carries its pending marker on the WIP branch (`./check --no-tests` rejects it; `./check-commit` allows it). S548 is green before the run and turns red on its stamp entry after it (step 10).
+- **Run on the whole copy.** [V] `./check-commit` exits 0 with every text of this record applied. The 74 cases that name the release skill, the Codex instructions, `AGENTS.md`, `CHANGELOG.md`, the preflight or the merge guard were run one at a time on that copy. Green: 72. Red: S709 (the stamp) and S928 (the arm above). With the S928 arm changed as stated above, S928 is green. After the last change to the hook text (D2: a repository the guard cannot read is judged), these were run again on the whole copy, with the changed S928 arm, and all are green: S17, S186, S207, S324, S337, S342, S343, S345, S346, S366, S400, S406, S407, S408, S741, S928, S929, S930, S933, S935, S941, S942, S943, S944.
+- **Surprises found while checking, now designed in.** S627 forbids `--match-head-commit` and a second `merge-risk` in `ORCHESTRATOR.md`. S334 pins OB11's heading and `Then`. `judge_segment` drops a `GH_REPO=` prefix. `gh` accepts repository spellings that the guard reads as unknown or as another repository (D2, D18). `pulls/<n>`'s `.base.sha` is stale. An unprotected git read fetches in a partial clone. `lib/merge-risk.py` requires an empty stdout and stderr of the preflight for a merge into `main` (`gate-preflight-stream`); the pass line appears only for a `release/*` base, so that rule is not touched.
+- **Where a surprise can still arise.** (1) The paid run: a scenario may come out `unstable` or `diverged` (D11); one wording round costs one more full run. A cheap guard, for the orchestrator to weigh: a scratch clone whose scenario file is cut down to OB11 and OB107 to OB112 gives about 42 calls before the full run. [U] The runner was not tried on a cut-down file. (2) The bump of `CHANGES.md`, if decided: its pins were not run. (3) Cases that were not run: the full suite was not run in Planning, by the brief. The sets above are every case that names the changed files' subjects; a case that depends on them without naming them would show first in CI. (4) `gh` itself: the fake answers what the design asks. [V] The `pulls/<n>` and `git/ref` calls were tried against GitHub by hand; no test does that. (5) Line numbers: the diff of D6 is against 7c2dc95; if `main` moves the hook first, the anchors (the quoted context lines) decide, not the numbers.
+- **Effort.** Medium, as estimated in the issue: about 380 lines of hook text that are given here, one driver and about 27 cases, three text files, and one paid run of about 666 calls.
+
+#### A113 D18 — R4, reserved items and security
+
+**R4, for the maintainer.** Each is a text of this record; none is accepted yet.
+
+1. `hooks/git-guardrails`: the block and the six edits of D6. Inside it: the nine refusal texts and their codes, the pass line, and the choice that no refusal of this rule names an escape hatch (the alternative is `block`, which appends the hatch footer to every message).
+2. `skills/release-branch-workflow/SKILL.md`: the four edits of D10.
+3. `skills/role-contracts/ORCHESTRATOR.md` and `orchestrator-rules.tsv`: OR49 and its row (D11). With them, for information: the six scenarios, OB11's new `Given`, and the pair file.
+4. `adapters/codex/INSTRUCTIONS.md` and the two generated files: D12.
+5. `CHANGES.md`: bump `release-branch-workflow` to Meaning version 3, or no bump (D12). Recommended: bump.
+6. The paid differential run: its approval and its window (about 666 calls; optionally about 42 more for the scratch pre-run).
+7. For information, not on R4's list in the issue: `merge-preflight.sh` (D7) and the `CHANGELOG.md` entry (D12).
+
+**Reserved (OR43).** The `CHANGES.md` meaning version (item 5). The amendment of A43 and A44 in D9 is spec text the Architect drafts; decisions 104 and 105 already decided its content. No version bump of the product, no tag, no outward-facing act.
+
+**Security.** No trade-off is decided here. Four facts for the Reviewer and the maintainer: (1) The rule fails closed in the two places decisions 104 and 105 name, and the escape hatches still lift it (decision 106); the refusals do not print a hatch (R4 item 1). (2) D2 test 4 reads a `GH_REPO=` prefix to leave a merge alone. It cannot let a merge into this repository pass: with that prefix `gh` merges in the named repository, and a PR URL or `-R` naming this repository outranks the prefix in the guard ([V]) as it does in `gh`. A value the guard cannot read does not skip the rule. (3) The rule is a local guard. A merge in the GitHub web UI, a session that skips the preflight, an edited hook and the hatches bypass it; release branches stay unprotected (out of scope). (4) An existing gap, found while checking, neither introduced nor closed here: `merge_repository_identity` compares host names literally. [V] `gh` accepts `https://www.github.com/OWNER/REPO/pull/<n>` and acts on github.com, while the guard reads that URL as another repository. Today that spelling leaves A88's verifier out for this repository; after this item it also leaves this rule out. The repair belongs in the identity function, one place for every check that uses it, and changes how the CI check identifies a repository, which this item's scope excludes. The maintainer decides: a follow-up item (recommended) or a wider scope for this one.
+
+**Violated when:** the rule's verdict uses a local branch name or a kept value; the guard runs a fetch or writes to the repository; a refusal of this rule prints an escape hatch without R4 deciding so; `check_up_to_date_guard`, the resolver, the marker check or the CI check change; the rule is skipped for any reason but D2's four; a `release/*` squash or rebase passes when a step of D1's test could not run; a plain `--merge` is refused by this rule for any reason but `release.auto`, `release.method` or `release.head`; `ORCHESTRATOR.md` carries `--match-head-commit`; the pair file's link is placed anywhere but directly before #981's; the stamp is stale at the head that promotes; a generated file is edited by hand; OB11's heading or `Then` changes.
