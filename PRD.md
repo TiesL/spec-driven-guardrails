@@ -3916,6 +3916,33 @@ maintainer's interactive sessions, claude.ai connectors and auto memory
 mechanism that carries user instructions into the child, and the permission
 profile rows themselves.
 
+### F92 — Read-restricted adopted projects read the guardrails files through an in-project mirror, with no grant outside the working directory (epic #925; A98 addenda 1-5)
+
+**Serves:** epic #925 and its build items #936-#940; decision record A98 (route E, decided by the maintainer on 2026-12-07, #920 AC4).
+**Status: decided (A98 route E), not built.** Build items #936-#940 are open.
+The exact action and output of each mirror state and caller are A98 addenda 4 and 5; this entry names the functionality and does not restate them.
+
+1. **In-project mirror.** In an adopted project whose Claude Code settings set
+   `blockReadsOutsideWorkingDirectories`, `adopt.sh` installs an in-project mirror
+   `.claude/sdg/` of the shared workflow files that roles read, and links the read
+   surface inside the project (#937). Roles read the guardrails files from there, so
+   no read grant outside the working directory is needed up front.
+2. **Refresh and drift.** The SessionStart hook refreshes an existing mirror and
+   reports drift for either link form at `.claude/sdg` (#938).
+3. **Contract text.** The role contracts read shared-workflow files through
+   `.claude/sdg/`, with a fallback to the checkout (#939).
+4. **Writes.** The Claude role launcher refuses writes outside the working directory
+   (`blockWritesOutsideWorkingDirectories`, T6-K, #936).
+5. **Adopter documentation.** The README read-restriction paragraph, the CHANGELOG
+   line and the session reminder describe the mirror to adopters (#940).
+
+**Held lock and links.** When a second call finds the mirror's lock held, or
+`.claude/sdg` is itself a link, the call does what A98 addendum 5 states for that state
+and caller. This entry requires one stated outcome for each such state and caller; it
+does not choose the lock design, which is the Architect's.
+
+**Out of scope for F92:** the permission profile rows (see F91).
+
 ## Non-functional characteristics
 
 ### Security
