@@ -394,51 +394,58 @@ def _remove_session_file(path):
 
 
 def session_end(session, creds, home, issue, scan):
-    """E3 at session end, any disposition, before capture. Sessions receive the store's values.
+    """E3 at session end, any disposition, a launch that raised included, before capture (A107 addendum 5
+    amendment 9 Y1). Sessions receive the store's values.
 
-    Returns [(file role, code)] for the ledger; never a digest or a size. The session's copy is added to
-    `scan`, the scan set of the process that ran it (A107 addendum 5 amendment 4 P2). A refreshed Codex
-    login goes back into the store through copy_back; if that fails, the role `codex-auth` gets
-    `copy-back-failed`. The session's own auth.json is deleted in every case.
+    Returns [(file role, code)] for the ledger, and (file role, "left", absolute path) for a copy that could
+    not be deleted; never a digest or a size. Three steps, each run whatever an earlier one did, each
+    failure an event and not an exception:
+    1. the session copy (Codex auth.json, Claude .credentials.json), unless it is a link, is read and added to
+       `scan`, the scan set of the process that ran it (amendment 4 P2); a read that fails is `unread`;
+    2. Codex only: a valid login that differs from the store's goes back into the store through copy_back;
+       if that fails, the role `codex-auth` gets `copy-back-failed`;
+    3. the copy is deleted (`_remove_session_file`, both runtimes); a deletion refused twice is `left`.
+    Raises only on an unforeseen fault (Y3 is the caller's).
     """
     events = []
-    if session.runtime == "codex":
-        path = os.path.join(session.codex_home, "auth.json")
-        if os.path.lexists(path):
-            try:
-                data = None
-                if not os.path.islink(path):
-                    try:
-                        data = CORE.read_bytes(path)
-                    except OSError:
-                        data = None
-                if data is not None:
-                    scan.add_auth(data)
-                if data is not None and creds.codex_auth is not None and data != creds.codex_auth:
-                    try:
-                        parse_auth(data)
-                        valid = True
-                    except StoreError:
-                        valid = False
-                    if valid:
-                        if copy_back(home, issue, data):
-                            creds.codex_auth = data
-                            events.append(("codex-auth", "copied-back"))
-                            events.append(("codex-auth-previous", "superseded"))
-                        else:
-                            events.append(("codex-auth", "copy-back-failed"))
-            finally:
-                _remove_session_file(path)
-            events.append(("codex-auth-session-copy", "deleted"))
+    codex = session.runtime == "codex"
+    if codex:
+        path, role = os.path.join(session.codex_home, "auth.json"), "codex-auth-session-copy"
     else:
-        path = os.path.join(session.claude_config, ".credentials.json")
-        if os.path.lexists(path):
+        path, role = os.path.join(session.claude_config, ".credentials.json"), "claude-credentials-file"
+    if not os.path.lexists(path):
+        return events
+    try:
+        data = None
+        if not os.path.islink(path):
             try:
-                scan.add_auth(CORE.read_bytes(path))
+                data = CORE.read_bytes(path)
             except OSError:
-                pass
-            os.remove(path)
-            events.append(("claude-credentials-file", "unexpected-credential-file"))
+                events.append((role, "unread"))
+        if data is not None:
+            scan.add_auth(data)
+        if codex and data is not None and creds.codex_auth is not None and data != creds.codex_auth:
+            try:
+                parse_auth(data)
+                valid = True
+            except StoreError:
+                valid = False
+            if valid:
+                if copy_back(home, issue, data):
+                    creds.codex_auth = data
+                    events.append(("codex-auth", "copied-back"))
+                    events.append(("codex-auth-previous", "superseded"))
+                else:
+                    events.append(("codex-auth", "copy-back-failed"))
+    finally:
+        try:
+            _remove_session_file(path)
+        except OSError:
+            pass
+        if os.path.lexists(path):
+            events.append((role, "left", path))
+        else:
+            events.append((role, "deleted" if codex else "unexpected-credential-file"))
     return events
 
 

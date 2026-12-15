@@ -16,6 +16,7 @@ repository's tests launches them.
 import base64
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -164,6 +165,10 @@ def cap_return(text_bytes, attempt):
 
 # ------------------------------------------------------------ offline Adapter
 
+class OfflineLaunchFault(Exception):
+    """The offline Adapter's launch fault (seam.md section 3 `launch_fault`; A107 addendum 5 amendment 9 Y6)."""
+
+
 class OfflineAdapter(object):
     """Reads the offline script at every launch; writes one observation per launch."""
 
@@ -210,6 +215,25 @@ class OfflineAdapter(object):
             with open(path + ".tmp", "w") as stream:
                 json.dump(record, stream, sort_keys=True)
             os.replace(path + ".tmp", path)
+
+    def _fault(self, script, launch, at, credential):
+        """seam.md section 3 `launch_fault`: when an entry matches this launch's kind and runtime at `at`, write
+        the fault record `<observe_dir>/fault-<n>.json` and raise OfflineLaunchFault. The record holds the
+        `credential` state the launch read at its start, never a value."""
+        if not any(isinstance(f, dict) and f.get("kind") == launch.kind and f.get("runtime") == launch.runtime
+                   and f.get("at") == at for f in script.get("launch_fault") or []):
+            return
+        folder = script["observe_dir"]
+        with self.lock:
+            os.makedirs(folder, exist_ok=True)
+            n = 1 + len([x for x in os.listdir(folder) if re.match(r"fault-[0-9]+\.json\Z", x)])
+            record = {"kind": launch.kind, "runtime": launch.runtime, "slot": launch.slot, "at": at,
+                      "session_dir": launch.session.root, "credential": credential}
+            path = os.path.join(folder, "fault-%d.json" % n)
+            with open(path + ".tmp", "w") as stream:
+                json.dump(record, stream, sort_keys=True)
+            os.replace(path + ".tmp", path)
+        raise OfflineLaunchFault()
 
     @staticmethod
     def _provider(script):
@@ -346,6 +370,7 @@ class OfflineAdapter(object):
         script = self.script()
         provider = self._provider(script)
         credential, value = self._credential(provider, launch, env)
+        self._fault(script, launch, "before-child", credential)
         authenticated = provider is not None and credential == "matches"
         plan = {"model": launch.model, "effort": launch.effort}
         # What the session's recorder and availability answer would report; attached only once it started.
@@ -422,6 +447,7 @@ class OfflineAdapter(object):
         attempt.records.update(records)
         attempt.extra = extra
         parse_offline_stream(attempt)
+        self._fault(script, launch, "after-child", credential)
         return timed_out
 
     def limited(self, script, runtime):
