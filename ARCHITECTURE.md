@@ -27173,9 +27173,11 @@ collide with the ignore arms. One clone each, otherwise `due`. Red means red at 
   holds `* text eol=crlf`, with a CRLF working file against an LF blob, is clean for its owner;
   expected `due`. Both are red. S1133 item 3 (no marker from a planted `info/attributes`) stays
   green and is the security arm for the copy.
-- **Control for the group, green.** S1131 item 4 (an account `core.autocrlf` under which a clean
-  checkout reads clean: `due`) stays green. Its `HOME` is set and holds no
-  `.config/git/attributes`, so that the default is *known, none* and the value still crosses.
+- **Control for the group, green.** S1131 item 4 (run A: an account `core.autocrlf` under which a
+  clean checkout reads clean, `:233` of `test/cases/s1131_the_view_git_reads_one_configuration_file.sh`)
+  stays green. [V] Its `HOME` is `$ACCT2`, a directory that holds a `.gitconfig` and no
+  `.config/git/attributes` (`:211-214`), and `XDG_CONFIG_HOME` is unset (`:32`), so the default is
+  *known, none* and the value still crosses.
 
 Not asserted: a clone whose `config` holds an include that sets none of the four keys (Y2 point 3
 reads it `dirty`; a later design may follow includes); how the reporter names the empty file;
