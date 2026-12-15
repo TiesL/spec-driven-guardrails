@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S1140 — A98 reads as decided, its addendum 5 gives one held-lock outcome per entry state and caller, no session is told to remove a lock a live call holds, and no present-tense block by #800 remains (#944; AC1, AC2, AC3, AC6; A98 addendum 5)
-# Covers: F9
+# Covers: F92
 #
 # Seam: the text of ARCHITECTURE.md, read by an inline checker. Sections are found by their
 # heading lines: "### A98 — " up to the next level-3 heading, "#### A98 addendum N " up to the

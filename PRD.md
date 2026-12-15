@@ -3739,8 +3739,6 @@ profile rows themselves.
 
 ### F92 — Read-restricted adopted projects read the guardrails files through an in-project mirror, with no grant outside the working directory (epic #925; A98 addenda 1-5)
 
-**Covered by:** pending (#944)
-
 **Serves:** epic #925 and its build items #936-#940; decision record A98 (route E, decided by the maintainer on 2026-12-07, #920 AC4).
 **Status: decided (A98 route E), not built.** Build items #936-#940 are open.
 The exact action and output of each mirror state and caller are A98 addenda 4 and 5; this entry names the functionality and does not restate them.
