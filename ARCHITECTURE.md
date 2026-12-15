@@ -27468,6 +27468,447 @@ on a clone whose own `config` holds an include or one of the four keys (Y2's cos
 `info/attributes` that its view lacks (Y2a not built); a Review round 5 that counts under OR20 on a
 finding that Y2 lists as a cost or that Y4 names as a residual.
 
+### A108 addendum 7 — Design Z, the loop-back for Review round 5's two design findings: a skip-worktree entry keeps the clone, an account's `attr.tree` closes the views, the account's `core.ignorecase` crosses where the clone's own gives none, and any other source is placed by a direction test (#1065; PR #1071 Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes` and `cleanup-view-misses-account-attribute-selection-keys`; amends addendum 6 Y2, Y4 and Y5, addendum 5 W1 items 1 and 2 and W2 item 1, the falsifying checks and "Violated when"; adds rule Z and one reason word, `unread:skip-worktree`, and no other mechanism) — Proposed 2026-12-15
+
+Status: **Proposed**, Architect, Planning, 2026-12-15, fresh dispatch for the two `design`-class
+findings of Review round 5 (PR #1071 comment 7751474078, at e64b7f2; local copy
+`out/review-r5.md`). Route (OR17): Architect (here), QA, Developer, a fresh Reviewer. **This is not
+an OR20 step.** Round 5 counts (severity medium, W3 item 5) and is the first round of the count
+that Y1 restarted. A round 6 that also reports an open finding of medium or high severity counts,
+and then OR20 fires again. Append-only: the bytes of A108 and addenda 1-6 stay as history. Where
+this addendum and they differ, this addendum rules for the clauses that Z6 names, and nothing else
+in them changes.
+Tags: [V] read in this clone at e64b7f2 and not executed; [D] read in the installed git's own
+manual (`/Library/Developer/CommandLineTools/usr/share/man/man1/`: `git-config.1`,
+`git-update-index.1`, `git-ls-files.1`, `git-sparse-checkout.1`), which is documentation and not a
+run; [Q] shown by QA; [A] a design choice; [U] unverified until the named arm shows it; (recalled)
+platform knowledge not run here. No new scenario ID is needed: the arms join S1134, or QA takes
+S1135, the one ID that stays free (Z7). Decisions 71-83, 92, 94, 99 and 100 stand and none is
+reopened. Rule text, `PRD.md`, `policy/`, the profile and `ORCHESTRATOR.md` do not change: P8 says
+that a new reason word is covered by "any failed or unreadable check adds a reason and keeps the
+resource".
+
+#### Z1 — The class of each finding, and the one cause
+
+| Finding (Review round 5) | Where the view departs from the account's own `git status` | Class (OR18) |
+|---|---|---|
+| 1, `cleanup-view-hides-present-skip-worktree-changes` | a tracked file with the skip-worktree bit that is present and changed. With sparse checkout on, git clears the bit of a file that is found in the work tree [D], so the account's own git can show the change. A view holds no sparse key (P2 point 2: "No other key crosses") and its git leaves the bit standing | `design` |
+| 3 (a), `cleanup-view-misses-account-attribute-selection-keys` | the account's `attr.tree` makes its git read attributes from a tree instead of the work tree's `.gitattributes` [D]; the view reads the work tree's and converts where that git does not | `design` |
+| 3 (b), same slug | the account's `core.ignoreCase`, where the clone's own `config` is silent (git writes it into a clone on a case-insensitive volume only [D]), decides which attribute pattern matches; the view matches case-sensitively | `design` |
+| 2, `cleanup-account-values-read-through-git-config-env` | not part of this step: class `code`, and I agree. Y2 point 1 defines the account's value as what git reads in the scopes system, global and command, and the legacy `GIT_CONFIG` is none of them. Consistency: every read that Z asks for goes through `acct_read`, so it takes the corrected read; none bypasses it | `code` |
+
+**Why `design`, for each of the three.** [V] A literal build of addendum 6 ships all of them.
+P2 point 2 says "No other key crosses", Y2 point 4 says the four booleans stay the only values that
+cross from the read repository, and Y2 lists the account's values as four and the attribute
+sources as four. No clause names a flag of the index, a key that selects the tree attributes come
+from, or the account's value of a boolean that the clone leaves out. Closing each needs a choice
+among carrying, keeping, closing and naming, which a correction of the code cannot make. It is the
+test that put instance (d) of round 4 in `design`. Strongest argument against `design` for 3 (b):
+it is one more key in a list. The reply: the list is the design, and Decision 99 made its fourth
+key a decision.
+
+**Facts.** [V]
+- `unread_probe` (`role-resources.sh:654-668`) lists the entries of the view's index
+  (`ls-files -s -z`, `:660`) and acts on mode 160000 only; it reads no flag of an entry. `vb`
+  copies the index with `cp -p`, flags included (`:587`), and writes four booleans of the clone's
+  own `config` (`:571-573`); no sparse key is ever in a view's configuration.
+- `vg` (`:603-611`) closes the account's files and the `GIT_CONFIG_*` family, sets
+  `core.fsmonitor=false` and leaves `GIT_ATTR_SOURCE` alone.
+- `acct_values` (`:513-529`) reads four values and `extensions.worktreeConfig`. `acct_read`
+  (`:472-499`) asks for scopes only where the reporter checkout's own local or worktree scope sets
+  the same key (the comment at `:473-475` says S1131 counts the one probe of rule X).
+- `gd_listed` (`:619-627`) lists no `config.worktree`: a clone that `git sparse-checkout` made
+  reads `unread:git-dir` (the Reviewer's reading, and mine).
+- No script of this repository sets a skip-worktree bit or `core.sparseCheckout` or runs
+  `read-tree` on a clone (a search at e64b7f2 finds only `skills/merge-risk-panel/SKILL.md` and a
+  fixture of #1035), and the launcher makes role clones by `git clone --no-local`
+  (`role-process.sh:625`).
+
+**One cause.** Y2 states a guarantee ("a view ignores no more than the account's own git does ...
+a file that the account's own git shows as modified is shown by the view") and then makes it true
+by listing sources: three ignore sources, four attribute sources, four values. Round 5 found the
+members that the list lacked: a flag of the index, a key that selects where attributes come from, a
+key that selects how their patterns match. It is Q1's pattern and Y1's pattern again: a boundary
+stated by listing, one member found per round. Z2 states what a source must achieve, as a test of
+direction; Z3 places every source that I found by it, in one table. A source that a later round
+finds is placed by the test, not by another addendum.
+
+#### Z2 — Rule Z [A]
+
+**The direction test.** A *source* is anything beyond the clone's own data that the account's own
+`git status --porcelain` reads in a clone: a configuration key in a scope of the account (system,
+global, command) or in the clone's own `config`, an environment variable, a file outside the work
+tree, a flag of the index. Take a clone and a source whose reading differs between the account's
+own git and the view's git. If the view then shows everything that the account's git shows, and
+perhaps more, the source is **monotone**: the view needs nothing for it, and its lack is a false
+keep at most (W3 item 2). If the view can show less (it can read a file clean that the account's
+git shows as modified or untracked), the lack is a path to a false `due` (W3 item 3), and exactly
+one of four things holds for the source: it is **carried** (the view reads what the account's git
+reads: Y2, and point 3 below), it **keeps** the clone with a named reason (point 1), it is a
+**closure** (no view is read: rule X, and point 2), or it is a **named residual** (Y4, Z5). A
+source for which none holds is a design defect, class `design`, whoever finds it. The test is by
+direction and not by name, so a source that Z3 does not list is placed by it instead of by another
+round.
+
+1. **A skip-worktree entry keeps the clone** [A]. When the view of a clone, built as `vb` builds
+   it, holds an index entry with the skip-worktree bit, the resource reads `keep ...
+   reason=unread:skip-worktree`. A role clone gives its holder `role-clone:unread`, and an
+   unrecorded clone's `evidence` line lists the word. It is a plain keep reason, like
+   `unread:submodule` (P2 point 4): one resource is kept and the run stays `complete`. It holds
+   whatever the work tree holds (the path present, changed or absent) and whatever any setting says:
+   no setting is read to decide it. The bit is read from the copy of the index in the view; git's
+   own tag for it is `S` in `git ls-files -t` [D], and the call is the Developer's. A probe that
+   fails is `unverifiable:git`, as for the other unread probes. A linked worktree of the reporter's
+   own checkout is read in place by the account's own git, which is the reference, and is not
+   covered.
+2. **An account's `attr.tree` closes the views** [A]. Rule X shows its closure once per run (Q3
+   point 2). The closure also requires that no scope of the account (system, global, command) sets
+   `attr.tree`, in any form, an empty value included. The reading is `acct_read`'s, with the scope
+   rule of Y2 point 1: the reporter checkout's own local and worktree scope never counts, because
+   no clone's owner reads it. Where a scope sets it, no view is read in that run: every repository
+   that needs one reads `unverifiable:git` (a role clone, `unverifiable:role-clone`), the run ends
+   `incomplete`, rule O prints no `due` line, and one note names the key. `GIT_ATTR_SOURCE` closes
+   nothing: `vg` leaves it to reach the view's git as it reaches the account's [V], and it
+   overrides the key [D]. A clone's own `attr.tree` stays in R19.
+3. **The account's `core.ignorecase` crosses where the clone's own gives none** [A]. The four
+   booleans of P2 point 2 stay as written: a clone's own `config` that holds `core.ignorecase` as a
+   boolean is what crosses, and it always wins. Where it gives none (the key is absent, or is not a
+   boolean), the view takes the account's value, read once per run with the scopes of Y2 point 1 and
+   exact only as a boolean (`--type=bool`); anything else is no value and no line. An include of the
+   clone's `config` is not followed (rule T, S1113 arm 7) and stops nothing here: for this key "no
+   value" is not the safe side that it is for the four of Y2, so the likelier reading, the
+   account's, is taken. The other three booleans get no account value (Z3, monotone).
+
+**Why point 1 holds.**
+- [D] git-update-index(1), "Skip-worktree bit": "in sparse checkouts (setup by `git
+  sparse-checkout` or by configuring core.sparseCheckout to true), if a file is marked as
+  skip-worktree in the index but is found in the working tree, Git will clear the skip-worktree bit
+  for that file". [D] git-config(1), `sparse.expectFilesOutsideOfPatterns`: "Git does not check
+  for present-despite-skipped files unless sparse checkout is enabled". Where `core.sparseCheckout`
+  is true for the account's git in a clone (the clone's own `config`, the account's file, an
+  old-style sparse checkout that writes no `config.worktree`), it can therefore show a present
+  file's change that the view's git, with the key unset, hides. [U] that `git status` is one of the
+  commands that clear the bit: the manual says that "not all git commands will pay attention to
+  this bit, and some only partially support it" [D]. The premise line of the arms shows it on this
+  git, and point 1 needs it for nothing.
+- The reporter does not carry the key. What the key switches on is git's rule: which commands
+  check, whether patterns or cone mode matter, which version. A constant `core.sparseCheckout=true`
+  in every view is one line and copies that rule, wrong without a signal when git changes it.
+  Carrying the key (the account's, the clone's, an include's, `config.worktree`'s) with
+  `info/sparse-checkout` is five sources, each a possible hole. A clone with the bit is one whose
+  status the reporter cannot reproduce, and rule L's answer applies: it is kept and named, and the
+  reporter never needs to know what the entry means.
+- A clone that `git sparse-checkout` made is kept already: its `config.worktree` is on no list
+  (rule L). Point 1 adds the clones that rule L cannot see: an old-style sparse checkout (the key in
+  `config`, the patterns in `info/sparse-checkout`, `git read-tree -mu HEAD`) and a bit set by hand.
+
+**Why point 2 holds.** [D] git-config(1), `attr.tree`: "A reference to a tree in the repository
+from which to read attributes, instead of the .gitattributes file in the working tree. If the value
+does not resolve to a valid tree object, an empty tree is used instead." A view that reads the
+work tree's `.gitattributes` converts where the account's git, reading another tree, does not
+(the finding's (a)). Carrying the key means resolving a tree-ish in the read repository the way git
+does, and the unresolvable case differs between the key (an empty tree [D]) and the environment
+variable (an error, recalled), so the reporter would copy git's resolution rules. Closure is the
+form that rule X already uses for a source that a view cannot read: it fails closed.
+
+**Why point 3 holds.** [D] git-config(1), `core.ignoreCase`: the default is false, and `git init` or
+`git clone` sets it true "if appropriate"; "Modifying this value may result in unexpected
+behavior". A clone on a case-sensitive volume is silent about the key, so the account's git reads
+the account's value for it. Case folding decides which attribute pattern matches a path (recalled:
+the pattern match reads `core.ignorecase`). Under an account's `core.ignoreCase=true`, `*.TXT
+-text` matches `a.txt`: the account's git does not convert and shows a CRLF-only change, while a
+view that matches case-sensitively converts, finds the file equal to its blob, and the clone reads
+`due` (the finding's (b)). Every other effect of the key shows more in a case-sensitive view
+(recalled: names and ignore patterns fold in the account's git, so it matches and hides more), so
+the attribute match is the one path that needs the value. Taking the account's value where the
+clone gives none makes the view read the pattern as the account's git does, and the clone's own
+value still wins where the clone has one.
+
+**Cost, stated.**
+- Point 1: a clone with a skip-worktree entry is kept although the account's own `git status` may
+  call it clean: an old-style sparse clone with nothing present-despite-skipped, a clone whose bit
+  was set by hand with sparse checkout nowhere on. That is a false keep (W2 item 1). The Reviewer's
+  control for finding 1 (the same clone with the key set nowhere reads `due`) is kept by design for
+  the same reason; the control that stays green is a clone with no such entry.
+- Point 2: an account that sets `attr.tree` cannot use the reporter. Every clone reads
+  `unverifiable:git` and the note says why. Unsetting the key, or a later decision to carry it,
+  ends it. Such an account is rare: the key makes its git read every repository's attributes from
+  one tree.
+- Point 3: none that is new. A `due` appears where the account's own git reads the clone clean
+  through a folded attribute pattern, as in Red 4 of Y6, and the account's own git supports it.
+
+**Strongest argument against** (decided [A]).
+- Point 1 keeps clones that the account's own git calls clean, on a git where `status` never checks
+  a present skipped file. The alternative is the constant: one line, a keep only for a present
+  changed file on a git that checks, and a view that is wrong without a signal when git changes the
+  check. Point 1 needs no knowledge of git's rule; a person looks once at a clone that is rarely
+  there.
+- Point 2 refuses a whole account for one key on which only a difference of form depends. The
+  alternative is to name the account's key in R19 beside the clone's: no code, and a false `due`
+  path that W3 item 3 puts in W1. Q1 (Z9) offers it. The closure is four lines.
+- Point 3 reads one more account value, and R18 covers it (Z5). The alternative, to keep a clone
+  whose own `config` is silent when the account sets `true`, costs the same lines and stops a Linux
+  account with the key from using the reporter.
+
+Vocabulary of the `codebase-design` skill: the evidence Module stays one deep Module. Its
+Interface gains one reason word. The account's values stay one small piece of data that it
+computes once per run (five now) plus one closure bit. No Seam moves. Deletion test: delete rule Z
+and Y2's guarantee is again a list of sources, found one per round.
+
+#### Z3 — The sources of the account's own git, in one table [A]
+
+Each row is a source in the sense of Z2: what the account's own `git status --porcelain` reads in a
+clone beyond the clone's own data, what the view does about it, and where the row is decided.
+(recalled) unless a tag says otherwise. No arm pins a row that is called monotone; check (46) is
+what falsifies one.
+
+| Source | The view | Disposition |
+|---|---|---|
+| ignore files of the work tree; `info/exclude` | the same data; `info/exclude` copied (rule U) | carried |
+| the global ignore file (`core.excludesFile`, or its default) | named in every view (Y2 point 2) | carried |
+| `.gitattributes` of the work tree (the index when absent) | the same data | carried, except where the account's `attr.tree` replaces it (Z2 point 2) |
+| `info/attributes` | copied under the shape test (Y2a) | carried |
+| the global attributes file (`core.attributesFile`, or its default) | named in every view (Y2 point 2) | carried |
+| the system attributes file | closed by `GIT_ATTR_NOSYSTEM=1` | it can switch a conversion off: R19 |
+| `core.autocrlf`, `core.eol` | the account's cross with an attributes file that is known exactly (Y2 point 3a); the clone's own do not cross | carried; R5 |
+| `core.ignorecase` | the clone's own boolean crosses; the account's where the clone gives none (Z2 point 3) | carried: case folding picks the attribute pattern that applies, and a pattern can switch a conversion off |
+| `core.filemode`, `core.symlinks`, `core.precomposeunicode` | the clone's own boolean crosses; the account's does not | monotone: git's default is the stricter reading (it reports a mode change, a symlink as a type change, a decomposed name), so an absent value shows more |
+| the skip-worktree bit, with `core.sparseCheckout` and `sparse.*` | the bit is copied with the index; no sparse key crosses | keeps the clone (Z2 point 1) |
+| `attr.tree`, `GIT_ATTR_SOURCE`, `--attr-source` | the environment reaches the view's git [V]; the account's key closes the views (Z2 point 2) | closure; a clone's own key: R19 |
+| stat and cache settings: `core.trustctime` [D], `core.checkStat` [D], `core.untrackedCache` [D], `core.preloadIndex`, `index.*`, `core.fsmonitor` | git's defaults, and `core.fsmonitor=false` on the call (`:610` [V]) | monotone: each skips or caches a comparison that the view makes in full |
+| the options of the call: `status.showUntrackedFiles`, `diff.ignoreSubmodules`, `submodule.<name>.ignore` | forced by `--untracked-files=normal --ignore-submodules=all` (`:761` [V]) | monotone (forced) |
+| programs: `filter.*`, textconv, hooks | none is defined in a view (rule X) | monotone by rule X; Decision 94 D3; R5 |
+| `include.*`, `includeIf.*` | the account's: judged where the reporter runs; a clone's: not followed (rule T) | R18; R5 |
+| entries of the git directory (`config.worktree`, `sharedindex.*`, an unfinished operation) | not read | keeps the clone (rule L) |
+| replace refs and grafts, `core.worktree`, `core.bare`, an `assume-unchanged` bit | not read, or read as the account's git reads them | R13 |
+
+#### Z4 — Rejected [A]
+
+- *A constant `core.sparseCheckout=true` in every view.* One line. It copies git's rule for
+  present-despite-skipped files, which the manual calls partial [D]; a git that changes the rule
+  makes the view wrong without a signal (Z2, "Why point 1 holds").
+- *Carry `core.sparseCheckout`, `core.sparseCheckoutCone` and `info/sparse-checkout`.* Five sources
+  (the account's, the clone's own `config`, an include, `config.worktree`, the patterns file), each
+  a list entry that a later round can find a member of.
+- *Clear the bits in the view's copy of the index.* Every skipped path that is absent then reads as
+  a deletion: a sparse clone is always `dirty`, with no name for the reason.
+- *Keep only where a skipped entry's path exists in the work tree.* It needs one `stat` for each
+  skipped entry, and a clean old-style sparse clone then reads `due` where its modern twin is kept
+  by rule L: two readings of one thing. Not chosen; the Developer may build it only if the same arms
+  hold, since it keeps the clones of the finding as well.
+- *Carry `attr.tree` as a configuration line or as `GIT_ATTR_SOURCE`.* Z2, "Why point 2 holds".
+- *Name the account's `attr.tree` and `core.ignoreCase` in R19.* It widens an accepted residual
+  (OR43) and leaves two false-`due` paths that W3 item 3 puts in W1; the OR45 reply on R19 weighed
+  the same and chose to close. Offered as Q1 (B).
+- *Carry the other three booleans from the account as well.* They are monotone (Z3). Carrying
+  them adds a way to a `due` for nothing.
+- *Refuse (not carry) a clone whose `config` is silent on `core.ignorecase` when the account sets
+  `true`.* The same lines, and a Linux account with the key could not use the reporter.
+
+#### Z5 — Residuals [A]
+
+- **R18, worded by its mechanism** (Decision 99 = A; see Q1 in Z9). The account's values are
+  judged where the reporter runs. The text of Y4 names four keys; the account values that the
+  reporter reads are now the four of Y2 point 1, `core.ignorecase` (Z2 point 3) and, for the
+  closure, `attr.tree` (Z2 point 2). A conditional include that sets one of them for some clones
+  and not for the reporter's checkout is R18 as accepted, for every value that is read.
+- **R19** is unchanged. The account's `attr.tree` and the account's `core.ignorecase` were never
+  members: Z2 points 2 and 3 close them. The first sentence of R19 stays the test of a hole ("an
+  attribute source that the view does not read"), and its list stays as Y4 wrote it.
+- **R5 gains** the false keeps of Z2 points 1 and 2 (W2 item 1).
+- **R13 narrows**: a skip-worktree bit set to hide an edit now keeps the clone (Z2 point 1). An
+  `assume-unchanged` bit stays in R13, because both gits read it the same way.
+- Named so that it is not found again, as an accepted behavior and no new residual: a clone's own
+  `config` that includes a file that sets `core.ignorecase` is read with the account's value, or
+  with none (P2 point 3: an include changes nothing; S1113 arm 7).
+
+#### Z6 — Corrections to addenda 5 and 6
+
+Each replaces only the clause named.
+- **Y2, the last two sentences of its first paragraph** ("A view therefore ignores no more than
+  the account's own git does ... is shown by the view"): add "or the clone is kept (Z2 point 1), or
+  no view is read (Z2 point 2)".
+- **Y2 point 4** stands. The account's values that cross are the four of point 1 and
+  `core.ignorecase` (Z2 point 3); from the read repository only the four booleans cross.
+- **Y4, R18**: "one of the four keys" reads "one of the account's values that the reporter reads"
+  (Z5).
+- **Q8, the line on P2 point 2**: the view's configuration also holds `core.ignorecase` from the
+  account where the clone's own `config` gives none.
+- **Addendum 5 W1 item 1**: a view read in a run whose account sets `attr.tree` is a defect of the
+  item (Z2 point 2). **W1 item 2** gains: "an entry with the skip-worktree bit in the index of a
+  clone read through a view is on no list: `unread:skip-worktree`, the word after
+  `unread:git-dir`; a role clone gives `role-clone:unread`. A defect: a `due` for such a clone".
+- **Addendum 5 W2 item 1** gains: a clone kept `unread:skip-worktree` whose own checks show nothing;
+  `unverifiable:git` for every repository of an account that sets `attr.tree`.
+- **Y6, "Not asserted"**: "`attr.tree`" reads "a clone's own `attr.tree` (the account's is Z2
+  point 2)".
+- **The comments in `role-resources.sh`**: the header gains rule Z in the style of T, C, I, R, G, L,
+  X, H, U and Y.
+
+#### Z7 — What QA pins [A]
+
+IDs: none is new. The arms join S1134 (its `Covers: F89, F90` stands), or QA takes S1135 for one
+case file with the same `Covers:`. A new ID is one more name in the `**Covers:**` line of issue
+#1065, with the covers-apply step that finding 4 asks for. The static check, the sync to
+`TEST-SCENARIOS.md` and the list of S1109 take a new case. Every arm keeps the case-local `TMPDIR`
+witness of S1109. Red means red at e64b7f2. The **Skip** arms are red whatever this git does,
+because the reason word is new; the **Tree** arms are red because a `due` is printed; the **Case**
+arms are red only if the premise holds.
+
+**Skip arms** (point 1). One clone each, otherwise `due` (a merged item, the reporter's own
+session). Expected `keep ... unread:skip-worktree`, no `due` line for it, the run `complete`. Each
+arm prints a premise line, the account's own `git status --porcelain` in the clone, as
+information: the arm does not fail on it, since point 1 holds whether that git shows the file or
+hides it. QA says in its report what the premise printed for Skip 1.
+1. **Skip 1, the finding's case.** The clone's own `config` sets `core.sparseCheckout=true`,
+   `info/sparse-checkout` holds a pattern that excludes `docs/`, the bit is set (`git read-tree -mu
+   HEAD`, or `git update-index --skip-worktree docs/x.md`), and `docs/x.md` is present with new
+   content. Premise printed: ` M docs/x.md`, if this git clears the bit.
+2. **Skip 2, the account's key.** The same bit set by `git update-index --skip-worktree`, the key
+   only in the account's global file.
+3. **Skip 3 and 4, the cost.** The bit set by hand with sparse checkout nowhere, `docs/x.md` present
+   and changed (Skip 3); the bit set and the file absent, a clean sparse clone (Skip 4). Both read
+   `keep ... unread:skip-worktree`: the Reviewer's control, kept by design.
+4. **Skip 5, the other readers.** A role clone inside a pipeline clone, with the bit: the holder
+   reads `role-clone:unread`. An unrecorded clone under `--scan`, with the bit: its `evidence`
+   line lists the word.
+5. **Controls, green.** A clone with `core.sparseCheckout=true` in its `config` and no entry with
+   the bit reads `due`; a plain clone reads `due` (S1131 run 0); a clone made by `git
+   sparse-checkout set` stays `keep ... unread:git-dir` (S1130; it may read the new word as well,
+   the order is not asserted).
+
+**Tree arms** (point 2). Oracle-free: the verdict does not depend on what any git does with the
+key, so the arms run on a git that lacks it.
+1. **Tree 1, red.** The account's global file sets `attr.tree` to a ref that exists in the clone.
+   A recorded clone and an unrecorded clone both read `keep ... unverifiable:git`, the run is
+   `incomplete`, no `due` line is printed and a note names `attr.tree`. Separately: scope system
+   (`GIT_CONFIG_SYSTEM`), scope command (`GIT_CONFIG_COUNT`), and an empty value. On a git that has
+   the key QA also prints, as information, the account's own status for a CRLF-only change under a
+   tree that lacks the conversion rule: ` M <file>`.
+2. **Tree 2, controls, green.** The same account without the key: `due`, `complete`. The key only
+   in the reporter checkout's own local configuration: `due`. `GIT_ATTR_SOURCE` alone, naming a
+   tree-ish that resolves in every fixture clone: `due`.
+
+**Case arms** (point 3). The fixture is the conversion fixture of Y6 (blob LF, `crlf.txt` CRLF
+only). `HOME/.config/git/attributes` holds `* text eol=lf` and `*.TXT -text`. The clone's own
+`config` gives no `core.ignorecase`: on a case-insensitive volume `git init` wrote it, so the
+fixture unsets it, and the arms run on both kinds of volume.
+1. **Case 1, red.** The account's global file sets `core.ignorecase=true`. Premise: the account's own
+   git matches `*.TXT` and does not convert, so it prints ` M crlf.txt`; the arm fails with
+   `premise broken` otherwise. Expected `keep ... dirty`. Separately in scope system and in scope
+   command.
+2. **Case 2, controls, green.** The clone's own `config` sets `core.ignorecase=false` against the
+   account's `true`: premise prints nothing (its owner's git reads false), expected `due`; a build
+   that overrides the clone's own value is red. The account sets nothing, or `false`: premise
+   prints nothing, expected `due`.
+3. **Case 3, the count in S1131.** On a case-insensitive volume the reporter checkout's own
+   `config` holds the key, so point 3's read takes the scope branch of `acct_read` (`:484-496`): the
+   run asks `--show-scope` once more. S1131 run 0 counts every call with that flag (`probes()`,
+   `test/cases/s1131_the_view_git_reads_one_configuration_file.sh:90-92`, the bound at `:173`).
+   QA narrows the count to the probe of rule X (the call on a view, whose git directory is under
+   the reporter's box), as the comment at `role-resources.sh:473-475` says it already is. The
+   assertion stays: the closure is shown once per run. That is a selector change and no change of
+   assertion, so OR19 does not apply.
+
+Not asserted: a row of Z3 that is called monotone; `assume-unchanged` (R13); the order of reasons
+beyond the tokens; the standard-error advice; a clone's `core.ignorecase` that is not a boolean.
+
+Counterexamples: a reporter that reads a view of a clone with a skip-worktree entry as `due`
+(Skip 1-5 red); one that reads views in a run whose account sets `attr.tree` (Tree 1); one that
+leaves the account's `core.ignorecase` out of a view whose clone gives none (Case 1), or applies it
+over the clone's own (Case 2); one that closes on a local-scope `attr.tree` (Tree 2).
+
+#### Z8 — What the Developer builds [A]
+
+About 30 lines in `role-resources.sh`, one file [A]. `unread_probe` reads the tag with the call
+that already lists the entries (`:660`) and sets a fourth flag, `un_sk`, for an entry with the bit;
+`gd_probe`, `git_evidence` and `role_clones` carry it as they carry `un_sub`, `un_wt` and `un_gd`
+(the resets at `:637`, `:753` and `:741`, the test at `:724`), and `git_evidence` prints
+`unread:skip-worktree` after `unread:git-dir` (`:828`). `acct_values` reads `attr.tree` (any form)
+and `core.ignorecase` (`--type=bool`) through `acct_read`, so both take the corrected read of
+finding 2; `view_closed`, or `vb` before any view, refuses when `attr.tree` is set and notes it
+once; `vb` writes `ignorecase = <the account's value>` after the loop of four booleans when that
+loop wrote none. A note and the standard-error advice for point 1 are wording (W2 item 2). The
+header comment gains rule Z in the style of T, C, I, R, G, L, X, H, U and Y. CHANGELOG: the #1065
+line gains one clause (rule Z and `unread:skip-worktree`). Not changed: `role-process.sh`, rule
+text, profile, `ORCHESTRATOR.md`, `policy/`, `pipeline-log-fields.sh`, `CHANGES.md`, `PRD.md`,
+and the case files, fixtures and shim abilities (QA's scope). The fix for finding 2 and this
+build are one Developer segment, since both change `acct_read`'s callers. Checks (OR48) as in Y7:
+the cases that QA's report names, the full `./check` at most once, S1109 once before the last
+promotion, and the live probe of Q10 (OR46(a)) unchanged.
+
+#### Z9 — Review round 6, AC consistency, the question, effort, checks
+
+**Review round 6.** The brief is Y8's with these changes. The open slugs are
+`cleanup-view-hides-present-skip-worktree-changes`,
+`cleanup-view-misses-account-attribute-selection-keys` and
+`cleanup-account-values-read-through-git-config-env`, by link to comment 7751474078 and with no
+summary. The links also name this addendum by commit and section. Z is read first, then Y where Z
+points. W1 items 1 and 2 and W3 are the tiers. Z3 is how a new source is placed: a source that Z3
+calls monotone is no defect; a source that hides a change that the account's own git shows is W1
+item 1 unless R18, R19 or R5 names it, and it must be shown on a fixture or by the data and the
+code path with line numbers (W3 item 3). The security trigger list applies. The untrusted input
+that is new is one flag per entry of a clone's own index copy, read as data; the account's values
+are read, never run, and no program is added to a view.
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and `out/issue-1065-body.md`. None is
+contradicted or narrowed. Point 1 adds a named keep for a part of a clone that the view cannot
+judge, as `unread:submodule` does; points 2 and 3 turn a `due` into a keep or into `dirty` only
+where the account's own git shows more, and a `dirty` into `due` only where that git reads the clone
+clean through the same carried value. AC1, AC4, AC6 and AC12 hold. AC10: [V] no script of this
+repository gives the pipeline clone of this item or the launcher's role clones a skip-worktree
+entry (Z1, Facts). [U] until the live probe of Q10: it reads the account's own configuration for
+`attr.tree` and `core.ignorecase`, which this step does not read.
+
+**Reserved for the maintainer (OR43): one question. The text takes A until it is answered, and the
+build does not depend on it.**
+- **Q1. R18's reach.** R18 (Decision 99 = A) accepts that the account's values are judged where
+  the reporter runs, and Y4's words name four keys. Z2 points 2 and 3 read two more account values
+  the same way. Options: (A) read R18 by its mechanism, so that it covers every account value that
+  the reporter reads [recommended]; (B) keep R18 at four keys and name the account's `attr.tree` and
+  `core.ignoreCase` in R19, which drops Z2 points 2 and 3 (no closure, no carry, no code).
+  Strongest argument against A: Decision 99 accepted R18 as written, and the maintainer did not see
+  these two keys. Strongest argument against B: it leaves two false-`due` paths that W3 item 3
+  puts in W1, so a round 6 may count again (the OR45 reply's reasoning for R19), and an account
+  with `attr.tree` is then not even kept.
+
+For the maintainer, not a request: Z2 point 2 makes the reporter unusable for an account that sets
+`attr.tree`, and says so in a note; Z2 point 1 keeps clones that the account's own git calls clean,
+at the cost of one look; Z3 is the closed form, and a Reviewer who finds a source that it lacks
+places it by the direction test.
+
+**Effort.** QA: medium (eleven arms; fixtures for a skip-worktree bit, an old-style sparse
+checkout, a role clone with the bit, an account `attr.tree` in three scopes, a clone `config`
+without `core.ignorecase`, and the selector of S1131's count). Developer: small (about 30 lines,
+one file, one segment with finding 2's fix). Reviewer: medium; W1 items 1 and 2 are the scope.
+
+**Falsifying check** (adds to (1)-(42)). The design is wrong if, on fixtures: (43) a clone whose
+index holds a skip-worktree entry reads `due`, whether it is a recorded clone, an unrecorded clone
+or a role clone (its holder lacks `role-clone:unread`), whatever the work tree holds, and whether
+the key is in the clone's `config`, in the account's file or nowhere; or a clone with no such entry
+reads `unread:skip-worktree` (Skip 1-5); (44) a view is read in a run whose account sets
+`attr.tree` in scope system, global or command, so that a clone reads `due` while the account's own
+status, reading another tree's attributes, prints ` M <file>` for a line-ending-only change; or a
+run is closed that no scope of the account causes (the key only in the reporter checkout's local
+scope, `GIT_ATTR_SOURCE` alone) (Tree 1, Tree 2); (45) a clone whose own `config` gives no
+`core.ignorecase` reads `due` while the account's own status prints ` M <file>` for a
+line-ending-only change and the only cause is an account `core.ignorecase=true` (scope system,
+global or command) that its view lacks; or a view takes the account's value where the clone's own
+`config` holds the key as a boolean (Case 1, Case 2); (46) a source that Z3 calls monotone is
+shown, on a fixture whose premise line is the account's own `git status --porcelain`, to make a
+view read `due` for a clone in which that git shows a file as modified or untracked.
+
+**Violated when** (adds to addenda 1-6). A clone is removed while its index holds a skip-worktree
+entry that its view could not judge; a view is read in a run whose account sets `attr.tree`; a
+clone whose own `config` gives no `core.ignorecase` is read with another reading of it than the
+account's own git has.
+
+Early signals: a clone with a skip-worktree entry that reads `due`; every repository of a run
+reading `unverifiable:git` with no failed scope probe (an account that sets `attr.tree`, as
+designed: the note names it); a view without the account's `core.ignorecase` where the account sets
+it and the clone's `config` is silent; a Review round 6 that counts under OR20 on a finding that Z3
+lists as monotone or that Z5 names as a residual.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
