@@ -458,14 +458,26 @@ def ledger_files(entries):
 
 # --------------------------------------------------------- credentials, env
 
+class SessionCopyLeft(Exception):
+    """A session copy of a credential that the sweep could not delete, after a launch that returned (A107
+    addendum 5 amendment 9 Y4): the operation ends `internal-error type=SessionCopyLeft`."""
+
+
 def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,
-                   visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
+                   where, visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
                    extra=None, sample_kind=None, artifacts=None, session=None):
-    """One contained session from directory creation to the credential sweep (E3)."""
+    """One contained session from directory creation to the credential sweep (E3) and its bookkeeping.
+
+    The one owner of the sweep (A107 addendum 5 amendment 9 Y6): `where` holds the ledger location keys of the
+    session (session, pair, slot, attempt). The sweep and its recording follow every injection, a launch that
+    raised included (Y1, Y2). While a launch's exception is in flight, a fault of the sweep or its recording
+    prints `sweep-error` and never replaces it (Y3). A copy left after a launch that returned raises
+    SessionCopyLeft once it is recorded (Y4)."""
     if session is None:
         session = CONT.Session(root, runtime, kind).create()
         CONT.write_fakes(session)
     session.visible_roots = list(visible)
+    returned = False
     try:
         env = session.environment(False, token=CONT.inject(session, creds))
         launch = ADP.Launch(kind, runtime, session, model, effort, instructions, prompt.encode("utf-8"), deadline,
@@ -473,19 +485,42 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
                             extra=extra)
         attempt = ADP.Attempt()
         timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+        returned = True
     finally:
         # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
         # credential outlives its launch (Review round 5 finding 2).
-        events = CONT.session_end(session, creds, run.home, ISSUE, run.scan)
-    return session, env, attempt, timed_out, events
+        try:
+            left = sweep_session(run, session, creds, where)
+        except Exception as exc:
+            if returned:
+                raise
+            # Y3: the launch's exception is the operation's fault; this one is reported beside it.
+            emit("sweep-error", type=CORE.type_name(exc))
+    if left:
+        raise SessionCopyLeft()
+    return session, env, attempt, timed_out
 
 
-def record_credential_events(run, events, **where):
-    for role, code in events:
-        run.append("credential-file", role=role, code=code, **where)
+def sweep_session(run, session, creds, where):
+    """The sweep (CONT.session_end) and its bookkeeping (A107 addendum 5 amendment 9 Y2): first the progress
+    lines, then one `credential-file` ledger entry per event with the location keys; a `left` entry also
+    carries `path`, the path its `credential-file-left` line prints. Returns whether a copy was left."""
+    events = CONT.session_end(session, creds, run.home, ISSUE, run.scan)
+    entries, left = [], False
+    for event in events:
+        role, code = event[0], event[1]
+        fields = dict(where, role=role, code=code)
         if code == "copy-back-failed":
             # A107 addendum 5 K8 AC10: a progress line, so the orchestrator can decide on a stop (MG9).
             emit("copy-back-failed", runtime="codex")
+        elif code == "left":
+            fields["path"] = os.path.relpath(CORE.resolved(event[2]), run.root)
+            emit("credential-file-left", runtime=session.runtime, path=fields["path"])
+            left = True
+        entries.append(fields)
+    for fields in entries:
+        run.append("credential-file", **fields)
+    return left
 
 
 # ------------------------------------------------------------- the scan set
@@ -851,24 +886,68 @@ def scan_canary_works(run):
     finally:
         remove_tree(scratch)
     found = False
-    unlisted = []
-
-    def not_listed(error):
-        # A directory the search cannot list is not searched, so the scan has not shown it clean (Review
-        # round 5 finding 1). A path that does not exist holds nothing to search.
-        if not isinstance(error, FileNotFoundError):
-            unlisted.append(error)
-
+    complete = True
     for root in (run.paths.evidence,) + tuple(j(run.repo, d) for d in (PUBLIC_DIR,) + FIXTURE_DIRS):
-        for folder, _dirs, names in os.walk(root, onerror=not_listed):
-            for name in names:
-                try:
-                    if run.scan.hit(CORE.read_bytes(j(folder, name))):
-                        CORE.announce_hit()
-                        found = True
-                except OSError:
-                    ok = False
-    return bool(ok) and not unlisted and not found, found
+        for data in p12g_entries(root.rstrip(os.sep)):
+            if data is None:
+                complete = False
+            elif run.scan.hit(data):
+                CORE.announce_hit()
+                found = True
+    return bool(ok) and complete and not found, found
+
+
+def p12g_entries(path):
+    """P12 (g)'s walk (A107 addendum 5 amendment 9 Y5), private to scan_canary_works: yields the bytes of every
+    regular file under `path`, and None for every entry it did not read. Each entry is classified without
+    following a link: a directory is listed and descended; a regular file is opened with O_NOFOLLOW and
+    O_NONBLOCK, and read only if fstat still shows a regular file; a link, of any target, and any other type
+    (a named pipe, a socket, a device) is unread, never followed or opened. A listing or open that fails for a
+    reason other than "does not exist" is unread; an entry that does not exist holds nothing to search."""
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return
+    except OSError:
+        yield None
+        return
+    if stat.S_ISDIR(mode):
+        try:
+            names = sorted(os.listdir(path))
+        except FileNotFoundError:
+            return
+        except OSError:
+            yield None
+            return
+        for name in names:
+            for data in p12g_entries(j(path, name)):
+                yield data
+    elif stat.S_ISREG(mode):
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return
+        except OSError:
+            yield None
+            return
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                data = None
+            else:
+                chunks = []
+                while True:
+                    chunk = os.read(fd, 1 << 20)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                data = b"".join(chunks)
+        except OSError:
+            data = None
+        finally:
+            os.close(fd)
+        yield data
+    else:
+        yield None
 
 
 def instructions_ok(repo):
@@ -924,11 +1003,11 @@ def op_preflight(args):
             continue
         for kind in ("baseline", "tool-path"):
             root = j(run.paths.sessions, "preflight", "p%d" % k, "%s-%s" % (rt, kind))
-            session, env, attempt, timed_out, events = launch_session(
+            session, env, attempt, timed_out = launch_session(
                 run, adapter, "preflight", rt, root, profile["runtime_id"], profile["effort"], None,
-                MINIMAL_PROMPT, 120, creds=creds, extra={"baseline": kind == "baseline"})
+                MINIMAL_PROMPT, 120, creds=creds, where={"session": "preflight"},
+                extra={"baseline": kind == "baseline"})
             sessions += 1
-            record_credential_events(run, events, session="preflight")
             returned = not timed_out and attempt.return_bytes is not None and attempt.exit_status == 0
             mark([rt], "P3", returned)
             problems = CONT.env_problems(env, rt)
@@ -1064,11 +1143,11 @@ def op_author(args):
     listing = "".join("- %s: %s\n" % (os.path.basename(v), v) for v in visible)
     instructions = CORE.read_bytes(j(run.repo, AUTHOR_BRIEF_REL))
     envelope = {"task": "describe", "ids": sorted(ids.values())}
-    _s, _env, attempt, timed_out, events = launch_session(
+    _s, _env, attempt, timed_out = launch_session(
         run, adapter, "author", AUTHOR["runtime"], root, AUTHOR["runtime_id"], AUTHOR["effort"], instructions,
-        AUTHOR_PROMPT.format(listing=listing), DEFAULT_DEADLINE, creds=run.creds, visible=visible, envelope=envelope,
+        AUTHOR_PROMPT.format(listing=listing), DEFAULT_DEADLINE, creds=run.creds,
+        where={"session": "author", "attempt": n}, visible=visible, envelope=envelope,
         extra={"ids": sorted(ids.values())}, session=session)
-    record_credential_events(run, events, session="author", attempt=n)
     disposition = ADP.disposition(attempt, timed_out, False, AUTHOR["runtime_id"])
     prefix = "author/a%d/" % n
     out = {prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "author", n))}
@@ -1743,10 +1822,10 @@ class Dispatcher(object):
             n = self.probes[runtime]
         root = j(self.run.paths.sessions, "availability", runtime)
         root = j(root, "q%d" % max(n, next_index(root, "q")))
-        _s, _e, attempt, _t, events = launch_session(
+        _s, _e, attempt, _t = launch_session(
             self.run, self.adapter, "availability", runtime, root, PROFILE[runtime]["runtime_id"],
-            PROFILE[runtime]["effort"], None, MINIMAL_PROMPT, 120, creds=self.run.creds)
-        record_credential_events(self.run, events, session="availability")
+            PROFILE[runtime]["effort"], None, MINIMAL_PROMPT, 120, creds=self.run.creds,
+            where={"session": "availability"})
         return bool(attempt.extra.get("limited"))
 
     def run_pair(self, position, sid, rep, b):
@@ -1863,12 +1942,11 @@ class Dispatcher(object):
         files = run.store({prefix + "envelope.json": CORE.dump_json(envelope)})
         run.append("dispatch", pair=b, slot=slot, attempt=n, files=files)
         prompt = REVIEW_PROMPT.format(corpus=corpus, envelope=json.dumps(envelope, sort_keys=True))
-        _s, _env, attempt, timed_out, events = launch_session(
+        _s, _env, attempt, timed_out = launch_session(
             run, self.adapter, "reviewer", slot, root, profile["runtime_id"], profile["effort"], self.instructions,
-            prompt, self.params["deadline_seconds"], creds=run.creds, visible=[corpus], slot=slot,
-            envelope=envelope, corpus_sha=sample["corpus_manifest_sha256"], sample_kind=sample["kind"],
-            artifacts=artifacts, session=session)
-        record_credential_events(run, events, pair=b, slot=slot, attempt=n)
+            prompt, self.params["deadline_seconds"], creds=run.creds, where={"pair": b, "slot": slot, "attempt": n},
+            visible=[corpus], slot=slot, envelope=envelope, corpus_sha=sample["corpus_manifest_sha256"],
+            sample_kind=sample["kind"], artifacts=artifacts, session=session)
         if attempt.started is None:
             # The Runner refused the launch after the stop: not a session (amendment 6 R3). No receipt, no
             # attempt files; its dispatch entry and envelope account for the dispatch.
@@ -2109,11 +2187,11 @@ class Grading(object):
                 stream.write(data)
         os.chmod(given, 0o500)
         rationale_sha = sha(projection["rationale"].encode("utf-8"))
-        _s, _env, attempt, timed_out, events = launch_session(
+        _s, _env, attempt, timed_out = launch_session(
             run, self.adapter, "grader", GRADER["runtime"], root, GRADER["runtime_id"], GRADER["effort"],
             self.instructions, GRADE_PROMPT.format(input=given, corpus=corpus), self.deadline, creds=run.creds,
-            visible=[corpus, given], envelope={"task": "grade"}, rationale_sha=rationale_sha, session=session)
-        record_credential_events(run, events, session="grader")
+            where={"session": "grader"}, visible=[corpus, given], envelope={"task": "grade"},
+            rationale_sha=rationale_sha, session=session)
         disposition = ADP.disposition(attempt, timed_out, False, GRADER["runtime_id"])
         out = {rel_prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "grader", 0))}
         if attempt.return_bytes is not None:
