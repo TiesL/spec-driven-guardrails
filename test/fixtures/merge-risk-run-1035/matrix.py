@@ -3804,53 +3804,384 @@ def s1097(runner):
            "AC10: no entry of the run branch's ledger records copy-back-failed for the file role codex-auth")
     store_lock_identity(runner)
     launch_error_after_injection(runner)
+    claude_launch_error(runner)
+    sweep_error_beside_launch_fault(runner)
+    unread_session_copy(runner)
+    copy_back_refused_after_launch_error(runner)
+    session_copy_left(runner, True)
+    session_copy_left(runner, False)
+    refreshed_login_after_launch_error(runner)
+
+
+# #1074 piece A (A107 addendum 5 amendment 9 Y1-Y4, Y6): the sweep after a launch that raised after the injection.
+# The fault is the offline Adapter's launch fault (seam.md section 3); its fault record proves that the session had
+# the store's credential when the launch raised (#1074 AC5). Each arm reports its own problems and returns, so one
+# arm's red never hides another's.
+COPY_NAMES = ("auth.json", ".credentials.json")
+FAULT_TYPE = "OfflineLaunchFault"
+
+
+def launch_fault(lab, kind, runtime, at):
+    """seam.md section 3 `launch_fault`: every launch of this kind and runtime raises at `at`."""
+    lab.script["launch_fault"] = [{"kind": kind, "runtime": runtime, "at": at}]
+
+
+def fault_records(lab):
+    """The offline Adapter's fault records, `<observe_dir>/fault-<n>.json` (seam.md section 3), in order."""
+    found = []
+    if os.path.isdir(lab.observe):
+        for name in os.listdir(lab.observe):
+            m = re.match(r"fault-([0-9]+)\.json\Z", name)
+            if m:
+                found.append((int(m.group(1)), rj(j(lab.observe, name))))
+    return [rec for _, rec in sorted(found, key=lambda x: x[0])]
+
+
+def after_injection(lab, arm, kind, runtime, at, r):
+    """#1074 AC5: the arm's launch fault was placed, and its fault record shows that the session had the store's
+    credential when its launch raised (`credential` matches). Returns the record, or None after a problem line. With
+    no record the offline Adapter raised nothing, so no launch raised after the injection; with another `credential`
+    the launch raised before the runner gave the session the store's credential, so the arm shows no sweep of an
+    injected copy. Neither is ever a pass."""
+    recs = [x for x in fault_records(lab) if (x.get("kind"), x.get("runtime"), x.get("at")) == (kind, runtime, at)]
+    if not recs:
+        problem("#1074 %s: no fault record of a %s %s launch at %s, so the offline Adapter's launch fault (seam.md "
+                "section 3) raised nothing and no launch raised after the injection: %s"
+                % (arm, runtime, kind, at, r.brief()))
+        return None
+    if recs[0].get("credential") != "matches":
+        problem("#1074 AC5 %s: the faulted %s %s launch's fault record has credential %s, not matches: the launch "
+                "raised before the session had the store's credential, so the arm shows no sweep after an injection"
+                % (arm, runtime, kind, recs[0].get("credential")))
+        return None
+    return recs[0]
+
+
+def fault_where(rec):
+    """The ledger location keys of a faulted reviewer launch, from its session directory (seam.md section 3)."""
+    m = re.search(r"/pairs/([0-9a-f]{12})/(claude|codex)/a([0-9]+)$", rec.get("session_dir") or "")
+    return {"pair": m.group(1), "slot": m.group(2), "attempt": int(m.group(3))} if m else None
+
+
+def run_dir_ledger(lab):
+    """Every entry of the run directory's own ledger, `<run-dir>/evidence/ledger.jsonl`, that parses."""
+    path = j(lab.run_dir, "evidence", "ledger.jsonl")
+    out = []
+    if os.path.isfile(path):
+        for line in rb(path).split(b"\n")[:-1]:
+            try:
+                out.append(json.loads(line.decode("utf-8")))
+            except ValueError:
+                continue
+    return out
+
+
+def swept(lab, role, code, where):
+    """Whether the run directory's ledger has a `credential-file` entry with this role and code at these keys."""
+    return bool(where) and any(
+        e.get("kind") == "credential-file" and e.get("role") == role and e.get("code") == code
+        and all(e.get(k) == v for k, v in where.items()) for e in run_dir_ledger(lab))
+
+
+def session_copies(lab):
+    return sorted(os.path.relpath(p, lab.run_dir) for p in files_under(lab.run_dir, skip_git=False)
+                  if os.path.basename(p) in COPY_NAMES)
+
+
+def launch_fault_reported(r, arm):
+    """#1074 AC1 (Y3): the operation ends non-zero, and its one internal-error names the launch's fault."""
+    types = [d.get("type") for d in r.all("internal-error")]
+    expect(r.rc != 0 and types == [FAULT_TYPE] and not r.has("run-complete"),
+           "#1074 AC1 (Y3) %s: the operation did not exit non-zero with internal-error type=%s, the launch's fault, "
+           "as its one internal-error (internal-error types: %s): %s"
+           % (arm, FAULT_TYPE, ", ".join(str(t) for t in types) or "none", r.brief()))
+
+
+def faulted_lab(tag, runner):
+    """A lab through `plan` and its preflight. The second pair's Claude reviewer drifts (S1095 (b)), so a `run` whose
+    launch fault does not raise stops at the second pair instead of running all 87."""
+    lab = Lab(tag, runner)
+    lab.setup()
+    lab.prepare()
+    lab.plant_at(2, "claude", DRIFT)
+    return lab
+
+
+def first_codex_watch(lab, action):
+    """Runs action(observation) when the first pair's Codex reviewer starts (Watch)."""
+    tail = "/pairs/%s/codex/a1" % blind(lab.manifest["order"]["seed"], *lab.order()[0])
+    return Watch(lab, lambda o: o.get("kind") == "reviewer" and o.get("session_dir", "").endswith(tail), action)
 
 
 def launch_error_after_injection(runner):
-    """(i) Review round 5 on PR #1067 finding 2 `handled-launch-error-leaves-codex-session-login` (class code; A107
-    addendum 1 E3: the session's own auth.json is deleted at session end, whatever ends it; addendum 5 K8 AC14;
-    amendment 4 P4). A lab through `plan`. Before `run`, the offline Adapter's state file,
-    `<run-dir>/state/offline-adapter.json`, is a directory, so a reviewer launch fails inside the Adapter when it
-    counts the launch: after the runner has given the session its credential (the Codex session a copy of the
-    store's auth.json) and before any child starts. The slot thread's failure is handled: `run` ends with
-    internal-error. Then no session's auth.json and no file holding a value of the store's Codex login is left in
-    the run directory (quarantine/ included), and the store's codex/auth.json is unchanged. If a reviewer child
-    started, or `run` reached no launch at all (no availability session), the fault was not placed between the
-    injection and the child, and the arm reports a setup problem, never a pass."""
-    i = Lab("s1097i", runner)
-    i.setup()
-    i.prepare()
+    """(i) Review round 5 on PR #1067 finding 2 `handled-launch-error-leaves-codex-session-login`, reworked onto the
+    launch fault for #1074 AC1, AC4, AC5 (A107 addendum 5 amendment 9 Y1-Y3; addendum 1 E3; K8 AC14). A lab through
+    `plan`. Every Codex reviewer launch raises `before-child`: after the Adapter read the session's credential,
+    before any child starts. `run` ends non-zero with `internal-error type=OfflineLaunchFault` as its one
+    internal-error. The fault record has `credential` matches. No child of the faulted session started. No
+    `auth.json` or `.credentials.json` and no file holding a value of the store's Codex login is left in the run
+    directory (quarantine/ included), the store's codex/auth.json is unchanged, and the run directory's ledger has
+    a `credential-file` entry `codex-auth-session-copy` `deleted` with the faulted launch's pair, slot and attempt."""
+    i = faulted_lab("s1097i", runner)
     auth = j(i.store, "codex", "auth.json")
     keep = rb(auth)
-    state = j(i.run_dir, "state", "offline-adapter.json")
-    if os.path.lexists(state):
-        os.remove(state)
-    os.makedirs(state, 0o700)
-    before = len(i.obs("reviewer"))
-    try:
-        r = i.execute(want=None)
-    finally:
-        if os.path.isdir(state) and not os.path.islink(state):
-            shutil.rmtree(state)
-    started = len(i.obs("reviewer")) - before
-    if started or not i.obs("availability"):
-        problem("setup (i): with the Adapter's state file a directory, %d reviewer child(ren) started and %d "
-                "availability session(s) ran, so no launch failed between the credential injection and the child: %s"
-                % (started, len(i.obs("availability")), r.brief()))
+    launch_fault(i, "reviewer", "codex", "before-child")
+    r = i.execute(want=None)
+    rec = after_injection(i, "(i)", "reviewer", "codex", "before-child", r)
+    if rec is None:
         return
-    expect(r.rc != 0 and r.has("internal-error") and not r.has("run-complete"),
-           "round 5 finding 2 (AC14): run did not end non-zero with internal-error after a reviewer launch failed "
-           "before its child started: %s" % r.brief())
+    expect(not [o for o in i.obs("reviewer") if o.get("session_dir") == rec.get("session_dir")],
+           "#1074 (i) seam: the Codex reviewer launch that raised before-child has an observation record, so its "
+           "child started")
+    launch_fault_reported(r, "(i)")
     expect(rb(auth) == keep, "round 5 finding 2 (E3): the store's codex/auth.json changed after a reviewer launch "
            "failed before its child started")
-    left = sorted(os.path.relpath(p, i.run_dir) for p in files_under(i.run_dir, skip_git=False)
-                  if os.path.basename(p) == "auth.json")
-    expect(not left, "round 5 finding 2 (E3): %d auth.json file(s) left under the run directory after a Codex reviewer "
-           "launch failed after its credential was injected and before its child started: %s"
+    left = session_copies(i)
+    expect(not left, "round 5 finding 2 (E3; #1074 AC1): %d session credential file(s) left under the run directory "
+           "after a Codex reviewer launch raised after its credential was injected and before its child started: %s"
            % (len(left), ", ".join(left[:3])))
     held = hits(i.run_tree_blobs(skip_quarantine=False), all_forms(list(i.canary["codex"].values())))
     expect(not held, "round 5 finding 2 (E3): %d file(s) of the run directory hold a value of the store's Codex login "
            "after a Codex reviewer launch failed before its child started: %s" % (len(held), ", ".join(held[:3])))
+    expect(swept(i, "codex-auth-session-copy", "deleted", fault_where(rec)),
+           "#1074 AC4 (Y2) (i): the run directory's ledger has no credential-file entry codex-auth-session-copy "
+           "deleted with the faulted launch's pair, slot and attempt, although its launch raised and its copy was "
+           "deleted")
+
+
+def claude_launch_error(runner):
+    """(i2) #1074 AC1, AC4, AC5 for a Claude session (amendment 9 Y1-Y3). A lab through `plan`. The first pair's
+    Claude reviewer writes `.credentials.json` (`write_credentials_file`), and every Claude reviewer launch raises
+    `after-child`: after the child exited and its stream was read. `run` ends with the launch's fault, the fault
+    record has `credential` matches, the faulted session's child started (it has an observation record), no
+    `auth.json` or `.credentials.json` remains under the run directory, and the run directory's ledger has a
+    `credential-file` entry `claude-credentials-file` `unexpected-credential-file` with the launch's keys."""
+    c = faulted_lab("s1097i2", runner)
+    order = c.order()
+    c.plant_at(1, "claude", dict(c.default_behavior(order[0][0], "claude"), write_credentials_file=True))
+    launch_fault(c, "reviewer", "claude", "after-child")
+    r = c.execute(want=None)
+    rec = after_injection(c, "(i2)", "reviewer", "claude", "after-child", r)
+    if rec is None:
+        return
+    expect(any(o.get("session_dir") == rec.get("session_dir") for o in c.obs("reviewer")),
+           "#1074 (i2) seam: the Claude reviewer launch that raised after-child has no observation record, so its child "
+           "never started and wrote no .credentials.json")
+    launch_fault_reported(r, "(i2)")
+    left = session_copies(c)
+    expect(not left, "#1074 AC1 (i2): %d session credential file(s) left under the run directory after a Claude reviewer "
+           "launch raised after its child wrote .credentials.json: %s" % (len(left), ", ".join(left[:3])))
+    expect(swept(c, "claude-credentials-file", "unexpected-credential-file", fault_where(rec)),
+           "#1074 AC4 (Y2) (i2): the run directory's ledger has no credential-file entry claude-credentials-file "
+           "unexpected-credential-file with the faulted launch's pair, slot and attempt")
+
+
+def sweep_error_beside_launch_fault(runner):
+    """(i3) #1074 AC1's "reported as well" (amendment 9 Y2, Y3). A lab after fetch. The run directory's ledger is a
+    directory, so every append fails. The Codex preflight session raises `before-child`. Claude preflight sessions,
+    which come first, return and hold no credential file, so they record nothing. The Codex session's sweep deletes
+    its copy and cannot record that. `preflight` prints `sweep-error`, ends with the launch's fault as its one
+    internal-error, and leaves no session credential file."""
+    p = Lab("s1097i3", runner)
+    p.setup()
+    p.fetch()
+    launch_fault(p, "preflight", "codex", "before-child")
+    ledger_unwritable(p)
+    r = p.op("preflight", "--run-dir", p.run_dir, *p.adapter, want=None)
+    if after_injection(p, "(i3)", "preflight", "codex", "before-child", r) is None:
+        return
+    launch_fault_reported(r, "(i3)")
+    expect(r.has("sweep-error"),
+           "#1074 AC1 (Y3) (i3): with the run directory's ledger unwritable, the sweep of the Codex preflight session "
+           "that raised could not be recorded, and preflight printed no sweep-error beside the launch's fault: %s"
+           % r.brief())
+    left = session_copies(p)
+    expect(not left, "#1074 AC1 (i3): %d session credential file(s) left under the run directory after the Codex "
+           "preflight session raised with the ledger unwritable: %s" % (len(left), ", ".join(left[:3])))
+
+
+def unread_session_copy(runner):
+    """(i4) #1074 AC2, AC4 (amendment 9 Y1: the read fails, so `unread`, and the deletion still runs). A lab through
+    `plan`. The first pair's Codex reviewer sleeps 4 s, and every Codex reviewer launch raises `after-child`. When
+    its observation record appears, the test sets the session's `auth.json` to mode 0000. Then `run` ends with the
+    launch's fault, the copy is deleted, and the run directory's ledger has `codex-auth-session-copy` `unread` and
+    `deleted` with the launch's keys. A user that reads a file at mode 0000 (root) places no fault: setup problem."""
+    u = faulted_lab("s1097i4", runner)
+    order = u.order()
+    u.plant_at(1, "codex", dict(u.default_behavior(order[0][0], "codex"), sleep_seconds=4))
+    launch_fault(u, "reviewer", "codex", "after-child")
+    seen = {}
+
+    def lock_out(o):
+        path = j(o["env_paths"]["CODEX_HOME"], "auth.json")
+        os.chmod(path, 0)
+        seen["readable"] = os.access(path, os.R_OK)
+
+    watch = first_codex_watch(u, lock_out)
+    try:
+        r = u.execute(want=None)
+    finally:
+        placed = watch.done()
+    if not placed or seen.get("readable", True):
+        problem("setup (i4): the first pair's Codex reviewer never started, or its auth.json still reads at mode 0000, "
+                "so no read of the session copy failed: %s" % r.brief())
+        return
+    rec = after_injection(u, "(i4)", "reviewer", "codex", "after-child", r)
+    if rec is None:
+        return
+    launch_fault_reported(r, "(i4)")
+    where = fault_where(rec)
+    expect(swept(u, "codex-auth-session-copy", "unread", where),
+           "#1074 AC2 (Y1) (i4): the session's auth.json did not read, and the run directory's ledger has no "
+           "credential-file entry codex-auth-session-copy unread with the faulted launch's keys")
+    expect(swept(u, "codex-auth-session-copy", "deleted", where) and not session_copies(u),
+           "#1074 AC2 (Y1) (i4): after the read of the session's auth.json failed, the copy was not deleted, or the "
+           "ledger has no codex-auth-session-copy deleted entry with the faulted launch's keys (left: %s)"
+           % (", ".join(session_copies(u)) or "none"))
+
+
+def copy_back_refused_after_launch_error(runner):
+    """(i5) #1074 AC2, AC3's failure variant, AC4 (amendment 9 Y1, Y2; #1059 AC10 as S1097 (v)). A lab through
+    `plan`. The first pair's Codex reviewer refreshes its login to fresh canaries and sleeps 6 s, and every Codex
+    reviewer launch raises `after-child`. When its observation record appears, the store's `codex/` is set to mode
+    0500, so the copy-back fails; 0700 is restored after `run`. Then `run` prints `copy-back-failed runtime=codex`
+    and ends with the launch's fault; the store's codex/auth.json is the complete login it held; no session
+    credential file and no refreshed value is left in the run directory (quarantine/ included); and the run
+    directory's ledger has `codex-auth` `copy-back-failed` and `codex-auth-session-copy` `deleted` with the
+    launch's keys."""
+    v = faulted_lab("s1097i5", runner)
+    vauth, codex_dir = j(v.store, "codex", "auth.json"), j(v.store, "codex")
+    keep = rb(vauth)
+    renewed = new_login()
+    v.all_canaries.append({"claude": "cnry-unused-" + secrets.token_hex(8), "codex": renewed})
+    order = v.order()
+    v.plant_at(1, "codex", dict(v.default_behavior(order[0][0], "codex"), refresh_auth=auth_bytes(renewed).decode(),
+                                sleep_seconds=6))
+    launch_fault(v, "reviewer", "codex", "after-child")
+    watch = first_codex_watch(v, lambda o: os.chmod(codex_dir, 0o500))
+    try:
+        r = v.execute(want=None)
+    finally:
+        placed = watch.done()
+        os.chmod(codex_dir, 0o700)
+    if not placed:
+        problem("setup (i5): the first pair's Codex reviewer never started, so the store's codex/ was not made "
+                "read-only: %s" % r.brief())
+        return
+    rec = after_injection(v, "(i5)", "reviewer", "codex", "after-child", r)
+    if rec is None:
+        return
+    launch_fault_reported(r, "(i5)")
+    expect(r.has("copy-back-failed", runtime="codex"),
+           "#1074 AC4 (Y2) (i5): run did not print copy-back-failed runtime=codex when the store refused the refreshed "
+           "login of a launch that raised: %s" % r.brief())
+    try:
+        whole = json.loads(rb(vauth).decode("utf-8"))
+    except (OSError, ValueError):
+        whole = None
+    expect(whole is not None and rb(vauth) == keep,
+           "#1074 AC3 (#1059 AC10) (i5): the store's codex/auth.json is not the previous complete login after the "
+           "copy-back of a launch that raised failed")
+    left = session_copies(v)
+    expect(not left, "#1074 AC2 (i5): %d session credential file(s) left under the run directory after the copy-back "
+           "of a launch that raised failed: %s" % (len(left), ", ".join(left[:3])))
+    expect(not hits(v.run_tree_blobs(skip_quarantine=False), all_forms(list(renewed.values()))),
+           "#1074 AC2 (i5): the refreshed login's values are in a file of the run directory after the copy-back of a "
+           "launch that raised failed")
+    where = fault_where(rec)
+    expect(swept(v, "codex-auth", "copy-back-failed", where) and swept(v, "codex-auth-session-copy", "deleted", where),
+           "#1074 AC4 (Y2) (i5): the run directory's ledger lacks codex-auth copy-back-failed or "
+           "codex-auth-session-copy deleted with the faulted launch's pair, slot and attempt")
+
+
+def session_copy_left(runner, faulted):
+    """(i6) with a launch fault, (i7) without: #1074 AC2, AC4 (amendment 9 Y1, Y2, Y4). A lab through `plan`. The
+    first pair's Codex reviewer sleeps 4 s; in (i6) every Codex reviewer launch raises `after-child`. When its
+    observation record appears, the test puts a non-empty directory in the place of the session's `auth.json`, so
+    no unlink can remove it, the parent at 0700 included (any OS). Then `run` prints `credential-file-left
+    runtime=codex path=<the copy's path relative to the run directory>`, the run directory's ledger has
+    `codex-auth-session-copy` `left` with the launch's keys, and `run` exits non-zero: (i6) with the launch's fault as
+    its one internal-error, (i7) with `internal-error type=SessionCopyLeft`."""
+    arm = "(i6)" if faulted else "(i7)"
+    d = faulted_lab("s1097i6" if faulted else "s1097i7", runner)
+    order = d.order()
+    d.plant_at(1, "codex", dict(d.default_behavior(order[0][0], "codex"), sleep_seconds=4))
+    if faulted:
+        launch_fault(d, "reviewer", "codex", "after-child")
+    seen = {}
+
+    def wall_in(o):
+        path = j(o["env_paths"]["CODEX_HOME"], "auth.json")
+        os.remove(path)
+        os.mkdir(path, 0o700)
+        wb(j(path, "kept"), b"a file that keeps this directory non-empty\n")
+        seen["rel"] = os.path.relpath(os.path.realpath(path), os.path.realpath(d.run_dir))
+        seen["session_dir"] = o.get("session_dir")
+
+    watch = first_codex_watch(d, wall_in)
+    try:
+        r = d.execute(want=None)
+    finally:
+        placed = watch.done()
+    if not placed or "rel" not in seen:
+        problem("setup %s: the first pair's Codex reviewer never started, so no undeletable copy was put in place: %s"
+                % (arm, r.brief()))
+        return
+    if faulted:
+        rec = after_injection(d, arm, "reviewer", "codex", "after-child", r)
+        if rec is None:
+            return
+        launch_fault_reported(r, arm)
+        where = fault_where(rec)
+    else:
+        types = [x.get("type") for x in r.all("internal-error")]
+        expect(r.rc != 0 and types == ["SessionCopyLeft"] and not r.has("run-complete"),
+               "#1074 AC2 (Y4) (i7): with no launch fault and a session copy the runner could not delete, run did not "
+               "exit non-zero with internal-error type=SessionCopyLeft (internal-error types: %s): %s"
+               % (", ".join(str(t) for t in types) or "none", r.brief()))
+        where = fault_where({"session_dir": seen["session_dir"]})
+    expect(r.has("credential-file-left", runtime="codex", path=seen["rel"]),
+           "#1074 AC2 (Y2, Y4) %s: run did not print credential-file-left runtime=codex path=%s for the session copy it "
+           "could not delete (printed: %s)"
+           % (arm, seen["rel"], ", ".join(str(x.get("path")) for x in r.all("credential-file-left")) or "none"))
+    expect(swept(d, "codex-auth-session-copy", "left", where),
+           "#1074 AC4 (Y2) %s: the run directory's ledger has no credential-file entry codex-auth-session-copy left with "
+           "the launch's pair, slot and attempt" % arm)
+
+
+def refreshed_login_after_launch_error(runner):
+    """(i8) #1074 AC3, AC4 (amendment 9 Y1 step 2; K8 AC10). A lab through `plan`. The first pair's Codex reviewer
+    refreshes its login to fresh canaries, and every Codex reviewer launch raises `after-child`. Then `run` ends with
+    the launch's fault; the store's codex/auth.json is the refreshed login and the earlier login is the one file in
+    codex/superseded/, as after a launch that returns; no session credential file is left; and the run directory's
+    ledger has `codex-auth` `copied-back` and `codex-auth-previous` `superseded` with the launch's keys. A regression
+    guard: the runner at #1074's base copies back in its `finally` already."""
+    f = faulted_lab("s1097i8", runner)
+    auth = j(f.store, "codex", "auth.json")
+    keep = rb(auth)
+    fresh = new_login()
+    f.all_canaries.append({"claude": "cnry-unused-" + secrets.token_hex(8), "codex": fresh})
+    f.provider["codex"]["valid"].append(fresh["access_token"])
+    order = f.order()
+    f.plant_at(1, "codex", dict(f.default_behavior(order[0][0], "codex"), refresh_auth=auth_bytes(fresh).decode()))
+    launch_fault(f, "reviewer", "codex", "after-child")
+    r = f.execute(want=None)
+    rec = after_injection(f, "(i8)", "reviewer", "codex", "after-child", r)
+    if rec is None:
+        return
+    launch_fault_reported(r, "(i8)")
+    sup = j(f.store, "codex", "superseded")
+    olds = [rb(j(sup, n)) for n in os.listdir(sup)] if os.path.isdir(sup) else []
+    expect(rb(auth) == auth_bytes(fresh) and olds == [keep],
+           "#1074 AC3 (i8): after a Codex launch that refreshed its login and raised, the store's codex/auth.json is not "
+           "the refreshed login with the earlier login as the one file in codex/superseded/")
+    left = session_copies(f)
+    expect(not left, "#1074 AC1 (i8): %d session credential file(s) left under the run directory after a Codex launch "
+           "that refreshed its login raised: %s" % (len(left), ", ".join(left[:3])))
+    where = fault_where(rec)
+    expect(swept(f, "codex-auth", "copied-back", where) and swept(f, "codex-auth-previous", "superseded", where),
+           "#1074 AC4 (Y2) (i8): the run directory's ledger lacks codex-auth copied-back or codex-auth-previous "
+           "superseded with the faulted launch's pair, slot and attempt")
 
 
 def store_lock_identity(runner):
@@ -4034,6 +4365,7 @@ def s1098(runner):
     store_change_between_operations(runner)
     hit_then_write_failure(runner)
     preflight_unenumerated_evidence(runner)
+    p12g_completeness(runner)
 
 
 def preflight_unenumerated_evidence(runner):
@@ -4079,12 +4411,154 @@ def preflight_unenumerated_evidence(runner):
     expect(not authorizing, "round 5 finding 1 (P12 (g); AC22): with a directory of the run's existing evidence at mode "
            "0000, which holds the store's Claude token, preflight left an authorizing entry (all_shown true, %s) "
            "although P12 (g) could not list that directory: %s" % (", ".join(str(a) for a in authorizing), r.brief()))
+    # #1074 AC12 (`s1098-g3-accepts-unrelated-preflight-failure`): the absence of an authorizing entry holds for any
+    # failure, so the call must show P12 (g)'s own verdict: not-shown for both runtimes, and no internal-error.
+    p12g_not_shown(r, "(g3)", "a directory of the run's existing evidence at mode 0000")
     before = len(t.obs())
     r = t.op("preflight", "--run-dir", t.run_dir, *t.adapter, want=None)
     started = len(t.obs()) - before
     expect(r.rc != 0 and r.has("credential-hit") and r.has("revoke-due") and not started,
            "round 5 finding 1 (control; P12 (g), R1): with the evidence directory's access restored, preflight did not "
            "exit non-zero with credential-hit and revoke-due before any session (%d started): %s" % (started, r.brief()))
+
+
+# #1074 piece B (A107 addendum 5 amendment 9 Y5): P12 (g) prints `shown` only after it read every entry under its
+# roots, follows no link and opens no entry that is not a regular file.
+P12G_PUBLIC_ROOTS = (os.path.dirname(MANIFEST_REL), QA_DIR + "/descriptions", QA_DIR + "/real-prs")
+P12G_LIMIT = 120
+
+
+def p12g_not_shown(r, tag, label):
+    """P12 (g)'s own verdict: the call exits non-zero, prints not-shown item=P12g for both runtimes and no
+    internal-error, so an unrelated failure before P12 (g)'s verdict never passes (#1074 AC12)."""
+    missing = [rt for rt in RUNTIMES if not r.has("not-shown", item="P12g", runtime=rt)]
+    expect(r.rc != 0 and not missing and not r.has("internal-error"),
+           "#1074 %s: with %s, preflight did not exit non-zero with not-shown item=P12g for both runtimes and no "
+           "internal-error (exit %s; not-shown P12g missing for %s): %s"
+           % (tag, label, r.rc, ", ".join(missing) or "none", r.brief()))
+
+
+def ledger_count(lab):
+    return len(run_dir_ledger(lab))
+
+
+def authorizing_since(lab, n_before):
+    return [e.get("record") for e in run_dir_ledger(lab)[n_before:]
+            if e.get("kind") == "preflight" and e.get("all_shown") is True]
+
+
+def bounded_op(lab, limit, *args):
+    """Lab.op with the arm's own time limit (#1074 AC8). The runner starts in a new session, so its process group is
+    the one this test started; past the limit the test kills that group by its id (MG9: only by a pid or group the
+    test started, never by name or pattern) and returns None."""
+    if not (os.path.isfile(lab.runner) and os.access(lab.runner, os.X_OK)):
+        raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `%s` cannot run" % args[0])
+    lab.write_script()
+    proc = subprocess.Popen([lab.runner] + [str(a) for a in args], cwd=lab.base, stdin=subprocess.DEVNULL,
+                            env=lab.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        stdout, stderr = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        proc.communicate()
+        return None
+    lab.last_stderr = stderr
+    return Out(proc.returncode, lab.closed(args[0], stdout, stderr))
+
+
+def p12g_completeness(runner):
+    """#1074 AC6, AC7, AC8 (amendment 9 Y5). A lab after fetch, both store values readable; one `preflight` per
+    state, each state removed after its call:
+    (g5) control, AC6: the run clone's public directory and both fixture directories do not exist, which is the
+         state after fetch. P12 (g) is shown for both runtimes: a root that does not exist holds nothing to search.
+    (g4) AC6: a file `<run-dir>/evidence/unread-g4.txt` holds the store's Claude token at mode 0000. P12 (g) is
+         not-shown, with no internal-error, and the call leaves no authorizing entry. Control: at mode 0600, the
+         call exits non-zero with credential-hit and revoke-due.
+    (g6) AC7: `<run-dir>/evidence/linked-g6` is a link to the store's directory, which holds the Claude token outside
+         the roots. (g7) AC7: `<run-dir>/evidence/linked-g7.txt` is a link to the store's Claude token file. In each,
+         P12 (g) is not-shown with no internal-error, the call prints no credential-hit (a link is never followed)
+         and leaves no authorizing entry. Control: a regular copy of the token file there gives credential-hit and
+         revoke-due.
+    (g8) AC8: `<run-dir>/evidence/pipe-g8` is a named pipe with no writer. `preflight` ends within the arm's own
+         limit (P12G_LIMIT s), with P12 (g) not-shown, no internal-error and no authorizing entry. Past the limit the
+         test kills the process group it started.
+    A user that reads a file at mode 0000 (root) places no fault in (g4): setup problem."""
+    t = Lab("s1098g4", runner)
+    t.setup()
+    t.fetch()
+    ev = j(t.run_dir, "evidence")
+    token = j(t.store, "claude-oauth-token")
+    preflight = lambda: t.op("preflight", "--run-dir", t.run_dir, *t.adapter, want=None)
+
+    present = [d for d in P12G_PUBLIC_ROOTS if os.path.lexists(j(t.repo, d))]
+    if present:
+        problem("setup (g5): after fetch the run clone already has %s, so no P12 (g) root was absent"
+                % ", ".join(present))
+    else:
+        r = preflight()
+        missing = [rt for rt in RUNTIMES if not r.has("shown", item="P12g", runtime=rt)]
+        expect(not missing, "#1074 AC6 (g5, control): with the run clone's public directory and fixture directories "
+               "absent, which hold nothing to search, preflight did not show P12g for %s: %s"
+               % (", ".join(missing), r.brief()))
+
+    unread = j(ev, "unread-g4.txt")
+    wb(unread, ("notes: %s\n" % t.canary["claude"]).encode("ascii"), 0)
+    if os.access(unread, os.R_OK):
+        problem("setup (g4): this user reads a file at mode 0000, so no file under the evidence was unreadable")
+    else:
+        n = ledger_count(t)
+        r = preflight()
+        p12g_not_shown(r, "AC6 (Y5) (g4)", "a file of the run's existing evidence at mode 0000 that holds the store's "
+                       "Claude token")
+        expect(not authorizing_since(t, n), "#1074 AC6 (g4): with a file of the run's existing evidence at mode 0000, "
+               "preflight left an authorizing entry (all_shown true): %s" % r.brief())
+    os.chmod(unread, 0o600)
+    r = preflight()
+    expect(r.rc != 0 and r.has("credential-hit") and r.has("revoke-due"),
+           "#1074 AC6 (g4, control): with the evidence file at mode 0600, preflight did not exit non-zero with "
+           "credential-hit and revoke-due: %s" % r.brief())
+    os.remove(unread)
+
+    for arm, name, target, kind in (("(g6)", "linked-g6", t.store, "a directory"),
+                                    ("(g7)", "linked-g7.txt", token, "a file")):
+        link = j(ev, name)
+        os.symlink(target, link)
+        n = ledger_count(t)
+        try:
+            r = preflight()
+        finally:
+            os.remove(link)
+        label = "a link under the run's evidence to %s outside the roots that holds the store's Claude token" % kind
+        p12g_not_shown(r, "AC7 (Y5) " + arm, label)
+        expect(not r.has("credential-hit"), "#1074 AC7 (Y5) %s: with %s, preflight printed credential-hit: P12 (g) "
+               "followed the link and read outside its roots" % (arm, label))
+        expect(not authorizing_since(t, n), "#1074 AC7 %s: with %s, preflight left an authorizing entry (all_shown "
+               "true): %s" % (arm, label, r.brief()))
+    copy = j(ev, "copied-g7.txt")
+    wb(copy, rb(token), 0o600)
+    r = preflight()
+    os.remove(copy)
+    expect(r.rc != 0 and r.has("credential-hit") and r.has("revoke-due"),
+           "#1074 AC7 (g7, control): with a regular copy of the store's Claude token file under the run's evidence, "
+           "preflight did not exit non-zero with credential-hit and revoke-due: %s" % r.brief())
+
+    fifo = j(ev, "pipe-g8")
+    os.mkfifo(fifo, 0o600)
+    n = ledger_count(t)
+    try:
+        r = bounded_op(t, P12G_LIMIT, "preflight", "--run-dir", t.run_dir, *t.adapter)
+    finally:
+        os.remove(fifo)
+    if r is None:
+        problem("#1074 AC8 (Y5) (g8): with a named pipe that has no writer under the run's evidence, preflight did not "
+                "end within %d s; the test killed the process group it started" % P12G_LIMIT)
+        return
+    p12g_not_shown(r, "AC8 (Y5) (g8)", "a named pipe that has no writer under the run's evidence")
+    expect(not authorizing_since(t, n), "#1074 AC8 (g8): with a named pipe under the run's evidence, preflight left an "
+           "authorizing entry (all_shown true): %s" % r.brief())
 
 
 def scan_set_incomplete(runner):
