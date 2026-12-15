@@ -1143,10 +1143,12 @@ def op_plan(args):
     author = load_state(run.paths, "author")
     if not author or not author.get("accepted"):
         raise Refused("author-missing")
+    # Amendment 4 P2 (#1079 AC6): the store refusal writes nothing, so it comes before the drift check's
+    # fetch; with both, scan-set-incomplete wins over delivered-drift.
+    scan_gate(run)
     if delivered_drift(repo, UNCHANGED + QA_FILES + RUNNER_FILES):
         raise Refused("delivered-drift")
     run.set_private(private)
-    scan_gate(run)
     oracle = read_repo_json(repo, ORACLE_REL)
     lab = ensure_lab(run)
     texts = author["accepted"]["texts"]
@@ -1942,7 +1944,12 @@ def op_run(args):
                 main.get(rel) is not None and sha(main[rel]) != digest):
             raise Refused("delivered-drift")
     book = Book(run.entries())
-    if any(s.get("reason") == "profile-drift" for s in book.stops):
+    # A107 D4 (#1079 AC1): any profile drift the ledger records refuses a resume: a run's stop, a pair's
+    # pair-unrun reason (X1 publishes it there even when another stop came first) or a receipt.
+    if (any(s.get("reason") == "profile-drift" for s in book.stops)
+            or "profile-drift" in book.unrun.values()
+            or any(r.get("disposition") == "profile-drift"
+                   for rs in book.receipts.values() for r in rs)):
         raise Refused("profile-drift")
     if not preflight_gate(book):
         raise Refused("preflight-not-shown")
