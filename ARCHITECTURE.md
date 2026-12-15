@@ -25482,7 +25482,13 @@ events are recorded, for a launch that raised as for one that returned.
   `credential-file-left runtime=<r> path=<path relative to the run
   directory>` (Y4);
 - then one `credential-file` ledger entry per event, with the location keys
-  that the caller passes (session, pair, slot, attempt), as today.
+  that the caller passes (session, pair, slot, attempt), as today. A `left`
+  entry also carries `path`: the same path, relative to the run directory,
+  that its `credential-file-left` line prints. No other code carries `path`.
+  Reason: the ledger outlives the terminal, so the maintainer's list (Y4)
+  must not depend on the progress lines alone. The path is a name the runner
+  chose under its own run directory; it holds no credential value and is
+  scanned with the entry, as every ledger append is (W1 item 2).
 
 This narrows amendment 6 R4 for this case only. A ledger append that fails is
 still a fault in the run's private directory (R4): the progress lines are
@@ -25500,6 +25506,21 @@ sweep or its recording is the operation's fault, as today. Reason: Python
 lets an exception raised in a `finally` replace the one in flight, so the
 `finally` body must be guarded; and the launch's fault is the cause, the
 sweep's a consequence.
+
+Where Y3 holds: at `launch_session`. The launch's exception leaves it
+unreplaced. From there the operation handles that exception as today. In
+`run`, a worker's exception reaches `Dispatcher.fail`, which keeps the first
+thread failure's type, and the main thread appends `stop` to the ledger before
+it prints `internal-error` (`merge-risk-run:1700-1709`). If that append fails,
+its `OSError` ends the operation and `internal-error` names it. That is a
+fault in the run's own private directory, so it stays under amendment 6 R4's
+"Not guaranteed"; R4 is not widened, and the `stop` append is not guarded.
+The exit is non-zero either way, the sweep ran, and its progress lines and
+`sweep-error` line were printed before it. Likewise, in `run`, a failure of
+another thread recorded before the launch's keeps its place as the first
+failure (addendum 5 K8 AC14). Reason: guarding every append after a launch
+fault would move R4's line for one type name, while the maintainer's
+decision (P3) is the same for both. (QA finding 1 on #1074.)
 
 **Y4 — A deletion the operating system refuses (question 3).** The runner
 prints `credential-file-left` with the path (Y2), records `left` in the
@@ -25610,9 +25631,12 @@ added to the runner.
   - a session copy of a credential remains after its launch, and no
     `credential-file-left` line names it;
   - an operation whose launch raised names another fault than the launch's
-    in `internal-error`;
+    in `internal-error`, while no append to its run directory failed after
+    the launch raised and no other thread's failure was recorded first (Y3);
   - a raised launch's sweep events are not in the ledger, while no append
     failed;
+  - a `left` ledger entry has no `path`, or a path other than its
+    `credential-file-left` line's (Y2);
   - P12 (g) prints `shown` while an entry under its roots was not read;
   - P12 (g) opens a link or an entry that is not a regular file, or waits
     on one.
