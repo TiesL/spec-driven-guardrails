@@ -70,7 +70,8 @@
 #      that label as given, telling a scope by no other means: no read with --local or --worktree, no read of extensions.worktreeConfig. The account's value is that of the
 #      last record labeled system, global or command, and its label is the scope that Z11 needs. A record labeled local or worktree is this checkout's own and never counts,
 #      so this checkout's own configuration is invisible to every verdict and closure (the direction test), whatever its value holds. The output is split at NUL only, never
-#      at a byte a value can hold. No value (nov) is exactly: a read that fails, a malformed record, or a winner that holds a control character.
+#      at a byte a value can hold. No value (nov) is exactly: a read that fails (a capture file that cannot be opened included: git is then never started, and the
+#      shell's status 1 is not git's "no such key"), a malformed record, or a winner that holds a control character.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
 # note or an `unverifiable:` reason, and the run ends result=incomplete.
@@ -493,12 +494,15 @@ acct_read() { # key [git-config-option] -> $ar_st: unset (no scope of the accoun
   # through agit, prints each value that git read as its scope label, a NUL, the value and a NUL (git states the scope: nothing here derives it). The account's
   # value is the last record labeled system, global or command; a record labeled local or worktree is this checkout's own and never counts, whatever its value holds,
   # whether extensions.worktreeConfig is on and whatever the command scope says of it. The output is split at NUL only, never at a byte a value can hold. nov is
-  # exactly: the read fails (an exit above 1, a value that does not fit the type), a record is malformed (a label that is none of the five, or no value), or the
-  # winner holds a control character. The probe of rule X (config --show-scope on the view) is the one per run that S1131 counts; these calls run in this
-  # checkout, never on a view.
-  local f="$box/acct.v" rc s='' v
+  # exactly: the read fails (the capture file cannot be opened, so git is never started; an exit above 1; a value that does not fit the type), a record is malformed
+  # (a label that is none of the five, or no value), or the winner holds a control character. The probe of rule X (config --show-scope on the view) is the one per
+  # run that S1131 counts; these calls run in this checkout, never on a view.
+  local f="$box/acct.v" rc s='' v ran=no
   ar_st='unset'; ar_val=''; ar_scope=''
-  agit config -z --show-scope ${2:+"$2"} --get-all "$1" > "$f" 2>/dev/null; rc=$?
+  # A redirection that fails ends the command with status 1 and starts nothing, and status 1 is also what `git config --get-all` ends with for a key that no scope sets.
+  # The group runs in this shell, so `ran` shows whether the open succeeded and git was started: only a git that was started can say that the key is unset.
+  { ran=yes; agit config -z --show-scope ${2:+"$2"} --get-all "$1"; } > "$f" 2>/dev/null; rc=$?
+  [ "$ran" = yes ] || { ar_st=nov; return 0; }   # the open of the capture file failed: this is no answer of git, so no key is shown to be unset
   case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
   while IFS= read -r -d '' s; do
     IFS= read -r -d '' v || { s=x; break; }   # a label without its value (or an unfinished one)
