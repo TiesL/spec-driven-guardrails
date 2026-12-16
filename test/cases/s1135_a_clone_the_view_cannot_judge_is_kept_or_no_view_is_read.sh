@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in any form) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), the account's `core.ignorecase` crosses where the clone's own configuration gives none, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`)
+# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; the Architect's ruling on QA's design question, check (47))
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -22,9 +22,10 @@
 #     Tree 1  the account sets attr.tree (to refs/remotes/origin/main, whose tree holds no attributes) in its global file, in a system file (GIT_CONFIG_SYSTEM), in scope
 #             command (GIT_CONFIG_COUNT) and as an empty value: both recorded clones read `keep ... unverifiable:git` (the holder also `unverifiable:role-clone`), the
 #             unrecorded clone's evidence lists unverifiable:git, the run is incomplete with no due line, standard error names attr.tree; an unrecorded clone alone ends
-#             nothing: the run is complete (the line of advice is no note, and a note ends a run incomplete); the variant "a key with no value" is dropped where the
-#             account's own git dies on it (git 2.4x: `fatal: bad config variable 'attr.tree'` from every command that reads the configuration, `git rev-parse` too, so the
-#             reporter ends at `not inside a git checkout` before it reads anything, nothing is judged and nothing is removed) and it runs, as one more form, where it does not;
+#             nothing: the run is complete (the line of advice is no note, and a note ends a run incomplete); the form "a key with no value" is built where the account's own
+#             git survives it (Z2 point 2 and Z7 Tree 1 as corrected by amendment 1, Z14 item 2) and dropped where that git dies on it (on QA's git: `error: missing value for
+#             'attr.tree'` from every command that reads the configuration, `git rev-parse` too, so the reporter ends at `not inside a git checkout` before it reads anything,
+#             nothing is judged and nothing is removed: it fails closed);
 #     Tree 2  controls, green: the same account without the key; the key only in the reporter checkout's own local configuration; GIT_ATTR_SOURCE alone (naming HEAD, which
 #             resolves in every fixture clone): all due, complete.
 #   Case arms (Z2 point 3; the conversion fixture of S1134: blob LF, crlf.txt CRLF only; HOME/.config/git/attributes holds `* text eol=lf` and `*.TXT -text`; the clone's own
@@ -33,8 +34,24 @@
 #             expected `keep ... dirty` (a view that matches case-sensitively converts, finds the file equal to its blob and reads due);
 #     Case 2  controls, green: the clone's own core.ignorecase=false against the account's true, in scope global and in scope system (its owner's git reads false: nothing
 #             printed, due; a build that overrides the clone's own value is red); the account silent, with the reporter checkout's own configuration silent and with it holding
-#             core.ignorecase=true; the account's false. In scope command the sibling has no premise: git lets a command-line value win over the clone's own, so its owner's git
-#             matches *.TXT too and prints ` M crlf.txt`; that arm prints information only (the account's status and the verdict of this run), see the report.
+#             core.ignorecase=true; the account's false. In scope command the sibling is no control: git lets a command-line value win over the clone's own, see Cmd 1.
+#   Cmd arms, the last of the case (amendment 1 of addendum 7, Z11 and Z15, check (47); one pair in GIT_CONFIG_COUNT, set for the reporter's run and for the premise only; git reads the
+#   command line after every file, so a clone's own boolean loses to it: the view takes the account's command-scope value first, the clone's own second):
+#     Cmd 1   red: the clone's own core.ignorecase=false against the account's true in scope command, the attributes of Case 1: premise ` M crlf.txt` (its owner's git reads true,
+#             matches *.TXT and converts nothing; the sibling that Case 1's scope command leaves out, in a run of its own), expected `keep ... dirty`; a view that keeps the clone's own
+#             false converts and reads due;
+#     Cmd 2   red, the mirror: the clone's own core.ignorecase=true against the account's false in scope command. (a) the attributes of Case 1: premise nothing (`*.TXT` does not match
+#             crlf.txt, `* text eol=lf` converts), expected due; a view that keeps the clone's own true reads `keep ... dirty`, a false keep. (b) the attributes `*.TXT text eol=lf`
+#             alone: premise ` M crlf.txt` (no pattern matches, nothing converts), expected `keep ... dirty`; a view that keeps the clone's own true converts and reads due, a false due.
+#             Controls, green (the account silent, the same clone): (a) ` M crlf.txt`, `keep ... dirty`; (b) nothing, due;
+#     Cmd 3   red, expected `keep ... dirty` (the model of S1113 arm 7, where the account holds no command value and the clone reads due): core.filemode, the clone's own false against the
+#             account's true, a mode-only change (`chmod +x`), premise ` M f`; core.symlinks, the clone's own false (a clone made with -c core.symlinks=false), a symlink checked out as a
+#             file, the account's true, premise ` T lnk`; each with a sibling whose own value agrees with the account's (green control, the same premise, `keep ... dirty`);
+#             core.precomposeunicode has no status oracle on every platform (only a git that is built to precompose reads it): the arm pins the configuration that the view holds. The
+#             case puts a shim over the fixture's git (viewcfg_on) that saves the configuration of every view at each call that names one, and the arm asks git what that file reads
+#             for the key, as for the account's own git (`git config --get` in the clone, in the reporter's environment: the premise). Red: the clone's own true against the account's
+#             false, the clone's own false against the account's true, and a clone whose own config is silent against the account's false (its value is the account's); green, the
+#             account silent: the clone's own true, the clone's own false and a clone with no value (the view holds the clone's own value, or none).
 #   GIT_CONFIG arms (finding `cleanup-account-values-read-through-git-config-env`, class code; the legacy variable is read by `git config` alone and by no other command):
 #     GC 1    red: GIT_CONFIG names an empty file; the account's global file sets core.excludesFile (a file that does not name scratch.md) and core.autocrlf=true, and
 #             HOME/.config/git/ignore names scratch.md: the account's own git reads no default ignore file and converts, so scratch.md is `?? ` (keep ... dirty) and the
@@ -42,10 +59,16 @@
 #     GC 2    controls, GREEN AT THIS HEAD: GIT_CONFIG names a file that sets core.excludesFile (to a file that names scratch.md) and core.autocrlf=true, and the account's own files are
 #             silent: the account's own git reads none of it, so both clones read keep ... dirty. They are green because `git config --local` is refused while GIT_CONFIG is set (the
 #             case prints its exit status), so acct_read's check of the reporter checkout's scope turns the value into "no value" before it crosses; they go red under a reader that
-#             takes the value of the GIT_CONFIG file as the account's (git gives that file the scope `command`).
-# Not asserted: a row of Z3 that is called monotone; assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the
-# key it names; a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place); whether
-# this git clears the skip-worktree bit of a present file under `status`, whether it knows attr.tree and GIT_ATTR_SOURCE (information, the verdicts do not depend on it).
+#             takes the value of the GIT_CONFIG file as the account's (git gives that file the scope `command`);
+#     GC 3    control, GREEN AT THIS HEAD (it guards the command-scope read of Z11 against the same trap): GIT_CONFIG names a file that sets core.ignorecase=false, the clone's own is
+#             true, the attributes of Case 1, the account's own files and command scope silent: its owner's git ignores the variable, reads the clone's own true, matches *.TXT and
+#             converts nothing (premise ` M crlf.txt`), so the clone reads `keep ... dirty`; a reader that takes the file's value as the account's command scope reads false,
+#             converts and says due.
+# Not asserted: a row of Z3 that is called monotone, the account's command scope above a clone's own core.excludesFile, core.attributesFile, core.autocrlf or core.eol included
+# (Z12's third row: monotone, R19, R5); assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the key it names;
+# a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place); a `-c` on a typed call
+# and a command value that is not a boolean (Z14: accepted behavior); the order of the lines of a view's config (the arms ask git what it reads); core.precomposeunicode by status;
+# whether this git clears the skip-worktree bit of a present file under `status`, whether it knows attr.tree and GIT_ATTR_SOURCE (information, the verdicts do not depend on it).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -176,11 +199,56 @@ info_status() { # arm clone -> the premise line, as information only
   local got; got="$(own_status "$2")"
   echo "S1135 premise ($1): the account's own git status in $(basename "$2") prints '$(flat "$got")'"
 }
-info_line() { # arm clone -> information only: what the account's own git prints in the clone, and the verdict that this run gave it (a failure only when the clone has no verdict line)
-  local got l; got="$(own_status "$2")"
-  rr_one "$2" "S1135 $1" || return 0
-  l="${line//"$W"/…}"
-  echo "S1135 information ($1): the account's own git status in $(basename "$2") prints '$(flat "$got")', and the report says: ${l%% item=*}"
+own_bool() { # clone key -> what the account's own git reads for core.<key> in the clone, in the reporter's environment: true, false or <none> (the premise of an arm that has no status oracle)
+  local kv v; local -a e
+  e=("HOME=$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0)
+  while IFS= read -r kv; do e+=("$kv"); done < <(acct_vars)
+  v="$(env "${e[@]}" "$G" -C "$1" config --type=bool --get "core.$2" 2>/dev/null)"
+  printf '%s' "${v:-<none>}"
+}
+own_set() { # clone key value|unset -> the clone's own config gives core.<key> as that boolean, or none
+  local want="$3"; [ "$want" != unset ] || want=''
+  if [ "$3" = unset ]; then "$G" config --file "$1/.git/config" --unset "core.$2" 2>/dev/null   # status 5 where it gave none
+  else "$G" config --file "$1/.git/config" "core.$2" "$3" || fail "S1135 — the fixture could not write core.$2 into the config of $(basename "$1")"; fi
+  [ "$("$G" config --file "$1/.git/config" --get "core.$2" 2>/dev/null)" = "$want" ] || fail "S1135 — fixture: the own config of $(basename "$1") does not give core.$2 '${want:-<none>}'"
+}
+# The view's configuration is read where it can be seen: a shim over the fixture's git (viewcfg_on) saves the config of a view at each call that names one (--git-dir and --work-tree,
+# as the reporter's vg does), under the work tree it reads. It runs the fixture's shim after that, so every other log and mode is as before. Pure shell builtins, as the shim itself.
+view_cfg() { printf '%s/viewcfg/%s' "$FIX" "${1//\//%}"; }   # the file that holds the configuration of the view that last read the clone (its path, / written as %)
+viewcfg_on() {
+  mkdir -p "$FIX/viewcfg"; rm -f "$FIX/viewcfg"/*
+  mv "$W/bin/git" "$W/bin/git-fixture" || fail "S1135 — fixture: the git shim could not be moved aside"
+  cat > "$W/bin/git" <<'SHIM'
+#!/usr/bin/env bash
+s_gd=''; s_wt=''; s_prev=''
+for s_a in "$@"; do
+  case "$s_a" in --git-dir=*) s_gd="${s_a#--git-dir=}" ;; --work-tree=*) s_wt="${s_a#--work-tree=}" ;; esac
+  [ "$s_prev" != --git-dir ] || s_gd="$s_a"
+  [ "$s_prev" != --work-tree ] || s_wt="$s_a"
+  s_prev="$s_a"
+done
+if [ -n "$s_gd" ] && [ -n "$s_wt" ] && [ -f "$s_gd/config" ]; then
+  while IFS= read -r s_l || [ -n "$s_l" ]; do printf '%s\n' "$s_l"; done < "$s_gd/config" > "$RR726_FIXTURE/viewcfg/${s_wt//\//%}"
+fi
+exec "$RR_W/bin/git-fixture" "$@"
+SHIM
+  chmod +x "$W/bin/git"
+}
+viewcfg_off() { rm -f "$W/bin/git"; mv "$W/bin/git-fixture" "$W/bin/git"; }
+judge_view() { # arm clone key want desc -> the premise (what the account's own git reads for core.<key> in the clone), then a failure unless git reads the same value from the configuration that the view had
+  local arm="$1" c="$2" k="$3" want="$4" desc="$5" f own got all
+  own="$(own_bool "$c" "$k")"
+  echo "S1135 premise ($arm): the account's own git reads core.$k '$own' in $(basename "$c")"
+  if [ "$own" != "$want" ]; then
+    fail "S1135 — premise broken ($arm): the account's own git reads core.$k as '$own' in $(basename "$c"), not '$want': the arm proves nothing about the view"
+    return 0
+  fi
+  f="$(view_cfg "$c")"
+  if [ ! -f "$f" ]; then fail "S1135 — fixture ($arm): the git shim saved no configuration of a view that read $(basename "$c"), so the arm cannot judge"; return 0; fi
+  all="$("$G" config --file "$f" --type=bool --get-all "core.$k" 2>/dev/null | tr '\n' ' ')"; all="${all% }"
+  got="$("$G" config --file "$f" --type=bool --get "core.$k" 2>/dev/null)"; got="${got:-<none>}"
+  echo "S1135 view: the view of $(basename "$c") holds core.$k '${all:-<none>}', git reads '$got'"
+  [ "$got" = "$want" ] || fail "S1135 $arm: $desc — expected core.$k '$want' in the view, git reads '$got' (its lines: ${all:-<none>})"
 }
 judge() { # arm clone want premise desc -> the premise line, then the verdict: want is due, dirty (keep ... dirty) or keep:<reason> (keep with that reason); premise INFO asserts nothing about it
   local arm="$1" c="$2" want="$3" prem="$4" desc="$5" got tok
@@ -216,6 +284,7 @@ ev_has() { # path token desc -> a failure unless the evidence line of the unreco
 # --- the data: published branches ----------------------------------------------------------------------------------------------------------------
 # plain: the base (one tracked file, f). skip: docs/x.md, docs/y.md and other/z.md. conv: crlf.txt (LF endings in the blob). tree: crlf.txt and a tracked .gitattributes
 # that holds `*.txt text`, so that a view that reads the work tree's attributes converts a CRLF file and reads it clean, while another tree's attributes do not.
+# link: a tracked symbolic link, lnk, to f (a clone made with core.symlinks=false checks it out as a file).
 SEED="$(rr_clone_in "$W/seedx" s)"
 BASE_SHA="$(rr_head "$SEED")"
 seed_branch() { "$G" -C "$SEED" checkout -q "$BASE_SHA" 2>/dev/null && "$G" -C "$SEED" checkout -q -B "$1" 2>/dev/null; }   # a new branch off the base commit, checked out
@@ -225,7 +294,9 @@ if rr_push_ref "$SEED" wip/726-s-plain "$BASE_SHA" \
     && seed_branch b-conv && printf 'a\nb\n' > "$SEED/crlf.txt" \
     && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "conversion data" && rr_push_ref "$SEED" wip/726-s-conv \
     && seed_branch b-tree && printf 'a\nb\n' > "$SEED/crlf.txt" && printf '*.txt text\n' > "$SEED/.gitattributes" \
-    && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "conversion data and a text rule" && rr_push_ref "$SEED" wip/726-s-tree; then :
+    && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "conversion data and a text rule" && rr_push_ref "$SEED" wip/726-s-tree \
+    && seed_branch b-link && ln -s f "$SEED/lnk" \
+    && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "a symbolic link" && rr_push_ref "$SEED" wip/726-s-link; then :
 else fail "S1135 — the fixture could not publish the branches"; fi
 
 # --- Skip arms, run 1: an account that says nothing about sparse checkout --------------------------------------------------------------------------
@@ -353,14 +424,11 @@ for sc in global system command; do
     system) A_SYS="$A_HOME/system.cfg"; "$G" config --file "$A_SYS" core.ignorecase true ;;
     command) A_CNT="core.ignorecase=true" ;;
   esac
-  begin_run "c1$sc"; mkconv "c1$sc-silent"; c1="$p"; mkconv "c1$sc-false" false; c2="$p"
+  begin_run "c1$sc"; mkconv "c1$sc-silent"; c1="$p"
+  [ "$sc" = command ] || { mkconv "c1$sc-false" false; c2="$p"; }   # in scope command the sibling is no control: git reads a command-line value after the clone's own (Cmd 1, last)
   run_ok "Case 1 ($sc)"
   judge "Case 1 (scope $sc)" "$c1" dirty ' M crlf.txt' "the account's core.ignorecase=true ($sc) is the only reason why its own git matches *.TXT and converts nothing: the view must read the pattern as it does"
-  if [ "$sc" = command ]; then   # git's order of the scopes puts a command-line value after the clone's own: its owner's git reads true, so there is no premise to hold (a note for the report, no assertion)
-    info_line "Case 2, scope command (the clone's own core.ignorecase=false against the account's true: no control, git lets the command-line value win)" "$c2"
-  else
-    judge "Case 2 control (the clone's own core.ignorecase=false against the account's true, scope $sc)" "$c2" due '' "the clone's own value wins: its owner's git reads false, matches *, converts and reads the file clean"
-  fi
+  [ "$sc" = command ] || judge "Case 2 control (the clone's own core.ignorecase=false against the account's true, scope $sc)" "$c2" due '' "the clone's own value wins: its owner's git reads false, matches *, converts and reads the file clean"
 done
 mc_orig="$("$G" -C "$MAIN" config --local --get core.ignorecase 2>/dev/null)"   # what the reporter checkout's own config holds: git clone wrote true on a case-insensitive volume
 acct c2n; case_attrs
@@ -401,8 +469,84 @@ run_ok "GC 2"
 judge "GC 2 control, green at this head (GIT_CONFIG names a file that sets core.excludesFile; the account's own files are silent)" "$c1" dirty '?? scratch.md' "the account's own git never reads the file that GIT_CONFIG names: scratch.md is untracked for it"
 judge "GC 2 control, green at this head (GIT_CONFIG names a file that sets core.autocrlf=true; the account's own files are silent)" "$c2" dirty ' M crlf.txt' "the account's own git never reads the file that GIT_CONFIG names: the CRLF-only file is modified for it"
 
+# --- Cmd arms: the account's command scope above a clone's own boolean (A108 addendum 7, amendment 1: Z11, Z15; check (47)) --------------------------------------------------------
+# Git reads the command line (GIT_CONFIG_COUNT, -c) after every file, so a command-scope value beats the clone's own config; the view takes each of the four booleans of P2 point 2 from the
+# account's command-scope value first and from the clone's own config second. The pair is set for the reporter's run and for the premise alone (acct_vars: one pair, as in Case 1): the clones are
+# made without it. These arms come last, so that the end of a long log shows every one of them. A sibling whose own value agrees with the account's, or an account with no command value, is a control.
+case_attrs_tc() { mkdir -p "$A_HOME/.config/git"; printf '*.TXT text eol=lf\n' > "$A_HOME/.config/git/attributes"; }   # one pattern, which matches crlf.txt where core.ignorecase=true and turns a conversion on
+acct cmd1; case_attrs; A_CNT="core.ignorecase=true"
+begin_run cmd1; mkconv cmd1-false false; c1="$p"
+run_ok "Cmd 1"
+judge "Cmd 1 (own ignorecase=false, account true)" "$c1" dirty ' M crlf.txt' "its owner's git reads the command-line true and converts nothing; a view that keeps the clone's own false converts: a false due"
+acct cmd2a; case_attrs; A_CNT="core.ignorecase=false"
+begin_run cmd2a; mkconv cmd2a-true true; c1="$p"
+run_ok "Cmd 2 (a)"
+judge "Cmd 2 (a) (own ignorecase=true, account false)" "$c1" due '' "its owner's git reads the command-line false and converts; a view that keeps the clone's own true does not: a false keep"
+acct cmd2ac; case_attrs
+begin_run cmd2ac; mkconv cmd2ac-true true; c1="$p"
+run_ok "Cmd 2 (a) control"
+judge "Cmd 2 (a) control (account silent, own ignorecase=true)" "$c1" dirty ' M crlf.txt' "no command value: its owner's git reads the clone's own true, matches *.TXT and converts nothing"
+acct cmd2b; case_attrs_tc; A_CNT="core.ignorecase=false"
+begin_run cmd2b; mkconv cmd2b-true true; c1="$p"
+run_ok "Cmd 2 (b)"
+judge "Cmd 2 (b) (own ignorecase=true, account false, *.TXT text eol=lf alone)" "$c1" dirty ' M crlf.txt' "its owner's git reads the command-line false: nothing converts; a view that keeps the clone's own true converts: a false due"
+acct cmd2bc; case_attrs_tc
+begin_run cmd2bc; mkconv cmd2bc-true true; c1="$p"
+run_ok "Cmd 2 (b) control"
+judge "Cmd 2 (b) control (account silent, own ignorecase=true)" "$c1" due '' "no command value: its owner's git reads the clone's own true, matches *.TXT and converts the file clean"
+# core.filemode and core.symlinks, with the status oracle (the models: the clones fm-off and sy-off of S1113 arm 7, where the account holds no command value and the clone reads due).
+acct cmd3f; A_CNT="core.filemode=true"
+begin_run cmd3f
+mkrec cmd3f-off wip/726-s-plain; c1="$p"; own_set "$c1" filemode false; chmod +x "$c1/f"
+mkrec cmd3f-on wip/726-s-plain; c2="$p"; own_set "$c2" filemode true; chmod +x "$c2/f"
+run_ok "Cmd 3 core.filemode"
+judge "Cmd 3 filemode (own false, account true, a mode-only change)" "$c1" dirty ' M f' "its owner's git reads the command-line true and sees the change of mode; the view keeps the clone's own false"
+judge "Cmd 3 filemode control (own true, account true)" "$c2" dirty ' M f' "both read true: the view sees the change of mode"
+acct cmd3s; A_CNT="core.symlinks=true"
+begin_run cmd3s
+mkrec cmd3s-off wip/726-s-link -c core.symlinks=false; c1="$p"; own_set "$c1" symlinks false
+[ -f "$c1/lnk" ] && [ ! -L "$c1/lnk" ] || fail "S1135 — fixture: lnk of cmd3s-off is not checked out as a file under core.symlinks=false"
+mkrec cmd3s-on wip/726-s-link; c2="$p"; own_set "$c2" symlinks true; rm -f "$c2/lnk"; printf 'f' > "$c2/lnk"
+[ -f "$c2/lnk" ] && [ ! -L "$c2/lnk" ] || fail "S1135 — fixture: lnk of cmd3s-on is not a file"
+run_ok "Cmd 3 core.symlinks"
+judge "Cmd 3 symlinks (own false, account true, a symlink checked out as a file)" "$c1" dirty ' T lnk' "its owner's git reads the command-line true and sees the change of type; the view keeps the clone's own false"
+judge "Cmd 3 symlinks control (own true, account true, the link replaced by a file)" "$c2" dirty ' T lnk' "both read true: the view sees the change of type"
+# core.precomposeunicode has no status oracle on every platform (only a git that is built to precompose reads it): the arm asks what git reads from the configuration that the view had (viewcfg_on
+# saves it at each call that names a view), against what the account's own git reads for the key in the clone (the premise). A view holds the clone's own line and then the command-scope line,
+# or no line; the value that counts is the one that git reads from it, the last.
+viewcfg_on
+acct cmdpf; A_CNT="core.precomposeunicode=false"
+begin_run cmdpf
+mkrec cmdpf-true wip/726-s-plain; c1="$p"; own_set "$c1" precomposeunicode true
+mkrec cmdpf-none wip/726-s-plain; c2="$p"; own_set "$c2" precomposeunicode unset
+run_ok "Cmd 3 core.precomposeunicode (the account's false)"
+judge_view "Cmd 3 precomposeunicode (own true, account false)" "$c1" precomposeunicode false "its owner's git reads the command-line false; the view keeps the clone's own true"
+judge_view "Cmd 3 precomposeunicode (own silent, account false)" "$c2" precomposeunicode false "its owner's git reads the command-line false whatever the clone's own config holds"
+acct cmdpt; A_CNT="core.precomposeunicode=true"
+begin_run cmdpt
+mkrec cmdpt-false wip/726-s-plain; c1="$p"; own_set "$c1" precomposeunicode false
+run_ok "Cmd 3 core.precomposeunicode (the account's true)"
+judge_view "Cmd 3 precomposeunicode (own false, account true)" "$c1" precomposeunicode true "its owner's git reads the command-line true; the view keeps the clone's own false"
+acct cmdps
+begin_run cmdps
+mkrec cmdps-true wip/726-s-plain; c1="$p"; own_set "$c1" precomposeunicode true
+mkrec cmdps-false wip/726-s-plain; c2="$p"; own_set "$c2" precomposeunicode false
+mkrec cmdps-none wip/726-s-plain; c3="$p"; own_set "$c3" precomposeunicode unset
+run_ok "Cmd 3 core.precomposeunicode controls (the account silent)"
+judge_view "Cmd 3 precomposeunicode control (account silent, own true)" "$c1" precomposeunicode true "the clone's own value is the one that its owner's git reads, and the view holds it"
+judge_view "Cmd 3 precomposeunicode control (account silent, own false)" "$c2" precomposeunicode false "the clone's own value is the one that its owner's git reads, and the view holds it"
+judge_view "Cmd 3 precomposeunicode control (account silent, own silent)" "$c3" precomposeunicode '<none>' "no scope gives a value: its owner's git reads git's default, and the view holds no line"
+viewcfg_off
+# GC 3, the last of the GIT_CONFIG arms (it guards the command-scope read of Z11 against the trap of finding 2, so it stands with the Cmd arms): `git config --show-scope` gives the file that
+# GIT_CONFIG names the scope command (recalled), and the account's own git never reads it. A reader that takes its value as the account's command scope puts core.ignorecase=false above the clone's own true.
+acct gc3; case_attrs
+"$G" config --file "$A_HOME/gc3-config" core.ignorecase false; A_GCFG="$A_HOME/gc3-config"
+begin_run gc3; mkconv gc3-true true; c1="$p"
+run_ok "GC 3"
+judge "GC 3 control, green now (GIT_CONFIG file: ignorecase=false; own true)" "$c1" dirty ' M crlf.txt' "the account's own git never reads the file that GIT_CONFIG names: it reads the clone's own true and converts nothing (a reader that takes the file's false as the account's command scope converts and reads the file clean)"
+
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1135 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1135"
 leak_dir_empty "$LEAK" "S1135"
-echo "S1135: the case ran for $SECONDS seconds"
+echo "S1135: the case ran for $SECONDS seconds, $_test_failures assertions failed"
 test_done
