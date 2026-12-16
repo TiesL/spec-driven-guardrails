@@ -6270,9 +6270,10 @@ def tree_ends(runner):
     the group it started, no descendant runs. On the run branch: (a) and (c) are `returned` and keep a stream that
     holds their final event, (b) is `deadline`, (d) is `stopped`, kept, and ended after its 10 s grace (its wall time
     at least 9 s, under the 60 s it would sleep). Each attempt record has `processes.left` 0, and `processes.ended`
-    at least 1 for (a), (b) and (d), and for (c) summed over its pair (a stray is counted by the end that finds it,
-    note 1 C2). Each descendant ran in run's own process group. Without four descendant records, or with (d)'s not
-    ignoring SIGTERM, the arm reports a setup problem, never a pass."""
+    at least 1 for (b) and (d); for (a) exactly 1 on the Codex attempt and 0 on the Claude one, and for (c) exactly 1
+    summed over its pair (note 2 D1: each stray counted once; by its own session only when it holds that session's
+    pipes and the other end's are closed). Each descendant ran in run's own process group. Without four descendant
+    records, or with (d)'s not ignoring SIGTERM, the arm reports a setup problem, never a pass."""
     arm = "S1151 (a)-(d)"
     t = Lab("s1151a", runner, deadline=6)
     t.setup()
@@ -6332,12 +6333,20 @@ def tree_ends(runner):
             expect(ok, "#1096 AC1 %s: pair %d's %s attempt record has no processes {ended, left 0} (processes: %s)"
                    % (arm, n, slot, json.dumps(procs, sort_keys=True)))
             ended[(n, slot)] = procs.get("ended", 0) if ok else 0
-    for n in (1, 2, 4):
+    # Note 2 D1: a stray is counted once. Pair 1's descendant becomes a stray when its Codex session exits, and it
+    # holds that session's pipes; the pair's Claude session holds none and exits, so a Claude end that finds the
+    # stray first waits for the Codex end (rule 3). The Codex attempt counts it, whichever slot ends first. Pair 3's
+    # grandchild is a stray while its Codex session still runs, so either end may find it: only the pair's sum is fixed.
+    expect(ended[(1, "codex")] == 1 and ended[(1, "claude")] == 0,
+           "#1096 AC1 %s (note 2 D1): pair 1's descendant, which held its Codex session's pipes, is counted %d time(s) "
+           "by the Codex attempt record and %d by the Claude one; expected 1 and 0 (its own end counts it, once)"
+           % (arm, ended[(1, "codex")], ended[(1, "claude")]))
+    for n in (2, 4):
         expect(ended[(n, "codex")] >= 1, "#1096 AC1 %s: pair %d's Codex attempt record counts %d processes ended, "
                "though its descendant was ended" % (arm, n, ended[(n, "codex")]))
-    expect(ended[(3, "codex")] + ended[(3, "claude")] >= 1,
-           "#1096 AC1 %s: pair 3's attempt records count no process ended, though the Codex session's orphaned "
-           "grandchild was ended" % arm)
+    expect(ended[(3, "codex")] + ended[(3, "claude")] == 1,
+           "#1096 AC1 %s (note 2 D1): pair 3's attempt records count %d process(es) ended in sum; expected exactly 1, "
+           "the Codex session's orphaned grandchild, counted once" % (arm, ended[(3, "codex")] + ended[(3, "claude")]))
     for n in (1, 3):
         stream = files.get("pairs/%s/codex/a1/stream.jsonl" % bl[n - 1]) or b""
         expect(b'"type": "final"' in stream or b'"type":"final"' in stream,
@@ -6389,9 +6398,108 @@ def group_leads(runner):
     check("grade", ("grade", "--run-dir", g.run_dir) + tuple(g.adapter))
 
 
+# Note 2 D2 (the Developer's F1): a git first on the runner's PATH. For every call it records the push's scan mode,
+# what the git it stands for reads for C2's three keys under the environment it was given, and its arguments; then it
+# runs the real git unchanged.
+C2_GIT = """#!/bin/sh
+{
+  printf '%%s' "${CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED:-0}"
+  for k in gc.auto maintenance.auto core.fsmonitor; do
+    printf '|%%s=%%s' "$k" "$(%(git)s config --get "$k")"
+  done
+  printf '|%%s\\n' "$(printf '%%s ' "$@" | tr '\\n' ' ' | cut -c1-120)"
+} >> %(log)s
+exec %(git)s "$@"
+"""
+# The scan's stand-in for the same arm: the pre-push hook starts it as a child of the push, with the environment git
+# gives its hooks (a hook's own `git` is found in git's exec path, ahead of the lab's PATH, so C2_GIT does not see it).
+C2_SCAN = """#!/bin/sh
+{
+  printf 'scan'
+  for k in gc.auto maintenance.auto core.fsmonitor; do
+    printf '|%%s=%%s' "$k" "$(%(git)s config --get "$k")"
+  done
+  printf '|gitleaks %%s\\n' "$(printf '%%s ' "$@" | tr '\\n' ' ' | cut -c1-120)"
+} >> %(log)s
+exit 0
+"""
+C2_READS = ["gc.auto=0", "maintenance.auto=false", "core.fsmonitor=false"]
+C2_OPPOSITE = "'gc.auto'='1' 'maintenance.auto'='true' 'core.fsmonitor'='true'"
+LIB_GIT = "--no-optional-locks --literal-pathspecs -c core.fsmonitor=false "
+
+
+def c2_settings_win(runner):
+    """(f) note 2 D2 (the Developer's F1; note 1 C2). Every operation of a lab, `fetch` through `push` (the second
+    pair drifts, so `run` stops early), runs with GIT_CONFIG_PARAMETERS in its environment setting C2's three keys
+    to the opposite (gc.auto=1, maintenance.auto=true, core.fsmonitor=true), as a caller under `git -c` or a git alias
+    would pass it. A git first on the runner's PATH (C2_GIT) records what each git the runner starts reads for the
+    three keys, and the lab's scan stub (C2_SCAN), which the pre-push hook starts, records what a git reads in the
+    hook's environment: every one reads 0, false and false. The gits lib/merge-risk.py's own `git` starts in the
+    runner's process are left out (lib_git). Without a recorded git call of the runner's own, or without a scan
+    during `push`, the arm reports a setup problem, never a pass."""
+    arm = "S1151 (f)"
+    w = Lab("s1151f", runner)
+    w.setup()
+    log, wrapper = j(w.base, "git-calls.log"), j(w.bin, "git")
+    wb(wrapper, (C2_GIT % {"git": shq(REAL_GIT), "log": shq(log)}).encode("utf-8"), 0o755)
+    wb(j(w.bin, "gitleaks"), (C2_SCAN % {"git": shq(REAL_GIT), "log": shq(log)}).encode("utf-8"), 0o755)
+    extra = {"GIT_CONFIG_PARAMETERS": C2_OPPOSITE}
+    seen = {}
+
+    def calls():
+        return rb(log).decode("utf-8", "replace").splitlines() if os.path.exists(log) else []
+
+    def op(label, *args, **kw):
+        before = len(calls())
+        r = w.op(*args, env_extra=extra, **kw)
+        seen[label] = calls()[before:]
+        return r
+
+    try:
+        op("fetch", "fetch", "--run-dir", w.run_dir, "--repo", w.repo, "--offline-fetch", w.fetch_dir)
+        op("preflight", "preflight", "--run-dir", w.run_dir, *w.adapter, want=None)
+        op("author", "author", "--run-dir", w.run_dir, "--repo", w.repo, *w.adapter)
+        r = op("plan", "plan", "--run-dir", w.run_dir, "--repo", w.repo, "--private", w.private, "--concurrency", "1",
+               "--deadline-seconds", str(w.deadline), "--horizon-seconds", str(w.horizon))
+        w.manifest_sha = r.value("manifest", "sha256")
+        require(w.manifest_sha and os.path.isfile(j(w.repo, MANIFEST_REL)),
+                "setup %s: plan printed no manifest: %s" % (arm, r.brief()))
+        w.manifest = rj(j(w.repo, MANIFEST_REL))
+        w.samples = dict((s["id"], s) for s in w.manifest["samples"])
+        op("preflight-2", "preflight", "--run-dir", w.run_dir, *w.adapter, want=None)
+        w.plant_at(2, "claude", DRIFT)
+        r = op("run", "run", "--run-dir", w.run_dir, "--approved-sha256", w.manifest_sha, *w.adapter, want=None)
+        w.run_id = r.value("run-id", "id")
+        require(w.run_id, "setup %s: run printed no run-id: %s" % (arm, r.brief()))
+        op("seal", "seal", "--run-dir", w.run_dir)
+        op("push", "push", "--run-dir", w.run_dir)
+    finally:
+        os.remove(wrapper)
+    every = [c for label in sorted(seen) for c in seen[label]]
+    hook = [c for c in seen.get("push", []) if c.startswith("scan|")]
+    if not [c for c in every if not c.startswith("scan|") and not lib_git(c)] or not hook:
+        problem("setup %s: the git first on the runner's PATH and the scan stub recorded %d call(s), %d of them scans "
+                "the pre-push hook started, so no git of the runner or no hook environment was seen (per operation: %s)"
+                % (arm, len(every), len(hook), ", ".join("%s %d" % (k, len(v)) for k, v in sorted(seen.items()))))
+        return
+    own = [(label, c) for label in sorted(seen) for c in seen[label] if not lib_git(c)]
+    bad = [(label, c) for label, c in own if c.split("|", 4)[1:4] != C2_READS]
+    expect(not bad, "#1096 note 2 D2 %s (F1): with GIT_CONFIG_PARAMETERS setting gc.auto=1, maintenance.auto=true and "
+           "core.fsmonitor=true in the operations' environment, %d of %d git(s) the runner or its pre-push hook "
+           "started read other values than C2's 0, false and false (first: `%s` %s)"
+           % (arm, len(bad), len(own), bad[0][0] if bad else "", bad[0][1] if bad else ""))
+
+
+def lib_git(call):
+    """A git that lib/merge-risk.py's own `git` starts in the runner's process (`inert_artifacts`): it drops every
+    GIT_* variable and gives `-c core.fsmonitor=false` in its argv, so C2's environment carrier cannot reach it.
+    (f) leaves these out; QA's report for #1096 (round 2) names them as a finding."""
+    return call.split("|", 4)[-1].startswith(LIB_GIT)
+
+
 def tree_in_process(runner):
-    """(t1)-(t5) #1096 AC1 at the Runner's Interface, runner_tree_1096.py (seam.md section 7.1). It runs in a new
-    session under its own limit; past it the test kills the process group it started (MG9)."""
+    """(t1)-(t9) #1096 AC1 and note 2 D1 at the Runner's Interface, runner_tree_1096.py (seam.md section 7.1). It
+    runs in a new session under its own limit; past it the test kills the process group it started (MG9)."""
     proc = subprocess.Popen([sys.executable, "-I", TREE_HARNESS, "s1151", runner], stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     try:
@@ -6417,6 +6525,7 @@ def s1151(runner):
     own_arm(tree_in_process, runner)
     own_arm(tree_ends, runner)
     own_arm(group_leads, runner)
+    own_arm(c2_settings_win, runner)
 
 
 # ---------------------------------------------------------------- S1152 (AC4)

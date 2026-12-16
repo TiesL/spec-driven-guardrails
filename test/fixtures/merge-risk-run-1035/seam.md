@@ -573,3 +573,57 @@ Runner's reason and not because an offline behavior is missing.
   ignore SIGTERM, and then so does its descendant.
 - Teardown: every pid the harness recorded that still runs, and is still in
   the harness's own process group, is killed by that pid (MG9).
+
+#### 7.1.1 Two ends of one Runner, (t6)-(t9), for note 2 D1 [QA]
+
+Amendment 11 note 2 D1 (serialized ends, no found stray left, ordered and
+bounded waits, each stray counted once) is placed with two sessions of ONE
+`ADP.Runner()`, each `run` in a thread of its own whose name is the session's
+tag. Two injection seams make the ends start and overlap where the test says,
+with no sleep race:
+
+- `on_start(pid)`, the Runner's own Interface: it is called in the run's own
+  thread, after the start lock is released and before the Runner waits for the
+  child, as at 65f9db0. The harness holds it (at most 40 s) until it releases
+  the session. Both children have then exited and are zombies (not reaped:
+  their `run` is held), so every end starts after both exits.
+- `ADP._snapshot()`, the end's one read of the process table ({pid: (ppid,
+  pgid, zombie)}; B5 steps 1 and 4), looked up as a module global at each
+  call. The harness replaces it for one arm. Each call still reads the real
+  table; a call made in a session's thread records that table under the
+  session. In (t6) and (t7) a session's first call then waits, at most 5 s
+  (`RENDEZVOUS`), until the other session has made a call too. Two ends that
+  are not serialized therefore both read the table before either signals
+  anything; serialized ends let the first end wait out the 5 s and go on.
+  A runner without `ADP._snapshot` gets a setup problem, never a pass.
+- The child (`CHILD_D1`): prints a model event; forks an orphan that points its
+  stdin, stdout and stderr at `/dev/null` (`closed`), keeps them (`held`), or
+  forks nothing (`none`); the orphan writes its pid file and sleeps 60 s; the
+  child waits for the orphan's pid file, prints its final event, waits for its
+  own go file (at most 60 s) and exits.
+- What "found" means: an orphan pid that one of the session's own recorded
+  tables lists as not a zombie. When the session's `run` returns, the harness
+  checks at once which of those still run (the sweep comes next).
+- Bounds: each `run` thread is joined for at most 30 s after its release; a
+  thread still running then is the arm's red line, not a hang. Before and after
+  each arm, the teardown above kills, by pid, what the harness started and
+  still runs in its own group, so one arm's orphans never become the next
+  arm's strays.
+
+#### 7.1.2 C2's settings against inherited command-scope settings, S1151 (f), for note 2 D2 [QA]
+
+- A `git` first on the lab's PATH (`C2_GIT` in `matrix.py`) appends, per call,
+  the push's scan mode, what the real git reads for `gc.auto`,
+  `maintenance.auto` and `core.fsmonitor` under the environment it was given,
+  and its first 120 argument characters to a log under the lab's base; then it
+  runs the real git unchanged.
+- The lab's scan stub (`C2_SCAN`, the lab's `gitleaks`) appends the same
+  readings: the pre-push hook starts it as a child of the push, in the
+  environment git gives its hooks. A hook's own `git` is found in git's exec
+  path ahead of the lab's PATH, so `C2_GIT` does not see it.
+- Every operation of the arm runs with
+  `GIT_CONFIG_PARAMETERS="'gc.auto'='1' 'maintenance.auto'='true' 'core.fsmonitor'='true'"`.
+- Calls whose arguments begin `--no-optional-locks --literal-pathspecs -c
+  core.fsmonitor=false` are `lib/merge-risk.py`'s own `git`, run in the
+  runner's process by `inert_artifacts`; it drops every `GIT_*` variable, so
+  no environment carrier reaches it. The arm leaves them out.
