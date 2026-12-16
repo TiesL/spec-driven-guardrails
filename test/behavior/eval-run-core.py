@@ -33,6 +33,7 @@ import json
 import math
 import os
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -111,13 +112,79 @@ def announce_hit():
 
 _LED = [False]
 
+# Note 3 E1: what the relay forwards. SIGINT, SIGQUIT and SIGHUP go to the operation's group, as a terminal sends them
+# to the whole job; SIGTERM goes to the operation's pid only, as a caller's `kill <pid>` reached the runner alone.
+_TO_GROUP = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP)
+
+
+def _no_op(_signum, _frame):
+    """SIGCHLD's handler while the relay waits: a blocked signal whose action is to ignore it can be dropped when it
+    is sent (BSD), so it gets a handler; sigwait takes it before the handler runs."""
+
+
+def _relay(pid, watched):
+    """Note 3 E1 case 3, the original process: it prints nothing, never sweeps, forwards the signals it is sent, and
+    exits with the operation's status (128 + N for signal N) by os._exit, so no `finally` of the operation runs here.
+    It forwards only while the operation is not reaped, so a signal never reaches a reused pid (MG9)."""
+    code = EXIT_INTERNAL
+    try:
+        try:
+            os.setpgid(pid, pid)  # as the fork does, so a signal forwarded at once finds the group
+        except OSError:
+            pass
+        while True:
+            sig = signal.sigwait(watched)
+            if sig == signal.SIGCHLD:
+                done, status = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    break
+                continue
+            try:
+                if sig in _TO_GROUP:
+                    os.killpg(pid, sig)
+                else:
+                    os.kill(pid, sig)
+            except OSError:
+                pass
+        if os.WIFSIGNALED(status):
+            code = 128 + os.WTERMSIG(status)
+        elif os.WIFEXITED(status):
+            code = os.WEXITSTATUS(status)
+    finally:
+        os._exit(code)
+
 
 def lead_process_group():
     """A107 D5 "Stop" with addendum 5 K8 AC7, as amendment 11 B5 extends it to every operation that launches a
-    session: before any child starts, the runner leads its own process group (a session leader already does), so a
-    signal to that group reaches only the runner and its children, never the caller (MG9), and its strays are its
-    own. No child starts in a new session or group. Prints `process-group id=<n>` first."""
-    if os.getpgrp() != os.getpid():
+    session: before any child starts, the operation leads a process group it created, so a signal to that group
+    reaches only the operation and its children, never the caller (MG9), and its strays are its own. No child starts
+    in a new session or group. Prints `process-group id=<n>` first.
+
+    Note 3 E1: (1) a runner that does not lead its group calls setpgid(0, 0); (2) a session leader already leads a
+    group that holds only its own descendants; (3) a group leader that is not a session leader (a job-control shell's
+    `runner | tee`, whose group holds the caller's `tee`) cannot leave that group, so it flushes and forks once,
+    before any thread or child starts. The fork calls setpgid(0, 0) and is the operation from here on; a failed
+    setpgid fails it before any session starts. The original process only relays (`_relay`) and never returns."""
+    me = os.getpid()
+    if os.getpgrp() != me:
+        os.setpgid(0, 0)
+    elif os.getsid(0) != me:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        watched = set(_TO_GROUP) | {signal.SIGTERM, signal.SIGCHLD}
+        # Blocked before the fork, so no signal and no exit of the fork is missed before the relay waits.
+        previous = signal.signal(signal.SIGCHLD, _no_op)
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, watched)
+        try:
+            pid = os.fork()
+        except BaseException:
+            signal.signal(signal.SIGCHLD, previous)
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+            raise
+        if pid != 0:
+            _relay(pid, watched)
+        signal.signal(signal.SIGCHLD, previous)
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
         os.setpgid(0, 0)
     _LED[0] = True
     emit("process-group", id=os.getpgrp())
