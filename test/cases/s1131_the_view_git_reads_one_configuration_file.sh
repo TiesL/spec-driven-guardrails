@@ -15,7 +15,8 @@
 #      and every git call that names a git directory under the reporter's box carries the variables of rule X (the shim logs them);
 #   2. the probe: with a git that reports a value of scope `global` (the shim mode scopeglobal) and with a git whose probe fails (scopefail), no
 #      view is read: every recorded clone is `keep ... unverifiable:git`, the unrecorded clones' evidence lists unverifiable:git, no due line, the
-#      run is incomplete, no marker; an ordinary run probes once and reads every clone;
+#      run is incomplete, no marker; an ordinary run probes once and reads every clone. Both modes act on a call that names a git directory other than
+#      by -C (the probe on a view) and on no read of the account's values in the reporter's own checkout (A108 addendum 8 J7), so the probe is what closes the run;
 #   3. what must still apply (green at the base head, guards for the closure): a file that only the account's `core.excludesFile` ignores, a
 #      file that only the account's default ignore file ignores (under HOME and under XDG_CONFIG_HOME), and a CRLF work-tree file under the
 #      account's `core.autocrlf=true`, for a recorded clone, an unrecorded clone, a role clone and a linked worktree of the reporter's own checkout
@@ -88,8 +89,9 @@ view_env_closed() { # desc -> a failure unless the shim logged a call on a view 
   [ -z "$bad" ] || fail "S1131 — $1: $(grep -c . <<<"$bad") of $(grep -c . <<<"$all") view calls do not carry GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_SYSTEM=/dev/null, GIT_CONFIG_NOSYSTEM=1, GIT_ATTR_NOSYSTEM=1 and no GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG; the first: $(head -n 1 <<<"$bad" | cut -c1-330)"
 }
 probes() { # -> the number of calls on a view (a git directory under the reporter's box) that ask for the scope of each configuration value in the shim's log since the last reset: the probe of rule X
-  # A call in the reporter's own checkout that asks for scopes is none of them: acct_read's scope branch (A108 addendum 7 Z2 point 3, Z7 Case 3) runs `config --show-scope`
-  # there whenever the checkout's own configuration holds a key that the report reads, and on a case-insensitive volume the checkout holds core.ignorecase.
+  # A call in the reporter's own checkout that asks for scopes is none of them: every account read (A108 addendum 8 J2; addendum 7 Z7 Case 3 before it) runs
+  # `config -z --show-scope` there, one call for each key that the report reads, and the selector counts only calls that name a git directory under the reporter's box (rr_view_env).
+  # The fake git's modes scopeglobal and scopefail (section 2) act on such calls only, so an account read never reaches them and the probe is always the call that they judge.
   rr_view_env "$LEAK" | awk -F'\t' 'index($1, "--show-scope") > 0' | grep -c .
 }
 

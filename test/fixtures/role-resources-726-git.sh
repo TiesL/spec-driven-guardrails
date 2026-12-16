@@ -6,9 +6,13 @@
 #   viewfail  (#1065, A108 addendum 2) every call that names a git directory other than by -C (a --git-dir option in
 #             either spelling, or a GIT_DIR in the environment) exits 1 with no output: the reporter's view of a role
 #             clone is the only caller that does so, so each of its reads fails
-#   scopeglobal (#1065, A108 addendum 4, rule X) a call that asks for the scope of each configuration value (--show-scope) runs
-#             the real git and then prints one more value, of scope `global`: a git that still reads a file outside the view
-#   scopefail (#1065, A108 addendum 4, rule X) a call that asks for the scope of each configuration value exits 1 with no output
+#   scopeglobal (#1065, A108 addendum 4, rule X) a call that asks for the scope of each configuration value (--show-scope) and names a
+#             git directory other than by -C (the test of viewfail: the probe of rule X is the only such call) runs the real git and then
+#             prints one more value, of scope `global`: a git that still reads a file outside the view
+#   scopefail (#1065, A108 addendum 4, rule X) a call that asks for the scope of each configuration value and names a git directory
+#             other than by -C exits 1 with no output
+#   Both scope modes act on a call on a view only (#1065, A108 addendum 8 J7): every read of the account's values, in the reporter's own
+#   checkout, asks for scopes too (J2), and a forged value or a failure there would close the views before the probe is reached.
 printf '%s\n' "$*" >> "$RR726_FIXTURE/git-calls.txt"
 # #1065, A108 addendum 3 (rule T): the context of every call, for the witness that git runs only in the reporter's own
 # repository: working directory (physical), GIT_DIR and GIT_WORK_TREE of the environment, then the arguments. One line a call.
@@ -48,15 +52,18 @@ case "${RR_GIT_MODE:-}" in
     if [ -n "${GIT_DIR:-}" ]; then echo "git: fixture failure" >&2; exit 1; fi
     case " $* " in *" --git-dir="* | *" --git-dir "*) echo "git: fixture failure" >&2; exit 1 ;; esac ;;
   scopeglobal)
-    case " $* " in
-      *" --show-scope "*)
-        "$RR_REAL_GIT" "$@" || exit $?
-        case " $* " in
-          *" -z "* | *" --null "*) printf 'global\tuser.name\noutside-the-view\0' ;;
-          *) printf 'global\tuser.name=outside-the-view\n' ;;
-        esac
-        exit 0 ;;
-    esac ;;
-  scopefail) case " $* " in *" --show-scope "*) echo "git: fixture failure" >&2; exit 1 ;; esac ;;
+    if [ -n "$shim_gd" ]; then   # a call on a view only (shim_gd: --git-dir in either spelling, or GIT_DIR), as viewfail judges it
+      case " $* " in
+        *" --show-scope "*)
+          "$RR_REAL_GIT" "$@" || exit $?
+          case " $* " in
+            *" -z "* | *" --null "*) printf 'global\tuser.name\noutside-the-view\0' ;;
+            *) printf 'global\tuser.name=outside-the-view\n' ;;
+          esac
+          exit 0 ;;
+      esac
+    fi ;;
+  scopefail)
+    if [ -n "$shim_gd" ]; then case " $* " in *" --show-scope "*) echo "git: fixture failure" >&2; exit 1 ;; esac; fi ;;   # a call on a view only
 esac
 exec "$RR_REAL_GIT" "$@"

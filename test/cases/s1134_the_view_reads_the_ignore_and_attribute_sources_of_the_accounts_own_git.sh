@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1134 — a view applies the ignore rules and the attributes that the account's own `git status --porcelain` reads in that clone, and no others: an account ignore file or attributes file that cannot be written, a relative XDG_CONFIG_HOME, a value that only the reporter checkout's own configuration sets, and a clone whose own configuration names the key or holds an include never hide a file or a change of line endings that the account's own git shows; the account's attributes file crosses (global, system, command, default) and a clone's own info/attributes is copied (#1065 PR #1071 Review round 4 finding `cleanup-view-ignore-source-differs-from-account`; A108 addendum 6 Y2, Y2a, Y6; Decisions 99 and 100)
+# S1134 — a view applies the ignore rules and the attributes that the account's own `git status --porcelain` reads in that clone, and no others: an account ignore file or attributes file that cannot be written, a relative XDG_CONFIG_HOME, a value that only the reporter checkout's own configuration sets (in any form: a value that spans lines and reads as a record of another scope, the worktree scope under a command-scope extensions.worktreeConfig=false), and a clone whose own configuration names the key or holds an include never hide a file or a change of line endings that the account's own git shows, and never replace the account's own value; an account value that its global file takes from an included file crosses; the account's attributes file crosses (global, system, command, default) and a clone's own info/attributes is copied (#1065 PR #1071 Review round 4 finding `cleanup-view-ignore-source-differs-from-account`, round 6 findings `cleanup-scoped-config-splits-multiline-values` and `cleanup-worktree-scope-hidden-by-extension-override`, the deferred low `cleanup-account-scope-branch-untested`; A108 addendum 6 Y2, Y2a, Y6; addendum 8 J2, J7; Decisions 99 and 100)
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -13,7 +13,21 @@
 #     1. (a) red: the account's core.excludesFile is a relative path, empty, an absolute path that holds a double quote, and one that holds a backslash,
 #        each a file that does not name scratch.md, while HOME/.config/git/ignore names it: the account's own git reads no default when the key is set;
 #     2. (b) red: a non-empty relative XDG_CONFIG_HOME while HOME/.config/git/ignore names the file: git's default is XDG_CONFIG_HOME/git/ignore;
-#     3. (c) red: core.excludesFile, and separately core.autocrlf (a CRLF-only change), set only in the reporter checkout's own local configuration;
+#     3. (c) red: core.excludesFile, and separately core.autocrlf (a CRLF-only change), set only in the reporter checkout's own local configuration; and, since A108 addendum 8 (J7,
+#        the direction test of J2: the checkout's own local and worktree configuration is invisible to every verdict, whatever a value holds, whether the extension is on, and
+#        whatever the command scope says of it), last in the case, the checkout's own scopes in the forms that a read of the account's value mistakes for the account's:
+#          Local 1-3  red, a forged record: a local value of a path key that spans lines and ends in what `git config --show-scope` prints as a record of scope command (<A>, a newline,
+#                     `command`, a tab, <I>). Local 1: core.excludesFile, I names scratch.md (a false due; the variant whose second line is no record is a control, green);
+#                     Local 2: the same for core.attributesFile, F holds `* text eol=crlf` (a CRLF-only clone: a false due); Local 3, the mirror: the account's own global
+#                     core.excludesFile names scratch.md and the forged record names another file (a false keep);
+#          Local 4-5  controls, green (the two arms of the deferred low `cleanup-account-scope-branch-untested`): the account's value beside a plain local one, for core.excludesFile and
+#                     for core.autocrlf: the account's value wins;
+#          Wt 1-4     the worktree scope under the pair extensions.worktreeConfig=false in scope command (the checkout's own configuration holds the extension and
+#                     core.repositoryformatversion=1, the value is in config.worktree; its own git still reads the scope worktree: a premise): Wt 1 red (core.excludesFile names
+#                     scratch.md: a false due), Wt 3 red (the account's own value beside a worktree one: a false keep), Wt 4 red (core.autocrlf=true in the worktree scope, a
+#                     CRLF-only clone: a false due); Wt 2 control, green: the same as Wt 1 without the pair;
+#          Inc 1      control, green: the account's global file includes a file that sets core.excludesFile (names scratch.md): the included value is the account's, scope global.
+#        Keys of a forged record are core.excludesFile and core.attributesFile (a path is not parsed when git loads the configuration): a newline in a boolean stops the checkout's own git.
 #     4. (d) red: the clone's own config sets core.excludesFile, or includes a file that does, while the account's global file names the untracked file;
 #        the same for core.autocrlf (account true, clone false). Siblings of the same run, green: an ordinary clone with an ignored file and a CRLF clone;
 #     5. controls, green: a value of scope system (GIT_CONFIG_SYSTEM) and one of scope command (GIT_CONFIG_COUNT) cross. The others are S1131 run A
@@ -38,7 +52,9 @@
 # Premises on this git without the reporter (the [U] of addendum 6 Y2 point 2): a view that names the empty file applies no default ignore file and no
 # default attributes file although HOME/.config/git/ignore and HOME/.config/git/attributes exist; a view that names neither applies both.
 # Not asserted: a clone whose config holds an include that sets none of the four keys, how the reporter names the empty file, core.eol, a case that
-# R19 names (the system attributes file, a link-shaped info/attributes, attr.tree), the order of the reasons beyond the tokens.
+# R19 names (the system attributes file, a link-shaped info/attributes, attr.tree), the order of the reasons beyond the tokens; the number or the form of the reads of the
+# account's values in the reporter's own checkout (the calls are the Developer's, S1131 counts calls on a view only); a typed read that fails where a value of the checkout's
+# own scope does not fit the type (A108 addendum 8 J5); core.autocrlf and the four booleans with a forged record (the checkout's own git would stop first).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -361,8 +377,166 @@ run_ok "Red 5 (b)"
 judge "Red 5, info/attributes holds * text eol=crlf" "$c1" due '' "the view lacks the clone's info/attributes (* text eol=crlf) that makes the CRLF file clean for its owner"
 judge "Red 5 control" "$c2" dirty ' M crlf.txt' "the twin without info/attributes: the CRLF file is modified for its owner"
 
+# --- ignore arm 3 (c), the reporter checkout's own scopes: Local 1-5, Wt 1-4 and Inc 1 (A108 addendum 8 J2 and J7) --------------------------------------------------------------------
+# Review round 6 findings `cleanup-scoped-config-splits-multiline-values` (Local 1-3) and `cleanup-worktree-scope-hidden-by-extension-override` (Wt 1-4), and the deferred low
+# `cleanup-account-scope-branch-untested` (Local 4 and 5). These arms come last, so that the end of a long log shows every one of them. The direction test of J2: the reporter checkout's own local
+# and worktree configuration is invisible to every verdict, whatever a value of it holds, whether the extension is on, and whatever the command scope says of it. A forged record is a local value of
+# a path key (core.excludesFile, core.attributesFile: git does not parse a path when it loads the configuration, so the checkout's own git goes on) that spans lines and ends in what
+# `git config --show-scope` prints as a record of scope command: <A>, a newline, `command`, a tab, <I>. A boolean with a newline would stop the checkout's own git, so the one boolean arm (Wt 4)
+# uses the worktree scope and a value that fits. One recorded clone each (a merged item, the reporter's own session), otherwise due; the account is silent unless the arm says so; the value sits
+# in the reporter checkout's own configuration only for the one arm and is removed again. Every arm prints a premise (`judge`: the account's own `git status` in the clone) and fails with
+# `premise broken` when it is not what the arm needs; a worktree arm prints a second one: the checkout's own git reads the key in the scope worktree in the environment of the arm, the pair
+# of the command scope included. Red means red at e29c158 (the application code is unchanged since).
+forged() { # first second -> a value that spans two lines: <first>, a newline, the word command, a tab and <second> (git config --show-scope prints it as two lines, the second shaped like a record of scope command)
+  printf '%s\ncommand\t%s' "$1" "$2"
+}
+vis() { # string -> the string on one line, a newline shown as \n and a tab as \t (a NUL has been turned into | by the caller)
+  local s="$1" nl='\n' tb='\t'
+  s="${s//$'\n'/$nl}"; s="${s//$'\t'/$tb}"
+  printf '%s' "$s"
+}
+fg_files() { # -> in the home of the arm: acct-ignore (names scratch.md), other-ignore and other2-ignore (name other.txt), acct-attrs-crlf (holds * text eol=crlf) and no-attrs (holds none)
+  echo scratch.md > "$A_HOME/acct-ignore"; echo other.txt > "$A_HOME/other-ignore"; echo other.txt > "$A_HOME/other2-ignore"
+  printf '* text eol=crlf\n' > "$A_HOME/acct-attrs-crlf"; echo '# no attributes' > "$A_HOME/no-attrs"
+}
+main_set() { # key value -> the local configuration of the reporter checkout holds exactly that value of the key (git config writes a newline and a tab as escapes and reads them back)
+  "$G" -C "$MAIN" config "$1" "$2" || fail "S1134 — fixture: git config could not set $1 in the local configuration of the reporter checkout"
+  [ "$("$G" -C "$MAIN" config --local --get-all "$1" 2>/dev/null; printf x)" = "$2"$'\n'x ] || fail "S1134 — fixture: the local configuration of the reporter checkout does not give $1 exactly the value that the arm sets"
+}
+main_unset() { "$G" -C "$MAIN" config --unset-all "$1" 2>/dev/null; }   # status 5 where it gave none
+wt_ver=0
+wt_on() { # key value -> the reporter checkout's own configuration holds the extension worktreeConfig (with the format version that git writes beside it) and the value in the worktree scope, config.worktree
+  wt_ver="$("$G" -C "$MAIN" config --local --get core.repositoryformatversion 2>/dev/null)"; wt_ver="${wt_ver:-0}"
+  "$G" -C "$MAIN" config core.repositoryformatversion 1 && "$G" -C "$MAIN" config extensions.worktreeConfig true && "$G" -C "$MAIN" config --worktree "$1" "$2" \
+    || fail "S1134 — fixture: git config could not write $1 into the worktree scope of the reporter checkout"
+  [ -f "$MAIN/.git/config.worktree" ] || fail "S1134 — fixture: the reporter checkout has no config.worktree after git config --worktree"
+  [ "$("$G" -C "$MAIN" config --worktree --get-all "$1" 2>/dev/null; printf x)" = "$2"$'\n'x ] || fail "S1134 — fixture: the worktree scope of the reporter checkout does not give $1 exactly the value that the arm sets"
+}
+wt_off() { # -> the file, the extension and the format version of the reporter checkout are as they were
+  rm -f "$MAIN/.git/config.worktree"
+  "$G" -C "$MAIN" config --unset extensions.worktreeConfig
+  "$G" -C "$MAIN" config core.repositoryformatversion "$wt_ver"
+}
+own_main() { # git-config-argument... -> `git config` in the reporter's checkout in the environment of the arm (the HOME, XDG_CONFIG_HOME and GIT_CONFIG_* of the account, a command-scope pair included): what the account's own git reads there
+  local kv; local -a e
+  e=("HOME=$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0)
+  while IFS= read -r kv; do e+=("$kv"); done < <(acct_vars)
+  env "${e[@]}" "$G" -C "$MAIN" config "$@" 2>&1
+}
+wt_premise() { # arm key -> the premise line; 0 when the reporter checkout's own git reads the key in the scope worktree in the environment of the arm (the pair of the command scope included), else a failure and 1
+  local arm="$1" key="$2" got
+  got="$(own_main --show-scope --get-all "$key")"
+  echo "S1134 premise ($arm): the reporter checkout's own git reads $key as '$(vis "$got")' (command-scope pair: ${A_CNT:-none})"
+  case $'\n'"$got" in *$'\n'worktree$'\t'*) return 0 ;; esac
+  fail "S1134 — premise broken ($arm): the reporter checkout's own git does not read $key in the scope worktree with extensions.worktreeConfig=true in its configuration and the pair '${A_CNT:-none}': the arm proves nothing about the reader's treatment of the worktree scope (A108 addendum 8 J7)"
+  return 1
+}
+info_bytes() { # key -> information, from the reporter's checkout in the environment of the arm: what `git config -z --show-scope --get-all <key>` prints (a NUL shown as |, a newline as \n, a tab as \t) and the same call without -z
+  local z n
+  z="$(own_main -z --show-scope --get-all "$1" | tr '\0' '|')"
+  n="$(own_main --show-scope --get-all "$1")"
+  echo "S1134 information: git config -z --show-scope --get-all $1 prints (a NUL shown as |): '$(vis "$z")'"
+  echo "S1134 information: git config --show-scope --get-all $1 prints: '$(vis "$n")'"
+}
+echo "S1134 information: $("$G" --version)"
+
+# Local 1 (red, a false due) and its variant (a control, green): core.excludesFile. The forged record names an ignore file I that names scratch.md; its own owner's git shows `?? scratch.md`.
+acct l1; fg_files
+main_set core.excludesFile "$(forged "$A_HOME/other-ignore" "$A_HOME/acct-ignore")"
+info_bytes core.excludesFile
+begin_run l1; mkplain l1; c="$p"
+run_ok "Local 1"
+judge "Local 1 (core.excludesFile = <A>, a newline, command, a tab, <I>; I names scratch.md)" "$c" dirty '?? scratch.md' "a local value that spans lines and reads as a record of scope command is the reporter checkout's own, so the account has no core.excludesFile: the untracked file that its owner's git shows must keep the clone"
+main_unset core.excludesFile
+acct l1v; fg_files
+main_set core.excludesFile "$(printf '%s\nfoo' "$A_HOME/other-ignore")"
+begin_run l1v; mkplain l1v; c="$p"
+run_ok "Local 1 variant"
+judge "Local 1 control, green now (core.excludesFile = <A>, a newline, foo: the second line is no record)" "$c" dirty '?? scratch.md' "the local value is the checkout's own, whatever it holds: the account has no core.excludesFile, so the untracked file keeps the clone"
+main_unset core.excludesFile
+
+# Local 2 (red, a false due): the conversion sources. F holds `* text eol=crlf`, so a view that names it converts the CRLF-only file clean, which its owner's git (no attributes file) does not.
+acct l2; fg_files
+main_set core.attributesFile "$(forged "$A_HOME/no-attrs" "$A_HOME/acct-attrs-crlf")"
+begin_run l2; mkcrlf l2; c="$p"
+run_ok "Local 2"
+judge "Local 2 (core.attributesFile = <A>, a newline, command, a tab, <F>; F holds * text eol=crlf)" "$c" dirty ' M crlf.txt' "a local value that spans lines and reads as a record of scope command is the reporter checkout's own, so the account has no core.attributesFile: the CRLF-only change that its owner's git shows must keep the clone"
+main_unset core.attributesFile
+
+# Local 3 (red, a false keep): the mirror. The account's own global core.excludesFile is I (names scratch.md), so its owner's git shows nothing; the forged record names another file.
+acct l3; fg_files; acfg core.excludesFile "$A_HOME/acct-ignore"
+main_set core.excludesFile "$(forged "$A_HOME/other-ignore" "$A_HOME/other2-ignore")"
+begin_run l3; mkplain l3; c="$p"
+run_ok "Local 3"
+judge "Local 3 (the account's global core.excludesFile names scratch.md; the local value = <A>, a newline, command, a tab, <I2>, I2 names nothing)" "$c" due '' "the account's own value wins beside a local value that spans lines: a forged record must not replace it, so the file that its owner's git ignores does not keep the clone"
+main_unset core.excludesFile
+
+# Local 4 and Local 5 (controls, green: the two arms of the deferred low `cleanup-account-scope-branch-untested`): the account's value beside a plain local one wins.
+acct l4; fg_files; acfg core.excludesFile "$A_HOME/acct-ignore"
+main_set core.excludesFile "$A_HOME/other-ignore"
+begin_run l4; mkplain l4; c="$p"
+run_ok "Local 4"
+judge "Local 4 control, green now (the account's global core.excludesFile names scratch.md; a plain local value names nothing)" "$c" due '' "the account's value wins beside a local one of the same key: its owner's git ignores the file"
+main_unset core.excludesFile
+acct l5; acfg core.autocrlf true
+main_set core.autocrlf false
+begin_run l5; mkcrlf l5; c="$p"
+run_ok "Local 5"
+judge "Local 5 control, green now (the account's global core.autocrlf=true; the local value is false)" "$c" due '' "the account's value wins beside a local one of the same key: its owner's git converts and reads the CRLF-only change clean"
+main_unset core.autocrlf
+
+# Wt 1 (red, a false due), Wt 3 (red, a false keep), Wt 4 (red, the conversion sources) and Wt 2 (a control, green: the same as Wt 1 without the pair). The reporter checkout's own configuration holds
+# the extension, so its own git reads config.worktree (the repository's own file decides, whatever the command line says); the account's command scope sets extensions.worktreeConfig=false, which is
+# all that the reporter's own question about the extension sees, so a reader that tells the worktree scope by that question takes a worktree value for the account's.
+WTPAIR="extensions.worktreeConfig=false"
+acct w1; fg_files; A_CNT="$WTPAIR"
+wt_on core.excludesFile "$A_HOME/acct-ignore"
+begin_run w1; mkplain w1; c="$p"
+run_ok "Wt 1"
+if wt_premise "Wt 1" core.excludesFile; then
+  judge "Wt 1 (core.excludesFile in the worktree scope names scratch.md; the account's command scope sets extensions.worktreeConfig=false)" "$c" dirty '?? scratch.md' "a value of config.worktree is the reporter checkout's own whatever the command scope says of the extension, so the account has no core.excludesFile: the untracked file that its owner's git shows must keep the clone"
+fi
+wt_off
+acct w2; fg_files
+wt_on core.excludesFile "$A_HOME/acct-ignore"
+begin_run w2; mkplain w2; c="$p"
+run_ok "Wt 2"
+if wt_premise "Wt 2 control" core.excludesFile; then
+  judge "Wt 2 control, green now (the same as Wt 1 without the pair)" "$c" dirty '?? scratch.md' "a value of config.worktree is the reporter checkout's own: the account has no core.excludesFile, so the untracked file keeps the clone"
+fi
+wt_off
+acct w3; fg_files; A_CNT="$WTPAIR"; acfg core.excludesFile "$A_HOME/acct-ignore"
+wt_on core.excludesFile "$A_HOME/other-ignore"
+begin_run w3; mkplain w3; c="$p"
+run_ok "Wt 3"
+if wt_premise "Wt 3" core.excludesFile; then
+  judge "Wt 3 (the account's global core.excludesFile names scratch.md; the worktree scope holds another file; the pair)" "$c" due '' "the account's own value wins beside a value of config.worktree: its owner's git ignores the file, so it does not keep the clone"
+fi
+wt_off
+acct w4; A_CNT="$WTPAIR"
+wt_on core.autocrlf true
+begin_run w4; mkcrlf w4; c="$p"
+run_ok "Wt 4"
+if wt_premise "Wt 4" core.autocrlf; then
+  judge "Wt 4 (core.autocrlf=true in the worktree scope; the account silent; the pair)" "$c" dirty ' M crlf.txt' "a core.autocrlf of config.worktree is the reporter checkout's own: the account has none, so the CRLF-only change that its owner's git shows must keep the clone"
+fi
+wt_off
+
+# Inc 1 (a control, green): the one assumption of J2 that no arm has tested. The account's global file includes a file that sets core.excludesFile; git gives an included value the label of the file that
+# includes it (recalled), so a read that takes the label of each record finds the account's own scope. The premise prints the label; a label other than global stops the build (OR19).
+acct inc1; fg_files
+printf '[core]\n\texcludesFile = %s\n' "$A_HOME/acct-ignore" > "$A_HOME/included.cfg"
+acfg include.path "$A_HOME/included.cfg"
+inc_n="$(own_main --show-scope --get-all core.excludesFile)"
+echo "S1134 information (Inc 1): the label of a value that the account's global file takes from an included file: git config --show-scope --get-all core.excludesFile prints '$(vis "$inc_n")'"
+info_bytes core.excludesFile
+case "$inc_n" in "global"$'\t'"$A_HOME/acct-ignore") ;; *) fail "S1134 — premise broken (Inc 1): an included value of the account's global file does not carry the label global (A108 addendum 8 J2, the one untested assumption: an included value carries the label of the file that includes it): git prints '$(vis "$inc_n")'" ;; esac
+begin_run inc1; mkplain inc1; c="$p"
+run_ok "Inc 1"
+judge "Inc 1 control, green now (core.excludesFile named by a file that the account's global file includes)" "$c" due '' "an included value is the account's: its owner's git ignores the file, so it does not keep the clone"
+
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1134 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1134"
 leak_dir_empty "$LEAK" "S1134"
-echo "S1134: the case ran for $SECONDS seconds"
+echo "S1134: the case ran for $SECONDS seconds, $_test_failures assertions failed"
 test_done

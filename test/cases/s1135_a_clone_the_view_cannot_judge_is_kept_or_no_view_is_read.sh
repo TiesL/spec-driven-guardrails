@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; the Architect's ruling on QA's design question, check (47))
+# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error) and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; the Architect's ruling on QA's design question, check (47))
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -28,6 +28,12 @@
 #             nothing is judged and nothing is removed: it fails closed);
 #     Tree 2  controls, green: the same account without the key; the key only in the reporter checkout's own local configuration; GIT_ATTR_SOURCE alone (naming HEAD, which
 #             resolves in every fixture clone): all due, complete.
+#     Tree 2b (A108 addendum 8 J3 and J7, the direction test of J2: the reporter checkout's own scopes are invisible to every verdict and closure; last in the case) the key only in the
+#             checkout's own configuration, with a value that the read of the account's value must not mistake for the account's: (i) <ref>, a newline, `command`, a tab, <ref> (what `git config
+#             --show-scope` prints as two lines, the second shaped like a record of scope command); (ii) <ref>, a newline, `foo`; (iii) the worktree scope (extensions.worktreeConfig=true and
+#             core.repositoryformatversion=1 in the checkout's own configuration, the value in config.worktree) under the command-scope pair extensions.worktreeConfig=false, which the checkout's
+#             own git does not honour (premise): each `due`, `complete`, no unverifiable:*, as the other Tree 2 controls. RED at e29c158: every view is closed (unverifiable:git), a false keep.
+#             One control stays green: the account's own attr.tree in its global file beside a value of (i) closes, as Tree 1 (global file) does.
 #   Case arms (Z2 point 3; the conversion fixture of S1134: blob LF, crlf.txt CRLF only; HOME/.config/git/attributes holds `* text eol=lf` and `*.TXT -text`; the clone's own
 #   config gives no core.ignorecase: the fixture unsets what git clone wrote on a case-insensitive volume, so the arms run on both kinds of volume):
 #     Case 1  the account sets core.ignorecase=true in its global file, in a system file and in scope command; premise ` M crlf.txt` (its git matches *.TXT and converts nothing),
@@ -57,9 +63,10 @@
 #             HOME/.config/git/ignore names scratch.md: the account's own git reads no default ignore file and converts, so scratch.md is `?? ` (keep ... dirty) and the
 #             CRLF-only file is clean (due); a reporter that reads through GIT_CONFIG reads neither key, names the default file (a false due) and converts nothing (a false keep);
 #     GC 2    controls, GREEN AT THIS HEAD: GIT_CONFIG names a file that sets core.excludesFile (to a file that names scratch.md) and core.autocrlf=true, and the account's own files are
-#             silent: the account's own git reads none of it, so both clones read keep ... dirty. They are green because `git config --local` is refused while GIT_CONFIG is set (the
-#             case prints its exit status), so acct_read's check of the reporter checkout's scope turns the value into "no value" before it crosses; they go red under a reader that
-#             takes the value of the GIT_CONFIG file as the account's (git gives that file the scope `command`);
+#             silent: the account's own git reads none of it, so both clones read keep ... dirty. They are green because the reporter reads the account's values through `agit`, which
+#             removes the variable, so no read sees the file that it names (A108 addendum 8 J6, Z14 item 3: the earlier reason, the exit 129 of the `--local --includes` call that a
+#             read made, belongs to a read that is withdrawn); the case prints what a `git config` that keeps the variable reads, and what one that removes it reads. They go red
+#             under a reader that lets `git config` read the file that GIT_CONFIG names and takes its value as the account's (git gives that file the scope `command`);
 #     GC 3    control, GREEN AT THIS HEAD (it guards the command-scope read of Z11 against the same trap): GIT_CONFIG names a file that sets core.ignorecase=false, the clone's own is
 #             true, the attributes of Case 1, the account's own files and command scope silent: its owner's git ignores the variable, reads the clone's own true, matches *.TXT and
 #             converts nothing (premise ` M crlf.txt`), so the clone reads `keep ... dirty`; a reader that takes the file's value as the account's command scope reads false,
@@ -68,7 +75,9 @@
 # (Z12's third row: monotone, R19, R5); assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the key it names;
 # a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place); a `-c` on a typed call
 # and a command value that is not a boolean (Z14: accepted behavior); the order of the lines of a view's config (the arms ask git what it reads); core.precomposeunicode by status;
-# whether this git clears the skip-worktree bit of a present file under `status`, whether it knows attr.tree and GIT_ATTR_SOURCE (information, the verdicts do not depend on it).
+# whether this git clears the skip-worktree bit of a present file under `status`, whether it knows attr.tree and GIT_ATTR_SOURCE (information, the verdicts do not depend on it);
+# the number or the form of the reads of the account's values in the reporter's own checkout (the calls are the Developer's: S1131 counts calls on a view only) and a typed read
+# that fails (A108 addendum 8 J5).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -460,10 +469,12 @@ judge "GC 1 (GIT_CONFIG names an empty file; the account's core.excludesFile nam
 judge "GC 1 (GIT_CONFIG names an empty file; the account's core.autocrlf=true)" "$c2" due '' "a reader that asks git config with GIT_CONFIG set reads no core.autocrlf, converts nothing and reads the CRLF-only file as modified"
 acct gc2; echo scratch.md > "$A_HOME/gc-ignore"
 "$G" config --file "$A_HOME/gc-config" core.excludesFile "$A_HOME/gc-ignore"; "$G" config --file "$A_HOME/gc-config" core.autocrlf true; A_GCFG="$A_HOME/gc-config"
-# Direction 2 is green at this head, and this is why: acct_read asks `config --local --includes --get-all` after it has read a value, and git refuses that call while GIT_CONFIG names a
-# file (a location option and the variable are two files), so the reader takes the value for "no value" and nothing crosses. The status of that call is printed, for the report.
-gi="$(env GIT_CONFIG="$A_GCFG" "$G" -C "$MAIN" config --local --includes --get-all core.excludesFile 2>&1)"; grc=$?
-echo "S1135 information: git config --local --includes --get-all exits $grc while GIT_CONFIG names a file (its first line: '${gi%%$'\n'*}')"
+# Direction 2 is green at this head, and this is why (A108 addendum 8 J6, Z14 item 3): the reporter reads every value of the account through `agit`, which removes GIT_CONFIG, so no read
+# sees the file that the variable names and nothing crosses. (The reason that this case gave before, the exit 129 of a `--local --includes` call that a read made, belongs to a read that is
+# withdrawn.) What the arm guards against is printed, for the report: a `git config` that keeps the variable reads that one file and no other, and one that removes it reads none of it.
+gi="$(env HOME="$A_HOME" GIT_CONFIG="$A_GCFG" "$G" -C "$MAIN" config --get-all core.excludesFile 2>&1)"; grc=$?
+gu="$(env HOME="$A_HOME" GIT_CONFIG="$A_GCFG" env -u GIT_CONFIG "$G" -C "$MAIN" config --get-all core.excludesFile 2>&1)"; gurc=$?
+echo "S1135 information: git config --get-all core.excludesFile exits $grc and reads '${gi%%$'\n'*}' while GIT_CONFIG names a file (that one file); through env -u GIT_CONFIG (agit) it exits $gurc and reads '${gu%%$'\n'*}'"
 begin_run gc2; mkplain gc2-ign; c1="$p"; mkcrlf gc2-crlf; c2="$p"
 run_ok "GC 2"
 judge "GC 2 control, green at this head (GIT_CONFIG names a file that sets core.excludesFile; the account's own files are silent)" "$c1" dirty '?? scratch.md' "the account's own git never reads the file that GIT_CONFIG names: scratch.md is untracked for it"
@@ -544,6 +555,73 @@ acct gc3; case_attrs
 begin_run gc3; mkconv gc3-true true; c1="$p"
 run_ok "GC 3"
 judge "GC 3 control, green now (GIT_CONFIG file: ignorecase=false; own true)" "$c1" dirty ' M crlf.txt' "the account's own git never reads the file that GIT_CONFIG names: it reads the clone's own true and converts nothing (a reader that takes the file's false as the account's command scope converts and reads the file clean)"
+
+# --- Tree 2b: the key only in the reporter checkout's own scopes, in each form that a read of the account's value must not mistake for the account's (A108 addendum 8 J3 and J7) ---------------------
+# The direction test of J2: the checkout's own local and worktree configuration is invisible to every verdict and closure, whatever a value of it holds, whether the extension is on, and whatever the
+# command scope says of it. Tree 2 holds the plain value; here the value is (i) <ref>, a newline, `command`, a tab, <ref> (what `git config --show-scope` prints as two lines, the second shaped like a
+# record of scope command; attr.tree is not parsed when git loads the configuration, so the checkout's own git goes on), (ii) <ref>, a newline, `foo`, and (iii) in the worktree scope (the checkout's own
+# configuration holds extensions.worktreeConfig=true and core.repositoryformatversion=1, the value is in config.worktree) under the account's command-scope pair extensions.worktreeConfig=false, which the
+# checkout's own git does not honour (the premise). Each reads as the other Tree 2 controls do: due, complete, no unverifiable:* (tree_open). RED at e29c158: every view is closed, a false keep. The
+# control that stays green: the account's own attr.tree in its global file beside a value of (i) closes (tree_closed), as Tree 1 (global file) does. These arms come last, as the Cmd arms do.
+forged() { # first second -> a value that spans two lines: <first>, a newline, the word command, a tab and <second> (git config --show-scope prints it as two lines, the second shaped like a record of scope command)
+  printf '%s\ncommand\t%s' "$1" "$2"
+}
+vis() { # string -> the string on one line, a newline shown as \n and a tab as \t
+  local s="$1" nl='\n' tb='\t'
+  s="${s//$'\n'/$nl}"; s="${s//$'\t'/$tb}"
+  printf '%s' "$s"
+}
+main_set() { # key value -> the local configuration of the reporter checkout holds exactly that value of the key (git config writes a newline and a tab as escapes and reads them back)
+  "$G" -C "$MAIN" config "$1" "$2" || fail "S1135 — fixture: git config could not set $1 in the local configuration of the reporter checkout"
+  [ "$("$G" -C "$MAIN" config --local --get-all "$1" 2>/dev/null; printf x)" = "$2"$'\n'x ] || fail "S1135 — fixture: the local configuration of the reporter checkout does not give $1 exactly the value that the arm sets"
+}
+main_unset() { "$G" -C "$MAIN" config --unset-all "$1" 2>/dev/null; }   # status 5 where it gave none
+wt_ver=0
+wt_on() { # key value -> the reporter checkout's own configuration holds the extension worktreeConfig (with the format version that git writes beside it) and the value in the worktree scope, config.worktree
+  wt_ver="$("$G" -C "$MAIN" config --local --get core.repositoryformatversion 2>/dev/null)"; wt_ver="${wt_ver:-0}"
+  "$G" -C "$MAIN" config core.repositoryformatversion 1 && "$G" -C "$MAIN" config extensions.worktreeConfig true && "$G" -C "$MAIN" config --worktree "$1" "$2" \
+    || fail "S1135 — fixture: git config could not write $1 into the worktree scope of the reporter checkout"
+  [ -f "$MAIN/.git/config.worktree" ] || fail "S1135 — fixture: the reporter checkout has no config.worktree after git config --worktree"
+  [ "$("$G" -C "$MAIN" config --worktree --get-all "$1" 2>/dev/null; printf x)" = "$2"$'\n'x ] || fail "S1135 — fixture: the worktree scope of the reporter checkout does not give $1 exactly the value that the arm sets"
+}
+wt_off() { # -> the file, the extension and the format version of the reporter checkout are as they were
+  rm -f "$MAIN/.git/config.worktree"
+  "$G" -C "$MAIN" config --unset extensions.worktreeConfig
+  "$G" -C "$MAIN" config core.repositoryformatversion "$wt_ver"
+}
+own_main() { # git-config-argument... -> `git config` in the reporter's checkout in the environment of the arm (the HOME, XDG_CONFIG_HOME and GIT_CONFIG_* of the account, a command-scope pair included): what the account's own git reads there
+  local kv; local -a e
+  e=("HOME=$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0)
+  while IFS= read -r kv; do e+=("$kv"); done < <(acct_vars)
+  env "${e[@]}" "$G" -C "$MAIN" config "$@" 2>&1
+}
+wt_premise() { # arm key -> the premise line; 0 when the reporter checkout's own git reads the key in the scope worktree in the environment of the arm (the pair of the command scope included), else a failure and 1
+  local arm="$1" key="$2" got
+  got="$(own_main --show-scope --get-all "$key")"
+  echo "S1135 premise ($arm): the reporter checkout's own git reads $key as '$(vis "$got")' (command-scope pair: ${A_CNT:-none})"
+  case $'\n'"$got" in *$'\n'worktree$'\t'*) return 0 ;; esac
+  fail "S1135 — premise broken ($arm): the reporter checkout's own git does not read $key in the scope worktree with extensions.worktreeConfig=true in its configuration and the pair '${A_CNT:-none}': the arm proves nothing about the reader's treatment of the worktree scope (A108 addendum 8 J7)"
+  return 1
+}
+acct t2b1; main_set attr.tree "$(forged "$AT" "$AT")"
+echo "S1135 information (Tree 2b (i): attr.tree only in the reporter checkout's own local configuration, <ref>, a newline, command, a tab, <ref>): git config --show-scope --get-all attr.tree there prints '$(vis "$(own_main --show-scope --get-all attr.tree)")'"
+tree_world t2b1; tree_open "Tree 2b (i)"
+main_unset attr.tree
+acct t2b2; main_set attr.tree "$(printf '%s\nfoo' "$AT")"
+echo "S1135 information (Tree 2b (ii): attr.tree only in the reporter checkout's own local configuration, <ref>, a newline, foo): git config --show-scope --get-all attr.tree there prints '$(vis "$(own_main --show-scope --get-all attr.tree)")'"
+tree_world t2b2; tree_open "Tree 2b (ii)"
+main_unset attr.tree
+acct t2b3; A_CNT="extensions.worktreeConfig=false"
+wt_on attr.tree "$AT"
+tree_world t2b3
+echo "S1135 information (Tree 2b (iii): attr.tree only in the worktree scope of the reporter checkout's own configuration, the account's command scope sets extensions.worktreeConfig=false)"
+if wt_premise "Tree 2b (iii)" attr.tree; then tree_open "Tree 2b (iii)"; fi
+wt_off
+acct t2b4; acfg attr.tree "$AT"
+main_set attr.tree "$(forged "$AT" "$AT")"
+echo "S1135 information (Tree 2b control, green now: the account's own attr.tree in its global file beside the local value of (i))"
+tree_world t2b4; info_status "Tree 2b control" "$TR"; tree_closed "Tree 2b control"
+main_unset attr.tree
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1135 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1135"
