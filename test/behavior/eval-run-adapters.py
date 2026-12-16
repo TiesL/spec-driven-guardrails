@@ -126,10 +126,10 @@ def _reaches(table, pid, targets):
     return pid in targets
 
 
-def _members(table, roots, others_exited):
+def _members(table, roots):
     """The processes an end collects (B5 step 1): every process whose parent chain reaches one of `roots` (the
     session's child, and what was collected before), and, while the runner leads its own process group, the strays:
-    members of that group whose parent chain does not reach the runner. `others_exited`: see end_tree."""
+    members of that group whose parent chain does not reach the runner."""
     me = os.getpid()
     lead = os.getpgrp() == me
     out = set()
@@ -138,7 +138,7 @@ def _members(table, roots, others_exited):
             continue
         if roots and _reaches(table, pid, roots):
             out.add(pid)
-        elif lead and not others_exited and pgid == me and not _reaches(table, pid, {me}):
+        elif lead and pgid == me and not _reaches(table, pid, {me}):
             out.add(pid)
     return out
 
@@ -150,22 +150,20 @@ def _signal(pid, sig):
         pass
 
 
-def end_tree(child=None, others=(), own_pipes_closed=False):
+def end_tree(child=None, table=None):
     """The end of a session (A107 addendum 5 amendment 11 B5), by pid only (MG9): snapshot, SIGSTOP each member and
     snapshot again until no member was added (at most STOP_ROUNDS rounds), SIGKILL each, then count what is still
     listed and not a zombie. `child` is the session's child pid while it is not reaped, else None (the strays
-    alone); `others` are the pids of this Runner's other children whose end has not run. Returns {"ended": n,
-    "left": n}.
+    alone); `table` is the first snapshot when the caller already read it. Returns {"ended": n, "left": n}.
 
-    Who counts a stray (note 1 C2: the end that finds it). A child's orphans are strays the moment it exits, and the
-    two slots of a pair end at about the same time, so the end of a session whose child exited and whose pipes
-    reached end of file (no process of its own holds them, `own_pipes_closed`) leaves the strays to another child of
-    this Runner that has exited and whose end has not run yet: those strays hold that session's pipes and are its
-    own. That end follows at once, and `end_strays` ends whatever is left when the operation exits."""
+    An end never leaves a stray it finds (note 2 D1 rule 2): a child's orphans are strays the moment it exits, since
+    the kernel moves them off its parent chain at its exit, not at its reaping. A stray is counted by the end that
+    ends it: a Runner runs its ends one at a time (`Runner.end_lock`, rule 1), and a pid an earlier end collected is
+    gone or a zombie by then, which is not counted."""
     roots = {child} if child else set()
-    table = _snapshot()
-    others_exited = own_pipes_closed and any(pid not in table or table[pid][2] for pid in others)
-    found = _members(table, roots, others_exited)
+    if table is None:
+        table = _snapshot()
+    found = _members(table, roots)
     ended = {pid for pid in found if not table[pid][2]}
     stopped = set()
     for _round in range(STOP_ROUNDS):
@@ -175,7 +173,7 @@ def end_tree(child=None, others=(), own_pipes_closed=False):
         if not found:
             break
         table = _snapshot()
-        more = _members(table, roots | found, others_exited) - found
+        more = _members(table, roots | found) - found
         if not more:
             break
         ended |= {pid for pid in more if not table[pid][2]}
@@ -230,6 +228,14 @@ class Runner(object):
     the last TAIL_WINDOW bytes past it in memory only; stderr up to
     STDERR_CAP.
 
+    The ends of one Runner (note 2 D1) run one at a time under `end_lock`,
+    not the start lock. An end whose child exited and whose pipes reached end
+    of file first waits, at most DRAIN_SECONDS and holding no lock, for the
+    end of every other child that had exited at its snapshot and whose pipes
+    are not known to have reached end of file (`_end`): a stray that holds a
+    session's pipes is then counted by that session's own end. An end whose
+    pipes are held never waits, so two ends never wait for each other.
+
     `run` returns whether the deadline ended the child. A launch the stop
     came before is not started: `attempt.started` stays None, and nothing
     else of the attempt is set."""
@@ -238,6 +244,10 @@ class Runner(object):
         self.lock = threading.Lock()
         self.active = []
         self.stop_time = None
+        self.end_lock = threading.Lock()
+        # Guards `eof`, the children whose pipes reached end of file and whose end has not run; wakes a waiting end.
+        self.ends = threading.Condition()
+        self.eof = set()
 
     def run(self, argv, env, cwd, stdin_bytes, deadline, attempt, on_start=None):
         with self.lock:
@@ -277,8 +287,7 @@ class Runner(object):
                 settle = time.monotonic() + 0.25
                 while selector.get_map() and time.monotonic() < settle:
                     self._pump(selector, 0.05)
-            attempt.processes = end_tree(None if exited else proc.pid, self._others(proc),
-                                         own_pipes_closed=exited and not selector.get_map())
+            attempt.processes = self._end(proc, None if exited else proc.pid, exited and not selector.get_map())
             ended = True
             self._forget(proc)
             proc.wait()
@@ -288,7 +297,8 @@ class Runner(object):
         finally:
             if not ended:
                 try:
-                    end_tree(proc.pid if proc.returncode is None else None, self._others(proc))
+                    with self.end_lock:
+                        end_tree(proc.pid if proc.returncode is None else None)
                 except Exception:
                     if proc.returncode is None:
                         _signal(proc.pid, signal.SIGKILL)
@@ -341,14 +351,51 @@ class Runner(object):
                 selector.unregister(key.fd)
 
     def _others(self, proc):
+        """This Runner's other children whose end has not run."""
         with self.lock:
-            return [p.pid for p in self.active if p is not proc]
+            return [p for p in self.active if p is not proc]
+
+    def _end(self, proc, child, closed):
+        """The end of `proc`'s session (note 2 D1), one end of this Runner at a time under `end_lock`. `closed`: the
+        child exited and its pipes reached end of file. Such an end first records that, then, until DRAIN_SECONDS
+        passed, waits holding no lock for the end of every other child that had exited at its snapshot and whose pipes
+        are not known to have reached end of file (rule 3); the snapshot that decides is the one the end starts from.
+        An end whose pipes are held never waits, and none waits for an end of file already recorded, so two ends never
+        wait for each other."""
+        limit = time.monotonic() + DRAIN_SECONDS
+        if closed:
+            with self.ends:
+                self.eof.add(proc)
+                self.ends.notify_all()
+        waits = []
+        while True:
+            if waits:
+                with self.ends:
+                    while True:
+                        others = self._others(proc)
+                        waits = [p for p in waits if p in others and p not in self.eof]
+                        left = limit - time.monotonic()
+                        if not waits or left <= 0:
+                            break
+                        self.ends.wait(left)
+            with self.end_lock:
+                table = _snapshot()
+                if closed and time.monotonic() < limit:
+                    with self.ends:
+                        waits = [p for p in self._others(proc) if p not in self.eof
+                                 and (p.pid not in table or table[p.pid][2])]
+                    if waits:
+                        continue
+                return end_tree(child, table)
 
     def _forget(self, proc):
-        """A child whose tree has ended is no longer the stop's to signal."""
+        """A child whose tree has ended is no longer the stop's to signal, nor an end to wait for."""
         with self.lock:
             if proc in self.active:
                 self.active.remove(proc)
+        with self.ends:
+            self.eof.discard(proc)
+            self.ends.notify_all()
 
     def stop_all(self):
         """The stop: the first one takes the stop time; each signals the children started before it.
