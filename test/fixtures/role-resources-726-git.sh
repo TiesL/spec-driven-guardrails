@@ -13,6 +13,22 @@
 #             other than by -C exits 1 with no output
 #   Both scope modes act on a call on a view only (#1065, A108 addendum 8 J7): every read of the account's values, in the reporter's own
 #   checkout, asks for scopes too (J2), and a forged value or a failure there would close the views before the probe is reached.
+#   capture   (#1065, A108 addendum 8 amendment 1 J14) acts on ONE read of the account's values, after git has run, and on no other call: the
+#             call asks for scopes (--show-scope), names no git directory other than by -C (the complement of the selector of the two scope
+#             modes: a call on a view names one) and ends with the key RR_CAPTURE_KEY. RR_CAPTURE_ACTION says what is done to the file that
+#             takes git's output, <TMPDIR>/role-resources.*/acct.v (the reporter's box; the case-local TMPDIR holds one, and a glob that does
+#             not name exactly one file is logged as noglob and nothing is done to any file). Git has run, and ended as it does, in each
+#             of the first five: the failure is after it.
+#               unlink      the file is removed (the read-open fails, nothing else changes: ENOENT, for every user)
+#               dir         the file is removed and a directory stands in its place (the read-open succeeds and the read fails)
+#               empty       the file is replaced by an empty regular file (the loop sees the end of the file at once)
+#               short       the file is replaced by one record of scope local and no other: local NUL x NUL (no end record)
+#               mode        chmod 0200 (the read-open fails for a user that is not root: the world of Review round 8)
+#               status=<n>  git is not run: it prints nothing and ends with status <n>
+#               label=<w>   git runs, then one more record is written after its own: <w> NUL x NUL
+#             Each call that acted adds one line to $RR726_FIXTURE/capture-calls.txt, tab separated: the action, the key, the file (or -), git's
+#             status and whether the file held bytes before the action. Built-ins and `command -p` only (the reporter's PATH holds the other
+#             fakes), as above. The first lines below are written before any mode is looked at, so every other mode and call is as before.
 printf '%s\n' "$*" >> "$RR726_FIXTURE/git-calls.txt"
 # #1065, A108 addendum 3 (rule T): the context of every call, for the witness that git runs only in the reporter's own
 # repository: working directory (physical), GIT_DIR and GIT_WORK_TREE of the environment, then the arguments. One line a call.
@@ -65,5 +81,44 @@ case "${RR_GIT_MODE:-}" in
     fi ;;
   scopefail)
     if [ -n "$shim_gd" ]; then case " $* " in *" --show-scope "*) echo "git: fixture failure" >&2; exit 1 ;; esac; fi ;;   # a call on a view only
+  capture)
+    if [ -z "$shim_gd" ]; then   # no git directory other than by -C: not a call on a view
+      case " $* " in
+        *" --show-scope "*)
+          cap_key=''
+          for cap_a in "$@"; do cap_key="$cap_a"; done   # the key is the last argument of a read of the account's values
+          if [ -n "${RR_CAPTURE_KEY:-}" ] && [ "$cap_key" = "$RR_CAPTURE_KEY" ]; then
+            cap_act="${RR_CAPTURE_ACTION:-}"
+            case "$cap_act" in
+              status=*)   # git is not run: it prints nothing and ends with that status
+                printf '%s\t%s\t-\t%s\tno\n' "$cap_act" "$cap_key" "${cap_act#status=}" >> "$RR726_FIXTURE/capture-calls.txt"
+                exit "${cap_act#status=}" ;;
+            esac
+            "$RR_REAL_GIT" "$@"; cap_rc=$?   # git runs and ends as it does; its output is in the file that this call writes to
+            cap_f=''; cap_n=0
+            for cap_p in "${TMPDIR:-/tmp}"/role-resources.*/acct.v; do
+              if [ -e "$cap_p" ] || [ -L "$cap_p" ]; then cap_n=$((cap_n + 1)); cap_f="$cap_p"; fi
+            done
+            cap_had=no; [ ! -s "$cap_f" ] || cap_had=yes   # whether git wrote anything
+            case "$cap_act" in
+              label=*) printf '%s\0x\0' "${cap_act#label=}"; cap_f=- ;;   # one more record after git's own, into the same file
+              unlink|dir|empty|short|mode)
+                if [ "$cap_n" != 1 ]; then cap_act="noglob:$cap_n:$cap_act"; cap_f=-
+                else
+                  case "$cap_act" in   # each action is checked, so that a log line that says it acted is true
+                    unlink) command -p rm -f "$cap_f"; { [ ! -e "$cap_f" ] && [ ! -L "$cap_f" ]; } || cap_act="failed:$cap_act" ;;
+                    dir) command -p rm -f "$cap_f"; command -p mkdir "$cap_f"; [ -d "$cap_f" ] || cap_act="failed:$cap_act" ;;
+                    empty) command -p rm -f "$cap_f"; : > "$cap_f"; { [ -f "$cap_f" ] && [ ! -s "$cap_f" ]; } || cap_act="failed:$cap_act" ;;
+                    short) command -p rm -f "$cap_f"; printf 'local\0x\0' > "$cap_f"; [ -s "$cap_f" ] || cap_act="failed:$cap_act" ;;
+                    mode) command -p chmod 0200 "$cap_f" || cap_act="failed:$cap_act" ;;
+                  esac
+                fi ;;
+              *) cap_act="unknown:$cap_act"; cap_f=- ;;
+            esac
+            printf '%s\t%s\t%s\t%s\t%s\n' "$cap_act" "$cap_key" "$cap_f" "$cap_rc" "$cap_had" >> "$RR726_FIXTURE/capture-calls.txt"
+            exit "$cap_rc"
+          fi ;;
+      esac
+    fi ;;
 esac
 exec "$RR_REAL_GIT" "$@"

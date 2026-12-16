@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does one that the reporter cannot read because the open of the file that takes the read fails, and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; the Architect's ruling on QA's design question, check (47))
+# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7 and its amendment 1 J9, J10, J14; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; the Architect's ruling on QA's design question, check (47))
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -28,13 +28,13 @@
 #             nothing is judged and nothing is removed: it fails closed);
 #     Tree 2  controls, green: the same account without the key; the key only in the reporter checkout's own local configuration; GIT_ATTR_SOURCE alone (naming HEAD, which
 #             resolves in every fixture clone): all due, complete.
-#     Tree 2b (A108 addendum 8 J3 and J7, the direction test of J2: the reporter checkout's own scopes are invisible to every verdict and closure; last but Tree 3) the key only in the
+#     Tree 2b (A108 addendum 8 J3 and J7, the direction test of J2: the reporter checkout's own scopes are invisible to every verdict and closure; last but Trees 3 to 6) the key only in the
 #             checkout's own configuration, with a value that the read of the account's value must not mistake for the account's: (i) <ref>, a newline, `command`, a tab, <ref> (what `git config
 #             --show-scope` prints as two lines, the second shaped like a record of scope command); (ii) <ref>, a newline, `foo`; (iii) the worktree scope (extensions.worktreeConfig=true and
 #             core.repositoryformatversion=1 in the checkout's own configuration, the value in config.worktree) under the command-scope pair extensions.worktreeConfig=false, which the checkout's
 #             own git does not honour (premise): each `due`, `complete`, no unverifiable:*, as the other Tree 2 controls. RED at e29c158: every view is closed (unverifiable:git), a false keep.
 #             One control stays green: the account's own attr.tree in its global file beside a value of (i) closes, as Tree 1 (global file) does.
-#     Tree 3  (A108 addendum 8 J2 point 3 and J3, Review round 7 finding `cleanup-account-capture-failure-treated-as-unset`, class code; the last of the case) the world of Tree 1 (global file), built once and run
+#     Tree 3  (A108 addendum 8 J2 point 3 and J3, Review round 7 finding `cleanup-account-capture-failure-treated-as-unset`, class code; last but Trees 4 to 6) the world of Tree 1 (global file), built once and run
 #             twice. The reporter takes what git prints for each read of the account's values through one file of its box, <box>/acct.v (J8: the box file is shared by all reads), and where bash cannot open
 #             that file for writing it starts no git and the command ends with status 1, the status of a `git config --get-all` that finds no value. A reader that takes that status for "unset" reads an
 #             attr.tree that the account sets as none, leaves the views open, and reads TR due, a clone that its owner's git shows as changed (` M crlf.txt` where this git knows attr.tree). A read that fails closes
@@ -43,6 +43,17 @@
 #             read, and nothing else of the box, of git or of the account's own git changes. The control (the shim present, RR_CAPTURE_FAIL unset) is green and closes as Tree 1 does; the failure is RED at be81efd:
 #             the views stay open and TR reads due. Two witnesses keep the arm from passing without a failed open: the shim logs what it did to the box, and the log of the fake git names attr.tree in the control
 #             and not under the failure (git was never started for it).
+#     Tree 4  (A108 addendum 8 amendment 1 J9, J10 and J14, Review round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`, class code; Trees 4 to 6 are the last of the case) git has run and has succeeded, and what fails comes after it, in the
+#             capture file <box>/acct.v. J10 (rule J point 5): an account read gives unset or a value only on three proofs (the capture opened and git started; git's status is 0 or 1; for status 0 the read-back reached an end record and nothing follows it), and its
+#             default is fail, which closes the views as a found attr.tree does. The seam is the mode `capture` of the fake git (test/fixtures/role-resources-726-git.sh): it runs the real git for the one call that is the account's read of RR_CAPTURE_KEY and then acts on
+#             the file, and on no other call. The world of Tree 3, built once, one run for each action on the read of attr.tree, each expected to close as Tree 1 (global file) does: unlink and mode (non-root only) fail the read-open; dir leaves the open to succeed and fails
+#             the read (a while-read over a directory ends with status 0 after no iteration, so a reader that reads the status of the redirection of its loop alone, `done < "$f" || ...`, takes the key for unset: the arm that tells it from J10); empty and short leave a
+#             readable file that does not end in the end record. Control, green: the same world with the mode off. RED at 285e202: the key reads as unset, the views open and TR reads due. Premises (J14 (1)-(3)), printed first, each a failure with `premise broken`;
+#     Tree 5  status=3 (git prints nothing and ends with 3) and label=foo (one more record, of a label that git does not give): green controls at 285e202 on attr.tree in the world of Tree 3 (a failure there read nov, which closes), RED at 285e202 on core.excludesFile
+#             in the world of Tree 6 (nov is the empty file: the views stay open);
+#     Tree 6  the other eight keys (core.excludesFile, core.attributesFile, core.autocrlf, core.eol and the four booleans), unlink on the read of each, in a world in which nothing else closes the views: the account sets no attr.tree and each of the eight keys to a value that
+#             changes no verdict (git ends a read with status 0 only where some scope sets the key, and J10 reads nothing back for status 1, so an action on the capture file of an unset key changes nothing that a build reads; the logged status is asserted). Each run must close as
+#             Tree 4 does, with standard error naming the key; control, green: the same world with the mode off reads as Tree 2 does (due, complete). RED at 285e202. A build that closes for a failed read of attr.tree alone passes Trees 3 to 5 and fails here.
 #   Case arms (Z2 point 3; the conversion fixture of S1134: blob LF, crlf.txt CRLF only; HOME/.config/git/attributes holds `* text eol=lf` and `*.TXT -text`; the clone's own
 #   config gives no core.ignorecase: the fixture unsets what git clone wrote on a case-insensitive volume, so the arms run on both kinds of volume):
 #     Case 1  the account sets core.ignorecase=true in its global file, in a system file and in scope command; premise ` M crlf.txt` (its git matches *.TXT and converts nothing),
@@ -82,12 +93,17 @@
 #             converts and says due.
 # Not asserted: a row of Z3 that is called monotone, the account's command scope above a clone's own core.excludesFile, core.attributesFile, core.autocrlf or core.eol included
 # (Z12's third row: monotone, R19, R5); assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the key it names;
-# a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place); a `-c` on a typed call
-# and a command value that is not a boolean (Z14: accepted behavior); the order of the lines of a view's config (the arms ask git what it reads); core.precomposeunicode by status;
+# a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place); a `-c` on a typed call (Z11)
+# and a command value that is not a boolean (Z14, restated by A108 addendum 8 amendment 1 J13: the typed read fails, and a read that fails closes the views, J10; no arm builds the value: the account's own git dies on a bad boolean, recalled);
+# the order of the lines of a view's config (the arms ask git what it reads); core.precomposeunicode by status;
 # whether this git clears the skip-worktree bit of a present file under `status`, whether it knows attr.tree and GIT_ATTR_SOURCE (information, the verdicts do not depend on it);
 # the number or the form of the reads of the account's values in the reporter's own checkout (the calls are the Developer's: S1131 counts calls on a view only, and Tree 3 asks only whether
-# git was started for attr.tree) and a typed read that fails (A108 addendum 8 J5); for Tree 3: the other eight reads of a capture file that cannot be opened (they fail alike, and their consumers are
-# not shown by an arm whose closure is decided by the first read), the wording of the advice on standard error beyond the key it names, and how the build learns that the open failed.
+# git was started for attr.tree) and a typed read that fails (A108 addendum 8 J5); for Tree 3: the other eight reads of a capture file that cannot be opened (they fail alike; Tree 6 shows each of the eight, with
+# a failure of its own, and Tree 3 asks only about the first read), the wording of the advice on standard error beyond the key it names, and how the build learns that the open failed; for Trees 4 to 6: the number and the
+# form of the account reads (a build that reads a key twice is acted on twice, and the arm still holds), the wording of the advice beyond the key it names and which key it names when several reads fail (dir and mode leave
+# the capture file unusable for the reads after it, so all nine fail in those two runs; Tree 3 asks for attr.tree in the same case), how the build learns that a read failed, a key that no scope sets (git ends with
+# status 1, which J10 reads as unset with nothing read back: an action on its capture file changes nothing that a build reads), a record after the end record and a label without its value (J10 names them as fail; J14 names no
+# arm), the other box files and here-strings of J11 (Decision 120: the accepted residual R22 and issue #1101), and the arm `mode` for an account that is root (printed as not run).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -370,16 +386,18 @@ tree_world() { # name -> a scan directory with a recorded clone with the CRLF-on
   mkrec "$1-holder" wip/726-s-plain; TH="$p"; mkrole "$TH" "$NI"
   mkunrec "$1-un" wip/726-s-plain; TU="$p"
 }
-tree_closed() { # arm -> every view is closed in this run: nothing is read through a view, and no due line is printed (rule O)
+tree_closed() { # arm [key] -> every view is closed in this run: nothing is read through a view, and no due line is printed (rule O); standard error names the key (attr.tree unless the arm says another: Trees 4-6 name the key whose read fails)
+  local key="${2:-attr.tree}" why='an account that sets attr.tree closes the views' ctx='a run whose account sets attr.tree'
+  if [ "$key" != attr.tree ]; then why="a read of the account's $key that fails closes the views"; ctx="a run in which the read of the account's $key fails"; fi
   run_acct "$SCN" "${ISSA[@]}"
   expect_rc 0 "S1135 $1"
-  expect_result incomplete "S1135 $1: an account that sets attr.tree closes the views, so a recorded clone ends the run incomplete"
-  expect_keep "$TR" unverifiable:git "S1135 $1: a recorded clone is not read through a view in a run whose account sets attr.tree"
+  expect_result incomplete "S1135 $1: $why, so a recorded clone ends the run incomplete"
+  expect_keep "$TR" unverifiable:git "S1135 $1: a recorded clone is not read through a view in $ctx"
   expect_keep "$TH" unverifiable:git "S1135 $1: the holder of a role clone is not read through a view either"
   expect_keep "$TH" unverifiable:role-clone "S1135 $1: its role clone is not read"
   ev_has "$TU" unverifiable:git "S1135 $1: the evidence line of an unrecorded clone"
   expect_no_due "S1135 $1"
-  grep -qF 'attr.tree' <<< "$err" || fail "S1135 $1: standard error does not name attr.tree: a line of advice says why every clone is unverifiable (stderr: $(printf '%s' "$err" | head -n 2))"
+  grep -qiF -- "$key" <<< "$err" || fail "S1135 $1: standard error does not name $key: a line of advice says why every clone is unverifiable (stderr: $(printf '%s' "$err" | head -n 2))"
   quiet "$1"
 }
 tree_open() { # arm -> nothing is closed in this run: the clones read as they do for any account that does not set the key
@@ -572,7 +590,7 @@ judge "GC 3 control, green now (GIT_CONFIG file: ignorecase=false; own true)" "$
 # record of scope command; attr.tree is not parsed when git loads the configuration, so the checkout's own git goes on), (ii) <ref>, a newline, `foo`, and (iii) in the worktree scope (the checkout's own
 # configuration holds extensions.worktreeConfig=true and core.repositoryformatversion=1, the value is in config.worktree) under the account's command-scope pair extensions.worktreeConfig=false, which the
 # checkout's own git does not honour (the premise). Each reads as the other Tree 2 controls do: due, complete, no unverifiable:* (tree_open). RED at e29c158: every view is closed, a false keep. The
-# control that stays green: the account's own attr.tree in its global file beside a value of (i) closes (tree_closed), as Tree 1 (global file) does. These arms come after the Cmd arms; Tree 3 is the last.
+# control that stays green: the account's own attr.tree in its global file beside a value of (i) closes (tree_closed), as Tree 1 (global file) does. These arms come after the Cmd arms; Trees 3 to 6 are the last.
 forged() { # first second -> a value that spans two lines: <first>, a newline, the word command, a tab and <second> (git config --show-scope prints it as two lines, the second shaped like a record of scope command)
   printf '%s\ncommand\t%s' "$1" "$2"
 }
@@ -702,6 +720,117 @@ capture_run "Tree 3 (the world of Tree 1, global file; the open of the capture f
 mktemp_off
 info_status "Tree 3, after the failure" "$TR"
 [ "$(own_status "$TR")" = "$t3_own" ] || fail "S1135 — premise broken (Tree 3): the account's own git status in $(basename "$TR") is not the one that it printed before the control: the arm changed what the account's own git reads"
+
+# --- Tree 4, Tree 5 and Tree 6: a read of the account's values that the reporter cannot show whole closes the views, for each of the nine keys (Review round 8 finding cleanup-account-capture-reopen-failure-treated-as-unset; A108 addendum 8 amendment 1 J9, J10, J14) ---
+# J10, rule J point 5: an account read gives unset or a value only on three proofs (the capture opened and git started; git's status is 0 or 1; for status 0 the read-back reached an end record and nothing follows it), and its
+# default is fail, which closes the views as a found attr.tree does, for every key. Tree 3 failed the open for WRITING, before git ran. Here git has run and has succeeded, and what fails comes after it, in the capture file
+# <box>/acct.v that `agit config -z --show-scope ... > "$f"` fills and a loop reads back (J9: the capture has four steps, and each fails on its own). The seam is the mode `capture` of the fake git
+# (test/fixtures/role-resources-726-git.sh): for the one call that is the account's read of RR_CAPTURE_KEY (it asks for scopes, names no git directory other than by -C and ends with the key) it runs the real git and then acts on
+# the file, and it touches no other call, so every other read of the run is whole. unlink and mode fail the read-open (a reader that reads the status of the redirection of its loop, `done < "$f" || ...`, closes on them);
+# dir lets the open succeed and fails the read (a `while read` over a directory ends with status 0 after no iteration, so that reader takes the key for unset: the arm that tells it from J10); empty and short leave a readable
+# file that does not end in the end record (short holds one record of scope local, the checkout's own, and no other). status=3 (git prints nothing and ends with 3) and label=foo (one more record, of a label that git does not give)
+# are the other two causes of fail. The premises of J14 (1)-(3) come first, and fail with `premise broken` when this bash does not do what the build is told it does.
+# Tree 4, red at 285e202: the world of Tree 3 (the account sets attr.tree in its global file; TR is the recorded clone that its owner's git shows as ` M crlf.txt` where this git knows attr.tree), built once, one run for each action on
+# the read of attr.tree, each expected to close as Tree 1 (global file) does: the run is incomplete, TR and TH read keep ... unverifiable:git, TH also unverifiable:role-clone, the evidence of TU lists unverifiable:git, no due line, standard
+# error names attr.tree. The control is the same world with the mode off. At 285e202 every run reads attr.tree as unset, opens the views and reads TR due. Witnesses (a run in which the seam did not act proves nothing): git was started for the
+# key, and the fake git logged the action on that read, git's status and whether git wrote anything (once for a build that reads the key once; a build that reads it twice is acted on twice).
+# Tree 5: status=3 and label=foo. For attr.tree both are green at 285e202 (a failure there read nov, which closes), so they are controls, run in the world of Tree 3. They are run again for core.excludesFile in the world of Tree 6, where they are
+# red at 285e202 (nov is the empty file, and the views stay open).
+# Tree 6, red at 285e202: the other eight keys, with unlink on the read of each. The world is one in which nothing else closes the views: the account sets no attr.tree, and TR, TH and TU read as in Tree 2 (due, complete). The account's global
+# file sets each of the eight keys to a value that changes no verdict (a premise: the account's own git status in TR prints nothing, as in Tree 2): git ends a read with status 0 only where some scope sets the key, and for a key that no scope
+# sets it ends with status 1, which J10 takes for unset with nothing read back, so a file removed after it would change nothing that a build reads (the logged status is asserted). A build that closes for a failed read of attr.tree alone
+# passes Trees 3-5 and fails here. The control, the same world with the mode off, reads as Tree 2 does. The other box files (J11) are no arm: Decision 120 makes them the accepted residual R22 and issue #1101.
+cap_log="$FIX/capture-calls.txt"
+cap_on() { export RR_GIT_MODE=capture RR_CAPTURE_KEY="$1" RR_CAPTURE_ACTION="$2"; }   # key action -> the fake git acts on the account's read of that key, as the action says
+cap_off() { unset RR_GIT_MODE RR_CAPTURE_KEY RR_CAPTURE_ACTION; }
+cap_check() { # arm key action -> a failure unless the fake git acted on the read of the key (git started, its status and output as the action starts from them) and git was started for the key
+  local arm="$1" key="$2" act="$3" n=0 bad='' a k p rc b want_rc=0 want_b=yes reads first=''
+  case "$act" in status=*) want_rc="${act#status=}"; want_b=no ;; esac
+  while IFS=$'\t' read -r a k p rc b; do
+    [ -n "$a" ] || continue
+    n=$((n + 1)); [ -n "$first" ] || first="$a on $k, git's status $rc, git wrote bytes: $b"
+    if [ "$a" != "$act" ] || [ "$k" != "$key" ] || [ "$rc" != "$want_rc" ] || [ "$b" != "$want_b" ]; then bad="$bad [$a $k status=$rc bytes=$b]"; fi
+    case "$act" in
+      status=*|label=*) ;;
+      *) case "$p" in "$LEAK"/role-resources.*/acct.v) ;; *) bad="$bad [file ${p//"$W"/…}]" ;; esac ;;
+    esac
+  done < "$cap_log"
+  # a call of the account's read of the key asks for scopes and ends with the key (a clone's own configuration is read for core.filemode and the others too, with --file and no scope)
+  reads="$(awk -F'\t' -v k="$key" 'index($4, " --show-scope ") > 0 { n = split($4, a, " "); if (a[n] == k) c++ } END { print c + 0 }' "$FIX/git-ctx.txt")"
+  echo "S1135 information ($arm): the fake git acted on the read of $key $n time(s)${first:+ (the first: $first)}; git was started for that read $reads time(s); standard error names $key on $(grep -ciF -- "$key" <<< "$err") line(s)"
+  if [ "$n" = 0 ]; then fail "S1135 — fixture ($arm): the fake git did not act on the read of $key, so nothing failed after git and the arm proves nothing"
+  elif [ -n "$bad" ]; then fail "S1135 — fixture ($arm): the fake git did not do '$act' on the read of $key from git's status $want_rc with bytes written '$want_b':$bad"; fi
+  [ "$reads" -ge 1 ] || fail "S1135 — fixture ($arm): git was never started for the account's read of $key: the world does not read the key through git, so the failure proves nothing"
+}
+cap_run() { # arm key action -> one reporter run in the current world with the fake git acting on the account's read of the key: the views are closed (tree_closed, standard error names the key), then the witnesses of the seam
+  local arm="$1" key="$2" act="$3"
+  : > "$cap_log"
+  cap_on "$key" "$act"
+  tree_closed "$arm" "$key"
+  cap_off
+  cap_check "$arm" "$key" "$act"
+}
+cap_control() { # arm closed|open -> one run in the current world with the mode off: the views close as in Tree 1 (closed), or the clones read as in Tree 2 (open), and the fake git acted on no call
+  : > "$cap_log"
+  cap_off
+  if [ "$2" = closed ]; then tree_closed "$1"; else tree_open "$1"; fi
+  [ ! -s "$cap_log" ] || fail "S1135 — fixture ($1): the fake git acted in a run in which its mode is off: $(vis "$(cat "$cap_log")")"
+}
+# The premises of J14 (1)-(3), in the bash that the reporter runs in: printed as information, each a failure when it is not so
+t4_dir="$W/t4-dir"; mkdir "$t4_dir" || fail "S1135 — fixture: the directory of the Tree 4 premise could not be made"
+# shellcheck disable=SC2016
+t4_p1d="$(bash -c 'n=0; while IFS= read -r -d "" s; do n=$((n + 1)); done < "$1"; echo "$? $n"' _ "$t4_dir" 2>/dev/null)"   # a loop over a directory
+# shellcheck disable=SC2016
+t4_p1m="$(bash -c 'n=0; while IFS= read -r -d "" s; do n=$((n + 1)); done < "$1"; echo "$? $n"' _ "$W/t4-no-such-file" 2>/dev/null)"   # a loop over a missing file
+rmdir "$t4_dir"
+echo "S1135 premise (Tree 4 seam, 1): in this bash a while-read loop over a directory ends with status '${t4_p1d% *}' after '${t4_p1d#* }' iteration(s), and over a missing file with status '${t4_p1m% *}' after '${t4_p1m#* }'"
+[ "$t4_p1d" = '0 0' ] && [ "$t4_p1m" = '1 0' ] || fail "S1135 — premise broken (Tree 4 seam, 1): a while-read loop over a directory must end with status 0 after no iteration ('0 0', got '$t4_p1d') and over a missing file with status 1 after none ('1 0', got '$t4_p1m'): a status of the redirection alone does not tell a directory from a key that no scope sets"
+t4_p2n="$(bash -c 'printf "end\0\0"' | wc -c | tr -d ' ')"
+t4_p2x="$(bash -c 'printf "end\0\0"' | od -An -tx1 | tr -d ' \n')"
+echo "S1135 premise (Tree 4 seam, 2): printf 'end\\0\\0' writes '$t4_p2n' byte(s), '$t4_p2x' in hexadecimal"
+[ "$t4_p2n" = 5 ] && [ "$t4_p2x" = 656e640000 ] || fail "S1135 — premise broken (Tree 4 seam, 2): printf 'end\\0\\0' must write five bytes, the last two NUL (656e640000), not '$t4_p2n' byte(s) '$t4_p2x': the end record of J10 would not be the record that the build reads"
+# shellcheck disable=SC2016
+t4_p3="$(bash -c 'f="$1"; n=0; { exec 3< "$f"; printf "a\0"; command -p rm -f "$f"; printf "end\0\0"; } > "$f"; wrc=$?; while IFS= read -r -d "" s; do n=$((n + 1)); done < "$f" 2>/dev/null; lrc=$?; [ -e "$f" ] && gone=no || gone=yes; echo "$wrc $gone $n $lrc $(od -An -tx1 <&3 | tr -d " \n")"' _ "$W/t4-removed" 2>/dev/null)"
+read -r t4_wrc t4_gone t4_n t4_lrc t4_hex <<< "$t4_p3"
+echo "S1135 premise (Tree 4 seam, 3): a brace group that holds a file open for writing and sees it removed ends with status '$t4_wrc'; the file is gone '$t4_gone'; what the group wrote after the removal reached the removed file ('$t4_hex' in hexadecimal); a while-read loop over its path runs '$t4_n' time(s) and ends with status '$t4_lrc'"
+[ "$t4_p3" = '0 yes 0 1 6100656e640000' ] || fail "S1135 — premise broken (Tree 4 seam, 3): a file removed while a brace group holds it open for writing must take the group's later writes (status 0; the removed file holds 6100656e640000) and the later loop must find none ('0 yes 0 1 6100656e640000', got '$t4_p3'): an unlink after git would not fail only the read-open"
+t4_mf="$W/t4-mode"; : > "$t4_mf"; chmod 0200 "$t4_mf"
+if { : < "$t4_mf"; } 2>/dev/null; then t4_mode=no; else t4_mode=yes; fi   # for root a mode does not stop a read
+rm -f "$t4_mf"
+
+info_status "Tree 4, before the first run" "$TR"
+cap_control "Tree 4 control (the world of Tree 3, the mode capture of the fake git off)" closed
+cap_run "Tree 4 (unlink: the capture file of the read of attr.tree is removed after git ended)" attr.tree unlink
+cap_run "Tree 4 (dir: a directory stands where the capture file was)" attr.tree dir
+cap_run "Tree 4 (empty: an empty file stands where the capture file was)" attr.tree empty
+cap_run "Tree 4 (short: a file with one local record and no end record stands where the capture file was)" attr.tree short
+if [ "$t4_mode" = yes ]; then
+  echo "S1135 premise (Tree 4, mode): a file of mode 0200 cannot be read by this account: { : < file; } fails"
+  cap_run "Tree 4 (mode: the capture file is write-only after git ended)" attr.tree mode
+else
+  echo "S1135 not run (Tree 4, mode): the account is root, for whom a mode does not stop a read"
+fi
+cap_run "Tree 5 (attr.tree, status 3: git prints nothing and ends with 3)" attr.tree status=3
+cap_run "Tree 5 (attr.tree, label foo: one more record after git's own, of a label that git does not give)" attr.tree label=foo
+info_status "Tree 5, after the last run in the world of Tree 3" "$TR"
+[ "$(own_status "$TR")" = "$t3_own" ] || fail "S1135 — premise broken (Tree 4, Tree 5): the account's own git status in $(basename "$TR") is not the one that it printed before the control of Tree 3: an arm changed what the account's own git reads"
+
+# Tree 6: the account sets each of the eight other keys to a value that changes no verdict, and no attr.tree
+acct t6
+printf '*.nothing\n' > "$A_HOME/t6-ignore"; printf '*.nothing -text\n' > "$A_HOME/t6-attributes"
+acfg core.excludesFile "$A_HOME/t6-ignore"; acfg core.attributesFile "$A_HOME/t6-attributes"; acfg core.autocrlf false; acfg core.eol lf
+acfg core.filemode true; acfg core.ignorecase false; acfg core.precomposeunicode false; acfg core.symlinks true
+tree_world t6
+t6_own="$(own_status "$TR")"
+info_status "Tree 6, before the control" "$TR"
+cap_control "Tree 6 control (the account sets the eight keys and no attr.tree, the mode capture of the fake git off)" open
+for t6_key in core.excludesFile core.attributesFile core.autocrlf core.eol core.filemode core.ignorecase core.precomposeunicode core.symlinks; do
+  cap_run "Tree 6 ($t6_key: the capture file of its read is removed after git ended)" "$t6_key" unlink
+done
+cap_run "Tree 5 (core.excludesFile, status 3: git prints nothing and ends with 3)" core.excludesFile status=3
+cap_run "Tree 5 (core.excludesFile, label foo: one more record after git's own, of a label that git does not give)" core.excludesFile label=foo
+info_status "Tree 6, after the last run" "$TR"
+[ "$(own_status "$TR")" = "$t6_own" ] || fail "S1135 — premise broken (Tree 6): the account's own git status in $(basename "$TR") is not the one that it printed before the control: an arm changed what the account's own git reads"
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1135 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1135"
