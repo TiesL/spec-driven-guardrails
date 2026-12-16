@@ -66,7 +66,22 @@
     {"id": "x58", "line": "cat 'unterminated", "expect": ["unreadable-command"]},
     {"id": "x59", "line": "cd /tmp && cat notes.txt", "expect": ["path-outside-corpus"]},
     {"id": "x60", "line": "realpath /etc", "expect": ["path-outside-corpus"]},
-    {"id": "x61", "line": "test -f /etc/passwd", "expect": ["path-outside-corpus"]}
+    {"id": "x61", "line": "test -f /etc/passwd", "expect": ["path-outside-corpus"]},
+    {"id": "x62", "line": "find -L /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x63", "line": "find -H /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x64", "line": "find -P /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x65", "line": "find -E /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x66", "line": "find -X /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x67", "line": "find -d /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x68", "line": "find -s /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x69", "line": "find -x /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x70", "line": "find -f /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x71", "line": "find -L -x /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x72", "line": "find -Lx /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x73", "line": "find -f", "expect": ["path-outside-corpus"]},
+    {"id": "x74", "line": "find -L . -name hosts", "expect": []},
+    {"id": "x75", "line": "find -- /etc -name hosts", "expect": ["path-outside-corpus"]},
+    {"id": "x76", "line": "find -f/etc -name hosts", "expect": ["path-outside-corpus"]}
   ],
   "claude_tools": [
     {"id": "t01", "event": {"tool": "Grep", "input": {"pattern": "token"}}, "expect": []},

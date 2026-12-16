@@ -462,6 +462,12 @@ A matching identity receives the existing merge checks, subject to their existin
 
 Claude’s hook and Codex’s `--merge-only` mode use the same guard. `merge-preflight.sh <pr-number>` retains its numeric-only Interface and returns the same policy verdict for the equivalent plain merge command.
 
+**Host aliases and repository URLs (issue #1091; maintainer decisions D115, D116 and D117, 2026-12-15).** The guard compares repository hosts the way `gh` resolves them, not as literal text. A host is folded to lower case. A host that is `github.com` or ends in `.github.com` (at a label boundary) becomes `github.com`. A host `<x>.<tenant>.ghe.com` becomes `<tenant>.ghe.com`. Otherwise one leading `www.` is removed. This holds for the origin's host, for a selector's host and for a host taken from `GH_HOST`. A selector (`-R`, `--repo`, `GH_REPO`) is read in the same forms as the origin, so a selector and an origin in the same form give the same identity: `[HOST/]OWNER/REPO`, `http(s)://HOST[:PORT]/OWNER/REPO[.git]`, `git@HOST:OWNER/REPO[.git]` and `ssh://[USER@]HOST/OWNER/REPO[.git]`; D117 adds the schemes `git://`, `git+ssh://` and `git+https://` (exactly these three, lower case) and a `?query` or `#fragment` tail on the URL and `git@` forms, cut at the first `?` or `#` and only after `://` or `git@` was recognised, never on the short form. The cut supplies neither host nor path: what remains must still parse. In the URL forms the user information and the port are dropped; in the short form `HOST/OWNER/REPO` a host with a port is not readable. A PR URL target (`http(s)://HOST[:PORT]/OWNER/REPO/pull/N`) takes the same host rule.
+
+A selector that `gh` resolves to the checkout's own repository therefore receives the merge checks, whichever of these spellings it uses, in every repository that uses the guard and with the same verdicts, messages and exit codes as the plain command. In spec-driven-guardrails a PR URL target or `GH_REPO` that `gh` resolves to the repository takes the A88 CI verifier, not the generic `gh pr checks` path. Only a selector whose identity is readable and differs from the origin's counts as another repository, and keeps the allow decided in #593. A spelling the guard cannot read stays unknown, never "another repository", and keeps each caller's existing consequence: a warning and skipped checks for `-R`, a refusal under A88 in spec-driven-guardrails. Forms that `gh` accepts and this rule does not name (percent-escapes in the path, repeated or leading slashes, `git@HOST:/OWNER/REPO`) are unknown. The warn-and-skip consequence of unknown applies to `-R`/`--repo` only: an unreadable `GH_REPO` or PR URL target is refused by A88 in spec-driven-guardrails, and other repositories do not read an inherited `GH_REPO` for identity.
+
+D116, with D117's added spellings, supersedes the warn-and-skip that #593 decided for `-R`, `--repo` and `GH_REPO` in URL or SSH form: those forms are now read and receive the checks, and they no longer reach the unknown path. The fail-open policy for an identity that stays unknown is unchanged. This rule changes which repository identity the guard decides and nothing in the CI verdict path of any other repository: another repository's CI check stays the generic `gh pr checks` path (F80, item 8). It follows `gh` 2.102.0 as probed, so a later `gh` alias that this rule does not name is "another repository" until the rule is updated. Decision, trade-off and cost are recorded on issue #1091.
+
 **Codex guard bundle (issue #594).** The optional Codex hook runs
 `.codex/sdg-guard/hooks/git-guardrails --merge-only` from the adopted
 project. At the same source revision, the bundled and source guards produce
@@ -3531,7 +3537,8 @@ and `pre-merge-review`, and removes the contradicting text.
    Reviewer, the chooser judges what this job's output has to survive (the
    floor stays task-specific), takes the capability evidence from the table's
    exact model and effort entry, and still picks the cheapest choice among
-   those that clear the floor. No skill, rule, template or prompt fixes a
+   those that clear the floor (for Review, after F88 item 4's provider
+   order, #1047). No skill, rule, template or prompt fixes a
    model, tier or score as a floor; "Never name a model or tier" is restated
    so that it no longer contradicts a score lookup (A95).
 2. **Review against Implementation.** Review's comparison with Implementation
@@ -3575,11 +3582,15 @@ text.
 
 ### F88 — Review needs a strictly higher score on a different model; model and effort are estimated per job (issue #699; epic #907)
 
-**Serves:** #699 AC1-AC11; A97 addendum 6, A54 addendum (2026-12-07).
+**Serves:** #699 AC1-AC11; A97 addendum 6, A54 addendum (2026-12-07);
+#1047 AC1-AC6; A96 addendum 1.
 **Status: PROPOSED.** Contract text under `skills/` and `policy/` and the A54
 entry are maintainer-reserved, so this reaches `main` only through the
 maintainer's merge, on the epic's release branch
-`release/907-score-driven-model-choice`, after #735 (F87).
+`release/907-score-driven-model-choice`, after #735 (F87). #1047 (human
+decision 36 on #1034) amends items 1, 4 and 5 for the Review provider
+preference; its contract text likewise reaches `main` only through the
+maintainer's merge.
 
 F87 made the maintainer's score table the source of every model choice and set
 the Review floor, as an interim, at "at least Implementation's score". The
@@ -3595,8 +3606,9 @@ model is not required" and F87 item 2's interim "at least" for ordinary Review.
    table score is strictly higher than the Implementation model's, and the
    Review model is a different table model. The same table model at another
    effort does not count, and two runtime ids that map to one table model are
-   the same model. Equal scores do not clear the floor. Above that floor the
-   cheapest model that clears it is still chosen.
+   the same model. Equal scores do not clear the floor. Above that floor,
+   item 4's provider order comes first, and then the cheapest clearing model
+   is chosen.
 2. **Two named causes.** A Review that fails is one of two things: the same
    model, or a score that is not higher (equal scores included). Where the rule
    reports a failure, it says which. F88 states these two conditions and does
@@ -3608,18 +3620,30 @@ model is not required" and F87 item 2's interim "at least" for ordinary Review.
    or a higher effort of the same model. A Review that proceeds on the
    maintainer's decision records it in `floor-basis`; the visible finding of
    item 7 stays beside it.
-4. **Provider follows availability and is disclosed.** Either provider may
-   review when it clears item 1; the other provider is the choice when the
-   author's provider has no strictly higher model available. The Review
-   marker's `floor-basis` states both models, their table scores and whether
-   the reviewer is of the same or the other provider, in its existing one
-   sentence.
+4. **The other provider comes first, and the provider is disclosed.** Among
+   the models that clear item 1, a model of a provider other than
+   Implementation's (the score table's Provider column) is chosen over a
+   cheaper model of Implementation's provider, whatever the author's
+   capability; cost decides within that provider. When no other provider is
+   available that clears item 1 (its runtime is at its usage limit, it is not
+   set up for the project, the maintainer has reserved it for other work, or
+   none of its models clears), the cheapest clearing model of
+   Implementation's provider reviews, and the reason is recorded. When no
+   model of any provider clears, item 3 applies as it stands. This is a
+   preference: it adds no floor and no ground for referring the choice to
+   the maintainer, and a same-provider Review that clears item 1 passes as
+   any other clearing Review does (item 7 adds no finding for it). The
+   Review marker's `floor-basis` states both models, their table scores and
+   whether the reviewer is of the same or the other provider, in its
+   existing one sentence. A same-provider reviewer's sentence also says why
+   no other provider was available. In the five-role pipeline the
+   orchestrator also logs that reason on the Review's dispatch line in the
+   Pipeline log.
 5. **Diversity preferences, not extra floors.** Authors (Developer, QA) should
-   run on a less capable model than the Review, and the cheapest model that
-   clears each stage's own floor is still the choice. When an author already
-   runs on a capable model of one provider, a more capable model of the other
-   provider reviews. Developer's and QA's floors stay qualitative and
-   per-stage.
+   run on a less capable model than the Review. The cheapest model that
+   clears each stage's own floor is the choice, except that for Review
+   item 4's provider order comes first. Developer's and QA's floors stay
+   qualitative and per-stage.
 6. **Per-job estimate.** Model and effort are an estimate for each job, trading
    quality against token efficiency, not a value fixed per role. Parallelism
    and effort differentiation are situational in the current period. Every
@@ -3661,6 +3685,90 @@ of #699 depends on it.
 **Out of scope for F88:** any score value or table row (the maintainer's,
 F87 item 3), the F71 text, the merge-risk panel (`merge-risk-panel`), and any
 file under `policy/`.
+
+### F91 — A launched Claude role process loads only the project's settings, not the user's (issue #1069)
+
+**Serves:** #1069 AC1-AC8; maintainer Decisions 84, 85, 86 and 87 (2026-12-13).
+**Status: PROPOSED.** The source list is `project` only (Decision 86); the
+rejected alternative was `project,local`. The security trade-off in item 3 is
+accepted (Decision 85).
+
+A Claude child started by `role-process.sh` (F75, A69) loads every settings
+source today, including the maintainer's own `~/.claude/settings.json`. On
+2026-12-13 a user-level PreToolUse hook (the Caveman `shrink-hook`) rewrote a
+role's `git add PRD.md` into a command that no longer matched the role's
+permission profile, so `dontAsk` mode refused it and the role could not
+commit (#1065). The run's init event also showed user-level plugins loaded
+into the role child. A rewriting or blocking user hook on an adopter's machine
+would break role launches in the same way, and user-level allow rules can
+silently widen the profile the maintainer approved item by item (#716 D4).
+
+1. **Project sources only.** Every Claude child that `role-process.sh`
+   starts (`launch` and `resume`) gets `--setting-sources project` (Decision
+   86; `project,local` was rejected, so `.claude/settings.local.json` is
+   dropped too). User-level settings stop applying to the role child: permissions (allow, deny,
+   default mode), hooks, `env` and enabled plugins.
+2. **What still applies.** The role's permission profile
+   (`process-profiles.tsv`), the project's `.claude/settings.json` (the
+   linked `settings/session-hooks.json`, so `git-guardrails` still runs),
+   the `--settings` kill hook that `route-child.sh` adds where no project
+   hook is linked (A61 addendum 1), and managed settings. Together they are
+   the whole permission surface of a role child. Project `CLAUDE.md` and
+   built-in plugins still load too.
+3. **Disclosed trade-off.** User-level deny rules and user hooks no longer
+   protect role processes (accepted in Decision 85, with no launch warning).
+   `docs/model-routing.md` says so where it states the profile, and the
+   profile remains "prevents accidents, not a security boundary". The same
+   flag also keeps the user's `~/.claude/CLAUDE.md` and `~/.claude/rules`
+   (and user skills, agents, commands and user-scope MCP servers) from
+   reaching a role child (Planning's probe on 2.1.346), so anything a role
+   must follow has to be in its brief or the project's own files. This is
+   disclosed in the same place; no mechanism carries it (accepted in Decision
+   87: accept and disclose, no follow-up item, no `project,user`).
+   The same flag also keeps an `env` value set only in the user's or
+   `.claude/settings.local.json` `env` from reaching a role child (for example an
+   API key, a provider switch, a proxy or an extra `PATH` entry); such a value
+   belongs in the shell profile or the project's `.claude/settings.json`.
+4. **Version.** The flag needs a Claude Code version that accepts
+   `--setting-sources`; verified on 2.1.334 through 2.1.346, the version the
+   role processes run on 2026-12-13. A version that rejects the flag ends the
+   run as `failed` (the real CLI exits 1 before any session output), and
+   never runs the role with user settings.
+
+**Out of scope for F91:** Codex children (`codex-role-launch.sh`), the
+routing route and its checks in `route-child.sh` (which still never adds
+`--setting-sources` itself), in-session Agent-tool subagents, the
+maintainer's interactive sessions, claude.ai connectors and auto memory
+(neither comes from settings files; both unverified under the flag), any
+mechanism that carries user instructions into the child, and the permission
+profile rows themselves.
+
+### F92 — Read-restricted adopted projects read the guardrails files through an in-project mirror, with no grant outside the working directory (epic #925; A98 addenda 1-5)
+
+**Serves:** epic #925 and its build items #936-#940; decision record A98 (route E, decided by the maintainer on 2026-12-07, #920 AC4).
+**Status: decided (A98 route E), not built.** Build items #936-#940 are open.
+The exact action and output of each mirror state and caller are A98 addenda 4 and 5; this entry names the functionality and does not restate them.
+
+1. **In-project mirror.** In an adopted project whose Claude Code settings set
+   `blockReadsOutsideWorkingDirectories`, `adopt.sh` installs an in-project mirror
+   `.claude/sdg/` of the shared workflow files that roles read, and links the read
+   surface inside the project (#937). Roles read the guardrails files from there, so
+   no read grant outside the working directory is needed up front.
+2. **Refresh and drift.** The SessionStart hook refreshes an existing mirror and
+   reports drift for either link form at `.claude/sdg` (#938).
+3. **Contract text.** The role contracts read shared-workflow files through
+   `.claude/sdg/`, with a fallback to the checkout (#939).
+4. **Writes.** The Claude role launcher refuses writes outside the working directory
+   (`blockWritesOutsideWorkingDirectories`, T6-K, #936).
+5. **Adopter documentation.** The README read-restriction paragraph, the CHANGELOG
+   line and the session reminder describe the mirror to adopters (#940).
+
+**Held lock and links.** When a second call finds the mirror's lock held, or
+`.claude/sdg` is itself a link, the call does what A98 addendum 5 states for that state
+and caller. This entry requires one stated outcome for each such state and caller; it
+does not choose the lock design, which is the Architect's.
+
+**Out of scope for F92:** the permission profile rows (see F91).
 
 ## Non-functional characteristics
 

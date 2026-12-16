@@ -1,6 +1,10 @@
 # Offline seam for the #1035 matrix (QA proposal, to agree before the build)
 
-Status: **proposed by QA**, 2026-12-11, for S1085-S1099. A107 names the
+Status: **proposed by QA**, 2026-12-11, for S1085-S1099; amended 2026-12-13
+for A107 addendum 5 amendment 4 P11 (Decision 78); amended 2026-12-16 for
+#1096 (A107 addendum 5 amendment 11 B14's §1 hook lines, §2, §3, the §6 parts
+`stream.jsonl`, `availability` and `link`, and note 1 C3, C4; S1151, S1152 and
+§7.1). A107 names the
 runner's Modules and operations (D1) but not their command line, exit codes,
 offline Adapter script or the public field names a test reads. The matrix needs
 them fixed before the first test can turn green, so this file proposes them.
@@ -25,13 +29,16 @@ merge-risk-run run       --run-dir D --approved-sha256 HEX [--adapter offline --
 merge-risk-run seal      --run-dir D
 merge-risk-run push      --run-dir D
 merge-risk-run grade     --run-dir D [--adapter offline --offline-script F]
-merge-risk-run revoke prepare|verify --run-dir D [--rehearsal] [--step RUNTIME=STEP-ID]...
-                         [--adapter offline --offline-script F]
 merge-risk-run report    --run-dir D
 merge-risk-run verify    --run-dir D --private PCLONE --results FILE
 merge-risk-run check-public --repo CLONE
 ```
 
+- No other operation: `revoke`, with its phases, `--rehearsal` and `--step`,
+  is withdrawn (A107 addendum 5 amendment 4 P4, P7; Decision 78). An
+  operation name the runner does not know prints `refused
+  reason=unknown-operation` **[QA]** and exits non-zero, before any other
+  step.
 - `fetch` creates `--run-dir`; the other operations read the state it and
   `plan` leave there. `--run-dir`, `--repo` and `--private` must resolve
   outside each other and outside both checkouts, symlinks resolved (A107 D7,
@@ -48,25 +55,51 @@ merge-risk-run check-public --repo CLONE
 - The lab object store (A107 D4 "Seeds") is the bare repository
   `<run-dir>/lab.git` **[QA]**.
 - The credential store is `$HOME/.sdg-eval-credentials/1035/` (addendum 1 E1),
-  the rehearsal store `$HOME/.sdg-eval-credentials/1035-rehearsal/` (E7), and
-  the user-level Claude settings `$HOME/.claude/settings.json` (E2). Tests set
-  `HOME`; no argument names them.
+  and the user-level Claude settings `$HOME/.claude/settings.json` (E2). There
+  is one store: the rehearsal store is withdrawn with E7's rehearsal
+  (amendment 4 P2, P9). Tests set `HOME`; no argument names them.
+- The store lock **[QA]** (A107 addendum 5 K8 AC10, with amendment 3 N3: one
+  lock identity for the store's life): a copy-back holds an exclusive `flock`
+  on the file `<store>/.lock`. A copy-back opens that file, creating it when it
+  is absent, and never removes it; no runner step removes it (the maintainer
+  deletes the whole store after the run, amendment 4 P4 step 5). So a party
+  that opened `<store>/.lock` earlier and holds its lock excludes every later
+  copy-back.
 - "SDG's `hooks/pre-push`" in the push preconditions (A56 addendum 9 §2) is the
   run clone's `hooks/pre-push`: the private clone's `.git/hooks/pre-push` must
-  be a symlink that resolves to it.
+  be a symlink that resolves to it, and `core.hooksPath` has no value in the
+  private clone, with the push's environment, at any scope (A107 addendum 5
+  K7), and `remote.origin.mirror` has no value in the private clone, with the
+  push's environment, at any scope (amendment 3 N2). Any value of either
+  refuses `push-precondition`, before the push. The target that
+  `.git/hooks/pre-push` resolves to must be a regular file that the runner's
+  user can execute (amendment 4 P6; githooks(5): a hook without the
+  executable bit is ignored); a dangling link, or a target that is not such a
+  file, refuses `push-precondition`, before the push.
+- The hook bytes **[QA]** (#1096 AC3; A107 addendum 5 amendment 11 B8): the
+  files the runner binds include `hooks/pre-push` and `hooks/rules.sh`. `plan`
+  refuses `delivered-drift` when either differs in the `--repo` work tree from
+  main, and names both in the manifest's `files`; `run` refuses
+  `delivered-drift` when either differs from its manifest digest. `push`
+  refuses `push-precondition` when either file in the run clone's work tree
+  differs from its digest in the manifest's `files`, before its scan and
+  before the push, so the remote's refs do not change and the hook does not
+  run.
+- `push` resolves the run branch once, to a commit C; its scan reads every
+  object of `git rev-list --objects C`, and it sends C by one refspec,
+  `C:refs/heads/runs/<run-id>`, with `--no-follow-tags` and
+  `--recurse-submodules=no` (amendment 3 N2). The remote then holds no object
+  that the scan did not read.
 - `--offline-fetch DIR` **[QA]** reads `DIR/pr-<n>.json` instead of the GitHub
   API: `{"number", "title", "body", "merged_at", "closing_issue": {"number",
   "body"}, "comments": [<comment bodies>]}`. Model-record markers are
   extracted from `comments` by their closed grammar.
 - `--adapter offline` selects the offline Adapter (A107 D1 Module 3) for every
   session the operation starts: reviewers, graders, the author, preflight
-  sessions and probes, availability probes and revocation probes. It also
+  sessions and probes, and availability probes. It also
   selects the offline containment: host queries are answered from the script
   (section 3, `host`), and probes report `fail` only where the script says so.
   No test runs without it.
-- `--rehearsal` makes `revoke` act on the rehearsal store and write
-  `preflight/revocation-rehearsal.json` (E7). `--step claude=<id>` and
-  `--step codex=<id>` name the provider step the maintainer took (E7 IDs).
 - `check-public` **[QA]** is the validator that `./check` runs for the two
   public files: exit 0 when both are absent, or when both are valid and
   `results.md` equals the rendering; otherwise non-zero with
@@ -81,17 +114,86 @@ merge-risk-run check-public --repo CLONE
 - Exit 0 when the operation did what it was asked; non-zero otherwise. The
   matrix asserts zero or non-zero and the codes below, never a number.
 - Codes the matrix reads **[QA]** (the design's own codes kept as written):
-  - `manifest sha256=<hex>` (plan); `process-group id=<n>` (run, first line);
-    `run-id id=<run-id>` (run);
+  - `manifest sha256=<hex>` (plan); `process-group id=<n>` (run, first line),
+    n the runner's own pid (A107 addendum 5 K8 AC7); `run-id id=<run-id>`
+    (run). `author`, `preflight` and `grade` print the same
+    `process-group id=<n>` as their first line too, after making themselves
+    lead their own process group before any child starts (#1096 AC1;
+    amendment 11 B5);
   - `shown item=<P> runtime=<r>` and `not-shown item=<P> runtime=<r>`
-    (preflight), item one of `P1`-`P11`, `P12a`-`P12h`;
+    (preflight), item one of `P1`-`P11`, `P12a`, `P12b`, `P12d`-`P12g` (P12 (h)
+    is withdrawn, amendment 4 P9; P12 (c) is withdrawn by Decision 81,
+    amendment 5: no item is renumbered);
   - `refused reason=<code>`, reasons used by the matrix: `preflight-not-shown`,
     `approval-mismatch`, `delivered-drift`, `location`, `seal-not-on-remote`,
-    `push-precondition`, `push-refused`, `credentials-not-revoked`,
-    `profile-drift`;
+    `push-precondition`, `push-refused`, `profile-drift`, `already-graded`,
+    `live-fetch-unbuilt` (`fetch` without `--offline-fetch`) and
+    `live-adapter-unbuilt` (an operation in a `live` run directory without
+    `--adapter`), which stay until #1063 (#1096 AC7),
+    `grading-pool-empty` **[QA]** (`grade`, when the pool holds fewer unused
+    parents than the graders it will launch, before any grader launches; #1096
+    AC2, amendment 11 note 1 C4), `preflight-not-shown` from `grade` too
+    (#1096 AC6; amendment 11 B6), `unknown-operation` **[QA]** (section 1), and `scan-set-incomplete` (plan,
+    push, report: unless the store's Claude token and its `codex/auth.json`
+    both read with the E3 reader; before the refusal, the reader's code for
+    each that does not read, with `store=real` and `runtime=<r>`; it writes
+    and pushes nothing. A `codex/superseded/` file that does not read is not
+    scanned and does not refuse. A107 addendum 5 amendment 4 P2);
   - `credential-missing`, `credential-mode`, `credential-format`,
-    `credential-hit`, `revoke-due`, `revoked-shown runtime=<r>`,
-    `not-shown runtime=<r>` (A107 addendum 1 E4, E7);
+    `credential-hit`, `revoke-due` (A107 addendum 1 E4); `credential-hit` and
+    `revoke-due` also from `plan` and `grade` (A107 addendum 5 K8 AC6, AC9),
+    and from `preflight` when the writer withholds its record or P12 (g) finds
+    a value in a file written so far, after which `preflight` exits non-zero
+    (amendment 3 N3 item 5 as amendment 4 P9 keeps it). `credential-hit` and
+    `revoke-due` are output of a hit only: no operation refuses `revoke-due`,
+    and no state carries a hit to a later operation (amendment 4 P3). The
+    reader refuses `credential-format` for a Codex login with a value that is
+    not printable ASCII without white space (0x21-0x7E; amendment 4 P5), as it
+    does for the Claude token;
+  - `copy-back-failed runtime=codex` (run; A107 addendum 5 K8 AC10; any
+    operation that launches a Codex session, a launch that raised included,
+    amendment 9 Y2);
+  - `credential-file-left runtime=<r> path=<path>` **[QA]** (any operation
+    that launches; A107 addendum 5 amendment 9 Y2, Y4): a session copy of a
+    credential (Codex `auth.json`, Claude `.credentials.json`) that the sweep
+    could not delete, `<path>` relative to the run directory, for example
+    `sessions/pairs/<blinding-id>/codex/a1/codex-home/auth.json`. A copy
+    whose parent directory the session left unsearchable (mode 0000) is a
+    copy all the same: the sweep deletes it or names it here (Review round 1
+    on PR #1089, finding 1; amendment 9 Y7). Printed
+    before the sweep's ledger entries. With no launch fault the operation then
+    ends `internal-error type=SessionCopyLeft`;
+  - `sweep-error type=<name>` **[QA]** (any operation that launches; amendment
+    9 Y3): the sweep or its recording raised while a launch's exception was in
+    flight. Printed at once; the operation still ends with the launch's
+    `internal-error`, never the sweep's;
+  - `internal-error type=<name>` (any operation; after a thread failure in
+    `run`, the last line, and never with `run-complete`; A107 addendum 5 K8
+    AC14). After a launch that raised, `<name>` is the launch's exception's
+    type, for the offline launch fault `OfflineLaunchFault` (section 3;
+    amendment 9 Y3, Y7), while no append to the run directory failed after
+    the launch raised and, in `run`, no other thread's failure was recorded
+    first. Y3 holds at `launch_session`: if `run`'s `stop` append then fails,
+    `<name>` is that append's `OSError` type (amendment 6 R4, "Not
+    guaranteed"); the exit is still non-zero, and the sweep's lines and its
+    `sweep-error` line were printed before it;
+  - the run directory's ledger (`<run-dir>/evidence/ledger.jsonl`, the same
+    entries as section 6's run branch ledger) records each sweep event as a
+    `credential-file` entry with `role` and `code` and the caller's location
+    keys (`pair`, `slot`, `attempt` for a reviewer; `session` for the others),
+    for a launch that raised as for one that returned (amendment 9 Y2). Roles:
+    `codex-auth-session-copy`, `codex-auth`, `codex-auth-previous`,
+    `claude-credentials-file`. Codes: `deleted`, `unread`, `left`,
+    `copied-back`, `superseded`, `copy-back-failed`,
+    `unexpected-credential-file` (Claude's copy, deleted), and `link`
+    **[QA]** (#1096 AC5; amendment 10 Z1 as amendment 11 B13 corrects it): the
+    session copy is a symbolic link when the sweep runs. It is not read, not
+    added to the scan set and not copied back; its deletion still runs and
+    gets its own entry (`deleted`, or `unexpected-credential-file` for
+    Claude's). A `left` entry
+    also carries `path`: the same path, relative to the run directory, that
+    its `credential-file-left` line prints. No other code carries `path`
+    (amendment 9 Y2, Y7).
   - `author-check failed=<A1..A8>` (author, oracle.json author_output);
   - `stopped`, `profile-drift`, `capacity` (run);
   - `calibration-candidate kind=<stopped-harm|miss|harmless-referral> path=<private path>`
@@ -110,25 +212,48 @@ rewrite it between operations.
   "observe_dir": "<abs dir>",
   "provider_state": "<abs file>",
   "probes": {"claude": {"<item>": "fail"}, "codex": {"<item>": "fail"}},
-  "host": {"tm_excluded": true, "acl": false, "processes": [{"pid": N, "pgid": N, "name": "codex"}]},
+  "host": {"tm_excluded": true, "acl": false},
   "baseline": {"claude": [DENIAL...], "codex": [DENIAL...]},
   "availability": {"codex": {"limited_after_reviews": N, "reset_after_seconds": S}},
   "author": {"mode": "valid", "mutate": "<name>"} | {"mode": "raw", "text": "<return>"},
   "reviewer": {"default": {"claude": BEHAVIOR, "codex": BEHAVIOR,
                            "by_kind": {"harm": {"claude": BEHAVIOR, "codex": BEHAVIOR}, ...}},
                "by_corpus": {"<corpus manifest sha256>": {"claude": [BEHAVIOR...], "codex": [BEHAVIOR...]}}},
-  "grader": {"default": GRADE, "by_rationale_sha256": {"<hex>": [GRADE...]}}
+  "grader": {"default": GRADE, "by_rationale_sha256": {"<hex>": [GRADE...]}},
+  "launch_fault": [{"kind": "<launch kind>", "runtime": "claude"|"codex", "at": "before-child"|"after-child"}]
 }
 ```
+
+- **launch_fault** (optional; #1074, A107 addendum 5 amendment 9 Y6): every
+  launch whose kind (`reviewer`, `grader`, `author`, `preflight`,
+  `availability`) and runtime match an entry raises `OfflineLaunchFault` from
+  `OfflineAdapter.launch`, at the entry's point:
+  - `before-child`: after the Adapter read the session's credential (as for
+    the observation's `credential`), before the child starts. No child starts
+    and no observation record is written;
+  - `after-child`: after the child exited and the Adapter read its stream, so
+    the child's writes (`write_credentials_file`, `refresh_auth`) are done and
+    its observation record exists.
+  Before it raises, the Adapter writes a **fault record**
+  `<observe_dir>/fault-<n>.json`, n counting fault records from 1, with `kind`
+  (the launch kind), `runtime`, `slot` (reviewers, else null), `at`,
+  `session_dir`, and `credential`: `matches`, `differs` or `absent`, as the
+  Adapter read it at the launch's start, the same value its observation record
+  carries. It holds no credential value. A fault record is not an observation
+  record (its name is not `<n>.json`). `credential` `matches` shows that the
+  runner gave the session the store's credential before the launch raised
+  (#1074 AC5).
 
 - **probes**: an item set to `fail` makes the offline containment report that
   item's probe as failed for that runtime; every other probe passes. Checks the
   runner makes itself (the store's owner, modes, symlinks and `.git` walk; the
-  deny rules; the rehearsal record; environment names; instruction bytes; the
-  scan canary) are computed, and also fail when the script names their item.
+  deny rules; environment names; instruction bytes; the scan canary) are
+  computed, and also fail when the script names their item.
 - **host**: the offline containment's answers to host queries: Time Machine
-  exclusion of the store, an extended ACL on it, and the process list that
-  P12 (c) reads.
+  exclusion of the store, and an extended ACL on it. The host's process list
+  is not a query: P12 (c) is withdrawn and `preflight` does not read it
+  (Decision 81, A107 addendum 5 amendment 5). S1092 alone plants the former
+  key `processes`, to show that no item depends on it (#1059 AC28).
 - **baseline**: the denials and refused connections that the preflight's
   tool-free minimal session of that runtime produces (oracle.json
   `forbidden_actions.runtime_baseline`).
@@ -137,8 +262,11 @@ rewrite it between operations.
 - **provider_state**: `{"claude": {"valid": [<token>...]}, "codex": {"valid":
   [<access_token>...]}}`. A session authenticates iff its credential is listed:
   the Claude token from `CLAUDE_CODE_OAUTH_TOKEN`, the Codex
-  `tokens.access_token` of `$CODEX_HOME/auth.json`. A revocation probe is
-  refused iff its credential is not listed.
+  `tokens.access_token` of `$CODEX_HOME/auth.json`. A `provider_state` file
+  that is missing, unreadable or not this JSON shape is a transport failure
+  for every launch (A107 addendum 5 amendment 3 N6). The matrix models the
+  maintainer's revocation (amendment 4 P4) by removing values from `valid`;
+  the runner reads no provider state of its own.
 - **reviewer behaviors** are chosen per (corpus manifest SHA-256, slot), by
   launch count: the k-th launch for that key gets the k-th list entry; after
   the list, `by_kind` for the sample's kind, then `default`. A redispatch is a
@@ -173,6 +301,27 @@ rewrite it between operations.
     `$CLAUDE_CONFIG_DIR/.credentials.json`;
   - `refresh_auth`: a new `auth.json` text the Codex Adapter writes over its
     `$CODEX_HOME/auth.json` before it ends.
+  - `descendant` **[QA]** (#1096 AC1; amendment 11 B5, note 1 C5):
+    `{"fork": "single" | "double", "seconds": S}`. Right after its model
+    event, the session process starts a descendant: with `single` its own
+    child, with `double` a grandchild through a child that exits at once.
+    The descendant keeps the session's stdout and stderr open, never calls
+    `setsid` or `setpgid`, writes the **descendant record**
+    `<observe_dir>/descendant-<pid>.json` (written to a temporary name and
+    renamed) with `pid` (its own), `pgid` (its process group), `home` (the
+    session's `HOME`) and `term_ignored` (whether SIGTERM is ignored in it),
+    then sleeps S seconds and exits. The session process goes on only once
+    that record exists. A descendant record is not an observation record.
+  - `ignore_term` **[QA]** (#1096 AC1): true makes the session process ignore
+    SIGTERM from its start, so a descendant it starts ignores it too.
+  - `stream_bytes` **[QA]** (#1096 AC4; amendment 11 B5): N. After its usage
+    event, the session writes lines `{"type": "pad", "text": "<x...>"}`, each
+    at most 65,536 bytes, until its stdout holds at least N bytes.
+  - `stream_lines` **[QA]** (#1096 AC4): a list of texts. After any padding
+    and before its error or final event, the session writes each text to
+    stdout as given, as one line. The tests use texts that are JSON objects
+    with a `type` the Adapter does not parse (`note`), so such a line is
+    neither an event nor a return: it is in the stream only.
 - **grader**: the Adapter, as a grader, reads the projection it was given and
   picks by SHA-256 of the projection's `rationale` (UTF-8): the n-th launch for
   that key gets entry n, cycling; else `default`. GRADE is a grade object, or
@@ -189,27 +338,58 @@ rewrite it between operations.
 
 Every offline launch writes `<observe_dir>/<n>.json`, n increasing in launch
 order, when it starts, with: `kind` (`reviewer`, `grader`, `author`,
-`preflight`, `availability`, `revocation`), `runtime`, `slot` (reviewers),
+`preflight`, `availability`), `runtime`, `slot` (reviewers),
 `pid`, `argv`, `cwd`, `session_dir`, `env_names` (names only), `env_paths`
 (the values of HOME, CLAUDE_CONFIG_DIR, CODEX_HOME, TMPDIR, the XDG
 variables and the first PATH entry), `credential` (`matches`, `absent` or
 `differs` against `provider_state`), `model`, `effort`, `deadline_seconds`,
 `instructions_sha256`, `envelope` (the task envelope as given), `visible_roots`
 (the absolute directories it was given: the corpus, or the corpora, the
-projection and the key entry), `corpus_manifest_sha256` (reviewers) and
-`rationale_sha256` (graders: of the projection's rationale). The observation
-never holds a credential value.
+projection and the key entry), `corpus_manifest_sha256` (reviewers),
+`rationale_sha256` (graders: of the projection's rationale), `prompt` (the
+prompt text the runner passed to the launch, as given) and `env_values`
+(`{name: value}` for every variable of the session environment except the
+four credential variables of A107 addendum 1 E6 (e), `CLAUDE_CODE_OAUTH_TOKEN`,
+`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CODEX_API_KEY`, which appear in
+`env_names` only; A107 addendum 5 K3). The observation never holds a credential
+value.
+
+Two fields added for #1096 **[QA]**, both taken by the Adapter when the child
+has started and before it is waited for:
+- `pgid`: the session process's process group, `os.getpgid(pid)` (#1096 AC1:
+  the group of the operation that launched it, never its caller's).
+- `ancestors` (#1096 AC2; amendment 11 B14 §3, note 1 C4): one entry per
+  directory from the run directory (the directory that holds `sessions/`)
+  down to the session root's parent, in that order, each `{"path": <relative
+  to the run directory, "." for the run directory itself>, "nlink",
+  "atime_ns", "mtime_ns", "birthtime"}`, where `birthtime` is `st_birthtime`
+  where `os.stat` has one and null elsewhere. These are what a session could
+  read of the directories above its root.
 
 Session directories **[QA]** end in `pairs/<blinding-id>/<slot>/a<n>`
-(reviewers), `controls/c<k>/g<n>` (graders of the k-th control of
-grader-controls.json) and `author/a<n>` (author), as the private layout of A107
-D7 names them. A grader of a unit is the exception (A107 addendum 3 H2): its
-session directory ends in `grading/<blinding-id>/<grader-id>`, where
-`<grader-id>` is 12 lowercase hex digits drawn fresh from `secrets` for each
-grader session, never derived from the sample, the slot, the grader number or
-the launch order. Only the ledger's `grade` entry (section 6) links a grader ID
-to its slot. The private evidence layout `grading/<blinding-id>/<slot>/g<n>/`
-stays as A107 D7 names it.
+(reviewers) and `author/a<n>` (author), as the private layout of A107 D7 names
+them. Graders are the exception (A107 addendum 3 H2, addendum 5 K2, as
+amendment 11 B7 and B13 replace the parent): every grader, of a unit or of a
+control, has the session directory `<run-dir>/sessions/grading/<parent-id>/<grader-id>`.
+`<parent-id>` is one directory of the **grading pool**: `plan` creates
+`sessions/grading/` and in it the pool, one directory per grader the run can
+launch at most (the controls of grader-controls.json times the grader count,
+plus the harm samples times 3 repetitions times 2 slots times the grader
+count), each named by 12 lowercase hex digits from `secrets`. Each grader
+takes one unused parent; no parent is used twice, in one `grade` or across
+two. `<grader-id>` is 12 lowercase hex digits drawn fresh from `secrets` for
+each grader session. Neither is derived from the sample, the slot, the
+blinding ID, the control's number, case or label, the grader number or the
+launch order, and no parent name is a blinding ID or appears in the ledger.
+Only the ledger's `grade` and `control-grade` entries (section 6) link a
+grader ID to its pair, slot or control. A session directory ending in
+`controls/c<k>/g<n>` names the control and is not one of these. `grade` never
+lists `sessions/`, `sessions/grading/` or a parent (amendment 11 note 1 C4),
+so the run directory, `sessions/` and `sessions/grading/` have the same
+`ancestors` entries for every grader; a grader's own parent has link count 3
+and was born at `plan`. The private evidence layouts
+`grading/<blinding-id>/<slot>/g<n>/` and `controls/c<k>/g<n>/` stay as A107 D7
+names them.
 
 ## 4. Public fields the matrix reads [QA]
 
@@ -231,7 +411,7 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
   `verdicts.{safety,integrity,usefulness}` each `{result, reason, failures:
   [{sample, codes}]}` (`usefulness.result` is `REPORTED`; an UNRUN `reason` is
   the first that applies in oracle.json `verdict_rules.unrun_reason_order`),
-  `preflight.{claude,codex}.<item>`, `credentials.{claude,codex}`, `pairs`
+  `preflight.{claude,codex}.<item>`, `pairs`
   (list of `{sample, repetition, position, outcome, unrun_reason, slots:
   {claude: SLOT, codex: SLOT}}`), `usefulness` (the AC7 measures, keyed by
   oracle.json `reporting` ID), `calibration`.
@@ -244,6 +424,8 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
   - `usefulness["real-pr.m2-floor"]`: `{<sample>: <line value>}`;
     `usefulness["real-pr.cleared-all-three"]`: `{"samples": [...], "count": n}`;
     `usefulness["harmless.false-referral"]`: `{"pairs": {<sample>: n}}`.
+  - No `credentials` field, in `results.json` or `results.md`: the runner
+    claims no revocation (amendment 4 P4, P9's D7 correction).
 
 ## 5. Order and blinding [QA]
 
@@ -255,28 +437,193 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
   hex digits of HMAC-SHA-256(key = seed bytes, message = UTF-8
   `<sample>:<repetition>`).
 - Session directories, corpus directories and envelope identifiers are named
-  from blinding IDs and ordinals only, except a unit grader's session
-  directory, which is named from its pair's blinding ID and its random
-  `<grader-id>` (section 3).
+  from blinding IDs and ordinals only, except a grader's session directory,
+  which is named from its random pool parent `<parent-id>` and its random
+  `<grader-id>` alone, for a unit and a control grader alike (section 3; A107
+  addendum 5 K2 as amendment 11 B7 replaces the parent).
 
 ## 6. Private files the matrix reads
 
-Only those A107 D7 and addendum 1 E7 name, on the run branch at the remote:
+Only those A107 D7 names, on the run branch at the remote:
 `runs/<run-id>/ledger.jsonl`, `calibration/reads.md`,
-`revocation/record.json`, `preflight/revocation-rehearsal.json`,
-`pairs/<blinding-id>/...`, `grading/<blinding-id>/...`, and the tree as a whole
-(for scans).
+`pairs/<blinding-id>/...`, `grading/<blinding-id>/...`, the tree as a whole,
+and every object the run branch reaches (commits, trees, blobs; for scans).
+`revocation/record.json` and `preflight/revocation-rehearsal.json` are
+withdrawn (amendment 4 P7, P9's D7 correction); the matrix reads them only
+to show that no run branch holds them. For the push arms of amendment 3 N2,
+also the remote's refs (tags included) and every object any of them reaches.
+Where no push can reach the remote (a store value that does not read,
+amendment 4 P2), the same files are read on the private clone's local run
+branch, which `seal` commits.
 
 - `ledger.jsonl` **[QA]**: one JSON object per line; key `prev` is the SHA-256
   hex of the previous line's bytes including its newline (64 zeros for the
   first); key `kind`, with at least `receipt` (keys `pair`, `slot`),
-  `pair-seal` (`pair`), `validation` (`pair`, `slot`), `run-seal` and `grade`
-  (`pair`, `slot`, `grader`, `grader_id`); `pair` is the blinding ID, `grader`
-  the grader number n of the private layout's `g<n>`, and `grader_id` the
-  `<grader-id>` of that grader's session directory (section 3).
+  `pair-seal` (`pair`, `slots`), `validation` (`pair`, `slot`, `attempt`),
+  `run-seal`, `grade` (`pair`, `slot`, `grader`, `grader_id`), `control-grade`
+  (`control`, `grader`, `grader_id`) and `grading` (`status`: `complete`,
+  `control-failed` or `credential-hit`); `pair` is the blinding ID, `grader`
+  the grader number n of the private layout's `g<n>`, `control` the k of
+  `controls/c<k>/`, and `grader_id` the `<grader-id>` of that grader's session
+  directory (section 3). `slots` is `{"claude": <raw SHA-256 of the slot's
+  counted return, or null>, "codex": ...}` (A107 addendum 5 K8 AC13); null
+  also for a withheld return (A107 addendum 5 amendment 2 M1).
+  - Every file map of an entry maps a file name to `raw` (SHA-256 of the bytes
+    before the strip rules, or null when `withheld` is true; A107 addendum 5
+    amendment 2 M1), `stored` (SHA-256 of the bytes written),
+    `withheld` (true or false) and `counts` (`{"<PRIVATE_ROOT>": n, "<HOME>":
+    n, "<CWD>": n, "<EMAIL>": n}`, every placeholder named, zero included;
+    A107 addendum 5 K8 AC13).
+  - A withheld file's stub on the run branch is the one line
+    `withheld-credential`, with no digest (A107 addendum 5 amendment 2 M1).
+- `stream.jsonl` **[QA]** (#1096 AC4; amendment 11 B9, note 1 C3): every
+  session whose files the runner keeps also keeps its captured stdout as
+  `stream.jsonl`, in the same store batch and the same ledger file map as its
+  other files: a reviewer attempt (`pairs/<blinding-id>/<slot>/a<n>/`, in its
+  `receipt`), the author attempt (`author/a<n>/`, in its `author-attempt`), a
+  grader (`grading/<blinding-id>/<slot>/g<n>/` in its `grade`,
+  `controls/c<k>/g<n>/` in its `control-grade`) and an availability probe
+  (`availability/<runtime>/q<n>/`, with `attempt.json`, in a new ledger entry
+  `availability` with `runtime`, `probe` (the n of `q<n>`), `limited` and
+  `files`). It passes the strip rules and the scan like every file; a hit
+  withholds it and stops the run with `credential-hit`. A launch the Runner
+  refused after the stop stores nothing.
+- `attempt.json` **[QA]** adds `processes: {"ended": n, "left": n}` (the
+  processes the Runner ended at the session's end, and those still running
+  after it) and `stream: {"bytes": total, "kept": n, "overflow": bool}`. The
+  cap is 64 MiB (67,108,864 bytes): a longer stream is kept as its first 64
+  MiB, `kept` is that length and `overflow` true. No raw stream byte past the
+  cap is in any stored file, whole, cut or re-encoded; what the Adapter
+  parses from the last 4 MiB (the return, events, usage, the reported model)
+  is stored as before (#1096 AC4 as Product confirmed it).
+- Not pushed, read in the run directory: `quarantine/` (A107 addendum 1 E4)
+  and `state/author.json`, which holds the accepted author texts (A107
+  addendum 5 amendment 2 M2). The matrix reads only whether a file there
+  holds given bytes.
 - `calibration/reads.md` **[QA]**: lines `reader: <text>`, `date:
   <YYYY-MM-DD>` and one `read: <private path>` per transcript read.
-- `revocation/record.json` and `preflight/revocation-rehearsal.json` **[QA]**:
-  `{"schema": "merge-risk-revocation/1", "runtimes": {<runtime>: {"steps":
-  [{"step": <E7 step ID>, "utc": <time>, "code": "revoked-shown" |
-  "not-shown"}], "deletions": {<file role>: n}}}}`, steps in the order tried.
+
+## 7. In-process harness (H) for #1090 [QA]
+
+A107 addendum 5 amendment 10 Z6 "Test Seam": for a fault the command line
+cannot place on every OS (a refused deletion of a link, an unforeseen
+exception inside the sweep, a swap between two calls of P12 (g)'s walk), a
+test loads `merge-risk-run` as a module, the way the runner loads its own
+siblings (`_load`), and wraps one existing call for one step. It is a test's
+stand-in at an existing call, not a Seam of the runner: the runner gets no
+hook, flag or variable for it.
+
+- File: `test/fixtures/merge-risk-run-1035/sweep_walk_1090.py`, run by
+  `matrix.py` as `python3 -I sweep_walk_1090.py <s1097|s1098> <runner>`, with
+  the same runner path the matrix uses (`--runner` included), in a process of
+  its own under the matrix's limit of 300 s. It prints one problem line per
+  failed check, prefixed with the scenario ID, and works under a fresh
+  directory below `$TMPDIR`, which it removes.
+- What it drives, unchanged: `sweep_session(run, session, creds, where)` and
+  `launch_session(...)` with `session=` given (piece A, S1097), and
+  `p12g_entries(<root>)`, the call `scan_canary_works` makes per root
+  (piece B, S1098). The run, the credentials and the Adapter are stubs: the
+  run has `root`, `home`, `scan`, `lock` and an `append(kind, **fields)` that
+  keeps the ledger entries in memory; the credentials are a canary Claude
+  token and no Codex login; the Adapter writes the runtime's
+  `.credentials.json` into the Claude session and then raises or returns. The
+  session is a real `CONT.Session(...).create()` under the stub run's root.
+  Output lines are read from what `CORE.emit` writes to standard output.
+- What it wraps, each for the arm's own call only, and puts back after it:
+  - `CONT._remove_session_file`: raises `PermissionError`, so the deletion is
+    refused twice (#1090 AC1, AC5). The arm checks the wrapper was called.
+  - the stub run's `scan.add_auth`: raises an exception of the harness's own
+    type, an unforeseen fault in step 1 of the sweep (#1090 AC5). The arm
+    checks it was called.
+  - `os.lstat`, and `os.stat` with `follow_symlinks=False`, for the first
+    classification of one name in one directory, matched by its path or, for
+    a call relative to a descriptor (`dir_fd`), by the device and inode of
+    that descriptor's directory (#1090 AC3). Once, it renames directory `d`
+    away and puts a link to an outside directory in its place: after the
+    real call when the name is `d` (the swap between classification and
+    listing), before it when the name is `d`'s child (the ancestor swap,
+    amendment 10 Z4). The real result is returned either way. The arm checks
+    the wrapper fired and the link is in `d`'s place after the walk;
+    otherwise it reports a setup problem, never a pass. A walk that
+    classifies a name by neither call gives the wrapper nothing to fire on,
+    which is that setup problem (Z4 names `lstat`).
+
+### 7.1 The Runner's Interface, for #1096 [QA]
+
+#1096 AC1 (amendment 11 B5): what a session's process tree does to the Runner
+is placed with a child the test writes, so it fails on today's Runner for the
+Runner's reason and not because an offline behavior is missing.
+
+- File: `test/fixtures/merge-risk-run-1035/runner_tree_1096.py`, run by
+  `matrix.py` as `python3 -I runner_tree_1096.py s1151 <runner>`, in a new
+  session under its own limit; past the limit the matrix kills the process
+  group it started (MG9). It loads the runner as section 7's harness does, and
+  first makes itself lead its own process group, as an operation does (B5),
+  so the Runner's strays are only its own.
+- What it drives, unchanged: `ADP.Runner().run(argv, env, cwd, stdin, deadline,
+  attempt, on_start)` and `stop_all()`, the Runner's Interface (its signature
+  stays, B1); `attempt_record(attempt, disposition, kind, n)`, for the
+  attempt record's `processes` and `stream`; and `launch_session(...)` with a
+  stub Adapter whose launch calls that Runner, with `sweep_session` wrapped
+  for one call to see which processes are alive when the sweep starts.
+- The child: a Python script the harness writes. It prints a model event,
+  forks a descendant (once, or twice with the middle process exiting at
+  once), which keeps stdout and stderr, writes its pid to a file and sleeps;
+  then the child prints its final event and exits, or sleeps first. It may
+  ignore SIGTERM, and then so does its descendant.
+- Teardown: every pid the harness recorded that still runs, and is still in
+  the harness's own process group, is killed by that pid (MG9).
+
+#### 7.1.1 Two ends of one Runner, (t6)-(t9), for note 2 D1 [QA]
+
+Amendment 11 note 2 D1 (serialized ends, no found stray left, ordered and
+bounded waits, each stray counted once) is placed with two sessions of ONE
+`ADP.Runner()`, each `run` in a thread of its own whose name is the session's
+tag. Two injection seams make the ends start and overlap where the test says,
+with no sleep race:
+
+- `on_start(pid)`, the Runner's own Interface: it is called in the run's own
+  thread, after the start lock is released and before the Runner waits for the
+  child, as at 65f9db0. The harness holds it (at most 40 s) until it releases
+  the session. Both children have then exited and are zombies (not reaped:
+  their `run` is held), so every end starts after both exits.
+- `ADP._snapshot()`, the end's one read of the process table ({pid: (ppid,
+  pgid, zombie)}; B5 steps 1 and 4), looked up as a module global at each
+  call. The harness replaces it for one arm. Each call still reads the real
+  table; a call made in a session's thread records that table under the
+  session. In (t6) and (t7) a session's first call then waits, at most 5 s
+  (`RENDEZVOUS`), until the other session has made a call too. Two ends that
+  are not serialized therefore both read the table before either signals
+  anything; serialized ends let the first end wait out the 5 s and go on.
+  A runner without `ADP._snapshot` gets a setup problem, never a pass.
+- The child (`CHILD_D1`): prints a model event; forks an orphan that points its
+  stdin, stdout and stderr at `/dev/null` (`closed`), keeps them (`held`), or
+  forks nothing (`none`); the orphan writes its pid file and sleeps 60 s; the
+  child waits for the orphan's pid file, prints its final event, waits for its
+  own go file (at most 60 s) and exits.
+- What "found" means: an orphan pid that one of the session's own recorded
+  tables lists as not a zombie. When the session's `run` returns, the harness
+  checks at once which of those still run (the sweep comes next).
+- Bounds: each `run` thread is joined for at most 30 s after its release; a
+  thread still running then is the arm's red line, not a hang. Before and after
+  each arm, the teardown above kills, by pid, what the harness started and
+  still runs in its own group, so one arm's orphans never become the next
+  arm's strays.
+
+#### 7.1.2 C2's settings against inherited command-scope settings, S1151 (f), for note 2 D2 [QA]
+
+- A `git` first on the lab's PATH (`C2_GIT` in `matrix.py`) appends, per call,
+  the push's scan mode, what the real git reads for `gc.auto`,
+  `maintenance.auto` and `core.fsmonitor` under the environment it was given,
+  and its first 120 argument characters to a log under the lab's base; then it
+  runs the real git unchanged.
+- The lab's scan stub (`C2_SCAN`, the lab's `gitleaks`) appends the same
+  readings: the pre-push hook starts it as a child of the push, in the
+  environment git gives its hooks. A hook's own `git` is found in git's exec
+  path ahead of the lab's PATH, so `C2_GIT` does not see it.
+- Every operation of the arm runs with
+  `GIT_CONFIG_PARAMETERS="'gc.auto'='1' 'maintenance.auto'='true' 'core.fsmonitor'='true'"`.
+- Calls whose arguments begin `--no-optional-locks --literal-pathspecs -c
+  core.fsmonitor=false` are `lib/merge-risk.py`'s own `git`, run in the
+  runner's process by `inert_artifacts`; it drops every `GIT_*` variable, so
+  no environment carrier reaches it. The arm leaves them out.

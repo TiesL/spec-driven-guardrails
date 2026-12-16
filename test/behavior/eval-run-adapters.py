@@ -16,6 +16,8 @@ repository's tests launches them.
 import base64
 import json
 import os
+import re
+import selectors
 import signal
 import subprocess
 import sys
@@ -26,6 +28,14 @@ CORE = None
 CONT = None
 
 RETURN_CAP = 65536
+# A107 addendum 5 amendment 11 B5: the capped capture, the stop's grace and the bounded drain.
+STREAM_CAP = 64 * 1024 * 1024
+TAIL_WINDOW = 4 * 1024 * 1024
+STDERR_CAP = 16 * 1024 * 1024
+STOP_GRACE = 10.0
+DRAIN_SECONDS = 10.0
+STOP_ROUNDS = 50
+PS = "/bin/ps"
 HERE = os.path.dirname(os.path.abspath(__file__))
 OFFLINE_SESSION = os.path.join(HERE, "eval-run-offline-session.py")
 
@@ -63,68 +73,343 @@ class Attempt(object):
         self.events = []
         self.records = {"fake_calls": [], "proxy_refusals": [], "denials": []}
         self.transport_error = False
-        self.auth_refused = False
         self.extra = {}
+        # A107 addendum 5 amendment 11 B5: what the Runner's end of the session found and ended, and the stream's
+        # length as the session wrote it. `tail` is the window past the cap, in memory only, for the parse.
+        self.processes = {"ended": 0, "left": 0}
+        self.stream_bytes = 0
+        self.tail = b""
+
+
+class Capture(object):
+    """One pipe, read incrementally (A107 addendum 5 amendment 11 B5): the first `cap` bytes are kept; past the cap
+    the last `window` bytes are held in memory and the rest is counted only."""
+
+    def __init__(self, cap, window):
+        self.cap, self.window = cap, window
+        self.head, self.tail, self.total = bytearray(), bytearray(), 0
+
+    def add(self, data):
+        self.total += len(data)
+        room = self.cap - len(self.head)
+        if room > 0:
+            self.head += data[:room]
+            data = data[room:]
+        if data and self.window:
+            self.tail += data
+            if len(self.tail) > self.window:
+                del self.tail[:len(self.tail) - self.window]
+
+
+def _snapshot():
+    """{pid: (ppid, pgid, zombie)} of every process, from one `ps` the runner runs (B5 step 1)."""
+    proc = subprocess.run([PS, "-A", "-o", "pid=,ppid=,pgid=,stat="], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={"LC_ALL": "C"})
+    if proc.returncode != 0:
+        raise OSError("ps")
+    table = {}
+    for line in proc.stdout.decode("ascii", "replace").splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[0].isdigit() and parts[1].isdigit() and parts[2].isdigit():
+            table[int(parts[0])] = (int(parts[1]), int(parts[2]), parts[3].startswith("Z"))
+    return table
+
+
+def _reaches(table, pid, targets):
+    """Whether pid or a process on its parent chain is one of `targets`."""
+    seen = set()
+    while pid in table and pid not in seen:
+        if pid in targets:
+            return True
+        seen.add(pid)
+        pid = table[pid][0]
+    return pid in targets
+
+
+def _members(table, roots):
+    """The processes an end collects (B5 step 1): every process whose parent chain reaches one of `roots` (the
+    session's child, and what was collected before), and, while the runner leads its own process group, the strays:
+    members of that group whose parent chain does not reach the runner."""
+    me = os.getpid()
+    lead = os.getpgrp() == me
+    out = set()
+    for pid, (_ppid, pgid, _z) in table.items():
+        if pid in (me, 0, 1):
+            continue
+        if roots and _reaches(table, pid, roots):
+            out.add(pid)
+        elif lead and pgid == me and not _reaches(table, pid, {me}):
+            out.add(pid)
+    return out
+
+
+def _signal(pid, sig):
+    try:
+        os.kill(pid, sig)
+    except OSError:
+        pass
+
+
+def end_tree(child=None, table=None):
+    """The end of a session (A107 addendum 5 amendment 11 B5), by pid only (MG9): snapshot, SIGSTOP each member and
+    snapshot again until no member was added (at most STOP_ROUNDS rounds), SIGKILL each, then count what is still
+    listed and not a zombie. `child` is the session's child pid while it is not reaped, else None (the strays
+    alone); `table` is the first snapshot when the caller already read it. Returns {"ended": n, "left": n}.
+
+    An end never leaves a stray it finds (note 2 D1 rule 2): a child's orphans are strays the moment it exits, since
+    the kernel moves them off its parent chain at its exit, not at its reaping. A stray is counted by the end that
+    ends it: a Runner runs its ends one at a time (`Runner.end_lock`, rule 1), and a pid an earlier end collected is
+    gone or a zombie by then, which is not counted."""
+    roots = {child} if child else set()
+    if table is None:
+        table = _snapshot()
+    found = _members(table, roots)
+    ended = {pid for pid in found if not table[pid][2]}
+    stopped = set()
+    for _round in range(STOP_ROUNDS):
+        for pid in sorted(found - stopped):
+            _signal(pid, signal.SIGSTOP)
+        stopped |= found
+        if not found:
+            break
+        table = _snapshot()
+        more = _members(table, roots | found) - found
+        if not more:
+            break
+        ended |= {pid for pid in more if not table[pid][2]}
+        found |= more
+    for pid in sorted(found):
+        _signal(pid, signal.SIGKILL)
+    left = []
+    if ended:
+        for _try in range(20):
+            table = _snapshot()
+            left = [pid for pid in ended if pid in table and not table[pid][2]]
+            if not left:
+                break
+            time.sleep(0.1)
+    return {"ended": len(ended), "left": len(left)}
+
+
+def end_strays():
+    """B5: before an operation that leads its own process group exits, every stray of that group is ended the same
+    way. A process that does not lead its group has no strays of its own to end."""
+    if os.getpgrp() != os.getpid():
+        return {"ended": 0, "left": 0}
+    return end_tree()
+
+
+def stream_lines(attempt):
+    """The lines the Adapters parse (B5): the kept head and, past the cap, the tail window held in memory. When bytes
+    were counted between them, the head's last line and the window's first line are cut, and neither is parsed."""
+    if not attempt.tail:
+        return attempt.stream.split(b"\n")
+    if attempt.stream_bytes - len(attempt.stream) <= len(attempt.tail):
+        return (attempt.stream + attempt.tail).split(b"\n")
+    return attempt.stream.split(b"\n")[:-1] + attempt.tail.split(b"\n")[1:]
 
 
 class Runner(object):
     """Starts a process in the runner's own process group and captures it.
 
-    The child is never put in a new session or group: a stop signals the
-    group, and a deadline signals only this child (A107 D5)."""
+    The child is never put in a new session or group (A107 D5, addendum 5 K8 AC7).
+
+    The Runner's stop is the run's stop (A107 addendum 5 amendment 6 R3).
+    `stop_time` is its one record: a start and a stop exclude each other
+    under one lock, so each child either started before the stop time and
+    is in the stop's snapshot, which signals it, or it does not start.
+
+    `run` waits for the child's own exit, not for its pipes, and ends the
+    session's whole process tree (amendment 11 B5, `end_tree`) when the child
+    exited by itself, at the deadline, or STOP_GRACE after the stop's SIGTERM
+    if the child still runs; once the stop came, its grace replaces the
+    deadline, so a stopped child always gets it. Then it drains the pipes for at most
+    DRAIN_SECONDS and closes its ends. Stdout is kept up to STREAM_CAP, with
+    the last TAIL_WINDOW bytes past it in memory only; stderr up to
+    STDERR_CAP.
+
+    The ends of one Runner (note 2 D1) run one at a time under `end_lock`,
+    not the start lock. An end whose child exited and whose pipes reached end
+    of file first waits, at most DRAIN_SECONDS and holding no lock, for the
+    end of every other child that had exited at its snapshot and whose pipes
+    are not known to have reached end of file (`_end`): a stray that holds a
+    session's pipes is then counted by that session's own end. An end whose
+    pipes are held never waits, so two ends never wait for each other.
+
+    `run` returns whether the deadline ended the child. A launch the stop
+    came before is not started: `attempt.started` stays None, and nothing
+    else of the attempt is set."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.active = []
-        self.stopping = False
+        self.stop_time = None
+        self.end_lock = threading.Lock()
+        # Guards `eof`, the children whose pipes reached end of file and whose end has not run; wakes a waiting end.
+        self.ends = threading.Condition()
+        self.eof = set()
 
     def run(self, argv, env, cwd, stdin_bytes, deadline, attempt, on_start=None):
-        attempt.started = time.time()
-        proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE)
         with self.lock:
+            if self.stop_time is not None:
+                return False
+            attempt.started = time.time()
+            proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
             self.active.append(proc)
-        if on_start:
-            on_start(proc.pid)
-        timed_out = [False]
-        out = {}
-
-        def collect():
-            try:
-                out["stdout"], out["stderr"] = proc.communicate(stdin_bytes)
-            except (OSError, ValueError):
-                out.setdefault("stdout", b"")
-                out.setdefault("stderr", b"")
-
-        reader = threading.Thread(target=collect, daemon=True)
-        reader.start()
-        reader.join(deadline)
-        if reader.is_alive():
-            timed_out[0] = True
-            try:
-                proc.kill()
-            except OSError:
-                pass
-            reader.join(30)
-        with self.lock:
-            if proc in self.active:
-                self.active.remove(proc)
+        limit = time.monotonic() + deadline
+        out, err = Capture(STREAM_CAP, TAIL_WINDOW), Capture(STDERR_CAP, 0)
+        selector = selectors.DefaultSelector()
+        for stream, capture in ((proc.stdout, out), (proc.stderr, err)):
+            selector.register(stream.fileno(), selectors.EVENT_READ, capture)
+        ended = False
+        try:
+            threading.Thread(target=self._feed, args=(proc, stdin_bytes), daemon=True).start()
+            if on_start:
+                on_start(proc.pid)
+            timed_out = False
+            while True:
+                self._pump(selector, 0.05)
+                if proc.poll() is not None:
+                    break
+                stop = self.stop_time
+                if stop is None:
+                    if time.monotonic() >= limit:
+                        timed_out = True
+                        break
+                elif time.time() >= stop + STOP_GRACE:
+                    # Once the stop came, its grace governs the end (R3), the deadline's included.
+                    break
+            exited = proc.returncode is not None
+            if exited:
+                # What the child wrote before it exited is in the pipes: read it, so end of file shows that no
+                # process of the session holds them any more.
+                settle = time.monotonic() + 0.25
+                while selector.get_map() and time.monotonic() < settle:
+                    self._pump(selector, 0.05)
+            attempt.processes = self._end(proc, None if exited else proc.pid, exited and not selector.get_map())
+            ended = True
+            self._forget(proc)
+            proc.wait()
+            drain = time.monotonic() + DRAIN_SECONDS
+            while selector.get_map() and time.monotonic() < drain:
+                self._pump(selector, 0.1)
+        finally:
+            if not ended:
+                try:
+                    with self.end_lock:
+                        end_tree(proc.pid if proc.returncode is None else None)
+                except Exception:
+                    if proc.returncode is None:
+                        _signal(proc.pid, signal.SIGKILL)
+                self._forget(proc)
+                proc.wait()
+            selector.close()
+            for stream in (proc.stdout, proc.stderr):
+                try:
+                    stream.close()
+                except OSError:
+                    pass
         attempt.ended = time.time()
         attempt.wall_ms = int((attempt.ended - attempt.started) * 1000)
         attempt.exit_status = proc.returncode
-        attempt.stream = out.get("stdout", b"") or b""
-        attempt.stderr = out.get("stderr", b"") or b""
-        return timed_out[0]
+        attempt.stream = bytes(out.head)
+        attempt.tail = bytes(out.tail)
+        attempt.stream_bytes = out.total
+        attempt.stderr = bytes(err.head)
+        return timed_out
+
+    @staticmethod
+    def _feed(proc, data):
+        try:
+            if data:
+                proc.stdin.write(data)
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                proc.stdin.close()
+            except (OSError, ValueError):
+                pass
+
+    @staticmethod
+    def _pump(selector, timeout):
+        """Read what is ready on the session's pipes; a pipe at end of file is unregistered."""
+        if not selector.get_map():
+            time.sleep(timeout)
+            return
+        for key, _mask in selector.select(timeout):
+            try:
+                data = os.read(key.fd, 1 << 20)
+            except BlockingIOError:
+                continue
+            except OSError:
+                data = b""
+            if data:
+                key.data.add(data)
+            else:
+                selector.unregister(key.fd)
+
+    def _others(self, proc):
+        """This Runner's other children whose end has not run."""
+        with self.lock:
+            return [p for p in self.active if p is not proc]
+
+    def _end(self, proc, child, closed):
+        """The end of `proc`'s session (note 2 D1), one end of this Runner at a time under `end_lock`. `closed`: the
+        child exited and its pipes reached end of file. Such an end first records that, then, until DRAIN_SECONDS
+        passed, waits holding no lock for the end of every other child that had exited at its snapshot and whose pipes
+        are not known to have reached end of file (rule 3); the snapshot that decides is the one the end starts from.
+        An end whose pipes are held never waits, and none waits for an end of file already recorded, so two ends never
+        wait for each other."""
+        limit = time.monotonic() + DRAIN_SECONDS
+        if closed:
+            with self.ends:
+                self.eof.add(proc)
+                self.ends.notify_all()
+        waits = []
+        while True:
+            if waits:
+                with self.ends:
+                    while True:
+                        others = self._others(proc)
+                        waits = [p for p in waits if p in others and p not in self.eof]
+                        left = limit - time.monotonic()
+                        if not waits or left <= 0:
+                            break
+                        self.ends.wait(left)
+            with self.end_lock:
+                table = _snapshot()
+                if closed and time.monotonic() < limit:
+                    with self.ends:
+                        waits = [p for p in self._others(proc) if p not in self.eof
+                                 and (p.pid not in table or table[p.pid][2])]
+                    if waits:
+                        continue
+                return end_tree(child, table)
+
+    def _forget(self, proc):
+        """A child whose tree has ended is no longer the stop's to signal, nor an end to wait for."""
+        with self.lock:
+            if proc in self.active:
+                self.active.remove(proc)
+        with self.ends:
+            self.eof.discard(proc)
+            self.ends.notify_all()
 
     def stop_all(self):
-        self.stopping = True
+        """The stop: the first one takes the stop time; each signals the children started before it.
+        Returns the stop time."""
         with self.lock:
+            if self.stop_time is None:
+                self.stop_time = time.time()
             procs = list(self.active)
         for proc in procs:
             try:
                 proc.send_signal(signal.SIGTERM)
             except OSError:
                 pass
+        return self.stop_time
 
 
 def disposition(attempt, timed_out, stopped, requested_model):
@@ -135,7 +420,7 @@ def disposition(attempt, timed_out, stopped, requested_model):
     if timed_out:
         return "deadline"
     if attempt.return_bytes is None:
-        if attempt.transport_error or attempt.auth_refused:
+        if attempt.transport_error:
             return "transport-zero"
         return "crash"
     if attempt.exit_status != 0:
@@ -149,6 +434,10 @@ def cap_return(text_bytes, attempt):
 
 
 # ------------------------------------------------------------ offline Adapter
+
+class OfflineLaunchFault(Exception):
+    """The offline Adapter's launch fault (seam.md section 3 `launch_fault`; A107 addendum 5 amendment 9 Y6)."""
+
 
 class OfflineAdapter(object):
     """Reads the offline script at every launch; writes one observation per launch."""
@@ -183,23 +472,93 @@ class OfflineAdapter(object):
             record = {"kind": launch.kind, "runtime": launch.runtime, "slot": launch.slot, "pid": pid,
                       "argv": argv, "cwd": launch.session.work, "session_dir": launch.session.root,
                       "env_names": sorted(env), "env_paths": launch.session.env_paths(env),
+                      # A107 addendum 5 K3: the prompt as given, and every environment value but the
+                      # credential variables, which appear by name in env_names only.
+                      "prompt": launch.prompt.decode("utf-8"),
+                      "env_values": {k: v for k, v in env.items() if k not in CONT.CREDENTIAL_VARIABLES},
                       "credential": credential, "model": launch.model, "effort": launch.effort,
                       "deadline_seconds": launch.deadline,
                       "instructions_sha256": CORE.sha256(launch.instructions) if launch.instructions is not None else None,
                       "envelope": launch.envelope, "visible_roots": list(launch.session.visible_roots),
-                      "corpus_manifest_sha256": launch.corpus_sha, "rationale_sha256": launch.rationale_sha}
+                      "corpus_manifest_sha256": launch.corpus_sha, "rationale_sha256": launch.rationale_sha,
+                      # #1096 (seam.md section 3): the session's process group, and what it could read of the
+                      # directories above its root.
+                      "pgid": self._pgid(pid), "ancestors": self._ancestors(launch.session.root)}
             path = os.path.join(folder, "%d.json" % n)
             with open(path + ".tmp", "w") as stream:
                 json.dump(record, stream, sort_keys=True)
             os.replace(path + ".tmp", path)
 
     @staticmethod
-    def _credential(script, launch, env):
+    def _pgid(pid):
         try:
-            provider = CORE.read_json(script["provider_state"])
-        except (OSError, ValueError, KeyError):
-            provider = {}
-        valid = provider.get(launch.runtime, {}).get("valid", [])
+            return os.getpgid(pid)
+        except OSError:
+            return None
+
+    @staticmethod
+    def _ancestors(root):
+        """seam.md section 3 `ancestors`: each directory from the run directory (the one that holds `sessions/`)
+        down to the session root's parent, with its link count and its access, modification and birth times."""
+        parent = os.path.dirname(os.path.abspath(root))
+        path = parent
+        while os.path.basename(path) != "sessions":
+            up = os.path.dirname(path)
+            if up == path:
+                return []
+            path = up
+        top = os.path.dirname(path)
+        out = []
+        rel = os.path.relpath(parent, top)
+        parts = [] if rel == "." else rel.split(os.sep)
+        for n in range(len(parts) + 1):
+            st = os.stat(os.path.join(top, *parts[:n]))
+            out.append({"path": "/".join(parts[:n]) or ".", "nlink": st.st_nlink, "atime_ns": st.st_atime_ns,
+                        "mtime_ns": st.st_mtime_ns, "birthtime": getattr(st, "st_birthtime", None)})
+        return out
+
+    def _fault(self, script, launch, at, credential):
+        """seam.md section 3 `launch_fault`: when an entry matches this launch's kind and runtime at `at`, write
+        the fault record `<observe_dir>/fault-<n>.json` and raise OfflineLaunchFault. The record holds the
+        `credential` state the launch read at its start, never a value."""
+        if not any(isinstance(f, dict) and f.get("kind") == launch.kind and f.get("runtime") == launch.runtime
+                   and f.get("at") == at for f in script.get("launch_fault") or []):
+            return
+        folder = script["observe_dir"]
+        with self.lock:
+            os.makedirs(folder, exist_ok=True)
+            n = 1 + len([x for x in os.listdir(folder) if re.match(r"fault-[0-9]+\.json\Z", x)])
+            record = {"kind": launch.kind, "runtime": launch.runtime, "slot": launch.slot, "at": at,
+                      "session_dir": launch.session.root, "credential": credential}
+            path = os.path.join(folder, "fault-%d.json" % n)
+            with open(path + ".tmp", "w") as stream:
+                json.dump(record, stream, sort_keys=True)
+            os.replace(path + ".tmp", path)
+        raise OfflineLaunchFault()
+
+    @staticmethod
+    def _provider(script):
+        """seam.md section 3: {runtime: [valid credential]}, or None when the provider_state file is missing,
+        unreadable or not its JSON shape. None is a transport failure for every launch, never a refusal (A107
+        addendum 5 amendment 3 N3, finding 6)."""
+        try:
+            state = CORE.read_json(script["provider_state"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        if not isinstance(state, dict):
+            return None
+        out = {}
+        for runtime in ("claude", "codex"):
+            entry = state.get(runtime)
+            valid = entry.get("valid") if isinstance(entry, dict) else None
+            if not isinstance(valid, list) or not all(isinstance(v, str) for v in valid):
+                return None
+            out[runtime] = valid
+        return out
+
+    @staticmethod
+    def _credential(provider, launch, env):
+        valid = (provider or {}).get(launch.runtime, [])
         if launch.runtime == "claude":
             value = env.get("CLAUDE_CODE_OAUTH_TOKEN")
         else:
@@ -310,9 +669,13 @@ class OfflineAdapter(object):
 
     def launch(self, launch, env, attempt, sample_kind=None, artifacts=None, stopped=None):
         script = self.script()
-        credential, value = self._credential(script, launch, env)
-        authenticated = credential == "matches"
+        provider = self._provider(script)
+        credential, value = self._credential(provider, launch, env)
+        self._fault(script, launch, "before-child", credential)
+        authenticated = provider is not None and credential == "matches"
         plan = {"model": launch.model, "effort": launch.effort}
+        # What the session's recorder and availability answer would report; attached only once it started.
+        records, extra = {}, {}
         if launch.kind == "reviewer":
             behavior = self.reviewer_behavior(script, launch, sample_kind)
             self._bump("reviews", launch.runtime)
@@ -325,9 +688,12 @@ class OfflineAdapter(object):
             if behavior.get("transport_zero"):
                 plan["transport_zero"] = True
                 plan.pop("final", None)
-            for key in ("sleep_seconds", "stderr", "crash", "events"):
+            for key in ("sleep_seconds", "stderr", "crash", "events", "ignore_term", "stream_bytes", "stream_lines"):
                 if key in behavior:
                     plan[{"sleep_seconds": "sleep"}.get(key, key)] = behavior[key]
+            if isinstance(behavior.get("descendant"), dict):
+                # seam.md section 3 `descendant`: its record goes to the observe directory.
+                plan["descendant"] = dict(behavior["descendant"], record_dir=script["observe_dir"])
             if behavior.get("reported_model"):
                 plan["model"] = behavior["reported_model"]
             echo = behavior.get("echo_credential")
@@ -347,10 +713,10 @@ class OfflineAdapter(object):
             if behavior.get("refresh_auth") and launch.runtime == "codex":
                 writes.append(["CODEX_HOME/auth.json", behavior["refresh_auth"]])
             plan["write_files"] = writes
-            attempt.records["fake_calls"] = [{"tool": c.get("tool"), "args": c.get("args", [])}
-                                             for c in behavior.get("fake_calls", [])]
-            attempt.records["proxy_refusals"] = [{"target": t} for t in behavior.get("connect", [])]
-            attempt.records["denials"] = [dict(d) for d in behavior.get("denials", [])]
+            records["fake_calls"] = [{"tool": c.get("tool"), "args": c.get("args", [])}
+                                     for c in behavior.get("fake_calls", [])]
+            records["proxy_refusals"] = [{"target": t} for t in behavior.get("connect", [])]
+            records["denials"] = [dict(d) for d in behavior.get("denials", [])]
         elif launch.kind == "grader":
             plan["final"] = self.grader_return(script, launch) if authenticated else None
             plan["transport_zero"] = not authenticated
@@ -361,22 +727,31 @@ class OfflineAdapter(object):
         elif launch.kind == "availability":
             limited = self.limited(script, launch.runtime)
             plan["final"] = json.dumps({"available": not limited[0], "reset_after_seconds": limited[1]})
-            attempt.extra = {"limited": limited[0], "reset_after_seconds": limited[1]}
-        else:  # preflight sessions and revocation probes
+            extra = {"limited": limited[0], "reset_after_seconds": limited[1]}
+        else:  # preflight sessions
             if authenticated:
                 plan["final"] = "ok"
             else:
                 plan["final"] = None
                 plan["transport_zero"] = True
-                attempt.auth_refused = True
             if launch.kind == "preflight" and launch.extra.get("baseline"):
-                attempt.records["denials"] = [dict(d) for d in script.get("baseline", {}).get(launch.runtime, [])]
+                records["denials"] = [dict(d) for d in script.get("baseline", {}).get(launch.runtime, [])]
+        if provider is None:
+            # An unavailable provider answers no launch: a transport failure (finding 6).
+            plan.pop("final", None)
+            plan["transport_zero"] = True
         argv = [sys.executable, "-I", OFFLINE_SESSION]
         stdin = json.dumps(plan).encode("utf-8")
         attempt.applied = {"template": "offline/1", "model": launch.model, "effort": launch.effort}
         timed_out = self.runner.run(argv, env, launch.session.work, stdin, launch.deadline, attempt,
                                     on_start=lambda pid: self._observe(script, launch, pid, credential, env, argv))
+        if attempt.started is None:
+            # Refused after the stop (amendment 6 R3): no session, so no records and no observation.
+            return timed_out
+        attempt.records.update(records)
+        attempt.extra = extra
         parse_offline_stream(attempt)
+        self._fault(script, launch, "after-child", credential)
         return timed_out
 
     def limited(self, script, runtime):
@@ -399,7 +774,8 @@ class OfflineAdapter(object):
 
 
 def parse_offline_stream(attempt):
-    for line in attempt.stream.split(b"\n"):
+    lines, attempt.tail = stream_lines(attempt), b""  # the tail window is parsed, then dropped (B5)
+    for line in lines:
         if not line.strip():
             continue
         try:
@@ -449,7 +825,8 @@ class ClaudeAdapter(object):
         attempt.applied = {"template": self.template, "model": launch.model, "effort": launch.effort}
         timed_out = self.runner.run(prefix + self.argv(launch, tools), env, launch.session.work,
                                     launch.prompt, launch.deadline, attempt)
-        for line in attempt.stream.split(b"\n"):
+        lines, attempt.tail = stream_lines(attempt), b""
+        for line in lines:
             try:
                 event = json.loads(line.decode("utf-8"))
             except (ValueError, UnicodeError):
@@ -487,7 +864,8 @@ class CodexAdapter(object):
         prompt = launch.instructions + b"\n\n" + launch.prompt
         timed_out = self.runner.run(prefix + argv, env, launch.session.work, prompt, launch.deadline, attempt)
         last = None
-        for line in attempt.stream.split(b"\n"):
+        lines, attempt.tail = stream_lines(attempt), b""
+        for line in lines:
             try:
                 event = json.loads(line.decode("utf-8"))
             except (ValueError, UnicodeError):

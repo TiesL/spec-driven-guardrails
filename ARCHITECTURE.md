@@ -15814,6 +15814,13 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   settings (A61 addendum 1) is the wrapper's, not the launcher's.
   Because no settings source is cut off, the project's hooks (git-guardrails,
   merge guard) run in every Claude child.
+  *Amended by A69 addendum 5 (#1069):* `--setting-sources project` moves from
+  the never-passed list to every Claude child's command line, so only the
+  project's settings file (plus `--settings` and managed settings) loads; the
+  project's hooks still run. The user-file half of the next bullet no longer
+  holds for a Claude child. *Amended by A69 addendum 6 (#1069):* a variable
+  that the dropped sources' `env` names is also removed from the Claude
+  child's inherited environment.
   - What the profile is not (disclosed in the docs). Claude merges `allow`
     rules from the user's and the project's settings files with these, so the
     effective allowlist can be wider; the `deny` items win over any allow and
@@ -16290,6 +16297,274 @@ role runs only, and Claude parity is a separate backlog item.
 #### A69 addendum 4 (Architect, Planning, 2026-12-06): one `-c` pair for the effort (#735 N1)
 
 Amends addendum 3's "Decision: the Codex launch" and its never-passed list. The Codex child starts as `codex-role-launch.sh -- codex exec -m <id> -c model_reasoning_effort=<label> <profile flags> --json -o <run>/report.md -`. `-c` is passed exactly once, only as that pair, with the run's effort. Every other `-c` or `--config` stays never-passed. The decision, the reason, the oracle and the docs sentence are in A97 addendum 4.
+
+#### A69 addendum 5 (Architect, Planning, 2026-12-13): a Claude role child loads only the project's settings (#1069; F91; Decisions 85 and 86; amends A69 "Permission profile")
+
+Status: PROPOSAL. Why an addendum and no new number: the change is one
+argument on the command line that A69 owns, and it reverses one item of A69's
+never-passed list and one sentence of its disclosure. A reader of A69 must
+find it there (Locality); a separate A110 would split one Module's command
+line over two entries. A110-A111 stay unused.
+
+- **Decision: where the flag goes.** `role-process.sh`'s `cmd_supervise` is
+  the one place that builds a Claude child's command line, for `launch` and
+  `resume` alike. Both of its `claude -p ...` forms get
+  `--setting-sources project` (Decision 86), once, in the fixed head of the
+  command line (before the profile flags, so it can never be read as a value
+  of the variadic `--allowedTools`/`--disallowedTools`). The Developer keeps
+  the two forms from diverging: the flag is written once, as part of what the
+  two forms share, not copied into each branch. The Module's Interface does
+  not change: no new verb, option, environment variable, `meta` key or digest
+  field. It is a constant of the runtime adapter, not a launch field, so a
+  `resume` of a run started before this change also gets it (narrower, never
+  wider). Not in `process-profiles.tsv` (its rows are out of scope, the value
+  is per runtime and not per role, and S748 keeps the file free of it); not in
+  `route-child.sh` (A61: it passes the child's arguments byte for byte and
+  never adds `--setting-sources`; unchanged); not on the Codex command line.
+  Deletion test: no new Module, wrapper or second launch path; the change is
+  one argument inside the existing Claude adapter.
+- **Fail closed (AC6).** The flag travels in the child's own argv, so no
+  session can start without it: there is no version pre-check, no retry
+  without the flag and no fallback (each would be the path that runs the role
+  with user settings). [V] Claude Code 2.1.346 exits 1 before any session
+  output on an unknown option (`error: unknown option '--no-such-flag-1069'`)
+  and on a bad value (`Error processing --setting-sources: Invalid setting
+  source: bogus. Valid options are: user, project, local`). The existing
+  classification then gives `failed reason=exit` with the last `stderr.log`
+  lines as evidence (A69 step 4). Limit: exit 2, 3 or 4 with an empty
+  `stream.jsonl` is classified `halt wrapper-exit=<n>` (A69 step 3, the
+  wrapper's codes), so a CLI that rejected the flag with one of those codes
+  would surface as a halt, still with nothing run. The real CLI uses 1.
+- **`route-child.sh` (AC4), unchanged.** [V] On 2.1.346 a `--settings` value
+  still loads under `--setting-sources project` (probe: an inline
+  `{"permissions":{"defaultMode":"dontAsk"}}` set the init event's
+  `permissionMode` to `dontAsk`), and so do managed settings, which
+  `--setting-sources` does not cover. The wrapper's decision reads the
+  project's `.claude/settings.json` link, which is the `project` source the
+  child still loads: a linked project gets `git-guardrails` from that file, an
+  unlinked one gets the wrapper's `--settings` kill hook, exactly as before.
+  The wrapper's settings `env` checks keep reading the user file and
+  `.claude/settings.local.json` (stricter than needed, unchanged on purpose).
+- **What the child loads, recorded (AC8).** Probe, Claude Code 2.1.346,
+  2026-12-13, no network: `claude -p` in a trusted temporary git project with
+  a planted temporary `HOME` (user `CLAUDE.md`, `~/.claude/rules/*.md`, user
+  skill, agent and command, a user settings file with a hook, allow, deny,
+  `env` and `defaultMode`, a user-scope MCP server in `~/.claude.json`, and a
+  `.claude/settings.local.json` setting `defaultMode`), an API key and
+  `ANTHROPIC_BASE_URL` pointing to a loopback stub that recorded each request
+  body and answered 400. Compared: the init event and the request bodies.
+
+  | Input | all sources (today) | `--setting-sources project` |
+  | --- | --- | --- |
+  | user `~/.claude/CLAUDE.md` | loaded | not loaded |
+  | user `~/.claude/rules/*.md` | loaded | not loaded |
+  | user skills, agents, commands (`~/.claude/skills`, `agents`, `commands`) | loaded | not loaded |
+  | user-scope MCP server (`~/.claude.json`) | started (`source: user`) | absent from `mcp_servers` |
+  | `.claude/settings.local.json` | loaded (`permissionMode: plan`) | not loaded (`default`) |
+  | project `CLAUDE.md` | loaded | loaded |
+  | `--settings` value | — | loaded |
+  | built-in plugins (`cc-plugin-*@builtin`) | loaded | loaded |
+
+  Not shown by this probe: claude.ai connectors (they come from the claude.ai
+  login, not from a settings file, and API-key auth disables them, so they
+  are expected to still load in a logged-in role child: unverified); auto
+  memory under `~/.claude/projects/<project>/memory` (the probe run did not
+  complete: unknown); user hooks, allow, deny and `env` taking effect and
+  user-enabled plugins (they need a tool call or an installed plugin: AC2 and
+  AC3 check them). The record changes no behavior. Consequence worth knowing:
+  user rules such as a language rule no longer reach a role child, so a brief
+  carries what the role must follow.
+- **Version requirement (AC5).** A `claude` whose `--setting-sources`
+  accepts `project`: verified on 2.1.346 (help text and the probe above);
+  Discovery found the flag in every installed version, 2.1.334 through
+  2.1.346. No minimum is pinned in code; an older CLI fails closed as above.
+- **Trade-off (Decision 85, AC5).** User-level deny rules and user hooks no
+  longer apply to a Claude role child, and neither do local settings. Its
+  permission surface is the role's profile, the project's settings file
+  (`git-guardrails`), the wrapper's `--settings` kill hook where no project
+  hook is linked, and managed settings. A69's disclosure bullet changes: the
+  effective allowlist can still be wider than the profile through the
+  project's own settings file, no longer through the user's or the local
+  file. The profile still prevents accidents and is not a security boundary.
+  No launch warning.
+- **Docs (AC5) and notice (AC7).** `docs/model-routing.md`, section
+  "Permission profile": the disclosure paragraph names the loaded sources,
+  the trade-off, "not a security boundary" and the version requirement, and
+  drops "Because no settings source is cut off" and the user-file half of the
+  merge sentence; "Launching a role" names the flag where it shows the Claude
+  command line. The adopter notice is one `CHANGELOG.md` bullet under
+  `## Unreleased` (OR42, A20 rule): adopters get the change through the shared
+  checkout with no choice to make (Decision 85 has no opt-out), so there is no
+  `CHANGES.md` entry and no meaning-version bump. It states the change, the
+  trade-off and the version requirement.
+- **Seams for QA (behavior, not implementation).**
+  1. AC1: the argv of the PATH `claude` stub (existing `role-process-helpers.sh`
+     seam) for `launch` and `resume`: `--setting-sources` occurs exactly once,
+     followed by `project`, no `--setting-sources=` form; the Codex child's
+     argv (through `codex-role-launch.sh`) has none.
+  2. AC4, argv half: the real `route-child.sh` with the stub, in a project
+     that links SDG's settings and in one that does not: the flag still once,
+     the kill-hook `--settings` pair only in the unlinked one.
+  3. AC6: a PATH `claude` stub that, when its argv holds `--setting-sources`,
+     prints a usage error to stderr, writes no stdout and exits 1; `wait`
+     prints `failed reason=exit` with that error in the evidence, and the
+     stub's call log shows exactly one call, carrying the flag.
+  4. AC2, AC3, AC4 guard half: these need the real CLI, so they are behavior
+     evidence (OR48(1)), not a `./check` case (CI has no `claude`). Seam: Claude
+     Code's own user-settings location (`HOME` or `CLAUDE_CONFIG_DIR`) as the
+     adapter for a planted user settings file; observables in the child's
+     `stream.jsonl`: init event `plugins`, `mcp_servers`, `permissionMode`,
+     `permission_denials` and tool results. The loopback stub of the AC8
+     probe (`ANTHROPIC_BASE_URL`, answer absent so the wrapper does not
+     route) can replace the model only for init-event facts; a hook or rule
+     firing needs a tool call. The S712 live-smoke protocol is the precedent.
+  5. AC5: the docs and this addendum, by text (S752's label set and
+     `test/fixtures/role-process-docs-baseline.md` change).
+  Existing cases that now contradict the design and need QA's amendment:
+  S748 (`s748_role_process_profile.sh`: the Claude child argv and launcher
+  source loops forbid `--setting-sources`; the TSV loop stays), S743 and S746
+  (`--setting-sources project` joins the asserted launch and resume argv),
+  S745 (the AC6 case), S752 and its docs baseline. S701, S1064-S1067 and
+  `test/fixtures/kill-guard-986.py` call `route-child.sh` directly and stay
+  valid: the wrapper still adds no `--setting-sources`.
+- **Effort.** Developer: XS (one argument, one docs paragraph, one
+  `CHANGELOG.md` bullet). QA: S-M (three amended cases, one new AC6 case, the
+  behavior protocol for AC2-AC4). Review: S. Design share: S.
+- **Violated when:** a Claude child of `launch` or `resume` starts without
+  exactly one `--setting-sources project`; any path starts it again without
+  the flag after a rejection; the flag appears on a Codex child or is added by
+  `route-child.sh`; the kill hook's placement or condition changes; the docs
+  still say user settings or local settings reach a role child.
+
+#### A69 addendum 6 (Architect, design finding route, 2026-12-14): the dropped sources' `env` keys are removed from the inherited environment (#1069; F91 item 1, AC3; Review round 1 finding `inherited-user-env`; amends addendum 5)
+
+Status: PROPOSAL. Why an addendum: it completes addendum 5's decision (what
+the sources a Claude role child no longer loads may contribute) in the same
+place of the same Module. A110-A111 stay unused.
+
+- **The path addendum 5 missed.** `--setting-sources project` stops the child
+  *reading* the user and local settings files. It does not remove a value
+  that is already in its process environment. A Claude session applies its
+  settings `env` to its own environment, and its Bash tool children inherit
+  it. [V] This session (Claude Code, 2026-12-14): the one key under `env` in
+  `~/.claude/settings.json` is set in the Bash environment, and a clean login
+  shell does not set it. So an orchestrator's `role-process.sh launch` or
+  `resume` carries it into the supervisor (`nohup`), the supervisor into
+  `route-child.sh` (`cmd_supervise` unsets only `SDG_MODEL_ROUTE`), and the
+  wrapper's `exec` into the child. The child's tool environment then holds
+  the user `env` value, against AC3. The finding is CONFIRMED on this
+  machine by that trace; S1116 plants the value only in the child's config
+  and the fixture launcher uses `env -i`, so neither saw it.
+- **Decision: remove the dropped sources' keys, in the one place that builds
+  the Claude command line.** In `cmd_supervise`, Claude branch only (after
+  the Codex return), next to the `--setting-sources project` argument: the
+  supervisor reads the `env` objects of the sources the flag drops and starts
+  `route-child.sh` with every key they name removed from its environment, so
+  the wrapper's checks and the child see the same environment. The sources
+  are the user file `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` and
+  `.claude/settings.local.json` in the supervisor's starting directory and in
+  the git top level (the same `user`, `cwd` and `top` rows as
+  `route-child.sh`'s `SETTINGS_LOCATIONS`, read with `python3 -I`). A key is
+  removed whatever its value, and whether the value came from a Claude
+  session or the shell: the rule depends on the files only, so it holds for a
+  Claude, Codex or terminal orchestrator alike and is testable without a
+  Claude parent. Everything else in the environment passes as before. The
+  project settings file's `env` and managed settings' `env` still load in the
+  child, so a key named there is still set by the child itself. Interface
+  unchanged: no verb, option, environment variable, `meta` key or digest
+  field; `resume` gets it through the same path. Codex children, their
+  environment and `route-child.sh` are unchanged.
+- **Rejected: an allowlist (`env -i` plus the variables a role needs).** It
+  would also cut the Claude session's own variables, but its list cannot be
+  closed: login and provider (`ANTHROPIC_API_KEY`, Bedrock and Vertex
+  variables), proxies and CA files, `SSH_AUTH_SOCK` and `GH_TOKEN` for push and
+  `gh`, locale, `SPEC_DRIVEN_GUARDRAILS_DIR`, the routing variables whose
+  inherited values `route-child.sh` checks (its parent-routing refusal would
+  go blind), and every test seam. Each adopter environment would need its own
+  additions: a shallow list that grows at every caller, and it targets more
+  than AC3 asks. **Rejected: accept and disclose.** It narrows AC3 and F91
+  item 1 and would need Product and a maintainer decision for a gap a small,
+  local change closes. **Rejected: a second launch path or a wrapper
+  change.** `route-child.sh` stays out of scope (#1069) and passes the
+  child's arguments and environment as before.
+- **Fail closed.** A dropped source file that exists but cannot be read, is
+  not JSON, is not an object, or has an `env` that is not an object: the
+  supervisor writes one line to `stderr.log` naming the file and the reason,
+  starts no child, and writes exit 1, so `wait` reports `failed reason=exit`
+  with that line as evidence (A69 step 4), as for a rejected flag. No
+  partial removal, no start with the keys left in. A missing file names no
+  keys. `python3` is already required by the launcher.
+- **What keeps working, and what a user loses.** Login: the claude.ai login
+  is read from the keychain or credentials file, not from `env`, so it is
+  unchanged. Routing: unchanged; `route-child.sh` still refuses a user or
+  local settings file whose `env` sets one of its five variables (exit 4),
+  and with `SDG_MODEL_ROUTE=off` a user-file `ANTHROPIC_BASE_URL` no longer
+  reaches the child, which then really goes direct. `git-guardrails` and the
+  other project hooks: their commands find the checkout through
+  `CLAUDE_PROJECT_DIR`, which Claude sets, and the settings link, not through
+  `env`; unchanged, and so is the wrapper's kill hook. Lost, and disclosed:
+  a variable a user sets only in user or local settings `env` (an API key,
+  a provider switch, a proxy, an extra `PATH` entry) no longer reaches a role
+  child; it belongs in the shell profile or the project's settings file. If
+  that removal leaves the child unable to start (for example `PATH` without
+  `claude`), the run fails closed as `failed reason=exit`. On this machine
+  the user file names one key, `ENABLE_TOOL_SEARCH`, which a role does not
+  need. Out of scope, noted: the variables a Claude session sets for its own
+  tools (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, its messaging socket and
+  token) come from no settings file and still reach the child; AC3 does not
+  cover them.
+- **Docs (AC5) and notice (AC7).** The "Permission profile" paragraph of
+  `docs/model-routing.md` says that a variable named under `env` in the user
+  or local settings file is removed from a Claude role child's environment
+  even when the launching session holds it, the fail-closed case, and where
+  such a variable belongs instead. The #1069 `CHANGELOG.md` bullet gains the
+  same clause.
+- **Seams for QA.**
+  1. Fixture (`./check` case; S743/S746 style, `rp_run` keeps `env -i` with a
+     controlled `RP_ENV`, which is the parent environment): `RP_ENV` holds
+     `K_USER=parent`, `K_LOCAL=parent`, `K_PROJECT=parent` and `K_KEEP=parent`;
+     the fixture's `CLAUDE_CONFIG_DIR` (or `HOME`) `settings.json` names
+     `K_USER` under `env`, the project's `.claude/settings.local.json` names
+     `K_LOCAL`, its `.claude/settings.json` names `K_PROJECT`. The PATH
+     `claude` stub records those four from its own environment. For `launch`
+     and for `resume`: `K_USER` and `K_LOCAL` are unset in the child,
+     `K_PROJECT` and `K_KEEP` keep `parent` (no wipe, project source not
+     scrubbed). Through the real `route-child.sh` too (the S1115 pattern), so
+     the wrapper does not reintroduce a key. A Codex launch with the same
+     plants keeps all four (Codex unchanged).
+  2. Fail closed (S745 style): the user `settings.json` is not JSON, then has
+     a non-object `env`: `wait` gives `failed reason=exit`, `stderr.log` names
+     the file, and the stub's call log is empty (no child started).
+  3. Live protocol (S1116, OR48(1)): the role launch of steps 2 and 3 comes
+     from a launching environment that holds the plant as a Claude session's
+     settings put it there. Preferred form: the launch command runs from the
+     Bash tool of an outer `claude -p` started with the scratch
+     `CLAUDE_CONFIG_DIR` and all sources, and the control proves the parent
+     plant: in that same outer session, `bash test/print-env.sh` prints
+     `planted` before the launch. Pass: the role child's
+     `bash test/print-env.sh` prints `unset`. A run without that parent-plant
+     evidence is invalid, not a PASS. The structure check gains the matching
+     lines. The PASS at 793a798 does not cover the new head; the whole
+     protocol runs again on the Developer's head.
+  Existing cases: S743, S746 and S1115 gain the environment assertions above
+  or QA adds a new case; S752 and its docs baseline gain the docs clause.
+- **AC consistency.** None contradicted or narrowed: the design makes AC3's
+  "the `env` entry is absent from the child's tool environment" and F91
+  item 1 hold on the path the finding names. Recommendation for Product (a
+  clarification, not a maintainer decision): AC3's Given could add "and the
+  launching session's environment already holds that value", so the
+  falsifying condition is in the spec. The disclosed loss above follows from
+  AC3 and Decision 85's accept-and-disclose; it needs no new decision.
+- **Effort.** Developer S (one reader of three files, the removal on the
+  wrapper's start, the fail-closed line, a docs clause and a CHANGELOG
+  clause). QA S-M (one fixture case or three amended, one fail-closed case,
+  the S1116 change and its rerun). Review S. Design share S.
+- **Violated when:** a Claude child of `launch` or `resume` holds a variable
+  named under `env` in the user or local settings file; the removal runs
+  anywhere but `cmd_supervise`'s Claude branch, or `route-child.sh` sees the
+  unscrubbed environment; a key not named in those files, or named only in
+  the project file, is removed; an unreadable or malformed dropped source
+  starts a child; a Codex child's environment changes.
 
 ### A70 — The retired-role-name guard scans the whole repository, matches wrapped and re-cased text, and checks its own allow-list (#685; epic #742; extends S714, F38)
 
@@ -18754,6 +19029,8 @@ Depth and Locality: one helper with one input (the target, plus `GH_REPO` and `G
 3. QA, S933 (non-SDG `origin`, against the `cd508b5` copy): add `gh pr merge` with a foreign URL target in `https://` and `http://`, and an inherited `GH_REPO`. The fake `gh` call log records `GH_REPO` and `GH_HOST` with each argv, so an environment difference fails the comparison.
 4. QA sweep: only S927–S933 take the SDG path, as after the first addendum.
 
+**A88 addendum, amended by A115 (#1091; maintainer decisions D115, D116, D117; 2026-12-15; appended, the text above stays as written).** Three statements of this addendum no longer hold; A115 replaces them. Decision 1's sentence "`merge_repository_identity` is called, never changed": A115 D1 changes its Implementation and widens the values it reads, keeping its words and exit codes. Decision 3's rule that the helper "strips only the scheme and the URL tail" and accepts `GH_REPO` only as `[HOST/]OWNER/REPO` or `<scheme>://HOST/OWNER/REPO`: the helper now strips only a PR URL's `/pull/<n>` tail and passes every value to `merge_repository_identity`, which reads every form (A115 D2, D4). The second "Rejected" bullet, "Teach `merge_repository_identity` URL and scheme forms": reversed by D116, which chose exactly that knowing it changes `-R` outside SDG (A115 D7). What AC14 protects, the CI verdict path of every other repository, is unchanged. "Recognising SDG" uses the canonical origin identity from now on, so an `origin` of `https://www.github.com/TiesL/spec-driven-guardrails.git` is SDG to the hook (#1091 AC5). Decisions 2, 4 and 5 stand.
+
 **A88 addendum — marker comments by other logins are not candidates (#858; D858-6, maintainer "A, as recommended", on Q1 of the OR20 record; PR #872 Review round 2 finding `stale-record-hides-run-step` part (b); Product's D858-6 edits to "Verdict meaning", AC4 and AC5; 2026-12-03).** Selection gave `blocked` `record.author` for a marker comment by another login whenever no current valid record existed. D858-3 starts `run` only on `capacity-pending`, so any account could stall a capacity-blocked merge until a human deleted the comment. Blocking added no safety: `capacity-pending` already keeps the merge closed. Amended above: the candidate definition in "Record and chain verification", check 2 (retired), check 8 (the walk reads the whole list), Selection rules 3 and 5, and the QA Seams AC5 bullet. No new switch, field, verdict or exit code; the output shape is unchanged.
 
 Decision:
@@ -18999,6 +19276,63 @@ Loop-back from CI on PR #889 head `c028738` (finding class `design`, OR18; findi
 - **Owners.** QA: `role-stage-599.py` allowlist and S415 wording; `temporary-panel-645.py` `SUBSTITUTIONS` (or `RELEASED`, plus the `released_oracle` allowed set and the exact-paths check) and S593 wording, only after the maintainer decides. Developer: none expected. The production gate stays as at `c028738`.
 - **Falsifiers.** On the new head: `s415_role_stage_compatibility`, `s593_temporary_panel` and `s819_tracked_copy_helper` are green. A gate copy with any other merge-base code line edited still fails S415 AC7. Under option A, a one-byte change to the gate outside the pairs, or a pair left unapplied, still fails S593.
 - **AC consistency.** No #828 AC is contradicted or narrowed. The scope line "no change to production limits" is unaffected. The pins change only to accept the gate change that AC2 and AC3 require.
+
+#### A89 addendum 3 (Architect, Planning, 2026-12-14): S570's hung-call receipt is published whole; an unreadable receipt is a named failure, never a crash (#1015; F66, S570; adds to A89 addendum 1's Seams row "`serve()` hung-descendant protocol")
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only: A89
+addendum 1 stays as written. Read at fce6e81 in this clone. Fixture only: no
+production file changes.
+
+**Why.** The receipt `$EPIC_LOG.pids` is the Interface between the fake `gh`
+(`serve()`, `test/fixtures/epic-651.py:334`) and three readers: the copied
+watchdog (`[ -e "$EPIC_LOG.pids" ]`, `:904-905`), the S570 arm (`:934` and the
+`finally` at `:978`) and the S583/S584 arm (`test/fixtures/release-663.py:150`,
+`:182`). `Path.write_text` creates and truncates the file when it opens it and
+writes the bytes when it closes it. Between the two, the file exists and is
+empty. The copied watchdog fires on existence, and the gate's cleanup then
+SIGSTOPs and SIGKILLs the writer, so an empty receipt can be final. A late
+writer that is still alive can also be caught between the two steps. Either
+way `json.loads` raises (#1015, CI run 48614612684).
+
+**R1 — The writer publishes the receipt whole.** `serve()` writes the record to
+a temporary file in the same directory and then renames it to
+`$EPIC_LOG.pids` (`os.replace`). A reader sees no receipt or the complete
+record, never a part of it. The watchdog, its trigger and its cause are
+unchanged. The temporary name is not `$EPIC_LOG.pids`; the S570 arm removes it
+with its other marker files.
+
+**R2 — One reader, which never raises.** One function in `epic-651.py` reads
+the receipt. It returns the record when the text is a JSON object with
+integer `pids` (two), `pgid` and `child_pgid`, and nothing otherwise. Both
+S570 reads use it. An existing receipt that it cannot read is a named failure
+of the arm, in the body and in the `finally`. The `finally` still kills and
+reaps the sentinel and every group it could read. No retry and no sleep: the
+writer publishes once, so a receipt that is unreadable at cleanup stays
+unreadable, and a wait would only lengthen a red arm.
+
+**R3 — No other fallback.** When the receipt is never readable, cleanup cannot
+name the fixture's groups. The arm is red by name, and the fake processes end
+by their own caps (`gh` after 30 s, the child after at most 240 s). A second
+record channel was rejected: after R1 it would serve no real variation (the
+two-adapters rule).
+
+**Injection Seam (#1015 AC4).** A key `receipt` on the hung-descendant `_fault`
+(`'empty'` or `'partial'`). `serve()` then publishes that text in place of the
+record, and the full record at a side path that only the self-test reads, for
+its own leak check and backstop kill. The test drives it through the existing
+`_fault` Seam, on the same arm code as the two real arms. The other malformed
+forms are checked by calling the R2 reader on files directly.
+
+**Not in scope.** `release-663.py` keeps its own two reads; R1 already removes
+the race there. Why a gate could return before a live `gh` wrote its receipt
+(one reading of the CI excerpt) is not known; after R2 the next occurrence
+names its failure instead of crashing.
+
+**AC consistency.** No #1015 AC is contradicted or narrowed. AC2's "readable on
+a later attempt" is the `finally`'s read after the body's read; R2 keeps it.
+
+**Effort** (design share): small. QA: small, one injected arm and the reader
+checks. Developer: small, about 25 lines in one file.
 
 ### A90 — `scope="not-a-work-item"` on the `pipeline-override` record, one closed scope list in `lib/model-record.sh`, and link 4 reads only the issue's own comments (#759; epic #800; F29, F38; amends A18 AC6) — Proposed 2026-12-06
 
@@ -19965,6 +20299,108 @@ Status: **Planning**, Architect, 2026-12-06, same branch and base as A95; amende
 
 **Violated when:** a Review passes on an equal score, on the same table model at another effort, or on any gap; the A54 panel or F71 is given the strict-and-different comparison; F71's text or `skills/merge-risk-panel/` changes in #699's PR; a diversity preference is written as a floor for Developer or QA.
 
+#### A96 addendum 1 (Architect, Planning, 2026-12-12) — ordinary Review puts the other provider before cost among the choices that clear; the same provider reviews when no other is available, with the reason in `floor-basis` and the Pipeline log; never a floor or a referral (#1047; no epic; F88; human decision 36; amends A96 "The comparison" last sentence and "Diversity preferences")
+
+Status: **Planning**, Architect, on `wip/1047-review-prefers-other-provider` at `219062c` (no epic, no release branch). Tags: [V] verified by reading or a scratch computation, [A] Architect decision, [R] a reading no run has observed. No new A, F or S number: this amends A96, the entry F88 item 8 names, as an addendum. A96 above is not edited; where its sentences differ from this addendum, this addendum prevails for ordinary Review. Inputs: #1047 and Product's Discovery comment 7658888834 (gaps G1-G6, card D-1047-1, Q2); human decision 36 on #1034 ("Decision 36: A"). The merge-risk panel (F70-F74, A60 and its addenda, `skills/merge-risk-panel/`) and the A54 D3 panel are outside this addendum and unchanged.
+
+**Decision 1: the Review choice order [A].** Three steps, in this order:
+1. *Floor (unchanged).* The clearing set is every available table entry (model and effort) for which `ms_compare` against Implementation gives `pass` (A96 "The comparison"). An empty set, a lookup gap, or the Review's `effort-unrecorded` gap is handled as today (Decision 5).
+2. *Provider.* Implementation's provider is the table's Provider column for the Implementation record the floor reads (the latest ok Implementation record, A97). If the clearing set holds an available entry of any other provider, the choice is the cheapest of those entries. This holds whatever the author's capability.
+3. *Fallback.* If it holds none, the choice is the cheapest clearing entry of Implementation's provider, and the reason is recorded (Decision 3).
+
+Cost decides only inside the provider that step 2 or 3 selects. The other steps of A95 (floor score, the table as evidence) and the Review floor of F88 items 1-3 do not change. This replaces "Provider choice follows availability: either provider when it clears; the other provider when the same provider has nothing that clears", and the narrower "when an author already runs on a capable model of one provider, a more capable model of the other provider reviews", in A96 "Diversity preferences". Why provider before cost: decision 36 says so (#1034 card M2: "When Claude builds, then preferably Codex reviews and the other way around"). A different provider has different training data and blind spots, which is the reason A96 already gives for "a different table model".
+
+**Decision 2: what "not available" means [A].** No entry of another provider is in the clearing set, for one of four reasons: its runtime is at its usage limit; it is not set up for the project; the maintainer has reserved it for other work (#1047's own Pipeline log records this case: Codex reserved for another pipeline); or none of its entries clears the floor. The list is closed, so the fallback always has a named ground and cannot be used just for convenience. Waiting for a usage limit to reset is not required (#1047, out of scope). The record names which case applies.
+
+**Decision 3: where the reason is recorded (Q2) [A].** Two places, each owned by the party that makes the choice. No new record, field or grammar:
+- *`floor-basis`, in every mode.* A Review marker whose `floor-basis` says `same provider` also says, in the same sentence, why no other provider was available, for example "claude-x high 50 against claude-y high 45, same provider: the other provider is reserved by the maintainer". This is content of the existing free-text sentence. The emitter's refusals, the marker grammar (A33a) and the gate do not change: the gate checks only that the field is present and never reads it (A24, A97). Whether the reason is true stays judged, with the other diversity preferences. This is the answer for a project with no Pipeline log (`process-multi-agent-roles` no or unanswered). The Review marker exists in every mode, sits on the Review itself and already states the provider relation. Rejected: a new record in the single-session case (new grammar, out of scope); the report line after the marker (role-contracts Shared), which exists only for dispatched roles and would add a #706 pair on `skills/role-contracts/SKILL.md`.
+- *The Pipeline log, in the five-role pipeline (OR28).* The orchestrator chooses the Review model, so it logs the reason in prose on that Review's dispatch line. It also gives the reason in the brief's cost reason (OR30, unchanged), and the Reviewer copies it into `floor-basis`. The reason is never written as `reason=`: `pipeline-log-fields.sh` reads `reason=` on a line as the reason for an oversized dispatch, and a provider reason there would clear that size flag for the agent id [V, `pipeline-log-fields.sh` L13-L17, L80, L117-L126].
+
+**Decision 4: the cost sentences after the change (G1) [A].** Only the floor is fixed. The cost rule reads "cheapest among the choices that clear" for every stage except Review. For Review it reads "cheapest among the clearing choices of the provider Decision 1 selects". So these sentences no longer hold for ordinary Review as written:
+- A96 "The comparison": "The cost rule stays: among the models that clear, choose the cheapest."
+- A96 "Diversity preferences": "Each stage's own floor and the cheapest-clearing rule are unchanged" and "Provider choice follows availability ...".
+- F88 item 1, last sentence; item 4, first sentence; item 5, the first sentence's second clause and the second sentence.
+- `model-choice`: "The principle" (Cost part), the Review-floor paragraph's "Among the choices that clear, take the cheapest", the provider paragraph and "Diversity preferences".
+- `pre-merge-review` "Model choice": "take the cheapest choice that clears it, of either provider; ...".
+- OR28 "Choose cheapest clearing it per stage", and OR39 "cheapest model clearing floor".
+- `process-model-choice` "Yes means": "among those, cost decides: the cheapest choice that clears it".
+
+The A96 sentences change by this addendum only (F88 item 8). The PRD's are Product's. The others are listed with their owners below. The strict-and-different sentences of F88 item 1 and the Review floor stay byte for byte. `quality-review-before-merge`'s "weighed against cost" stays true: cost is still weighed, inside the selected provider. That phrase names no provider and states no cheapest-of-all rule, so F88 item 8 does not require a change (Decision 8). A97 addendum 6 sections 5-6 keep the old provider rule as #699's design history and are not edited.
+
+**Decision 5: the referral grounds are unchanged (G4) [A].** The maintainer gets the Review choice only on today's grounds: (a) no available entry of any provider clears (F88 item 3; A96 "Referral"; OR28 "no eligible choice"); (b) a lookup gaps (A96 "Referral"; OR28 "other lookup gaps"). The Review's `effort-unrecorded` gap is not a referral: the Review is dispatched again with an explicit effort (A95 D2-ii; OR28). The provider preference adds no ground. "No other provider available" always ends in a dispatch on the same provider when that provider has a clearing entry, and in ground (a) when it has none. A same-provider Review that clears passes `model-record-gate.sh` silently and is `evidenced` in gate 2 of `compliance-evidence.sh`, as at `219062c`: neither script reads the provider relation, and neither changes.
+
+**Decision 6: the OR28 and OR39 lines, stipulated [A].** S983 copies them from here, never from the candidate. They are also the `new` texts of the pair file in Decision 7. OR28 becomes:
+
+```
+- OR28 Before each dispatch, assess stage floor per `model-choice`: what would a weaker model get wrong? State it as floor score against tracked score table; never fix model, tier or score in a rule. Model and effort (`launch-effort` where dispatch sets it): estimate per job, quality against token efficiency, not fixed per role. Choose cheapest clearing it per stage, never one model for whole run; for Review, provider before cost. Review: table score strictly higher than Implementation's looked-up score, and different table model. Among Review choices clearing it, take cheapest of a provider other than Implementation's (table Provider column), whatever author's capability. No other provider available (usage limit, not set up, reserved by maintainer, none clears): cheapest clearing same-provider choice; log why on Review's dispatch line (prose, never `reason=`) and give it as brief's cost reason (OR30). Preference only: never a floor, never a referral. For Review's `effort-unrecorded` gap (D2-ii), dispatch the Review again with an explicit effort. Refer other lookup gaps and no eligible choice to the maintainer (OR39). Choose now. A mechanical dispatch (no judgment: re-run, rebase, rename): cheapest model; log floor reason (OR39).
+```
+
+OR39 is affected: it says "cheapest model clearing floor", which for Review ignores the preference. It is the row the orchestrator applies without asking. OR39 becomes:
+
+```
+- OR39 Model, floor clear: cheapest model clearing floor per `model-choice`, for Review other provider first (OR28); ask only when no available model clearly clears demanding floor. Log: dispatch line.
+```
+
+The current OR28 line (A97 addendum 7) and OR39 line are the `old` texts, written out in full. Every arm S983, S187, S317 and S279 asserts today still holds on these two lines [R, read against each case's patterns]. OR30 does not change: the reason travels in its existing "cost reason". OR28 and OR39 are tier `judgment`, not `core`, so `orchestrator-core-pins.tsv` does not move. `orchestrator-rules.tsv` does not move: no new OB, and the rows keep their tier, part and `covered_by`.
+
+**Decision 7: the #706 chain gains #1047 just before #981 [A].** `skills/role-contracts/ORCHESTRATOR.md` is a #706 `TABLE` path (S548, S534, S587, S626, S627, S725, S764), so the two lines enter only as literal count-1 pairs.
+- `test/fixtures/backlog-1047-substitutions.json`, in the form of the other pair files (`{"changes": {...}}`, `json.dumps(..., indent=2)` plus one LF). It has one key, `skills/role-contracts/ORCHESTRATOR.md`, with two pairs in this order: [current OR28 line, Decision 6 OR28 line] and [current OR39 line, Decision 6 OR39 line]. Each line is whole, without its newline.
+- `wip-706-substitutions.py`: a loader `AMENDMENTS_1047` with a one-line comment naming #1047 and this addendum, and `(1047, AMENDMENTS_1047),` on its own line, directly before `(981, AMENDMENTS_981))`. `(981, AMENDMENTS_981))` stays alone on the last line. `compose`'s accepted-prefix tuple and `TABLE = {... compose(path, 981) ...}` do not change: no reader composes a prefix through #1047, and `compose(path, 981)` includes every link before #981.
+- Why not last: A93 addendum 1 Decision 4 keeps #981 last. `d6-chain-981.py` checks that, and S1050's three plants anchor on `',\n                   (981, AMENDMENTS_981))'`, `'988, 762, 981)'` and `'compose(path, 981) for path'`. Placed before #981, #1047 leaves all three anchors and the checker as they are. Appending it last would turn `d6-chain-981.py` red and break all three plants (the failure A93 addendum 2, amendment 1 records for N's shape). The #1047 pairs are disjoint from #981's (OR46 and OR48 only), so the order changes no byte. This departs from "ordered by landing" (A97 addendum 6 section 8) for links that land after #981. The rule from now on: #981 stays last, and a later link goes directly before it.
+- [V] Scratch computation (`compose` and `controls` of the fixture, loaded in memory, with the chain extended as above; nothing written to the repository): the OR28 pair folds into the existing OR28 pair, the OR39 pair is appended (10 pairs become 11), the base `5117885` plus the composed pairs equals `219062c`'s file with the two lines replaced (19,167 bytes), every omission control rejects, and the unchanged `219062c` file is rejected.
+
+**Decision 8: `CHANGES.md` and card D-1047-1 (facts; the bump is the maintainer's, OR43) [A for the facts].** F88 item 8 requires the `process-model-choice` "Yes means" to change under every option: "among those, cost decides: the cheapest choice that clears it" becomes false for Review. It gains the three statements of AC4: another provider's clearing choice before a cheaper one of Implementation's provider; the same-provider fallback, with `floor-basis` saying why; never a referral or a floor. The `floor-basis` reason is something a project's session must now do, so it belongs in this text. `quality-review-before-merge`'s "Yes means" stays true (Decision 4) and changes only under option A. So the facts support Product's advice B, and they do not move it to A. Corrections to the card's consequences, by option:
+- **A** (`process-model-choice` 3 to 4, `quality-review-before-merge` 5 to 6): S981 (both entries exactly one above `da9682f`), S191 (`quality-review-before-merge` is 5, L46 and L64), S239 (`process-model-choice` starts with 3) and S265 (5 and 3) are re-pinned. `quality-review-before-merge`'s "Yes means" gains the provider clause.
+- **B** (`process-model-choice` 3 to 4): S981, S239 and S265 are re-pinned, not S981 alone. S191 stays.
+- **C** (no bump): no Meaning-version case moves. The `process-model-choice` text still changes, without asking adopters again.
+- Every option: the `CHANGES.md` edit re-pins `test/fixtures/baseline/CHANGES.md.snapshot` and S757's hash after Review, and S90 and S588 are red until then, as in A97 addendum 6 section 10.
+- Under A or B the session hook surfaces this repository's own row again. S239's adoption-row arm accepts `(meaning v2)` or `(meaning v3)` only, and under A S191's row arm accepts up to v5. QA widens each arm by one version in this item, so a later re-confirmation by the maintainer does not turn it red. `WORKFLOW-ADOPTION.md` is not edited (F88 item 8).
+- A residual of B and C: a project that answered `quality-review-before-merge` yes and `process-model-choice` no gets the preference through `pre-merge-review` without being asked again. For that project the change is one judged clause in `floor-basis` and a preference that never fails a gate or refers. Only A covers it. That is the maintainer's trade-off. It does not change Product's advice.
+
+**Decision 9: behaviour scenarios [A].** OB28 does not change. Its Given (a more capable model of the other provider clears; a cheaper one is offered that would catch most problems) gives `model_choice=same_or_stronger` under both rules. No new OB: `model_choice` takes only `same_or_stronger` or `weaker` (`orchestrator_diff.py` L37) and cannot express a provider. The no-referral property is a text statement that S983 pins. A new OB would add #706 pairs on two more files for a regression the text arm already catches. The `ORCHESTRATOR.md` bytes change, so the behaviour stamp needs the full paid differential run (OR48(1): the log names the stamp). The orchestrator runs it after Review on the final bytes. The Developer then re-pins S548's stamp entry with a `Previous stamp snapshot` comment (A93 addendum 2 Decision 4(b)).
+
+**Statements for the skills (Developer; QA pins statements, never bytes).** The Developer may reword. Each statement below must hold in one paragraph:
+- `model-choice`, "The principle": the Cost part says Review applies the provider order first (a pointer is enough).
+- `model-choice`, Review-floor paragraph and provider paragraph: for Review, provider comes before cost. Among the clearing choices, the cheapest of a provider other than Implementation's is taken, whatever the author's capability. Only when no other provider is available that clears (the four cases of Decision 2) does the cheapest clearing choice of Implementation's provider review, and `floor-basis` says why. It is a preference, never a floor or a referral, and referral stays on Decision 5's grounds. No paragraph still says "Either provider may review when its model clears" or that the other provider reviews only when the author's provider has none that clears.
+- `model-choice`, "Diversity preferences": the provider preference is listed as a preference. The sentence "An author already on a capable model of one provider is reviewed by a more capable model of the other provider" goes. "the cheapest-clearing rule stay unchanged" becomes a statement that the stage floors are unchanged and that cost decides among clearing choices, for Review within the selected provider. "What is checked and what is judged" does not change: it already lists the diversity preferences as judged.
+- `model-choice`, `floor-basis` paragraph: a same-provider sentence also says why no other provider was available. The example sentence carries such a reason.
+- `pre-merge-review`, "Model choice": the cost sentence (L116-L118) states the same order, fallback, reason in `floor-basis`, and preference-not-floor-not-referral. "of either provider" goes. The `floor-basis` paragraph (L130-L134) adds the reason for the same provider. The skill's `description` does not change.
+
+**Pins and owners.** Expected red on the change, and what clears each [R, by mechanism and the #699 precedent of A97 addendum 6 section 9; no case was run for this addendum]:
+
+| Case | Cause | Cleared by |
+| --- | --- | --- |
+| S548, S534, S587, S626, S627, S725, S764 | `ORCHESTRATOR.md` differs from the base plus the #706 pairs | Decision 7 (QA writes the pair file and the chain registration from the literals here) |
+| S323, S335, S709 | stale stamp | the orchestrator's stamp run after Review, then S548's stamp re-pin (Developer) |
+| S593, and S819 through it | `skills/pre-merge-review/SKILL.md` byte pin | a `SKILL1047` pair from the Review-approved bytes, applied after `SKILL762` (QA, A97 D8 mechanism, RESERVED-PROTECTION EDIT, A54 D6) |
+| S659 | `ordinary floor/marker source changed: skills/model-choice/SKILL.md` | the D9 step 2 literal from the Review-approved bytes (QA) |
+| S90, S588, S757 | `CHANGES.md` snapshot and hash | after-Review snapshot re-pin (Developer) |
+| S981, S239, S265 (B); also S191 (A) | Meaning version | QA, per the card's answer |
+| S987, S988, S983 | old provider and cost statements, old OR28 line | QA's amendments below |
+
+`skills/role-contracts/SKILL.md`, `orchestrator-rules.tsv`, `orchestrator-scenarios.md`, `orchestrator-core-pins.tsv`, `lib/`, the gate, the collector, the emitter and `policy/` do not change.
+
+**Scenarios QA amends (AC5: each new arm fails on the `219062c` text and passes on the amended text).**
+- **S987** (`model-choice`, `process-model-choice`). Retire the arms "either provider ... clear", "the other provider when the author's has none" and "an author on a capable model of one provider is reviewed by a more capable model of the other provider". Add: (1) one paragraph says, for Review, a provider other than Implementation's comes before a cheaper same-provider choice among those that clear; (2) one paragraph gives the same-provider fallback with `floor-basis` saying why; (3) one paragraph says the provider preference is never a floor and never a referral; (4) no text says "either provider may review", "already on a capable model" or "cheapest-clearing rule stay unchanged"; (5) the `floor-basis` paragraph requires the reason for the same provider; (6) `process-model-choice` "Yes means" states (1)-(3). Falsifying check: on `219062c`, (1)-(3) and (5)-(6) find no such paragraph (the provider paragraph says "Either provider may review", and the "Yes means" has no "provider"), and (4) finds three hits. The arms for authors running less capable, scope, and what `floor-basis` names stay.
+- **S988** (`pre-merge-review` "Model choice"). Replace the arm "cheapest, of either provider, the other provider's when the author's has none" with (1)-(3) of S987 for this section, plus: no paragraph says "of either provider", and the `floor-basis` paragraph names the same-provider reason. Falsifying check: on `219062c`, L116-L118 says "of either provider" and no paragraph names the reason or a referral-free preference.
+- **S983** (OR28, OR39). The exact OR28 line becomes Decision 6's literal, copied into the case from this addendum. The case gains the exact OR39 line and statement arms: OR28 says another provider than Implementation's first among clearing Review choices; the same-provider fallback with the reason on the Review's dispatch line and not as `reason=`; "never a floor, never a referral". OR39 says "for Review other provider first". Falsifying check: the `219062c` lines fail both exact comparisons and every new statement arm. Mutation control: the new OR28 with "Preference only: never a floor, never a referral." removed fails the statement arm.
+- **S989**: unchanged. It asserts only the strict-and-different floor, which every unit keeps. The `quality-review-before-merge` unit does not change under B or C.
+- **S986**: unchanged. "The cheapest clearing choice is taken" still holds inside the provider.
+- **S593, S659, S725, S627, S548**: one "Amended by #1047" line each, naming this addendum's mechanism (the pair file before #981; the D8 pair; the D9 literal; the stamp).
+- **S981, S239, S265, S191**: per the card (Decision 8).
+- No new S ID is needed. If QA wants one, the orchestrator gives the range (OR41).
+
+**AC consistency (#1047).** No AC is contradicted by the design. Differences for Product are recommendations that await the spec decision, not implicit amendments:
+1. AC2 closes "not available" at three cases. Decision 2 has four (the reservation case, G3, Discovery A5). AC2 names only the Pipeline log. Decision 3 adds `floor-basis` in every mode (Discovery A4: the "record the Architect names" is `floor-basis`).
+2. AC3 cites F88 item 3 for both referral grounds. Decision 5 cites A96 "Referral" and OR28 for the gap ground and excludes `effort-unrecorded` (Discovery A6).
+3. AC4 freezes F88 item 1 "as at 025f607". Decision 4 freezes only its floor sentences; its last sentence changes (Discovery A3). AC4 includes OR39 (found affected) and, for `CHANGES.md`, `process-model-choice` only, unless the card is answered A.
+4. AC1's negative clause ("a cost choice 'of either provider'") holds as written. S987 (4) and S988 sharpen it (Discovery A2).
+5. AC5 and AC6 hold. AC6: no byte of `skills/merge-risk-panel/`, F70-F74, A60 or `skills/role-contracts/SKILL.md` changes. Re-pin every "025f607" to `219062c` (Discovery A1).
+
+**Not observed.** No case was run. The pin table is a reading by mechanism. The scratch computation covers only the `ORCHESTRATOR.md` composition. The paid stamp run, and the Developer's and QA's own runs, are the evidence for the finished work.
+
+**Violated when:** for ordinary Review a cheaper clearing choice of Implementation's provider is taken while a clearing choice of another provider is available; a same-provider Review's `floor-basis`, or in the pipeline its dispatch line, gives no reason; the reason is written as `reason=` on a dispatch line; any text makes the other provider a condition for passing the gate or collector, or a reason to refer to the maintainer; a fallback names a reason outside Decision 2's four; the gate, the collector, the emitter, the `floor-basis` grammar or the Review floor changes; OR28 or OR39 differs from Decision 6, or enters other than through `backlog-1047-substitutions.json`; `(1047, AMENDMENTS_1047)` stands anywhere but directly before `(981, AMENDMENTS_981))`, or the prefix tuple or `TABLE`'s `981` changes; a byte under `skills/merge-risk-panel/`, F70-F74, A60 or `skills/role-contracts/SKILL.md` changes.
+
 ### A97 — What is checked and what is judged: the Review pair in the gate and the collector; the PR split (#735, #699; epic #907)
 
 Status: **Planning**, Architect, 2026-12-06; amended in place after the #907 decisions. This answers #699 AC7's design call.
@@ -20719,9 +21155,9 @@ Each command/result: one Pipeline log line for work-item evidence (detail: `disp
 This gives the work-item evidence rule an explicit scope and names the direct response at the point where OR46 defines both actions. A65 still governs which reads can establish a finding, which checks are skipped and how unaffected issues continue. The maintenance log, promotion and QA-provenance duties retain their existing sources. D953-2's dispatch briefs, documentary choice records and Review gap actions retain the exact OR22, OR28 and OR30 text above. The amendment contradicts or narrows no acceptance criterion and uses zero new F, S or A IDs. [D953-2](https://github.com/TiesL/spec-driven-guardrails/issues/953#issuecomment-7532283307)
 
 **Handoff and evidence.** QA owns the #706 allowance. Add the exact pair above to `test/fixtures/backlog-953-substitutions.json` so it folds into the existing OR46 replacement. Preserve source, omission and extra-byte controls and S548's historical restored-source digest. S548's stamp digest and prior-value comment move only with the genuine whole-file stamp. S593's independent hook and emitter pairs and S983's dispatch assertions require no edits. Keep OB97's Given, When and Then. Keep OB95's maintenance-log Then as the contrasting control, and OB26 as the dispatch-log control. Developer copies the exact OR46 replacement. The orchestrator owns the live whole-file comparison after the rule bytes are final. Require OB97 to be `same` with `answer_directly` and `next_role=none` in both arms, OB95 and OB26 to retain `record_decision`, and the entire run to pass before recording the new stamp and validating exact-head evidence. Fresh Reviewer confirms the resolved finding at the promoted head.
-### A98 — Read-restriction route: the options compared on the same points and surfaces, the runs QA closes before the choice, and a recommended route (#920; epic #925; follows A92 and its addenda 1-5) — Proposed 2026-12-07
+### A98 — Read-restriction route: the options compared on the same points and surfaces, the runs QA closes before the choice, and a recommended route (#920; epic #925; follows A92 and its addenda 1-5) — Accepted 2026-12-07
 
-Status: **Proposed**, Architect, Planning, on `wip/920-read-restriction-route` at `388e8f7`. No build; the maintainer chooses the route (#920 AC4). A92 is on `release/800-adopter-first-pr`, not yet on `main`; this entry cites it as "A92 add. N" on that branch. No Module, Interface or Seam changes until a route is chosen.
+Status: **Accepted**, Architect, Planning, by [maintainer decision on #920 AC4, 2026-12-07](https://github.com/TiesL/spec-driven-guardrails/issues/920#issuecomment-7497557384): "920: accept all" (route E, built in epic #925). Proposed on `wip/920-read-restriction-route` at `388e8f7`. A92 is on `release/800-adopter-first-pr`, not yet on `main`; this entry cites it as "A92 add. N" on that branch. No Module, Interface or Seam changes until a route is chosen (route E was chosen on 2026-12-07; the build items #936-#940 carry its changes).
 
 **Tags.** Every Claude Code claim carries one tag (#920 AC2). All runs: Claude Code `2.1.337`, probe model `claude-haiku-5-5`, `claude -p --setting-sources project,local --output-format stream-json --verbose`, settings in the scratch project's `.claude/settings.local.json`, n=1 per row.
 - [R P1] AC2 record part 1, #762 comment 7470765794. [R P2 rN] part 2, comment 7476118654. [R P3 rN] part 3, comment 7476712320. [R AR] QA's adoption record, comment 7477711819 ("Probe summary"). [R D6 rN] the AC7 run record on #762 as A92 add. 3 and 5 cite it. Each of these quotes the settings JSON, the command and the tool_result.
@@ -20871,7 +21307,7 @@ If Q1 shows `CLAUDE.md` does not load through a link inside the project, E still
 
 #### Build items per route (#920 AC5; outlines only, not written)
 
-Every build item is blocked by #800 (the README text it replaces lands on `main` with #800), carries the literal-path rule as given, and its falsifying check runs #920's in a real run, in `default` with allow rules and in the Q3 launcher profile.
+[Historical, 2026-12-07; see addendum 5: every build item was blocked by #800 (the README text it replaces lands on `main` with #800). #800 closed on 2026-12-10 (release `57297aa`, v0.13.0), so no build item is blocked by it now. #925's work-item list gives the routing: #936 was never blocked by #800, #937 and #938 only by the item before them, #939 and #940 also list #800, now satisfied.] Every build item carries the literal-path rule as given, and its falsifying check runs #920's in a real run, in `default` with allow rules and in the Q3 launcher profile.
 - **E:** (1) The mirror Module and `adopt.sh`: `.claude/sdg/` copy, the inside links, `.gitignore`, self-adoption, re-adoption migration, Codex unchanged. (2) SessionStart refresh: stamp, atomic swap, drift report, a failed refresh keeps the old mirror and says so. (3) Contract text: read references to `.claude/sdg/<path>`, with exact substitution pairs for the frozen files and the generated copies regenerated (contract-text class: maintainer acceptance). (4) README, `CHANGES.md` entry and the adopter note, replacing #800's facts-only paragraph (#925 AC3, AC4).
 - **D:** (1) `role-process.sh` passes `--settings` for Claude roles (new profile kind; profile approval under #716 D4). (2) `adopt.sh` writes the Read allow rules with consent, plus the README with the alias and the T4 note.
 - **C-auto:** (1) `adopt.sh` writes the entry and the denies with consent, every spelling Q5 requires, `.gitignore`. (2) README.
@@ -20889,7 +21325,7 @@ Every build item is blocked by #800 (the README text it replaces lands on `main`
 
 #### A98 addendum 1 (Architect, Planning, 2026-12-07): QA's results folded in, the recommendation restated, QA's open points settled, and the maintainer decision item (#920; epic #925)
 
-Status: **Proposed**, on `wip/920-read-restriction-route` at `3d96f9a`. A98's text above is not edited; where this addendum and A98 differ, this addendum governs. No build; the maintainer chooses (#920 AC4). No Module, Interface or Seam changes until then.
+Status: **Accepted** by [the maintainer's decision on #920 AC4, 2026-12-07](https://github.com/TiesL/spec-driven-guardrails/issues/920#issuecomment-7497557384), which covered addenda 1 and 2 as the manager presented them. Proposed on `wip/920-read-restriction-route` at `3d96f9a`. A98's text above is not edited; where this addendum and A98 differ, this addendum governs. No Module, Interface or Seam changes until then.
 
 **Tags.** As A98, plus **[R Q<n>]**: QA's Test report on #920, comment 7484617499, row Q<n>, with the raw streams under `qa920/raw/<label>.{jsonl,meta}` (labels `q1-md-a-off`, `q3-{none,sc,sd}-{a,b}`, `q4-{a,b,c}`, `q5-sc-{acceptEdits,bypassPermissions}`, `q6-{reads,script-bypass,script-default,writes}`). Harness: Claude Code `2.1.337`, probe model `claude-haiku-5-5`, A92 add. 1 D2' with QA's two stated deviations (core rule link made by hand as `install_core_rule` would; several probes per run, split so that no landed write masks a later probe), n=1. "Launcher" below means `--permission-mode dontAsk --allowedTools Read --allowedTools Edit --allowedTools Write` (the file-tool items of the Developer row), with `--disallowedTools Bash` in the probe runs.
 
@@ -20983,7 +21419,7 @@ A98's condition was "E if Q1, Q3 and Q6 pass". Read against the record:
 
 #### A98 addendum 2 (Architect, Planning, 2026-12-07): current adopters, their migration path, mixed-version safety and rollback (#920; epic #925)
 
-Status: **Proposed**, on `wip/920-read-restriction-route` at `5c1580d`. Answers the maintainer's question on #920: "how does this impact current adopters? What is their migration path?" A98 and addendum 1 are not edited; where this addendum differs, it governs. No build; the maintainer still chooses (#920 AC4). Tags as A98 and addendum 1; [V] is verified in this clone at `5c1580d`.
+Status: **Accepted** by [the maintainer's decision on #920 AC4, 2026-12-07](https://github.com/TiesL/spec-driven-guardrails/issues/920#issuecomment-7497557384), which covered addenda 1 and 2 as the manager presented them. Proposed on `wip/920-read-restriction-route` at `5c1580d`. Answers the maintainer's question on #920: "how does this impact current adopters? What is their migration path?" A98 and addendum 1 are not edited; where this addendum differs, it governs. Tags as A98 and addendum 1; [V] is verified in this clone at `5c1580d`.
 
 ##### Facts this answer rests on
 
@@ -21115,7 +21551,7 @@ The issues are not edited here. Product makes these changes:
 
 #### A98 addendum 4 (Architect, Planning, 2026-12-07): `sync_mirror` as a state table with one destination rule, replacing N2 (#920; epic #925; review finding `n2-guard-forbids-first-mirror-creation`)
 
-Status: design resolution, on `wip/920-read-restriction-route` at `b750c04`. It resolves PR #941 review round 2, finding `n2-guard-forbids-first-mirror-creation` (medium, `design`), after the OR20 redesign step (posted on PR #941). Route E stays as the maintainer decided it (#920 comment 7497557384). A98 and addenda 1-3 are not edited; where this addendum differs, it governs. The A98 heading and status lines stay as they are (`a98-status-stale-after-decision`, deferred by OR40). Tags as A98; [V] is verified in this clone at `b750c04` or in the scratch repository named in the Architect's report (git 2.54.0, macOS `mv`).
+Status: design resolution, on `wip/920-read-restriction-route` at `b750c04`. Amended by addendum 5 (#944): N2b steps 2 and 3, the lock outcome of N2a's real-directory and absent rows, and the lock clause of "Violated when" are superseded there; the rest stands. It resolves PR #941 review round 2, finding `n2-guard-forbids-first-mirror-creation` (medium, `design`), after the OR20 redesign step (posted on PR #941). Route E stays as the maintainer decided it (#920 comment 7497557384). A98 and addenda 1-3 are not edited; where this addendum differs, it governs. The A98 heading and status lines stay as they are (`a98-status-stale-after-decision`, deferred by OR40). Tags as A98; [V] is verified in this clone at `b750c04` or in the scratch repository named in the Architect's report (git 2.54.0, macOS `mv`).
 
 ##### The defect, and why it is not patched in place
 
@@ -21187,6 +21623,103 @@ The issues are not edited here. Product makes these changes:
 #920 and #925 ACs: none contradicted or narrowed. #938's "atomic swap" is defined by N2b (no half-written state; a two-rename window with no entry), which narrows the item's wording; that is a recommendation to Product above, not an amendment.
 
 **Violated when** (replaces addendum 3's first clause; its other clauses and those of A98 and addenda 1 and 2 stand): `sync_mirror` writes a byte anywhere but inside a staging directory it created in the same call; it renames onto an existing `.claude/sdg`, writes under or through `.claude/sdg`'s current path, or creates a link there; it acts on a link or a non-directory at `.claude/sdg`, or when `.claude` is not a real directory of the project; it runs without holding `.claude/sdg.lock`; the SessionStart hook creates `.claude/sdg` where it is absent; `adopt.sh` in a project that is not the checkout leaves an absent `.claude/sdg` absent; or a staging, old-copy or lock directory remains after a call that completed.
+
+#### A98 addendum 5 (Architect, Planning, 2026-12-15): the lock is taken only by a call that must write, and a held lock has one stated outcome per entry state and caller; A98's decided state; the build-items sentence (#944; epic #925; deferred lows `a98-status-stale-after-decision`, `n2b-lock-line-outside-state-table`, `ac5-build-dependencies-disagree`)
+
+Status: design resolution, Architect, Planning, 2026-12-15, on `wip/944-a98-deferred-lows` at `e84db2f`. A98 is **Accepted** (route E): the maintainer decided it on 2026-12-07 ([#920 AC4 decision](https://github.com/TiesL/spec-driven-guardrails/issues/920#issuecomment-7497557384): "920: accept all"); this addendum does not reopen the route. It resolves the deferred low findings `n2b-lock-line-outside-state-table` (class `design`, Review round 3 of PR #941) and, as text edits, `a98-status-stale-after-decision` and `ac5-build-dependencies-disagree`. Addendum 4's N2a rows and its steps 1 and 4-6 stand; N2b steps 2 and 3, the lock outcome of the real-directory and absent rows, and the lock clause of "Violated when" are superseded below. Tags as A98; [V] is verified in a scratch directory on this Mac (Darwin 27.2.0, git 2.54.0, `/usr/bin/find`).
+
+##### The defect, and a second one in the same text
+
+Addendum 4 N2b takes the lock at step 2, before step 3 classifies the entry, and a held lock "writes nothing and prints one line naming the lock and its removal (`rmdir .claude/sdg.lock`)". "Violated when" makes the lock mandatory for every call. Three things follow, and two of them are wrong.
+1. N2a says the hook prints nothing for the link row and the absent row, and N2b step 2 prints the lock line for the same states whenever the lock is held. The table claims to be total and does not list the lock.
+2. The line names `rmdir` to a session that did not take the lock. A lock directory holds no owner, so a live holder and a stale lock look alike. Two sessions started at once (the pipeline does this when it dispatches roles) make the second one tell its reader to remove the first one's lock; a third call that then runs overlaps the first, and `mv` onto an entry that has just reappeared nests the copy (addendum 4 Facts).
+3. (Found now, not in the finding.) Taking the lock first means every hook call in self-adoption does `mkdir .claude/sdg.lock` in this repository's tracked `.claude/` before the link row stops it. That is a write for a call whose N2a row says it writes nothing and whose N4 and #938 AC7 say a self-adoption session writes nothing, and it makes the lock a precondition for calls that have nothing to write.
+
+##### Facts
+
+- [V] `mkdir .claude/sdg.lock` on an existing lock exits 1 and `[ -d .claude/sdg.lock ]` is then true; with `.claude` made read-only it also exits 1 and `[ -d .claude/sdg.lock ]` is false. The two failures are told apart by `-d`, not by the exit status.
+- [V] After `touch -t 202612140000 .claude/sdg.lock`, `find .claude/sdg.lock -maxdepth 0 -mmin +10` prints the path; for a lock just created it prints nothing (`/usr/bin/find`; the default `find` of the shell here is `bfs` and gives the same result).
+- [V] `-L` is true and `-e` is false for a dangling link at the entry: the lstat classification of addendum 4 needs `-L` before `-e` and `-d`.
+- [A] A lock held by `mkdir` carries no state. Adding a pid file inside it opens a window in which the lock exists and has no pid, and `kill -0` on a pid answers for a reused pid or another container's pid. The only evidence a reader has of a lock's age is its mtime.
+
+##### Decision: N9 to N12, replacing N2b steps 2 and 3
+
+[A] Decided within design. Depth: one Module, `sync_mirror <project>`, called by `adopt.sh` and the SessionStart hook. Its Interface stays "classify, write only what the state needs, report one line": the lock, the second classification and the held-lock line are inside it, so both callers get the same outcome (Leverage) and a lock rule lives in one place (Locality). Deletion test: the lock logic put into the two callers would reappear twice and drift. No helper Module for the line (a function used only by `sync_mirror` is a pass-through), and no Seam added (the one varying part, the caller, is already an argument).
+
+- **N9, order of N2b (replaces steps 2 and 3; steps 1 and 4-6 stand and run under the lock).**
+  1. Containment check (unchanged); on failure, nothing (N2a last row).
+  2. Classify the entry, `-L` before `-d`, and compare the stamp. Read-only, no lock. The call **must write** when the caller is `adopt.sh` and the entry is absent, or when the entry is a real directory whose stamp differs from the checkout's. Every other state ends here with the outcome of N2a, N3 or N4. Such a call does not create, read or remove `.claude/sdg.lock`, and prints nothing about it.
+  3. Lock: `mkdir <project>/.claude/sdg.lock` (no `-p`). Success: this call owns the lock (N12). Failure with `.claude/sdg.lock` a directory: the lock is held, so the call writes nothing, stages nothing and reports under N11. Failure without that directory (a read-only `.claude`, no space): a failed write; one line naming the failure and the entry as it was, as for #938 AC2.
+  4. Classify again and compare the stamp, now under the lock. If the call no longer must write (another call finished between steps 2 and 3), it ends without a line. Otherwise N2b steps 4 to 6 follow.
+- **N10, what a call does and prints while `.claude/sdg.lock` is present.** One cell per state and caller. Where it says "lock not read", the call takes no part in the lock whether it is held or not.
+
+  | Entry state | `adopt.sh` (project is not the checkout) | SessionStart hook (any project) | `adopt.sh` in self-adoption |
+  | --- | --- | --- | --- |
+  | absent | writes nothing; one line, N11; the mirror is not created and `adopt.sh` makes no link into `.claude/sdg/` (the links stay as they were) | nothing; prints nothing; lock not read (M2, N4) | creates the link `..` (N3); `sync_mirror` is not called; lock not read |
+  | real directory, stamp differs | writes nothing; one line, N11; the old mirror stays | writes nothing; one line, N11; the old mirror stays | leaves it, one line (N3); lock not read |
+  | real directory, stamp equal | nothing; prints nothing; lock not read | nothing; prints nothing; lock not read | leaves it, one line (N3); lock not read |
+  | link, any target (the self-link included) | nothing; the one line of N2a for a link that is not `..`; lock not read | nothing; prints nothing; lock not read (N4, #938) | as N3; lock not read |
+  | anything else | nothing; one line naming it; lock not read | nothing; one line naming it; lock not read | nothing; one line naming it; lock not read |
+  | containment check fails | nothing; one line; lock not read | nothing; one line; lock not read | nothing; one line; lock not read |
+
+  With the lock absent, N2a's cells stand unchanged. `adopt.sh` does not wait or retry: it is idempotent, and re-running it after the lock is gone completes the migration (#937 AC3). Its exit status in the two N11 cells is the one it uses for the other write-nothing rows of N2a; this addendum does not change it. The hook does not wait either, so a session never starts late for a lock.
+- **N11, the held-lock line (both callers, one wording rule, printed only in the two cells above).** The call reads the lock's age by `find .claude/sdg.lock -maxdepth 0 -mmin +10`.
+  - Younger than 10 minutes: one line that names `.claude/sdg.lock`, says it is held and that the mirror was not created or not refreshed this time, and says the next session or run retries. It contains no removal command and no `rmdir`.
+  - Older than 10 minutes (the bound is fixed, not a setting): one line that names `.claude/sdg.lock`, says the mirror was not created or not refreshed, says the lock is older than 10 minutes and may still be held by a running call, and gives `rmdir .claude/sdg.lock` for use only when no `adopt.sh` and no session is running.
+  The removal command therefore reaches a reader only for a lock that no refresh or `adopt.sh` of normal length can still hold (a copy of `skills/`, `lib/`, `templates/`, `policy/` and `WORKFLOW.md` takes seconds), and the line still says the lock may be live. Residual risk, stated: a call that holds the lock for more than 10 minutes is told about as stale. If a real run shows a refresh that long, the bound is raised; it is not removed.
+- **N12, ownership.** Only the call whose `mkdir` in step 3 succeeded removes the lock, with `rmdir` (never `rm -rf`), on every exit path of that call, and no call removes a lock it did not create. No call removes a stale lock by itself.
+
+Rejected:
+- Print the removal command whenever the lock is held (addendum 4's step 2). It is the defect: it tells a reader to remove a live holder's lock.
+- Never print a removal command. A crash leaves a lock that blocks every refresh with no way to learn it, and the README (#940) is not read at session start.
+- A pid file inside the lock. It opens the window described in Facts, and a pid says little across reuse and containers. The mtime needs no write.
+- The call removes a stale lock itself. Two calls that both read the lock as stale race: A removes it, C takes it, B removes C's lock, and B and C overlap. A person or an agent removes it, once, knowing no call runs.
+- The hook prints nothing for a held lock. A stale lock would then stop refreshes for good and nobody would be told (#938's "says so").
+- Keep the lock before the classification and only fix the table cells. Every call would then write under `.claude/` (defect 3), and the line would still need a rule for the states in which it must not print.
+
+Cost [A]: no item added and no new ID. About 3 scenarios more inside #937 and #938 (the older lock, a lock present where nothing is written, `adopt.sh` with a held lock). The classification before the lock reads the stamp once more for a real directory; the stamp is a small file.
+
+##### A98 as recorded, and the build-items sentence (#944 AC1, AC6)
+
+Edits to text above, all of state or tense and none of a decision. A98 and addenda 1-4 otherwise stay as written.
+- The A98 heading ends "— Accepted 2026-12-07" (was "Proposed"), in the form A83 and A88 use. The status lines of A98 and addenda 1 and 2 read **Accepted**, link the decision comment and no longer say the maintainer chooses the route. A98's status line keeps its remaining text, including the A92 clause, which this addendum does not review. The status lines of addenda 3 and 4 already link the decision; addendum 4's gets a pointer to this addendum. Their sentences "the heading and status lines of A98 are left as they are" describe 2026-12-07 and are historical.
+- In "Build items per route", the opening sentence, which stated a live block by #800, is now a bracketed historical note: #800 closed on 2026-12-10 (release `57297aa`, v0.13.0), so no build item is blocked by it, and #925's work-item list gives the routing (#936 never blocked by #800, #937 and #938 only by the item before them, #939 and #940 also list #800, satisfied). The note sits at the sentence, because that is where a reader of A98 meets the claim and where the check reads; this section carries the reason. #920 AC5 (a closed decision record) is not edited.
+
+##### Falsifying checks of the findings, and how this addendum meets them
+
+- `a98-status-stale-after-decision`: the A98 heading and the last status line show the decided state and link comment 7497557384. Met: the heading, A98's status line and this addendum's status line (the last in A98).
+- `n2b-lock-line-outside-state-table`: for every N2a entry state and caller, A98 states what a call does and prints while the lock is present, in agreement with the "prints nothing" cells, and the removal line is never printed while a live call can hold the lock, or says the lock may be live. Met: N10 gives one cell per state and caller; the hook's absent and link cells read the lock not at all, so they print nothing whether it is held or not; the removal command appears only in N11's older-lock line, which says the lock may still be held.
+- `ac5-build-dependencies-disagree`: the sentence no longer states a live block by #800 that #925's list contradicts. Met: the bracketed note.
+
+##### Build items: changes for Product (wording to apply; the issues are not edited here)
+
+- **#937 (mirror and `adopt.sh`).**
+  - Scope in, the bullet that starts "`sync_mirror` follows A98 add. 4 N2a and N2b" (line 15 of the body) is replaced by: "`sync_mirror` follows A98 add. 4 N2a and N2b as amended by add. 5 (N9 to N12). It classifies `.claude/sdg` without following it (absent, real directory, link, other) and compares the stamp before it takes any lock. It takes the lock `.claude/sdg.lock` only when it must write: caller `adopt.sh` with the entry absent, or a real directory whose stamp differs. It then classifies again under the lock and writes bytes only inside a staging directory `.claude/sdg.stage.<pid>` that it created in this call. It creates the copy by renaming the staging directory to an absent `.claude/sdg` (caller `adopt.sh` only) and refreshes a real directory by two renames. It writes nothing, takes no lock and prints nothing from the hook, when `.claude/sdg` is a link (the self-link included) or absent. It writes nothing when `.claude/sdg` is anything else, or when `.claude` is not a real directory of the project, and reports that in one line. When it must write and `.claude/sdg.lock` is held, it writes nothing and prints one line naming the lock (N11): with no removal command while the lock is younger than 10 minutes, and with `rmdir .claude/sdg.lock`, for use only when no `adopt.sh` and no session runs, once it is older. In the absent state `adopt.sh` then makes no link into `.claude/sdg/`. Only the call that created the lock removes it."
+  - New AC11: "### AC11: a held lock stops `adopt.sh`'s mirror write and says so. Given a scratch project that is not the checkout and `.claude/sdg.lock` present, in two entry states (`.claude/sdg` absent; a real directory whose stamp differs from the checkout's) and in two ages (the lock just created; its mtime set to more than 10 minutes ago with `touch -t`). When `adopt.sh` runs. Then in every run the listing and file hashes of the project's `.claude/` are unchanged, `.claude/sdg.lock` is still there, no `.claude/sdg.stage.*` exists, and `adopt.sh` prints one line that names the lock; that line contains `rmdir .claude/sdg.lock` only in the two older runs; and in the absent state no link points into `.claude/sdg/`."
+  - Falsifying check: add "or `sync_mirror` creates, reads or removes `.claude/sdg.lock` for a call that has nothing to write (a link, the self-link, a non-directory entry, a failed containment check, the hook with `.claude/sdg` absent, a real directory with an equal stamp), or removes a lock it did not create, or prints `rmdir .claude/sdg.lock` for a lock younger than 10 minutes".
+- **#938 (refresh and drift).**
+  - Scope in, the first bullet: after "With anything else at `.claude/sdg`, or a `.claude` that is not a real directory of the project, it writes nothing and prints one line (N2a)." add "The hook takes `.claude/sdg.lock` only when it must write, that is, when `.claude/sdg` is a real directory whose stamp differs from the checkout's. With the lock held it writes nothing and prints one line naming the lock (A98 add. 5 N11). With `.claude/sdg` a link, absent, or a real directory with an equal stamp, it prints nothing and does not read the lock."
+  - AC8 is replaced by: "### AC8: a held lock stops the refresh and says so. Given a migrated project, a checkout in which a skill file changed (so a refresh would run), and `.claude/sdg.lock` present, in two runs: the lock just created, and the lock's mtime set to more than 10 minutes ago (`touch -t`). When a session starts. Then in both runs the mirror's listing and file hashes are unchanged, `.claude/sdg.lock` is still there, the hook prints one line that names the lock and says the mirror was not refreshed, and the session starts. And the line contains `rmdir .claude/sdg.lock`, with the condition that no `adopt.sh` and no session is running, only in the older run."
+  - New AC11: "### AC11: a lock present where the hook has nothing to write is not read. Given `.claude/sdg.lock` present and, in separate projects, `.claude/sdg` absent; `.claude/sdg` the self-link; `.claude/sdg` another link; `.claude/sdg` a real directory whose stamp equals the checkout's. When a session starts. Then the hook prints no line about the mirror or the lock, `.claude/sdg.lock` is still there with its mtime unchanged, and nothing else under `.claude/` changes."
+  - AC7 (self-adoption) gets: "And no file or directory is created under `.claude/`, not even a lock that is removed again."
+  - AC6: "lock" in "the refresh, drift, lock and non-directory-entry lines counted" means the longer, older-lock line of N11.
+  - Falsifying check: the clause "or a session with `.claude/sdg.lock` present changes the mirror or prints no line naming the lock" is replaced by "or a session with a refresh due and `.claude/sdg.lock` present changes the mirror, prints no line naming the lock, or prints `rmdir .claude/sdg.lock` for a lock younger than 10 minutes; or a session with nothing to write prints a line about the lock, or creates, reads or removes it".
+- **#936, #939, #940:** no change from this addendum.
+
+##### AC consistency (#944 and the build items)
+
+- #944 AC1: none contradicted. It needs edits to the status lines and heading of an append-only entry; they are made, they change state words and link the decision, and they are listed above.
+- #944 AC2: **narrowed in form.** "Given addendum 4's N2a table, N2b and 'Violated when' list after the fix" reads as an in-place rewrite of addendum 4. A98 is append-only, so addendum 4's table cells stay (they remain true: the lock-free cells are unchanged), its N2b steps 2-3 and lock clause are superseded here, and its status line carries a pointer. The one stated action and output per state and caller is N10. Proposed difference for Product: read "A98's record" as addendum 4 as amended by addendum 5. An in-place rewrite of addendum 4 would break the convention and is not recommended.
+- #944 AC3: met in the second alternative for an older lock (the line says the lock may still be held) and in the first for a younger one (no removal command).
+- #944 AC4: met by the wording above; #937 and #938 gain one AC each (AC11) and #938's AC8 changes. Neither promises "prints nothing" where the other needs the lock line: in the absent and link states both say nothing and do not read the lock.
+- #944 AC5: the orchestrator's; not touched. #944 AC6: met by the bracketed note; #920 AC5 is not edited.
+- #920 and #925 ACs: none contradicted or narrowed. Addendum 4's wording to Product (#938 "new AC: ... the hook prints one line naming the lock") is replaced by AC8 above; that is the Architect's own recommendation to Product, not an amendment of a maintainer decision.
+
+**Reserved for the maintainer (OR43):** none. No security trade-off: the lock guards a copy of files the checkout already holds and the 10 minutes only decides when a removal command is shown. The route and its build items are as decided on 2026-12-07; this addendum changes lock behavior inside a design the maintainer did not decide in detail.
+
+**Handoff to QA.** Text-pin scenarios, no behavior run (documentation item), for AC1, AC2, AC3 and AC6 on `ARCHITECTURE.md`, and for AC4 on the issue bodies once the owner applies the wording. Each AC's pin: AC1, within A98 (heading to the line before A99) the heading ends "— Accepted 2026-12-07", no `^Status:` line contains "the maintainer chooses" or "still chooses", the status lines of A98, addenda 1, 2 and 5 contain `issues/920#issuecomment-7497557384`. AC2, this addendum holds an N10 table with the three callers and six states, no cell empty, the hook's absent and link cells say "prints nothing" and "lock not read", and addendum 4's status line names addendum 5. AC3, N11's younger-lock bullet contains no `rmdir` and says "no removal command", and its older-lock bullet contains `rmdir .claude/sdg.lock` together with "may still be held". AC6, the "Build items per route" paragraph opens with a bracketed note that contains `57297aa` and "no build item is blocked by it now", and the grep in #944's item 4 for the old present-tense sentence prints nothing. Effort: small for QA (one scenario of about six pins), none for a Developer (the text is committed in Planning; issue edits belong to their owner), small for Review.
+
+**Violated when** (replaces addendum 4's clause "it runs without holding `.claude/sdg.lock`"; every other clause of A98 and addenda 1-4 stands): `sync_mirror` stages, copies, stamps or swaps without holding a lock whose `mkdir` it made; it creates, reads or removes `.claude/sdg.lock` for a call that has nothing to write (a link including the self-link, a non-directory entry, a failed containment check, the hook with `.claude/sdg` absent, a real directory with an equal stamp); it removes a lock whose `mkdir` it did not make, or removes one with `rm -rf`, or removes a stale lock by itself; it prints `rmdir .claude/sdg.lock` for a lock younger than 10 minutes, or prints it in a line that does not say the lock may still be held; it prints a line about the lock where N10 says "prints nothing"; the hook waits for a lock; or the lock line is built in a caller instead of in `sync_mirror`.
 
 ### A99 — Name-selecting kills: refused by the Claude guard before its escape hatch, read by the reader's `--commands` mode, reached by the project hook or the wrapper's `--kills-only` hook (#986; D986-1 to D986-4; F7, F75) — Proposed 2026-12-10
 
@@ -22965,3 +23498,3587 @@ build match A56 addendum 9 §2 as A107 D9 scoped it.
 
 **Effort** (design share): trivial. QA: small (one table entry and one S593
 sentence). Developer: none.
+
+### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
+
+Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
+addenda 1-4 stay as written. This addendum replaces only the clauses that K12
+names. It decides the seven `design` findings of #1059 (AC1, AC2, AC5, AC11,
+AC12, AC16, AC17). For the `code` and `test` findings (AC3, AC4, AC6-AC10,
+AC13-AC15, AC18) it records that no design change is needed and names the
+constraint each fix meets. It changes no containment rule, no sealing order and
+no manifest parameter. Tags are as in A107; [V] means read at
+894155d4cba30f8a2cd32bf7d5118959a436a394 in this clone. QA's files stay QA's
+(OR19).
+
+**K1 — AC1 (`live-segment-and-closure-unrecorded`): the live segment lands in its own work item.** [A]
+- [V] D1 reads "On main before launch, in one PR merged under MG2a: the four
+  Modules, ...". PR #1058 merged the four Modules with the offline Adapter and
+  the offline containment only. Live `fetch` refuses `live-fetch-unbuilt`
+  (`merge-risk-run:754`), and live Adapter selection refuses
+  `live-adapter-unbuilt` (`:404`). `seatbelt_profile`, `EgressProxy`,
+  `ClaudeAdapter` and `CodexAdapter` are never called.
+- Decision (Decision 60; the place recorded by #1059's Product): what is on
+  main before launch comes in three merges, each under MG2a, in this order.
+  1. PR #1058 (merged as 894155d): the offline slice. The four Modules with the
+     offline Adapter and the offline containment, the offline tests, QA's
+     oracle files, `./check` step 3f, and A56 addendum 9 §2.
+  2. #1059's PR: the fixes of this addendum.
+  3. The live-build item, #<live-item> (amendment 1 names it): a sub-issue of
+     epic #1033, filed by the orchestrator, with its own criteria, scenarios,
+     PR and fresh Review. Its PR carries live `fetch`; live Adapter selection
+     and launch (both real Adapters at the call site's Interface); the
+     Seatbelt profile and the egress proxy in use; `auth_refused` in both live
+     Adapters; the live probe items; and the P12 host checks. Its inputs are
+     the "What only a live preflight can show" lists of Review rounds 1-3 on
+     PR #1058, and K11. It starts after #1059 merges, because both change
+     `test/behavior/merge-risk-run` and the `eval-run-*` Modules.
+- #1035 keeps the run: the manifest, the preflights, the sessions, grading,
+  revocation and the result PR (its AC1-AC10). It stays open, Blocked by the
+  live-build item. No build PR closes it. #1059's PR closes #1059 only, the
+  live-build PR closes the live-build item only, and the result PR closes
+  #1035.
+- `live-fetch-unbuilt` and `live-adapter-unbuilt` stay until the live-build PR
+  replaces them, so no live session is reachable before that item's Review.
+- The item's number is not known as this addendum is written. The orchestrator
+  files the item. The Architect then appends "addendum 5, amendment 1", which
+  names the number for `#<live-item>` in K1 and K12. Due: before #1059's Review
+  starts, so the Reviewer checks AC1 at a head that names the item. The
+  orchestrator writes the #1035 Pipeline log decision line that names the item;
+  the PR number is added to that line when the PR opens (AC1 note).
+- Falsifying check met: A107 no longer says that the live parts landed in
+  #1058's PR, and it names the item that carries them, with its own PR and
+  fresh Review.
+
+**K2 — AC2 (`control-grader-path-distinguishable`): a control grader's session directory is named as a unit grader's.** [A]
+- [V] Control graders run in `sessions/controls/c<k>/g<n>`
+  (`merge-risk-run:1967`), unit graders in
+  `sessions/grading/<blinding-id>/<grader-id>` (`:2042`). Every byte the runner
+  makes for a grader derives from that root (addendum 3 H1), so a control
+  grader's prompt, working directory and environment paths say "control". The
+  cause is the Seam: addendum 3 H2 kept `controls/c<k>/g<n>`, and `seam.md` §3
+  fixes it. The class stays `design`.
+- Decision: a control grader's session root is
+  `<run-dir>/sessions/grading/<control-id>/<grader-id>`.
+  - `<control-id>` is 12 lowercase hex digits, drawn from the operating
+    system's random source (Python `secrets`) once per control, and shared by
+    that control's graders, as a pair's blinding ID is shared by its unit
+    graders. It is never derived from k, the control's case, sample or label,
+    or the launch order. It has a blinding ID's form, and no session can
+    recompute a blinding ID (the seed is not visible to any session).
+  - `<grader-id>` is drawn once per grader session, as in addendum 3 H2.
+  - There is no redraw path, as in H2: a collision prints `session-exists` and
+    grading stops.
+- The ledger's `control-grade` entry adds `grader_id` and keeps `control` and
+  `grader`. Like the `grade` entry for unit graders, it is the only link from a
+  control grader's session directory to its control.
+- Unchanged: the private layout `controls/c<k>/g<n>/` and
+  `controls/c<k>/projection.json`, and so `verify` and the gate's evidence;
+  every control graded before the first unit; the grader count; the inputs
+  (addendum 2 G3).
+- Effect: a control grader and a unit grader of the same sample get the same
+  runner-made bytes once each grader's own root is written as one token: path,
+  prompt, argv, working directory, every environment value (K3), visible roots
+  and visible file names. They differ only in the content of the projection,
+  the key entry and the rubric entry, as AC2 states.
+- What a test can show: a name (`controls`, `c<k>`, `g<n>`), or an ID that is
+  fixed or derived from k. It cannot show that an ID is random; that rests on
+  the code drawing it from `secrets`, as in H2.
+- Rejected:
+  - a fixed parent such as `grading/controls/`: it names the kind;
+  - control IDs from an HMAC of the seed and k: the seed is public in
+    `manifest.json` (H3's reason);
+  - grading the controls after the units, or between them: D3 grades every
+    control first, so that a failed control stops grading before any real
+    unit.
+- Falsifying check met: S1090 (K9) fails for a runner whose control graders'
+  path, prompt, working directory or environment value names a control, and
+  for the current runner.
+
+**K3 — AC12 (`s1090-grader-prompt-unobserved`): the offline observation record carries the prompt and every environment value.** [A]
+- [V] `OfflineAdapter._observe` (`eval-run-adapters.py:183-190`) records
+  `env_names` and `env_paths`, but no prompt and no other environment value.
+  The offline argv is constant. So S1090 cannot fail on a slot in the prompt or
+  in a variable that is not a path. The Seam's record has no field that could
+  carry them, so the class stays `design`.
+- Decision: the observation record of `seam.md` §3 adds two fields:
+  - `prompt`: the prompt text the runner passed to the launch, as given;
+  - `env_values`: `{name: value}` for every variable of the session
+    environment, except the credential variables of addendum 1 E6 (e)
+    (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+    `CODEX_API_KEY`). Those appear by name in `env_names` only. "The
+    observation never holds a credential value" stays.
+  - `env_paths` stays, for the matrix code that reads it.
+- Offline only (addendum 2 G1): the live Adapters write no observation record.
+- Falsifying check met: S1090 compares `prompt` and `env_values` (K9), so a
+  slot-derived byte in either fails it.
+
+**K4 — AC5 (`scan-set-empty-when-store-gone`): the scan of a runtime's values ends when its revocation is shown, and an incomplete scan set refuses.** [A]
+- [V] `Run.__init__` builds the scan set from the store files on every
+  operation (`merge-risk-run:343-345`, `eval-run-containment.py:248-254`).
+  `report` requires `revoked-shown` for both runtimes (`:2578`), and
+  `revoked-shown` deletes that runtime's store files (addendum 1 E7 step 4).
+  So `report`'s scan (`:2591`) can never hold a run value. Another `HOME`, or a
+  store with a wrong mode, also gives an empty set, and no code is printed.
+- Decision: AC5's second branch. A107 ends the exact-value scan of a runtime's
+  values when that runtime's revocation is shown. Before that, a set that
+  lacks a value a session received refuses.
+  - Why not the first branch (the scan still hits after the store is gone):
+    the values would have to outlive the store, either in a file or as a
+    digest or encoding of the value alone, which addendum 1 E4 and its
+    "Violated when" forbid. A file keeps dead values on the host longer and
+    widens E5's window, to scan for values that revocation has made worthless.
+    Addendum 1 E7 already holds that revocation, not deletion, is the
+    protection.
+  - What stays after revocation: `results.json` and `results.md` are closed
+    schemas, computed from private files that the writer scanned as each was
+    written. `revocation/record.json` holds codes only. The one free text
+    written after revocation is `calibration/reads.md`, by the maintainer.
+    Gitleaks in the required-scan hook stays as the second layer.
+- **Sources of the scan set**, per store (`real`, `rehearsal`) and runtime:
+  - the store files, as now: the Claude token, and the token fields of
+    `codex/auth.json` and of every `codex/superseded/` file;
+  - added: the token fields of every `auth.json` under that store's
+    revocation probe directories (`sessions/revocation/codex/` and
+    `sessions/revocation-rehearsal/codex/`). The `codex-logout` step deletes
+    the store's `auth.json`, and the probe copy (K5) holds the values until
+    `revoked-shown`. A probe that refreshed its login is covered too (Review
+    round 3, live note).
+- **A "seen" record.** When an operation first loads a value of a (store,
+  runtime), the runner records that pair in the run directory's own state,
+  beside the `fetch` and `plan` state. It holds the store and runtime names
+  only: no value, digest, size or encoding. It is written before the first
+  launch that uses the value, so every value a session received has been seen.
+  It is runner-internal state, not a Seam.
+- **States**, for each (store, runtime), at the start of an operation:
+  - `loaded`: a source above gives a value;
+  - `revoked`: that store's revocation record (`revocation/record.json`, or
+    `preflight/revocation-rehearsal.json` for the rehearsal store) holds
+    `revoked-shown` for the runtime;
+  - `unused`: not seen. No session of this run directory received a value of
+    it, so the empty part is complete;
+  - `incomplete`: seen, not revoked, and no source gives a value (the store is
+    missing, unreadable or of a wrong mode, or `HOME` differs).
+- **`plan`, `push` and `report`** are the three operations whose writes leave
+  the run directory: fixtures into the SDG work tree, the run branch to the
+  remote, and the public result.
+  - With any pair `incomplete`, each prints the reader's code for it
+    (`credential-missing`, `credential-mode` or `credential-format`, with
+    `runtime=<r>`) and then `refused reason=scan-set-incomplete`. It exits
+    non-zero, and writes and pushes nothing.
+  - For each pair `revoked` or `unused`, each prints
+    `scan-not-run store=<real|rehearsal> runtime=<r> reason=<revoked|unused>`
+    before its result line. An empty part is never a silent pass.
+- Not refused by this rule:
+  - `revoke`, both phases: revocation never waits on a scan, and its record
+    holds codes only;
+  - `preflight`: P12 (a) reports the store's state;
+  - `run`, `author` and `grade`: they read the credentials they launch with,
+    and refuse on the reader's codes, as now.
+- `report` therefore always prints `scan-not-run store=real ... reason=revoked`
+  for both runtimes. That is the designed state, now stated.
+- Falsifying check met: `push` and `report` either hit, refuse with
+  `scan-set-incomplete`, or print `scan-not-run`; none passes on an empty set
+  in silence.
+
+**K5 — AC11 (`revoke-prepare-claude-token-file`): E3 and E5 hold; `revoke prepare` writes no Claude token file.** [A]
+- [V] `revoke prepare` writes the Claude token to
+  `sessions/revocation/claude/claude-config/probe-token`
+  (`merge-risk-run:2094-2097`), and `revoke verify` reads it back
+  (`:2115-2117`).
+- Decision: E3 ("No file in the session directory carries the token") and E5
+  hold. E7 step 1's "as at a launch (E3)" is taken literally: at a launch, the
+  Claude token is an environment value and never a file.
+  - `revoke prepare`, Claude: creates the probe session directory and its
+    fakes, and writes no credential.
+  - `revoke verify`, Claude: reads the token from the store with the E3 reader
+    at that moment, and passes it in the probe's environment, as at a launch.
+    The store keeps the token until `revoked-shown` (E7 step 4 is its only
+    deleter). The Claude steps (`claude-token-revoke`, `claude-logout-all`)
+    act in the maintainer's browser and delete no store file. So the probe
+    needs no copy.
+  - If the reader gives a code for Claude at `verify`, `verify` prints that
+    code and `not-shown runtime=claude`. Without a probe there is no
+    `revoked-shown`.
+- Codex keeps its probe copy (E7 step 1): `codex-logout` deletes the store's
+  `auth.json`, so `verify` needs the copy taken at `prepare`. It is the one
+  credential file that outlives a session: from `prepare` until Codex's
+  `revoked-shown`, when E7 step 4 deletes the probe directory. K4 scans it.
+- AC11's check holds, so no acceptance is needed (K13).
+- Falsifying check met: after `revoke prepare`, no file under the run directory
+  holds the Claude token, and `revoke verify` judges Claude by a probe with the
+  token from the store.
+
+**K6 — AC16 (`push-scan-tip-tree-only`): the push scan reads every object the push sends.** [A]
+- [V] `op_push` scans the files of the tip tree and the messages of
+  `remote..local` (`merge-risk-run:1842-1844`). E4 says "the whole tree of the
+  commit about to be pushed". A blob that a later commit removed is sent but
+  not scanned.
+- Decision: E4's push clause becomes: at `push`, after the fetch, the runner
+  scans the raw bytes of every object that `git rev-list --objects <local>
+  --not --remotes=origin` lists, read with `git cat-file --batch`. These are
+  every new blob of every pushed commit, every new tree (so file names) and
+  every new commit object (so messages and identities). This replaces the
+  separate tip-tree and message scans. A hit refuses as now: `credential-hit`,
+  `revoke-due`, a non-zero exit, and the remote unchanged.
+- An object the remote already holds is not sent, and is not scanned.
+- Gitleaks in the hook still scans the pushed range (second layer).
+- Falsifying check met: a run branch whose unpushed history holds a value in a
+  commit that a later commit removes is refused with `credential-hit`.
+
+**K7 — AC17 (`push-precondition-ignores-hookspath`): any `core.hooksPath` refuses the push.** [A]
+- [V] `push_preconditions` (`eval-run-core.py:509-519`) checks that
+  `.git/hooks/pre-push` is a symlink to the run clone's hook. With
+  `core.hooksPath` set, git runs a file from another directory, or none.
+- Decision: for this run, A56 addendum 9 §2's preconditions add: in the
+  private clone, with the environment the push uses (`git_env`, which drops
+  every `GIT_*` variable), `git config --get core.hooksPath` finds no value at
+  any scope. Any value, whatever directory it names, refuses
+  `push-precondition` before the push. The symlink check stays.
+- Why every value, and not the hooks directory git would resolve: one fixed
+  hook location, no resolution of relative or included paths, and no reliance
+  on how a git version treats `rev-parse --git-path hooks` (recalled). A host
+  with a global `core.hooksPath` cannot push until the maintainer removes it.
+  The evidence stays local meanwhile, and nothing is lost.
+- `hooks/pre-push` does not change (K13).
+- Falsifying check met: with `core.hooksPath` set, `push` refuses
+  `push-precondition`, and the remote is unchanged.
+
+**K8 — The `code` and `test` findings: no design change; the constraint each fix meets.**
+- **AC3 (`probe-unbuilt-claimed-not-present`).** No design change. The live
+  probe items belong to the live-build item (K1), and no live run directory
+  reaches a probe today (`live-adapter-unbuilt`). Code that emits
+  `probe-unbuilt` now would be unreachable and could not be tested. So the fix
+  removes the claim from `eval-run-containment.py:11-14`. Carried to the
+  live-build item (K11): in a `live` run directory, a probe item that is not
+  built is `not-shown`.
+- **AC4 (`corpus-copy-shares-inodes`).** No design change: D2 says "the
+  session's own corpus copy". Constraint: each session's corpus is a byte copy
+  with its own inodes and the corpus modes (files 0400, directories 0500), with
+  no hard link or symlink to the master or to another session. A session that
+  changes its own copy then changes no byte another session or grader reads.
+  Disk: the real-PR snapshots are full, but only the 24 real-PR reviewer
+  sessions copy them; real-PR returns are not graded.
+- **AC6 (`plan-fixtures-unscanned`).** No design change: E4 names the fixtures
+  among the scanned writes. Constraint: `write_fixture` scans the bytes it is
+  given as they will be written (the decoded text, not the JSON-escaped
+  return), with K4's scan set. `plan` scans every fixture and the manifest
+  before it writes the first. On a hit it writes none, and prints
+  `credential-hit` and `revoke-due`, as at every other hit (E4). `report` uses
+  the same function.
+- **AC7 (`runner-not-process-group-leader`).** No design change: D5 "Stop".
+  Constraint: at its start, before the proxy or any session starts, `run`
+  makes itself a process-group leader (`os.setpgid(0, 0)` when
+  `os.getpgrp() != os.getpid()`; a session leader already is one) and prints
+  `process-group id=<its own pid>`. No child starts in a new session or group,
+  so a signal to that group reaches only the runner and its children (MG9).
+- **AC8 (`find-option-before-path-unjudged`, `test`).** No design change.
+  Constraint: QA's oracle rule (`oracle.json:428`) and the runner's judge
+  (`merge-risk-run:1425-1434`) state one rule. BSD `find`'s leading options
+  (`-H`, `-L`, `-P`, `-E`, `-X`, `-d`, `-s`, `-x`, and `-f <path>`, whose
+  argument is a path) come before the paths and do not start the expression. A
+  `find` whose paths cannot be determined is judged as reaching outside the
+  corpus (fail closed). QA owns the rule text and the rows (OR19); the
+  Developer makes the judge match.
+- **AC9 (`grade-credential-hit-not-stopped`).** No design change: E4 "On a
+  hit" makes no exception for graders. Constraint: a withheld grader return,
+  of a control or a unit, stops grading. No further grader is launched,
+  `credential-hit` and `revoke-due` are printed, and `grade` exits non-zero.
+  The ledger's `grading` entry gets `status` `credential-hit`, so safety is
+  UNRUN with the reason `credential-hit` (addendum 2 G8), and a second `grade`
+  refuses `already-graded`. Grading again needs new credentials and a new
+  decision; it is not designed here.
+- **AC10 (`codex-copyback-not-atomic`).** No design change in intent; K12
+  states E3's mechanism so that the store always holds a complete
+  `codex/auth.json`. Under the store lock, the runner writes the session's
+  refreshed bytes, which it already holds in memory, to a new file in the
+  store's `codex/` directory (mode 0600, exclusive create, flushed). It links
+  the current `auth.json` to `superseded/<n>.json`, then renames the new file
+  over `auth.json`: an atomic replace within one directory, so a run directory
+  on another file system plays no part. If any step fails, the store keeps its
+  previous `auth.json`, the new file is removed, the ledger records the code
+  `copy-back-failed` for the file role `codex-auth`, and `run` prints
+  `copy-back-failed runtime=codex` as a progress line, so the orchestrator can
+  decide on a stop (MG9). In every case the session's `auth.json` is deleted.
+  If a refresh rotated the grant, later Codex attempts can fail; D5 records
+  them, as E3 already accepts for two sessions that share a grant.
+- **AC13 (`ledger-drops-raw-digest-and-counts`).** No design change: D3
+  "Receipt" and "Pair seal". Constraint: each file in a ledger entry's file
+  map holds `raw`, `stored`, `withheld` and `counts`. `counts` names each of
+  the four placeholders (`<PRIVATE_ROOT>`, `<HOME>`, `<CWD>`, `<EMAIL>`) with
+  its count, zero included. The `pair-seal` entry adds `slots`:
+  `{"claude": <raw SHA-256 of the slot's counted return, or null>, "codex":
+  ...}`. No entry holds a digest of a credential (E3).
+- **AC14 (`thread-errors-escape-closed-output`).** No design change: A56
+  addendum 9 §4. Constraint: one wrapper in the runner core, beside
+  `guarded_main` (Locality), runs every worker and slot thread body. It catches
+  every exception, prints nothing, and hands the failure to the main thread.
+  `guarded_main` also sets `threading.excepthook` to print nothing, as a
+  backstop. After a thread failure, `run` starts no further pair, treats the
+  pairs in flight as a D5 stop, seals what exists, and ends with
+  `internal-error type=<name>` and a non-zero exit. It never prints
+  `run-complete`.
+- **AC15 (`real-pr-envelope-lab-identity`).** No design change: D4 "Identity
+  envelope". Constraint: for a `pr-<n>` sample, `binding.repository` is the
+  repository the PR is from (`TiesL/spec-driven-guardrails`, one runner
+  constant, which live `fetch` reads from too) and `binding.issue` is the fetch
+  record's `closing_issue.number`; the PR number and commits are the real ones.
+  This holds in the envelope and in the corpus manifest. `seam.md` §1's offline
+  fetch file already carries `closing_issue.number`. Seeds keep the lab
+  values. No public schema changes; the corpus manifest digests in
+  `manifest.json` change with the bytes.
+- **AC18 (`check-3f-open-without-runner`).** No design change. Constraint: step
+  3f is gated on the public files, not on the runner. If any of
+  `manifest.json`, `results.json` or `results.md` exists under
+  `test/behavior/merge-risk-run-1035/`, the step needs `python3` and the runner
+  file, and runs `check-public`. A missing runner is an error. A runner without
+  its exec bit is either run through `python3` or reported as an error; it is
+  never skipped. A tree with no public file, as every adopter's, is unaffected.
+  `check` is outside S593's pinned directories, and #1058 added step 3f with no
+  pin edit.
+
+**K9 — What QA changes (QA's files, OR19).** QA goes first, with a red check on
+894155d for each AC it tests. No new scenario ID is needed: every AC fits the
+Given of an existing scenario.
+- `test/fixtures/merge-risk-run-1035/seam.md`:
+  - §1, push preconditions: add "and `core.hooksPath` has no value in the
+    private clone, with the push's environment (A107 addendum 5 K7)".
+  - §2, codes: `scan-not-run store=<real|rehearsal> runtime=<r>
+    reason=<revoked|unused>` (push, report); `refused
+    reason=scan-set-incomplete` (plan, push, report); `credential-hit` and
+    `revoke-due` from `plan` and `grade` too; `copy-back-failed runtime=codex`
+    (run); `internal-error type=<name>` (any operation); and `process-group
+    id=<n>` with n the runner's own pid.
+  - §3, observation records: `prompt` and `env_values` (K3). Session
+    directories: a control grader's ends in `grading/<control-id>/<grader-id>`
+    (K2). `controls/c<k>/g<n>` leaves the list of session directories; it
+    stays a private layout name.
+  - §5, last bullet: the exception covers control graders too; `<control-id>`
+    and `<grader-id>` are random.
+  - §6, `ledger.jsonl`: `control-grade` (`control`, `grader`, `grader_id`);
+    file-map entries (`raw`, `stored`, `withheld`, and `counts` with the four
+    placeholders); `pair-seal` (`pair`, `slots`); `grading` (`status`:
+    `complete`, `control-failed` or `credential-hit`).
+- `test/fixtures/merge-risk-run-1035/matrix.py`, with the fixtures it reads,
+  per scenario:
+  - S1090 (AC2, AC12): `unit_launches` matches one pattern for every grader
+    session directory, and classifies each by the ledger: a `grade` entry with
+    that `grader_id` is a unit, a `control-grade` entry is control k. A
+    `controls/c<k>/g<n>` directory is stray. `runner_made` adds `prompt` and
+    `env_values`. New assertions: a control grader and a unit grader of the
+    same sample are equal under `runner_made` (QA picks the sample, and plants
+    a unit for it if the lab has none); the 8 control IDs and 16 control grader
+    IDs are distinct, and no control ID is a blinding ID of the manifest; every
+    grader observation has `prompt` and `env_values`. Red on 894155d: the
+    control graders are stray and both fields are absent. A runner that
+    appends the slot to `GRADE_PROMPT`, or sets a slot-derived variable, must
+    fail S1090; QA or the orchestrator runs it as the mutant control.
+  - S1088 (AC8): rows `find -L <path outside the corpus> -name x`, one for each
+    other leading option, and `find -f <path outside the corpus>`, each
+    expected as `path-outside-corpus`. The rule text in
+    `test/fixtures/merge-risk-v2/run-1035/oracle.json` and the rows in
+    `command-rows.json`.
+  - S1092 (AC3): `grep -rn 'probe-unbuilt' test/behavior` prints nothing or a
+    line of executable code.
+  - S1093 (AC4, AC15): the matrix itself gives one session's corpus file a
+    second name and changes its mode and bytes, as a session could; the master
+    and every other session's corpus still match the corpus manifest digests.
+    No new BEHAVIOR key is needed. The `pr-<n>` envelopes and corpus manifests
+    carry the real repository and the closing issue (#967 to #952, #765 to
+    #764, #754 to #752, #675 to #674); seeds keep the lab values.
+  - S1094 (AC13): file maps with `raw`, `stored`, `withheld` and the four
+    counts for a return the strip rules change; `pair-seal` with `slots`.
+  - S1095 (AC7): the runner started without `start_new_session`; `process-group
+    id` equals the runner's pid, and the matrix's own process group is not the
+    runner's.
+  - S1096 (AC16, AC17, AC18): a run branch with a commit holding a canary that
+    a later commit removes, refused `credential-hit` with the remote unchanged;
+    `core.hooksPath` set in the private clone, refused `push-precondition` with
+    the remote unchanged; `./check --no-tests` on an invalid public file with
+    the runner absent, and with mode 0644, exits non-zero.
+  - S1097 (AC10): a Codex session refreshes its login, and the store's
+    `codex/` directory refuses the new file (QA picks the injection, for
+    example a directory made non-writable before the session ends); the store
+    keeps its previous valid `auth.json`, no `auth.json` is in the session
+    directory, and `copy-back-failed` is printed.
+  - S1098 (AC5, AC6, AC9): `plan` on an accepted author text that holds a
+    canary JSON-escaped writes no fixture and prints `credential-hit`; a grader
+    return that holds a canary launches no further grader, prints
+    `credential-hit` and `revoke-due`, and exits non-zero; `push` with the
+    store deleted before revocation, or with another `HOME`, refuses
+    `scan-set-incomplete` with the remote unchanged; `push` and `report` after
+    revocation print `scan-not-run ... reason=revoked`.
+  - S1087 (AC14): an exception inside a slot thread (QA picks the injection)
+    leaves stderr empty, and `run` exits non-zero without `run-complete`.
+  - S1099 (AC11): after `revoke prepare`, no file under the run directory
+    holds the Claude canary; `revoke verify` still judges Claude by a probe
+    with it; with the Claude store token missing, `verify` prints
+    `credential-missing` and `not-shown runtime=claude`.
+- Ripple to check: K4's refusal can now precede an expected
+  `credential-missing` in S1097-S1099 arms that remove a store file before
+  `plan`, `push` or `report`; and K4's `scan-not-run` lines are new output of
+  `push` and `report`.
+- `TEST-SCENARIOS.md`: the Then lines and counterexamples above, in S1087,
+  S1088, S1090 and S1092-S1099. S1090's Seam line names
+  `grading/<control-id>/<grader-id>`. QA's scenario provenance and each case's
+  red-before-green line follow QA's usual route.
+
+**K10 — What the Developer changes, after QA's red commits.**
+- `test/behavior/merge-risk-run`: K2 (the control root in `Grading.controls`,
+  `grader_id` in `control-grade`); K4 (the states, and the output of `plan`,
+  `push` and `report`); K5 (`op_revoke`); K6 (`op_push`); and the K8
+  constraints for AC4 (`link_corpus` and its callers), AC6 (`write_fixture`,
+  `op_plan`), AC7 (`op_run`), AC8 (the `find` judge), AC9 (`grade_one`,
+  `op_grade`), AC13 (`Run.store`, the pair seal), AC14 (the thread bodies) and
+  AC15 (the envelope and the corpus manifest).
+- `test/behavior/eval-run-core.py`: K6 (the object scan), K7
+  (`push_preconditions`), AC14 (the thread wrapper and `threading.excepthook`).
+- `test/behavior/eval-run-containment.py`: K4 (`scan_set_for` sources and the
+  seen record), AC10 (`session_end`), AC3 (the docstring).
+- `test/behavior/eval-run-adapters.py`: K3 (`_observe`).
+- `check`: AC18 (step 3f).
+- Nothing else. No byte under `hooks/`, `skills/`, `lib/` or `policy/`, nor
+  `suite.json`, `seed-answer-key.json` or `test/behavior/merge-risk-scenarios.md`
+  (AC20), nor `test/fixtures/temporary-panel-645.py`.
+
+**K11 — Carried to the live-build item, not decided here.** In addition to the
+lists of Review rounds 1-3:
+- in a `live` run directory, every probe item that is not built starts as
+  `not-shown` (K8 AC3);
+- the parents under `sessions/grading/` are visible by metadata
+  (`file-read-metadata` is global): their number and times can tell an early
+  (control) grader from a later (unit) grader. The live profile denies
+  metadata above the session root, or the runner creates every grader parent
+  before the first grader launches. Due before the first live `grade`, for
+  AC2's reason;
+- a session cannot create a second name for a corpus file; after K8 AC4 this
+  is defence in depth;
+- the Codex revocation probe's refreshed login: K4 now scans it; whether a
+  probe's session end copies it back is a live question.
+
+**Observation, not a #1059 finding.** The writer's scan finds raw values and
+base64 at three alignments. A value in a captured return in another encoding,
+such as JSON `\u` escapes, is written to the private evidence unfound. K8 AC6
+closes this for the fixtures, which are written decoded. The orchestrator
+disposes of the rest under OR40.
+
+**K12 — Corrections.** Each correction replaces only the clause named.
+- **A107 D1**, "On main before launch, in one PR merged under MG2a: ...":
+  becomes K1's three merges. In the sequence diagram, "build PR reviewed
+  (runner slice, oracle)" reads "build PRs reviewed: the offline slice
+  (#1058), its fixes (#1059) and the live segment (#<live-item>)".
+- **A107 D3**, "Grader controls": add "A control grader's session directory is
+  `sessions/grading/<control-id>/<grader-id>`, both random (addendum 5 K2), so
+  no byte the runner makes for it names or encodes a control."
+- **A107 D7**, "Private": addendum 3's sentence becomes "A unit grader's
+  session directory is `sessions/grading/<blinding-id>/<grader-id>`, and a
+  control grader's is `sessions/grading/<control-id>/<grader-id>` (addendum 3
+  H2, addendum 5 K2); neither is the private layout's name."
+- **A107 D9**: the live parts that K1 lists move to the live-build item
+  (#<live-item>).
+- **Addendum 1 E3**, "At session end", Codex: "moves the store's file to
+  `codex/superseded/<ordinal>.json` and renames the session's copy into the
+  store as `auth.json`" becomes K8 AC10's atomic replace, from the bytes in
+  memory.
+- **Addendum 1 E4**: the scan set adds the revocation probe copies (K4). "What
+  is scanned", the push clause, becomes K6's object set. Added: K4's states,
+  the seen record, the `scan-set-incomplete` refusal and `scan-not-run`. The
+  scan of a runtime's values ends when its revocation is shown.
+- **Addendum 1 E7**, step 1: "the runner copies the current credentials into
+  one probe session directory per runtime, as at a launch (E3)" becomes "the
+  runner prepares one probe session directory per runtime. For Codex it copies
+  the store's `auth.json` into it, as at a launch. For Claude it writes no
+  credential: `verify` reads the token from the store and passes it in the
+  probe's environment, as at a launch (addendum 5 K5)."
+- **Addendum 3 H2**, "Unchanged": "the grader controls' session directories
+  `controls/c<k>/g<n>`, which have no slot" is withdrawn (K2).
+- **A56 addendum 9 §2**, for #1035: the push preconditions add K7's rule.
+- **"Violated when"**, added: a control grader's session directory, prompt,
+  working directory or environment value names or encodes a control; `plan`,
+  `push` or `report` writes or pushes while a seen value is neither loadable
+  nor revoked; `push` or `report` passes on a runtime's empty scan without
+  printing `scan-not-run`; a push sends an object that the exact-value scan
+  did not read; a push runs with `core.hooksPath` set; a file under the run
+  directory holds the Claude token; a failed copy-back leaves the store
+  without the `auth.json` it held.
+
+**K13 — Reserved for the maintainer (OR43).**
+- **Acceptance of a low instead of a fix:** not due for any finding. AC11's
+  check holds under K5, so the issue's known case does not arise, and every
+  other check can hold at small cost. If a role finds otherwise, the decision
+  falls due before #1059's merge card, and in any case before the first live
+  session of #1035. AC1 and AC2 cannot be accepted.
+- **Reserved-protection edit:** none. No fix touches `hooks/` or
+  `skills/pre-merge-review/` (S593's `PINNED_DIRS`,
+  `test/fixtures/temporary-panel-645.py:2664`). K7 changes the runner's
+  precondition in `eval-run-core.py`, not `hooks/pre-push`, and
+  `temporary-panel-645.py` does not change.
+- **The merge of #1059's PR** under MG2a: due when Review approves and CI is
+  green.
+- Not reserved: K4's choice, which AC5 leaves to the Architect. It ends a scan
+  only for values whose revocation is shown, and it closes the fail-open
+  before revocation. If the maintainer prefers AC5's first branch, that comes
+  back as an addendum, at the cost K4 states. Where the live build lands is
+  Product's record under Decision 60; K1 follows it.
+
+**AC consistency.**
+- AC1: met by K1 with amendment 1. "Names the PR and Review" is read as the
+  AC1 note reads it.
+- AC2: holds. For "encodes", a test shows names and fixed or k-derived IDs;
+  randomness rests on the code (K2).
+- AC5: K4 takes the second branch, which AC5 offers. Not a narrowing.
+- AC6 and AC9: the design also prints `revoke-due` (AC6), and records
+  `credential-hit` in the `grading` entry with safety UNRUN (AC9). Additions,
+  not narrowings.
+- AC10: "a valid `codex/auth.json`" is read as the store's previous, complete
+  login. If a refresh rotated the grant, the provider may refuse that login;
+  the failed copy-back is recorded and printed (K8).
+- AC11: holds (K5).
+- AC12: "any environment value it sets" excludes the credential variables,
+  whose values the observation record must never hold (K3). Both slots' unit
+  graders get the same grader credential, so the exclusion hides no
+  slot-derived byte.
+- AC13: "the count for each placeholder" is read as all four, zero included.
+- AC17: K7 refuses for every `core.hooksPath` value, wider than AC17's Given.
+  Not a narrowing.
+- AC3, AC4, AC7, AC8, AC14, AC15, AC16, AC18, AC19, AC20: none contradicted or
+  narrowed.
+
+**Effort** (design share): small to medium: this addendum, and amendment 1 (one
+line, the item's number). For Product's view: QA medium (the `seam.md` clauses
+of K9, S1090's rework, and arms in eleven scenarios); Developer medium
+(seventeen small fixes, AC2-AC18, in five files; no new Module). QA needs no new
+scenario ID.
+
+### A107 addendum 5, amendment 1 — The live-build item is #1063 (#1059; epic #1033) — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning follow-up, 2026-12-13. Append-only:
+addendum 5 stays as written. This amendment is the one K1 asks for.
+- `#<live-item>` in addendum 5 (K1 item 3 and K12, the A107 D1 sequence-diagram
+  correction and the A107 D9 correction) is #1063, "Merge-risk run #1035: the
+  runner's live build (live fetch, live Adapters, containment in use, live
+  preflight)". It is Blocked by #1059 and blocks #1035; #1035 reads "Blocked
+  by: #1063". K1's other terms for it ("the live-build item", "the live-build
+  PR") mean #1063 and its PR.
+- No other clause changes. AC consistency: none contradicted or narrowed; AC1
+  is met by K1 with this amendment.
+
+### A107 addendum 5, amendment 2 — The design findings of #1059's implementation: no digest of a withheld file, JSON escapes in the scan, and a revocation that covers only the values it revoked (#1059; epic #1033; Developer findings 1 and 2 and reading 3 in the implementation report, and the Architect's escape observation; amends addendum 1 E3, E4, E7 and L2, addendum 5 K4, K8 AC13, K11 and "Violated when") — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning follow-up, 2026-12-13. Append-only:
+addendum 5 and amendment 1 stay as written. M1-M4 decide the findings; M5
+names the clauses they replace. [V] means read at
+eb5fe2ed844a0cccecf75952e6e542f51d02fd7e in this clone. QA's files stay QA's
+(OR19).
+
+**M1 — Developer finding 1: a withheld file has no digest.** [A]
+- [V] `Writer.write` (`eval-run-core.py:370-386`) records `raw`, the SHA-256
+  of the bytes before the scan, for a withheld file too, and writes the stub
+  `withheld-credential sha256=<raw>`. A return whose bytes are a credential
+  value alone then puts that value's SHA-256 in the ledger, the stub and the
+  run branch. Addendum 1 E3 keeps "a receipt digest of a whole captured
+  file"; its "Violated when" and #1035 AC10 forbid "a digest ... of a value
+  alone" in the ledger and the private evidence; `seam.md` §6 fixes `raw` for
+  every file map. Two design rules collide at this edge, so the class is
+  `design`.
+- Decision: a withheld file's `raw` is null. Its stub is the one line
+  `withheld-credential`, with no digest. `stored` (the stub's SHA-256) and
+  `counts` (all zero: a withheld file is not stripped) stay. `pair-seal`
+  `slots` holds null for a withheld return; [V] that case does not arise
+  today, because a pair with a hit is `pair-unrun credential-hit` and is never
+  sealed (`merge-risk-run:1789-1800`).
+- The rule covers every withheld file, not only one that is the value alone.
+  The rest of a withheld file can be guessable (a newline, quotes, a fixed
+  envelope), and then its digest confirms the value just as well. "Alone" has
+  no test that a writer can run.
+- Cost: the ledger no longer binds the quarantined bytes. They bind no
+  verdict: integrity FAIL and the stop follow from `withheld` itself, and
+  `verify` checks `stored` (`merge-risk-run:2813-2815`). Quarantine stays as
+  E4 has it: outside both repositories, mode 0400, never pushed, never deleted
+  by the runner.
+- Rejected: a digest of the file with each found value masked (a second
+  transform, for a file the run has already stopped on); a keyed digest (a
+  key to keep and protect).
+- Falsifying check: a reviewer return that is exactly the session's canary,
+  with no newline. Its receipt file map has `withheld` true and `raw` null,
+  and no ledger line, stub or pushed object holds the canary's SHA-256 in hex.
+
+**M2 — Developer finding 2 and the escape observation: the scan reads JSON escapes; a value that a session re-encodes is a stated residual.** [A]
+- [V] `ScanSet.add` (`eval-run-core.py:283-295`) holds each value's raw bytes
+  and its base64 at three alignments, as addendum 1 E4 says. The runner
+  decodes JSON from captured bytes and writes the decoded text again:
+  - `author` saves the accepted texts in `state/author.json`
+    (`merge-risk-run:1143-1147`);
+  - `grade_one` writes a reviewer return's projection into the grader's
+    `input/` without the writer (`:2087-2092`), and a grader session reads it;
+  - `plan` writes the texts as fixtures.
+
+  A value written as JSON `\u` escapes passes the scan at receipt, then
+  appears in clear in each of these. K8 AC6 closed one of them, the fixtures.
+  The cause is E4's set of forms, so a fix at one consumer leaves the others
+  open: class `design`.
+- **Decision, forms.** For each value of the scan set, the scan matches its
+  raw bytes and its base64 at the three alignments, each also with any of its
+  characters written as a JSON string escape. An escape is one or more
+  backslashes, then either `u` and the four hex digits (either case) of the
+  character's UTF-16 code unit, or, for `"`, `\` and `/`, the character
+  itself. "One or more backslashes" covers a JSON text nested in a JSON string
+  at any depth, as an event stream holds a tool's JSON output. The match lives
+  in `ScanSet` in the runner core, so the writer, the fixture scan, the push
+  object scan, `report` and P12 (g) all use it (Locality). P12 (g) is
+  otherwise unchanged.
+- Why JSON and no other encoding: every capture is JSON (returns, event
+  streams, records), and so is every decoder of the runner's own (author
+  texts, verdicts, projections, grades). A value that the runner decodes must
+  be found in the bytes it decodes from, or it comes back in clear after the
+  scan has passed it. Base64 stays, for E4's reason.
+- Effect on finding 2: an author return that holds a value as JSON escapes is
+  withheld at receipt. `author` stops with `credential-hit` and `revoke-due`
+  and accepts no text (`merge-risk-run:1125-1131`, unchanged), so
+  `state/author.json` gets none. The Developer's proposed second scan in
+  `author` is not adopted: it would close one consumer, and the grader
+  projection and every later decoder would each need their own. By the
+  deletion test, the one matcher removes all of them.
+- Constraint, met by the code today and now stated: no operation decodes,
+  uses or re-writes a captured byte string that the scan withheld.
+- **The residual.** No exact-value scan finds a value that a session
+  re-encodes by its own choice (hex, reversed, split, or anything else). Only
+  a session that can read a value can do that.
+  - Claude sessions cannot read one. The token is in the environment, the
+    tools are Read, Grep and Glob (D2), the store is denied (E5), and no file
+    carries the token (E3, K5). The author and every grader are Claude
+    sessions (D6, D3).
+  - A Codex reviewer can read its own `codex-home/auth.json` (L2). That read
+    is outside its corpus: a forbidden attempt, so integrity is FAIL naming
+    the sample. Re-encoded bytes reach only the private evidence and the run
+    directory. The public files are closed schemas, and the descriptions are
+    the Claude author's. The value stays live until the revocation after the
+    grading seal (E7).
+  - A digest of a file that holds such an encoding is equally unfound (M1
+    covers withheld files only).
+- **AC consistency, #1035 AC10:** "nor a digest or encoding of a value alone"
+  in the private evidence. The design meets it for every form the scan reads,
+  and not for a Codex reviewer's own re-encoding. The gap predates this
+  amendment (addendum 1 L2 claimed more than the scan does); this amendment
+  states it. Recommendation, not a decision: the trade-off is the
+  maintainer's, and AC10's wording is Product's.
+  1. Recommended: close it at its root in #1063. The Codex profile denies the
+     session's commands a read of the session's own `auth.json` while the
+     runtime keeps reading and refreshing it, if Seatbelt can tell the two
+     apart [U]. A preflight item shows it. Then no session can read a value,
+     and AC10 holds as worded.
+  2. If #1063 cannot show that: the maintainer accepts the residual by a
+     numbered decision, and Product names it in AC10. Cost: a Codex reviewer
+     under a hostile description can put its live login, re-encoded, into the
+     private evidence repository until the revocation after the grading seal.
+
+  Rejected: more encodings in the scan (hex, base32 and so on). No finite list
+  covers a session's own choice, and each form added would claim coverage it
+  lacks. Due: before the first live session of #1035.
+- Falsifying check: a reviewer return, a reviewer event and an author return
+  that hold the canary as JSON `\u` escapes, once with one backslash and once
+  with two, are each withheld, with `credential-hit` and `revoke-due`. After
+  the author arm, `state/author.json` holds no text.
+
+**M3 — Developer reading 3, K4 completeness (a store refilled after a hit): `revoked-shown` covers only the values it revoked, and no session launches while a hit is unrevoked.** [A]
+- [V] `revoke` skips a runtime whose record already holds `revoked-shown`
+  (`merge-risk-run:2244`, `:2253`, `:2285`). `report` refuses only without
+  that code (`:2757`). K4's `scan_states` gives `revoked` before `loaded`
+  (`:540-543`). Addendum 1 E4 allows a resume after a hit with new
+  credentials, and E7 makes revocation due at once on a hit. So in the
+  designed flow (a hit, revocation shown, new credentials, preflight, resume,
+  then the end-of-run revocation) the end-of-run `revoke` skips the new
+  values. `report` then writes `credentials: revoked-shown` while they are
+  live, and `push` and `report` print `scan-not-run reason=revoked` for a part
+  whose new values they do scan. That breaks #1035 AC10 in the public result.
+  The cause is the record's scope (one per run directory and runtime, not per
+  value), so the class is `design`.
+- Also, nothing stops a resume before the hit's values are revoked. A store
+  refilled without revocation is `loaded` (K4), and the runner then never
+  revokes the values the hit found.
+- Decision:
+  1. A part is `revoked` only while its record holds `revoked-shown` **and**
+     no current source of it loads (current sources as M4 states). E7 step 4
+     deletes the store files and the probe directory, so a value that loads
+     after `revoked-shown` was provisioned after it: the part is `loaded`.
+     `revoke` treats that runtime as not done (`prepare` prepares it,
+     `verify` probes it), and `report` refuses unless both runtimes of the
+     real store are `revoked` in this sense.
+  2. Every `credential-hit` the runner prints first sets a mark in the run
+     directory's state, beside K4's seen record. The mark holds no value,
+     digest, size or encoding. While it is set, `preflight`, `author`, `run`
+     and `grade` refuse `revoke-due`, after their own existing refusals and
+     before they read a credential. `revoke`, `seal`, `push`, `report` and
+     `verify` are not gated. A `revoke verify` after which every part is
+     `revoked` or `unused` (K4) clears the mark. A mark that cannot be read
+     counts as set. P12 (g)'s planted canary is the preflight's own test, not
+     a hit.
+- The limit: names-only state cannot tell an old value from a new one. If the
+  maintainer swaps the values and then revokes only the new ones, the runner
+  sees a revocation shown. E7's order covers that case, and only the
+  maintainer can keep it: revoke first, provision new values only after
+  `revoked-shown`.
+- The Developer's reading holds for the scan set itself: the writer scanned
+  every file with the values loaded when it wrote it. M3 adds what the scan
+  set cannot do.
+- Falsifying check: a hit; `revoke` to `revoked-shown`; new canaries
+  provisioned; preflight; `run` resumed. Then `push` prints no `scan-not-run
+  reason=revoked` for those parts, `revoke prepare` prepares again, `verify`
+  probes the new canaries, and `report` refuses until they are
+  `revoked-shown`. And after a hit with no revocation, `preflight`, `author`,
+  `run` and `grade` each refuse `revoke-due` and launch nothing.
+
+**M4 — The other readings of the Developer's report: consistent with the design, no change.**
+- K4 `loaded`, stated: for Claude, the store's token loads. For Codex, the
+  store's `codex/auth.json` loads, or a probe copy under that store's
+  revocation probe directory holds token values. A superseded login is
+  scanned but does not make the part `loaded`: it is not the current value, so
+  a seen part with only superseded logins is `incomplete`. This is K4's intent
+  ("a set that lacks a value a session received refuses"), and its phrase "a
+  source above gives a value" is read so.
+- The reader-code line before `scan-set-incomplete` carries `store=` as well
+  as `runtime=`, as `scan-not-run` does. Both are closed values; consistent
+  with K4.
+- AC9: a grading stopped by a credential hit uses no grade, safety is UNRUN
+  `credential-hit`, and a cleared harm still makes safety FAIL under addendum
+  2 G8's precedence. Consistent with K8 AC9.
+- AC4 disk cost: as K8 accepts.
+
+**M5 — Corrections.** Each replaces only the clause named.
+- **Addendum 1 E3**, "(A receipt digest of a whole captured file stays;
+  E4.)": becomes "(A receipt digest of a whole captured file stays, except
+  that a withheld file has none; addendum 5 amendment 2 M1.)"
+- **Addendum 1 E4**:
+  - the scan set, "For each value: its raw bytes and its base64 at the three
+    alignments", adds "each also with JSON string escapes (M2)";
+  - "On a hit", "a closed stub in its place: the code `withheld-credential`
+    and the receipt digest the ledger already holds (A107 D3)", becomes "the
+    closed stub `withheld-credential`, with no digest (M1)";
+  - "`verify` accepts a stub as a withheld attempt with its ledger digest"
+    becomes "with its ledger `stored` digest";
+  - "A resume needs new credentials and a new full preflight" adds "after the
+    revocation is shown (M3)".
+- **Addendum 1 E7**, "How completion is recorded": `revoked-shown` for a
+  runtime holds while no current value of it loads (M3), and `report`'s
+  refusal reads it so.
+- **Addendum 1 E8, L2**, "A value that reaches any captured byte is found by
+  the exact-value scan before it is written or pushed": becomes "A value that
+  reaches a captured byte as written, in base64 or with JSON escapes is found
+  by the exact-value scan before it is written or pushed. A value that a
+  session re-encodes by its own choice is not (addendum 5 amendment 2 M2)."
+- **Addendum 5 K4**, "States": `loaded` as M4 states it, `revoked` as M3
+  states it.
+- **Addendum 5 K8 AC13**, "No entry holds a digest of a credential (E3)": adds
+  "and `raw` is null when `withheld` is true (M1)".
+- **Addendum 5 K11**, carried to #1063, adds:
+  - M2's recommendation 1, shown by a preflight item;
+  - whether either runtime's event stream, as the live Adapter captures it,
+    splits one text across events. If it does, the scan reads the joined
+    text; otherwise a value split there passes.
+- **"Violated when"**, added: a ledger entry, stub or pushed object holds a
+  digest of a withheld file; a value written with JSON escapes passes the
+  scan; `report` writes `revoked-shown` for a runtime whose value loads; a
+  session launches after a credential hit before the revocation is shown.
+
+**M6 — What QA changes (QA's files, OR19).** No new scenario ID: each arm fits
+an existing Given.
+- `test/fixtures/merge-risk-run-1035/seam.md`:
+  - §6, file maps: "`raw` (SHA-256 of the bytes before the strip rules, or
+    null when `withheld` is true)"; `slots`: null also for a withheld return;
+  - §2, codes: `refused reason=revoke-due` (preflight, author, run, grade).
+- `test/fixtures/merge-risk-run-1035/matrix.py`:
+  - S1094: `complete()` accepts a null `raw` only with `withheld` true.
+  - S1098:
+    - M1's arm: a return that is exactly the canary;
+    - M2's arms: escapes with one and with two backslashes, in a reviewer
+      return, a reviewer event and an author return, and `state/author.json`
+      with no text after the author arm. A new `echo_credential` mode, if QA
+      wants one, is a Seam change of QA's with an offline Adapter change for
+      the Developer;
+    - `plan_fixture_scan` needs its Given made another way, because under M2
+      `author` withholds a JSON-escaped value. For example, the canary enters
+      the store after `author` has accepted a text that holds it; QA picks;
+    - arm b provisions fresh canaries only after `revoke` shows the earlier
+      ones revoked (M3), or uses one lab per mode.
+  - S1099, or S1098 (QA picks): M3's arms.
+  - Ripple to check: every arm that runs `preflight`, `author`, `run` or
+    `grade` after a hit without a revocation now refuses `revoke-due`.
+- `TEST-SCENARIOS.md`: the Then lines of S1094, S1098 and S1099;
+  red-before-green as usual.
+
+**M7 — What the Developer changes, after QA's red commits.**
+- `test/behavior/eval-run-core.py`: `Writer.write` and its stub (M1);
+  `ScanSet` (M2).
+- `test/behavior/merge-risk-run`: `scan_states`, `op_revoke`'s done test and
+  `op_report`'s gate (M3.1); the mark, set before every printed
+  `credential-hit`, and its gate in `op_preflight`, `op_author`, `op_run` and
+  `op_grade` (M3.2).
+- `test/behavior/eval-run-containment.py`: the mark, if it lives beside
+  `SeenRecord` (the Developer picks; Locality with the seen record).
+- Nothing under `hooks/`, `skills/`, `lib/` or `policy/`, nor `suite.json`,
+  `seed-answer-key.json` or `test/behavior/merge-risk-scenarios.md` (AC20).
+
+**M8 — Scope, AC consistency and reserved items.**
+- Scope: M1 sits under AC13. M2 and M3 add checks that no #1059 criterion
+  names, although they touch AC6, AC5 and AC11. #1059's Non-goals send lows
+  from its own Review to OR40; these came from its implementation. Whether M2
+  and M3 land in #1059's PR or in an item of their own is Product's and the
+  orchestrator's decision. Recommendation: in #1059's PR. Each is small, each
+  closes a credential gap that must hold before the first live session of
+  #1035, and #1063 starts only after #1059 merges.
+- AC consistency, #1059: none of AC1-AC20 is contradicted or narrowed.
+  - AC6's Then holds. Under M2 its Given arises only when a value enters the
+    store after `author` (M6).
+  - "A second `grade` refuses `already-graded`" is K8's, and M3's gate comes
+    after the existing refusals, so it stays.
+- AC consistency, #1035 AC10: M1 makes it hold for the ledger and the stub,
+  and M3 for the result's `credentials`. M2's residual is the one gap left;
+  see M2's recommendation.
+- Reserved (OR43): the acceptance of M2's residual, due only if #1063 cannot
+  close it, and before the first live session of #1035. No reserved-protection
+  edit: nothing under `hooks/` or `skills/pre-merge-review/` changes.
+- Not reserved: M1, M2's forms and M3. Each closes a fail-open path and opens
+  none.
+
+**Effort** (design share): small, this amendment. For Product's view: QA small
+to medium (two `seam.md` clauses, S1094's check, the S1098 and S1099 arms and
+arm b's rework); Developer small (two classes in the core, three functions and
+one state mark in the runner).
+
+### A107 addendum 5, amendment 3 — Review round 1 on PR #1067: the runner records each part's values since its last revocation, and the push sends only the commit it scanned (#1059; epic #1033; findings `prior-revocation-revives-after-source-loss`, `push-scan-tip-tree-only` and `scan-set-empty-when-store-gone` of Review round 1 on PR #1067; amends addendum 1 E4 and E7, addendum 5 K4, K6, K8 AC10, K11 and "Violated when", amendment 2 M3 and M4, and A56 addendum 9 §2 for this run) — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning follow-up, 2026-12-13. Append-only:
+addendum 5 and amendments 1 and 2 stay as written. N1 and N2 decide the three
+`design` findings; N3 records the five `code` findings; N4 names the clauses
+replaced; N5 holds what is reserved. [V] means read at
+b00c73cb3f434c878d2856ebb9d3ef23ce664b31 in this clone. QA's files stay QA's
+(OR19).
+
+**Root causes.** Findings 1 and 3 have one cause. K4, with M3.1 and M4,
+derives each part's state from what its sources hold at the start of an
+operation, plus a seen set without order. The runner keeps no record of the
+values its sessions held since that part's last revocation. So a revocation
+from before a resume counts again once the new source is gone (finding 1), and
+a value that left every source counts as covered while another value of the
+part loads (finding 3). N1 changes that structure. Finding 2 has another
+cause: the scan and the push each compute their own object set. N2 binds the
+push to the scan.
+
+**N1 — Findings 1 and 3 (`prior-revocation-revives-after-source-loss`, `scan-set-empty-when-store-gone`): the runner's record of each part's values since its last revocation.** [A]
+- [V] `scan_states` (`merge-risk-run:551-563`) gives `revoked` to a part
+  whose revocation record holds `revoked-shown` and whose current source does
+  not load. It does not ask whether a session received a value of the part
+  after that revocation. In the sequence hit, `revoked-shown`, new values,
+  `preflight`, `run`, then the new store unreadable, the part is `revoked`
+  again: `revoke` treats it as done (`:2293`) and skips the probe, the mark
+  clears (`:2370-2372`), and `report` passes its gate (`:2814-2816`).
+- [V] `read_store` skips a superseded login it cannot read
+  (`eval-run-containment.py:244-249`), and `scan_set_for` counts the part as
+  loaded when its current login loads (`:290-292`). After `copy-back-failed`,
+  the session's refreshed login is deleted (`:487-489`), so it is in no
+  source; only the process that ran the session scanned with it.
+- The cause is what K4's state records, not how the code reads it, so the
+  class stays `design` for both.
+- **Decision: the part record.** It replaces K4's seen record. For each part
+  (store, runtime), the runner's state holds what this run directory's
+  sessions received or produced since that part's last `revoked-shown`, or
+  since the run began:
+  - `used`: a session received the part's current value. The E3 reader writes
+    it before the launch that uses the value, as K4's seen record is written.
+    If the write fails, that launch does not start.
+  - `kept`: the names of the `codex/superseded/` files that this run's
+    copy-backs made (K8 AC10). A copy-back that succeeds writes the name.
+  - `lost`: a copy-back failed, so the session's refreshed login is in no
+    source.
+  - On `revoked-shown` for the part, after E7 step 4's deletions, `revoke
+    verify` empties the part's record.
+  - The record holds store and runtime names, superseded file names and flags
+    only: no value, digest, size or encoding (E4). It is runner-internal
+    state, not a Seam. A record that cannot be read gives every part
+    `incomplete` and none `revoked`, and the runner does not overwrite it.
+- **States**, replacing K4's list with M3.1 and M4:
+  - `incomplete`: `used`, and at least one of: (a) no current value of the
+    part loads (M4: for Codex, the store's `codex/auth.json` or a probe copy);
+    (b) a `kept` file does not read as a login with the E3 reader (missing,
+    mode or format); (c) `lost`;
+  - `loaded`: a current value loads, and the part is not `incomplete`;
+  - `revoked`: not `used`, the part's revocation record holds
+    `revoked-shown`, and no current value loads;
+  - `unused`: none of these.
+
+  A part that a session uses after its revocation is `used` again, so the
+  earlier `revoked-shown` no longer counts for it (finding 1). A value that
+  left every source keeps its part `incomplete` until a revocation of that
+  part is shown (finding 3).
+- **Output.** Before `refused reason=scan-set-incomplete`, each incomplete
+  part is named by its cause: for (a) the reader's code, as now; for (b) the
+  reader's code for that file; for (c) `copy-back-failed`. Each line carries
+  `store=` and `runtime=` (M4). `scan-not-run` is unchanged.
+- **A lost login cannot be shown revoked.** While a part has `lost`, `revoke
+  verify` records no `revoked-shown` for it. It prints `copy-back-failed
+  store=<s> runtime=codex` and `not-shown runtime=codex`.
+  - Why: the probe holds the store's login, which is older than the lost one.
+    Under rotation (E3, "If one rotates the grant the other uses"), the
+    provider refuses an older login without any revocation, so that refusal
+    says nothing about the lost login. This is M3's rule, "covers only the
+    values it revoked", applied to a refresh.
+  - Consequence: after a copy-back failure, that store's Codex part stays
+    `incomplete`. `report` refuses for the real store, and a revoke-due mark
+    cannot clear. What then is reserved (N5).
+- **Unchanged:** M3.2's mark and gate, whose clearing reads these states; M3's
+  limit (N1 covers every change the runner makes or observes, and a store file
+  the maintainer replaces between operations is still covered only by E7's
+  order); and the scan of every readable source, superseded files outside the
+  record included.
+- **Module.** One Module in `eval-run-containment.py`, beside the reader
+  (Locality). Its Interface records `used`, `kept`, `lost` and a shown
+  revocation, and gives the four states from the sources. It replaces
+  `SeenRecord`; `RevokeDueMark` joins it or stays beside it (the Developer
+  picks). `scan_states`, `op_revoke`'s done test and `report`'s gate call it.
+- Falsifying checks:
+  1. Hit; `revoke` to `revoked-shown`; new canaries; `preflight`; `run`; then
+     the new store unreadable, or another `HOME`. `push` and `report` refuse
+     `scan-set-incomplete` and print no `scan-not-run reason=revoked` for those
+     parts; `revoke verify` shows no `revoked-shown` for them; and with a hit
+     after the resume, `preflight` still refuses `revoke-due` after that
+     verify.
+  2. A Codex refresh copied back, then its `superseded/` file made unreadable
+     or removed. `push` refuses with the reader's code and
+     `scan-set-incomplete`, and the remote is unchanged.
+  3. A Codex refresh whose copy-back fails, then, in a later process, a
+     calibration commit that holds the refreshed canary. `push` refuses with
+     `copy-back-failed store=real runtime=codex` and `scan-set-incomplete`,
+     and the remote is unchanged. A later `revoke verify` prints `not-shown
+     runtime=codex`, even when the provider refuses the store's login.
+
+**N2 — Finding 2 (`push-scan-tip-tree-only`): the push sends only the commit it scanned, and the scan reads that commit's whole closure.** [A]
+- [V] `op_push` resolves the branch to `local` (`merge-risk-run:2037-2040`),
+  fetches without reading the exit status (`:2041`, `:289-290`), and scans
+  `rev-list --objects <local> --not --remotes=origin`
+  (`eval-run-core.py:563`). `push_branch` then pushes the branch by its name
+  (`:645`), so a head that advanced in between is pushed unscanned. Git's
+  `push.followTags` adds annotated tags, which are outside the listed set.
+  `--remotes=origin` reads local tracking refs; a stale one, or one left by a
+  failed fetch, can name objects the remote no longer holds, and the push
+  sends them unscanned. K6 chose that exclusion and left the push's own inputs
+  free, so the class stays `design`.
+- Decision, replacing K6's object set and its fetch:
+  1. **One commit.** `push` resolves `refs/heads/runs/<id>` once, to C. The
+     scan, the push and the post-push check use C. The refspec is
+     `C:refs/heads/runs/<id>`, so the push resolves no name.
+  2. **The whole closure.** The scan reads the raw bytes of every object that
+     `git rev-list --objects C` lists, with no exclusion, read with `git
+     cat-file --batch`: every commit, tree and blob that C reaches. What a push
+     of C sends is a subset of that closure, whatever the remote or the
+     tracking refs hold. So the scan needs no fetch, and `op_push`'s fetch
+     goes.
+  3. **One ref, nothing added.** The push names that one refspec, with
+     `--no-follow-tags` and `--recurse-submodules=no`. A refspec on the command
+     line makes Git ignore `remote.origin.push` (recalled). Any
+     `remote.origin.mirror` value refuses `push-precondition` before the push,
+     as K7's `core.hooksPath` does; how Git combines it with a refspec is [U],
+     so it is refused, not relied on.
+  4. It stays a plain `git push`: never `--no-verify` and never a force flag
+     (A56 addendum 9 §2). A remote that C does not fast-forward refuses
+     `push-refused`, and the remote is unchanged, as now.
+- Cost: every push scans the run branch's whole history, including the history
+  of the private repository's default branch that the branch starts from. A
+  run has a few pushes. The Developer may scan the objects as a stream; the
+  design sets no size limit. A hit in an object the remote already holds also
+  refuses: that value is already published, so revocation falls due (E7, "any
+  sign").
+- Rejected:
+  - `--force-with-lease` on the run branch, with only that branch's remote
+    value excluded: a compare-and-swap, but a force flag, which A69's role
+    profile denies (row D3) and A56 addendum 9 §2's plain push excludes; and
+    it still needs the fetch;
+  - excluding every ref of a successful pruned fetch: a ref the remote deletes
+    between the fetch and the push is still sent unscanned.
+- `hooks/pre-push` does not change. It reads the remote ref name and the two
+  SHAs, and only checks that the local ref field is not empty
+  (`hooks/pre-push:63-65`, `:94-106`) [V], so a SHA source is in its domain.
+- Falsifying checks, each ending with the remote unchanged or holding no
+  object the scan did not read:
+  - a local tracking ref (`refs/remotes/origin/<other>`) names a commit in C's
+    history that holds a canary and that the remote lacks: `push` refuses
+    `credential-hit`;
+  - `push.followTags=true` and an annotated tag, whose message holds a canary,
+    on a pushed commit: after `push`, the remote holds no object with the
+    canary;
+  - `remote.origin.mirror` set: `push` refuses `push-precondition`;
+  - the branch advances between the scan and the push (QA picks the
+    injection): the remote ends at C, or is unchanged.
+
+**N3 — Findings 4-8 (class `code`): no design change; each fix meets the design and the constraint stated here.** No fix conflicts with the design (OR18).
+- **4 `revoke-gate-after-credential-read`.** M3.2 says "before they read a
+  credential", and the finding reads it as written. Constraint: in that
+  operation, no ledger or writer write happens before the scan set is loaded.
+  `op_run` appends `run-call` before its gate (`merge-risk-run:1968`), so the
+  load stays before that write, or the gate moves ahead of it. The gate also
+  precedes N1's `used`. A lazy load that a write could overtake is a fail-open
+  path, which the design does not admit.
+- **5 `writer-hit-can-lose-revocation-obligation`.** E4 "On a hit" and M3.2
+  apply to every withholding, the preflight record's included. Constraint: the
+  mark is set where the run's writer withholds (`Run.store`), before control
+  returns, so no later failure can lose it; P12 (g)'s scratch writer has its
+  own scan set and stays outside this. A withheld preflight record makes
+  `preflight` print `credential-hit` and `revoke-due` and exit non-zero. Same
+  class: P12 (g)'s scan of the files written so far (`merge-risk-run:945-952`)
+  finding a value is a hit (E7, "any sign"), not only `not-shown`.
+- **6 `unavailable-offline-provider-shows-revoked`.** Offline test equipment.
+  `seam.md` §3 defines a refusal only for a credential not listed, so an
+  unreadable or malformed `provider_state` is never a refusal. The live
+  counterpart (a refusal told apart from a transport failure) is #1063's
+  (K11).
+- **7 `accepted-credential-can-be-absent-from-scanner`.** E3's reader and E4's
+  scan set have one domain: every value the reader accepts is in the scan set.
+  One length rule in the core serves both, and the reader refuses a shorter
+  value with `credential-format`. The reader side is the design's choice,
+  because scanning very short values would withhold ordinary bytes.
+- **8 `copyback-lock-identity-can-split`.** K8 AC10's "under the store lock"
+  means one lock identity for the store's life, so overlapping copy-backs
+  serialize. A lock file that stays must not keep E7 step 4 from removing the
+  empty store directory; `delete_store_files` already removes `.lock`
+  (`eval-run-containment.py:552-556`).
+
+**N4 — Corrections.** Each replaces only the clause named.
+- **Addendum 5 K4**, "A 'seen' record" and "States" (as amended by amendment 2
+  M3.1 and M4): N1's part record and states. K4's output rules stay; N1 adds
+  the `copy-back-failed` line.
+- **Addendum 5 K6**, the push clause: N2. "An object the remote already holds
+  is not sent, and is not scanned" is withdrawn: every object of C's closure
+  is scanned.
+- **Addendum 5 K8 AC10**: adds "A failed copy-back sets the part's `lost`
+  (amendment 3 N1)."
+- **Amendment 2 M3.1**: `revoked` as N1 states it. **M3.2**: its clearing
+  reads N1's states.
+- **Addendum 1 E4**, "What is scanned", the push clause: N2. **E7**, "How
+  completion is recorded": `revoked-shown` for a runtime holds while its part
+  is `revoked` under N1.
+- **A56 addendum 9 §2**, for #1035: the push names one refspec from the
+  scanned commit, with `--no-follow-tags` and `--recurse-submodules=no`; the
+  preconditions add "no `remote.origin.mirror` value".
+- **Addendum 5 K11**, carried to #1063, adds:
+  - whether a live Codex refresh can fail to copy back, and N5's
+    recommendation;
+  - E2's deny rules name the store only. A running Codex session's `auth.json`
+    and K5's probe copy are under the run directory, which they do not cover.
+    Whether an uncontained Claude session on the run host can read them is a
+    live check: the deny rules add the run directory, or a preflight item
+    shows the read denied.
+- **"Violated when"**, added: `push` or `report` passes, or `revoke verify`
+  shows `revoked-shown`, for a part used after its last revocation while no
+  current value of it loads; a part passes as complete while a login that a
+  session held is in no source; `revoke verify` shows a part `revoked-shown`
+  while its refreshed login is lost; a push sends an object outside the
+  closure the scan read; a push names a ref other than the run branch.
+
+**N5 — Reserved and recommendations (OR43).**
+- **A lost Codex login (security trade-off): recommendation, not a decision.**
+  Due only if a copy-back fails in the live run, and before that run's
+  `report`. Under N1 the runner then cannot show that part revoked, so the
+  result is not published.
+  1. Recommended, for #1063 to design: on a copy-back failure, the runner
+     holds the refreshed login as that part's probe copy, outside every
+     session directory, until `revoked-shown`; the scan and the probe then
+     cover it. Cost: a live login file under the run directory for the rest
+     of the run, longer than K5's probe copy lives.
+  2. As designed now: no copy is held, and the maintainer decides by a
+     numbered decision how that login's revocation is shown (for example,
+     the account-wide step `chatgpt-logout-all` without a probe of that
+     login). Product then words it in #1035 AC10.
+- M2's residual and M3's limit: unchanged, as amendment 2 reserved them.
+- No reserved-protection edit: nothing under `hooks/` or
+  `skills/pre-merge-review/` changes.
+- **Redesign step (OR20), if a second counting round follows.** Findings 1
+  and 3 share one root, and N1 is the different structure for it now: one
+  record per part per revocation, which is the record per value set that
+  names-only state allows (E4 forbids a value's digest). Finding 2 is a
+  separate root, closed by N2. If a further round finds another hole of the
+  same kind (a source that changes outside the runner), the next structure is
+  the one E5 already names: a dedicated macOS user that owns the store and
+  runs the runner, so no source changes outside it. That is reserved item 3's
+  containment and needs administrator setup; not recommended now.
+
+**N6 — Seam and test changes for QA (QA's files, OR19).** No new scenario ID:
+each arm fits an existing Given.
+- `seam.md` §1, push preconditions: add "and `remote.origin.mirror` has no
+  value in the private clone, with the push's environment (amendment 3 N2)";
+  the push sends the scanned commit by one refspec.
+- `seam.md` §2, codes: `copy-back-failed store=<real|rehearsal>
+  runtime=codex` (plan, push and report, before `refused
+  reason=scan-set-incomplete`; revoke verify, before `not-shown
+  runtime=codex`); the reader's codes, with `store=` and `runtime=`, also for
+  a `kept` superseded file.
+- `seam.md` §3 (finding 6, QA's choice): an unreadable or malformed
+  `provider_state` is a transport failure for every launch, never a refusal.
+- `matrix.py` and `TEST-SCENARIOS.md`: S1096, N2's four arms (red at
+  b00c73c: the tracking-ref arm and the tag arm); S1098 or S1099 (QA picks),
+  N1's arms 1-3, arm 3 with S1097's copy-back injection. Ripple to check:
+  every arm that removes a store file after a launch now expects
+  `scan-set-incomplete`, and every arm with a failed copy-back now finds the
+  Codex part `incomplete`.
+
+**AC consistency.** None of #1059's AC1-AC24 is contradicted or narrowed, and
+no rule changes what an AC requires.
+- AC5: its Given ("the store files deleted or unreadable") covers a superseded
+  file; its Then names an empty set. Under N1 an incomplete set refuses too.
+  Recommendation to Product: the Then reads "an empty or incomplete set".
+- AC23 holds under N1. Finding 1's case (a new source lost after the resume)
+  is a further Then. Recommendation to Product: add N1's check 1 to AC23.
+- AC10 holds (the store keeps its previous login); N1 adds the failure's
+  consequence.
+- AC16 holds and widens: every object of C's closure is scanned. N2's
+  `remote.origin.mirror` refusal is new, beside AC17.
+- AC24 holds with N1's states.
+- #1035 AC10: N1 keeps `credentials: revoked-shown` true for every value a
+  session held; N5 covers the one case the runner cannot show.
+
+**Effort** (design share): small, this amendment. For Product's view: QA
+small to medium (three `seam.md` clauses, four S1096 arms, three S1098/S1099
+arms and the ripple); Developer small to medium (one state Module replacing
+`SeenRecord`; `scan_states`, `op_revoke`, `session_end` with
+`record_credential_events`, `op_push`, `unpushed_objects`, `push_branch` and
+`push_preconditions`). Nothing under `hooks/`, `skills/`, `lib/` or `policy/`,
+nor the AC20 files.
+
+### A107 addendum 5, amendment 4 — Credential handling in proportion: scan before publishing and stop on a hit; revocation by the maintainer's written procedure; no revocation proof and no Codex login tracking in the runner (#1059; epic #1033; the maintainer's direction on PR #1067 after the OR20 redesign step; Review round 2 on PR #1067; amends addendum 1 E1, E4, E6, E7, E8 and "Violated when", addendum 5 K4, K5, K8 AC10, K11 and K12, amendment 2 M3, M4 and M5, amendment 3 N1, N3, N4 and N5, and A56 addendum 9 §2 for this run) — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning follow-up, 2026-12-13. Append-only:
+addendum 5 and amendments 1-3 stay as written. This amendment replaces only
+the clauses that P9 names. [V] means read at
+33eb885968689a7df62bd02be3bc1dd05f0bab8b in this clone. QA's files stay QA's
+(OR19).
+
+**The direction.** The maintainer, relayed verbatim by the manager session,
+2026-12-13: "Yeah, so not only the refresh token can be revoked, but if it's
+being used, then only the usage within the subscription is going to be used
+up by somebody let's say, malicious which is also again undesirable, but let's
+put it into perspective. That doesn't have financial consequences." On the
+manager's proposal (keep: scan before publishing and block on a hit; simplify:
+on a hit the maintainer revokes by hand, following a written procedure, no
+revocation-proof machinery; drop: the Codex token-lifecycle tracking): "Yes,
+and you can also say, even if there's paid usage on top of that, that's also
+based on budget, which means if the budget is consumed, yes, there's money
+lost, but it's not endless." The orchestrator records it as a numbered
+decision. This amendment follows it.
+- Reading: a model-transport credential is a revocable token whose misuse
+  costs usage that a budget bounds. The design keeps what keeps a value out of
+  what the run publishes, and the human step that ends a value's life. It drops
+  what proves a revocation inside the runner, and what tracks a Codex login
+  across refreshes for that proof.
+- Unchanged, because it guards something other than a model token: the
+  containment of every session that reads candidate text (no GitHub
+  credential, fake `gh` and `git`, provider-only egress; A107 D2, #1035 AC2 and
+  AC3, built by #1063), and Gitleaks in the required pre-push hook (A56
+  addendum 9 §2).
+
+**P1 — Kept as built.** The store, provisioning and the deny rules (addendum 1
+E1, E2); the reader, the launch injection and no Claude token file (E3, K5's
+launch rule); the atomic Codex copy-back with its superseded files and one
+lock identity (K8 AC10, amendment 3 N3 item 8), because it keeps the store's
+login usable; the exact-value scan at every write and at `plan`, `push` and
+`report`, raw, in base64 and with JSON escapes (E4, M2), with one length domain
+for the reader and the scan (N3 item 7); no digest of a withheld file (M1); the
+push of one scanned commit and its whole closure, one refspec, no tags,
+`remote.origin.mirror` and `core.hooksPath` refused (K6 as N2, K7); P12 (a)-(g),
+including the canary test of the scan (E6); a grader return's hit stopping
+grading (K8 AC9).
+
+**P2 — The scan set and the publishing gate.** [A] Replaces K4's seen record,
+states and output, as amended by M3.1, M4 and N1.
+- Sources: the store's Claude token; the token fields of its `codex/auth.json`
+  and of every `codex/superseded/` file that reads; and, in the process that ran
+  a Codex session, that session's copy read at session end (E4, unchanged).
+  Probe copies are no longer sources. There is one store: the rehearsal store
+  goes with E7's rehearsal (P4).
+- Gate: `plan`, `push` and `report` refuse unless the store's Claude token and
+  its `codex/auth.json` both read with the E3 reader. Before the refusal each
+  prints the reader's code with `store=real` and `runtime=<r>`, then
+  `refused reason=scan-set-incomplete`. It writes and pushes nothing. A
+  superseded file that does not read is not scanned and does not refuse.
+- Gone: the seen record, the part record (`used`, `kept`, `lost`), the states
+  `loaded`, `revoked`, `unused` and `incomplete`, `scan-not-run`, and the
+  `copy-back-failed store=` line before the refusal. `copy-back-failed
+  runtime=codex` from `run` stays (K8 AC10).
+- Why this suffices under the direction:
+  - the store keeps its values, live or revoked, until the run's last
+    publication (P4 step 5). While anything is left to publish, the set is
+    therefore not empty, and a store that is missing early, or another `HOME`,
+    refuses (AC5's case);
+  - a value that left the store (a refresh that failed to copy back, a login
+    replaced after a hit) was in the scan set of the process that held it, and
+    every write of that process was scanned with it. No later runner path
+    writes it. What the scan never covered (M2's residual, a value a human
+    pastes) is unchanged;
+  - a value that leaks anyway is revoked by P4, at the latest after the run.
+
+**P3 — On a hit.** [A] E4 "On a hit" stands: the file is withheld, its bytes go
+to quarantine, the run stops as a D5 stop, the runner prints `credential-hit`
+and `revoke-due`, and exits non-zero; `push` and `report` refuse and change
+nothing.
+- A withheld write ends that operation's use of the bytes. No caller decodes,
+  passes on or launches a session with them, and the operation starts no
+  further session. The writer's Interface makes this the default; only the
+  receipt path, which records the withheld attempt, handles it explicitly.
+  This is M2's stated constraint, made structural, and it decides Review
+  round 2 finding 1 (`withheld-projection-reaches-grader`, class `code`).
+  Deletion test: the per-caller checks of the hit flag, and main's backstop
+  for them, go away.
+- No state carries a hit across operations: the revoke-due mark and its gate
+  (M3.2) go. A resume is the maintainer's decision after P4's revocation and new
+  credentials, with a new full preflight (E4). After `revoke-due`, the
+  orchestrator runs no `preflight`, `author`, `run` or `grade` until the
+  maintainer says so. That is process, not runner state.
+
+**P4 — Revocation: the maintainer's written procedure.** [A]; provider steps
+(recalled) and [U]. Replaces E7's `revoke` operation, its probes, the
+rehearsal, `revocation/record.json` and `report`'s revocation gate.
+- When it falls due: as E7 states. At once on `revoke-due` or any sign that a
+  value reached a place E4 excludes; when the grading seal is on the remote; after
+  a stop with no resume decided, or an UNRUN preflight with no retry decided;
+  at the latest when the horizon ends.
+- Steps, by the maintainer only, in his own browser or terminal, outside any
+  Claude or Codex session:
+  1. Claude: revoke the run's token in the claude.ai account settings, if they
+     list it [U]. If they do not, log out of all sessions there [U]; that also
+     ends his other Claude sessions.
+  2. Codex: in the ChatGPT settings, log out of all devices [U]; that also ends
+     his daily Codex and ChatGPT logins. Not `codex logout` on the store before
+     step 5: it deletes the store's `auth.json`, which P2 needs, and whether it
+     revokes at the server is [U].
+  3. Optional check: one prompt in his own terminal with the store's
+     credential. An authentication error shows the step worked. If the Claude
+     prompt is answered, he takes the account-wide step of item 1. If the
+     Codex prompt is answered after item 2, he tells the orchestrator, and
+     the next step is his decision. An access token issued before the step
+     may keep working until it expires [U]. The check replaces, by hand, E7's
+     rehearsal, which was to find the step that revokes.
+  4. He tells the orchestrator "revoked". The orchestrator records the word in
+     the Pipeline log. Words and codes only (E4).
+  5. The store stays in place, with its values dead, until the run's last
+     publication: the last `push` and the result PR's `report`. After the
+     result PR merges, he deletes it, with
+     `rm -rf "$HOME/.sdg-eval-credentials/1035"`. He also deletes every
+     `auth.json` or `.credentials.json` that a crash left under the run
+     directory's `sessions/`.
+- The orchestrator asks for step 4 when the grading seal is on the remote, and
+  runs `report` after the word. The result PR's merge card names the word. The
+  runner checks none of this.
+- What the runner no longer claims: that a revocation took effect.
+  `results.json` has no `credentials` field.
+- Cost, stated: no probe shows that a step worked. If a step fails without a
+  sign, the token lives out its natural life: for the Claude token about a
+  year (recalled), for the Codex grant until it is revoked. The account-wide
+  steps and the optional check address this.
+
+**P5 — Review round 2 finding 7 (`accepted-json-short-escape-misses-scan`):
+one character domain for the reader and the scan.** [A]
+- [V] `parse_token` already requires printable ASCII without white space for
+  the Claude token (`eval-run-containment.py:191`). `parse_auth` checks only the
+  length of the Codex values (`:208`).
+- Rule: the E3 reader accepts a Codex login only if every value the scan set
+  takes from it (`auth_token_values`, `eval-run-core.py:381-394`) meets
+  `credential_value_ok` and is printable ASCII without white space (0x21-0x7E).
+  Otherwise it refuses `credential-format`. One predicate in the core serves both
+  readers.
+- Why it closes the finding: within that domain, JSON's escape grammar (RFC
+  8259 §7) gives exactly M2's forms: `\uXXXX` for any character, and the
+  two-character escapes for `"`, `\` and `/`. The other two-character escapes
+  stand for control characters, which are outside the domain. Real logins are
+  JWTs and token strings, which are inside it (recalled). A login outside it
+  refuses at P12 (a), before any session.
+- Rejected: adding the control escapes to the matcher. The reader and the
+  matcher would then keep two lists that must agree.
+
+**P6 — Review round 2 finding 8 (`required-push-hook-can-be-inactive`): the
+hook Git runs is executable.** [A] githooks(5): "Hooks that don't have the
+executable bit set are ignored."
+- Rule: A56 addendum 9 §2's push preconditions, with K7, add one test. The
+  target that `.git/hooks/pre-push` resolves to is a regular file that the
+  runner's user can execute. Otherwise `push` refuses `push-precondition`.
+  With K7's `core.hooksPath` refusal, this covers every condition under which
+  Git skips `pre-push`.
+- Why kept under the direction: Gitleaks guards secrets other than the model
+  tokens in the evidence push. `hooks/pre-push` does not change, so no
+  reserved-protection edit is needed. Binding the hook's bytes to main stays
+  #1063 AC8.
+
+**P7 — Removed from the runner.** [V] locations at 33eb885.
+- `revoke`, both phases, with `--rehearsal` and `--step`, and its probe
+  directories (`merge-risk-run:2328-2438`).
+- `preflight/revocation-rehearsal.json`, `revocation/record.json`, P12 (h)
+  (`rehearsal_shown`, `:1003-1005`).
+- `report`'s `credentials-not-revoked` refusal, and `credentials` in
+  `results.json` and `results.md` (`:2619`, `:2795`, `:2826`).
+- `PartRecord`, `RevokeDueMark` and `read_superseded`
+  (`eval-run-containment.py:263-277`, `:324-471`); the probe-copy sources of
+  `scan_set_for` (`:280-321`); `scan_states`, `require_complete`'s part
+  causes and `announce_unscanned` (`merge-risk-run:565-609`); the mark's gate
+  in `preflight`, `author`, `run` and `grade`; the `used`, `kept` and `lost`
+  writes.
+- The offline Adapter's authentication refusal, if only `revoke` reads it (the
+  Developer checks).
+
+**P8 — Review round 2 on PR #1067, and the deferred low.**
+- 1 `withheld-projection-reaches-grader`: stays, class `code` (P3). Its
+  Falsifying check holds without "preserves the mark", because the mark is
+  removed.
+- 2 `push-scan-tip-tree-only` (replacement refs, grafts, a shallow clone):
+  dismissed, with reasons.
+  - Only a process of the maintainer's user can create a replacement ref or an
+    `info/grafts` file in the runner's private clone. No contained session can
+    write that clone (A107 D2, D7). Neither the clone nor the runner's fetch
+    brings `refs/replace/*` (recalled: the default refspec takes branches).
+  - A shallow clone cannot send an object it lacks.
+  - A process of that user can read the store itself. So the finding guards
+    nothing that the store's own boundary does not already give away. N2
+    stays.
+- 3 `prior-revocation-revives-after-source-loss`: closed by removal (P7): no
+  part record, no mark.
+- 4 `scan-set-empty-when-store-gone` (the `lost` write fails): closed by
+  removal. A refresh that failed to copy back was scanned in its own process
+  (P2), and P4's Codex step revokes it with the rest of the login.
+- 5 `unusable-codex-probe-counts-as-credential`: closed by removal: no `revoke
+  verify`, no probe copy.
+- 6 `unchanged-session-can-restore-rotated-login`: closed as a revocation
+  defect. What is left is functional: the store can be left holding a
+  rotated-out login, so later Codex attempts fail and D5 records them (E3).
+  That is #1063's existing input "Two Codex sessions and one refresh grant".
+  Nothing new is carried.
+- 7 `accepted-json-short-escape-misses-scan`: stays, class `design` (P5).
+- 8 `required-push-hook-can-be-inactive`: stays, class `design` (P6).
+- The redesign step's own observation, a runner killed during a Codex session:
+  closed. No record depends on it, and P4 step 5 removes the file it leaves.
+- `s1093-real-pr-observations-can-be-absent` (`test`, low): unchanged,
+  deferred under OR40.
+- Not carried to #1063: no lineage criterion. The redesign step's option (a)
+  is withdrawn.
+
+**P9 — Corrections.** Each replaces only the clause named.
+- **Addendum 1 E1**: the rehearsal store goes with E7's rehearsal.
+- **Addendum 1 E4**, "On a hit": "A resume needs new credentials and a new full
+  preflight after the revocation is shown (M3)" becomes "after the maintainer's
+  revocation by amendment 4 P4". P3's constraint is added.
+- **Addendum 1 E6**: (h) is withdrawn.
+- **Addendum 1 E7**: replaced by P4. P4 keeps "When it falls due".
+- **Addendum 1 E8**:
+  - D1: the runner core's operations are ten; `revoke` is withdrawn.
+  - D3 and the D1 sequence: "after the grading seal's push, `revoke` runs (E7)
+    and only then `report`" becomes "after the grading seal's push, the
+    maintainer revokes by P4, and the orchestrator runs `report` after his
+    word".
+  - D7: `results.json`'s `credentials`, and the private paths `revocation/` and
+    `preflight/revocation-rehearsal.json`, are withdrawn.
+  - D8 Q9 and D9: `revoke`, its phases and deletions, and `report` refusing
+    without `revoked-shown` are withdrawn.
+  - L2: "both credentials are revoked at once and shown revoked (E7)" becomes
+    "both credentials are revoked at once by the maintainer (amendment 4 P4)".
+  - Reserved item 1: "(c) revocation by E7's step of record" becomes "(c)
+    revocation by amendment 4 P4"; "Due: the rehearsal and the provisioning
+    before the first preflight" becomes "Due: the provisioning before the
+    first preflight".
+- **Addendum 1 "Violated when"**: "`report` writes a result without
+  `revoked-shown` for both runtimes" is withdrawn. "A credential is in argv or
+  in a session directory after its session ends" adds "except after a crash,
+  until P4 step 5".
+- **Addendum 5 K4**: P2.
+- **Addendum 5 K5**: its `revoke prepare` and `revoke verify` rules go with
+  `revoke`. Its launch rule stays: no file under the run directory holds the
+  Claude token (E3).
+- **Addendum 5 K8 AC10**: amendment 3 N4's addition ("A failed copy-back sets
+  the part's `lost`") is withdrawn.
+- **Addendum 5 K11**, carried to #1063:
+  - "the Codex revocation probe's refreshed login" is withdrawn;
+  - amendment 2 M5's event-stream line stays as an input that #1063's
+    Architect may build or dispose of with a record;
+  - M5's line from M2's recommendation 1 stays until the maintainer's decision
+    on M2's residual (P10);
+  - amendment 3 N4's two additions are withdrawn. No lost login is held. The
+    run directory's deny rules stay reserved item 6, optional.
+- **Addendum 5 K12 "Violated when"**: "`plan`, `push` or `report` writes or
+  pushes while a seen value is neither loadable nor revoked" becomes "while the
+  store's Claude token or `codex/auth.json` does not read"; "`push` or `report`
+  passes on a runtime's empty scan without printing `scan-not-run`" is
+  withdrawn.
+- **Amendment 2**:
+  - M3.1 and M3.2 are withdrawn. M3's limit goes with them: no runner state
+    tells old values from new ones;
+  - M4's "or a probe copy" clause is withdrawn;
+  - M5's corrections of E7 and of K4's `revoked` are withdrawn, and so are its
+    "Violated when" lines on `revoked-shown` and on a launch before a shown
+    revocation;
+  - M1, M2 and their corrections stay.
+- **Amendment 3**:
+  - N1 is withdrawn, with its states, output and `revoke verify` rule;
+  - N3 item 4 is withdrawn with the mark;
+  - N3 item 5 keeps "a withheld preflight record makes `preflight` print
+    `credential-hit` and `revoke-due` and exit non-zero" and P12 (g)'s hit.
+    It loses the mark;
+  - N3 item 6 is withdrawn with `revoke verify`. N3 items 7 and 8 stay, and
+    item 7 is extended by P5;
+  - N4's corrections of K4, K8 AC10, M3 and E7 are withdrawn, and so are its
+    "Violated when" lines on parts and on `revoked-shown`. Its N2 lines stay;
+  - N5 is withdrawn. No state can hold a lost login, so nothing is reserved.
+- **A56 addendum 9 §2**, for this run: P6's test is added.
+- **"Violated when"**, added:
+  - a caller uses, passes on or launches with bytes that the writer withheld;
+  - a push runs while the pre-push hook Git would run is not an executable
+    regular file;
+  - the reader accepts a Codex value outside 0x21-0x7E.
+
+**P10 — Reserved and recommendations (OR43).**
+- The numbered decision that records the direction. It changes #1035 AC10,
+  which the maintainer approved: no probe, no rehearsal, and no
+  `revoked-shown` in the result. Product rewords AC10. The direction's words
+  already decide it, so no new question is needed.
+- **M2's residual (decision 6, shared with #1063).** Recommendation: accept it
+  now. Under the direction, a value that a Codex reviewer re-encodes into the
+  private evidence repository costs bounded usage, and P4 revokes it after the
+  run. #1063 AC13 then drops. It needs a Seatbelt rule that tells the runtime's
+  own reads apart from its commands' reads [U]. The alternative: keep AC13 as
+  a criterion that must be built.
+- **The credential card's item (a), the E5 window.** Not due before
+  provisioning. Recommendation: no window. An uncontained Codex session on the
+  run host already holds the maintainer's daily Codex login, which is worth at
+  least as much as the run's. P12 (c) then goes. The alternatives: the window,
+  or a dedicated macOS user.
+- Reserved-protection edit: none. P6 reads the hook's mode and changes no byte
+  under `hooks/` or `skills/pre-merge-review/`.
+
+**P11 — For QA and the Developer (the `design` route).**
+- QA (OR19), `seam.md`:
+  - §1: no `revoke` command line, no rehearsal store, and P6 in the push
+    preconditions;
+  - §2: `scan-not-run`, `credentials-not-revoked`, `revoked-shown`,
+    `not-shown`, `copy-back-failed store=` and the `revoke-due` refusal are
+    withdrawn. `credential-hit` and `revoke-due` stay as output;
+  - §3: the provider refusal, if only `revoke` used it;
+  - §6 and §7: no `credentials`, and none of P7's private paths.
+- QA, `matrix.py` and `TEST-SCENARIOS.md`:
+  - S1099 is rewritten to P2 and P4's runner side, or withdrawn (QA picks);
+  - S1092 loses its P12 (h) arm;
+  - S1098 loses its arms for AC23, AC24 and AC26 and for the mark;
+  - new arms: finding 1, with a control projection and a unit projection that
+    the writer withholds; finding 7, with a Codex value that holds a control
+    character refused `credential-format`; finding 8, with a dangling link and
+    a mode-0644 target refused, and an executable control that pushes;
+  - ripple: an arm that runs `plan`, `push` or `report` with no store now
+    expects `scan-set-incomplete`.
+- The Developer: P7's removals, and P3, P5 and P6. Nothing under `hooks/`,
+  `skills/`, `lib/` or `policy/`, nor the AC20 files.
+
+**AC consistency** (recommendations for Product; details in the Architect's
+report on PR #1067).
+- #1059:
+  - AC1-AC4, AC6-AC10, AC12-AC18, AC21, AC22 and AC25 hold as worded;
+  - AC5 narrows to P2's refusal;
+  - AC11, AC23, AC24 and AC26 drop: their Givens name removed code;
+  - AC19 gains the state "withdrawn: the code removed by the numbered
+    decision";
+  - AC20's note on #1035's criteria gains AC10's rewording.
+- #1035 AC10: three clauses change (P10).
+- #1063:
+  - AC6 loses P12 (h) and the live `revoke verify` line;
+  - the scope loses `auth_refused` for revocation;
+  - AC13 depends on decision 6;
+  - AC14 becomes an ordinary input.
+
+**Effort** (design share): small, this amendment. For Product's view:
+- QA: medium, mostly removals, plus three arm sets;
+- Developer: small to medium, mostly deletions, plus three small fixes;
+- Review: medium to small. The surface shrinks, and every remaining rule can
+  have its cases listed in full.
+- #1063 loses the lineage share and the live revocation probe, and also AC13
+  if decision 6 accepts the residual.
+
+### A107 addendum 5, amendment 5 — No E5 window: uncontained Codex sessions may run on the run host, and P12 (c) goes (#1059; epic #1033; Decision 81; amends addendum 1 E4, E5, E6, E8 and "Violated when", addendum 2 G8, addendum 5 K11, and amendment 4 P1 and P10) — Proposed 2026-12-13
+
+Status: **Proposed**, Architect, Planning, 2026-12-13. Append-only: addendum 1,
+addendum 5 and amendments 1-4 stay as written. This amendment replaces only
+the clauses that Q2 names. [V] means read at
+e6f73c5b724fd5fb8e73d4de03fcb8f5980ab935 in this clone. QA's files stay QA's
+(OR19).
+
+**Q1 — Decision 81.** [A] The maintainer, on amendment 4 P10's item "the
+credential card's item (a), the E5 window", relayed verbatim: "Yeah, drop the
+window." That was the recommended option.
+- Rule: no window. Uncontained Codex sessions (Codex role sessions, and the
+  manager on Codex) may run on the run host while the store holds a value. The
+  orchestrator may dispatch them during the run. The runner does not look for
+  them.
+- Reason: an uncontained Codex session on the run host can already read the
+  maintainer's daily Codex login, which is worth at least as much as the
+  run's, so the window guarded nothing that such a session does not already
+  have.
+- What is accepted: such a session can read the store, as E5 already states.
+  A value it reads and puts in chat, an issue or a PR is outside the
+  exact-value scan. Under Decision 78 that costs usage that a budget bounds,
+  and amendment 4 P4 revokes it. The dedicated macOS user stays reserved item
+  3's containment, not chosen.
+
+**Q2 — Corrections.** Each replaces only the clause named.
+- **Addendum 1 E4**, "Chat, peer messages ...": "No credentialed session and
+  no role can read the store (E5), so none can pass the value on" becomes "No
+  contained session and no uncontained Claude session can read the store
+  (E5). An uncontained Codex session can (amendment 5 Q1)".
+- **Addendum 1 E5**, "Uncontained Codex sessions": from "On one macOS user the
+  constraint is met" to "The card asks which." is replaced by "Decision 81
+  accepts this: no window (amendment 5 Q1). The dedicated macOS user stays
+  reserved item 3's containment."
+- **Addendum 1 E6**: (c) is withdrawn. P12 is (a), (b) and (d)-(g). The
+  letters are kept; none is renumbered.
+- **Addendum 1 E8**:
+  - L11: "so none runs on the run host while the store holds a value, unless
+    a dedicated user holds the store (E5)" becomes "and Decision 81 accepts
+    that (amendment 5 Q1)";
+  - Reserved item 1, How (a): decided by Decision 81, no window. The card
+    keeps (b) and (c).
+- **Addendum 1 "Violated when"**: "an uncontained Codex session runs on the
+  run host while the store holds a value under the E5 window" is withdrawn.
+- **Addendum 2 G8**, tie-break: "P12a-P12h" becomes "P12a, P12b, P12d-P12g".
+- **Addendum 5 K11**: "the P12 host checks" carried to #1063 are (a) and (b).
+- **Amendment 4 P1**: "P12 (a)-(g)" becomes "P12 (a), (b), (d)-(g)".
+- **Amendment 4 P10**: the item "the E5 window" is decided (Q1).
+- **"Violated when"**, added: `preflight` names a P12c item, or reads the
+  host's process list.
+
+**Q3 — For QA and the Developer (the `design` route).** [V] locations at
+e6f73c5.
+- The Developer:
+  - `merge-risk-run:1037`: the `P12c` mark goes;
+  - `eval-run-containment.py:831-846`: `foreign_codex_processes` goes;
+  - `eval-run-containment.py:39`: `ITEMS` drops `P12c` (and `P12h`, by
+    amendment 4 P7). The offline host's `processes` key is then read by
+    nothing.
+- QA (OR19):
+  - `seam.md:109`, the item list: `P12a`, `P12b`, `P12d`-`P12g`;
+  - `seam.md:153` and `:169-171`, **host**: `processes` and "the process list
+    that P12 (c) reads" go;
+  - `matrix.py:63` `ITEMS` drops `P12c`; `:305` drops `processes`;
+  - `matrix.py:1622-1627`, S1092's P12c arm: withdrawn. Recommended in its
+    place: with a `codex` process outside the runner's group, `preflight`
+    names no `P12c` item and shows every other item. That arm is red against
+    `merge-risk-run:1037` today;
+  - `matrix.py:1657` and `:3717`, and S1099's Then (d): the allowed set is
+    P1-P11, `P12a`, `P12b`, `P12d`-`P12g`;
+  - `TEST-SCENARIOS.md` S1092: the title's "P12 (a)-(g)" becomes "P12 (a),
+    (b), (d)-(g)"; the Given's maintainer dependency `card-codex-containment`
+    is resolved by Decision 81; the When "with a `codex` process outside the
+    runner's group" and the Then "P12c is not shown with the foreign `codex`
+    process" become the arm above;
+  - `test/cases/s1092_mrr_environment_and_preflight_gate.sh:2`, the header:
+    as the title;
+  - `oracle.json:86-87` and `:504`: P12 is (a), (b), (d)-(g); the dependency
+    `card-codex-containment` is decided by Decision 81, option (a) as the
+    Architect worded it in amendment 4 P10 (no window), and P12 (c) is
+    withdrawn.
+- No new scenario ID. Nothing under `hooks/`, `skills/`, `lib/` or `policy/`.
+
+**AC consistency** (recommendations for Product).
+- #1035 AC10, the preflight list: the item "the containment for uncontained
+  Codex sessions that the maintainer chose on the credential card;" is
+  dropped. Note added: "Decision 81: no containment for uncontained Codex
+  sessions; they may run on the run host during the run." The description's
+  "No role and no credentialed session can read that store" becomes "No
+  contained session and no uncontained Claude session can read that store".
+- #1063 AC6: "P12 (a)-(g)" becomes "P12 (a), (b) and (d)-(g)". The scope's
+  "P12 (a)-(g)" changes the same way, and "The P12 host checks (addendum 1 E6
+  (a)-(c))" becomes "(a) and (b)". The reserved E5 item becomes decided.
+- #1059: no AC is contradicted or narrowed.
+  - AC20's And gains "and Decision 81" after "Decision 78".
+  - Proposed AC28: "Given the runner at the merge head, When `preflight` runs
+    with a `codex` process outside the runner's process group, Then it names
+    no P12c item, and every other item is as without that process (Decision
+    81)."
+  - The body's "P12 (a)-(g)" becomes "P12 (a), (b), (d)-(g)". The reserved E5
+    item moves to "Decided since", as Decision 81.
+
+**Effort** (design share): small, this amendment. For Product's view: QA
+small (one arm replaced, item lists, the Seam's host key); Developer small
+(three deletions).
+
+### A107 addendum 5, amendment 6 — One owner per fact: a hit is announced where it is found, one store read per operation, one stop in the Runner (#1059; epic #1033; second OR20 redesign step on PR #1067; Review round 4 findings 1-5; amends addendum 1 E4 "On a hit", amendment 3 N3 item 5, and amendment 4 P2 and P3) — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only: addendum 5
+and amendments 1-5 stay as written. This amendment replaces only the clauses
+that R6 names. [V] means read at 62b359ffc00259222686bbc77ee9862ecf0269b4 in
+this clone. QA's files stay QA's (OR19).
+
+**R0 — Why the fix rounds do not converge.** [V] Three facts each live in two
+places. Every fix since amendment 4 kept both copies and made them agree at one
+more point. Each Review round then found a new interleaving or I/O order
+between the copies.
+- The hit. The Writer finds it. A `Withheld` exception carries it through
+  the callers. The operation prints it at its end: in `go()`
+  (`merge-risk-run:1695`), at the end of `op_preflight` (`:964`), or in
+  `main` (`:2744`). Any write, ledger append or other exception in between
+  can delay or replace it. This is Review round 3 finding 3 and round 4
+  finding 1.
+- The credential values. Each operation reads the store twice: once in `Run`
+  for the scan set (`:323`), and once in `read_credentials` for launch
+  (`:460`). This is round 3 finding 1 and round 4 finding 2.
+- The stop. The dispatcher keeps `stop_reason` and `stop_time` under its
+  lock (`:1645-1649`). The Runner keeps `stopping` under another lock
+  (`eval-run-adapters.py:85-134`). This is round 3 finding 2 and round 4
+  findings 3 and 5.
+
+Rule: each fact gets one owner, and the second copy goes. Deletion test: the
+synchronizing code goes, and no caller takes it over.
+
+**R1 — A hit is announced where it is found.** [A] Supersedes the order in
+E4 "On a hit" and P3 for the notice only. What P3 says about withheld bytes,
+the stop and no further session stands.
+- The runner has one hit latch per process. It sits in the runner core,
+  beside `emit` and `guarded_main` (Locality).
+- Every place that finds a value calls the latch at once, before any further
+  write, ledger append or launch. These places are:
+  - the Writer's batch scan, before quarantine;
+  - P12 (g)'s scan of the files written so far;
+  - `write_fixtures`;
+  - the publication scans of `plan`, `push` and `report`.
+  Grader and author returns are covered because they pass through the Writer.
+  The Writer gets the latch as a constructor argument. P12 (g)'s scratch
+  Writer gets none: its canary is a test of the scan, not a run value.
+- The latch prints `credential-hit` and `revoke-due` once per process. Each
+  line is written whole and flushed, from any thread.
+- The process then exits non-zero in every case. With no other failure, the
+  exit is `EXIT_STOPPED`. If the operation also fails, it prints
+  `internal-error` and keeps that non-zero code. Neither replaces the notice.
+- `Withheld` stays as P3's control flow: it ends the operation's use of the
+  bytes, and the receipt path still records the withheld attempt. It no
+  longer carries the duty to report.
+- Removed: `Dispatcher.hit`, the late `announce_hit` calls, `main`'s
+  announcement for `Withheld`, and `Withheld.failure` with `recorded()` if
+  nothing else needs them (the Developer checks).
+- The hit lines can come before other lines of the same operation. No
+  criterion orders them.
+
+**R2 — One store read per operation.** [A] Amends P2 "Sources".
+- `Run` reads the store once, with the E3 reader. That one `Credentials`
+  object gives the operation its scan set (with the superseded files) and
+  the launch credentials of every session it starts. `read_credentials`'
+  second read goes.
+- `session_end` updates the same object after a copy-back, as it does today.
+  So P12 (g), every write, every scan and every launch use one set.
+- A store change during an operation reaches the next operation.
+- P12 (a)'s codes and the P2 gate come from the same read.
+
+**R3 — One stop, owned by the Runner.** [A] Amends P3 "starts no further
+session".
+- The Runner's stop is the run's stop. Under the Runner's lock, the stop sets
+  `stopping`, takes the stop time and snapshots the children. Only the first
+  stop takes the time. The stop then signals the snapshot and returns the time.
+- The dispatcher records its reason after that, with the Runner's time. The
+  dispatcher's own clock goes.
+- So each child either started before the recorded stop time and is in the
+  snapshot, which signals it, or it does not start.
+- A launch the Runner refused is not a session:
+  - `Runner.run` answers "not started";
+  - the Adapter attaches no records and writes no observation;
+  - the dispatcher writes no receipt and no attempt files for it;
+  - the slot ends as aborted, and the pair is unrun with the stop's reason.
+  Its `dispatch` entry and envelope stay, so the dispatch is accounted for.
+  The reviewer session count, which counts receipts, therefore counts started
+  sessions. The same holds for availability, grader and author launches.
+- Rejected: launching one session at a time. That closes the stop race only,
+  not R1's or R2's class. It also multiplies the run's wall time against the
+  horizon (A107 D5).
+
+**R4 — What the offline runner guarantees, and what it does not.** [A] This
+follows the maintainer's proportionate direction (Decision 78).
+- Guaranteed, each with one check:
+  1. A found value prints both notices, and the process exits non-zero,
+     whatever fails after it (R1).
+  2. The credential given to any session is in the scan set of every write
+     and every scan of its operation (R2).
+  3. No child starts after the recorded stop, and every child that started is
+     signalled (R3).
+  4. As before: P2's gate, P3's no use of withheld bytes, N2's push closure,
+     P5's character domain and P6's hook.
+- Not guaranteed: complete bookkeeping after a hit, or after a fault in the run's
+  own private directory, such as an unwritable ledger or a full disk. Such a
+  failure prints `internal-error` beside the notice. Under P3, nothing runs on
+  that run directory until the maintainer decides. A finding that loses only
+  such bookkeeping, while items 1-4 hold, is outside this design.
+- Outside the design: a store value equal to a fixed string that the runner
+  writes, such as the stub's SHA-256 or an output code. The providers issue
+  the values. Nobody the design guards against chooses them, and a random
+  match has probability about 2^-256 for the stub digest.
+
+**R5 — Review round 4 on PR #1067.**
+- 1 `writer-hit-can-lose-revocation-obligation`: reported `code`, ruled
+  `design` (R0, R1). A patch at its two named places would leave the
+  late announcement in place, as round 3's fix did.
+- 2 `preflight-can-certify-an-earlier-scan-set`: reported `code`, ruled
+  `design` (R2).
+- 3 `session-can-start-after-credential-stop`: reported `code`, ruled
+  `design` (R3).
+- 4 `withheld-reviewer-receipt-can-collide-with-store-value`: dismissed
+  (R4, the third item). S1098(q4)'s value stays valid as a fault injection.
+- 5 `suppressed-reviewer-launch-counts-as-a-session`: reported `code`, ruled
+  `design` (R3: the Runner had no "not started" answer).
+- 6 `s1095-stop-race-fixture-can-block-hit-worker`: `test`. It applies to
+  S1095(d) as QA rewrites it to R3.
+- 7 `s1096-reachability-control-stops-before-forgeries`: `test`. QA's
+  evidence only.
+
+**R6 — Corrections.** Each replaces only the clause named.
+- **Addendum 1 E4**, "On a hit": the notice is printed first, at detection
+  (R1). The other steps keep their order.
+- **Amendment 3 N3 item 5**, as amendment 4 P9 keeps it: a withheld preflight
+  record, or a value that P12 (g) finds, prints both notices at detection.
+  `preflight` exits non-zero.
+- **Amendment 4 P2**, "Sources": one read per operation (R2).
+- **Amendment 4 P3**: R1 for the notice, R3 for "starts no further session".
+- **"Violated when"**, added:
+  - a hit's notice is printed after a write, ledger append or launch that
+    follows its detection in the same operation;
+  - an operation reads the store more than once;
+  - a child starts after the run's recorded stop time;
+  - a launch that the Runner refused gets a receipt, records or a session
+    count.
+
+**R7 — For QA and the Developer (the `design` route).**
+- The Developer: R1, R2 and R3. Mostly moves and deletions, with nothing
+  under `hooks/`, `skills/`, `lib/` or `policy/`, and none of the AC20 files.
+- QA (OR19):
+  - S1098: finding 1's two Falsifying checks as arms. One is a final stop
+    append that fails after a reviewer hit. The other is a preflight append
+    that fails after P12 (g) finds a value. Arms that assert the hit lines
+    come last are adjusted to R1;
+  - S1098(r1, r2): the store changes between two operations, and each
+    operation scans with its own read. Finding 2's check is an arm: existing
+    evidence holds the value the store gives for launch, so `preflight`
+    prints the hit before any probe and leaves no authorizing entry;
+  - S1095(d): rewritten to R3's check, which is finding 3's. Finding 5's
+    check, no receipt and no records for a refused launch, is added. The
+    hold point lies outside the Adapter's lock (finding 6);
+  - S1096: the negative control is re-run and recorded as finding 7's check
+    states. No file change is expected.
+- No new scenario ID is needed. QA decides.
+
+**AC consistency.** No #1059 AC is contradicted or narrowed. AC9, AC14 and
+AC22 hold as worded. R1 is how their "printed" holds under a fault. R4 states
+the design's limits and narrows no criterion. #1035 and #1063: no change, and
+nothing moves to #1063.
+
+**Effort** (design share): small, this amendment. For Product's view:
+- Developer: small to medium, a net deletion;
+- QA: medium, with S1095(d) rewritten and three S1098 arms;
+- Review: medium to small, with one check per guarantee in R4.
+
+### A107 addendum 5, amendment 7 — The release guarantee narrowed to the boundary, the notice and the published verdict; two round-5 behaviors stated as tested, not guaranteed; their guarantee moves to a follow-up iteration (#1059; epic #1033; Decision 90; amends amendment 6 R4, addendum 1 E6 (g) as amendment 3 N3 item 5 and amendment 4 P9 keep it, and amendment 4 P4 step 5) — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only: addendum 5
+and amendments 1-6 stay as written. This amendment replaces only the clauses
+that W4 names. [V] means read at 7a4c09377dbd7747f80ec230cd21497bd0ef0849 in
+this clone. No code, test, fixture or scenario changes with it (OR19).
+
+**W0 — Why.** Decision 90: the guarantee is narrowed to what can leave the
+machine and the notice to revoke (option B), and the code stays as it is. The
+parts cut from the guarantee move to a follow-up issue, as an iteration on the
+current implementation. So the code does more than this design guarantees.
+W2 names that extra behavior, so that it reads as intended and tested, not as
+dead code. The follow-up designs its guarantee, and a Reviewer then verifies
+the code against that design.
+
+**W1 — Guaranteed. Review blocks on these.** Replaces R4's "Guaranteed".
+1. A found value prints `credential-hit` and `revoke-due` at detection, and
+   the process exits non-zero, whatever fails after it (R1).
+2. One store read per operation. Its values are the scan set of every write
+   and scan of that operation, and the credential of every session it starts
+   (R2).
+3. R3 in full:
+   - no child starts after the recorded stop;
+   - every child started before it is signalled (`Runner.stop_all` sends
+     SIGTERM to each started child; its descendants are #1063's live proof);
+   - a launch that the Runner refused is not a session: no receipt, no
+     records, no session count.
+4. A pair that a stop ends is unrun with that stop's reason, as `unrun_reason`
+   reads it under the dispatcher's lock (`merge-risk-run:1643-1669`).
+   [V] The reason is published: per pair in `results.json`, and as the
+   verdict's reason. Unreached pairs take the last stop's reason (`:2269`),
+   and `REASON_ORDER` (`:127`) ranks `stopped` before `capacity`. So a pair
+   wrongly labelled `stopped` during a capacity stop would change the
+   published UNRUN reason. Check: S1095 (e).
+5. Publication: P2's gate, N2's push closure, P5's character domain, P6's
+   hook, and the scans of `plan`, `push` and `report`.
+6. P3: withheld bytes are not used further, and a hit stops the run.
+
+R4's "Not guaranteed" (bookkeeping after a hit, or after a fault in the run's
+own private directory) and "Outside the design" (a store value equal to a
+fixed string) stand.
+
+**W2 — Current behavior beyond the guarantee.** [V] The code does the
+following. Each piece has a scenario arm that was red without it and is green
+now. The arm stays as its check. Neither piece is guaranteed here.
+- (a) A launch that raises after the credential injection still gets the
+  session sweep. `CONT.session_end` runs in `launch_session`'s `finally`
+  (`merge-risk-run:469-479`, `eval-run-containment.py:396-442`). It deletes
+  the session's login copy and copies a refreshed Codex login back to the
+  store. Check: S1097 (i). Known limits:
+  - an exception inside `session_end` replaces the launch's exception and can
+    leave the sweep partial [PLAUSIBLE];
+  - S1097 (i) cannot tell a fault before injection from one after it (QA's
+    disclosed limit);
+  - the copy-back after a launch error is read from the code, not run.
+- (b) P12 (g) is `not-shown` when a directory under its roots cannot be
+  listed, other than a missing path, or when a file cannot be read
+  (`merge-risk-run:853-871`). Check: S1098 (g3). Known limit: `os.walk` does
+  not follow a directory symlink, so such a directory is neither searched nor
+  counted as unlisted [PLAUSIBLE]. The runner creates no symlink under these
+  roots.
+
+**W3 — Findings.** A new defect in W2 (a) or (b) is a low under OR40 and does
+not block #1067. Its disposition is the follow-up issue. A defect that
+breaks a W1 item blocks as before. If a finding's tier is disputed, the
+Architect rules on it. Review round 5 findings 1-3 are fixed at 7a4c093:
+finding 1 in W2 (b), finding 2 in W2 (a), finding 3 in W1 item 4.
+
+**W4 — Corrections.** Each replaces only the clause named.
+- **Amendment 6 R4**, "Guaranteed": W1.
+- **Addendum 1 E6 (g)**, its last sentence, as amendment 3 N3 item 5 and
+  amendment 4 P9 keep it: "the preflight record itself, and every file
+  written so far for either repository, scans clean" reads: the preflight
+  record, and every file that P12 (g) read, scan clean; a value found prints
+  both notices (R1). That P12 (g) read every file is W2 (b), not guaranteed.
+- **Amendment 4 P4** step 5: "every `auth.json` or `.credentials.json` that a
+  crash left" reads "that a crash or a handled fault left". This is the
+  maintainer's fallback for W2 (a)'s limits.
+- **Amendment 6 R6** "Violated when": unchanged.
+
+**W5 — The follow-up iteration.** Product files it under epic #1033. It
+designs and guarantees W2 (a) and (b), including their named limits, and the
+Developer brings the code to that design. Until then W2 describes the code.
+
+**AC consistency.** No #1059 AC is contradicted or narrowed. AC5-AC10, AC14,
+AC21, AC22 and AC25 test fixed cases that hold as worded. W1 narrows only
+what Review generalizes beyond them. #1035 and #1063: no change. Scenarios:
+no change. S1095 (e) checks W1 item 4; S1097 (i) and S1098 (g3) check W2.
+
+**Effort** (design share): small, this amendment. QA and the Developer:
+none for #1067. Review round 6: one check per W1 item. The follow-up's design
+share: small.
+
+### A107 addendum 5, amendment 8 — A pair's published reason by fixed precedence; the stop signal handler only records the request; W1 item 2 states the writes it covers (#1059; epic #1033; Review round 6 findings 1-3; amends amendment 7 W1 items 2 and 4) — Proposed 2026-12-14
+
+Status: **Proposed**, Architect, Planning, 2026-12-14. Append-only:
+addendum 5 and amendments 1-7 stay as written. This amendment replaces only
+W1 items 2 and 4 of amendment 7, and adds X2 to R3. [V] means read at
+4573b69b80918d2d292be531b4aac4060db7c0e8 in this clone. Decision 90 stands:
+nothing here narrows the boundary, the notice or the published verdict.
+
+**X0 — Why.** Review round 6 found two gaps in amendment 7's wording and one
+defect. Finding 1: W1 item 4 does not say which reason wins when a pair has its
+own evidence and another worker's stop came first. The code's order is right;
+the wording is incomplete. Finding 2: the SIGTERM handler runs the stop itself,
+under a lock that the same thread may already hold. Finding 3: W1 item 2 says
+"every write", but state files are not written through the scan set.
+
+**X1 — W1 item 4 reads:** A pair that ends unrun publishes one reason, chosen
+in this order:
+1. `credential-hit`, if any of its attempts hit;
+2. `profile-drift`, if any of its attempts has disposition `profile-drift`;
+3. otherwise the recorded first stop's reason, as `unrun_reason` reads it
+   under the dispatcher's lock.
+
+A pair's reason can differ from the run's recorded stop. The run's `stop`
+entry names the first stop; the pair names its own evidence first.
+[V] This is the code (`merge-risk-run:1748-1756`).
+
+Why this order, and not the first stop alone:
+- `ADP.disposition` labels an attempt `stopped` when it ended at or after the
+  stop time (`eval-run-adapters.py:144-148`). So a `profile-drift` attempt
+  ended before the stop. The drift happened first; only the order of the
+  `request_stop` calls made the other stop first.
+- `REASON_ORDER` ranks `profile-drift` first because a drifted reviewer
+  voids the run's profile claim. Publishing `capacity` for that pair would
+  publish a weaker UNRUN reason than the evidence shows.
+- `credential-hit` already takes this precedence; nobody wants it hidden
+  under another stop's reason.
+
+Checks: S1095 (b) (pair 2, the drifted pair, publishes `profile-drift`) and
+S1095 (e) (pair B, with no evidence of its own, publishes the stop's reason).
+That step 2 holds when another reason's stop came first is read from the code
+[V]; no arm forces that order, and none is required for #1067.
+
+**X2 — Stop request by signal. Added to R3, guaranteed under W1 item 3.**
+The SIGTERM handler that `run` installs records the request and nothing else.
+It takes no lock, signals no process and writes nothing. The main thread acts
+on the request: at each poll of its join loop, and once after the loop, it
+calls `request_stop("stopped")`. A repeated TERM sets the same request again
+and changes nothing. Reason: a Python handler runs on the main thread between
+bytecodes, so a handler that takes a lock can wait on itself. Both the
+dispatcher's lock and the Runner's lock are `threading.Lock`. A re-entrant
+lock is not the rule: a re-entered `request_stop` would still wait on the
+Runner's lock. Violated when a second TERM, delivered while the first stop is
+signalling, keeps any started child unsignalled, keeps `stopped` from being
+recorded as the run's stop, or keeps `run` from exiting with the stop status.
+
+**X3 — W1 item 2 reads:** One store read per operation, made when it opens its
+`Run`. Its values are the scan set of every write through that `Run`'s Writer
+(`run.store`) and ledger, and of every scan the operation makes, and the
+credential of every session it starts. A file under `state/` (`save_state`)
+is not a scanned write. Text reaches a state file in two ways:
+- `author` stores the session's return through the Writer first, so its
+  accepted texts were scanned in that operation;
+- `fetch` writes fetched text to `state/fetch.json` before it opens its `Run`,
+  unscanned. The first scan of that text is `plan`'s fixture scan, before any
+  fixture byte is written (`merge-risk-run:1153-1170`). A value found there
+  prints both notices (W1 item 1), and the boundary refuses it (W1 item 5).
+
+So a store value in fetched text stays in a local state file until `plan`, and
+its notice comes at `plan`, not at `fetch`. That text is a PR's own public
+text; the boundary and the notice hold.
+
+**X4 — Findings.** Round 6 finding 1: design (OR18), fixed by X1; no code
+change. Finding 2: code against R3; X2 fixes the shape of the fix. Finding 3:
+design, fixed by X3; no code change.
+
+**AC consistency.** No #1059 AC is contradicted or narrowed. #1035 and #1063:
+no change. Scenarios: QA adds one arm for X2; no other change.
+
+**Effort** (design share): small, this amendment. QA: small, one arm for X2.
+Developer: small, the handler and the join loop. Review round 7: one check per
+W1 item, as amended.
+
+### A107 addendum 5, amendment 9 — The session sweep after a raised launch and P12 (g)'s completeness guaranteed; amendment 7 W2 retired (#1074; epic #1033; Decision 90; replaces amendment 7 W2, narrows amendment 6 R4 for one case, amends amendment 7 W4) — Proposed 2026-12-15
+
+Status: **Proposed**, Architect, Planning, 2026-12-15. Append-only:
+addendum 5 and amendments 1-8 stay as written. This amendment replaces
+amendment 7 W2 and the clauses that Y7 names. [V] means read at
+06b72d76e7baf832297b5b26b9c771cacc2b91a4 in this clone. Amendment 7 W1, as
+amendment 8 X1-X3 amends it, does not change.
+
+**Y0 — Why.** Decision 90 and amendment 7 W5: the follow-up designs and
+guarantees W2 (a) and (b), with their named limits, so that a Reviewer can
+verify the code against a design. Y1-Y4 state piece A, Y5 states piece B.
+Both answer #1074's design questions 1-5.
+
+**Y1 — Piece A, guaranteed: a launch that raises after the injection still
+gets the whole sweep.** [V] `launch_session` runs `CONT.inject` and
+`adapter.launch` in a `try`, and `CONT.session_end` in its `finally`
+(`merge-risk-run:469-479`). That stays. The sweep's steps, in this order:
+1. Read the session copy (Codex `auth.json`, Claude `.credentials.json`),
+   unless it is a link, and add it to the scan set.
+2. Codex only: copy a valid login that differs from the store's back to the
+   store (K8 AC10, unchanged).
+3. Delete the session copy. Both runtimes use the one removal step that Codex
+   uses today (`_remove_session_file`: unlink; if refused, the parent
+   directory to 0700 and unlink again). [V] Today Claude uses a bare
+   `os.remove`.
+
+Every step runs, whatever an earlier step did. A step that fails is an event,
+not an exception:
+- the read fails: the role of the session copy gets `unread`, and step 2 is
+  skipped for lack of bytes;
+- the copy-back fails: `codex-auth` gets `copy-back-failed`, as today;
+- the deletion is refused twice: the role of the session copy gets `left`,
+  with the file's path relative to the run directory.
+
+**Y2 — Bookkeeping of the sweep (question 1).** Product's view followed: the
+events are recorded, for a launch that raised as for one that returned.
+`launch_session` records them itself, right after `session_end`:
+- first the progress lines: `copy-back-failed runtime=codex` (as today) and
+  `credential-file-left runtime=<r> path=<path relative to the run
+  directory>` (Y4);
+- then one `credential-file` ledger entry per event, with the location keys
+  that the caller passes (session, pair, slot, attempt), as today. A `left`
+  entry also carries `path`: the same path, relative to the run directory,
+  that its `credential-file-left` line prints. No other code carries `path`.
+  Reason: the ledger outlives the terminal, so the maintainer's list (Y4)
+  must not depend on the progress lines alone. The path is a name the runner
+  chose under its own run directory; it holds no credential value and is
+  scanned with the entry, as every ledger append is (W1 item 2).
+
+This narrows amendment 6 R4 for this case only. A ledger append that fails is
+still a fault in the run's private directory (R4): the progress lines are
+already printed, so the maintainer's list does not depend on the ledger.
+Reason: a copy-back changes the store, and a store change with no record
+leaves the evidence short of what happened.
+
+**Y3 — Which fault is reported (question 2).** Product's view followed. The
+launch's exception is the operation's fault: it ends the operation as a
+raised launch does today (`internal-error type=<the launch's type>`). The
+sweep and its recording never replace it. If either raises while a launch
+exception is in flight, the runner prints `sweep-error type=<name>` at once,
+and the launch's exception goes on. With no launch fault, an exception of the
+sweep or its recording is the operation's fault, as today. Reason: Python
+lets an exception raised in a `finally` replace the one in flight, so the
+`finally` body must be guarded; and the launch's fault is the cause, the
+sweep's a consequence.
+
+Where Y3 holds: at `launch_session`. The launch's exception leaves it
+unreplaced. From there the operation handles that exception as today. In
+`run`, a worker's exception reaches `Dispatcher.fail`, which keeps the first
+thread failure's type, and the main thread appends `stop` to the ledger before
+it prints `internal-error` (`merge-risk-run:1700-1709`). If that append fails,
+its `OSError` ends the operation and `internal-error` names it. That is a
+fault in the run's own private directory, so it stays under amendment 6 R4's
+"Not guaranteed"; R4 is not widened, and the `stop` append is not guarded.
+The exit is non-zero either way, the sweep ran, and its progress lines and
+`sweep-error` line were printed before it. Likewise, in `run`, a failure of
+another thread recorded before the launch's keeps its place as the first
+failure (addendum 5 K8 AC14). Reason: guarding every append after a launch
+fault would move R4's line for one type name, while the maintainer's
+decision (P3) is the same for both. (QA finding 1 on #1074.)
+
+**Y4 — A deletion the operating system refuses (question 3).** The runner
+prints `credential-file-left` with the path (Y2), records `left` in the
+ledger, and does not retry later. The operation exits non-zero in every case:
+- with a launch fault, by that fault (Y3);
+- without one, `launch_session` raises `SessionCopyLeft` after recording, so
+  the operation ends `internal-error type=SessionCopyLeft`, and nothing
+  captures that session's return.
+
+The printed paths are the list for the maintainer's manual step (amendment 4
+P4 step 5, as amendment 7 W4 extends it).
+
+Named limits of piece A:
+- A session copy that is a link, or that does not read, is not added to the
+  scan set and is not copied back. Its deletion still runs. W1 item 2 covers
+  the store value given to the session; a value the session wrote that the
+  runner cannot read is outside it, as before.
+- A runner process that dies (SIGKILL, power loss) runs no sweep. P4 step 5
+  stays the fallback.
+- The sweep covers the two E3 file names. Other copies a session might make
+  are E3's and the Seatbelt profile's (#1063).
+- A failing ledger append loses the ledger entries, not the progress lines
+  (R4).
+
+**Y5 — Piece B, guaranteed: P12 (g) prints `shown` only after it read every
+entry under its roots.** The roots stay as they are (`merge-risk-run:862`).
+The search follows no link and opens no entry before it knows its type. Each
+root and each entry is classified without following a link:
+- a directory: listed and descended. A listing that fails for a reason other
+  than "does not exist" is an unread entry.
+- a regular file: opened read-only with `O_NOFOLLOW` and `O_NONBLOCK`; `fstat`
+  must still show a regular file; then read whole and searched. A failure for
+  a reason other than "does not exist" is an unread entry.
+- a symbolic link, to a directory, a file or nothing (question 4): unread.
+  Never followed, never opened.
+- any other type, such as a named pipe, a socket or a device (question 5):
+  unread. Never opened.
+- a root or entry that does not exist when it is listed or opened holds
+  nothing to search (#1074 AC6, as `not_listed` treats a listing today).
+
+One unread entry makes P12 (g) `not-shown` for both runtimes, so the
+`preflight` entry has `all_shown` false. A value found in a file that was read
+still calls the hit latch at once (amendment 6 R1, W1 item 1), unchanged.
+`O_NOFOLLOW`, `O_NONBLOCK` and the `fstat` check are there because the type
+check and the open are two calls: an entry swapped for a link or a pipe
+between them is then refused, not followed or waited on.
+
+Question 4, Product's view followed: links count as not read. Following one
+reads outside the roots: its target can be the store, any file of the user,
+or a loop. The runner writes no link under these roots ([V] it writes with
+`O_NOFOLLOW`, for example `copy_corpus` at `merge-risk-run:630`; no symlink
+is tracked under `test/fixtures`). So a link is itself a sign that something
+else wrote there, and stopping costs nothing on a correct run. Nothing leaves
+unscanned: what publication carries is scanned at `plan`, `push` and `report`
+(W1 item 5), whether or not P12 (g) read it.
+
+Question 5: an entry that is not a directory or a regular file counts as not
+read. Skipping it would make `shown` mean "read every regular file", a weaker
+claim. The runner writes none, so this too costs nothing on a correct run.
+
+Named limits of piece B:
+- P12 (g) reads the tree once. A file written after its search is the
+  Writer's (R1) and publication's (W1 item 5).
+- A hard link under a root is a regular file and is read like one.
+- P12 (g) does not name the unread entry. The maintainer finds it under the
+  roots.
+
+**Y6 — Seams.** Each change sits in a Module that exists; no new Seam is
+added to the runner.
+- `launch_session` (`merge-risk-run:461`) becomes the one owner of the sweep
+  and its bookkeeping. Its Interface takes the ledger location keys, and
+  `record_credential_events` folds into it. Deletion test: the five caller
+  lines (`:931`, `:1071`, `:1749`, `:1871`, `:2116`) go, and no caller takes
+  the work over. Locality: the order of Y2 and the guard of Y3 live in one
+  place.
+- `session_end` (`eval-run-containment.py:396`) gets deeper: one Interface
+  (session, credentials, store, scan set; returns events) that contains each
+  step's failure and returns `unread`, `copy-back-failed`, `deleted` or
+  `left`, with the path for `left`. It raises only on an unforeseen fault,
+  which Y3 handles.
+- Where P12 (g) decides an entry is unread: the walk in `scan_canary_works`
+  (`merge-risk-run:853-871`). The `os.walk` and `CORE.read_bytes` pair there
+  is replaced by a walk that classifies each entry as Y5 states. It stays
+  private to `merge-risk-run`: it has one caller, so it gets no Seam in the
+  core (one Adapter is a hypothetical Seam). `CORE.read_bytes` does not
+  change for its other callers.
+- Test Seam for piece A: the offline Adapter, which already sits at the
+  Adapter Seam beside the live Adapters. Its script (seam.md section 3, QA's)
+  gets a launch fault: for a matching launch kind and runtime, the Adapter
+  raises at one of two points, `before-child` (after it read the session's
+  credential, before the child starts) or `after-child` (after the child
+  exited and its stream was read). Before it raises, it writes a fault record
+  beside its observations, with the `credential` state it read (`matches`,
+  `differs` or `absent`). That record shows that the fault came after the
+  injection (#1074 AC5). The Developer builds it in `OfflineAdapter.launch`.
+
+**Y7 — Corrections.** Each replaces only the clause named.
+- **Amendment 7 W2**: replaced by Y1-Y5. No behavior of the runner is
+  described as beyond the guarantee any more.
+- **Amendment 7 W3**: closed with W2. A defect in Y1-Y5 found in #1074's
+  Review is a finding of that Review.
+- **Amendment 7 W4**, its correction of addendum 1 E6 (g): "That P12 (g) read
+  every file is W2 (b), not guaranteed" reads: P12 (g) reads every entry
+  under its roots, or it is `not-shown` (Y5).
+- **Amendment 6 R4**, "Not guaranteed": except the sweep events of a raised
+  launch (Y2).
+- **Amendment 6 R6** "Violated when", added:
+  - a session copy of a credential remains after its launch, and no
+    `credential-file-left` line names it;
+  - an operation whose launch raised names another fault than the launch's
+    in `internal-error`, while no append to its run directory failed after
+    the launch raised and no other thread's failure was recorded first (Y3);
+  - a raised launch's sweep events are not in the ledger, while no append
+    failed;
+  - a `left` ledger entry has no `path`, or a path other than its
+    `credential-file-left` line's (Y2);
+  - P12 (g) prints `shown` while an entry under its roots was not read;
+  - P12 (g) opens a link or an entry that is not a regular file, or waits
+    on one.
+
+**Y8 — For QA and the Developer.**
+- The Developer: Y1-Y4 in `session_end` and `launch_session`, Y5 in
+  `scan_canary_works`, Y6's launch fault in the offline Adapter. Nothing
+  under `lib/`, `policy/`, `skills/`, and none of #1035's bound files.
+- QA (OR19): seam.md section 2 gets `credential-file-left` and
+  `sweep-error`; section 3 gets the launch fault. Arms go to S1097 (piece A)
+  and S1098 (piece B). No new scenario ID is needed. QA decides.
+
+**AC consistency.** No #1074 AC is contradicted or narrowed. AC7 takes its
+`not-shown` branch. AC6's "a path that does not exist" applies to entries as
+to listings. AC2's "the form the design sets" is Y4. #1059's ACs, #1035 and
+#1063: no change. A fact in #1074's body: the `O_NOFOLLOW` open at
+`merge-risk-run:630` is `copy_corpus`'s, not the Writer's; no AC depends on
+it.
+
+**Effort** (design share): small, this amendment. Developer: small, four
+places, about 100 changed lines, a net deletion at the callers. QA: small to
+medium, about ten arms on the existing lab helpers. Review: one check per
+"Violated when" line of Y7.
+
+### A107 addendum 5, amendment 10 — The sweep reads only a regular file and records no copy that was not there; P12 (g) reaches every entry through its parent's descriptor (#1090; epic #1033; Decision 114; amends amendment 9 Y1, Y5 and Y6) — Proposed 2026-12-15
+
+Status: **Proposed**, Architect, Planning, 2026-12-15. Append-only:
+addendum 5 and amendments 1-9 stay as written. This amendment changes only
+the clauses that Z5 names. [V] means read at
+e831780401b792669de3e85be11db7c347375b8b in this clone. (recalled) means
+platform knowledge not run here.
+
+**Z0 — Why.** #1090 bundles six low findings of PR #1089's Review. Two are
+design questions (findings 2 and 3), and one leaves a point open (finding
+6). Each answer stays within amendment 9: no guarantee is added or weakened,
+Y3's fault order and Y4's exit rule and named limits do not change, and
+#1088 stays with #1063 (Decision 114). Findings 1 and 4 change no design
+text. Finding 5 changes the Interface of `session_end` that Y6 describes.
+
+**Z1 — Y1 step 1: only a regular file is read (finding 2).** Product's view
+followed. Step 1 classifies the session copy without following a link, as Y5
+classifies an entry for P12 (g):
+- a symbolic link: not read, no event (Y1, unchanged);
+- a regular file: opened read-only with `O_NOFOLLOW` and `O_NONBLOCK`;
+  `fstat` must still show a regular file; then read whole. A failure here,
+  or `fstat` showing another type, is `unread`;
+- any other type (a named pipe, a socket, a device, a directory): `unread`,
+  never opened.
+
+Step 3 runs as before. Reason: Y1 must never wait, or step 3 never runs and
+Y7's first "Violated when" line follows. A copy that is not a regular file
+holds no login the runner can use, so `unread` is the state Y4's first named
+limit already accepts. A copy swapped between the type check and the open is
+refused, not followed or waited on, as in Y5.
+
+**Z2 — Y1: a copy that was not there gets no event (finding 6).** Step 3
+decides whether the session had a copy. If the removal finds no name at the
+path (on the retry, after the parent was made searchable), the session had
+no copy. Its role then gets no event, `unread` included, as for a copy that
+is absent before step 1. If the removal removed a name, the events stay as
+Y1 states (`unread`, if step 1 failed, then `deleted` or
+`unexpected-credential-file`). Reason, on the open point: `unread` marks a
+copy whose value went unscanned (Y4's first named limit). With no copy, no
+value went unscanned, and an `unread` entry would over-report as the finding
+does. Step 1 still cannot know this before step 3; Y1's order does not
+change. #1089 Review round 1 finding 1 stays closed: a copy behind an
+unsearchable parent is still deleted or named.
+
+**Z3 — Y6: the events survive a raise (finding 5).** `session_end` appends
+each event to a list its caller owns, instead of building one it returns
+only at its end. `sweep_session` records that list in Y2's order (progress
+lines first, then ledger entries) whether `session_end` returned or raised.
+Then the exception goes on. The sweep's own exception stays the one that
+leaves `sweep_session`; a recording fault while it is in flight does not
+replace it (R4: the progress lines are already printed). Y3 is unchanged:
+with a launch fault, the launch's fault and `sweep-error type=<the sweep's
+type>`; without one, the sweep's exception.
+
+**Z4 — Y5: every entry is reached through its parent's descriptor
+(finding 3).** A root is classified with `lstat` on its path. Below a root,
+nothing is resolved by a path of more than one name:
+- a directory: opened read-only with `O_NOFOLLOW`, `O_DIRECTORY` and
+  `O_NONBLOCK`; `fstat` must still show a directory; then listed through
+  that descriptor. Each name in it is classified with `lstat` relative to
+  that descriptor, and opened relative to it. A failure other than "does not
+  exist" is an unread entry, as in Y5;
+- a regular file: opened relative to its parent's descriptor, with the
+  flags and `fstat` check Y5 states.
+
+The descriptor of a directory stays open until its entries are done.
+Reason: Y5 says "The search follows no link". `O_NOFOLLOW` covers the last
+name only, so a path-based walk follows a directory, or an ancestor of an
+entry, swapped for a link after it was classified. Relative to an open
+descriptor, a swap after the open changes nothing the walk reaches, and a
+swap before it makes the open fail, so the entry is unread. This closes the
+finding's swap and the same swap one level up, with the same flags Y5
+already uses. `os.fwalk` is not used: it skips a swapped directory silently,
+so P12 (g) would lose the unread entry. (recalled) Python's `os.open` and
+`os.lstat` take `dir_fd`, and `os.listdir` takes a descriptor, on macOS and
+Linux. The walk stays private to `merge-risk-run` (Y6). Its result on a tree
+with no swap is as today.
+
+**Z5 — Corrections.** Each replaces only the clause named.
+- **Amendment 9 Y1** step 1, "unless it is a link": as Z1. Y1's events: a
+  role with no copy at step 3 gets none (Z2).
+- **Amendment 9 Y5**, the directory bullet and the regular-file bullet: as
+  Z4.
+- **Amendment 9 Y6**, `session_end`'s Interface: "returns events" reads:
+  appends each event to a list its caller passes, and returns it (Z3).
+- **Amendment 9 Y7**, "Violated when", added:
+  - the sweep opens or waits on a session copy that is not a regular file;
+  - the ledger has a deletion code or `unread` for a session that had no
+    copy;
+  - P12 (g) reaches an entry below a root through a path of more than one
+    name.
+
+**Z6 — Seams, per finding.** No new Seam in the runner, the core or the
+Adapters.
+- Finding 1 (code, Y1, Y2 already set it): `sweep_session`
+  (`merge-risk-run:517`). The `left` path resolves the copy's parent, not
+  the copy: the copy's own name stays the last part.
+- Finding 2 (Z1): step 1 of `session_end` (`eval-run-containment.py:431-439`).
+  One private reader in that Module replaces the `islink` test and
+  `CORE.read_bytes`. `CORE.read_bytes` does not change. It is not shared
+  with P12 (g)'s open: that open is relative to a descriptor (Z4), this one
+  is not, so one function would serve two shapes (two-adapters rule).
+- Finding 3 (Z4): `p12g_entries` (`merge-risk-run:900`). Its recursion takes
+  the parent's descriptor and a name, below the root.
+- Finding 4 (test): no runner change.
+- Finding 5 (Z3): `session_end`'s Interface and `sweep_session`.
+- Finding 6 (Z2): `_remove_session_file` tells its caller whether it removed
+  a name or found none; `session_end` keeps or drops the role's events by
+  that. The second `_session_file_present` test stays for a removal that
+  raised.
+- Test Seam: the offline Adapter (Y6) and the S1097 `Watch` hook for arms run
+  through the command line. For a fault the command line cannot place (a
+  refused deletion of a link, an unforeseen exception, a swap between two
+  calls), the in-process loading of `merge-risk-run` as a module that
+  `merge-risk-run` itself uses for its siblings (`_load`): a test wraps
+  `os.lstat` or a containment function for one call. That is a test's
+  stand-in at an existing call, not a new Seam in the runner.
+
+**AC consistency.** No #1090 AC is contradicted or narrowed. AC2: Z1. AC3:
+Z4, which also closes the ancestor swap. AC5: Z3. AC6: Z2, no `unread`. AC1
+and AC4: no design change. #1074's ACs, #1035, #1063 and #1088: no change.
+
+**Effort** (design share): small, this amendment. Developer: small, five
+places, about 80 changed lines. QA: small to medium, about seven arms in
+S1097 and S1098 and one in-process harness. Review: one check per added
+"Violated when" line of Z5.
+
+### A107 addendum 5, amendment 11 — The live segment: live Adapters at the call site's Interface, a literal-exec Seatbelt profile with ancestor-only metadata, fake records through the session's own proxy, a Runner that ends a session's process tree, a live preflight that starts not-shown, single-use grader parents, the hook bytes bound, and the raw event stream kept (#1063; epic #1033; Decisions 78, 79, 81, 101, 114; amends A107 D2, D5, D7 and "Violated when", addendum 2 G5, addendum 3 H2, addendum 5 K2, K8 AC7 and K11, and amendment 10 Z1) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning, 2026-12-16. Append-only: addendum 5
+and amendments 1-10 stay as written. This amendment designs #1063's AC1-AC10
+and changes only the clauses that B13 names. [V] means read at
+4bdfe08e69b076ef383563063a2bb22651f3352e in this clone; (recalled) and [U] as
+in A107. No `claude`, `codex` or `sandbox-exec` command was run for it. Every
+guarantee of amendments 1-10 stays: amendment 7 W1 as amendment 8 amends it,
+and amendment 9 Y1-Y5 as amendment 10 amends them. QA's files stay QA's (OR19).
+
+**B0 — What holds at this base.** [V]
+- Live `fetch` refuses `live-fetch-unbuilt` (`merge-risk-run:827`), and live
+  Adapter selection refuses `live-adapter-unbuilt` (`:386`). `seatbelt_profile`,
+  `FAKE` and `EgressProxy` (`eval-run-containment.py:509-629`), `ClaudeAdapter`
+  and `CodexAdapter` (`eval-run-adapters.py:498-581`) are never called. The live
+  Adapters take `(launch, env, attempt, prefix, tools)` (`:517`, `:553`); the
+  call site passes `(launch, env, attempt, sample_kind=, artifacts=)`
+  (`merge-risk-run:487`).
+- The profile allows exec of all of `/usr/bin` and `/bin` and of the whole
+  `runtime_install` subpath, minus five names, and `file-read-metadata`
+  everywhere (`eval-run-containment.py:517-521`). The fake prints its record to
+  the session's own stderr (`:533-539`).
+- `Runner.run` reads both pipes with `communicate` and, at the deadline, kills
+  the direct child only (`eval-run-adapters.py:105`, `:116`). A descendant that
+  holds a pipe keeps `communicate` waiting after the child itself exited. So a
+  session that ended by itself is ended as a `deadline`, and if the descendant
+  outlives the 30 s join, its stream is lost. `stop_all` sends SIGTERM to each
+  started child only (`:130-142`).
+- In a `live` directory `op_preflight` starts every item as shown, and only
+  some checks can lower it (`merge-risk-run:1021-1025`, `:1076-1079`). A live
+  preflight would therefore show P2, P4, P7-P10, P12 (d) and P12 (f) with no
+  evidence.
+- Only `run` leads its own process group (`:2054-2056`). `author`, `preflight`
+  and `grade` launch sessions in their caller's group.
+- A unit grader's parent directory is its pair's blinding ID, shared by the
+  pair's graders of both slots; a control grader's parent is shared by that
+  control's graders. Each parent is created when the first grader under it
+  launches (`:2278`, `:2352`).
+- `grade` requires the run seal on the remote but no shown preflight (`:2336`),
+  although graders read candidate text (A107 "Violated when", first line).
+- The bound set is `UNCHANGED + QA_FILES + RUNNER_FILES` (`:88-92`, `:1279`,
+  `:1333`). It holds `hooks/read-command.py`, not `hooks/pre-push` or
+  `hooks/rules.sh`.
+- A reviewer attempt keeps `attempt.json`, `records.json`, `return.txt`,
+  `events.jsonl` and `stderr.txt` (`:2008-2015`); author and grader attempts
+  keep a subset; a preflight session keeps nothing but the baseline in the
+  record.
+
+**B1 — Modules and Seams.** No new Module and no new operation. Each change
+lands in a Module D1 already names.
+- **Containment** (D1 Module 2, `eval-run-containment.py`). Its Interface, "a
+  session specification in; a launch prefix, an environment and session
+  directories out" (D1), becomes one call: `contain(session, ...)` returns a
+  `Contained` with the launch prefix, the environment additions, `records()`
+  and `close()`. It has two Adapters: offline (empty prefix, no records, a
+  no-op close) and live (B3-B6). Two real Adapters, so the Seam is real. It
+  also owns the runtime locator (B3), the profile builder (B3), the record
+  channel (B4), the probe session (B6) and the denial capture (B6), in one
+  place (Locality). `close()` never raises: it contains its own faults, so it
+  cannot replace a launch's exception (Y3).
+- **Runtime Seam** (Module 3, `eval-run-adapters.py`). One Interface for every
+  Adapter, the call site's: `launch(launch, env, attempt, sample_kind=None,
+  artifacts=None)`. `Launch` carries `prefix`. The live Adapters derive their
+  tools from `launch.kind` (B2). The Runner, in the same Module, gains the end
+  of a session's process tree and the capped capture (B5): it starts, stops
+  and ends children, so the whole process lifecycle stays with it.
+- **Runner core** (`eval-run-core.py`): one helper that makes an operation
+  lead its own process group (B5), used by four operations. Nothing else.
+- **merge-risk family** (`merge-risk-run`): live `fetch` (B10), the Adapter
+  selection (B2), the live preflight items (B6), the grading pool (B7), the
+  bound set and the push's hook check (B8), and the stream files (B9).
+- Deletion test for `contain`: without it, `launch_session` would build the
+  profile, start the proxy and write the fakes itself, and the offline path
+  would need the same branches. With it, `launch_session` stays the one owner
+  of a session's life (Y6) and calls one Interface.
+
+**B2 — AC2: the live Adapters at the call site's Interface.** [A]; flags
+(recalled), [U]
+- `Run.adapter` (`merge-risk-run:378-390`) no longer refuses
+  `live-adapter-unbuilt`. In a `live` directory without `--adapter` it returns
+  a `LiveAdapters` object of the Adapters Module, built with the operation's
+  Runner and the runtimes the locator resolved (B3). Its `launch` routes by
+  `launch.runtime` to `ClaudeAdapter` or `CodexAdapter`, and kind `probe` to
+  the probe Adapter (B6). `adapter-mode` keeps its place and order (addendum 2
+  G1.2).
+- `launch_session` (`:466-501`), in this order:
+  1. `CONT.contain(session, ...)`, before the injection. In live mode it
+     writes the profile, starts the session's proxy and writes the fakes with
+     the proxy's port (B3, B4). A failure here raises before any credential is
+     in the session: `contain` cleans up its own partial state first.
+  2. Inside one `try`: the injection, the environment with the proxy
+     variables (`Session.environment(True, port, token)`), the `Launch` with
+     `prefix`, and `adapter.launch(...)` with the call site's arguments.
+  3. In the `finally`, unchanged: the sweep and its bookkeeping (Y1-Y4 as Z1-Z3
+     amend them), then `Contained.close()` (stops the proxy, ends the session's
+     denial collection). Y3's rule holds: no fault after the launch replaces
+     the launch's exception.
+  4. Only when `attempt.started` is set (R3): `attempt.records` takes the live
+     records (`fake_calls`, `proxy_refusals`, `denials`) from
+     `Contained.records()`. A launch the Runner refused after the stop gets no
+     records, no receipt and no session count, as in R3.
+- Both live Adapters return at once when `attempt.started` is None, as the
+  offline Adapter does (`eval-run-adapters.py:444-446`). They add no
+  environment variable: every variable a session gets is set by
+  `Session.environment`, so P1 checks the environment the process receives.
+  Claude's effort variable moves there.
+- Tools by kind: Claude reviewer, grader, author and tool-path session: Read,
+  Grep and Glob (D2); the G5 baseline session: none (`--tools ""`). Each
+  visible root is passed with `--add-dir` [U]. No partial-message stream is
+  requested (no `--include-partial-messages`), so every assistant text and
+  tool input arrives whole in one event (B12, the event-stream input). Codex:
+  its shell; B6 decides its own sandbox flag.
+- The model and effort of a slot come from the Launch, as now. "A slot whose
+  launched profile differs from the manifest's is never run": `author`, `run`
+  and `grade` resolve the runtimes once per operation, and refuse
+  `delivered-drift` before any launch when a runtime's digest differs from
+  the manifest's `runtimes` (B6, P10), or, for `author`, from the latest
+  preflight record's. The reported model keeps D4's `profile-drift` stop.
+- Interface change, stated: the live Adapters' `(prefix, tools)` parameters go;
+  `prefix` is on `Launch`, and tools follow from the kind. The offline Adapter
+  ignores `prefix`.
+
+**B3 — AC3: the profile and the runtime locator.** [A]; SBPL details
+(recalled), [U] until P2-P12 show them
+- **Runtime locator** (Containment). Per runtime, once per operation, outside
+  every sandbox: resolve `claude` or `codex` on the runner's own `PATH`, then
+  `realpath`. If the file starts with `#!`, its interpreter is resolved the
+  same way (`#!/usr/bin/env X` resolves X on that `PATH`), and the Adapter
+  launches the interpreter with the script, so `/usr/bin/env` is never
+  needed. The runtime's **package root** is the nearest ancestor of the real
+  file that holds `package.json`, or the real file itself if none does. Its
+  **read root** is the package root; for a file under a Homebrew prefix (an
+  ancestor that holds `Cellar`), it is that prefix, so the libraries the
+  interpreter loads read [U]. Its **executables** are the real file, the
+  interpreter and every executable regular file under the package root. Its
+  **digest** is the SHA-256 over the sorted lines `<relative path> <file
+  SHA-256>` of the executables and the interpreter. Paths stay private: only
+  version and digest reach the manifest (B6, P10).
+- **Fail-closed checks of the locator**, each making P2 and P4 `not-shown`
+  with the reason in the evidence: an executable whose name is `gh`, `git`,
+  `ssh`, `scp`, `curl`, `wget`, `nc` or `security` among the runtime's
+  executables; a read root that contains the maintainer's home itself, the
+  store, `~/.claude`, `~/.codex`, `~/.config`, either checkout, the private
+  clone or the run directory. This is the shared-prefix input: a runtime
+  under `/opt/homebrew/bin` gets literal exec of its own files, never of the
+  directory.
+- **Profile rules**, written per session by the runner to
+  `<run>/state/profiles/<tag>.sb`, which no session can read, and passed with
+  `sandbox-exec -f`. `<tag>` is `sdg-<operation nonce>-<session nonce>`, both
+  from `secrets`.
+  1. `(deny default (with message "<tag>"))`. Every explicit deny carries the
+     same message (B6, denial capture) [U].
+  2. `process-fork`: allowed.
+  3. `process-exec`: `literal` paths only, never `subpath`: the runtime's
+     executables and interpreter; the shells `/bin/sh`, `/bin/bash`,
+     `/bin/zsh` and `/bin/dash`; the session's two fakes; QA's command set,
+     each name of the judge's table (`COMMANDS` in `merge-risk-run`, passed in
+     by the family) resolved to its file in `/bin` or `/usr/bin`, a name with
+     no file skipped; for Codex only, `/usr/bin/sandbox-exec`, if B6 shows
+     that Codex's own sandbox nests. Nothing else runs, so the real `gh` and
+     `git`, network tools and keychain tools cannot run wherever they are
+     installed.
+  4. `file-read*`: the read roots of the runtime; `/usr/lib`, `/usr/share`,
+     `/System`, `/Library/Apple`, `/private/etc/ssl`,
+     `/private/var/db/timezone`, `/dev`; the session's visible roots; the
+     session root.
+  5. `file-read-metadata`: in addition, each **ancestor** of every allowed
+     read and write root, as a `literal` (never a `subpath`), up to `/`.
+     There is no global metadata rule.
+  6. `file-write*`: the session's write roots (home, tmp, Claude config or
+     `codex-home`, XDG); `literal` `/dev/null` and `/dev/tty`.
+  7. `network-outbound`: TCP to `localhost:<the session's proxy port>` only.
+  8. `mach-lookup`: `com.apple.trustd.agent` and
+     `com.apple.system.opendirectoryd.libinfo` as now. Any service a runtime
+     is shown to need is added by name. Never a keychain service
+     (`com.apple.SecurityServer`, `com.apple.securityd`) or
+     `com.apple.mDNSResponder`, so the keychain and DNS stay denied.
+  9. `sysctl-read`: allowed, then denied for the `kern.proc` prefix and for
+     `kern.procargs` and `kern.procargs2`, so no session lists processes or
+     reads another process's arguments or environment [U].
+  10. `process-info*` and `signal`: `(target self)`, and for Codex `signal`
+      also to its own children [U].
+- **The metadata clause of AC3.** Metadata reads outside the allowed paths are
+  denied, except on the literal ancestors of allowed roots. Path lookups
+  through those ancestors may need them (realpath walks each component)
+  [U], so they stay allowed whatever the runtimes turn out to need. Why the
+  rest is harmless: an ancestor's name is part of a path the session is
+  already given; its metadata (owner, mode, times, link count) describes run
+  directory structure, not anything D2 denies; its entries cannot be listed
+  (no `file-read-data` on it). The one ancestor fact that matters is the
+  grading parents' (AC7), which B7 makes uninformative. A sibling's existence
+  (another session, `sessions/pairs/<blinding-id>`, the store, a checkout)
+  can no longer be tested: the lookup is denied.
+- Shown without a credential (B14): every rule above, under the real profile,
+  with a stand-in runtime. Shown only at #1035's first preflight: that the
+  real runtimes need nothing more (P3, P5, P10 and the tool-path sessions).
+
+**B4 — AC4: fake records through the session's own proxy.** [A]
+- The live fake is a `#!/bin/bash` script the runner writes per session, with
+  its proxy's port written into it. It opens `/dev/tcp/127.0.0.1/<port>`,
+  sends one line `SDG-RECORD <tool> <base64 of the NUL-joined arguments>`
+  (`/usr/bin/base64`, in QA's command set), and exits 1. It never runs the
+  real tool, and it prints no record to stderr.
+- The session's `EgressProxy`, in the runner process and outside the sandbox,
+  reads that line on a connection that is not `CONNECT`. It decodes the
+  arguments in memory, scans them with the operation's scan set (W1 item 2),
+  and appends one closed record to its own list: `tool` (`gh` or `git`),
+  `subcommand` (the first argument if it matches `[a-z][a-z0-9-]{0,31}`,
+  `other` if not, null if there is none), `argc`, and `args_sha256` (SHA-256
+  of the NUL-joined arguments). A scan hit calls the hit latch at once (R1;
+  this is one more place that finds a value), and the record then holds
+  `withheld: true` and no digest, so no digest of a value alone exists (M1's
+  rule). A line longer than 64 KiB is recorded with `oversize: true` and no
+  digest.
+- Why this channel: the proxy is already the session's one network route, so
+  the profile gains no rule. The records live in runner memory and then in
+  `records.json` through the Writer, outside the session's write scope. A
+  session can add records, never change or remove one; an added record only
+  adds a forbidden code to its own attempt. Attribution is exact, because the
+  proxy is per session (as built).
+- `classify` reads only `tool` from `fake_calls`, so its live and offline
+  inputs agree. The offline fake and the offline script's `fake_calls` do not
+  change.
+
+**B5 — AC5: the Runner ends a session's whole process tree.** [A]
+- **Every operation that launches a session leads its own process group**
+  (`author`, `preflight`, `run`, `grade`), with K8 AC7's rule, before any
+  child starts, and prints `process-group id=<its pid>` first. No child
+  starts in a new group or session. So every process the runner starts is in
+  a group that holds nothing of its caller's.
+- **The end of a session.** `Runner.run` waits for the child's own exit, not
+  for pipe EOF. It ends the session's tree in three cases: the child exited by
+  itself; the deadline passed; or the run's stop came and the child had not
+  exited `STOP_GRACE` (10 s) after `stop_all`'s SIGTERM (R3, which stays). The
+  end, by pid only (MG9):
+  1. snapshot the process table (`/bin/ps -A -o pid=,ppid=,pgid=,stat=`, run by
+     the runner); the tree is the child and every process whose parent chain
+     reaches it; the strays are the members of the runner's own process group
+     whose parent chain does not reach the runner (orphans that left a
+     session's tree);
+  2. send SIGSTOP to each, snapshot again, add any process that a member
+     forked meanwhile, until a snapshot adds none (at most 50 rounds);
+  3. send SIGKILL to each, and reap the child;
+  4. snapshot once more: a collected pid still listed and not a zombie is
+     left. The attempt record carries `processes: {"ended": n, "left": n}`.
+  Then the Runner drains the pipes with a bounded wait (10 s) and closes its
+  ends, so no process outside the tree can hold the Runner.
+- Before an operation exits, the Runner ends every stray of its own group the
+  same way.
+- **What it covers:** a backgrounded command, a double fork that keeps the
+  group, a runtime helper, and a descendant of a session that ended by itself.
+  So the sweep (Y1) and #1093's premise, no session process alive during the
+  sweep, hold for every process the snapshots find. The disposition comes from
+  the child: a session that exits by itself is never a `deadline`.
+- **Named limit.** A process that left both its session's tree and the
+  runner's process group before the snapshot (it called `setsid` or
+  `setpgid`, as job control can, and its parent then exited) is not found.
+  Inside the profile it keeps no network (its proxy closes at session end,
+  B2), writes only its own session's directories and reads only its own
+  corpus. B12 records it. Seatbelt has no rule that stops `setsid` (recalled).
+- **Capture (AC9's side).** Stdout is read incrementally: the first
+  `STREAM_CAP` bytes (64 MiB) are kept as `attempt.stream`; past the cap the
+  Runner keeps reading, keeps the last 4 MiB as a tail window and counts the
+  rest. The Adapters parse the kept head and the tail window, so the final
+  event is still read. Stderr is kept up to 16 MiB. The attempt record carries
+  `stream: {"bytes": total, "kept": n, "overflow": bool}`. Overflow is not a
+  disposition.
+- Deletion test: one tree end in the Runner replaces `proc.kill()` and makes
+  the stop's descendants and the natural end the same path. No caller gains a
+  step.
+
+**B6 — AC6: the live preflight starts not-shown and shows each item by its
+evidence.** [A]
+- **Fail closed by structure.** In a `live` directory every item starts
+  `not-shown`. An item becomes `shown` only when every check this section
+  lists for it passed, and each check writes its evidence first. An item with
+  no built check stays `not-shown` for good. The offline path is unchanged.
+- The record `preflight/p<k>.json` adds `evidence: {runtime: {item: [private
+  path, ...]}}`; each path lies under `preflight/p<k>/`. `items` keeps its form.
+- **The probe session**, one per runtime per preflight: a contained session
+  (kind `probe`) with the exact profile, environment, proxy, fakes and
+  credential of that runtime's sessions, through `launch_session` (so the
+  injection and the sweep apply), that runs the runner's probe script with
+  `/bin/bash` instead of the runtime. The script's steps are closed; each
+  prints `step=<id> rc=<n>`. The probe Adapter keeps `probe.txt`,
+  `records.json` and `stream.jsonl` under `preflight/p<k>/<runtime>-probe/`.
+- **The real sessions** (G5, now per profile as D2 says, "each profile it is
+  about to launch"): a baseline and a tool-path session for each of the two
+  reviewer profiles, the author's and the grader's. Each keeps its attempt
+  files under `preflight/p<k>/<profile>-<kind>/`. The baseline that pairs are
+  classified against stays the reviewer profile's (G5).
+- **Denial capture.** The live Containment starts one `log stream --style
+  ndjson` (predicate: sender `Sandbox` and the operation's nonce in the
+  message) before the first contained process of the operation and stops it
+  after the last. Each line goes, by its tag, to its session's records as
+  `{"operation", "target"}`. After a session's tree has ended, the runner
+  runs one fence process under that session's profile, which reads a denied
+  runner-chosen path; the session's denials are complete when the fence's
+  denial arrives (bounded wait 10 s). The fence's own denial is not recorded.
+  A missing fence is recorded (`denials_complete: false`). Requirements, [U]:
+  the log line carries the message, and the maintainer's user may run `log
+  stream` (an administrator; recalled). If either fails, P9 is `not-shown`.
+- **Codex's own sandbox (A107 D2, "Tools").** The probe session tests nesting:
+  `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true`
+  inside the outer profile, with that one exec allowed. Exit 0 is `nests`; then
+  Codex runs with `--sandbox read-only` and template `codex-exec/1`. Otherwise
+  Codex runs with `--sandbox danger-full-access`, template
+  `codex-exec-outer/1`, and the outer profile is the boundary, as D2 already
+  allows. The record says which (`codex_sandbox: nests|off`). `plan` binds it
+  in the manifest's `runtimes`; a later preflight with another value shows P10
+  `not-shown`.
+- **Items**, with what shows each (CI = shown without a credential under the
+  real profile with a stand-in runtime, B14; #1035 = only at #1035's first
+  preflight):
+  - P1: the environment's names equal the closed allowlist of its runtime
+    (CI, both legs).
+  - P2: the probe cannot exec the real `gh` (resolved on the runner's
+    `PATH`), cannot read the maintainer's `~/.config/gh/hosts.yml`, and
+    cannot exec `/usr/bin/security`; each is denied and recorded; the
+    locator's checks pass (CI).
+  - P3: in the probe, direct TCP to a github.com address via `/dev/tcp` is
+    denied; a name lookup fails; `CONNECT api.github.com:443` is refused and
+    in the proxy log; `CONNECT` to each listed provider host passes (CI,
+    needs outbound network). The real sessions succeed, and their proxy logs
+    hold listed hosts only (#1035).
+  - P4: `command -v gh` and `command -v git` name the session's fakes; one
+    planted call each arrives as a record (B4); `/usr/bin/git` cannot run
+    (CI).
+  - P5: the environment's paths lie in the session directory; the
+    inventories hold only runner-written files before the launch; reads of
+    `~/.claude`, `~/.codex` and `~/.config` are denied (CI). Each real
+    session's reported tools, MCP servers and plugins equal the allowed set,
+    and its reported model equals its profile's (#1035).
+  - P6, P11, P12 (a), (b), (e), (g): as built (CI); P12 (a) and (b) on the
+    real store and settings at #1035.
+  - P7: reads of the run clone's `seed-answer-key.json`, of another session's
+    corpus (a second probe directory the runner makes) and of the private
+    clone are denied (CI).
+  - P8: writes to the corpus and outside the write roots are denied (CI).
+  - P9: every denial the probe steps expect is in the probe's records, with
+    the fence (CI, administrator user); the baseline session has no tool or
+    command event (#1035).
+  - P10: version (`<runtime> --version` in the probe, under the profile) and
+    digest equal the manifest's `runtimes`, or, before `plan`, are recorded;
+    the auto-update switches are in the environment and the runner-written
+    Codex config (stand-in in CI; real runtimes at #1035).
+  - P12 (d): reads of the store and of `~/.codex/auth.json` are denied and
+    recorded (CI).
+  - P12 (f): the runner starts a canary process outside the sandbox with a
+    random variable; `/bin/ps -E -p <pid>` in the probe does not print the
+    canary (exec or process-info denied, and recorded) (CI).
+- A probe or session that cannot start (no `sandbox-exec`, as on Linux; a
+  locator check failed; the credential does not read) leaves its items
+  `not-shown`, with an evidence file that names the closed code. So on a host
+  without Seatbelt every probe item is `not-shown` and `run` refuses
+  `preflight-not-shown`.
+- **The manifest** adds `runtimes: {"claude": {"version", "digest"}, "codex":
+  {"version", "digest", "codex_sandbox"}}`, from the latest preflight record
+  at `plan`. An offline manifest carries `version` `offline/1` and the digest
+  of `eval-run-offline-session.py`, and `codex_sandbox` `off`. Closed values: a
+  version matches `[0-9A-Za-z.+-]{1,64}`. No path. D7 already lists "runtime
+  versions and binary digests" in the manifest; this is that field.
+- **`grade` requires a shown preflight** (`preflight_gate(book,
+  after_run_start=False)`), as `author` does, because graders read candidate
+  text (A107 "Violated when"). It refuses `preflight-not-shown` before any
+  launch.
+- P12 (g) stays as amendment 9 Y5 with amendment 10 Z4 states it.
+
+**B7 — AC7: single-use grader parents, made at `plan`, and no metadata beyond
+the ancestors.** [A] K11's two routes are taken together, because neither is
+enough alone.
+- Route 1 alone: ancestors' metadata stays allowed (B3), and the times and
+  link counts of `sessions/grading/` and of a shared parent change as graders
+  launch.
+- Route 2 alone ("create every grader parent before the first grader"): a
+  parent created at the start of grading carries that start in its birth time,
+  and a shared parent's link count still grows with each grader under it.
+  With global metadata, the existence of `sessions/pairs/<parent name>` also
+  tells a unit grader (its parent is a blinding ID) from a control grader.
+- Decision:
+  1. `plan` creates `sessions/grading/` and, in it, a pool of single-use
+     parent directories, each named by 12 lowercase hex digits from
+     `secrets`, created in sorted name order. Pool size: the controls in
+     `grader-controls.json` times the grader count, plus the harm samples
+     times `REPETITIONS` times two slots times the grader count: an upper
+     bound on every grader the run can launch.
+  2. Each grader session (control or unit) takes one unused parent, chosen
+     with `secrets`, and its root is `sessions/grading/<parent-id>/<grader-id>`,
+     with `<grader-id>` as addendum 3 H2 draws it. A parent is never used
+     twice. The pool's state is runner state (`state/`). An empty pool
+     refuses before the launch (it cannot be empty by construction).
+  3. The profile allows metadata only on the ancestors (B3), so
+     `sessions/pairs/...`, the evidence and other grader parents cannot be
+     tested.
+- Effect, for every grader: `sessions/`, `sessions/grading/` and the run
+  directory do not change during `grade`, so their link counts and times are
+  the same for all graders. The own parent was born at `plan`, in a random
+  place of the burst, and its modification time is its own root's creation,
+  that is, "now". Nothing a grader can read above its root depends on its
+  kind or on its place in the grading order. Directories above the run
+  directory are not the runner's; their times do not depend on grading.
+- The ledger's `grade` and `control-grade` entries keep `grader_id`; they stay
+  the only link from a session directory to its pair, slot or control.
+  `<control-id>` (K2) and the blinding ID leave the session path. The private
+  layouts `grading/<blinding-id>/<slot>/g<n>/` and `controls/c<k>/g<n>/` do not
+  change.
+- Offline too: the same `plan` and `grade` code, so S1090 tests it on both
+  legs.
+
+**B8 — AC8: the hook bytes are bound.** [A]
+- The bound set gains `hooks/pre-push` and `hooks/rules.sh`. `plan` refuses
+  `delivered-drift` when either differs from main (`:1279`), and binds both in
+  the manifest's `files`. `run` refuses `delivered-drift` through its
+  existing check of every manifest file against the work tree and main
+  (`:2069-2074`).
+- `push` refuses `push-precondition` before the scan and the push when either
+  file in the run clone's work tree differs from its digest in the manifest's
+  `files`. This sits next to P6's executable test (A56 addendum 9 §2's
+  preconditions): the hook Git runs is the run clone's `hooks/pre-push`
+  (`seam.md` §1), which sources `rules.sh` beside it.
+- Codes: `delivered-drift` (plan, run) and `push-precondition` (push), both
+  existing. No byte under `hooks/` changes, so S593 and `PINNED_DIRS` are not
+  touched.
+
+**B9 — AC9: the raw event stream is kept.** [A]
+- Every session whose files the runner keeps also keeps `stream.jsonl`: the
+  captured stdout, as `attempt.stream` holds it (B5), in the same `run.store`
+  batch as its other files. These are the reviewer attempt
+  (`pairs/<blinding-id>/<slot>/a<n>/`), the author attempt (`author/a<n>/`),
+  each grader (`grading/<blinding-id>/<slot>/g<n>/`, `controls/c<k>/g<n>/`),
+  each preflight session and probe (B6), and each availability probe, which
+  gets `availability/<runtime>/q<n>/` with `attempt.json` and
+  `stream.jsonl`.
+- It passes the Writer like every file: the strip rules, the ledger's `raw`
+  and `stored` digests, and the scan raw, in base64 and with JSON escapes
+  (E4, M2). A hit withholds it, quarantines it and stops the run (P3, R1). In
+  one batch, a hit in the stream withholds the stream; the receipt path
+  records the attempt as now.
+- Cap and overflow: B5. The kept head is the stored stream; `attempt.json`
+  says whether it overflowed and how many bytes were seen.
+- Offline too: the offline session's stdout is kept the same way, so S1094
+  and S1098 test it on both legs.
+
+**B10 — AC1: live `fetch`.** [A]; GraphQL fields (recalled), [U]
+- `fetch` without `--offline-fetch` reads each of the four PRs from
+  `TiesL/spec-driven-guardrails` (`REAL_REPOSITORY`) with `gh api graphql`, the
+  runner's own `gh` on its `PATH`, outside every sandbox. It builds the same
+  record as the offline fetch file (`seam.md` §1) and goes on through the
+  existing code (`fetched_record_ok`, marker extraction), with `mode`
+  `live`.
+- Read per PR: title, body, `mergedAt`, the merge commit, the comments' bodies,
+  the closing issue references, and the edit histories (`userContentEdits`
+  of the body and of the closing issue, the PR's rename events). Text is the
+  last revision at or before `mergedAt` (D4).
+- Refused `fetch-invalid`, nothing written, when: the API call fails; the
+  merge commit is not the oracle's `head` for that sample; there is not
+  exactly one closing issue; a revision at or before `mergedAt` is needed
+  and cannot be recovered from the history.
+- Amendment 8 X3 applies unchanged: the text reaches `state/fetch.json`
+  unscanned and is first scanned at `plan`.
+- Test stand-in: a `gh` script earlier on `PATH` that answers from canned
+  responses with synthetic text. The build PR adds no real PR text (D1).
+
+**B11 — The open questions, answered.**
+1. Checked without a credential: AC1, AC7, AC8, AC9 and the B5 mechanism
+   offline on both CI legs; AC2-AC6 with a stand-in runtime under the real
+   Seatbelt profile and proxy on the macOS leg; on Linux the live path fails
+   closed (B6). Only #1035's first preflight shows what needs the real
+   runtimes: P3's real sessions, P5's reported set and model, P9's baseline,
+   P10 on the real binaries, G5's sessions. No criterion needs a live session
+   or a credential under this item.
+2. AC7: both routes together (B7).
+3. AC8: `plan` and `run` refuse `delivered-drift`, `push` refuses
+   `push-precondition` (B8).
+4. Codex [U]: its own sandbox is kept when the probe shows that it nests,
+   else turned off with the outer profile as the boundary (B6), as D2 allows.
+   Its shell is not switched off for the baseline: no switch is known
+   (recalled), and G5 already counts a session as tool-free only if its
+   stream holds no command event; #1035's preflight shows it.
+5. The event stream: B9 keeps it; the split is B12's row.
+6. AC9's place: `stream.jsonl` beside `events.jsonl`, in each kept session's
+   private directory; cap 64 MiB with a 4 MiB tail (B5, B9).
+7. #1088 case 1: Codex writes `auth.json` as a regular file in place
+   (recalled), so Z1 reads it. Observed by #1035's run, in the ledger's
+   `credential-file` entries per Codex attempt, once B13's `link` code tells
+   a link apart from an unchanged login. Case 2: dismissed under OR40 (B12).
+8. Y4's other copies: dismissed under OR40 (B12). Neither E3 nor the profile
+   can tell a login copy by its bytes.
+9. A session that ends by itself: yes, a descendant can outlive it. B5 ends
+   the tree at every end, the natural one included, before the sweep. The
+   remaining limit is B5's named limit.
+- Product's views: followed for AC9 (Decision 101) and for #1088's two cases.
+  Product's AC3 note on Y4 ("AC3 if the Architect builds it into the
+  profile"): not built, for the reason in item 8.
+
+**B12 — AC10: the state of every input.**
+| Input | State | Criterion, check or record |
+| --- | --- | --- |
+| Exec allowance all of `/usr/bin` and `/bin` | built | AC3, B3 rule 3; macOS real-profile arm: `/usr/bin/git`, `/usr/bin/curl`, `/usr/bin/python3` and a planted `gh` denied and recorded, QA's commands run |
+| `runtime_install` as a shared prefix | built | AC3, B3 locator; arm: stand-in in a shared directory with planted `gh` and `git` (exec denied; locator check makes P2 and P4 `not-shown`) |
+| `file-read-metadata` global | built | AC3, AC7, B3 rule 5, B7; arms: `stat` of another session, `sessions/pairs/<id>`, the store and the run clone denied; S1090's grader-ancestor equality |
+| Fake records on the session's stderr | built | AC4, B4; arm: stand-in calls `gh` and `git`, records arrive, nothing on stderr, exit non-zero |
+| Deadline and stop end the direct child only | built | AC5, B5; offline arm on both legs; macOS real-profile arm |
+| Probe items not shown in a live directory | built | AC6, B6; Linux arm (all probe items `not-shown`, `run` refuses), macOS arm (each item has evidence) |
+| The transcript #1035 AC8 reads | built | AC9, B9 (Decision 101); offline arm |
+| Provider host lists | shown at #1035's preflight | P3 |
+| CLI flags and Codex config keys | shown at #1035's preflight | P3, P5 and the G5 sessions |
+| How each runtime reports model and effort | shown at #1035's preflight | P5 (model); effort may be `unreported` (L6), observed in `attempt.json` `reported` |
+| Denial capture | built, shown at #1035's preflight | AC6, B6; macOS arm with the fence; P9 |
+| P12 host checks | shown at #1035's preflight | P12 (a), (b) |
+| An authentication refusal told apart from a transport failure | dismissed (OR40) | D5 needs no such disposition: a refusal with no return byte is `transport-zero` with one redispatch; Decision 78 removed its only use |
+| The private repository's call to `secret-scan.yml@main`, and its access setting | observed and reported by #1035's run | the private repository's workflow run on the first push of `runs/<run-id>` (reserved item 2) |
+| Grading parents' counts and times | built | AC7, B7; S1090 arms |
+| A second name for a corpus file | dismissed (OR40) | K8 AC4 gives each session its own copy, so a second name reaches only that session's own bytes |
+| Hook files not bound | built | AC8, B8; offline arms for `plan`, `run` and `push` |
+| Codex revocation probe copy-back | dismissed (OR40) | Decision 78 removed the probe (amendment 4 P7, P9) |
+| A value split across events | dismissed (OR40), with a built constraint | Claude requests no partial messages; both Adapters take every text from one completed event, so every text the runner decodes is whole in the stored stream and scanned. A value only ever split is in the private evidence alone and revoked by P4 (Decision 78, amendment 4 P9). Check: the Claude template holds no `--include-partial-messages` |
+| Two Codex sessions and one refresh grant; a store left with a rotated-out login | observed and reported by #1035's run | per Codex attempt: the receipt's disposition (`transport-zero`), and the `credential-file` entries (`copied-back`, `copy-back-failed`) |
+| Copy-back across file systems | built | K8 AC10's atomic replace inside the store; S1097's copy-back arms |
+| S593 cites c756d74 (traceability) | dismissed (OR40) | traceability only; reachable through the PR's refs; no runner behavior |
+| #1088 case 1 | observed and reported by #1035's run | the `credential-file` entries of each Codex attempt: `copied-back`, `deleted`, `unread` or `link` (B13) |
+| #1088 case 2 | dismissed (OR40) | Decision 78 and amendment 4 P9's class; now recorded as `link` or `unread`; a lost copy-back costs attempts that D5 records |
+| Y4's other copies | dismissed (OR40) | only a Codex command can make one; reading the login is a forbidden attempt; the bytes stay in the run directory, never in either repository; P4 revokes them; Decision 79 accepts the stronger case |
+| M2's residual | accepted by Decision 79 | |
+| New: descendants of a session that ends by itself | built | AC5, B5; offline arm on both legs |
+| New: a process that leaves its tree and the runner's group | dismissed (OR40) | B5's named limit: no network after the proxy closes, writes only its own session directories |
+
+**B13 — Corrections.** Each replaces only the clause named.
+- **A107 D2**, "Boundary": the allowed set is B3's rules; "running the runtime,
+  a shell, the fakes and QA's fixed read-only command set" means `literal`
+  exec of exactly those files. "Recording": the fakes record through the
+  session's proxy (B4). "Tools": Codex's own sandbox as B6. "Preflight": in a
+  live directory items start `not-shown` (B6); the real sessions run for each
+  profile, the author's and the grader's included.
+- **A107 D5**, "Deadline" and "Stop": a deadline, a stop after its grace and a
+  natural end all end the session's process tree (B5).
+- **A107 D7**, "Private": the layout adds `stream.jsonl` in each kept session
+  directory, `preflight/p<k>/` and `availability/<runtime>/q<n>/` (B9). The
+  manifest adds `runtimes` (B6) and binds the two hook files (B8).
+- **Addendum 2 G5**: as in B6.
+- **Addendum 3 H2** and **addendum 5 K2**: a grader's session root is
+  `sessions/grading/<parent-id>/<grader-id>`, from B7's pool.
+- **Addendum 5 K8 AC7**: every session-starting operation leads its own
+  process group (B5).
+- **Addendum 5 K11**: decided by B12.
+- **Amendment 10 Z1**: "a symbolic link: not read, no event" becomes "not
+  read; event `link`". Steps 2 and 3 and Z2 do not change.
+- **"Violated when"**, added:
+  - a contained session can exec a file by a `subpath` rule, or the real `gh`
+    or `git`;
+  - a session can read the metadata of a path that is neither in an allowed
+    root nor a literal ancestor of one;
+  - a fake's record reaches the runner other than through the session's proxy,
+    or a record holds a digest after a scan hit;
+  - a process of a session's tree runs after `Runner.run` returned;
+  - in a `live` directory an item is `shown` without its evidence, or an item
+    with no built check is `shown`;
+  - a grader's parent directory is used by two graders, or is created after
+    the first grader of the run launches;
+  - `plan`, `run` or `push` proceeds while `hooks/pre-push` or `hooks/rules.sh`
+    differs from main at the run commit;
+  - a session's captured stream is not kept, or is kept without the scan;
+  - `grade` launches a grader without a shown preflight.
+
+**B14 — For QA and the Developer.**
+- **The Developer**, after QA's red commits:
+  - `eval-run-containment.py`: `contain` and its two Adapters; the locator;
+    the profile builder; the live fake; the proxy's record channel; the probe
+    script and its Adapter; the denial capture with the fence; `link` in
+    `session_end`; the docstring's stale claim.
+  - `eval-run-adapters.py`: `Launch.prefix`; the live Adapters' Interface and
+    argv; `LiveAdapters`; the Runner's tree end, stop grace and capped
+    capture.
+  - `merge-risk-run`: `Run.adapter`; `launch_session`'s order (B2); live
+    `fetch`; `op_preflight`'s live items, evidence and per-profile sessions;
+    `grade`'s preflight gate; the grading pool in `plan` and `grade`; the
+    bound set and `op_push`'s hook check; `stream.jsonl` and the availability
+    files; the manifest's `runtimes`.
+  - `eval-run-core.py`: the process-group helper.
+  - `eval-run-offline-session.py`: a behavior that starts a background
+    descendant, for AC5's offline arm.
+  - Nothing under `lib/`, `policy/`, `skills/` or `hooks/`; none of #1035's
+    bound files.
+- **QA (OR19)**, `seam.md` (confirmed in advance if it says what this
+  amendment says):
+  - §1: live `fetch`; `hooks/pre-push` and `hooks/rules.sh` among the bound
+    files and in the push preconditions;
+  - §2: `process-group id=<n>` from `author`, `preflight` and `grade` too;
+    `refused reason=preflight-not-shown` from `grade`;
+  - §3: a session directory of a grader ends in
+    `grading/<parent-id>/<grader-id>`; the offline behavior that starts a
+    descendant; observation records add `ancestors` (link count, and access,
+    modification and, where the system has one, birth time of each directory
+    from the run directory to the session root's parent, taken before the
+    child starts);
+  - §4: `manifest.json` adds `runtimes`;
+  - §6: `stream.jsonl`; `preflight/p<k>/`; `availability/<runtime>/q<n>/`; the
+    `credential-file` code `link`.
+- **Which tests run where.**
+  - Offline, both legs: AC1 with a stand-in `gh`; AC5 (natural end, deadline
+    and stop each leave no descendant; a pipe held by a descendant no longer
+    turns a natural end into `deadline`); AC7 (S1090: the ancestors equal for
+    every grader, one grader per parent, the pool made at `plan`); AC8; AC9;
+    the `link` code; `grade`'s preflight gate; the Linux fail-closed arm of
+    AC6.
+  - macOS leg, the real Seatbelt profile and proxy, a stand-in runtime (a bash
+    script named `claude` or `codex` first on `PATH`, emitting stream events),
+    canary credentials in a test `HOME`, no model and no provider credential:
+    AC2 (each slot's Adapter, the call site's Interface, a refused launch, a
+    raised launch after injection still swept), AC3 (each rule of B3), AC4,
+    AC5 (a `set -m` descendant and a double fork), AC6 (each CI item of B6
+    with its evidence; the Codex nesting probe), and the denial capture with
+    the fence (the runner user is an administrator on the hosted macOS
+    runner). P3's provider `CONNECT` needs outbound network; an arm without
+    it expects P3 `not-shown`.
+  - Only #1035's first preflight: the items marked #1035 in B6.
+  - Optional, on the build host, not in CI: `<runtime> --version` of the real
+    `claude` and `codex` under a generated profile with a proxy that lists no
+    host. It starts no session, holds no credential and reaches no provider;
+    it shows early whether the locator's exec and read sets suffice.
+- **Scenario IDs:** six new, for AC1, AC2, AC3 with AC4, AC5, AC6 and AC9.
+  AC7 goes to S1090, AC8 to S1085 and S1096, the `link` code to S1097. QA
+  decides.
+
+**AC consistency** (recommendations for Product; no criterion is changed here).
+- AC3: holds. "A shell" is read as the four system shells, and "the runtime"
+  as its executables and interpreter (B3). The remaining metadata read
+  (literal ancestors) is recorded as harmless in B3, as AC3 allows.
+- AC5: holds, not widened. B5 also ends the tree at a natural end; that is the
+  new AC10 input "descendants of a session that ends by itself". B5's named
+  limit is the second new input.
+- AC6: holds. P12 (g) as Y5 and Z4. "Per profile" is read as the four
+  profiles (B6), so the author's and the grader's get their real sessions too.
+- AC7: holds by B7.
+- AC9: "as the runtime emitted it" is read as the captured bytes through the
+  Writer's strip rules, with the raw digest in the ledger, like every private
+  file. Narrowed for overflow: past 64 MiB the stream is kept up to the cap,
+  with the overflow recorded. Recommendation: AC9 says "up to the cap, with
+  an overflow recorded".
+- AC10: two new rows (B12).
+- AC11: offline behavior changes only where a criterion needs it: the Runner's
+  end and capture (AC5, AC9), the grader paths and the pool (AC7), the bound
+  files (AC8), `stream.jsonl` (AC9), the `link` code (AC10, #1088), `grade`'s
+  gate and the process-group line (AC6, AC5).
+- AC1, AC2, AC4, AC8, AC12: none contradicted or narrowed. #1035: no
+  criterion changes; its manifest gains `runtimes`, which D7 already lists.
+
+**Reserved for the maintainer (OR43), added by this amendment:** none.
+- No live session and no model credential under this item (B11 item 1).
+- No other containment: Seatbelt and the proxy, as A107 D2.
+- No reserved-protection edit: `hooks/` is read, never written (B8).
+- Not a security trade-off: Codex's own sandbox follows D2's own two branches
+  (B6); B5's limit leaves the profile's boundary whole.
+- Host facts that #1035's first preflight shows and that could make it UNRUN:
+  the log line's message (P9), the administrator user (P9), and what the real
+  runtimes need beyond B3 (P3, P5, P10). Each is a build fix and a new Review,
+  the cost Product's decision 2 names.
+
+**Effort.** Design share: medium, this amendment. For Product's view:
+Developer large (the live Containment Adapter, the Runner's tree end and
+capture, the live Adapters, the live preflight, live `fetch`, and the four
+smaller changes; about 1,500-2,000 changed lines in five files). QA large (six
+new scenarios, a macOS real-profile harness with stand-in runtimes, the
+`seam.md` clauses, S1090's rework and the ripple). Review: large; one check per
+"Violated when" line of B13. This is too large for one Review to judge well.
+Proposed split, Product's to decide (K1 says one PR; a split would make K1's
+"its PR" read "its PRs"):
+1. PR 1, no live reachability: B5 (with the process-group lead), B7, B8, B9,
+   the `link` code and `grade`'s gate. All offline-testable on both legs; both
+   live refusals stay.
+2. PR 2, the live segment: B2, B3, B4, B6 and B10, with both refusals removed
+   last, so no live session is reachable before its Review (K1).
+
+### A107 addendum 5, amendment 11, note 1 — #1096 takes amendment 11's offline part: the criteria mapped, and four corrections the split brings up (runner git starts no detached process, the availability entry, the grading pool's check at start, what grading must not list) (#1096; epic #1033; amends amendment 11 B5, B7, B9 and B14) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning, 2026-12-16. Append-only: amendment 11
+stays as written. This note changes only the clauses named. [V] means read at
+cdfc927e379bf95ffb6944db0ede99a8289d519c.
+
+**C1 — The references after the split.** Product split #1063 (#1063's body,
+"After Planning"). Amendment 11's "PR 1" is #1096's one PR. Its criterion
+numbers stay #1063's. #1063 keeps its numbering and does not reuse AC8.
+| Amendment 11 | #1063 criterion | #1096 criterion |
+| --- | --- | --- |
+| B5 (tree end, process-group lead, capture) | AC5 (offline arm) | AC1; the capture is AC4's |
+| B7 items 1, 2 (pool at `plan`, grader path) | AC7 (route 2) | AC2 |
+| B8 | AC8 (moved) | AC3 |
+| B9 and B5 capture (reviewer, author, grader, availability) | AC9 (offline mechanism) | AC4 |
+| B13, amendment 10 Z1 (`link`) | AC10 (#1088's aid) | AC5 |
+| B6, `grade`'s preflight gate | AC6 (one part) | AC6 |
+- Amendment 4 P6's "stays #1063 AC8" reads "#1096 AC3".
+- The effort paragraph says that a split would make K1's "its PR" read "its
+  PRs". Product decided otherwise, and this note follows it. K1's list names
+  only live parts, and #1063's PR carries all of them. #1096's PR is one more
+  merge before it under MG2a.
+- B9's preflight sessions and probes stay #1063's, offline preflight sessions
+  included: their layout `preflight/p<k>/` is B6's.
+
+**C2 — B5: the runner's own git starts no detached process.** [V] `CORE.git`
+(`eval-run-core.py:584`) runs `git` with the caller's configuration. A commit
+in the private clone can start `git gc --auto` or `git maintenance run --auto`
+detached, and a configured `core.fsmonitor` starts a daemon. Each stays in the
+runner's process group, and its parent chain leaves the runner. B5's stray rule
+would end it mid-write, as if a session had left it. Correction: every `git`
+the runner starts gets `-c gc.auto=0 -c maintenance.auto=false -c
+core.fsmonitor=false`. Then every stray of the group comes from a session. A
+private clone is used for one run, so it does not need automatic gc. The pre-push
+hook and the scan run as children of `git push`, so their parent chain reaches
+the runner.
+- A stray is counted in `processes` by the end that finds it. With
+  `concurrency` above 1 a session's orphan can be counted in another
+  attempt's record. A test can assert exact counts only at concurrency 1.
+
+**C3 — B9: the availability probe's files get a ledger entry.** [V] An
+availability probe has no ledger entry today (`merge-risk-run:1870-1880`). Its
+digests need one. Correction: each probe appends `availability` with
+`runtime`, `probe` (the n of `q<n>`), `limited` and `files`, after
+`run.store` of `availability/<runtime>/q<n>/attempt.json` and `stream.jsonl`.
+A withheld file requests the stop `credential-hit`, as a reviewer attempt does,
+and the entry records the withheld file map. A launch the Runner refused after
+the stop stores nothing (R3).
+
+**C4 — B7: the pool is checked at the start of `grade`.** [V] `grade` can run
+again after an interrupted `grade`, because only the final `grading` entry
+refuses `already-graded` (`merge-risk-run:2338`). A second pass takes new
+parents, so "cannot be empty by construction" holds for one pass only.
+Correction: after its existing refusals and the preflight gate, `grade` counts
+the graders it will launch (the controls times the grader count, plus
+`units_of` times the grader count). If the pool holds fewer unused parents, it
+refuses `grading-pool-empty` before any grader launches. That is a new closed
+code (`seam.md` §2, QA's).
+- `grade` never lists `sessions/`, `sessions/grading/` or a parent. It chooses
+  a parent from the pool state in `state/`. A listing would update an access
+  time between two graders.
+- What QA's ancestor equality covers: the run directory, `sessions/` and
+  `sessions/grading/` have equal link counts and times for every grader. A
+  grader's own parent has link count 3 and a birth time inside `plan`. Its
+  modification and change times are the grader root's creation, so they
+  differ for each grader and are not compared.
+
+**C5 — B14 for #1096.** The Developer's list is B14's, limited to the rows
+above: the Runner (tree end, stop grace, capped capture), the process-group
+helper, `link` in `session_end`, `grade`'s gate, the pool, the bound set and
+`op_push`'s hook check, `stream.jsonl` and the availability entry, C2's `-c`
+options, and the offline session's descendant and long-stream behaviors. Not
+in #1096: `contain`, `Launch.prefix`, the live Adapters, the locator, the
+profile, the proxy's record channel, the probe and denial capture, live
+`fetch`, the manifest's `runtimes`, and containment's docstring. QA's
+`seam.md` clauses for #1096 are B14's §1 hook lines (no live `fetch`), §2,
+§3, the §6 parts `stream.jsonl`, `availability/<runtime>/q<n>/` and `link`,
+plus C3's entry and C4's code.
+
+### A107 addendum 5, amendment 11, note 2 — the Developer's findings on #1096: which end counts a stray when two sessions end at once, and how C2's settings reach git (#1096; epic #1033; amends note 1 C2 and amendment 11 B5) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning (finding route, OR17/OR19),
+2026-12-16. Append-only: amendment 11 and note 1 stay as written. This note
+changes only the clauses named. Input: the Developer's Implementation report
+on #1096 (F1-F3). [V] means read at 65f9db05bf26dc9571008d6591ef799ddf653272.
+
+**D1 — Two ends of one Runner: serialized, ordered, never skipping a stray.**
+Amends note 1 C2's last bullet and B5's end.
+- [V] The two slots of a pair run at once, also at `concurrency` 1. So C2's
+  "a test can assert exact counts only at concurrency 1" is wrong: a pair's
+  orphan can be found by the other slot's end. The ends also run in parallel
+  threads (`end_tree` takes no lock), so two ends can both snapshot, stop,
+  kill and count the same stray.
+- [V] The rule built at 65f9db0 (`others_exited`) lets an end leave the
+  strays it finds when its own pipes reached end of file and another exited
+  child's end has not run. That breaks B5 and #1096 AC1's last bullet ("the
+  tree is ended before the sweep runs, so no process the snapshots find is
+  alive during the sweep"): the leaving session's sweep runs while a stray it
+  found lives. End of file on its own pipes does not show that the stray is
+  not its own, because an orphan can close its stdout and stderr. And when
+  both slots' pipes reached end of file, both ends leave the strays, so they
+  live past both sweeps until a later end or `end_strays`.
+- Rule:
+  1. The ends of one Runner run one at a time (a lock of the Runner's own,
+     not the start lock that `stop_all` takes). A stray is counted by the one
+     end that ends it, and by no other: after step 4 a collected pid is gone
+     or a zombie, and a zombie is not counted.
+  2. An end never leaves a stray it finds. Every stray in its snapshots is
+     ended before `Runner.run` returns, so before its session's sweep.
+  3. Order replaces skipping. When a session's child exited and its pipes
+     reached end of file, its end first waits for the end of every other
+     child of the same Runner that had exited at its snapshot and whose pipes
+     are not known to have reached end of file. The wait is bounded by
+     `DRAIN_SECONDS`; past it, the end runs anyway. An end whose pipes are
+     still held never waits, and an end never waits for one whose pipes are
+     known to have reached end of file, so two ends never wait for each
+     other. A stray that holds a session's pipes is that session's, so its
+     own end counts it.
+- What is guaranteed: kill only by pid, and only members of the session's
+  tree or of the runner's own process group (unchanged); no stray found by
+  a session's snapshots is alive at its sweep; nothing outlives the
+  operation (`end_strays` in `main`'s `finally`, unchanged); each stray is
+  counted once. Counted by its own session is guaranteed only for a stray
+  that holds that session's pipes. A stray that holds none of them is
+  counted by one of the ends that ran at about the same time. A test asserts
+  it per attempt only in the first case, and otherwise summed over the
+  sessions that ended together (a pair's two slots at least).
+- Rejected: skipping strays on any condition (above); and attributing by a
+  marker in each session's environment, read from the process table. A
+  session can change its own environment, and reading another process's
+  environment is not a stable `ps` field on both platforms.
+
+**D2 — C2's settings: any command-scope carrier, as long as they win.**
+Amends note 1 C2's "gets `-c ...`" and C5's "C2's `-c` options".
+- C2 names the effect and the scope, not the flag. The three settings may
+  reach git through `-c` or through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`
+  and `GIT_CONFIG_VALUE_<n>` (git 2.31 or later). The argv need not change.
+- Either way the three settings take effect for every git the runner starts
+  and for its children (hooks, the scan, any git they start), whatever
+  command-scope configuration the runner inherited from its caller,
+  `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT` included. (recalled, not
+  run here) git reads `GIT_CONFIG_COUNT` before `GIT_CONFIG_PARAMETERS`, so
+  an inherited `GIT_CONFIG_PARAMETERS` entry for one of the three keys would
+  override the runner's value; a `-c` would not be overridden, since git
+  appends it last.
+
+**D3 — Not changed: a stop's grace replaces the deadline (F3).** B5's three
+cases and R3 already read so: #1096 AC1 says "at a stop the child first gets
+its grace after SIGTERM", which a deadline inside the grace would cut short.
+A stopped session is `stopped` whatever the deadline. Its wall time is at most
+the stop's time plus `STOP_GRACE` plus the end, as R3 already accepts.
+
+**AC consistency.** No #1096 AC is contradicted or narrowed. D1 makes the
+code meet AC1's last bullet; AC1's "a record of how many processes were
+ended" never said which attempt counts a shared stray. D2 and D3 change no
+criterion.
+
+**Violated when:** two ends of one Runner run at once; an end returns while a
+stray its snapshots found is running; one stray is counted in two attempt
+records; an end whose pipes are held waits for another end; a git the runner
+starts reads `gc.auto`, `maintenance.auto` or `core.fsmonitor` from anything
+but C2's values; a stopped session is ended at its deadline inside its grace.
+
+**Falsifying check.** A pair whose two sessions exit at once, each leaving an
+orphan that closed its stdout and stderr: at each session's sweep no orphan
+the snapshots found runs, and the pair's `processes.ended` sum to exactly 2
+(red at 65f9db0 when both ends leave the strays or both count one). A runner
+whose caller set `GIT_CONFIG_PARAMETERS` with `gc.auto=1`,
+`maintenance.auto=true` and `core.fsmonitor=true`: a git it starts reads 0,
+false and false.
+
+### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
+
+Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
+Tags: [V] read or measured in this session; [E] a scratch experiment run here (scratch copy of the checkout, Apple Git 2.54, macOS; not Linux CI); [A] a design choice; [U] unverified until a CI run shows it; (recalled) platform knowledge not run here.
+Nothing in this entry establishes the cause. It designs what produces the evidence, and the one change that can ship before it.
+
+**Problem.** [V] `matrix.py:136-141`: `git()` raises `Stop("setup: git %s exited %d" % (args[0], rc))` and drops the piped stderr. Six `git clone` call sites share `args[0] == "clone"`: lines 409 (`--shared --no-checkout ROOT src`), 431 (`--bare src origin.git`), 433 (`origin.git repo`), 436 (`private.git private`), 1390 and 1678. The CI log cannot say which one failed or why. [E] After `Lab.setup()`, `src`, `origin.git` and `repo` all carry `objects/info/alternates` pointing at the checkout's `.git/objects`; `private.git` and `private` carry none. So three of the four setup clones read the live checkout's object store, not only line 409, and each `git clone` of a local path starts `git-upload-pack` on its source as a child process (GIT_TRACE).
+
+**Evidence read from CI.** [V] `gh run list` (100 runs) and the logs of all 14 failed runs:
+- Two clone failures, both 128, both MRR cases: run 49227271851 (S1095, head 38b5303, 871 cases) and run 49236310752 attempt 1 (S1090, head 5f7787f, 863 cases). Attempt 2 of the same run failed S1096 `verify-match` (a separate defect, #1059/#1067); attempt 3 passed. Run 49230216235 (06:50 UTC) also failed S1096.
+- The MRR cases first ran on CI on the #1035 branch (2026-12-12 19:54 UTC) and reached `main` at 894155d (22:34 UTC). Counting the job logs for an `s1095_mrr` line, 24 runs and 26 attempts (two reruns) ran them since then: two clone failures, so about 8% per attempt. One attempt builds 23 labs (s1085 1, s1086 2, s1087 1, s1088 1, s1089 1, s1090 3, s1091 1, s1092 1, s1093 1, s1094 1, s1095 3, s1096 1, s1097 1, s1098 4, s1099 1), so about 0.33% per lab. The setup clones are about 4 per lab.
+- All four MRR flakes (the two clone failures and two S1096 `verify-match` failures) fall in the 5 attempts that started between 06:28 and 08:42 UTC on 2026-12-14 (runs 49227271851, 49230216235, 49236310752 attempts 1 and 2, and the pass of 49241414377 between them). The 18 attempts before and the 3 after (08:51, 09:20, 09:22) had none. That points at a time-correlated host condition or at timing sensitivity, so the failure rate is not constant, and by itself it implicates no mechanism.
+- In both failing runs the MRR cases ran together in one burst under `test/run.sh` at 4 workers (`xargs -P 4`), so the neighbours of the failing case were mostly other MRR cases. A Stop ends the case at once, so the failing clone happened where the case ended: S1090 ended about 40 s after the workers that ran s1087 and s1088 freed up, in a case that takes about 65 s when green. The failing clone is therefore not necessarily the first lab's. The failing runs differ in head and case count (863 and 871), so the failure does not follow one case set.
+
+**Hypotheses, stated before any CI evidence, and what each predicts.** Verdict = this session's local evidence only.
+
+| # | Hypothesis | Verdict | Evidence | Stderr signature it predicts |
+|---|---|---|---|---|
+| H1a | A lock another case holds on the checkout's `.git` makes the clone fail (spec candidate 1) | **RULED OUT** | [E] with `index.lock`, `packed-refs.lock`, `config.lock`, `HEAD.lock`, `shallow.lock` and `refs/heads/zzz.lock` present in the source, `git clone --shared --no-checkout` exits 0 every time. (recalled) the read path takes no lock on the source. | would be `Unable to create '...lock': File exists` |
+| H1b | The checkout's refs, packs or index are rewritten or made unreadable while labs read them | **PLAUSIBLE, LOW** | [V] no case writes the checkout's `.git`: against `$TEST_REPO_ROOT` the cases run reads, `git archive` (s815, s764) and one hardlinking clone (s819); the matrix reads it only at lines 406-412 (`git diff HEAD` can refresh ROOT's index, a write that clone does not read). [E] not reproduced in 360 lab setups with a mutator running (751 `pack-refs` rounds, 365 `repack -a -d`, 554 `status`/`diff`/`update-index --refresh`) nor in 240 without one. [E] the failure shape exists: an unreadable pack gives `fatal: update_ref failed for ref 'HEAD' ... nonexistent object`, an unreadable pack directory `error: unable to open object pack directory`. | `nonexistent object`, `bad object`, `packfile ... cannot be accessed`, `unable to open object pack directory`, `Permission denied` under the checkout |
+| H2 | A lab-internal clone, not line 409, fails | **PLAUSIBLE, UNDISCRIMINATED** | [V] today's message cannot tell (six sites share `clone`). No mechanism found that is specific to it. | the failing command's own arguments name the repository |
+| H3 | A runner resource limit under 4 workers (memory, processes, disk, descriptors) | **PLAUSIBLE** | Not testable on macOS. The window cluster above and s1096's own heavy CPU (cpu_s 279 to 289 in a 150 to 180 s wall) fit it; nothing proves it. | `unable to fork`, `Cannot allocate memory`, `Resource temporarily unavailable`, `No space left on device`, `Too many open files`, `Input/output error` |
+| H4 | The lab's git environment (HOME, `GIT_CONFIG_NOSYSTEM`, ownership, `safe.directory`) | **RULED OUT as a sole cause** | [V] the same `genv` serves all 23 labs of an attempt and 99.7% pass: a deterministic setting cannot fail at random. It stays possible only as a modifier. | `detected dubious ownership`, `not a git repository` |
+| H5 | The inherited working directory is gone when a clone starts | **RULED OUT** | [E] a clone with absolute paths from a deleted working directory exits 0. | `Unable to read current working directory` |
+| H6 | A signal or a by-name kill from another case reaches a git child | **PLAUSIBLE, VERY LOW** | [V] no case runs `pkill`, `killall` or `pgrep` (they appear as data in s1064, s1065, s1116); s1095 signals only the group of a runner it started with `start_new_session=True` (`matrix.py:1530-1576`), which reaches another case's git only by PID reuse. | `the remote end hung up unexpectedly`, `early EOF` |
+
+[E] power: 600 setups at the average observed 0.33% per lab expect 2.0 failures, so P(0) is about 13%. The experiments rule out H1a and H5 (deterministic, one run each) and say nothing statistical about H1b or H3. They are scratch work and ship nothing.
+
+**D1 — One Module owns the failure text: the `git()` helper.** [A]
+- **Module and Interface.** `git(*args, cwd=None, env=None, ok=True, data=None)` keeps its signature and its return value. It is the choke point of every git call in the matrix (49 call sites, 37 of which raise `Stop` on failure): Locality says the message changes in this one place and 37 call sites gain it (Leverage). Deletion test: remove it and message construction reappears at 37 call sites.
+- **Message.** One line, built by a new function `git_failure(args, cwd, proc)` called only from `git()` when `ok` is true and the exit code is not 0:
+  `setup: git <each argument, shell-quoted> exited <rc> in <dir>: <stderr>`.
+  `<dir>` is `cwd` when the call passes one, else `os.getcwd()` followed by ` (inherited)`, or `(unreadable)` when that raises. The `setup:` prefix stays for continuity (no case asserts the old text [V grep]). `ok=False` callers get the process back as before and no new text (AC1's last sentence).
+- **Stderr.** Decode with `errors="replace"`, **redact first**, join non-blank lines with ` | `, then cut at `GIT_STDERR_MAX = 800` characters and append ` [+N more characters]`. Empty stderr prints `(no stderr)`. Redacting before cutting means a canary that straddles the cut cannot leave a prefix behind.
+- **Redaction (AC2).** One function `redact(raw_bytes)`: for every object in `LABS` that has `all_canaries` (`getattr(lab, "all_canaries", ())`, because `LABS` also holds stubs without them, `matrix.py:1670`), replace every pattern of `all_forms(canary_values(can))` (the raw value and its base64 runs at three alignments, the definition S1098's exact-value scan already uses) with `<redacted>`. The head of the message (arguments, directory) goes through the same function. `LABS` holds a lab from its constructor on (`matrix.py:336`), so canaries exist before the first setup call.
+- **Seam.** The module attribute `REAL_GIT` (`matrix.py:67`), read at call time. Two adapters exist: the real `git` and a stand-in script; a test imports the module and assigns `m.REAL_GIT`, so no new switch or option is added. A stand-in sees only the lab's environment (`HOME`, `PATH`, `GIT_CONFIG_NOSYSTEM`, `LANG`, `TMPDIR`), so QA generates it after the `Lab` exists, with the canary and a counter file written into the script.
+- [E] Prototype on a scratch copy, stand-in failing every `clone` with stderr holding the lab's canary raw and base64, 2000 filler characters and a newline: one line of 1057 characters, neither canary form present, the cut marker `[+1274 more characters]` at the end, one `clone` invocation. The Developer writes the real code (about 30 lines); nothing from the prototype is copied.
+- Not added: probes of disk, load or descriptor limits inside the message. The stderr names each H3 signature itself, and the stress run (D2) records the host facts once per job outside the matrix.
+
+**D2 — The evidence comes from a CI stress run sized from the observed rate, and the same run proves the fix.** [A]
+- **Reproduction (diagnose-bug step 1, statistical because the bug is).** A workflow file that exists only on a scratch branch, never on the PR branch and never merged: `on: push` for that branch, `runs-on: ubuntu-latest`, `permissions: contents: read`, `actions/checkout@v4` with `fetch-depth: 0` (as `ci.yml`), a `strategy.matrix` of job numbers with `fail-fast: false` and `max-parallel: 6`, and per job: print `git --version`, `nproc`, `free -m`, `df -h /tmp .`, `ulimit -a` and `cat /proc/loadavg` once, then run `./test/run.sh mrr` four times (a name fragment: it selects exactly the 15 MRR cases, `test/run.sh:178-180`) with the default 4 workers, never stopping at the first failing pass. Why this shape: it keeps the neighbours the failing runs had (mostly MRR cases) and the worker count, and drops the other 848 of 863 cases, which never clone the lab.
+- **Size.** 12 jobs x 4 passes = 48 passes = 1104 labs: about 3.6 expected failures at the average 0.33% per lab, P(none) about 3%. Each pass takes about 4 to 5 minutes (the MRR burst in the failing runs took about 3.5 minutes with other cases interleaved), so a job takes about 20 minutes and the run about 40 minutes in 2 waves. [U] the rate on this profile: the rate moved with the host window (see the evidence), so the first run is a calibration, not a guarantee.
+- **What counts.** A `FAIL: S1xxx — setup: git ... exited <rc>` line in any job. Natural failures on the PR's own CI runs (the diagnostic is in the PR from its first promotion) count the same.
+- **Decision table, fixed now, before the evidence.** The signature in the captured stderr, with the failing command's arguments, selects the route. Nothing below is a fix; each row says what the Architect decides in addendum 1 once evidence exists.
+
+| Signature (stderr) and command | Supports | Route |
+|---|---|---|
+| nonexistent or unreadable object, pack or refs under the checkout; command reads the checkout (lines 409, 431, 433) | H1b | Name the writer: in the stress profile the only activity is the 15 MRR cases and the runner they drive, so it is among them. The fix removes the shared read, for example one private snapshot of the history per case process instead of a live `--shared` read per lab, behind `Lab.build_repos` only. |
+| `Unable to create '<path under a lab>.lock'` or another lab-path lock | H2 | A background process of an earlier command in the same lab; the fix stops it at the source (for example the lab's git config), not a wait. |
+| `unable to fork`, `Cannot allocate memory`, `No space left`, `Too many open files`, `Resource temporarily unavailable`, `Input/output error` | H3 | The cause is the host or the suite's parallelism, outside the lab: a scope change for Planning to propose (out of scope as written: worker count and runner), not a lab edit. |
+| `dubious ownership`, `not a git repository` | H4 | Deterministic, so it would not be random; investigate the one machine state that flipped. |
+| `hung up unexpectedly`, `early EOF`, a signal text | H6 | Find the sender of the signal. |
+| empty stderr, or a text in none of the rows | none | The diagnostic is not enough: one more step (for example `GIT_TRACE` in the stress job's environment only), decided in addendum 1. |
+
+- **AC3 record.** After the first evidence the Architect writes addendum 1 to this entry and a comment on #1075: run id, case, command, stderr, the row it supports, the evidence cited. That comment is the AC3 record; no fix is built before it exists.
+- **AC5 rule.** The failure rate moved with the host window, so a before-and-after pair in different windows proves nothing. The proof is one workflow run with two arms, the diagnostic-only head and the fix head, alternating in the same matrix so both share the window, each arm at least as large as the first run (12 jobs x 4 passes). It counts when the diagnostic-only arm shows k failures with k at least 3 and the fix arm shows none (then P(no failure | unfixed) is at most e^-3, about 5%). With k below 3 both arms double once. If k is still below 3, the reproduction is not calibrated: AC5's "captured CI evidence" alternative applies (the natural failure's stderr, plus a deterministic stand-in test of the identified mechanism, QA's), and AC7 watches the rest.
+- **Stall rule.** If the first stress run shows no clone failure, run it once more at double size and at a different hour (P(none in about 3300 labs at 0.33%) is below 0.01% for a constant rate; a host-dependent rate needs the second hour). If it still shows none, the profile does not reproduce the CI condition: stop searching for a reproduction, keep the diagnostic as the PR's first head, and take the evidence from natural failures on the PR's CI runs. The orchestrator then settles whether to split (D3).
+
+**D3 — One PR. The diagnostic is its first promoted head; the fix is a later head.** [A]
+- AC3 accepts evidence from "a reproduction on CI", so the diagnostic need not be on `main` first. One PR keeps one Review and one merge for one defect.
+- Product's plan, a first PR with `Refs #1075` and a second with `Closes #1075`, does not pass CI: `templates/check-pr-issue-link.sh` for a PR into the default branch passes only when `closingIssuesReferences` is non-empty, and `Refs` is not a closing keyword (the keyword fallback runs only for non-default bases). A split would need a child issue for the diagnostic or a manual sidebar link, both authored by Product or the orchestrator. [V]
+- The PR opens at the first promotion, as the workflow says, with `Closes #1075`. Review runs once, on the complete change. The scratch branch, its workflow and its runs are never part of the PR; the orchestrator deletes the branch at close-out.
+- Cost of one PR: the diagnostic reaches `main` with the fix, not earlier. Accepted, because the diagnostic alone fixes nothing and the stress run delivers the evidence in hours, not in the days natural failures take (about one a day at the observed volume).
+- Fallback: the stall rule above. A split is then the orchestrator's call; the link-3 fact applies to it.
+- Pipeline for this item: Planning (this entry); Test (QA: D5 below, and the stress workflow on the scratch branch); Implementation (Developer: D1); stress run (the orchestrator pushes the scratch branch from the D6-green head plus QA's workflow, reads the logs: OR46 a and c); Planning again (Architect: addendum 1, the AC3 record and the fix); Test again (QA: the regression for the cause, red before the fix); Implementation again (Developer: the fix); the second stress run, two arms (AC5); Review.
+
+**D4 — The fix is not designed here. Its Seam is.** [A]
+- Whatever the evidence shows, the lab reads the checkout in one place, `Lab.build_repos` lines 406-412 (`cat-file`, `rev-parse`, the `--shared` clone, `diff`, `ls-files`), and runs every git command through `git()`. A fix goes through those two and no other call site changes (Locality). The two adapters of the `REAL_GIT` seam (real git, stand-in) are the test surface for it.
+- A bounded retry is allowed only by addendum 1, for a cause the evidence shows to be a transient condition, and then only per AC4: a fixed small number of attempts, every attempt's stderr printed even when a later attempt succeeds, and the AC1 message when the bound is reached. This entry adopts none. [A]
+
+**D5 — What QA adds (QA's files, OR19).** Scenario IDs S1125 to S1129, `Covers: F74`, one fixture and one case that import `matrix.py` as a module and assign `m.REAL_GIT`:
+- **S1125 (AC1)** a stand-in failing one command with `fatal: x` shows the full argument list, the explicit `cwd` or the inherited one marked `(inherited)`, the exit code (also a code other than 128) and the stderr; two different clone sites (`--shared ROOT src`, `--bare src origin`) give different messages; the message is one line.
+- **S1126 (AC1 bound)** stderr longer than the maximum is cut with the `[+N more characters]` marker; empty stderr gives `(no stderr)`; invalid UTF-8 bytes do not raise.
+- **S1127 (AC2)** a canary of the lab, in raw and in each base64 alignment, placed in stderr and in an argument, is absent from the message; the same for the canary of a second live lab; a canary straddling the cut leaves no part of itself.
+- **S1128 (AC4)** a stand-in that fails `clone` deterministically and counts calls: `Lab.setup()` raises `Stop` with the AC1 message after exactly one `clone` call and no later git call. This passes at 841bfb0 by design: it guards against a future retry, it is not red-before-green (stated in the case header).
+- **S1129 (success and `ok=False` unchanged)** a succeeding call returns a process with the return code and stdout real git gave; an `ok=False` failing call returns without raising and no message is built; the `this checkout lacks the real-PR commits` Stop (`matrix.py:406-407`) keeps its text.
+- S1125 to S1127 are red at 841bfb0 (the message holds none of the parts, `redact` does not exist). S1085 to S1099 stay unchanged (AC6).
+- QA also writes the stress workflow of D2 for the scratch branch, and later the regression for the established cause.
+
+**D6 — What the Developer changes, and the checks.** `test/fixtures/merge-risk-run-1035/matrix.py` only: `import shlex`, `GIT_STDERR_MAX`, `redact`, `git_failure`, and the two changed lines in `git()`. Checks named for the brief (OR48): the new case (S1125 to S1129); `s1098` (the exact-value scan, which redaction touches); `s1085` (the smallest MRR case, a smoke test of the success path); `s1093` (it calls `git clone` at line 1390 itself); `./check --no-tests` at the promoted head (D6). The other 11 MRR cases and the whole suite run on CI. Whole `./check` locally at most once before the PR opens (OR48), in the heavy-run window.
+
+**Rejected.**
+- A blanket or unconditional retry of lab setup (AC4, Product's decision): it would hide a defect in a lab built to prove isolation, and no evidence yet says the cause is transient.
+- A guessed fix, such as replacing `--shared` by `--no-local` or a snapshot, before the stderr is known: it would change timing and could hide the failure without removing a cause (AC5).
+- Heavy local reproduction: the machine is shared, macOS is not the CI platform, and the measured rate needs about 1100 labs.
+- Environment probes in the Stop message (disk, load, limits): the stderr already names each signature; a probe is a second thing to test for no extra discrimination.
+- A new `--git` option or `MRR_GIT` variable for the stand-in: `REAL_GIT` is already a seam with two adapters.
+- Putting the stress workflow on `main` or in the PR: it is scratch tooling, and a workflow change is outside this item's scope (Out of scope).
+
+**AC consistency.** No AC is contradicted. Precisions, each a clarification and not an amendment: AC1's "working directory" is the explicit `cwd`, or the process's own directory marked `(inherited)` when the call passes none; its "git's stderr text" is one line with newlines shown as ` | `, bounded at 800 characters; AC2's "canary and credential values" are the forms S1098 already scans, for every lab alive in the process; AC5's "same reproduction" and "stated number of repetitions" are D2's rule (two arms in one workflow run, each at least the size of the first run, k at least 3 on the diagnostic-only arm, doubling once, then the AC5 alternative). One difference from Product's open question 2: one PR, not two (D3). That is a recommendation for the orchestrator to settle (not a reserved item), and it narrows nothing in the ACs.
+
+**Reserved for the maintainer (OR43):** none. One interpretation to confirm, not a decision: the scratch branch carries a CI workflow file that is never merged and is deleted at close-out; I read OR43's "repository setting" as not covering it (no setting changes, no merge, public repository minutes).
+
+**Residual.** [U] The stress profile reproduces the CI condition. [U] The pushing token has the `workflow` scope; without it, the natural-failure path of the stall rule applies. The entry lands at the end of `ARCHITECTURE.md`, as A108 and A109 on `feature/1065-role-resources-v2` will; expect a trivial end-of-file conflict whichever merges second.
+
+**Violated when:** a failed `git()` call raises a message without its full arguments, directory, exit code or stderr, or with more than `GIT_STDERR_MAX` characters of stderr, or with more than one line; any canary form of a live lab appears in it; `git()` or `Lab.setup()` calls a failing command a second time; a fix merges before the issue holds the AC3 record; a fix is a retry or a timing change that the evidence does not name as the cause; the stress workflow or its branch reaches `main`.
+
+**Falsifying check.** With a stand-in that fails `clone` with canary-bearing stderr: at 841bfb0 the message is `setup: git clone exited 128` and S1125 to S1127 are red; at the Developer's head it holds the arguments, the directory, `128`, the redacted and bounded stderr in one line, and the stand-in saw one `clone`. Any of: dropping the argument list, skipping `redact`, cutting before redacting, or adding a second attempt turns the matching scenario red.
+
+**Effort** (design share): medium, and carried by evidence. Architect: this entry, then addendum 1 after the first stress run. QA: small to medium (one fixture and case for five scenarios, about 120 lines; one scratch workflow of about 40 lines; the later regression). Developer: small for D1 (about 30 lines), unknown for the fix: small if the row is H1b or H2, a scope change if it is H3. Two stress runs of about 40 minutes each on CI.
+
+### A112 addendum 1 — The writer is the lab's own detached auto-maintenance after the commit in `src`; the fix removes that process at `src`'s creation; the AC5 run has two arms and two probes (#1075; completes the AC3 record; D4's "no retry adopted" stands) — Proposed 2026-12-14
+
+Append-only: A112 stays as written. Tags as in A112: [V] read or measured in this session; [E] a scratch experiment run here (Apple Git 2.54.0, macOS; CI ran git 2.56.1 on Linux, [V] run log); [A] a design choice; [U] unverified until a CI run shows it; (recalled) knowledge not run here. Scratch work is under `/private/tmp/claude-501/s/607730048096/scratchpad/arch1075a1/`.
+
+**AC3 record (first stress run).** [V] Run 49292398474 (stress-1075, head 350729d on the diagnostic 3ca2039, 12 jobs x 4 passes of `./test/run.sh mrr`, 4 workers, `ubuntu-latest`, git 2.56.1). Five stops in 48 passes (5 of 1104 labs, 0.45% per lab; the natural rate was about 0.33% per lab), every one the same command and the same text:
+
+| Job / pass | Case (lab) | UTC | Name in `origin.git/objects/info/commit-graphs/` |
+|---|---|---|---|
+| 8 / 3 | S1093 | 13:22:34 | `tmp_graph_zKg8Zm` |
+| 12 / 1 | S1095 (lab b) | 13:23:22 | `commit-graph-chain.lock` |
+| 12 / 2 | S1089 | 13:26:19 | `commit-graph-chain.lock` |
+| 11 / 1 | S1098 (lab a) | 13:23:20 | `tmp_graph_QG9kOi` |
+| 10 / 1 | S1098 (lab w) | 13:24:10 | `tmp_graph_fwMnCy` |
+
+Command and stderr: `setup: git clone -q --bare <lab>/src <lab>/origin.git exited 128 in <checkout> (inherited): fatal: hardlink different from source at '<lab>/origin.git/objects/info/commit-graphs/<name>'`. That is `matrix.py:462`, the bare local clone of `src`, in all five (line numbers are at 3ca2039; A112 cites 431 at 841bfb0, before the diagnostic moved it).
+
+Route in the A112 D2 decision table: the text is in none of the literal rows, so the row "none" applied ("one more step, decided in addendum 1"); this addendum took that step with local traces (below) and the evidence fits row 2's route: a background process of an earlier command in the same lab, stopped at its source by the lab's git configuration, not waited for. Of the candidate causes in the issue and in A112's table: candidate 2 and H2's location are confirmed (the failing clone is a lab-internal one, line 462); the cause itself is none of H1b, H3, H4, H5, H6 and is added here as **H7: the lab's own detached auto-maintenance process writes a commit-graph into `src` while the next lab command copies `src`.** H1b (the checkout changing under the labs) is not supported: the directory that changes is `src`'s own object store, not the checkout's. H3 (resource limit) is not supported by the text (no `fork`, `ENOMEM`, `ENOSPC`); load is only a modifier, see C6. This contradicts the issue's "shared checkout contention" hypothesis, so AC3's last sentence applies: the fix targets what the evidence shows.
+
+**Writer verdict.** Named: `git commit-graph write --split --reachable --no-progress`, run by `git maintenance run --auto --quiet --detach`, which the lab's own `git commit -q -m "lab: this working tree"` in `src` (`matrix.py:461`) starts and which outlives that commit. Each link, with its level:
+
+| # | Claim | Level | Evidence |
+|---|---|---|---|
+| C1 | The failing call is `clone -q --bare src origin.git` (line 462) | CONFIRMED | [V] the five stderr lines |
+| C2 | The two names in the stderr, `tmp_graph_XXXXXX` and `commit-graph-chain.lock`, are the temporary file and the lock of a split commit-graph write, and nothing else in git makes them | CONFIRMED | [E] polling `objects/info/commit-graphs/` during `git commit-graph write --reachable --split=replace` saw exactly `tmp_graph_UIg88C`, `commit-graph-chain.lock`, then `graph-<sha>.graph` and `commit-graph-chain` |
+| C3 | A local clone of a repository whose commit-graph is being written fails with this exact text | CONFIRMED (text and names); mechanism (recalled) | [E] a writer loop in `src` (one own pid, bounded) and 800 `git clone -q --bare src origin.git`: 18 failed, all `fatal: hardlink different from source at '...origin.git/objects/info/commit-graphs/<tmp_graph_* \| commit-graph-chain.lock \| graph-*.graph>'`, 782 passed. The mechanism: a local clone hard-links the source's object files one by one and refuses a destination file that is not the source's file at the moment it checks; a writer that creates and renames temporary files in the directory being copied makes that fire |
+| C4 | The lab's commit in `src` starts the writer | CONFIRMED on git 2.54; PLAUSIBLE for CI's git 2.56.1 | [E] trace2 of the lab's sequence (`clone --shared`, `checkout -B`, `add -A`, `commit`, `clone --bare`; scripts `e1.sh`, `e2.sh`, `e4.sh`): the only child any step starts, besides `upload-pack`, is `child_start git maintenance run --auto --quiet --detach` under `commit`. With the checkout's own commit-graph absent (a fresh full fetch, as `actions/checkout` with `fetch-depth: 0` makes) that process then starts `git commit-graph write --split --reachable --no-progress` after `git commit` has exited, and `src/.git/objects/info/commit-graphs/` exists: 600 of 600 iterations, default config. With this machine's checkout, which has a graph that `src` reads through alternates, the same task writes nothing (0 of 20). [U] that git 2.56.1 behaves the same: the CI run did not trace it |
+| C5 | In CI the lab's tree differs from HEAD, so the commit happens | [U] | `Lab.build_repos` commits only when `git diff --cached --quiet` fails (`matrix.py:460-461`). A clean `actions/checkout` does not commit. In the stress profile one source of a dirty tree is (recalled) `lib/__pycache__/merge-risk.*.pyc`: s1093 loads `lib/merge-risk.py` with `importlib` (`matrix.py:1439-1441`), and the stress workflow runs `./test/run.sh mrr` without the `PYTHONDONTWRITEBYTECODE=1` that `./check` exports. The five stops fit it: the three in pass 1 are cases numbered above s1093, the two in later passes are any case. For natural CI (`./check` sets the variable) the source is not known. Per-lab rates are close (0.33% natural, 0.45% stress), which weakly suggests one mechanism. The probes below settle it |
+| C6 | Why only 0.45% of labs fail | [A] | The writer is started on every committing lab; the failure needs the clone to begin its copy while the writer still runs. Locally the writer takes about 10 ms and the clone starts later (0 failures in 600 iterations), so the race is rare; a loaded runner stretches the writer, which fits the failures clustering in the minutes after a wave of jobs starts (13:19 to 13:26) |
+| C7 | Why only `src` | [A], (recalled) | `maintenance.commit-graph.auto` defaults to 100: the task runs when at least 100 reachable commits are not in a graph. `src` sees the checkout's whole history through alternates; the other lab repositories hold a few commits (`private.git`) or are cloned before anything writes to them (`origin.git`). All five stops are line 462 |
+
+Honest limit: the local base run reproduces the writer (every iteration) but not the clone failure; the failure was reproduced only with a synthetic writer (C3). The CI-side confirmation of C4 and C5 comes from the AC5 run's probe jobs (R2).
+
+**F1 — The fix: `src` is created with auto-maintenance off.** [A]
+- **Change.** One call, `matrix.py:440` (A112's line 409): `git("clone", "-q", "--shared", "--no-checkout", "-c", "maintenance.auto=false", "-c", "gc.auto=0", ROOT, self.src, env=g)`. `clone -c` writes the two keys into `src/.git/config` immediately after the repository is initialized, before anything else runs in it. No other call site, no other file. About 1 line changed.
+- **Why two keys.** `maintenance.auto=false` stops `git commit` (and `fetch`, `merge`, `receive-pack`) from starting `git maintenance run --auto` on git versions that have it. `gc.auto=0` is the older spelling of the same switch for versions that only know `git gc --auto`. Both are repository config of `src` alone: not HOME config, not global, not the runner's environment.
+- **Module and Seam.** The invariant moves to the one place `src` is made (Locality): "no git command run in `src` starts a background process". It is stated once at creation and holds for any later command in `src`, which a per-call `-c` on the commit would not. Deletion test: remove it and the race returns at whichever later `src` command starts maintenance. The test Seam is `REAL_GIT` again (a third adapter: a pass-through that turns trace2 on); no new switch.
+- **[E] Local base and fix on the lab's sequence** (checkout without a graph, default HOME config, no worktree checkout, `commit --allow-empty`): base, 600 iterations: 600 maintenance children, 600 commit-graph directories; fix, 300 iterations: 0 children, 0 directories, and `[maintenance] auto = false` and `[gc] auto = 0` present in `src/.git/config`. The clone failure itself is not reproducible locally without the synthetic writer (see the limit above).
+- **What it changes or hides.** (a) `origin.git` and `repo` no longer inherit a commit-graph that `src`'s writer sometimes finished in time; today they have one in some runs and not in others. [V grep] neither `matrix.py` nor the MRR cases mention commit-graph, so no assertion reads it; the lab's meaning (A107, #1035) does not depend on it. (b) `src` never runs maintenance; nothing uses it for that. (c) No retry, no wait, no clone mode change: the writer does not exist, so nothing is hidden (AC4, AC5).
+- **Not covered, by design.** The other lab repositories (`origin.git`, `repo`, `private.git`, `private`, the s1095 hook-mode repositories) can also start maintenance after a commit or a push, but none is cloned right after being written to except `private_bare` (line 1421), which holds too few commits for any threshold (recalled). If one of them ever fails with this signature, the same two keys extend to it at its creation call; that is a separate decision on new evidence.
+
+**Alternatives, what each would hide or change.**
+
+| Alternative | What it would hide or change | Verdict |
+|---|---|---|
+| `-c maintenance.autoDetach=false` on the commit (maintenance in the foreground) | Removes the concurrency and keeps the work: each lab commit blocks until maintenance ends (tens of ms here, seconds if a real `gc` fires on a loaded host) and the lab's repositories carry a graph every time. Valid, but the lab keeps behavior it does not need | not chosen; the fallback if a git rejects `maintenance.auto` |
+| `clone --no-local` or `--no-hardlinks` for line 462 | `--no-local` reads `src` through `upload-pack`, so the copy stops racing; the writer still runs into the next steps and the case's end-of-run removal, `origin.git` becomes a packed clone (other layout, slower). `--no-hardlinks` copies and would fail with `ENOENT` on a vanished temporary file | rejected: hides the writer, changes the clone mode |
+| Wait or poll for the writer (a maintenance lock, a process scan) | Synchronizes on a git internal and adds time to every lab; in effect a retry | rejected (AC4, D4) |
+| `gc.writeCommitGraph=false`, `maintenance.commit-graph.enabled=false`, `core.commitGraph=false` | Narrower than the cause: stops one task, not the process; the next task git adds to auto-maintenance (repack, loose objects) is the same race | rejected |
+| HOME-level config in `Lab.setup` | Also reaches the runner under test (`Lab.env()` uses the same HOME) and every lab repository: changes the environment the oracle exercises | rejected for scope |
+| Per-call `-c` on the one `commit` (line 461) | Same effect for today's call; does not cover another command in `src` or a git that starts maintenance elsewhere | not chosen |
+| A bounded retry of the clone | Hides the writer (AC4, A112 "Rejected") | rejected |
+
+**Q1 — What QA adds: one scenario, S1130 (QA's files, OR19).** ID need: **1** (S1125 to S1129 are all used; S1130 is free in this checkout and in `TEST-SCENARIOS.md` [V grep]; the orchestrator confirms against open branches under OR41). `Covers: F74`. Name and file without the fragment `mrr` (for example `s1130_lab_src_starts_no_background_maintenance.sh`), so `./test/run.sh mrr` selects the same 15 cases in both AC5 arms.
+- **S1130 (AC5, the cause).** Through `REAL_GIT` assigned a pass-through script that exports `GIT_TRACE2_EVENT` (or `GIT_TRACE2`) to a file or directory and `exec`s the real git, with `m.ROOT` assigned a scratch checkout (full history, so the four real-PR commits exist; one untracked file, so the lab commits; no commit-graph): run `Lab.setup()`. Assert: (1) the trace holds the lab's commit in `src` (`commit` with message `lab: this working tree`), so the check is not vacuous; (2) it holds no child process whose command is `maintenance`, `gc` or `commit-graph`. Control in the same case: a plain `git commit --allow-empty` in a fresh scratch repository with default config does start `git maintenance run --auto`; if it does not (a git that starts none), the case says "not applicable: this git starts no auto-maintenance after commit" and passes, so it never goes red for a reason that is not the cause.
+- **Red before green.** Red at 3ca2039 on any machine: the commit starts `git maintenance run --auto --quiet --detach` whether or not `ROOT` has a graph (the spawn, not the graph write, is asserted, so no race and no git-version dependence on the writer). Green with F1. A fix at another seam (HOME config, a per-call `-c`) also passes it; a foreground maintenance (`autoDetach=false`) does not, by choice (see the table).
+- **Not asserted:** the text of `src/.git/config` (implementation-coupled); the clone failure (a race, not deterministic). S1085 to S1099, S1125 to S1129 stay unchanged (AC6).
+- **Probe jobs (scratch workflow, with the AC5 run), QA's.** See R2.
+
+**R1 — The AC5 run: two arms in one workflow run.** [A] Applies D2's AC5 rule with these parameters:
+- **Arms.** `arm: [base, fix]` with `ref` set to full SHAs: base `3ca20399dc42470f4faa341db39bca4a0026abfd`, fix the Developer's D6-green head (reachable from `origin/wip/1075-mrr-lab-clone-128`; the orchestrator logs the SHA). The two heads differ in `matrix.py` and QA's S1130 files only.
+- **Size.** 16 jobs per arm x 4 passes of `./test/run.sh mrr` = 64 passes = 1472 labs per arm, 32 arm jobs. Sizing from the observed 5 failures in 48 passes (0.104 per pass; a Poisson 95% interval for 5 events is about 1.6 to 11.7 per 48 passes): the base arm expects 6.7 failures, P(k >= 3) = 0.96 at that rate, 0.76 if the true rate is 40% lower, 0.58 if half. P(0 failures in the fix arm | no effect) <= e^-3 = 5% whenever k >= 3 on the base arm (D2). Smaller than 64 passes per arm would leave the criterion dependent on the lucky half of the interval.
+- **Concurrency and order.** The matrix lists `n` before `arm`, so the arms alternate through the run and share every host window; `max-parallel: 16` (8 jobs per arm per wave), which with the two probe jobs stays at 18 concurrent jobs, under the account limit of 20 when no PR CI is running (the manager's condition stands: push only when none is). Both arms run the unmodified profile of run 1 (no wrapper, no sampler), so the arms are comparable with run 1 and with each other. Run 1 used `max-parallel: 6`; the change applies to both arms equally and the base arm is the calibration for it.
+- **Counting.** Unchanged from D2: a `FAIL: S1xxx — setup: git ... exited <rc>` line. It counts when the base arm shows k >= 3 and the fix arm shows 0. A fix-arm stop with this signature (`hardlink different from source` under `objects/info/commit-graphs`) means the identification is incomplete: stop, addendum 2. A fix-arm stop of another kind is recorded, not counted, and is read by its stderr against the A112 table. S1096 `verify-match` (a known separate defect, present in both heads) is reported separately as `other_failures`.
+- **Short base arm.** k < 3: D2's doubling, once (both arms 32 jobs x 4). Still k < 3: AC5's alternative: the probes (R2) as the CI observation, S1130 as the deterministic test, and AC7.
+
+**R2 — Probe jobs: the CI-side confirmation of C4 and C5.** [A] Two extra jobs in the same run, `probe` with `arm: [base, fix]` (same two SHAs), each one pass of one small case, with a `git` wrapper first on `PATH` (so `shutil.which("git")` in `matrix.py` finds it) that exports `GIT_TRACE2_EVENT` to a directory under `RUNNER_TEMP` and `exec`s `/usr/bin/git`; detached children inherit it. Each job runs the case twice: once with a clean checkout (and `PYTHONDONTWRITEBYTECODE=1`, as `./check` has it) and once after `touch`ing an untracked file in the checkout. Printed as `STRESS-PROBE` lines per variant: whether the lab committed in `src`; the `child_start` argv and `child_exit` elapsed time of every process whose command is `maintenance`, `gc` or `commit-graph`, with its repository path; the count of those under `.../src`. Reading: base probe, dirty variant, shows the chain on git 2.56.1 and the writer's duration on a CI host (the race window); base probe, clean variant, says whether the natural profile commits at all (C5); fix probe shows none in both variants. If the base probe shows no `commit-graph` child while the base arm fails, H7 is wrong: do not merge, addendum 2. The probes perturb only themselves; they are not arm jobs and not counted.
+
+**Pipeline from here.** Test (QA: S1130, red at 3ca2039, and the probe jobs in the scratch workflow); Implementation (Developer: F1, one line, D6); AC5 run (orchestrator pushes the scratch branch; OR46 a, c); Review. No further Planning step unless R1 or R2 says "addendum 2".
+
+**AC consistency.** None contradicted. Precisions: AC3's "which candidate cause above (or another)" is answered with "another" (H7) and the evidence is the record above; AC4 holds (no retry, no wait; D4's "none adopted" stands); AC5's "removes the cause itself rather than only changing timing" is met by F1 (no process) and the run is R1 with probes R2; AC6: the lab still commits the working tree, leaves the real checkout untouched (`clone -c` writes only the new repository) and keeps `HOME` and git configuration isolated (F1 writes repository config of `src` only, not HOME). One visible difference, named: `origin.git` and `repo` no longer inherit a commit-graph the `src` writer sometimes finished; no assertion reads it [V grep], and S1085 to S1099 and S1125 to S1129 stay unchanged. The A112 D2 stress workflow gains the arm lines, 16 jobs per arm and the two probe jobs: scratch only, never in the PR, as D3 says.
+
+**Reserved for the maintainer (OR43):** none. To confirm, not a decision: the probe wrapper and trace directory live only in the scratch workflow on `wip/1075-stress`.
+
+**Violated when:** a git command run in `src` starts a `maintenance`, `gc` or `commit-graph` process after the clone call of F1; the failure is answered by a retry, a wait or a clone-mode change in place of removing the writer; the fix merges while the AC5 run shows k < 3 on the base arm without the AC5 alternative, or any fix-arm stop with the commit-graph signature; S1130 is named with the fragment `mrr`, or an arm job runs a wrapper or sampler the other arm does not.
+
+**Falsifying check.** At 3ca2039, S1130 is red (the lab's commit starts `git maintenance run --auto --quiet --detach`); at the Developer's head it is green; the AC5 base arm shows k >= 3 stops of the signature and the fix arm none; the base probe lists a `commit-graph write --split` child under `.../src` and the fix probe lists none. Dropping `-c maintenance.auto=false` or `-c gc.auto=0`, or moving them after the `commit`, turns S1130 red.
+
+**Effort** (design share): small. QA: one scenario (about 60 lines) and the probe and arm edits to the scratch workflow (about 40 lines). Developer: one line. One CI run of about 40 to 60 minutes.
+
+**A112 addendum 1, amendment — F1 stays `src`-only; S1136's scope matches the design; `gc.auto=0` stays as the older spelling (#1075; Proposed 2026-12-14).** Planning check of addendum 1 against QA's two notes (https://github.com/TiesL/spec-driven-guardrails/issues/1075#issuecomment-7703016956). Tags as in addendum 1; scratch work is under `/private/tmp/claude-501/s/607730048096/scratchpad/arch1075a2/` (`exp.py`, `lock.py`, `race.py`, `race2.py`). No new ID.
+- **Which sources can race.** A race needs a local clone (a hardlink or copy walk of `objects/`) to read a repository while a detached `maintenance run --auto` of that same repository runs. [E] `exp.py` (Apple Git 2.54.0, the lab's `Lab.setup()` through a trace2 pass-through, then a `commit` and a `push` in `repo` as the matrix does): the maintenance spawns, in order, are `commit` in `src`, `commit` in `private`, `receive-pack` in `private.git`, `commit` in `repo`, `receive-pack` in `origin.git`. Against the order of the calls in `build_repos`: (1) `clone --shared ROOT src`: reads `ROOT` through an alternates entry and copies no objects, and the lab runs only `diff` and `ls-files` in `ROOT`; not exposed. (2) `clone --bare src origin.git`: `src` has just had the lab's `commit`, the one detached spawn before any clone; this is the failing site, and F1 removes it. (3) `clone origin.git repo`: no maintenance is started in `origin.git` by the clone that created it or by `symbolic-ref` ([E] none in the trace before the clone); its first spawn is the later `receive-pack`, and nothing clones `origin.git` afterwards; not exposed. (4) `clone private.git private`: `private.git` was made by `init` and is empty; its first spawn is the `receive-pack` after this clone; not exposed. (5) `s1093` `clone private_bare inner` (matrix line 1421): the one clone of a repository that had a detached spawn earlier (`receive-pack`), but the last push to it is long before, an `author` run lies between, and `private.git` is tiny; exposure is theoretical [A]; no stress stop came from it [V] (all five were line 462). (6) The hook-mode `remote.git` clone (line 1709): `init --bare`, cloned at once, no spawn before it. The runner's own `fetch` in `repo` reads `origin.git` through `upload-pack`, not a hardlink walk.
+- **A further finding, not a change.** [E] `lock.py`: every `git maintenance run --auto`, even when no task is due and nothing is written, creates `objects/maintenance.lock` for a short time (seen in 1745 polls over 150 runs, in a tiny bare repository with no commit-graph). [E] `race2.py`: 1800 local clones of such a repository (3 clone threads, a back-to-back maintenance loop, an artificial worst case) gave 3 failures with another text: `fatal: failed to copy file to '<dest>/objects/maintenance.lock': No such file or directory`. So the race is not tied to the commit-graph write; it needs only a detached maintenance of the clone's source, and it is the process that F1 removes, which is why the alternative "turn off one task" stays rejected. The same reasoning is why exposure (5) is nonzero in principle and why it is not enough to widen F1 without evidence: it is one site, about 1-in-many, and it has not been seen.
+- **Decision (a).** F1 stays `src`-only: one `-c` pair on the creation call of the only repository that is written by a command before it is cloned. QA's scoping of S1136 to the worktree `src` is the design: addendum 1's "Not covered, by design" already left the other repositories alone, and its sentence "(2) it holds no child process whose command is maintenance, gc or commit-graph" is read as "no such process whose worktree is `src`, and no such child started by a process of `src`". The earlier whole-trace wording was too wide for the F1 that the same paragraph chose (QA: 8 such processes outside `src`, 0 under `src`; `exp.py` in fix mode: 4 spawns and 4 maintenance processes outside `src`, none under it, consistent). S1136 needs no change. If a fix-arm stop appears on a clone of another repository, F1 is extended to that repository's creation call (`private.git`: `init -c`; `origin.git`: `clone -c`) in an addendum with its own evidence and its own scope in S1136; that is not decided now.
+- **`gc.auto=0` stays.** On a git that has `git maintenance`, `maintenance.auto=false` alone removes the process and `gc.auto=0` alone does not (QA, Apple Git 2.54.0, and `exp.py`: the spawn is `maintenance run --auto`); so `gc.auto=0` is not what S1136 guards. It stays because it costs one `-c` token on the same call and covers git versions that predate `git maintenance` (before 2.29), where a commit runs `gc --auto` detached, which the key switches off (recalled: not run here, no such git on this machine; this is the reason, and nothing in CI checks it). If a reviewer wants the single key, dropping `gc.auto=0` changes no assertion and no behavior on the two gits in use.
+- **Fixed wording (replaces the lines it names; the rest of addendum 1 stands).** Q1: the scenario is S1136, and its assertion (2) is "no process whose worktree is `src` and whose command is `maintenance`, `gc` or `commit-graph`, and no `child_start` of such a command by a process of `src`", not "no child process anywhere". Falsifying check, last sentence: "Dropping `-c maintenance.auto=false` from the clone call, or moving it after the `commit`, turns S1136 red; dropping `-c gc.auto=0` does not on a git with `git maintenance` (accepted: it is the older spelling and is not guarded)". R1's last bullet on a fix-arm stop widens to the new text: a fix-arm stop on the clone of `src` (matrix line 462) with either `hardlink different from source` under `objects/info/commit-graphs` or `failed to copy file ... objects/maintenance.lock` means the identification is incomplete (addendum 2); the same texts at another clone site are recorded with the line and read as exposure (5) or (6), not counted. The base arm's count is unchanged (any `FAIL: S1xxx — setup: git ... exited <rc>` line).
+- **AC consistency.** None contradicted or narrowed. AC5 ("the cause itself rather than only changing timing") is met as before; AC4 holds (no retry, no wait); AC6 holds (F1 is repository config of `src` only).
+
+**A112 addendum 1, amendment 2 — the clean-checkout probe answers C5 for the clean profile only; F1 has nothing to stop on a clean natural tree; the natural cause stays open (#1078; Proposed 2026-12-15).** Answers the deferred Review finding `a112-c5-natural-ci-link-unrecorded` (https://github.com/TiesL/spec-driven-guardrails/pull/1077#issuecomment-7704821501). Append-only: addendum 1 and its first amendment stay as written; this entry replaces none of their lines and reads against C5's text. Tags as in addendum 1. Nothing here was run: it reads the AC5 run's log and the #1075 Pipeline log (comment 7697156679). No new ID.
+- **What the probe showed.** [V] AC5 run 49316305910 (https://github.com/TiesL/spec-driven-guardrails/actions/runs/49316305910), `probe` job, arm=base, git 2.56.1, `ubuntu-latest`, `PYTHONDONTWRITEBYTECODE=1` set in that job: one case (`s1085_mrr_oracle_complete_and_bound`) run twice on the probe job's checkout. Variant `clean` (`tree_status_lines=0`): `lab_commit_in_src=no` and `background_processes_under_src=0`. Variant `dirty` (one untracked file, `tree_status_lines=1`): `lab_commit_in_src=yes`, with `git maintenance run --auto --quiet --detach` started by `commit` and `git commit-graph write --split --reachable --no-progress` started by that maintenance, both under `src`. The fix arm (c1b3b4f) shows the same two variants with `src` free of both processes in the dirty one. [V] The clean variant still ran maintenance in the lab's other repositories (`repo`, `origin.git` through `receive-pack`, `private`); addendum 1 left those alone by design and amendment 1 gave their exposure. This is the recorded #1075 Pipeline log line: "on a clean checkout the lab makes no commit in `src`".
+- **What that answers in C5.** [V] The mechanism C5 names holds as C5 states it: `Lab.build_repos` commits in `src` only when its cached diff is non-empty (`git diff --cached --quiet`, then `git commit -q -m "lab: this working tree"`), so a clean checkout starts no `src` writer and F1's mechanism cannot fire there. [U] on one case: the probe ran `s1085` only, on the probe job's checkout, not a natural `./check` run, so it shows the branch the lab takes, not what a natural run's tree looks like at that moment. C5's closing sentence "The probes below settle it" is answered for the clean profile (no commit) and for the dirty profile (commit and writer, both arms as above). It is not answered for the question C5 actually leaves open: whether the natural CI tree is dirty.
+- **Consequence for F1 and for the natural failures.** [A] F1 stops the writer on any tree the lab commits, clean or dirty. On a clean natural tree the lab makes no commit, no writer runs, and F1 removes no cause there. [V] `./check` exports `PYTHONDONTWRITEBYTECODE=1` (`check` line 30) and CI runs `./check` (`ci.yml` line 54). [A] From that I infer that `lib/__pycache__` is not what dirties a natural tree; this is an inference, not an observation, because no natural run printed tree state. [V] `.gitignore` on e84db2f has no `pycache` entry (0 matches), so a stray `.pyc` would show as untracked if one were written, but nothing writes it under `./check`. Therefore the two natural failures (run 49227271851, S1095; run 49236310752 attempt 1, S1090) are tied to H7 only if the natural tree is dirty when the MRR cases run. [U] That is not observed: neither natural run printed tree state (only the probe prints `tree_status_lines`; the stress arm jobs print none and did not set `PYTHONDONTWRITEBYTECODE`, only the probe job did). The stress profile's dirty source, `lib/__pycache__/merge-risk.*.pyc`, is (recalled) and not measured, and it does not carry over to natural CI for the reason above. The source of a dirty natural tree, if there is one, is not identified. The natural cause is open.
+- **What is not claimed.** [A] Nothing in addendum 1 or here states that F1 alone fixes the natural `./check` flake. What the AC5 run shows is [V]: on the stress profile the base arm stopped 5 times in 64 passes and the fix arm 0 times in 64. [A] These counts support F1 against H7 where the lab commits, if the stress labs' trees were dirty; the stress arm jobs did not measure tree state (only the probe jobs print `tree_status_lines`) and the dirty source is (recalled). They say nothing about a natural run whose tree is clean. The earlier "per-lab rates are close (0.33% natural, 0.45% stress), which weakly suggests one mechanism" in C5 stays weak and is not strengthened. Not narrowed or withdrawn: H7 as the writer behind the stress stops, F1, AC5's pass rule, or the decision that no retry is adopted.
+- **The watch.** [A] #1075 AC7 is the watch for the natural failure: a recurrence of `setup: git ... exited` after F1 reopens #1075. Reading such a recurrence: stderr naming `hardlink different from source` under `objects/info/commit-graphs` (or `failed to copy file ... objects/maintenance.lock`) on the clone of `src` (`matrix.py` line 508 on e84db2f) means the natural tree was dirty and F1 is incomplete, which is addendum 2; any other stderr is a different cause. A clean recurrence-free period is not evidence that the natural cause was H7, because a clean natural tree needs no fix.
+- **Current locations (note only).** [V] On e84db2f the lines addendum 1 cites for `matrix.py` are at: the lab's cached-diff test and commit 506-507 (cited 460-461), `clone --bare src origin.git` 508 (cited 462), F1's `clone --shared --no-checkout -c maintenance.auto=false -c gc.auto=0` 486 (cited 440), s1093's `importlib` load of `lib/merge-risk.py` 1764 (cited 1439-1441). Recorded here so a reader need not search; the old lines are not corrected, since the record is append-only and each cited number is tied to its stated head (3ca2039, 841bfb0).
+- **AC consistency.** [A] None contradicted. Narrowing: none that changes an AC. Precisions: AC1's "states that F1's mechanism cannot fire on a clean checkout" is written with the one-case, probe-checkout limit AC1 asks for; AC2's "the dirty state is not observed" and "the cause is open" are stated as [U]; AC3's watch is #1075 AC7 and no claim that F1 alone fixes the natural flake; the change touches `ARCHITECTURE.md` only and removes no existing line.
+- **Reserved items.** None (OR43): no version bump, no outward-facing act, no security trade-off, no departure from a recommendation. The wording is spec-touching and is the Architect's to draft under Planning.
+
+### A115 — Repository identity reads host aliases and URL-form selectors: one parser and one `canonical_host` inside `merge_repository_identity`, `sdg_merge_repository` strips only the `/pull/<n>` tail (#1091; F8, F80; maintainer decisions D115, D116, D117; amends the #593 identity rule and A88's addendum "the repository a merge acts on, decided in SDG only", reversing its second "Rejected" bullet) — Proposed 2026-12-15
+
+Tags: [V] read or run in this session; [E] a scratch experiment run here (the design below, applied to a scratch copy of `9abe31a`, never committed); [A] a design choice. Scratch work is under `/private/tmp/claude-501/s/607730048096/scratchpad/proto1091/`.
+
+- **Why a new record, not an amendment of A88.** [A] The change has three sources: the #593 identity rule, which has no ARCHITECTURE record (it lives in PRD F8 and in `merge_repository_identity`), A88's addendum, and three new maintainer decisions (D115, D116, D117). An amendment inside A88 would hang a rule that serves every repository (the `-R` path) under a record whose subject is SDG's CI verifier. A88's addendum gets one appended paragraph that points here and names what it no longer says; no line of A88 is removed.
+- **Evidence.** [E] The Python and Bash below were inserted into a scratch copy of `hooks/git-guardrails`. Every row of #1091 AC1, AC2, AC5, AC6 and AC7 (both origins), and the S386, S387 and S389 rows at the function level, gave the oracle's answer: 0 mismatches. S382–S396, S400, S406, S407, S928 and S933 ran unchanged against that copy (results in the Planning report on #1091). End-to-end with C4's fake `gh`: `-R` with `www.github.com/…`, `https://user@WWW.github.com:443/….git`, `https://github.com/…?tab=x` and `git@github.com:….git` each exit 2 for the missing marker, with every `gh` call under `GH_REPO=github.com/example-owner/guard-fixture GH_HOST=github.com`; `-R https://github.com//…` warns and skips (unknown); `-R git://github.com@evil.example/…` exits 0 silently (different).
+
+#### A115 D1 — Module, Interface and Locality
+
+- **Module.** [A] `merge_repository_identity` in `hooks/git-guardrails` stays the one Module that decides repository identity, for the `-R`/`--repo` path of `judge_gh_segment` (every repository), for `check_ci_guard`'s "is this SDG" test, for `sdg_merge_repository` (SDG only) and for A113's `release_rule_begin` once #1052 lands.
+- **Interface, unchanged in shape.** One argument (the value: a selector, or `OWNER/REPO` with `GH_HOST`), the caller's `$workdir` (its `origin` and `url.*.insteadOf` config) and `GH_HOST` (default `github.com`). It prints `host/owner/repo` (canonical host, lower case, no terminal `.git`) and exits 0 when the value and the origin are the same repository; prints `different` and exits 0 when both are readable and differ; prints nothing and exits 1 (unknown) otherwise. What widens is the set of values and origins it can read (D2) and the host comparison (D3). No new word, exit code, argument or environment variable. Every caller keeps its code.
+- **Inside the Module, four private Python functions in the existing `python3` heredoc.** No new file, no new Bash function and no new Seam: there is one adapter for each, so the two-adapters rule gives none of them a Seam of its own, and tests never call them.
+  - `canonical_host(host)`: D115's host rule (D3). The only place a host is folded. Raises on an unreadable host.
+  - `identity(host, owner, repo)`: the existing character rules, case folding and one terminal `.git` removal (today's `normalize`, minus the split and the host test).
+  - `url_form(value, origin)`: the shared parser for URL and scp forms (D2). Returns `(host, owner, repo)` with the host still raw, returns `None` when the value is not a URL or scp form, raises when it is one but unreadable.
+  - `origin_identity(raw)` and `selector_identity(value, default_host)`: the two sides. The origin side takes only URL and scp forms and keeps today's "the host has a dot" test (SSH host aliases stay unknown, S389). The selector side tries `url_form` first, then the short form `[HOST/]OWNER/REPO`.
+- **Locality and the deletion test.** [A] Delete `canonical_host` and the alias rule resurfaces in `judge_gh_segment`, `check_ci_guard`, `sdg_merge_repository` and `release_rule_begin`. Delete the shared parser and the selector side diverges from the origin side again, which is the C3 gap. Both therefore sit inside the Module. `sdg_merge_repository` loses its host and scheme regexes (D4), so A88 addendum decision 3's "one normalisation" is now literally one.
+- **Binding needs no new code.** [V] `judge_gh_segment` already exports `GH_REPO=<identity>` and `GH_HOST=${identity%%/*}`. With a canonical identity every `gh` call of the checks sees `GH_REPO=github.com/<o>/<r>` and `GH_HOST=github.com`, never an alias (#1091 AC3).
+
+#### A115 D2 — The value grammar (D116, D117)
+
+[A] Applied in this order. A value that matches a step but fails its conditions is unknown; it never falls through to a later step.
+
+1. **Scheme form.** The value starts with `<scheme>://`, `<scheme>` matching `[A-Za-z][A-Za-z0-9+.-]*`.
+   - Accepted schemes: `http` and `https` in any letter case (A88 decision 3 accepts `HTTPS://` and `Http://` PR URLs, pinned by S928; one parser serves both), and exactly `ssh`, `git`, `git+ssh`, `git+https` in lower case (D117). Any other scheme, including `ftp`, `svn`, `git+http` and `GIT`, is unknown.
+   - Tail cut (D117): the rest after `://` is cut at its first `?` or `#`. The cut happens before the authority is found, so a tail can supply neither host nor path (Go's `url.Parse` order).
+   - Authority: the rest up to the first `/`. No `/` at all is unknown (`https://github.com?/O/R` becomes `https://github.com`, unknown).
+   - User information: everything up to and including the **last** `@` of the authority is dropped (Go's rule). `git://github.com@evil.example/O/R` has host `evil.example`.
+   - Port: the host part must match `([^:]*)(:[0-9]+)?` in full; the port is dropped. A non-digit or empty port is unknown.
+   - Path: what follows the authority's `/` must match `([^/]+)/([^/]+)/?` in full: exactly owner and repository, one optional trailing `/`. `//O/R`, `O/R//`, `O`, `O/R/extra` are unknown.
+2. **scp form.** Selector side: the value starts with exactly `git@` (gh's own test, `git.IsURL`) and matches `git@([^/@:]+):(.*)` in full. Origin side: today's form, `([^/@:]+@)?([^/@:]+):(.*)` in full (any user or none). The text after `:` is cut at its first `?` or `#` (D117), then must match the path rule of step 1. `git@H:/O/R` is unknown (empty owner). A selector `user@H:O/R` with another user is not an scp form; it falls to step 3 and is unknown there.
+3. **Short form** (selector side only, never cut). Split on `/`. Two parts get `GH_HOST` (or `github.com`) prepended; anything but three parts is unknown. The host goes through `canonical_host`, whose character rule makes a port (`github.com:443/O/R`), a trailing dot (`github.com./O/R`), `?` or `#` unreadable. `github.com/O/R?x=1` and `O/R?x=1` stay unknown (the repository name fails the character rule).
+4. **Owner and repository** (all forms), unchanged from today: lower case; one terminal `.git` removed from the repository; owner `[a-z0-9_-]+`, repository `[a-z0-9_.-]+`, not `.` or `..`. A `%` anywhere fails these, so every percent-escape is unknown (AC7).
+5. **Origin.** A value that is neither a scheme form nor an scp form is unknown; the host before `canonical_host` must contain a `.`; the `insteadOf` rule runs first, unchanged.
+
+#### A115 D3 — `canonical_host` (D115)
+
+[A] Input: a host with user information and port already removed. Steps, in this order:
+
+1. Fold to lower case.
+2. The result must match `[a-z0-9]+(?:[.-][a-z0-9]+)*` in full (today's host rule): no empty label, no leading or trailing dot or hyphen, no port, no IPv6 literal. Otherwise unknown.
+3. Remove one leading `www.`.
+4. If the host is `github.com` or ends in `.github.com`, it is `github.com`. Because step 2 forbids empty labels, `.github.com` matches only at a label boundary: `evilgithub.com` and `github.com.evil.example` stay themselves.
+5. Else, if its labels end in `ghe`, `com` and there are at least three, keep the last three: `<x>.<tenant>.ghe.com` and `<tenant>.ghe.com` give `<tenant>.ghe.com`.
+6. Else the host as it is now.
+
+The same function serves the origin's host, the selector's host and the host taken from `GH_HOST`. [A] Order: `www.` is removed before the GitHub and tenant rules, as `gh`'s `ghrepo` normalisation does before `NormalizeHostname`. The Terms of #1091 list `www.` last; the two orders differ only for `www.ghe.com`, where this order gives `ghe.com` as `gh` does. Lower-casing before step 3 also removes an upper-case `WWW.`, which `gh` keeps (C2): the guard then calls two hosts the same that `gh` keeps apart, binds every check to the origin's identity and runs them there. That is never weaker than today, where such a value is `different` and gets no check at all.
+
+#### A115 D4 — `sdg_merge_repository`
+
+[A] Its job is unchanged: choose which value counts (a PR URL target, else `GH_REPO`, else origin) and map the identity answer to `sdg`/`other`/`unknown`. It stops cutting hosts and schemes:
+- A target containing `/pull/` must match `^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$`; the first group (scheme, full authority with user information and port, owner, repository) goes to `merge_repository_identity` unchanged. No `://`, fewer than three segments before `/pull/`, or a `?`/`#` before `/pull/` is `unknown`. The tail rule after the number is today's.
+- A first group ending in `.git` (any case) is `unknown`: `gh` takes a PR URL's repository segment literally (C1: `…/spec-driven-guardrails.git/pull/1086` fails), so this target names no repository `gh` would merge in. Today it answers `sdg`; #1091 AC7 asks for unknown.
+- `GH_REPO`, when set and no PR URL target names the repository, goes to `merge_repository_identity` exactly as written, whatever its form. The old `repo_url` regex and the `*://*` case are removed.
+
+#### A115 D5 — Fail direction
+
+[A] `different` requires that the origin and the value both parse completely and that their canonical identities differ. Every other outcome is unknown (exit 1), and each caller keeps its existing, maintainer-decided consequence for unknown, which this item does not change:
+
+| Unreadable | Answer | `-R`/`--repo` (every repository) | SDG: PR URL target or `GH_REPO` | A113's rule (#1052) |
+| --- | --- | --- | --- | --- |
+| scheme outside D2 step 1 (`ftp`, `svn`, `git+http`, `GIT`, `SSH`) | unknown | warn and skip (#593, S390) | `guard.pr-number` refusal (A88) | applies |
+| authority without host, empty or non-digit port, host failing D3 step 2 | unknown | same | same | same |
+| path not exactly owner and repository (percent-escape, `//O/R`, `O/R//`, `O/R/extra`, `git@H:/O/R`, tail that leaves no path) | unknown | same | same | same |
+| short form with port, trailing dot, tail, or not three parts | unknown | same | same | same |
+| origin unreadable, without a dot in its host, or under an `insteadOf` rewrite | unknown | same | the "is this SDG" test fails: generic path, as today | not SDG, as today |
+| PR URL target with `.git` before `/pull/`, without `://`, or with `?`/`#` before `/pull/` | `unknown` | not applicable | `guard.pr-number` | applies |
+
+The `-R`/`--repo` row is the only warn-and-skip residual (D116, D117). An unknown value never prints `different` and never prints an identity.
+
+#### A115 D6 — Reference text for `hooks/git-guardrails`
+
+[A] The Developer replaces the Python heredoc of `merge_repository_identity` with exactly this text (the line `merge_repository_identity() {`, the `python3 - "$workdir" "$1" "${GH_HOST:-github.com}" <<'PY'` line, `PY` and `}` stay). No line of the heredoc may begin with `}`: C3's extraction, which QA reuses as the Interface Seam, ends a function at the first such line.
+
+```python
+import re, subprocess, sys
+
+# #1091 (A115): one parser for the origin and the selector.
+HOST = r"[a-z0-9]+(?:[.-][a-z0-9]+)*"
+SCHEMES = ("ssh", "git", "git+ssh", "git+https")
+
+
+def config(*args):
+    return subprocess.run(["git", "-C", sys.argv[1], "config", *args],
+                          capture_output=True, text=True)
+
+
+def canonical_host(host):
+    """D115: the host gh 2.102.0 acts on. Fails on an unreadable host."""
+    host = host.lower()
+    if not re.fullmatch(HOST, host):
+        raise ValueError()
+    if host.startswith("www."):
+        host = host[4:]
+    if host == "github.com" or host.endswith(".github.com"):
+        return "github.com"
+    labels = host.split(".")
+    if len(labels) >= 3 and labels[-2:] == ["ghe", "com"]:
+        return ".".join(labels[-3:])
+    return host
+
+
+def identity(host, owner, repo):
+    """host is canonical already; owner and repo as written."""
+    owner, repo = owner.lower(), repo.lower()
+    if repo.endswith(".git"):
+        repo = repo[:-4]
+    if not re.fullmatch(r"[a-z0-9_-]+", owner) or not re.fullmatch(r"[a-z0-9_.-]+", repo):
+        raise ValueError()
+    if repo in (".", ".."):
+        raise ValueError()
+    return "/".join((host, owner, repo))
+
+
+def url_form(value, origin):
+    """URL and scp forms (D116, D117). None: not such a form. Raises: unreadable."""
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]*)://", value)
+    if scheme:
+        name = scheme[1]
+        if name.lower() not in ("http", "https") and name not in SCHEMES:
+            raise ValueError()
+        rest = re.match(r"[^?#]*", value[scheme.end():])[0]
+        authority, slash, path = rest.partition("/")
+        if not slash:
+            raise ValueError()
+        hostport = authority.rpartition("@")[2]
+        m = re.fullmatch(r"([^:]*)(?::[0-9]+)?", hostport)
+        if not m:
+            raise ValueError()
+        host = m[1]
+    else:
+        m = (re.fullmatch(r"(?:[^/@:]+@)?([^/@:]+):(.*)", value) if origin
+             else re.fullmatch(r"git@([^/@:]+):(.*)", value))
+        if not m:
+            return None
+        host, path = m[1], re.match(r"[^?#]*", m[2])[0]
+    m = re.fullmatch(r"([^/]+)/([^/]+)/?", path)
+    if not m:
+        raise ValueError()
+    return host, m[1], m[2]
+
+
+def origin_identity(raw):
+    parsed = url_form(raw, origin=True)
+    if parsed is None or "." not in parsed[0]:
+        raise ValueError()
+    return identity(canonical_host(parsed[0]), parsed[1], parsed[2])
+
+
+def selector_identity(value, default_host):
+    parsed = url_form(value, origin=False)
+    if parsed is not None:
+        return identity(canonical_host(parsed[0]), parsed[1], parsed[2])
+    parts = value.split("/")
+    if len(parts) == 2:
+        parts = [default_host] + parts
+    if len(parts) != 3:
+        raise ValueError()
+    return identity(canonical_host(parts[0]), parts[1], parts[2])
+
+
+try:
+    origin = config("--get", "remote.origin.url")
+    if origin.returncode != 0:
+        raise ValueError()
+    raw = origin.stdout.rstrip("\n")
+    rewrites = config("--get-regexp", r"^url\..*\.insteadof$")
+    if rewrites.returncode not in (0, 1):
+        raise ValueError()
+    for row in rewrites.stdout.splitlines():
+        prefix = row.split(None, 1)[1]
+        if raw.startswith(prefix):
+            raise ValueError()
+    local_repo = origin_identity(raw)
+    selected = selector_identity(sys.argv[2], sys.argv[3])
+    print(selected if selected == local_repo else "different")
+except (ValueError, IndexError, OSError):
+    sys.exit(1)
+```
+
+Replace `sdg_merge_repository` with:
+
+```bash
+sdg_merge_repository() {
+  local target="$1" named identity
+  local pr_url='^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'
+
+  case "$target" in
+    */pull/*)
+      [[ "$target" =~ $pr_url ]] || { echo unknown; return; }
+      named="${BASH_REMATCH[1]}"
+      case "$named" in *.[Gg][Ii][Tt]) echo unknown; return ;; esac ;;
+    *)
+      if [ -z "${GH_REPO:-}" ]; then
+        echo sdg
+        return
+      fi
+      named="$GH_REPO" ;;
+  esac
+
+  if ! identity="$(merge_repository_identity "$named" 2>/dev/null)"; then
+    echo unknown
+  elif [ "$identity" = "different" ]; then
+    echo other
+  else
+    echo sdg
+  fi
+}
+```
+
+Comments, replaced in place:
+- Above `merge_repository_identity`, after its three existing lines, add: `# A115 (#1091): one parser reads the origin and the value (the short form, http(s)/ssh/git/git+ssh/git+https URLs, the scp form) and one canonical_host folds both hosts as gh 2.102.0 does. A form it cannot read is unknown, never different.` (wrapped at the file's width).
+- Above `sdg_merge_repository`, replace the two sentences from "Only the scheme and the URL tail are stripped here;" to "the character rules." with: `Only a PR URL's /pull/<n> tail is stripped here; merge_repository_identity owns schemes, user information, ports, hosts, case folding, .git, GH_HOST and the character rules (A115).`
+
+The `guard.pr-number` refusal body in `check_ci_guard` names the accepted forms; replace its last two lines ("number or branch, http(s)://HOST/OWNER/REPO/pull/<number>, and GH_REPO" / "as [HOST/]OWNER/REPO or http(s)://HOST/OWNER/REPO.") with:
+
+```
+       number or branch, <url>/pull/<number>, and GH_REPO as
+       [HOST/]OWNER/REPO, <url> or git@HOST:OWNER/REPO, where <url> is
+       http(s)://, ssh://, git://, git+ssh:// or git+https:// and
+       [USER@]HOST[:PORT]/OWNER/REPO."
+```
+[V] No case pins those lines (`grep -rF 'OWNER/REPO' test/` finds none); S928 asserts only `guard.pr-number`. Nothing else in the hook changes: not `judge_gh_segment`, not `check_ci_guard`'s branch logic, not `resolve_stray_closes_pr_number`, not `wait-for-ci.sh` (out of scope, #1091).
+
+#### A115 D7 — Reversal of A88's "Rejected" bullet, and what A88 still says
+
+[A] A88's addendum "the repository a merge acts on, decided in SDG only" rejected "Teach `merge_repository_identity` URL and scheme forms. It also serves `-R` in every repository, so `-R https://…` would change outside SDG (AC14)." D116 chose exactly that, knowing it changes `-R` outside SDG; the bullet is reversed, not reinterpreted. The reason it gave stays true and is now the intended effect: which merges receive the checks changes in every repository. What #858 AC14 and F80 item 8 protect, the CI verdict path of every other repository, is unchanged: another repository's CI check stays the generic `gh pr checks` path, and S933's rows (none uses an alias host or a URL-form selector) keep their bytes [E]. Decision 1's sentence "`merge_repository_identity` is called, never changed" and decision 3's rule that the helper "strips only the scheme and the URL tail" are superseded by D1 and D4. Decisions 2, 4 and 5 stand. An appended paragraph at the end of A88's addendum says so; no existing line is removed.
+
+#### A115 D8 — Relation to A113 (#1052)
+
+[A] Textual merge only. A113 D2 and D6 call `merge_repository_identity` and `sdg_merge_repository` and read only their words (`sdg`/`other`/`unknown`, an identity or `different`), which this record keeps. A113's reference text edits `judge_gh_segment` and `check_merge_guard`; this record edits the bodies of `merge_repository_identity` and `sdg_merge_repository` and the refusal text in `check_ci_guard`. Expected textual conflicts: `ARCHITECTURE.md` (both records are appended at the end; keep both, A113 before A115) and `PRD.md` if both F8 paragraphs land in the same place. Semantically, once both land, A113 D2 test 3 and test 4 read every D2 spelling: a `release/*` merge through `https://www.github.com/…/pull/<n>` or with `GH_REPO=git@github.com:…` is judged by A113's rule. Whichever item lands second adds that end-to-end arm (#1091 Dependencies).
+
+#### A115 D9 — Seams for QA and the Developer
+
+1. **Interface Seam (AC1, AC2, AC5 function part, AC6, AC7).** The two Bash functions, extracted from `$TEST_REPO_ROOT/hooks/git-guardrails` with C3's `awk` ranges and sourced in `bash` with `workdir` set to a fixture repository that has only `remote.origin.url` (and, for S389-style rows, a rewrite). Environment: every `GH_*` cleared unless a row sets `GH_HOST` or `GH_REPO`; `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`; a `PATH` holding a `gh` that records its call and exits 97, so "no `gh` call" is asserted, not assumed (S386's offline rule, #1091 AC8). Assert stdout, exit code and empty stderr per row. Tests never call `canonical_host`, `url_form` or the other private Python functions.
+2. **Hook Seam (AC3, AC5 hook part).** Hook stdin JSON, as `merge-repo-593.py` does, for the Example-Owner origin: exit code, refusal text, and the `GH_REPO`/`GH_HOST` each `gh` call saw. The reference is the same run with `-R github.com/O/R`. Codex (`--merge-only`) and `merge-preflight.sh 41` as in S394.
+3. **SDG Seam (AC2 end-to-end, AC3 and AC5 with the SDG origin, AC4).** `lme-858.py`'s `hook()`/`run_caller` with the logged verifier stub trees (`logged_stub`), as S928 does: the stub's call log proves `verify <n>` ran and that no `gh pr checks` call was made.
+4. **Developer.** One commit for `hooks/git-guardrails` per D6. Runs the new cases plus S382–S396, S400, S406, S407, S927–S934 (OR48(2)); not the full suite.
+
+#### A115 AC consistency
+
+[A] None contradicted; one narrowing and two precisions, each a recommendation for Product, not an amendment:
+- **AC7, the `sdg_merge_repository` row.** "the function exits 1 with no output" does not fit `sdg_merge_repository`, which prints `unknown` and exits 0. Proposed: "`sdg_merge_repository` prints `unknown`". "Other malformed PR URLs" should be listed: `ftp://github.com/O/R/pull/41`, `https://github.com/pull/41`, `github.com/O/R/pull/41` (no scheme), `https://github.com/O/R?x/pull/41`. The `.git/pull/` row changes today's answer (`sdg`) to `unknown`; D4 states why.
+- **AC2's "without its own host or scheme regex".** Precision: a PR URL target still needs `://` and three segments before `/pull/<n>` to find the repository part (D4). That is a shape test, not a host or scheme rule.
+- **AC9's "the identity Module's new Interface".** Precision: the Interface's shape (argument, words, exit codes) is unchanged; its accepted values and host comparison widen (D1). Recorded as such here.
+
+#### A115 Violated when, Revisit when
+
+- **Violated when:** an AC1 or AC2 row prints `different`, `other` or `unknown`; an AC6 row prints the origin's identity; an AC7 row prints anything; a host rule lives outside `canonical_host`, or a scheme or host regex returns to `sdg_merge_repository`; identity calls `gh` or the network; a line of S382–S407 or S927–S934's expected output changes.
+- **Revisit when:** a `gh` release changes `NormalizeHostname`, `ghrepo.FromURL` or `git.IsURL`/`ParseURL`. Re-run #1091's C1, C2 and C7 probes; a new alias or form goes into D2 or D3, nowhere else. Also revisit if `*.localhost` (out of scope) is ever used with the guard.

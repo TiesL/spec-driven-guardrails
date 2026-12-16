@@ -446,8 +446,52 @@ start_supervisor() { # <run>: detached, stdin from /dev/null, output to the run
   printf 'supervisor=%s\nstarted=%s\n' "$!" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$1/meta"
 }
 
+# dropped_env_keys <file>...: the keys each existing file names under `env`,
+# NUL-terminated on stdout (A69 addendum 6). The files are the settings
+# sources --setting-sources project drops: the user file and
+# .claude/settings.local.json, the user, cwd and top rows of route-child.sh's
+# SETTINGS_LOCATIONS. A missing file names no keys. One that exists but cannot
+# be read, is not JSON, is not an object or has a non-object env: one line on
+# stderr naming it, and exit 1 (fail closed; no partial list). A key that no
+# environment entry can have (empty, or holding `=` or NUL) is left out.
+dropped_env_keys() {
+  python3 -I - "$@" <<'PY'
+import json, os, sys
+
+def verdict(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return "is not valid JSON", None
+    if not isinstance(data, dict):
+        return "is not a JSON object", None
+    env = data.get("env", {})
+    if not isinstance(env, dict):
+        return "has an env that is not an object", None
+    return None, env
+
+keys = []
+for path in sys.argv[1:]:
+    if not os.path.lexists(path):
+        continue
+    try:
+        with open(path, "rb") as handle:
+            text = handle.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        problem = "cannot be read (%s)" % (getattr(error, "strerror", None) or "is not UTF-8 text")
+    else:
+        problem, env = verdict(text)
+    if problem:
+        print("role-process: the dropped settings source %s %s; no child started." % (path, problem),
+              file=sys.stderr)
+        sys.exit(1)
+    keys.extend(k for k in env if k and "=" not in k and "\0" not in k)
+sys.stdout.write("".join(k + "\0" for k in keys))
+PY
+}
+
 cmd_supervise() {
-  local run="$1" top runtime role model effort session resumes rc args=() a
+  local run="$1" top runtime role model effort session resumes rc args=() a fields=() unsets=() routeoff=() n i
   [ -d "$run" ] || exit 2
   top="$(meta_get "$run" top)"
   runtime="$(meta_get "$run" runtime)"
@@ -458,18 +502,41 @@ cmd_supervise() {
   resumes="$(meta_get "$run" resumes)"
   while IFS= read -r a; do args+=("$a"); done < <(profile_args "$role" "$runtime")
   unset SDG_MODEL_ROUTE
-  [ -z "$(meta_get "$run" route_off)" ] || export SDG_MODEL_ROUTE=off
+  [ -z "$(meta_get "$run" route_off)" ] || { export SDG_MODEL_ROUTE=off; routeoff=(SDG_MODEL_ROUTE=off); }
   if [ "$runtime" = codex ]; then
     supervise_codex "$run" "$top" "$model" "$effort" ${args[@]+"${args[@]}"}
     return
   fi
+  # A69 addendum 6 (#1069): the keys the dropped sources name under env are
+  # removed from the child's inherited environment. Read here, before the cd,
+  # so $PWD is the supervisor's starting directory.
+  while IFS= read -r -d '' a; do fields+=("$a"); done < <(
+    {
+      dropped_env_keys "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" \
+        "$PWD/.claude/settings.local.json" "$top/.claude/settings.local.json"
+      printf '%s\0' "$?"
+    } 2>"$run/stderr.log"
+  )
+  n=${#fields[@]}
+  if [ "$n" = 0 ] || [ "${fields[n - 1]}" != 0 ]; then
+    echo 1 >"$run/exit.tmp"
+    mv -f "$run/exit.tmp" "$run/exit"
+    exit 1
+  fi
+  for ((i = 0; i < n - 1; i++)); do unsets+=(-u "${fields[i]}"); done
   cd -P "$top" || { echo 1 >"$run/exit.tmp"; mv -f "$run/exit.tmp" "$run/exit"; exit 1; }
   if [ -n "$resumes" ]; then
     set -- claude -p --resume "$session" --model "$model" --effort "$effort" --output-format stream-json --verbose
   else
     set -- claude -p --model "$model" --effort "$effort" --session-id "$session" --output-format stream-json --verbose
   fi
-  "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
+  # A69 addendum 5 (#1069, Decision 86): only the project's settings load, for
+  # launch and resume alike; before the profile flags, never a value of them.
+  set -- "$@" --setting-sources project
+  # The off switch is applied after the removals: a dropped source that names
+  # SDG_MODEL_ROUTE must not remove the launcher's own --route-off.
+  env ${unsets[@]+"${unsets[@]}"} ${routeoff[@]+"${routeoff[@]}"} "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} \
+    <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
   rc=$?
   tree_state >"$run/tree-after"
   python3 -I - "$run/stream.jsonl" "$run/report.md" <<'PY'

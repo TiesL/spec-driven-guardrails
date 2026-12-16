@@ -75,14 +75,17 @@ d5_text_arms() {
 d5_text_arms
 
 # --- CHANGES.md: each meaning version moves up one, once (A97) ----------------------------
+# Amended by #1047 (Decision 59 = B; A96 addendum 1 Decision 8): process-model-choice moves up once more, 3 to 4, for the Review provider order,
+# so it stands exactly two above its value at the base (#735 once, #1047 once); quality-review-before-merge stays exactly one above.
 ver() { # <file text on stdin> <entry id>
   awk -v id="$1" '$0 == "## " id { e = 1; next } /^## / { e = 0 } e && /^- \*\*Meaning version:\*\*/ { match($0, /[0-9]+/); print substr($0, RSTART, RLENGTH); exit }'
 }
 if git -C "$R" cat-file -e "$base:CHANGES.md" 2>/dev/null; then
-  for id in quality-review-before-merge process-model-choice; do
+  for pair in quality-review-before-merge:1 process-model-choice:2; do
+    id="${pair%:*}" up="${pair##*:}"
     was="$(git -C "$R" show "$base:CHANGES.md" | ver "$id")"
     now="$(ver "$id" <"$R/CHANGES.md")"
-    [ -n "$was" ] && [ "$now" = "$((was + 1))" ] || fail "S981 AC2 — CHANGES.md: the $id meaning version must move up exactly one from $was, got '$now'"
+    [ -n "$was" ] && [ "$now" = "$((was + up))" ] || fail "S981 AC2 — CHANGES.md: the $id meaning version must move up exactly $up from $was (#735; process-model-choice also #1047), got '$now'"
   done
 fi
 for id in quality-review-before-merge process-model-choice; do

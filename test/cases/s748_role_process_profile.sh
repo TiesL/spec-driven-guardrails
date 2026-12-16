@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S748 — One permission profile, exactly the approved list, never a forbidden flag (#716; AC7, file and launcher half)
-# Covers: F75
+# Covers: F75, F91
 #
 # Seam: skills/role-contracts/process-profiles.tsv read by
 # test/fixtures/role-process-profile.py (the approved A69 list, maintainer
@@ -20,6 +20,13 @@
 # --config, the attached form, no pair) must each be refused by the oracle.
 # Amendment #986 (D986-4, A61 addendum 1): a Claude child may hold the wrapper's one kill-hook `--settings`
 # pair (route-child.sh) and no other `--settings`; six planted copies of the real argv must each be refused.
+# Amendment #1069 (F91; A69 addendum 5; Decision 86): `--setting-sources` leaves the Claude
+# child's never-passed list. Every Claude child holds exactly one `--setting-sources project`
+# pair before the profile flags; eight planted copies of the real argv (a second pair, the values
+# `user`, `project,local` and `user,project,local`, the attached form, a dangling flag, the pair
+# after the profile flags, no pair) must each be refused. A Codex child never holds it, the
+# profile file still never holds it, and the launcher source never gives it the attached
+# form or a `user` or `local` source.
 # The docs half of AC7 is S752. Red on this head: the profile file and
 # role-process.sh do not exist.
 
@@ -133,8 +140,51 @@ for role in Product Architect QA Developer Reviewer; do
   if [ -f "$a" ]; then
     out="$(python3 -I "$PF" argv "$role" claude "$RP_SDG" "$a")"
     [ -z "$out" ] || fail "S748/$role-claude-argv-is-the-profile — $(printf '%s' "$out" | head -n 4 | tr '\n' ';')"
-    for bad in --dangerously-skip-permissions bypassPermissions --setting-sources --bare --restricted --add-dir --mcp-config --continue --fork-session; do
+    for bad in --dangerously-skip-permissions bypassPermissions --bare --restricted --add-dir --mcp-config --continue --fork-session; do
       grep -qx -- "$bad" "$a" && fail "S748/$role-claude-never-$bad — the Claude child got $bad"
+    done
+    # --setting-sources: #1069 (F91, A69 addendum 5, Decision 86) moves it from the never-passed list to every
+    # Claude child, as exactly one `--setting-sources project` pair before the profile flags; every other form
+    # (a second pair, another value, the attached form, a dangling flag, the pair after the profile, none) is
+    # refused. Each mutant is made from this child's real argv, checked to differ from it, and must be refused.
+    d="$(rp_setting_sources_problem "$a")"
+    [ -z "$d" ] || fail "S748/$role-claude-setting-sources-project — the Claude child's argv must hold '--setting-sources project' exactly once, before the profile flags: $d"
+    for mut in second-pair value-user value-project-local value-all attached dangling after-profile none; do
+      m="$RP/sources-mutant.$role.$mut"
+      python3 -I - "$a" "$m" "$mut" <<'PYEOF'
+import sys
+src, dst, kind = sys.argv[1:4]
+w = open(src, encoding="utf-8").read().split("\n")
+if w and w[-1] == "":
+    w.pop()
+i = w.index("--setting-sources") if "--setting-sources" in w else None
+if i is not None:
+    if kind == "second-pair":
+        w += ["--setting-sources", "project"]
+    elif kind == "value-user":
+        w[i + 1] = "user"
+    elif kind == "value-project-local":
+        w[i + 1] = "project,local"
+    elif kind == "value-all":
+        w[i + 1] = "user,project,local"
+    elif kind == "attached":
+        w[i:i + 2] = ["--setting-sources=project"]
+    elif kind == "dangling":
+        del w[i:i + 2]
+        w += ["--setting-sources"]
+    elif kind == "after-profile":
+        del w[i:i + 2]
+        k = w.index("--allowedTools")
+        w[k + 1:k + 1] = ["--setting-sources", "project"]
+    elif kind == "none":
+        del w[i:i + 2]
+open(dst, "w", encoding="utf-8").write("\n".join(w) + "\n")
+PYEOF
+      if [ ! -f "$m" ] || cmp -s "$a" "$m"; then
+        fail "S748/$role-claude-sources-mutant-$mut-made — the mutant is missing or equals the real argv"
+      elif [ -z "$(rp_setting_sources_problem "$m")" ]; then
+        fail "S748/$role-claude-sources-refuses-$mut — a Claude argv with the setting-sources pair mutated ($mut) is not refused"
+      fi
     done
     # --settings: D986-4 / A61 addendum 1 (#986) has route-child.sh add exactly one kill-hook pair for a Claude child in
     # a directory that does not link SDG's settings. That pair, and only that pair, is tolerated; every other --settings
@@ -185,9 +235,10 @@ PYEOF
     # of those rows is pinned above (decision D16); this checks the argv is built from the file, and only so.
     out="$(python3 -I "$PF" codex-argv "$role" "$RP_SDG" "$a" "$(rp_real "$RP_RUN/clone/.git")" "$RP_CODEX_MODEL" "$RP_EFFORT" "$RP_RUN/report.md")"
     [ -z "$out" ] || fail "S748/$role-codex-argv-is-the-profile — $(printf '%s' "$out" | head -n 4 | tr '\n' ';')"
-    for bad in --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust danger-full-access --worktree --ignore-user-config --last fork --full-auto --yolo -C --cd --sandbox resume; do
+    for bad in --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust danger-full-access --worktree --ignore-user-config --last fork --full-auto --yolo -C --cd --sandbox resume --setting-sources; do
       grep -qx -- "$bad" "$a" && fail "S748/$role-codex-never-$bad — the Codex child got $bad"
     done
+    grep -q -- '^--setting-sources=' "$a" && fail "S748/$role-codex-never---setting-sources= — the Codex child got an attached --setting-sources (#1069: Codex children are unchanged)"
     # A69 addendum 4 (#735, D11-a): the oracle takes exactly one -c model_reasoning_effort=<label> pair right after
     # -m <id>, and refuses everything else. Each mutant is made from this child's real argv, is checked to differ
     # from it, and must be refused; the real argv must be accepted first, so a refusal is not a vacuous one.
@@ -237,10 +288,15 @@ done
 
 # --- the launcher's source never carries a never-passed flag (comments excluded) -----------------------------------
 if rp_src_code >"$RP/src.txt"; then
-  for bad in -dangerously-skip-permissions bypassPermissions -setting-sources -bare -restricted -add-dir -mcp-config -fork-session -dangerously-bypass-approvals-and-sandbox -dangerously-bypass-hook-trust danger-full-access -worktree -ignore-rules -ignore-user-config; do
+  for bad in -dangerously-skip-permissions bypassPermissions -bare -restricted -add-dir -mcp-config -fork-session -dangerously-bypass-approvals-and-sandbox -dangerously-bypass-hook-trust danger-full-access -worktree -ignore-rules -ignore-user-config; do
     grep -q -- "-$bad\|$bad" "$RP/src.txt" && fail "S748/source-never-$bad — the launcher source holds $bad outside a comment"
   done
   grep -Eq -- '(^|[^A-Za-z0-9-])--settings([^A-Za-z0-9-]|$)' "$RP/src.txt" && fail "S748/source-never---settings — the launcher source holds --settings"
+  # #1069 (Decision 86): the source never gives the setting-sources flag another source than `project`
+  # (`user`, `local`, a list holding either) and never uses the attached form; the argv checks above are the oracle
+  grep -q -- 'setting-sources=' "$RP/src.txt" && fail "S748/source-never-setting-sources= — the launcher source holds an attached setting-sources form"
+  v="$(grep -Eo -- "setting-sources[[:space:]\"']+[^[:space:]\"')]+" "$RP/src.txt" | grep -E -- '(user|local)' | head -n 1)"
+  [ -z "$v" ] || fail "S748/source-setting-sources-only-project — the launcher source passes another setting source: $v"
   grep -Eq -- '(^|[^A-Za-z0-9-])--(continue|last)([^A-Za-z0-9-]|$)' "$RP/src.txt" && fail "S748/source-never-continue-or-last — the launcher source holds --continue or --last"
 else
   fail "S748/source-exists — role-process.sh does not exist"
