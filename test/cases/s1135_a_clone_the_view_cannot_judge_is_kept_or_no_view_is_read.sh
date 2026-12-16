@@ -810,8 +810,8 @@ if [ "$t4_mode" = yes ]; then
 else
   echo "S1135 not run (Tree 4, mode): the account is root, for whom a mode does not stop a read"
 fi
-cap_run "Tree 5 (attr.tree, status 3: git prints nothing and ends with 3)" attr.tree status=3
-cap_run "Tree 5 (attr.tree, label foo: one more record after git's own, of a label that git does not give)" attr.tree label=foo
+cap_run "Tree 5 control, green at 285e202 (attr.tree, status 3: git prints nothing and ends with 3)" attr.tree status=3
+cap_run "Tree 5 control, green at 285e202 (attr.tree, label foo: one more record after git's own, of a label that git does not give)" attr.tree label=foo
 info_status "Tree 5, after the last run in the world of Tree 3" "$TR"
 [ "$(own_status "$TR")" = "$t3_own" ] || fail "S1135 — premise broken (Tree 4, Tree 5): the account's own git status in $(basename "$TR") is not the one that it printed before the control of Tree 3: an arm changed what the account's own git reads"
 
