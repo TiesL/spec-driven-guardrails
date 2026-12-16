@@ -414,3 +414,48 @@ branch, which `seal` commits.
   holds given bytes.
 - `calibration/reads.md` **[QA]**: lines `reader: <text>`, `date:
   <YYYY-MM-DD>` and one `read: <private path>` per transcript read.
+
+## 7. In-process harness (H) for #1090 [QA]
+
+A107 addendum 5 amendment 10 Z6 "Test Seam": for a fault the command line
+cannot place on every OS (a refused deletion of a link, an unforeseen
+exception inside the sweep, a swap between two calls of P12 (g)'s walk), a
+test loads `merge-risk-run` as a module, the way the runner loads its own
+siblings (`_load`), and wraps one existing call for one step. It is a test's
+stand-in at an existing call, not a Seam of the runner: the runner gets no
+hook, flag or variable for it.
+
+- File: `test/fixtures/merge-risk-run-1035/sweep_walk_1090.py`, run by
+  `matrix.py` as `python3 -I sweep_walk_1090.py <s1097|s1098> <runner>`, with
+  the same runner path the matrix uses (`--runner` included), in a process of
+  its own under the matrix's limit of 300 s. It prints one problem line per
+  failed check, prefixed with the scenario ID, and works under a fresh
+  directory below `$TMPDIR`, which it removes.
+- What it drives, unchanged: `sweep_session(run, session, creds, where)` and
+  `launch_session(...)` with `session=` given (piece A, S1097), and
+  `p12g_entries(<root>)`, the call `scan_canary_works` makes per root
+  (piece B, S1098). The run, the credentials and the Adapter are stubs: the
+  run has `root`, `home`, `scan`, `lock` and an `append(kind, **fields)` that
+  keeps the ledger entries in memory; the credentials are a canary Claude
+  token and no Codex login; the Adapter writes the runtime's
+  `.credentials.json` into the Claude session and then raises or returns. The
+  session is a real `CONT.Session(...).create()` under the stub run's root.
+  Output lines are read from what `CORE.emit` writes to standard output.
+- What it wraps, each for the arm's own call only, and puts back after it:
+  - `CONT._remove_session_file`: raises `PermissionError`, so the deletion is
+    refused twice (#1090 AC1, AC5). The arm checks the wrapper was called.
+  - the stub run's `scan.add_auth`: raises an exception of the harness's own
+    type, an unforeseen fault in step 1 of the sweep (#1090 AC5). The arm
+    checks it was called.
+  - `os.lstat`, and `os.stat` with `follow_symlinks=False`, for the first
+    classification of one name in one directory, matched by its path or, for
+    a call relative to a descriptor (`dir_fd`), by the device and inode of
+    that descriptor's directory (#1090 AC3). Once, it renames directory `d`
+    away and puts a link to an outside directory in its place: after the
+    real call when the name is `d` (the swap between classification and
+    listing), before it when the name is `d`'s child (the ancestor swap,
+    amendment 10 Z4). The real result is returned either way. The arm checks
+    the wrapper fired and the link is in `d`'s place after the walk;
+    otherwise it reports a setup problem, never a pass. A walk that
+    classifies a name by neither call gives the wrapper nothing to fire on,
+    which is that setup problem (Z4 names `lstat`).

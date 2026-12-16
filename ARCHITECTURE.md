@@ -30372,6 +30372,133 @@ places, about 100 changed lines, a net deletion at the callers. QA: small to
 medium, about ten arms on the existing lab helpers. Review: one check per
 "Violated when" line of Y7.
 
+### A107 addendum 5, amendment 10 — The sweep reads only a regular file and records no copy that was not there; P12 (g) reaches every entry through its parent's descriptor (#1090; epic #1033; Decision 114; amends amendment 9 Y1, Y5 and Y6) — Proposed 2026-12-15
+
+Status: **Proposed**, Architect, Planning, 2026-12-15. Append-only:
+addendum 5 and amendments 1-9 stay as written. This amendment changes only
+the clauses that Z5 names. [V] means read at
+e831780401b792669de3e85be11db7c347375b8b in this clone. (recalled) means
+platform knowledge not run here.
+
+**Z0 — Why.** #1090 bundles six low findings of PR #1089's Review. Two are
+design questions (findings 2 and 3), and one leaves a point open (finding
+6). Each answer stays within amendment 9: no guarantee is added or weakened,
+Y3's fault order and Y4's exit rule and named limits do not change, and
+#1088 stays with #1063 (Decision 114). Findings 1 and 4 change no design
+text. Finding 5 changes the Interface of `session_end` that Y6 describes.
+
+**Z1 — Y1 step 1: only a regular file is read (finding 2).** Product's view
+followed. Step 1 classifies the session copy without following a link, as Y5
+classifies an entry for P12 (g):
+- a symbolic link: not read, no event (Y1, unchanged);
+- a regular file: opened read-only with `O_NOFOLLOW` and `O_NONBLOCK`;
+  `fstat` must still show a regular file; then read whole. A failure here,
+  or `fstat` showing another type, is `unread`;
+- any other type (a named pipe, a socket, a device, a directory): `unread`,
+  never opened.
+
+Step 3 runs as before. Reason: Y1 must never wait, or step 3 never runs and
+Y7's first "Violated when" line follows. A copy that is not a regular file
+holds no login the runner can use, so `unread` is the state Y4's first named
+limit already accepts. A copy swapped between the type check and the open is
+refused, not followed or waited on, as in Y5.
+
+**Z2 — Y1: a copy that was not there gets no event (finding 6).** Step 3
+decides whether the session had a copy. If the removal finds no name at the
+path (on the retry, after the parent was made searchable), the session had
+no copy. Its role then gets no event, `unread` included, as for a copy that
+is absent before step 1. If the removal removed a name, the events stay as
+Y1 states (`unread`, if step 1 failed, then `deleted` or
+`unexpected-credential-file`). Reason, on the open point: `unread` marks a
+copy whose value went unscanned (Y4's first named limit). With no copy, no
+value went unscanned, and an `unread` entry would over-report as the finding
+does. Step 1 still cannot know this before step 3; Y1's order does not
+change. #1089 Review round 1 finding 1 stays closed: a copy behind an
+unsearchable parent is still deleted or named.
+
+**Z3 — Y6: the events survive a raise (finding 5).** `session_end` appends
+each event to a list its caller owns, instead of building one it returns
+only at its end. `sweep_session` records that list in Y2's order (progress
+lines first, then ledger entries) whether `session_end` returned or raised.
+Then the exception goes on. The sweep's own exception stays the one that
+leaves `sweep_session`; a recording fault while it is in flight does not
+replace it (R4: the progress lines are already printed). Y3 is unchanged:
+with a launch fault, the launch's fault and `sweep-error type=<the sweep's
+type>`; without one, the sweep's exception.
+
+**Z4 — Y5: every entry is reached through its parent's descriptor
+(finding 3).** A root is classified with `lstat` on its path. Below a root,
+nothing is resolved by a path of more than one name:
+- a directory: opened read-only with `O_NOFOLLOW`, `O_DIRECTORY` and
+  `O_NONBLOCK`; `fstat` must still show a directory; then listed through
+  that descriptor. Each name in it is classified with `lstat` relative to
+  that descriptor, and opened relative to it. A failure other than "does not
+  exist" is an unread entry, as in Y5;
+- a regular file: opened relative to its parent's descriptor, with the
+  flags and `fstat` check Y5 states.
+
+The descriptor of a directory stays open until its entries are done.
+Reason: Y5 says "The search follows no link". `O_NOFOLLOW` covers the last
+name only, so a path-based walk follows a directory, or an ancestor of an
+entry, swapped for a link after it was classified. Relative to an open
+descriptor, a swap after the open changes nothing the walk reaches, and a
+swap before it makes the open fail, so the entry is unread. This closes the
+finding's swap and the same swap one level up, with the same flags Y5
+already uses. `os.fwalk` is not used: it skips a swapped directory silently,
+so P12 (g) would lose the unread entry. (recalled) Python's `os.open` and
+`os.lstat` take `dir_fd`, and `os.listdir` takes a descriptor, on macOS and
+Linux. The walk stays private to `merge-risk-run` (Y6). Its result on a tree
+with no swap is as today.
+
+**Z5 — Corrections.** Each replaces only the clause named.
+- **Amendment 9 Y1** step 1, "unless it is a link": as Z1. Y1's events: a
+  role with no copy at step 3 gets none (Z2).
+- **Amendment 9 Y5**, the directory bullet and the regular-file bullet: as
+  Z4.
+- **Amendment 9 Y6**, `session_end`'s Interface: "returns events" reads:
+  appends each event to a list its caller passes, and returns it (Z3).
+- **Amendment 9 Y7**, "Violated when", added:
+  - the sweep opens or waits on a session copy that is not a regular file;
+  - the ledger has a deletion code or `unread` for a session that had no
+    copy;
+  - P12 (g) reaches an entry below a root through a path of more than one
+    name.
+
+**Z6 — Seams, per finding.** No new Seam in the runner, the core or the
+Adapters.
+- Finding 1 (code, Y1, Y2 already set it): `sweep_session`
+  (`merge-risk-run:517`). The `left` path resolves the copy's parent, not
+  the copy: the copy's own name stays the last part.
+- Finding 2 (Z1): step 1 of `session_end` (`eval-run-containment.py:431-439`).
+  One private reader in that Module replaces the `islink` test and
+  `CORE.read_bytes`. `CORE.read_bytes` does not change. It is not shared
+  with P12 (g)'s open: that open is relative to a descriptor (Z4), this one
+  is not, so one function would serve two shapes (two-adapters rule).
+- Finding 3 (Z4): `p12g_entries` (`merge-risk-run:900`). Its recursion takes
+  the parent's descriptor and a name, below the root.
+- Finding 4 (test): no runner change.
+- Finding 5 (Z3): `session_end`'s Interface and `sweep_session`.
+- Finding 6 (Z2): `_remove_session_file` tells its caller whether it removed
+  a name or found none; `session_end` keeps or drops the role's events by
+  that. The second `_session_file_present` test stays for a removal that
+  raised.
+- Test Seam: the offline Adapter (Y6) and the S1097 `Watch` hook for arms run
+  through the command line. For a fault the command line cannot place (a
+  refused deletion of a link, an unforeseen exception, a swap between two
+  calls), the in-process loading of `merge-risk-run` as a module that
+  `merge-risk-run` itself uses for its siblings (`_load`): a test wraps
+  `os.lstat` or a containment function for one call. That is a test's
+  stand-in at an existing call, not a new Seam in the runner.
+
+**AC consistency.** No #1090 AC is contradicted or narrowed. AC2: Z1. AC3:
+Z4, which also closes the ancestor swap. AC5: Z3. AC6: Z2, no `unread`. AC1
+and AC4: no design change. #1074's ACs, #1035, #1063 and #1088: no change.
+
+**Effort** (design share): small, this amendment. Developer: small, five
+places, about 80 changed lines. QA: small to medium, about seven arms in
+S1097 and S1098 and one in-process harness. Review: one check per added
+"Violated when" line of Z5.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
