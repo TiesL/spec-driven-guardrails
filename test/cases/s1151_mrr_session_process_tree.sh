@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# S1151 — the Runner ends a session's whole process tree at a natural end, a deadline and a stop, waits for the child and not for its pipes, and every session-launching operation leads its own process group (#1096 AC1; A107 addendum 5 amendment 11 B5, note 1 C2, C5, note 2 D1, D2)
+# S1151 — the Runner ends a session's whole process tree at a natural end, a deadline and a stop, waits for the child and not for its pipes, every session-launching operation leads a process group it created and never ends a process of its caller, and a failed exit sweep is reported without replacing the operation's outcome (#1096 AC1; #1098 AC1, AC2, AC4; A107 addendum 5 amendment 11 B5, note 1 C2, C5, note 2 D1, D2, note 3 E1, E2, E4)
 # Covers: F74
 #
 # Seam: test/behavior/merge-risk-run (fetch, preflight, author, plan, run,
 # seal, push, grade) with the offline Adapter, its observation records
 # (`pgid`), the offline session's descendant records (`descendant`,
-# `ignore_term`) and a git and a scan stub on the lab's PATH; and the Runner's
-# Interface in-process (runner_tree_1096.py, with `on_start` and
-# `ADP._snapshot` as the note 2 D1 seams), as
-# test/fixtures/merge-risk-run-1035/seam.md sections 2, 3 and 7.1 propose;
-# driven by test/fixtures/merge-risk-run-1035/matrix.py s1151.
+# `ignore_term`), a git and a scan stub on the lab's PATH, and (g)'s
+# job-control launcher; and the Runner's Interface in-process
+# (runner_tree_1096.py, with `on_start` and `ADP._snapshot` as the note 2 D1
+# seams, and `R.HANDLERS` with `R.main` as note 3 E2's), as
+# test/fixtures/merge-risk-run-1035/seam.md sections 2, 3, 7.1, 7.1.3 and
+# 7.1.4 propose; driven by test/fixtures/merge-risk-run-1035/matrix.py s1151.
 # Every process an arm starts is bounded by its own limit and ended only by a
 # pid or a process group the test started (MG9).
 # Red on 3e9098d: the Runner waits for its child's pipes (communicate), so a
@@ -18,6 +19,10 @@
 # Red on ee51207 (65f9db0's runner), note 2 D1: (t6)-(t9) — two ends of one
 # Runner run at once and count one orphan twice, and an end with closed pipes
 # leaves the strays it found instead of waiting for the other exited session.
+# Red on 6af1cc7's runner, note 3 (#1098): (g) — a runner started as a group
+# leader keeps that group and ends its caller's reader as a stray; (t10) — a
+# failed process-table read in the exit sweep becomes `internal-error
+# type=OSError`; (t11) — a stray left alive by the exit sweep is not reported.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR

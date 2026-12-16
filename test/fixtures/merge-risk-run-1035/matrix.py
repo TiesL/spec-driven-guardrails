@@ -6271,8 +6271,9 @@ def tree_ends(runner):
     holds their final event, (b) is `deadline`, (d) is `stopped`, kept, and ended after its 10 s grace (its wall time
     at least 9 s, under the 60 s it would sleep). Each attempt record has `processes.left` 0, and `processes.ended`
     at least 1 for (b) and (d); for (a) exactly 1 on the Codex attempt and 0 on the Claude one, and for (c) exactly 1
-    summed over its pair (note 2 D1: each stray counted once; by its own session only when it holds that session's
-    pipes and the other end's are closed). Each descendant ran in run's own process group. Without four descendant
+    summed over its pair (note 2 D1 as note 3 E3 narrows it: each stray counted once; by its own session's end only
+    when it holds that session's pipes and every other end that runs while it is a stray is one that rule 3 makes wait
+    for that end, as pair 1's Claude end is). Each descendant ran in run's own process group. Without four descendant
     records, or with (d)'s not ignoring SIGTERM, the arm reports a setup problem, never a pass."""
     arm = "S1151 (a)-(d)"
     t = Lab("s1151a", runner, deadline=6)
@@ -6398,15 +6399,252 @@ def group_leads(runner):
     check("grade", ("grade", "--run-dir", g.run_dir) + tuple(g.adapter))
 
 
+# (g) note 3 E1: what a job-control shell does for `runner | tee log`, in a process the test starts in a new session
+# (L). L forks R and makes R the leader of a new group (R and L both call setpgid, as a shell does), so R leads a
+# group and is not a session leader. L then forks T, a reader of R's stdout that joins R's group, and only then
+# releases R, through a gate pipe, to exec the runner: T is in the group before the runner runs. T copies what it
+# reads to a file, marks its end of file, and then stays (at most 120 s) so the test can see that it still runs. L
+# records the pids, R's and T's groups and R's session before the release, then waits for R (the relay under E1),
+# records R's status, waits at most 20 s for T's end of file, records whether T still runs and its group, and ends T
+# itself by its pid (MG9). argv: info file, T's copy, T's end-of-file mark, R's stderr file, then the runner's argv.
+JOB_LAUNCHER = r'''
+import json, os, signal, sys, time
+info_path, tee_out, tee_eof, err_path = sys.argv[1:5]
+argv = sys.argv[5:]
+info = {"launcher": os.getpid()}
+
+
+def save():
+    with open(info_path + ".tmp", "w") as stream:
+        json.dump(info, stream)
+    os.rename(info_path + ".tmp", info_path)
+
+
+def group(pid):
+    try:
+        return os.getpgid(pid)
+    except OSError:
+        return None
+
+
+out_r, out_w = os.pipe()
+gate_r, gate_w = os.pipe()
+runner = os.fork()
+if runner == 0:
+    try:
+        os.setpgid(0, 0)
+        os.close(out_r)
+        os.close(gate_w)
+        os.read(gate_r, 1)
+        os.close(gate_r)
+        os.dup2(out_w, 1)
+        os.close(out_w)
+        err = os.open(err_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.dup2(err, 2)
+        os.close(err)
+        null = os.open(os.devnull, os.O_RDONLY)
+        os.dup2(null, 0)
+        os.close(null)
+        os.execv(argv[0], argv)
+    finally:
+        os._exit(127)
+try:
+    os.setpgid(runner, runner)
+except OSError:
+    pass
+tee = os.fork()
+if tee == 0:
+    try:
+        os.setpgid(0, runner)
+        os.close(out_w)
+        os.close(gate_r)
+        os.close(gate_w)
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        os.close(null)
+        with open(tee_out, "wb") as stream:
+            while True:
+                chunk = os.read(out_r, 65536)
+                if not chunk:
+                    break
+                stream.write(chunk)
+                stream.flush()
+        with open(tee_eof, "w") as stream:
+            stream.write("eof\n")
+        time.sleep(120)
+    finally:
+        os._exit(0)
+try:
+    os.setpgid(tee, runner)
+except OSError:
+    pass
+os.close(out_r)
+os.close(out_w)
+os.close(gate_r)
+try:
+    session = os.getsid(runner)
+except OSError:
+    session = None
+info.update(runner=runner, tee=tee, runner_pgid=group(runner), runner_sid=session, tee_pgid=group(tee))
+save()
+os.write(gate_w, b"g")
+os.close(gate_w)
+_pid, status = os.waitpid(runner, 0)
+info["relay_exit"] = os.WEXITSTATUS(status) if os.WIFEXITED(status) else None
+info["relay_signal"] = os.WTERMSIG(status) if os.WIFSIGNALED(status) else None
+info["tee_running"] = False
+end = time.time() + 20
+while True:
+    done, tstatus = os.waitpid(tee, os.WNOHANG)
+    if done:
+        info["tee_signal"] = os.WTERMSIG(tstatus) if os.WIFSIGNALED(tstatus) else None
+        info["tee_exit"] = os.WEXITSTATUS(tstatus) if os.WIFEXITED(tstatus) else None
+        break
+    if os.path.exists(tee_eof) or time.time() >= end:
+        info["tee_running"] = True
+        info["tee_pgid_after"] = group(tee)
+        os.kill(tee, signal.SIGKILL)
+        os.waitpid(tee, 0)
+        break
+    time.sleep(0.05)
+info["tee_eof"] = os.path.exists(tee_eof)
+save()
+'''
+
+
+def job_control_lead(runner):
+    """(g) #1098 AC1 (note 3 E1): `run` started the way a job-control shell starts `runner | tee log` (JOB_LAUNCHER):
+    as the leader of a new group that is not a session, with a reader T of its stdout placed in that group before
+    the runner runs. Pair 1's Codex reviewer double-forks a descendant ((c)'s plant) and pair 2's Claude reviewer
+    reports another model, so the run stops early. After the started process R has exited: T still runs, in R's
+    group; T read to its end of file and holds the run's whole output, its first line `process-group id=<n>` with n
+    neither R nor L, then `run-id`, its last line `profile-drift`; R exited with the drift stop's status, 4, not by a
+    signal; every session the run launched has the observation `pgid` n; and no descendant of the sessions runs.
+    Without R leading its group outside a session of its own, without T in R's group before the release, without a
+    launched session or without a descendant record, the arm reports a setup problem, never a pass. Under its own
+    limit; then the test kills L's, R's and n's groups (MG9: by group id, the groups the test, its launcher or the
+    runner started), and L ends T by its pid."""
+    arm = "S1151 (g)"
+    t = Lab("s1151g", runner)
+    t.setup()
+    t.prepare()
+    order = t.order()
+    t.plant_at(1, "codex", dict(t.default_behavior(order[0][0], "codex"),
+                                descendant={"fork": "double", "seconds": 120}))
+    t.plant_at(2, "claude", DRIFT)
+    t.write_script()
+    if not (os.path.isfile(t.runner) and os.access(t.runner, os.X_OK)):
+        raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `run` cannot run")
+    before = len(t.obs())
+    info_path, tee_out, tee_eof, err_path = (j(t.base, "job-" + x) for x in ("info.json", "tee.out", "tee.eof",
+                                                                            "stderr"))
+    argv = [t.runner, "run", "--run-dir", t.run_dir, "--approved-sha256", t.manifest_sha] + list(t.adapter)
+    proc = subprocess.Popen([sys.executable, "-I", "-c", JOB_LAUNCHER, info_path, tee_out, tee_eof, err_path] + argv,
+                            cwd=t.base, stdin=subprocess.DEVNULL, env=t.env(), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, start_new_session=True)
+    timed_out = False
+    try:
+        _out, launcher_err = proc.communicate(timeout=GROUP_LIMIT)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        launcher_err = b""
+    try:
+        info = rj(info_path) if os.path.isfile(info_path) else {}
+    except (OSError, ValueError):
+        info = {}
+    out = rb(tee_out) if os.path.isfile(tee_out) else b""
+    first = (out.decode("utf-8", "replace").splitlines() or [""])[0]
+    m = re.match(r"process-group id=([0-9]+)\Z", first)
+    n = int(m.group(1)) if m else None
+    try:
+        recs = descendant_records(t)
+        left = running([x.get("pid") for x in recs])
+    finally:
+        end_group(proc.pid)
+        if isinstance(info.get("runner"), int):
+            end_group(info["runner"])
+        if n:
+            end_group(n)
+        if timed_out:
+            proc.communicate()
+    if timed_out:
+        problem("#1098 AC1 %s: run, started as a group leader with a reader in its group, did not end within %d s; "
+                "the test killed the process groups it, its launcher and the runner started" % (arm, GROUP_LIMIT))
+        return
+    r_pid, l_pid = info.get("runner"), info.get("launcher")
+    if not (isinstance(r_pid, int) and info.get("runner_pgid") == r_pid and info.get("runner_sid") not in (None, r_pid)
+            and info.get("tee_pgid") == r_pid and "relay_exit" in info):
+        problem("setup %s: the started process did not lead a group outside a session of its own, or the reader was "
+                "not in that group before the release, so the runner never led a group that held a caller's process "
+                "(launcher record: %s; launcher stderr: %d bytes)"
+                % (arm, json.dumps(dict((k, v) for k, v in info.items() if k != "launcher"), sort_keys=True),
+                   len(launcher_err or b"")))
+        return
+    launched = t.obs()[before:]
+    if not launched or not recs:
+        problem("setup %s: run launched %d session(s) and left %d descendant record(s), so no session's tree was "
+                "ended while the reader was in the runner's group" % (arm, len(launched), len(recs)))
+        return
+    expect(info.get("tee_running") is True,
+           "#1098 AC1 %s (note 3 E1): the reader of run's stdout, which its caller placed in the group run led "
+           "before run ran, no longer ran after run exited (ended by signal %s, exit %s): the runner ended a process "
+           "of its caller" % (arm, info.get("tee_signal"), info.get("tee_exit")))
+    lines = t.closed("run", out, rb(err_path) if os.path.isfile(err_path) else b"")
+    codes = [c for c, _d in lines]
+    expect(info.get("tee_eof") is True and codes[:1] == ["process-group"] and "run-id" in codes
+           and codes[-1:] == ["profile-drift"],
+           "#1098 AC1 %s: the reader did not get run's whole output to its end of file (end of file: %s; codes: %s); "
+           "expected process-group first, run-id, and profile-drift last"
+           % (arm, info.get("tee_eof"), ", ".join(codes[:8]) or "none"))
+    expect(info.get("relay_signal") is None and info.get("relay_exit") == 4,
+           "#1098 AC1 %s (note 3 E1): the process the caller started exited %s (signal %s), expected the drift stop's "
+           "own status 4 (EXIT_STOPPED), as `run` started any other way exits" % (arm, info.get("relay_exit"),
+                                                                                 info.get("relay_signal")))
+    expect(n is not None and n not in (r_pid, l_pid),
+           "#1098 AC1 %s (note 3 E1): run's first line is `%s`; expected process-group id=<n> naming a group the "
+           "operation created, not the started process %d's group, which holds its caller's reader"
+           % (arm, first or "none", r_pid))
+    wrong = sorted(set(str(o.get("pgid")) for o in launched if o.get("pgid") != n))
+    expect(not wrong, "#1098 AC1 %s (note 3 E1): sessions ran outside the group run printed (%s; observation pgid: %s)"
+           % (arm, n, ", ".join(wrong[:3])))
+    if info.get("tee_running"):
+        expect(info.get("tee_pgid_after") == r_pid,
+               "#1098 AC1 %s: the reader's group changed from %d to %s while run ran" % (arm, r_pid,
+                                                                                      info.get("tee_pgid_after")))
+    expect(not left, "#1096 AC1 %s: after run ended, %d descendant(s) of its sessions still ran" % (arm, len(left)))
+
+
 # Note 2 D2 (the Developer's F1): a git first on the runner's PATH. For every call it records the push's scan mode,
-# what the git it stands for reads for C2's three keys under the environment it was given, and its arguments; then it
-# runs the real git unchanged.
+# what the git it stands for reads for C2's three keys under the environment it was given, whether that environment
+# is the one lib/merge-risk.py's own `git` builds (`lib=1`: GIT_CONFIG_GLOBAL=/dev/null and GIT_NO_REPLACE_OBJECTS=1,
+# with no GIT_CONFIG_COUNT; lib/merge-risk.py:1651-1657, read, never changed), its subcommand (the first word that is
+# not an option or the value of `-c`/`-C`; `remote` with its next word), and its arguments; then it runs the real git
+# unchanged.
 C2_GIT = """#!/bin/sh
 {
   printf '%%s' "${CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED:-0}"
   for k in gc.auto maintenance.auto core.fsmonitor; do
     printf '|%%s=%%s' "$k" "$(%(git)s config --get "$k")"
   done
+  lib=0
+  if [ "${GIT_CONFIG_GLOBAL:-}" = /dev/null ] && [ "${GIT_NO_REPLACE_OBJECTS:-}" = 1 ] && [ -z "${GIT_CONFIG_COUNT:-}" ]; then
+    lib=1
+  fi
+  sub=; skip=0
+  for a in "$@"; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    if [ -n "$sub" ]; then
+      if [ "$sub" = remote ]; then sub="remote $a"; fi
+      break
+    fi
+    case "$a" in
+      -c|-C) skip=1 ;;
+      -*) ;;
+      *) sub=$a ;;
+    esac
+  done
+  printf '|lib=%%s|sub=%%s' "$lib" "$sub"
   printf '|%%s\\n' "$(printf '%%s ' "$@" | tr '\\n' ' ' | cut -c1-120)"
 } >> %(log)s
 exec %(git)s "$@"
@@ -6426,6 +6664,33 @@ exit 0
 C2_READS = ["gc.auto=0", "maintenance.auto=false", "core.fsmonitor=false"]
 C2_OPPOSITE = "'gc.auto'='1' 'maintenance.auto'='true' 'core.fsmonitor'='true'"
 LIB_GIT = "--no-optional-locks --literal-pathspecs -c core.fsmonitor=false "
+# Note 3 E4: the read-only commands lib/merge-risk.py's own git runs (lib/merge-risk.py:1700-1970).
+E4_READS = ("ls-tree", "merge-base", "diff", "rev-parse", "cat-file", "ls-files", "show", "remote get-url", "log")
+
+
+def c2_call(call):
+    """One line C2_GIT or C2_SCAN wrote: {"scan", "reads", "lib", "sub", "args"}. A scan line has no `lib` or `sub`
+    field; a git line has both."""
+    if call.startswith("scan|"):
+        parts = (call.split("|", 4) + [""] * 5)[:5]
+        return {"scan": True, "reads": parts[1:4], "lib": False, "sub": "", "args": parts[4]}
+    parts = (call.split("|", 6) + [""] * 7)[:7]
+    return {"scan": False, "reads": parts[1:4], "lib": parts[4] == "lib=1",
+            "sub": parts[5][4:] if parts[5].startswith("sub=") else "", "args": parts[6]}
+
+
+def e4_breaks(call):
+    """Why a git that lib/merge-risk.py's own `git` started breaks note 3 E4's conditions, or None: its subcommand is
+    not one of E4's read-only commands, or its arguments do not begin with lib's `--no-optional-locks
+    --literal-pathspecs -c core.fsmonitor=false`. Only a git whose environment is lib's (`lib=1`) is judged."""
+    c = c2_call(call)
+    if c["scan"] or not c["lib"]:
+        return None
+    if not c["args"].startswith(LIB_GIT):
+        return "its arguments do not begin with -c core.fsmonitor=false"
+    if c["sub"] not in E4_READS:
+        return "its subcommand %s is not one of E4's read-only commands" % (c["sub"] or "none")
+    return None
 
 
 def c2_settings_win(runner):
@@ -6435,8 +6700,11 @@ def c2_settings_win(runner):
     would pass it. A git first on the runner's PATH (C2_GIT) records what each git the runner starts reads for the
     three keys, and the lab's scan stub (C2_SCAN), which the pre-push hook starts, records what a git reads in the
     hook's environment: every one reads 0, false and false. The gits lib/merge-risk.py's own `git` starts in the
-    runner's process are left out (lib_git). Without a recorded git call of the runner's own, or without a scan
-    during `push`, the arm reports a setup problem, never a pass."""
+    runner's process are left out (lib_git) only while note 3 E4's conditions hold for them, and a guard checks them
+    (#1098 AC4): every git with lib's environment runs one of E4's read-only commands and passes `-c
+    core.fsmonitor=false`. Without a recorded git call of the runner's own, without a scan during `push`, without a
+    git with lib's environment, or when the guard does not flag a copy of a recorded lib git with its subcommand or
+    its `-c core.fsmonitor=false` changed, the arm reports a setup problem, never a pass."""
     arm = "S1151 (f)"
     w = Lab("s1151f", runner)
     w.setup()
@@ -6482,8 +6750,28 @@ def c2_settings_win(runner):
                 "the pre-push hook started, so no git of the runner or no hook environment was seen (per operation: %s)"
                 % (arm, len(every), len(hook), ", ".join("%s %d" % (k, len(v)) for k, v in sorted(seen.items()))))
         return
+    lib = [(label, c) for label in sorted(seen) for c in seen[label] if c2_call(c)["lib"]]
+    if not lib:
+        problem("setup %s: no git with lib/merge-risk.py's environment was recorded (per operation: %s), so note 3 "
+                "E4's conditions were not seen" % (arm, ", ".join("%s %d" % (k, len(v)) for k, v in sorted(seen.items()))))
+        return
+    # The guard's own non-vacuity: a copy of a recorded lib git that writes, or that lost `-c core.fsmonitor=false`,
+    # must be flagged by the guard and must not be left out of C2's check.
+    sample = lib[0][1]
+    mutants = [sample.replace("|sub=%s|" % c2_call(sample)["sub"], "|sub=gc|", 1),
+               sample.replace("-c core.fsmonitor=false ", "", 1)]
+    blind = [m for m in mutants if m == sample or e4_breaks(m) is None or lib_git(m)]
+    if blind:
+        problem("setup %s: the E4 guard does not flag a recorded lib git with its subcommand changed to gc or its "
+                "-c core.fsmonitor=false removed (%d of 2 copies unflagged)" % (arm, len(blind)))
+        return
+    broken = [(label, c, e4_breaks(c)) for label, c in lib if e4_breaks(c)]
+    expect(not broken, "#1098 AC4 %s (note 3 E4): %d of %d git(s) lib/merge-risk.py's own `git` started in the "
+           "runner's process break E4's conditions, under which (f) leaves them out of C2's check (first: `%s` %s: %s)"
+           % (arm, len(broken), len(lib), broken[0][0] if broken else "", broken[0][1] if broken else "",
+              broken[0][2] if broken else ""))
     own = [(label, c) for label in sorted(seen) for c in seen[label] if not lib_git(c)]
-    bad = [(label, c) for label, c in own if c.split("|", 4)[1:4] != C2_READS]
+    bad = [(label, c) for label, c in own if c2_call(c)["reads"] != C2_READS]
     expect(not bad, "#1096 note 2 D2 %s (F1): with GIT_CONFIG_PARAMETERS setting gc.auto=1, maintenance.auto=true and "
            "core.fsmonitor=true in the operations' environment, %d of %d git(s) the runner or its pre-push hook "
            "started read other values than C2's 0, false and false (first: `%s` %s)"
@@ -6491,10 +6779,14 @@ def c2_settings_win(runner):
 
 
 def lib_git(call):
-    """A git that lib/merge-risk.py's own `git` starts in the runner's process (`inert_artifacts`): it drops every
-    GIT_* variable and gives `-c core.fsmonitor=false` in its argv, so C2's environment carrier cannot reach it.
-    (f) leaves these out; QA's report for #1096 (round 2) names them as a finding."""
-    return call.split("|", 4)[-1].startswith(LIB_GIT)
+    """A git that lib/merge-risk.py's own `git` starts in the runner's process (`inert_artifacts`), left out of (f)'s
+    C2 check. Note 3 E4 puts it outside D2 while every such git runs one of E4's read-only commands and keeps `-c
+    core.fsmonitor=false`, with lib's environment, which drops every GIT_* variable, so C2's environment carrier
+    cannot reach it. A git is left out only when all three hold: lib's environment (`lib=1`), arguments that begin
+    with lib's `--no-optional-locks --literal-pathspecs -c core.fsmonitor=false`, and an E4 read-only subcommand. Any
+    other git stays under C2's check."""
+    c = c2_call(call)
+    return c["lib"] and c["args"].startswith(LIB_GIT) and c["sub"] in E4_READS
 
 
 def tree_in_process(runner):
@@ -6525,6 +6817,7 @@ def s1151(runner):
     own_arm(tree_in_process, runner)
     own_arm(tree_ends, runner)
     own_arm(group_leads, runner)
+    own_arm(job_control_lead, runner)
     own_arm(c2_settings_win, runner)
 
 

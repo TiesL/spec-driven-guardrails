@@ -4,7 +4,9 @@ Status: **proposed by QA**, 2026-12-11, for S1085-S1099; amended 2026-12-13
 for A107 addendum 5 amendment 4 P11 (Decision 78); amended 2026-12-16 for
 #1096 (A107 addendum 5 amendment 11 B14's §1 hook lines, §2, §3, the §6 parts
 `stream.jsonl`, `availability` and `link`, and note 1 C3, C4; S1151, S1152 and
-§7.1). A107 names the
+§7.1); amended 2026-12-16 for #1098 (amendment 11 note 3 E1, E2, E4: §2's
+`process-group` under E1 and the two exit-sweep codes, §7.1.2's lib git,
+§7.1.3 and §7.1.4). A107 names the
 runner's Modules and operations (D1) but not their command line, exit codes,
 offline Adapter script or the public field names a test reads. The matrix needs
 them fixed before the first test can turn green, so this file proposes them.
@@ -119,7 +121,18 @@ merge-risk-run check-public --repo CLONE
     (run). `author`, `preflight` and `grade` print the same
     `process-group id=<n>` as their first line too, after making themselves
     lead their own process group before any child starts (#1096 AC1;
-    amendment 11 B5);
+    amendment 11 B5). Started as the leader of a group that is not a session
+    (a job-control shell's `runner | tee`), the started process forks once
+    and only relays: n is then the fork's pid, a group the operation created,
+    and the started process prints nothing and exits with the operation's
+    status (#1098 AC1; amendment 11 note 3 E1);
+  - `exit-sweep-failed type=<name>` and `exit-sweep-left count=<n>` **[QA]**
+    (any operation that leads its own process group; #1098 AC2; amendment 11
+    note 3 E2): the exit sweep raised (`<name>` its exception's type name
+    only), or n of the strays it found still ran after it. Printed from
+    `main` after the operation's own lines and before its `refused` or
+    `internal-error` line; nothing when the sweep ended every stray. Neither
+    changes the exit status, which stays the operation's own;
   - `shown item=<P> runtime=<r>` and `not-shown item=<P> runtime=<r>`
     (preflight), item one of `P1`-`P11`, `P12a`, `P12b`, `P12d`-`P12g` (P12 (h)
     is withdrawn, amendment 4 P9; P12 (c) is withdrawn by Decision 81,
@@ -623,7 +636,86 @@ with no sleep race:
   path ahead of the lab's PATH, so `C2_GIT` does not see it.
 - Every operation of the arm runs with
   `GIT_CONFIG_PARAMETERS="'gc.auto'='1' 'maintenance.auto'='true' 'core.fsmonitor'='true'"`.
-- Calls whose arguments begin `--no-optional-locks --literal-pathspecs -c
-  core.fsmonitor=false` are `lib/merge-risk.py`'s own `git`, run in the
-  runner's process by `inert_artifacts`; it drops every `GIT_*` variable, so
-  no environment carrier reaches it. The arm leaves them out.
+- `C2_GIT` also records, per call, `lib=1` when the environment it was given
+  is the one `lib/merge-risk.py`'s own `git` builds (`GIT_CONFIG_GLOBAL` is
+  `/dev/null`, `GIT_NO_REPLACE_OBJECTS` is `1`, and `GIT_CONFIG_COUNT` is
+  unset; `lib/merge-risk.py:1651-1657`, read, never changed), else `lib=0`,
+  and `sub=<subcommand>`: the first argument that is not an option or the
+  value of `-c`/`-C`, with `remote` followed by its next word.
+- `lib/merge-risk.py`'s own `git`, run in the runner's process by
+  `inert_artifacts`, drops every `GIT_*` variable, so no environment carrier
+  reaches it. The arm leaves a call out only when it has lib's environment
+  (`lib=1`), its arguments begin `--no-optional-locks --literal-pathspecs -c
+  core.fsmonitor=false`, and its subcommand is one of note 3 E4's read-only
+  commands (`ls-tree`, `merge-base`, `diff`, `rev-parse`, `cat-file`,
+  `ls-files`, `show`, `remote get-url`, `log`). A guard checks that every
+  `lib=1` call meets the last two (#1098 AC4, E4's conditions), and checks
+  itself on two in-memory copies of a recorded `lib=1` call, one with the
+  subcommand `gc`, one without `-c core.fsmonitor=false`: the guard must flag
+  both and the arm must not leave either out. Without a `lib=1` call the arm
+  reports a setup problem.
+
+#### 7.1.3 The exit sweep's report, S1151 (t10) and (t11), for note 3 E2 [QA]
+
+#1098 AC2: a process-table read that fails only during the exit sweep, and a
+stray that the sweep leaves alive, placed in-process by `runner_tree_1096.py`
+with two injection seams, each replaced for one `main` call and put back
+after it:
+
+- `R.HANDLERS`, the operation table `main` dispatches from: its `run` entry
+  is replaced by a stub operation, and the harness calls `R.main(["merge-risk-run",
+  "run"])` (no arguments, so `parse_arguments` passes). The stub calls
+  `CORE.lead_process_group()` (prints `process-group id=<the harness's
+  pid>`), prints `harness-step variant=<v>`, reads the process table once
+  through `ADP._snapshot` (the operation's own read, which must succeed),
+  marks its end, and then returns status 6, raises `Ended(6)`, raises
+  `Refused("harness-refusal", 6)` or raises an exception of the harness's
+  own type, `HarnessFault`. Status 6 is no code of section 2, so it is the
+  operation's own.
+- `ADP._snapshot`, as in section 7.1.1: every read before the stub's end is
+  the real one. Every read after it, which is the exit sweep's (`main`'s
+  `finally`), is faulted: (t10) raises `OSError("ps")`, as `_snapshot` does
+  when `ps` fails; (t11) returns the real table with one orphan listed as
+  running (ppid 1, the harness's group, not a zombie) after the sweep's
+  SIGKILL has really ended it.
+- The orphan of (t11): a Python process the harness starts in its own group,
+  which double-forks and exits; the grandchild points its standard streams at
+  `/dev/null`, writes its pid file and sleeps 60 s.
+- Precondition: the harness is a session leader (`matrix.py` starts it with
+  `start_new_session`), so the stub's group lead takes no new group and
+  starts no process (note 3 E1 case 2). Otherwise, or without
+  `R.HANDLERS["run"]`, `R.main` or `ADP._snapshot`, the arm reports a setup
+  problem and calls nothing.
+- Non-vacuity: the arm reports a setup problem, never a pass, when the stub
+  did not reach its end, its own read failed (the fault hit the operation),
+  no sweep read was faulted (the sweep read never failed), or, in (t11), the
+  sweep's first real read did not list the orphan as running.
+- Output lines are what `CORE.emit` writes to standard output during the
+  call. Teardown: section 7.1's, before and after each arm.
+
+#### 7.1.4 A runner started as a group leader with a caller's process in its group, S1151 (g), for note 3 E1 [QA]
+
+#1098 AC1: what a job-control shell does for `merge-risk-run run … | tee
+log`, placed by `JOB_LAUNCHER` in `matrix.py`, a Python process L the test
+starts in a new session under the arm's limit (600 s):
+
+- L forks R; R and L both call `setpgid` so R leads a new group in L's
+  session. L forks T, a reader of R's stdout; T and L both call `setpgid` so
+  T joins R's group. L records the pids, R's group, R's session and T's group,
+  and only then writes to a gate pipe on which R waits before it execs the
+  runner with `run`. So R leads a group that is not a session and that holds
+  T before the runner runs.
+- T copies what it reads to a file, writes an end-of-file mark when the pipe
+  reaches end of file, and then sleeps at most 120 s. L waits for R, records
+  its status (exit code, or the signal that ended it), waits at most 20 s for
+  T's mark or T's death, records whether T still runs and its group, and
+  then ends T itself, by its pid, and reaps it.
+- The lab plants pair 1's Codex reviewer with a double-fork `descendant`
+  (section 3) and pair 2's Claude reviewer with a reported model drift, so
+  the run stops early with status 4.
+- Non-vacuity: a setup problem, never a pass, when R does not lead its own
+  group, R is a session leader, T is not in R's group at the release, the run
+  launched no session, or no descendant record was written.
+- Teardown (MG9): after L exits, or past the limit, the test kills, by group
+  id, L's group, R's group (which holds T) and the group the run printed in
+  `process-group id=<n>`; L ends T by its pid.
