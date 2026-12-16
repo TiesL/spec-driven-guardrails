@@ -28904,6 +28904,292 @@ whose standard error holds "No such file", "Is a directory" or "read error" for 
 machine whose account configuration has a syntax error (the intended closure); a Review round 9 that counts under
 OR20 on a finding that J10 covers.
 
+### A108 addendum 8, amendment 2 — Design J, the OR17 route for Review round 9's design finding: the account is read in one checkout, so a place that git resolves against the directory it runs in is that checkout's own, and the views close (#1065; PR #1071 Review round 9 finding `cleanup-relative-global-config-hides-untracked-work`; amends addendum 8 J2's direction test of the read, addendum 6 Y2 point 2, addendum 7 Z3, S1134's ignore arm 2 (b) and Red 3 (c), the falsifying checks and "Violated when"; adds rule J point 6, the falsifying checks (54)-(57) and no residual) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning, 2026-12-16, fresh dispatch for the `design`-class finding of Review round 9
+(comment 7786131197, at 1a1fe27; local copy `out/review-r9.md`). Route (OR17, OR18): Architect (here), QA, Developer, a
+fresh Reviewer. **This is not an OR20 step.** Round 9 is the first counting round since amendment 1 (its other open
+finding is low and deferred, OR40); a round 10 that also reports an open finding of severity medium or high counts, and
+then OR20 fires. Append-only: addendum 8 and amendment 1 stay as history. Where this amendment and they differ, this
+amendment rules for the clauses that J20 names, and nothing else in them changes. Decisions 71-83, 92, 94, 99, 100, 112,
+118 and 120 stand and none is reopened. Rule text, `PRD.md`, `policy/`, the profile and `ORCHESTRATOR.md` do not change.
+Tags: [V] read in this clone at 1a1fe27 and not executed; [D] read in the installed git's manuals (`git.1`, ENVIRONMENT;
+`git-config.1`, FILES, SCOPES, the include section and `core.excludesFile`), which are documentation and not a run; [Q]
+shown by the Reviewer's own read-only probe in round 9 (Apple Git 2.54.0); [A] a design choice; [U] unverified until the
+named arm shows it; (recalled) platform knowledge not run here. I ran no test and no probe of git, so every statement of
+what git does with a relative path is [Q] or (recalled), and J21 has QA print each one as a premise line. No scenario ID is
+new (J21).
+
+#### J16 — The class of the finding, and the one cause
+
+**Class (OR18): `design`, and the Reviewer's class stands.** Z2 ends: "A source for which none holds is a design defect,
+class `design`, whoever finds it", none being carried, keeps, closure or named residual. [V] None holds for a relative
+`GIT_CONFIG_GLOBAL`. It is not carried: the reporter carries the value that it read in its own checkout, and a clone's own
+git reads that file only if the path names the same file there, which a relative path does not. It keeps nothing: no data
+of the clone shows it. No closure names it: Z2 point 2 is `attr.tree`, and J10's *fail* is a failed read, while this read
+succeeds with all three proofs. And R18 does not name it: Y4 says that R18's "trigger needs that include" (a conditional
+include that a clone matches differently), and this case has none. Whether the words "the account's values are judged where
+the reporter runs" (Z5) stretch to a place that no include conditions is a question about the reach of an accepted residual,
+which is the maintainer's (OR43; R21 asked the same of two keys); J17 does not need the answer. A literal build of J2 and
+J10 ships the defect, so the finding is not `code`.
+
+**Strongest argument against `design`** (decided [A]). The fix is one check of the environment, which a Developer could add
+with no addendum. Reply: the Developer cannot decide whether such a place closes, keeps or is accepted (Z2 says that choice
+is the design), and the class has more members than the one found (J18): a patch of `GIT_CONFIG_GLOBAL` leaves
+`GIT_CONFIG_SYSTEM` and `XDG_CONFIG_HOME`, and round 10 would report one (W1.1, so OR20 again).
+
+**The path.** [V] The Reviewer's, read again. `agit` is `git -C "$top"` (`:492`), so a relative place is resolved against
+`$top`; the three proofs of J10 hold; `acct_file` takes an absolute `core.excludesFile` (`:540`, `exact_path`); `vb` writes it
+into the view of a clone whose own config names no ignore key (`:632-635`); the view's status hides the file and `due`
+prints. The account's own git in the clone resolves the same string against the clone [Q]: with
+`GIT_CONFIG_GLOBAL=../account.gitconfig` and the file in the checkout's parent only, one directory reports a `global` record
+and the other none.
+
+**The one cause.** J2's direction test says that the checkout's own local and worktree configuration is invisible to every
+verdict. The reporter reads the account in one checkout, so everything about that read that is *the checkout's own* must be
+invisible, and J2 listed two things (the two scopes) and not a third: where the checkout stands. A place that git resolves
+against the directory it runs in names one file for the checkout and another for a clone, and the reporter reads the first
+and calls it the account's. It is the pattern of Q1, Y1, Z1, J1 and J9 once more: a boundary stated by listing, one member
+found per round. J17 states what must hold; J18 places every member that I found in git's manuals, and says how a later one
+is placed.
+
+#### J17 — Rule J, point 6: the checkout's place is invisible [A]
+
+**Point 6.** The account is what the account's own git reads in a clone, and the reporter reads it in its own checkout. The
+two agree only where each file of the account's scopes is the same file from every directory. A *place* is a name by which
+git finds a file of the account's configuration. A place that git resolves against the directory it runs in is the
+checkout's own.
+
+1. **The test is of the form of the place, and nothing else.** In the reporter's environment, `GIT_CONFIG_GLOBAL`,
+   `GIT_CONFIG_SYSTEM` and `XDG_CONFIG_HOME` are each *relative* when the variable is set, its value is not empty and its
+   first character is not `/`. A value that is set and empty names no file (git ignores a global or system file that is
+   missing [D], and an empty `XDG_CONFIG_HOME` is an unset one [D]): the same from every directory. The test reads no file
+   and runs no git. It does not ask whether the file exists, what it holds, in which scope, or whether git would read the
+   variable at all (a set `GIT_CONFIG_GLOBAL` makes git ignore `XDG_CONFIG_HOME`'s file [D], and the test does not copy that
+   precedence).
+2. **A relative place closes the views, for every key.** In a run in which one of the three is relative, no view is read:
+   `unverifiable:git` for each repository that needs one, `unverifiable:role-clone` for a role clone, the run `incomplete`
+   and no `due` line (rule O), as for a found `attr.tree` (Z2 point 2) and a failed read (J10). One line of advice on
+   standard error names each variable that is relative, says that its path is, and does not say that the account sets any
+   key. The check is made once, when the first view is asked for (`view_closed`), and it may come before the account reads:
+   no read is made of a place that is the checkout's own.
+3. **What it does not close.** The checkout and its linked worktrees are read in place, by the account's own git, which is
+   the reference (rule T): a relative place resolves for them as it does for their owner. A run that reads no clone is
+   unchanged. A relative `HOME`, the base of `~/.gitconfig`, closes already: A108's check of `HOME` rejects every clone,
+   scratch and worktree record and ends the run `incomplete` (`:383-384`, `:410`).
+4. **The direction test of the place** (adds to J2's). The answer of an account read, and every closure that depends on the
+   account, is the same whichever directory the reporter's checkout stands in, other than through R18 (a `gitdir:` condition
+   names the checkout's path). A finding of the form "an account value depended on where the checkout stands" is class
+   `code` against point 6 where the place is a row of J18, and `design` where it is not (Z2).
+
+**Why it holds.** [D] `git.1`: `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` "take the configuration from the given files"; a
+set `GIT_CONFIG_GLOBAL` means that neither `$HOME/.gitconfig` nor `$XDG_CONFIG_HOME/git/config` is read; and
+`GIT_CONFIG_NOSYSTEM`, with `$HOME` and `$XDG_CONFIG_HOME`, makes "a predictable environment for a picky script": git's own
+list of the places is these. `git-config.1`: the global files are `$XDG_CONFIG_HOME/git/config` and `~/.gitconfig`, the system
+file is `$(prefix)/etc/gitconfig`, and a missing one is ignored. Neither manual says what a relative path is resolved against,
+and (recalled) git opens it as given, in the directory where it runs; the Reviewer's probe shows two directories reading two
+files for `GIT_CONFIG_GLOBAL` [Q]. A relative place is therefore decided by the directory and a path that begins with `/` is
+not, so one test of form separates them. It needs no clone (rule T) and no file, and it is the same test for every member that
+git documents. It differs from R18 in what closing costs: a condition on the *repository* (`gitdir:`, `onbranch:`) is
+evaluated by git on that repository, which rule T forbids the reporter to run, and the closure that needs no clone would hold
+back every account that uses `includeIf` for an identity, a common account (Y8, Decision 99). A relative place is a property of
+the *environment*, which the reporter reads without git, and closing it holds back only an account that names a place by a path
+that depends on where one stands. No decision has accepted it.
+
+**Cost, stated.** An account that sets one of the three to a relative path cannot use the reporter: every clone reads
+`unverifiable:git` and the advice says why; making the path absolute, or unsetting the variable, ends it. That is a hold (W2
+item 1) of the kind of Z2 point 2's. It also closes where a relative place would be harmless (the checkout and every clone
+resolve it to one file; a relative `XDG_CONFIG_HOME` beside an absolute `GIT_CONFIG_GLOBAL`): the test does not copy git's
+precedence, and a person makes the path absolute in one line. Such accounts are rare (recalled): a relative place depends on
+where one stands.
+
+**Strongest argument against** (decided [A]). The reporter now holds a list of three names, and the series' pattern is a
+boundary stated by listing. Reply: the list is git's own documented set of variables that place a configuration file
+(`git.1` and `git-config.1`; `HOME`, the fourth, closes already), a closed set that git states and not one that a round finds
+by trying, and a variable that a later git adds is a source that Z2's test places (J18). The alternatives are in J19.
+
+Vocabulary of the `codebase-design` skill: the account's reading keeps its one Interface (a key and a type in; a state, a
+value and a scope out) and gains one precondition on its environment; no Seam moves. Deletion test: delete point 6 and the
+directory of the checkout is a source again, found one variable per round.
+
+#### J18 — The class and its members, in one table [A]
+
+**The class.** A *place* is a name by which git finds the account's configuration, or a file that configuration names. Git
+resolves a place against one of two things: **the directory that it runs in** (a path that is not absolute) or **the
+repository that it runs in** (a condition). `git.1` and `git-config.1` document no third [D]; one that a later git adds is
+placed by Z2's test, with the account's own `git status --porcelain` as its premise.
+
+| Place | Resolved against | The reporter | Disposition |
+|---|---|---|---|
+| `GIT_CONFIG_GLOBAL`, relative | the directory | reads it in the checkout [Q] | **closure** (J17) |
+| `GIT_CONFIG_SYSTEM`, relative | the directory | the same (recalled; [U] until J21's lines) | **closure** |
+| `XDG_CONFIG_HOME`, relative, as the base of `$XDG_CONFIG_HOME/git/config` | the directory | the same (recalled; [U] until J21's lines) | **closure** |
+| `XDG_CONFIG_HOME`, relative, as the base of the default ignore and attributes files | the directory | Y2 point 2: *unknown*, the empty file | held; the run is now closed before it is reached |
+| `HOME`, relative or unset, as the base of `~/.gitconfig`, of `$HOME/.config/git/<name>` and of `~` in a path value | the directory | A108's check of `HOME` (`:383-384`, `:410`) | closure, existing |
+| a relative value of `core.excludesFile` or `core.attributesFile` | the directory | Y2 point 1: *set, no value*, the empty file | carried as none |
+| `include.path` in a file of the account | the including file [D] | one file from every directory while that file's place is absolute | not a source; a relative place of the file is a row above |
+| `include.path` in the command scope (`-c`, `GIT_CONFIG_COUNT`) | none | git refuses a relative one (recalled): the read fails | J10: closure |
+| `includeIf` `gitdir:`, `gitdir/i:`, `onbranch:`, `hasconfig:remote.*.url:` | the repository | judged where the reporter runs | **R18**, accepted (Decisions 99, 118) |
+| `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES` | the directory, the repository | `vg` removes all six from every view (rule X, `:666`); an in-place read is the account's own git | not a source: they choose which repository git reads, not what the account is |
+| `GIT_NAMESPACE`, `GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM` | the repository, the directory | reach the view's git as they reach the account's (`vg` leaves them); the last two only decide how a repository is found, which an explicit `--git-dir` does not use [D] | not a source |
+| `core.worktree`, `core.bare` of a clone | the git directory | the clone's own data, not carried | R13 (Z3) |
+| `GIT_CONFIG` | none | the legacy variable of `git config` alone; `agit` removes it (`:492`) | not a source (round 5) |
+
+The rows of Z3 for `GIT_ATTR_SOURCE`, `attr.tree` and the other settings stay as Z3 has them.
+
+**Named, not decided: the limit of a test by form.** A place that is absolute in form and that the kernel resolves against
+the process (`/proc/self/cwd/...` on Linux, `/dev/fd/N`, `/dev/stdin`) is not seen by J17 point 1. It is no relative path,
+nobody writes one by accident, and no finding or fixture has one. A round that shows one on a fixture has found a source that
+Z2's test places, and the maintainer decides whether a residual or J19's test by effect closes it (OR43).
+
+#### J19 — Rejected [A]
+
+- *Name the place in R18* (accept the false `due`). No code and no arm, and the false `due` removes a clone with untracked work
+  (W3 item 3: W1). It also widens an accepted residual (OR43): R18's trigger is an include that a clone matches differently,
+  and this case has no include. Available if the maintainer prefers a false `due` on such an account to a hold; I do not
+  recommend it, because the hold costs one line to the person whose account it is.
+- *Read the account as if the relative place were absent* (a relative `GIT_CONFIG_GLOBAL` read as `/dev/null`, a relative
+  `XDG_CONFIG_HOME` as an absolute directory with no `git/config`). It turns the path that hides content (a carried ignore
+  file) into one that hides a difference of form only (a clone-side file that sets `attr.tree`, `core.ignoreCase` or an
+  attributes file that no view reads). That needs a named residual of R19's kind, a widening (OR43), and it copies git's
+  precedence between the variables into the reporter.
+- *Carry the place: resolve it against each clone and read that file as data.* The path depends on an untrusted directory (for
+  `GIT_CONFIG_GLOBAL=.gitconfig` it is a tracked file of the clone), follows no include (rule T), and gives every key an
+  account of its own for each clone.
+- *Read the account from a neutral directory* (`git -C /` or the box). A relative place then names a file that is absent there,
+  which is the hole of reading the place as absent (the second bullet), and Y3 and J4 rejected a scratch repository for R18's
+  sake.
+- *Test by origin* (`--show-origin`: close only where a record of the nine keys came from a relative file). It is a second
+  form of the read (J2 point 4) with a framing that this git's manual does not state [U], and it sees only what the checkout's
+  file holds: a file at the clone's relative place that the checkout lacks is the same hole in the other direction (Place 3).
+- *Test by effect* (resolve the place from two directories and compare the files). It sees `/proc/self/cwd/...` and nothing
+  else, and a file that exists at neither is not seen: the form test with more code.
+- *Close for `GIT_CONFIG_GLOBAL` alone* (the Reviewer's variable). One member of three; round 10 would report another.
+- *Add `HOME` to the new check.* A108's check closes it already and harder (the records are rejected), so a second closure
+  would give two outputs for one cause.
+
+#### J20 — Residuals, and the corrections
+
+**Residuals.** None is new, widened or narrowed. R18 stands as Decisions 99 and 118 have it, and it is the only member of the
+class in J18 that the reporter neither carries nor closes. R5 gains the holds of J17 (W2 item 1). R19 is untouched.
+
+**Corrections.** Each replaces only the clause named.
+- **J2, the direction test of the read**: gains "and the directory in which the checkout stands (point 6)".
+- **Y2 point 2**, "A default is *unknown* when it is a relative path ...": the words stand, and a relative `XDG_CONFIG_HOME` no
+  longer reaches them, because J17 closes the views first (a relative `HOME` is closed by A108's check). `exact_path` and the
+  code stay: the same test serves the values of the keys.
+- **Z3**: the rows of J18 that Z3 lacks are added (its rows for `GIT_ATTR_SOURCE`, `attr.tree` and `include.*` stay).
+- **S1134's ignore arm 2 (b) and Red 3 (c)** (a relative `XDG_CONFIG_HOME`): the premises stay (`?? scratch.md`, ` M crlf.txt`,
+  and the variant rule `drop-if-empty`) and the expectation changes from `keep ... dirty` in a `complete` run to J17's closure:
+  `keep ... unverifiable:git`, the run `incomplete`, no `due`. This is the owner's resolution of those arms (OR19): they were
+  written for Y2's *unknown*, which a relative `XDG_CONFIG_HOME` no longer reaches. The table of Y1, row (b), stays as the record
+  of what was found then.
+- **The comments of `role-resources.sh`**: the header's rule J gains point 6 in the style of point 5. CHANGELOG: the #1065 clause
+  for rule J gains "the checkout's place is invisible", and the count of rules does not change.
+
+#### J21 — What QA pins [A]
+
+IDs: none is new. The new arms join S1135 as the family **Place** (its Tree arms close the views too); the two re-expected arms
+stay in S1134. Both `Covers: F89, F90` stand, the `**Covers:**` line of issue #1065 does not change, and S1109's list and count
+do not change. The entries `### S1134` and `### S1135` and the case headers are QA's to restate. Red means red at 1a1fe27. Every
+arm keeps the case-local `TMPDIR` witness of S1109 and prints the account's own `git status --porcelain` of the recorded clone
+as its premise (S1134's oracle), failing with `premise broken` when it is not what the arm needs.
+
+**Information first.** Each is a premise line that fails the case when it is not so. With `GIT_CONFIG_GLOBAL=../acct.gitconfig`,
+`git config --show-scope --get core.excludesFile`, run in the reporter's checkout and in a clone whose parent is another
+directory, prints a `global` record in the first and none in the second; the same for `GIT_CONFIG_SYSTEM` (a `system` record)
+and for `XDG_CONFIG_HOME=../xdg` with the file `xdg/git/config` (a `global` record). The Reviewer showed the first on Apple Git
+2.54.0 [Q]; the other two are (recalled) until QA shows them on its git.
+
+**Fixture.** `rr_run` runs the reporter in `$W/main-checkout`, and a recorded clone of a scan directory stands in
+`$W/scan-<name>/<clone>`, so `../acct.gitconfig` is `$W/acct.gitconfig` for the first and `$W/scan-<name>/acct.gitconfig` for the
+second: the file is made at the first only. `acct_vars` gains `A_GLB` for `GIT_CONFIG_GLOBAL`, as it has `A_XDG` and `A_SYS`, and
+tells a variable that is set and empty from one that is unset (a sentinel): a helper of the case, no shim mode. The ignore file
+`I` (absolute) names `scratch.md`, which is untracked in the recorded clone `TR` of the world of Tree 1 (`tree_world`), otherwise
+`due`.
+
+**Place arms** (S1135):
+1. **Place 1, red (the finding).** The account's file sets `core.excludesFile = <abs I>` and `GIT_CONFIG_GLOBAL=../acct.gitconfig`.
+   Premise: `?? scratch.md`. Expected as `tree_closed` has it, with `GIT_CONFIG_GLOBAL` as the name that standard error must
+   show: `TR` `keep ... unverifiable:git`, the holder's role clone `unverifiable:role-clone`, the unrecorded clone's evidence
+   `unverifiable:git`, the run `incomplete`, no `due`; and, as Tree 1's last arm, an unrecorded clone alone: the run `complete`,
+   its evidence `unverifiable:git`, standard error naming the variable. At 1a1fe27: `due` for `TR`.
+2. **Place 2, red (the other two members).** The same through `GIT_CONFIG_SYSTEM=../acct-sys.gitconfig` and through
+   `XDG_CONFIG_HOME=../xdg` (file `xdg/git/config`, `GIT_CONFIG_GLOBAL` unset); each names its own variable. At 1a1fe27: `due`.
+3. **Place 3, red (the closure is by form).** `GIT_CONFIG_GLOBAL=nowhere.gitconfig` (a file at no place);
+   `GIT_CONFIG_GLOBAL=../acct.gitconfig` with a file that sets none of the nine keys; and the mirror, the file at the clone's
+   parent and not at the checkout's (its owner's git reads it and hides `scratch.md`; at 1a1fe27 `TR` reads `keep ... dirty`).
+   Each closes as Place 1. The first two need no premise (oracle-free, as the Tree arms).
+4. **Place 4, controls, green (nothing closes).** The same files at **absolute** places, for each of the three variables: the
+   account's own git reads the file in the clone too, so the premise prints nothing and `TR` reads `due` in a `complete` run
+   (`tree_open`). A set and empty `GIT_CONFIG_GLOBAL`; `/dev/null` for it and for `GIT_CONFIG_SYSTEM`; an empty
+   `XDG_CONFIG_HOME`; each of the three unset: `due`, `complete`. With two relative variables at once, standard error names both.
+5. **Place 5, control, green (closed at the view, not at the start).** A run with a relative `GIT_CONFIG_GLOBAL` whose only
+   resource is a linked worktree of the checkout: the worktree's verdict is the one without the variable and the run is
+   `complete`. The same run with one clone added: the clone alone is `unverifiable:git` and the run is `incomplete`.
+6. **The two arms of S1134** (J20): red at 1a1fe27 under the new expectation, because the run is `complete` there.
+7. **Unchanged, stay green:** every other arm of S1134 (each sets an absolute place or none), S1131 (a closed run makes no call
+   on a view), S1135's Trees 1-6, S1113.
+
+Not asserted: the wording and order of the advice; which variable is named first; a relative `HOME` (A108's own arms); a place
+that is absolute in form and resolved against the process (J18). About 14 runs of the reporter, each in a world of its own
+account configuration; the controls can share one clone.
+
+Counterexamples: a reporter that carries what it read at the checkout (Place 1, 2 red); one that closes for `GIT_CONFIG_GLOBAL`
+alone (Place 2 red); one that closes by what a file holds or by its existence (Place 3 red); one that closes at the start (Place
+5 red); one that closes on an absolute, empty or unset place (Place 4 red).
+
+#### J22 — What the Developer builds, round 10, AC consistency, the question, effort, the checks
+
+**Developer.** Small: about 15 lines in `role-resources.sh`, one file, one segment [A]. A check of the three variables for J17's
+form, in `view_closed` before `acct_values`; a list of the relative names; one more cause of the closure through the same
+`view_state`; and one line of advice that names each. Hint, not a requirement: `${!n-}` for each name, or three words of a `case`
+(the script runs with `set -u`). Traps: test the form only (no `-e`, no `-f`, no `git`, no `realpath`); a set and empty value is
+not relative; do not copy git's precedence between `GIT_CONFIG_GLOBAL` and `XDG_CONFIG_HOME`; close in `view_closed` and never at
+the start, so that in-place reads and a run with no clone do not change; do not add `HOME`; keep `view_state=failed` so that the
+closure is remembered; the advice names the variable and says only that its path is relative. The header and the CHANGELOG clause
+are as J20 says. Not changed: `role-process.sh`, rule text, the profile, `ORCHESTRATOR.md`, `policy/`, `pipeline-log-fields.sh`,
+`CHANGES.md`, `PRD.md`, and the case files, fixtures and shim abilities (QA's).
+
+**Review round 10.** The brief is J15's with these changes. The open slug is `cleanup-relative-global-config-hides-untracked-work`
+(by link to comment 7786131197, no summary); the deferred lows are the OR40 bundle's. The links name this amendment by commit and
+section. J17 and J18 are read first. A relative place that opens a view is a defect against point 6 (class `code`, W1.1 where it
+reaches a verdict); a place of the class that J18 lacks is placed by Z2's test, with the account's own `git status --porcelain` as
+its premise; a hold on a relative place is W2 item 1; R18 is a known residual. The security trigger list applies; the input is the
+reporter's own environment, read for its form and never run.
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and `out/issue-1065-body.md` (AC1-AC14). None is contradicted or narrowed:
+the closure prints no `due` that 1a1fe27 did not, and holds where the reporter could not say what the account's git reads (W2
+item 1). AC10 [U]: the live probe of Q10 now also shows a closure first, if the maintainer's own account sets one of the three to a
+relative path; that keeps the proof clone (W3 item 2: W1 item 6) and shows before the merge, as `attr.tree` does.
+
+**Reserved for the maintainer (OR43): none.** J17 closes; it adds no residual, widens none, decides no security trade-off and waives
+no rule. For the maintainer, not a request: an account with a relative `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME`
+now reads every clone `unverifiable:git`; and J19's first bullet (name the place in R18) stays available if a maintainer prefers a
+false `due` on such an account to a hold.
+
+**Effort.** QA: small to medium (about 14 runs in S1135, two arms of S1134 re-expected, three premise lines and one helper).
+Developer: small. Reviewer: small to medium (J17, J18). Checks (OR48): S1135, S1134, S1131 and S1113 first; `./check --no-tests`
+once on the head to promote; S1109 once as in J15 (a heavy run: the brief names it); the live probe of Q10 (OR46(a)).
+
+**Falsifying checks** (add to (1)-(53)). The design is wrong if, on fixtures: (54) a view is read and a recorded clone reads `due`
+in a run whose environment sets `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` to a non-empty value that does not
+begin with `/`, while the account's own `git status --porcelain` in that clone prints a file that the view hid (Place 1, 2); (55)
+the closure depends on more than the form: a relative place that names no file, or a file that sets none of the nine keys, leaves
+the views open, or a run is closed at the start so that an in-place read or a run with no clone changes (Place 3, 5); (56) the
+mirror: the views close for an absolute, empty or unset place, or the answer of an account read differs between two runs that
+differ only in the directory in which the reporter's checkout stands, other than through R18 (Place 4; J17 point 4); (57) a place
+of the class that J18 lacks is shown, on a fixture whose premise is the account's own `git status --porcelain`, to make a view read
+`due` for a clone in which that git shows a file as modified or untracked.
+
+**Violated when** (adds to addenda 1-8 and amendments 1 and 2). A clone is removed while the account's own `git status` shows a
+change that its view hid because the reporter took for the account's a value that it read through a place that git resolves
+against the directory of its own checkout; or a view is read in a run whose environment holds such a place.
+
+Early signals: a view built, and a `due` printed, in a run whose environment holds a relative `GIT_CONFIG_GLOBAL`,
+`GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME`; a run closed whose three variables are absolute, empty or unset (advice that names a
+variable that is not relative); a Review round 10 that counts under OR20 on a finding that J17 or J18 covers.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
