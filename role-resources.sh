@@ -54,6 +54,16 @@
 #      (read as data) names a key or holds an include gets no account value for that key. The conversion values cross as a group, only beside an
 #      attributes file that the reporter knows exactly (the account's file, or a default that names no file): an attribute can switch a conversion off.
 #   A linked worktree counts HEAD and refs/heads/* (P3); removing it loses no other ref of the shared repository.
+# A108 addendum 7 (Design Z) and its amendment 1, one more rule:
+#   Z  A source is anything that can make the account's own `git status --porcelain` read a clone differently from a view, other than the clone's own
+#      files that the view holds. A source that lets the view show less is carried, or keeps the clone, or closes the views, or is a named residual.
+#      1 An index entry with the skip-worktree bit (git ls-files -t: S) keeps the clone: unread:skip-worktree, a role clone gives its holder role-clone:unread.
+#        No sparse key is read or carried; the bit is read from the view's copy of the index.
+#      2 An account (scope system, global or command) that sets attr.tree, in any form, closes the views: unverifiable:git, a role clone unverifiable:role-clone,
+#        one line of advice on standard error. The reporter checkout's own scope, and GIT_ATTR_SOURCE, close nothing.
+#      3 A view takes each of the four booleans in git's order: the account's command scope first, the clone's own config second and, for core.ignorecase only,
+#        the account's system or global value third. The account's values are read in this checkout, once per run, never through GIT_CONFIG (the legacy variable
+#        that `git config` alone reads, and the account's own git ignores).
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
 # note or an `unverifiable:` reason, and the run ends result=incomplete.
@@ -464,38 +474,44 @@ same_repo() { # clone work tree -> 0 when the clone's own origin (read as data) 
 # never a clone owner's. The view always names its ignore file and its attributes file (the account's file F, or an empty one), so its git finds no
 # global file that the reporter did not name. A value that cannot be written exactly gives the empty file, never git's default.
 acct_ign=''; acct_attr=''; acct_attr_known=no; acct_crlf=''; acct_eol=''; acct_wt=''; acct_state=new
+acct_tree=0; acct_cmd=''; acct_ic=''   # rule Z: attr.tree is set in a scope of the account; the config lines of the command-scope booleans; the account's system or global core.ignorecase
+agit() { env -u GIT_CONFIG git -C "$top" "$@"; }   # the account's own reads, in this checkout: the legacy GIT_CONFIG makes `git config` read that one file and no other, and the account's own git ignores it
 exact_path() { # path -> 0 when the reporter can write it into a configuration file exactly: absolute, no control character, no double quote, no backslash
   case "$1" in /*) ;; *) return 1 ;; esac
   ! has_ctl "$1" || return 1
   case "$1" in *\\*|*\"*) return 1 ;; esac
 }
-acct_read() { # key [git-config-option] -> $ar_st: unset (no scope of the account sets it), value ($ar_val: the winning value) or nov (set, but not to a value that is exact)
-  # Only the scopes system, global and command count. The scope of each value is asked for only where the checkout's own local or worktree scope sets the
-  # key too, the one case in which the account's value cannot be told by its place: the probe of rule X (config --show-scope on the view) is the one
-  # per run that S1131 counts, and a run that reads no such key asks for no scope here.
+acct_read() { # key [git-config-option [scope]] -> $ar_st: unset (no scope of the account sets it), value ($ar_val: the winning value, $ar_scope: its scope when the scope was asked for) or nov (set, but not to a value that is exact)
+  # Only the scopes system, global and command count. The scope of each value is asked for where the checkout's own local or worktree scope sets the
+  # key too, the one case in which the account's value cannot be told by its place, and where the caller needs it (a third word: rule Z asks for the scope of
+  # the four booleans, which the command scope decides). The probe of rule X (config --show-scope on the view) is the one per run that S1131 counts; these
+  # calls run in this checkout, never on a view.
   local f="$box/acct.v" o rc l s=''
-  ar_st='unset'; ar_val=''
-  git -C "$top" config -z ${2:+"$2"} --get-all "$1" > "$f" 2>/dev/null; rc=$?   # NUL after each value: a value that spans lines is read exactly
+  ar_st='unset'; ar_val=''; ar_scope=''
+  agit config -z ${2:+"$2"} --get-all "$1" > "$f" 2>/dev/null; rc=$?   # NUL after each value: a value that spans lines is read exactly
   case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
-  for l in --local ${acct_wt:+--worktree}; do   # --includes: a value that a local file includes is local too
-    git -C "$top" config "$l" --includes --get-all "$1" > /dev/null 2>&1; rc=$?
-    case "$rc" in 0) s=1 ;; 1) ;; *) ar_st=nov; return 0 ;; esac
-  done
+  if [ -n "${3:-}" ]; then s=1
+  else
+    for l in --local ${acct_wt:+--worktree}; do   # --includes: a value that a local file includes is local too
+      agit config "$l" --includes --get-all "$1" > /dev/null 2>&1; rc=$?
+      case "$rc" in 0) s=1 ;; 1) ;; *) ar_st=nov; return 0 ;; esac
+    done
+  fi
   if [ -z "$s" ]; then   # every value is the account's, and the last one wins
     while IFS= read -r -d '' l; do ar_st=value; ar_val="$l"; done < "$f"
   else
-    o="$(git -C "$top" config --show-scope ${2:+"$2"} --get-all "$1" 2>/dev/null; printf 'x%s' "$?")"   # sentinel and status: invariant E
+    o="$(agit config --show-scope ${2:+"$2"} --get-all "$1" 2>/dev/null; printf 'x%s' "$?")"   # sentinel and status: invariant E
     rc="${o##*x}"; o="${o%x*}"; o="${o%$'\n'}"   # the here-string below adds the one newline back
     case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
     while IFS= read -r l; do
       case "$l" in
-        system$'\t'*|global$'\t'*|command$'\t'*) ar_st=value; ar_val="${l#*$'\t'}" ;;   # a later value wins
+        system$'\t'*|global$'\t'*|command$'\t'*) ar_st=value; ar_val="${l#*$'\t'}"; ar_scope="${l%%$'\t'*}" ;;   # a later value wins; the command scope is read last
         local$'\t'*|worktree$'\t'*) ;;   # the reporter checkout's own: no clone's owner reads it
-        *) ar_st=nov; ar_val=''; return 0 ;;   # not a scope and a value (a value that spans lines): not exact
+        *) ar_st=nov; ar_val=''; ar_scope=''; return 0 ;;   # not a scope and a value (a value that spans lines): not exact
       esac
     done <<< "$o"
   fi
-  [ "$ar_st" != value ] || ! has_ctl "$ar_val" || { ar_st=nov; ar_val=''; }
+  [ "$ar_st" != value ] || ! has_ctl "$ar_val" || { ar_st=nov; ar_val=''; ar_scope=''; }
 }
 acct_file() { # key default-name -> $af_path: the account's global file of that kind (F; '' is the empty file); $af_known: yes when the reporter knows exactly which file its owner's git reads (F, or git's default that names no file), else no
   local v
@@ -510,12 +526,25 @@ acct_file() { # key default-name -> $af_path: the account's global file of that 
       if exact_path "$v"; then af_known=yes; [ ! -f "$v" ] || af_path="$v"; fi ;;
   esac
 }
-acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_eol: the account's four values that cross to a view as data, read once in this checkout (rule Y)
+acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_eol: the account's four values that cross to a view as data (rule Y); $acct_tree, $acct_cmd, $acct_ic (rule Z); read once in this checkout
   local k v
   [ "$acct_state" = new ] || return 0
   acct_state='done'
   # a worktree scope exists only under extensions.worktreeConfig (git refuses --worktree in a repository with linked worktrees otherwise)
-  [ "$(git -C "$top" config --type=bool --get extensions.worktreeConfig 2>/dev/null)" != true ] || acct_wt=1
+  [ "$(agit config --type=bool --get extensions.worktreeConfig 2>/dev/null)" != true ] || acct_wt=1
+  # Rule Z point 2: attr.tree in any form (an empty value included), in a scope of the account, closes the views. Found is the test, not a non-empty value; a value
+  # that is set but cannot be read exactly (nov) closes as well: the safe side.
+  acct_read attr.tree; [ "$ar_st" = unset ] || acct_tree=1
+  # Rule Z point 3 and Z11: the four booleans in git's order. The command scope of the account beats the clone's own value; for core.ignorecase its system or global
+  # value is read where the clone's own gives none. A value that is not a boolean, or a read that fails, is no value and no line.
+  for k in filemode ignorecase precomposeunicode symlinks; do
+    acct_read "core.$k" --type=bool scope
+    case "$ar_st:$ar_val" in value:true|value:false) ;; *) continue ;; esac
+    case "$ar_scope" in
+      command) acct_cmd="$acct_cmd"$'\t'"$k = $ar_val"$'\n' ;;
+      system|global) [ "$k" != ignorecase ] || acct_ic="$ar_val" ;;
+    esac
+  done
   acct_file core.excludesFile ignore; acct_ign="$af_path"
   acct_file core.attributesFile attributes; acct_attr="$af_path"; acct_attr_known="$af_known"
   for k in autocrlf eol; do   # a value outside the fixed sets is no value
@@ -548,6 +577,12 @@ view_closed() { # -> 0 when a git process on a view takes its configuration only
   local v="$box/probe" l
   [ "$view_state" = new ] || { [ "$view_state" = ok ]; return; }
   view_state=failed
+  # Rule Z point 2: a view reads the work tree's .gitattributes where an account that sets attr.tree reads another tree's, so no view is read in that run
+  acct_values
+  if [ "$acct_tree" = 1 ]; then
+    echo 'role-resources.sh: the account sets attr.tree (a scope of the account: system, global or command), so no repository is read through a view in this run (unverifiable:git); unset the key to read clones' >&2
+    return 1
+  fi
   mkdir "$v" && printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n' > "$v/config" && printf 'ref: refs/heads/probe\n' > "$v/HEAD" \
     && mkdir "$v/objects" "$v/refs" || return 1
   l="$(vg "$v" "$box" config --list --show-scope 2>/dev/null)" || return 1   # every value in scope local or command; any other scope is a source outside the view
@@ -577,6 +612,10 @@ vb() { # work-tree view -> 0 when the view of the repository in work-tree/.git i
   ign="$acct_ign"; [ "$sy_ign" = 0 ] || ign=''
   attr="$acct_attr"; [ "$sy_attr" = 0 ] || attr=''
   cfg="$cfg"$'\texcludesFile = "'"${ign:-/dev/null}"$'"\n\tattributesFile = "'"${attr:-/dev/null}"$'"\n'   # both files are named in every view
+  # Rule Z point 3 (Z11): git's order for the four booleans, the last line of a key being the one that wins. core.ignorecase takes the account's system or global value where
+  # the clone's own gives none (a clone on a case-sensitive volume is silent); the account's command-scope values come last, so they beat the clone's own lines.
+  case "$cfg" in *$'\tignorecase = '*) ;; *) [ -z "$acct_ic" ] || cfg="$cfg"$'\tignorecase = '"$acct_ic"$'\n' ;; esac
+  cfg="$cfg$acct_cmd"
   # The conversion group: autocrlf and eol cross only beside an attributes file that the reporter knows exactly (an attribute can switch a conversion off).
   if [ "$sy_attr" = 0 ] && [ "$acct_attr_known" = yes ]; then
     [ "$sy_crlf" != 0 ] || [ -z "$acct_crlf" ] || cfg="$cfg"$'\tautocrlf = '"$acct_crlf"$'\n'
@@ -615,7 +654,7 @@ rg() { # git-args... -> git in the repository under evidence
   if [ -n "$rd_view" ]; then vg "$rd_view" "$rd_path" "$@"
   else env ${vg_alt:+GIT_ALTERNATE_OBJECT_DIRECTORIES="$vg_alt"} git -C "$rd_path" "$@" < "$rg_in"; fi
 }
-un_sub=0; un_wt=0; un_gd=0
+un_sub=0; un_wt=0; un_gd=0; un_sk=0
 gd_listed() { # kind(clone|role|worktree) name -> 0 when the name is on the list of rule L for that kind (the names that hold no work and that a check or a rule reads)
   case "$2" in HEAD|index|logs|ORIG_HEAD|FETCH_HEAD|COMMIT_EDITMSG|REBASE_HEAD|AUTO_MERGE|*.lock) return 0 ;; esac   # a .lock is the lock check's own
   case "$1:$2" in
@@ -631,10 +670,10 @@ dir_empty() { # path -> 0 when it is a real directory (no link) that holds no en
   for x in "$1"/* "$1"/.[!.]* "$1"/..?*; do { [ -e "$x" ] || [ -L "$x" ]; } && return 1; done
   return 0
 }
-gd_probe() { # git-dir kind(clone|role|worktree) -> rule L: sets un_sub, un_wt and un_gd to 1 for an entry that is on no list; non-zero when the directory cannot be listed
+gd_probe() { # git-dir kind(clone|role|worktree) -> rule L: sets un_sub, un_wt and un_gd to 1 for an entry that is on no list (un_sk is reset here, and set by unread_probe); non-zero when the directory cannot be listed
   # Names are read by shell glob, exactly (invariant E: no splitter). modules and worktrees (for a worktree, refs) are on the list when empty only.
   local g="$1" kind="$2" e name unl=''
-  un_sub=0; un_wt=0; un_gd=0
+  un_sub=0; un_wt=0; un_gd=0; un_sk=0
   [ -d "$g" ] && [ -r "$g" ] && [ -x "$g" ] || return 1
   for e in "$g"/* "$g"/.[!.]* "$g"/..?*; do
     { [ -e "$e" ] || [ -L "$e" ]; } || continue
@@ -651,18 +690,22 @@ gd_probe() { # git-dir kind(clone|role|worktree) -> rule L: sets un_sub, un_wt a
   [ -z "$unl" ] || echo "role-resources.sh: the git directory $(printable "$g") holds entries on no list of rule L (unread:git-dir):$unl" >&2
   return 0
 }
-unread_probe() { # view work-tree [role] -> sets un_sub, un_wt and un_gd to 1 for what no read of the view covers; non-zero when a probe failed
+unread_probe() { # view work-tree [role] -> sets un_sub, un_wt, un_gd and un_sk to 1 for what no read of the view covers; non-zero when a probe failed
   # Rule L's list of the git directory (a populated submodule's git directory under modules, a linked worktree under worktrees, any unlisted name)
   # and a populated submodule (an index entry of mode 160000 whose path holds a .git entry): their HEAD, index, refs and configuration live
-  # outside the view. A person looks; these are facts, not failed probes.
+  # outside the view. Rule Z point 1: an index entry with the skip-worktree bit (the tag S of ls-files -t) is one more: the account's own git may
+  # clear the bit of a file that is present, which a view, with no sparse key, never does. A person looks; these are facts, not failed probes.
+  # With -t each entry starts with its tag and a space, then the mode (-s): `S 100644 <object> 0<TAB><path>`.
   local ent path
   gd_probe "$2/.git" "${3:-clone}" || return 1
-  vg "$1" "$2" ls-files -s -z > "$box/idx" 2>/dev/null || return 1
+  vg "$1" "$2" ls-files -s -t -z > "$box/idx" 2>/dev/null || return 1
   while IFS= read -r -d '' ent; do
+    case "$ent" in 'S '*) un_sk=1 ;; esac
     case "$ent" in
-      '160000 '*) path="${ent#*$'\t'}"
-        if [ -e "$2/$path/.git" ] || [ -L "$2/$path/.git" ]; then un_sub=1; break; fi ;;
+      ?' 160000 '*) path="${ent#*$'\t'}"
+        if [ -e "$2/$path/.git" ] || [ -L "$2/$path/.git" ]; then un_sub=1; fi ;;
     esac
+    [ "$un_sub$un_sk" != 11 ] || break
   done < "$box/idx"
   return 0
 }
@@ -721,7 +764,7 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
     if vb "$c" "$v"; then
       if d="$(vg "$v" "$c" status --porcelain --untracked-files=normal --ignore-submodules=all 2>/dev/null)"; then [ -z "$d" ] || rc_dirty=1; else rc_bad=1; fi
       if d="$(vg "$v" "$c" for-each-ref --format='%(objectname)' refs/stash 2>/dev/null)"; then [ -z "$d" ] || rc_stash=1; else rc_bad=1; fi
-      if unread_probe "$v" "$c" role; then [ "$un_sub$un_wt$un_gd" = 000 ] || rc_unread=1; else rc_bad=1; fi
+      if unread_probe "$v" "$c" role; then [ "$un_sub$un_wt$un_gd$un_sk" = 0000 ] || rc_unread=1; else rc_bad=1; fi
       if [ "$ok" = 1 ]; then   # skipped when check 3 built no list: unverifiable:ls-remote holds the clone already
         # the holder's object store, with this role clone's objects added for the one command: a commit that was never fetched is seen too
         if t="$(vg "$v" "$c" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)" \
@@ -738,7 +781,7 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
       [ ! -s "$box/rcl" ] || rc_lock=1
     else rc_bad=1; fi
   done < "$box/rcs"
-  rm -rf "$v"; un_sub=0; un_wt=0; un_gd=0   # what a role clone's probe found is rc_unread, never the holder's own unread:*
+  rm -rf "$v"; un_sub=0; un_wt=0; un_gd=0; un_sk=0   # what a role clone's probe found is rc_unread, never the holder's own unread:*
 }
 # The git evidence of one path (A108 D5), one helper for recorded resources, unrecorded paths and the at-stake line.
 # Sets ev (the reasons of checks 2-6 in their order, then the role-clone words, comma separated) and ev_unpushed, ev_dirty, ev_stash, ev_heldby.
@@ -750,7 +793,7 @@ evr() { ev="${ev:+$ev,}$1"; }
 git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own: this checkout or a linked worktree of it; view: any other repository)
   local p="$1" c="$2" gd="$3" items="$4" stake="$5" note_pulls="$6" reader="$7" d lines sha name n b refs r pr gp tips_ok=0 hit stashed ok=1 pos heads=0 k
   ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
-  rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_unread=0; rc_bad=0; un_sub=0; un_wt=0; un_gd=0
+  rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_unread=0; rc_bad=0; un_sub=0; un_wt=0; un_gd=0; un_sk=0
   [ "$reader" != own ] || heads=1
   rd_path="$p"; rd_view=''
   if [ "$reader" = view ]; then   # rule T: an untrusted repository is read through its view, or not at all
@@ -826,6 +869,7 @@ git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own
   [ "$un_sub" = 0 ] || evr unread:submodule
   [ "$un_wt" = 0 ] || evr unread:worktree
   [ "$un_gd" = 0 ] || evr unread:git-dir
+  [ "$un_sk" = 0 ] || evr unread:skip-worktree
   [ "$rc_bad" = 0 ] || evr unverifiable:role-clone
   if [ "$stake" = 1 ] && [ "$tips_ok" = 1 ]; then   # what already holds HEAD: remote heads by name, merged PRs as pr<N>
     hit=''
