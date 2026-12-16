@@ -19029,6 +19029,8 @@ Depth and Locality: one helper with one input (the target, plus `GH_REPO` and `G
 3. QA, S933 (non-SDG `origin`, against the `cd508b5` copy): add `gh pr merge` with a foreign URL target in `https://` and `http://`, and an inherited `GH_REPO`. The fake `gh` call log records `GH_REPO` and `GH_HOST` with each argv, so an environment difference fails the comparison.
 4. QA sweep: only S927–S933 take the SDG path, as after the first addendum.
 
+**A88 addendum, amended by A115 (#1091; maintainer decisions D115, D116, D117; 2026-12-15; appended, the text above stays as written).** Three statements of this addendum no longer hold; A115 replaces them. Decision 1's sentence "`merge_repository_identity` is called, never changed": A115 D1 changes its Implementation and widens the values it reads, keeping its words and exit codes. Decision 3's rule that the helper "strips only the scheme and the URL tail" and accepts `GH_REPO` only as `[HOST/]OWNER/REPO` or `<scheme>://HOST/OWNER/REPO`: the helper now strips only a PR URL's `/pull/<n>` tail and passes every value to `merge_repository_identity`, which reads every form (A115 D2, D4). The second "Rejected" bullet, "Teach `merge_repository_identity` URL and scheme forms": reversed by D116, which chose exactly that knowing it changes `-R` outside SDG (A115 D7). What AC14 protects, the CI verdict path of every other repository, is unchanged. "Recognising SDG" uses the canonical origin identity from now on, so an `origin` of `https://www.github.com/TiesL/spec-driven-guardrails.git` is SDG to the hook (#1091 AC5). Decisions 2, 4 and 5 stand.
+
 **A88 addendum — marker comments by other logins are not candidates (#858; D858-6, maintainer "A, as recommended", on Q1 of the OR20 record; PR #872 Review round 2 finding `stale-record-hides-run-step` part (b); Product's D858-6 edits to "Verdict meaning", AC4 and AC5; 2026-12-03).** Selection gave `blocked` `record.author` for a marker comment by another login whenever no current valid record existed. D858-3 starts `run` only on `capacity-pending`, so any account could stall a capacity-blocked merge until a human deleted the comment. Blocking added no safety: `capacity-pending` already keeps the merge closed. Amended above: the candidate definition in "Record and chain verification", check 2 (retired), check 8 (the walk reads the whole list), Selection rules 3 and 5, and the QA Seams AC5 bullet. No new switch, field, verdict or exit code; the output shape is unchanged.
 
 Decision:
@@ -30306,3 +30308,254 @@ Honest limit: the local base run reproduces the writer (every iteration) but not
 - **Current locations (note only).** [V] On e84db2f the lines addendum 1 cites for `matrix.py` are at: the lab's cached-diff test and commit 506-507 (cited 460-461), `clone --bare src origin.git` 508 (cited 462), F1's `clone --shared --no-checkout -c maintenance.auto=false -c gc.auto=0` 486 (cited 440), s1093's `importlib` load of `lib/merge-risk.py` 1764 (cited 1439-1441). Recorded here so a reader need not search; the old lines are not corrected, since the record is append-only and each cited number is tied to its stated head (3ca2039, 841bfb0).
 - **AC consistency.** [A] None contradicted. Narrowing: none that changes an AC. Precisions: AC1's "states that F1's mechanism cannot fire on a clean checkout" is written with the one-case, probe-checkout limit AC1 asks for; AC2's "the dirty state is not observed" and "the cause is open" are stated as [U]; AC3's watch is #1075 AC7 and no claim that F1 alone fixes the natural flake; the change touches `ARCHITECTURE.md` only and removes no existing line.
 - **Reserved items.** None (OR43): no version bump, no outward-facing act, no security trade-off, no departure from a recommendation. The wording is spec-touching and is the Architect's to draft under Planning.
+
+### A115 — Repository identity reads host aliases and URL-form selectors: one parser and one `canonical_host` inside `merge_repository_identity`, `sdg_merge_repository` strips only the `/pull/<n>` tail (#1091; F8, F80; maintainer decisions D115, D116, D117; amends the #593 identity rule and A88's addendum "the repository a merge acts on, decided in SDG only", reversing its second "Rejected" bullet) — Proposed 2026-12-15
+
+Tags: [V] read or run in this session; [E] a scratch experiment run here (the design below, applied to a scratch copy of `9abe31a`, never committed); [A] a design choice. Scratch work is under `/private/tmp/claude-501/s/607730048096/scratchpad/proto1091/`.
+
+- **Why a new record, not an amendment of A88.** [A] The change has three sources: the #593 identity rule, which has no ARCHITECTURE record (it lives in PRD F8 and in `merge_repository_identity`), A88's addendum, and three new maintainer decisions (D115, D116, D117). An amendment inside A88 would hang a rule that serves every repository (the `-R` path) under a record whose subject is SDG's CI verifier. A88's addendum gets one appended paragraph that points here and names what it no longer says; no line of A88 is removed.
+- **Evidence.** [E] The Python and Bash below were inserted into a scratch copy of `hooks/git-guardrails`. Every row of #1091 AC1, AC2, AC5, AC6 and AC7 (both origins), and the S386, S387 and S389 rows at the function level, gave the oracle's answer: 0 mismatches. S382–S396, S400, S406, S407, S928 and S933 ran unchanged against that copy (results in the Planning report on #1091). End-to-end with C4's fake `gh`: `-R` with `www.github.com/…`, `https://user@WWW.github.com:443/….git`, `https://github.com/…?tab=x` and `git@github.com:….git` each exit 2 for the missing marker, with every `gh` call under `GH_REPO=github.com/example-owner/guard-fixture GH_HOST=github.com`; `-R https://github.com//…` warns and skips (unknown); `-R git://github.com@evil.example/…` exits 0 silently (different).
+
+#### A115 D1 — Module, Interface and Locality
+
+- **Module.** [A] `merge_repository_identity` in `hooks/git-guardrails` stays the one Module that decides repository identity, for the `-R`/`--repo` path of `judge_gh_segment` (every repository), for `check_ci_guard`'s "is this SDG" test, for `sdg_merge_repository` (SDG only) and for A113's `release_rule_begin` once #1052 lands.
+- **Interface, unchanged in shape.** One argument (the value: a selector, or `OWNER/REPO` with `GH_HOST`), the caller's `$workdir` (its `origin` and `url.*.insteadOf` config) and `GH_HOST` (default `github.com`). It prints `host/owner/repo` (canonical host, lower case, no terminal `.git`) and exits 0 when the value and the origin are the same repository; prints `different` and exits 0 when both are readable and differ; prints nothing and exits 1 (unknown) otherwise. What widens is the set of values and origins it can read (D2) and the host comparison (D3). No new word, exit code, argument or environment variable. Every caller keeps its code.
+- **Inside the Module, four private Python functions in the existing `python3` heredoc.** No new file, no new Bash function and no new Seam: there is one adapter for each, so the two-adapters rule gives none of them a Seam of its own, and tests never call them.
+  - `canonical_host(host)`: D115's host rule (D3). The only place a host is folded. Raises on an unreadable host.
+  - `identity(host, owner, repo)`: the existing character rules, case folding and one terminal `.git` removal (today's `normalize`, minus the split and the host test).
+  - `url_form(value, origin)`: the shared parser for URL and scp forms (D2). Returns `(host, owner, repo)` with the host still raw, returns `None` when the value is not a URL or scp form, raises when it is one but unreadable.
+  - `origin_identity(raw)` and `selector_identity(value, default_host)`: the two sides. The origin side takes only URL and scp forms and keeps today's "the host has a dot" test (SSH host aliases stay unknown, S389). The selector side tries `url_form` first, then the short form `[HOST/]OWNER/REPO`.
+- **Locality and the deletion test.** [A] Delete `canonical_host` and the alias rule resurfaces in `judge_gh_segment`, `check_ci_guard`, `sdg_merge_repository` and `release_rule_begin`. Delete the shared parser and the selector side diverges from the origin side again, which is the C3 gap. Both therefore sit inside the Module. `sdg_merge_repository` loses its host and scheme regexes (D4), so A88 addendum decision 3's "one normalisation" is now literally one.
+- **Binding needs no new code.** [V] `judge_gh_segment` already exports `GH_REPO=<identity>` and `GH_HOST=${identity%%/*}`. With a canonical identity every `gh` call of the checks sees `GH_REPO=github.com/<o>/<r>` and `GH_HOST=github.com`, never an alias (#1091 AC3).
+
+#### A115 D2 — The value grammar (D116, D117)
+
+[A] Applied in this order. A value that matches a step but fails its conditions is unknown; it never falls through to a later step.
+
+1. **Scheme form.** The value starts with `<scheme>://`, `<scheme>` matching `[A-Za-z][A-Za-z0-9+.-]*`.
+   - Accepted schemes: `http` and `https` in any letter case (A88 decision 3 accepts `HTTPS://` and `Http://` PR URLs, pinned by S928; one parser serves both), and exactly `ssh`, `git`, `git+ssh`, `git+https` in lower case (D117). Any other scheme, including `ftp`, `svn`, `git+http` and `GIT`, is unknown.
+   - Tail cut (D117): the rest after `://` is cut at its first `?` or `#`. The cut happens before the authority is found, so a tail can supply neither host nor path (Go's `url.Parse` order).
+   - Authority: the rest up to the first `/`. No `/` at all is unknown (`https://github.com?/O/R` becomes `https://github.com`, unknown).
+   - User information: everything up to and including the **last** `@` of the authority is dropped (Go's rule). `git://github.com@evil.example/O/R` has host `evil.example`.
+   - Port: the host part must match `([^:]*)(:[0-9]+)?` in full; the port is dropped. A non-digit or empty port is unknown.
+   - Path: what follows the authority's `/` must match `([^/]+)/([^/]+)/?` in full: exactly owner and repository, one optional trailing `/`. `//O/R`, `O/R//`, `O`, `O/R/extra` are unknown.
+2. **scp form.** Selector side: the value starts with exactly `git@` (gh's own test, `git.IsURL`) and matches `git@([^/@:]+):(.*)` in full. Origin side: today's form, `([^/@:]+@)?([^/@:]+):(.*)` in full (any user or none). The text after `:` is cut at its first `?` or `#` (D117), then must match the path rule of step 1. `git@H:/O/R` is unknown (empty owner). A selector `user@H:O/R` with another user is not an scp form; it falls to step 3 and is unknown there.
+3. **Short form** (selector side only, never cut). Split on `/`. Two parts get `GH_HOST` (or `github.com`) prepended; anything but three parts is unknown. The host goes through `canonical_host`, whose character rule makes a port (`github.com:443/O/R`), a trailing dot (`github.com./O/R`), `?` or `#` unreadable. `github.com/O/R?x=1` and `O/R?x=1` stay unknown (the repository name fails the character rule).
+4. **Owner and repository** (all forms), unchanged from today: lower case; one terminal `.git` removed from the repository; owner `[a-z0-9_-]+`, repository `[a-z0-9_.-]+`, not `.` or `..`. A `%` anywhere fails these, so every percent-escape is unknown (AC7).
+5. **Origin.** A value that is neither a scheme form nor an scp form is unknown; the host before `canonical_host` must contain a `.`; the `insteadOf` rule runs first, unchanged.
+
+#### A115 D3 — `canonical_host` (D115)
+
+[A] Input: a host with user information and port already removed. Steps, in this order:
+
+1. Fold to lower case.
+2. The result must match `[a-z0-9]+(?:[.-][a-z0-9]+)*` in full (today's host rule): no empty label, no leading or trailing dot or hyphen, no port, no IPv6 literal. Otherwise unknown.
+3. Remove one leading `www.`.
+4. If the host is `github.com` or ends in `.github.com`, it is `github.com`. Because step 2 forbids empty labels, `.github.com` matches only at a label boundary: `evilgithub.com` and `github.com.evil.example` stay themselves.
+5. Else, if its labels end in `ghe`, `com` and there are at least three, keep the last three: `<x>.<tenant>.ghe.com` and `<tenant>.ghe.com` give `<tenant>.ghe.com`.
+6. Else the host as it is now.
+
+The same function serves the origin's host, the selector's host and the host taken from `GH_HOST`. [A] Order: `www.` is removed before the GitHub and tenant rules, as `gh`'s `ghrepo` normalisation does before `NormalizeHostname`. The Terms of #1091 list `www.` last; the two orders differ only for `www.ghe.com`, where this order gives `ghe.com` as `gh` does. Lower-casing before step 3 also removes an upper-case `WWW.`, which `gh` keeps (C2): the guard then calls two hosts the same that `gh` keeps apart, binds every check to the origin's identity and runs them there. That is never weaker than today, where such a value is `different` and gets no check at all.
+
+#### A115 D4 — `sdg_merge_repository`
+
+[A] Its job is unchanged: choose which value counts (a PR URL target, else `GH_REPO`, else origin) and map the identity answer to `sdg`/`other`/`unknown`. It stops cutting hosts and schemes:
+- A target containing `/pull/` must match `^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$`; the first group (scheme, full authority with user information and port, owner, repository) goes to `merge_repository_identity` unchanged. No `://`, fewer than three segments before `/pull/`, or a `?`/`#` before `/pull/` is `unknown`. The tail rule after the number is today's.
+- A first group ending in `.git` (any case) is `unknown`: `gh` takes a PR URL's repository segment literally (C1: `…/spec-driven-guardrails.git/pull/1086` fails), so this target names no repository `gh` would merge in. Today it answers `sdg`; #1091 AC7 asks for unknown.
+- `GH_REPO`, when set and no PR URL target names the repository, goes to `merge_repository_identity` exactly as written, whatever its form. The old `repo_url` regex and the `*://*` case are removed.
+
+#### A115 D5 — Fail direction
+
+[A] `different` requires that the origin and the value both parse completely and that their canonical identities differ. Every other outcome is unknown (exit 1), and each caller keeps its existing, maintainer-decided consequence for unknown, which this item does not change:
+
+| Unreadable | Answer | `-R`/`--repo` (every repository) | SDG: PR URL target or `GH_REPO` | A113's rule (#1052) |
+| --- | --- | --- | --- | --- |
+| scheme outside D2 step 1 (`ftp`, `svn`, `git+http`, `GIT`, `SSH`) | unknown | warn and skip (#593, S390) | `guard.pr-number` refusal (A88) | applies |
+| authority without host, empty or non-digit port, host failing D3 step 2 | unknown | same | same | same |
+| path not exactly owner and repository (percent-escape, `//O/R`, `O/R//`, `O/R/extra`, `git@H:/O/R`, tail that leaves no path) | unknown | same | same | same |
+| short form with port, trailing dot, tail, or not three parts | unknown | same | same | same |
+| origin unreadable, without a dot in its host, or under an `insteadOf` rewrite | unknown | same | the "is this SDG" test fails: generic path, as today | not SDG, as today |
+| PR URL target with `.git` before `/pull/`, without `://`, or with `?`/`#` before `/pull/` | `unknown` | not applicable | `guard.pr-number` | applies |
+
+The `-R`/`--repo` row is the only warn-and-skip residual (D116, D117). An unknown value never prints `different` and never prints an identity.
+
+#### A115 D6 — Reference text for `hooks/git-guardrails`
+
+[A] The Developer replaces the Python heredoc of `merge_repository_identity` with exactly this text (the line `merge_repository_identity() {`, the `python3 - "$workdir" "$1" "${GH_HOST:-github.com}" <<'PY'` line, `PY` and `}` stay). No line of the heredoc may begin with `}`: C3's extraction, which QA reuses as the Interface Seam, ends a function at the first such line.
+
+```python
+import re, subprocess, sys
+
+# #1091 (A115): one parser for the origin and the selector.
+HOST = r"[a-z0-9]+(?:[.-][a-z0-9]+)*"
+SCHEMES = ("ssh", "git", "git+ssh", "git+https")
+
+
+def config(*args):
+    return subprocess.run(["git", "-C", sys.argv[1], "config", *args],
+                          capture_output=True, text=True)
+
+
+def canonical_host(host):
+    """D115: the host gh 2.102.0 acts on. Fails on an unreadable host."""
+    host = host.lower()
+    if not re.fullmatch(HOST, host):
+        raise ValueError()
+    if host.startswith("www."):
+        host = host[4:]
+    if host == "github.com" or host.endswith(".github.com"):
+        return "github.com"
+    labels = host.split(".")
+    if len(labels) >= 3 and labels[-2:] == ["ghe", "com"]:
+        return ".".join(labels[-3:])
+    return host
+
+
+def identity(host, owner, repo):
+    """host is canonical already; owner and repo as written."""
+    owner, repo = owner.lower(), repo.lower()
+    if repo.endswith(".git"):
+        repo = repo[:-4]
+    if not re.fullmatch(r"[a-z0-9_-]+", owner) or not re.fullmatch(r"[a-z0-9_.-]+", repo):
+        raise ValueError()
+    if repo in (".", ".."):
+        raise ValueError()
+    return "/".join((host, owner, repo))
+
+
+def url_form(value, origin):
+    """URL and scp forms (D116, D117). None: not such a form. Raises: unreadable."""
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]*)://", value)
+    if scheme:
+        name = scheme[1]
+        if name.lower() not in ("http", "https") and name not in SCHEMES:
+            raise ValueError()
+        rest = re.match(r"[^?#]*", value[scheme.end():])[0]
+        authority, slash, path = rest.partition("/")
+        if not slash:
+            raise ValueError()
+        hostport = authority.rpartition("@")[2]
+        m = re.fullmatch(r"([^:]*)(?::[0-9]+)?", hostport)
+        if not m:
+            raise ValueError()
+        host = m[1]
+    else:
+        m = (re.fullmatch(r"(?:[^/@:]+@)?([^/@:]+):(.*)", value) if origin
+             else re.fullmatch(r"git@([^/@:]+):(.*)", value))
+        if not m:
+            return None
+        host, path = m[1], re.match(r"[^?#]*", m[2])[0]
+    m = re.fullmatch(r"([^/]+)/([^/]+)/?", path)
+    if not m:
+        raise ValueError()
+    return host, m[1], m[2]
+
+
+def origin_identity(raw):
+    parsed = url_form(raw, origin=True)
+    if parsed is None or "." not in parsed[0]:
+        raise ValueError()
+    return identity(canonical_host(parsed[0]), parsed[1], parsed[2])
+
+
+def selector_identity(value, default_host):
+    parsed = url_form(value, origin=False)
+    if parsed is not None:
+        return identity(canonical_host(parsed[0]), parsed[1], parsed[2])
+    parts = value.split("/")
+    if len(parts) == 2:
+        parts = [default_host] + parts
+    if len(parts) != 3:
+        raise ValueError()
+    return identity(canonical_host(parts[0]), parts[1], parts[2])
+
+
+try:
+    origin = config("--get", "remote.origin.url")
+    if origin.returncode != 0:
+        raise ValueError()
+    raw = origin.stdout.rstrip("\n")
+    rewrites = config("--get-regexp", r"^url\..*\.insteadof$")
+    if rewrites.returncode not in (0, 1):
+        raise ValueError()
+    for row in rewrites.stdout.splitlines():
+        prefix = row.split(None, 1)[1]
+        if raw.startswith(prefix):
+            raise ValueError()
+    local_repo = origin_identity(raw)
+    selected = selector_identity(sys.argv[2], sys.argv[3])
+    print(selected if selected == local_repo else "different")
+except (ValueError, IndexError, OSError):
+    sys.exit(1)
+```
+
+Replace `sdg_merge_repository` with:
+
+```bash
+sdg_merge_repository() {
+  local target="$1" named identity
+  local pr_url='^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'
+
+  case "$target" in
+    */pull/*)
+      [[ "$target" =~ $pr_url ]] || { echo unknown; return; }
+      named="${BASH_REMATCH[1]}"
+      case "$named" in *.[Gg][Ii][Tt]) echo unknown; return ;; esac ;;
+    *)
+      if [ -z "${GH_REPO:-}" ]; then
+        echo sdg
+        return
+      fi
+      named="$GH_REPO" ;;
+  esac
+
+  if ! identity="$(merge_repository_identity "$named" 2>/dev/null)"; then
+    echo unknown
+  elif [ "$identity" = "different" ]; then
+    echo other
+  else
+    echo sdg
+  fi
+}
+```
+
+Comments, replaced in place:
+- Above `merge_repository_identity`, after its three existing lines, add: `# A115 (#1091): one parser reads the origin and the value (the short form, http(s)/ssh/git/git+ssh/git+https URLs, the scp form) and one canonical_host folds both hosts as gh 2.102.0 does. A form it cannot read is unknown, never different.` (wrapped at the file's width).
+- Above `sdg_merge_repository`, replace the two sentences from "Only the scheme and the URL tail are stripped here;" to "the character rules." with: `Only a PR URL's /pull/<n> tail is stripped here; merge_repository_identity owns schemes, user information, ports, hosts, case folding, .git, GH_HOST and the character rules (A115).`
+
+The `guard.pr-number` refusal body in `check_ci_guard` names the accepted forms; replace its last two lines ("number or branch, http(s)://HOST/OWNER/REPO/pull/<number>, and GH_REPO" / "as [HOST/]OWNER/REPO or http(s)://HOST/OWNER/REPO.") with:
+
+```
+       number or branch, <url>/pull/<number>, and GH_REPO as
+       [HOST/]OWNER/REPO, <url> or git@HOST:OWNER/REPO, where <url> is
+       http(s)://, ssh://, git://, git+ssh:// or git+https:// and
+       [USER@]HOST[:PORT]/OWNER/REPO."
+```
+[V] No case pins those lines (`grep -rF 'OWNER/REPO' test/` finds none); S928 asserts only `guard.pr-number`. Nothing else in the hook changes: not `judge_gh_segment`, not `check_ci_guard`'s branch logic, not `resolve_stray_closes_pr_number`, not `wait-for-ci.sh` (out of scope, #1091).
+
+#### A115 D7 — Reversal of A88's "Rejected" bullet, and what A88 still says
+
+[A] A88's addendum "the repository a merge acts on, decided in SDG only" rejected "Teach `merge_repository_identity` URL and scheme forms. It also serves `-R` in every repository, so `-R https://…` would change outside SDG (AC14)." D116 chose exactly that, knowing it changes `-R` outside SDG; the bullet is reversed, not reinterpreted. The reason it gave stays true and is now the intended effect: which merges receive the checks changes in every repository. What #858 AC14 and F80 item 8 protect, the CI verdict path of every other repository, is unchanged: another repository's CI check stays the generic `gh pr checks` path, and S933's rows (none uses an alias host or a URL-form selector) keep their bytes [E]. Decision 1's sentence "`merge_repository_identity` is called, never changed" and decision 3's rule that the helper "strips only the scheme and the URL tail" are superseded by D1 and D4. Decisions 2, 4 and 5 stand. An appended paragraph at the end of A88's addendum says so; no existing line is removed.
+
+#### A115 D8 — Relation to A113 (#1052)
+
+[A] Textual merge only. A113 D2 and D6 call `merge_repository_identity` and `sdg_merge_repository` and read only their words (`sdg`/`other`/`unknown`, an identity or `different`), which this record keeps. A113's reference text edits `judge_gh_segment` and `check_merge_guard`; this record edits the bodies of `merge_repository_identity` and `sdg_merge_repository` and the refusal text in `check_ci_guard`. Expected textual conflicts: `ARCHITECTURE.md` (both records are appended at the end; keep both, A113 before A115) and `PRD.md` if both F8 paragraphs land in the same place. Semantically, once both land, A113 D2 test 3 and test 4 read every D2 spelling: a `release/*` merge through `https://www.github.com/…/pull/<n>` or with `GH_REPO=git@github.com:…` is judged by A113's rule. Whichever item lands second adds that end-to-end arm (#1091 Dependencies).
+
+#### A115 D9 — Seams for QA and the Developer
+
+1. **Interface Seam (AC1, AC2, AC5 function part, AC6, AC7).** The two Bash functions, extracted from `$TEST_REPO_ROOT/hooks/git-guardrails` with C3's `awk` ranges and sourced in `bash` with `workdir` set to a fixture repository that has only `remote.origin.url` (and, for S389-style rows, a rewrite). Environment: every `GH_*` cleared unless a row sets `GH_HOST` or `GH_REPO`; `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`; a `PATH` holding a `gh` that records its call and exits 97, so "no `gh` call" is asserted, not assumed (S386's offline rule, #1091 AC8). Assert stdout, exit code and empty stderr per row. Tests never call `canonical_host`, `url_form` or the other private Python functions.
+2. **Hook Seam (AC3, AC5 hook part).** Hook stdin JSON, as `merge-repo-593.py` does, for the Example-Owner origin: exit code, refusal text, and the `GH_REPO`/`GH_HOST` each `gh` call saw. The reference is the same run with `-R github.com/O/R`. Codex (`--merge-only`) and `merge-preflight.sh 41` as in S394.
+3. **SDG Seam (AC2 end-to-end, AC3 and AC5 with the SDG origin, AC4).** `lme-858.py`'s `hook()`/`run_caller` with the logged verifier stub trees (`logged_stub`), as S928 does: the stub's call log proves `verify <n>` ran and that no `gh pr checks` call was made.
+4. **Developer.** One commit for `hooks/git-guardrails` per D6. Runs the new cases plus S382–S396, S400, S406, S407, S927–S934 (OR48(2)); not the full suite.
+
+#### A115 AC consistency
+
+[A] None contradicted; one narrowing and two precisions, each a recommendation for Product, not an amendment:
+- **AC7, the `sdg_merge_repository` row.** "the function exits 1 with no output" does not fit `sdg_merge_repository`, which prints `unknown` and exits 0. Proposed: "`sdg_merge_repository` prints `unknown`". "Other malformed PR URLs" should be listed: `ftp://github.com/O/R/pull/41`, `https://github.com/pull/41`, `github.com/O/R/pull/41` (no scheme), `https://github.com/O/R?x/pull/41`. The `.git/pull/` row changes today's answer (`sdg`) to `unknown`; D4 states why.
+- **AC2's "without its own host or scheme regex".** Precision: a PR URL target still needs `://` and three segments before `/pull/<n>` to find the repository part (D4). That is a shape test, not a host or scheme rule.
+- **AC9's "the identity Module's new Interface".** Precision: the Interface's shape (argument, words, exit codes) is unchanged; its accepted values and host comparison widen (D1). Recorded as such here.
+
+#### A115 Violated when, Revisit when
+
+- **Violated when:** an AC1 or AC2 row prints `different`, `other` or `unknown`; an AC6 row prints the origin's identity; an AC7 row prints anything; a host rule lives outside `canonical_host`, or a scheme or host regex returns to `sdg_merge_repository`; identity calls `gh` or the network; a line of S382–S407 or S927–S934's expected output changes.
+- **Revisit when:** a `gh` release changes `NormalizeHostname`, `ghrepo.FromURL` or `git.IsURL`/`ParseURL`. Re-run #1091's C1, C2 and C7 probes; a new alias or form goes into D2 or D3, nowhere else. Also revisit if `*.localhost` (out of scope) is ever used with the guard.
