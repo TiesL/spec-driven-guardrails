@@ -27947,6 +27947,267 @@ designed: the advice on standard error names it); a view without the account's `
 it and the clone's `config` is silent; a Review round 6 that counts under OR20 on a finding that Z3
 lists as monotone or that Z5 names as a residual.
 
+### A108 addendum 7, amendment 1 — Design Z, the OR19 resolution of QA's design question: git puts the account's command scope after the clone's own, so a view takes it over the clone's own value of each of the four booleans of P2 point 2 (#1065; QA's Test report on S1135, issue comment 7762031182, items 1-3; amends addendum 7 Z2 points 2 and 3, Z3, Z5, Z6, Z7, Z8, the falsifying check (45) and "Violated when"; adds rule Z11 and the falsifying check (47)) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning, 2026-12-16, fresh dispatch to resolve the design question that
+QA raised while it wrote the red tests for addendum 7 (OR19, OR18): QA's Test report, "Items for the
+orchestrator", item 1 (issue #1065 comment 7762031182, a chain of five; local copy
+`out/qa-report11.md`). Items 2 and 3 are read in Z14. Route (OR17), class `design`: Architect (here), QA,
+Developer, a fresh Reviewer. **This is not an OR20 step**: no Review round ran on it. Append-only: the
+bytes of addendum 7 stay as history. Where this amendment and addendum 7 differ, this amendment rules for
+the clauses that Z14 names, and nothing else in addendum 7 changes.
+Tags: [V] read in this clone at 2bdddbd (QA's head; QA changed no line of `role-resources.sh`, so the line
+numbers of addendum 7 hold) and not executed; [D] read in the installed git's own manual (`git-config.1`
+and `git.1` under `/Library/Developer/CommandLineTools/usr/share/man/man1/`), which is documentation and
+not a run; [Q] shown by QA on its git; [A] a design choice; [U] unverified until the named arm shows it;
+(recalled) platform knowledge not run here. No scenario ID is new: the arms join S1135 (Z15). Decisions
+71-83, 92, 94, 99, 100 and 118 stand and none is reopened. Rule text, `PRD.md`, `policy/`, the profile and
+`ORCHESTRATOR.md` do not change.
+
+#### Z10 — The finding, its class, and how far it reaches
+
+QA's item 1. Z2 point 3 says that a clone's own `core.ignorecase` "always wins". [D] git-config(1), "FILES":
+the files are read in the order system, global, repository, worktree, "with last value found taking
+precedence over values read earlier"; "ENVIRONMENT": the `GIT_CONFIG_COUNT` pairs "will override values in
+configuration files"; git(1), `-c`: "The value given will override values from configuration files". The
+scope `command` is those pairs and `-c` ("SCOPES"). So a clone's own value beats the account's system and
+global values, and loses to the account's command-scope value. [Q] On this git, with the clone's own
+`core.ignorecase=false`, the account's `GIT_CONFIG_COUNT` pair `core.ignorecase=true` and the conversion
+fixture of Y6, the account's own `git status --porcelain` prints ` M crlf.txt` and the report says `due`.
+S1135 prints both lines as information and asserts nothing.
+
+**Class (OR18): `design`.** [V] A literal build of Z2 point 3 ships it: the sentence is the rule. QA can
+write neither a control (its premise is false, and `due` would be a false `due`) nor a red arm (it would
+contradict the text) before the owner decides (OR19). Z2's own test places it: the account's command scope
+is a source, the view can show less than the account's git, and none of the four holds (the value is not
+carried, kept, closed or named). Strongest argument against `design`: it is one more scope in a list. The
+reply is addendum 7's: the list is the design, and the test, not another list, is what this amendment
+applies.
+
+**My error, and how far it reaches.** Z2 point 3 applied git's order to the two lower scopes and not to the
+third, and two rows of Z3 (`core.ignorecase`, and three booleans called monotone) rest on the same omission.
+[V] The four booleans of P2 point 2 are the only values that cross from a clone's own `config`
+(`role-resources.sh:571-573`), so they are all the values that the account's command scope can sit above,
+and the class has four members, not one. With the clone's own `core.filemode=false` or `core.symlinks=false`
+and the account's command-scope `true`, the account's git reports a mode change or a type change that the
+view reads clean (S1113 arm 7 pins the clone's own `false` crossing; the command scope above it is the new
+case). With `core.precomposeunicode`, the clone's own `true` and the account's command-scope `false` make the
+view precompose names that the account's git reads as they are (recalled). A fix for `core.ignorecase` alone
+leaves three members for the next round, which is the pattern that rule Z was written to stop.
+
+#### Z11 — The order of a boolean's values [A]
+
+**Rule.** The view takes each of the four booleans of P2 point 2 (`core.filemode`, `core.ignorecase`,
+`core.precomposeunicode`, `core.symlinks`) from the first of these that gives a boolean (read with
+`--type=bool`; anything else is no value and no line):
+1. the account's value of scope **command**;
+2. the clone's own `config` (that file only, no include followed: rule T);
+3. for `core.ignorecase` only, the account's value of scope system or global (Z2 point 3).
+
+That is git's order, restricted to what the reporter can read: command above the clone's own above global
+above system. A clone's `config.worktree` sits between the clone's own `config` and the command scope in
+git's order; it is on no list of rule L, so such a clone is kept before this matters. The same question is
+asked of every value that a view takes from a clone's own `config`: there are these four, and what sits
+above them is the command scope.
+
+**The command scope**, as the reporter can read it, is its own environment: the `GIT_CONFIG_COUNT` pairs, and
+`GIT_CONFIG_PARAMETERS`, with which a parent `git -c` hands its pairs to a child (recalled). A `-c` that
+someone types on a later call of the account's own git is no state of the account: Y2's reference is `git
+status --porcelain` "in the reporter's environment", and a value is judged where the reporter runs (R18's
+mechanism, and no widening: R18's trigger stays a conditional include of the system or global file, and a
+command-scope pair is none). The reading is `acct_read`'s with the scope rule of Y2 point 1 ([V] `:492`
+already takes a value of scope `command`). **It takes the fix of finding 2 with it**: it never runs `git
+config` with `GIT_CONFIG` in its environment. A value that only the file named by `GIT_CONFIG` carries is
+not the account's, because the account's own git ignores the variable, although `config --show-scope`
+gives that file the scope `command` (recalled; the header of S1135 says the same). GC 3 pins it (Z15).
+
+**Why it holds.** Take a clone D and one of the four booleans. If the account's command scope sets it, the
+account's own git reads that value in D whatever D's own `config` and the account's files hold, and the view
+reads the same value. If not, the account's own git reads D's own value when D has one (local beats global
+and system), and so does the view. When D has none, the account's own git reads its system or global value,
+or git's default: the view reads the account's value for `core.ignorecase` (Z2 point 3) and git's default
+for the other three, which Z3 calls the stricter reading. For the four booleans the view therefore reads
+what the account's own git reads, or the stricter default.
+
+**Why exact.** For `core.ignorecase` either value can hide a change that the other shows. With `* text
+eol=lf` and `*.TXT -text`, `true` shows what `false` converts (Case 1, Cmd 1). With `*.TXT text eol=lf`
+alone, `false` shows what `true` converts (Cmd 2b), and a view that kept the clone's own `true` reads `due`.
+For the other three one value is the strict one (recalled: `true`), and a rule that lets a command value win
+only when it is the strict one would be safe, but it needs a table of which value is strict for each key (a
+copy of git's meaning, the argument of Z2 point 1 against a constant) and it makes the view differ from the
+account's git where that is harmless. The exact order needs no table.
+
+**Cost, stated.** The view agrees with the account's own git for these keys, so a false keep appears only
+where the account's git reads the clone clean through its command value and the view said `dirty` before
+(the mirror, Cmd 2a). The reporter asks for the scope of four more values, once per run, in its own checkout
+and not on a view, so S1131's selector does not count it.
+
+**Strongest argument against** (decided [A]). An account that exports a `GIT_CONFIG_COUNT` pair for one of
+these four file-system keys is rare, a clone whose own value differs from it rarer, and naming the case as a
+residual costs no code. The reply: it is a false `due`, which W3 item 3 puts in W1 whatever its likelihood;
+naming it needs a maintainer decision and an OR45 round; and the exact order is about 20 lines in a loop that
+exists (Z16). Decision 99 (R19 = B) made the same trade: about 15 lines cost less than one more loop-back.
+
+#### Z12 — The rows of Z3 that change, and the row that was missing [A]
+
+These replace the rows of Z3 for `core.ignorecase` and for `core.filemode`, `core.symlinks` and
+`core.precomposeunicode`, and add one row. (recalled) unless a tag says otherwise.
+
+| Source | The view | Disposition |
+|---|---|---|
+| `core.ignorecase` | the account's command-scope value, else the clone's own boolean, else the account's system or global value (Z11) | carried, in git's order: case folding picks the attribute pattern that applies, and a pattern can switch a conversion on or off |
+| `core.filemode`, `core.symlinks`, `core.precomposeunicode` | the account's command-scope value, else the clone's own boolean; the account's system and global values do not cross | the command scope: carried (Z11). System and global: monotone (the clone's own beats them, and git's default is the stricter reading, so an absent value shows more) |
+| the account's command scope above a clone's own `core.excludesFile`, `core.attributesFile`, `core.autocrlf` or `core.eol` (the clone names the key, so the view takes no account value for it: Y2 point 3) | the empty file, or no line | the ignore file: monotone (the empty file shows more). The attributes file and the conversion values: R19 (an attribute source that the view does not read) and R5 (a false keep), as for a clone's own value |
+
+The third row is for completeness: Y2 point 3 says "its owner's git then reads that value", which is false
+for the command scope, and its disposition is right all the same. It is placed by the test and needs no round.
+
+#### Z13 — Rejected [A]
+
+- *Name the account's command scope above the clone's own as a residual.* Z11, "Strongest argument against".
+- *Close the views where the account's command scope sets any of the four booleans, as for `attr.tree`.* The
+  least code, one condition. An account with such a pair then cannot use the reporter, to avoid reading a
+  value that the reporter already reads. Closure was right for `attr.tree` because carrying it means copying
+  git's resolution of a tree-ish; here carrying is the order of one boolean.
+- *Keep the clone (`unread:ignorecase`) where a command value differs from the clone's own.* A new reason word
+  and a comparison for each key, to keep a clone that the account's own git reads exactly.
+- *Carry the command value only where it is `true`, or only for `core.ignorecase`.* Z11, "Why exact".
+
+#### Z14 — Items 2 and 3 of QA's report, and the corrections to addendum 7
+
+**Item 2, an `attr.tree` key with no value.** [Q] On this git every command that reads the configuration dies
+with `error: missing value for 'attr.tree'`, so the reporter's first `git rev-parse` fails and the run ends
+`not inside a git checkout`: it fails closed, and reads and removes nothing. The case prints the dropped
+variant and runs the one that git survives, the empty value. The **behavior** of rule Z does not change: for
+a form in which the account's own git has no `status`, there is nothing to compare with and nothing to owe.
+The **text** changes, in two places, because it promises a closure that cannot occur on this git. In Z2 point
+2, "or set with no value, closes as well" reads "or set with no value where the account's own git survives
+it, closes as well; this git dies on that form in every command [Q], and the reporter then fails closed at
+its first git call". In Z7 Tree 1, "and a key with no value" reads "and, where the account's own git
+survives it, a key with no value". The Developer adds no code for it.
+
+**Item 3, direction 2 of the `GIT_CONFIG` finding.** [Q] `git config --local --includes --get-all` exits 129
+(`error: only one config file at a time`) while `GIT_CONFIG` names a file, so `acct_read` takes the value for
+"no value" and nothing crosses: both GC 2 arms are green controls at this head. **Rule Z does not change.**
+Z1's row for finding 2 says only that every read that Z asks for goes through `acct_read`, and addendum 7
+names no `GIT_CONFIG` arm: the GC arms are QA's, for a `code` finding, and green controls that guard the fix
+are what they are for. One consequence is Z11's: the new read takes the same fix, and GC 3 pins it.
+
+**Corrections to addendum 7.** Each replaces only the clause named.
+- **Z2 point 3**, "and it always wins": reads "and it wins over the account's system and global values, not
+  over its command-scope value (Z11)". "The other three booleans get no account value (Z3, monotone)" reads
+  "The other three get no account value of scope system or global (Z3, monotone); their command-scope value
+  crosses (Z11)".
+- **Z2 point 2** and **Z7 Tree 1**: as item 2 above.
+- **Z3**: the rows of Z12.
+- **Z5, R18**: the account values that the reporter reads gain "and, for each of the four booleans, its
+  command-scope value (Z11)". R18's trigger and R19 are unchanged. Named so that it is not found again, as
+  accepted behavior and no new residual: an account value that is not a boolean, or a read that fails, is no
+  value and no line (the account's own git dies on a bad boolean [recalled], so check 2 of the rule text gives
+  no answer in that account, and finding 2's fix removes the failure that its own git does not share); a `-c`
+  on a typed call (Z11).
+- **Z6, the line on Q8**: "also holds `core.ignorecase` from the account where the clone's own `config` gives
+  none" gains "and, for each of the four booleans, the account's command-scope value in place of the clone's
+  own".
+- **Z8, point 3**: replaced by Z16.
+- **Falsifying check (45)**, its last clause: "or a view takes the account's value where the clone's own
+  `config` holds the key as a boolean" reads "... takes the account's value of scope system or global ...".
+  The command scope is (47).
+- **"Violated when"** of addendum 7, its last clause: "a clone whose own `config` gives no `core.ignorecase` is
+  read with another reading of it than the account's own git has" gains "or any of the four booleans of P2
+  point 2 is read from the clone's own `config` where the account's command scope sets it".
+
+#### Z15 — What QA pins [A]
+
+IDs: none is new (S1130-S1135 are used). The arms join S1135, whose `Covers: F89, F90` stands. The `### S1135`
+entry of `TEST-SCENARIOS.md` follows: the last item of its "Not asserted" (the command-scope sibling) goes,
+and the arms enter "Given", "Then", the counterexamples and the red proof. S1109's list and count do not
+change. Every arm keeps the case-local `TMPDIR` witness. The command scope is built as for Case 1 (`A_CNT`,
+one pair). Every arm below fails with `premise broken` when the account's own status is not the one stated.
+
+**Cmd arms, red at 2bdddbd.**
+1. **Cmd 1**, QA's information line turned into an arm. The clone's own `core.ignorecase=false`; the account's
+   command scope `core.ignorecase=true`; the attributes of Case 1 (`* text eol=lf`, `*.TXT -text`). Premise
+   ` M crlf.txt`. Expected `keep ... dirty`. At this head: `due`.
+2. **Cmd 2, the mirror.** The clone's own `core.ignorecase=true`; the account's command scope `false`.
+   (a) The attributes of Case 1: premise nothing (`*.TXT` does not match `crlf.txt`, and `* text eol=lf`
+   converts); expected `due`; at this head the view reads the clone's own `true` and says `keep ... dirty`, a
+   false keep. (b) The attributes `*.TXT text eol=lf` alone: premise ` M crlf.txt` (no pattern matches under
+   `false`, so nothing converts); expected `keep ... dirty`; at this head `due`, a false `due`.
+3. **Cmd 3, the other keys.** `core.filemode`: the clone's own `false`, the account's command scope `true`, a
+   mode-only change (`chmod +x` on a tracked file); premise ` M <file>`; expected `keep ... dirty`.
+   `core.symlinks`: the clone's own `false`, a symlink checked out as a file, the account's command scope
+   `true`; premise ` T <path>`; expected `keep ... dirty`. S1113 arm 7's clones (`fm-off`, `sy-off`) are the
+   model: there the account has no command value and the clones read `due`. `core.precomposeunicode` has no
+   status oracle on every platform: QA pins the line that the view's `config` holds, if it has a way to read
+   one, and says in its report if it has none; the loop that builds the line is the same for the four keys.
+
+**Controls, green at 2bdddbd, to stay green.**
+- Case 2 as built: the clone's own `false` against the account's `true` in scopes global and system (the
+  clone's own wins: its owner's git reads `false`), the account silent with the reporter checkout's own
+  configuration silent and holding `true`, the account's `false`. S1113 arm 7 and S1134 are unchanged.
+- **GC 3**, which guards the new read against finding 2's trap. `GIT_CONFIG` names a file that sets
+  `core.ignorecase=false`; the clone's own `true`; the attributes of Case 1; the account's own files and
+  command scope silent. Premise ` M crlf.txt` (the account's own git ignores `GIT_CONFIG`, reads the clone's
+  `true`, matches `*.TXT` and converts nothing); expected `keep ... dirty`. A reader that takes the file's
+  value as the account's command scope reads `false`, converts, and says `due`.
+- **S1131:** the scope read of Z11 runs in the reporter's own checkout, not on a view, so QA's selector does
+  not count it; the assertion stays.
+
+Not asserted (adds to Z7): a `-c` on a typed call; a command value that is not a boolean; the order of the
+lines of a view's `config`; `core.precomposeunicode` by status. Counterexamples (adds to Z7): a view that lets
+the clone's own boolean win over a command-scope value (Cmd 1, 2, 3); one that lets only a `true` value win
+(Cmd 2); one that reads the file that `GIT_CONFIG` names as the command scope (GC 3).
+
+#### Z16 — What the Developer builds, effort, the check [A]
+
+**Developer.** About 20 lines more in `role-resources.sh`: about 50 for the whole of rule Z, in one segment
+with finding 2's fix (a few lines of its own). This replaces Z8 point 3.
+- `acct_read` also reports the scope of the winning value. Its scope branch (`:486-496`) already reads it, and
+  its unscoped branch (`:484-485`) is taken where the checkout's own scope does not set the key, so the four
+  booleans take the scope branch, or their caller asks for it. The comment at `:473-475` is the Developer's to
+  correct. The mechanism is the Developer's; (47) decides.
+- `acct_values` reads the four booleans through `acct_read --type=bool`, once per run, and keeps for each its
+  command-scope value and, for `core.ignorecase`, its system or global value. A value that is not `true` or
+  `false` is no value.
+- `vb` appends, after the loop of the clone's own booleans (`:571-573`), one line for each command-scope value
+  (the last line of a key wins in the view's own configuration) and the `core.ignorecase` line of Z2 point 3
+  where none was written. No reason word, no closure, no line of advice.
+- Traps: `vb` calls `acct_values` after the loop (`:576`), so the appended lines must be added after that
+  call; the read is made in the reporter's own checkout and never on a view; and it takes finding 2's fix.
+
+**Effort.** QA: medium (about seven arms more in S1135, with the fixtures it has). Developer: small to medium.
+Reviewer: medium (Z11 and W1 items 1 and 2 are the scope).
+
+**Falsifying check** (adds to (1)-(46)). The design is wrong if, on fixtures: (47) a view reads one of the four
+booleans of P2 point 2 otherwise than Z11 orders it, so that a clone reads `due` while the account's own `git
+status --porcelain` prints ` M <file>` or ` T <file>` for a change that the other value hides: the clone's own
+`false` of `core.ignorecase`, `core.filemode` or `core.symlinks` against the account's command-scope `true`
+(Cmd 1, Cmd 3), the clone's own `true` of `core.ignorecase` against the account's command-scope `false` under
+`*.TXT text eol=lf` (Cmd 2b), or the file that `GIT_CONFIG` names read as the account's command scope (GC 3);
+or a clone reads `keep ... dirty` where the account's own status prints nothing because the view took the
+clone's own value over a command-scope value (Cmd 2a).
+
+**Violated when** (adds to addendum 7). A clone is removed while the account's own `git status` shows a change
+that its view hid because the view read one of the four booleans from the clone's own `config` where the
+account's command scope sets it.
+
+Early signals: a Cmd arm whose premise line prints ` M` or ` T` and whose clone reads `due`; a Review round 6
+that counts under OR20 on a finding that Z12 lists as monotone or that Z14 names as accepted behavior.
+
+**AC consistency.** None is contradicted or narrowed. Z11 turns a `due` into `keep ... dirty` where the
+account's own git shows more, and a `keep ... dirty` into `due` only where the account's own git reads the
+clone clean through the same value, so AC1, AC3, AC4, AC6 and AC12 hold as in addendum 7 Z9. AC11: the
+reporter writes nothing and runs no program; the new reads are of the account's configuration, and the lines
+written are the literals `true` and `false`. AC10: [V] the `config` of the pipeline clone holds
+`core.ignorecase = true`, so the view reads that, unless the account's command scope sets the key, which is
+what its own git would read too. [U] whether the maintainer's own environment exports such a pair: the probe
+of Q10 shows the verdict.
+
+**Reserved for the maintainer (OR43): none.** The amendment widens and narrows neither R18 nor R19 (Z14), and
+R21 stands as Decision 118 decided it. For the maintainer, not a request: the reporter now honors an account's
+command-scope value of four file-system keys in the view, as the account's own git does.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
