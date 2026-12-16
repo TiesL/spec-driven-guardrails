@@ -26542,6 +26542,98 @@ profile, the proxy's record channel, the probe and denial capture, live
 §3, the §6 parts `stream.jsonl`, `availability/<runtime>/q<n>/` and `link`,
 plus C3's entry and C4's code.
 
+### A107 addendum 5, amendment 11, note 2 — the Developer's findings on #1096: which end counts a stray when two sessions end at once, and how C2's settings reach git (#1096; epic #1033; amends note 1 C2 and amendment 11 B5) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning (finding route, OR17/OR19),
+2026-12-16. Append-only: amendment 11 and note 1 stay as written. This note
+changes only the clauses named. Input: the Developer's Implementation report
+on #1096 (F1-F3). [V] means read at 65f9db05bf26dc9571008d6591ef799ddf653272.
+
+**D1 — Two ends of one Runner: serialized, ordered, never skipping a stray.**
+Amends note 1 C2's last bullet and B5's end.
+- [V] The two slots of a pair run at once, also at `concurrency` 1. So C2's
+  "a test can assert exact counts only at concurrency 1" is wrong: a pair's
+  orphan can be found by the other slot's end. The ends also run in parallel
+  threads (`end_tree` takes no lock), so two ends can both snapshot, stop,
+  kill and count the same stray.
+- [V] The rule built at 65f9db0 (`others_exited`) lets an end leave the
+  strays it finds when its own pipes reached end of file and another exited
+  child's end has not run. That breaks B5 and #1096 AC1's last bullet ("the
+  tree is ended before the sweep runs, so no process the snapshots find is
+  alive during the sweep"): the leaving session's sweep runs while a stray it
+  found lives. End of file on its own pipes does not show that the stray is
+  not its own, because an orphan can close its stdout and stderr. And when
+  both slots' pipes reached end of file, both ends leave the strays, so they
+  live past both sweeps until a later end or `end_strays`.
+- Rule:
+  1. The ends of one Runner run one at a time (a lock of the Runner's own,
+     not the start lock that `stop_all` takes). A stray is counted by the one
+     end that ends it, and by no other: after step 4 a collected pid is gone
+     or a zombie, and a zombie is not counted.
+  2. An end never leaves a stray it finds. Every stray in its snapshots is
+     ended before `Runner.run` returns, so before its session's sweep.
+  3. Order replaces skipping. When a session's child exited and its pipes
+     reached end of file, its end first waits for the end of every other
+     child of the same Runner that had exited at its snapshot and whose pipes
+     are not known to have reached end of file. The wait is bounded by
+     `DRAIN_SECONDS`; past it, the end runs anyway. An end whose pipes are
+     still held never waits, and an end never waits for one whose pipes are
+     known to have reached end of file, so two ends never wait for each
+     other. A stray that holds a session's pipes is that session's, so its
+     own end counts it.
+- What is guaranteed: kill only by pid, and only members of the session's
+  tree or of the runner's own process group (unchanged); no stray found by
+  a session's snapshots is alive at its sweep; nothing outlives the
+  operation (`end_strays` in `main`'s `finally`, unchanged); each stray is
+  counted once. Counted by its own session is guaranteed only for a stray
+  that holds that session's pipes. A stray that holds none of them is
+  counted by one of the ends that ran at about the same time. A test asserts
+  it per attempt only in the first case, and otherwise summed over the
+  sessions that ended together (a pair's two slots at least).
+- Rejected: skipping strays on any condition (above); and attributing by a
+  marker in each session's environment, read from the process table. A
+  session can change its own environment, and reading another process's
+  environment is not a stable `ps` field on both platforms.
+
+**D2 — C2's settings: any command-scope carrier, as long as they win.**
+Amends note 1 C2's "gets `-c ...`" and C5's "C2's `-c` options".
+- C2 names the effect and the scope, not the flag. The three settings may
+  reach git through `-c` or through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`
+  and `GIT_CONFIG_VALUE_<n>` (git 2.31 or later). The argv need not change.
+- Either way the three settings take effect for every git the runner starts
+  and for its children (hooks, the scan, any git they start), whatever
+  command-scope configuration the runner inherited from its caller,
+  `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT` included. (recalled, not
+  run here) git reads `GIT_CONFIG_COUNT` before `GIT_CONFIG_PARAMETERS`, so
+  an inherited `GIT_CONFIG_PARAMETERS` entry for one of the three keys would
+  override the runner's value; a `-c` would not be overridden, since git
+  appends it last.
+
+**D3 — Not changed: a stop's grace replaces the deadline (F3).** B5's three
+cases and R3 already read so: #1096 AC1 says "at a stop the child first gets
+its grace after SIGTERM", which a deadline inside the grace would cut short.
+A stopped session is `stopped` whatever the deadline. Its wall time is at most
+the stop's time plus `STOP_GRACE` plus the end, as R3 already accepts.
+
+**AC consistency.** No #1096 AC is contradicted or narrowed. D1 makes the
+code meet AC1's last bullet; AC1's "a record of how many processes were
+ended" never said which attempt counts a shared stray. D2 and D3 change no
+criterion.
+
+**Violated when:** two ends of one Runner run at once; an end returns while a
+stray its snapshots found is running; one stray is counted in two attempt
+records; an end whose pipes are held waits for another end; a git the runner
+starts reads `gc.auto`, `maintenance.auto` or `core.fsmonitor` from anything
+but C2's values; a stopped session is ended at its deadline inside its grace.
+
+**Falsifying check.** A pair whose two sessions exit at once, each leaving an
+orphan that closed its stdout and stderr: at each session's sweep no orphan
+the snapshots found runs, and the pair's `processes.ended` sum to exactly 2
+(red at 65f9db0 when both ends leave the strays or both count one). A runner
+whose caller set `GIT_CONFIG_PARAMETERS` with `gc.auto=1`,
+`maintenance.auto=true` and `core.fsmonitor=true`: a git it starts reads 0,
+false and false.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
