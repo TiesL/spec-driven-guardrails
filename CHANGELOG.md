@@ -29,7 +29,7 @@ point.
   clone, as `role-clone:<check>`), keeps the record of a removed worktree
   valid when a `resource-removed:` line names it, and prints `evidence`,
   `at-stake` and `suggest` lines for what is not recorded or was closed
-  without a merge. Ten rules hold it together. Git runs with a repository's own
+  without a merge. Eleven rules hold it together. Git runs with a repository's own
   configuration only in the checkout the report runs in and its linked
   worktrees: every other repository (a recorded clone, a clone under `--scan`,
   a role clone) is read through a view the report builds in its own box, and a
@@ -49,7 +49,19 @@ point.
   never counts; a clone whose own config names a key or holds an include gets
   none; the two conversion values cross only beside an attributes file that
   is known exactly), every view names both files, and the view honours
-  `info/exclude` and `info/attributes`. A commit that any ref of a clone
+  `info/exclude` and `info/attributes`. What a view cannot read the way the
+  account's own git does is placed by one test (rule Z): a clone whose index
+  holds an entry with the skip-worktree bit is kept
+  (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`),
+  an account that sets `attr.tree` in any scope closes every view
+  (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run
+  `incomplete`, one line of advice on standard error), and the four
+  file-system booleans (`core.filemode`, `core.ignorecase`,
+  `core.precomposeunicode`, `core.symlinks`) are read in git's order: the
+  account's command scope, then the clone's own value and, for
+  `core.ignorecase`, the account's system or global value. The account's
+  values are read without the legacy `GIT_CONFIG`, which its own git ignores.
+  A commit that any ref of a clone
   holds counts as work, a tag, a note or a ref of a tool's own invention
   included, except a
   copy of what origin has; a linked worktree counts `HEAD` and `refs/heads/*`
@@ -68,7 +80,7 @@ point.
   `test/behavior/orchestrator_diff.py` removes its work directory on every exit
   path it can handle, and the "Temporary role resources" text of
   `skills/role-contracts/SKILL.md` gains the cleanup session's duty
-  (S1100-S1114, S1130-S1134).
+  (S1100-S1114, S1130-S1135).
 - #1069: Claude role processes that `role-process.sh` launches or resumes now
   start with `--setting-sources project`, so user-level settings and
   `.claude/settings.local.json` no longer reach them; the project's settings
