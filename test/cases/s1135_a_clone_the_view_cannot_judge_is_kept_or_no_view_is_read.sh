@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7 and its amendment 1 J9, J10, J14; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; the Architect's ruling on QA's design question, check (47))
+# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and so does a place that git resolves against the directory it runs in (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` set to a relative path closes every view by its form alone, at the first view and never at the start; an absolute, an empty and an unset place close none, and a linked worktree is read in place as before), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7, its amendment 1 J9, J10, J14 and its amendment 2 J16, J17, J18, J21; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; round 9 finding `cleanup-relative-global-config-hides-untracked-work`; the Architect's ruling on QA's design question, check (47))
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -43,7 +43,7 @@
 #             read, and nothing else of the box, of git or of the account's own git changes. The control (the shim present, RR_CAPTURE_FAIL unset) is green and closes as Tree 1 does; the failure is RED at be81efd:
 #             the views stay open and TR reads due. Two witnesses keep the arm from passing without a failed open: the shim logs what it did to the box, and the log of the fake git names attr.tree in the control
 #             and not under the failure (git was never started for it).
-#     Tree 4  (A108 addendum 8 amendment 1 J9, J10 and J14, Review round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`, class code; Trees 4 to 6 are the last of the case) git has run and has succeeded, and what fails comes after it, in the
+#     Tree 4  (A108 addendum 8 amendment 1 J9, J10 and J14, Review round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`, class code; Trees 4 to 6 come last but the Place arms) git has run and has succeeded, and what fails comes after it, in the
 #             capture file <box>/acct.v. J10 (rule J point 5): an account read gives unset or a value only on three proofs (the capture opened and git started; git's status is 0 or 1; for status 0 the read-back reached an end record and nothing follows it), and its
 #             default is fail, which closes the views as a found attr.tree does. The seam is the mode `capture` of the fake git (test/fixtures/role-resources-726-git.sh): it runs the real git for the one call that is the account's read of RR_CAPTURE_KEY and then acts on
 #             the file, and on no other call. The world of Tree 3, built once, one run for each action on the read of attr.tree, each expected to close as Tree 1 (global file) does: unlink and mode (non-root only) fail the read-open; dir leaves the open to succeed and fails
@@ -91,9 +91,31 @@
 #             true, the attributes of Case 1, the account's own files and command scope silent: its owner's git ignores the variable, reads the clone's own true, matches *.TXT and
 #             converts nothing (premise ` M crlf.txt`), so the clone reads `keep ... dirty`; a reader that takes the file's value as the account's command scope reads false,
 #             converts and says due.
+#   Place arms (A108 addendum 8 amendment 2 J16, J17, J18 and J21, Review round 9 finding `cleanup-relative-global-config-hides-untracked-work`, class design; the last of the case; red means red at 1a1fe27, the application
+#   code is unchanged since). A place is a name by which git finds a file of the account's configuration: GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and XDG_CONFIG_HOME. A path that is not absolute is resolved by git against the
+#   directory that it runs in: the reporter's checkout for the reporter (it reads the account there), the clone for its owner. The reporter runs in $MAIN (= $W/main-checkout) and a clone stands in $W/scan-<name>/<clone>, so
+#   ../acct.gitconfig is $W/acct.gitconfig for the first and $W/scan-<name>/acct.gitconfig for the second: the file is made at the first only. J17 closes every view for such a place by its form alone (set, not empty, first
+#   character not `/`: no file is read, no git is run, and git's own precedence between the variables is not copied), at the first view and never at the start (an in-place read and a run with no clone are unchanged):
+#   unverifiable:git, a role clone unverifiable:role-clone, the run incomplete, no due line, a line of advice on standard error that names each relative variable (its wording and order are not asserted). The ignore file I is
+#   absolute and names scratch.md, which is untracked in TR, the recorded clone of the world of Tree 1 (tree_world), otherwise due. Every arm prints the account's own `git status` in TR as its premise, and fails with
+#   `premise broken` when it is not what the arm needs (an arm of Place 3 (a) and (b) is oracle-free, as the Tree arms: information only). Information first, a premise line that fails the case when it is not so: git config
+#   --show-scope --get core.excludesFile prints a record of the scope that the variable's file has (global, system, global) in the reporter's checkout and none in a clone whose parent is another directory.
+#     Place 1  RED, the finding: GIT_CONFIG_GLOBAL=../acct.gitconfig, the file at the checkout's parent only, sets core.excludesFile to I; premise `?? scratch.md` (a view that read the file hides scratch.md: TR reads due); and, as
+#              Tree 1's last arm, an unrecorded clone alone (the run stays complete, its evidence lists unverifiable:git, standard error names the variable);
+#     Place 2  RED, the other two members: GIT_CONFIG_SYSTEM=../acct-sys.gitconfig (scope system), and XDG_CONFIG_HOME=../xdg with the file xdg/git/config (GIT_CONFIG_GLOBAL unset), each naming its own variable; two relative
+#              places at once, GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM: standard error names both;
+#     Place 3  RED, the closure is by form: a relative place that names no file (each of the three), GIT_CONFIG_GLOBAL=../acct.gitconfig with a file that sets none of the nine keys, the mirror (the file at the clone's parent
+#              and not at the checkout's: its owner's git reads it and hides scratch.md, the reporter reads none and keeps the clone as dirty at 1a1fe27), and a relative XDG_CONFIG_HOME beside an absolute GIT_CONFIG_GLOBAL
+#              (git ignores the first then; the test of the form does not copy that precedence, J17 point 1 and its cost);
+#     Place 4  controls, GREEN AT THIS HEAD (nothing closes; each name says so): the same files at absolute places, for each of the three variables (the account's own git reads the file in the clone too: the premise
+#              prints nothing and TR reads due in a complete run, tree_open); a set and empty GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM; /dev/null for each of them; an empty XDG_CONFIG_HOME; each of the three unset
+#              (the default ignore file under HOME names scratch.md, so that TR still reads due);
+#     Place 5  closed at the view, not at the start: a run with a relative GIT_CONFIG_GLOBAL whose only resource is a linked worktree of the checkout (read in place by the account's own git, which resolves the place against
+#              the worktree: its verdict is the one without the variable, keep ... dirty, and the run is complete) is a control, GREEN AT THIS HEAD; the same run with one recorded clone added (the clone alone reads
+#              keep ... unverifiable:git, the worktree keeps its verdict, the run is incomplete) is RED, since the closure does not exist at 1a1fe27.
 # Not asserted: a row of Z3 that is called monotone, the account's command scope above a clone's own core.excludesFile, core.attributesFile, core.autocrlf or core.eol included
 # (Z12's third row: monotone, R19, R5); assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the key it names;
-# a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place); a `-c` on a typed call (Z11)
+# a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place; Place 5 alone asks for its verdict); a `-c` on a typed call (Z11)
 # and a command value that is not a boolean (Z14, restated by A108 addendum 8 amendment 1 J13: the typed read fails, and a read that fails closes the views, J10; no arm builds the value: the account's own git dies on a bad boolean, recalled);
 # the order of the lines of a view's config (the arms ask git what it reads); core.precomposeunicode by status;
 # whether this git clears the skip-worktree bit of a present file under `status`, whether it knows attr.tree and GIT_ATTR_SOURCE (information, the verdicts do not depend on it);
@@ -103,7 +125,9 @@
 # form of the account reads (a build that reads a key twice is acted on twice, and the arm still holds), the wording of the advice beyond the key it names and whether it names the other keys as well when several reads fail (dir and mode leave
 # the capture file unusable for the reads after it, so all nine fail in those two runs; the arm asks only that attr.tree, the read that the action was done on, is named, as J14 says and as Tree 3 does), how the build learns that a read failed, a key that no scope sets (git ends with
 # status 1, which J10 reads as unset with nothing read back: an action on its capture file changes nothing that a build reads), a record after the end record and a label without its value (J10 names them as fail; J14 names no
-# arm), the other box files and here-strings of J11 (Decision 120: the accepted residual R22 and issue #1101), and the arm `mode` for an account that is root (printed as not run).
+# arm), the other box files and here-strings of J11 (Decision 120: the accepted residual R22 and issue #1101), and the arm `mode` for an account that is root (printed as not run);
+# for the Place arms: the wording and the order of the advice (which variable is named first, whether it is one line or several), a relative HOME (A108's own arms close it already), a place that is absolute in form and that
+# the kernel resolves against the process (/proc/self/cwd/..., /dev/fd/N: J18 names it and no arm builds one), and when before the first view the build makes its check (it may come before the account reads, J17 point 2).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -188,14 +212,17 @@ bits_intact() { # desc clone... -> a fixture failure unless every clone still ho
   for c in "$@"; do want_bit "$c" docs/x.md S "$d: after the run"; done
 }
 
-A_HOME=''; A_XDG=''; A_SYS=/dev/null; A_CNT=''; A_GCFG=''; A_ATS=''
-acct() { # name -> a new account: an empty home directory, no XDG_CONFIG_HOME, a closed system file, no command-line value, no GIT_CONFIG and no GIT_ATTR_SOURCE
-  A_HOME="$W/acct/$1"; rm -rf "$A_HOME"; mkdir -p "$A_HOME"; A_XDG=''; A_SYS=/dev/null; A_CNT=''; A_GCFG=''; A_ATS=''
+UNS='<unset>'   # the sentinel of A_XDG, A_SYS and A_GLB: the variable is not set in the arm. A value that is empty is a variable that is set and empty (it names no file), which the Place arms tell from an unset one
+A_HOME=''; A_XDG="$UNS"; A_SYS=/dev/null; A_GLB="$UNS"; A_CNT=''; A_GCFG=''; A_ATS=''
+acct() { # name -> a new account: an empty home directory, no XDG_CONFIG_HOME, no GIT_CONFIG_GLOBAL, a closed system file, no command-line value, no GIT_CONFIG and no GIT_ATTR_SOURCE
+  A_HOME="$W/acct/$1"; rm -rf "$A_HOME"; mkdir -p "$A_HOME"; A_XDG="$UNS"; A_SYS=/dev/null; A_GLB="$UNS"; A_CNT=''; A_GCFG=''; A_ATS=''
 }
 acfg() { "$G" config --file "$A_HOME/.gitconfig" "$@"; }   # the account's global file
 acct_vars() { # -> the variables that the reporter's run and the account's own git share in this arm, one NAME=value a line (the home is RR_HOME for the reporter)
-  printf 'GIT_CONFIG_SYSTEM=%s\n' "$A_SYS"
-  [ -z "$A_XDG" ] || printf 'XDG_CONFIG_HOME=%s\n' "$A_XDG"
+  # A system file that is unset gives GIT_CONFIG_NOSYSTEM=1 instead (git then skips the system-wide file), so that the host's own file reaches no arm; every other arm names its own system file.
+  if [ "$A_SYS" = "$UNS" ]; then printf 'GIT_CONFIG_NOSYSTEM=1\n'; else printf 'GIT_CONFIG_SYSTEM=%s\n' "$A_SYS"; fi
+  [ "$A_GLB" = "$UNS" ] || printf 'GIT_CONFIG_GLOBAL=%s\n' "$A_GLB"
+  [ "$A_XDG" = "$UNS" ] || printf 'XDG_CONFIG_HOME=%s\n' "$A_XDG"
   [ -z "$A_CNT" ] || printf 'GIT_CONFIG_COUNT=1\nGIT_CONFIG_KEY_0=%s\nGIT_CONFIG_VALUE_0=%s\n' "${A_CNT%%=*}" "${A_CNT#*=}"
   [ -z "$A_GCFG" ] || printf 'GIT_CONFIG=%s\n' "$A_GCFG"   # the legacy variable: set on purpose, in the GIT_CONFIG arms only
   [ -z "$A_ATS" ] || printf 'GIT_ATTR_SOURCE=%s\n' "$A_ATS"
@@ -203,20 +230,22 @@ acct_vars() { # -> the variables that the reporter's run and the account's own g
 run_acct() { # scan issue... -> the reporter runs once with the home and the variables of this arm: $out $err $rc
   local scan="$1" kv; shift
   RR_HOME="$A_HOME"
+  [ "$A_SYS" != "$UNS" ] || unset GIT_CONFIG_SYSTEM   # the case exports /dev/null for every arm that names no system file; an arm that leaves the variable unset has it removed for this run
   # each line of acct_vars is NAME=value: the string itself is what export takes
   # shellcheck disable=SC2163
   while IFS= read -r kv; do export "$kv"; done < <(acct_vars)
   rr_ctx_reset
   rr_run --session "$RR_SESSION" --scan "$scan" "$@"
-  unset XDG_CONFIG_HOME GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG GIT_ATTR_SOURCE
+  unset XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG GIT_ATTR_SOURCE
   export GIT_CONFIG_SYSTEM=/dev/null
   RR_HOME=''
 }
+OWN_U=(-u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL -u GIT_CONFIG_SYSTEM -u GIT_CONFIG_NOSYSTEM)   # what the account's own git in an arm does not inherit from this case: acct_vars gives the arm's own values after these
 own_status() { # clone -> what the account's own `git status --porcelain` prints in the clone, in the reporter's environment (no optional lock: the index stays as it is)
   local kv; local -a e
   e=("HOME=$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0)
   while IFS= read -r kv; do e+=("$kv"); done < <(acct_vars)
-  env "${e[@]}" "$G" -C "$1" status --porcelain --untracked-files=normal --ignore-submodules=all 2>&1
+  env "${OWN_U[@]}" "${e[@]}" "$G" -C "$1" status --porcelain --untracked-files=normal --ignore-submodules=all 2>&1
 }
 flat() { printf '%s' "${1:-<nothing>}" | tr '\n' '|'; }   # a status on one line
 quiet() { # desc -> the ends every run must meet: no git write, no gh write, no read the fake gh does not serve
@@ -238,7 +267,7 @@ own_bool() { # clone key -> what the account's own git reads for core.<key> in t
   local kv v; local -a e
   e=("HOME=$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0)
   while IFS= read -r kv; do e+=("$kv"); done < <(acct_vars)
-  v="$(env "${e[@]}" "$G" -C "$1" config --type=bool --get "core.$2" 2>/dev/null)"
+  v="$(env "${OWN_U[@]}" "${e[@]}" "$G" -C "$1" config --type=bool --get "core.$2" 2>/dev/null)"
   printf '%s' "${v:-<none>}"
 }
 own_set() { # clone key value|unset -> the clone's own config gives core.<key> as that boolean, or none
@@ -386,9 +415,13 @@ tree_world() { # name -> a scan directory with a recorded clone with the CRLF-on
   mkrec "$1-holder" wip/726-s-plain; TH="$p"; mkrole "$TH" "$NI"
   mkunrec "$1-un" wip/726-s-plain; TU="$p"
 }
-tree_closed() { # arm [key] -> every view is closed in this run: nothing is read through a view, and no due line is printed (rule O); standard error names the key (attr.tree unless the arm says another: Trees 4-6 name the key whose read fails)
+tree_closed() { # arm [key] -> every view is closed in this run: nothing is read through a view, and no due line is printed (rule O); standard error names the key (attr.tree unless the arm says another: Trees 4-6 name the key whose read fails, the Place arms the variable that holds a relative place)
   local key="${2:-attr.tree}" why='an account that sets attr.tree closes the views' ctx='a run whose account sets attr.tree'
-  if [ "$key" != attr.tree ]; then why="a read of the account's $key that fails closes the views"; ctx="a run in which the read of the account's $key fails"; fi
+  case "$key" in
+    attr.tree) ;;
+    GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|XDG_CONFIG_HOME) why="a relative $key closes the views (J17)"; ctx="a run whose $key is a relative path" ;;
+    *) why="a read of the account's $key that fails closes the views"; ctx="a run in which the read of the account's $key fails" ;;
+  esac
   run_acct "$SCN" "${ISSA[@]}"
   expect_rc 0 "S1135 $1"
   expect_result incomplete "S1135 $1: $why, so a recorded clone ends the run incomplete"
@@ -590,7 +623,7 @@ judge "GC 3 control, green now (GIT_CONFIG file: ignorecase=false; own true)" "$
 # record of scope command; attr.tree is not parsed when git loads the configuration, so the checkout's own git goes on), (ii) <ref>, a newline, `foo`, and (iii) in the worktree scope (the checkout's own
 # configuration holds extensions.worktreeConfig=true and core.repositoryformatversion=1, the value is in config.worktree) under the account's command-scope pair extensions.worktreeConfig=false, which the
 # checkout's own git does not honour (the premise). Each reads as the other Tree 2 controls do: due, complete, no unverifiable:* (tree_open). RED at e29c158: every view is closed, a false keep. The
-# control that stays green: the account's own attr.tree in its global file beside a value of (i) closes (tree_closed), as Tree 1 (global file) does. These arms come after the Cmd arms; Trees 3 to 6 are the last.
+# control that stays green: the account's own attr.tree in its global file beside a value of (i) closes (tree_closed), as Tree 1 (global file) does. These arms come after the Cmd arms; Trees 3 to 6 and the Place arms are the last.
 forged() { # first second -> a value that spans two lines: <first>, a newline, the word command, a tab and <second> (git config --show-scope prints it as two lines, the second shaped like a record of scope command)
   printf '%s\ncommand\t%s' "$1" "$2"
 }
@@ -617,12 +650,14 @@ wt_off() { # -> the file, the extension and the format version of the reporter c
   "$G" -C "$MAIN" config --unset extensions.worktreeConfig
   "$G" -C "$MAIN" config core.repositoryformatversion "$wt_ver"
 }
-own_main() { # git-config-argument... -> `git config` in the reporter's checkout in the environment of the arm (the HOME, XDG_CONFIG_HOME and GIT_CONFIG_* of the account, a command-scope pair included): what the account's own git reads there
-  local kv; local -a e
+own_at() { # dir git-config-argument... -> `git config` in that directory, in the environment of the arm (the HOME, XDG_CONFIG_HOME and GIT_CONFIG_* of the account, a command-scope pair included): what the account's own git reads there
+  local d="$1" kv; local -a e
+  shift
   e=("HOME=$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0)
   while IFS= read -r kv; do e+=("$kv"); done < <(acct_vars)
-  env "${e[@]}" "$G" -C "$MAIN" config "$@" 2>&1
+  env "${OWN_U[@]}" "${e[@]}" "$G" -C "$d" config "$@" 2>&1
 }
+own_main() { own_at "$MAIN" "$@"; }   # the same in the reporter's own checkout
 wt_premise() { # arm key -> the premise line; 0 when the reporter checkout's own git reads the key in the scope worktree in the environment of the arm (the pair of the command scope included), else a failure and 1
   local arm="$1" key="$2" got
   got="$(own_main --show-scope --get-all "$key")"
@@ -831,6 +866,175 @@ cap_run "Tree 5 (core.excludesFile, status 3: git prints nothing and ends with 3
 cap_run "Tree 5 (core.excludesFile, label foo: one more record after git's own, of a label that git does not give)" core.excludesFile label=foo
 info_status "Tree 6, after the last run" "$TR"
 [ "$(own_status "$TR")" = "$t6_own" ] || fail "S1135 — premise broken (Tree 6): the account's own git status in $(basename "$TR") is not the one that it printed before the control: an arm changed what the account's own git reads"
+
+# --- Place 1-5: a place that git resolves against the directory it runs in (Review round 9 finding cleanup-relative-global-config-hides-untracked-work; A108 addendum 8 amendment 2 J16, J17, J18, J21) -------------
+# The rule (J17, rule J point 6) and the fixture are in the header. One world per account configuration (TR, TH and TU of tree_world, with scratch.md untracked in TR), one reporter run each. The account's file sits at the
+# reporter checkout's parent ($W) and is no file of a clone's parent ($SCN) unless an arm puts it there; plc_clear removes the files of the last arm. The case-local TMPDIR witness of S1109 holds for every run.
+PLC_I="$W/place-ignore"; echo scratch.md > "$PLC_I"   # I: an absolute ignore file that names scratch.md
+plc_rel() { # var -> the relative value that the arms give the variable: one file from the reporter's checkout and another from a clone
+  case "$1" in GIT_CONFIG_GLOBAL) printf '%s' '../acct.gitconfig' ;; GIT_CONFIG_SYSTEM) printf '%s' '../acct-sys.gitconfig' ;; XDG_CONFIG_HOME) printf '%s' '../xdg' ;; esac
+}
+plc_file() { # var -> the file of the account's configuration that the variable's place names from the reporter's checkout: at the checkout's parent
+  case "$1" in GIT_CONFIG_GLOBAL) printf '%s' "$W/acct.gitconfig" ;; GIT_CONFIG_SYSTEM) printf '%s' "$W/acct-sys.gitconfig" ;; XDG_CONFIG_HOME) printf '%s' "$W/xdg/git/config" ;; esac
+}
+plc_abs() { # var -> the absolute value of the variable that names that same file (for XDG_CONFIG_HOME the directory above git/config)
+  case "$1" in XDG_CONFIG_HOME) printf '%s' "$W/xdg" ;; *) plc_file "$1" ;; esac
+}
+plc_scope() { case "$1" in GIT_CONFIG_SYSTEM) printf '%s' system ;; *) printf '%s' global ;; esac; }   # the scope that git gives a value of that variable's file
+plc_set() { # var value -> the arm's account sets that variable to that value
+  case "$1" in GIT_CONFIG_GLOBAL) A_GLB="$2" ;; GIT_CONFIG_SYSTEM) A_SYS="$2" ;; XDG_CONFIG_HOME) A_XDG="$2" ;; esac
+}
+plc_account() { # name var -> a new account whose variable holds its relative place
+  acct "$1"; plc_set "$2" "$(plc_rel "$2")"
+}
+plc_clear() { rm -rf "$W/acct.gitconfig" "$W/acct-sys.gitconfig" "$W/xdg"; }   # the files of an arm at the checkout's parent
+plc_write() { # file ign|other -> a configuration file at that path: ign sets core.excludesFile to I, other sets user.name (none of the nine keys that the reporter reads)
+  mkdir -p "$(dirname "$1")" || fail "S1135 — fixture: cannot make the directory of $1"
+  case "$2" in
+    ign) "$G" config --file "$1" core.excludesFile "$PLC_I" ;;
+    *) "$G" config --file "$1" user.name place ;;
+  esac || fail "S1135 — fixture: cannot write $1"
+}
+plc_dflt() { # -> git's default ignore file under the account's HOME, which names scratch.md (an account whose own git hides scratch.md with no key set)
+  { mkdir -p "$A_HOME/.config/git" && echo scratch.md > "$A_HOME/.config/git/ignore"; } || fail "S1135 — fixture: cannot write the default ignore file under $A_HOME"
+}
+place_world() { # name -> the world of Tree 1 (TR, TH, TU), with scratch.md untracked in TR (otherwise TR reads due)
+  tree_world "$1"; echo x > "$TR/scratch.md"
+}
+place_info() { # arm var scope clone main-want clone-want [same] -> J21's information first, a premise line that fails the case when it is not so: git config --show-scope --get core.excludesFile prints a record of that scope (record) or nothing (none) in the reporter's checkout and in the clone; same: and the two records are one
+  local arm="$1" var="$2" sc="$3" c="$4" wm="$5" wc="$6" same="${7:-}" gm gc bad=0 val
+  val="$(acct_vars | sed -n "s/^$var=//p")"
+  gm="$(own_at "$MAIN" --show-scope --get core.excludesFile)"
+  gc="$(own_at "$c" --show-scope --get core.excludesFile)"
+  echo "S1135 premise ($arm): with $var='${val:-<unset>}', git config --show-scope --get core.excludesFile prints '$(vis "${gm:-<nothing>}")' in the reporter's checkout and '$(vis "${gc:-<nothing>}")' in $(basename "$c") (a directory under another parent)"
+  case "$wm" in record) case "$gm" in "$sc"$'\t'*) ;; *) bad=1 ;; esac ;; *) [ -z "$gm" ] || bad=1 ;; esac
+  case "$wc" in record) case "$gc" in "$sc"$'\t'*) ;; *) bad=1 ;; esac ;; *) [ -z "$gc" ] || bad=1 ;; esac
+  [ -z "$same" ] || [ "$gm" = "$gc" ] || bad=1
+  [ "$bad" = 0 ] && return 0
+  fail "S1135 — premise broken ($arm): git config --show-scope --get core.excludesFile must print a record of scope $sc in the reporter's checkout ($wm) and in $(basename "$c") ($wc)${same:+, the same record in both}: on this git the place is not resolved against the directory that git runs in, so the arm proves nothing about the reporter"
+  return 1
+}
+place_prem() { # arm clone want -> the premise line (what the account's own git status prints in the clone), and 0 when it is exactly want; else a failure with `premise broken` and 1
+  local arm="$1" c="$2" want="$3" got
+  got="$(own_status "$c")"
+  echo "S1135 premise ($arm): the account's own git status in $(basename "$c") prints '$(flat "$got")'"
+  [ "$got" = "$want" ] && return 0
+  fail "S1135 — premise broken ($arm): the account's own git status in $(basename "$c") prints '$(flat "$got")', not '$(flat "$want")': the arm proves nothing about the reporter's view"
+  return 1
+}
+plc_closed() { # arm var prem [var2] -> the premise (prem: what the account's own git status in TR must print; INFO: printed only, as the Tree arms), then one run: every view is closed (tree_closed) and standard error names the variable, and var2 as well when given
+  local arm="$1" var="$2" prem="$3"
+  if [ "$prem" = INFO ]; then info_status "$arm" "$TR"
+  elif ! place_prem "$arm" "$TR" "$prem"; then return 0; fi
+  tree_closed "$arm" "$var"
+  [ -z "${4:-}" ] || grep -qiF -- "$4" <<< "$err" || fail "S1135 $arm: standard error does not name $4, the second relative place (stderr: $(printf '%s' "$err" | head -n 2))"
+}
+mkwtp() { # name -> a linked worktree of the reporter's own checkout on wip/726-<name>, recorded for a merged item: $p
+  NI=$((NI + 1)); ISSA+=("$NI")
+  rr_issue "$NI" open; rr_pr "$((NI + 1000))" closed yes "feature/$NI-x" main
+  p="$W/wts/$1"
+  "$G" -C "$MAIN" worktree add -q "$p" -b "wip/726-$1" origin/main >/dev/null 2>&1 || { fail "S1135 — the fixture could not add the linked worktree $1 to the reporter's checkout"; return 0; }
+  rr_record "$NI" worktree "$p" item
+}
+
+# Place 1, red (the finding): the account's global file is a relative place, at the checkout's parent only, and names an ignore file that hides scratch.md
+plc_clear; plc_account pl1 GIT_CONFIG_GLOBAL; plc_write "$(plc_file GIT_CONFIG_GLOBAL)" ign
+place_world pl1
+place_info "Place 1" GIT_CONFIG_GLOBAL global "$TR" record none \
+  && plc_closed "Place 1 (the finding, red at 1a1fe27: GIT_CONFIG_GLOBAL=../acct.gitconfig, a file at the checkout's parent only that sets core.excludesFile to an ignore file that names scratch.md)" GIT_CONFIG_GLOBAL '?? scratch.md'
+# an unrecorded clone alone, as Tree 1's last arm: the run stays complete (the advice is no note), its evidence says why it is unverifiable, and standard error names the variable
+plc_account pl1u GIT_CONFIG_GLOBAL
+begin_run pl1u; ISSA=(3801); rr_issue 3801 open; mkunrec pl1u-un wip/726-s-plain; TU="$p"; echo x > "$TU/scratch.md"
+if place_prem "Place 1 (an unrecorded clone alone)" "$TU" '?? scratch.md'; then
+  run_acct "$SCN" "${ISSA[@]}"
+  expect_rc 0 "S1135 Place 1 (an unrecorded clone alone)"
+  expect_result complete "S1135 Place 1 (an unrecorded clone alone): no recorded resource, so nothing ends the run incomplete (the advice on standard error is no note)"
+  ev_has "$TU" unverifiable:git "S1135 Place 1 (an unrecorded clone alone): its evidence line"
+  grep -qF 'GIT_CONFIG_GLOBAL' <<< "$err" || fail "S1135 Place 1 (an unrecorded clone alone): standard error does not name GIT_CONFIG_GLOBAL (stderr: $(printf '%s' "$err" | head -n 2))"
+  quiet "Place 1 (an unrecorded clone alone)"
+fi
+
+# Place 2, red (the other two members of the class, and two at once)
+plc_clear; plc_account pl2s GIT_CONFIG_SYSTEM; plc_write "$(plc_file GIT_CONFIG_SYSTEM)" ign
+place_world pl2s
+place_info "Place 2 (GIT_CONFIG_SYSTEM)" GIT_CONFIG_SYSTEM system "$TR" record none \
+  && plc_closed "Place 2 (red at 1a1fe27: GIT_CONFIG_SYSTEM=../acct-sys.gitconfig, a file at the checkout's parent only that sets core.excludesFile to an ignore file that names scratch.md)" GIT_CONFIG_SYSTEM '?? scratch.md'
+plc_clear; plc_account pl2x XDG_CONFIG_HOME; plc_write "$(plc_file XDG_CONFIG_HOME)" ign
+place_world pl2x
+place_info "Place 2 (XDG_CONFIG_HOME)" XDG_CONFIG_HOME global "$TR" record none \
+  && plc_closed "Place 2 (red at 1a1fe27: XDG_CONFIG_HOME=../xdg, GIT_CONFIG_GLOBAL unset, the file xdg/git/config at the checkout's parent only sets core.excludesFile to an ignore file that names scratch.md)" XDG_CONFIG_HOME '?? scratch.md'
+plc_clear; plc_account pl2b GIT_CONFIG_GLOBAL; plc_set GIT_CONFIG_SYSTEM "$(plc_rel GIT_CONFIG_SYSTEM)"
+plc_write "$(plc_file GIT_CONFIG_GLOBAL)" ign; plc_write "$(plc_file GIT_CONFIG_SYSTEM)" ign
+place_world pl2b
+plc_closed "Place 2 (red at 1a1fe27: two relative places at once, GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM, each a file at the checkout's parent only: standard error names both)" GIT_CONFIG_GLOBAL '?? scratch.md' GIT_CONFIG_SYSTEM
+
+# Place 3, red (the closure is by the form of the place and by nothing else)
+for plc_v in GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM XDG_CONFIG_HOME; do
+  plc_clear; acct "pl3a-$plc_v"; plc_set "$plc_v" nowhere.gitconfig
+  [ "$plc_v" != XDG_CONFIG_HOME ] || plc_set "$plc_v" nowhere
+  place_world "pl3a-$plc_v"
+  plc_closed "Place 3 (a, red at 1a1fe27: a relative $plc_v that names no file anywhere)" "$plc_v" INFO
+done
+plc_clear; plc_account pl3b GIT_CONFIG_GLOBAL; plc_write "$(plc_file GIT_CONFIG_GLOBAL)" other
+place_world pl3b
+plc_closed "Place 3 (b, red at 1a1fe27: GIT_CONFIG_GLOBAL=../acct.gitconfig, a file at the checkout's parent that sets none of the nine keys)" GIT_CONFIG_GLOBAL INFO
+plc_clear; plc_account pl3m GIT_CONFIG_GLOBAL
+place_world pl3m; plc_write "$SCN/acct.gitconfig" ign   # the file at the clone's parent and not at the checkout's
+place_info "Place 3 (the mirror)" GIT_CONFIG_GLOBAL global "$TR" none record \
+  && plc_closed "Place 3 (the mirror, red at 1a1fe27: the file at the clone's parent and not at the checkout's; its owner's git reads it and hides scratch.md, the reporter reads none and keeps the clone as dirty)" GIT_CONFIG_GLOBAL ''
+plc_clear; acct pl3c; plc_set XDG_CONFIG_HOME "$(plc_rel XDG_CONFIG_HOME)"; plc_set GIT_CONFIG_GLOBAL "$(plc_abs GIT_CONFIG_GLOBAL)"; plc_write "$(plc_file GIT_CONFIG_GLOBAL)" ign
+place_world pl3c
+plc_closed "Place 3 (c, red at 1a1fe27: a relative XDG_CONFIG_HOME beside an absolute GIT_CONFIG_GLOBAL, which git reads in every directory and which makes it ignore the first: the form is tested, not git's precedence)" XDG_CONFIG_HOME ''
+
+# Place 4, controls, green at 1a1fe27 and to stay green (nothing closes): one world, one run per account
+plc_clear; acct pl4; place_world pl4
+for plc_v in GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM XDG_CONFIG_HOME; do
+  plc_clear; plc_write "$(plc_file "$plc_v")" ign
+  acct "pl4a-$plc_v"; plc_set "$plc_v" "$(plc_abs "$plc_v")"
+  place_info "Place 4 control, green now ($plc_v absolute)" "$plc_v" "$(plc_scope "$plc_v")" "$TR" record record same \
+    && tree_open "Place 4 control, green now (an absolute $plc_v: the file is one file from every directory, so nothing closes)"
+done
+plc_clear
+acct pl4ge; plc_dflt; A_GLB=''
+tree_open "Place 4 control, green now (GIT_CONFIG_GLOBAL set and empty: it names no file)"
+acct pl4gn; plc_dflt; A_GLB=/dev/null
+tree_open "Place 4 control, green now (GIT_CONFIG_GLOBAL=/dev/null)"
+acct pl4se; plc_dflt; A_SYS=''
+tree_open "Place 4 control, green now (GIT_CONFIG_SYSTEM set and empty: it names no file)"
+acct pl4sn; plc_dflt; A_SYS=/dev/null
+tree_open "Place 4 control, green now (GIT_CONFIG_SYSTEM=/dev/null)"
+acct pl4xe; plc_dflt; A_XDG=''
+tree_open "Place 4 control, green now (XDG_CONFIG_HOME set and empty: git reads it as unset)"
+acct pl4un; plc_dflt; A_SYS="$UNS"
+tree_open "Place 4 control, green now (GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and XDG_CONFIG_HOME all unset)"
+
+# Place 5: closed at the view, not at the start. A linked worktree of the reporter's checkout is read in place, by the account's own git, which resolves a relative place against the worktree
+plc_clear; plc_account pl5 GIT_CONFIG_GLOBAL; plc_write "$(plc_file GIT_CONFIG_GLOBAL)" ign
+begin_run pl5; mkwtp p5-wt; P5W="$p"; echo x > "$P5W/scratch.md"
+place_info "Place 5 (the linked worktree)" GIT_CONFIG_GLOBAL global "$P5W" record none \
+  && place_prem "Place 5 (the linked worktree)" "$P5W" '?? scratch.md' \
+  && {
+    run_acct "$SCN" "${ISSA[@]}"
+    expect_rc 0 "S1135 Place 5 control, green now (a linked worktree alone)"
+    expect_result complete "S1135 Place 5 control, green now (a linked worktree alone): a relative GIT_CONFIG_GLOBAL closes at the first view, and no view is asked for, so nothing closes the run"
+    expect_keep "$P5W" dirty "S1135 Place 5 control, green now (a linked worktree alone): the worktree's verdict is the one without the variable: its own git shows the untracked file, and the file at the checkout's parent is none of its owner's"
+    expect_keep_not "$P5W" unverifiable:git "S1135 Place 5 control, green now (a linked worktree alone)"
+    quiet "Place 5 control, green now (a linked worktree alone)"
+  }
+mkrec p5-rec wip/726-s-plain; P5C="$p"; echo x > "$P5C/scratch.md"
+place_prem "Place 5 (a linked worktree and one clone: the clone)" "$P5C" '?? scratch.md' \
+  && {
+    run_acct "$SCN" "${ISSA[@]}"
+    expect_rc 0 "S1135 Place 5 (a linked worktree and one clone, red at 1a1fe27)"
+    expect_result incomplete "S1135 Place 5 (a linked worktree and one clone, red at 1a1fe27): the clone is read through a view, the first view closes, so the run ends incomplete"
+    expect_keep "$P5C" unverifiable:git "S1135 Place 5 (a linked worktree and one clone, red at 1a1fe27): the clone alone is closed"
+    expect_keep "$P5W" dirty "S1135 Place 5 (a linked worktree and one clone, red at 1a1fe27): the worktree keeps the verdict that it had without the clone"
+    expect_keep_not "$P5W" unverifiable:git "S1135 Place 5 (a linked worktree and one clone, red at 1a1fe27): the worktree is read in place, never through a view"
+    expect_no_due "S1135 Place 5 (a linked worktree and one clone, red at 1a1fe27)"
+    grep -qiF -- GIT_CONFIG_GLOBAL <<< "$err" || fail "S1135 Place 5 (a linked worktree and one clone, red at 1a1fe27): standard error does not name GIT_CONFIG_GLOBAL (stderr: $(printf '%s' "$err" | head -n 2))"
+    quiet "Place 5 (a linked worktree and one clone, red at 1a1fe27)"
+  }
+plc_clear
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1135 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1135"

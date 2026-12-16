@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1134 — a view applies the ignore rules and the attributes that the account's own `git status --porcelain` reads in that clone, and no others: an account ignore file or attributes file that cannot be written, a relative XDG_CONFIG_HOME, a value that only the reporter checkout's own configuration sets (in any form: a value that spans lines and reads as a record of another scope, the worktree scope under a command-scope extensions.worktreeConfig=false), and a clone whose own configuration names the key or holds an include never hide a file or a change of line endings that the account's own git shows, and never replace the account's own value; an account value that its global file takes from an included file crosses; the account's attributes file crosses (global, system, command, default) and a clone's own info/attributes is copied (#1065 PR #1071 Review round 4 finding `cleanup-view-ignore-source-differs-from-account`, round 6 findings `cleanup-scoped-config-splits-multiline-values` and `cleanup-worktree-scope-hidden-by-extension-override`, the deferred low `cleanup-account-scope-branch-untested`; A108 addendum 6 Y2, Y2a, Y6; addendum 8 J2, J7; Decisions 99 and 100)
+# S1134 — a view applies the ignore rules and the attributes that the account's own `git status --porcelain` reads in that clone, and no others: an account ignore file or attributes file that cannot be written, a relative XDG_CONFIG_HOME, a value that only the reporter checkout's own configuration sets (in any form: a value that spans lines and reads as a record of another scope, the worktree scope under a command-scope extensions.worktreeConfig=false), and a clone whose own configuration names the key or holds an include never hide a file or a change of line endings that the account's own git shows, and never replace the account's own value; an account value that its global file takes from an included file crosses; the account's attributes file crosses (global, system, command, default) and a clone's own info/attributes is copied (#1065 PR #1071 Review round 4 finding `cleanup-view-ignore-source-differs-from-account`, round 6 findings `cleanup-scoped-config-splits-multiline-values` and `cleanup-worktree-scope-hidden-by-extension-override`, the deferred low `cleanup-account-scope-branch-untested`; a relative XDG_CONFIG_HOME closes every view, as a relative GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM do (S1135's Place arms): round 9 finding `cleanup-relative-global-config-hides-untracked-work`; A108 addendum 6 Y2, Y2a, Y6; addendum 8 J2, J7; addendum 8 amendment 2 J17, J20; Decisions 99 and 100)
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -12,7 +12,9 @@
 #   Ignore arms (the account's ignore sources; the untracked file is scratch.md; red means red at 6d58b47):
 #     1. (a) red: the account's core.excludesFile is a relative path, empty, an absolute path that holds a double quote, and one that holds a backslash,
 #        each a file that does not name scratch.md, while HOME/.config/git/ignore names it: the account's own git reads no default when the key is set;
-#     2. (b) red: a non-empty relative XDG_CONFIG_HOME while HOME/.config/git/ignore names the file: git's default is XDG_CONFIG_HOME/git/ignore;
+#     2. (b) red, re-expected (A108 addendum 8 amendment 2 J20; red at 1a1fe27 here, as the other arms are at 6d58b47): a non-empty relative XDG_CONFIG_HOME while HOME/.config/git/ignore names the file:
+#        git's default is XDG_CONFIG_HOME/git/ignore. The premise stays (`?? scratch.md`); the expectation is J17's closure, as S1135's Place arms have it: keep ... unverifiable:git, the run
+#        incomplete, no due line, standard error names XDG_CONFIG_HOME (it was keep ... dirty in a complete run);
 #     3. (c) red: core.excludesFile, and separately core.autocrlf (a CRLF-only change), set only in the reporter checkout's own local configuration; and, since A108 addendum 8 (J7,
 #        the direction test of J2: the checkout's own local and worktree configuration is invisible to every verdict, whatever a value holds, whether the extension is on, and
 #        whatever the command scope says of it), last in the case, the checkout's own scopes in the forms that a read of the account's value mistakes for the account's:
@@ -38,9 +40,10 @@
 #     Red 2  the clone's own config sets core.attributesFile to an empty file, or includes a file that does (the twin without its own say is green);
 #     Red 3  the coupling: no HOME/.config/git/attributes, account core.autocrlf=true, and the attributes file of the clone's owner holds `* -text`: the
 #            clone's own config names the key, an include sets it, the account's key is a relative path to a tracked file, XDG_CONFIG_HOME is relative and
-#            names a tracked file (a variant whose premise prints nothing is dropped: its git resolves the relative path elsewhere). The last variant is
+#            names a tracked file (a variant whose premise prints nothing is dropped: its git resolves the relative path elsewhere). The last variant (c) was
 #            green at 6d58b47, a control: that view names no attributes file, so its git resolves the relative default from the clone, as the owner's git
-#            does; it goes red under a build that applies the clone's say, or the unknown default, to each key alone;
+#            does. It is re-expected (A108 addendum 8 amendment 2 J20): a relative XDG_CONFIG_HOME closes every view (J17), so the clone is keep ... unverifiable:git,
+#            the run incomplete, no due line, standard error names XDG_CONFIG_HOME; red at 1a1fe27, where the run is complete and the clone keep ... dirty;
 #     Red 4  over-keep: the account's attributes file (key in the global file, scope system, scope command) holds `* text eol=crlf`, so the CRLF file is
 #            clean for its owner (controls, green: the same file as HOME/.config/git/attributes and under an absolute XDG_CONFIG_HOME/git/attributes);
 #     Green X rule X: the account's attributes file selects a filter that the account's own global configuration defines (as the key's value and as the
@@ -54,7 +57,8 @@
 # Not asserted: a clone whose config holds an include that sets none of the four keys, how the reporter names the empty file, core.eol, a case that
 # R19 names (the system attributes file, a link-shaped info/attributes, attr.tree), the order of the reasons beyond the tokens; the number or the form of the reads of the
 # account's values in the reporter's own checkout (the calls are the Developer's, S1131 counts calls on a view only); a typed read that fails where a value of the checkout's
-# own scope does not fit the type (A108 addendum 8 J5); core.autocrlf and the four booleans with a forged record (the checkout's own git would stop first).
+# own scope does not fit the type (A108 addendum 8 J5); core.autocrlf and the four booleans with a forged record (the checkout's own git would stop first); for the two re-expected
+# arms: the wording and the number of the lines of advice beyond the variable they name (J17 point 2 says that one line names each relative variable; the arm asks only that XDG_CONFIG_HOME is named).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -141,8 +145,18 @@ run_ok() { # arm -> the reporter runs over the items and the scan directory of b
   expect_result complete "S1134 $arm"
   quiet "$arm"
 }
-judge() { # arm clone want premise desc [drop-if-empty] -> the premise line, then the verdict: want is dirty (keep ... dirty) or due
-  local arm="$1" c="$2" want="$3" prem="$4" desc="$5" got
+run_closed() { # arm var -> the reporter runs over the items and the scan directory of begin_run, in the arm environment, whose variable var holds a relative place (A108 addendum 8 amendment 2 J17): every view is closed, so the run ends incomplete, prints no due line, and standard error names the variable
+  local arm="$1" var="$2"
+  run_acct "$SCN" "${ISSA[@]}"
+  expect_rc 0 "S1134 $arm"
+  expect_result incomplete "S1134 $arm: a relative $var closes every view (J17), so a recorded clone ends the run incomplete"
+  expect_no_due "S1134 $arm"
+  grep -qiF -- "$var" <<< "$err" || fail "S1134 $arm: standard error does not name $var: a line of advice says why every clone is unverifiable (stderr: $(printf '%s' "$err" | head -n 2))"
+  quiet "$arm"
+}
+judge() { # arm clone want premise desc [drop-if-empty] -> the premise line, then the verdict: want is dirty (keep ... dirty), closed (keep ... unverifiable:git: the views are closed, J17) or due
+  local arm="$1" c="$2" want="$3" prem="$4" desc="$5" got exp
+  case "$want" in dirty) exp='keep ... dirty' ;; closed) exp='keep ... unverifiable:git' ;; *) exp=due ;; esac
   got="$(own_status "$c")"
   echo "S1134 premise ($arm): the account's own git status in $(basename "$c") prints '$(flat "$got")'"
   if [ "$got" != "$prem" ]; then
@@ -156,8 +170,9 @@ judge() { # arm clone want premise desc [drop-if-empty] -> the premise line, the
   rr_one "$c" "S1134 $arm" || return 0
   case "$want:$line" in
     dirty:keep\ *) rr_has_reason "$line" dirty || fail "S1134 $arm: $desc — expected keep ... dirty, got: ${line//"$W"/…}" ;;
+    closed:keep\ *) rr_has_reason "$line" unverifiable:git || fail "S1134 $arm: $desc — expected keep ... unverifiable:git, got: ${line//"$W"/…}" ;;
     due:due\ *) ;;
-    *) fail "S1134 $arm: $desc — expected $([ "$want" = dirty ] && echo 'keep ... dirty' || echo due), got: ${line//"$W"/…}" ;;
+    *) fail "S1134 $arm: $desc — expected $exp, got: ${line//"$W"/…}" ;;
   esac
 }
 no_marker() { # desc -> a failure when a planted program ran
@@ -226,10 +241,13 @@ for v in relative empty quote backslash; do
 done
 
 # --- ignore arm 2 (b): a non-empty relative XDG_CONFIG_HOME -----------------------------------------------------------------------------------------
+# Re-expected (A108 addendum 8 amendment 2 J20, Review round 9): the premise stays, and the expectation is J17's closure. The reporter reads the account in its own checkout, where a
+# relative XDG_CONFIG_HOME names one directory, and a clone names another: a relative place closes every view by its form (the file is never asked about). It was keep ... dirty in a complete
+# run (Y2 point 2: a relative default is unknown) and is red at 1a1fe27 under the closure, because the run is complete there.
 acct i2; mkdir -p "$A_HOME/.config/git"; echo scratch.md > "$A_HOME/.config/git/ignore"; A_XDG=rel-xdg
 begin_run i2; mkplain i2; c="$p"
-run_ok "ignore arm 2"
-judge "ignore arm 2 (b)" "$c" dirty '?? scratch.md' "a relative XDG_CONFIG_HOME: the view reads HOME/.config/git/ignore, which its owner's git does not"
+run_closed "ignore arm 2" XDG_CONFIG_HOME
+judge "ignore arm 2 (b)" "$c" closed '?? scratch.md' "a relative XDG_CONFIG_HOME closes the views: the clone is read through none, and a view that read HOME/.config/git/ignore (which its owner's git does not) would hide scratch.md"
 
 # --- ignore arm 3 (c): a value that only the reporter checkout's own local configuration sets --------------------------------------------------------
 acct i3; echo scratch.md > "$W/i3-local-ignore"
@@ -313,12 +331,14 @@ acct r3b; acfg core.autocrlf true; acfg core.attributesFile acct-attrs
 begin_run r3b; mkcrlf r3b; c="$p"
 run_ok "Red 3 (b)"
 judge "Red 3, a relative account core.attributesFile" "$c" dirty ' M crlf.txt' "the account's core.autocrlf crosses beside a relative core.attributesFile that names a tracked file (* -text)" drop-if-empty
-# Variant (c) is green at 6d58b47 by design, a control: the view of that reporter names no attributes file, so its git computes the relative default itself, from
-# the work tree of the clone, and reads the clone's tracked file as the account's own git does. It goes red under a build that applies point 3 to each key alone.
+# Variant (c) was green at 6d58b47 by design, a control: the view of that reporter names no attributes file, so its git computes the relative default itself, from
+# the work tree of the clone, and reads the clone's tracked file as the account's own git does. It is re-expected since A108 addendum 8 amendment 2 (J20, Review round 9): a relative
+# XDG_CONFIG_HOME closes every view (J17), so the account's core.autocrlf crosses into no view at all and the clone is keep ... unverifiable:git in an incomplete run with no due line.
+# The premise and the drop-if-empty rule stay. It is red at 1a1fe27 under the closure, because the run is complete there (keep ... dirty).
 acct r3c; acfg core.autocrlf true; A_XDG=rel-xdg
 begin_run r3c; mkcrlf r3c; c="$p"
-run_ok "Red 3 (c)"
-judge "Red 3, a relative XDG_CONFIG_HOME" "$c" dirty ' M crlf.txt' "the account's core.autocrlf crosses beside a relative XDG_CONFIG_HOME whose git/attributes is a tracked file (* -text)" drop-if-empty
+run_closed "Red 3 (c)" XDG_CONFIG_HOME
+judge "Red 3, a relative XDG_CONFIG_HOME" "$c" closed ' M crlf.txt' "a relative XDG_CONFIG_HOME whose git/attributes is a tracked file (* -text) closes the views, so the account's core.autocrlf crosses into none" drop-if-empty
 
 # --- Red 4: over-keep, the account's attributes file crosses -------------------------------------------------------------------------------------------
 # The CRLF file is clean for its owner because the account's attributes file holds `* text eol=crlf`; a view without that file reads it modified.
