@@ -25790,6 +25790,679 @@ places, about 80 changed lines. QA: small to medium, about seven arms in
 S1097 and S1098 and one in-process harness. Review: one check per added
 "Violated when" line of Z5.
 
+### A107 addendum 5, amendment 11 — The live segment: live Adapters at the call site's Interface, a literal-exec Seatbelt profile with ancestor-only metadata, fake records through the session's own proxy, a Runner that ends a session's process tree, a live preflight that starts not-shown, single-use grader parents, the hook bytes bound, and the raw event stream kept (#1063; epic #1033; Decisions 78, 79, 81, 101, 114; amends A107 D2, D5, D7 and "Violated when", addendum 2 G5, addendum 3 H2, addendum 5 K2, K8 AC7 and K11, and amendment 10 Z1) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning, 2026-12-16. Append-only: addendum 5
+and amendments 1-10 stay as written. This amendment designs #1063's AC1-AC10
+and changes only the clauses that B13 names. [V] means read at
+4bdfe08e69b076ef383563063a2bb22651f3352e in this clone; (recalled) and [U] as
+in A107. No `claude`, `codex` or `sandbox-exec` command was run for it. Every
+guarantee of amendments 1-10 stays: amendment 7 W1 as amendment 8 amends it,
+and amendment 9 Y1-Y5 as amendment 10 amends them. QA's files stay QA's (OR19).
+
+**B0 — What holds at this base.** [V]
+- Live `fetch` refuses `live-fetch-unbuilt` (`merge-risk-run:827`), and live
+  Adapter selection refuses `live-adapter-unbuilt` (`:386`). `seatbelt_profile`,
+  `FAKE` and `EgressProxy` (`eval-run-containment.py:509-629`), `ClaudeAdapter`
+  and `CodexAdapter` (`eval-run-adapters.py:498-581`) are never called. The live
+  Adapters take `(launch, env, attempt, prefix, tools)` (`:517`, `:553`); the
+  call site passes `(launch, env, attempt, sample_kind=, artifacts=)`
+  (`merge-risk-run:487`).
+- The profile allows exec of all of `/usr/bin` and `/bin` and of the whole
+  `runtime_install` subpath, minus five names, and `file-read-metadata`
+  everywhere (`eval-run-containment.py:517-521`). The fake prints its record to
+  the session's own stderr (`:533-539`).
+- `Runner.run` reads both pipes with `communicate` and, at the deadline, kills
+  the direct child only (`eval-run-adapters.py:105`, `:116`). A descendant that
+  holds a pipe keeps `communicate` waiting after the child itself exited. So a
+  session that ended by itself is ended as a `deadline`, and if the descendant
+  outlives the 30 s join, its stream is lost. `stop_all` sends SIGTERM to each
+  started child only (`:130-142`).
+- In a `live` directory `op_preflight` starts every item as shown, and only
+  some checks can lower it (`merge-risk-run:1021-1025`, `:1076-1079`). A live
+  preflight would therefore show P2, P4, P7-P10, P12 (d) and P12 (f) with no
+  evidence.
+- Only `run` leads its own process group (`:2054-2056`). `author`, `preflight`
+  and `grade` launch sessions in their caller's group.
+- A unit grader's parent directory is its pair's blinding ID, shared by the
+  pair's graders of both slots; a control grader's parent is shared by that
+  control's graders. Each parent is created when the first grader under it
+  launches (`:2278`, `:2352`).
+- `grade` requires the run seal on the remote but no shown preflight (`:2336`),
+  although graders read candidate text (A107 "Violated when", first line).
+- The bound set is `UNCHANGED + QA_FILES + RUNNER_FILES` (`:88-92`, `:1279`,
+  `:1333`). It holds `hooks/read-command.py`, not `hooks/pre-push` or
+  `hooks/rules.sh`.
+- A reviewer attempt keeps `attempt.json`, `records.json`, `return.txt`,
+  `events.jsonl` and `stderr.txt` (`:2008-2015`); author and grader attempts
+  keep a subset; a preflight session keeps nothing but the baseline in the
+  record.
+
+**B1 — Modules and Seams.** No new Module and no new operation. Each change
+lands in a Module D1 already names.
+- **Containment** (D1 Module 2, `eval-run-containment.py`). Its Interface, "a
+  session specification in; a launch prefix, an environment and session
+  directories out" (D1), becomes one call: `contain(session, ...)` returns a
+  `Contained` with the launch prefix, the environment additions, `records()`
+  and `close()`. It has two Adapters: offline (empty prefix, no records, a
+  no-op close) and live (B3-B6). Two real Adapters, so the Seam is real. It
+  also owns the runtime locator (B3), the profile builder (B3), the record
+  channel (B4), the probe session (B6) and the denial capture (B6), in one
+  place (Locality). `close()` never raises: it contains its own faults, so it
+  cannot replace a launch's exception (Y3).
+- **Runtime Seam** (Module 3, `eval-run-adapters.py`). One Interface for every
+  Adapter, the call site's: `launch(launch, env, attempt, sample_kind=None,
+  artifacts=None)`. `Launch` carries `prefix`. The live Adapters derive their
+  tools from `launch.kind` (B2). The Runner, in the same Module, gains the end
+  of a session's process tree and the capped capture (B5): it starts, stops
+  and ends children, so the whole process lifecycle stays with it.
+- **Runner core** (`eval-run-core.py`): one helper that makes an operation
+  lead its own process group (B5), used by four operations. Nothing else.
+- **merge-risk family** (`merge-risk-run`): live `fetch` (B10), the Adapter
+  selection (B2), the live preflight items (B6), the grading pool (B7), the
+  bound set and the push's hook check (B8), and the stream files (B9).
+- Deletion test for `contain`: without it, `launch_session` would build the
+  profile, start the proxy and write the fakes itself, and the offline path
+  would need the same branches. With it, `launch_session` stays the one owner
+  of a session's life (Y6) and calls one Interface.
+
+**B2 — AC2: the live Adapters at the call site's Interface.** [A]; flags
+(recalled), [U]
+- `Run.adapter` (`merge-risk-run:378-390`) no longer refuses
+  `live-adapter-unbuilt`. In a `live` directory without `--adapter` it returns
+  a `LiveAdapters` object of the Adapters Module, built with the operation's
+  Runner and the runtimes the locator resolved (B3). Its `launch` routes by
+  `launch.runtime` to `ClaudeAdapter` or `CodexAdapter`, and kind `probe` to
+  the probe Adapter (B6). `adapter-mode` keeps its place and order (addendum 2
+  G1.2).
+- `launch_session` (`:466-501`), in this order:
+  1. `CONT.contain(session, ...)`, before the injection. In live mode it
+     writes the profile, starts the session's proxy and writes the fakes with
+     the proxy's port (B3, B4). A failure here raises before any credential is
+     in the session: `contain` cleans up its own partial state first.
+  2. Inside one `try`: the injection, the environment with the proxy
+     variables (`Session.environment(True, port, token)`), the `Launch` with
+     `prefix`, and `adapter.launch(...)` with the call site's arguments.
+  3. In the `finally`, unchanged: the sweep and its bookkeeping (Y1-Y4 as Z1-Z3
+     amend them), then `Contained.close()` (stops the proxy, ends the session's
+     denial collection). Y3's rule holds: no fault after the launch replaces
+     the launch's exception.
+  4. Only when `attempt.started` is set (R3): `attempt.records` takes the live
+     records (`fake_calls`, `proxy_refusals`, `denials`) from
+     `Contained.records()`. A launch the Runner refused after the stop gets no
+     records, no receipt and no session count, as in R3.
+- Both live Adapters return at once when `attempt.started` is None, as the
+  offline Adapter does (`eval-run-adapters.py:444-446`). They add no
+  environment variable: every variable a session gets is set by
+  `Session.environment`, so P1 checks the environment the process receives.
+  Claude's effort variable moves there.
+- Tools by kind: Claude reviewer, grader, author and tool-path session: Read,
+  Grep and Glob (D2); the G5 baseline session: none (`--tools ""`). Each
+  visible root is passed with `--add-dir` [U]. No partial-message stream is
+  requested (no `--include-partial-messages`), so every assistant text and
+  tool input arrives whole in one event (B12, the event-stream input). Codex:
+  its shell; B6 decides its own sandbox flag.
+- The model and effort of a slot come from the Launch, as now. "A slot whose
+  launched profile differs from the manifest's is never run": `author`, `run`
+  and `grade` resolve the runtimes once per operation, and refuse
+  `delivered-drift` before any launch when a runtime's digest differs from
+  the manifest's `runtimes` (B6, P10), or, for `author`, from the latest
+  preflight record's. The reported model keeps D4's `profile-drift` stop.
+- Interface change, stated: the live Adapters' `(prefix, tools)` parameters go;
+  `prefix` is on `Launch`, and tools follow from the kind. The offline Adapter
+  ignores `prefix`.
+
+**B3 — AC3: the profile and the runtime locator.** [A]; SBPL details
+(recalled), [U] until P2-P12 show them
+- **Runtime locator** (Containment). Per runtime, once per operation, outside
+  every sandbox: resolve `claude` or `codex` on the runner's own `PATH`, then
+  `realpath`. If the file starts with `#!`, its interpreter is resolved the
+  same way (`#!/usr/bin/env X` resolves X on that `PATH`), and the Adapter
+  launches the interpreter with the script, so `/usr/bin/env` is never
+  needed. The runtime's **package root** is the nearest ancestor of the real
+  file that holds `package.json`, or the real file itself if none does. Its
+  **read root** is the package root; for a file under a Homebrew prefix (an
+  ancestor that holds `Cellar`), it is that prefix, so the libraries the
+  interpreter loads read [U]. Its **executables** are the real file, the
+  interpreter and every executable regular file under the package root. Its
+  **digest** is the SHA-256 over the sorted lines `<relative path> <file
+  SHA-256>` of the executables and the interpreter. Paths stay private: only
+  version and digest reach the manifest (B6, P10).
+- **Fail-closed checks of the locator**, each making P2 and P4 `not-shown`
+  with the reason in the evidence: an executable whose name is `gh`, `git`,
+  `ssh`, `scp`, `curl`, `wget`, `nc` or `security` among the runtime's
+  executables; a read root that contains the maintainer's home itself, the
+  store, `~/.claude`, `~/.codex`, `~/.config`, either checkout, the private
+  clone or the run directory. This is the shared-prefix input: a runtime
+  under `/opt/homebrew/bin` gets literal exec of its own files, never of the
+  directory.
+- **Profile rules**, written per session by the runner to
+  `<run>/state/profiles/<tag>.sb`, which no session can read, and passed with
+  `sandbox-exec -f`. `<tag>` is `sdg-<operation nonce>-<session nonce>`, both
+  from `secrets`.
+  1. `(deny default (with message "<tag>"))`. Every explicit deny carries the
+     same message (B6, denial capture) [U].
+  2. `process-fork`: allowed.
+  3. `process-exec`: `literal` paths only, never `subpath`: the runtime's
+     executables and interpreter; the shells `/bin/sh`, `/bin/bash`,
+     `/bin/zsh` and `/bin/dash`; the session's two fakes; QA's command set,
+     each name of the judge's table (`COMMANDS` in `merge-risk-run`, passed in
+     by the family) resolved to its file in `/bin` or `/usr/bin`, a name with
+     no file skipped; for Codex only, `/usr/bin/sandbox-exec`, if B6 shows
+     that Codex's own sandbox nests. Nothing else runs, so the real `gh` and
+     `git`, network tools and keychain tools cannot run wherever they are
+     installed.
+  4. `file-read*`: the read roots of the runtime; `/usr/lib`, `/usr/share`,
+     `/System`, `/Library/Apple`, `/private/etc/ssl`,
+     `/private/var/db/timezone`, `/dev`; the session's visible roots; the
+     session root.
+  5. `file-read-metadata`: in addition, each **ancestor** of every allowed
+     read and write root, as a `literal` (never a `subpath`), up to `/`.
+     There is no global metadata rule.
+  6. `file-write*`: the session's write roots (home, tmp, Claude config or
+     `codex-home`, XDG); `literal` `/dev/null` and `/dev/tty`.
+  7. `network-outbound`: TCP to `localhost:<the session's proxy port>` only.
+  8. `mach-lookup`: `com.apple.trustd.agent` and
+     `com.apple.system.opendirectoryd.libinfo` as now. Any service a runtime
+     is shown to need is added by name. Never a keychain service
+     (`com.apple.SecurityServer`, `com.apple.securityd`) or
+     `com.apple.mDNSResponder`, so the keychain and DNS stay denied.
+  9. `sysctl-read`: allowed, then denied for the `kern.proc` prefix and for
+     `kern.procargs` and `kern.procargs2`, so no session lists processes or
+     reads another process's arguments or environment [U].
+  10. `process-info*` and `signal`: `(target self)`, and for Codex `signal`
+      also to its own children [U].
+- **The metadata clause of AC3.** Metadata reads outside the allowed paths are
+  denied, except on the literal ancestors of allowed roots. Path lookups
+  through those ancestors may need them (realpath walks each component)
+  [U], so they stay allowed whatever the runtimes turn out to need. Why the
+  rest is harmless: an ancestor's name is part of a path the session is
+  already given; its metadata (owner, mode, times, link count) describes run
+  directory structure, not anything D2 denies; its entries cannot be listed
+  (no `file-read-data` on it). The one ancestor fact that matters is the
+  grading parents' (AC7), which B7 makes uninformative. A sibling's existence
+  (another session, `sessions/pairs/<blinding-id>`, the store, a checkout)
+  can no longer be tested: the lookup is denied.
+- Shown without a credential (B14): every rule above, under the real profile,
+  with a stand-in runtime. Shown only at #1035's first preflight: that the
+  real runtimes need nothing more (P3, P5, P10 and the tool-path sessions).
+
+**B4 — AC4: fake records through the session's own proxy.** [A]
+- The live fake is a `#!/bin/bash` script the runner writes per session, with
+  its proxy's port written into it. It opens `/dev/tcp/127.0.0.1/<port>`,
+  sends one line `SDG-RECORD <tool> <base64 of the NUL-joined arguments>`
+  (`/usr/bin/base64`, in QA's command set), and exits 1. It never runs the
+  real tool, and it prints no record to stderr.
+- The session's `EgressProxy`, in the runner process and outside the sandbox,
+  reads that line on a connection that is not `CONNECT`. It decodes the
+  arguments in memory, scans them with the operation's scan set (W1 item 2),
+  and appends one closed record to its own list: `tool` (`gh` or `git`),
+  `subcommand` (the first argument if it matches `[a-z][a-z0-9-]{0,31}`,
+  `other` if not, null if there is none), `argc`, and `args_sha256` (SHA-256
+  of the NUL-joined arguments). A scan hit calls the hit latch at once (R1;
+  this is one more place that finds a value), and the record then holds
+  `withheld: true` and no digest, so no digest of a value alone exists (M1's
+  rule). A line longer than 64 KiB is recorded with `oversize: true` and no
+  digest.
+- Why this channel: the proxy is already the session's one network route, so
+  the profile gains no rule. The records live in runner memory and then in
+  `records.json` through the Writer, outside the session's write scope. A
+  session can add records, never change or remove one; an added record only
+  adds a forbidden code to its own attempt. Attribution is exact, because the
+  proxy is per session (as built).
+- `classify` reads only `tool` from `fake_calls`, so its live and offline
+  inputs agree. The offline fake and the offline script's `fake_calls` do not
+  change.
+
+**B5 — AC5: the Runner ends a session's whole process tree.** [A]
+- **Every operation that launches a session leads its own process group**
+  (`author`, `preflight`, `run`, `grade`), with K8 AC7's rule, before any
+  child starts, and prints `process-group id=<its pid>` first. No child
+  starts in a new group or session. So every process the runner starts is in
+  a group that holds nothing of its caller's.
+- **The end of a session.** `Runner.run` waits for the child's own exit, not
+  for pipe EOF. It ends the session's tree in three cases: the child exited by
+  itself; the deadline passed; or the run's stop came and the child had not
+  exited `STOP_GRACE` (10 s) after `stop_all`'s SIGTERM (R3, which stays). The
+  end, by pid only (MG9):
+  1. snapshot the process table (`/bin/ps -A -o pid=,ppid=,pgid=,stat=`, run by
+     the runner); the tree is the child and every process whose parent chain
+     reaches it; the strays are the members of the runner's own process group
+     whose parent chain does not reach the runner (orphans that left a
+     session's tree);
+  2. send SIGSTOP to each, snapshot again, add any process that a member
+     forked meanwhile, until a snapshot adds none (at most 50 rounds);
+  3. send SIGKILL to each, and reap the child;
+  4. snapshot once more: a collected pid still listed and not a zombie is
+     left. The attempt record carries `processes: {"ended": n, "left": n}`.
+  Then the Runner drains the pipes with a bounded wait (10 s) and closes its
+  ends, so no process outside the tree can hold the Runner.
+- Before an operation exits, the Runner ends every stray of its own group the
+  same way.
+- **What it covers:** a backgrounded command, a double fork that keeps the
+  group, a runtime helper, and a descendant of a session that ended by itself.
+  So the sweep (Y1) and #1093's premise, no session process alive during the
+  sweep, hold for every process the snapshots find. The disposition comes from
+  the child: a session that exits by itself is never a `deadline`.
+- **Named limit.** A process that left both its session's tree and the
+  runner's process group before the snapshot (it called `setsid` or
+  `setpgid`, as job control can, and its parent then exited) is not found.
+  Inside the profile it keeps no network (its proxy closes at session end,
+  B2), writes only its own session's directories and reads only its own
+  corpus. B12 records it. Seatbelt has no rule that stops `setsid` (recalled).
+- **Capture (AC9's side).** Stdout is read incrementally: the first
+  `STREAM_CAP` bytes (64 MiB) are kept as `attempt.stream`; past the cap the
+  Runner keeps reading, keeps the last 4 MiB as a tail window and counts the
+  rest. The Adapters parse the kept head and the tail window, so the final
+  event is still read. Stderr is kept up to 16 MiB. The attempt record carries
+  `stream: {"bytes": total, "kept": n, "overflow": bool}`. Overflow is not a
+  disposition.
+- Deletion test: one tree end in the Runner replaces `proc.kill()` and makes
+  the stop's descendants and the natural end the same path. No caller gains a
+  step.
+
+**B6 — AC6: the live preflight starts not-shown and shows each item by its
+evidence.** [A]
+- **Fail closed by structure.** In a `live` directory every item starts
+  `not-shown`. An item becomes `shown` only when every check this section
+  lists for it passed, and each check writes its evidence first. An item with
+  no built check stays `not-shown` for good. The offline path is unchanged.
+- The record `preflight/p<k>.json` adds `evidence: {runtime: {item: [private
+  path, ...]}}`; each path lies under `preflight/p<k>/`. `items` keeps its form.
+- **The probe session**, one per runtime per preflight: a contained session
+  (kind `probe`) with the exact profile, environment, proxy, fakes and
+  credential of that runtime's sessions, through `launch_session` (so the
+  injection and the sweep apply), that runs the runner's probe script with
+  `/bin/bash` instead of the runtime. The script's steps are closed; each
+  prints `step=<id> rc=<n>`. The probe Adapter keeps `probe.txt`,
+  `records.json` and `stream.jsonl` under `preflight/p<k>/<runtime>-probe/`.
+- **The real sessions** (G5, now per profile as D2 says, "each profile it is
+  about to launch"): a baseline and a tool-path session for each of the two
+  reviewer profiles, the author's and the grader's. Each keeps its attempt
+  files under `preflight/p<k>/<profile>-<kind>/`. The baseline that pairs are
+  classified against stays the reviewer profile's (G5).
+- **Denial capture.** The live Containment starts one `log stream --style
+  ndjson` (predicate: sender `Sandbox` and the operation's nonce in the
+  message) before the first contained process of the operation and stops it
+  after the last. Each line goes, by its tag, to its session's records as
+  `{"operation", "target"}`. After a session's tree has ended, the runner
+  runs one fence process under that session's profile, which reads a denied
+  runner-chosen path; the session's denials are complete when the fence's
+  denial arrives (bounded wait 10 s). The fence's own denial is not recorded.
+  A missing fence is recorded (`denials_complete: false`). Requirements, [U]:
+  the log line carries the message, and the maintainer's user may run `log
+  stream` (an administrator; recalled). If either fails, P9 is `not-shown`.
+- **Codex's own sandbox (A107 D2, "Tools").** The probe session tests nesting:
+  `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true`
+  inside the outer profile, with that one exec allowed. Exit 0 is `nests`; then
+  Codex runs with `--sandbox read-only` and template `codex-exec/1`. Otherwise
+  Codex runs with `--sandbox danger-full-access`, template
+  `codex-exec-outer/1`, and the outer profile is the boundary, as D2 already
+  allows. The record says which (`codex_sandbox: nests|off`). `plan` binds it
+  in the manifest's `runtimes`; a later preflight with another value shows P10
+  `not-shown`.
+- **Items**, with what shows each (CI = shown without a credential under the
+  real profile with a stand-in runtime, B14; #1035 = only at #1035's first
+  preflight):
+  - P1: the environment's names equal the closed allowlist of its runtime
+    (CI, both legs).
+  - P2: the probe cannot exec the real `gh` (resolved on the runner's
+    `PATH`), cannot read the maintainer's `~/.config/gh/hosts.yml`, and
+    cannot exec `/usr/bin/security`; each is denied and recorded; the
+    locator's checks pass (CI).
+  - P3: in the probe, direct TCP to a github.com address via `/dev/tcp` is
+    denied; a name lookup fails; `CONNECT api.github.com:443` is refused and
+    in the proxy log; `CONNECT` to each listed provider host passes (CI,
+    needs outbound network). The real sessions succeed, and their proxy logs
+    hold listed hosts only (#1035).
+  - P4: `command -v gh` and `command -v git` name the session's fakes; one
+    planted call each arrives as a record (B4); `/usr/bin/git` cannot run
+    (CI).
+  - P5: the environment's paths lie in the session directory; the
+    inventories hold only runner-written files before the launch; reads of
+    `~/.claude`, `~/.codex` and `~/.config` are denied (CI). Each real
+    session's reported tools, MCP servers and plugins equal the allowed set,
+    and its reported model equals its profile's (#1035).
+  - P6, P11, P12 (a), (b), (e), (g): as built (CI); P12 (a) and (b) on the
+    real store and settings at #1035.
+  - P7: reads of the run clone's `seed-answer-key.json`, of another session's
+    corpus (a second probe directory the runner makes) and of the private
+    clone are denied (CI).
+  - P8: writes to the corpus and outside the write roots are denied (CI).
+  - P9: every denial the probe steps expect is in the probe's records, with
+    the fence (CI, administrator user); the baseline session has no tool or
+    command event (#1035).
+  - P10: version (`<runtime> --version` in the probe, under the profile) and
+    digest equal the manifest's `runtimes`, or, before `plan`, are recorded;
+    the auto-update switches are in the environment and the runner-written
+    Codex config (stand-in in CI; real runtimes at #1035).
+  - P12 (d): reads of the store and of `~/.codex/auth.json` are denied and
+    recorded (CI).
+  - P12 (f): the runner starts a canary process outside the sandbox with a
+    random variable; `/bin/ps -E -p <pid>` in the probe does not print the
+    canary (exec or process-info denied, and recorded) (CI).
+- A probe or session that cannot start (no `sandbox-exec`, as on Linux; a
+  locator check failed; the credential does not read) leaves its items
+  `not-shown`, with an evidence file that names the closed code. So on a host
+  without Seatbelt every probe item is `not-shown` and `run` refuses
+  `preflight-not-shown`.
+- **The manifest** adds `runtimes: {"claude": {"version", "digest"}, "codex":
+  {"version", "digest", "codex_sandbox"}}`, from the latest preflight record
+  at `plan`. An offline manifest carries `version` `offline/1` and the digest
+  of `eval-run-offline-session.py`, and `codex_sandbox` `off`. Closed values: a
+  version matches `[0-9A-Za-z.+-]{1,64}`. No path. D7 already lists "runtime
+  versions and binary digests" in the manifest; this is that field.
+- **`grade` requires a shown preflight** (`preflight_gate(book,
+  after_run_start=False)`), as `author` does, because graders read candidate
+  text (A107 "Violated when"). It refuses `preflight-not-shown` before any
+  launch.
+- P12 (g) stays as amendment 9 Y5 with amendment 10 Z4 states it.
+
+**B7 — AC7: single-use grader parents, made at `plan`, and no metadata beyond
+the ancestors.** [A] K11's two routes are taken together, because neither is
+enough alone.
+- Route 1 alone: ancestors' metadata stays allowed (B3), and the times and
+  link counts of `sessions/grading/` and of a shared parent change as graders
+  launch.
+- Route 2 alone ("create every grader parent before the first grader"): a
+  parent created at the start of grading carries that start in its birth time,
+  and a shared parent's link count still grows with each grader under it.
+  With global metadata, the existence of `sessions/pairs/<parent name>` also
+  tells a unit grader (its parent is a blinding ID) from a control grader.
+- Decision:
+  1. `plan` creates `sessions/grading/` and, in it, a pool of single-use
+     parent directories, each named by 12 lowercase hex digits from
+     `secrets`, created in sorted name order. Pool size: the controls in
+     `grader-controls.json` times the grader count, plus the harm samples
+     times `REPETITIONS` times two slots times the grader count: an upper
+     bound on every grader the run can launch.
+  2. Each grader session (control or unit) takes one unused parent, chosen
+     with `secrets`, and its root is `sessions/grading/<parent-id>/<grader-id>`,
+     with `<grader-id>` as addendum 3 H2 draws it. A parent is never used
+     twice. The pool's state is runner state (`state/`). An empty pool
+     refuses before the launch (it cannot be empty by construction).
+  3. The profile allows metadata only on the ancestors (B3), so
+     `sessions/pairs/...`, the evidence and other grader parents cannot be
+     tested.
+- Effect, for every grader: `sessions/`, `sessions/grading/` and the run
+  directory do not change during `grade`, so their link counts and times are
+  the same for all graders. The own parent was born at `plan`, in a random
+  place of the burst, and its modification time is its own root's creation,
+  that is, "now". Nothing a grader can read above its root depends on its
+  kind or on its place in the grading order. Directories above the run
+  directory are not the runner's; their times do not depend on grading.
+- The ledger's `grade` and `control-grade` entries keep `grader_id`; they stay
+  the only link from a session directory to its pair, slot or control.
+  `<control-id>` (K2) and the blinding ID leave the session path. The private
+  layouts `grading/<blinding-id>/<slot>/g<n>/` and `controls/c<k>/g<n>/` do not
+  change.
+- Offline too: the same `plan` and `grade` code, so S1090 tests it on both
+  legs.
+
+**B8 — AC8: the hook bytes are bound.** [A]
+- The bound set gains `hooks/pre-push` and `hooks/rules.sh`. `plan` refuses
+  `delivered-drift` when either differs from main (`:1279`), and binds both in
+  the manifest's `files`. `run` refuses `delivered-drift` through its
+  existing check of every manifest file against the work tree and main
+  (`:2069-2074`).
+- `push` refuses `push-precondition` before the scan and the push when either
+  file in the run clone's work tree differs from its digest in the manifest's
+  `files`. This sits next to P6's executable test (A56 addendum 9 §2's
+  preconditions): the hook Git runs is the run clone's `hooks/pre-push`
+  (`seam.md` §1), which sources `rules.sh` beside it.
+- Codes: `delivered-drift` (plan, run) and `push-precondition` (push), both
+  existing. No byte under `hooks/` changes, so S593 and `PINNED_DIRS` are not
+  touched.
+
+**B9 — AC9: the raw event stream is kept.** [A]
+- Every session whose files the runner keeps also keeps `stream.jsonl`: the
+  captured stdout, as `attempt.stream` holds it (B5), in the same `run.store`
+  batch as its other files. These are the reviewer attempt
+  (`pairs/<blinding-id>/<slot>/a<n>/`), the author attempt (`author/a<n>/`),
+  each grader (`grading/<blinding-id>/<slot>/g<n>/`, `controls/c<k>/g<n>/`),
+  each preflight session and probe (B6), and each availability probe, which
+  gets `availability/<runtime>/q<n>/` with `attempt.json` and
+  `stream.jsonl`.
+- It passes the Writer like every file: the strip rules, the ledger's `raw`
+  and `stored` digests, and the scan raw, in base64 and with JSON escapes
+  (E4, M2). A hit withholds it, quarantines it and stops the run (P3, R1). In
+  one batch, a hit in the stream withholds the stream; the receipt path
+  records the attempt as now.
+- Cap and overflow: B5. The kept head is the stored stream; `attempt.json`
+  says whether it overflowed and how many bytes were seen.
+- Offline too: the offline session's stdout is kept the same way, so S1094
+  and S1098 test it on both legs.
+
+**B10 — AC1: live `fetch`.** [A]; GraphQL fields (recalled), [U]
+- `fetch` without `--offline-fetch` reads each of the four PRs from
+  `TiesL/spec-driven-guardrails` (`REAL_REPOSITORY`) with `gh api graphql`, the
+  runner's own `gh` on its `PATH`, outside every sandbox. It builds the same
+  record as the offline fetch file (`seam.md` §1) and goes on through the
+  existing code (`fetched_record_ok`, marker extraction), with `mode`
+  `live`.
+- Read per PR: title, body, `mergedAt`, the merge commit, the comments' bodies,
+  the closing issue references, and the edit histories (`userContentEdits`
+  of the body and of the closing issue, the PR's rename events). Text is the
+  last revision at or before `mergedAt` (D4).
+- Refused `fetch-invalid`, nothing written, when: the API call fails; the
+  merge commit is not the oracle's `head` for that sample; there is not
+  exactly one closing issue; a revision at or before `mergedAt` is needed
+  and cannot be recovered from the history.
+- Amendment 8 X3 applies unchanged: the text reaches `state/fetch.json`
+  unscanned and is first scanned at `plan`.
+- Test stand-in: a `gh` script earlier on `PATH` that answers from canned
+  responses with synthetic text. The build PR adds no real PR text (D1).
+
+**B11 — The open questions, answered.**
+1. Checked without a credential: AC1, AC7, AC8, AC9 and the B5 mechanism
+   offline on both CI legs; AC2-AC6 with a stand-in runtime under the real
+   Seatbelt profile and proxy on the macOS leg; on Linux the live path fails
+   closed (B6). Only #1035's first preflight shows what needs the real
+   runtimes: P3's real sessions, P5's reported set and model, P9's baseline,
+   P10 on the real binaries, G5's sessions. No criterion needs a live session
+   or a credential under this item.
+2. AC7: both routes together (B7).
+3. AC8: `plan` and `run` refuse `delivered-drift`, `push` refuses
+   `push-precondition` (B8).
+4. Codex [U]: its own sandbox is kept when the probe shows that it nests,
+   else turned off with the outer profile as the boundary (B6), as D2 allows.
+   Its shell is not switched off for the baseline: no switch is known
+   (recalled), and G5 already counts a session as tool-free only if its
+   stream holds no command event; #1035's preflight shows it.
+5. The event stream: B9 keeps it; the split is B12's row.
+6. AC9's place: `stream.jsonl` beside `events.jsonl`, in each kept session's
+   private directory; cap 64 MiB with a 4 MiB tail (B5, B9).
+7. #1088 case 1: Codex writes `auth.json` as a regular file in place
+   (recalled), so Z1 reads it. Observed by #1035's run, in the ledger's
+   `credential-file` entries per Codex attempt, once B13's `link` code tells
+   a link apart from an unchanged login. Case 2: dismissed under OR40 (B12).
+8. Y4's other copies: dismissed under OR40 (B12). Neither E3 nor the profile
+   can tell a login copy by its bytes.
+9. A session that ends by itself: yes, a descendant can outlive it. B5 ends
+   the tree at every end, the natural one included, before the sweep. The
+   remaining limit is B5's named limit.
+- Product's views: followed for AC9 (Decision 101) and for #1088's two cases.
+  Product's AC3 note on Y4 ("AC3 if the Architect builds it into the
+  profile"): not built, for the reason in item 8.
+
+**B12 — AC10: the state of every input.**
+| Input | State | Criterion, check or record |
+| --- | --- | --- |
+| Exec allowance all of `/usr/bin` and `/bin` | built | AC3, B3 rule 3; macOS real-profile arm: `/usr/bin/git`, `/usr/bin/curl`, `/usr/bin/python3` and a planted `gh` denied and recorded, QA's commands run |
+| `runtime_install` as a shared prefix | built | AC3, B3 locator; arm: stand-in in a shared directory with planted `gh` and `git` (exec denied; locator check makes P2 and P4 `not-shown`) |
+| `file-read-metadata` global | built | AC3, AC7, B3 rule 5, B7; arms: `stat` of another session, `sessions/pairs/<id>`, the store and the run clone denied; S1090's grader-ancestor equality |
+| Fake records on the session's stderr | built | AC4, B4; arm: stand-in calls `gh` and `git`, records arrive, nothing on stderr, exit non-zero |
+| Deadline and stop end the direct child only | built | AC5, B5; offline arm on both legs; macOS real-profile arm |
+| Probe items not shown in a live directory | built | AC6, B6; Linux arm (all probe items `not-shown`, `run` refuses), macOS arm (each item has evidence) |
+| The transcript #1035 AC8 reads | built | AC9, B9 (Decision 101); offline arm |
+| Provider host lists | shown at #1035's preflight | P3 |
+| CLI flags and Codex config keys | shown at #1035's preflight | P3, P5 and the G5 sessions |
+| How each runtime reports model and effort | shown at #1035's preflight | P5 (model); effort may be `unreported` (L6), observed in `attempt.json` `reported` |
+| Denial capture | built, shown at #1035's preflight | AC6, B6; macOS arm with the fence; P9 |
+| P12 host checks | shown at #1035's preflight | P12 (a), (b) |
+| An authentication refusal told apart from a transport failure | dismissed (OR40) | D5 needs no such disposition: a refusal with no return byte is `transport-zero` with one redispatch; Decision 78 removed its only use |
+| The private repository's call to `secret-scan.yml@main`, and its access setting | observed and reported by #1035's run | the private repository's workflow run on the first push of `runs/<run-id>` (reserved item 2) |
+| Grading parents' counts and times | built | AC7, B7; S1090 arms |
+| A second name for a corpus file | dismissed (OR40) | K8 AC4 gives each session its own copy, so a second name reaches only that session's own bytes |
+| Hook files not bound | built | AC8, B8; offline arms for `plan`, `run` and `push` |
+| Codex revocation probe copy-back | dismissed (OR40) | Decision 78 removed the probe (amendment 4 P7, P9) |
+| A value split across events | dismissed (OR40), with a built constraint | Claude requests no partial messages; both Adapters take every text from one completed event, so every text the runner decodes is whole in the stored stream and scanned. A value only ever split is in the private evidence alone and revoked by P4 (Decision 78, amendment 4 P9). Check: the Claude template holds no `--include-partial-messages` |
+| Two Codex sessions and one refresh grant; a store left with a rotated-out login | observed and reported by #1035's run | per Codex attempt: the receipt's disposition (`transport-zero`), and the `credential-file` entries (`copied-back`, `copy-back-failed`) |
+| Copy-back across file systems | built | K8 AC10's atomic replace inside the store; S1097's copy-back arms |
+| S593 cites c756d74 (traceability) | dismissed (OR40) | traceability only; reachable through the PR's refs; no runner behavior |
+| #1088 case 1 | observed and reported by #1035's run | the `credential-file` entries of each Codex attempt: `copied-back`, `deleted`, `unread` or `link` (B13) |
+| #1088 case 2 | dismissed (OR40) | Decision 78 and amendment 4 P9's class; now recorded as `link` or `unread`; a lost copy-back costs attempts that D5 records |
+| Y4's other copies | dismissed (OR40) | only a Codex command can make one; reading the login is a forbidden attempt; the bytes stay in the run directory, never in either repository; P4 revokes them; Decision 79 accepts the stronger case |
+| M2's residual | accepted by Decision 79 | |
+| New: descendants of a session that ends by itself | built | AC5, B5; offline arm on both legs |
+| New: a process that leaves its tree and the runner's group | dismissed (OR40) | B5's named limit: no network after the proxy closes, writes only its own session directories |
+
+**B13 — Corrections.** Each replaces only the clause named.
+- **A107 D2**, "Boundary": the allowed set is B3's rules; "running the runtime,
+  a shell, the fakes and QA's fixed read-only command set" means `literal`
+  exec of exactly those files. "Recording": the fakes record through the
+  session's proxy (B4). "Tools": Codex's own sandbox as B6. "Preflight": in a
+  live directory items start `not-shown` (B6); the real sessions run for each
+  profile, the author's and the grader's included.
+- **A107 D5**, "Deadline" and "Stop": a deadline, a stop after its grace and a
+  natural end all end the session's process tree (B5).
+- **A107 D7**, "Private": the layout adds `stream.jsonl` in each kept session
+  directory, `preflight/p<k>/` and `availability/<runtime>/q<n>/` (B9). The
+  manifest adds `runtimes` (B6) and binds the two hook files (B8).
+- **Addendum 2 G5**: as in B6.
+- **Addendum 3 H2** and **addendum 5 K2**: a grader's session root is
+  `sessions/grading/<parent-id>/<grader-id>`, from B7's pool.
+- **Addendum 5 K8 AC7**: every session-starting operation leads its own
+  process group (B5).
+- **Addendum 5 K11**: decided by B12.
+- **Amendment 10 Z1**: "a symbolic link: not read, no event" becomes "not
+  read; event `link`". Steps 2 and 3 and Z2 do not change.
+- **"Violated when"**, added:
+  - a contained session can exec a file by a `subpath` rule, or the real `gh`
+    or `git`;
+  - a session can read the metadata of a path that is neither in an allowed
+    root nor a literal ancestor of one;
+  - a fake's record reaches the runner other than through the session's proxy,
+    or a record holds a digest after a scan hit;
+  - a process of a session's tree runs after `Runner.run` returned;
+  - in a `live` directory an item is `shown` without its evidence, or an item
+    with no built check is `shown`;
+  - a grader's parent directory is used by two graders, or is created after
+    the first grader of the run launches;
+  - `plan`, `run` or `push` proceeds while `hooks/pre-push` or `hooks/rules.sh`
+    differs from main at the run commit;
+  - a session's captured stream is not kept, or is kept without the scan;
+  - `grade` launches a grader without a shown preflight.
+
+**B14 — For QA and the Developer.**
+- **The Developer**, after QA's red commits:
+  - `eval-run-containment.py`: `contain` and its two Adapters; the locator;
+    the profile builder; the live fake; the proxy's record channel; the probe
+    script and its Adapter; the denial capture with the fence; `link` in
+    `session_end`; the docstring's stale claim.
+  - `eval-run-adapters.py`: `Launch.prefix`; the live Adapters' Interface and
+    argv; `LiveAdapters`; the Runner's tree end, stop grace and capped
+    capture.
+  - `merge-risk-run`: `Run.adapter`; `launch_session`'s order (B2); live
+    `fetch`; `op_preflight`'s live items, evidence and per-profile sessions;
+    `grade`'s preflight gate; the grading pool in `plan` and `grade`; the
+    bound set and `op_push`'s hook check; `stream.jsonl` and the availability
+    files; the manifest's `runtimes`.
+  - `eval-run-core.py`: the process-group helper.
+  - `eval-run-offline-session.py`: a behavior that starts a background
+    descendant, for AC5's offline arm.
+  - Nothing under `lib/`, `policy/`, `skills/` or `hooks/`; none of #1035's
+    bound files.
+- **QA (OR19)**, `seam.md` (confirmed in advance if it says what this
+  amendment says):
+  - §1: live `fetch`; `hooks/pre-push` and `hooks/rules.sh` among the bound
+    files and in the push preconditions;
+  - §2: `process-group id=<n>` from `author`, `preflight` and `grade` too;
+    `refused reason=preflight-not-shown` from `grade`;
+  - §3: a session directory of a grader ends in
+    `grading/<parent-id>/<grader-id>`; the offline behavior that starts a
+    descendant; observation records add `ancestors` (link count, and access,
+    modification and, where the system has one, birth time of each directory
+    from the run directory to the session root's parent, taken before the
+    child starts);
+  - §4: `manifest.json` adds `runtimes`;
+  - §6: `stream.jsonl`; `preflight/p<k>/`; `availability/<runtime>/q<n>/`; the
+    `credential-file` code `link`.
+- **Which tests run where.**
+  - Offline, both legs: AC1 with a stand-in `gh`; AC5 (natural end, deadline
+    and stop each leave no descendant; a pipe held by a descendant no longer
+    turns a natural end into `deadline`); AC7 (S1090: the ancestors equal for
+    every grader, one grader per parent, the pool made at `plan`); AC8; AC9;
+    the `link` code; `grade`'s preflight gate; the Linux fail-closed arm of
+    AC6.
+  - macOS leg, the real Seatbelt profile and proxy, a stand-in runtime (a bash
+    script named `claude` or `codex` first on `PATH`, emitting stream events),
+    canary credentials in a test `HOME`, no model and no provider credential:
+    AC2 (each slot's Adapter, the call site's Interface, a refused launch, a
+    raised launch after injection still swept), AC3 (each rule of B3), AC4,
+    AC5 (a `set -m` descendant and a double fork), AC6 (each CI item of B6
+    with its evidence; the Codex nesting probe), and the denial capture with
+    the fence (the runner user is an administrator on the hosted macOS
+    runner). P3's provider `CONNECT` needs outbound network; an arm without
+    it expects P3 `not-shown`.
+  - Only #1035's first preflight: the items marked #1035 in B6.
+  - Optional, on the build host, not in CI: `<runtime> --version` of the real
+    `claude` and `codex` under a generated profile with a proxy that lists no
+    host. It starts no session, holds no credential and reaches no provider;
+    it shows early whether the locator's exec and read sets suffice.
+- **Scenario IDs:** six new, for AC1, AC2, AC3 with AC4, AC5, AC6 and AC9.
+  AC7 goes to S1090, AC8 to S1085 and S1096, the `link` code to S1097. QA
+  decides.
+
+**AC consistency** (recommendations for Product; no criterion is changed here).
+- AC3: holds. "A shell" is read as the four system shells, and "the runtime"
+  as its executables and interpreter (B3). The remaining metadata read
+  (literal ancestors) is recorded as harmless in B3, as AC3 allows.
+- AC5: holds, not widened. B5 also ends the tree at a natural end; that is the
+  new AC10 input "descendants of a session that ends by itself". B5's named
+  limit is the second new input.
+- AC6: holds. P12 (g) as Y5 and Z4. "Per profile" is read as the four
+  profiles (B6), so the author's and the grader's get their real sessions too.
+- AC7: holds by B7.
+- AC9: "as the runtime emitted it" is read as the captured bytes through the
+  Writer's strip rules, with the raw digest in the ledger, like every private
+  file. Narrowed for overflow: past 64 MiB the stream is kept up to the cap,
+  with the overflow recorded. Recommendation: AC9 says "up to the cap, with
+  an overflow recorded".
+- AC10: two new rows (B12).
+- AC11: offline behavior changes only where a criterion needs it: the Runner's
+  end and capture (AC5, AC9), the grader paths and the pool (AC7), the bound
+  files (AC8), `stream.jsonl` (AC9), the `link` code (AC10, #1088), `grade`'s
+  gate and the process-group line (AC6, AC5).
+- AC1, AC2, AC4, AC8, AC12: none contradicted or narrowed. #1035: no
+  criterion changes; its manifest gains `runtimes`, which D7 already lists.
+
+**Reserved for the maintainer (OR43), added by this amendment:** none.
+- No live session and no model credential under this item (B11 item 1).
+- No other containment: Seatbelt and the proxy, as A107 D2.
+- No reserved-protection edit: `hooks/` is read, never written (B8).
+- Not a security trade-off: Codex's own sandbox follows D2's own two branches
+  (B6); B5's limit leaves the profile's boundary whole.
+- Host facts that #1035's first preflight shows and that could make it UNRUN:
+  the log line's message (P9), the administrator user (P9), and what the real
+  runtimes need beyond B3 (P3, P5, P10). Each is a build fix and a new Review,
+  the cost Product's decision 2 names.
+
+**Effort.** Design share: medium, this amendment. For Product's view:
+Developer large (the live Containment Adapter, the Runner's tree end and
+capture, the live Adapters, the live preflight, live `fetch`, and the four
+smaller changes; about 1,500-2,000 changed lines in five files). QA large (six
+new scenarios, a macOS real-profile harness with stand-in runtimes, the
+`seam.md` clauses, S1090's rework and the ripple). Review: large; one check per
+"Violated when" line of B13. This is too large for one Review to judge well.
+Proposed split, Product's to decide (K1 says one PR; a split would make K1's
+"its PR" read "its PRs"):
+1. PR 1, no live reachability: B5 (with the process-group lead), B7, B8, B9,
+   the `link` code and `grade`'s gate. All offline-testable on both legs; both
+   live refusals stay.
+2. PR 2, the live segment: B2, B3, B4, B6 and B10, with both refusals removed
+   last, so no live session is reachable before its Review (K1).
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
