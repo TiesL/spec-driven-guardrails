@@ -26634,6 +26634,190 @@ whose caller set `GIT_CONFIG_PARAMETERS` with `gc.auto=1`,
 `maintenance.auto=true` and `core.fsmonitor=true`: a git it starts reads 0,
 false and false.
 
+### A107 addendum 5, amendment 11, note 3 — #1098's deferred lows: an operation runs in a group it created, the exit sweep reports instead of masking, which end counts a stray, and lib's own git (#1098; epic #1033; amends amendment 11 B5, note 1 C2 and note 2 D1, D2) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning (finding route, OR17), 2026-12-16.
+Append-only: amendment 11 and notes 1 and 2 stay as written. This note
+changes only the clauses named. Input: #1098 AC1-AC4. [V] means read at
+6af1cc7342fbf2a5dbacdcc6388d2f9100a89147; (recalled) means platform
+knowledge not run here.
+
+**E1 — B5's first bullet: the operation runs in a process group it created
+(#1098 AC1).** Amends B5's first bullet and K8 AC7's constraint.
+- [V] `lead_process_group` (`eval-run-core.py:115-123`) calls `setpgid(0, 0)`
+  only when the runner does not lead its group. A runner that already leads
+  one keeps it. A session leader's group holds only its own descendants: a
+  process can join a group only inside its own session, and every process of
+  the runner's session descends from the runner. But a job-control shell
+  makes the first command of a pipeline the leader of the job's group and
+  puts the other commands in it (`merge-risk-run run … | tee log`). There the
+  group holds the caller's `tee`, and `_members` (`eval-run-adapters.py:141`)
+  ends it as a stray. B5's "a group that holds nothing of its caller's" is
+  false for that start.
+- (recalled) A group leader cannot make a new group for itself: `setpgid(0,
+  0)` is a no-op for it and `setsid` fails with `EPERM`. So no call in the
+  runner's own process can leave the caller's group.
+- Rule, in `lead_process_group` (its Interface unchanged; the four callers do
+  not change):
+  1. Not a group leader: `setpgid(0, 0)`, as today.
+  2. A session leader: nothing to do, as today.
+  3. A group leader that is not a session leader: the runner flushes its
+     output and forks once, before any thread or child starts. The fork calls
+     `setpgid(0, 0)` and runs the operation; it is the operation from here on:
+     it prints `process-group id=<its own pid>`, launches the sessions, and
+     runs the exit sweep. The original process is only a relay. It prints
+     nothing, never sweeps, waits for the fork, and exits with its status (a
+     fork ended by signal N gives 128 + N), by `os._exit`, so no `finally` of
+     the operation runs in it. It forwards SIGINT, SIGQUIT and SIGHUP to the
+     fork's group (its pid as the group id: a group the runner created, MG9),
+     because a terminal sends those to the whole job, as it did to the old
+     group. It forwards SIGTERM to the fork's pid only, because a caller's
+     `kill <pid>` reached the runner alone before, and the operation's own
+     handler turns it into the stop (amendment 8 X2, R3).
+  A `setpgid` that fails in the fork fails the operation before any session
+  starts (`internal-error`, fail closed).
+- So every operation that launches a session leads a group that it, or the
+  session it leads, created. Every process in that group was started by the
+  operation or by one of its descendants, so B5's sentence is true as
+  written, and `_members`, `end_tree` and `end_strays` do not change. The one
+  way in is a process of the same session that calls `setpgid` into the
+  group on purpose; no shell does that for a group it did not create. The
+  existing non-leader path already has this property.
+- What a caller sees, in case 3 only: the pid it started is the relay's, and
+  `process-group id=` names the fork. The status, the output and the stop by
+  group id are unchanged. Named limit: a job-control stop (Ctrl-Z, SIGTSTP)
+  suspends only the relay; the operation runs on in its own group, as a
+  runner that started as a non-leader does today. The fork's group is not
+  the terminal's foreground group, as for that runner too.
+- Deletion test: the fork lives in the one Module that already owns the
+  group lead. Removing it would push the caller test into `_members` and
+  every sweep. No caller gains a step.
+- Rejected: (a) recording the group's members when the runner takes the lead
+  and sparing them: the shell may start `tee` after that read, so the rule
+  depends on scheduling. (b) Sparing a member whose parent chain reaches the
+  runner's parent: an orphan's parent can be that process (pid 1, or a
+  subreaper), and an orphan of the caller's `tee` would still be ended.
+  (c) Each session in its own group: K8 AC7 and the stop by group id rely on
+  one group. (d) Refusing to start as a group leader: the normal interactive
+  start leads its job's group, and AC1 asks it to complete.
+
+**E2 — The exit sweep reports; it never replaces the outcome (#1098 AC2).**
+Amends B5's "Before an operation exits, the Runner ends every stray of its
+own group the same way".
+- [V] `end_strays()` runs unguarded in `main`'s `finally`
+  (`merge-risk-run:2973-2976`). A failed `ps` raises `OSError`
+  (`eval-run-adapters.py:108-109`), which replaces the handler's return or
+  its `Refused`, so `guarded_main` prints `internal-error type=OSError`. The
+  returned `left` is dropped.
+- Rule, in `main`'s `finally` (the Module that owns the closed output;
+  `end_strays`' Interface `{"ended", "left"}` unchanged):
+  - An exception from the sweep is caught there, never re-raised. One closed
+    line names it: `exit-sweep-failed type=<type name>` (the type name only,
+    as `internal-error`).
+  - A sweep that returns `left` above 0 prints `exit-sweep-left count=<left>`.
+  - A sweep that ends with `left` 0 prints nothing, so the normal output does
+    not change.
+  - The exit status is the operation's own in every case. The line is the
+    report. A process that survives SIGKILL is not ended by a different
+    status, and the status keeps meaning the operation's outcome. The hit
+    latch's rule (amendment 6 R1) is unchanged.
+- Order: the line comes from `main`'s `finally`, so it precedes
+  `refused reason=<reason>` and `internal-error type=<name>`, which
+  `guarded_main` prints after it. On a finished operation, a handler return
+  or `Ended`, it follows the operation's own lines, which stay complete and
+  unchanged. An operator's interrupt during the sweep stays the operator's
+  stop (`stopped`), as today.
+- Both codes are new closed codes (`seam.md` section 2, QA's).
+
+**E3 — Which attempt counts a stray: what rules 1-3 deliver (#1098 AC3).**
+Replaces note 2 D1 rule 3's last sentence ("A stray that holds a session's
+pipes is that session's, so its own end counts it"), and its "What is
+guaranteed" sentences from "Counted by its own session" to the end of that
+bullet. Note 1 C2's last bullet was already replaced by D1. Rules 1-3 do not
+change.
+- [V] Rules 1-3 do not deliver either sentence. Two ends whose pipes are both
+  held never wait, so the first end under `end_lock` counts both orphans
+  (S1151 (t7)). And a later STOP round of an end adds strays
+  (`eval-run-adapters.py:176`): a child of the same Runner that exits between
+  that end's snapshots leaves its pipe-holding descendant to that end
+  (the Developer's F5 on #1096).
+- What is guaranteed per stray: it is ended by pid by one end of the Runner
+  that ran while it lived, it is counted once, by that end, and a stray found
+  by a session's snapshots is not alive at that session's sweep.
+- Counted by its own session's end is guaranteed only in this case: the stray
+  holds that session's pipes, and every other end of the same Runner that
+  runs while it is a stray is one that rule 3 makes wait for that session's
+  end (its child had exited and its pipes reached end of file at its
+  snapshot), and that end comes within `DRAIN_SECONDS`. One session alone is
+  this case. S1151 (a) pair 1 and (t8) assert it per attempt.
+- In every other case, (t7)'s two held ends, F5's child that exits between
+  another end's snapshots, and the bound passed as in (t9), a test asserts the
+  count only summed over the sessions that ended together. A reader of an
+  attempt record does the same.
+- Rejected: a rule that attributes each stray to its session (by pipe
+  ownership or a later ownership read). It needs a per-process read that is
+  not a stable `ps` field on both platforms (note 2 D1), and it buys only
+  attribution: each stray is already ended and counted once. The Runner's
+  docstring (`eval-run-adapters.py:231-237`) follows this text.
+
+**E4 — D2's scope: lib's own git is outside it, and why (#1098 AC4).** Amends
+note 2 D2's "every git the runner starts".
+- [V] `lib/merge-risk.py`'s `git` (`lib/merge-risk.py:1651-1657`) runs in the
+  runner's process during `author`, through `inert_artifacts`
+  (`merge-risk-run:609-631`). It drops every `GIT_*` variable, sets
+  `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL=/dev/null` and
+  `GIT_OPTIONAL_LOCKS=0`, and passes `--no-optional-locks` and `-c
+  core.fsmonitor=false`. Its commands are read-only: `ls-tree`,
+  `merge-base`, `diff`, `rev-parse`, `cat-file`, `ls-files`, `show`, `remote
+  get-url` and `log` (`lib/merge-risk.py:1700-1970`).
+- D2 covers every git that the runner's own code starts (`CORE.git` and its
+  callers) and that git's children. A git of `lib/merge-risk.py`, which the
+  runner calls unchanged, is outside D2, because:
+  1. C2's aim is that no git the runner starts leaves a detached process in
+     the runner's group. lib's git cannot start an fsmonitor daemon (`-c
+     core.fsmonitor=false`), and (recalled) none of its read-only commands
+     runs `gc --auto` or `maintenance run --auto`; those follow commands that
+     write objects or refs (commit, merge, fetch, rebase, am).
+  2. An inherited carrier cannot reach it: it drops every `GIT_*` variable
+     and the global and system configuration.
+  3. `lib/` is bound by #1035's run and is not changed (#1096 and #1098
+     non-goals). The runner could swap lib's `git` for its own, as
+     `inert_artifacts` already wraps it for blobs, but that changes how
+     lib's reads are configured, to fix no harm.
+- S1151 (f)'s `lib_git` exclusion rests on this entry. It holds while every
+  lib git the runner calls is one of the read-only commands above and keeps
+  `-c core.fsmonitor=false`. A lib change or a runner call that breaks
+  either brings that git back under C2, and that is a scope question for
+  Product (lib is bound).
+
+**AC consistency.** AC1, AC3, AC4 and AC5: none contradicted or narrowed. E1
+makes B5's first bullet true for the start AC1 names, and E4 is AC4's first
+closure. AC2 is narrowed in one clause, a recommendation for Product: "its own
+last line" holds when the operation refuses or fails (`refused` and
+`internal-error` stay last). When it finishes, its own lines stay complete
+and unchanged, and the one sweep line, if any, follows them. The line comes
+after the operation's own output because the sweep runs after the handler
+returns. Putting it first would mean a sweep inside each handler before its
+result line.
+
+**Violated when:** a process that the operation and its sessions did not
+start is ended by the runner; a fork relay prints a line or sweeps; a failed
+exit sweep or a `left` above 0 changes the operation's status or last
+refusal line, or goes unprinted; a design or docstring sentence promises a
+per-attempt count outside E3's case; a lib git the runner calls writes
+objects or refs or drops `-c core.fsmonitor=false` while S1151 (f) excludes
+it.
+
+**Falsifying check.** A runner started the way a job-control shell starts
+`runner | tee`, as the leader of a new group, with a `tee`-like reader of its
+stdout placed in that group before the runner runs: after a `run` that
+launches sessions and exits, the reader still runs and holds the runner's
+whole output, and no orphan of the sessions runs (red at 6af1cc7: the reader
+is ended as a stray). An operation whose exit sweep's `ps` fails: it exits
+with its own status, and its output holds `exit-sweep-failed type=OSError`,
+before `refused` when it refused (red at 6af1cc7: `internal-error
+type=OSError`).
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
