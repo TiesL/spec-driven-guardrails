@@ -100,8 +100,8 @@
 # the number or the form of the reads of the account's values in the reporter's own checkout (the calls are the Developer's: S1131 counts calls on a view only, and Tree 3 asks only whether
 # git was started for attr.tree) and a typed read that fails (A108 addendum 8 J5); for Tree 3: the other eight reads of a capture file that cannot be opened (they fail alike; Tree 6 shows each of the eight, with
 # a failure of its own, and Tree 3 asks only about the first read), the wording of the advice on standard error beyond the key it names, and how the build learns that the open failed; for Trees 4 to 6: the number and the
-# form of the account reads (a build that reads a key twice is acted on twice, and the arm still holds), the wording of the advice beyond the key it names and which key it names when several reads fail (dir and mode leave
-# the capture file unusable for the reads after it, so all nine fail in those two runs; Tree 3 asks for attr.tree in the same case), how the build learns that a read failed, a key that no scope sets (git ends with
+# form of the account reads (a build that reads a key twice is acted on twice, and the arm still holds), the wording of the advice beyond the key it names and whether it names the other keys as well when several reads fail (dir and mode leave
+# the capture file unusable for the reads after it, so all nine fail in those two runs; the arm asks only that attr.tree, the read that the action was done on, is named, as J14 says and as Tree 3 does), how the build learns that a read failed, a key that no scope sets (git ends with
 # status 1, which J10 reads as unset with nothing read back: an action on its capture file changes nothing that a build reads), a record after the end record and a label without its value (J10 names them as fail; J14 names no
 # arm), the other box files and here-strings of J11 (Decision 120: the accepted residual R22 and issue #1101), and the arm `mode` for an account that is root (printed as not run).
 set -uo pipefail
