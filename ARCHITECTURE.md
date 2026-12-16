@@ -26463,6 +26463,85 @@ Proposed split, Product's to decide (K1 says one PR; a split would make K1's
 2. PR 2, the live segment: B2, B3, B4, B6 and B10, with both refusals removed
    last, so no live session is reachable before its Review (K1).
 
+### A107 addendum 5, amendment 11, note 1 — #1096 takes amendment 11's offline part: the criteria mapped, and four corrections the split brings up (runner git starts no detached process, the availability entry, the grading pool's check at start, what grading must not list) (#1096; epic #1033; amends amendment 11 B5, B7, B9 and B14) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning, 2026-12-16. Append-only: amendment 11
+stays as written. This note changes only the clauses named. [V] means read at
+cdfc927e379bf95ffb6944db0ede99a8289d519c.
+
+**C1 — The references after the split.** Product split #1063 (#1063's body,
+"After Planning"). Amendment 11's "PR 1" is #1096's one PR. Its criterion
+numbers stay #1063's. #1063 keeps its numbering and does not reuse AC8.
+| Amendment 11 | #1063 criterion | #1096 criterion |
+| --- | --- | --- |
+| B5 (tree end, process-group lead, capture) | AC5 (offline arm) | AC1; the capture is AC4's |
+| B7 items 1, 2 (pool at `plan`, grader path) | AC7 (route 2) | AC2 |
+| B8 | AC8 (moved) | AC3 |
+| B9 and B5 capture (reviewer, author, grader, availability) | AC9 (offline mechanism) | AC4 |
+| B13, amendment 10 Z1 (`link`) | AC10 (#1088's aid) | AC5 |
+| B6, `grade`'s preflight gate | AC6 (one part) | AC6 |
+- Amendment 4 P6's "stays #1063 AC8" reads "#1096 AC3".
+- The effort paragraph says that a split would make K1's "its PR" read "its
+  PRs". Product decided otherwise, and this note follows it. K1's list names
+  only live parts, and #1063's PR carries all of them. #1096's PR is one more
+  merge before it under MG2a.
+- B9's preflight sessions and probes stay #1063's, offline preflight sessions
+  included: their layout `preflight/p<k>/` is B6's.
+
+**C2 — B5: the runner's own git starts no detached process.** [V] `CORE.git`
+(`eval-run-core.py:584`) runs `git` with the caller's configuration. A commit
+in the private clone can start `git gc --auto` or `git maintenance run --auto`
+detached, and a configured `core.fsmonitor` starts a daemon. Each stays in the
+runner's process group, and its parent chain leaves the runner. B5's stray rule
+would end it mid-write, as if a session had left it. Correction: every `git`
+the runner starts gets `-c gc.auto=0 -c maintenance.auto=false -c
+core.fsmonitor=false`. Then every stray of the group comes from a session. A
+private clone is used for one run, so it does not need automatic gc. The pre-push
+hook and the scan run as children of `git push`, so their parent chain reaches
+the runner.
+- A stray is counted in `processes` by the end that finds it. With
+  `concurrency` above 1 a session's orphan can be counted in another
+  attempt's record. A test can assert exact counts only at concurrency 1.
+
+**C3 — B9: the availability probe's files get a ledger entry.** [V] An
+availability probe has no ledger entry today (`merge-risk-run:1870-1880`). Its
+digests need one. Correction: each probe appends `availability` with
+`runtime`, `probe` (the n of `q<n>`), `limited` and `files`, after
+`run.store` of `availability/<runtime>/q<n>/attempt.json` and `stream.jsonl`.
+A withheld file requests the stop `credential-hit`, as a reviewer attempt does,
+and the entry records the withheld file map. A launch the Runner refused after
+the stop stores nothing (R3).
+
+**C4 — B7: the pool is checked at the start of `grade`.** [V] `grade` can run
+again after an interrupted `grade`, because only the final `grading` entry
+refuses `already-graded` (`merge-risk-run:2338`). A second pass takes new
+parents, so "cannot be empty by construction" holds for one pass only.
+Correction: after its existing refusals and the preflight gate, `grade` counts
+the graders it will launch (the controls times the grader count, plus
+`units_of` times the grader count). If the pool holds fewer unused parents, it
+refuses `grading-pool-empty` before any grader launches. That is a new closed
+code (`seam.md` §2, QA's).
+- `grade` never lists `sessions/`, `sessions/grading/` or a parent. It chooses
+  a parent from the pool state in `state/`. A listing would update an access
+  time between two graders.
+- What QA's ancestor equality covers: the run directory, `sessions/` and
+  `sessions/grading/` have equal link counts and times for every grader. A
+  grader's own parent has link count 3 and a birth time inside `plan`. Its
+  modification and change times are the grader root's creation, so they
+  differ for each grader and are not compared.
+
+**C5 — B14 for #1096.** The Developer's list is B14's, limited to the rows
+above: the Runner (tree end, stop grace, capped capture), the process-group
+helper, `link` in `session_end`, `grade`'s gate, the pool, the bound set and
+`op_push`'s hook check, `stream.jsonl` and the availability entry, C2's `-c`
+options, and the offline session's descendant and long-stream behaviors. Not
+in #1096: `contain`, `Launch.prefix`, the live Adapters, the locator, the
+profile, the proxy's record channel, the probe and denial capture, live
+`fetch`, the manifest's `runtimes`, and containment's docstring. QA's
+`seam.md` clauses for #1096 are B14's §1 hook lines (no live `fetch`), §2,
+§3, the §6 parts `stream.jsonl`, `availability/<runtime>/q<n>/` and `link`,
+plus C3's entry and C4's code.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
