@@ -385,12 +385,48 @@ def copy_back(home, issue, data):
 
 
 def _remove_session_file(path):
-    """Delete a credential file a session holds, even if the session made its directory read-only."""
+    """Delete a credential file a session holds, even if the session made its directory read-only or
+    unsearchable. Returns True when it removed a name, False when it found no name at `path`, on the retry
+    after the parent was made searchable included (A107 addendum 5 amendment 10 Z2). Raises OSError when the
+    deletion is refused twice."""
     try:
         os.remove(path)
+        return True
+    except (FileNotFoundError, NotADirectoryError):
+        return False
     except OSError:
         os.chmod(os.path.dirname(path), 0o700)
+    try:
         os.remove(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
+
+
+def _read_session_copy(path):
+    """Step 1's read of a session copy (A107 addendum 5 amendment 10 Z1): classified without following a link.
+    Returns None for a link, which is not read; the bytes of a regular file, opened with O_NOFOLLOW and
+    O_NONBLOCK and read only if fstat still shows a regular file. Raises OSError for any other type (a named
+    pipe, a socket, a device, a directory), which is never opened, for a classification or read that fails, and
+    for a copy swapped between the classification and the open: each is `unread`. It never waits."""
+    mode = os.lstat(path).st_mode
+    if stat.S_ISLNK(mode):
+        return None
+    if not stat.S_ISREG(mode):
+        raise OSError(errno.EINVAL, "the session copy is not a regular file", path)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(errno.EINVAL, "the session copy is not a regular file", path)
+        chunks = []
+        while True:
+            chunk = os.read(fd, 1 << 20)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
 
 
 def _session_file_present(path):
@@ -406,21 +442,24 @@ def _session_file_present(path):
     return True
 
 
-def session_end(session, creds, home, issue, scan):
+def session_end(session, creds, home, issue, scan, events):
     """E3 at session end, any disposition, a launch that raised included, before capture (A107 addendum 5
     amendment 9 Y1). Sessions receive the store's values.
 
-    Returns [(file role, code)] for the ledger, and (file role, "left", absolute path) for a copy that could
-    not be deleted; never a digest or a size. Three steps, each run whatever an earlier one did, each
-    failure an event and not an exception:
-    1. the session copy (Codex auth.json, Claude .credentials.json), unless it is a link, is read and added to
-       `scan`, the scan set of the process that ran it (amendment 4 P2); a read that fails is `unread`;
+    Appends to `events`, a list its caller owns, each event as it happens, so the caller can record them when
+    this raises too (amendment 10 Z3), and returns it: (file role, code) for the ledger, and (file role, "left",
+    absolute path) for a copy that could not be deleted; never a digest or a size. Three steps, each run
+    whatever an earlier one did, each failure an event and not an exception:
+    1. the session copy (Codex auth.json, Claude .credentials.json) is read and added to `scan`, the scan set of
+       the process that ran it (amendment 4 P2), only if it is a regular file (`_read_session_copy`, Z1); a
+       link is not read; any other type, or a read that fails, is `unread`;
     2. Codex only: a valid login that differs from the store's goes back into the store through copy_back;
        if that fails, the role `codex-auth` gets `copy-back-failed`;
-    3. the copy is deleted (`_remove_session_file`, both runtimes); a deletion refused twice is `left`.
+    3. the copy is deleted (`_remove_session_file`, both runtimes); a deletion refused twice is `left`. A
+       removal that finds no name means the session had no copy: its role then gets no event (Z2).
     Raises only on an unforeseen fault (Y3 is the caller's).
     """
-    events = []
+    start = len(events)
     codex = session.runtime == "codex"
     if codex:
         path, role = os.path.join(session.codex_home, "auth.json"), "codex-auth-session-copy"
@@ -430,11 +469,10 @@ def session_end(session, creds, home, issue, scan):
         return events
     try:
         data = None
-        if not os.path.islink(path):
-            try:
-                data = CORE.read_bytes(path)
-            except OSError:
-                events.append((role, "unread"))
+        try:
+            data = _read_session_copy(path)
+        except OSError:
+            events.append((role, "unread"))
         if data is not None:
             scan.add_auth(data)
         if codex and data is not None and creds.codex_auth is not None and data != creds.codex_auth:
@@ -451,11 +489,15 @@ def session_end(session, creds, home, issue, scan):
                 else:
                     events.append(("codex-auth", "copy-back-failed"))
     finally:
+        removed = None
         try:
-            _remove_session_file(path)
+            removed = _remove_session_file(path)
         except OSError:
             pass
-        if _session_file_present(path):
+        if removed is False:
+            # Z2: no name at the path, so there was no copy; step 1 could not know that.
+            events[start:] = [event for event in events[start:] if event[0] != role]
+        elif _session_file_present(path):
             events.append((role, "left", path))
         else:
             events.append((role, "deleted" if codex else "unexpected-credential-file"))

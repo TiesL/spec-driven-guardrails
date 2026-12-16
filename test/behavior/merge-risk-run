@@ -504,8 +504,26 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
 def sweep_session(run, session, creds, where):
     """The sweep (CONT.session_end) and its bookkeeping (A107 addendum 5 amendment 9 Y2): first the progress
     lines, then one `credential-file` ledger entry per event with the location keys; a `left` entry also
-    carries `path`, the path its `credential-file-left` line prints. Returns whether a copy was left."""
-    events = CONT.session_end(session, creds, run.home, ISSUE, run.scan)
+    carries `path`, the path its `credential-file-left` line prints. Returns whether a copy was left.
+
+    The events are recorded whether session_end returned or raised; then its exception goes on (amendment 10
+    Z3). A recording fault while that exception is in flight does not replace it (R4: the progress lines are
+    already printed); Y3 stays launch_session's."""
+    events = []
+    try:
+        CONT.session_end(session, creds, run.home, ISSUE, run.scan, events)
+    except BaseException:
+        try:
+            record_sweep(run, session, events, where)
+        except Exception:
+            pass
+        raise
+    return record_sweep(run, session, events, where)
+
+
+def record_sweep(run, session, events, where):
+    """Y2's recording of the sweep's events, private to sweep_session: progress lines first, then the ledger
+    entries. Returns whether a copy was left."""
     entries, left = [], False
     for event in events:
         role, code = event[0], event[1]
@@ -514,7 +532,9 @@ def sweep_session(run, session, creds, where):
             # A107 addendum 5 K8 AC10: a progress line, so the orchestrator can decide on a stop (MG9).
             emit("copy-back-failed", runtime="codex")
         elif code == "left":
-            fields["path"] = os.path.relpath(CORE.resolved(event[2]), run.root)
+            # The parent is resolved, not the copy: a copy that is a link keeps its own name (#1090 finding 1).
+            parent, name = os.path.split(event[2])
+            fields["path"] = os.path.relpath(j(CORE.resolved(parent), name), run.root)
             emit("credential-file-left", runtime=session.runtime, path=fields["path"])
             left = True
         entries.append(fields)
@@ -903,7 +923,12 @@ def p12g_entries(path):
     following a link: a directory is listed and descended; a regular file is opened with O_NOFOLLOW and
     O_NONBLOCK, and read only if fstat still shows a regular file; a link, of any target, and any other type
     (a named pipe, a socket, a device) is unread, never followed or opened. A listing or open that fails for a
-    reason other than "does not exist" is unread; an entry that does not exist holds nothing to search."""
+    reason other than "does not exist" is unread; an entry that does not exist holds nothing to search.
+
+    Only the root is classified by its path. Below it, every entry is reached through its parent's open
+    descriptor (amendment 10 Z4): a directory is opened with O_NOFOLLOW, O_DIRECTORY and O_NONBLOCK, listed
+    through that descriptor only if fstat still shows a directory, and each name in it is classified and opened
+    relative to it, so a directory or an ancestor swapped for a link is never followed."""
     try:
         mode = os.lstat(path).st_mode
     except FileNotFoundError:
@@ -911,20 +936,46 @@ def p12g_entries(path):
     except OSError:
         yield None
         return
+    for data in p12g_entry(mode, path, None):
+        yield data
+
+
+def p12g_entry(mode, name, dir_fd):
+    """One classified entry of P12 (g)'s walk, private to p12g_entries: `name` is opened relative to `dir_fd`,
+    its parent's open descriptor, or by the root's own path when `dir_fd` is None (amendment 10 Z4)."""
     if stat.S_ISDIR(mode):
         try:
-            names = sorted(os.listdir(path))
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_NONBLOCK, dir_fd=dir_fd)
         except FileNotFoundError:
             return
         except OSError:
             yield None
             return
-        for name in names:
-            for data in p12g_entries(j(path, name)):
-                yield data
+        try:
+            try:
+                if not stat.S_ISDIR(os.fstat(fd).st_mode):
+                    raise NotADirectoryError(name)
+                names = sorted(os.listdir(fd))
+            except FileNotFoundError:
+                return
+            except OSError:
+                yield None
+                return
+            for child in names:
+                try:
+                    child_mode = os.lstat(child, dir_fd=fd).st_mode
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    yield None
+                    continue
+                for data in p12g_entry(child_mode, child, fd):
+                    yield data
+        finally:
+            os.close(fd)
     elif stat.S_ISREG(mode):
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
         except FileNotFoundError:
             return
         except OSError:
