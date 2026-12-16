@@ -28208,6 +28208,381 @@ of Q10 shows the verdict.
 R21 stands as Decision 118 decided it. For the maintainer, not a request: the reporter now honors an account's
 command-scope value of four file-system keys in the view, as the account's own git does.
 
+### A108 addendum 8 — Design J, the OR20 redesign step after Review rounds 5 and 6: the account's value is read once, in one form, with git's own scope label and a framing that no value can forge, so that the reporter checkout's own scopes are invisible to every verdict (#1065; PR #1071 Review round 6 findings `cleanup-scoped-config-splits-multiline-values` and `cleanup-worktree-scope-hidden-by-extension-override`; amends addendum 6 Y2 point 1, addendum 7 Z2 point 2 and Z3, its amendment 1 Z11, Z14 item 3 and Z16, the falsifying checks and "Violated when"; adds rule J and no other mechanism) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning, 2026-12-16, fresh dispatch for the OR20 step of PR #1071. Review
+round 5 (comment 7751474078, at e64b7f2) and round 6 (comment 7774782356, at e29c158; local copies
+`out/review-r5.md` and `out/review-r6.md`) both counted, so OR20 fires. Route (OR17): Architect (here), QA,
+Developer, a fresh Reviewer. The count starts again after this step: Review round 7 is the first round of
+the new count. Append-only: the bytes of A108, addenda 1-7 and amendment 1 stay as history. Where this
+addendum and they differ, this addendum rules for the clauses that J6 names, and nothing else in them
+changes.
+Tags: [V] read in this clone at e29c158 and not executed; [D] read in the installed git's manual
+(`git-config.1` under `/Library/Developer/CommandLineTools/usr/share/man/man1/`), which is documentation
+and not a run; [Q] shown by QA; [A] a design choice; [U] unverified until the named arm shows it;
+(recalled) platform knowledge not run here. A read-only probe of git's own output (`git -c a.b=v config -z
+--show-scope --get-all a.b`) was refused by the permission profile, so every statement about what git prints
+is [D], (recalled) or [U]. No scenario ID is new: the arms join S1134 and S1135 (J7). Decisions 71-83, 92,
+94, 99, 100, 112 and 118 stand and none is reopened. Rule text, `PRD.md`, `policy/`, the profile and
+`ORCHESTRATOR.md` do not change.
+
+#### J1 — The OR20 record, the class of each finding, and the one cause
+
+**Why the step is due.** Round 5 reported open findings of severity medium and counted, as the first round
+of the count that Y1 restarted (addendum 7 Z9). Round 6 reports two open findings, both medium (W1.1, a
+false `due`), and counts. That is two counting rounds in a row (OR20).
+
+**Class (OR18): `code`, both, and the Reviewer's class stands.** Y2 point 1 says that a value of scope
+`local` or `worktree` "is the reporter checkout's own, which no clone's owner reads, and never counts", and
+Z11 says that every read takes "the scope rule of Y2 point 1". A literal build of those rules gives neither
+defect: the code departs from them. No `design` finding is open and no source is missing from Z3.
+
+| Finding | Path to `due` [V] | Departs from |
+|---|---|---|
+| `cleanup-scoped-config-splits-multiline-values` | a local value of the reporter checkout that holds a newline, `command`, a tab and an absolute path is printed by `--show-scope` as two lines; `acct_read` (`:503-512`) splits the output at the line and at the tab and takes the second line for a record of scope `command` | Y2 point 1: a local value counts |
+| `cleanup-worktree-scope-hidden-by-extension-override` | `acct_values` asks `git config --type=bool --get extensions.worktreeConfig` (`:534`), which sees a command-scope `false`, while git, which reads the extension from the repository's own file (recalled), still reads `config.worktree`; `acct_read` then probes `--local` only (`:495`) and takes the worktree value for the account's | Y2 point 1: a worktree value counts |
+
+**The pattern.** [V] These two sit in the same 32 lines, `acct_read` (`:484-515`), and the call at `:534`, as
+two earlier findings: instance (c) of round 4 (the first read had no scope, so the checkout's local value
+crossed) and finding 2 of round 5 (`GIT_CONFIG`: the reads went to the one file that the legacy variable
+names). A fifth, the deferred low `cleanup-account-scope-branch-untested`, is about the same branch. Y2
+point 1 defines the account's value by scope and ends "The mechanism of the read is the Developer's;
+(36)-(41) decide" (Z16 says the same of (47)). The mechanism that was built tells the scope of a value in
+three ways, and each is a copy of something that git decides, or states, itself:
+
+1. The extension is asked about (`:534`): a copy of git's decision whether it reads `config.worktree`.
+2. `--local` and, where the extension was found, `--worktree` are probed for the same key (`:495-498`): the
+   scope is told by elimination, in the common path.
+3. Only where a probe answers yes, or the caller forces it (the four booleans), git's own label is read
+   (`--show-scope`, `:503`), as lines of text split at a tab (`:506-512`): the one way of telling a scope
+   that git itself states, in the one path that few arms reach, in a format that a value can forge.
+
+It is the pattern of Q1, Y1 and Z1 once more: a boundary stated by a derivation, with one member found per
+round. Here the members are the ways in which the derived scope differs from git's. A patch of the two
+findings (the `-z` option for the scope branch, the extension read with `--local`) closes two members and
+keeps the three derivations. J2 states the read by what it must achieve and removes the derivations; the
+members that follow are placed by its direction test, not by another addendum.
+
+#### J2 — Rule J [A]
+
+**Rule J.** The account's value of a key is read in one form: one call of `git config` in the reporter's own
+checkout, through `agit` (which removes `GIT_CONFIG`; round 5), with `-z`, `--show-scope`, the key's type
+option where it has one, and `--get-all`. Git labels each value that it reads with the scope that it came
+from: `worktree`, `local`, `global`, `system` or `command` [D]. The reporter takes that label as git gives
+it, and tells a scope by no other means.
+
+1. **The reading.** The output is a list of records, a label and a value each. The account's value is that of
+   the last record whose label is `system`, `global` or `command`, and the scope that is reported with it
+   (Z11) is that label. A record labeled `local` or `worktree` is the reporter checkout's own and never
+   counts (Y2 point 1). The answer is *unset* when git exits 1 or when no record is the account's. The
+   reporter makes no read with `--local` or `--worktree`, never reads `extensions.worktreeConfig`, and reads
+   no key to decide what the answer for another key means.
+2. **The framing is exact.** The reporter splits the output only at NUL, which no value holds [D: `-z` ends
+   every value with it], and, where git joins a label to its value in one field, only at the first separator
+   after a label (one of five names, none of which holds a NUL, a tab or a newline). A value that spans lines,
+   holds a tab or reads like a record of another scope is one value and nothing else. [U] How this git frames
+   a label under `-z`: its manual documents `-z` for values and keys and calls `--show-scope` "similar to
+   `--show-origin`" [D], and says nothing of the label. (recalled) The label, NUL, the value, NUL. QA prints
+   the bytes as information (J7) and the Developer reads them there: no framing needs a decision, and a
+   build that guessed wrong shows it on its first run (below).
+3. **What is no value (`nov`).** Exactly three things: the read fails (an exit above 1, a value that does not
+   fit the type included); a record is malformed (its label is none of the five, or it has no value); the
+   winning value holds a control character, so that the reporter cannot write it exactly. A value of scope
+   `local` or `worktree` is never the cause (J5 names the one way in which it can make a read fail). The
+   consumers are as they were: a file key reads `nov` as the empty file (Y2 point 2), a boolean as no line
+   (Z14) and `attr.tree` as found, so that it closes (Z2 point 2, J3).
+4. **No second form.** The nine keys that the reporter reads from the account are the four of Y2, `attr.tree`
+   (Z2 point 2) and the four booleans (Z11), and all nine go through this read. A tenth key gets it too.
+
+**The direction test of the read.** The reporter checkout's own local and worktree configuration is
+invisible: no verdict of a run, and no closure, changes when that configuration gains or loses a value of any
+of the nine keys, whatever the value holds, whether the extension is on, and whatever the command scope says
+of it. Outside the test: R18 (a conditional include of the account is judged where the reporter runs, and the
+checkout's own `remote.*.url` can take part in `hasconfig:`) and a read that fails (point 3). A finding of the
+form "a value of the checkout's own scopes changed what the account's value is" is class `code` against J2,
+whoever finds it, and needs no addendum.
+
+**Why it holds.** Git produces the labels in the course of its own reading, so every scope that git reads in
+the checkout (an extension, a conditional include, a scope that a later git adds) arrives labeled, and the
+reporter needs no copy of the decision that made git read it. [D] git-config(1), "FILES": the files are read
+in the order system, global, repository, worktree, "with last value found taking precedence over values read
+earlier", and the command scope is read after them (Z10). A command-scope value of the extension changes
+which files git reads, and never the label of a record that it did read: the second finding cannot happen.
+Nothing is split at a byte that a value can hold: the first cannot. A local-only value of `attr.tree` is a
+record labeled `local` and no `nov` is made of it: the remark of round 6 on `nov` is answered (J3).
+
+**Why one form, and not two.** [V] The labeled branch of `acct_read` runs for the four booleans in every arm
+(the caller forces it) and for any other key only where the checkout's own scope holds that key. S1134 ignore
+arm 3 and S1135 Tree 2 set a plain value for that, and no arm sets one beside an account value of the same
+key, or one of another shape (the deferred low `cleanup-account-scope-branch-untested`). Its defects were
+found by Reviewers and by no arm. One form runs for every key in every arm: every arm of S1131, S1134 and
+S1135 that carries an account value exercises it. A framing that is not the recalled one shows on the first
+run, as every account value reading `nov` (the empty file, no line, and every clone `unverifiable:git`
+through `attr.tree`): visible, and on the safe side.
+
+**Cost, stated.** None in a verdict that was right: the labeled read gives the answer of the old read
+wherever that was right (every arm that is green at e29c158 is a control that stays green), and another only
+where the old read departed from git's scope. It makes one call for each of nine keys, once per run, in the
+reporter's own checkout and never on a view, so S1131's count of calls on a view does not see it. A git
+without `--show-scope` (before 2.26, recalled) is one that the probe of rule X already fails closed on. The
+code is about 15 lines shorter (J8).
+
+**Strongest argument against** (decided [A]). The class is `code`, and a Developer who gives the scope branch
+`-z` and reads the extension with `--local` closes both findings in about ten lines, with no addendum. The
+reply: that keeps three derivations, each one probe in lockstep with a decision of git (the argument of Z2
+point 1 against a constant `core.sparseCheckout=true`), keeps the rare path as the only one that tells a scope,
+and leaves the next round the same shape; J2 is the smaller code and the stronger test, (48). Against the
+single read itself: it makes all nine values depend on one framing that this git's manual does not document,
+where the old unscoped path read exactly with `-z` and used the label only in a branch. The reply: "all nine
+at once" is the point, the first arm shows a wrong framing, and the failure is on the safe side.
+
+Vocabulary of the `codebase-design` skill: `acct_read` stays one function and gets a smaller Interface (a
+key and a type in; a state, a value and a scope out) with a deeper Implementation behind it (the reading of
+git's labels, in one place). No Seam moves. Deletion test: delete rule J and the scope of a value is told by
+elimination again, one probe per round.
+
+#### J3 — Z2 point 2 and the remark on `nov` [A]
+
+Review round 6, on the resolved finding `cleanup-view-misses-account-attribute-selection-keys`: "`nov` also
+covers read errors and an unparsed continuation in a local-only value, so it cannot establish that the
+account set the key. The local-only case can over-close through the parser in finding 1."
+
+**Ruling: the behaviour of Z2 point 2 stands, and its text gains one sentence.** [V] `acct_values` sets
+`acct_tree` for every answer but *unset* (`:537`), and its comment says that `nov` "closes as well: the safe
+side" (`:535-536`). That is the closure that Z2 point 2 means (fail closed, as the probe of rule X does), but
+the text says what a found key does and not what an unreadable one does, so a reader can take `nov` for
+"the account set it" (the remark's reading) or for "closing needs proof" (the opposite one). Z2 point 2
+gains, after "closes as well": "A read that fails closes too, and so does a value of the account that the
+reporter cannot read exactly: the reporter cannot show that no scope of the account sets the key, and a
+closure is the form that fails closed. A value of scope `local` or `worktree` never closes and never makes
+`nov` (addendum 8 J2)." The remark's point that `nov` cannot establish that the account set the key is right
+and is no defect: closure never needed that proof. The over-closure through the parser is finding 1's
+defect and goes with it: a local-only value of `attr.tree` that spans lines is a record labeled `local`, and
+Tree 2's control holds for any bytes of it (J7, Tree 2b).
+
+#### J4 — Rejected [A]
+
+- *Patch both findings in place* (the `-z` option for the scope branch; the extension read with `--local`).
+  J2, "Strongest argument against": two members closed, three derivations kept.
+- *Read the account's values in a scratch repository, where no local scope exists.* Y3 rejected it for R18: a
+  conditional include of the account is judged under the box and not where the reporter's sibling clones sit,
+  and R18 would widen, which is the maintainer's decision (OR43). Not asked: J2 closes the same two findings
+  without it.
+- *Close the views where the checkout's own configuration holds any key that the report reads.* (recalled) Git
+  writes `core.filemode` into every repository it makes, and `core.ignorecase` and `core.precomposeunicode`
+  on a case-insensitive volume and on macOS, and this clone's `config` holds `core.ignorecase` (addendum 7
+  Z9). Every run on such a machine would close.
+- *Read `--system` and `--global` by their options and take the command scope from the environment.* The
+  command scope has no option, and `GIT_CONFIG_PARAMETERS` is git's own quoting, a copy of git's format;
+  `--show-scope` is the label that git gives it.
+- *Tell the scope by `--show-origin`.* The origin is a path, and telling a scope by a path copies git's rules
+  for where each scope lives.
+- *Name the two findings as a residual* ("the reporter checkout's configuration is odd"). It is a false `due`
+  that W3 item 3 puts in W1, so it needs a decision (OR43), and it saves no code: J2 removes lines.
+- *Read the label of the probe of rule X (`view_closed`) the same way.* Not needed, and not changed: its input
+  is the view's own configuration, bytes that the reporter wrote (the four booleans and two `exact_path`
+  values, so no value spans lines), and a record that is not `local` or `command` always starts a line with
+  its own label, whatever its value holds, so no value can hide a leaked source.
+
+#### J5 — Residuals [A]
+
+None is new, widened or narrowed. R18 stands as Decisions 99 and 118 have it: the read stays in the
+reporter's checkout (Y3). R5, R13 and R19 are untouched. Named, so that they are not found again, as accepted
+behaviour and no residual:
+- A typed read fails as a whole where a value of the checkout's own scope does not fit the type (git types
+  every record that it prints), so the key reads `nov` (Z14: a read that fails is no value and no line). For
+  the keys that git parses when it loads the configuration, the checkout's own git fails first (recalled).
+- A `-c` on a typed call (Z11), as before.
+- A value of the account that holds a control character reads `nov`, as before.
+
+#### J6 — Corrections to addenda 6 and 7 and amendment 1
+
+Each replaces only the clause named.
+- **Y2 point 1**, the last sentence ("The mechanism of the read is the Developer's; (36)-(41) decide."):
+  reads "The mechanism of the read is addendum 8 J2's; (36)-(41) and (48)-(50) decide."
+- **Z2 point 2**: the sentence of J3.
+- **Z3**: one row is added. *The reporter checkout's own local and worktree configuration* | read, and
+  labeled; no record of those scopes counts as the account's (J2) | not a source: no clone's owner reads it,
+  and it is invisible to every verdict.
+- **Z11**, "The reading is `acct_read`'s with the scope rule of Y2 point 1 ([V] `:492` already takes a value
+  of scope `command`)": reads "The reading is J2's".
+- **Z14 item 3**: its reason that GC 2 is green ("`git config --local --includes --get-all` exits 129 ...
+  so `acct_read` takes the value for 'no value'") is withdrawn with that probe. The GC 2 arms stay and are
+  green because `agit` removes the variable, so no read sees the file that it names. Z14's ruling that rule Z
+  does not change stands.
+- **Z16**, its first bullet and its trap about the unscoped branch: replaced by J8 (one form; the scope is
+  always reported).
+- **Z7, Case 3**, and the comment of S1131's `probes()`: "asks for scopes whenever the checkout's own
+  configuration holds a key that the report reads" reads "on every account read". The selector (calls on a
+  view) and the assertion do not change.
+- **The comments of `role-resources.sh` at `:472-488`** describe the old read: the Developer corrects them,
+  and the header gains rule J in the style of T, C, I, R, G, L, X, H, U, Y and Z.
+
+#### J7 — What QA pins [A]
+
+IDs: none is new. The arms join S1134, in its ignore arm 3 (c), the case of a value that only the reporter
+checkout's own configuration sets, and S1135, in its Tree 2. Both `Covers: F89, F90` stand, the `**Covers:**`
+line of issue #1065 does not change and S1109's list and count do not change. Every arm keeps the case-local
+`TMPDIR` witness of S1109. Red means red at e29c158. Every arm prints a premise line, the account's own `git
+status --porcelain` in the clone and in the reporter's environment, and fails with `premise broken` when it is
+not the status that the arm needs.
+
+**Keys for a forged record.** A local value that holds a newline must not stop the checkout's own git, so the
+forged-record arms use keys that git does not parse when it loads the configuration: `core.excludesFile` and
+`core.attributesFile` (paths) and `attr.tree`. `core.autocrlf` and the four booleans are parsed as booleans and
+stop git on such a value (recalled), so their arms use the worktree scope and a value that fits.
+
+**Information, not assertion.** QA prints, from the reporter's checkout and with a multi-line local value, the
+output of `git config -z --show-scope --get-all core.excludesFile` with each NUL shown as `|` (the framing of
+a label, J2 point 2), and, for Inc 1, the label of an included value. QA says in its report what it printed:
+the Developer builds from that.
+
+**Local arms (S1134, joining ignore arm 3 (c)).** One recorded clone each, a merged item under the reporter's
+own session, otherwise `due`; the account is silent unless the arm says so; the value sits in the reporter
+checkout's own local configuration (`git config`, as arm 3 does, unset afterwards).
+- **Local 1, red.** `core.excludesFile` = `<abs A>`, a newline, `command`, a tab, `<abs I>`: A names a file
+  that does not name `scratch.md`, I names it. Premise `?? scratch.md`. Expected `keep ... dirty`. At
+  e29c158: `due`. A variant whose second line is no record (`<abs A>`, a newline, `foo`) reads `nov` there
+  and the key is then no value: `keep ... dirty` before and after, a control, green.
+- **Local 2, red, the conversion sources.** `core.attributesFile` = `<abs A>`, a newline, `command`, a tab,
+  `<abs F>`: F holds `* text eol=crlf`. The clone of the conversion branch has the CRLF-only `crlf.txt`
+  (S1134's `mkcrlf`); the account has no attributes file and no `core.autocrlf`. Premise ` M crlf.txt`.
+  Expected `keep ... dirty`. At e29c158: `due`.
+- **Local 3, red, the mirror.** The account's global `core.excludesFile` = I (names `scratch.md`), and the
+  local value of Local 1 with the forged record naming a file that does not (`<abs A>`, a newline, `command`,
+  a tab, `<abs I2>`). Premise: nothing (the account's git reads I). Expected `due`. At e29c158: `keep ...
+  dirty`, a false keep (the forged record beats the account's own value).
+- **Local 4 and Local 5, controls, green.** They are the two arms of the deferred low
+  `cleanup-account-scope-branch-untested`, and they show that the one form still lets the account's value win
+  beside a local one. Local 4: the account's global `core.excludesFile` = I (names `scratch.md`) and a plain
+  local value that names nothing: premise nothing, expected `due`. Local 5: the account's global
+  `core.autocrlf=true` beside a local `false`, the CRLF-only clone: premise nothing, expected `due`. With
+  them the orchestrator may close that finding (OR40).
+
+**Worktree arms (S1134, same place).** The reporter checkout's own configuration holds
+`core.repositoryformatversion=1` and `extensions.worktreeConfig=true` (as `git worktree` sets them when it
+enables the extension, recalled), and `config.worktree` holds the value (`git config --worktree`); the
+extension and the file are removed afterwards. The account's command scope is the one pair
+`extensions.worktreeConfig=false` (`A_CNT`). Two premise lines: the checkout's own git reads the value in
+scope `worktree` with the pair set (`git config --show-scope --get-all <key>` prints a line that starts with
+`worktree` and a tab), and the account's own status.
+- **Wt 1, red.** `core.excludesFile` in the worktree scope = I (names `scratch.md`), and the pair. Premise
+  `?? scratch.md`. Expected `keep ... dirty`. At e29c158: `due`.
+- **Wt 2, control, green.** The same without the pair: `keep ... dirty` before and after.
+- **Wt 3, red, the mirror.** The account's global `core.excludesFile` = I, the worktree value = I2 (names
+  nothing), and the pair. Premise: nothing. Expected `due`. At e29c158: `keep ... dirty`.
+- **Wt 4, red, the conversion sources.** `core.autocrlf=true` in the worktree scope, the pair, the CRLF-only
+  clone, the account silent. Premise ` M crlf.txt`. Expected `keep ... dirty`. At e29c158: `due`.
+- A git that does not read the worktree scope under the pair breaks the premise of Wt 1, 3 and 4: QA says so
+  in its report and drops no arm silently.
+
+**Inc 1, control, green.** It guards the one assumption of J2 that no arm has tested: an included value carries
+the label of the file that includes it (recalled). The account's global file holds an `include.path` for a
+file that sets `core.excludesFile` = I (names `scratch.md`): premise nothing, expected `due`. If it is red on
+QA's git: stop (OR19), and the Architect decides which label an included value must have.
+
+**Tree 2b (S1135, Tree 2; red at e29c158).** In the Tree 2 world, the key only in the reporter checkout's own
+configuration, with a value of (i) `<ref>`, a newline, `command`, a tab, `<ref>`; (ii) `<ref>`, a newline,
+`foo`; (iii) the worktree scope with the pair of the Worktree arms. Each: `due`, `complete`, no
+`unverifiable:*`, as Tree 2's other controls. At e29c158 each is closed (`unverifiable:git`), a false keep.
+One control stays green: the account's `attr.tree` in its global file beside the value of (i) closes, as Tree 1
+(global file) does.
+
+**Shim and selectors.**
+- The fake `git`'s modes `scopeglobal` and `scopefail` (`test/fixtures/role-resources-726-git.sh:50-60`) act
+  on every call that carries `--show-scope`. With J every account read in the checkout carries it, so the
+  forged record of `scopeglobal` would reach those reads (and `scopefail` would fail them), S1131's probe arms
+  would close on the `nov` of `attr.tree` and never reach the probe, and the arms would lose their power
+  without a failure. QA narrows both modes to a call that names a git directory other than by `-C`, the test
+  that `viewfail` already uses (a `--git-dir` option in either spelling, or `GIT_DIR`; `shim_gd` is set above
+  the modes): a selector change, not a change of assertion.
+- S1131's `probes()` already counts calls on a view (`rr_view_env`); only its comment changes (J6).
+- The explanation of why GC 2 is green (the exit 129 of a `--local --includes` probe, in the `### S1135` entry
+  and in the case) is the old read's: QA restates it (J6, Z14 item 3).
+
+Not asserted: the number or the form of the account reads (the calls are the Developer's, and S1131 counts
+calls on a view only); a typed read that fails (J5); `core.autocrlf` and the four booleans with a forged
+record (the checkout's own git would stop first).
+
+Counterexamples: a reader that tells a scope by probing the others, or by asking about the extension (Wt 1, 3
+and 4); one that splits a value at a newline or a tab (Local 1-3); one that closes on any `nov` (Tree 2b);
+one that loses an included value (Inc 1).
+
+#### J8 — What the Developer builds, round 7, AC consistency, the decisions, effort, the checks
+
+**Developer.** About 15 lines fewer in `role-resources.sh`: one file, one segment [A].
+- `acct_read` is rewritten to J2: the one call into the box file, the loop over its fields, the three causes
+  of `nov`, `ar_scope` always set. The third word of its signature, the `--local` and `--worktree` loop
+  (`:493-499`), the line-parsed branch (`:500-513`) and `acct_wt` (`:476`) go. The check for a control
+  character in the winner (`:514`) stays.
+- `acct_values`: the read of `extensions.worktreeConfig` and its comment (`:533-534`) go, and the call for the
+  four booleans loses its third word (`:541`). Nothing else changes: `attr.tree` still closes on every answer
+  but *unset* (`:537`), and the callers read `ar_st`, `ar_val` and `ar_scope` as before.
+- Hint, not a requirement: with the framing "label NUL value NUL" the loop is `while IFS= read -r -d '' s &&
+  IFS= read -r -d '' v`, a label outside the five is `nov`, and a non-empty `s` after the loop is a record
+  without its value (`nov`). Read the framing from QA's information line first. `read -d ''` reads a value
+  that spans lines exactly; the unscoped branch relies on it already (`:491`).
+- Traps: keep the type option (git types every record, J5) and do not drop it to "fix" a local value; do not
+  read the extension for any purpose; the box file is shared by all reads and each read truncates it.
+- The header comment gains rule J, and the comments at `:472-488` are corrected (J6). CHANGELOG: the #1065
+  entry gains one clause (rule J: the account's values are read once, with git's own label) and its count of
+  rules.
+
+**Review round 7.** The brief is Z9's with these changes. The open slugs are
+`cleanup-scoped-config-splits-multiline-values` and `cleanup-worktree-scope-hidden-by-extension-override`, by
+link to comment 7774782356 and with no summary, and the deferred `cleanup-account-scope-branch-untested` by link
+to comment 7751474078. The links also name this addendum by commit and section. J2 is read first. The Reviewer
+reads `acct_read` for a second form: a use of `--local`, `--worktree` or `extensions.worktreeConfig` in an
+account read, or a split of a record at a byte that a value can hold, is a defect against J2 (class `code`; W1
+item 1 where it reaches a verdict). A path that the direction test of J2 covers is a defect of the build; a
+source that neither J2 nor Z3 covers is placed by Z2's test. W1 items 1 and 3 and W3 are the tiers. The
+security trigger list applies; the untrusted input is not new, since the reads are of the account's own
+configuration and of the reporter's own checkout.
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and `out/issue-1065-body.md` (AC1-AC14). None is
+contradicted or narrowed: J turns two false `due` and one lost account value into `keep ... dirty` or `due`,
+as the account's own git reads the clone, and one over-closure into an open run; it adds no `due` that the
+account's own git does not support. AC10: [V] the `config` of the pipeline clone holds `core.ignorecase =
+true` locally, which the old read and J2 both leave out, so the answer of the live probe of Q10 does not
+change.
+
+**Reserved for the maintainer (OR43): none.** J widens and narrows no residual (J5), decides no security
+trade-off and waives no contract rule. For the maintainer, not a request: round 7 starts a new count. A medium
+finding there about how a scope is told is a defect of the build against J2, not another design question, and
+the alternatives of J4 stay available if a maintainer prefers one.
+
+**Effort.** QA: medium (about ten arms in two existing cases, a one-line shim selector and the text of two
+entries). Developer: small (about 15 lines fewer). Reviewer: medium (J2 and the checks (48)-(50)). Checks
+(OR48) as in Z8: the cases that QA's report names (S1134, S1135, S1131 and S1113), `./check --no-tests`, S1109
+once before the last promotion (a heavy run: the brief names it), and the live probe of Q10 (OR46(a)).
+
+**Falsifying check** (adds to (1)-(47)). The design is wrong if, on fixtures: (48) a clone's verdict, or a
+closure, differs between a run in which the reporter checkout's own local or worktree configuration holds a
+value of one of the nine keys and a run in which it holds none, other than through R18 or a read that fails
+(J2): (a) a local value that holds a newline, `command`, a tab and an absolute path makes a clone read `due`
+while the account's own `git status --porcelain` prints `?? scratch.md` (an ignore file) or ` M crlf.txt` (an
+attributes file), or replaces the account's own value so that a clone reads `keep ... dirty` where its owner's
+git prints nothing (Local 1-3); (b) a value of `config.worktree` is taken for the account's, or replaces it,
+when the account's command scope sets `extensions.worktreeConfig=false` against the repository's `true` (Wt 1,
+3 and 4); (49) the views are closed (`unverifiable:git`, the run `incomplete`) for an `attr.tree` that only the
+reporter checkout's own scopes hold, whatever the bytes of the value: a value that spans lines, a continuation
+that reads as a record, the worktree scope under the command-scope extension value (Tree 2b); or an account's
+`attr.tree` does not close the views because a forged value of the checkout's own sits beside it (the control
+of Tree 2b); (50) a value that the account's own system or global file takes from a file that it includes does
+not reach a view, so that a clone with an untracked file that only that value ignores reads `keep ... dirty`
+where its owner's git prints nothing (Inc 1).
+
+**Violated when** (adds to addenda 1-7 and amendment 1). A clone is removed while the account's own `git
+status` shows a change that its view hid because the reporter took a value of its own checkout's local or
+worktree scope for the account's, by the way that it told the scopes of a value apart; or a view is read, or
+the views are closed, because of such a value.
+
+Early signals: a verdict that changes when the reporter checkout's local configuration gains a value of a key
+that the report reads; an account read of a second form (`--local`, `--worktree` or `extensions.worktreeConfig`
+in `acct_read` or `acct_values`); every clone `unverifiable:git` with no failed probe and no `attr.tree` in any
+scope of the account (a framing that is not the one that J2 assumes: the advice on standard error then names a
+key that the account does not set); a Review round 7 that counts under OR20 on a finding that J2 covers.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
