@@ -64,6 +64,13 @@
 #      3 A view takes each of the four booleans in git's order: the account's command scope first, the clone's own config second and, for core.ignorecase only,
 #        the account's system or global value third. The account's values are read in this checkout, once per run, never through GIT_CONFIG (the legacy variable
 #        that `git config` alone reads, and the account's own git ignores).
+# A108 addendum 8 (Design J), the OR20 step after Review rounds 5 and 6, one more rule:
+#   J  The account's value of a key is read in one form, for all nine keys that the reporter reads from the account (the four of rule Y, attr.tree and the four booleans):
+#      one `git config -z --show-scope [type] --get-all <key>` in this checkout, through agit. Git labels each value that it read with its scope, and the reporter takes
+#      that label as given, telling a scope by no other means: no read with --local or --worktree, no read of extensions.worktreeConfig. The account's value is that of the
+#      last record labeled system, global or command, and its label is the scope that Z11 needs. A record labeled local or worktree is this checkout's own and never counts,
+#      so this checkout's own configuration is invisible to every verdict and closure (the direction test), whatever its value holds. The output is split at NUL only, never
+#      at a byte a value can hold. No value (nov) is exactly: a read that fails, a malformed record, or a winner that holds a control character.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
 # note or an `unverifiable:` reason, and the run ends result=incomplete.
@@ -473,7 +480,7 @@ same_repo() { # clone work tree -> 0 when the clone's own origin (read as data) 
 # The account's value of a key is the one that wins among the scopes system, global and command: the checkout's own local and worktree scope is
 # never a clone owner's. The view always names its ignore file and its attributes file (the account's file F, or an empty one), so its git finds no
 # global file that the reporter did not name. A value that cannot be written exactly gives the empty file, never git's default.
-acct_ign=''; acct_attr=''; acct_attr_known=no; acct_crlf=''; acct_eol=''; acct_wt=''; acct_state=new
+acct_ign=''; acct_attr=''; acct_attr_known=no; acct_crlf=''; acct_eol=''; acct_state=new
 acct_tree=0; acct_cmd=''; acct_ic=''   # rule Z: attr.tree is set in a scope of the account; the config lines of the command-scope booleans; the account's system or global core.ignorecase
 agit() { env -u GIT_CONFIG git -C "$top" "$@"; }   # the account's own reads, in this checkout: the legacy GIT_CONFIG makes `git config` read that one file and no other, and the account's own git ignores it
 exact_path() { # path -> 0 when the reporter can write it into a configuration file exactly: absolute, no control character, no double quote, no backslash
@@ -481,36 +488,28 @@ exact_path() { # path -> 0 when the reporter can write it into a configuration f
   ! has_ctl "$1" || return 1
   case "$1" in *\\*|*\"*) return 1 ;; esac
 }
-acct_read() { # key [git-config-option [scope]] -> $ar_st: unset (no scope of the account sets it), value ($ar_val: the winning value, $ar_scope: its scope when the scope was asked for) or nov (set, but not to a value that is exact)
-  # Only the scopes system, global and command count. The scope of each value is asked for where the checkout's own local or worktree scope sets the
-  # key too, the one case in which the account's value cannot be told by its place, and where the caller needs it (a third word: rule Z asks for the scope of
-  # the four booleans, which the command scope decides). The probe of rule X (config --show-scope on the view) is the one per run that S1131 counts; these
-  # calls run in this checkout, never on a view.
-  local f="$box/acct.v" o rc l s=''
+acct_read() { # key [git-config-option] -> $ar_st: unset (no scope of the account sets it), value ($ar_val: the winning value, $ar_scope: its scope: system, global or command) or nov (see rule J)
+  # Rule J (A108 addendum 8): the one form for every key that the reporter reads from the account. One `git config -z --show-scope` call, in this checkout and
+  # through agit, prints each value that git read as its scope label, a NUL, the value and a NUL (git states the scope: nothing here derives it). The account's
+  # value is the last record labeled system, global or command; a record labeled local or worktree is this checkout's own and never counts, whatever its value holds,
+  # whether extensions.worktreeConfig is on and whatever the command scope says of it. The output is split at NUL only, never at a byte a value can hold. nov is
+  # exactly: the read fails (an exit above 1, a value that does not fit the type), a record is malformed (a label that is none of the five, or no value), or the
+  # winner holds a control character. The probe of rule X (config --show-scope on the view) is the one per run that S1131 counts; these calls run in this
+  # checkout, never on a view.
+  local f="$box/acct.v" rc s='' v
   ar_st='unset'; ar_val=''; ar_scope=''
-  agit config -z ${2:+"$2"} --get-all "$1" > "$f" 2>/dev/null; rc=$?   # NUL after each value: a value that spans lines is read exactly
+  agit config -z --show-scope ${2:+"$2"} --get-all "$1" > "$f" 2>/dev/null; rc=$?
   case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
-  if [ -n "${3:-}" ]; then s=1
-  else
-    for l in --local ${acct_wt:+--worktree}; do   # --includes: a value that a local file includes is local too
-      agit config "$l" --includes --get-all "$1" > /dev/null 2>&1; rc=$?
-      case "$rc" in 0) s=1 ;; 1) ;; *) ar_st=nov; return 0 ;; esac
-    done
-  fi
-  if [ -z "$s" ]; then   # every value is the account's, and the last one wins
-    while IFS= read -r -d '' l; do ar_st=value; ar_val="$l"; done < "$f"
-  else
-    o="$(agit config --show-scope ${2:+"$2"} --get-all "$1" 2>/dev/null; printf 'x%s' "$?")"   # sentinel and status: invariant E
-    rc="${o##*x}"; o="${o%x*}"; o="${o%$'\n'}"   # the here-string below adds the one newline back
-    case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
-    while IFS= read -r l; do
-      case "$l" in
-        system$'\t'*|global$'\t'*|command$'\t'*) ar_st=value; ar_val="${l#*$'\t'}"; ar_scope="${l%%$'\t'*}" ;;   # a later value wins; the command scope is read last
-        local$'\t'*|worktree$'\t'*) ;;   # the reporter checkout's own: no clone's owner reads it
-        *) ar_st=nov; ar_val=''; ar_scope=''; return 0 ;;   # not a scope and a value (a value that spans lines): not exact
-      esac
-    done <<< "$o"
-  fi
+  while IFS= read -r -d '' s; do
+    IFS= read -r -d '' v || { s=x; break; }   # a label without its value (or an unfinished one)
+    case "$s" in
+      system|global|command) ar_st=value; ar_val="$v"; ar_scope="$s" ;;   # a later value wins; the command scope is read last
+      local|worktree) ;;   # the reporter checkout's own: no clone's owner reads it
+      *) s=x; break ;;
+    esac
+    s=''
+  done < "$f"
+  [ -z "$s" ] || { ar_st=nov; ar_val=''; ar_scope=''; return 0; }   # a record that is none of the five, or an unfinished one (s holds what is left)
   [ "$ar_st" != value ] || ! has_ctl "$ar_val" || { ar_st=nov; ar_val=''; ar_scope=''; }
 }
 acct_file() { # key default-name -> $af_path: the account's global file of that kind (F; '' is the empty file); $af_known: yes when the reporter knows exactly which file its owner's git reads (F, or git's default that names no file), else no
@@ -530,15 +529,15 @@ acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_
   local k v
   [ "$acct_state" = new ] || return 0
   acct_state='done'
-  # a worktree scope exists only under extensions.worktreeConfig (git refuses --worktree in a repository with linked worktrees otherwise)
-  [ "$(agit config --type=bool --get extensions.worktreeConfig 2>/dev/null)" != true ] || acct_wt=1
-  # Rule Z point 2: attr.tree in any form (an empty value included), in a scope of the account, closes the views. Found is the test, not a non-empty value; a value
-  # that is set but cannot be read exactly (nov) closes as well: the safe side.
+  # Every read below is rule J's one form (acct_read): the account's value, with git's own label of its scope, and nothing of this checkout's local or worktree scope.
+  # Rule Z point 2: attr.tree in any form (an empty value included), in a scope of the account, closes the views. Found is the test, not a non-empty value. A read that
+  # fails closes too, and so does a value of the account that cannot be read exactly (nov): the reporter cannot show that no scope of the account sets the key, and a
+  # closure is the form that fails closed. A value of scope local or worktree never closes and never makes nov (rule J).
   acct_read attr.tree; [ "$ar_st" = unset ] || acct_tree=1
   # Rule Z point 3 and Z11: the four booleans in git's order. The command scope of the account beats the clone's own value; for core.ignorecase its system or global
   # value is read where the clone's own gives none. A value that is not a boolean, or a read that fails, is no value and no line.
   for k in filemode ignorecase precomposeunicode symlinks; do
-    acct_read "core.$k" --type=bool scope
+    acct_read "core.$k" --type=bool
     case "$ar_st:$ar_val" in value:true|value:false) ;; *) continue ;; esac
     case "$ar_scope" in
       command) acct_cmd="$acct_cmd"$'\t'"$k = $ar_val"$'\n' ;;

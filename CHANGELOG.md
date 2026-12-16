@@ -29,7 +29,7 @@ point.
   clone, as `role-clone:<check>`), keeps the record of a removed worktree
   valid when a `resource-removed:` line names it, and prints `evidence`,
   `at-stake` and `suggest` lines for what is not recorded or was closed
-  without a merge. Eleven rules hold it together. Git runs with a repository's own
+  without a merge. Twelve rules hold it together. Git runs with a repository's own
   configuration only in the checkout the report runs in and its linked
   worktrees: every other repository (a recorded clone, a clone under `--scan`,
   a role clone) is read through a view the report builds in its own box, and a
@@ -60,7 +60,12 @@ point.
   `core.precomposeunicode`, `core.symlinks`) are read in git's order: the
   account's command scope, then the clone's own value and, for
   `core.ignorecase`, the account's system or global value. The account's
-  values are read without the legacy `GIT_CONFIG`, which its own git ignores.
+  values are read without the legacy `GIT_CONFIG`, which its own git ignores,
+  and once, in one form (rule J): one `git config -z --show-scope` call per key
+  in the checkout the report runs in, split only at NUL, whose last record
+  labeled `system`, `global` or `command` is the account's value and its label
+  the scope, so that the checkout's own local and worktree configuration, a
+  value that spans lines included, is invisible to every verdict.
   A commit that any ref of a clone
   holds counts as work, a tag, a note or a ref of a tool's own invention
   included, except a
