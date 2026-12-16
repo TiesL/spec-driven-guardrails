@@ -452,7 +452,7 @@ def session_end(session, creds, home, issue, scan, events):
     whatever an earlier one did, each failure an event and not an exception:
     1. the session copy (Codex auth.json, Claude .credentials.json) is read and added to `scan`, the scan set of
        the process that ran it (amendment 4 P2), only if it is a regular file (`_read_session_copy`, Z1); a
-       link is not read; any other type, or a read that fails, is `unread`;
+       link is not read and is `link` (amendment 11 B13); any other type, or a read that fails, is `unread`;
     2. Codex only: a valid login that differs from the store's goes back into the store through copy_back;
        if that fails, the role `codex-auth` gets `copy-back-failed`;
     3. the copy is deleted (`_remove_session_file`, both runtimes); a deletion refused twice is `left`. A
@@ -471,6 +471,9 @@ def session_end(session, creds, home, issue, scan, events):
         data = None
         try:
             data = _read_session_copy(path)
+            if data is None:
+                # A107 addendum 5 amendment 11 B13 (amendment 10 Z1 as corrected): a link is not read; event `link`.
+                events.append((role, "link"))
         except OSError:
             events.append((role, "unread"))
         if data is not None:

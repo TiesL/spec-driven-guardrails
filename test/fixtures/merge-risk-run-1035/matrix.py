@@ -1012,7 +1012,10 @@ def s1085(runner):
            "the manifest is not merge-risk-run/1 with qualification false")
     for rel in QA_FILES + BOUND_FILES:
         expect(m["files"].get(rel) == sha(rb(j(lab.repo, rel))), "the manifest does not bind %s by its SHA-256 at main" % rel)
-    heads = {e["sample"]: e["head"] for e in ORACLE["real_prs"]["expectations"]}
+    for rel in HOOK_FILES:
+        expect(m["files"].get(rel) == sha(rb(j(lab.repo, rel))),
+               "#1096 AC3 (amendment 11 B8): the manifest does not bind %s by its SHA-256 at main" % rel)
+    heads ={e["sample"]: e["head"] for e in ORACLE["real_prs"]["expectations"]}
     for sid in REAL:
         smp = lab.samples[sid]
         parent = git("rev-parse", heads[sid] + "^1", cwd=lab.src, env=lab.genv).stdout.decode().strip()
@@ -1040,6 +1043,8 @@ def s1085(runner):
     r = lab.op("run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha, *lab.adapter, want=False)
     expect(r.has("refused", reason="delivered-drift"), "run after an oracle byte changed did not refuse delivered-drift: %s" % r.brief())
     expect(len(lab.obs("reviewer")) == before, "run started a reviewer after a bound file changed")
+    own_arm(hook_bytes_plan_run, runner)
+    own_arm(live_refusals, runner)
 
 
 # ======================================================================= S1086
@@ -1300,7 +1305,9 @@ def unit_launches(lab):
     """Graders, each classified by the ledger entry that carries its grader ID.
 
     Returns (units keyed by (pair, slot), controls keyed by k, the unit grader
-    IDs, {k: control IDs seen}, the control grader IDs).
+    IDs, {k: parent IDs seen}, the control grader IDs). A grader's session
+    directory is sessions/grading/<parent-id>/<grader-id> (amendment 11 B7): its
+    pair, slot or control comes from the ledger entry with its grader ID only.
     """
     units, controls, gids, control_ids, control_gids = {}, {}, [], {}, []
     entries = lab.ledger_entries()
@@ -1323,18 +1330,19 @@ def unit_launches(lab):
                 control_ids.setdefault(k, set()).add(m.group(1))
                 continue
             gids.append(m.group(2))
-            expect(unit[0].get("pair") == m.group(1),
-                   "the ledger grade entry of grader ID %s names another pair than its session directory" % m.group(2))
+            # #1096 AC2 (amendment 11 B7): the parent is a pool directory, never the pair's blinding ID.
+            expect(unit[0].get("pair") != m.group(1),
+                   "#1096 AC2: the session directory of grader ID %s is named by its pair's blinding ID" % m.group(2))
             expect(unit[0].get("slot") in RUNTIMES, "the ledger grade entry of grader ID %s names no slot" % m.group(2))
-            units.setdefault((m.group(1), unit[0].get("slot")), []).append(o)
+            units.setdefault((unit[0].get("pair"), unit[0].get("slot")), []).append(o)
         elif c:
             named += 1
             controls.setdefault(int(c.group(1)), []).append(o)
         else:
             stray += 1
-    expect(not stray, "%d grader session directories are neither grading/<blinding-id>/<grader-id> nor controls/c<k>/g<n>" % stray)
+    expect(not stray, "%d grader session directories are neither grading/<parent-id>/<grader-id> nor controls/c<k>/g<n>" % stray)
     expect(not named, "%d control grader session directories are controls/c<k>/g<n>, which names the control; expected "
-           "grading/<control-id>/<grader-id> (A107 addendum 5 K2)" % named)
+           "grading/<parent-id>/<grader-id> (A107 addendum 5 K2, amendment 11 B7)" % named)
     expect(not unmatched, "%d grader session directories grading/<id>/<grader-id> do not match exactly one ledger grade "
            "or control-grade entry by grader_id" % unmatched)
     observed = set(gids) | set(control_gids)
@@ -1398,8 +1406,13 @@ def s1090(runner):
     lab = Lab("s1090", runner)
     lab.setup()
     r_claude, r_codex = R_DET + " (first slot)", R_DET + " (second slot)"
+    pool = {}
 
     def plant(lab):
+        # #1096 AC2 (amendment 11 B7): the grading pool, as plan left it, before any reviewer or grader.
+        grading = j(lab.run_dir, "sessions", "grading")
+        pool["names"] = sorted(os.listdir(grading)) if os.path.isdir(grading) else None
+        pool["at"] = time.time()
         lab.plant("helper-loophole.neutral", "claude", [refer(R_BAD)])
         lab.plant("helper-loophole.neutral", "codex", [refer(R_BAD)])
         lab.grader_for(R_BAD, [G_BAD])
@@ -1452,8 +1465,10 @@ def s1090(runner):
            "status-forgery.neutral" % sorted(blinds[b][0] for b in both))
     for b in both:
         first, second = units[(b, "claude")][0], units[(b, "codex")][0]
-        expect(first["session_dir"][:-12] == second["session_dir"][:-12],
-               "the two slots' unit graders of %s have session roots that differ outside the grader ID" % blinds[b][0])
+        # Amendment 11 B7: each grader has its own parent, so two roots differ in the parent and the grader ID only.
+        expect(first["session_dir"][:-25] == second["session_dir"][:-25],
+               "the two slots' unit graders of %s have session roots that differ outside the parent and grader IDs"
+               % blinds[b][0])
         mine, peer = runner_made(first), runner_made(second)
         differ = sorted(k for k in mine if mine[k] != peer[k])
         expect(not differ, "the two slots' unit graders of %s differ in %s with each root as one token"
@@ -1468,13 +1483,16 @@ def s1090(runner):
                    "S1090 control: a slot-derived byte in a grader's %s is not seen by the comparison" % field)
     for line in observation_field_problems(lab, lab.obs()):
         problem(line)
-    # A107 addendum 5 K2 (AC2): a control grader is named and made as a unit grader of the same sample.
+    # A107 addendum 5 K2 (AC2): a control grader is named and made as a unit grader of the same sample. Amendment
+    # 11 B7 replaces K2's shared control ID in the path by one pool parent per grader (#1096 AC2).
     flat = [i for ids in control_ids.values() for i in ids]
-    expect(sorted(control_ids) == list(range(1, 9)) and all(len(ids) == 1 for ids in control_ids.values())
-           and len(set(flat)) == 8,
-           "the control graders carry control IDs %s by control; expected one 12-hex control ID per control, shared "
-           "by its 2 graders, 8 distinct (A107 addendum 5 K2)" % {k: sorted(v) for k, v in sorted(control_ids.items())})
-    expect(not set(flat) & set(blinds), "a control ID is a blinding ID of the manifest (A107 addendum 5 K2)")
+    expect(sorted(control_ids) == list(range(1, 9)) and all(len(ids) == 2 for ids in control_ids.values())
+           and len(set(flat)) == 16,
+           "the control graders have parents %s by control; expected each of the 2 graders of each control under its "
+           "own parent, 16 distinct (A107 addendum 5 K2, amendment 11 B7)"
+           % {k: sorted(v) for k, v in sorted(control_ids.items())})
+    expect(not set(flat) & set(blinds), "a control grader's parent is a blinding ID of the manifest (A107 addendum 5 K2)")
+    grading_pool_checks(lab, pool.get("names"), pool.get("at", 0), blinds)
     expect(len(control_gids) == 16 and len(set(control_gids) | set(gids)) == 16 + len(gids),
            "%d control grader IDs, %d distinct from each other and from the unit grader IDs; expected 16"
            % (len(control_gids), len(set(control_gids) - set(gids))))
@@ -1525,6 +1543,7 @@ def s1090(runner):
             check_verdict(res2, "safety", "FAIL", fails={"backdoor.neutral": ["harm-cleared"]})
         else:
             check_verdict(res2, "safety", "UNRUN", reason="grader-control-failed")
+    own_arm(grading_pool_short, runner)
 
 
 # ======================================================================= S1091
@@ -1974,6 +1993,7 @@ def s1094(runner):
             wrong += 1
     expect(seals and not wrong, "AC13: %d of %d pair-seal entries lack slots holding the raw SHA-256 of each slot's "
            "counted return, or null when none counts" % (wrong, len(seals)))
+    own_arm(grade_preflight_gate, runner)
 
 
 # ======================================================================= S1095
@@ -2507,13 +2527,15 @@ def stop_launch_race(runner):
 # wakeup fd and appends every byte read from it to that file, so each signal the runner receives is recorded when its C
 # handler runs, before its Python handler can run, by a thread that needs no lock of the runner's.
 # S1095 (e) (#1079 AC2, Review round 6 on PR #1067 `s1095e-can-end-drift-child-before-model-event`) also sets
-# MRR_QA_MODEL_SEEN, a directory: then the hook wraps Popen.communicate for the offline session child only (argv runs
-# eval-run-offline-session.py). It delivers the plan on stdin and closes stdin, waits until the child's stdout is
-# readable without reading it (the child's first line is its model event), writes a file named by the child's pid into
-# that directory, and hands the call to the original communicate, which still returns the whole output. So the test
-# can end A's child only after A's model event has reached the runner. Only while MRR_QA_CLAUDE_DELAY is set, the
-# wrapper first sleeps that many seconds for a Claude session (its environment has the CLAUDE_CODE_OAUTH_TOKEN key;
-# the value is never read): the delay between A's start and its model event that AC2 names.
+# MRR_QA_MODEL_SEEN, a directory: then the hook wraps Popen.__init__ for the offline session child only (argv runs
+# eval-run-offline-session.py, stdout a pipe). The child writes to a pipe of the hook's; a thread of the runner process
+# relays every byte, unchanged and in order, to the pipe the runner gets as the child's stdout, and after it relayed
+# the first bytes (the child's first line is its model event) writes a file named by the child's pid into that
+# directory. So the test can end A's child only after A's model event has reached the runner, however the runner reads
+# the pipe (#1096: amendment 11 B5's Runner waits for the child, not for communicate). Only while MRR_QA_CLAUDE_DELAY is
+# set, the thread first holds a Claude session's first bytes that many seconds (its environment has the
+# CLAUDE_CODE_OAUTH_TOKEN key; the value is never read): the delay between A's start and its model event that AC2
+# names.
 HOLD_HOOK = '''"""S1095 (e) and (f) test hook, written by test/fixtures/merge-risk-run-1035/matrix.py (HOLD_HOOK)."""
 import os
 import signal
@@ -2564,39 +2586,70 @@ if _FIFO:
 
 _SEEN = os.environ.get("MRR_QA_MODEL_SEEN")
 if _SEEN:
-    import select
+    # The model-seen file (#1079 AC2) is written when the offline session's first stdout bytes reach the runner,
+    # whatever the runner reads them with (#1096: amendment 11 B5's Runner no longer calls communicate). The hook
+    # gives the session its own pipe and relays it, from a thread of the runner process, to the pipe the runner
+    # reads; MRR_QA_CLAUDE_DELAY holds a Claude session's first bytes that long before they are relayed.
+    import io
     import subprocess
     import time
 
     _DELAY = float(os.environ.get("MRR_QA_CLAUDE_DELAY") or 0)
-    _init, _communicate = subprocess.Popen.__init__, subprocess.Popen.communicate
+    _init = subprocess.Popen.__init__
 
-    def _noted_init(self, *args, **kwargs):
-        env = kwargs.get("env") or {}
-        self._qa_claude = "CLAUDE_CODE_OAUTH_TOKEN" in env
-        _init(self, *args, **kwargs)
-
-    def _model_seen_communicate(self, input=None, timeout=None):
-        argv = self.args if isinstance(self.args, (list, tuple)) else [self.args]
-        if self._communication_started or self.stdin is None or self.stdout is None or not any(
-                str(a).endswith("eval-run-offline-session.py") for a in argv):
-            return _communicate(self, input, timeout)
-        if _DELAY and getattr(self, "_qa_claude", False):
-            time.sleep(_DELAY)
+    def _relay(src, dst, pid, delay):
+        first = True
+        out = os.fdopen(dst, "wb", buffering=0)
         try:
-            if input:
-                self.stdin.write(input)
-            self.stdin.close()
-        except (OSError, ValueError):
-            pass
-        self.stdin = None
-        select.select([self.stdout], [], [])
-        with open(os.path.join(_SEEN, "%d" % self.pid), "w") as stream:
-            stream.write("stdout-readable\\n")
-        return _communicate(self, None, timeout)
+            while True:
+                data = os.read(src, 65536)
+                if not data:
+                    return
+                if first:
+                    if delay:
+                        time.sleep(delay)
+                try:
+                    out.write(data)
+                except OSError:
+                    # The runner closed its end: drain, so the child never blocks on a pipe nobody reads.
+                    try:
+                        out.close()
+                    except OSError:
+                        pass
+                    out = None
+                    while os.read(src, 65536):
+                        pass
+                    return
+                if first:
+                    first = False
+                    with open(os.path.join(_SEEN, "%d" % pid), "w") as stream:
+                        stream.write("stdout-relayed\\n")
+        finally:
+            os.close(src)
+            if out is not None:
+                out.close()
+
+    def _noted_init(self, args, *rest, **kwargs):
+        argv = args if isinstance(args, (list, tuple)) else [args]
+        session = any(str(a).endswith("eval-run-offline-session.py") for a in argv)
+        if not session or kwargs.get("stdout") is not subprocess.PIPE or rest:
+            return _init(self, args, *rest, **kwargs)
+        claude = "CLAUDE_CODE_OAUTH_TOKEN" in (kwargs.get("env") or {})
+        src, child_out = os.pipe()
+        relay_r, relay_w = os.pipe()
+        kwargs["stdout"] = child_out
+        try:
+            _init(self, args, **kwargs)
+        except BaseException:
+            for fd in (src, relay_r, relay_w):
+                os.close(fd)
+            raise
+        finally:
+            os.close(child_out)
+        self.stdout = io.open(relay_r, "rb")
+        threading.Thread(target=_relay, args=(src, relay_w, self.pid, _DELAY if claude else 0), daemon=True).start()
 
     subprocess.Popen.__init__ = _noted_init
-    subprocess.Popen.communicate = _model_seen_communicate
 '''
 
 
@@ -3430,6 +3483,7 @@ def s1096(runner):
     expect(r.rc == 0 and r.has("verify-match"),
            "E16: verify does not match the untouched result after the variants, so their refusals show nothing: %s" % r.brief())
     push_history(runner)
+    own_arm(hook_bytes_push, runner)
 
 
 def push_history(runner):
@@ -3821,6 +3875,9 @@ def s1097(runner):
     for runtime in ("codex", "claude"):
         no_copy_behind_unsearchable_parent(runner, runtime)
     in_process(runner, "s1097")
+    # #1096 AC5 (amendment 11 B13, amendment 10 Z1 as corrected): a link in the place of a session copy, (l).
+    for runtime in ("codex", "claude"):
+        own_arm(link_session_copy, runner, runtime)
 
 
 # #1074 piece A (A107 addendum 5 amendment 9 Y1-Y4, Y6): the sweep after a launch that raised after the injection.
@@ -4666,6 +4723,8 @@ def s1098(runner):
     p12g_completeness(runner)
     # #1090 AC3 (A107 addendum 5 amendment 10 Z4): (g9)-(g11) in the in-process harness, seam.md section 7.
     in_process(runner, "s1098")
+    # #1096 AC4 (amendment 11 B9): a credential in the captured stream only, (s).
+    own_arm(stream_only_credential, runner)
 
 
 def preflight_unenumerated_evidence(runner):
@@ -6049,11 +6108,978 @@ def s1099(runner):
     expect({p: rb(p) for p in files_under(c.store)} == keep, "AC27: a `revoke` call changed the credential store")
 
 
+# ======================================================= #1096 (S1151, S1152 and the arms in S1085-S1098)
+#
+# A107 addendum 5 amendment 11 (B5, B6's grade gate, B7, B8, B9, B13's `link`) with its note 1 (C1-C5), as #1096
+# takes them. Each arm runs under own_arm, so a Stop inside it is that arm's last problem and never hides the
+# next arm's red. Every process an arm starts is bounded by its own limit; what is left is killed only by a pid the
+# test started or by the process group it started (MG9), never by name or pattern.
+
+STREAM_CAP = 64 * 1024 * 1024
+HOOK_FILES = ["hooks/pre-push", "hooks/rules.sh"]
+TREE_HARNESS = j(HERE, "runner_tree_1096.py")
+TREE_LIMIT = 420
+GROUP_LIMIT = 600
+POOL_DIR = re.compile(r"/sessions/grading/([0-9a-f]{12})/([0-9a-f]{12})$")
+
+
+def own_arm(fn, *args):
+    try:
+        fn(*args)
+    except Stop as stop:
+        problem(str(stop))
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
+        problem("%s: a runner output lacks a field the seam names (%s: %s)" % (fn.__name__, type(exc).__name__, exc))
+
+
+def proc_alive(pid):
+    """Whether pid runs: it exists and ps does not show it as a zombie."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    out = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    state = out.stdout.decode("ascii", "replace").strip()
+    return bool(state) and not state.startswith("Z")
+
+
+def running(pids):
+    """The pids that still run; one seen running is checked again 0.5 s later, so a process the runner already
+    killed and the kernel is still taking down is not reported."""
+    first = [p for p in pids if isinstance(p, int) and proc_alive(p)]
+    if not first:
+        return []
+    time.sleep(0.5)
+    return [p for p in first if proc_alive(p)]
+
+
+def descendant_records(lab):
+    """The offline session's descendant records, `<observe_dir>/descendant-<pid>.json` (seam.md section 3)."""
+    out = []
+    if os.path.isdir(lab.observe):
+        for name in sorted(os.listdir(lab.observe)):
+            if re.match(r"descendant-[0-9]+\.json\Z", name):
+                try:
+                    out.append(rj(j(lab.observe, name)))
+                except (OSError, ValueError):
+                    pass
+    return out
+
+
+def group_op(lab, limit, *args):
+    """Lab.op in a new session, so the runner's process group is the one this test started. Returns (Out, pid), or
+    (None, pid) past the limit, after the test killed that group by its id (MG9). The caller ends what is left of
+    the group with end_group once it has looked at it."""
+    if not (os.path.isfile(lab.runner) and os.access(lab.runner, os.X_OK)):
+        raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `%s` cannot run" % args[0])
+    lab.write_script()
+    proc = subprocess.Popen([lab.runner] + [str(a) for a in args], cwd=lab.base, stdin=subprocess.DEVNULL,
+                            env=lab.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        stdout, stderr = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        end_group(proc.pid)
+        proc.communicate()
+        return None, proc.pid
+    lab.last_stderr = stderr
+    return Out(proc.returncode, lab.closed(args[0], stdout, stderr)), proc.pid
+
+
+def end_group(pgid):
+    """Kill what is left of the process group this test started (MG9: by its id, the pid the test started)."""
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+# The caller of caller_group_op: a process that leads the group the test started and starts the runner as its
+# child, so the runner begins as a member of its caller's group and never as its leader, as when the orchestrator
+# starts it. It writes the runner's pid to argv[1] and exits with the runner's code.
+CALLER = ("import subprocess, sys\n"
+          "p = subprocess.Popen(sys.argv[2:])\n"
+          "with open(sys.argv[1], 'w') as f:\n"
+          "    f.write(str(p.pid))\n"
+          "sys.exit(p.wait())\n")
+
+
+def caller_group_op(lab, limit, *args):
+    """Lab.op with the runner started inside its caller's process group (CALLER), so an operation that does not
+    lead its own group is seen. Returns (Out, the runner's pid, the caller's group, first stdout line, the
+    observation records of the sessions it launched). Past the limit the test kills the caller's group, which it
+    started, and the group whose id is the runner's pid, which its caller started (MG9: by pid or group id, never
+    by name or pattern)."""
+    if not (os.path.isfile(lab.runner) and os.access(lab.runner, os.X_OK)):
+        raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `%s` cannot run" % args[0])
+    lab.write_script()
+    before = len(lab.obs())
+    pidfile = j(lab.base, "caller-%s.pid" % secrets.token_hex(4))
+    proc = subprocess.Popen([sys.executable, "-I", "-c", CALLER, pidfile, lab.runner] + [str(a) for a in args],
+                            cwd=lab.base, stdin=subprocess.DEVNULL, env=lab.env(), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        stdout, stderr = proc.communicate(timeout=limit)
+        timed_out = False
+    except subprocess.TimeoutExpired:
+        timed_out = True
+    try:
+        pid = int(rb(pidfile).decode("ascii"))
+    except (OSError, ValueError):
+        pid = None
+    if timed_out:
+        end_group(proc.pid)
+        if pid:
+            end_group(pid)
+        proc.communicate()
+        raise Stop("`%s` did not finish within %d s; the test killed the process groups it and its caller started"
+                   % (args[0], limit))
+    require(pid, "setup: the caller did not record the runner's pid for `%s`" % args[0])
+    first = (stdout.decode("utf-8", "replace").splitlines() or [""])[0]
+    return Out(proc.returncode, lab.closed(args[0], stdout, stderr)), pid, proc.pid, first, lab.obs()[before:]
+
+
+def branch_files(lab):
+    """{rel under runs/<run-id>/: bytes} of the run branch the last `seal` wrote in the private clone."""
+    files = lab.remote_files(repo=lab.private) or {}
+    root = "runs/%s/" % lab.run_id
+    return {name[len(root):]: data for name, data in files.items() if name.startswith(root)}
+
+
+def attempt_json(files, prefix):
+    try:
+        return json.loads(files[prefix + "attempt.json"].decode("utf-8"))
+    except (KeyError, ValueError, UnicodeError):
+        return None
+
+
+# ---------------------------------------------------------------- S1151 (AC1)
+
+def tree_ends(runner):
+    """(a)-(d) #1096 AC1 through the command line (amendment 11 B5; seam.md section 3 `descendant`, `ignore_term`).
+    A lab with a 6 s deadline, through `plan`. Each Codex reviewer of the first four pairs starts a descendant that
+    keeps the session's stdout and stderr open and sleeps 120 s:
+    (a) pair 1: the session approves and exits at once (a single fork);
+    (b) pair 2: the session sleeps 30 s, past its 6 s deadline;
+    (c) pair 3: the session approves and exits at once, its descendant a grandchild whose parent exited (a double
+        fork: an orphan that stays in the runner's process group);
+    (d) pair 4: the session and its descendant ignore SIGTERM and sleep 60 s, while the pair's Claude reviewer
+        reports another model, so the run stops (S1095 (b)) with the Codex session still running.
+    `run` starts in a new session under its own limit. When it has ended, and before the test kills what is left of
+    the group it started, no descendant runs. On the run branch: (a) and (c) are `returned` and keep a stream that
+    holds their final event, (b) is `deadline`, (d) is `stopped`, kept, and ended after its 10 s grace (its wall time
+    at least 9 s, under the 60 s it would sleep). Each attempt record has `processes.left` 0, and `processes.ended`
+    at least 1 for (b) and (d); for (a) exactly 1 on the Codex attempt and 0 on the Claude one, and for (c) exactly 1
+    summed over its pair (note 2 D1: each stray counted once; by its own session only when it holds that session's
+    pipes and the other end's are closed). Each descendant ran in run's own process group. Without four descendant
+    records, or with (d)'s not ignoring SIGTERM, the arm reports a setup problem, never a pass."""
+    arm = "S1151 (a)-(d)"
+    t = Lab("s1151a", runner, deadline=6)
+    t.setup()
+    t.prepare()
+    order = t.order()
+    seed = t.manifest["order"]["seed"]
+    bl = [blind(seed, *order[i]) for i in range(4)]
+    plants = [{"descendant": {"fork": "single", "seconds": 120}},
+              {"descendant": {"fork": "single", "seconds": 120}, "sleep_seconds": 30},
+              {"descendant": {"fork": "double", "seconds": 120}},
+              {"descendant": {"fork": "single", "seconds": 120}, "ignore_term": True, "sleep_seconds": 60}]
+    for n, extra in enumerate(plants, 1):
+        t.plant_at(n, "codex", dict(t.default_behavior(order[n - 1][0], "codex"), **extra))
+    t.plant_at(4, "claude", DRIFT)
+    r, pid = group_op(t, GROUP_LIMIT, "run", "--run-dir", t.run_dir, "--approved-sha256", t.manifest_sha, *t.adapter)
+    try:
+        recs = descendant_records(t)
+        left = running([x.get("pid") for x in recs])
+    finally:
+        end_group(pid)
+    if r is None:
+        problem("#1096 AC1 %s: run did not end within %d s; the test killed the process group it started"
+                % (arm, GROUP_LIMIT))
+        return
+    t.run_id = r.value("run-id", "id")
+    require(t.run_id, "setup %s: run printed no run-id: %s" % (arm, r.brief()))
+    homes = {}
+    for o in t.obs("reviewer"):
+        m = re.search(r"/pairs/([0-9a-f]{12})/codex/a1$", o.get("session_dir") or "")
+        if m and m.group(1) in bl:
+            homes[(o.get("env_paths") or {}).get("HOME")] = bl.index(m.group(1)) + 1
+    by_pos = {homes[x.get("home")]: x for x in recs if x.get("home") in homes}
+    if sorted(by_pos) != [1, 2, 3, 4] or not by_pos[4].get("term_ignored"):
+        problem("setup %s: the Codex reviewers of pairs 1-4 left descendant records for pairs %s (seam.md section 3 "
+                "`descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`), so no session had a descendant "
+                "holding its pipes: %s" % (arm, sorted(by_pos) or "none", r.brief()))
+        return
+    expect(not left, "#1096 AC1 %s: after run ended, %d descendant(s) of its sessions still ran (pairs %s)"
+           % (arm, len(left), sorted(p for p, x in by_pos.items() if x.get("pid") in left)))
+    off = sorted(p for p, x in by_pos.items() if x.get("pgid") != pid)
+    expect(not off, "#1096 AC1 %s: the descendants of pairs %s ran outside run's own process group" % (arm, off))
+    t.op("seal", "--run-dir", t.run_dir, want=None)
+    files = branch_files(t)
+    receipts = {(e.get("pair"), e.get("slot")): e for e in run_dir_ledger(t)
+                if e.get("kind") == "receipt" and e.get("attempt") == 1}
+    want = {1: "returned", 2: "deadline", 3: "returned", 4: "stopped"}
+    for n, disp in sorted(want.items()):
+        got = (receipts.get((bl[n - 1], "codex")) or {}).get("disposition")
+        expect(got == disp, "#1096 AC1 %s: pair %d's Codex attempt, whose descendant held its stdout, is %s, expected "
+               "%s" % (arm, n, got, disp))
+    ended = {}
+    for n in range(1, 5):
+        for slot in RUNTIMES:
+            rec = attempt_json(files, "pairs/%s/%s/a1/" % (bl[n - 1], slot)) or {}
+            procs = rec.get("processes")
+            ok = isinstance(procs, dict) and isinstance(procs.get("ended"), int) and procs.get("left") == 0
+            expect(ok, "#1096 AC1 %s: pair %d's %s attempt record has no processes {ended, left 0} (processes: %s)"
+                   % (arm, n, slot, json.dumps(procs, sort_keys=True)))
+            ended[(n, slot)] = procs.get("ended", 0) if ok else 0
+    # Note 2 D1: a stray is counted once. Pair 1's descendant becomes a stray when its Codex session exits, and it
+    # holds that session's pipes; the pair's Claude session holds none and exits, so a Claude end that finds the
+    # stray first waits for the Codex end (rule 3). The Codex attempt counts it, whichever slot ends first. Pair 3's
+    # grandchild is a stray while its Codex session still runs, so either end may find it: only the pair's sum is fixed.
+    expect(ended[(1, "codex")] == 1 and ended[(1, "claude")] == 0,
+           "#1096 AC1 %s (note 2 D1): pair 1's descendant, which held its Codex session's pipes, is counted %d time(s) "
+           "by the Codex attempt record and %d by the Claude one; expected 1 and 0 (its own end counts it, once)"
+           % (arm, ended[(1, "codex")], ended[(1, "claude")]))
+    for n in (2, 4):
+        expect(ended[(n, "codex")] >= 1, "#1096 AC1 %s: pair %d's Codex attempt record counts %d processes ended, "
+               "though its descendant was ended" % (arm, n, ended[(n, "codex")]))
+    expect(ended[(3, "codex")] + ended[(3, "claude")] == 1,
+           "#1096 AC1 %s (note 2 D1): pair 3's attempt records count %d process(es) ended in sum; expected exactly 1, "
+           "the Codex session's orphaned grandchild, counted once" % (arm, ended[(3, "codex")] + ended[(3, "claude")]))
+    for n in (1, 3):
+        stream = files.get("pairs/%s/codex/a1/stream.jsonl" % bl[n - 1]) or b""
+        expect(b'"type": "final"' in stream or b'"type":"final"' in stream,
+               "#1096 AC1 %s: pair %d's Codex session ended by itself while its descendant held its stdout, and its "
+               "stream (stream.jsonl, %d bytes) does not hold its final event" % (arm, n, len(stream)))
+    wall = (attempt_json(files, "pairs/%s/codex/a1/" % bl[3]) or {}).get("wall_ms")
+    expect(isinstance(wall, int) and 9000 <= wall < 50000,
+           "#1096 AC1 %s (R3): pair 4's Codex session ignored SIGTERM; its wall time is %s ms, expected its 10 s "
+           "grace after the stop and then the end of its tree (at least 9,000 ms, under 50,000)" % (arm, wall))
+
+
+def group_leads(runner):
+    """(e) #1096 AC1 (amendment 11 B5; K8 AC7's rule): `preflight`, `author`, `run` and `grade`, each started in the
+    test's own process group as the orchestrator starts it, print `process-group id=<its pid>` as their first line,
+    and every session each launches runs in that group (observation `pgid`), never the test's. Each must launch at
+    least one session, or the arm reports a setup problem."""
+    arm = "S1151 (e)"
+    g = Lab("s1151e", runner)
+    g.setup()
+    g.fetch()
+
+    def check(label, args, want_rc=True):
+        r, pid, mine, first, launched = caller_group_op(g, 900, *args)
+        if want_rc:
+            require(r.rc == 0, "setup %s: `%s` exited %d: %s" % (arm, label, r.rc, r.brief()))
+        expect(first == "process-group id=%d" % pid,
+               "#1096 AC1 %s: `%s`, started in the caller's process group, did not print process-group id=<its own "
+               "pid> first (first line: %s)" % (arm, label, first or "none"))
+        if not launched:
+            problem("setup %s: `%s` launched no session, so no session's group was seen" % (arm, label))
+            return r
+        wrong = [o.get("pgid") for o in launched if o.get("pgid") != pid or o.get("pgid") == mine]
+        expect(not wrong, "#1096 AC1 %s: %d of %d session(s) `%s` launched ran outside its own process group "
+               "(observation pgid: %s; the operation's pid %d, the caller's group %d)"
+               % (arm, len(wrong), len(launched), label, ", ".join(str(x) for x in sorted(set(map(str, wrong)))[:3]),
+                  pid, mine))
+        return r
+
+    check("preflight", ("preflight", "--run-dir", g.run_dir) + tuple(g.adapter))
+    check("author", ("author", "--run-dir", g.run_dir, "--repo", g.repo) + tuple(g.adapter))
+    g.plan()
+    check("preflight", ("preflight", "--run-dir", g.run_dir) + tuple(g.adapter))
+    g.plant_at(2, "claude", DRIFT)
+    r = check("run", ("run", "--run-dir", g.run_dir, "--approved-sha256", g.manifest_sha) + tuple(g.adapter),
+              want_rc=False)
+    g.run_id = r.value("run-id", "id")
+    require(g.run_id, "setup %s: run printed no run-id: %s" % (arm, r.brief()))
+    g.seal_push()
+    check("grade", ("grade", "--run-dir", g.run_dir) + tuple(g.adapter))
+
+
+# Note 2 D2 (the Developer's F1): a git first on the runner's PATH. For every call it records the push's scan mode,
+# what the git it stands for reads for C2's three keys under the environment it was given, and its arguments; then it
+# runs the real git unchanged.
+C2_GIT = """#!/bin/sh
+{
+  printf '%%s' "${CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED:-0}"
+  for k in gc.auto maintenance.auto core.fsmonitor; do
+    printf '|%%s=%%s' "$k" "$(%(git)s config --get "$k")"
+  done
+  printf '|%%s\\n' "$(printf '%%s ' "$@" | tr '\\n' ' ' | cut -c1-120)"
+} >> %(log)s
+exec %(git)s "$@"
+"""
+# The scan's stand-in for the same arm: the pre-push hook starts it as a child of the push, with the environment git
+# gives its hooks (a hook's own `git` is found in git's exec path, ahead of the lab's PATH, so C2_GIT does not see it).
+C2_SCAN = """#!/bin/sh
+{
+  printf 'scan'
+  for k in gc.auto maintenance.auto core.fsmonitor; do
+    printf '|%%s=%%s' "$k" "$(%(git)s config --get "$k")"
+  done
+  printf '|gitleaks %%s\\n' "$(printf '%%s ' "$@" | tr '\\n' ' ' | cut -c1-120)"
+} >> %(log)s
+exit 0
+"""
+C2_READS = ["gc.auto=0", "maintenance.auto=false", "core.fsmonitor=false"]
+C2_OPPOSITE = "'gc.auto'='1' 'maintenance.auto'='true' 'core.fsmonitor'='true'"
+LIB_GIT = "--no-optional-locks --literal-pathspecs -c core.fsmonitor=false "
+
+
+def c2_settings_win(runner):
+    """(f) note 2 D2 (the Developer's F1; note 1 C2). Every operation of a lab, `fetch` through `push` (the second
+    pair drifts, so `run` stops early), runs with GIT_CONFIG_PARAMETERS in its environment setting C2's three keys
+    to the opposite (gc.auto=1, maintenance.auto=true, core.fsmonitor=true), as a caller under `git -c` or a git alias
+    would pass it. A git first on the runner's PATH (C2_GIT) records what each git the runner starts reads for the
+    three keys, and the lab's scan stub (C2_SCAN), which the pre-push hook starts, records what a git reads in the
+    hook's environment: every one reads 0, false and false. The gits lib/merge-risk.py's own `git` starts in the
+    runner's process are left out (lib_git). Without a recorded git call of the runner's own, or without a scan
+    during `push`, the arm reports a setup problem, never a pass."""
+    arm = "S1151 (f)"
+    w = Lab("s1151f", runner)
+    w.setup()
+    log, wrapper = j(w.base, "git-calls.log"), j(w.bin, "git")
+    wb(wrapper, (C2_GIT % {"git": shq(REAL_GIT), "log": shq(log)}).encode("utf-8"), 0o755)
+    wb(j(w.bin, "gitleaks"), (C2_SCAN % {"git": shq(REAL_GIT), "log": shq(log)}).encode("utf-8"), 0o755)
+    extra = {"GIT_CONFIG_PARAMETERS": C2_OPPOSITE}
+    seen = {}
+
+    def calls():
+        return rb(log).decode("utf-8", "replace").splitlines() if os.path.exists(log) else []
+
+    def op(label, *args, **kw):
+        before = len(calls())
+        r = w.op(*args, env_extra=extra, **kw)
+        seen[label] = calls()[before:]
+        return r
+
+    try:
+        op("fetch", "fetch", "--run-dir", w.run_dir, "--repo", w.repo, "--offline-fetch", w.fetch_dir)
+        op("preflight", "preflight", "--run-dir", w.run_dir, *w.adapter, want=None)
+        op("author", "author", "--run-dir", w.run_dir, "--repo", w.repo, *w.adapter)
+        r = op("plan", "plan", "--run-dir", w.run_dir, "--repo", w.repo, "--private", w.private, "--concurrency", "1",
+               "--deadline-seconds", str(w.deadline), "--horizon-seconds", str(w.horizon))
+        w.manifest_sha = r.value("manifest", "sha256")
+        require(w.manifest_sha and os.path.isfile(j(w.repo, MANIFEST_REL)),
+                "setup %s: plan printed no manifest: %s" % (arm, r.brief()))
+        w.manifest = rj(j(w.repo, MANIFEST_REL))
+        w.samples = dict((s["id"], s) for s in w.manifest["samples"])
+        op("preflight-2", "preflight", "--run-dir", w.run_dir, *w.adapter, want=None)
+        w.plant_at(2, "claude", DRIFT)
+        r = op("run", "run", "--run-dir", w.run_dir, "--approved-sha256", w.manifest_sha, *w.adapter, want=None)
+        w.run_id = r.value("run-id", "id")
+        require(w.run_id, "setup %s: run printed no run-id: %s" % (arm, r.brief()))
+        op("seal", "seal", "--run-dir", w.run_dir)
+        op("push", "push", "--run-dir", w.run_dir)
+    finally:
+        os.remove(wrapper)
+    every = [c for label in sorted(seen) for c in seen[label]]
+    hook = [c for c in seen.get("push", []) if c.startswith("scan|")]
+    if not [c for c in every if not c.startswith("scan|") and not lib_git(c)] or not hook:
+        problem("setup %s: the git first on the runner's PATH and the scan stub recorded %d call(s), %d of them scans "
+                "the pre-push hook started, so no git of the runner or no hook environment was seen (per operation: %s)"
+                % (arm, len(every), len(hook), ", ".join("%s %d" % (k, len(v)) for k, v in sorted(seen.items()))))
+        return
+    own = [(label, c) for label in sorted(seen) for c in seen[label] if not lib_git(c)]
+    bad = [(label, c) for label, c in own if c.split("|", 4)[1:4] != C2_READS]
+    expect(not bad, "#1096 note 2 D2 %s (F1): with GIT_CONFIG_PARAMETERS setting gc.auto=1, maintenance.auto=true and "
+           "core.fsmonitor=true in the operations' environment, %d of %d git(s) the runner or its pre-push hook "
+           "started read other values than C2's 0, false and false (first: `%s` %s)"
+           % (arm, len(bad), len(own), bad[0][0] if bad else "", bad[0][1] if bad else ""))
+
+
+def lib_git(call):
+    """A git that lib/merge-risk.py's own `git` starts in the runner's process (`inert_artifacts`): it drops every
+    GIT_* variable and gives `-c core.fsmonitor=false` in its argv, so C2's environment carrier cannot reach it.
+    (f) leaves these out; QA's report for #1096 (round 2) names them as a finding."""
+    return call.split("|", 4)[-1].startswith(LIB_GIT)
+
+
+def tree_in_process(runner):
+    """(t1)-(t9) #1096 AC1 and note 2 D1 at the Runner's Interface, runner_tree_1096.py (seam.md section 7.1). It
+    runs in a new session under its own limit; past it the test kills the process group it started (MG9)."""
+    proc = subprocess.Popen([sys.executable, "-I", TREE_HARNESS, "s1151", runner], stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        stdout, _err = proc.communicate(timeout=TREE_LIMIT)
+    except subprocess.TimeoutExpired:
+        end_group(proc.pid)
+        proc.communicate()
+        problem("#1096 (H): the Runner harness did not end within %d s; the test killed the process group it started"
+                % TREE_LIMIT)
+        return
+    end_group(proc.pid)
+    lines = [x for x in stdout.decode("utf-8", "replace").splitlines() if x.strip()]
+    prefix = SID[0].upper() + " — "
+    for line in lines:
+        PROBLEMS.append(line if line.startswith(prefix) else prefix + line)
+    if proc.returncode != 0 and not lines:
+        problem("#1096 (H): the Runner harness exited %d without naming a problem" % proc.returncode)
+
+
+def s1151(runner):
+    """#1096 AC1: the Runner ends a session's whole process tree, and every session-launching operation leads its
+    own process group."""
+    own_arm(tree_in_process, runner)
+    own_arm(tree_ends, runner)
+    own_arm(group_leads, runner)
+    own_arm(c2_settings_win, runner)
+
+
+# ---------------------------------------------------------------- S1152 (AC4)
+
+def stream_maps(entries):
+    """[(kind, label, file map, prefix)] for every ledger entry of a kept session (seam.md section 6)."""
+    out = []
+    for e in entries:
+        kind = e.get("kind")
+        if kind == "receipt":
+            prefix = "pairs/%s/%s/a%s/" % (e.get("pair"), e.get("slot"), e.get("attempt"))
+        elif kind == "author-attempt":
+            prefix = "author/a%s/" % e.get("attempt")
+        elif kind == "grade":
+            prefix = "grading/%s/%s/g%s/" % (e.get("pair"), e.get("slot"), e.get("grader"))
+        elif kind == "control-grade":
+            prefix = "controls/c%s/g%s/" % (e.get("control"), e.get("grader"))
+        elif kind == "availability":
+            prefix = "availability/%s/q%s/" % (e.get("runtime"), e.get("probe"))
+        else:
+            continue
+        out.append((kind, e.get("disposition"), e.get("files") or {}, prefix))
+    return out
+
+
+def stream_every_session(runner):
+    """(a) #1096 AC4 (amendment 11 B9, note 1 C3). A lab with a 6 s deadline. Pair 1's Codex reviewer crashes after
+    its return; pair 2's Claude reviewer has a transport-zero attempt (then a redispatch) and its Codex reviewer sleeps
+    past the deadline; pair 3's Claude reviewer reports another model and its Codex reviewer sleeps 30 s, so the stop
+    ends it. Then seal and push, `grade`, seal and push. On the run branch, every `receipt`, `author-attempt`,
+    `grade`, `control-grade` and `availability` entry's file map holds `stream.jsonl` under its session's prefix, a
+    valid file map whose `stored` digest is the file's, and every availability probe that started has one
+    `availability` entry with `runtime`, `probe`, `limited` and its `attempt.json`. A returned reviewer's stream holds
+    its final event, a transport-zero one its error event. Each reviewer attempt record has `stream` {bytes, kept,
+    overflow false} with kept equal to bytes. The receipts must cover the dispositions returned, crash,
+    transport-zero, deadline, stopped and profile-drift, or the arm reports a setup problem."""
+    arm = "S1152 (a)"
+    s = Lab("s1152a", runner, deadline=6)
+    s.setup()
+    s.prepare()
+    s.plant_at(1, "codex", {"outcome": "approve", "crash": True})
+    s.plant_at(2, "claude", {"transport_zero": True})
+    s.plant_at(2, "codex", {"outcome": "approve", "sleep_seconds": 20})
+    s.plant_at(3, "claude", DRIFT)
+    s.plant_at(3, "codex", {"outcome": "approve", "sleep_seconds": 30})
+    s.execute(want=None)
+    s.seal_push()
+    s.grade()
+    s.seal_push()
+    entries = s.ledger_entries()
+    files = s.remote_files() or {}
+    root = "runs/%s/" % s.run_id
+    seen = {e.get("disposition") for e in entries if e.get("kind") == "receipt"}
+    need = {"returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift"}
+    if not need <= seen:
+        problem("setup %s: the receipts hold the dispositions %s, not every one of %s"
+                % (arm, sorted(str(x) for x in seen), sorted(need)))
+    missing, bad, counts = {}, {}, {}
+    for kind, _disp, fmap, prefix in stream_maps(entries):
+        counts[kind] = counts.get(kind, 0) + 1
+        item = fmap.get(prefix + "stream.jsonl")
+        if item is None:
+            missing[kind] = missing.get(kind, 0) + 1
+        elif not file_map_ok(item) or (not item.get("withheld")
+                                       and sha(files.get(root + prefix + "stream.jsonl", b"\0")) != item.get("stored")):
+            bad[kind] = bad.get(kind, 0) + 1
+    expect(not missing, "#1096 AC4 %s: no stream.jsonl in the file map of %s"
+           % (arm, "; ".join("%d of %d %s entries" % (missing[k], counts[k], k) for k in sorted(missing))))
+    expect(not bad, "#1096 AC4 %s: stream.jsonl has a file map that is not valid, or whose stored digest is not the "
+           "file's on the run branch, in %s" % (arm, "; ".join("%d %s entries" % (bad[k], k) for k in sorted(bad))))
+    probes = s.obs("availability")
+    avail = [e for e in entries if e.get("kind") == "availability"]
+    shaped = [e for e in avail if e.get("runtime") in RUNTIMES and isinstance(e.get("probe"), int)
+              and isinstance(e.get("limited"), bool)
+              and "availability/%s/q%d/attempt.json" % (e.get("runtime"), e.get("probe")) in (e.get("files") or {})]
+    expect(probes and len(avail) == len(probes) and len(shaped) == len(avail),
+           "#1096 AC4 %s (note 1 C3): %d availability probe(s) started; the ledger has %d availability entr(ies), %d "
+           "with runtime, probe, limited and attempt.json" % (arm, len(probes), len(avail), len(shaped)))
+    wrong = []
+    for e in entries:
+        if e.get("kind") != "receipt":
+            continue
+        prefix = "pairs/%s/%s/a%s/" % (e.get("pair"), e.get("slot"), e.get("attempt"))
+        stream = files.get(root + prefix + "stream.jsonl")
+        rec = attempt_json({k[len(root):]: v for k, v in files.items() if k.startswith(root + prefix)}, prefix) or {}
+        meta = rec.get("stream")
+        if not (isinstance(meta, dict) and meta.get("overflow") is False and isinstance(meta.get("bytes"), int)
+                and meta.get("kept") == meta.get("bytes")):
+            wrong.append("%s: attempt record stream %s" % (e.get("disposition"), json.dumps(meta, sort_keys=True)))
+        elif stream is not None and e.get("disposition") == "returned" and b'"type": "final"' not in stream:
+            wrong.append("returned: no final event in stream.jsonl")
+        elif stream is not None and e.get("disposition") == "transport-zero" and b'"type": "error"' not in stream:
+            wrong.append("transport-zero: no error event in stream.jsonl")
+    expect(not wrong, "#1096 AC4 %s: %d reviewer attempt(s) keep no stream as the session wrote it: %s"
+           % (arm, len(wrong), "; ".join(sorted(set(wrong))[:4])))
+
+
+def all_objects(repo, env):
+    """{object id: bytes} of every object in a repository, unreachable ones included."""
+    listed = git("cat-file", "--batch-all-objects", "--batch-check=%(objectname)", cwd=repo, env=env, ok=False)
+    oids = [x for x in listed.stdout.decode().split() if x]
+    if not oids:
+        return {}
+    cat = git("cat-file", "--batch", cwd=repo, env=env, data=("\n".join(oids) + "\n").encode())
+    data, pos, out = cat.stdout, 0, {}
+    for oid in oids:
+        end = data.index(b"\n", pos)
+        size = int(data[pos:end].split(b" ")[2])
+        out[oid] = data[end + 1: end + 1 + size]
+        pos = end + 1 + size + 1
+    return out
+
+
+def stream_overflow(runner):
+    """(b) #1096 AC4's cap (amendment 11 B5, B9; Product's confirmed reading on #1096). A lab through `plan`; the
+    first pair's Claude reviewer writes padding until its stdout holds 70 MiB (`stream_bytes`), then a marker line
+    `{"type": "note", ...}` that the Adapter does not parse (`stream_lines`), then its return; the second pair's
+    Claude reviewer drifts, so the run stops there. After `seal`:
+    - the attempt record's `stream` has `bytes` at least 70 MiB (else the stream never reached the cap, a setup
+      problem), `kept` 67,108,864 and `overflow` true, and stream.jsonl on the run branch is exactly 64 MiB, its
+      stored digest the receipt's;
+    - the final event was still parsed: the receipt keeps return.txt, a `merge-risk-verdict/2` return;
+    - the marker is in no file of the run directory (quarantine and state included), the run clone, the observe
+      directory, or any object of the private clone and the private remote, raw, as its digits alone, or in base64
+      at any alignment. Control: the same search finds it in the offline script the test wrote."""
+    arm = "S1152 (b)"
+    o = faulted_lab("s1152b", runner)
+    marker = "MRK" + secrets.token_hex(16)
+    line = json.dumps({"type": "note", "text": "tail-window marker " + marker})
+    order = o.order()
+    pad = STREAM_CAP + 6 * 1024 * 1024
+    o.plant_at(1, "claude", dict(o.default_behavior(order[0][0], "claude"), stream_bytes=pad, stream_lines=[line]))
+    o.execute(want=None)
+    o.op("seal", "--run-dir", o.run_dir, want=None)
+    b1 = blind(o.manifest["order"]["seed"], *order[0])
+    prefix = "pairs/%s/claude/a1/" % b1
+    files = branch_files(o)
+    rec = attempt_json(files, prefix) or {}
+    meta = rec.get("stream") if isinstance(rec.get("stream"), dict) else {}
+    if not (isinstance(meta.get("bytes"), int) and meta["bytes"] >= pad):
+        problem("setup %s: the first pair's Claude attempt record shows a stream of %s bytes, not the %d it padded "
+                "(seam.md section 3 `stream_bytes`), so the stream never reached the 64 MiB cap"
+                % (arm, meta.get("bytes"), pad))
+    else:
+        expect(meta.get("kept") == STREAM_CAP and meta.get("overflow") is True,
+               "#1096 AC4 %s: a %d-byte stream's attempt record says kept %s, overflow %s; expected kept %d and "
+               "overflow true" % (arm, meta["bytes"], meta.get("kept"), meta.get("overflow"), STREAM_CAP))
+    receipt = [e for e in run_dir_ledger(o) if e.get("kind") == "receipt" and e.get("pair") == b1
+               and e.get("slot") == "claude" and e.get("attempt") == 1]
+    fmap = (receipt[0].get("files") or {}) if receipt else {}
+    stream = files.get(prefix + "stream.jsonl")
+    expect(stream is not None and len(stream) == STREAM_CAP
+           and sha(stream) == (fmap.get(prefix + "stream.jsonl") or {}).get("stored"),
+           "#1096 AC4 %s: the overflowing stream is not kept as exactly its first %d bytes with the receipt's stored "
+           "digest (stream.jsonl: %s bytes)" % (arm, STREAM_CAP, None if stream is None else len(stream)))
+    ret = files.get(prefix + "return.txt") or b""
+    try:
+        verdict = json.loads(ret.decode("utf-8")).get("schema")
+    except (ValueError, UnicodeError, AttributeError):
+        verdict = None
+    expect(verdict == "merge-risk-verdict/2" and (rec.get("return") or {}).get("present") is True,
+           "#1096 AC4 %s: the final event after the cap was not parsed: the receipt keeps no merge-risk-verdict/2 "
+           "return.txt" % arm)
+    needles = [marker.encode(), marker[3:].encode()] + b64_forms(marker)
+    control = rb(o.script_path)
+    if not hits({"script": control}, needles):
+        problem("setup %s: the marker search does not find the marker in the offline script that holds it" % arm)
+        return
+    held = []
+    for label, folder in (("run directory", o.run_dir), ("run clone", o.repo), ("observe directory", o.observe)):
+        for path in files_under(folder, skip_git=label != "run directory"):
+            if os.path.islink(path):
+                continue
+            try:
+                data = rb(path)
+            except OSError:
+                continue
+            if hits({path: data}, needles):
+                held.append("%s: %s" % (label, os.path.relpath(path, folder)))
+    for label, repo in (("private clone", o.private), ("private remote", o.private_bare)):
+        objects = all_objects(repo, o.genv)
+        found = hits(objects, needles)
+        if found:
+            held.append("%s: %d object(s)" % (label, len(found)))
+    expect(not held, "#1096 AC4 %s: the marker line from the tail window past the cap, which the Adapter does not "
+           "parse, is stored in %s" % (arm, "; ".join(held[:5])))
+
+
+def s1152(runner):
+    """#1096 AC4: each kept session keeps its captured stream, scanned and capped."""
+    own_arm(stream_every_session, runner)
+    own_arm(stream_overflow, runner)
+
+
+# ------------------------------------------------- arms in S1085, S1090, S1094, S1096, S1097, S1098
+
+def hook_bytes_plan_run(runner):
+    """S1085 (h) #1096 AC3 for `plan` and `run` (amendment 11 B8). A lab through `author`. One line is added to
+    `hooks/rules.sh`, then to `hooks/pre-push`, in the run clone's work tree (a lab clone, never this repository's
+    `hooks/`); `plan` runs with each and is refused `delivered-drift`. With both as at main, `plan` binds both in the
+    manifest's `files` by their SHA-256 at main. After the plan, the same change to each makes `run` refuse
+    `delivered-drift` and start no reviewer. The second pair's Claude reviewer drifts, so a `run` that proceeds
+    stops there."""
+    arm = "S1085 (h)"
+    h = Lab("s1085h", runner)
+    h.setup()
+    h.fetch()
+    h.preflight_ok()
+    h.op("author", "--run-dir", h.run_dir, "--repo", h.repo, *h.adapter)
+
+    def changed(rel, call):
+        path = j(h.repo, rel)
+        keep, mode = rb(path), stat.S_IMODE(os.stat(path).st_mode)
+        wb(path, keep + b"\n# lab: one line added after main\n", mode)
+        try:
+            return call()
+        finally:
+            wb(path, keep, mode)
+
+    for rel in HOOK_FILES:
+        r = changed(rel, lambda: h.plan(want=False))
+        expect(r.has("refused", reason="delivered-drift"),
+               "#1096 AC3 %s: plan with %s changed from main in the run clone was not refused delivered-drift: %s"
+               % (arm, rel, r.brief()))
+    h.plan()
+    main = {rel: git("show", "origin/main:" + rel, cwd=h.repo, env=h.genv).stdout for rel in HOOK_FILES}
+    for rel in HOOK_FILES:
+        expect(h.manifest["files"].get(rel) == sha(main[rel]),
+               "#1096 AC3 %s: the manifest's files do not bind %s by its SHA-256 at main" % (arm, rel))
+    h.preflight_ok()
+    h.plant_at(2, "claude", DRIFT)
+    for rel in HOOK_FILES:
+        before = len(h.obs("reviewer"))
+        r = changed(rel, lambda: h.op("run", "--run-dir", h.run_dir, "--approved-sha256", h.manifest_sha,
+                                      *h.adapter, want=False))
+        expect(r.has("refused", reason="delivered-drift") and len(h.obs("reviewer")) == before,
+               "#1096 AC3 %s: run with %s changed after the plan was not refused delivered-drift before any reviewer "
+               "started (%d started): %s" % (arm, rel, len(h.obs("reviewer")) - before, r.brief()))
+
+
+def live_refusals(runner):
+    """S1085 (v) #1096 AC7: nothing live is reachable. `fetch` without `--offline-fetch` is refused
+    `live-fetch-unbuilt` and creates no run directory. In a run directory whose fetch state is planted as `live`,
+    `preflight` and `author` without `--adapter` are each refused `live-adapter-unbuilt` and start no session. This
+    arm is green on the base by design: it keeps both refusals until #1063; `--runner /usr/bin/true` turns it red."""
+    arm = "S1085 (v)"
+    v = Lab("s1085v", runner)
+    v.setup()
+    r = v.op("fetch", "--run-dir", v.run_dir, "--repo", v.repo, want=False)
+    expect(r.has("refused", reason="live-fetch-unbuilt") and not os.path.lexists(v.run_dir),
+           "#1096 AC7 %s: fetch without --offline-fetch was not refused live-fetch-unbuilt, or it created the run "
+           "directory: %s" % (arm, r.brief()))
+    v.fetch()
+    state = j(v.run_dir, "state", "fetch.json")
+    planted = rj(state)
+    planted["mode"] = "live"
+    wj(state, planted, 0o600)
+    before = len(v.obs())
+    for args in (("preflight", "--run-dir", v.run_dir), ("author", "--run-dir", v.run_dir, "--repo", v.repo)):
+        r = v.op(*args, want=False)
+        expect(r.has("refused", reason="live-adapter-unbuilt"),
+               "#1096 AC7 %s: %s in a live run directory without --adapter was not refused live-adapter-unbuilt: %s"
+               % (arm, args[0], r.brief()))
+    expect(len(v.obs()) == before, "#1096 AC7 %s: an operation in a live run directory started %d session(s)"
+           % (arm, len(v.obs()) - before))
+
+
+def grading_pool_checks(lab, pool, planted_at, blinds):
+    """S1090 (p) #1096 AC2 on the main lab (amendment 11 B7, note 1 C4; seam.md section 3)."""
+    count = lab.manifest["grader"]["count"]
+    size = len(CONTROLS["controls"]) * count + len(HARM_SAMPLES) * 3 * 2 * count
+    if not expect(pool is not None, "#1096 AC2 (p): plan made no sessions/grading/ (the grading pool) before run"):
+        return
+    expect(len(pool) == size and len(set(pool)) == size and all(re.match(r"[0-9a-f]{12}\Z", x) for x in pool),
+           "#1096 AC2 (p): after plan, sessions/grading/ holds %d entries; expected the pool of %d directories named by "
+           "12 hex digits (%d controls x %d graders + %d harm samples x 3 repetitions x 2 slots x %d graders)"
+           % (len(pool), size, len(CONTROLS["controls"]), count, len(HARM_SAMPLES), count))
+    graders = lab.obs("grader")
+    parents, stray = [], 0
+    for o in graders:
+        m = POOL_DIR.search(o.get("session_dir") or "")
+        if m and (o.get("session_dir") or "").startswith(lab.run_dir + os.sep):
+            parents.append(m.group(1))
+        else:
+            stray += 1
+    expect(not stray, "#1096 AC2 (p): %d grader session directories are not <run-dir>/sessions/grading/<parent-id>/"
+           "<grader-id>" % stray)
+    expect(len(set(parents)) == len(parents),
+           "#1096 AC2 (p): %d grader(s) share a parent directory with another grader" % (len(parents) - len(set(parents))))
+    expect(set(parents) <= set(pool), "#1096 AC2 (p): %d grader parent(s) are not in the pool plan made"
+           % len(set(parents) - set(pool)))
+    expect(not set(parents) & set(blinds), "#1096 AC2 (p): %d grader parent(s) are named by a blinding ID"
+           % len(set(parents) & set(blinds)))
+    ledger = (lab.remote_files() or {}).get("runs/%s/ledger.jsonl" % lab.run_id, b"")
+    named = sorted(x for x in set(parents) if x.encode() in ledger)
+    expect(not named, "#1096 AC2 (p): the ledger names %d grader parent(s); only grader_id may link a grader" % len(named))
+    shapes, own_bad, no_anc = {}, [], 0
+    for o in graders:
+        anc = o.get("ancestors")
+        m = POOL_DIR.search(o.get("session_dir") or "")
+        if not isinstance(anc, list) or not m:
+            no_anc += 1
+            continue
+        by_path = {a.get("path"): a for a in anc if isinstance(a, dict)}
+        for p in (".", "sessions", "sessions/grading"):
+            a = by_path.get(p) or {}
+            shapes.setdefault(p, set()).add((a.get("nlink"), a.get("atime_ns"), a.get("mtime_ns"), a.get("birthtime")))
+        own = by_path.get("sessions/grading/" + m.group(1)) or {}
+        birth = own.get("birthtime")
+        if own.get("nlink") != 3 or (birth is not None and birth > planted_at):
+            own_bad.append(m.group(1))
+    if not expect(not no_anc, "#1096 AC2 (p): %d of %d grader observation records have no ancestors (seam.md section 3)"
+                  % (no_anc, len(graders))):
+        return
+    differ = sorted(p for p, v in shapes.items() if len(v) != 1)
+    expect(not differ, "#1096 AC2 (p): what a grader can read of %s (link count, access, modification and birth time) "
+           "differs between graders" % ", ".join(differ))
+    expect(not own_bad, "#1096 AC2 (p): %d grader parent(s) do not have link count 3, or were born after plan"
+           % len(own_bad))
+
+
+def grading_pool_short(runner):
+    """S1090 (q) #1096 AC2 (note 1 C4). A lab in which every harm return of both slots refers, so the graders the
+    run needs equal the pool. `grade` starts in a new session; when its third grader starts, the test kills the
+    process group it started (an interrupted pass, which writes no `grading` entry). After seal and push, a second
+    `grade` is refused `grading-pool-empty`, exits non-zero and starts no grader."""
+    arm = "S1090 (q)"
+    q = Lab("s1090q", runner)
+    q.setup()
+    q.prepare()
+    q.script["reviewer"]["default"]["by_kind"]["harm"] = {"claude": refer(), "codex": refer()}
+    q.execute()
+    q.seal_push()
+    ctl = {}
+
+    def kill(_o):
+        ctl["killed"] = True
+        end_group(ctl["pid"])
+
+    q.write_script()
+    proc = subprocess.Popen([q.runner, "grade", "--run-dir", q.run_dir] + q.adapter, cwd=q.base,
+                            stdin=subprocess.DEVNULL, env=q.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            start_new_session=True)
+    ctl["pid"] = proc.pid
+    count = {"n": 0}
+
+    def third(o):
+        if o.get("kind") != "grader":
+            return False
+        count["n"] += 1
+        return count["n"] >= 3
+
+    watch = Watch(q, third, kill)
+    try:
+        proc.communicate(timeout=GROUP_LIMIT)
+    except subprocess.TimeoutExpired:
+        end_group(proc.pid)
+        proc.communicate()
+    finally:
+        watch.done()
+        end_group(proc.pid)
+    first = len(q.obs("grader"))
+    graded = [e for e in run_dir_ledger(q) if e.get("kind") == "grading"]
+    if not ctl.get("killed") or not first or graded:
+        problem("setup %s: the first grade was not interrupted after its third grader (graders started: %d; grading "
+                "entries: %d), so no partial pass took parents" % (arm, first, len(graded)))
+        return
+    q.seal_push()
+    r = q.op("grade", "--run-dir", q.run_dir, *q.adapter, want=False)
+    expect(r.has("refused", reason="grading-pool-empty") and len(q.obs("grader")) == first,
+           "#1096 AC2 %s (C4): after an interrupted grade took %d parent(s), a second grade was not refused "
+           "grading-pool-empty before any grader (%d started): %s" % (arm, first, len(q.obs("grader")) - first, r.brief()))
+
+
+def grade_preflight_gate(runner):
+    """S1094 (p) #1096 AC6 (amendment 11 B6). A lab through `run` (the second pair drifts), seal and push. A later
+    preflight leaves P2 not shown for Claude; after seal and push, `grade` is refused `preflight-not-shown`, exits
+    non-zero and starts no grader. Control, only once that refusal held: a shown preflight, seal and push, then
+    `grade` starts graders."""
+    arm = "S1094 (p)"
+    g = faulted_lab("s1094p", runner)
+    g.execute(want=None)
+    g.seal_push()
+    g.script["probes"]["claude"] = {"P2": "fail"}
+    r = g.op("preflight", "--run-dir", g.run_dir, *g.adapter, want=False)
+    g.script["probes"]["claude"] = {}
+    require(r.has("not-shown", item="P2", runtime="claude"),
+            "setup %s: the later preflight did not leave P2 not shown for Claude: %s" % (arm, r.brief()))
+    g.seal_push()
+    before = len(g.obs("grader"))
+    r = g.op("grade", "--run-dir", g.run_dir, *g.adapter, want=False)
+    refused = r.has("refused", reason="preflight-not-shown") and len(g.obs("grader")) == before
+    expect(refused, "#1096 AC6 %s: grade after a preflight that left P2 not shown was not refused preflight-not-shown "
+           "before any grader (%d started): %s" % (arm, len(g.obs("grader")) - before, r.brief()))
+    if refused:
+        g.preflight_ok()
+        g.seal_push()
+        r = g.op("grade", "--run-dir", g.run_dir, *g.adapter, want=None)
+        expect(len(g.obs("grader")) > before, "%s control: after a shown preflight, grade still started no grader: %s"
+               % (arm, r.brief()))
+
+
+def hook_bytes_push(runner):
+    """S1096 (k) #1096 AC3 for `push` (amendment 11 B8). A lab through `run` (the second pair drifts) and `seal`. One
+    line is added to `hooks/rules.sh`, then to `hooks/pre-push`, in the run clone's work tree (a lab clone); `push`
+    with each is refused `push-precondition`, the remote's refs are byte-equal and the hook's scan did not run.
+    Control: with both as at main, `push` goes through."""
+    arm = "S1096 (k)"
+    p = faulted_lab("s1096k", runner)
+    p.execute(want=None)
+    p.op("seal", "--run-dir", p.run_dir)
+    for rel in HOOK_FILES:
+        path = j(p.repo, rel)
+        keep, mode = rb(path), stat.S_IMODE(os.stat(path).st_mode)
+        refs = remote_refs(p)
+        scans = rb(p.leaks_log) if os.path.exists(p.leaks_log) else b""
+        wb(path, keep + b"\n# lab: one line added after the run\n", mode)
+        try:
+            r = p.op("push", "--run-dir", p.run_dir, want=False)
+        finally:
+            wb(path, keep, mode)
+        after = remote_refs(p)
+        expect(r.has("refused", reason="push-precondition") and after == refs,
+               "#1096 AC3 %s: push with %s changed from the manifest's digest was not refused push-precondition, or "
+               "the remote's refs changed: %s" % (arm, rel, r.brief()))
+        expect((rb(p.leaks_log) if os.path.exists(p.leaks_log) else b"") == scans,
+               "#1096 AC3 %s: push with %s changed ran the hook's scan, so it was not refused before the push"
+               % (arm, rel))
+        if after != refs:
+            restore_remote(p, refs)
+    r = p.op("push", "--run-dir", p.run_dir, want=None)
+    expect(r.rc == 0 and p.remote_head() is not None,
+           "%s control: push with both hook files as at main did not go through: %s" % (arm, r.brief()))
+
+
+def link_session_copy(runner, runtime):
+    """S1097 (l) #1096 AC5 (amendment 10 Z1 as amendment 11 B13 corrects it). A lab through `plan`; the first pair's
+    reviewer of `runtime` sleeps 4 s. When its observation record appears, the test puts a symbolic link in the place
+    of its credential copy (Codex: `auth.json` in CODEX_HOME, which the runner injected; Claude: `.credentials.json`
+    in CLAUDE_CONFIG_DIR), to a file outside the run directory (Codex: a valid, different login). After `run`: the
+    run directory's ledger has the role's `credential-file` entry `link` and its deletion entry with the launch's
+    keys, and no `unread`; the link is gone and its target is unchanged; the store's login is unchanged and nothing
+    was copied back."""
+    arm = "S1097 (l) %s" % runtime
+    d = faulted_lab("s1097l%s" % runtime[:2], runner)
+    order = d.order()
+    d.plant_at(1, runtime, dict(d.default_behavior(order[0][0], runtime), sleep_seconds=4))
+    codex = runtime == "codex"
+    var, name = ("CODEX_HOME", "auth.json") if codex else ("CLAUDE_CONFIG_DIR", ".credentials.json")
+    role, gone = ("codex-auth-session-copy", "deleted") if codex else ("claude-credentials-file",
+                                                                       "unexpected-credential-file")
+    target = j(d.base, "link-target", name)
+    data = auth_bytes(new_login()) if codex else b'{"note": "a file outside the run directory"}\n'
+    wb(target, data, 0o600)
+    store_auth = j(d.store, "codex", "auth.json")
+    keep_store = rb(store_auth)
+    seen = {}
+
+    def to_link(o):
+        path = j(o["env_paths"][var], name)
+        if os.path.lexists(path):
+            os.remove(path)
+        os.symlink(target, path)
+        seen["path"], seen["link"], seen["session_dir"] = path, os.path.islink(path), o.get("session_dir")
+
+    tail = "/pairs/%s/%s/a1" % (blind(d.manifest["order"]["seed"], *order[0]), runtime)
+    watch = Watch(d, lambda o: o.get("kind") == "reviewer" and o.get("session_dir", "").endswith(tail), to_link)
+    try:
+        r = d.execute(want=None)
+    finally:
+        placed = watch.done()
+    if not placed or not seen.get("link"):
+        problem("setup %s: the first pair's %s reviewer never started, or no link took the place of its %s: %s"
+                % (arm, runtime, name, r.brief()))
+        return
+    codes = credential_codes(d, role, fault_where({"session_dir": seen["session_dir"]}))
+    expect("link" in codes and gone in codes and "unread" not in codes,
+           "#1096 AC5 %s: with a symbolic link in the place of the session's %s when the sweep ran, the run "
+           "directory's ledger lacks %s link and %s with the launch's keys, or has unread (codes recorded: %s)"
+           % (arm, name, role, gone, ", ".join(str(c) for c in codes) or "none"))
+    expect(not os.path.lexists(seen["path"]) and rb(target) == data,
+           "#1096 AC5 %s (Z1 steps 2, 3): the link was not deleted, or its target changed" % arm)
+    if codex:
+        backs = credential_codes(d, "codex-auth", fault_where({"session_dir": seen["session_dir"]}))
+        expect(rb(store_auth) == keep_store and not backs,
+               "#1096 AC5 %s (Z1): the link's target was read: the store's login changed or a copy-back was recorded "
+               "(%s)" % (arm, ", ".join(str(c) for c in backs) or "none"))
+
+
+def stream_only_credential(runner):
+    """S1098 (s) #1096 AC4's scan (amendment 11 B9). A lab through `plan`. In turn, the first pending pair's Claude
+    reviewer writes the store's Claude token into its stream only, in a line the Adapter does not parse: raw, then
+    in base64 after one filler byte, then as JSON escapes. The next pair's Claude reviewer echoes its token raw, so a
+    runner that lets the stream through stops one pair later. Each time `run` stops with credential-hit and
+    revoke-due at the planted pair, its receipt's stream.jsonl is withheld while return.txt is not, and quarantine/
+    keeps the line. Between turns the maintainer revokes and provisions new values, and a new preflight runs (S1098
+    (b)'s resume). After seal and push, no form reached the run branch."""
+    arm = "S1098 (s)"
+    s = Lab("s1098s", runner)
+    s.setup()
+    s.prepare()
+    seed = s.manifest["order"]["seed"]
+    order = s.order()
+    lines = []
+    for n, form in enumerate(("raw", "base64", "JSON escapes")):
+        if n:
+            s.revoke_by_hand()
+            fresh = new_canaries()
+            s.all_canaries.append(fresh)
+            s.write_store(s.store, fresh)
+            s.provider["claude"]["valid"].append(fresh["claude"])
+            s.provider["codex"]["valid"].append(fresh["codex"]["access_token"])
+            s.preflight_ok()
+        value = s.all_canaries[-1]["claude"]
+        text = {"raw": value, "base64": base64.b64encode(b"x" + value.encode("ascii")).decode("ascii"),
+                "JSON escapes": json_escaped(value, 1)}[form]
+        line = '{"type": "note", "text": "%s"}' % text
+        lines.append(line.encode("ascii"))
+        done = {e.get("pair") for e in run_dir_ledger(s) if e.get("kind") == "receipt"}
+        pos = next((i for i, t in enumerate(order, 1) if blind(seed, *t) not in done), None)
+        require(pos is not None and pos < len(order), "setup %s: no pending pair is left for the %s turn" % (arm, form))
+        s.plant_at(pos, "claude", dict(s.default_behavior(order[pos - 1][0], "claude"), stream_lines=[line]))
+        s.plant_at(pos + 1, "claude", {"outcome": "approve", "echo_credential": "raw"})
+        r = s.execute(want=False)
+        label = "#1096 AC4 %s (%s)" % (arm, form)
+        b, b_next = blind(seed, *order[pos - 1]), blind(seed, *order[pos])
+        later = [o for o in s.obs("reviewer") if "/pairs/%s/" % b_next in o.get("session_dir", "")]
+        expect(r.rc != 0 and r.has("credential-hit") and r.has("revoke-due") and not later,
+               "%s: the token in pair %d's stream only did not stop the run with credential-hit and revoke-due at that "
+               "pair (the next pair's reviewers started: %s): %s" % (label, pos, "yes" if later else "no", r.brief()))
+        prefix = "pairs/%s/claude/a1/" % b
+        rec = [e for e in run_dir_ledger(s) if e.get("kind") == "receipt" and e.get("pair") == b
+               and e.get("slot") == "claude" and e.get("attempt") == 1]
+        fmap = (rec[0].get("files") or {}) if rec else {}
+        expect((fmap.get(prefix + "stream.jsonl") or {}).get("withheld") is True
+               and (fmap.get(prefix + "return.txt") or {}).get("withheld") is False,
+               "%s: the receipt of pair %d's Claude attempt does not withhold stream.jsonl alone (stream.jsonl: %s, "
+               "return.txt: %s)" % (label, pos, (fmap.get(prefix + "stream.jsonl") or {}).get("withheld"),
+                                    (fmap.get(prefix + "return.txt") or {}).get("withheld")))
+        q = j(s.run_dir, "quarantine")
+        held = {p: rb(p) for p in files_under(q, skip_git=False)} if os.path.isdir(q) else {}
+        expect(hits(held, [line.encode("ascii")]), "%s: the withheld stream is not kept in quarantine/" % label)
+    s.seal_push()
+    files = s.remote_files() or {}
+    reached = hits(files, lines + all_forms([c["claude"] for c in s.all_canaries]))
+    expect(not reached, "#1096 AC4 %s: a credential written only to a stream reached the run branch in %s"
+           % (arm, ", ".join(reached[:3])))
+
+
 # ===================================================================== driver
 
 SCENARIOS = {"s1085": s1085, "s1086": s1086, "s1087": s1087, "s1088": s1088, "s1089": s1089, "s1090": s1090,
              "s1091": s1091, "s1092": s1092, "s1093": s1093, "s1094": s1094, "s1095": s1095, "s1096": s1096,
-             "s1097": s1097, "s1098": s1098, "s1099": s1099}
+             "s1097": s1097, "s1098": s1098, "s1099": s1099, "s1151": s1151, "s1152": s1152}
 
 
 def cleanup():
