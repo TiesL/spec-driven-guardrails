@@ -159,29 +159,28 @@ def _write_once(fd, data):
         os.close(fd)
 
 
-def _relay(pid, watched, go, held):
+def _relay(pid, watched, done, held):
     """Note 3 E1 case 3, the original process: it prints nothing, never sweeps, forwards the signals it is sent, and
     exits with the operation's status (128 + N for signal N) by os._exit, so no `finally` of the operation runs here.
     It forwards only while the operation is not reaped, so a signal never reaches a reused pid (MG9).
 
-    Until the fork leads its group, both processes are in the caller's group, so one terminal signal reaches both.
-    The fork keeps its signals blocked until this hand-over ends: the relay takes what it holds, tells the fork (go),
-    and reads what the fork holds (held). It forwards only what the fork does not hold, so every signal sent to
-    either process before then reaches the operation once, as for one process with the signal blocked."""
+    Note 4 F1, the hand-over: both processes start with the forwarded signals blocked. The fork enters its own group
+    and then reports what it holds (held). Only after that report does the relay take every forwarded signal pending
+    in itself, forward each one the fork did not report, and then send done; the fork starts the operation only after
+    it has read done. So every signal sent to either process before the operation starts reaches it once, as for one
+    process with the signal blocked."""
     code = EXIT_INTERNAL
     try:
         try:
             os.setpgid(pid, pid)  # as the fork does, so a signal forwarded at once finds the group
         except OSError:
             pass
-        mine = sorted(signal.sigpending() & (watched - {signal.SIGCHLD}))
-        for sig in mine:
-            signal.sigwait({sig})
-        _write_once(go, b"g")
         theirs = set(_read_all(held))
-        for sig in mine:
+        for sig in sorted(signal.sigpending() & (watched - {signal.SIGCHLD})):
+            signal.sigwait({sig})
             if int(sig) not in theirs:
                 _forward(pid, sig)
+        _write_once(done, b"d")
         while True:
             sig = signal.sigwait(watched)
             if sig == signal.SIGCHLD:
@@ -208,7 +207,8 @@ def lead_process_group():
     group that holds only its own descendants; (3) a group leader that is not a session leader (a job-control shell's
     `runner | tee`, whose group holds the caller's `tee`) cannot leave that group, so it flushes and forks once,
     before any thread or child starts. The fork calls setpgid(0, 0) and is the operation from here on; a failed
-    setpgid fails it before any session starts. The original process only relays (`_relay`) and never returns."""
+    setpgid, or a hand-over channel that closes without the relay's done (note 4 F1 step 4), fails it before any
+    session starts. The original process only relays (`_relay`) and never returns."""
     me = os.getpid()
     if os.getpgrp() != me:
         os.setpgid(0, 0)
@@ -221,7 +221,7 @@ def lead_process_group():
         mask = signal.pthread_sigmask(signal.SIG_BLOCK, watched)
         pipes = []
         try:
-            pipes.append(os.pipe())  # the relay's go to the fork
+            pipes.append(os.pipe())  # the relay's done to the fork
             pipes.append(os.pipe())  # what the fork holds, to the relay
             pid = os.fork()
         except BaseException:
@@ -230,22 +230,25 @@ def lead_process_group():
             signal.signal(signal.SIGCHLD, previous)
             signal.pthread_sigmask(signal.SIG_SETMASK, mask)
             raise
-        (go_r, go_w), (held_r, held_w) = pipes
+        (done_r, done_w), (held_r, held_w) = pipes
         if pid != 0:
-            os.close(go_r)
+            os.close(done_r)
             os.close(held_w)
-            _relay(pid, watched, go_w, held_r)
-        os.close(go_w)
+            _relay(pid, watched, done_w, held_r)
+        os.close(done_w)
         os.close(held_r)
         try:
             os.setpgid(0, 0)
         finally:
-            # The hand-over (_relay): still blocked, wait for the relay's go, then tell it what this process holds.
-            _read_all(go_r)
+            # The hand-over (_relay, note 4 F1): after the group change, still blocked, tell the relay what this
+            # process holds, then wait for its done; only then unblock, and so start the operation.
             held = signal.sigpending() & (watched - {signal.SIGCHLD})
             _write_once(held_w, bytes(sorted(int(sig) for sig in held)))
+            done = _read_all(done_r)
             signal.signal(signal.SIGCHLD, previous)
             signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+        if done != b"d":
+            raise BrokenPipeError("the relay is gone")  # F1 step 4: no done, so no operation
     _LED[0] = True
     emit("process-group", id=os.getpgrp())
 
