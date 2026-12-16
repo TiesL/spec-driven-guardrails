@@ -70,8 +70,13 @@
 #      that label as given, telling a scope by no other means: no read with --local or --worktree, no read of extensions.worktreeConfig. The account's value is that of the
 #      last record labeled system, global or command, and its label is the scope that Z11 needs. A record labeled local or worktree is this checkout's own and never counts,
 #      so this checkout's own configuration is invisible to every verdict and closure (the direction test), whatever its value holds. The output is split at NUL only, never
-#      at a byte a value can hold. No value (nov) is exactly: a read that fails (a capture file that cannot be opened included: git is then never started, and the
-#      shell's status 1 is not git's "no such key"), a malformed record, or a winner that holds a control character.
+#      at a byte a value can hold.
+#      5 (amendment 1) The answer of a read is proved, never defaulted: it starts at fail and is unset or a value only on three proofs. (1) The capture file opened and git started
+#        (a redirection that fails runs nothing, and the shell's status 1 is not git's "no such key"). (2) Git's own status is 0 or 1: 1 is unset (nothing is read back), a status
+#        above 1 fails. (3) For status 0 the read-back reached the end record that the group writes after git in the same redirection, and nothing follows it. A failure is not listed:
+#        a read that shows no proof fails, whatever the cause (a failed open, a directory in the path, a file that is empty or short, a label that is none of the five, a label
+#        without its value, a record after the end record). A fail closes the views for every key, as a found attr.tree does (unverifiable:git, a role clone unverifiable:role-clone,
+#        the run incomplete), with a line of advice that names the key. No value (nov) is one case only: a winner that holds a control character.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
 # note or an `unverifiable:` reason, and the run ends result=incomplete.
@@ -483,38 +488,49 @@ same_repo() { # clone work tree -> 0 when the clone's own origin (read as data) 
 # global file that the reporter did not name. A value that cannot be written exactly gives the empty file, never git's default.
 acct_ign=''; acct_attr=''; acct_attr_known=no; acct_crlf=''; acct_eol=''; acct_state=new
 acct_tree=0; acct_cmd=''; acct_ic=''   # rule Z: attr.tree is set in a scope of the account; the config lines of the command-scope booleans; the account's system or global core.ignorecase
+acct_fail=''   # rule J point 5: the keys whose read of the account failed (acct_read), space separated; any of them closes the views
 agit() { env -u GIT_CONFIG git -C "$top" "$@"; }   # the account's own reads, in this checkout: the legacy GIT_CONFIG makes `git config` read that one file and no other, and the account's own git ignores it
 exact_path() { # path -> 0 when the reporter can write it into a configuration file exactly: absolute, no control character, no double quote, no backslash
   case "$1" in /*) ;; *) return 1 ;; esac
   ! has_ctl "$1" || return 1
   case "$1" in *\\*|*\"*) return 1 ;; esac
 }
-acct_read() { # key [git-config-option] -> $ar_st: unset (no scope of the account sets it), value ($ar_val: the winning value, $ar_scope: its scope: system, global or command) or nov (see rule J)
-  # Rule J (A108 addendum 8): the one form for every key that the reporter reads from the account. One `git config -z --show-scope` call, in this checkout and
+acct_read() { # key [git-config-option] -> $ar_st: unset (git ran and no scope of the account sets it), value ($ar_val: the winning value, $ar_scope: its scope: system, global or command), nov (the winner holds a control character) or fail (the answer is not proved: the views close); see rule J
+  # Rule J (A108 addendum 8 and its amendment 1): the one form for every key that the reporter reads from the account. One `git config -z --show-scope` call, in this checkout and
   # through agit, prints each value that git read as its scope label, a NUL, the value and a NUL (git states the scope: nothing here derives it). The account's
   # value is the last record labeled system, global or command; a record labeled local or worktree is this checkout's own and never counts, whatever its value holds,
-  # whether extensions.worktreeConfig is on and whatever the command scope says of it. The output is split at NUL only, never at a byte a value can hold. nov is
-  # exactly: the read fails (the capture file cannot be opened, so git is never started; an exit above 1; a value that does not fit the type), a record is malformed
-  # (a label that is none of the five, or no value), or the winner holds a control character. The probe of rule X (config --show-scope on the view) is the one per
-  # run that S1131 counts; these calls run in this checkout, never on a view.
-  local f="$box/acct.v" rc s='' v ran=no
-  ar_st='unset'; ar_val=''; ar_scope=''
-  # A redirection that fails ends the command with status 1 and starts nothing, and status 1 is also what `git config --get-all` ends with for a key that no scope sets.
-  # The group runs in this shell, so `ran` shows whether the open succeeded and git was started: only a git that was started can say that the key is unset.
-  { ran=yes; agit config -z --show-scope ${2:+"$2"} --get-all "$1"; } > "$f" 2>/dev/null; rc=$?
-  [ "$ran" = yes ] || { ar_st=nov; return 0; }   # the open of the capture file failed: this is no answer of git, so no key is shown to be unset
-  case "$rc" in 0) ;; 1) return 0 ;; *) ar_st=nov; return 0 ;; esac
-  while IFS= read -r -d '' s; do
-    IFS= read -r -d '' v || { s=x; break; }   # a label without its value (or an unfinished one)
-    case "$s" in
-      system|global|command) ar_st=value; ar_val="$v"; ar_scope="$s" ;;   # a later value wins; the command scope is read last
-      local|worktree) ;;   # the reporter checkout's own: no clone's owner reads it
-      *) s=x; break ;;
-    esac
-    s=''
-  done < "$f"
-  [ -z "$s" ] || { ar_st=nov; ar_val=''; ar_scope=''; return 0; }   # a record that is none of the five, or an unfinished one (s holds what is left)
-  [ "$ar_st" != value ] || ! has_ctl "$ar_val" || { ar_st=nov; ar_val=''; ar_scope=''; }
+  # whether extensions.worktreeConfig is on and whatever the command scope says of it. The output is split at NUL only, never at a byte a value can hold. The answer is
+  # proved, never defaulted: it starts at fail and is unset or a value only on three proofs (point 5), and no failure is listed. The probe of rule X (config --show-scope on
+  # the view) is the one per run that S1131 counts; these calls run in this checkout, never on a view.
+  #   1 The capture file opened and git started: `ran` is set by the first command of the group, so a redirection that fails (which runs nothing, with the shell's status 1) is no answer of git.
+  #   2 Git's own status is 0 or 1: 1 is unset (git ran and no scope sets the key; nothing is read back), a status above 1 (a value that does not fit the type included) fails.
+  #   3 For status 0 the read-back reached the end record that the group writes after git, in the same redirection (a failed open writes none), and nothing follows it: the open of the
+  #     read-back failed, a directory or another file stands in the path, the file is short, a read ended early, a label is none of the five, a label has no value, all fail.
+  # nov is one case only: a winner that holds a control character (the value exists and cannot be written exactly). fail is recorded in acct_fail, which closes the views.
+  local f="$box/acct.v" grc=0 s='' v ran=no end=no st=unset val='' sc=''
+  ar_st=fail; ar_val=''; ar_scope=''
+  # grc is saved first: the status of the group is the status of its last command, the printf. The group runs in this shell, so `ran` shows whether the open succeeded and git was started.
+  { ran=yes; agit config -z --show-scope ${2:+"$2"} --get-all "$1"; grc=$?; printf 'end\0\0'; } > "$f" 2>/dev/null
+  if [ "$ran" != yes ]; then :   # proof 1 does not hold: no answer of git, so no key is shown to be unset
+  elif [ "$grc" = 1 ]; then ar_st=unset   # proof 2: git started and no scope sets the key; the end record is not read
+  elif [ "$grc" = 0 ]; then
+    while IFS= read -r -d '' s; do
+      [ "$end" = no ] || { s=x; break; }   # a record after the end record
+      IFS= read -r -d '' v || { s=x; break; }   # a label without its value (or an unfinished one)
+      case "$s" in
+        system|global|command) st=value; val="$v"; sc="$s" ;;   # a later value wins; the command scope is read last
+        local|worktree) ;;   # the reporter checkout's own: no clone's owner reads it
+        end) [ -z "$v" ] || { s=x; break; }; end=yes ;;
+        *) s=x; break ;;
+      esac
+      s=''
+    done < "$f"
+    if [ "$end" = yes ] && [ -z "$s" ]; then   # proof 3: the end record was read, nothing follows it and no record is unfinished (s holds what is left)
+      ar_st="$st"
+      [ "$st" != value ] || { if has_ctl "$val"; then ar_st=nov; else ar_val="$val"; ar_scope="$sc"; fi; }
+    fi
+  fi
+  [ "$ar_st" != fail ] || acct_fail="${acct_fail:+$acct_fail }$1"
 }
 acct_file() { # key default-name -> $af_path: the account's global file of that kind (F; '' is the empty file); $af_known: yes when the reporter knows exactly which file its owner's git reads (F, or git's default that names no file), else no
   local v
@@ -534,12 +550,12 @@ acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_
   [ "$acct_state" = new ] || return 0
   acct_state='done'
   # Every read below is rule J's one form (acct_read): the account's value, with git's own label of its scope, and nothing of this checkout's local or worktree scope.
-  # Rule Z point 2: attr.tree in any form (an empty value included), in a scope of the account, closes the views. Found is the test, not a non-empty value. A read that
-  # fails closes too, and so does a value of the account that cannot be read exactly (nov): the reporter cannot show that no scope of the account sets the key, and a
-  # closure is the form that fails closed. A value of scope local or worktree never closes and never makes nov (rule J).
-  acct_read attr.tree; [ "$ar_st" = unset ] || acct_tree=1
+  # Rule Z point 2: attr.tree in any form (an empty value included), in a scope of the account, closes the views. Found is the test, not a non-empty value. A value of the
+  # account that cannot be read exactly (nov) is found, so it closes too. A value of scope local or worktree never closes and never makes nov (rule J). A read that fails
+  # (rule J point 5) is not found: acct_read records it in acct_fail, for every key, and view_closed closes the views for it with its own advice.
+  acct_read attr.tree; case "$ar_st" in unset|fail) ;; *) acct_tree=1 ;; esac
   # Rule Z point 3 and Z11: the four booleans in git's order. The command scope of the account beats the clone's own value; for core.ignorecase its system or global
-  # value is read where the clone's own gives none. A value that is not a boolean, or a read that fails, is no value and no line.
+  # value is read where the clone's own gives none. A value that is not a boolean makes the typed read fail (acct_fail), and a failed read closes the views: no line is added.
   for k in filemode ignorecase precomposeunicode symlinks; do
     acct_read "core.$k" --type=bool
     case "$ar_st:$ar_val" in value:true|value:false) ;; *) continue ;; esac
@@ -582,8 +598,10 @@ view_closed() { # -> 0 when a git process on a view takes its configuration only
   view_state=failed
   # Rule Z point 2: a view reads the work tree's .gitattributes where an account that sets attr.tree reads another tree's, so no view is read in that run
   acct_values
-  if [ "$acct_tree" = 1 ]; then
-    echo 'role-resources.sh: the account sets attr.tree (a scope of the account: system, global or command), so no repository is read through a view in this run (unverifiable:git); unset the key to read clones' >&2
+  # Rule J point 5: a read of the account's value that is not proved (acct_read: fail) closes the views for every key, as a found attr.tree does
+  if [ "$acct_tree" = 1 ] || [ -n "$acct_fail" ]; then
+    [ "$acct_tree" != 1 ] || echo 'role-resources.sh: the account sets attr.tree (a scope of the account: system, global or command), so no repository is read through a view in this run (unverifiable:git); unset the key to read clones' >&2
+    [ -z "$acct_fail" ] || echo "role-resources.sh: the reporter cannot read the account's value of $acct_fail (the read of git's answer failed or is not whole), so no repository is read through a view in this run (unverifiable:git); run again once the account's configuration reads" >&2
     return 1
   fi
   mkdir "$v" && printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n' > "$v/config" && printf 'ref: refs/heads/probe\n' > "$v/HEAD" \

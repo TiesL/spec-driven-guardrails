@@ -65,7 +65,14 @@ point.
   in the checkout the report runs in, split only at NUL, whose last record
   labeled `system`, `global` or `command` is the account's value and its label
   the scope, so that the checkout's own local and worktree configuration, a
-  value that spans lines included, is invisible to every verdict.
+  value that spans lines included, is invisible to every verdict. The answer
+  of each such call is proved, never defaulted: git must have started, ended
+  with status 0 or 1 and, for 0, the read-back must reach an end record that
+  the report writes after git's output. Any other outcome (a capture file that
+  cannot be opened or read back whole, a status above 1, a value that does not
+  fit its type) fails the read, and a failed read of any of the nine keys
+  closes every view, as a found `attr.tree` does, with a line of advice that
+  names the key.
   A commit that any ref of a clone
   holds counts as work, a tag, a note or a ref of a tool's own invention
   included, except a
