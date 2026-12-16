@@ -2,7 +2,7 @@
 # S1109 — the leak witness: every other scenario of #1065 runs with an empty case-local TMPDIR and leaves it empty, whether it passes or fails; a planted leaky case is caught (#1065 AC8, AC9; A108 addendum 1 D6)
 # Covers: F90
 #
-# Each scenario of this item (S1100-S1114 except this one, S1113 included since review round 2, S1130-S1133 since review round 3, and S1134 since A108 addendum 6) runs as its own process, from the repository root, with TMPDIR
+# Each scenario of this item (S1100-S1114 except this one, S1113 included since review round 2, S1130-S1133 since review round 3, S1134 since A108 addendum 6, and S1135 since A108 addendum 7) runs as its own process, from the repository root, with TMPDIR
 # set to a fresh empty directory. A mktemp shim first on PATH makes a call without a template honor TMPDIR on every
 # platform (BSD mktemp -d writes to the system directory instead), so the sandbox that test/lib.sh makes and every
 # temporary file of a tool lands inside that directory; the sandbox must be gone, and nothing else may be left, when the
@@ -76,12 +76,12 @@ done
 
 # --- the scenarios of this item ----------------------------------------------------------------------------------------------
 specs=()
-for f in "$R"/test/cases/s110[0-8]_*.sh "$R"/test/cases/s111[0-4]_*.sh "$R"/test/cases/s113[0-4]_*.sh; do
+for f in "$R"/test/cases/s110[0-8]_*.sh "$R"/test/cases/s111[0-4]_*.sh "$R"/test/cases/s113[0-5]_*.sh; do
   [ -f "$f" ] || continue
   n="$(basename "$f" .sh)"; n="${n%%_*}"
   specs+=("$n=$f")
 done
-[ "${#specs[@]}" -ge 19 ] || fail "S1109 — only ${#specs[@]} scenarios of this item were found (S1100-S1108, S1110-S1114, S1130-S1134 expected)"
+[ "${#specs[@]}" -ge 20 ] || fail "S1109 — only ${#specs[@]} scenarios of this item were found (S1100-S1108, S1110-S1114, S1130-S1135 expected)"
 run_all ${specs[@]+"${specs[@]}"}
 for spec in ${specs[@]+"${specs[@]}"}; do
   n="${spec%%=*}"

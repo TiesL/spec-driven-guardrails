@@ -87,8 +87,10 @@ view_env_closed() { # desc -> a failure unless the shim logged a call on a view 
   bad="$(rr_view_env_bad "$LEAK")"
   [ -z "$bad" ] || fail "S1131 — $1: $(grep -c . <<<"$bad") of $(grep -c . <<<"$all") view calls do not carry GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_SYSTEM=/dev/null, GIT_CONFIG_NOSYSTEM=1, GIT_ATTR_NOSYSTEM=1 and no GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG; the first: $(head -n 1 <<<"$bad" | cut -c1-330)"
 }
-probes() { # -> the number of calls that ask for the scope of each configuration value in the shim's log since the last reset
-  awk -F'\t' 'index($1, "--show-scope") > 0' "$FIX/git-env.txt" | grep -c .
+probes() { # -> the number of calls on a view (a git directory under the reporter's box) that ask for the scope of each configuration value in the shim's log since the last reset: the probe of rule X
+  # A call in the reporter's own checkout that asks for scopes is none of them: acct_read's scope branch (A108 addendum 7 Z2 point 3, Z7 Case 3) runs `config --show-scope`
+  # there whenever the checkout's own configuration holds a key that the report reads, and on a case-insensitive volume the checkout holds core.ignorecase.
+  rr_view_env "$LEAK" | awk -F'\t' 'index($1, "--show-scope") > 0' | grep -c .
 }
 
 # --- the data: published branches with the data files, with and without a tracked .gitattributes that selects one filter per source ---------------
