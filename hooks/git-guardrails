@@ -439,28 +439,97 @@ check_branch_creation() {
 # Prints the matched host/owner/repository, or `different`; failure means
 # unknown. Read the raw origin offline: rewrites and SSH aliases aren't
 # evidence of canonical identity, and must not trigger a network fallback.
+# A115 (#1091): one parser reads the origin and the value (the short form,
+# http(s)/ssh/git/git+ssh/git+https URLs, the scp form) and one canonical_host
+# folds both hosts as gh 2.102.0 does. A form it cannot read is unknown, never
+# different.
 merge_repository_identity() {
   python3 - "$workdir" "$1" "${GH_HOST:-github.com}" <<'PY'
 import re, subprocess, sys
+
+# #1091 (A115): one parser for the origin and the selector.
+HOST = r"[a-z0-9]+(?:[.-][a-z0-9]+)*"
+SCHEMES = ("ssh", "git", "git+ssh", "git+https")
+
 
 def config(*args):
     return subprocess.run(["git", "-C", sys.argv[1], "config", *args],
                           capture_output=True, text=True)
 
-def normalize(value):
-    parts = value.lower().split("/")
-    if len(parts) != 3:
+
+def canonical_host(host):
+    """D115: the host gh 2.102.0 acts on. Fails on an unreadable host."""
+    host = host.lower()
+    if not re.fullmatch(HOST, host):
         raise ValueError()
-    host, owner, repo = parts
+    if host.startswith("www."):
+        host = host[4:]
+    if host == "github.com" or host.endswith(".github.com"):
+        return "github.com"
+    labels = host.split(".")
+    if len(labels) >= 3 and labels[-2:] == ["ghe", "com"]:
+        return ".".join(labels[-3:])
+    return host
+
+
+def identity(host, owner, repo):
+    """host is canonical already; owner and repo as written."""
+    owner, repo = owner.lower(), repo.lower()
     if repo.endswith(".git"):
         repo = repo[:-4]
-    if not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", host):
-        raise ValueError()
     if not re.fullmatch(r"[a-z0-9_-]+", owner) or not re.fullmatch(r"[a-z0-9_.-]+", repo):
         raise ValueError()
     if repo in (".", ".."):
         raise ValueError()
     return "/".join((host, owner, repo))
+
+
+def url_form(value, origin):
+    """URL and scp forms (D116, D117). None: not such a form. Raises: unreadable."""
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]*)://", value)
+    if scheme:
+        name = scheme[1]
+        if name.lower() not in ("http", "https") and name not in SCHEMES:
+            raise ValueError()
+        rest = re.match(r"[^?#]*", value[scheme.end():])[0]
+        authority, slash, path = rest.partition("/")
+        if not slash:
+            raise ValueError()
+        hostport = authority.rpartition("@")[2]
+        m = re.fullmatch(r"([^:]*)(?::[0-9]+)?", hostport)
+        if not m:
+            raise ValueError()
+        host = m[1]
+    else:
+        m = (re.fullmatch(r"(?:[^/@:]+@)?([^/@:]+):(.*)", value) if origin
+             else re.fullmatch(r"git@([^/@:]+):(.*)", value))
+        if not m:
+            return None
+        host, path = m[1], re.match(r"[^?#]*", m[2])[0]
+    m = re.fullmatch(r"([^/]+)/([^/]+)/?", path)
+    if not m:
+        raise ValueError()
+    return host, m[1], m[2]
+
+
+def origin_identity(raw):
+    parsed = url_form(raw, origin=True)
+    if parsed is None or "." not in parsed[0]:
+        raise ValueError()
+    return identity(canonical_host(parsed[0]), parsed[1], parsed[2])
+
+
+def selector_identity(value, default_host):
+    parsed = url_form(value, origin=False)
+    if parsed is not None:
+        return identity(canonical_host(parsed[0]), parsed[1], parsed[2])
+    parts = value.split("/")
+    if len(parts) == 2:
+        parts = [default_host] + parts
+    if len(parts) != 3:
+        raise ValueError()
+    return identity(canonical_host(parts[0]), parts[1], parts[2])
+
 
 try:
     origin = config("--get", "remote.origin.url")
@@ -474,15 +543,8 @@ try:
         prefix = row.split(None, 1)[1]
         if raw.startswith(prefix):
             raise ValueError()
-    match = (re.fullmatch(r"(?:https://|ssh://(?:[^/@:]+@)?)([^/:]+)/([^/]+/[^/]+)", raw)
-             or re.fullmatch(r"(?:[^/@:]+@)?([^/:]+):([^/]+/[^/]+)", raw))
-    if not match or "." not in match[1]:
-        raise ValueError()
-    local_repo = normalize(match[1] + "/" + match[2])
-    explicit = sys.argv[2]
-    if explicit.count("/") == 1:
-        explicit = sys.argv[3] + "/" + explicit
-    selected = normalize(explicit)
+    local_repo = origin_identity(raw)
+    selected = selector_identity(sys.argv[2], sys.argv[3])
     print(selected if selected == local_repo else "different")
 except (ValueError, IndexError, OSError):
     sys.exit(1)
@@ -943,29 +1005,24 @@ $(printf '%s\n' "$findings" | sed 's/^/       /')
 # only": called only after origin has been recognised as SDG. Prints sdg,
 # other or unknown for the repository `gh pr merge $1` acts on, in gh's own
 # order: a PR URL target, else GH_REPO (set by -R or inherited), else origin.
-# Offline, no gh call. Only the scheme and the URL tail are stripped here;
-# merge_repository_identity owns case folding, .git, GH_HOST and the
-# character rules.
+# Offline, no gh call. Only a PR URL's /pull/<n> tail is stripped here;
+# merge_repository_identity owns schemes, user information, ports, hosts, case
+# folding, .git, GH_HOST and the character rules (A115).
 sdg_merge_repository() {
   local target="$1" named identity
-  local pr_url='^[Hh][Tt][Tt][Pp][Ss]?://([^/]+/[^/]+/[^/]+)/pull/[0-9]+([/?#].*)?$'
-  local repo_url='^[Hh][Tt][Tt][Pp][Ss]?://([^/]+/[^/]+/[^/]+)/?$'
+  local pr_url='^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'
 
   case "$target" in
     */pull/*)
       [[ "$target" =~ $pr_url ]] || { echo unknown; return; }
-      named="${BASH_REMATCH[1]}" ;;
+      named="${BASH_REMATCH[1]}"
+      case "$named" in *.[Gg][Ii][Tt]) echo unknown; return ;; esac ;;
     *)
       if [ -z "${GH_REPO:-}" ]; then
         echo sdg
         return
       fi
-      case "$GH_REPO" in
-        *://*)
-          [[ "$GH_REPO" =~ $repo_url ]] || { echo unknown; return; }
-          named="${BASH_REMATCH[1]}" ;;
-        *) named="$GH_REPO" ;;
-      esac ;;
+      named="$GH_REPO" ;;
   esac
 
   if ! identity="$(merge_repository_identity "$named" 2>/dev/null)"; then
@@ -1007,8 +1064,10 @@ check_ci_guard() {
 "in this repository the CI verdict depends on which repository the merge
        acts on, and neither the target '${target:-the current branch}' nor
        GH_REPO='${GH_REPO:-}' names one in an accepted form. Accepted: a PR
-       number or branch, http(s)://HOST/OWNER/REPO/pull/<number>, and GH_REPO
-       as [HOST/]OWNER/REPO or http(s)://HOST/OWNER/REPO." ;;
+       number or branch, <url>/pull/<number>, and GH_REPO as
+       [HOST/]OWNER/REPO, <url> or git@HOST:OWNER/REPO, where <url> is
+       http(s)://, ssh://, git://, git+ssh:// or git+https:// and
+       [USER@]HOST[:PORT]/OWNER/REPO." ;;
     esac
   fi
 
