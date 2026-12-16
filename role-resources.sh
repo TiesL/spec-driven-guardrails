@@ -507,12 +507,12 @@ acct_read() { # key [git-config-option] -> $ar_st: unset (git ran and no scope o
   #   3 For status 0 the read-back reached the end record that the group writes after git, in the same redirection (a failed open writes none), and nothing follows it: the open of the
   #     read-back failed, a directory or another file stands in the path, the file is short, a read ended early, a label is none of the five, a label has no value, all fail.
   # nov is one case only: a winner that holds a control character (the value exists and cannot be written exactly). fail is recorded in acct_fail, which closes the views.
-  local f="$box/acct.v" grc=0 s='' v ran=no end=no st=unset val='' sc=''
+  local f="$box/acct.v" grc=0 s='' v ran=no end=no st='unset' val='' sc=''
   ar_st=fail; ar_val=''; ar_scope=''
   # grc is saved first: the status of the group is the status of its last command, the printf. The group runs in this shell, so `ran` shows whether the open succeeded and git was started.
   { ran=yes; agit config -z --show-scope ${2:+"$2"} --get-all "$1"; grc=$?; printf 'end\0\0'; } > "$f" 2>/dev/null
   if [ "$ran" != yes ]; then :   # proof 1 does not hold: no answer of git, so no key is shown to be unset
-  elif [ "$grc" = 1 ]; then ar_st=unset   # proof 2: git started and no scope sets the key; the end record is not read
+  elif [ "$grc" = 1 ]; then ar_st='unset'   # proof 2: git started and no scope sets the key; the end record is not read
   elif [ "$grc" = 0 ]; then
     while IFS= read -r -d '' s; do
       [ "$end" = no ] || { s=x; break; }   # a record after the end record
