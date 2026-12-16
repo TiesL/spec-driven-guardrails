@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error) and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; the Architect's ruling on QA's design question, check (47))
+# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does one that the reporter cannot read because the open of the file that takes the read fails, and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; the Architect's ruling on QA's design question, check (47))
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -28,12 +28,21 @@
 #             nothing is judged and nothing is removed: it fails closed);
 #     Tree 2  controls, green: the same account without the key; the key only in the reporter checkout's own local configuration; GIT_ATTR_SOURCE alone (naming HEAD, which
 #             resolves in every fixture clone): all due, complete.
-#     Tree 2b (A108 addendum 8 J3 and J7, the direction test of J2: the reporter checkout's own scopes are invisible to every verdict and closure; last in the case) the key only in the
+#     Tree 2b (A108 addendum 8 J3 and J7, the direction test of J2: the reporter checkout's own scopes are invisible to every verdict and closure; last but Tree 3) the key only in the
 #             checkout's own configuration, with a value that the read of the account's value must not mistake for the account's: (i) <ref>, a newline, `command`, a tab, <ref> (what `git config
 #             --show-scope` prints as two lines, the second shaped like a record of scope command); (ii) <ref>, a newline, `foo`; (iii) the worktree scope (extensions.worktreeConfig=true and
 #             core.repositoryformatversion=1 in the checkout's own configuration, the value in config.worktree) under the command-scope pair extensions.worktreeConfig=false, which the checkout's
 #             own git does not honour (premise): each `due`, `complete`, no unverifiable:*, as the other Tree 2 controls. RED at e29c158: every view is closed (unverifiable:git), a false keep.
 #             One control stays green: the account's own attr.tree in its global file beside a value of (i) closes, as Tree 1 (global file) does.
+#     Tree 3  (A108 addendum 8 J2 point 3 and J3, Review round 7 finding `cleanup-account-capture-failure-treated-as-unset`, class code; the last of the case) the world of Tree 1 (global file), built once and run
+#             twice. The reporter takes what git prints for each read of the account's values through one file of its box, <box>/acct.v (J8: the box file is shared by all reads), and where bash cannot open
+#             that file for writing it starts no git and the command ends with status 1, the status of a `git config --get-all` that finds no value. A reader that takes that status for "unset" reads an
+#             attr.tree that the account sets as none, leaves the views open, and reads TR due, a clone that its owner's git shows as changed (` M crlf.txt` where this git knows attr.tree). A read that fails closes
+#             (J3): `keep ... unverifiable:git`, the run incomplete, no due line, the other expectations of Tree 1 (global file). The seam is the reporter's box (mktemp_on, off after the arm): a shim of mktemp, first on the
+#             fixture's PATH, makes the real box and, while RR_CAPTURE_FAIL is set, a directory named acct.v in it. Opening a directory for writing fails (EISDIR, for every user), so the one redirection fails, for every
+#             read, and nothing else of the box, of git or of the account's own git changes. The control (the shim present, RR_CAPTURE_FAIL unset) is green and closes as Tree 1 does; the failure is RED at be81efd:
+#             the views stay open and TR reads due. Two witnesses keep the arm from passing without a failed open: the shim logs what it did to the box, and the log of the fake git names attr.tree in the control
+#             and not under the failure (git was never started for it).
 #   Case arms (Z2 point 3; the conversion fixture of S1134: blob LF, crlf.txt CRLF only; HOME/.config/git/attributes holds `* text eol=lf` and `*.TXT -text`; the clone's own
 #   config gives no core.ignorecase: the fixture unsets what git clone wrote on a case-insensitive volume, so the arms run on both kinds of volume):
 #     Case 1  the account sets core.ignorecase=true in its global file, in a system file and in scope command; premise ` M crlf.txt` (its git matches *.TXT and converts nothing),
@@ -76,8 +85,9 @@
 # a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place); a `-c` on a typed call
 # and a command value that is not a boolean (Z14: accepted behavior); the order of the lines of a view's config (the arms ask git what it reads); core.precomposeunicode by status;
 # whether this git clears the skip-worktree bit of a present file under `status`, whether it knows attr.tree and GIT_ATTR_SOURCE (information, the verdicts do not depend on it);
-# the number or the form of the reads of the account's values in the reporter's own checkout (the calls are the Developer's: S1131 counts calls on a view only) and a typed read
-# that fails (A108 addendum 8 J5).
+# the number or the form of the reads of the account's values in the reporter's own checkout (the calls are the Developer's: S1131 counts calls on a view only, and Tree 3 asks only whether
+# git was started for attr.tree) and a typed read that fails (A108 addendum 8 J5); for Tree 3: the other eight reads of a capture file that cannot be opened (they fail alike, and their consumers are
+# not shown by an arm whose closure is decided by the first read), the wording of the advice on standard error beyond the key it names, and how the build learns that the open failed.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -562,7 +572,7 @@ judge "GC 3 control, green now (GIT_CONFIG file: ignorecase=false; own true)" "$
 # record of scope command; attr.tree is not parsed when git loads the configuration, so the checkout's own git goes on), (ii) <ref>, a newline, `foo`, and (iii) in the worktree scope (the checkout's own
 # configuration holds extensions.worktreeConfig=true and core.repositoryformatversion=1, the value is in config.worktree) under the account's command-scope pair extensions.worktreeConfig=false, which the
 # checkout's own git does not honour (the premise). Each reads as the other Tree 2 controls do: due, complete, no unverifiable:* (tree_open). RED at e29c158: every view is closed, a false keep. The
-# control that stays green: the account's own attr.tree in its global file beside a value of (i) closes (tree_closed), as Tree 1 (global file) does. These arms come last, as the Cmd arms do.
+# control that stays green: the account's own attr.tree in its global file beside a value of (i) closes (tree_closed), as Tree 1 (global file) does. These arms come after the Cmd arms; Tree 3 is the last.
 forged() { # first second -> a value that spans two lines: <first>, a newline, the word command, a tab and <second> (git config --show-scope prints it as two lines, the second shaped like a record of scope command)
   printf '%s\ncommand\t%s' "$1" "$2"
 }
@@ -622,6 +632,76 @@ main_set attr.tree "$(forged "$AT" "$AT")"
 echo "S1135 information (Tree 2b control, green now: the account's own attr.tree in its global file beside the local value of (i))"
 tree_world t2b4; info_status "Tree 2b control" "$TR"; tree_closed "Tree 2b control"
 main_unset attr.tree
+
+# --- Tree 3: the open of the capture file of the account's values fails (Review round 7 finding cleanup-account-capture-failure-treated-as-unset; A108 addendum 8 J2 point 3 and J3) -----------------
+# J3: a read that fails closes the views, because the reporter cannot show that no scope of the account sets attr.tree. The reporter takes what git prints for each read of the account's values through one
+# file of its box, <box>/acct.v (J8: the box file is shared by all reads and each read truncates it): `agit config -z --show-scope ... > "$f"`. Where bash cannot open that file for writing it does not start git
+# and the command ends with status 1, which is what `git config --get-all` reports for a key that no scope sets (J2 point 1: unset). A reader that tells the two apart by the status alone reads the attr.tree that
+# the account sets as none, leaves every view open, and reads TR, which its owner's git shows as changed (it reads the attributes of another tree and converts nothing: ` M crlf.txt` where this git knows attr.tree),
+# through a view that converts it: due, a clone that holds a change, queued for removal. The seam is the reporter's own box, which it makes with `mktemp -d $TMPDIR/role-resources.XXXXXX`: a shim of mktemp
+# (mktemp_on, off after the arm), first on the fixture's PATH for this arm only, runs the real one and, while RR_CAPTURE_FAIL is set, makes a directory named acct.v in the new box. Opening a directory for writing
+# fails (EISDIR) for every user, so the one redirection fails, for each read, and nothing else changes: no other file of the box, no call of git, nothing that the account's own git reads. The world is that of Tree 1
+# (global file), built once and run twice with the shim in place: the control (RR_CAPTURE_FAIL unset) is green and closes as Tree 1 does; the failure is red. Two witnesses keep the arm from passing without a
+# failed open (a build that moves its capture file leaves the arm red, with a message, until QA re-aims the seam): the shim logs what it did to the box, and the log of the fake git names attr.tree in the control
+# and not under the failure.
+mktemp_on() { # -> a shim of mktemp over the fixture's: the real mktemp makes the reporter's box and, while RR_CAPTURE_FAIL is set, a directory acct.v stands in it; each call is logged with what the shim did to the box
+  RR_REAL_MKTEMP="$(command -v mktemp)"; export RR_REAL_MKTEMP
+  : > "$FIX/mktemp-calls.txt"
+  cat > "$W/bin/mktemp" <<'SHIM'
+#!/usr/bin/env bash
+box="$("${RR_REAL_MKTEMP:?}" "$@")" || exit $?
+what=other
+case "$*" in
+  *role-resources.XXXXXX*)   # the reporter's box
+    what=untouched
+    if [ -n "${RR_CAPTURE_FAIL:-}" ]; then
+      mkdir "$box/acct.v" || { echo "mktemp shim: cannot make $box/acct.v" >&2; exit 1; }
+      what=directory
+    fi ;;
+esac
+printf '%s\t%s\n' "$what" "$box" >> "$RR726_FIXTURE/mktemp-calls.txt"
+printf '%s\n' "$box"
+SHIM
+  chmod +x "$W/bin/mktemp"
+}
+mktemp_off() { rm -f "$W/bin/mktemp"; unset RR_REAL_MKTEMP RR_CAPTURE_FAIL; }
+capture_run() { # arm control|failure -> the reporter's run over the world, closed as Tree 1 closes it (tree_closed), then the witnesses of the seam
+  local arm="$1" kind="$2" want=untouched calls reads named
+  : > "$FIX/mktemp-calls.txt"
+  if [ "$kind" = failure ]; then want=directory; export RR_CAPTURE_FAIL=1; fi
+  tree_closed "$arm"
+  unset RR_CAPTURE_FAIL
+  calls="$(cat "$FIX/mktemp-calls.txt")"
+  reads="$(grep -cF -- 'attr.tree' "$FIX/git-ctx.txt")"
+  named="$(grep -cF -- 'acct.v' <<< "$err")"
+  echo "S1135 information ($arm): the mktemp shim left the reporter's box '${calls%%[[:space:]]*}'; standard error names the capture file on $named line(s); git was started for attr.tree $reads time(s)"
+  case "$calls" in
+    "$want"$'\t'*) case "$calls" in *$'\n'*) fail "S1135 — fixture ($arm): the mktemp shim logged more than one call: $(vis "$calls")" ;; esac ;;
+    *) fail "S1135 — fixture ($arm): the mktemp shim did not log '$want' for the reporter's box, it logged '$(vis "$calls")': the seam did not act" ;;
+  esac
+  if [ "$kind" = failure ]; then
+    [ "$reads" = 0 ] || fail "S1135 — fixture ($arm): git was started $reads time(s) for attr.tree although <box>/acct.v was a directory: the reporter no longer takes its reads through that file, so the arm no longer fails the open of the capture (QA re-aims the seam)"
+  else
+    [ "$reads" -ge 1 ] || fail "S1135 — fixture ($arm): git was never started for attr.tree: the world does not read the key through git, so the failure run would prove nothing"
+  fi
+}
+acct t3; acfg attr.tree "$AT"
+mkdir "$W/t3-dir" || fail "S1135 — fixture: the directory of the Tree 3 premise could not be made"
+# shellcheck disable=SC2016
+t3_redir="$(bash -c 'ran=no; probe() { ran=yes; }; probe > "$1" 2>/dev/null; echo "$? $ran"' _ "$W/t3-dir" 2>/dev/null)"   # the shape of the reporter's read: a function called with its output redirected
+rmdir "$W/t3-dir"
+own_main -z --show-scope --get-all attr.treeprobe-no-such-key > /dev/null; t3_nokey=$?   # in the account's environment: no scope sets this key
+echo "S1135 premise (Tree 3 seam): in this bash a redirection to a directory ends with status '${t3_redir%% *}' and the command ran '${t3_redir#* }'; git config --get-all of a key that no scope sets ends with status '$t3_nokey'"
+[ "$t3_redir" = '1 no' ] && [ "$t3_nokey" = 1 ] || fail "S1135 — premise broken (Tree 3 seam): a failed open of the capture file must end with status 1 and run nothing ('1 no', got '$t3_redir') and git config must end with status 1 for a key that no scope sets (got '$t3_nokey'): the arm would not show that the two are told apart"
+tree_world t3
+t3_own="$(own_status "$TR")"
+info_status "Tree 3, before the control" "$TR"
+mktemp_on
+capture_run "Tree 3 control (the world of Tree 1, global file; the capture file opens)" control
+capture_run "Tree 3 (the world of Tree 1, global file; the open of the capture file fails)" failure
+mktemp_off
+info_status "Tree 3, after the failure" "$TR"
+[ "$(own_status "$TR")" = "$t3_own" ] || fail "S1135 — premise broken (Tree 3): the account's own git status in $(basename "$TR") is not the one that it printed before the control: the arm changed what the account's own git reads"
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1135 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1135"
