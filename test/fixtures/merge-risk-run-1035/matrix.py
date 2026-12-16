@@ -6401,23 +6401,117 @@ def group_leads(runner):
 
 # (g) note 3 E1: what a job-control shell does for `runner | tee log`, in a process the test starts in a new session
 # (L). L forks R and makes R the leader of a new group (R and L both call setpgid, as a shell does), so R leads a
-# group and is not a session leader. L then forks T, a reader of R's stdout that joins R's group, and only then
-# releases R, through a gate pipe, to exec the runner: T is in the group before the runner runs. T copies what it
-# reads to a file, marks its end of file, and then stays (at most 120 s) so the test can see that it still runs. L
-# records the pids, R's and T's groups and R's session before the release, then waits for R (the relay under E1),
-# records R's status, waits at most 20 s for T's end of file, records whether T still runs and its group, and ends T
-# itself by its pid (MG9). argv: info file, T's copy, T's end-of-file mark, R's stderr file, then the runner's argv.
-JOB_LAUNCHER = r'''
-import json, os, signal, sys, time
+# group and is not a session leader. L then forks T, a reader of R's stdout that joins R's group and ignores SIGINT
+# (as `tee -i` does), and only then releases R, through a gate pipe, to exec its argv: T is in the group before R
+# runs. T copies what it reads to a file, marks its end of file, and then stays (at most 120 s) so the test can see
+# that it still runs. L records the pids, R's and T's groups and R's session before the release, then waits for R
+# (the relay under E1) until L's own limit, records R's status, waits at most 20 s for T's end of file, records
+# whether T still runs and its group, and ends T itself by its pid (MG9). argv: info file, T's copy, T's end-of-file
+# mark, R's stderr file, L's limit in seconds, then R's argv.
+#
+# Cleanup (Review round 1 on PR #1099, `job-control-cleanup-trusts-output`): every id L signals is one it owns at that
+# moment, and the test signals only L. Past its limit, or at the test's SIGTERM (a flag that L reads only between its
+# own non-blocking waits, so a pid L has just reaped is never one it signals next), L ends R's tree while R is its own
+# child and not reaped (JOB_CLEANUP's end_runner): it stops R and waits until R is seen stopped, so R can reap none of
+# its children and their pids and groups stay theirs; it then kills, from the process table (never from R's output),
+# the group of each child of R and that child, then R's group (R, T, and a fork that has not left it), and reaps R.
+# T it kills by its pid before it reaps it. L logs each signal it sends in info["signals"].
+JOB_CLEANUP = r'''
+import os, signal, subprocess, time
+
+LOG = []
+
+
+class Ops(object):
+    """The signal, wait and process-table calls of the launcher's cleanup; (g1) replaces them with recorders."""
+    kill = staticmethod(os.kill)
+    killpg = staticmethod(os.killpg)
+    waitpid = staticmethod(os.waitpid)
+
+    @staticmethod
+    def table():
+        return subprocess.run(["/bin/ps", "-A", "-o", "pid=,ppid="], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=20).stdout.decode("ascii", "replace")
+
+
+def children(parent, ops=Ops):
+    """The pids whose parent is `parent`, from the process table; none when it cannot be read."""
+    try:
+        rows = ops.table()
+    except Exception:
+        return []
+    kids = []
+    for row in rows.splitlines():
+        parts = row.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1] == str(parent) and int(parts[0]) > 1:
+            kids.append(int(parts[0]))
+    return kids
+
+
+def send(ops, how, target, sig):
+    LOG.append([how, target, int(sig)])
+    try:
+        (ops.killpg if how == "killpg" else ops.kill)(target, sig)
+    except OSError:
+        pass
+
+
+def end_runner(runner, ops=Ops):
+    """End R's tree and return R's status, reaped here. Only for an R that is the caller's own child and not reaped,
+    so R's pid and R's group are R's. A child of R stays unreaped while R is stopped, so its pid, and a group with
+    its pid as id, are that child's. R that ended before it stopped is reaped by the wait that sees it, and nothing
+    is signalled after that."""
+    send(ops, "kill", runner, signal.SIGSTOP)
+    until = time.time() + 5
+    stopped = False
+    while True:
+        done, status = ops.waitpid(runner, os.WNOHANG | os.WUNTRACED)
+        if done and not os.WIFSTOPPED(status):
+            return status
+        if done:
+            stopped = True
+            break
+        if time.time() >= until:
+            break
+        time.sleep(0.02)
+    for kid in (children(runner, ops) if stopped else []):
+        send(ops, "killpg", kid, signal.SIGKILL)
+        send(ops, "kill", kid, signal.SIGKILL)
+    send(ops, "killpg", runner, signal.SIGKILL)
+    return ops.waitpid(runner, 0)[1]
+'''
+JOB_LAUNCHER = JOB_CLEANUP + r'''
+import json, sys
 info_path, tee_out, tee_eof, err_path = sys.argv[1:5]
-argv = sys.argv[5:]
+deadline = time.time() + float(sys.argv[5])
+argv = sys.argv[6:]
 info = {"launcher": os.getpid()}
+stop = [False]
+
+
+def on_term(_signum, _frame):
+    stop[0] = True
+
+
+signal.signal(signal.SIGTERM, on_term)
 
 
 def save():
+    info["signals"] = LOG
     with open(info_path + ".tmp", "w") as stream:
         json.dump(info, stream)
     os.rename(info_path + ".tmp", info_path)
+
+
+def reap(pid, until):
+    """pid's status once reaped here; None, and pid not reaped, at `until`, L's limit or the test's SIGTERM."""
+    while True:
+        done, status = os.waitpid(pid, os.WNOHANG)
+        if done:
+            return status
+        if stop[0] or time.time() >= min(until, deadline):
+            return None
+        time.sleep(0.05)
 
 
 def group(pid):
@@ -6455,6 +6549,8 @@ except OSError:
 tee = os.fork()
 if tee == 0:
     try:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         os.setpgid(0, runner)
         os.close(out_w)
         os.close(gate_r)
@@ -6487,30 +6583,125 @@ try:
 except OSError:
     session = None
 info.update(runner=runner, tee=tee, runner_pgid=group(runner), runner_sid=session, tee_pgid=group(tee))
-save()
-os.write(gate_w, b"g")
-os.close(gate_w)
-_pid, status = os.waitpid(runner, 0)
-info["relay_exit"] = os.WEXITSTATUS(status) if os.WIFEXITED(status) else None
-info["relay_signal"] = os.WTERMSIG(status) if os.WIFSIGNALED(status) else None
-info["tee_running"] = False
-end = time.time() + 20
-while True:
-    done, tstatus = os.waitpid(tee, os.WNOHANG)
-    if done:
-        info["tee_signal"] = os.WTERMSIG(tstatus) if os.WIFSIGNALED(tstatus) else None
-        info["tee_exit"] = os.WEXITSTATUS(tstatus) if os.WIFEXITED(tstatus) else None
-        break
-    if os.path.exists(tee_eof) or time.time() >= end:
-        info["tee_running"] = True
-        info["tee_pgid_after"] = group(tee)
-        os.kill(tee, signal.SIGKILL)
+reaped = set()
+try:
+    save()
+    os.write(gate_w, b"g")
+    os.close(gate_w)
+    status = reap(runner, deadline)
+    if status is None:
+        info["limit"] = True
+        status = end_runner(runner)
+        reaped.add(runner)
+    else:
+        reaped.add(runner)
+        info["relay_exit"] = os.WEXITSTATUS(status) if os.WIFEXITED(status) else None
+        info["relay_signal"] = os.WTERMSIG(status) if os.WIFSIGNALED(status) else None
+    info["tee_running"] = False
+    end = time.time() + 20
+    while not info.get("limit"):
+        done, tstatus = os.waitpid(tee, os.WNOHANG)
+        if done:
+            reaped.add(tee)
+            info["tee_signal"] = os.WTERMSIG(tstatus) if os.WIFSIGNALED(tstatus) else None
+            info["tee_exit"] = os.WEXITSTATUS(tstatus) if os.WIFEXITED(tstatus) else None
+            break
+        if os.path.exists(tee_eof) or stop[0] or time.time() >= min(end, deadline):
+            info["tee_running"] = True
+            info["tee_pgid_after"] = group(tee)
+            break
+        time.sleep(0.05)
+finally:
+    if runner not in reaped:
+        info["limit"] = True
+        try:
+            end_runner(runner)
+        except Exception as exc:
+            info["cleanup_error"] = type(exc).__name__
+    if tee not in reaped:
+        send(Ops, "kill", tee, signal.SIGKILL)
         os.waitpid(tee, 0)
-        break
-    time.sleep(0.05)
-info["tee_eof"] = os.path.exists(tee_eof)
-save()
+    info["tee_eof"] = os.path.exists(tee_eof)
+    save()
 '''
+JOB_GRACE = 30
+
+
+def end_launcher(proc, grace, kill=os.kill):
+    """End the launcher L the test started (JOB_LAUNCHER), by its pid and only while the test has not reaped it (Popen
+    sets returncode when it reaps): SIGTERM, which L turns into its own end of R's tree (JOB_CLEANUP), then SIGKILL
+    past `grace`. Returns the signals sent, as (pid, signal)."""
+    sent = []
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        if proc.returncode is not None:
+            break
+        sent.append((proc.pid, sig))
+        try:
+            kill(proc.pid, sig)
+        except OSError:
+            pass
+        try:
+            proc.communicate(timeout=grace)
+        except subprocess.TimeoutExpired:
+            pass
+    return sent
+
+
+def ps_state(pid):
+    """(stat, pgid) of pid from the process table, or None when it is not listed."""
+    try:
+        out = subprocess.run(["/bin/ps", "-o", "stat=,pgid=", "-p", str(pid)], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, timeout=20).stdout.decode("ascii", "replace").split()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if len(out) != 2 or not out[1].isdigit():
+        return None
+    return out[0], int(out[1])
+
+
+def end_records(recs, probe=ps_state, kill=os.kill):
+    """Kill each descendant the lab's own plant recorded (seam.md section 3: its pid and group, written by the
+    descendant itself when it started), by that pid, only while the process table shows it running, not a zombie, in
+    the group it recorded, and that group is not the test's own: a pid that has ended, or that now names a process in
+    another group, is never signalled. Returns the pids signalled."""
+    mine = os.getpgrp()
+    sent = []
+    for rec in recs:
+        pid, pgid = rec.get("pid"), rec.get("pgid")
+        if not (type(pid) is int and type(pgid) is int and pid > 1 and pgid > 1 and pgid != mine):
+            continue
+        state = probe(pid)
+        if not state or state[0].startswith("Z") or state[1] != pgid:
+            continue
+        sent.append(pid)
+        try:
+            kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    return sent
+
+
+def job_launch(lab, tag, argv, limit):
+    """Run argv as R under JOB_LAUNCHER, started by the test in a new session, with L's own limit. Returns (L's record,
+    T's copy of R's stdout, R's stderr, L's stderr, whether L ended by itself within its limit). Past limit +
+    JOB_GRACE the test ends L by end_launcher. No id from R's output is signalled here or by L."""
+    info_path, tee_out, tee_eof, err_path = (j(lab.base, "%s-%s" % (tag, x)) for x in ("info.json", "tee.out",
+                                                                                      "tee.eof", "stderr"))
+    proc = subprocess.Popen([sys.executable, "-I", "-c", JOB_LAUNCHER, info_path, tee_out, tee_eof, err_path,
+                             str(limit)] + argv, cwd=lab.base, stdin=subprocess.DEVNULL, env=lab.env(),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        _out, launcher_err = proc.communicate(timeout=limit + JOB_GRACE)
+    except subprocess.TimeoutExpired:
+        launcher_err = b""
+        end_launcher(proc, JOB_GRACE)
+    try:
+        info = rj(info_path) if os.path.isfile(info_path) else {}
+    except (OSError, ValueError):
+        info = {}
+    out = rb(tee_out) if os.path.isfile(tee_out) else b""
+    err = rb(err_path) if os.path.isfile(err_path) else b""
+    return info, out, err, launcher_err or b"", proc.returncode == 0 and "limit" not in info
 
 
 def job_control_lead(runner):
@@ -6522,9 +6713,11 @@ def job_control_lead(runner):
     neither R nor L, then `run-id`, its last line `profile-drift`; R exited with the drift stop's status, 4, not by a
     signal; every session the run launched has the observation `pgid` n; and no descendant of the sessions runs.
     Without R leading its group outside a session of its own, without T in R's group before the release, without a
-    launched session or without a descendant record, the arm reports a setup problem, never a pass. Under its own
-    limit; then the test kills L's, R's and n's groups (MG9: by group id, the groups the test, its launcher or the
-    runner started), and L ends T by its pid."""
+    launched session or without a descendant record, the arm reports a setup problem, never a pass. Under L's own
+    limit (job_launch): past it L ends R's tree while R is its unreaped child (JOB_CLEANUP), and the test signals only
+    L, by its pid, while it has not reaped L. After L has ended, the test kills a descendant the plant recorded only
+    while it still runs in the group it recorded (end_records). n, read from run's output, is only asserted on, never
+    signalled (MG9)."""
     arm = "S1151 (g)"
     t = Lab("s1151g", runner)
     t.setup()
@@ -6537,40 +6730,21 @@ def job_control_lead(runner):
     if not (os.path.isfile(t.runner) and os.access(t.runner, os.X_OK)):
         raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `run` cannot run")
     before = len(t.obs())
-    info_path, tee_out, tee_eof, err_path = (j(t.base, "job-" + x) for x in ("info.json", "tee.out", "tee.eof",
-                                                                            "stderr"))
     argv = [t.runner, "run", "--run-dir", t.run_dir, "--approved-sha256", t.manifest_sha] + list(t.adapter)
-    proc = subprocess.Popen([sys.executable, "-I", "-c", JOB_LAUNCHER, info_path, tee_out, tee_eof, err_path] + argv,
-                            cwd=t.base, stdin=subprocess.DEVNULL, env=t.env(), stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, start_new_session=True)
-    timed_out = False
-    try:
-        _out, launcher_err = proc.communicate(timeout=GROUP_LIMIT)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        launcher_err = b""
-    try:
-        info = rj(info_path) if os.path.isfile(info_path) else {}
-    except (OSError, ValueError):
-        info = {}
-    out = rb(tee_out) if os.path.isfile(tee_out) else b""
+    info, out, err, launcher_err, ended = job_launch(t, "job", argv, GROUP_LIMIT)
     first = (out.decode("utf-8", "replace").splitlines() or [""])[0]
     m = re.match(r"process-group id=([0-9]+)\Z", first)
     n = int(m.group(1)) if m else None
+    recs = descendant_records(t)
     try:
-        recs = descendant_records(t)
         left = running([x.get("pid") for x in recs])
     finally:
-        end_group(proc.pid)
-        if isinstance(info.get("runner"), int):
-            end_group(info["runner"])
-        if n:
-            end_group(n)
-        if timed_out:
-            proc.communicate()
-    if timed_out:
+        end_records(recs)
+    if not ended:
         problem("#1098 AC1 %s: run, started as a group leader with a reader in its group, did not end within %d s; "
-                "the test killed the process groups it, its launcher and the runner started" % (arm, GROUP_LIMIT))
+                "its launcher ended the tree it started (launcher record: %s)"
+                % (arm, GROUP_LIMIT, json.dumps(dict((k, v) for k, v in info.items() if k != "launcher"),
+                                                sort_keys=True)))
         return
     r_pid, l_pid = info.get("runner"), info.get("launcher")
     if not (isinstance(r_pid, int) and info.get("runner_pgid") == r_pid and info.get("runner_sid") not in (None, r_pid)
@@ -6590,7 +6764,7 @@ def job_control_lead(runner):
            "#1098 AC1 %s (note 3 E1): the reader of run's stdout, which its caller placed in the group run led "
            "before run ran, no longer ran after run exited (ended by signal %s, exit %s): the runner ended a process "
            "of its caller" % (arm, info.get("tee_signal"), info.get("tee_exit")))
-    lines = t.closed("run", out, rb(err_path) if os.path.isfile(err_path) else b"")
+    lines = t.closed("run", out, err)
     codes = [c for c, _d in lines]
     expect(info.get("tee_eof") is True and codes[:1] == ["process-group"] and "run-id" in codes
            and codes[-1:] == ["profile-drift"],
@@ -6613,6 +6787,303 @@ def job_control_lead(runner):
                "#1098 AC1 %s: the reader's group changed from %d to %s while run ran" % (arm, r_pid,
                                                                                       info.get("tee_pgid_after")))
     expect(not left, "#1096 AC1 %s: after run ended, %d descendant(s) of its sessions still ran" % (arm, len(left)))
+
+
+# (g1) R for the stalled operation: R forks the operation, which makes a new group, starts a child in it, records both
+# pids (for the test's assertions only, never as a target) and then stalls 30 s without printing; R waits for it and
+# exits 4. Every process here ends by itself within 30 s, so a cleanup that misses it leaves nothing running longer.
+STALL_RUNNER = r'''
+import json, os, sys, time
+record = sys.argv[1]
+op = os.fork()
+if op == 0:
+    try:
+        os.setpgid(0, 0)
+        kid = os.fork()
+        if kid == 0:
+            time.sleep(30)
+            os._exit(0)
+        with open(record + ".tmp", "w") as stream:
+            json.dump({"op": os.getpid(), "kid": kid, "pgid": os.getpgrp()}, stream)
+        os.rename(record + ".tmp", record)
+        time.sleep(30)
+    finally:
+        os._exit(0)
+os.waitpid(op, 0)
+os._exit(4)
+'''
+STALL_LIMIT = 8
+# Ids that no process can have (above every pid_max), so a stubbed call that leaked would reach nothing.
+FAKE_PID = 5000000
+
+
+class _FakeProc(object):
+    def __init__(self, pid, returncode):
+        self.pid, self.returncode = pid, returncode
+
+    def communicate(self, timeout=None):
+        self.returncode = 0
+        return b"", b""
+
+
+def job_cleanup_owned(runner):
+    """(g1) Review round 1 on PR #1099, `job-control-cleanup-trusts-output` (class test): (g)'s cleanup signals only
+    ids the test or its launcher owns at that moment, never an id from the runner's output or one already reaped, and
+    it reaches an operation that stalls before its first output, within a bound.
+    (1) The launcher's end_runner (JOB_CLEANUP), its calls recorded: R not reaped, with one child F in the process
+    table beside an unrelated group leader and a pid of another parent: R is stopped and seen stopped before the
+    table is read, then F's group, F and R's group get SIGKILL, and R is reaped; no other id is signalled. R that ended
+    before it stopped is reaped by the wait that sees it, and nothing is signalled after that.
+    (2) The test's own end_launcher and end_records, their signals recorded: a launcher the test has reaped gets no
+    signal, one it has not gets SIGTERM by its pid; of the plant's records only the one still running, not a zombie, in
+    the group it recorded is killed, never one that ended, one whose pid is now in another group, or one in the
+    test's own group.
+    (3) For real, under JOB_LAUNCHER with an 8 s limit: R is STALL_RUNNER, whose operation leads its own group and
+    stalls, printing nothing. Past the limit the operation and its child no longer run, L's log names only R, the
+    child of R and T, and L ends within the limit and JOB_GRACE. The operation's record missing is a setup problem."""
+    arm = "S1151 (g1)"
+    ns = {}
+    exec(compile(JOB_CLEANUP, "JOB_CLEANUP", "exec"), ns)
+    r, f, other, stray = FAKE_PID + 1, FAKE_PID + 2, FAKE_PID + 3, FAKE_PID + 4
+    for ends_first in (False, True):
+        calls = []
+
+        class Rec(ns["Ops"]):
+            @staticmethod
+            def kill(pid, sig):
+                calls.append(("kill", pid, int(sig)))
+
+            @staticmethod
+            def killpg(pgid, sig):
+                calls.append(("killpg", pgid, int(sig)))
+
+            @staticmethod
+            def waitpid(pid, options):
+                calls.append(("waitpid", pid, options))
+                if options & os.WUNTRACED:
+                    return pid, (0 if ends_first else (int(signal.SIGSTOP) << 8) | 0x7f)
+                return pid, int(signal.SIGKILL)
+
+            @staticmethod
+            def table():
+                calls.append(("table",))
+                return "%d 1\n%d %d\n%d %d\n" % (other, stray, other, f, r)
+
+        ns["end_runner"](r, Rec)
+        targets = sorted(set(c[1] for c in calls if c[0] in ("kill", "killpg")))
+        if ends_first:
+            expect(calls == [("kill", r, int(signal.SIGSTOP)), ("waitpid", r, os.WNOHANG | os.WUNTRACED)],
+                   "%s (1): R ended before it stopped and the launcher's wait reaped it; the cleanup then made %s, "
+                   "expected nothing after that wait (an id whose process is reaped is never signalled)"
+                   % (arm, calls))
+            continue
+        kinds = [c[0] for c in calls]
+        stop_seen = (calls[:2] == [("kill", r, int(signal.SIGSTOP)), ("waitpid", r, os.WNOHANG | os.WUNTRACED)]
+                     and "table" in kinds and kinds.index("table") == 2)
+        expect(stop_seen and targets == [r, f] and ("killpg", f, int(signal.SIGKILL)) in calls
+               and ("kill", f, int(signal.SIGKILL)) in calls and ("killpg", r, int(signal.SIGKILL)) in calls
+               and calls[-1] == ("waitpid", r, 0),
+               "%s (1): the launcher's cleanup of an unreaped R with one child made %s; expected SIGSTOP to R, a wait "
+               "that sees R stopped, then the table, SIGKILL to F's group, F and R's group, then R reaped, and no "
+               "other target (an unrelated group leader %d and a pid %d of another parent are in the table)"
+               % (arm, calls, other, stray))
+    sent = []
+    record = lambda pid, sig: sent.append((pid, int(sig)))
+    end_launcher(_FakeProc(r, 0), 1, kill=record)
+    expect(not sent, "%s (2): the test signalled %s for a launcher it had already reaped" % (arm, sent))
+    end_launcher(_FakeProc(r, None), 1, kill=record)
+    expect(sent == [(r, int(signal.SIGTERM))], "%s (2): the test signalled %s for a launcher it had not reaped; "
+           "expected only SIGTERM to its pid %d" % (arm, sent, r))
+    mine = os.getpgrp()
+    gone, moved, zombie, live, own = (FAKE_PID + k for k in range(11, 16))
+    group_id = FAKE_PID + 20
+    states = {moved: ("S", other), zombie: ("Z", group_id), live: ("S", group_id), own: ("S", mine)}
+    recs = [{"pid": gone, "pgid": group_id}, {"pid": moved, "pgid": group_id}, {"pid": zombie, "pgid": group_id},
+            {"pid": live, "pgid": group_id}, {"pid": own, "pgid": mine}, {"pid": "x", "pgid": group_id}]
+    killed = []
+    end_records(recs, probe=states.get, kill=lambda pid, sig: killed.append(pid))
+    expect(killed == [live], "%s (2): of the plant's records the test signalled %s; expected only %d, the one still "
+           "running in the group it recorded (not %d, which ended, %d, now in another group, %d, a zombie, or %d, "
+           "in the test's own group)" % (arm, killed, live, gone, moved, zombie, own))
+    t = Lab("s1151g1", runner)
+    for d in (t.home, t.tmp):
+        os.makedirs(d, exist_ok=True)
+    stall = j(t.base, "stall.json")
+    started = time.time()
+    info, out, _err, launcher_err, ended = job_launch(t, "stall", [sys.executable, "-I", "-c", STALL_RUNNER, stall],
+                                                      STALL_LIMIT)
+    took = time.time() - started
+    try:
+        rec = rj(stall)
+    except (OSError, ValueError):
+        rec = {}
+    if not (isinstance(rec.get("op"), int) and isinstance(rec.get("kid"), int) and rec.get("pgid") == rec.get("op")):
+        problem("setup %s (3): the stalled operation wrote no record of its own group (launcher record: %s; launcher "
+                "stderr: %d bytes)" % (arm, json.dumps(info, sort_keys=True), len(launcher_err)))
+        return
+    left = running([rec["op"], rec["kid"]])
+    owned = {info.get("runner"), info.get("tee"), rec["op"]}
+    foreign = [s for s in info.get("signals") or [] if s[1] not in owned]
+    expect(info.get("limit") is True and not ended and not left and not foreign and not out
+           and took <= STALL_LIMIT + JOB_GRACE,
+           "%s (3): an operation stalled in its own group before its first output; after the launcher's %d s limit, "
+           "%d of the operation and its child still ran, the launcher's limit was %s, it signalled %s outside R, the "
+           "child of R and T, R printed %d bytes, and it took %.1f s (bound %d s)"
+           % (arm, STALL_LIMIT, len(left), "reached" if info.get("limit") else "not reached", foreign or "nothing",
+              len(out), took, STALL_LIMIT + JOB_GRACE))
+
+
+# (g2) Review round 1 on PR #1099, `relay-duplicates-terminal-sigint` (class code): R is this wrapper, which loads the
+# runner as a module in R's own process, sets SIGINT's handler to Python's default (as for a runner started from a
+# terminal) and wraps, before it calls the runner's main:
+# - os.fork, once: the parent sends SIGINT to its own process group (the terminal's Ctrl-C to the job: R, the fork,
+#   which has not yet left R's group because it waits on a gate pipe, and T, which ignores it) and only then opens
+#   the gate. It records R's pid, the fork's pid and group at the send, and whether R had SIGINT blocked.
+# - in R only, os.killpg and os.kill for SIGINT: the forward waits (at most 10 s) until the fork has entered its stop
+#   handling, then sends, then tells the fork "f"; signal.sigwait tells the fork "i" when R is about to wait with no
+#   watched signal pending and has told nothing yet (R will not forward).
+# - in the fork only, the runner core's emit for `stopped`: it tells R it is in its stop handling, then waits (at most
+#   10 s) for R's word before it prints.
+# So the fork has taken its own copy of the SIGINT before R can forward R's copy, and a forward lands while the fork
+# handles its stop; no step depends on a sleep.
+SIGINT_WRAPPER = r'''
+import importlib.machinery, importlib.util, json, os, select, signal, sys
+sys.dont_write_bytecode = True
+record, runner = sys.argv[1], sys.argv[2]
+signal.signal(signal.SIGINT, signal.default_int_handler)
+loader = importlib.machinery.SourceFileLoader("merge_risk_run", runner)
+spec = importlib.util.spec_from_file_location("merge_risk_run", runner, loader=loader)
+module = importlib.util.module_from_spec(spec)
+loader.exec_module(module)
+core = module.CORE
+WAIT = 10.0
+relay = os.getpid()
+state = {"relay": relay, "fork": None, "fork_group": None, "sent": False, "masked": None, "told": None}
+waited = [False]
+up_r, up_w = os.pipe()
+down_r, down_w = os.pipe()
+real_fork, real_kill, real_killpg, real_sigwait, real_emit = os.fork, os.kill, os.killpg, signal.sigwait, core.emit
+
+
+def save():
+    with open(record + ".tmp", "w") as stream:
+        json.dump(state, stream)
+    os.rename(record + ".tmp", record)
+
+
+def fork():
+    os.fork = real_fork
+    gate_r, gate_w = os.pipe()
+    pid = real_fork()
+    if pid == 0:
+        os.close(gate_w)
+        os.read(gate_r, 1)
+        os.close(gate_r)
+        return 0
+    os.close(gate_r)
+    state["masked"] = signal.SIGINT in signal.pthread_sigmask(signal.SIG_BLOCK, [])
+    state["fork"], state["fork_group"] = pid, os.getpgid(pid)
+    real_killpg(os.getpgrp(), signal.SIGINT)
+    state["sent"] = True
+    save()
+    os.write(gate_w, b"g")
+    os.close(gate_w)
+    return pid
+
+
+def tell(word):
+    if state["told"] is None:
+        state["told"] = word
+        save()
+        try:
+            os.write(down_w, word.encode("ascii"))
+        except OSError:
+            pass
+
+
+def forward(real, target, sig):
+    if os.getpid() == relay and sig == signal.SIGINT and state["sent"] and state["told"] is None:
+        if select.select([up_r], [], [], WAIT)[0]:
+            os.read(up_r, 1)
+        try:
+            return real(target, sig)
+        finally:
+            tell("f")
+    return real(target, sig)
+
+
+def sigwait(sigset):
+    if os.getpid() == relay and state["sent"] and state["told"] is None and not (signal.sigpending() & set(sigset)):
+        tell("i")
+    return real_sigwait(sigset)
+
+
+def emit(code, **values):
+    if code == "stopped" and os.getpid() != relay and not waited[0]:
+        waited[0] = True
+        os.write(up_w, b"s")
+        if select.select([down_r], [], [], WAIT)[0]:
+            os.read(down_r, 1)
+    return real_emit(code, **values)
+
+
+os.fork = fork
+os.kill = lambda pid, sig: forward(real_kill, pid, sig)
+os.killpg = lambda pgid, sig: forward(real_killpg, pgid, sig)
+signal.sigwait = sigwait
+core.emit = emit
+sys.exit(module.main([runner] + sys.argv[3:]))
+'''
+RELAY_LIMIT = 60
+
+
+def relay_sigint_once(runner):
+    """(g2) Review round 1 on PR #1099, `relay-duplicates-terminal-sigint` (class code; note 3 E1): `preflight`, started
+    as the leader of a group that is not a session (JOB_LAUNCHER) through SIGINT_WRAPPER, gets one SIGINT to its whole
+    job between the fork and the fork's group assignment, with the reader T kept (it ignores SIGINT), and the relay's
+    forward of its copy lands while the fork handles its stop. The caller gets exactly one `stopped` line on stdout and
+    the started process exits 4 (EXIT_STOPPED), not by a signal. A setup problem, never a pass, when R did not lead a
+    group outside a session of its own with T in it, or the SIGINT was not sent between the fork and its group
+    assignment (no fork, or the fork already outside R's group). Under L's own limit (60 s); cleanup as (g)'s."""
+    arm = "S1151 (g2)"
+    t = Lab("s1151g2", runner)
+    for d in (t.home, t.tmp):
+        os.makedirs(d, exist_ok=True)
+    if not (os.path.isfile(t.runner) and os.access(t.runner, os.X_OK)):
+        raise Stop("red: test/behavior/merge-risk-run is not an executable file, so `preflight` cannot run")
+    record = j(t.base, "sigint.json")
+    argv = [sys.executable, "-I", "-c", SIGINT_WRAPPER, record, t.runner, "preflight", "--run-dir",
+            j(t.base, "absent-run")]
+    info, out, err, launcher_err, ended = job_launch(t, "sigint", argv, RELAY_LIMIT)
+    try:
+        rec = rj(record)
+    except (OSError, ValueError):
+        rec = {}
+    if not ended:
+        problem("#1098 AC1 %s: preflight, interrupted once while it forked, did not end within %d s; its launcher "
+                "ended the tree it started (launcher record: %s; wrapper record: %s)"
+                % (arm, RELAY_LIMIT, json.dumps(info, sort_keys=True), json.dumps(rec, sort_keys=True)))
+        return
+    r_pid = info.get("runner")
+    if not (isinstance(r_pid, int) and info.get("runner_pgid") == r_pid and info.get("runner_sid") not in (None, r_pid)
+            and info.get("tee_pgid") == r_pid and "relay_exit" in info and rec.get("relay") == r_pid
+            and rec.get("sent") is True and isinstance(rec.get("fork"), int) and rec.get("fork") != r_pid
+            and rec.get("fork_group") == r_pid):
+        problem("setup %s: the started process did not lead a group outside a session of its own with the reader in "
+                "it, or the one SIGINT was not sent while its fork was still in that group (launcher record: %s; "
+                "wrapper record: %s; launcher stderr: %d bytes; R's stderr: %d bytes)"
+                % (arm, json.dumps(dict((k, v) for k, v in info.items() if k != "launcher"), sort_keys=True),
+                   json.dumps(rec, sort_keys=True), len(launcher_err), len(err)))
+        return
+    stopped = [x for x in out.decode("utf-8", "replace").splitlines() if x == "stopped"]
+    expect(len(stopped) == 1 and info.get("relay_signal") is None and info.get("relay_exit") == 4,
+           "#1098 AC1 %s (note 3 E1): one terminal SIGINT between the fork and its group assignment; the caller got "
+           "%d `stopped` line(s) on stdout and the started process exited %s (signal %s), expected exactly one "
+           "`stopped` and status 4 (EXIT_STOPPED); the relay %s, R's stderr has %d bytes"
+           % (arm, len(stopped), info.get("relay_exit"), info.get("relay_signal"),
+              {"f": "forwarded its copy during the fork's stop handling", "i": "did not forward"}.get(rec.get("told"),
+                                                                                                    "told nothing"),
+              len(err)))
 
 
 # Note 2 D2 (the Developer's F1): a git first on the runner's PATH. For every call it records the push's scan mode,
@@ -6818,6 +7289,8 @@ def s1151(runner):
     own_arm(tree_ends, runner)
     own_arm(group_leads, runner)
     own_arm(job_control_lead, runner)
+    own_arm(job_cleanup_owned, runner)
+    own_arm(relay_sigint_once, runner)
     own_arm(c2_settings_win, runner)
 
 

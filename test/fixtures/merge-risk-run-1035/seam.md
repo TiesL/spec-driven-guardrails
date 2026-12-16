@@ -693,29 +693,83 @@ after it:
 - Output lines are what `CORE.emit` writes to standard output during the
   call. Teardown: section 7.1's, before and after each arm.
 
-#### 7.1.4 A runner started as a group leader with a caller's process in its group, S1151 (g), for note 3 E1 [QA]
+#### 7.1.4 A runner started as a group leader with a caller's process in its group, S1151 (g), (g1) and (g2), for note 3 E1 [QA]
 
 #1098 AC1: what a job-control shell does for `merge-risk-run run … | tee
 log`, placed by `JOB_LAUNCHER` in `matrix.py`, a Python process L the test
-starts in a new session under the arm's limit (600 s):
+starts in a new session (`job_launch`) with L's own limit (600 s for (g)):
 
 - L forks R; R and L both call `setpgid` so R leads a new group in L's
-  session. L forks T, a reader of R's stdout; T and L both call `setpgid` so
-  T joins R's group. L records the pids, R's group, R's session and T's group,
-  and only then writes to a gate pipe on which R waits before it execs the
-  runner with `run`. So R leads a group that is not a session and that holds
-  T before the runner runs.
+  session. L forks T, a reader of R's stdout that ignores SIGINT (as
+  `tee -i`); T and L both call `setpgid` so T joins R's group. L records the
+  pids, R's group, R's session and T's group, and only then writes to a gate
+  pipe on which R waits before it execs its argv (the runner with `run`). So
+  R leads a group that is not a session and that holds T before the runner
+  runs.
 - T copies what it reads to a file, writes an end-of-file mark when the pipe
-  reaches end of file, and then sleeps at most 120 s. L waits for R, records
-  its status (exit code, or the signal that ended it), waits at most 20 s for
-  T's mark or T's death, records whether T still runs and its group, and
-  then ends T itself, by its pid, and reaps it.
+  reaches end of file, and then sleeps at most 120 s. L waits for R until its
+  own limit, records R's status (exit code, or the signal that ended it),
+  waits at most 20 s for T's mark or T's death, records whether T still runs
+  and its group, and then ends T itself, by its pid, and reaps it.
 - The lab plants pair 1's Codex reviewer with a double-fork `descendant`
   (section 3) and pair 2's Claude reviewer with a reported model drift, so
   the run stops early with status 4.
 - Non-vacuity: a setup problem, never a pass, when R does not lead its own
   group, R is a session leader, T is not in R's group at the release, the run
   launched no session, or no descendant record was written.
-- Teardown (MG9): after L exits, or past the limit, the test kills, by group
-  id, L's group, R's group (which holds T) and the group the run printed in
-  `process-group id=<n>`; L ends T by its pid.
+- Teardown (MG9; Review round 1 on PR #1099,
+  `job-control-cleanup-trusts-output`): every id signalled is owned at that
+  moment, and none comes from the runner's output (n is asserted on, never
+  signalled).
+  - L, past its limit or at the test's SIGTERM (a flag L reads only between
+    its own non-blocking waits, so a pid L has just reaped is never the next
+    one it signals), ends R's tree while R is its own child and not reaped
+    (`JOB_CLEANUP`'s `end_runner`): SIGSTOP to R, then a wait until R is
+    seen stopped, so R reaps none of its children; then, from the process
+    table (`ps -A -o pid=,ppid=`), SIGKILL to the group of each child of R
+    (an unreaped pid's group id is that process's) and to that child; then
+    SIGKILL to R's group (R, T, and a fork that has not left it), and R is
+    reaped. An R that ended before it stopped is reaped by that wait, and
+    nothing is signalled after it. T it kills by its pid before reaping it.
+    L logs every signal it sends in its record (`signals`).
+  - The test signals only L, by its pid, while it has not reaped L
+    (`end_launcher`: SIGTERM past L's limit plus 30 s, then SIGKILL past 30 s
+    more).
+  - After L has ended, the test kills a descendant the plant recorded
+    (section 3), by its recorded pid, only while `ps` shows it running, not a
+    zombie, in the group it recorded, and that group is not the test's own
+    (`end_records`).
+  - A fork that outlives a relay L has reaped is not reachable by an owned
+    id; its sessions' descendants are then bounded by the plant's own 120 s.
+- (g1), the cleanup's own check: (1) `end_runner` with its kill, killpg,
+  wait and table calls replaced by recorders, for an unreaped R whose table
+  lists one child F beside an unrelated group leader and a pid of another
+  parent, and for an R that ended before it stopped; (2) `end_launcher` and
+  `end_records` with their signal call and `ps` probe replaced, for a reaped
+  and an unreaped launcher and for records that ended, moved to another
+  group, are zombies, run in the test's own group, or still run in their
+  group. The stubbed ids are above every `pid_max`. (3) For real, R is
+  `STALL_RUNNER`: it forks an operation that leads a new group, starts a
+  child in it, records both pids for the assertions (never as a target) and
+  stalls 30 s without output, under L's 8 s limit.
+- (g2), `relay-duplicates-terminal-sigint`: R is `SIGINT_WRAPPER` running
+  `preflight --run-dir <absent>` under L's 60 s limit. It loads
+  `merge-risk-run` as a module in R's own process (no bytecode written), sets
+  SIGINT's handler to Python's default, as for a runner started from a
+  terminal, and wraps module attributes before it calls `main`:
+  - `os.fork`, once: the parent sends SIGINT to its own process group (R; the
+    fork, still in R's group because it waits on a gate pipe; T, which
+    ignores it) and then opens the gate. It records R's pid, the fork's pid
+    and group at the send, and whether R had SIGINT blocked.
+  - In R only: `os.killpg` and `os.kill` for SIGINT wait (at most 10 s) until
+    the fork has entered its stop handling, send, then tell the fork `f`;
+    `signal.sigwait` tells it `i` when R is about to wait with none of the
+    watched signals pending and has told nothing (R will not forward).
+  - In the fork only: `CORE.emit` for `stopped` tells R the fork is in its
+    stop handling and waits (at most 10 s) for R's word before it prints.
+  So the fork takes its own copy of the SIGINT before R can forward R's
+  copy, and a forward lands during the fork's stop handling; no step depends
+  on a sleep. Non-vacuity: a setup problem when R does not lead a group
+  outside a session of its own with T in it, or no SIGINT was sent while the
+  fork was still in R's group. Asserted: stdout (T's copy) holds exactly one
+  `stopped` line, and R exits 4, not by a signal.

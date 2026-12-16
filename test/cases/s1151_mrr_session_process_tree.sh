@@ -5,8 +5,10 @@
 # Seam: test/behavior/merge-risk-run (fetch, preflight, author, plan, run,
 # seal, push, grade) with the offline Adapter, its observation records
 # (`pgid`), the offline session's descendant records (`descendant`,
-# `ignore_term`), a git and a scan stub on the lab's PATH, and (g)'s
-# job-control launcher; and the Runner's Interface in-process
+# `ignore_term`), a git and a scan stub on the lab's PATH, (g)'s
+# job-control launcher with its owned-only cleanup, (g1)'s recorders and
+# stalled operation, and (g2)'s wrapper of os.fork, os.killpg, os.kill,
+# signal.sigwait and CORE.emit; and the Runner's Interface in-process
 # (runner_tree_1096.py, with `on_start` and `ADP._snapshot` as the note 2 D1
 # seams, and `R.HANDLERS` with `R.main` as note 3 E2's), as
 # test/fixtures/merge-risk-run-1035/seam.md sections 2, 3, 7.1, 7.1.3 and
@@ -23,6 +25,10 @@
 # leader keeps that group and ends its caller's reader as a stray; (t10) — a
 # failed process-table read in the exit sweep becomes `internal-error
 # type=OSError`; (t11) — a stray left alive by the exit sweep is not reported.
+# Red on c7e1f6e's runner (Review round 1 on PR #1099): (g2) — one terminal
+# SIGINT between the fork and its group assignment reaches the operation
+# twice, so the second escapes its stop handling. (g1) checks the test's own
+# cleanup and is green by design.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
