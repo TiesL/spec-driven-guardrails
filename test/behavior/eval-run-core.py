@@ -109,6 +109,25 @@ def announce_hit():
         emit("revoke-due")
 
 
+_LED = [False]
+
+
+def lead_process_group():
+    """A107 D5 "Stop" with addendum 5 K8 AC7, as amendment 11 B5 extends it to every operation that launches a
+    session: before any child starts, the runner leads its own process group (a session leader already does), so a
+    signal to that group reaches only the runner and its children, never the caller (MG9), and its strays are its
+    own. No child starts in a new session or group. Prints `process-group id=<n>` first."""
+    if os.getpgrp() != os.getpid():
+        os.setpgid(0, 0)
+    _LED[0] = True
+    emit("process-group", id=os.getpgrp())
+
+
+def leads_process_group():
+    """Whether this operation made itself lead its process group (lead_process_group)."""
+    return _LED[0] and os.getpgrp() == os.getpid()
+
+
 def type_name(exc):
     """The one part of an exception that output may carry: its type name, closed."""
     return re.sub(r"[^A-Za-z0-9]", "", type(exc).__name__)[:40] or "unknown"
@@ -581,8 +600,29 @@ def ledger_chain_ok(data):
 
 # ----------------------------------------------------------------------- git
 
+# A107 addendum 5 amendment 11 note 1 C2: the runner's own git starts no detached process (no automatic gc or
+# maintenance, no fsmonitor daemon), so every stray of the runner's process group comes from a session. The three
+# settings are given as `-c` gives them, in git's command scope, through GIT_CONFIG_COUNT (git 2.31), so the argv
+# stays `git <command> ...`.
+GIT_SETTINGS = (("gc.auto", "0"), ("maintenance.auto", "false"), ("core.fsmonitor", "false"))
+
+
+def git_settings(env):
+    """env with C2's settings added after any command-scope settings it already holds."""
+    env = dict(os.environ if env is None else env)
+    try:
+        n = int(env.get("GIT_CONFIG_COUNT") or 0)
+    except ValueError:
+        n = 0
+    for key, value in GIT_SETTINGS:
+        env["GIT_CONFIG_KEY_%d" % n], env["GIT_CONFIG_VALUE_%d" % n] = key, value
+        n += 1
+    env["GIT_CONFIG_COUNT"] = str(n)
+    return env
+
+
 def git(args, cwd, env=None, data=None):
-    proc = subprocess.run(["git"] + list(args), cwd=cwd, env=env, input=data,
+    proc = subprocess.run(["git"] + list(args), cwd=cwd, env=git_settings(env), input=data,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return proc
 
