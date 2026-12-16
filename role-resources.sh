@@ -77,6 +77,11 @@
 #        a read that shows no proof fails, whatever the cause (a failed open, a directory in the path, a file that is empty or short, a label that is none of the five, a label
 #        without its value, a record after the end record). A fail closes the views for every key, as a found attr.tree does (unverifiable:git, a role clone unverifiable:role-clone,
 #        the run incomplete), with a line of advice that names the key. No value (nov) is one case only: a winner that holds a control character.
+#      6 (amendment 2) The checkout's place is invisible. The account is read in this checkout, and a place that git resolves against the directory it runs in names one file here and another
+#        in a clone. GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and XDG_CONFIG_HOME are each relative when set, not empty and not beginning with /. A run in which one is relative reads no view:
+#        unverifiable:git, a role clone unverifiable:role-clone, the run incomplete, no due line, one line of advice on standard error that names each relative variable. The test is of
+#        the form only: no file is read, no git is run, git's precedence between the three is not copied, and a set and empty value (it names no file) is not relative. It is made once,
+#        when the first view is asked for, never at the start: a read in place (this checkout and its linked worktrees, by the account's own git) and a run with no clone are unchanged.
 # Fail closed: a helper that validity, containment or a check outcome depends on
 # returns a status; its failure rejects the record or keeps the resource, with a
 # note or an `unverifiable:` reason, and the run ends result=incomplete.
@@ -593,9 +598,20 @@ clone_says() { # clone config file -> $sy_ign, $sy_attr, $sy_crlf, $sy_eol: 1 wh
 }
 view_state=new   # new, ok or failed
 view_closed() { # -> 0 when a git process on a view takes its configuration only from the view's config and the command line (rule X); the probe runs once per run
-  local v="$box/probe" l
+  local v="$box/probe" l n rel=''
   [ "$view_state" = new ] || { [ "$view_state" = ok ]; return; }
   view_state=failed
+  # Rule J point 6: the checkout's place is invisible. A place that git resolves against the directory it runs in (a path that does not begin with /) names one file in
+  # this checkout and another in a clone, so no view is read in a run that holds one. The test is of the form of the value only: no file is read, no git is run, and git's
+  # precedence between the three is not copied. A set and empty value names no file and is not relative. Checked here, at the first view, and never at the start: an in-place
+  # read and a run with no clone are unchanged. view_state stays failed, so the closure is remembered and the advice is printed once.
+  for n in GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM XDG_CONFIG_HOME; do
+    case "${!n-}" in ''|/*) ;; *) rel="${rel:+$rel }$n" ;; esac
+  done
+  if [ -n "$rel" ]; then
+    echo "role-resources.sh: the path in $rel is relative (git resolves it against the directory it runs in, so this checkout and a clone read different files), so no repository is read through a view in this run (unverifiable:git); make the path absolute or unset it to read clones" >&2
+    return 1
+  fi
   # Rule Z point 2: a view reads the work tree's .gitattributes where an account that sets attr.tree reads another tree's, so no view is read in that run
   acct_values
   # Rule J point 5: a read of the account's value that is not proved (acct_read: fail) closes the views for every key, as a found attr.tree does

@@ -72,7 +72,13 @@ point.
   cannot be opened or read back whole, a status above 1, a value that does not
   fit its type) fails the read, and a failed read of any of the nine keys
   closes every view, as a found `attr.tree` does, with a line of advice that
-  names the key.
+  names the key. The checkout's place is invisible (rule J, point 6): a
+  `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` that is set,
+  not empty and not an absolute path is a place that git resolves against the
+  directory it runs in, so it names one file in the checkout and another in a
+  clone, and it closes every view by its form alone (no file is read, no git
+  is run) with a line of advice that names each such variable; a read in place
+  and a run with no clone are unchanged.
   A commit that any ref of a clone
   holds counts as work, a tag, a note or a ref of a tool's own invention
   included, except a
