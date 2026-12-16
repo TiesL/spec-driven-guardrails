@@ -7,8 +7,10 @@
 # (`pgid`), the offline session's descendant records (`descendant`,
 # `ignore_term`), a git and a scan stub on the lab's PATH, (g)'s
 # job-control launcher with its owned-only cleanup, (g1)'s recorders and
-# stalled operation, and (g2)'s wrapper of os.fork, os.killpg, os.kill,
-# signal.sigwait and CORE.emit; and the Runner's Interface in-process
+# stalled operation, (g2)'s wrapper of os.fork, os.killpg, os.kill,
+# signal.sigwait and CORE.emit, and (g3)'s launcher reader mode and wrapper
+# of os.fork, os.read, os.write, os.setpgid, os.kill and os.killpg; and the
+# Runner's Interface in-process
 # (runner_tree_1096.py, with `on_start` and `ADP._snapshot` as the note 2 D1
 # seams, and `R.HANDLERS` with `R.main` as note 3 E2's), as
 # test/fixtures/merge-risk-run-1035/seam.md sections 2, 3, 7.1, 7.1.3 and
@@ -29,6 +31,13 @@
 # SIGINT between the fork and its group assignment reaches the operation
 # twice, so the second escapes its stop handling. (g1) checks the test's own
 # cleanup and is green by design.
+# Red on 96f8fe5's runner (Review round 2 on PR #1099, note 4 F1): (g3)
+# before-fork and relay — a start-up SIGINT pending in the relay alone is
+# forwarded only after the fork has unblocked and run, so `preflight` ends
+# `refused reason=not-fetched` with status 2; (g3) gone — a fork whose
+# hand-over channel closed without done still runs the operation. (g3) group
+# and fork are green there; (g1) (2)'s record half (note 4 F2) checks the
+# test's own teardown and is green by design.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
