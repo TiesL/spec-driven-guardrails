@@ -28583,6 +28583,327 @@ in `acct_read` or `acct_values`); every clone `unverifiable:git` with no failed 
 scope of the account (a framing that is not the one that J2 assumes: the advice on standard error then names a
 key that the account does not set); a Review round 7 that counts under OR20 on a finding that J2 covers.
 
+### A108 addendum 8, amendment 1 — Design J, the OR20 redesign step after Review rounds 7 and 8: the answer of an account read is proved and never defaulted, a failed read closes the views for every key, and the same shape in the rest of the box is named (#1065; PR #1071 Review round 7 finding `cleanup-account-capture-failure-treated-as-unset` and round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; amends addendum 8 J2 points 1 and 3, J3, J5 and J8, the falsifying checks and "Violated when"; adds rule J point 5, the falsifying checks (51)-(53) and, only on the maintainer's answer, residual R22) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning, 2026-12-16, fresh dispatch for the OR20 step of PR #1071 (head 285e202).
+Review round 7 (comment 7778601813, at fbe0b31) and round 8 (comment 7780741527, at 285e202; local copies
+`out/review-r7.md` and `out/review-r8.md`) both counted, so OR20 fires again after addendum 8. Route (OR17):
+Architect (here), QA, Developer, a fresh Reviewer. The count starts again after this step: Review round 9 is the
+first round of the new count. Append-only: addendum 8 stays as history. Where this amendment and it differ, this
+amendment rules for the clauses that J13 names, and nothing else in addendum 8 changes. Decisions 71-83, 92, 94,
+99, 100, 112 and 118 stand and none is reopened. Rule text, `PRD.md`, `policy/` and `ORCHESTRATOR.md` do not change.
+Tags: [V] read in this clone at 285e202 and not executed; [Q] shown by QA or by a Reviewer's own probe, in the
+reports named; [A] a design choice; [U] unverified until the named arm shows it; (recalled) platform knowledge not
+run here. I ran no test and no probe of bash or git, so every statement of what bash or git does is [Q] or
+(recalled), and J14 has QA print each one as a premise line. No scenario ID is new unless the maintainer chooses
+option B of J11.
+
+#### J9 — The OR20 record, the class of each finding, and the one cause
+
+**Why the step is due.** Round 7 reported one open finding of severity medium (W1.1, a false `due`) and counted.
+Round 8 reported one open finding of severity medium (W1.1) and counted. That is two counting rounds in a row.
+
+**Class (OR18): `code`, both, and the Reviewer's class stands. And a gap in J2 that is mine.** J2 point 3 says that
+a read that fails is no value, and J3 says that a failed read closes: a literal build gives neither defect, and the
+Developer's fix of round 7 (285e202, the marker `ran`) is right for the step that it closes. But J2 states the
+failure of a read by a list of causes ("an exit above 1, a value that does not fit the type") and does not say how
+the reporter gets git's answer back: J8 says only "the one call into the box file". That capture has four steps,
+each of which fails on its own, and the code starts from the weak answer (`ar_st='unset'`, `:501`) and overrides it
+where somebody thought of a failure: [V]
+
+| step of the capture | how it fails | the answer at 285e202 | found |
+|---|---|---|---|
+| 1 the open for writing (`:504`) | the redirection fails, git never starts, bash's status is 1 (git's "no such key") | `nov` through the marker `ran` (before: *unset*) | round 7 |
+| 2 git runs | a status above 1 | `nov` | |
+| 3 the open for reading (`:515`) | `done < "$f"` fails, the loop never runs, `s` stays empty | **unset**, the initial value | round 8 |
+| 4 the read-back | a directory, an empty file or another file stands in the path; a read error ends the loop as end of file | **unset**, or only a part of the records | not yet |
+
+**The one cause.** The default of the answer is the weak one and a failure is stated by remembering it: the pattern
+of Q1, Y1, Z1 and J1 once more, with the default as the derivation and one member found per round. A patch of step 3
+(`done < "$f" || ...`) closes the file that is missing or unreadable and nothing else: a `while` ends with the
+status of its last body command, and with zero when none ran, so a directory in the path (the open succeeds and
+`read` fails) and an empty file pass it (recalled; J14 has QA print both as premise lines). Round 9 would find
+step 4. J10 states the answer by its proof and stops listing failures.
+
+**Strongest argument against** (decided [A]). The class is `code`, the patch is one line and the Developer may
+apply it with no addendum. Reply: it closes one of four steps and leaves two of the same shape, the next round
+reports one of them (W1.1, so OR20 again), and J10 is no larger than the patch.
+
+#### J10 — Rule J, point 5: the answer is proved, and a failed read closes the views [A]
+
+**Rule J, point 5.** An account read gives *unset* or a value only on three proofs. Its default is *fail*.
+1. **The capture opened and git started.** The group that runs git sets a marker as its first command, as at
+   285e202 (`ran`): a redirection that fails runs nothing, and bash's status 1 is not git's.
+2. **Git's own status is 0 or 1.** With the marker, status 1 is *unset* (git started and no scope sets the key) and
+   nothing is read back. A status above 1 fails.
+3. **For status 0, the read-back reached the end record.** Inside the group, the status of git is saved first and
+   one more record is written after it, in the same redirection as git's output so that a failed open writes none:
+   the label `end` and an empty value (`end`, NUL, NUL; a label that no output of git holds, and in the position of
+   a label no value can be read as one, J2 point 2). The records are the answer only when the loop read that
+   record and nothing follows it. A read-back that does not show it fails, whatever the cause: the open failed, a
+   directory or another file stands in the path, the file is short, a `read` ended early.
+
+No other path ends in *unset* or in a value, and no failure is listed: a failure that nobody thought of is a read
+without its proof, which is *fail*. The initial value of the answer is *fail*; `acct_read` sets *unset* only on
+proof 2, or on proof 3 with no record of the account's scopes, and a value only on proof 3.
+
+**A failed read closes the views, for every key.** *fail* means that the reporter cannot say what the account's git
+reads. It closes the views as a found `attr.tree` does (Z2 point 2): `unverifiable:git`, a role clone
+`unverifiable:role-clone`, the run `incomplete`, and one line of advice on standard error that names the key whose
+read failed and does not say that the account sets it. J2 point 3's `nov` shrinks to what it can say: the account's
+value exists and cannot be written exactly (the winner holds a control character), with its consumers as they were
+(Y2 point 2, Z14, Z2 point 2). The other two causes that J2 point 3 gave `nov` become *fail*: a read that fails
+(a status above 1, a value that does not fit the type included) and a record that is malformed (a label that is
+none of the five, a record without its value, a record after the end record).
+[A] Why all nine, and not `attr.tree` alone. With the consumers deciding what a failure means, the four booleans
+read a failure as "no line", and that is not the keeping direction where the clone's own value hides what the
+account's command scope shows (a clone made on a volume with no executable bit holds `core.filemode=false`, the
+command scope says `true`): a false `due` after a failed read, which W3 point 3 puts in W1.1. One consequence for
+all nine removes that derivation, and it makes the eight reads that QA's report 17 could not reach (item 2) testable
+by the one observable that Tree 3 already uses (J14).
+
+**Cost, stated.** None in a healthy run: all three proofs hold, the records are the ones read at 285e202 and no
+verdict changes (the live probe of Q10 reads as before). A run closes where the account's configuration cannot be
+read at all (a syntax error in a file of the account: its owner's own git fails too) and where a typed value does
+not fit its type (J5's first bullet: the key read `nov` there, and the views now close; for the keys that git parses
+when it loads the configuration the checkout's own git fails first, recalled). The advice names the key.
+
+**Strongest argument against** (decided [A]). Closure for all nine over-closes where the old consequence was safe
+(the file keys read `nov` as the empty file, a false keep at worst). Reply: a closure costs a rerun after a person
+fixes the key, a false `due` costs a clone, and the 3-line closure replaces a per-key table of which failure is safe.
+
+Vocabulary of the `codebase-design` skill: `acct_read` keeps its Interface (a key and a type in; a state, a value and
+a scope out, the state gaining *fail*) and its one Seam (the box file); the Implementation gets a smaller default and
+one more record. Deletion test: delete point 5 and the next round reports step 4.
+
+#### J11 — The same shape elsewhere in `role-resources.sh`: which skipped loops can print a false `due` [V at 285e202]
+
+**Yes, at twelve loops, nine of them over a box file and three over a here-string.** The shape is a loop whose
+redirection can fail without anyone reading it: the loop does not run, and what it was to find reads as "nothing
+found". The header says that every reader's status is read (Invariant E, `:81-82`) and that a failing helper keeps
+the resource (`:75-77`); a redirected loop is a reader whose status nobody reads. Blame [V]: ten of the twelve loops
+are in this PR's own diff (commits not on `main`); the loops of rows 1 and 2 are main-era code whose bodies the PR
+changed.
+
+| # | loop | its file, and who writes it | a skipped loop leaves | `due` possible |
+|---|---|---|---|---|
+| 1 | `cwd_under` `:292-295` | `cwds`, `sort` `:277`, `lsof_ok=1` after | "no process there": no `active:lsof` at `:849` and `:928` | yes |
+| 2 | `path_ok` `:411-414`, `:417-420` | `P`, appends `:357-371` | no overlap with the checkout or a worktree found | yes, layered by the self record and check 6 |
+| 3 | `held_by_keep` `:450-453` | `verd`, appends `:901`, `:945`, `:947`, `:1046` | no keep names the path: `due` printed beside a `keep` of the same directory (`:1064`) | yes; the session's own rule (M5) still refuses such a path |
+| 4 | `counted_refs` `:718-725` | `refs`, git `:717` | no ref counted: `local-commits` missed for a ref beyond HEAD (`:815`, `:774`) | yes |
+| 5 | check 5 `:842-845` | `stashes`, git `:840` | `stashed=0`: no `stash` | yes |
+| 6 | rule H `:1043-1049` | `unreadH`, awk `:207` (the guard `:1035` is a stat) | no hold | yes |
+| 7 | `unread_probe` `:705-712` | `idx`, git `:704`, NUL | `un_sub=0`, `un_sk=0` | yes |
+| 8 | `role_clones` `:764-786` | `rcs`, find `:763`, NUL | no role clone read: `rc_*=0` | yes |
+| 9 | `acct_read` `:507-515` | `acct.v`, NUL | the finding; J10 | yes |
+| 10 | `clone_says` `:568-576` | here-string of `n` | `sy_*=0`, set before the loop: the account's value crosses to a clone that names the key itself | yes: the view takes the account's value where the account's own git takes the clone's own |
+| 11 | `view_closed` `:593-595` | here-string of `l` | `view_state=ok` after a loop that never ran: rule X's probe unproved | no `due` by itself; W1 item 3 (the closure is unproved) |
+| 12 | `git_evidence` `:941` | here-string of `ev` | no reason added from the evidence: a `due` whatever it shows | yes |
+
+Safe by direction, named so that they are not found again: a skipped loop keeps, rejects or only drops advice at
+`wl` (`:369`: `main_n` stays empty, `wt_ok=0`), `roots` (`:423`: `return 1`), `disp` (`:336`: no lift), `acc`
+(`:1045`: `grep` status 2 holds), `seen` (`:968`), `wts` (`:1003`), `ctips` (`:777`, `:818`, `:882`: more commits
+count), `tips` (`:742`), `has_removed`, `agent_returned` and the readers of `prs` (awk status 2 reads "not merged" or
+unknown: a keep), `state.<n>` (`cat` fails: `unverifiable:issue`), `locks` and `rcl` (the status of the write is read),
+`has_line` on `stashes` (`:924`: status 2 reads "missing"), and the `lsof` chain (`lsof_ok` is set after the writes).
+`res` (`:955`): a skipped loop judges nothing and prints no `due`, though `result=complete` says that the run was whole.
+Bash before 5.1 writes a here-string to a temporary file (recalled), so loops 10-12 have the same silent skip; a
+fixture cannot fail them alone (recalled: bash takes another directory when `TMPDIR` is unwritable), so they have no
+seam and are read by inspection.
+
+**What stands against these twelve in a real failure.** [V] Each run makes a fresh private box (`mktemp -d`, `:113`).
+The removal step runs the reporter again for the issues of a path immediately before removing it
+(`skills/role-contracts/SKILL.md:391` and `:420`, A108 M5 step 2). [A] In a failure of the box as a whole (a full or
+unwritable temporary directory, an exhausted file table) the operations whose status is read fail first, and a
+`note` or an `unverifiable` ends the run `incomplete`, which prints no `due` (rule O); the second run clears a failure
+that does not repeat. No input of a role can cause one failure of one file in the box: it is private, and the same
+account can already remove what the reporter judges. What is left is a failure built on purpose, one file at a time,
+which is what a fixture does, and which W3 point 3 ("a false `due` is never W2, whatever its cause") counts as W1.1.
+
+**The scope of the sweep is the maintainer's (OR43), and the question is in the report.** Rows 1-8 and 10-12 are the
+same defect as round 8 at other places; J10 settles row 9 only.
+- **A (recommended).** J10 now. R22 for rows 1-8 and 10-12, and one follow-up issue, filed by the orchestrator and
+  not in #1065, for the sweep of the box layer. **R22**: an operation on the reporter's own box (the open of a box
+  file for reading or appending, the read-back of its content, the temporary file of a here-string) that fails
+  alone, while every other operation of the run succeeds, is not defended at rows 1-8 and 10-12. Not in it: row 9.
+  The defenses above stand. A Reviewer who reports one of those rows reports a known residual, and one that reports a
+  loop that is not in the table reports a new finding.
+- **B.** The sweep in this PR, as Invariant E's clause 2 ("a box file is read back with its status"). Idioms, as the
+  Developer's brief: a text file is read by a capture with the sentinel (`$(cat -- "$f" && printf x)`, the status
+  read; a failure is a `note`, so rule O prints no `due`), the two NUL streams (rows 7 and 8) take the end record of
+  J10, the loops over here-strings iterate with no redirection (row 12: split `ev` at the comma with `IFS` and a
+  `for`), and the appends of `P` and `verd` are written by a helper whose status is read. About 25 lines more. QA: one
+  table-driven case (one new scenario ID) and one fixture mode (J14). S1109 once more.
+- **C.** J10 only and no residual. The class stays open; I do not recommend it.
+
+#### J12 — Rejected [A]
+
+- *`done < "$f" || nov` only.* Step 3 for a missing or unreadable file (J9).
+- *A flag that the failing `read` sets at end of file, with an `-f` test.* A directory in the path reads as end of
+  file, and an empty file replaced after the write passes it (J9, J14).
+- *Process substitution or a pipe into the loop, with no box file.* The status of git is lost in bash 3.2 (no `wait`
+  for the process of a substitution, recalled), and QA's seam on the box file goes. The end record gives the same
+  proof with the Seam kept.
+- *A capture by `$(...)` with the sentinel.* It holds no NUL (recalled), and `-z` frames every field with one (J2
+  point 2).
+- *Hex or base64 of the stream.* It moves the framing to a decoder, which is a second form (J2 point 4).
+- *Closure for `attr.tree` alone, and "no value" for the other eight.* It keeps J2 point 3's table of which failure
+  is safe for which key, and the four booleans are the one place where it is not (J10).
+- *A key in the end record, or a counter in the file's name.* The marker is the proof that this group ran, so no file
+  of an earlier read can be taken for this read's; and each key is read once per run (`acct_state`).
+- *Git's status in the end record.* It is a fact of this shell and needs no file.
+- *A check at the `due` print that every box file is regular and readable, or a canary file.* It sees the state of a
+  file at the end and not the read that failed, a transient failure has gone by then, and a registry of box files is
+  one more list to keep complete (the pattern of J9).
+
+#### J13 — Corrections to addendum 8 and earlier clauses
+
+Each replaces only the clause named.
+- **J2 point 1**, the last sentence ("The answer is *unset* when git exits 1 or when no record is the account's"):
+  reads "The answer is *unset* on proofs 1 and 2 of J10 (git started and exited 1), or on all three with no record
+  of the account's scopes among the records read. Nothing else is *unset* (addendum 8 amendment 1 J10)".
+- **J2 point 3**: replaced by J10's two lists: *fail* (the proofs, a status above 1, a malformed record) and *nov*
+  (the winner holds a control character). The consumers of *nov* are as J2 point 3 gave them.
+- **J3**: its sentence for Z2 point 2 stands. "A read that fails closes too" now holds for every key (J10).
+- **J5**, first bullet: "so the key reads `nov` (Z14: a read that fails is no value and no line)" reads "so the
+  read fails and the views close (J10)".
+- **Z14**: "A value that is not a boolean, or a read that fails, is no value and no line" reads: a read that fails
+  closes (J10), and a command value that is not a boolean makes the typed read fail. The `Not asserted` line of
+  S1135 that names it (Z14: accepted behavior) is QA's to restate.
+- **J8**, Traps: "the box file is shared by all reads and each read truncates it" stands. Every read writes the end
+  record, and `acct_read` returns *unset* or a value only with the three proofs.
+- **Comments of `role-resources.sh`**: the header's rule J (`:73-74`) and the comment of `acct_read` (`:492-499`)
+  state point 5 and the two lists of J10 in place of "No value (nov) is exactly ...". The advice of `view_closed`
+  (`:586`) says what is true for each cause: that the account sets `attr.tree`, or that the reporter cannot read the
+  account's value of the named key.
+- **The S1135 entry and case**, the Tree 3 text on "the other eight reads ... their consumers" (J14).
+
+#### J14 — What QA pins [A]
+
+IDs: none is new under A or C (the arms join S1135 as Trees 4-6 or as QA names them; both `Covers: F89, F90` stand;
+the `**Covers:**` line of issue #1065 and S1109's list and count do not change). Under B: one new scenario ID, for the
+table-driven case of J11 (the orchestrator extends the range under OR41; QA does not number it). Red means red at
+285e202. Every arm keeps the case-local `TMPDIR` witness of S1109 and prints the account's own `git status
+--porcelain` of the recorded clone as its premise, before the first arm and after the last, as Tree 3 does.
+
+**Information first.** The Developer builds from these premise lines, each of which fails the case with `premise
+broken` when it is not so: (1) in this bash a `while read` loop over a directory ends with status 0 after zero
+iterations, and over a missing file with status 1 and no iteration; (2) `printf 'end\0\0'` writes five bytes, the
+last two of them NUL (`wc -c` and `od -c`, whatever tool the case already uses); (3) a file that is removed while a
+brace group holds it open for writing takes the group's later writes, and the later `done < "$f"` finds none.
+
+**The seam that fails only the read-open (and the two after it).** A mode `capture` of the fake `git`
+(`test/fixtures/role-resources-726-git.sh`, QA's file), for a call that carries `--show-scope`, names no git
+directory other than by `-C` (the account reads: the complement of J7's selector) and ends with the key in
+`RR_CAPTURE_KEY`. It
+runs the real git, keeps its status and output, and then, before it exits, acts on the capture file
+`"$TMPDIR"/role-resources.*/acct.v` (the case-local `TMPDIR` holds one box, and a glob that does not expand to one
+path fails the arm). The shim logs one line each time: the action, the path, git's status and whether the file held
+bytes before it acted (built-ins or absolute paths, as the shim's header asks). Git has finished and succeeded in
+every one of them: the failure is after git, which is what Tree 3 could not show. Modes, each root-safe except the
+last:
+- `unlink`: the file is removed. The open for reading fails with ENOENT and nothing else changes: **the seam that
+  fails only the read-open.**
+- `dir`: the file is removed and a directory stands there. The open succeeds and `read` fails, so the loop ends with
+  status 0 after no iteration (premise 1). A patch that reads only the status of the redirection (`done < "$f" ||
+  ...`) is green on `unlink` and `mode` and red here: this is the arm that tells it from J10.
+- `empty`: the file is replaced by an empty regular file. The loop sees end of file at once.
+- `short`: replaced by a file that holds one record of scope `local` and no other (the checkout's own value of the
+  key, `local`, NUL, a value, NUL) and no end record: the account's record is lost, as a truncated read would lose it.
+- `mode`: `chmod 0200`, round 8's own world. For a non-root account only: the arm prints the premise `{ : < file; }
+  fails` and runs; as root it prints `S1135 not run (Tree 4, mode): the account is root, for whom a mode does not
+  stop a read` and does not fail. The other four cover root.
+
+**Arms.** All in the world of Tree 3 (Tree 1, global file: `attr.tree` in the account's global file, the recorded
+clone `TR` that its owner's git shows as ` M crlf.txt`), built once.
+- **Tree 4 (red at 285e202), one run for each mode above.** Expect `keep ... unverifiable:git` for `TR`, the holder's
+  `unverifiable:role-clone`, the unrecorded clone's evidence `unverifiable:git`, `result=incomplete`, no `due` line,
+  and standard error that names `attr.tree`. Witnesses: git was started for `attr.tree` at least once (unlike Tree 3),
+  and the shim logged exactly one action for the failure run and none for the control. Control (green): the same world
+  and shim with `capture` off closes as Tree 1 does. At 285e202 each run reads `unset`, opens the views and prints
+  `due` for `TR`.
+- **Tree 5, the two other causes of *fail*.** A mode `status=3` (git prints nothing and exits 3) and a mode `label=foo`
+  (git's output, then one more record `foo`, NUL, `x`, NUL). Expect the closure of Tree 4. For `attr.tree` both are
+  green at 285e202 (a failure there read `nov`, which closes): controls. They are run again in Tree 6's world for
+  `core.excludesFile`, where they are red at 285e202 (`nov`, the empty file, the views open).
+- **Tree 6, the other eight keys (red at 285e202).** A world in which nothing else closes the views (Tree 2's: the
+  account silent, `TR` reads `due` and `complete` as in Tree 2's controls), one run for each of `core.excludesFile`,
+  `core.attributesFile`, `core.autocrlf`, `core.eol` and the four booleans, with `unlink` on that key's read. Expect
+  the closure of Tree 4 and standard error that names that key. Control: the same world with `capture` off reads `due`
+  and `complete`. Nine runs of the world in all, about 30 seconds. A build that closes for `attr.tree` alone passes
+  Trees 3-5 and fails Tree 6.
+- **Unchanged arms stay green:** Tree 3 (the failed open of the capture file), Trees 1, 2 and 2b, GC 1-3, and S1131's
+  probe arms (its count of calls on a view and both probe modes). The advice of Tree 3 still names `attr.tree`.
+
+**If the maintainer chooses B.** One case, one new scenario ID, and a mode `boxdir=<name>` of the fake `git` (and of the
+fake `find` for `rcs`, since no call of git falls between its write and its read): at the first call at which
+`"$TMPDIR"/role-resources.*/<name>` exists as a regular file, replace it with a directory. One world for each of rows 1-8 where the skipped loop
+would print `due` (a clone with a process in it, a stash, a second local branch with a commit, a gitlink or a
+skip-worktree entry, a dirty role clone, a keep beside a due, an unread registry line, a record that overlaps a
+linked worktree) and the control for each. Expect `result=incomplete` and no `due` line; the premise is the
+account's own state of the clone. Rows 10-12 have no seam (J11) and are read by the Reviewer.
+
+#### J15 — What the Developer builds, round 9, AC consistency, the question, effort, the checks
+
+**Developer.** Small under A or C: about 15 lines, one file (`role-resources.sh`), one segment [A].
+- `acct_read`: the initial answer *fail*; the group `{ ran=yes; agit config -z --show-scope ... --get-all "$1"; grc=$?;
+  printf 'end\0\0'; } > "$f" 2>/dev/null`; the proofs of J10 in order (marker, status, end record); the loop's labels
+  `system`, `global`, `command`, `local`, `worktree` and `end`, a label outside them *fail*, a record after `end`
+  *fail*, and no `end` at the end of the file *fail*; the control-character check of the winner stays (`nov`).
+- `acct_values`: a *fail* of any of the nine closes the views (one flag that `view_closed` reads beside `acct_tree`),
+  and the advice of `view_closed` says what is true for each cause. The callers of `acct_read` read `ar_st` as before.
+- Traps: `printf 'end\0\0'` must run inside the group, after the status is saved (the group's own status is the
+  printf's); `grc` is set before `ran` is read and tested only after it; keep the type option; do not read the file
+  with a second form; do not special-case a key; the end record is read by the same loop as the others.
+- The header gains point 5 (J13), CHANGELOG: the #1065 entry's clause for rule J gains "proved" and the count of
+  rules does not change (no new rule letter).
+- Under B: the idioms of J11, about 25 lines more, and the new case's fixture mode is QA's.
+
+**Review round 9.** The brief is Z9's with these changes. The open slug is
+`cleanup-account-capture-reopen-failure-treated-as-unset` (by link to comment 7780741527, no summary), the resolved one
+`cleanup-account-capture-failure-treated-as-unset` (comment 7778601813), and the deferred
+`cleanup-rule-x-probe-execution-unasserted` (the bundle, OR40). The links name this amendment by commit and section.
+J9 and J10 are read first. The Reviewer reads `acct_read` for an answer of *unset* or a value that one of the three
+proofs does not stand behind, for an initial value other than *fail*, for a second capture or a second form, and for a
+read that fails and does not close. Any is a defect against J10 (class `code`, W1.1 where it reaches a verdict). Under
+A the twelve rows of J11 are a known residual (R22) except row 9, and a loop that is not in the table is new. S1109 is
+a heavy run (about 35 minutes): the brief names it, once before the last promotion, between 22:00 and 08:00 under the
+heavy-run lock, at the orchestrator's call.
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and `out/issue-1065-body.md` (AC1-AC14). None is contradicted
+or narrowed: J10 prints no `due` that 285e202 did not, and closes where a read failed (a hold, W2 point 1, and a
+false keep at worst). AC10 [V]: the live probe's reads are whole, so its answer does not change.
+
+**Reserved for the maintainer (OR43): one question, J11.** The scope of the sweep: A, B or C. R22 is a residual that
+admits a false `due` at a named set of places, so it is the maintainer's decision. J10 itself is not: it narrows no
+residual and waives no rule. For the maintainer, not a request: a failed read of any of the nine keys now closes the
+views (before: only `attr.tree`'s did).
+
+**Effort.** QA: medium (nine to eleven runs in S1135, one fixture mode of about 25 lines, three premise lines and two
+entries; under B: large). Developer: small (under B: medium). Reviewer: medium (J9, J10, and the table of J11).
+Checks (OR48): S1135 first, then S1134, S1131, S1133, S1113, S1130, S1114, S1132, the reporter's older cases (S737,
+S740, S1100-S1106, S1112), `./check --no-tests` once on the head to promote, S1109 once as above, and the live probe
+of Q10 (OR46(a)).
+
+**Falsifying checks** (add to (1)-(50)). The design is wrong if, on fixtures: (51) an account read gives *unset* or a
+value without the three proofs of J10: git ends 0 and writes the account's `attr.tree`, the read-back does not show
+the end record (the file removed, a directory or an empty file in its place, a file with the checkout's own record
+only, mode 0200 for a non-root account), the views stay open and the recorded clone, which its owner's git shows as
+changed, reads `due` (Tree 4); (52) a failed read of any one of the nine keys (no end record, a status above 1, a
+malformed record) does not close the views: in a world where nothing else closes them a clone reads `due`, or the run
+is `complete` (Trees 5 and 6); the mirror: a whole read closes none (the controls); (53) under B only: a box file or
+a here-string of J11 cannot be read back and the run prints `due` for a resource that its evidence keeps.
+
+**Violated when** (adds to addenda 1-8). A clone is removed while the account's own `git status` shows a change that
+its view hid because an account read that did not give its proofs was taken for *unset*; or a read that failed did
+not close the views.
+
+Early signals: a clone `unverifiable:git` whose advice names a key that the account reads fine (a proof that fails in
+a healthy run: the end record not written, or the marker misplaced; visible, and on the safe side); a `due` in a run
+whose standard error holds "No such file", "Is a directory" or "read error" for `acct.v`; every run closed on a
+machine whose account configuration has a syntax error (the intended closure); a Review round 9 that counts under
+OR20 on a finding that J10 covers.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
