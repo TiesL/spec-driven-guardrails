@@ -30131,6 +30131,201 @@ git's default.
 Early signals: a view whose `excludesFile` names the account's file while the clone's `info` or `info/exclude` is a link; a `due`
 for a clone with a decomposed name in its index or its ignore files, on an account that sets `core.precomposeunicode`.
 
+### A108 addendum 8, amendment 6 — Establish Git's read context before judging a resource (#1065, PR #1071 Review round 13)
+
+**Proposed** by Architect, Planning, 2026-12-17. This is the OR17 route for Review round 13 at `22452d2`.
+It is the first counting round since amendment 5. A counting round 14 triggers OR20. J46–J51 govern the read-context
+rows of J18, the corresponding rows of Z3 and J40, and J41's bound. [V] marks source inspection, [D] the installed
+Git manuals or the `git rev-parse --local-env-vars` name inventory, and [A] the design. QA supplies behavioral evidence.
+
+#### J46 — Ruling (OR18)
+
+**`cleanup-alternate-index-hides-staged-work` stands as `design`, medium, W1.1.** [V] J18 explicitly allows the view
+to drop `GIT_INDEX_FILE`. At `22452d2`, `vb` copies the default index (`role-resources.sh:711`), `vg` removes the
+override (`:730`), and rule L permits the direct `.git/info` entry (`:749`). With a staged blob held only in
+`.git/info/draft-index` and the work tree restored to HEAD, the owner's Git can report `MM tracked.txt` while the
+view reports no changes (`:892–895`). The ref and commit checks (`:897–905`) have no positive root for that staged
+blob. Both checks can succeed and rule O can print `due`. This is plausible by inspection and documented selection.
+[Review round 13](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7813153370)
+
+The strongest argument for a `code` route is that one presence test prevents the reported instance. J18 directs the
+implementation to drop the selector, so the change requires a decision about which Git inputs may be used for evidence.
+The same decision covers the root and shared Git directories, work tree, object databases, reference store and graph.
+The round's `test` lows stay on their OR40 route.
+
+#### J47 — Rule Z, point 7 [A]
+
+**A `due` requires an established read context.** Use the account's inherited environment for the owner oracle, with
+`status --porcelain --untracked-files=normal --ignore-submodules=all` in the clone's root. The ref, stash and commit
+checks use that repository's corresponding data and rule C's positive roots and negative tips. J48 accounts for
+environment inputs to those reads as well as discovery of the reporter's own repository. An unsupported selector makes
+the evidence unavailable. A view of the default files is insufficient evidence about another selection.
+
+1. Make one preflight after usage validation and before any Git call that discovers or reads a repository. The fixed
+   repository-local floor comes from the trusted sibling library `lib/git-env.sh` (`GIT_LOCAL_ENV_FLOOR`). Inability
+   to load that floor closes the report. Check the floor and the additional names that J48 assigns to this preflight,
+   applying the stated exceptions. A selector counts as present with an empty value.
+   Ask the trusted Git executable once for its repository-independent `rev-parse --local-env-vars` inventory when
+   those checks pass. Check Git's exit and require nonempty, valid variable-name records. Any additional name reported
+   there closes when present, unless J48 assigns it another disposition. The isolation helper's fallback to the floor
+   is suitable for clearing an environment. This preflight needs the raw exit status to know that it has the inventory.
+2. On closure, return the existing incomplete-report result (`result=incomplete` on standard output, exit 0) before
+   opening the registry or reading any repository. This is the entire report and holds every resource. Give one
+   `unverifiable:git` diagnostic on standard error with the blocking variable names or the failed inventory or floor.
+   If an override points at work, preserve that work before retrying in an ordinary Git environment.
+   The closure is run-wide because repo discovery, the protected worktree list, and the rule R origin and tips are
+   shared. `view_closed` runs after those reads. Using an early closure for index and graph selectors as well lets
+   the same rule cover direct clones, nested role clones, linked worktrees and the recheck before removal.
+3. Keep the existing paths through `agit`, `view_closed`, `vb` and `vg` for the carried and kept rows. The configuration
+   scope probe still proves rule X at the first view. Use Git's read-only data in the synthetic repository and the
+   script's own one-call role-clone alternate. That alternate is an explicit input to the holder's commit check,
+   separate from ambient `GIT_ALTERNATE_OBJECT_DIRECTORIES`. A process reading a view still has no executable
+   configuration from the viewed clone or the account.
+
+Presence avoids reproducing Git's path rules, precedence, Boolean combinations, colon and quoted alternate lists,
+ref store URI syntax, or filesystem identity resolution. Even a selector that names a default path can close. The
+cost is a recoverable hold across the run (W2.1, with W3.2 for the AC10 proof). The evidence Module owns this preflight.
+Its Interface uses the existing result and the caller's environment. The Git shim and the report remain the QA Seam.
+Deleting the preflight puts the burden of proving the same read context back on discovery, `vg`, the in-place reader
+and each consumer of the tips.
+
+#### J48 — Environment inputs and their dispositions against J18 [A]
+
+The inventory is Git 2.54's `git(1)` **The Git Repository** and **Other** sections, its global options, `git-config(1)`
+scopes and environment, `git-status(1)`, `git-rev-parse(1)`, `gitrepository-layout(5)`, `gitattributes(5)` and
+`gitnamespaces(7)`, plus the repository-local names that Git itself lists [D]. Additional names present in the installed
+binary are identified as such. **Carried** includes an equivalent read or the same inert input under the reporter's
+actual Git arguments. **Keeps** leaves a per-resource evidence check to reject unsafe or unreadable data. **Closes**
+uses J47 unless a row names an existing closure. A named residual means its already accepted mechanism.
+
+| Environment input | Effect on the reads | Disposition against J18 |
+|---|---|---|
+| `GIT_INDEX_FILE` | Selects the staged entries and hence the staged, tracked and untracked comparisons | **Closes**. Replaces the old six-variable row for this member. |
+| `GIT_DIR`, `GIT_COMMON_DIR` | Select the Git directory, or the shared configuration, objects, refs, reflogs and `info` beside per-worktree `HEAD` and index | **Closes**. The first Git call can already use the selection. |
+| `GIT_WORK_TREE`, `GIT_IMPLICIT_WORK_TREE` | Select the work tree or change implicit work-tree setup (the latter is in `--local-env-vars`) | **Closes**. An explicit `--work-tree` on the view cannot repair the earlier read. |
+| `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES` | Replace or add object sources for status, ref targets and both sides of reachability | **Closes**. A different store can change which positive or negative roots can be read. |
+| `GIT_NAMESPACE` | Namespace selection. `gitnamespaces(7)` specifies the effect for upload-pack and receive-pack. Local plain ref enumeration need not interpret it the same way. The trusted origin of `ls-remote` can itself be local. | **Closes**. Replaces J18's pass-through for this variable. |
+| `GIT_REFERENCE_BACKEND` | Selects the ref backend and optionally its URI in place of `extensions.refStorage` | **Closes**, including on Git versions that ignore the name. The view's files layout cannot stand for another backend. |
+| `GIT_GRAFT_FILE`, `GIT_SHALLOW_FILE`, `GIT_REPLACE_REF_BASE` | Git's repository-local inventory names the selectors for grafts, the shallow boundary, and the replacement-ref prefix. They can change parent traversal, tree resolution or object interpretation. | **Closes**. R13 names the repository's own grafts and replace refs. The environment paths and prefixes close separately. |
+| `GIT_NO_REPLACE_OBJECTS` | Disables replacement lookup when set | **Carried** as the view's existing forced off. Where the owner still reads the clone's replace refs, the existing **R13** applies. |
+| `GIT_REF_PARANOIA`, `GIT_COMMIT_GRAPH_PARANOIA`, `GIT_NO_LAZY_FETCH` | Select whether broken refs are included, whether cached commits must exist in the object database, or whether missing promisor objects can be fetched | **Closes** for explicit settings. A view lacking promisor configuration cannot emulate a different fetch policy. Existing unreadable-evidence **keeps** and R14 apply to the disk formats. |
+| `GIT_QUARANTINE_PATH` | Quarantined object context of receive-pack, normally paired with an object-directory override. The name is present in the installed Git. | **Closes**. Use established clone storage for cleanup evidence. |
+| `GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM` | Limit upward discovery. An explicit Git directory or a normal `.git` at the clone root needs no upward search. | **Carried**. At the reporter's checkout an unsuccessful discovery still stops its reads. These two rows of J18 stand. |
+| `GIT_ATTR_SOURCE` | Selects a tree-ish for `.gitattributes`. Root and object selection have already passed J47. | **Carried** to view Git as in Z3. A failed view status **keeps**. The account's configuration key `attr.tree` still closes the views under Z2. |
+| `GIT_ATTR_GLOBAL`, `GIT_ATTR_SYSTEM` | Global and system attributes path overrides. These names are present in the installed Git even though its attributes manual omits them. | **Closes**. This avoids making a path or precedence assumption, including whether the override beats the generated `core.attributesFile`. |
+| `GIT_ATTR_NOSYSTEM` | Skips the system attributes file when true. The view already skips it. | **Carried** as the same suppression when the owner skips it too. When the owner can use the system file the omission is **R19**, read by source and with Decision 122's form-only limit. Accept unset, empty and the ordinary Git Boolean spellings `0`, `1`, `false`, `true`, `no`, `yes`, `off`, `on` for this row (case-insensitive). Other explicit spellings close without inferring the owner's read. |
+| `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `XDG_CONFIG_HOME`, `HOME`, `GIT_CONFIG_NOSYSTEM` | Locate or suppress account configuration and the defaults for global ignore and attributes | **Carried** through rules Y and J for applicable values, with the J17 relative-place closure, the existing `HOME` validation and J10's failed-read closure. Conditional includes are **R18** by mechanism (Decision 118). |
+| `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>`, `GIT_CONFIG_PARAMETERS` | Git command-scope configuration. `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` are in `--local-env-vars`. | **Carried** through J2/J10 and table C, which own per-key dispositions, including closure for `attr.tree`. The view removes count and parameters, making remaining indexed pairs inert. |
+| `GIT_CONFIG` | Legacy `git config` file selector | **Carried** as irrelevant to the owner's status and ref checks. The account read removes it, and clone config data reads explicitly name a file. |
+| `GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS`, `GIT_ICASE_PATHSPECS` | Pathspec matching. Status, `ls-files` and revision traversal take no pathspec here. The patterns in `for-each-ref` and `ls-remote` select refs. | **Carried** with the same arguments and no pathspec filtering. Git command failure still **keeps**. |
+| `GIT_PREFIX` | Git's prefix exported for commands such as shell aliases. The built-ins in the checks derive their own prefix at setup. | **Carried**, inert for the fixed built-in reads. This is the remaining exception in the repository-local inventory, beside the configuration carriers and no-replace flag above. |
+| `GIT_INDEX_VERSION`, `GIT_DEFAULT_HASH`, `GIT_DEFAULT_REF_FORMAT`, `GIT_TEMPLATE_DIR`, `GIT_REFLOG_ACTION`, `GIT_OPTIONAL_LOCKS` | Index writes, creation defaults, reflog writes and optional index refresh | **Carried** as irrelevant to existing data selection in these reads, with optional locks forced off as before. |
+| A further name returned by `--local-env-vars`, or `GIT_TEST_*` | An unclassified local input, or a switch for Git's test machinery that can change its answer | **Closes** when exported. |
+
+`GIT_DIFF_OPTS`, `GIT_EXTERNAL_DIFF` and `GIT_EXTERNAL_DIFF_TRUST_EXIT_CODE` serve patch or external diff calls. The
+porcelain and ref reads here ask for no patch, submodule diff or external driver. Notes variables (`GIT_NOTES_REF`,
+`GIT_NOTES_DISPLAY_REF`, `GIT_NOTES_REWRITE_REF`, `GIT_NOTES_REWRITE_MODE`) affect notes display or writes. Rule C still
+counts the actual refs, including notes refs it enumerates. Editor, pager, identity, advice, trace and buffering
+variables change no input slot of these captured reads. `--config-env` reads an arbitrary named environment value on
+the command that uses that option. The checks use fixed Git arguments without that option. `GIT_REDIRECT_STDIN`, `GIT_REDIRECT_STDOUT` and
+`GIT_REDIRECT_STDERR` are Windows-only. The reporter uses its existing POSIX streams. `GIT_EXEC_PATH`, the SSH and
+HTTP settings, `GIT_PROXY_COMMAND`, `GIT_ASKPASS`, `GIT_TERMINAL_PROMPT`, `GIT_ALLOW_PROTOCOL`,
+`GIT_PROTOCOL_FROM_USER` and `GIT_PROTOCOL` belong to the trusted Git executable and origin transport. Rule R still
+uses the one trusted origin. A failed remote read keeps the repository under the existing checks.
+
+#### J49 — J41 restated [A]
+
+A view that can contribute to `due` first needs J47's established read context. It then uses the clone's ordinary
+work tree, copied index and HEAD, and its object and ref data within the supported layouts. Check 3 still counts the
+same rule C roots and proven tips. Index and ref probes that fail **keep**. Within this context, a view may omit a
+bottom segment of the ignore order, use a V1–V3 configuration default, or apply the accepted R13, R18 or R19
+disposition to its named source. Every other layer of I, A and C and every environment input in J48 is carried,
+keeps or closes as stated. This accounts for both the sources in each order and the inputs that select the orders,
+object graph and storage. The existing J18 question about a process-relative path in absolute form remains a
+falsifier of the configuration-place claim if demonstrated. It authorizes no omission of a selector.
+
+The inventory is bounded by the documented Git reads and the repository-local names Git reports. Git's other future
+selectors and configuration keys can add inputs. Z2 routes a demonstrated unplaced input or a false data-equivalence
+claim as `design`. A build departing from a disposition is `code`. A shadowed or empty selector can cause an
+intentional hold. R5 covers the conservative holds under W2.1, subject to W3.2. The same reference applies on the
+manager's fresh invocation before removal. Rule L checks the actual directory entries. J47 establishes which
+storage and graph the commands may use.
+
+**AC consistency.** F89/F90 and #1065 AC1–AC14 have no contradiction or narrowing. Unavailable Git evidence stops
+removal under the existing checks and rule O. AC10 still requires the live proof and W3.2 still grades a false hold
+there. The reporter opens no extra repository, runs no clone-owned program and requires no new record or authority.
+**OR43.** No new false-`due` residual is needed. R13, R18, R19 and R22 keep their accepted reach. Closing an
+unestablished read context is preferable to accepting a `due` with incomplete evidence. Carrying these selectors
+would require proving what they name, comparing both the owner-selected and deleted states, and keeping rule T's
+prohibition on reading the clone as a Git execution context. Checking `GIT_INDEX_FILE` alone would leave the other
+selections open.
+
+#### J50 — What QA pins [A]
+
+Use S1135's existing fixture and Git-call Seam for a family of environment arms. No scenario ID is needed.
+
+- **Alternate index.** Use an otherwise-due recorded clone. Stage a distinct blob only in a valid alternate index at
+  `.git/info/draft-index`. Restore the work-tree file to HEAD. Require exit 0 and empty owner status with the default
+  index and exit 0 and `MM tracked.txt` with the alternate. Confirm the default index and committed file name the
+  original blob and the alternate names the staged blob. Pass the same absolute selection to the reporter. Require the
+  one diagnostic naming `GIT_INDEX_FILE`, `result=incomplete` as the entire report and zero Git calls, including
+  the initial top-level lookup and the rule X probe. Unset the selector alone for the paired control. Require `due` and
+  `result=complete` there, so the presence of the file under `info` cannot independently explain the hold. Do not remove
+  the fixture clone on the control's `due`.
+- **Other selectors.** Give each named startup selector a table-driven presence arm (one invocation per name), including an
+  absolute common directory or work tree, separate object and alternate paths, a namespace, a ref backend, and the graph
+  and attribute overrides. Check the same pre-read result. Include a set-empty arm and a simultaneous-selector arm that
+  names both variables once and prints neither value. Include a test-only name and an unrecognized `GIT_ATTR_NOSYSTEM`
+  value. Use a valid shallow-file fixture for a second read premise. Show
+  exit 0 on both owner `rev-list HEAD` calls, with the parent traversed by default and absent from the override's
+  result. A selector that this Git ignores still exercises the reporter's presence rule. Avoid asserting unverified
+  Git behavior for those policy-only arms.
+- **Inventory and carried inputs.** Through the Git shim add one valid, fresh repository-local name to the inventory.
+  Presence must close before a repository read. Its absence is green. Also have the inventory fail or return unusable
+  output and require closure. These arms allow exactly the inventory call before closure. The unset control uses the
+  real inventory and must reach the repository reads. Existing S1135 Tree, Place and command-scope arms and S1134/S1131
+  supply the carry and view-closure controls, including inherited `GIT_ATTR_SOURCE`, `GIT_ATTR_NOSYSTEM=1`, both command
+  carriers, and the ignored legacy `GIT_CONFIG`. Keep the prior linked-worktree control for a J17 view-only closure.
+
+Premise lines record the Git version, effective selector name, both owner command exit statuses and their deciding
+output. Print the two blob identities or the two traversals in the behavior arms. Record reporter result, `due` count,
+inventory call count and repository Git-call count for each closure and the positive control. Assert the counts and
+exit statuses. A failed premise is a failed arm. Capture red at `22452d2` for the alternate-index arm and retain the
+green control. These witnesses apply to the new arms. The existing deferred test findings keep their OR40 disposition.
+
+#### J51 — Developer handoff and falsifiers [A]
+
+The Developer implements J47 at the reporter's entry point, reusing the floor and the existing incomplete output
+contract. Document point 7 in the script's Rule Z comments and the #1065 CHANGELOG clause. The safe Git environment
+reader keeps one source of its fixed floor. QA is medium (one new family, a real index and shallow fixture, and
+table-driven arms). Developer is small to medium (one preflight and its diagnostics, with the existing readers used
+after it). Focused checks for the build are S1135, S1134, S1131 and S1113. Use current-head static evidence for D6 and
+the existing Q10 live probe for AC10. Aim the fresh Review brief at J47–J49 and the published red and green evidence.
+
+**Falsifying checks** (continue from (69)).
+
+(70) The alternate index premise holds and the reporter can issue `due`, or the unset control loses `due` solely
+because `.git/info/draft-index` exists.
+
+(71) A closes row can reach a repository read, the run can finish `complete`, or a selector can evade closure with a
+relative, empty or same-as-default value. The run-wide closure contains just the incomplete result and no resource
+verdicts. The no-selector case retains the resource's ordinary checks.
+
+(72) A carried environment input changes the owner's deciding data but the view substitutes another source outside the
+named dispositions, or the preflight closes a carried control. This includes a change in reachable commits and ref
+targets as well as an empty status that hides work.
+
+(73) An additional repository-local selector reported by Git can reach evidence when it is present, or an inventory
+failure can become a successful preflight.
+
+(74) An unplaced environmental selector or a counterexample to a place, order or value claim in J49 can contribute to
+`due`. A demonstrated false `due` remains W1.1 even when it arrives through configuration or an accepted input name.
+
+**Violated when** a clone can be removed using evidence from another index, repository, work tree, reference store or
+commit graph because an inherited selector was discarded, hidden from the inventory, or deferred until after evidence
+was read. An early signal is a differing owner and default read on the same clone, with `result=complete` under the
+selecting environment.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
