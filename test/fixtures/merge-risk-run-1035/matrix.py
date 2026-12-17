@@ -1004,6 +1004,9 @@ def s1085(runner):
     for name in ("grader-brief.md", "author-brief.md"):
         expect(os.path.getsize(j(ROOT, QA_DIR, name)) > 0, "%s is empty" % name)
 
+    # (v) has a lab of its own and runs before the main lab, whose `preflight_ok` stops the scenario on a runner that
+    # shows no item: so its red control (`--runner /usr/bin/true`) is red on (v)'s own lines (#1063 Test finding 7).
+    own_arm(live_refusals, runner)
     lab = Lab("s1085", runner)
     lab.setup()
     lab.prepare()
@@ -1044,7 +1047,6 @@ def s1085(runner):
     expect(r.has("refused", reason="delivered-drift"), "run after an oracle byte changed did not refuse delivered-drift: %s" % r.brief())
     expect(len(lab.obs("reviewer")) == before, "run started a reviewer after a bound file changed")
     own_arm(hook_bytes_plan_run, runner)
-    own_arm(live_refusals, runner)
 
 
 # ======================================================================= S1086
@@ -7821,7 +7823,7 @@ def live_refusals(runner):
     offline Adapter are each refused `adapter-mode`; none starts a session. #1096 AC7's refusals
     (`live-fetch-unbuilt`, `live-adapter-unbuilt`) are gone with #1063: live fetch is S1155, the live Adapters are
     S1156-S1160. This arm never runs a live fetch, so it never reaches a real gh. Green on the base and at #1063's
-    head by design; `--runner /usr/bin/true` turns it red."""
+    head by design; `--runner /usr/bin/true` turns it red on its first Then (s1085 runs it before the main lab)."""
     arm = "S1085 (v)"
     v = Lab("s1085v", runner)
     v.setup()
@@ -7832,6 +7834,8 @@ def live_refusals(runner):
            "#1063 AC11 %s: preflight in an offline run directory without --adapter was not refused adapter-mode: %s"
            % (arm, r.brief()))
     state = j(v.run_dir, "state", "fetch.json")
+    require(os.path.isfile(state), "setup %s: fetch wrote no state/fetch.json, so no run directory can be planted as "
+            "live" % arm)
     planted = rj(state)
     planted["mode"] = "live"
     wj(state, planted, 0o600)
