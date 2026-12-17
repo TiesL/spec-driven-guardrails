@@ -15,9 +15,10 @@ as seam.md section 8 describes:
 - a stub `gh` first on PATH that answers `gh api graphql` from canned, synthetic responses (B10), and in every
   other lab a harmless `gh` that only marks that it ran;
 - stand-in runtimes: bash scripts named `claude` and `codex`, each the executable of a package directory of its
-  own (with `package.json` and a copy of /bin/sleep), which emit their runtime's stream events and run a fixed
-  list of checks inside their session, each reported as a stream event (B14: "a bash script named claude or
-  codex first on PATH, emitting stream events");
+  own (with `package.json`), which emit their runtime's stream events and run a fixed list of checks inside their
+  session, each reported as a stream event (B14: "a bash script named claude or codex first on PATH, emitting
+  stream events"); their waits and descendants are /bin/zsh, one of the profile's four shells, waiting in its
+  `zselect` builtin (macOS kills a copied platform binary such as a copy of /bin/sleep at its exec);
 - a live directory: an offline-fetched lab whose `state/fetch.json` gets `mode` `live`, so the arms of AC2-AC9
   do not depend on AC1's live fetch;
 - in-process arms: a child process, started in a new session, that loads the runner as a module (as the runner
@@ -46,7 +47,6 @@ import os
 import re
 import secrets
 import shlex
-import shutil
 import signal
 import socket
 import stat
@@ -537,7 +537,9 @@ def canned_pr(number, head, closing, marker=None, comments_extra=()):
 STANDIN_HEAD = r'''#!/bin/bash
 # Stand-in runtime written by test/fixtures/merge-risk-run-1035/live_1063.py (seam.md section 8). Never a model:
 # it emits @RT@'s stream events and runs a fixed list of checks inside its session, each reported as an event.
-SLEEP=@SLEEP@
+# Its waits: /bin/zsh (one of the profile's four shells) in its zselect builtin, $1 in hundredths of a second.
+NAP='zmodload zsh/zselect || exit 3; zselect -t "$1"; exit 0'
+nap() { /bin/zsh -f -c "$NAP" standin-nap "$1"; }
 RESULT=@RESULT@
 if [ "$1" = "--version" ]; then printf '%s\n' "9.9.9-standin"; exit 0; fi
 ev() { printf '{"type":"sdg-standin",%s}\n' "$1"; }
@@ -618,23 +620,25 @@ def check_code(c):
     elif kind == "which":
         body = 'p=$(command -v %s); [ "$p" = "${HOME%%/home}/bin/%s" ]; ck %s $?' % (args[0], args[0], ident)
     elif kind == "descend":
-        mode, seconds = args[0], int(args[1])
+        # The descendant is the waiting zsh itself (exec), so its pid is the process that must end.
+        mode, hundredths = args[0], int(args[1]) * 100
         pidfile = '"$TMPDIR/desc-%s.pid"' % ident
+        nap = 'exec /bin/zsh -f -c "$NAP" standin-nap %d' % hundredths
         if mode == "single":
-            body = '( exec "$SLEEP" %d ) & p=$!; echo "$p" > %s; ck %s 0' % (seconds, pidfile, ident)
+            body = '( %s ) & p=$!; echo "$p" > %s; ck %s 0' % (nap, pidfile, ident)
         elif mode == "double":
-            body = '( ( exec "$SLEEP" %d ) & echo "$!" > %s ); ck %s 0' % (seconds, pidfile, ident)
+            body = '( ( %s ) & echo "$!" > %s ); ck %s 0' % (nap, pidfile, ident)
         else:
-            body = 'set -m; ( exec "$SLEEP" %d ) & p=$!; set +m; echo "$p" > %s; ck %s 0' % (seconds, pidfile, ident)
+            body = 'set -m; ( %s ) & p=$!; set +m; echo "$p" > %s; ck %s 0' % (nap, pidfile, ident)
     elif kind == "mark":
         body = ': > "$TMPDIR/%s"; ck %s $?' % (args[0], ident)
     elif kind == "waitfile":
-        body = ('n=0; while [ ! -e "$TMPDIR/%s" ] && [ $n -lt %d ]; do "$SLEEP" 0.1; n=$((n+1)); done; '
+        body = ('n=0; while [ ! -e "$TMPDIR/%s" ] && [ $n -lt %d ]; do nap 10; n=$((n+1)); done; '
                 '[ -e "$TMPDIR/%s" ]; ck %s $?' % (args[0], int(args[1]) * 10, args[0], ident))
     elif kind == "trapterm":
         body = "trap '' TERM; ck %s 0" % ident
     elif kind == "sleep":
-        body = '"$SLEEP" %d; ck %s $?' % (int(args[0]), ident)
+        body = 'nap %d; ck %s $?' % (int(args[0]) * 100, ident)
     elif kind == "note":
         if not re.match(r"[A-Za-z0-9 ._-]+\Z", args[0]):
             raise ValueError(args[0])
@@ -653,9 +657,8 @@ def check_code(c):
     return body + "\n"
 
 
-def standin_text(runtime, checks, sleep):
-    text = STANDIN_HEAD.replace("@RT@", runtime).replace("@SLEEP@", shlex.quote(sleep)).replace(
-        "@RESULT@", "standin-return-" + runtime)
+def standin_text(runtime, checks):
+    text = STANDIN_HEAD.replace("@RT@", runtime).replace("@RESULT@", "standin-return-" + runtime)
     text += STANDIN_INIT[runtime]
     text += CHECKS_BEGIN
     for c in checks:
@@ -701,7 +704,7 @@ def control_standin(lab, exe, runtime):
 
 def install_standin(lab, runtime, checks, layout="package", folder=None):
     """A stand-in runtime; returns the directory to put on PATH (seam.md section 8).
-    package: <folder>/package.json, <folder>/bin/<runtime> and <folder>/bin/standin-sleep (a copy of /bin/sleep);
+    package: <folder>/package.json and <folder>/bin/<runtime>;
     shared: <folder>/<runtime> beside planted `gh` and `git`, no package.json (a shared prefix);
     package-gh: the package layout with planted `gh` and `git` in its bin/ (the locator's executables)."""
     folder = folder or j(lab.base, "rt", runtime)
@@ -709,7 +712,7 @@ def install_standin(lab, runtime, checks, layout="package", folder=None):
     os.makedirs(marks, exist_ok=True)
     if layout == "shared":
         binary = j(folder, runtime)
-        write_exec(binary, standin_text(runtime, checks, "/bin/sleep"))
+        write_exec(binary, standin_text(runtime, checks))
         for tool in ("gh", "git"):
             write_exec(j(folder, tool), PLANTED.replace("@NAME@", tool).replace("@MARK@", j(marks, tool)))
         return folder
@@ -717,22 +720,11 @@ def install_standin(lab, runtime, checks, layout="package", folder=None):
     os.makedirs(bindir, exist_ok=True)
     with open(j(folder, "package.json"), "w") as stream:
         json.dump({"name": "sdg-standin-" + runtime, "version": "9.9.9"}, stream)
-    sleep = copy_sleep(bindir)
-    write_exec(j(bindir, runtime), standin_text(runtime, checks, sleep))
+    write_exec(j(bindir, runtime), standin_text(runtime, checks))
     if layout == "package-gh":
         for tool in ("gh", "git"):
             write_exec(j(bindir, tool), PLANTED.replace("@NAME@", tool).replace("@MARK@", j(marks, tool)))
     return bindir
-
-
-def copy_sleep(bindir):
-    """A copy of /bin/sleep among the stand-in's own files: `sleep` is not in QA's command set, so only a runtime
-    file may be executed for it (B3 rule 3). Bytes and mode only; the system file's flags are not copied."""
-    sleep = j(bindir, "standin-sleep")
-    if not os.path.exists(sleep):
-        shutil.copyfile("/bin/sleep", sleep)
-        os.chmod(sleep, 0o755)
-    return sleep
 
 
 def clean_path(lab, first=()):
@@ -1460,9 +1452,7 @@ def install_tree_standin(lab, by_pair):
     os.makedirs(bindir, exist_ok=True)
     with open(j(folder, "package.json"), "w") as stream:
         json.dump({"name": "sdg-standin-claude", "version": "9.9.9"}, stream)
-    sleep = copy_sleep(bindir)
-    text = STANDIN_HEAD.replace("@RT@", "claude").replace("@SLEEP@", shlex.quote(sleep)).replace(
-        "@RESULT@", "standin-return-claude")
+    text = STANDIN_HEAD.replace("@RT@", "claude").replace("@RESULT@", "standin-return-claude")
     text += STANDIN_INIT["claude"]
     text += 'case "$HOME" in\n'
     for pair, checks in by_pair.items():

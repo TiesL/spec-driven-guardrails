@@ -909,10 +909,13 @@ runner: the runner gets no hook, flag or variable for it.
   `gh` can run. The lab HOME has non-credential `~/.config/gh/hosts.yml` and
   `~/.codex/auth.json` files for the probes to be denied.
 - **Stand-in runtimes** (B14: "a bash script named claude or codex first on
-  PATH, emitting stream events"): `<lab>/rt/<runtime>/` holds `package.json`,
-  `bin/<runtime>` (a `#!/bin/bash` script) and `bin/standin-sleep` (a copy of
-  `/bin/sleep`: `sleep` is not in QA's command set, so only a runtime file may
-  run it). It prints `9.9.9-standin` for `--version`; otherwise it reads its
+  PATH, emitting stream events"): `<lab>/rt/<runtime>/` holds `package.json`
+  and `bin/<runtime>` (a `#!/bin/bash` script). Its waits and its descendants
+  are `/bin/zsh -f`, one of the profile's four shells, waiting in its
+  `zselect` builtin: `sleep` is not in QA's command set, and macOS kills a
+  copied platform binary (a copy of `/bin/sleep`) at its exec, outside any
+  sandbox too (#1063 Implementation finding 1). It prints `9.9.9-standin` for
+  `--version`; otherwise it reads its
   stdin to the end, emits its runtime's events (Claude: `system`/`init` with
   the requested `--model`, then `result` with the return
   `standin-return-claude`; Codex: `thread.started`, `session.configured` with
