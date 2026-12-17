@@ -232,9 +232,17 @@ class Runner(object):
     not the start lock. An end whose child exited and whose pipes reached end
     of file first waits, at most DRAIN_SECONDS and holding no lock, for the
     end of every other child that had exited at its snapshot and whose pipes
-    are not known to have reached end of file (`_end`): a stray that holds a
-    session's pipes is then counted by that session's own end. An end whose
-    pipes are held never waits, so two ends never wait for each other.
+    are not known to have reached end of file (`_end`). An end whose pipes are
+    held never waits, so two ends never wait for each other.
+
+    What this delivers per stray (note 3 E3): it is ended by pid by one end
+    of the Runner that ran while it lived, and counted once, by that end; a
+    stray a session's snapshots found is not alive at that session's sweep.
+    Which session's attempt counts it is fixed only when the stray holds that
+    session's pipes and every other end that runs while it is a stray is one
+    that waits for that session's end, within DRAIN_SECONDS (one session
+    alone is this case). Otherwise only the sum over the sessions that ended
+    together is fixed.
 
     `run` returns whether the deadline ended the child. A launch the stop
     came before is not started: `attempt.started` stays None, and nothing
