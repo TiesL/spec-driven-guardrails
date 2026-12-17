@@ -890,6 +890,37 @@ starts in a new session (`job_launch`) with L's own limit (600 s for (g)):
 
 ## 8. The live harness, for #1063 [QA]
 
+### Review round 1 controls
+
+- S1155's GraphQL stubs are wholly synthetic. They use `createdAt` on comments
+  and `userContentEdits { totalCount pageInfo { hasNextPage endCursor }
+  nodes { editedAt deletedAt diff } }` on bodies. These are note 5's field
+  names, unverified against the public API in QA's restricted session.
+- S1156's throttle streams are stand-in formats, unverified against vendor
+  streams. Claude emits a `result` with `is_error`, `api_error_status: 429`,
+  `errors: ["rate_limit_error"]` and `retry_after_seconds`. Codex emits an
+  `error` with `code: "rate_limit_exceeded"`, `status: 429` and
+  `retry_after_seconds`. Both appear only in availability sessions.
+- S1159's Claude stand-in identifies itself with `system/init`, reports
+  the model and the allowed tools, and emits `assistant` / `tool_use` for
+  reads it attempts. The Codex stand-in emits `session.configured` for its
+  model, `item.completed` with the item types `agent_message`,
+  `command_execution` and the negative controls, and answers
+  `codex mcp list --json` with an array. This is the stand-in format.
+  Production schemas and the rollout fallback remain unverified. The
+  tool-path stand-in reacts only to absolute paths under the synthetic
+  lab and never emits a read's bytes. The web-search negative control
+  emits a web-search event only in response to a web-search request.
+- Fault injection happens in the existing isolated child. Admission
+  patches the delivered manifest fixture's runtime pins and approval
+  digest before exercising the real gate. The mutation control bypasses
+  only that gate and replaces process launch with a tripwire. The import
+  arms substitute bytes only for reads of Apple's profile. S1158
+  supplies `left: 1` at the Runner's end seam after observing a real
+  bounded child. S1160 withholds the denial fence from real reviewer
+  launches and uses fully bound synthetic verdicts. The actual
+  recorder and receipt writer handle the retained records.
+
 A107 addendum 5 amendment 11 B14: the live path is checked without a
 credential and without network beyond loopback, with a stand-in runtime under
 the real Seatbelt profile and egress proxy on macOS; on a host without

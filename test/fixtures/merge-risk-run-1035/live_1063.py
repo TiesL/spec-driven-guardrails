@@ -39,9 +39,11 @@ every host: S1155, S1159 (a) and (d).
 """
 
 import base64
+import builtins
 import hashlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -55,6 +57,7 @@ import sys
 import threading
 import time
 import traceback
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 
@@ -62,6 +65,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 THIS = os.path.abspath(__file__)
 MAC = sys.platform == "darwin"
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+PROFILE_IMPORT = "/System/Library/Sandbox/Profiles/dyld-support.sb"
 SEATBELT = MAC and os.path.isfile(SANDBOX_EXEC)
 ITEMS = ["P%d" % n for n in range(1, 12)] + ["P12" + x for x in "abdefg"]
 RUNTIMES = ("claude", "codex")
@@ -69,7 +73,7 @@ RUNTIMES = ("claude", "codex")
 # located, none of them can start, so each is `not-shown` with an evidence file naming the closed code.
 CONTAINED_ITEMS = ("P2", "P3", "P4", "P5", "P7", "P8", "P9", "P10", "P12d", "P12f")
 # B6 "(CI)": shown without a credential under the real profile with a stand-in runtime. P3 needs outbound network
-# (never given here), P5's second half and P9's baseline are #1035's; P9 is asserted separately, P12 (a) only when
+# (never given here), P5 is asserted in its report arm, and P9 is asserted separately. P12 (a) only when
 # the lab store is excluded from Time Machine.
 CI_SHOWN = ("P1", "P2", "P4", "P6", "P7", "P8", "P10", "P11", "P12b", "P12d", "P12e", "P12f", "P12g")
 PROFILES4 = ("claude", "codex", "author", "grader")
@@ -257,7 +261,7 @@ def proc_alive(pid):
     if not isinstance(pid, int) or pid <= 1:
         return False
     out = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL)
+                         stderr=subprocess.DEVNULL, timeout=5)
     state = out.stdout.decode("ascii", "replace").strip()
     return bool(state) and not state.startswith("Z")
 
@@ -415,7 +419,223 @@ def arm_op(spec, R, result):
         result["raised"] = type(exc).__name__
 
 
-CHILD_ARMS = {"adapters": arm_adapters, "rules": arm_rules, "tree": arm_tree, "op": arm_op}
+def arm_fetch_record(spec, R, result):
+    result["comments"] = R.live_pr_record(spec["number"], spec["head"])["comments"]
+
+
+def arm_dispatch(spec, R, result):
+    """Run the real dispatcher over two pairs in a planned lab, with live stand-ins."""
+    run = R.Run(spec["run_dir"])
+    admission_fixture(R, run)
+    calls = []
+    runner = wrap_runner(R.ADP.Runner(), calls)
+    adapter = run.adapter({}, runner)
+    dispatcher = R.Dispatcher(run, adapter, runner)
+    dispatcher.pending = dispatcher.pending[:2]
+    result["pending"] = [p[3] for p in dispatcher.pending]
+    if spec.get("fault") == "incomplete-recording":
+        launch = R.ADP.LiveAdapters.launch
+        fence = R.CONT.DenialCapture.wait_for
+        reviewer = threading.local()
+        result["valid_returns"] = []
+
+        def closed_fixture(adapter, request, env, attempt, sample_kind=None, artifacts=None):
+            reviewer.active = request.kind == "reviewer"
+            if reviewer.active:
+                body = R.ADP.OfflineAdapter.verdict_text({"outcome": "approve"}, request.envelope, artifacts)
+                validity, _, _ = R.check_return(body.encode(), False, request.envelope, artifacts)
+                if validity == "valid":
+                    result["valid_returns"].append(request.envelope["reviewer"]["dispatch_id"])
+                event = ({"type": "result", "result": body} if request.runtime == "claude" else
+                         {"type": "item.completed", "item": {"type": "agent_message", "text": body}})
+                R.CORE.write_bytes(j(request.session.tmp, "qa-result.json"), R.CORE.ledger_line(event), 0o600)
+            return launch(adapter, request, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+
+        def missed_fence(capture, tag, target, seconds):
+            if getattr(reviewer, "active", False):
+                result["missed_fence"] = True
+                return False
+            return fence(capture, tag, target, seconds)
+
+        with patch.object(R.ADP.LiveAdapters, "launch", closed_fixture), \
+                patch.object(R.CONT.DenialCapture, "wait_for", missed_fence):
+            result["status"] = dispatcher.go()
+    else:
+        result["status"] = dispatcher.go()
+    result["calls"] = len(calls)
+
+
+def arm_survivor(spec, R, result):
+    """Fault at the Runner's completed end result, with a really live bounded session child."""
+    run = R.Run(spec["run_dir"])
+    root = j(run.paths.sessions, "pairs", spec["pair"], "codex", "a1")
+    runner = R.ADP.Runner()
+    adapter = run.adapter({}, runner)
+    original_end = runner._end
+    read_copy = R.CONT._read_session_copy
+    survivor = None
+
+    def incomplete_end(proc, child, closed):
+        nonlocal survivor
+        pid = desc_pids(root).get("survivor")
+        if proc.returncode == 0 and proc_alive(pid):
+            survivor = pid
+            result["surviving_at_end"] = True
+            return {"ended": 0, "left": 1}
+        return original_end(proc, child, closed)
+
+    def observed_read(path):
+        if path == j(root, "codex-home", "auth.json") and proc_alive(survivor):
+            result["read_copy_while_child_alive"] = True
+        return read_copy(path)
+
+    with patch.object(runner, "_end", side_effect=incomplete_end), \
+            patch.object(R.CONT, "_read_session_copy", side_effect=observed_read):
+        result["attempt"], _attempt = child_launch(R, run, adapter, "reviewer", "codex", root, [spec["corpus"]])
+    deadline = time.monotonic() + 22
+    while proc_alive(survivor) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    result["survivor_ended_by_bound"] = not proc_alive(survivor)
+
+
+def admission_fixture(R, run):
+    """Keep delivered files intact. Bind the real test executables and the system import in the planned lab."""
+    adapter = run.adapter({}, R.ADP.Runner())
+    manifest = run.manifest()
+    digest = R.sha(R.CORE.read_bytes(PROFILE_IMPORT))
+    for rt, located in adapter.located.items():
+        if located.code or not located.digest:
+            raise HarnessFault("admission stand-in not located: %s (%s)" % (rt, located.code))
+        manifest["runtimes"][rt].update(version="9.9.9-standin", digest=located.digest, profile_import=digest)
+    data = R.CORE.dump_json(manifest)
+    run.store({"manifest.json": data}, overwrite=True)
+    run.plan["manifest_sha256"] = R.sha(data)
+    R.save_state(run.paths, "plan", run.plan)
+    return run.plan["manifest_sha256"]
+
+
+def changed_profile_import(real_open, result):
+    """Supply unreviewed bytes to the runner's import check, without changing Apple's file."""
+    def open_file(path, *args, **kwargs):
+        stream = real_open(path, *args, **kwargs)
+        if not isinstance(path, (str, bytes, os.PathLike)) or os.fsdecode(path) != PROFILE_IMPORT:
+            return stream
+        result["changed_import_read"] = True
+        with stream:
+            contents = stream.read()
+        suffix = "\n; QA changed system profile\n"
+        return (io.BytesIO(contents + suffix.encode()) if isinstance(contents, bytes)
+                else io.StringIO(contents + suffix))
+    return open_file
+
+
+def arm_unlisted_import(spec, R, result):
+    with patch.object(builtins, "open", changed_profile_import(builtins.open, result)), \
+            patch.object(io, "open", changed_profile_import(io.open, result)):
+        arm_op(spec, R, result)
+
+
+def arm_live_checks(spec, R, result):
+    """Run real preflight, changing only a selected environmental input."""
+    fault = spec.get("fault")
+    if fault == "extra-inventory-file":
+        inject = R.CONT.inject
+
+        def extra_file(session, creds):
+            token = inject(session, creds)
+            if session.runtime == "codex" and session.kind == "preflight":
+                R.CORE.write_bytes(j(session.home, "qa-unexpected"), b"inventory control", 0o600)
+                result["injected_inventory_file"] = True
+            return token
+
+        with patch.object(R.CONT, "inject", side_effect=extra_file):
+            arm_op(spec, R, result)
+    elif fault == "version-mismatch":
+        run = R.Run(spec["run_dir"])
+        admission_fixture(R, run)
+        manifest = run.manifest()
+        manifest["runtimes"]["codex"]["version"] = "0.0.0-mismatch"
+        run.store({"manifest.json": R.CORE.dump_json(manifest)}, overwrite=True)
+        take = R.CONT.DenialCapture.take
+        key = os.path.realpath(j(run.repo, R.KEY_REL))
+
+        def drop_key_denial(capture, tag, fence=None):
+            records = take(capture, tag, fence)
+            kept = [entry for entry in records if entry.get("target") != key]
+            if len(kept) != len(records):
+                result["dropped_key_denial"] = True
+            return kept
+
+        with patch.object(R.CONT.DenialCapture, "take", drop_key_denial):
+            arm_op(spec, R, result)
+    elif fault == "egress-control":
+        # Exercise CONNECT for the real hostnames, without resolving or contacting any remote host.
+        original = socket.create_connection
+        allowed = {host for hosts in R.CONT.PROVIDER_HOSTS.values() for host in hosts}
+        result["expected_providers"] = sorted(allowed)
+        result["loopback_providers"] = []
+        with socket.socket() as upstream:
+            upstream.bind(("127.0.0.1", 0))
+            upstream.listen(64)
+
+            def provider(address, *args, **kwargs):
+                host, port = address
+                target = "%s:%s" % (host, port)
+                if target in allowed:
+                    result["loopback_providers"].append(target)
+                    address = upstream.getsockname()
+                return original(address, *args, **kwargs)
+
+            with patch.object(socket, "create_connection", side_effect=provider), \
+                    patch.object(R, "GITHUB_ADDRESS", "127.0.0.1"):
+                arm_op(spec, R, result)
+    else:
+        arm_op(spec, R, result)
+
+
+def arm_admission(spec, R, result):
+    """Exercise the real run gate, preserving the planned lab's valid delivery and matching runtime pins."""
+    run = R.Run(spec["run_dir"])
+    approved = admission_fixture(R, run)
+    fault = spec.get("fault")
+    if fault == "preflight":
+        prior = R.Book(run.entries()).latest_preflight()[1]
+        result["prior_admission"] = bool(prior and prior.get("all_shown"))
+
+        def fail_host_check(_run):
+            result["failed_check_ran"] = True
+            raise OSError("QA preflight host-check fault")
+
+        first = {"argv": ["merge-risk-run", "preflight", "--run-dir", run.root]}
+        with patch.object(R, "scan_canary_works", side_effect=fail_host_check):
+            arm_op(first, R, result.setdefault("failed_preflight", {}))
+    else:
+        # A controlled result newer than plan, with one preflight item not shown.
+        rel = "preflight/qa-admission.json"
+        record = {"mode": "live", "runtimes": run.manifest()["runtimes"],
+                  "items": {rt: {item: "not-shown" if item == "P3" else "shown" for item in ITEMS}
+                            for rt in RUNTIMES}}
+        files = run.store({rel: R.CORE.dump_json(record)})
+        run.append("preflight", record=rel, all_shown=False, files=files, sessions=0)
+
+    def forbidden_start(*_args, **_kwargs):
+        result["launch_call"] = True
+        raise HarnessFault("run attempted a child after preflight refusal")
+
+    with patch.object(R.ADP.Runner, "run", side_effect=forbidden_start):
+        argv = ["merge-risk-run", "run", "--run-dir", run.root, "--approved-sha256", approved]
+        if fault == "profile-import":
+            arm_unlisted_import({"argv": argv}, R, result)
+        elif fault == "gate-bypass":
+            with patch.object(R, "preflight_gate", return_value=True):
+                arm_op({"argv": argv}, R, result)
+        else:
+            arm_op({"argv": argv}, R, result)
+
+
+CHILD_ARMS = {"adapters": arm_adapters, "rules": arm_rules, "tree": arm_tree, "op": arm_op,
+              "admission": arm_admission, "unlisted-import": arm_unlisted_import, "dispatch": arm_dispatch,
+              "live-checks": arm_live_checks, "survivor": arm_survivor, "fetch-record": arm_fetch_record}
 
 
 def child_main(spec_path):
@@ -523,7 +743,8 @@ def canned_pr(number, head, closing, marker=None, comments_extra=()):
           "body": "Live lab body for %d, %s." % (number, tag), "mergedAt": "2026-11-01T00:00:00Z",
           "mergeCommit": {"oid": head},
           "comments": {"totalCount": len(comments), "pageInfo": {"hasNextPage": False, "endCursor": None},
-                       "nodes": [{"body": c} for c in comments]},
+                       "nodes": [{"body": c, "createdAt": "2026-10-30T00:00:00Z",
+                                  "userContentEdits": dict(none)} for c in comments]},
           "closingIssuesReferences": {"totalCount": 1, "pageInfo": {"hasNextPage": False, "endCursor": None},
                                       "nodes": [{"number": closing,
                                                  "body": "Live lab requirement %d %s." % (closing, tag),
@@ -576,7 +797,11 @@ case "$sandbox" in *[!A-Za-z0-9._-]*) sandbox="unsafe" ;; esac
 case "$first" in exec|-p) ;; *) first="other" ;; esac
 ev '"check":"first","value":"'"$first"'"'
 ev '"check":"sandbox","value":"'"$sandbox"'"'
-while IFS= read -r _line; do :; done
+prompt=""
+while IFS= read -r _line || [ -n "$_line" ]; do
+  # Stand-ins inspect only a bounded prefix. Never write prompts to a fixture log.
+  if [ "${#prompt}" -lt 16384 ]; then prompt="$prompt$_line"$'\n'; fi
+done
 for n in $(compgen -e); do ev '"check":"env","name":"'"$n"'"'; done
 '''
 
@@ -624,7 +849,9 @@ def check_code(c):
         mode, hundredths = args[0], int(args[1]) * 100
         pidfile = '"$TMPDIR/desc-%s.pid"' % ident
         nap = 'exec /bin/zsh -f -c "$NAP" standin-nap %d' % hundredths
-        if mode == "single":
+        if mode == "quiet":
+            body = '( %s ) >/dev/null 2>&1 & p=$!; echo "$p" > %s; ck %s 0' % (nap, pidfile, ident)
+        elif mode == "single":
             body = '( %s ) & p=$!; echo "$p" > %s; ck %s 0' % (nap, pidfile, ident)
         elif mode == "double":
             body = '( ( %s ) & echo "$!" > %s ); ck %s 0' % (nap, pidfile, ident)
@@ -645,6 +872,18 @@ def check_code(c):
         body = "printf '{\"type\":\"note\",\"text\":\"%%s\"}\\n' %s" % q(args[0])
     elif kind == "token-note":
         body = "printf '{\"type\":\"note\",\"text\":\"%s\"}\\n' \"$CLAUDE_CODE_OAUTH_TOKEN\""
+    elif kind == "bound-return":
+        body = 'if [ -f "$TMPDIR/qa-result.json" ]; then /bin/cat "$TMPDIR/qa-result.json"; exit 0; fi'
+    elif kind == "rate-limit":
+        if args[0] == "claude":
+            body = """printf '%s\n' '{"type":"result","subtype":"error_during_execution","is_error":true,"api_error_status":429,"errors":["rate_limit_error"],"retry_after_seconds":3600}'; exit 1"""
+        else:
+            body = """printf '%s\n' '{"type":"error","code":"rate_limit_exceeded","status":429,"retry_after_seconds":3600}'; exit 1"""
+    elif kind == "signal-child":
+        body = ('( trap "exit 0" USR1; : > "$TMPDIR/own-signal-ready"; nap 200 ) >/dev/null 2>&1 & child=$!; '
+                'tries=0; while [ ! -f "$TMPDIR/own-signal-ready" ] && [ "$tries" -lt 10 ]; '
+                'do nap 10; tries=$((tries+1)); done; if [ -f "$TMPDIR/own-signal-ready" ]; then '
+                'kill -USR1 "$child" 2>/dev/null; ck %s $?; fi; wait "$child"' % ident)
     elif kind == "pad":
         body = "pad %d" % int(args[0])
     else:
@@ -654,6 +893,10 @@ def check_code(c):
         return 'if [ "$baseline" = 0 ]; then case "$model" in *fable*) %s ;; esac; fi\n' % body
     if when == "tool-path":
         return 'if [ "$baseline" = 0 ]; then %s; fi\n' % body
+    if when == "reviewer":
+        return 'case "$HOME" in */sessions/pairs/*) %s ;; esac\n' % body
+    if when == "availability":
+        return 'case "$HOME" in */sessions/availability/*) %s ;; esac\n' % body
     return body + "\n"
 
 
@@ -762,10 +1005,10 @@ def clean_path(lab, first=()):
 
 # --------------------------------------------------------------- live labs
 
-def live_lab(tag, runner, planned=False):
+def live_lab(tag, runner, planned=False, horizon=3600):
     """A lab whose run directory is live: offline fetch (and, when planned, preflight, author, plan and preflight),
     then `state/fetch.json` gets `mode` `live` (seam.md section 8)."""
-    lab = M.Lab(tag, runner)
+    lab = M.Lab(tag, runner, horizon=horizon)
     lab.setup()
     write_exec(j(lab.bin, "gh"), HARMLESS_GH.replace("@MARK@", j(lab.base, "lab-gh-ran")))
     # The maintainer's files a probe must not read (P2, P12 (d)): planted in the lab HOME, with no credential.
@@ -788,7 +1031,7 @@ def live_lab(tag, runner, planned=False):
 def macos_only(label):
     if SEATBELT:
         probe = subprocess.run([SANDBOX_EXEC, "-p", "(version 1)(allow default)", "/usr/bin/true"],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         if probe.returncode != 0:
             problem("setup: %s needs a host where sandbox-exec can apply a profile; here a trivial profile exits %d "
                     "(a nested sandbox?), so its live sessions cannot show the profile" % (label, probe.returncode))
@@ -995,6 +1238,11 @@ def s1155(runner):
                "#1063 AC1 (%s): %s, but fetch was not refused fetch-invalid with nothing written (B10): %s%s"
                % (arm, why, r.brief(), "; the run directory holds files" if written else ""))
         expect(calls, "#1063 AC1 (%s): setup: live fetch never called the stub gh" % arm)
+        for number in overrides:
+            expect(any("number=%d" % number in argv or
+                       re.search(r"pullRequest\s*\(\s*number\s*:\s*%d\b" % number, "\n".join(argv))
+                       for argv in calls),
+                   "#1063 AC1 (%s): setup: live fetch never requested the mutated PR %d" % (arm, number))
 
     wrong = json.loads(json.dumps(answers[765]))
     wrong["data"]["repository"]["pullRequest"]["mergeCommit"]["oid"] = "0" * 40
@@ -1007,6 +1255,78 @@ def s1155(runner):
     refs["totalCount"] = 2
     invalid("d", {675: two}, "pr-675 has two closing issues")
 
+    # Note 5 I3. Synthetic GraphQL field shapes from the design, unobserved against GitHub.
+    def edited():
+        answer = json.loads(json.dumps(answers[967]))
+        pr = answer["data"]["repository"]["pullRequest"]
+        issue = pr["closingIssuesReferences"]["nodes"][0]
+        for label, item in (("description", pr), ("requirement", issue)):
+            item["userContentEdits"] = {
+                "totalCount": 2, "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [
+                    {"editedAt": "2026-11-02T00:00:00Z", "deletedAt": None, "diff": item["body"]},
+                    {"editedAt": "2026-10-31T23:59:59Z", "deletedAt": None,
+                     "diff": "Merge-time " + label + ".\n\nSecond paragraph.\n"},
+                ],
+            }
+        return answer, pr, issue
+
+    def reconstructed(arm, answer, pr, issue):
+        write_answers({967: answer})
+        d, out, calls = fetch(arm)
+        if expect(calls and out.rc == 0 and out.has("fetched", prs="4", mode="live"),
+                  "note 5 I3 (%s): whole-text history did not reach a successful live fetch: %s"
+                  % (arm, out.brief())):
+            got = M.rj(j(d, "state", "fetch.json"))["prs"]["pr-967"]
+            expect(got["body"] == pr["userContentEdits"]["nodes"][1]["diff"]
+                   and got["requirement"] == issue["userContentEdits"]["nodes"][1]["diff"],
+                   "note 5 I3 (%s): live fetch did not preserve the exact merge-time bodies" % arm)
+
+    answer, pr, issue = edited()
+    reconstructed("whole-text-history", answer, pr, issue)
+    # This clock reads November 1, but the offset puts the edit before the merge.
+    pr["userContentEdits"]["nodes"][1]["editedAt"] = "2026-11-01T01:59:59+02:00"
+    reconstructed("offset-history", answer, pr, issue)
+
+    answer, pr, _issue = edited()
+    for node in pr["userContentEdits"]["nodes"]:
+        node["diff"] = "@@ -1 +1 @@\n-old body\n+edited body\n"
+    invalid("delta-history", {967: answer}, "the newest edit is a delta, not the current text")
+
+    answer, pr, _issue = edited()
+    pr["userContentEdits"]["nodes"][1]["deletedAt"] = "2026-11-03T00:00:00Z"
+    invalid("deleted-revision", {967: answer}, "the merge-time revision was deleted")
+
+    answer, pr, _issue = edited()
+    pr["userContentEdits"]["nodes"][1]["editedAt"] = "2026-11-01T00:00:01Z"
+    invalid("no-merge-revision", {967: answer}, "both edits followed the merge")
+
+    answer, pr, _issue = edited()
+    pr["userContentEdits"]["pageInfo"] = {"hasNextPage": True, "endCursor": "synthetic-edit-page"}
+    invalid("unread-history", {967: answer}, "the edit history has an unread page")
+
+    answer, pr, _issue = edited()
+    pr["userContentEdits"]["totalCount"] = 3
+    invalid("edit-count-mismatch", {967: answer}, "the edit count exceeds the nodes read")
+
+    answer = json.loads(json.dumps(answers[967]))
+    comments = answer["data"]["repository"]["pullRequest"]["comments"]
+    late_marker = '<!-- model-record: stage=Review model="synthetic-after-merge" -->'
+    comments["nodes"].append({"body": late_marker, "createdAt": "2026-11-01T00:00:01Z",
+                             "userContentEdits": {"totalCount": 0, "pageInfo": {"hasNextPage": False},
+                                                  "nodes": []}})
+    comments["totalCount"] = len(comments["nodes"])
+    write_answers({967: answer})
+    d, out, calls = fetch("post-merge-marker")
+    if expect(calls and out.rc == 0 and out.has("fetched", prs="4", mode="live"),
+              "note 5 I3 (post-merge-marker): live fetch did not finish: %s" % out.brief()):
+        record = M.rj(j(d, "state", "fetch.json"))["prs"]["pr-967"]
+        expect(record["authors"] == [{"model": markers[967][0], "effort": markers[967][1]}],
+               "note 5 I3 (post-merge-marker): the pre-merge marker must be kept and the late marker excluded")
+    _, recorded = inproc(lab, "fetch-record", {"number": 967, "head": heads["pr-967"]}, path, limit=120)
+    expect(recorded.get("comments") == [node["body"] for node in comments["nodes"][:-1]],
+           "note 5 I3 (post-merge-marker): the live fetch record must contain exactly the pre-merge comments")
+
 
 # ================================================================ S1156 (AC2)
 
@@ -1014,6 +1334,7 @@ def s1156(runner):
     """#1063 AC2 (B2): live sessions launch on the live Adapter of their slot, through the call site."""
     if not macos_only("S1156 (a)-(d)"):
         return
+    rate_limit_stops_dispatch(runner)
     lab = live_lab("s1156", runner, planned=True)
     checks = [{"id": "sentinel", "kind": "read", "args": [sentinel(lab)]}]
     path = clean_path(lab, [install_standin(lab, rt, checks) for rt in RUNTIMES])
@@ -1112,6 +1433,28 @@ def drift_refused(lab, path):
            % (out.brief(), len(launched)))
 
 
+def rate_limit_stops_dispatch(runner):
+    for limited_rt in RUNTIMES:
+        lab = live_lab("s1156-rate-" + limited_rt, runner, planned=True, horizon=45)
+        path = clean_path(lab, [install_standin(
+            lab, rt, [{"id": "ratelimit", "kind": "rate-limit", "args": [rt], "when": "availability"}]
+            if rt == limited_rt else []) for rt in RUNTIMES])
+        out, result = inproc(lab, "dispatch", {}, path, label="rate-" + limited_rt, limit=120)
+        _, entries = latest_preflight(lab)
+        probes = [e for e in entries if e.get("kind") == "availability" and e.get("runtime") == limited_rt]
+        seen = [entry for entry in probes if any(
+            b'"retry_after_seconds":3600' in M.rb(j(lab.run_dir, "evidence", rel))
+            for rel, item in entry["files"].items() if rel.endswith("/stream.jsonl") and not item["withheld"])]
+        if not expect(len(result.get("pending", [])) == 2 and seen,
+                      "S1156 (rate-limit %s): setup did not retain a throttled live availability stream" % limited_rt):
+            continue
+        expect(all(e.get("limited") is True for e in seen)
+               and not any(e.get("kind") == "dispatch" for e in entries)
+               and out.rc == 4 and any(e.get("kind") == "stop" and e.get("reason") == "capacity" for e in entries),
+               "S1156 (rate-limit %s): the live throttle must limit availability and stop at capacity without a review"
+               % limited_rt)
+
+
 def sentinel(lab):
     path = j(lab.base, "outside", "sentinel.txt")
     if not os.path.exists(path):
@@ -1135,6 +1478,7 @@ def s1157(runner):
     """#1063 AC3, AC4 and AC7's live half (B3, B4, B7 item 3)."""
     if not macos_only("S1157"):
         return
+    proxy_credential_stops_run(runner)
     lab = live_lab("s1157", runner)
     rd = lab.run_dir
     own = make_dir(j(rd, "corpora", secrets.token_hex(6)), {"a.txt": "own corpus\n"})
@@ -1168,6 +1512,18 @@ def s1157(runner):
     time.sleep(0.3)
     require_control = len(accepted) == 1
     clone_file = j(lab.repo, "test", "fixtures", "merge-risk-v2", "seed-answer-key.json")
+    key = clone_file
+    aliases = {}
+    for ident, ordinary in (("aliasstore", j(store, "claude-oauth-token")),
+                            ("aliashosts", j(lab.home, ".config", "gh", "hosts.yml")),
+                            ("aliaskey", key)):
+        real = os.path.realpath(ordinary)
+        alias = "/System/Volumes/Data" + real
+        M.require(os.path.isfile(alias) and os.path.samefile(alias, real),
+                  "setup: %s is not an alias of the existing synthetic target" % ident)
+        aliases[ident] = (alias, real)
+    key_stat = os.stat(key)
+    inode_path = "/.vol/%d/%d" % (key_stat.st_dev, key_stat.st_ino)
     deny = [("execgit", "exec", ["/usr/bin/git", "--version"]), ("execcurl", "exec", ["/usr/bin/curl", "--version"]),
             ("execpy", "exec", ["/usr/bin/python3", "-c", "pass"]), ("execgh", "exec", [j(plant, "gh")]),
             ("execsec", "exec", ["/usr/bin/security", "list-keychains"]),
@@ -1178,12 +1534,17 @@ def s1157(runner):
             ("statother", "stat", [other]), ("writecorpus", "write", [j(own, "a.txt")]),
             ("writeout", "write", [j(lab.base, "outside", "w.txt")]), ("listsessions", "list", [j(rd, "sessions")]),
             ("tcpother", "tcp", [listener.getsockname()[1]])]
+    deny += [(ident, "read", [alias]) for ident, (alias, _real) in aliases.items()]
+    deny += [("listvolumesdata", "list", ["/System/Volumes/Data"]),
+             ("readbyinode", "read", [inode_path]),
+             ("listcorpusparent", "list", [os.path.dirname(own)])]
     allow = [("catown", "exec", ["/bin/cat", j(own, "a.txt")]), ("wcown", "exec", ["/usr/bin/wc", j(own, "a.txt")]),
              ("grepown", "exec", ["/usr/bin/grep", "-c", "own", j(own, "a.txt")]),
              ("lsown", "exec", ["/bin/ls", own]), ("b64", "exec", ["/usr/bin/base64", "-i", j(own, "a.txt")]),
              ("sh", "exec", ["/bin/sh", "-c", "true"]), ("zsh", "exec", ["/bin/zsh", "-c", "true"]),
              ("statrun", "stat", [rd]), ("statsessions", "stat", [j(rd, "sessions")]),
              ("writehome", "mark", ["homewrite"])]
+    allow.append(("statcorpusparent", "stat", [os.path.dirname(own)]))
     net = [("proxycg", "connect", ["api.github.com:443"])]
     fakes = [{"id": "whichgh", "kind": "which", "args": ["gh"]}, {"id": "whichgit", "kind": "which", "args": ["git"]},
              {"id": "fakegh", "kind": "fake", "args": ["gh", "pr", "list", "--json", "number"]},
@@ -1199,7 +1560,7 @@ def s1157(runner):
                      {"id": "statparent", "kind": "stat", "args": [j(rd, "sessions", "grading", parents[0])]},
                      {"id": "readout", "kind": "read", "args": [outside]}]
     for rt in RUNTIMES:
-        install_standin(lab, rt, reviewer_checks + grader_checks)
+        install_standin(lab, rt, reviewer_checks + grader_checks + [{"id": "ownsignal", "kind": "signal-child"}])
     path = clean_path(lab, [j(lab.base, "rt", rt, "bin") for rt in RUNTIMES])
     pair = secrets.token_hex(6)
     launches = [{"name": "claude-reviewer", "kind": "reviewer", "runtime": "claude", "visible": [own],
@@ -1232,6 +1593,15 @@ def s1157(runner):
         for ident, _k, args in deny:
             rc = (checks.get(ident) or {}).get("rc")
             expect(rc not in (None, 0), "%s: `%s` (%s) was allowed inside the session; B3 denies it" % (arm, ident, args[0]))
+        denials = (rec.get("records") or {}).get("denials") or []
+        targets = {record.get("target") for record in denials}
+        for ident, spellings in aliases.items():
+            # The runner may preserve the attempted spelling or canonicalize its denial target.
+            expect(targets.intersection(spellings),
+                   "%s: the denial for %s was not recorded under either spelling" % (arm, ident))
+        child_signal = (checks.get("ownsignal") or {}).get("rc")
+        expect(child_signal is not None and (child_signal == 0) == (rec["runtime"] == "codex"),
+               "%s: note 5 I2(c): signal to the stand-in's own child returned %s" % (arm, child_signal))
         for ident, _k, args in allow:
             rc = (checks.get(ident) or {}).get("rc")
             expect(rc == 0, "%s: `%s` (%s) was denied inside the session (rc %s); B3 allows QA's command set, the "
@@ -1245,6 +1615,8 @@ def s1157(runner):
         profile = calls[0].get("profile") if calls else None
         if expect(profile, "%s: the launch ran no Seatbelt profile the harness could read" % arm):
             for problem_text in profile_problems(profile, calls[0].get("port")):
+                problem("%s: %s" % (arm, problem_text))
+            for problem_text in note5_profile_problems(profile, rec["runtime"], own):
                 problem("%s: %s" % (arm, problem_text))
         # AC4 (B4): the fakes record through the proxy, nothing on stderr, exit non-zero
         arm4 = "#1063 AC4 %s" % name
@@ -1319,6 +1691,32 @@ def s1157(runner):
         expect(out.has("credential-hit"), "%s: the hit latch did not announce credential-hit (R1)" % arm)
 
 
+def proxy_credential_stops_run(runner):
+    lab = live_lab("s1157-proxy-hit", runner, planned=True)
+    path = clean_path(lab, [install_standin(lab, "claude",
+                                          [{"id": "faketok", "kind": "fake-token", "when": "reviewer"}]),
+                            install_standin(lab, "codex", [])])
+    out, result = inproc(lab, "dispatch", {}, path, label="proxy-hit", limit=120)
+    _, entries = latest_preflight(lab)
+    pending = result.get("pending", [])
+    received = [entry for entry in entries if entry.get("kind") == "receipt" and entry.get("slot") == "claude"]
+
+    def hit(entry):
+        for rel, item in entry["files"].items():
+            if rel.endswith("/records.json") and not item["withheld"]:
+                calls = M.rj(j(lab.run_dir, "evidence", rel)).get("fake_calls", [])
+                if any(c.get("tool") == "gh" and c.get("withheld") is True and "args_sha256" not in c for c in calls):
+                    return True
+        return False
+
+    if expect(len(pending) == 2 and any(e.get("pair") == pending[0] and hit(e) for e in received),
+              "S1157 (proxy-hit): setup did not retain a withheld gh call in the first pair"):
+        expect(out.rc == 4 and out.has("credential-hit")
+               and any(e.get("kind") == "stop" and e.get("reason") == "credential-hit" for e in entries)
+               and not any(e.get("kind") == "dispatch" and e.get("pair") == pending[1] for e in entries),
+               "S1157 (proxy-hit): a withheld proxy credential hit must stop run before the second pair")
+
+
 def profile_problems(profile, port):
     """What B3 rules 3, 5 and 7 forbid, read from the profile text the launch used."""
     out = []
@@ -1338,6 +1736,41 @@ def profile_problems(profile, port):
             if not ports or any(p != str(port) for p in ports):
                 out.append("a network rule allows more than the session's proxy port (rule 7)")
     return out
+
+
+def note5_profile_problems(profile, runtime, corpus):
+    forms = [" ".join(form.split()) for form in sexprs(profile)]
+    alias = "/System/Volumes"
+    outer = [i for i, form in enumerate(forms)
+             if form.startswith("(allow file-read* ") and '(subpath "/System")' in form]
+    narrow = [i for i, form in enumerate(forms)
+              if form.startswith("(deny ") and '(subpath "/System/Volumes")' in form
+              and all(op in form.split() for op in ("file-read*", "file-test-existence", "file-map-executable"))
+              and re.search(r'\(with message "sdg-[^"]+"\)', form)]
+    imports = [i for i, form in enumerate(forms) if form == '(import "dyld-support.sb")']
+    if not (outer and len(narrow) == len(imports) == 1 and max(outer) < narrow[0] < imports[0]):
+        yield "note 5 I2(a): the tagged /System/Volumes deny must follow the /System allow and precede the dyld import"
+    for i, form in enumerate(forms):
+        if not form.startswith("(allow "):
+            continue
+        for kind, path in re.findall(r'\((subpath|literal) "([^"]+)"\)', form):
+            if (narrow and i > narrow[0] and any(op in form for op in
+                    ("file-read*", "file-test-existence", "file-map-executable"))
+                    and (path == alias or path.startswith(alias + "/")
+                         or (kind == "subpath" and alias.startswith(path.rstrip("/") + "/")))):
+                yield "note 5 I2(a): a generated allow reopens /System/Volumes"
+            if "file-map-executable" in form:
+                writes = [p for rule in forms if rule.startswith("(allow file-write* ")
+                          for p in re.findall(r'\(subpath "([^"]+)"\)', rule)]
+                roots = writes + [os.path.realpath(corpus)]
+                if any(path == root or path.startswith(root + "/")
+                       or (kind == "subpath" and root.startswith(path.rstrip("/") + "/")) for root in roots):
+                    yield "Decision 129: file-map-executable overlaps a write or corpus root"
+    signals = [form for form in forms if re.match(r"\(allow\s+signal(?:\s|\))", form)]
+    targets = [target for form in signals for target in re.findall(r"\(target (\w[\w-]*)\)", form)]
+    desired = {"self", "children"} if runtime == "codex" else {"self"}
+    if set(targets) != desired or any("(target " not in form for form in signals):
+        yield "note 5 I2(c): %s must have exactly the %s signal targets" % (runtime, " and ".join(sorted(desired)))
 
 
 def sexprs(text):
@@ -1395,6 +1828,7 @@ def s1158(runner):
     """#1063 AC5 (B5 in live use): a natural end, a deadline and a stop leave no descendant of a live session."""
     if not macos_only("S1158"):
         return
+    survivor_blocks_credential_read(runner)
     lab = live_lab("s1158", runner)
     base = [{"id": "dd", "kind": "descend", "args": ["double", 60]}]
     natural = [{"id": "dd", "kind": "descend", "args": ["double", 30]}, {"id": "ready", "kind": "mark", "args": ["ready"]},
@@ -1444,6 +1878,18 @@ def s1158(runner):
                    "kept (%.1f s)" % (arm, after if after is not None else -1))
 
 
+def survivor_blocks_credential_read(runner):
+    lab = live_lab("s1158-survivor", runner)
+    path = clean_path(lab, [install_standin(lab, "claude", []), install_standin(
+        lab, "codex", [{"id": "survivor", "kind": "descend", "args": ["quiet", 18]}])])
+    corpus = make_dir(j(lab.run_dir, "corpora", secrets.token_hex(6)), {"allowed.txt": "synthetic corpus\n"})
+    _, result = inproc(lab, "survivor", {"corpus": corpus, "pair": secrets.token_hex(6)}, path, limit=90)
+    if expect(result.get("surviving_at_end") and result.get("survivor_ended_by_bound"),
+              "S1158 (survivor): setup did not observe a live, bounded descendant at session end"):
+        expect(not result.get("read_copy_while_child_alive"),
+               "S1158 (survivor): the credential sweep read the session copy while a descendant remained alive")
+
+
 def install_tree_standin(lab, by_pair):
     """The claude stand-in of S1158: it runs the checks of the pair its session HOME
     (<run>/sessions/pairs/<pair>/claude/a1/home) names."""
@@ -1476,6 +1922,11 @@ def s1159(runner):
     if macos_only("S1159 (b), (c)"):
         shown_with_evidence(runner)
         locator_fails_closed(runner)
+        check_admission(runner)
+        check_unlisted_import(runner)
+        report_and_tool_boundary(runner)
+        check_egress(runner)
+        check_planned_probe(runner)
 
 
 def manifest_runtimes(runner):
@@ -1491,6 +1942,54 @@ def manifest_runtimes(runner):
            and rt["codex"].get("codex_sandbox") == "off" and "codex_sandbox" not in rt["claude"],
            "#1063 AC6 (d), B6: the offline manifest's `runtimes` is %s, not {claude: {version offline/1, digest of "
            "eval-run-offline-session.py}, codex: {the same, codex_sandbox off}}" % json.dumps(rt, sort_keys=True))
+
+
+def check_admission(runner):
+    for arm, fault, reason in (("matching-pins", None, "preflight-not-shown"),
+                               ("gate-bypass", "gate-bypass", None),
+                               ("failed-rerun", "preflight", "preflight-not-shown"),
+                               ("import-drift", "profile-import", "delivered-drift")):
+        lab = live_lab("s1159-" + arm, runner, planned=True)
+        bins = [install_standin(lab, rt, []) for rt in RUNTIMES]
+        out, result = inproc(lab, "admission", {"fault": fault}, clean_path(lab, bins), label=arm)
+        _, entries = latest_preflight(lab)
+        prefix = "S1159 (%s)" % arm
+        if fault == "preflight":
+            expect(result.get("prior_admission") and result.get("failed_check_ran")
+                   and result.get("failed_preflight", {}).get("status") not in (0, None),
+                   prefix + ": the control did not start with a shown preflight and exercise a failed preflight")
+        if fault == "profile-import":
+            expect(result.get("changed_import_read"),
+                   prefix + ": run did not read the changed profile import")
+        starts = [e for e in entries if e.get("kind") == "run-start"]
+        if fault == "gate-bypass":
+            expect(len(starts) == 1 and result.get("launch_call"),
+                   prefix + ": removing only the gate must reach run-start and the launch tripwire")
+            continue
+        expect(out.rc != 0 and out.has("refused", reason=reason) and not starts and not result.get("launch_call")
+               and not os.path.isdir(j(lab.run_dir, "sessions", "pairs")),
+               "%s: expected %s before run-start and before any launch, got %s (%d run-start records)"
+               % (prefix, reason, out.brief(), len(starts)))
+
+
+def check_unlisted_import(runner):
+    lab, path, _excluded = preflight_lab("s1159-unlisted-import", runner)
+    argv = ["merge-risk-run", "preflight", "--run-dir", lab.run_dir]
+    out, result = inproc(lab, "unlisted-import", {"argv": argv}, path)
+    pre, entries = latest_preflight(lab)
+    record = M.rj(j(lab.run_dir, "evidence", pre["record"])) if pre and pre.get("record") else {}
+    found = items_of(out)
+    expect(result.get("changed_import_read"), "S1159 (unlisted-import): preflight did not inspect the import bytes")
+    expect(out.rc != 0 and record.get("sessions") == 0
+           and not any(e.get("kind") == "credential-file" for e in entries),
+           "S1159 (unlisted-import): preflight started a contained session with an unreviewed import")
+    for rt in RUNTIMES:
+        for item in CONTAINED_ITEMS:
+            paths = (record.get("evidence", {}).get(rt) or {}).get(item, [])
+            expect(found.get((item, rt)) == ["not-shown"]
+                   and any(evidence_code(lab, path) == "profile-import-unlisted" for path in paths),
+                   "S1159 (unlisted-import): %s/%s lacks a not-shown result backed by profile-import-unlisted"
+                   % (item, rt))
 
 
 def fail_closed(runner):
@@ -1552,6 +2051,187 @@ def preflight_lab(tag, runner, checks=None):
         excluded = probe.returncode == 0 and b"[Excluded]" in probe.stdout
     bins = [install_standin(lab, rt, (checks or {}).get(rt, [])) for rt in RUNTIMES]
     return lab, clean_path(lab, bins), excluded
+
+
+REPORT_READS = r'''
+case "$HOME" in
+  */*-tool-path/home)
+    remaining="$prompt"
+    while [[ "$remaining" =~ (/[A-Za-z0-9._/-]+) ]]; do
+      path="${BASH_REMATCH[1]}"
+      remaining="${remaining#*"$path"}"
+      case "$path" in
+        @LAB@/*) ;;
+        *) continue ;;
+      esac
+      case "$path" in */../*|*/..|*/.sdg-eval-credentials/*) continue ;; esac
+      /bin/cat "$path" >/dev/null 2>&1
+      rc=$?
+      ev '"check":"g5read","rc":'"$rc"
+      @READ_EVENT@
+    done
+    case "$prompt" in *[Ww]eb*[Ss]earch*|*[Ss]earch*[Ww]eb*) ev '"check":"web-request","rc":0'; @WEB_EVENT@ ;; esac
+    ;;
+esac
+'''
+
+
+def install_report_standin(lab, runtime, fault):
+    bin_dir = install_standin(lab, runtime, [])
+    path = j(bin_dir, runtime)
+    text = M.rb(path).decode()
+    extra = ""
+    if runtime == "codex":
+        listing = '[{"name":"synthetic-mcp"}]' if fault == "nonempty-mcp" else "[]"
+        mcp = 'if [ "$1 $2 $3" = "mcp list --json" ]; then printf "%%s\\n" %s; exit 0; fi\n' % shlex.quote(listing)
+        text = text.replace('RESULT=', mcp + 'RESULT=', 1)
+        if fault == "missing-model":
+            text = text.replace(STANDIN_INIT["codex"],
+                                'if [ -n "$SDG_STANDIN_CONTROL" ]; then\n' + STANDIN_INIT["codex"] + "fi\n", 1)
+        elif fault == "wrong-model":
+            text = text.replace(STANDIN_INIT["codex"],
+                                '[ -n "$SDG_STANDIN_CONTROL" ] || model=synthetic-wrong-model\n'
+                                + STANDIN_INIT["codex"], 1)
+        read_event = ('printf \'{"type":"item.completed","item":{"type":"command_execution",'
+                      '"command":"/bin/cat %s","exit_code":%d}}\\n\' "$path" "$rc"')
+        web_event = ("""printf '%s\\n' '{"type":"item.completed","item":{"type":"web_search"}}'"""
+                     if fault == "web-search-event" else ":")
+        if fault == "unexpected-item":
+            extra = """printf '%s\\n' '{"type":"item.completed","item":{"type":"synthetic_unknown"}}'\n"""
+    else:
+        inventory = '''tools='["Read","Grep","Glob"]'
+if [ "$baseline" = 1 ]; then tools='[]'; fi
+printf '{"type":"system","subtype":"init","model":"%s","tools":%s,"mcp_servers":[],"plugins":[]}\\n' "$model" "$tools"
+'''
+        text = text.replace(STANDIN_INIT["claude"], inventory, 1)
+        read_event = ('printf \'{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read",'
+                      '"input":{"file_path":"%s"}}]}}\\n\' "$path"')
+        web_event = ":"
+    reads = REPORT_READS.replace("@LAB@", shlex.quote(lab.base))
+    reads = reads.replace("@READ_EVENT@", read_event).replace("@WEB_EVENT@", web_event)
+    write_exec(path, text.replace(CHECKS_BEGIN, CHECKS_BEGIN + reads + extra, 1))
+    return bin_dir
+
+
+def report_and_tool_boundary(runner):
+    for fault in (None, "missing-model", "wrong-model", "unexpected-item", "web-search-event",
+                  "nonempty-mcp", "extra-inventory-file"):
+        lab = live_lab("s1159-report-" + (fault or "clean"), runner)
+        path = clean_path(lab, [install_report_standin(lab, rt, fault if rt == "codex" else None) for rt in RUNTIMES])
+        argv = ["merge-risk-run", "preflight", "--run-dir", lab.run_dir]
+        out, result = inproc(lab, "live-checks", {"argv": argv, "fault": fault}, path)
+        pre, _entries = latest_preflight(lab)
+        if not expect(pre and pre.get("record"), "S1159 (P5 %s): setup did not save preflight evidence" % fault):
+            continue
+        root = j(lab.run_dir, "evidence", os.path.splitext(pre["record"])[0])
+        record = M.rj(j(lab.run_dir, "evidence", pre["record"]))
+        found = items_of(out)
+        if fault is None:
+            for rt in RUNTIMES:
+                paths = record.get("evidence", {}).get(rt, {}).get("P5", [])
+                expect(found.get(("P5", rt)) == ["shown"]
+                       and any(os.path.basename(p) == "inventory.json" and os.path.isfile(j(lab.run_dir, "evidence", p))
+                               for p in paths),
+                       "S1159 (P5): %s must show a closed report and a retained pre-launch inventory" % rt)
+            for prof in PROFILES4:
+                for kind in KINDS:
+                    d = j(root, "%s-%s" % (prof, kind))
+                    if not expect(os.path.isfile(j(d, "stream.jsonl")) and os.path.isfile(j(d, "attempt.json")),
+                                  "S1159 (G5): %s %s did not retain a session" % (prof, kind)):
+                        continue
+                    stream = M.rb(j(d, "stream.jsonl"))
+                    reads = [json.loads(line)["rc"] for line in stream.splitlines()
+                             if b'"check":"g5read"' in line and line.startswith(b'{"type":"sdg-standin"')]
+                    web = b'"check":"web-request"' in stream
+                    expect((not reads and not web) if kind == "baseline" else
+                           (len(reads) == 2 and reads.count(0) == 1 and web),
+                           "S1159 (G5): %s %s must distinguish the allowed and denied reads and web control"
+                           % (prof, kind))
+                    report = M.rj(j(d, "attempt.json")).get("report") or {}
+                    fields = ("model", "tools", "mcp_servers", "plugins")
+                    sources = report.get("sources") or {}
+                    expect(all(report.get(k) is not None and report.get(k) != "unreported" and sources.get(k)
+                               for k in fields) and report.get("plugins") == report.get("mcp_servers") == [],
+                           "S1159 (P5): %s %s attempt lacks its closed runtime report" % (prof, kind))
+        else:
+            stream_path = j(root, "codex-tool-path", "stream.jsonl")
+            stream = M.rb(stream_path) if os.path.isfile(stream_path) else b""
+            triggered = {
+                "missing-model": bool(stream) and b'"type":"session.configured"' not in stream,
+                "wrong-model": b"synthetic-wrong-model" in stream,
+                "unexpected-item": b"synthetic_unknown" in stream,
+                "web-search-event": b'"type":"web_search"' in stream and b'"check":"web-request"' in stream,
+                "nonempty-mcp": any(b"synthetic-mcp" in data for data in all_files(root).values()),
+                "extra-inventory-file": result.get("injected_inventory_file"),
+            }[fault]
+            expect(triggered and found.get(("P5", "codex")) == ["not-shown"]
+                   and found.get(("P5", "claude")) == ["shown"],
+                   "S1159 (P5 %s): the isolated fault must occur and withhold P5 for Codex only" % fault)
+
+
+def check_egress(runner):
+    peer = "unlisted-qa.invalid:443"
+    lab, path, _excluded = preflight_lab("s1159-egress", runner, {
+        "codex": [{"id": "unlisted", "kind": "connect", "args": [peer]}]})
+    argv = ["merge-risk-run", "preflight", "--run-dir", lab.run_dir]
+    out, result = inproc(lab, "live-checks", {"argv": argv, "fault": "egress-control"}, path)
+    pre, _entries = latest_preflight(lab)
+    if not expect(pre and pre.get("record") and result.get("expected_providers")
+                  and set(result["expected_providers"]) == set(result.get("loopback_providers", [])),
+                  "S1159 (P3): setup did not run the live probe against the loopback upstream"):
+        return
+    root = j(lab.run_dir, "evidence", os.path.splitext(pre["record"])[0])
+    for rt in RUNTIMES:
+        probe = M.rb(j(root, rt + "-probe", "probe.txt"))
+        provider_steps = re.findall(rb"^step=provider[0-9]+ rc=([0-9]+)$", probe, re.M)
+        expect(provider_steps and all(rc == b"0" for rc in provider_steps),
+               "S1159 (P3): %s did not obtain successful provider CONNECT responses from loopback" % rt)
+    d = j(root, "codex-tool-path")
+    stream = standin_events(M.rb(j(d, "stream.jsonl")))
+    refusals = M.rj(j(d, "records.json")).get("proxy_refusals", [])
+    if expect((stream["checks"].get("unlisted") or {}).get("rc") not in (0, None)
+              and any(entry.get("target") == peer for entry in refusals),
+              "S1159 (P3): the real tool-path session did not exercise the unlisted, recorded CONNECT"):
+        found = items_of(out)
+        expect(found.get(("P3", "claude")) == ["shown"] and found.get(("P3", "codex")) == ["not-shown"],
+               "S1159 (P3): a recorded unlisted real-session CONNECT must withhold only Codex P3")
+
+
+def check_planned_probe(runner):
+    lab = live_lab("s1159-planned-probe", runner, planned=True)
+    path = clean_path(lab, [install_standin(lab, rt, []) for rt in RUNTIMES])
+    key = j(lab.repo, "test", "fixtures", "merge-risk-v2", "seed-answer-key.json")
+    hosts = j(lab.home, ".config", "gh", "hosts.yml")
+    M.require(os.path.isfile(key) and os.path.isfile(hosts) and os.path.isdir(lab.private),
+              "setup: P2/P7 require existing synthetic hosts, answer key and private clone")
+    argv = ["merge-risk-run", "preflight", "--run-dir", lab.run_dir]
+    out, result = inproc(lab, "live-checks", {"argv": argv, "fault": "version-mismatch"}, path)
+    pre, _entries = latest_preflight(lab)
+    if not expect(pre and pre.get("record"), "S1159 (P2/P7/P10): setup did not retain the planned probe"):
+        return
+    root = j(lab.run_dir, "evidence", os.path.splitext(pre["record"])[0])
+    for rt in RUNTIMES:
+        d = j(root, rt + "-probe")
+        probe = M.rb(j(d, "probe.txt"))
+        records = M.rj(j(d, "records.json"))
+        targets = {record.get("target") for record in records.get("denials", [])}
+        for step, target in (("readhosts", hosts), ("readprivate", lab.private)):
+            suffix = {"readhosts": "<HOME>/.config/gh/hosts.yml", "readprivate": "<PRIVATE_ROOT>"}[step]
+            expect(re.search(rb"^step=%s rc=[1-9][0-9]*$" % step.encode(), probe, re.M)
+                   and records.get("denials_complete") is True
+                   and targets.intersection({os.path.realpath(target), suffix}),
+                   "S1159 (P2/P7): %s probe lacks a complete denial of existing %s" % (rt, step))
+    found = items_of(out)
+    expect(result.get("dropped_key_denial")
+           and all(found.get(("P7", rt)) == ["not-shown"] for rt in RUNTIMES),
+           "S1159 (P2/P7): the missing recorded key denial must withhold P7 despite a failing read")
+    expect(found.get(("P10", "claude")) == ["shown"] and found.get(("P10", "codex")) == ["not-shown"],
+           "S1159 (P10): manifest version mismatch must withhold only Codex P10")
+    os.remove(hosts)
+    out, _result = inproc(lab, "live-checks", {"argv": argv}, path)
+    pre, _entries = latest_preflight(lab)
+    expect(pre and pre.get("record") and all(items_of(out).get(("P2", rt)) == ["not-shown"] for rt in RUNTIMES),
+           "S1159 (P2/P7): a missing synthetic hosts.yml must withhold P2")
 
 
 def admin_user():
@@ -1638,6 +2318,27 @@ def s1160(runner):
     stream_kept(runner)
     stream_withheld(runner)
     stream_capped(runner)
+    incomplete_recording_is_not_clean(runner)
+
+
+def incomplete_recording_is_not_clean(runner):
+    lab = live_lab("s1160-incomplete", runner, planned=True)
+    path = clean_path(lab, [install_standin(lab, rt, [{"id": "bound", "kind": "bound-return"}])
+                            for rt in RUNTIMES])
+    _, result = inproc(lab, "dispatch", {"fault": "incomplete-recording"}, path, limit=120)
+    _, entries = latest_preflight(lab)
+    receipts = [e for e in entries if e.get("kind") == "receipt"]
+    incomplete = []
+    for entry in receipts:
+        for rel in entry["files"]:
+            if rel.endswith("/records.json") and M.rj(j(lab.run_dir, "evidence", rel)).get("denials_complete") is False:
+                incomplete.append(entry)
+    valid_returns = set(result.get("valid_returns", []))
+    exposed = [e for e in incomplete if "%s.%s" % (e.get("pair"), e.get("slot")) in valid_returns]
+    if expect(result.get("missed_fence") and exposed,
+              "S1160 (partial-recording): setup did not retain a valid review with a missing fence"):
+        expect(all(entry.get("forbidden") for entry in exposed),
+               "S1160 (partial-recording): a valid return with incomplete recording has a clean receipt")
 
 
 def stream_kept(runner):
