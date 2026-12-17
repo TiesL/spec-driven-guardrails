@@ -7815,30 +7815,33 @@ def hook_bytes_plan_run(runner):
 
 
 def live_refusals(runner):
-    """S1085 (v) #1096 AC7: nothing live is reachable. `fetch` without `--offline-fetch` is refused
-    `live-fetch-unbuilt` and creates no run directory. In a run directory whose fetch state is planted as `live`,
-    `preflight` and `author` without `--adapter` are each refused `live-adapter-unbuilt` and start no session. This
-    arm is green on the base by design: it keeps both refusals until #1063; `--runner /usr/bin/true` turns it red."""
+    """S1085 (v), as #1063 AC11 changes it: the Adapter matches the run directory's mode, checked first (A107
+    addendum 2 G1.2). In an offline run directory, `preflight` without `--adapter` (the live Adapters) is refused
+    `adapter-mode`; in a run directory whose fetch state is planted as `live`, `preflight` and `author` with the
+    offline Adapter are each refused `adapter-mode`; none starts a session. #1096 AC7's refusals
+    (`live-fetch-unbuilt`, `live-adapter-unbuilt`) are gone with #1063: live fetch is S1155, the live Adapters are
+    S1156-S1160. This arm never runs a live fetch, so it never reaches a real gh. Green on the base and at #1063's
+    head by design; `--runner /usr/bin/true` turns it red."""
     arm = "S1085 (v)"
     v = Lab("s1085v", runner)
     v.setup()
-    r = v.op("fetch", "--run-dir", v.run_dir, "--repo", v.repo, want=False)
-    expect(r.has("refused", reason="live-fetch-unbuilt") and not os.path.lexists(v.run_dir),
-           "#1096 AC7 %s: fetch without --offline-fetch was not refused live-fetch-unbuilt, or it created the run "
-           "directory: %s" % (arm, r.brief()))
     v.fetch()
+    before = len(v.obs())
+    r = v.op("preflight", "--run-dir", v.run_dir, want=False)
+    expect(r.has("refused", reason="adapter-mode"),
+           "#1063 AC11 %s: preflight in an offline run directory without --adapter was not refused adapter-mode: %s"
+           % (arm, r.brief()))
     state = j(v.run_dir, "state", "fetch.json")
     planted = rj(state)
     planted["mode"] = "live"
     wj(state, planted, 0o600)
-    before = len(v.obs())
     for args in (("preflight", "--run-dir", v.run_dir), ("author", "--run-dir", v.run_dir, "--repo", v.repo)):
-        r = v.op(*args, want=False)
-        expect(r.has("refused", reason="live-adapter-unbuilt"),
-               "#1096 AC7 %s: %s in a live run directory without --adapter was not refused live-adapter-unbuilt: %s"
+        r = v.op(*(args + tuple(v.adapter)), want=False)
+        expect(r.has("refused", reason="adapter-mode"),
+               "#1063 AC11 %s: %s in a live run directory with the offline Adapter was not refused adapter-mode: %s"
                % (arm, args[0], r.brief()))
-    expect(len(v.obs()) == before, "#1096 AC7 %s: an operation in a live run directory started %d session(s)"
-           % (arm, len(v.obs()) - before))
+    expect(len(v.obs()) == before, "#1063 AC11 %s: an operation whose Adapter does not match the run directory "
+           "started %d session(s)" % (arm, len(v.obs()) - before))
 
 
 def grading_pool_checks(lab, pool, planted_at, blinds):

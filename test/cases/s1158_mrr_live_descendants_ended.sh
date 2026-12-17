@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# S1158 — a live session's descendants, a double-forked orphan and a child in its own process group included, are ended at its natural end, its deadline and the run's stop, and the attempt records them (#1063 AC5; A107 addendum 5 amendment 11 B5)
+# Covers: F74
+#
+# Seam: test/behavior/merge-risk-run loaded as a module in a child that
+# leads its own session (the operation's own group, as lead_process_group
+# gives it); launch_session through Run.adapter with a stand-in claude that
+# starts descendants and writes their pids into its session tmp; as
+# test/fixtures/merge-risk-run-1035/seam.md section 8 proposes; driven by
+# test/fixtures/merge-risk-run-1035/live_1063.py s1158. The harness never
+# signals a descendant: each ends by its own bound, and the harness waits.
+# macOS with /usr/bin/sandbox-exec only; elsewhere a note and a pass.
+# Red on de2023f: Run.adapter refuses live-adapter-unbuilt in a live run
+# directory.
+
+set -uo pipefail
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+
+sandbox_create
+problems="$(TMPDIR="$SANDBOX" python3 -I "$TEST_REPO_ROOT/test/fixtures/merge-risk-run-1035/live_1063.py" s1158)"
+status=$?
+while IFS= read -r line; do
+  [ -n "$line" ] && fail "$line"
+done <<<"$problems"
+[ "$status" -eq 0 ] || [ -n "$problems" ] || fail "S1158 — the live harness exited $status without naming a problem"
+test_done
