@@ -696,12 +696,16 @@ class OfflineAdapter(object):
             if behavior.get("transport_zero"):
                 plan["transport_zero"] = True
                 plan.pop("final", None)
-            for key in ("sleep_seconds", "stderr", "crash", "events", "ignore_term", "stream_bytes", "stream_lines"):
+            for key in ("sleep_seconds", "stderr", "crash", "events", "ignore_term", "stream_bytes", "stream_lines",
+                        "start_delay_seconds"):
                 if key in behavior:
                     plan[{"sleep_seconds": "sleep"}.get(key, key)] = behavior[key]
             if isinstance(behavior.get("descendant"), dict):
                 # seam.md section 3 `descendant`: its record goes to the observe directory.
                 plan["descendant"] = dict(behavior["descendant"], record_dir=script["observe_dir"])
+            if isinstance(behavior.get("await_descendant"), dict):
+                # seam.md section 3 `await_descendant` (A116 D2): it reads the records in the observe directory.
+                plan["await_descendant"] = dict(behavior["await_descendant"], record_dir=script["observe_dir"])
             if behavior.get("reported_model"):
                 plan["model"] = behavior["reported_model"]
             echo = behavior.get("echo_credential")
