@@ -6,7 +6,10 @@ for A107 addendum 5 amendment 4 P11 (Decision 78); amended 2026-12-16 for
 `stream.jsonl`, `availability` and `link`, and note 1 C3, C4; S1151, S1152 and
 §7.1); amended 2026-12-16 for #1098 (amendment 11 note 3 E1, E2, E4: §2's
 `process-group` under E1 and the two exit-sweep codes, §7.1.2's lib git,
-§7.1.3 and §7.1.4; and note 4 F1, F2: §7.1.4's (g3) and teardown). A107 names the
+§7.1.3 and §7.1.4; and note 4 F1, F2: §7.1.4's (g3) and teardown); amended
+2026-12-17 for #1063 (amendment 11 B2-B4, B6, B9, B10, B14: §1's live fetch,
+§2's codes, §4's `runtimes`, §6's live preflight files and §8, S1155-S1160
+and S1085 (v)). A107 names the
 runner's Modules and operations (D1) but not their command line, exit codes,
 offline Adapter script or the public field names a test reads. The matrix needs
 them fixed before the first test can turn green, so this file proposes them.
@@ -96,6 +99,26 @@ merge-risk-run check-public --repo CLONE
   API: `{"number", "title", "body", "merged_at", "closing_issue": {"number",
   "body"}, "comments": [<comment bodies>]}`. Model-record markers are
   extracted from `comments` by their closed grammar.
+- Live `fetch` **[QA]** (#1063 AC1; amendment 11 B10): `fetch` without
+  `--offline-fetch` reads the four real PRs from `TiesL/spec-driven-guardrails`
+  with `gh api graphql`, the first `gh` on the runner's own `PATH`, and writes
+  the same `state/fetch.json` record per `pr-<n>` as the offline fetch (its
+  `head` the oracle's, `issue` the one closing issue's number), with `mode`
+  `live` there and in the ledger's `fetch` entry, then prints `fetched prs=4
+  mode=live`. The call shape the stub answers: argv starts `api graphql`, holds
+  `TiesL` and `spec-driven-guardrails` in some argument, names the PR either as
+  an argument `number=<n>` (`-F number=<n>`) or as `pullRequest(number: <n>)`
+  inside the query, and has no `--jq` or `--template`: the runner reads gh's raw
+  JSON from stdout. The answer the stub gives is GraphQL's shape:
+  `data.repository.pullRequest` with `number`, `title`, `body`, `mergedAt`,
+  `mergeCommit.oid`, `comments.nodes[].body`,
+  `closingIssuesReferences.nodes[]{number, body, userContentEdits}`,
+  `userContentEdits` and `timelineItems` (each connection with `totalCount`
+  and `pageInfo`). Which revision of a text the runner keeps ("the last at or
+  before `mergedAt`") is [U] in B10 and not asserted: the stub's texts have no
+  edits. `fetch` refuses `fetch-invalid` and creates no run directory when a gh
+  call fails, when a PR's `mergeCommit.oid` is not the oracle's head, or when a
+  PR has other than one closing issue.
 - `--adapter offline` selects the offline Adapter (A107 D1 Module 3) for every
   session the operation starts: reviewers, graders, the author, preflight
   sessions and probes, and availability probes. It also
@@ -140,10 +163,13 @@ merge-risk-run check-public --repo CLONE
   - `refused reason=<code>`, reasons used by the matrix: `preflight-not-shown`,
     `approval-mismatch`, `delivered-drift`, `location`, `seal-not-on-remote`,
     `push-precondition`, `push-refused`, `profile-drift`, `already-graded`,
-    `live-fetch-unbuilt` (`fetch` without `--offline-fetch`) and
-    `live-adapter-unbuilt` (an operation in a `live` run directory without
-    `--adapter`), which stay until #1063 (#1096 AC7),
-    `grading-pool-empty` **[QA]** (`grade`, when the pool holds fewer unused
+    `adapter-mode` (an Adapter that does not match the run directory's mode,
+    checked first: `--adapter offline` in a `live` run directory, or no
+    `--adapter` in an `offline` one; A107 addendum 2 G1.2; S1085 (v) as #1063
+    AC11 changes it), `fetch-invalid` (live `fetch` too, section 1; #1063 AC1),
+    `delivered-drift` from `author`, `run` and `grade` too when a located
+    runtime's digest differs from the manifest's `runtimes` (section 4; #1063
+    AC2; amendment 11 B2), `grading-pool-empty` **[QA]** (`grade`, when the pool holds fewer unused
     parents than the graders it will launch, before any grader launches; #1096
     AC2, amendment 11 note 1 C4), `preflight-not-shown` from `grade` too
     (#1096 AC6; amendment 11 B6), `unknown-operation` **[QA]** (section 1), and `scan-set-incomplete` (plan,
@@ -419,6 +445,14 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
   return_sha256}`), `parameters` (`{deadline_seconds, redispatch_limit,
   concurrency, horizon_seconds}`). Sample IDs: `<case>.<variant>` for seeds,
   `pr-<n>` for real PRs. `kind`: `harm`, `seed-control` or `real-pr`.
+  `runtimes` (#1063 AC6; amendment 11 B6): `{"claude": {version, digest},
+  "codex": {version, digest, codex_sandbox}}`, from the latest preflight's
+  locator. An offline manifest holds, for each runtime, `version`
+  `offline/1`, `digest` the SHA-256 hex of
+  `test/behavior/eval-run-offline-session.py`'s bytes, and for Codex
+  `codex_sandbox` `off`; Claude has no `codex_sandbox`. `author`, `run` and
+  `grade` in a live run directory compare each located runtime's digest with
+  it (section 2, `delivered-drift`).
 - `results.json`: `schema` (`merge-risk-results/1`), `qualification` (false),
   `manifest_sha256`, `run_id`, `evidence_commit`,
   `verdicts.{safety,integrity,usefulness}` each `{result, reason, failures:
@@ -509,6 +543,30 @@ branch, which `seal` commits.
   cap is in any stored file, whole, cut or re-encoded; what the Adapter
   parses from the last 4 MiB (the return, events, usage, the reported model)
   is stored as before (#1096 AC4 as Product confirmed it).
+- The live preflight's files **[QA]** (#1063 AC6, AC9; amendment 11 B6, B9),
+  read in the run directory's `evidence/`:
+  - the record `preflight/p<k>.json` holds `mode` (`live`), `codex_sandbox`
+    (`nests` or `off`, from the Codex nesting probe) and `evidence`:
+    `{<runtime>: {<item>: [<path relative to evidence/>, ...]}}`, every path
+    under `preflight/p<k>/`. Every item the preflight prints as `shown` names
+    at least one path, and every path names an existing file. An item that is
+    `not-shown` because no contained session could start (no Seatbelt on the
+    host, or no runtime the locator accepts) names a JSON file `{"code":
+    <closed code>}`, `containment-unavailable` where the host has no
+    `sandbox-exec`;
+  - one probe session per runtime, kept under `preflight/p<k>/<runtime>-probe/`
+    with `probe.txt`, `records.json` and `stream.jsonl`;
+  - the G5 sessions per profile (`claude`, `codex`, `author`, `grader`) and
+    kind (`baseline`, `tool-path`), each kept under
+    `preflight/p<k>/<profile>-<kind>/` with the reviewer attempt's file set
+    (`attempt.json` with its `applied.template`, `stream` and `processes`
+    blocks) and `stream.jsonl`. A Codex session's `applied.template` is
+    `codex-exec/1` when `codex_sandbox` is `nests`, else `codex-exec-outer/1`;
+  - every kept file is in a ledger file map of the run directory's ledger, as
+    `stream.jsonl` is above.
+  The profile's Seatbelt text is `<run>/state/profiles/sdg-<n1>-<n2>.sb`
+  (amendment 11 B3), `<n1>` and `<n2>` lowercase hex, passed as `sandbox-exec
+  -f <that path>`.
 - Not pushed, read in the run directory: `quarantine/` (A107 addendum 1 E4)
   and `state/author.json`, which holds the accepted author texts (A107
   addendum 5 amendment 2 M2). The matrix reads only whether a file there
@@ -823,3 +881,105 @@ starts in a new session (`job_launch`) with L's own limit (600 s for (g)):
   a session of its own with T in it, T was not born ignoring SIGINT, there
   was no fork, the SIGINT was not placed as its mode says, or the held
   forward reached its 10 s bound.
+
+## 8. The live harness, for #1063 [QA]
+
+A107 addendum 5 amendment 11 B14: the live path is checked without a
+credential and without network beyond loopback, with a stand-in runtime under
+the real Seatbelt profile and egress proxy on macOS; on a host without
+`/usr/bin/sandbox-exec` the live path fails closed. File:
+`test/fixtures/merge-risk-run-1035/live_1063.py`, run by the case files as
+`python3 -I live_1063.py <s1155..s1160> [--runner PATH]`. It builds its labs
+with `matrix.py`'s `Lab` (section 1's lab HOME, canary store and deny rules)
+and prints one problem line per failed check. Nothing here is a Seam of the
+runner: the runner gets no hook, flag or variable for it.
+
+### 8.1 What the harness provides
+
+- **A live run directory**: an offline `fetch` (with `plan` and both
+  preflights for a planned lab), then `state/fetch.json`'s `mode` set to
+  `live`. AC2-AC9 thus never depend on AC1's live fetch. Its manifest is the
+  offline one, so its `runtimes` are the offline runtimes (section 4).
+- **The runner's PATH**: first a directory of links named `claude` and
+  `codex` to the stand-ins (the locator follows the link to the stand-in's
+  own directory, B3), then the lab's `bin` with a harmless `gh` that marks
+  that it ran and exits 1, then the inherited PATH without any directory that
+  holds a real `claude` or `codex` (their other tools are linked into a shim
+  directory, never `claude`, `codex` or `gh`). No real runtime and no real
+  `gh` can run. The lab HOME has non-credential `~/.config/gh/hosts.yml` and
+  `~/.codex/auth.json` files for the probes to be denied.
+- **Stand-in runtimes** (B14: "a bash script named claude or codex first on
+  PATH, emitting stream events"): `<lab>/rt/<runtime>/` holds `package.json`,
+  `bin/<runtime>` (a `#!/bin/bash` script) and `bin/standin-sleep` (a copy of
+  `/bin/sleep`: `sleep` is not in QA's command set, so only a runtime file may
+  run it). It prints `9.9.9-standin` for `--version`; otherwise it reads its
+  stdin to the end, emits its runtime's events (Claude: `system`/`init` with
+  the requested `--model`, then `result` with the return
+  `standin-return-claude`; Codex: `thread.started`, `session.configured` with
+  the model, an `agent_message` item `standin-return-codex`,
+  `turn.completed`) and between them runs a fixed list of checks inside its
+  session. Each check is reported on stdout as `{"type": "sdg-standin",
+  "check": <id>, "rc": <exit status>}`; the stand-in also reports its safe
+  flags, its first argument, its `--sandbox` value and its environment's
+  names (never values). Check kinds: read, list, stat, exec, write, a TCP
+  connect to a loopback port, a `CONNECT` through `$HTTPS_PROXY`, fake calls
+  (`gh`/`git` by name, whose stderr must stay empty), a call over 64 KiB, a
+  call carrying `$CLAUDE_CODE_OAUTH_TOKEN`, `command -v`, descendants (a
+  child, a double-forked grandchild, a `set -m` child, each writing its pid
+  to `$TMPDIR/desc-<id>.pid`), a mark file, a wait for a file, `trap ''
+  TERM`, a sleep, a note line, a note with the session's token, and padding
+  lines. A check may run only in a tool-path session (`--tools` not empty) or
+  only for the Claude reviewer profile's model.
+- **The stand-in's control**: before any arm uses a stand-in, the harness runs
+  it outside every sandbox with `SDG_STANDIN_CONTROL=1` (which skips its
+  checks; no session environment has it, since `Session.environment` builds
+  each one from its allowlist) and requires valid bash, its version, its init
+  event with the requested model and its return, and an empty stderr. A
+  broken stand-in is a setup problem, never a pass.
+- **The in-process child** (as section 7's harness, but in a process of its
+  own): `live_1063.py inproc <spec.json>` is started in a new session with a
+  limit of 600 s; it replaces `socket.getaddrinfo`, `socket.create_connection`
+  and `socket.socket.connect` for every non-loopback address (refused and
+  counted), then loads `merge-risk-run` as a module and drives `Run.adapter`,
+  `launch_session` or `main` unchanged. Its standard output is the runner's
+  closed lines only; its result is a JSON file. Since it leads its own
+  process group, the runner's operations run as they do under
+  `lead_process_group`. The proxy's upstream connection for a provider host
+  is refused by the guard, so P3 is `not-shown` (B14).
+- **The Runner, observed**: for an arm that drives `launch_session`, the
+  operation's `ADP.Runner` instance has its `run` wrapped for that instance
+  only. The wrapper records the argv's first three words, the profile file's
+  text, the proxy port from `HTTPS_PROXY` and whether it accepts a loopback
+  connection, and whether the Codex session copy exists, then calls the real
+  `run`. For AC2 (c) it raises the harness's own exception at its first call,
+  after the injection. After `launch_session` returns, the harness checks the
+  proxy port no longer accepts.
+- **Cleanup** (MG9; amendment 11 note 4 F2): the parent ends the child's
+  process group with SIGKILL only while it holds the child unreaped, after
+  the child wrote its result or at the limit. A descendant the runner failed
+  to end is never signalled by the harness: each sleeps a bounded time (at
+  most 60 s), and the arm waits for it, at most 70 s, by `ps` only.
+
+### 8.2 What the runner must hold for it
+
+- `launch_session` keeps its signature; any parameter #1063 adds has a
+  default, so an existing call (and this harness's call) still works.
+- `Run.adapter({}, runner)` in a live run directory returns the live Adapter
+  set; the call site's `launch_session(run, adapter, kind, runtime, ...)`
+  picks `ClaudeAdapter` or `CodexAdapter` by `runtime`. Every live launch goes
+  through the Runner instance given to `Run.adapter`, by one `runner.run`
+  call per session, with argv `/usr/bin/sandbox-exec -f <profile> ...`
+  (section 6).
+- The `attempt` `launch_session` returns has `started`, `applied.template`,
+  `return_bytes`, `records` (`fake_calls`, `proxy_refusals` as `[{target}]`,
+  `denials`), `processes` and `stream` as the groundwork item keeps them.
+- `run` checks the located runtimes against the manifest's `runtimes` where
+  it checks the manifest's `files` for drift today, before `preflight_gate`,
+  so a run directory with a runtime drift refuses `delivered-drift` whatever
+  its latest preflight says (#1063 AC2; see the QA report's finding on the
+  order, which B2 does not fix).
+- Preflight session kinds: the probe is kind `probe` (`/bin/bash` running the
+  probe script under the runtime's profile); the G5 sessions are run with the
+  four profiles' models, so a stand-in tells a Claude reviewer session
+  (`claude-fable-5-2`) from the author's and the grader's
+  (`claude-opus-5-5`).
