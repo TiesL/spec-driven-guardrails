@@ -67,7 +67,15 @@ point.
   its stand-in as the bottom layer. A stand-in is judged with what the view holds
   below it, so an `info/exclude` that the view does not carry takes the global
   ignore file with it, and `core.precomposeunicode` crosses as `core.ignorecase`
-  does. An account whose `core.attributesFile` the reporter cannot
+  does. Before repository discovery, a startup preflight establishes git's
+  read context: unsupported environment selectors close the whole run even
+  when empty or naming a default, with only `result=incomplete` and one
+  diagnostic naming each blocker without its value. The preflight reuses
+  `lib/git-env.sh`'s fixed floor and reads git's repository-local name list
+  once; an unavailable floor, failed or unusable list, or a present unplaced
+  name also closes the run before any repository read (rule Z point 7).
+  Carried inputs retain their existing paths and the first-view rule X probe.
+  An account whose `core.attributesFile` the reporter cannot
   name exactly (relative, empty, a path with a control character, a double
   quote or a backslash, or an unset key whose default path it cannot name)
   closes every view, as `attr.tree` does, with a line of advice that names the

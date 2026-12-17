@@ -87,6 +87,11 @@
 #        the view's global ignore file is empty too. It is exact when copied by rule U, when no entry (a link included) is at info, or when info is a real directory with no
 #        entry at info/exclude. Any other shape leaves the layer out; no link is followed. (b) No omission in the attribute order is monotone: every layer is carried exactly,
 #        closes, keeps, or is R19. (c) A configuration stand-in is git's default; core.precomposeunicode is two-sided and crosses in git's order as core.ignorecase does (point 3).
+#      7 (amendment 6) Establish git's read context before discovery: a present repository, index, object, ref or graph selector, an attributes path override,
+#        GIT_TEST_* or an unsupported GIT_ATTR_NOSYSTEM spelling closes the whole run, even when empty or naming the default. The fixed floor is lib/git-env.sh's;
+#        after its checks, git's --local-env-vars inventory is read once. An unavailable floor, failed or unusable inventory, or a present unplaced name closes too:
+#        result=incomplete alone, exit 0, one unverifiable:git diagnostic naming each blocker once without values, no registry read or repository git call.
+#        J48's carried inputs retain their existing paths; rule X's first-view probe still follows this preflight.
 # A108 addendum 8 (Design J), the OR20 step after Review rounds 5 and 6, one more rule:
 #   J  The account's value of a key is read in one form, for all nine keys that the reporter reads from the account (the four of rule Y, attr.tree and the four booleans):
 #      one `git config -z --show-scope [type] --get-all <key>` in this checkout, through agit. Git labels each value that it read with its scope, and the reporter takes
@@ -137,6 +142,65 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ -n "$session" ] && [ -n "$issues" ] || { usage >&2; exit 2; }
+
+git_read_context() { # rule Z point 7 (J47/J48): prove the inherited selection before the first repository read
+  local GIT_LOCAL_ENV_FLOOR='' names n phase inventory blocked=''
+  # Load the trusted sibling's floor, never the isolation helper's filtered/fallback inventory: a failed list must close here.
+  # shellcheck source=lib/git-env.sh
+  if ! . "$(dirname "${BASH_SOURCE[0]}")/lib/git-env.sh" 2>/dev/null || [ -z "$GIT_LOCAL_ENV_FLOOR" ]; then
+    echo 'role-resources.sh: git environment floor unavailable (unverifiable:git); restore the trusted library before retrying' >&2
+    return 1
+  fi
+  # The floor is shared with the environment clearer. J48 adds selectors that git need not list; presence, never their value, decides.
+  names="$GIT_LOCAL_ENV_FLOOR GIT_NAMESPACE GIT_REFERENCE_BACKEND GIT_REF_PARANOIA GIT_COMMIT_GRAPH_PARANOIA
+GIT_NO_LAZY_FETCH GIT_QUARANTINE_PATH GIT_ATTR_GLOBAL GIT_ATTR_SYSTEM GIT_ATTR_NOSYSTEM ${!GIT_TEST_@}"
+  for phase in fixed inventory; do
+    if [ "$phase" = inventory ]; then
+      # The sentinel preserves trailing blank records, and && preserves git's failure even if it printed a plausible list.
+      if ! inventory="$(git rev-parse --local-env-vars 2>/dev/null && printf x)"; then
+        echo 'role-resources.sh: git environment inventory failed (unverifiable:git); retry once git can list its repository-local names' >&2
+        return 1
+      fi
+      inventory="${inventory%x}"; names=''
+      while IFS= read -r n || [ -n "$n" ]; do
+        case "$n" in
+          ''|[0-9]*|*[!A-Za-z0-9_]*)
+            echo 'role-resources.sh: git environment inventory is unusable (unverifiable:git); retry with a valid repository-local name list' >&2
+            return 1 ;;
+        esac
+        names="${names:+$names }$n"
+      done < <(printf '%s' "$inventory")
+      if [ -z "$names" ]; then
+        echo 'role-resources.sh: git environment inventory is empty (unverifiable:git); retry with a valid repository-local name list' >&2
+        return 1
+      fi
+    fi
+    # shellcheck disable=SC2086  # names contains only variable names; the fixed floor uses whitespace separators
+    for n in $names; do
+      case "$n" in ''|[0-9]*|*[!A-Za-z0-9_]*)
+        echo 'role-resources.sh: git environment floor is unusable (unverifiable:git); restore the trusted library before retrying' >&2
+        return 1 ;;
+      esac
+      [ -n "${!n+x}" ] || continue
+      case "$n" in
+        GIT_CONFIG|GIT_CONFIG_COUNT|GIT_CONFIG_PARAMETERS|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG_NOSYSTEM|HOME|XDG_CONFIG_HOME|\
+        GIT_NO_REPLACE_OBJECTS|GIT_PREFIX|GIT_CEILING_DIRECTORIES|GIT_DISCOVERY_ACROSS_FILESYSTEM|GIT_ATTR_SOURCE|\
+        GIT_LITERAL_PATHSPECS|GIT_GLOB_PATHSPECS|GIT_NOGLOB_PATHSPECS|GIT_ICASE_PATHSPECS|\
+        GIT_INDEX_VERSION|GIT_DEFAULT_HASH|GIT_DEFAULT_REF_FORMAT|GIT_TEMPLATE_DIR|GIT_REFLOG_ACTION|GIT_OPTIONAL_LOCKS) continue ;;
+        GIT_CONFIG_KEY_*|GIT_CONFIG_VALUE_*)
+          case "${n#GIT_CONFIG_*_}" in ''|*[!0-9]*) ;; *) continue ;; esac ;;
+        GIT_ATTR_NOSYSTEM)
+          case "${!n}" in ''|0|1|[fF][aA][lL][sS][eE]|[tT][rR][uU][eE]|[nN][oO]|[yY][eE][sS]|[oO][fF][fF]|[oO][nN]) continue ;; esac ;;
+      esac
+      case " $blocked " in *" $n "*) ;; *) blocked="${blocked:+$blocked }$n" ;; esac
+    done
+    if [ -n "$blocked" ]; then
+      echo "role-resources.sh: unsupported git read context: $blocked (unverifiable:git); preserve any selected work before retrying without these selectors" >&2
+      return 1
+    fi
+  done
+}
+git_read_context || { echo 'result=incomplete'; exit 0; }
 
 # a $(...) capture strips trailing newlines, so a path is captured with a sentinel (invariant E)
 top="$(git rev-parse --show-toplevel 2>/dev/null && printf x)" || { echo 'role-resources.sh: not inside a git checkout' >&2; exit 1; }
