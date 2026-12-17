@@ -59,9 +59,16 @@ point.
   file-system booleans (`core.filemode`, `core.ignorecase`,
   `core.precomposeunicode`, `core.symlinks`) are read in git's order: the
   account's command scope, then the clone's own value and, for
-  `core.ignorecase`, the account's system or global value. The account's
-  values are read without the legacy `GIT_CONFIG`, which its own git ignores,
-  and once, in one form (rule J): one `git config -z --show-scope` call per key
+  `core.ignorecase`, the account's system or global value. A stand-in (the
+  empty file, no line) is used only for a monotone source, one whose lack makes
+  a view show at least what the account's own git shows: the ignore file keeps
+  its stand-in, and an account whose `core.attributesFile` the reporter cannot
+  name exactly (relative, empty, a path with a control character, a double
+  quote or a backslash, or an unset key whose default path it cannot name)
+  closes every view, as `attr.tree` does, with a line of advice that names the
+  key, because an attributes file can switch a conversion off as well as on.
+  The account's values are read without the legacy `GIT_CONFIG`, which its
+  own git ignores, and once, in one form (rule J): one `git config -z --show-scope` call per key
   in the checkout the report runs in, split only at NUL, whose last record
   labeled `system`, `global` or `command` is the account's value and its label
   the scope, so that the checkout's own local and worktree configuration, a
