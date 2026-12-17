@@ -20,7 +20,8 @@ its stdout and stderr open (seam.md section 3 `descendant`, `ignore_term`).
 For #1105 (A116 D2) the descendant record can carry a `tag`, a session can wait,
 bounded, for another session's tagged record before it goes on, and a session
 can start late (seam.md section 3 `descendant.tag`, `await_descendant`,
-`start_delay_seconds`).
+`start_delay_seconds`). A session that waited leaves a wait record with the wait's
+outcome (A116 D2 key 4).
 """
 
 import json
@@ -85,13 +86,25 @@ def tagged_record(folder, tag):
 
 def await_descendant(spec):
     """seam.md section 3 `await_descendant` (A116 D2): poll the record directory, every 50 ms at most, for a
-    descendant record tagged `tag`; give up after `seconds`. The session goes on either way."""
-    end = time.monotonic() + float(spec.get("seconds", 0))
+    descendant record tagged `tag`; give up after `seconds`. The session goes on either way, after it wrote its
+    wait record `await-<pid>.json` there (temporary name, then renamed): `matched` is decided once, by the poll
+    that ended the wait."""
+    start = time.monotonic()
+    end = start + float(spec.get("seconds", 0))
+    matched = True
     while not tagged_record(spec["record_dir"], spec.get("tag")):
         left = end - time.monotonic()
         if left <= 0:
-            return
+            matched = False
+            break
         time.sleep(min(AWAIT_POLL, left))
+    me = os.getpid()
+    path = os.path.join(spec["record_dir"], "await-%d.json" % me)
+    record = {"pid": me, "home": os.environ.get("HOME"), "tag": spec.get("tag"), "matched": matched,
+              "waited_ms": int((time.monotonic() - start) * 1000)}
+    with open(path + ".tmp", "w") as stream:
+        json.dump(record, stream, sort_keys=True)
+    os.rename(path + ".tmp", path)
 
 
 def main():
