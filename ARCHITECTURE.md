@@ -30326,6 +30326,129 @@ commit graph because an inherited selector was discarded, hidden from the invent
 was read. An early signal is a differing owner and default read on the same clone, with `result=complete` under the
 selecting environment.
 
+### A108 addendum 8, amendment 7 — A view supplies observations. Removal requires authoritative evidence (#1065, PR #1071, OR20)
+
+Architect, Planning, 2026-12-17, at `6f434b6df264ada7eec9df6a3362240acc16470d`. Rounds 13 and 14 each
+reported an open medium finding and counted. The next Review round starts a new count after this Planning record.
+J54 is proposed subject to the maintainer's choice in J57. J55 gives the existing requirement for the independent
+code finding. [Round 13](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7813153370) · [Round 14](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7821383481)
+
+#### J52 — Rulings (OR18)
+
+- **`cleanup-absolute-process-config-hides-untracked-work` is `design`, medium, W1.1, plausible.** J17 admits a
+  leading `/` as proof that the place is shared. J18 and J49 expressly leave process-dependent absolute paths
+  as falsifiers. In the reviewed Linux case, `agit` can read an ignore setting from the reporter's checkout
+  through the same absolute selector that gives the owner's Git no file. `vb` carries that ignore file and
+  the clean status can reach `due`, including on a fresh recheck. The path through `view_closed`, `acct_file`,
+  `vb` and the verdict follows the written design. R18 requires a conditional include that matches differently.
+  R19 covers specified conversion sources and form-only differences. This finding involves untracked content.
+- **`cleanup-git-inventory-nul-accepted` is `code`, medium, W1.1.** Review confirmed preflight acceptance in
+  Bash 3.2 and 5 and traced the path to the verdict. J47 requires usable name records from Git. Bash command
+  substitution in `git_read_context` drops NUL before the name check, which can accept the resulting name.
+  The code route is QA red evidence, Developer, fresh Reviewer. J55 applies whichever choice is made in J57.
+
+#### J53 — Convergence
+
+**J49 does not converge by enumeration.** Rounds 7–14 kept finding ways to turn incomplete or different evidence
+into a usable answer. J10's capture proof, J39's ignore-order proof and J47's selector checks address their own
+premises. The order proof starts with equivalent data at the layers kept. The inventory reports repository-local
+names. Neither establishes equivalence of the owner and view reads. Round 14 changes the meaning of an existing
+input with the same spelling and Git version. Path resolution depends on process and filesystem state, including
+through indirection. A matching prefix, normalized path in the reporter, or matching origins among records seen
+by the reporter can all miss a source that is present only in the owner's read. A table of documented names, or
+another rejected path spelling, cannot establish that the comparison saw all the deciding data.
+
+Positive evidence would have to come from the reference read itself, or from a controlled context that gives both
+reads the same deciding inputs by construction. It has to cover the actual work tree and index, the configuration
+and path sources behind status, and the repository, ref, stash and object-graph reads, including the roots and
+preserved tips used for reachability. It needs evidence for the absence of a selecting source too. Matching bytes
+from a pair of observed files cannot establish that last fact. The current Module has a protected view under rules
+T and X, a read of account values in the reporter checkout, and a preflight that rules out known unsafe selections.
+That Interface has no affirmative proof of the reference context for a view. Keep the preflight as a necessary
+guard. Make the decision about `due` depend on the kind of evidence obtained.
+
+#### J54 — Proposed `due` rule and evidence hold (J57 A)
+
+For Git evidence needed by a removal, require the reference reads that rule T permits in place. A view contributes
+observations to the advisory report. If judging a recorded clone requires a view, report `keep` with
+`unread:git-context` and the observed reasons, even when all view observations are clean. Attach the same reason to
+the evidence of an unrecorded clone read through a view. A holder whose removal covers a role clone that requires
+a view carries `role-clone:unread`, including when the holder itself can be read in place. Apply the hold based on
+the reader required for the resource and every covered role clone. Whether `vb` actually ran or had an empty
+status cannot lift it. Apply the evidence hold after the applicable merge or closed-unmerged disposition satisfies
+the due-event rule, and on the manager's immediate recheck.
+
+A deliberate evidence hold is a `keep` in an otherwise complete report. Actual read failures use their existing
+`unverifiable:` reasons and Rule O. An independently eligible scratch resource, stash or trusted linked worktree
+can still meet its own checks in a complete report. The existing identity, registry, due-event, activity, lock,
+stash and commit checks govern `due`. Rules T and X govern any advisory view that is read. Keep verdict eligibility
+in the evidence Module, so the existing reporter and Git shim remain the QA Seam. Without this gate, each view
+and the output path would again have to prove that an observational read can decide removal.
+
+#### J55 — J47 requires byte-preserving inventory validation
+
+Treat the inventory as untrusted bytes until validation finishes. Use a capture or reader that preserves the
+original bytes and observes Git's exit and a complete capture and read. Validate a nonempty stream of LF-separated
+records against the existing ASCII variable-name grammar before a shell string can discard bytes. An embedded
+NUL, an empty record, another disallowed byte or an invalid name makes the inventory unusable. Git failure and
+capture or read failure close as well. After validation, apply the existing presence rules to those names. On a
+failure, the Interface is exit 0, stdout containing only `result=incomplete`, and exactly one `unverifiable:git`
+diagnostic without input values or raw malformed bytes. There is at most the single inventory call and zero
+repository discovery, repository evidence or registry reads. Reuse the report's private temporary storage if a
+capture needs it. Establish and clean it up for preflight failure as well as a normal report.
+
+#### J56 — Falsifiers and QA guidance (S1135)
+
+(75) A direct clone that requires a view emits `due` after a successful clean view status, either with the proved
+Linux context mismatch or with ordinary account paths. The ordinary-path control makes a spelling-specific
+repair insufficient under J54.
+
+(76) A clean role-clone view lets its holder reach `due`, or a deliberate evidence hold suppresses `due` for an
+independent eligible resource in an otherwise complete run. A genuine read failure in the mixed run must
+suppress tentative `due` under Rule O. Check the same eligibility on the fresh recheck before removal.
+
+(77) An exit-0 inventory containing a NUL in a record can reach a repository or registry read, or closure can
+produce anything other than J55's result and one diagnostic. A well-formed version with the name unset makes one
+inventory call and proceeds to discovery. The same valid name when present follows J47's closure contract.
+
+Use S1135's inventory and report Seam. For (77) validate the shim premise as bytes and check its exit status.
+Capture the red result against `6f434b6` with the would-be name unset. Assert the complete stdout and stderr and
+the call counts. Verify cleanup of any private capture on early closure. Keep the existing controls for empty
+output, failure after plausible output, and a valid inventory. The inventory control checks discovery
+independently of whether a clone can eventually reach `due`.
+
+If A is approved, use the round 14 Linux premise for (75). Capture the differing config answers, distinguishing
+an expected missing record from a read failure. Require owner status exit 0 with `?? scratch.md`. Record an
+unavailable platform premise as unrun. Test the ordinary-path control and (76) with the existing fixtures,
+including an independently eligible resource. Keep assertions that distinguish clean and dirty observations and
+verify rule X. Reroute any existing clone `due` expectations through Product before changing their oracle. The
+five OR40 lows go in the deferred bundle. Use the new diagnostic assertions for the new inventory arm. S1135 is
+sufficient for the new arms.
+
+#### J57 — Reserved decision (OR43) and effort
+
+**A. Recommend narrowing this release to advisory clone views and the eligibility rule in J54.** This closes the
+view-dependent path to automatic removal and stops extending J49. The strongest argument against A is that it
+withholds the central cleanup benefit of #1065 for pipeline clones, including ordinary clean clones and holders
+with a clean nested role clone. F89 requirements 3–4 and AC4/AC6 would cover fewer resources. AC7's recorded
+scratch inside the pipeline clone would stay with it. AC9's clone-removal fixtures and F90's AC10 live cleanup
+proof would need an explicit scope decision. Q10 and W1.6 require the live proof clone to be eligible once its
+session ends and its other checks pass. An evidence hold is a deliberate design outcome under A and cannot stand
+in for that proof. Route acceptance and the new proof criteria through Product before changing clone eligibility.
+
+**B. Keep the present clone-removal contract and hold the PR for a positive proof.** Preserve AC10 and design an
+authoritative read that satisfies W1.3, or establish the cleanup context at provisioning with proof that it is
+used for both reference and reporter reads. The strongest argument against B is the new work on trusted execution
+or provisioning plus the need to demonstrate the proof on the real pipeline clone. A second view or another
+catalogue of environment names is insufficient. A change to rule T, manager authority or an accepted residual
+requires its own decision. R18 is by conditional-include mechanism (Decision 118). R19 is by its accepted sources,
+with a form-only limit in both directions (Decision 122).
+
+The inventory route can proceed independently after the Planning record. Developer estimate for J55 is 1–2 hours.
+QA estimate is 1–2 hours using S1135. If A is approved, estimate another 2–4 Developer hours for the eligibility
+gate and associated reporting, and 1–2 QA days for S1135 and affected clone-verdict and cleanup controls after
+Product settles their expectations. B requires a separate design estimate once the evidence source is chosen.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
