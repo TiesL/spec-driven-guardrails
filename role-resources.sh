@@ -51,9 +51,10 @@
 #      one (/dev/null), and git's default (XDG_CONFIG_HOME/git/<name> when that is not empty, else HOME/.config/git/<name>) is named by the
 #      reporter, never left to the view's git. A key that is set to a value that cannot be written exactly (relative, empty, a control character,
 #      a double quote or a backslash; a conversion value outside the fixed sets) gives the empty file, never the default, for the ignore file; for the
-#      attributes file the views close (rule Z point 4). A clone whose own config
-#      (read as data) names a key or holds an include gets no account value for that key. The conversion values cross as a group, only beside an
-#      attributes file that the reporter knows exactly (the account's file, or a default that names no file): an attribute can switch a conversion off.
+#      attributes file the views close (rule Z point 4), as they do for a path that names an entry that is not a regular file (acct_file tests the kind, never opens it). A clone whose own config
+#      (read as data) names a key or holds an include gets no account value for that key, except that the account's command-scope core.attributesFile beats a clone's own (rule Z point 4 (a)),
+#      and a clone that holds an include is kept (rule Z point 5). The conversion values cross as a group, only beside an
+#      attributes file that the reporter knows exactly (the account's file at a path that names a regular file, or no entry at the path): an attribute can switch a conversion off.
 #   A linked worktree counts HEAD and refs/heads/* (P3); removing it loses no other ref of the shared repository.
 # A108 addendum 7 (Design Z) and its amendment 1, one more rule:
 #   Z  A source is anything that can make the account's own `git status --porcelain` read a clone differently from a view, other than the clone's own
@@ -68,9 +69,18 @@
 #      4 (amendment 3) A stand-in (the empty file, no line, git's default) is a disposition only for a source that is monotone: its lack makes the view show at least what the account's
 #        git shows. The ignore file and the conversion values are monotone and keep theirs. The account's global attributes file is two-sided (it can switch a conversion off as well
 #        as on), so where the reporter cannot name exactly the file that the account's git reads (acct_attr_known is not yes: core.attributesFile relative, empty, or a path with a
-#        control character, a double quote or a backslash, or an unset one whose default path cannot be named) the views close: unverifiable:git, a role clone unverifiable:role-clone,
-#        the run incomplete, one line of advice on standard error that names core.attributesFile. The test is made when the first view is asked for, never at the start. A clone's
-#        own say on the key (sy_attr) closes nothing: that is residual R19.
+#        control character, a double quote or a backslash, an unset one whose default path cannot be named, or a path that names an entry that is not a regular file, (b) below) the views close: unverifiable:git, a role clone unverifiable:role-clone,
+#        the run incomplete, one line of advice on standard error that names core.attributesFile. The test is made when the first view is asked for, never at the start.
+#        (amendment 4) A stand-in has a set: every source that git's order can put in that slot in that clone, given only what the reporter knows there, never what the condition that
+#        selects it suggests. It is a disposition only where each member of the set is read as nothing (exact), is monotone, or is named in R19. (a) A clone's own say on a slot counts
+#        only where git's order lets it: where the account's value of core.attributesFile is of scope command, the view takes it over the clone's own value (a clone that names the key
+#        itself, with no include, is R19 only where the account's value is not of scope command). (b) Known, none means that no entry exists at the path P that the account's git opens (the
+#        exact value, or git's exact default): `[ ! -e P ]`, which follows a link as git's open does. A regular file (`[ -f P ]`) is F, and any other entry (a directory, a named pipe, a
+#        device, a link to one) is unknown: for the attributes file the views close, for the ignore file the empty file stands. acct_file tests the kind and never opens P (a pipe blocks).
+#      5 (amendment 4) A clone whose own config holds an include (include.path, includeIf.*.path) or cannot be read as data is kept: unread:config. The reporter reads that file as data and
+#        follows no include, so neither a value that the view takes from it nor a stand-in that it selects is shown to be its owner's reading, for any key. A plain keep, like
+#        unread:skip-worktree: the view is still built and read, the other reasons are added, the run stays complete, a role clone gives its holder role-clone:unread and an unrecorded
+#        clone's evidence line lists the word. The checkout and its linked worktrees are read in place and are not covered.
 # A108 addendum 8 (Design J), the OR20 step after Review rounds 5 and 6, one more rule:
 #   J  The account's value of a key is read in one form, for all nine keys that the reporter reads from the account (the four of rule Y, attr.tree and the four booleans):
 #      one `git config -z --show-scope [type] --get-all <key>` in this checkout, through agit. Git labels each value that it read with its scope, and the reporter takes
@@ -498,7 +508,7 @@ same_repo() { # clone work tree -> 0 when the clone's own origin (read as data) 
 # The account's value of a key is the one that wins among the scopes system, global and command: the checkout's own local and worktree scope is
 # never a clone owner's. The view always names its ignore file and its attributes file (the account's file F, or an empty one), so its git finds no
 # global file that the reporter did not name. A value that cannot be written exactly gives the empty file, never git's default.
-acct_ign=''; acct_attr=''; acct_attr_known=no; acct_crlf=''; acct_eol=''; acct_state=new
+acct_ign=''; acct_attr=''; acct_attr_known=no; acct_attr_scope=''; acct_crlf=''; acct_eol=''; acct_state=new
 acct_tree=0; acct_cmd=''; acct_ic=''   # rule Z: attr.tree is set in a scope of the account; the config lines of the command-scope booleans; the account's system or global core.ignorecase
 acct_fail=''   # rule J point 5: the keys whose read of the account failed (acct_read), space separated; any of them closes the views
 agit() { env -u GIT_CONFIG git -C "$top" "$@"; }   # the account's own reads, in this checkout: the legacy GIT_CONFIG makes `git config` read that one file and no other, and the account's own git ignores it
@@ -544,20 +554,27 @@ acct_read() { # key [git-config-option] -> $ar_st: unset (git ran and no scope o
   fi
   [ "$ar_st" != fail ] || acct_fail="${acct_fail:+$acct_fail }$1"
 }
-acct_file() { # key default-name -> $af_path: the account's global file of that kind (F; '' is the empty file); $af_known: yes when the reporter knows exactly which file its owner's git reads (F, or git's default that names no file), else no. For the attributes file, no closes the views (rule Z point 4); for the ignore file, no gives the empty file (monotone)
-  local v
-  af_path=''; af_known=no
+acct_file() { # key default-name -> $af_path: the account's global file of that kind (F; '' is the empty file); $af_known: yes when the reporter knows exactly which file its owner's git reads (F, or no entry at the path), else no; $af_scope: the scope that won (system, global or command; '' for git's default). For the attributes file, no closes the views (rule Z point 4); for the ignore file, no gives the empty file (monotone)
+  local v=''
+  af_path=''; af_known=no; af_scope=''
   acct_read "$1" --type=path
   case "$ar_st" in
-    value) if exact_path "$ar_val"; then af_path="$ar_val"; af_known=yes; fi ;;
+    value) af_scope="$ar_scope"; exact_path "$ar_val" && v="$ar_val" ;;
     unset)   # git's default: $XDG_CONFIG_HOME/git/<name> when that is set and not empty, else $HOME/.config/git/<name>; a relative or unset one is unknown
       if [ -n "${XDG_CONFIG_HOME:-}" ]; then v="$XDG_CONFIG_HOME/git/$2"
       elif [ -n "${HOME:-}" ]; then v="$HOME/.config/git/$2"
-      else v=''; fi
-      if exact_path "$v"; then af_known=yes; [ ! -f "$v" ] || af_path="$v"; fi ;;
+      fi
+      exact_path "$v" || v='' ;;
   esac
+  # Rule Z point 4 (b), amendment 4: P is the exact path that the account's git opens, the value or git's default. Only its kind is tested, here and never by an open (a named pipe
+  # gives each open its own bytes, and one with no writer stops the run): a regular file, through a link as git's open follows it, is F; no entry at all (a link to nothing is none)
+  # is known, none; any other entry (a directory, a named pipe, a socket, a device, a link to one of them) is unknown, for what git reads from it is not the reporter's to judge.
+  if [ -z "$v" ]; then :
+  elif [ -f "$v" ]; then af_path="$v"; af_known=yes
+  elif [ ! -e "$v" ]; then af_known=yes
+  fi
 }
-acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_eol: the account's four values that cross to a view as data (rule Y); $acct_tree, $acct_cmd, $acct_ic (rule Z); read once in this checkout
+acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_attr_scope, $acct_crlf, $acct_eol: the account's four values that cross to a view as data (rule Y); $acct_tree, $acct_cmd, $acct_ic (rule Z); read once in this checkout
   local k v
   [ "$acct_state" = new ] || return 0
   acct_state='done'
@@ -577,7 +594,7 @@ acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_
     esac
   done
   acct_file core.excludesFile ignore; acct_ign="$af_path"
-  acct_file core.attributesFile attributes; acct_attr="$af_path"; acct_attr_known="$af_known"
+  acct_file core.attributesFile attributes; acct_attr="$af_path"; acct_attr_known="$af_known"; acct_attr_scope="$af_scope"
   for k in autocrlf eol; do   # a value outside the fixed sets is no value
     acct_read "core.$k"; v=''
     if [ "$ar_st" = value ]; then
@@ -587,19 +604,19 @@ acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_crlf, $acct_
     if [ "$k" = autocrlf ]; then acct_crlf="$v"; else acct_eol="$v"; fi
   done
 }
-clone_says() { # clone config file -> $sy_ign, $sy_attr, $sy_crlf, $sy_eol: 1 when that clone's own config names the key in any form (an empty value included) or holds any include, or cannot be read as data; else 0
+clone_says() { # clone config file -> $sy_ign, $sy_attr, $sy_crlf, $sy_eol: 1 when that clone's own config names the key in any form (an empty value included) or holds any include, or cannot be read as data; else 0. $sy_unread (rule Z point 5): 1 when it holds an include or cannot be read as data, so the reporter does not read that config whole
   local n l
-  sy_ign=1; sy_attr=1; sy_crlf=1; sy_eol=1
+  sy_ign=1; sy_attr=1; sy_crlf=1; sy_eol=1; sy_unread=1
   n="$(git -C "$top" config --file "$1" --no-includes --list --name-only 2>/dev/null && printf x)" || return 0   # that file only, as data (rule T)
   n="${n%x}"
-  sy_ign=0; sy_attr=0; sy_crlf=0; sy_eol=0
+  sy_ign=0; sy_attr=0; sy_crlf=0; sy_eol=0; sy_unread=0
   while IFS= read -r l; do
     case "$l" in
       core.excludesfile) sy_ign=1 ;;
       core.attributesfile) sy_attr=1 ;;
       core.autocrlf) sy_crlf=1 ;;
       core.eol) sy_eol=1 ;;
-      include.path|includeif.*.path) sy_ign=1; sy_attr=1; sy_crlf=1; sy_eol=1 ;;   # an include may set any key: its file is not followed
+      include.path|includeif.*.path) sy_ign=1; sy_attr=1; sy_crlf=1; sy_eol=1; sy_unread=1 ;;   # an include may set any key: its file is not followed, and the clone is kept (unread:config)
     esac
   done <<< "$n"
 }
@@ -630,7 +647,7 @@ view_closed() { # -> 0 when a git process on a view takes its configuration only
   if [ "$acct_tree" = 1 ] || [ -n "$acct_fail" ] || [ -n "$an" ]; then
     [ "$acct_tree" != 1 ] || echo 'role-resources.sh: the account sets attr.tree (a scope of the account: system, global or command), so no repository is read through a view in this run (unverifiable:git); unset the key to read clones' >&2
     [ -z "$acct_fail" ] || echo "role-resources.sh: the reporter cannot read the account's value of $acct_fail (the read of git's answer failed or is not whole), so no repository is read through a view in this run (unverifiable:git); run again once the account's configuration reads" >&2
-    [ -z "$an" ] || echo "role-resources.sh: the reporter cannot name exactly the global attributes file that the account's git reads (core.attributesFile is relative, is empty or holds a control character, a double quote or a backslash, or its default path cannot be named), so no repository is read through a view in this run (unverifiable:git); set core.attributesFile to an absolute path to read clones" >&2
+    [ -z "$an" ] || echo "role-resources.sh: the reporter cannot name exactly the global attributes file that the account's git reads (core.attributesFile is relative, is empty or holds a control character, a double quote or a backslash, its default path cannot be named, or the path names an entry that is not a regular file: a directory, a named pipe, a device), so no repository is read through a view in this run (unverifiable:git); set core.attributesFile to an absolute path of a regular file (an empty one if the account wants none) to read clones" >&2
     return 1
   fi
   mkdir "$v" && printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n' > "$v/config" && printf 'ref: refs/heads/probe\n' > "$v/HEAD" \
@@ -657,12 +674,14 @@ vb() { # work-tree view -> 0 when the view of the repository in work-tree/.git i
     if b="$(cfg_get "$g/config" "core.$k" --bool)"; then case "$b" in true|false) cfg="$cfg"$'\t'"$k = $b"$'\n' ;; esac; fi
   done
   # Rule Y: the account's four values cross as data, so a clean clone reads clean, and only where the account's own git reads them in this clone.
-  # A clone whose own config names a key (or holds an include, or cannot be read as data) gets no account value for it: the empty file, or no line. That is the clone's own source
-  # (residual R19). An account value that the reporter cannot name exactly never reaches a view for the attributes file (view_closed closed first, rule Z point 4), and for the ignore
-  # file gives the empty file (monotone: an ignore file only hides).
+  # A clone whose own config names a key (or holds an include, or cannot be read as data) gets no account value for it: the empty file, or no line. Where the clone names the
+  # attributes file itself that is the clone's own source (residual R19), except that the account's command scope beats it (rule Z point 4 (a): git reads the command line after every
+  # file, so the account's file is what git reads, and the view takes it). A clone that holds an include is kept (rule Z point 5, unread:config). An account value that the reporter
+  # cannot name exactly never reaches a view for the attributes file (view_closed closed first, rule Z point 4), and for the ignore file gives the empty file (monotone: an ignore file
+  # only hides). The command scope is not applied to the ignore file or the conversion values: they are monotone.
   acct_values; clone_says "$g/config"
   ign="$acct_ign"; [ "$sy_ign" = 0 ] || ign=''
-  attr="$acct_attr"; [ "$sy_attr" = 0 ] || attr=''
+  attr="$acct_attr"; [ "$sy_attr" = 0 ] || [ "$acct_attr_scope" = command ] || attr=''
   cfg="$cfg"$'\texcludesFile = "'"${ign:-/dev/null}"$'"\n\tattributesFile = "'"${attr:-/dev/null}"$'"\n'   # both files are named in every view
   # Rule Z point 3 (Z11): git's order for the four booleans, the last line of a key being the one that wins. core.ignorecase takes the account's system or global value where
   # the clone's own gives none (a clone on a case-sensitive volume is silent); the account's command-scope values come last, so they beat the clone's own lines.
@@ -815,6 +834,7 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
     if has_ctl "$c"; then rc_bad=1; continue; fi   # not an exact path (invariant E)
     rm -rf "$v"
     if vb "$c" "$v"; then
+      [ "$sy_unread" = 0 ] || rc_unread=1   # rule Z point 5: a role clone whose own config holds an include, or cannot be read as data, is not read whole: its holder reads role-clone:unread
       if d="$(vg "$v" "$c" status --porcelain --untracked-files=normal --ignore-submodules=all 2>/dev/null)"; then [ -z "$d" ] || rc_dirty=1; else rc_bad=1; fi
       if d="$(vg "$v" "$c" for-each-ref --format='%(objectname)' refs/stash 2>/dev/null)"; then [ -z "$d" ] || rc_stash=1; else rc_bad=1; fi
       if unread_probe "$v" "$c" role; then [ "$un_sub$un_wt$un_gd$un_sk" = 0000 ] || rc_unread=1; else rc_bad=1; fi
@@ -842,16 +862,18 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
 # items: the work items to look for an open PR of (empty: those that the local wip/<n>-* branch names give);
 # stake 1: also list what holds HEAD (held-by); note-pulls 1: an unreadable PR list is a reason of its own.
 ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
+ev_cfg=0   # rule Z point 5: 1 when the repository under evidence has a config that the reporter does not read whole (unread:config); the holder's own flag, saved before role_clones builds a view of its own for each role clone
 evr() { ev="${ev:+$ev,}$1"; }
 git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own: this checkout or a linked worktree of it; view: any other repository)
   local p="$1" c="$2" gd="$3" items="$4" stake="$5" note_pulls="$6" reader="$7" d lines sha name n b refs r pr gp tips_ok=0 hit stashed ok=1 pos heads=0 k
   ev=''; ev_unpushed=unknown; ev_dirty=unknown; ev_stash=unknown; ev_heldby=unknown
-  rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_unread=0; rc_bad=0; un_sub=0; un_wt=0; un_gd=0; un_sk=0
+  rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_unread=0; rc_bad=0; un_sub=0; un_wt=0; un_gd=0; un_sk=0; ev_cfg=0
   [ "$reader" != own ] || heads=1
   rd_path="$p"; rd_view=''
   if [ "$reader" = view ]; then   # rule T: an untrusted repository is read through its view, or not at all
     rd_view="$box/pview"; rm -rf "$rd_view"
-    vb "$p" "$rd_view" || { ok=0; evr unverifiable:git; }
+    # sy_unread is the flag of the call that built this view: role_clones builds a view for each role clone and role_clones and gd_probe reset the un_* flags, so it is saved here
+    if vb "$p" "$rd_view"; then ev_cfg="$sy_unread"; else ok=0; evr unverifiable:git; fi
   fi
   if [ "$ok" = 1 ]; then
   if d="$(rg status --porcelain --untracked-files=normal --ignore-submodules=all 2>/dev/null)"; then   # check 2 (the mode is forced: no setting of the clone hides an untracked file)
@@ -923,6 +945,7 @@ git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own
   [ "$un_wt" = 0 ] || evr unread:worktree
   [ "$un_gd" = 0 ] || evr unread:git-dir
   [ "$un_sk" = 0 ] || evr unread:skip-worktree
+  [ "$ev_cfg" = 0 ] || evr unread:config   # rule Z point 5: a plain keep, the view is still built and read and the run stays complete
   [ "$rc_bad" = 0 ] || evr unverifiable:role-clone
   if [ "$stake" = 1 ] && [ "$tips_ok" = 1 ]; then   # what already holds HEAD: remote heads by name, merged PRs as pr<N>
     hit=''

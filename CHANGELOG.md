@@ -53,7 +53,9 @@ point.
   account's own git does is placed by one test (rule Z): a clone whose index
   holds an entry with the skip-worktree bit is kept
   (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`),
-  an account that sets `attr.tree` in any scope closes every view
+  a clone whose own config holds an include (or cannot be read as data) is kept
+  (`unread:config`; the view is still read, a role clone gives its holder
+  `role-clone:unread`), an account that sets `attr.tree` in any scope closes every view
   (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run
   `incomplete`, one line of advice on standard error), and the four
   file-system booleans (`core.filemode`, `core.ignorecase`,
