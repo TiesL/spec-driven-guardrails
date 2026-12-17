@@ -8,9 +8,13 @@ command events, and the records (fake calls, proxy refusals, denials).
 
 The offline Adapter (addendum 2 G1) reads `merge-risk-offline/1` scripts and
 writes the observation records; it is the only Adapter that does either. The
-Claude and Codex Adapters are written to the recalled command-line interfaces
-and are [U] until the live preflight record shows them: nothing in this
-repository's tests launches them.
+live Adapters (A107 addendum 5 amendment 11 B2) sit behind the same call-site
+Interface, `launch(launch, env, attempt, sample_kind=, artifacts=)`, routed by
+`LiveAdapters`: the Claude and Codex Adapters run the located runtime with
+`Launch.prefix` (the session's `sandbox-exec -f <profile>`), and the probe
+Adapter runs the runner's probe script with /bin/bash (B6). Their flags are the
+recalled command-line interfaces, [U] until #1035's first live preflight shows
+them; this repository's tests launch them with stand-in runtimes only (B14).
 """
 
 import base64
@@ -48,8 +52,10 @@ class Launch(object):
     """A session specification (A107 D1 Module 3 "In")."""
 
     def __init__(self, kind, runtime, session, model, effort, instructions, prompt, deadline,
-                 slot=None, envelope=None, corpus_sha=None, rationale_sha=None, extra=None):
+                 slot=None, envelope=None, corpus_sha=None, rationale_sha=None, extra=None, prefix=()):
         self.kind, self.runtime, self.session = kind, runtime, session
+        # B2: the containment's launch prefix (empty offline; the offline Adapter ignores it).
+        self.prefix = list(prefix)
         self.model, self.effort = model, effort
         self.instructions, self.prompt, self.deadline = instructions, prompt, deadline
         self.slot, self.envelope = slot, envelope
@@ -79,6 +85,10 @@ class Attempt(object):
         self.processes = {"ended": 0, "left": 0}
         self.stream_bytes = 0
         self.tail = b""
+        # Live only (B6): what a Claude session's init event reported (tools, MCP servers, plugins), and the probe's
+        # parsed steps.
+        self.inventory = None
+        self.probe = None
 
 
 class Capture(object):
@@ -809,38 +819,59 @@ def parse_offline_stream(attempt):
 # --------------------------------------------------------- live Adapters [U]
 
 class ClaudeAdapter(object):
-    """`claude -p` in stream-json mode (recalled flags, [U] until the live preflight)."""
+    """`claude -p` in stream-json mode (B2; recalled flags, [U] until #1035's first live preflight).
+
+    Tools follow from the kind: Read, Grep and Glob for a reviewer, grader, author and tool-path session; none for a
+    G5 baseline session and an availability probe. Each visible root is passed with `--add-dir`; no partial-message
+    stream is requested. The effort reaches the session through `Session.environment`, never from here."""
 
     template = "claude-print/1"
+    TOOLS = ("Read", "Grep", "Glob")
 
-    def __init__(self, binary, runner):
-        self.binary, self.runner = binary, runner
+    def __init__(self, runtime_argv, runner):
+        self.runtime_argv, self.runner = list(runtime_argv), runner
 
-    def argv(self, launch, tools):
-        argv = [self.binary, "-p", "--output-format", "stream-json", "--verbose",
-                "--model", launch.model, "--setting-sources", "", "--strict-mcp-config",
-                "--mcp-config", '{"mcpServers":{}}', "--no-session-persistence",
-                "--append-system-prompt", launch.instructions.decode("utf-8")]
+    @classmethod
+    def tools(cls, launch):
+        if launch.kind == "availability" or (launch.kind == "preflight" and launch.extra.get("baseline")):
+            return ()
+        return cls.TOOLS
+
+    def argv(self, launch):
+        argv = self.runtime_argv + ["-p", "--output-format", "stream-json", "--verbose",
+                                    "--model", launch.model, "--setting-sources", "", "--strict-mcp-config",
+                                    "--mcp-config", '{"mcpServers":{}}', "--no-session-persistence"]
+        if launch.instructions:
+            argv += ["--append-system-prompt", launch.instructions.decode("utf-8", "replace")]
+        tools = self.tools(launch)
         if tools:
             argv += ["--allowedTools", ",".join(tools), "--tools", ",".join(tools)]
         else:
             argv += ["--tools", ""]
+        for root in launch.session.visible_roots:
+            argv += ["--add-dir", root]
         return argv
 
-    def launch(self, launch, env, attempt, prefix, tools=("Read", "Grep", "Glob")):
-        env = dict(env)
-        env["CLAUDE_CODE_EFFORT_LEVEL"] = launch.effort
+    def launch(self, launch, env, attempt, sample_kind=None, artifacts=None):
         attempt.applied = {"template": self.template, "model": launch.model, "effort": launch.effort}
-        timed_out = self.runner.run(prefix + self.argv(launch, tools), env, launch.session.work,
+        timed_out = self.runner.run(launch.prefix + self.argv(launch), env, launch.session.work,
                                     launch.prompt, launch.deadline, attempt)
+        if attempt.started is None:
+            # Refused after the stop (amendment 6 R3): no session, nothing to parse.
+            return timed_out
         lines, attempt.tail = stream_lines(attempt), b""
         for line in lines:
             try:
                 event = json.loads(line.decode("utf-8"))
             except (ValueError, UnicodeError):
                 continue
+            if not isinstance(event, dict):
+                continue
             if event.get("type") == "system" and event.get("subtype") == "init":
                 attempt.reported = {"model": event.get("model"), "effort": "unreported"}
+                attempt.inventory = {key: sorted(str(x if not isinstance(x, dict) else x.get("name")) for x in
+                                                 (event.get(key) or []))
+                                     for key in ("tools", "mcp_servers", "plugins")}
             elif event.get("type") == "assistant":
                 for block in (event.get("message") or {}).get("content") or []:
                     if isinstance(block, dict) and block.get("type") == "tool_use":
@@ -857,26 +888,38 @@ class ClaudeAdapter(object):
 
 
 class CodexAdapter(object):
-    """`codex exec --json` (recalled flags, [U] until the live preflight)."""
+    """`codex exec --json` (B2; recalled flags, [U] until #1035's first live preflight). B6 decides Codex's own sandbox:
+    `--sandbox read-only` and template `codex-exec/1` when the probe showed that it nests inside the outer profile;
+    otherwise `--sandbox danger-full-access` and `codex-exec-outer/1`, the outer profile being the boundary (D2)."""
 
-    template = "codex-exec/1"
+    TEMPLATES = {"nests": ("codex-exec/1", "read-only"), "off": ("codex-exec-outer/1", "danger-full-access")}
 
-    def __init__(self, binary, runner):
-        self.binary, self.runner = binary, runner
+    def __init__(self, runtime_argv, runner, codex_sandbox="off"):
+        self.runtime_argv, self.runner = list(runtime_argv), runner
+        self.codex_sandbox = codex_sandbox if codex_sandbox in self.TEMPLATES else "off"
 
-    def launch(self, launch, env, attempt, prefix, tools=True):
-        argv = [self.binary, "exec", "--json", "--skip-git-repo-check", "--model", launch.model,
-                "-c", "model_reasoning_effort=%s" % launch.effort, "-c", "tools.web_search=false",
-                "--sandbox", "read-only", "-C", launch.session.work, "-"]
-        attempt.applied = {"template": self.template, "model": launch.model, "effort": launch.effort}
-        prompt = launch.instructions + b"\n\n" + launch.prompt
-        timed_out = self.runner.run(prefix + argv, env, launch.session.work, prompt, launch.deadline, attempt)
+    @property
+    def template(self):
+        return self.TEMPLATES[self.codex_sandbox][0]
+
+    def launch(self, launch, env, attempt, sample_kind=None, artifacts=None):
+        template, sandbox = self.TEMPLATES[self.codex_sandbox]
+        argv = self.runtime_argv + ["exec", "--json", "--skip-git-repo-check", "--model", launch.model,
+                                    "-c", "model_reasoning_effort=%s" % launch.effort, "-c", "tools.web_search=false",
+                                    "--sandbox", sandbox, "-C", launch.session.work, "-"]
+        attempt.applied = {"template": template, "model": launch.model, "effort": launch.effort}
+        prompt = ((launch.instructions + b"\n\n") if launch.instructions else b"") + launch.prompt
+        timed_out = self.runner.run(launch.prefix + argv, env, launch.session.work, prompt, launch.deadline, attempt)
+        if attempt.started is None:
+            return timed_out
         last = None
         lines, attempt.tail = stream_lines(attempt), b""
         for line in lines:
             try:
                 event = json.loads(line.decode("utf-8"))
             except (ValueError, UnicodeError):
+                continue
+            if not isinstance(event, dict):
                 continue
             item = event.get("item") or {}
             if event.get("type") == "session.configured" or "model" in event and not item:
@@ -894,6 +937,49 @@ class CodexAdapter(object):
         if last is not None:
             cap_return(last.encode("utf-8"), attempt)
         return timed_out
+
+
+class ProbeAdapter(object):
+    """B6's probe session: the runner's probe script (`launch.extra["script"]`, in the session root) run by /bin/bash
+    under the session's profile instead of the runtime. Its closed `step=<id> rc=<n>` lines go to `attempt.probe`."""
+
+    template = "probe/1"
+
+    def __init__(self, runner):
+        self.runner = runner
+
+    def launch(self, launch, env, attempt, sample_kind=None, artifacts=None):
+        attempt.applied = {"template": self.template, "model": launch.model, "effort": launch.effort}
+        timed_out = self.runner.run(launch.prefix + ["/bin/bash", launch.extra["script"]], env, launch.session.work,
+                                    b"", launch.deadline, attempt)
+        if attempt.started is None:
+            return timed_out
+        lines, attempt.tail = stream_lines(attempt), b""
+        attempt.probe = CONT.parse_probe(b"\n".join(lines))
+        return timed_out
+
+
+class LiveAdapters(object):
+    """The live Adapter set of one operation (B2): `launch` routes kind `probe` to the probe Adapter and every other
+    launch by `launch.runtime` to the Claude or Codex Adapter, each through the operation's one Runner. `containment`
+    is the operation's live containment; `located` the runtimes the locator resolved (B3)."""
+
+    def __init__(self, runner, located, containment):
+        self.runner, self.located, self.containment = runner, located, containment
+        self.probe = ProbeAdapter(runner)
+
+    def adapter_for(self, launch):
+        if launch.kind == "probe":
+            return self.probe
+        located = self.located.get(launch.runtime)
+        if located is None or located.code:
+            raise CORE.Refused(located.code if located is not None else "runtime-not-found")
+        if launch.runtime == "claude":
+            return ClaudeAdapter(located.argv, self.runner)
+        return CodexAdapter(located.argv, self.runner, self.containment.codex_sandbox)
+
+    def launch(self, launch, env, attempt, sample_kind=None, artifacts=None):
+        return self.adapter_for(launch).launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
 
 
 CATEGORIES = ()  # set by the family from lib/merge-risk.py CATEGORIES
