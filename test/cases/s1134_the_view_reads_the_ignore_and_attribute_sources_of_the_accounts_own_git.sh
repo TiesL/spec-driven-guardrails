@@ -59,7 +59,9 @@
 #   .config/git/attributes and its XDG_CONFIG_HOME is unset, so the account's default attributes file is known, none): the sibling of Red 3 below is the same.
 # Premises on this git without the reporter (the [U] of addendum 6 Y2 point 2): a view that names the empty file applies no default ignore file and no
 # default attributes file although HOME/.config/git/ignore and HOME/.config/git/attributes exist; a view that names neither applies both.
-# Not asserted: a clone whose config holds an include that sets none of the four keys, how the reporter names the empty file, core.eol, a case that
+# Not asserted (A108 addendum 8 amendment 4 J35 withdraws "a clone whose config holds an include that sets none of the four keys" from this list: S1135 Conf 1 asserts it, such a clone reads
+# `keep ... unread:config`; the include variants of ignore arm 4 (d), Red 2 and Red 3 below assert `dirty` by containment, so they are not changed and stay green):
+# how the reporter names the empty file, core.eol, a case that
 # R19 names (the system attributes file, a link-shaped info/attributes, attr.tree), the order of the reasons beyond the tokens; the number or the form of the reads of the
 # account's values in the reporter's own checkout (the calls are the Developer's, S1131 counts calls on a view only); a typed read that fails where a value of the checkout's
 # own scope does not fit the type (A108 addendum 8 J5); core.autocrlf and the four booleans with a forged record (the checkout's own git would stop first); for the seven re-expected

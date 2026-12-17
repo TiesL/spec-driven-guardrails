@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and so does a place that git resolves against the directory it runs in (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` set to a relative path closes every view by its form alone, at the first view and never at the start; an absolute, an empty and an unset place close none, and a linked worktree is read in place as before), and so does a global attributes file that the reporter cannot name exactly (a `core.attributesFile` that is relative, empty or holds a double quote or a backslash, or an `XDG_CONFIG_HOME` that holds one while the key is unset: a global `-text` switches off a conversion that a tracked `eol=lf` turns on, so a view that names the empty file converts away a change that the account's own git shows; an exact path and a silent account close none), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7, its amendment 1 J9, J10, J14 and its amendment 2 J16, J17, J18, J21; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; round 9 finding `cleanup-relative-global-config-hides-untracked-work`; addendum 8 amendment 3 J23-J30 and round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`; the Architect's ruling on QA's design question, check (47))
+# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and so does a place that git resolves against the directory it runs in (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` set to a relative path closes every view by its form alone, at the first view and never at the start; an absolute, an empty and an unset place close none, and a linked worktree is read in place as before), and so does a global attributes file that the reporter cannot name exactly (a `core.attributesFile` that is relative, empty or holds a double quote or a backslash, or an `XDG_CONFIG_HOME` that holds one while the key is unset: a global `-text` switches off a conversion that a tracked `eol=lf` turns on, so a view that names the empty file converts away a change that the account's own git shows; an exact path and a silent account close none), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses, and a clone whose own `config` holds an include (`include.path` or `includeIf`) or cannot be read as data is kept (`unread:config`, whatever the included file sets; a role clone gives its holder `role-clone:unread`, an unrecorded clone's evidence lists the word), and the account's `core.attributesFile` of scope command is carried over a clone's own (its global value is not), and an account attributes path that holds an entry that is not a regular file (a named pipe, a directory) closes every view and is never opened (a link is followed as git's open follows it, and a link to nothing is no entry: both close none) (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7, its amendment 1 J9, J10, J14 and its amendment 2 J16, J17, J18, J21; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; round 9 finding `cleanup-relative-global-config-hides-untracked-work`; addendum 8 amendment 3 J23-J30 and round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`; addendum 8 amendment 4 J31-J37 and round 11 findings `cleanup-clone-include-suppresses-account-attributes` and `cleanup-readable-default-attributes-treated-as-absent`; the Architect's ruling on QA's design question, check (47))
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -91,7 +91,7 @@
 #             true, the attributes of Case 1, the account's own files and command scope silent: its owner's git ignores the variable, reads the clone's own true, matches *.TXT and
 #             converts nothing (premise ` M crlf.txt`), so the clone reads `keep ... dirty`; a reader that takes the file's value as the account's command scope reads false,
 #             converts and says due.
-#   Place arms (A108 addendum 8 amendment 2 J16, J17, J18 and J21, Review round 9 finding `cleanup-relative-global-config-hides-untracked-work`, class design; the last of the case but the Attr arms; red means red at 1a1fe27, the application
+#   Place arms (A108 addendum 8 amendment 2 J16, J17, J18 and J21, Review round 9 finding `cleanup-relative-global-config-hides-untracked-work`, class design; the last of the case but the Attr, Conf, Own and Pipe arms; red means red at 1a1fe27, the application
 #   code is unchanged since). A place is a name by which git finds a file of the account's configuration: GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and XDG_CONFIG_HOME. A path that is not absolute is resolved by git against the
 #   directory that it runs in: the reporter's checkout for the reporter (it reads the account there), the clone for its owner. The reporter runs in $MAIN (= $W/main-checkout) and a clone stands in $W/scan-<name>/<clone>, so
 #   ../acct.gitconfig is $W/acct.gitconfig for the first and $W/scan-<name>/acct.gitconfig for the second: the file is made at the first only. J17 closes every view for such a place by its form alone (set, not empty, first
@@ -113,7 +113,7 @@
 #     Place 5  closed at the view, not at the start: a run with a relative GIT_CONFIG_GLOBAL whose only resource is a linked worktree of the checkout (read in place by the account's own git, which resolves the place against
 #              the worktree: its verdict is the one without the variable, keep ... dirty, and the run is complete) is a control, GREEN AT THIS HEAD; the same run with one recorded clone added (the clone alone reads
 #              keep ... unverifiable:git, the worktree keeps its verdict, the run is incomplete) is RED, since the closure does not exist at 1a1fe27.
-#   Attr arms (A108 addendum 8 amendment 3 J23-J30, Review round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`, class design; the last of the case; red means red at db174fe, the application code is unchanged since af7c119). The account's
+#   Attr arms (A108 addendum 8 amendment 3 J23-J30, Review round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`, class design; the last of the case but the Conf, Own and Pipe arms; red means red at db174fe, the application code is unchanged since af7c119). The account's
 #   global attributes file is two-sided: git consults it last, but it still decides `text` where the tracked files leave it open, so an account `crlf.txt -text` switches off a conversion that a tracked `crlf.txt eol=lf` turns on (gitattributes(5)). A view that
 #   names the empty file for an attributes file that the reporter cannot name exactly converts the CRLF-only change clean, a false `due` for a clone that its owner's git shows as ` M crlf.txt`, and no stand-in for the file is safe: rule Z point 4 (J25) closes
 #   every view where the reporter does not know exactly which global attributes file the account's git reads: `unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, no due line, a line of advice on standard error that names
@@ -127,8 +127,34 @@
 #     Attr 3  controls, GREEN AT THIS HEAD (nothing closes; each name says so): (a) core.attributesFile at an exact absolute path that holds `crlf.txt -text`: premise ` M crlf.txt`, TR `keep ... dirty`, the run complete (carried); (b) the account silent (its
 #             default attributes file is exact and names no file): premise nothing (the tracked eol=lf converts), TR `due`, complete; (c) a run whose only resource is a linked worktree of the checkout (read in place) with a relative core.attributesFile that
 #             names no file there: premise nothing, the worktree `due` (the verdict without the key), the run complete (closed at the view, not at the start, as Place 5).
-# Not asserted: a row of Z3 that is called monotone, the account's command scope above a clone's own core.excludesFile, core.attributesFile, core.autocrlf or core.eol included
-# (Z12's third row: monotone, R19, R5); assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the key it names;
+#   Conf, Own and Pipe arms (A108 addendum 8 amendment 4 J31-J37, Review round 11 findings `cleanup-clone-include-suppresses-account-attributes` and `cleanup-readable-default-attributes-treated-as-absent`, class design; the last of the case; no scenario ID
+#   is new, J36; red means red at 31a8075, the application code is unchanged since 49ae4c3). The reporter reads a clone through a view in its box that holds the clone's own config without its includes. Git reads more: the file that an include names (and an
+#   includeIf, where its condition holds), a config that the reporter cannot read as data (rule Z point 5: the clone is kept, `unread:config`, the view still built and read), the account's command scope, which git reads after every file and so beats the clone's
+#   own core.attributesFile (rule Z point 4 (a)), and an entry at the account's default attributes path that is not a regular file (rule Z point 4 (b): the path is "known, none" only where no entry stands at it, a link is followed as git's open follows it, any
+#   other entry is unknown and closes the attribute views; the reporter never opens the entry). The fixture is the Attr fixture (wip/726-s-attr, the CRLF-only change in TR) unless an arm says otherwise, and the account's attributes file is Attr 3 (a)'s: an exact
+#   absolute path whose file holds `crlf.txt -text`. Every arm prints the account's own `git status` of its clone as its premise, and fails with `premise broken` when it is not what the arm needs (information only where an arm says so).
+#     Conf 1  RED (finding 1), one run for every Conf clone: (a) TR, a recorded clone, whose own config gains `include.path` of a file that sets only user.name: premise ` M crlf.txt` (its owner's git reads the account's -text), expected `keep ... unread:config`, the run
+#             complete (at 31a8075 TR reads due); (b) the same through `includeIf "gitdir:<the clone's directory>/".path` (J36 words the condition with the git directory and a trailing slash: on this git that pattern never matches, git turns a trailing slash into `**` and
+#             matches `<clone>/.git`; the premise reads user.name through the include); a plain clone with an include and an untracked scratch.md: `keep ... unread:config` and `dirty` (the view is still built and read); (c) a run of its own: a clone whose config has
+#             a line that does not parse (the premise, the account's own git dying on it, is information only): `unread:config` among its reasons (its own origin cannot be read either, so the run ends incomplete, which is not asserted);
+#     Conf 2  RED: a recorded clone of the plain branch whose own config sets core.filemode=false and then holds an include of a file that sets core.filemode=true, its tracked file made executable (S1113 arm 7's fixture, the other way round): premise ` M f` (the include
+#             after the clone's own value decides the boolean; a git that does not let it is an OR19 stop), expected `keep ... unread:config`;
+#     Conf 3  RED: a role clone whose config holds an include, inside a recorded clone that is otherwise due: the holder reads `keep ... role-clone:unread` and no unread:config of its own; an unrecorded clone with an include under --scan: its evidence lists `unread:config`;
+#             beyond J36, the trap of J37: a recorded clone whose own config holds the include and whose role clone holds none reads `keep ... unread:config` and no role-clone:unread (the holder's own flag is saved before the role clones are read);
+#     Conf 4  controls, GREEN AT THIS HEAD: Attr 3 (a)'s clone without the include (`keep ... dirty`, premise ` M crlf.txt`, no unread:config), a holder of a role clone and an unrecorded clone with no include anywhere (due; evidence `reasons=none`);
+#     Own 1   RED (point 4 (a)): the account's attributes file comes as a command-scope pair (GIT_CONFIG_COUNT, one pair) and the recorded clone's own config sets core.attributesFile to an absolute empty regular file: premise ` M crlf.txt`, expected `keep ... dirty`, the run
+#             complete (a view that took the clone's own empty file converts the change clean and reads due);
+#     Own 2   control, GREEN AT THIS HEAD: the same file in the account's global scope: the clone's own value wins, nothing is printed, due, no unread:config;
+#     Pipe 1  RED (finding 2, point 4 (b)): core.attributesFile unset, XDG_CONFIG_HOME an absolute directory of the account's home, so that git's default attributes path is `$XDG_CONFIG_HOME/git/attributes`: a named pipe (mkfifo) whose writer, a background job of the
+#             case, gives `crlf.txt -text` to every open (the open, one byte in a log, the data, the close), so that the account's own git shows ` M crlf.txt`. Expected the closure as tree_closed has it (the run incomplete, `unverifiable:git`, a role clone `unverifiable:role-clone`,
+#             no due line, standard error naming core.attributesFile). The arm also asserts that the log counts no open during the reporter's run (the reporter never opens the entry; the linked worktrees of its checkout, which it reads in place and which would open the path,
+#             are removed before the Conf arms). The case ends the writer and reaps it before the arm returns (a failure when it outlives the kill), and its EXIT trap ends it whenever the case ends, so no arm blocks on a pipe and no process outlives an arm. The same pipe named
+#             by an exact absolute core.attributesFile is a second run (at 31a8075 the view opens it: `keep ... dirty` in a complete run, and the opens assertion is red);
+#     Pipe 2  RED: a directory at that path: the closure (the premise is information only: what this git reads from a directory is not asserted);
+#     Pipe 3  controls, GREEN AT THIS HEAD: a link at that path to a regular file that holds `crlf.txt -text` (the account's own git follows it: premise ` M crlf.txt`, `keep ... dirty`, complete), and a link to nothing (git's open fails and reads no attributes: premise nothing,
+#             due, complete); both pin that the test follows a link as git's open does.
+# Not asserted: a row of Z3 that is called monotone, the account's command scope above a clone's own core.excludesFile, core.autocrlf or core.eol included
+# (Z12's third row: monotone, R19, R5; the command scope above a clone's own core.attributesFile is asserted since A108 addendum 8 amendment 4 J33 point 4 (a), Own 1); assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the key it names;
 # a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place; Place 5 alone asks for its verdict); a `-c` on a typed call (Z11)
 # and a command value that is not a boolean (Z14, restated by A108 addendum 8 amendment 1 J13: the typed read fails, and a read that fails closes the views, J10; no arm builds the value: the account's own git dies on a bad boolean, recalled);
 # the order of the lines of a view's config (the arms ask git what it reads); core.precomposeunicode by status;
@@ -143,15 +169,28 @@
 # for the Place arms: the wording and the order of the advice (which variable is named first, whether it is one line or several), a relative HOME (A108's own arms close it already), a place that is absolute in form and that
 # the kernel resolves against the process (/proc/self/cwd/..., /dev/fd/N: J18 names it and no arm builds one), and when before the first view the build makes its check (it may come before the account reads, J17 point 2);
 # for the Attr arms: the wording and the order of the advice beyond the name core.attributesFile; an empty value (S1134 Red 1 builds it) and an unset or relative HOME (A108's own check rejects every record first, S736; J25 counts both in the closure and J27 rejects telling them apart);
-# a control character in a path (no arm builds one); a clone's own core.attributesFile, an include, the system attributes file and a link-shaped info/attributes (R19: the stand-ins for the two-sided sources of the clone, Decision 99), and R19's other direction (R23, Decision 122: R19 is read
-# by its sources in both directions, no code and no arm).
+# a control character in a path (no arm builds one); a clone's own core.attributesFile where the account's value is not of scope command, the system attributes file and a link-shaped info/attributes (R19: the stand-ins for the two-sided sources of the clone, Decision 99;
+# an include is no longer one of them: the Conf arms assert it, J31), and R19's other direction (R23, Decision 122: R19 is read by its sources in both directions, no code and no arm);
+# for the Conf, Own and Pipe arms: the wording and the order of the advice and of the reasons beyond the word `unread:config` and the name core.attributesFile; `/dev/null`, a socket or a device as the attributes path (Pipe builds a named pipe, a directory and two links);
+# an include of the account's own files (R18); what this git reads from a directory at the attributes path (Pipe 2's premise is information only); whether the condition of an includeIf holds (the reporter takes every include for one).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 # shellcheck source=../fixtures/role-resources-726.sh disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/role-resources-726.sh"
 sandbox_create
-trap sandbox_destroy EXIT
+PIPE_PID=''; PIPE_LOG=''   # the writer of the named pipe of a Pipe arm (pipe_on starts it), and the log of the opens that it served
+pipe_off() { # -> the writer of the named pipe is ended and reaped, whether it waits in an open or has just served one; a failure when it outlives the kill. No process of the case outlives an arm
+  [ -n "$PIPE_PID" ] || return 0
+  kill "$PIPE_PID" 2>/dev/null
+  wait "$PIPE_PID" 2>/dev/null
+  if kill -0 "$PIPE_PID" 2>/dev/null; then
+    fail "S1135 — fixture: the writer of the named pipe (pid $PIPE_PID) outlived its kill"
+    kill -9 "$PIPE_PID" 2>/dev/null; wait "$PIPE_PID" 2>/dev/null
+  fi
+  PIPE_PID=''
+}
+trap 'pipe_off; sandbox_destroy' EXIT
 rr_init
 unset XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG GIT_CONFIG_NOSYSTEM GIT_ATTR_NOSYSTEM GIT_ATTR_SOURCE
 export GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1   # the host's system files never reach an arm; an arm that needs a system file names its own
@@ -1145,6 +1184,153 @@ if place_prem "Attr 3 (c) control, green now (a linked worktree alone: a relativ
   expect_keep_not "$AW" unverifiable:git "S1135 Attr 3 (c) control, green now (a linked worktree alone)"
   quiet "Attr 3 (c) control, green now (a linked worktree alone)"
 fi
+
+# --- Conf, Own and Pipe: a clone whose config holds an include is kept, the account's command scope beats a clone's own attributes file, an attributes path that is not a regular file closes the views -------------------
+# (A108 addendum 8 amendment 4 J31-J37, Review round 11 findings cleanup-clone-include-suppresses-account-attributes and cleanup-readable-default-attributes-treated-as-absent; no scenario ID is new, J36.) The rules are in the header. Red means red at
+# 31a8075 (the application code is unchanged since 49ae4c3). The fixture is the Attr fixture (wip/726-s-attr, the CRLF-only change in TR) unless an arm says otherwise, and the account's attributes file is Attr 3 (a)'s: an exact absolute path whose
+# file holds `crlf.txt -text`. Every arm prints the account's own `git status` of its clone as its premise, and fails with `premise broken` when it is not what the arm needs (the premise of an arm that names none is information only).
+
+for wt in "$P5W" "$AW"; do   # the two linked worktrees of the reporter's checkout that Place 5 and Attr 3 (c) made are read in place by every later run, and each such read opens the account's attributes path: they go, so that the opens of a named pipe in a Pipe run are the clones' and the reporter's own
+  "$G" -C "$MAIN" worktree remove --force "$wt" >/dev/null 2>&1 || fail "S1135 — the fixture could not remove the linked worktree $(basename "$wt") of the reporter's checkout"
+done
+[ "$("$G" -C "$MAIN" worktree list --porcelain | grep -c '^worktree ')" = 1 ] || fail "S1135 — fixture: the reporter's checkout still has a linked worktree"
+cf_inc() { # clone tag [if] -> the clone's own config gains an include of a file that sets only user.name: include.path, or with a third word includeIf "gitdir:<the clone's directory>/".path. Premise: the account's own git reads that name through the include
+  # git turns a pattern that ends in `/` into `<pattern>**` and matches it against the git directory (<clone>/.git, no trailing slash): `<clone>/` matches it, `<clone>/.git/` does not (the premise shows it)
+  local c="$1" f="$A_HOME/cf-$2.cfg" key=include.path gd
+  printf '[user]\n\tname = cf-%s\n' "$2" > "$f" || { fail "S1135 — the fixture could not write the file that $2 includes"; return 0; }
+  if [ -n "${3:-}" ]; then
+    gd="$("$G" -C "$c" rev-parse --show-toplevel)" || { fail "S1135 — the fixture could not name the directory of $2"; return 0; }
+    key="includeIf.gitdir:$gd/.path"
+  fi
+  "$G" config --file "$c/.git/config" "$key" "$f" || { fail "S1135 — the fixture could not add the include of $2 to the config of $(basename "$c")"; return 0; }
+  [ "$(own_at "$c" --get user.name)" = "cf-$2" ] || fail "S1135 — premise broken (the include of $2): the account's own git does not read user.name 'cf-$2' through the include in the config of $(basename "$c"), so the include is not live"
+}
+
+# Conf 1 to 4, one run (the account's exact absolute attributes file, `crlf.txt -text`): a clone whose own config holds an include is kept with the reason unread:config, whatever the file that it includes sets
+acct cf1; printf 'crlf.txt -text\n' > "$A_HOME/acct-attrs-abs"; acfg core.attributesFile "$A_HOME/acct-attrs-abs"
+begin_run cf1
+mkrec cf1-inc wip/726-s-attr; CF_INC="$p"; attr_prep "$CF_INC"; cf_inc "$CF_INC" inc                  # Conf 1 (a): include.path
+mkrec cf1-if wip/726-s-attr; CF_IF="$p"; attr_prep "$CF_IF"; cf_inc "$CF_IF" if if                    # Conf 1 (b): includeIf "gitdir:<the clone's directory>/".path (J36 words it with the git directory: that pattern never matches on this git)
+mkplain cf1-seen; CF_SEEN="$p"; cf_inc "$CF_SEEN" seen                                                # Conf 1 (a), the view still read: an untracked file beside the include
+mkrec cf1-fm wip/726-s-plain; CF_FM="$p"; own_set "$CF_FM" filemode false; chmod +x "$CF_FM/f"         # Conf 2: the clone's own false, then an include that sets true (S1113 arm 7's fixture, the other way round)
+printf '[core]\n\tfilemode = true\n' > "$A_HOME/cf-fm.cfg"
+"$G" config --file "$CF_FM/.git/config" include.path "$A_HOME/cf-fm.cfg" || fail "S1135 — the fixture could not add the include of cf1-fm to its config"
+mkrec cf1-holder wip/726-s-plain; CF_H="$p"; mkrole "$CF_H" "$NI"; cf_inc "$rcl" role                  # Conf 3: a role clone with an include, its holder with none
+mkrec cf1-hinc wip/726-s-plain; CF_HX="$p"; mkrole "$CF_HX" "$NI"; cf_inc "$CF_HX" hinc                # Conf 3 (beyond J36, the trap of J37): the holder with the include, its role clone with none
+mkunrec cf1-un wip/726-s-plain; CF_UN="$p"; cf_inc "$CF_UN" un                                        # Conf 3: an unrecorded clone with an include
+mkrec cf1-ctl wip/726-s-attr; CF_CTL="$p"; attr_prep "$CF_CTL"                                        # Conf 4 controls: no include
+mkrec cf1-hctl wip/726-s-plain; CF_HC="$p"; mkrole "$CF_HC" "$NI"
+mkunrec cf1-uc wip/726-s-plain; CF_UC="$p"
+attr_info "Conf" "$CF_INC"
+run_ok "Conf run"
+judge "Conf 1 (a, red at 31a8075: TR's own config gains include.path of a file that sets only user.name)" "$CF_INC" keep:unread:config ' M crlf.txt' "a clone whose own config holds an include is kept: its owner's git reads the account's -text and shows the change, a view that took the empty file for it converts the change clean and reads due"
+judge "Conf 1 (b, red at 31a8075: the same through includeIf gitdir:<the clone's directory>/)" "$CF_IF" keep:unread:config ' M crlf.txt' "an includeIf is an include: the clone is kept"
+judge "Conf 1 (a, red at 31a8075 for the word: a plain clone with an include and an untracked file)" "$CF_SEEN" keep:unread:config '?? scratch.md' "the clone is kept for its include"
+expect_keep "$CF_SEEN" dirty "S1135 Conf 1 (a, green now: the view is still built and read): the untracked file is a reason beside unread:config"
+judge "Conf 2 (red at 31a8075: the clone's own core.filemode=false, then include.path of a file that sets core.filemode=true)" "$CF_FM" keep:unread:config ' M f' "the include after the clone's own false decides the boolean for its owner's git: a view that reads the own false only sees no mode change and reads due"
+judge "Conf 3 (red at 31a8075: a role clone whose config holds an include, its holder's own config none)" "$CF_H" keep:role-clone:unread '' "the role clone is not read whole: its holder reads role-clone:unread"
+expect_keep_not "$CF_H" unread:config "S1135 Conf 3 (a role clone with an include): the include is the role clone's, so the holder reads role-clone:unread and no unread:config of its own"
+judge "Conf 3 (beyond J36, J37's trap, red at 31a8075: the holder's own config holds the include, its role clone none)" "$CF_HX" keep:unread:config '' "the holder's own include is its own word, saved before the role clones are read"
+expect_keep_not "$CF_HX" role-clone:unread "S1135 Conf 3 (the holder with the include, its role clone with none): the role clone holds no include, so its holder reads no role-clone:unread"
+ev_has "$CF_UN" unread:config "S1135 Conf 3 (red at 31a8075: an unrecorded clone with an include under --scan): its evidence line lists the word"
+judge "Conf 4 control, green now (Attr 3 (a) without the include)" "$CF_CTL" dirty ' M crlf.txt' "no include: the account's file is carried, -text switches off the tracked conversion, the change keeps the clone"
+expect_keep_not "$CF_CTL" unread:config "S1135 Conf 4 control, green now (no include): a clone with no include never reads unread:config"
+expect_due "$CF_HC" "S1135 Conf 4 control, green now (a holder of a role clone, no include anywhere)"
+ev_is "$CF_UC" none "S1135 Conf 4 control, green now (an unrecorded clone with no include)"
+
+# Conf 1 (c): a config that `git config --file` cannot read as data. A run of its own: the clone's own origin cannot be read either, so a recorded clone also reads unverifiable:ls-remote and the run ends incomplete (not asserted)
+acct cf1c; printf 'crlf.txt -text\n' > "$A_HOME/acct-attrs-abs"; acfg core.attributesFile "$A_HOME/acct-attrs-abs"
+begin_run cf1c
+mkplain cf1c-bad; CF_BAD="$p"
+printf '[unterminated\n' >> "$CF_BAD/.git/config"   # after mkrec: its recording runs git in the clone
+if "$G" config --file "$CF_BAD/.git/config" --no-includes --list --name-only >/dev/null 2>&1; then fail "S1135 — fixture: git config --file reads the config of cf1c-bad, a line of which does not parse"; fi
+info_status "Conf 1 (c)" "$CF_BAD"
+run_acct "$SCN" "${ISSA[@]}"
+expect_rc 0 "S1135 Conf 1 (c)"
+quiet "Conf 1 (c)"
+expect_keep "$CF_BAD" unread:config "S1135 Conf 1 (c, red at 31a8075: a config that git config --file cannot read): the clone is kept, the word is among its reasons"
+expect_keep "$CF_BAD" dirty "S1135 Conf 1 (c, green now): the view is still built and read, so the untracked file is a reason beside it"
+
+# Own 1 and 2: the account's value of core.attributesFile where it is of scope command beats the clone's own (git reads the command line after every file); a global or system value does not
+ow_own() { # clone -> its own config names core.attributesFile as the empty regular file of the account's home (an exact absolute path, no include)
+  "$G" config --file "$1/.git/config" core.attributesFile "$A_HOME/empty-attrs" || fail "S1135 — the fixture could not write core.attributesFile into the config of $(basename "$1")"
+  [ -f "$A_HOME/empty-attrs" ] && [ ! -s "$A_HOME/empty-attrs" ] || fail "S1135 — fixture: $A_HOME/empty-attrs is not an empty regular file"
+}
+acct ow1; printf 'crlf.txt -text\n' > "$A_HOME/acct-attrs-abs"; : > "$A_HOME/empty-attrs"; A_CNT="core.attributesFile=$A_HOME/acct-attrs-abs"
+attr_world ow1; ow_own "$TR"
+attr_info "Own 1" "$TR"
+attr_open "Own 1 (red at 31a8075: the account's attributes file in scope command, the clone's own core.attributesFile the empty file)" dirty ' M crlf.txt' "the command scope wins over the clone's own value, so the account's -text switches off the tracked conversion and the change keeps the clone; a view that took the clone's own empty file converts it clean and reads due"
+acct ow2; printf 'crlf.txt -text\n' > "$A_HOME/acct-attrs-abs"; : > "$A_HOME/empty-attrs"; acfg core.attributesFile "$A_HOME/acct-attrs-abs"
+attr_world ow2; ow_own "$TR"
+attr_info "Own 2" "$TR"
+attr_open "Own 2 control, green now (the same file in the account's global scope, the clone's own core.attributesFile the empty file)" due '' "the clone's own value wins over a global one, the tracked eol=lf converts the CRLF file, as it does for its owner; a view that lets every account scope beat the clone's own reads dirty"
+expect_keep_not "$TR" unread:config "S1135 Own 2 control, green now (no include in any config): the clone reads no unread:config"
+
+# Pipe 1 to 3: the account's attributes path (the exact value, or git's exact default $XDG_CONFIG_HOME/git/attributes) names an entry that exists and is not a regular file: no view is read (J33 (b)); an entry that git follows to a regular file is that file, and a link to nothing is no entry
+PP_DEF=''
+pp_world() { # name -> a new account whose XDG_CONFIG_HOME is an absolute directory of its home with git/ made and nothing at git's default attributes path: $PP_DEF
+  acct "$1"; A_XDG="$A_HOME/xdg"; mkdir -p "$A_XDG/git" || fail "S1135 — the fixture could not make $A_XDG/git"
+  PP_DEF="$A_XDG/git/attributes"
+}
+pipe_writer() { # fifo log -> (the body of a background job) every open of the fifo for reading is served with `crlf.txt -text`: the open, one `x` in the log, the data, the close. It ends when the fifo is gone, and by pipe_off's kill while it waits in an open
+  local p="$1" l="$2"
+  trap '' PIPE
+  while [ -p "$p" ]; do
+    { exec 3> "$p"; } 2>/dev/null || break
+    printf 'x' >> "$l"
+    printf 'crlf.txt -text\n' >&3 2>/dev/null
+    exec 3>&-
+  done
+}
+pipe_on() { # path -> a named pipe at that path and its writer, started in the background: its pid is PIPE_PID, its log PIPE_LOG (one byte for each open that it served)
+  [ -z "$PIPE_PID" ] || { fail "S1135 — fixture: the writer of an earlier named pipe still runs"; return 1; }
+  { mkfifo "$1" && [ -p "$1" ]; } 2>/dev/null || { fail "S1135 — fixture: mkfifo could not make a named pipe at ${1//"$W"/…}"; return 1; }
+  PIPE_LOG="$W/pipe-opens.log"; : > "$PIPE_LOG"
+  pipe_writer "$1" "$PIPE_LOG" </dev/null >/dev/null 2>&1 &
+  PIPE_PID=$!
+}
+pipe_opens() { local n; n="$(wc -c < "$PIPE_LOG")"; echo $((n)); }   # the opens that the writer has served so far
+pipe_closed() { # arm prem -> the premise (prem: what the account's own git status in TR must print; INFO: printed only), then one run in which every view is closed (tree_closed, standard error naming core.attributesFile) and the reporter opened the pipe not once
+  local arm="$1" prem="$2" before after
+  if [ "$prem" = INFO ]; then info_status "$arm" "$TR"
+  elif ! place_prem "$arm" "$TR" "$prem"; then return 0; fi
+  before="$(pipe_opens)"
+  tree_closed "$arm" core.attributesFile attr
+  after="$(pipe_opens)"
+  echo "S1135 information ($arm): the named pipe served $((after - before)) opens during the reporter's run; the fake git logged $(rr_ctx_calls "$MAIN" "$LEAK" | awk -F'\t' '$1 == "own" && $2 == "status"' | wc -l | tr -d ' ') status calls in the reporter's checkout and its worktrees and $(rr_ctx_calls "$MAIN" "$LEAK" | awk -F'\t' '$1 == "view" && $2 == "status"' | wc -l | tr -d ' ') on a view"
+  [ "$after" = "$before" ] || fail "S1135 $arm: the reporter opened the named pipe ($((after - before)) opens served during its run): it never opens an entry that is not a regular file (a pipe gives each open its own bytes, and a pipe with no writer stops the run), and no linked worktree of its checkout is read in place in this run"
+}
+# Pipe 1, red (finding 2): git's default attributes path holds a named pipe whose writer gives `crlf.txt -text` to every open; the premise is ` M crlf.txt` (the account's own git reads the writer's bytes)
+pp_world pp1; attr_world pp1
+if pipe_on "$PP_DEF"; then
+  attr_info "Pipe 1" "$TR"
+  pipe_closed "Pipe 1 (red at 31a8075: core.attributesFile unset, XDG_CONFIG_HOME an absolute directory, git/attributes a named pipe whose writer gives crlf.txt -text)" ' M crlf.txt'
+fi
+pipe_off
+# Pipe 1, explicit: the same pipe named by an exact absolute core.attributesFile (at 31a8075 the view opens it: the writer serves it, the verdict is keep ... dirty in a complete run)
+acct pp1e; acfg core.attributesFile "$A_HOME/attrs-fifo"; attr_world pp1e
+if pipe_on "$A_HOME/attrs-fifo"; then
+  attr_info "Pipe 1 (explicit)" "$TR"
+  pipe_closed "Pipe 1 (explicit, red at 31a8075: core.attributesFile an exact absolute path that names the named pipe)" ' M crlf.txt'
+fi
+pipe_off
+# Pipe 2, red (the kind, not the content): a directory at git's default attributes path; the premise is information only (what this git reads from a directory is not asserted)
+pp_world pp2; mkdir "$PP_DEF" || fail "S1135 — the fixture could not make the directory $PP_DEF"
+attr_world pp2
+attr_info "Pipe 2" "$TR"
+info_status "Pipe 2" "$TR"
+tree_closed "Pipe 2 (red at 31a8075: core.attributesFile unset, git/attributes a directory)" core.attributesFile attr
+# Pipe 3, controls, green at 31a8075 and to stay green: the test follows a link as git's open does
+pp_world pp3a; printf 'crlf.txt -text\n' > "$A_HOME/real-attrs"; ln -s "$A_HOME/real-attrs" "$PP_DEF" || fail "S1135 — the fixture could not make the link $PP_DEF"
+attr_world pp3a
+attr_info "Pipe 3 (a)" "$TR"
+attr_open "Pipe 3 (a) control, green now (git/attributes a link to a regular file that holds crlf.txt -text: the link is that file)" dirty ' M crlf.txt' "the entry is a regular file through a link: the account's -text is carried, the change keeps the clone"
+expect_keep_not "$TR" unread:config "S1135 Pipe 3 (a) control, green now (no include in any config): the clone reads no unread:config"
+pp_world pp3b; ln -s "$A_HOME/no-such-attrs" "$PP_DEF" || fail "S1135 — the fixture could not make the link $PP_DEF"
+attr_world pp3b
+attr_info "Pipe 3 (b)" "$TR"
+attr_open "Pipe 3 (b) control, green now (git/attributes a link to nothing: no entry, so no file that the account's git reads)" due '' "a link to nothing is no entry: git's open fails and reads no attributes, the tracked eol=lf converts, the clone reads due"
+expect_keep_not "$TR" unread:config "S1135 Pipe 3 (b) control, green now (no include in any config): the clone reads no unread:config"
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1135 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1135"
