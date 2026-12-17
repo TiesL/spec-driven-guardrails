@@ -325,8 +325,23 @@ rewrite it between operations.
     session's `HOME`) and `term_ignored` (whether SIGTERM is ignored in it),
     then sleeps S seconds and exits. The session process goes on only once
     that record exists. A descendant record is not an observation record.
+  - `descendant.tag` **[QA]** (#1105; A116 D2): a string, optional. The
+    descendant record also carries `tag` with this value; without it the
+    record has no `tag`.
+  - `await_descendant` **[QA]** (#1105; A116 D2): `{"tag": T, "seconds": S}`.
+    Right after its model event is written and flushed, the session polls
+    `<observe_dir>` every 50 ms or less for a descendant record (the renamed
+    final file `descendant-<pid>.json`, never its temporary name) whose `tag`
+    is T. It waits at most S seconds, then goes on as before, whether or not
+    the record appeared. The Adapter forwards it with the observe directory,
+    as for `descendant`.
+  - `start_delay_seconds` **[QA]** (#1105; A116 D2): N. The session sleeps N
+    seconds right after reading its plan, before `ignore_term` takes effect
+    and before its model event. A fault injection: it widens the window in
+    which a stop finds the session not yet ignoring SIGTERM.
   - `ignore_term` **[QA]** (#1096 AC1): true makes the session process ignore
-    SIGTERM from its start, so a descendant it starts ignores it too.
+    SIGTERM from its start, so a descendant it starts ignores it too. With
+    `start_delay_seconds`, from the end of that delay.
   - `stream_bytes` **[QA]** (#1096 AC4; amendment 11 B5): N. After its usage
     event, the session writes lines `{"type": "pad", "text": "<x...>"}`, each
     at most 65,536 bytes, until its stdout holds at least N bytes.

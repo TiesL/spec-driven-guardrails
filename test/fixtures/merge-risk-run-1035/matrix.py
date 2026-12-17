@@ -6256,6 +6256,46 @@ def attempt_json(files, prefix):
 
 # ---------------------------------------------------------------- S1151 (AC1)
 
+def tree_ends_state(lab, bl, by_pos):
+    """A116 D3 (#1105): the run state S1151 (a)-(d)'s setup guard prints, to tell H1a (pair 4's Codex session never
+    launched), H1b (launched, stopped before it ignored SIGTERM), H2 (a record not mapped) and H3 (no record from a
+    session that ran past its stop) apart. For each pair 1-4 without a record, and for pair 4 always: whether its
+    Codex session started (a reviewer observation for `/pairs/<blind>/codex/a1`) and its pid, and its Codex receipt
+    (`disposition`, `wall_ms`) or "no receipt"; for pair 4 also its Claude receipt and its record's `term_ignored`
+    and `tag`; then the number of descendant records in the observe directory and the run's stop reason(s)."""
+    started = {}
+    for o in lab.obs("reviewer"):
+        m = re.search(r"/pairs/([0-9a-f]{12})/(claude|codex)/a1$", o.get("session_dir") or "")
+        if m:
+            started[(m.group(1), m.group(2))] = o.get("pid")
+    ledger = run_dir_ledger(lab)
+    receipts = {(e.get("pair"), e.get("slot")): e for e in ledger if e.get("kind") == "receipt" and e.get("attempt") == 1}
+
+    def receipt(n, slot):
+        e = receipts.get((bl[n - 1], slot))
+        return "receipt %s %s ms" % (e.get("disposition"), e.get("wall_ms")) if e else "no receipt"
+
+    parts = []
+    for n in range(1, 5):
+        if n in by_pos and n != 4:
+            continue
+        pid = started.get((bl[n - 1], "codex"))
+        line = "pair %d Codex %s, %s" % (n, "started pid %s" % pid if pid is not None else "never started",
+                                         receipt(n, "codex"))
+        if n == 4:
+            rec = by_pos.get(4)
+            line += "; pair 4 Claude %s; pair 4 record %s" % (
+                receipt(4, "claude"),
+                "term_ignored %s tag %s" % (rec.get("term_ignored"), json.dumps(rec.get("tag"))) if rec else "none")
+        parts.append(line)
+    files = len([x for x in (os.listdir(lab.observe) if os.path.isdir(lab.observe) else [])
+                 if re.match(r"descendant-[0-9]+\.json\Z", x)])
+    stops = [e.get("reason") for e in ledger if e.get("kind") == "stop"]
+    parts.append("%d descendant-*.json file(s) in the observe directory; stop reason(s) %s"
+                 % (files, ", ".join(str(x) for x in stops) or "none"))
+    return "; ".join(parts)
+
+
 def tree_ends(runner):
     """(a)-(d) #1096 AC1 through the command line (amendment 11 B5; seam.md section 3 `descendant`, `ignore_term`).
     A lab with a 6 s deadline, through `plan`. Each Codex reviewer of the first four pairs starts a descendant that
@@ -6282,13 +6322,19 @@ def tree_ends(runner):
     order = t.order()
     seed = t.manifest["order"]["seed"]
     bl = [blind(seed, *order[i]) for i in range(4)]
+    # A116 D2 (#1105): pair 4's drift stop must causally follow its Codex session's readiness. The Codex session
+    # starts late (`start_delay_seconds`, a fault injection that keeps the hostile order present in every run), then
+    # ignores SIGTERM and starts a descendant whose record carries the tag "d4"; pair 4's Claude session, which reports
+    # another model, waits for that record (`await_descendant`, at most 5 s, inside the 6 s deadline) before it exits.
+    # So the stop can only come once the Codex session ignores SIGTERM, whatever the host's timing (seam.md section 3).
     plants = [{"descendant": {"fork": "single", "seconds": 120}},
               {"descendant": {"fork": "single", "seconds": 120}, "sleep_seconds": 30},
               {"descendant": {"fork": "double", "seconds": 120}},
-              {"descendant": {"fork": "single", "seconds": 120}, "ignore_term": True, "sleep_seconds": 60}]
+              {"descendant": {"fork": "single", "seconds": 120, "tag": "d4"}, "ignore_term": True, "sleep_seconds": 60,
+               "start_delay_seconds": 0.5}]
     for n, extra in enumerate(plants, 1):
         t.plant_at(n, "codex", dict(t.default_behavior(order[n - 1][0], "codex"), **extra))
-    t.plant_at(4, "claude", DRIFT)
+    t.plant_at(4, "claude", dict(DRIFT, await_descendant={"tag": "d4", "seconds": 5}))
     r, pid = group_op(t, GROUP_LIMIT, "run", "--run-dir", t.run_dir, "--approved-sha256", t.manifest_sha, *t.adapter)
     try:
         recs = descendant_records(t)
@@ -6307,10 +6353,12 @@ def tree_ends(runner):
         if m and m.group(1) in bl:
             homes[(o.get("env_paths") or {}).get("HOME")] = bl.index(m.group(1)) + 1
     by_pos = {homes[x.get("home")]: x for x in recs if x.get("home") in homes}
-    if sorted(by_pos) != [1, 2, 3, 4] or not by_pos[4].get("term_ignored"):
+    if sorted(by_pos) != [1, 2, 3, 4] or not by_pos[4].get("term_ignored") or by_pos[4].get("tag") != "d4":
         problem("setup %s: the Codex reviewers of pairs 1-4 left descendant records for pairs %s (seam.md section 3 "
-                "`descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`), so no session had a descendant "
-                "holding its pipes: %s" % (arm, sorted(by_pos) or "none", r.brief()))
+                "`descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`) or lacks the tag d4 "
+                "(`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), so no session "
+                "had a descendant holding its pipes: %s; %s" % (arm, sorted(by_pos) or "none", r.brief(),
+                                                             tree_ends_state(t, bl, by_pos)))
         return
     expect(not left, "#1096 AC1 %s: after run ended, %d descendant(s) of its sessions still ran (pairs %s)"
            % (arm, len(left), sorted(p for p, x in by_pos.items() if x.get("pid") in left)))
