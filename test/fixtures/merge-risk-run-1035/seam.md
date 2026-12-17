@@ -332,16 +332,24 @@ rewrite it between operations.
     Right after its model event is written and flushed, the session polls
     `<observe_dir>` every 50 ms or less for a descendant record (the renamed
     final file `descendant-<pid>.json`, never its temporary name) whose `tag`
-    is T. It waits at most S seconds, then goes on as before, whether or not
-    the record appeared. The Adapter forwards it with the observe directory,
+    is T. One monotonic start fixes the deadline at start + S. Before each
+    poll and immediately after it, at or after the deadline means expiry;
+    only a matching poll begun and completed strictly before it is accepted.
+    A timely miss sleeps for the lesser of 50 ms and the remaining budget.
+    This is an acceptance cutoff, not preemption of a stalled process or
+    read. The session then goes on as before, whether or not the record
+    appeared. The Adapter forwards it with the observe directory,
     as for `descendant`. When the wait ends, and before the session goes on,
     it writes the **wait record** `<observe_dir>/await-<pid>.json` (written
     to a temporary name and renamed) with `pid` (its own), `home` (its
     `HOME`), `tag` (the T it was given), `matched` (true only when its own
-    poll saw the tagged record before the bound; false when the bound ended
-    the wait) and `waited_ms` (how long it waited, an integer). The session
-    decides `matched` once, from the poll that ended the wait, and never
-    looks again after the bound. A session without `await_descendant` writes
+    poll began and completed strictly before the deadline; false on expiry,
+    including a matching poll completing exactly at or after it) and
+    `waited_ms` (diagnostic elapsed milliseconds, an integer). The session
+    decides `matched` once, never polls after observing expiry, and writes
+    the record once. Delayed publication cannot revise either outcome: a
+    match completed at 4.999 s in a five-second wait remains true even if
+    its record is published after 5 s. A session without `await_descendant` writes
     no wait record. A wait record is neither an observation record nor a
     descendant record.
   - `start_delay_seconds` **[QA]** (#1105; A116 D2): N. The session sleeps N
