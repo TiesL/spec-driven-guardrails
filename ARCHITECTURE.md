@@ -27505,22 +27505,52 @@ The `guard.pr-number` refusal body in `check_ci_guard` names the accepted forms;
 
 ### A116 — S1151 (a)-(d): pair 4's stop waits for its Codex session to be ready, by a handshake between the two offline sessions, not by host timing (#1105; F74; amends A107 addendum 5 amendment 11 B5's (a)-(d) test design and `seam.md` §3; no runner behavior changes) — Proposed 2026-12-17
 
-Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at be5a220 (`main` after PR #1099 / #1098 merged; the diagnosis was first made at 7b8a8fc and re-checked here).
-Tags: [V] read in the code or the logs; [E] a scratch experiment run here (an archive of 7b8a8fc, and again of be5a220, in a scratch directory, local macOS, Python 3, the real `matrix.py` driving only `tree_ends` against the scratch runner); [A] a design choice.
+Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at 23122a9 (`main` be5a220 after PR #1099 / #1098 merged, plus this record). Second Planning step by maintainer decision D125: the first step (Opus, 23122a9) delayed one side only, one run per value. This step repeats the diagnosis with delays on both sides and several runs per value, and keeps the design with the refinements marked below.
+Tags: [V] read in the code or the logs; [E] a scratch experiment run here (a clone of 23122a9 in a scratch directory, local macOS, Python 3.9, the real `matrix.py` driving only `tree_ends` against the scratch runner, runs one at a time on an otherwise idle machine); [A] a design choice.
 
 #### A116 D1 — Diagnosis: a race between pair 4's two sessions, in the test's setup
 
-**Mechanism.** [V] In `tree_ends`, pair 4 is the only pair whose setup depends on another session. Its Codex session must have set `SIG_IGN` for SIGTERM and written its descendant record before the run's stop reaches it. The stop comes from the same pair's Claude session, which reports another model (`DRIFT`). `run_pair` starts both slots at once, in two threads, Claude first (`RUNTIMES = ("claude", "codex")`). The Claude session prints its model event and exits at once. Its end (one `ps` snapshot) and `disposition` give `profile-drift`, then `request_stop` and `Runner.stop_all`, which sends SIGTERM to every child started before it. Nothing orders the Codex session's readiness before that. Two outcomes give the guard line:
-- **H1a.** The Codex launch comes after the stop. `Runner.run` refuses it (amendment 6 R3: `attempt.started` stays None). There is no session, no observation and no record.
-- **H1b.** The Codex session started but had not reached `signal.signal(SIGTERM, SIG_IGN)` (interpreter start, reading its plan from stdin). SIGTERM ends it before it forks the descendant, so there is no record.
+**Mechanism.** [V] In `tree_ends`, pair 4 is the only pair whose setup depends on another session. `run_pair` starts both slots at once, in two threads, Claude first (`RUNTIMES = ("claude", "codex")`). The Claude session reports another model (`DRIFT`) and exits at once. Its end (one `ps` snapshot) and `disposition` give `profile-drift`, then `request_stop` and `Runner.stop_all`, which takes the stop time and sends SIGTERM to every child started before it. Nothing orders the Codex session's readiness before that.
 
-Both are correct runner behavior (R3; a SIGTERM to a session that does not yet ignore it). The defect is the test's assumption that a few tens of milliseconds of host time always fall one way. **Class: `test`** (the fixture's setup and the offline Adapter's session plan), not the runner.
+**Which actions race.** [V][E] Four actions were candidates: the stop signal, the `SIG_IGN` setup, the descendant registration and the setup check.
+- **The stopping side is one action:** the drift stop. `stop_all` takes the stop time under the Runner's lock and sends SIGTERM. It follows pair 4's Claude exit by about 15-20 ms locally (the Runner's 50 ms poll, the `ps` snapshot of the end, `disposition`).
+- **The protected side is two actions, both of pair 4's Codex slot:** its launch (`Popen` in `Runner.run`, under the same lock) and, in the session, `signal.signal(SIGTERM, SIG_IGN)`. Both must come before the stop.
+- **The descendant registration is not in the race.** Once `SIG_IGN` is set, the session survives the SIGTERM, starts its descendant and the record is written, however late: with the record delayed to about 190 ms after the stop, the arm passed 5 of 5.
+- **The setup check is not in the race.** The guard runs after `run` has ended, at least 10 s later. It only reports what the race left.
+
+Unmodified, the two sides finish 12-15 ms apart on an idle local machine (`SIG_IGN` at 57-70 ms after the Codex slot's launch call, the stop at 71-82 ms; 4 runs).
+
+**Outcomes when the stop wins.**
+- **H1a.** The Codex launch comes after the stop. `Runner.run` refuses it (amendment 6 R3: `attempt.started` stays None). There is no session, no observation and no record. The guard line appears.
+- **H1b.** The Codex session started but had not reached `signal.signal(SIGTERM, SIG_IGN)` (interpreter start, reading its plan from stdin). SIGTERM ends it before it forks the descendant, so there is no record. The guard line appears.
+- **H1c (new in this step, not seen on hosted CI).** [E] 2 of 5 runs with a 0.05 s launch delay. [V] the mechanism is read in `Runner._end`, not tested separately. The Codex launch falls between the `ps` snapshot of the Claude end and that end's reading of the Runner's children. `_end` reads a child that is not in its snapshot as "had exited at its snapshot" (`p.pid not in table`) and waits for that child's end, at most `DRAIN_SECONDS` (10 s). The Codex session set `SIG_IGN` and wrote its record, but the drift is decided only when the Codex session ends at its 6 s deadline. The arm then fails with assertions, not with the guard: "pair 4's Codex attempt ... is deadline, expected stopped" and "its wall time is 6063 ms". This is the Runner's code, outside this item's scope (see AC consistency).
+
+H1a and H1b are correct runner behavior (R3; a SIGTERM to a session that does not yet ignore it). The defect is the test's assumption that 12-15 ms of host time always fall one way. **Class: `test`** (the fixture's setup and the offline Adapter's session plan), not the runner. H1c is a separate observation about the Runner.
 
 **Evidence.**
 - [V] Both hosted failures list exactly `[1, 2, 3]`: only pair 4 is missing, the only pair with a cross-session dependency. The brief `process-group ; run-id ; profile-drift` shows the drift stop happened.
-- [E] Fault injection in the scratch copy only: the Codex session sleeps before setting `SIG_IGN` (H1b), or the Adapter sleeps before launching it (H1a). Each gave the guard line byte for byte as in jobs 153736134581 and 153838881055. The baseline gave no problem (28 s). At be5a220 the baseline again passed and a 0.05 s injection again gave the line: #1099 changed no part of `Runner.run`, `stop_all`, `run_pair` or the offline session that this race goes through (its `Runner` change is a docstring, its `main` change the exit sweep's reporting).
-- [E] The local margin is about 10-25 ms. With a session delay of 0.01 s the arm passed; with 0.025, 0.05, 0.15, 0.3 and 1.0 s it failed. These are single runs per value, so the figures are approximate.
-- [V] `test/run.sh` runs cases with min(cores, 4) workers. The hosted `macos-26-arm64` job runs the shard's cases side by side (job 153736134581: S1151 cpu 72.5 s in 218 s wall), so a 25 ms slip under load is plausible. The one local failure (issue #1105, fact 4) came during a sequential D6 run under load.
+- [E] The two-sided table. Each run drives `tree_ends` once (18-45 s). The delays are sleeps injected in the scratch clone only. "Setup line" is the guard line, byte for byte as in jobs 153736134581 and 153838881055 after the timestamp. "Other" is any other problem line. Every copy, the control included, also appends timestamps to a log at these points, which costs well under 1 ms per point.
+
+| Set | Protected side (pair 4 Codex) | Stopping side | Runs | Setup line | Other |
+|---|---|---|---|---|---|
+| Control | none | none | 5 | 1 | 0 |
+| P1 | 0.05 s before `SIG_IGN` | none | 5 | 4 | 0 |
+| P1 | 0.2 s before `SIG_IGN` | none | 5 | 5 | 0 |
+| P2 | 0.2 s after `SIG_IGN`, before the descendant and its record | none | 5 | 0 | 0 |
+| P3 | 0.05 s before the launch (Adapter) | none | 5 | 3 | 2 (H1c) |
+| P3 | 0.2 s before the launch | none | 5 | 5 | 0 |
+| S1 | 0.05 s before `SIG_IGN` | Claude session exits 0.5 s later | 5 | 0 | 0 |
+| S1 | 0.2 s before `SIG_IGN` | Claude session exits 0.5 s later | 5 | 0 | 0 |
+| S1 | 0.2 s before the launch | Claude session exits 0.5 s later | 5 | 0 | 0 |
+| S2 | 0.2 s before `SIG_IGN` | 0.5 s before `request_stop("profile-drift")` | 5 | 0 | 0 |
+| S2 | 0.2 s before the launch | 0.5 s before `request_stop("profile-drift")` | 5 | 0 | 0 |
+| X | 1.0 s before `SIG_IGN` | Claude session exits 0.5 s later | 3 | 3 | 0 |
+
+- [E] What the table shows. The protected side late alone: the line in 17 of 20 runs (P1, P3); the three others are one pass, where the stop itself came late in that run, and the two H1c runs. The stopping side late by more than the protected side: 0 of 25 (S1, S2), with every (a)-(d) assertion passing, so a later stop does not disturb the arm. The stopping side late by less than the protected side: 3 of 3 (X). So the order of the two sides decides, not the size of either delay, and no fixed sleep on the stopping side is a fix. The P1 run that passed at 0.05 s and the control run that failed with no delay show that the natural margin itself varies by tens of milliseconds between runs.
+- [E] The control failed once in 5 with no delay injected. The first failure seen locally was also 1 in 5 (issue #1105, fact 4). These are small samples; the rate on an idle local machine is not established beyond "it happens".
+- [E] The first Planning step's runs, kept for the record: a delay before `SIG_IGN` of 0.01 s passed and 0.025, 0.05, 0.15, 0.3 and 1.0 s failed, one run per value, and a launch delay gave the same line. Those runs delayed the protected side only. They showed that the hosted line can be produced; they did not show that the line stays away when the stopping side is late, nor how a single run varies.
+- [V] `test/run.sh` runs cases with min(cores, 4) workers. The hosted `macos-26-arm64` job runs the shard's cases side by side (job 153736134581: S1151 cpu 72.5 s in 218 s wall), so a slip of 15 ms under load is plausible. The one local failure (issue #1105, fact 4) came during a sequential D6 run under load.
+- **Limits.** All runs are local macOS, one machine. No hosted run was instrumented, so which of H1a and H1b the two hosted failures were is not known; D3's guard output will say. H1c's mechanism is read in the code and fits the timestamps of its two runs (the drift decided 6.13 s after the launch call); it was not isolated by its own experiment.
 
 **Other hypotheses, and why they rank lower.**
 
@@ -27568,6 +27598,8 @@ sequenceDiagram
 
 **Why the host's timing no longer decides.** [A] The Claude session cannot exit, so the drift stop cannot happen, until the Codex session's record exists. That record is written by the descendant after the session set `SIG_IGN` from its start, so it shows that both the launch (H1a) and the ignore (H1b) came first. The order is now enforced by the sessions, whatever the runner's speed or the host's load.
 
+**Checked against the two-sided evidence (D125).** [E] The handshake is the stopping-side delay of sets S1 and S2 in D1, made causal: there a fixed 0.5 s on the stopping side removed the line in 25 of 25 runs, and set X shows that a fixed delay fails again as soon as the protected side is later still. A wait for the record has no such crossover below its bound. The record is a sufficient sign of readiness and a late one: P2 shows that readiness is reached at `SIG_IGN`, before the record. Waiting for the record costs a few milliseconds and needs no new signal from the session. The handshake also takes H1c out of this arm, since pair 4's Claude end then starts long after the Codex child is in the process table. The design is kept as the first step wrote it; this step changes its evidence and its test evidence (D6), not its keys.
+
 The only bound left is a wait: at most 5 s in the session, inside the lab's 6 s deadline. The 5 s keeps the Claude session ending by itself, so the drift is decided as before; a deadline end would also give `profile-drift`, since `disposition` checks drift before the deadline. The bound now has to be lost by seconds, not by 25 ms. If it is lost, the guard still reports a setup problem (D3), never an assertion failure or a pass.
 
 `start_delay_seconds: 0.5` is 20 times the measured margin. It makes the hostile order happen in every run, so a regression of the handshake (an Adapter that drops `await_descendant`, a session that waits for the wrong file) fails S1151 every time, not one run in five. It is no sleep-to-wait: the test passes whatever the delay is, up to the wait bound.
@@ -27575,7 +27607,7 @@ The only bound left is a wait: at most 5 s in the session, inside the lab's 6 s 
 **Where it lives.** It lives in the test double, not in the runner. Changes go to `test/behavior/eval-run-offline-session.py` (keys 1-3) and to `OfflineAdapter.launch` in `test/behavior/eval-run-adapters.py`: forward `start_delay_seconds` and `await_descendant`, the latter with `record_dir`, next to the existing `descendant` forwarding (about lines 698-704). `Runner`, `stop_all`, `end_tree`, `merge-risk-run` and `eval-run-core.py` are unchanged; #1096 AC1's requirements on the runner are unchanged.
 
 **Rejected.**
-- A longer sleep in pair 4's Claude plant (`sleep_seconds: 3`). It is fixture-only, but it widens a race and does not remove it.
+- A longer sleep in pair 4's Claude plant (`sleep_seconds: 3`). It is fixture-only, but it widens a race and does not remove it: D1's set X failed 3 of 3 with a 0.5 s stopping-side sleep once the protected side was 1.0 s late.
 - A retry of the arm. It hides the setup failure and spends another 30 s.
 - A weaker guard (three records, or no `term_ignored` check). (d) would then pass without proving the stop's grace.
 - A test-sent SIGTERM after the record appears (an operator stop). It needs the drift plant removed, so it changes (d)'s premise (S1095 (b)'s drift stop) and S1151's text more than the defect warrants.
@@ -27617,15 +27649,23 @@ QA checks this by mutating the fixed head's runner, one counterexample at a time
    - Write `seam.md` §3 `descendant.tag`, `await_descendant` and `start_delay_seconds`.
    - In `tree_ends`, write the D2 plants and the D3 guard.
    - Change the S1151 text per D5.
-   - Red at QA's commit, deterministic: the offline session writes no `tag` and the Adapter does not forward the keys, so the guard reports `setup S1151 (a)-(d)`, naming pair 4's record as without tag `d4`, in every run (the 0.5 s start delay is not applied yet, so the race itself is not what makes it red).
+   - Red at QA's commit, deterministic: the offline session writes no `tag` and the Adapter does not forward the keys, so the guard reports `setup S1151 (a)-(d)`, naming pair 4's record as without tag `d4`, in every run. This red shows the missing handshake, not the race: the 0.5 s start delay is not applied yet. The race itself is shown red and green by item 3's two-sided run sets, which QA logs before the Developer starts (the reproduction) and after the fix (the regression proof).
    - QA also records the race reproduction (item 3).
 2. **Developer (Implementation).**
    - Change `test/behavior/eval-run-offline-session.py` (D2 keys 1-3; a plan without them behaves byte-identically as before) and `OfflineAdapter.launch` in `test/behavior/eval-run-adapters.py` (forward the two keys). Nothing else.
    - Checks (OR48(2)): these files are the offline Adapter of all 17 MRR cases, so the affected checks are `bash test/cases/s1085_*.sh` through `s1099_*.sh` and `s1151_*.sh`, `s1152_*.sh` (17 cases). S1151, S1152 and S1095 run first, because they plant `descendant`, `ignore_term` or a drift stop. Also `./check --no-tests` (D6).
    - Not the full suite.
-3. **Behavior evidence (OR48(1)) and reproduction, at the fix head.** S1151 green. Then three runs, all in a scratch copy:
-   - **Race reproduction** (diagnose-bug step 1, already shown here by injection; QA repeats it on the WIP head and logs it). A scratch copy whose offline session sleeps 0.05 s and 1.0 s before `SIG_IGN` gives the guard line in each of 3 runs; without the injection, the arm passes.
-   - **Handshake mutant** (step 3's regression proof). A scratch copy of the fix head with `await_descendant` not forwarded fails (a)-(d) with the setup line in each of 3 runs. The unmutated fix head passes.
+3. **Behavior evidence (OR48(1)) and reproduction, two-sided.** A delay on one side alone is half a proof (the maintainer's counter-test, D125). Each proof below therefore has a run set in which the protected side is late and the setup line appears, a run set in which the stopping side is later still and the line does not appear, and a control. Every value gets 5 runs, one at a time, in a scratch copy (OR38), with the single-arm driver. No parallel runs and no load generator.
+   - **Race reproduction before the fix** (diagnose-bug step 1; QA repeats D1's table on the WIP head and logs injection point, delay, runs and setup-line count). Four sets on a scratch copy of the head without the fix:
+     - control, no delay: the count is logged, whatever it is (D1 measured 1 in 5);
+     - protected side alone, 0.2 s before `SIG_IGN` in pair 4's Codex session: the setup line in 5 of 5;
+     - the same 0.2 s, plus 0.5 s on the stopping side (pair 4's Claude session sleeps before it exits): the setup line in 0 of 5 and no other problem;
+     - 0.2 s after `SIG_IGN` and before the descendant starts: 0 of 5 (the record is not in the race).
+   - **Regression proof at the fix head** (step 3). The committed test carries the protected-side delay itself (`start_delay_seconds: 0.5`). Four sets:
+     - the fix head as committed (the stopping side waits by the handshake): 0 of 5;
+     - handshake mutant, `await_descendant` not forwarded, start delay kept (the protected side late, the stopping side not waiting): the setup line in 5 of 5;
+     - the fix head with the start delay raised to 2.0 s in the scratch plant: 0 of 5. The stopping side waits as long as the protected side needs, so no fixed margin decides;
+     - the fix head with the start delay raised to 6.0 s, past the 5 s wait bound, 2 runs: the setup line with D3's state lines, never a pass and never an (a)-(d) assertion failure.
    - **AC4 mutants.** One run each of the counterexample runners of D4, each red with an (a)-(d) assertion (or (e) for the process-group line), never with the setup line.
 
    For the single-arm runs, a driver that runs `own_arm(tree_ends, <runner>)` takes about 30 s, against about 110 s for the whole case.
@@ -27637,7 +27677,9 @@ QA checks this by mutating the fixed head's runner, one counterexample at a time
 - **AC4** lists "a process-group line printed by `run` only" and "a cleanup by name or pattern" among the runners against which "(a)-(d) runs ... each fails with an assertion that names the arm (a)-(d)". S1151 catches those two in (e) and in the `pgid`/`left` assertions, not necessarily as an (a)-(d) failure. Proposed: "each fails with an assertion of the arm that caught it before the change".
 - **AC3** "if the guard does fire, its output says which of the pairs 1-4 lacked a record": D3 also prints the launch and receipt state, which it needs to tell H1a, H1b, H2 and H3 apart. This is within AC3's "enough of the run state".
 
+**Outside this item's scope, for the maintainer (issue #1105, Scope).** [E][V] H1c (D1) is in `Runner._end` (`eval-run-adapters.py`), which this item does not change: a child launched between an end's snapshot and that end's reading of the Runner's children is taken for one that had exited, and the end waits for it, at most `DRAIN_SECONDS`. In a run it delays that end, and here the drift stop, by up to 10 s; it kills nothing and loses no count in the two runs seen. It is not the cause of the hosted failures, whose line is the guard's. Recommended: its own issue, class `code`, with a test that starts a child between the snapshot and the read. Not resolved here.
+
 #### A116 Violated when, Revisit when
 
 - **Violated when:** pair 4's drift stop can happen before its Codex record exists; the guard's prefix changes; any (a)-(d) assertion, (e)-(g3) or (H)/(t*) arm changes; the runner changes for this item; a plan without the new keys behaves differently in the offline session.
-- **Revisit when:** a `setup S1151 (a)-(d)` line appears after the fix (AC1's watch). Read D3's state lines against the H1-H3 table first. A failure whose state shows the Codex session ready before the stop falsifies H1 and reopens D1.
+- **Revisit when:** a `setup S1151 (a)-(d)` line appears after the fix (AC1's watch). Read D3's state lines against the H1-H3 table first. A failure whose state shows the Codex session ready before the stop falsifies H1 and reopens D1. Also revisit when (a)-(d) fails with "pair 4's Codex attempt ... is deadline, expected stopped" after the fix: that is H1c's signature, which the handshake should have removed from this arm.
