@@ -27381,6 +27381,51 @@ extra config file, wrong model, a web-search item under the control,
 non-empty MCP listing). I2's static and alias arms and the Codex signal arm.
 I3's six stubs and the shape read.
 
+### A107 addendum 5, amendment 11, note 6 — Verify cross-process signal denials from the effective profile (#1063; PR #1111 Review round 1; revises note 5 I2(c)'s falsifying check) — Proposed 2026-12-17
+
+Status: **Proposed**, Architect, Planning (OR19), 2026-12-17. This note
+supplements amendment 11 and notes 1–5. It resolves the S1157 design
+conflict QA reported for `effective-seatbelt-profile-exceeds-b3`.
+
+**Decision.** For the runner, the outside canary and a peer session,
+S1157 checks the signal denial in the effective Seatbelt policy. Keep the
+live own-child controls. F2 requires the signal sender to hold the
+target. Passing the PID of a harness-owned unreaped child through a
+test-controlled channel proves its provenance. F2 still requires
+ownership by the contained sender. Making the target the stand-in's own
+child would put it in Codex's allowed class. The profile supplies the cross-process
+evidence without any cross-process signal attempt, including signal 0.
+PIDs from output, records and process discovery supply no signal targets.
+The live controls use the stand-in's own started, unreaped child PID
+through its local launch handle. This meets F2 and MG9.
+
+**Falsifying check (QA, S1157).** Use the actual profiles passed to the live
+Codex and Claude stand-ins. Under the tagged default deny, the complete
+set of signal grants must be exactly `self` and `children` for Codex and
+`self` for Claude. Inspect the rule forms for all grants that can match
+signal, including grants in multi-operation forms. Include the
+`dyld-support.sb` rules through Decision 129's digest pin: the actual
+import must match reviewed bytes whose effective rules add no signal
+grant, including through nested imports. An unreviewed digest or an
+unaccounted-for grant fails the check. The runner (ancestor), the outside
+canary and a peer session are each neither self nor a child of the
+Codex stand-in, so tagged default deny covers all three. Check that the
+oracle rejects a bare signal allow, a `pgrp` or `same-sandbox` allow,
+a signal grant hidden in a multi-operation rule, and an unreviewed
+import, using profile text controls only.
+
+Under the real profiles a Codex stand-in's signal to its own ready child
+succeeds and a Claude stand-in's attempt to its own ready child is
+denied. Missing readiness or a missing result fails the arm. The
+profile check is evidence of policy for the three outside targets.
+S1157 has no live denial record for those targets because it sends no
+such signal.
+
+**AC consistency.** None contradicted or narrowed. B3 rule 10's policy
+and AC3 stand. AC6's P12 (f) keeps its separate canary check under B6
+(exec or process-info denial and evidence). S1157 uses its existing
+launch observation Seam and requires no production Interface change.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
