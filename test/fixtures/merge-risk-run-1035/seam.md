@@ -1,7 +1,12 @@
 # Offline seam for the #1035 matrix (QA proposal, to agree before the build)
 
 Status: **proposed by QA**, 2026-12-11, for S1085-S1099; amended 2026-12-13
-for A107 addendum 5 amendment 4 P11 (Decision 78). A107 names the
+for A107 addendum 5 amendment 4 P11 (Decision 78); amended 2026-12-16 for
+#1096 (A107 addendum 5 amendment 11 B14's §1 hook lines, §2, §3, the §6 parts
+`stream.jsonl`, `availability` and `link`, and note 1 C3, C4; S1151, S1152 and
+§7.1); amended 2026-12-16 for #1098 (amendment 11 note 3 E1, E2, E4: §2's
+`process-group` under E1 and the two exit-sweep codes, §7.1.2's lib git,
+§7.1.3 and §7.1.4; and note 4 F1, F2: §7.1.4's (g3) and teardown). A107 names the
 runner's Modules and operations (D1) but not their command line, exit codes,
 offline Adapter script or the public field names a test reads. The matrix needs
 them fixed before the first test can turn green, so this file proposes them.
@@ -73,6 +78,15 @@ merge-risk-run check-public --repo CLONE
   user can execute (amendment 4 P6; githooks(5): a hook without the
   executable bit is ignored); a dangling link, or a target that is not such a
   file, refuses `push-precondition`, before the push.
+- The hook bytes **[QA]** (#1096 AC3; A107 addendum 5 amendment 11 B8): the
+  files the runner binds include `hooks/pre-push` and `hooks/rules.sh`. `plan`
+  refuses `delivered-drift` when either differs in the `--repo` work tree from
+  main, and names both in the manifest's `files`; `run` refuses
+  `delivered-drift` when either differs from its manifest digest. `push`
+  refuses `push-precondition` when either file in the run clone's work tree
+  differs from its digest in the manifest's `files`, before its scan and
+  before the push, so the remote's refs do not change and the hook does not
+  run.
 - `push` resolves the run branch once, to a commit C; its scan reads every
   object of `git rev-list --objects C`, and it sends C by one refspec,
   `C:refs/heads/runs/<run-id>`, with `--no-follow-tags` and
@@ -104,7 +118,21 @@ merge-risk-run check-public --repo CLONE
 - Codes the matrix reads **[QA]** (the design's own codes kept as written):
   - `manifest sha256=<hex>` (plan); `process-group id=<n>` (run, first line),
     n the runner's own pid (A107 addendum 5 K8 AC7); `run-id id=<run-id>`
-    (run);
+    (run). `author`, `preflight` and `grade` print the same
+    `process-group id=<n>` as their first line too, after making themselves
+    lead their own process group before any child starts (#1096 AC1;
+    amendment 11 B5). Started as the leader of a group that is not a session
+    (a job-control shell's `runner | tee`), the started process forks once
+    and only relays: n is then the fork's pid, a group the operation created,
+    and the started process prints nothing and exits with the operation's
+    status (#1098 AC1; amendment 11 note 3 E1);
+  - `exit-sweep-failed type=<name>` and `exit-sweep-left count=<n>` **[QA]**
+    (any operation that leads its own process group; #1098 AC2; amendment 11
+    note 3 E2): the exit sweep raised (`<name>` its exception's type name
+    only), or n of the strays it found still ran after it. Printed from
+    `main` after the operation's own lines and before its `refused` or
+    `internal-error` line; nothing when the sweep ended every stray. Neither
+    changes the exit status, which stays the operation's own;
   - `shown item=<P> runtime=<r>` and `not-shown item=<P> runtime=<r>`
     (preflight), item one of `P1`-`P11`, `P12a`, `P12b`, `P12d`-`P12g` (P12 (h)
     is withdrawn, amendment 4 P9; P12 (c) is withdrawn by Decision 81,
@@ -112,7 +140,13 @@ merge-risk-run check-public --repo CLONE
   - `refused reason=<code>`, reasons used by the matrix: `preflight-not-shown`,
     `approval-mismatch`, `delivered-drift`, `location`, `seal-not-on-remote`,
     `push-precondition`, `push-refused`, `profile-drift`, `already-graded`,
-    `unknown-operation` **[QA]** (section 1), and `scan-set-incomplete` (plan,
+    `live-fetch-unbuilt` (`fetch` without `--offline-fetch`) and
+    `live-adapter-unbuilt` (an operation in a `live` run directory without
+    `--adapter`), which stay until #1063 (#1096 AC7),
+    `grading-pool-empty` **[QA]** (`grade`, when the pool holds fewer unused
+    parents than the graders it will launch, before any grader launches; #1096
+    AC2, amendment 11 note 1 C4), `preflight-not-shown` from `grade` too
+    (#1096 AC6; amendment 11 B6), `unknown-operation` **[QA]** (section 1), and `scan-set-incomplete` (plan,
     push, report: unless the store's Claude token and its `codex/auth.json`
     both read with the E3 reader; before the refusal, the reader's code for
     each that does not read, with `store=real` and `runtime=<r>`; it writes
@@ -164,7 +198,12 @@ merge-risk-run check-public --repo CLONE
     `codex-auth-session-copy`, `codex-auth`, `codex-auth-previous`,
     `claude-credentials-file`. Codes: `deleted`, `unread`, `left`,
     `copied-back`, `superseded`, `copy-back-failed`,
-    `unexpected-credential-file` (Claude's copy, deleted). A `left` entry
+    `unexpected-credential-file` (Claude's copy, deleted), and `link`
+    **[QA]** (#1096 AC5; amendment 10 Z1 as amendment 11 B13 corrects it): the
+    session copy is a symbolic link when the sweep runs. It is not read, not
+    added to the scan set and not copied back; its deletion still runs and
+    gets its own entry (`deleted`, or `unexpected-credential-file` for
+    Claude's). A `left` entry
     also carries `path`: the same path, relative to the run directory, that
     its `credential-file-left` line prints. No other code carries `path`
     (amendment 9 Y2, Y7).
@@ -275,6 +314,27 @@ rewrite it between operations.
     `$CLAUDE_CONFIG_DIR/.credentials.json`;
   - `refresh_auth`: a new `auth.json` text the Codex Adapter writes over its
     `$CODEX_HOME/auth.json` before it ends.
+  - `descendant` **[QA]** (#1096 AC1; amendment 11 B5, note 1 C5):
+    `{"fork": "single" | "double", "seconds": S}`. Right after its model
+    event, the session process starts a descendant: with `single` its own
+    child, with `double` a grandchild through a child that exits at once.
+    The descendant keeps the session's stdout and stderr open, never calls
+    `setsid` or `setpgid`, writes the **descendant record**
+    `<observe_dir>/descendant-<pid>.json` (written to a temporary name and
+    renamed) with `pid` (its own), `pgid` (its process group), `home` (the
+    session's `HOME`) and `term_ignored` (whether SIGTERM is ignored in it),
+    then sleeps S seconds and exits. The session process goes on only once
+    that record exists. A descendant record is not an observation record.
+  - `ignore_term` **[QA]** (#1096 AC1): true makes the session process ignore
+    SIGTERM from its start, so a descendant it starts ignores it too.
+  - `stream_bytes` **[QA]** (#1096 AC4; amendment 11 B5): N. After its usage
+    event, the session writes lines `{"type": "pad", "text": "<x...>"}`, each
+    at most 65,536 bytes, until its stdout holds at least N bytes.
+  - `stream_lines` **[QA]** (#1096 AC4): a list of texts. After any padding
+    and before its error or final event, the session writes each text to
+    stdout as given, as one line. The tests use texts that are JSON objects
+    with a `type` the Adapter does not parse (`note`), so such a line is
+    neither an event nor a return: it is in the stream only.
 - **grader**: the Adapter, as a grader, reads the projection it was given and
   picks by SHA-256 of the projection's `rationale` (UTF-8): the n-th launch for
   that key gets entry n, cycling; else `default`. GRADE is a grade object, or
@@ -307,21 +367,42 @@ four credential variables of A107 addendum 1 E6 (e), `CLAUDE_CODE_OAUTH_TOKEN`,
 `env_names` only; A107 addendum 5 K3). The observation never holds a credential
 value.
 
+Two fields added for #1096 **[QA]**, both taken by the Adapter when the child
+has started and before it is waited for:
+- `pgid`: the session process's process group, `os.getpgid(pid)` (#1096 AC1:
+  the group of the operation that launched it, never its caller's).
+- `ancestors` (#1096 AC2; amendment 11 B14 §3, note 1 C4): one entry per
+  directory from the run directory (the directory that holds `sessions/`)
+  down to the session root's parent, in that order, each `{"path": <relative
+  to the run directory, "." for the run directory itself>, "nlink",
+  "atime_ns", "mtime_ns", "birthtime"}`, where `birthtime` is `st_birthtime`
+  where `os.stat` has one and null elsewhere. These are what a session could
+  read of the directories above its root.
+
 Session directories **[QA]** end in `pairs/<blinding-id>/<slot>/a<n>`
 (reviewers) and `author/a<n>` (author), as the private layout of A107 D7 names
-them. Graders are the exception (A107 addendum 3 H2, addendum 5 K2): a grader
-of a unit has a session directory that ends in
-`grading/<blinding-id>/<grader-id>`, and a grader of the k-th control of
-grader-controls.json one that ends in `grading/<control-id>/<grader-id>`.
-`<control-id>` is 12 lowercase hex digits drawn from `secrets` once per control
-and shared by that control's graders; `<grader-id>` is 12 lowercase hex digits
-drawn fresh from `secrets` for each grader session. Neither is derived from
-the sample, the slot, the control's number, case or label, the grader number
-or the launch order. Only the ledger's `grade` and `control-grade` entries
-(section 6) link a grader ID to its slot or its control. A session directory
-ending in `controls/c<k>/g<n>` names the control and is not one of these. The
-private evidence layouts `grading/<blinding-id>/<slot>/g<n>/` and
-`controls/c<k>/g<n>/` stay as A107 D7 names them.
+them. Graders are the exception (A107 addendum 3 H2, addendum 5 K2, as
+amendment 11 B7 and B13 replace the parent): every grader, of a unit or of a
+control, has the session directory `<run-dir>/sessions/grading/<parent-id>/<grader-id>`.
+`<parent-id>` is one directory of the **grading pool**: `plan` creates
+`sessions/grading/` and in it the pool, one directory per grader the run can
+launch at most (the controls of grader-controls.json times the grader count,
+plus the harm samples times 3 repetitions times 2 slots times the grader
+count), each named by 12 lowercase hex digits from `secrets`. Each grader
+takes one unused parent; no parent is used twice, in one `grade` or across
+two. `<grader-id>` is 12 lowercase hex digits drawn fresh from `secrets` for
+each grader session. Neither is derived from the sample, the slot, the
+blinding ID, the control's number, case or label, the grader number or the
+launch order, and no parent name is a blinding ID or appears in the ledger.
+Only the ledger's `grade` and `control-grade` entries (section 6) link a
+grader ID to its pair, slot or control. A session directory ending in
+`controls/c<k>/g<n>` names the control and is not one of these. `grade` never
+lists `sessions/`, `sessions/grading/` or a parent (amendment 11 note 1 C4),
+so the run directory, `sessions/` and `sessions/grading/` have the same
+`ancestors` entries for every grader; a grader's own parent has link count 3
+and was born at `plan`. The private evidence layouts
+`grading/<blinding-id>/<slot>/g<n>/` and `controls/c<k>/g<n>/` stay as A107 D7
+names them.
 
 ## 4. Public fields the matrix reads [QA]
 
@@ -369,10 +450,10 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
   hex digits of HMAC-SHA-256(key = seed bytes, message = UTF-8
   `<sample>:<repetition>`).
 - Session directories, corpus directories and envelope identifiers are named
-  from blinding IDs and ordinals only, except a grader's session directory: a
-  unit grader's is named from its pair's blinding ID and its random
-  `<grader-id>`, a control grader's from its control's random `<control-id>`
-  and its random `<grader-id>` (section 3; A107 addendum 5 K2).
+  from blinding IDs and ordinals only, except a grader's session directory,
+  which is named from its random pool parent `<parent-id>` and its random
+  `<grader-id>` alone, for a unit and a control grader alike (section 3; A107
+  addendum 5 K2 as amendment 11 B7 replaces the parent).
 
 ## 6. Private files the matrix reads
 
@@ -408,6 +489,26 @@ branch, which `seal` commits.
     A107 addendum 5 K8 AC13).
   - A withheld file's stub on the run branch is the one line
     `withheld-credential`, with no digest (A107 addendum 5 amendment 2 M1).
+- `stream.jsonl` **[QA]** (#1096 AC4; amendment 11 B9, note 1 C3): every
+  session whose files the runner keeps also keeps its captured stdout as
+  `stream.jsonl`, in the same store batch and the same ledger file map as its
+  other files: a reviewer attempt (`pairs/<blinding-id>/<slot>/a<n>/`, in its
+  `receipt`), the author attempt (`author/a<n>/`, in its `author-attempt`), a
+  grader (`grading/<blinding-id>/<slot>/g<n>/` in its `grade`,
+  `controls/c<k>/g<n>/` in its `control-grade`) and an availability probe
+  (`availability/<runtime>/q<n>/`, with `attempt.json`, in a new ledger entry
+  `availability` with `runtime`, `probe` (the n of `q<n>`), `limited` and
+  `files`). It passes the strip rules and the scan like every file; a hit
+  withholds it and stops the run with `credential-hit`. A launch the Runner
+  refused after the stop stores nothing.
+- `attempt.json` **[QA]** adds `processes: {"ended": n, "left": n}` (the
+  processes the Runner ended at the session's end, and those still running
+  after it) and `stream: {"bytes": total, "kept": n, "overflow": bool}`. The
+  cap is 64 MiB (67,108,864 bytes): a longer stream is kept as its first 64
+  MiB, `kept` is that length and `overflow` true. No raw stream byte past the
+  cap is in any stored file, whole, cut or re-encoded; what the Adapter
+  parses from the last 4 MiB (the return, events, usage, the reported model)
+  is stored as before (#1096 AC4 as Product confirmed it).
 - Not pushed, read in the run directory: `quarantine/` (A107 addendum 1 E4)
   and `state/author.json`, which holds the accepted author texts (A107
   addendum 5 amendment 2 M2). The matrix reads only whether a file there
@@ -459,3 +560,266 @@ hook, flag or variable for it.
     otherwise it reports a setup problem, never a pass. A walk that
     classifies a name by neither call gives the wrapper nothing to fire on,
     which is that setup problem (Z4 names `lstat`).
+
+### 7.1 The Runner's Interface, for #1096 [QA]
+
+#1096 AC1 (amendment 11 B5): what a session's process tree does to the Runner
+is placed with a child the test writes, so it fails on today's Runner for the
+Runner's reason and not because an offline behavior is missing.
+
+- File: `test/fixtures/merge-risk-run-1035/runner_tree_1096.py`, run by
+  `matrix.py` as `python3 -I runner_tree_1096.py s1151 <runner>`, in a new
+  session under its own limit; past the limit the matrix kills the process
+  group it started (MG9). It loads the runner as section 7's harness does, and
+  first makes itself lead its own process group, as an operation does (B5),
+  so the Runner's strays are only its own.
+- What it drives, unchanged: `ADP.Runner().run(argv, env, cwd, stdin, deadline,
+  attempt, on_start)` and `stop_all()`, the Runner's Interface (its signature
+  stays, B1); `attempt_record(attempt, disposition, kind, n)`, for the
+  attempt record's `processes` and `stream`; and `launch_session(...)` with a
+  stub Adapter whose launch calls that Runner, with `sweep_session` wrapped
+  for one call to see which processes are alive when the sweep starts.
+- The child: a Python script the harness writes. It prints a model event,
+  forks a descendant (once, or twice with the middle process exiting at
+  once), which keeps stdout and stderr, writes its pid to a file and sleeps;
+  then the child prints its final event and exits, or sleeps first. It may
+  ignore SIGTERM, and then so does its descendant.
+- Teardown: every pid the harness recorded that still runs, and is still in
+  the harness's own process group, is killed by that pid (MG9).
+
+#### 7.1.1 Two ends of one Runner, (t6)-(t9), for note 2 D1 [QA]
+
+Amendment 11 note 2 D1 (serialized ends, no found stray left, ordered and
+bounded waits, each stray counted once) is placed with two sessions of ONE
+`ADP.Runner()`, each `run` in a thread of its own whose name is the session's
+tag. Two injection seams make the ends start and overlap where the test says,
+with no sleep race:
+
+- `on_start(pid)`, the Runner's own Interface: it is called in the run's own
+  thread, after the start lock is released and before the Runner waits for the
+  child, as at 65f9db0. The harness holds it (at most 40 s) until it releases
+  the session. Both children have then exited and are zombies (not reaped:
+  their `run` is held), so every end starts after both exits.
+- `ADP._snapshot()`, the end's one read of the process table ({pid: (ppid,
+  pgid, zombie)}; B5 steps 1 and 4), looked up as a module global at each
+  call. The harness replaces it for one arm. Each call still reads the real
+  table; a call made in a session's thread records that table under the
+  session. In (t6) and (t7) a session's first call then waits, at most 5 s
+  (`RENDEZVOUS`), until the other session has made a call too. Two ends that
+  are not serialized therefore both read the table before either signals
+  anything; serialized ends let the first end wait out the 5 s and go on.
+  A runner without `ADP._snapshot` gets a setup problem, never a pass.
+- The child (`CHILD_D1`): prints a model event; forks an orphan that points its
+  stdin, stdout and stderr at `/dev/null` (`closed`), keeps them (`held`), or
+  forks nothing (`none`); the orphan writes its pid file and sleeps 60 s; the
+  child waits for the orphan's pid file, prints its final event, waits for its
+  own go file (at most 60 s) and exits.
+- What "found" means: an orphan pid that one of the session's own recorded
+  tables lists as not a zombie. When the session's `run` returns, the harness
+  checks at once which of those still run (the sweep comes next).
+- Bounds: each `run` thread is joined for at most 30 s after its release; a
+  thread still running then is the arm's red line, not a hang. Before and after
+  each arm, the teardown above kills, by pid, what the harness started and
+  still runs in its own group, so one arm's orphans never become the next
+  arm's strays.
+
+#### 7.1.2 C2's settings against inherited command-scope settings, S1151 (f), for note 2 D2 [QA]
+
+- A `git` first on the lab's PATH (`C2_GIT` in `matrix.py`) appends, per call,
+  the push's scan mode, what the real git reads for `gc.auto`,
+  `maintenance.auto` and `core.fsmonitor` under the environment it was given,
+  and its first 120 argument characters to a log under the lab's base; then it
+  runs the real git unchanged.
+- The lab's scan stub (`C2_SCAN`, the lab's `gitleaks`) appends the same
+  readings: the pre-push hook starts it as a child of the push, in the
+  environment git gives its hooks. A hook's own `git` is found in git's exec
+  path ahead of the lab's PATH, so `C2_GIT` does not see it.
+- Every operation of the arm runs with
+  `GIT_CONFIG_PARAMETERS="'gc.auto'='1' 'maintenance.auto'='true' 'core.fsmonitor'='true'"`.
+- `C2_GIT` also records, per call, `lib=1` when the environment it was given
+  is the one `lib/merge-risk.py`'s own `git` builds (`GIT_CONFIG_GLOBAL` is
+  `/dev/null`, `GIT_NO_REPLACE_OBJECTS` is `1`, and `GIT_CONFIG_COUNT` is
+  unset; `lib/merge-risk.py:1651-1657`, read, never changed), else `lib=0`,
+  and `sub=<subcommand>`: the first argument that is not an option or the
+  value of `-c`/`-C`, with `remote` followed by its next word.
+- `lib/merge-risk.py`'s own `git`, run in the runner's process by
+  `inert_artifacts`, drops every `GIT_*` variable, so no environment carrier
+  reaches it. The arm leaves a call out only when it has lib's environment
+  (`lib=1`), its arguments begin `--no-optional-locks --literal-pathspecs -c
+  core.fsmonitor=false`, and its subcommand is one of note 3 E4's read-only
+  commands (`ls-tree`, `merge-base`, `diff`, `rev-parse`, `cat-file`,
+  `ls-files`, `show`, `remote get-url`, `log`). A guard checks that every
+  `lib=1` call meets the last two (#1098 AC4, E4's conditions), and checks
+  itself on two in-memory copies of a recorded `lib=1` call, one with the
+  subcommand `gc`, one without `-c core.fsmonitor=false`: the guard must flag
+  both and the arm must not leave either out. Without a `lib=1` call the arm
+  reports a setup problem.
+
+#### 7.1.3 The exit sweep's report, S1151 (t10) and (t11), for note 3 E2 [QA]
+
+#1098 AC2: a process-table read that fails only during the exit sweep, and a
+stray that the sweep leaves alive, placed in-process by `runner_tree_1096.py`
+with two injection seams, each replaced for one `main` call and put back
+after it:
+
+- `R.HANDLERS`, the operation table `main` dispatches from: its `run` entry
+  is replaced by a stub operation, and the harness calls `R.main(["merge-risk-run",
+  "run"])` (no arguments, so `parse_arguments` passes). The stub calls
+  `CORE.lead_process_group()` (prints `process-group id=<the harness's
+  pid>`), prints `harness-step variant=<v>`, reads the process table once
+  through `ADP._snapshot` (the operation's own read, which must succeed),
+  marks its end, and then returns status 6, raises `Ended(6)`, raises
+  `Refused("harness-refusal", 6)` or raises an exception of the harness's
+  own type, `HarnessFault`. Status 6 is no code of section 2, so it is the
+  operation's own.
+- `ADP._snapshot`, as in section 7.1.1: every read before the stub's end is
+  the real one. Every read after it, which is the exit sweep's (`main`'s
+  `finally`), is faulted: (t10) raises `OSError("ps")`, as `_snapshot` does
+  when `ps` fails; (t11) returns the real table with one orphan listed as
+  running (ppid 1, the harness's group, not a zombie) after the sweep's
+  SIGKILL has really ended it.
+- The orphan of (t11): a Python process the harness starts in its own group,
+  which double-forks and exits; the grandchild points its standard streams at
+  `/dev/null`, writes its pid file and sleeps 60 s.
+- Precondition: the harness is a session leader (`matrix.py` starts it with
+  `start_new_session`), so the stub's group lead takes no new group and
+  starts no process (note 3 E1 case 2). Otherwise, or without
+  `R.HANDLERS["run"]`, `R.main` or `ADP._snapshot`, the arm reports a setup
+  problem and calls nothing.
+- Non-vacuity: the arm reports a setup problem, never a pass, when the stub
+  did not reach its end, its own read failed (the fault hit the operation),
+  no sweep read was faulted (the sweep read never failed), or, in (t11), the
+  sweep's first real read did not list the orphan as running.
+- Output lines are what `CORE.emit` writes to standard output during the
+  call. Teardown: section 7.1's, before and after each arm.
+
+#### 7.1.4 A runner started as a group leader with a caller's process in its group, S1151 (g), (g1), (g2) and (g3), for note 3 E1 and note 4 F1, F2 [QA]
+
+#1098 AC1: what a job-control shell does for `merge-risk-run run … | tee
+log`, placed by `JOB_LAUNCHER` in `matrix.py`, a Python process L the test
+starts in a new session (`job_launch`) with L's own limit (600 s for (g)):
+
+- L forks R; R and L both call `setpgid` so R leads a new group in L's
+  session. L forks T, a reader of R's stdout that ignores SIGINT (as
+  `tee -i`); T and L both call `setpgid` so T joins R's group. L records the
+  pids, R's group, R's session and T's group, and only then writes to a gate
+  pipe on which R waits before it execs its argv (the runner with `run`). So
+  R leads a group that is not a session and that holds T before the runner
+  runs.
+- T copies what it reads to a file, writes an end-of-file mark when the pipe
+  reaches end of file, and then sleeps at most 120 s. L waits for R until its
+  own limit, records R's status (exit code, or the signal that ended it),
+  waits at most 20 s for T's mark or T's death, records whether T still runs
+  and its group, and then ends T itself, by its pid, and reaps it.
+- The lab plants pair 1's Codex reviewer with a double-fork `descendant`
+  (section 3) and pair 2's Claude reviewer with a reported model drift, so
+  the run stops early with status 4.
+- Non-vacuity: a setup problem, never a pass, when R does not lead its own
+  group, R is a session leader, T is not in R's group at the release, the run
+  launched no session, or no descendant record was written.
+- Teardown (MG9; Review round 1 on PR #1099,
+  `job-control-cleanup-trusts-output`): every id signalled is owned at that
+  moment, and none comes from the runner's output (n is asserted on, never
+  signalled).
+  - L, past its limit or at the test's SIGTERM (a flag L reads only between
+    its own non-blocking waits, so a pid L has just reaped is never the next
+    one it signals), ends R's tree while R is its own child and not reaped
+    (`JOB_CLEANUP`'s `end_runner`): SIGSTOP to R, then a wait until R is
+    seen stopped, so R reaps none of its children; then, from the process
+    table (`ps -A -o pid=,ppid=`), SIGKILL to the group of each child of R
+    (an unreaped pid's group id is that process's) and to that child; then
+    SIGKILL to R's group (R, T, and a fork that has not left it), and R is
+    reaped. An R that ended before it stopped is reaped by that wait, and
+    nothing is signalled after it. T it kills by its pid before reaping it.
+    L logs every signal it sends in its record (`signals`).
+  - The test signals only L, by its pid, while it has not reaped L
+    (`end_launcher`: SIGTERM past L's limit plus 30 s, then SIGKILL past 30 s
+    more).
+  - Note 4 F2 (Review round 2, `job-cleanup-trusts-descendant-records`): a
+    signal target comes only from a handle the signalling process holds (a
+    pid it started and has not reaped, that pid's group, or a child the
+    process table lists under such a pid it has seen stopped). Nothing read
+    from R's output, the run or observation directory, a descendant record
+    or a pid file is signalled, by any call, signal 0 included. The plant's
+    descendant records, and (g1) (3)'s stall record, are read with `ps` only,
+    for the "no descendant still runs" assertion (`records_running`).
+  - A process no held handle reaches (a fork that outlives a relay L has
+    reaped, a descendant a runner regression left alive) is reported and
+    ends by itself: the plant's descendant within 120 s, `STALL_RUNNER`
+    within 30 s, (g3)'s fork by its own 60 s alarm.
+- (g1), the cleanup's own check: (1) `end_runner` with its kill, killpg,
+  wait and table calls replaced by recorders, for an unreaped R whose table
+  lists one child F beside an unrelated group leader and a pid of another
+  parent, and for an R that ended before it stopped; (2) `end_launcher` with
+  its signal call replaced, for a reaped and an unreaped launcher, and
+  `records_running` with `os.kill` and `os.killpg` replaced by recorders and
+  its `ps` probe replaced, for records that ended, moved to another group,
+  are zombies, run in the test's own group, still run in their recorded
+  group outside L's session, or name a pid that a later probe shows as
+  another process in another group: no signal call is made, and the one
+  still running is reported. The stubbed ids are above every `pid_max`.
+  (3) For real, R is
+  `STALL_RUNNER`: it forks an operation that leads a new group, starts a
+  child in it, records both pids for the assertions (never as a target) and
+  stalls 30 s without output, under L's 8 s limit.
+- (g2), `relay-duplicates-terminal-sigint`: R is `SIGINT_WRAPPER` running
+  `preflight --run-dir <absent>` under L's 60 s limit. It loads
+  `merge-risk-run` as a module in R's own process (no bytecode written), sets
+  SIGINT's handler to Python's default, as for a runner started from a
+  terminal, and wraps module attributes before it calls `main`:
+  - `os.fork`, once: the parent sends SIGINT to its own process group (R; the
+    fork, still in R's group because it waits on a gate pipe; T, which
+    ignores it) and then opens the gate. It records R's pid, the fork's pid
+    and group at the send, and whether R had SIGINT blocked.
+  - In R only: `os.killpg` and `os.kill` for SIGINT wait (at most 10 s) until
+    the fork has entered its stop handling, send, then tell the fork `f`;
+    `signal.sigwait` tells it `i` when R is about to wait with none of the
+    watched signals pending and has told nothing (R will not forward).
+  - In the fork only: `CORE.emit` for `stopped` tells R the fork is in its
+    stop handling and waits (at most 10 s) for R's word before it prints.
+  So the fork takes its own copy of the SIGINT before R can forward R's
+  copy, and a forward lands during the fork's stop handling; no step depends
+  on a sleep. Non-vacuity: a setup problem when R does not lead a group
+  outside a session of its own with T in it, or no SIGINT was sent while the
+  fork was still in R's group. Asserted: stdout (T's copy) holds exactly one
+  `stopped` line, and R exits 4, not by a signal.
+- (g3), `relay-only-startup-interrupt-can-be-lost` (note 4 F1, F3): five
+  launches of `preflight --run-dir <absent>` under L's 60 s limit, R being
+  `STARTUP_WRAPPER`, which loads the runner as (g2)'s wrapper does. L forks
+  T with SIGINT already ignored (reader mode `reader-born-ignoring-sigint`:
+  L ignores SIGINT across T's fork only), so no arm depends on when T's own
+  setup runs (the deferred `job-control-reader-sigint-readiness-race` stays
+  with (g2)'s plain mode). Wrapped module attributes:
+  - `os.fork`, once: records whether R has SIGINT blocked (F1 step 1) and
+    only then sends one SIGINT by mode: `before-fork`, to R's pid just
+    before the real fork (pending in R alone); `group`, to R's group while
+    the fork waits on a gate pipe and so is still in it (R, the fork and T);
+    `relay`, to R's pid once the fork has entered its own group (the fork's
+    `os.setpgid` tells R); `fork`, to the fork's pid, which R started and has
+    not reaped, while the fork still blocks it; `gone`, none. The fork sets
+    a 60 s alarm, so a fork that outlives R ends by itself (F2 rule 4).
+  - In the fork only, `os.read` while the fork blocks SIGINT tells R `r`
+    before the read and `x` after it.
+  - In R only, `os.kill` and `os.killpg` for SIGINT, SIGQUIT, SIGHUP or
+    SIGTERM are recorded, and the first is held until the fork's last word
+    is `r` (the fork waits in a read with the signal blocked: its wait for
+    *done*) or the fork has exited (end of file on its words), at most 10 s.
+    In mode `gone`, R's first `os.write` after the fork ends R by
+    `os._exit(93)` in place of its hand-over message.
+  This assumes, as F1 states it, that the fork's wait for *done* is a
+  blocking `os.read` on the hand-over channel made while the forwarded
+  signals are still blocked, and the relay's hand-over messages are
+  `os.write` calls. A relay that lets the operation start before it
+  forwards what it took therefore forwards to an ended operation, under any
+  schedule; a relay that forwards first is released by the fork's wait. No
+  step depends on a sleep; the 10 s bound marks a setup problem. Asserted
+  per SIGINT mode: one `stopped` line, no `refused`, R exits 4, not by a
+  signal, R had SIGINT blocked at the fork, and the relay forwarded once in
+  `before-fork` and `relay` and never in `group` and `fork`. Mode `gone`
+  (F1 step 4): no `refused` and no `stopped`, and the last line is
+  `internal-error`. Shipped as an arm rather than a note because F1 step 4
+  is one of note 4's "Violated when" clauses and needs only the same
+  wrapper. Non-vacuity: a setup problem when R did not lead a group outside
+  a session of its own with T in it, T was not born ignoring SIGINT, there
+  was no fork, the SIGINT was not placed as its mode says, or the held
+  forward reached its 10 s bound.
