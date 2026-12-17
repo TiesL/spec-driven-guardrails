@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1133 — the view of a repository honours the ignore rules and the attributes of that repository's own git directory, info/exclude and info/attributes, and nothing else under info: a file that only info/exclude ignores gives no dirty reason for a recorded clone, an unrecorded clone and a role clone, a file that nothing ignores still does, info/exclude as a link and info as a link are not honoured, a regular info/attributes file is, and a filter that it selects runs no program (#1065 review round 3; A108 addendum 4 Q5, rule U; addendum 6 Y2a)
+# S1133 — the view of a repository honours the ignore rules and the attributes of that repository's own git directory, info/exclude and info/attributes, and nothing else under info: a file that only info/exclude ignores gives no dirty reason for a recorded clone, an unrecorded clone and a role clone, a file that nothing ignores still does, info/exclude as a link and info as a link are not honoured, and then the account's global ignore file does not hide an untracked file that a negation in that info/exclude shows (a view names no ignore file below an info/exclude that it does not carry exactly), a regular info/attributes file is honoured, and a filter that it selects runs no program (#1065 review round 3; A108 addendum 4 Q5, rule U; addendum 6 Y2a; addendum 8 amendment 5 J38-J45 and review round 12 finding `cleanup-omitted-info-exclude-negation-hides-untracked-work`)
 # Covers: F89, F90
 #
 # The finding: a clone that its owner's `git status --porcelain` reads clean (the live pipeline clone keeps `out/` in .git/info/exclude) reads
@@ -8,7 +8,7 @@
 # shape is not copied, which errs toward keep; nothing else under `info` is copied; the clone's own core.excludesFile does not cross (S1113 arm 7).
 # A108 addendum 6 Y2a (Decision 100 = B) extends rule U to <git dir>/info/attributes, by the same shape test: it has the highest precedence of the
 # attribute sources, so a view without it converts (or does not convert) a file where the account's own git does not (S1134 Red 5 holds the verdicts).
-# One world, one run (the shim logs what each view held under its info directory):
+# One world, one run (the shim logs what each view held under its info directory; the Neg arms at the end are a second world and a second run):
 #   - recorded clones: ignored only by info/exclude (the patterns `out/` and a file name, with files in out/ and out/deep/) -> due; the same files
 #     without the patterns -> dirty; the patterns and one more untracked file that nothing ignores -> dirty; a holder whose role clone has its
 #     own info/exclude -> due, and without it -> role-clone:dirty;
@@ -24,6 +24,22 @@
 #     holds one more entry, extra-note, so that a copy of the whole directory is caught).
 # Green by design at the base head: every arm except the three that need the copy of info/exclude (the recorded clone, the holder, the unrecorded
 # clone) and arm 8, which needs the copy of info/attributes.
+#
+# Neg arms (A108 addendum 8 amendment 5 J38-J45, rule Z point 6 (a); Review round 12 finding `cleanup-omitted-info-exclude-negation-hides-untracked-work`, class design; red means red at c9a3ccf,
+# the application code is unchanged since 9f857f5; no scenario ID is new, J45). git reads its ignore layers from the top: the .gitignore files, then <git dir>/info/exclude, then the file that
+# core.excludesFile names. The first layer that holds a matching pattern decides, and a negation `!` is a match: an info/exclude that holds `!/scratch.md` shows scratch.md as untracked where the
+# account's global ignore file holds `/scratch.md`. A view that does not carry that info/exclude (a link at info or at info/exclude is never copied, rule U) and still names the account's global file
+# hides the file: a false `due` for untracked content that the owner's git shows. Point 6 (a): the view's ignore order is a top segment of the account's, so where info/exclude is not carried
+# exactly (copied, or no entry at all at info or at info/exclude) the view's excludesFile is the empty file too. A second run, in the world of an account of its own (a home whose .gitconfig names
+# an exact absolute core.excludesFile that holds `/scratch.md`, a closed system file), and one recorded clone each, otherwise due, with an untracked scratch.md. The premise of every arm is the
+# account's own `git status --porcelain` in its clone (`?? scratch.md`, or nothing), a failure (`premise broken`) when it is not so:
+#   - Neg 1, red: (a) info is a link to a directory whose exclude holds `!/scratch.md`; (b) info is a real directory and info/exclude is a link to a file that holds it. Premise `?? scratch.md`,
+#     expected `keep ... dirty` (due at c9a3ccf: the view holds the global file beside the info/exclude that it did not copy);
+#   - Neg 2, controls, green now (each name says so): (a) a real info with no exclude entry (premise nothing, due: an absent layer is exact, and the global file still crosses); (b) a regular
+#     info/exclude that holds the negation (premise `?? scratch.md`, `keep ... dirty`: it is copied); (c) a regular info/exclude without it, `out/` (premise nothing, due); and, beyond J45, (d) no
+#     entry at all at info (premise nothing, due: J45 names it a trap for the Developer, an absent info keeps the global file).
+# U6 and U7 above stay `keep ... dirty` (J45 item 3). Not asserted: a pipe, a device or a directory at info/exclude (Neg 1's two links and Neg 2 (a) pin point 6 (a)), a dangling link (the safe
+# direction either way), the precedence of info/exclude against the .gitignore files or the command line, and the advice.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -160,6 +176,66 @@ views="$(awk -F'\t' -v leak="$LEAK" 'index($1, leak "/") == 1' "$FIX/git-view.tx
 extra="$(rr_view_info_extra "$LEAK" attributes)"
 [ -z "$extra" ] || fail "S1133 — a view held more than info/exclude and info/attributes under info (the witness lists each: <git dir>:<name>): $(printf '%s\n' "$extra" | head -n 3 | tr '\n' ' ')"
 
+# --- Neg: the account's global ignore file beside an info/exclude that the view cannot carry (A108 addendum 8 amendment 5 J39 point 6 (a), J45; the header has the rule) ----------------------------------
+# A second world and a second run. The reporter and the premises share one account: a home whose .gitconfig names an exact absolute core.excludesFile that holds `/scratch.md`, and a closed system file
+# (GIT_CONFIG_SYSTEM=/dev/null and no system attributes, as S1135 has it), so that nothing of the host's configuration reaches an arm. Each clone is a recorded clone of a merged item, otherwise due, with an
+# untracked scratch.md; its premise is the account's own git status, printed and checked after the run (a failure with `premise broken` when it is not what the arm needs).
+NG_HOME="$W/acct-neg"; NG_DIR="$W/neg"; NSC="$W/scan-neg"; mkdir -p "$NG_HOME" "$NG_DIR" "$NSC"
+printf '/scratch.md\n' > "$NG_HOME/global-ignore"
+"$G" config --file "$NG_HOME/.gitconfig" core.excludesFile "$NG_HOME/global-ignore" || fail "S1133 — the fixture could not write core.excludesFile into the configuration of the account of the Neg run"
+neg_status() { # clone -> what the account's own `git status --porcelain` prints in the clone, in the account of this run (its home, a closed system file), without an optional lock
+  env HOME="$NG_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0 GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1 "$G" -C "$1" status --porcelain --untracked-files=normal --ignore-submodules=all 2>&1
+}
+neg_flat() { printf '%s' "${1:-<nothing>}" | tr '\n' '|'; }   # a status on one line
+neg_prem() { # arm clone want -> the premise line; status 1 and a failure (premise broken) unless that status prints exactly want ('' is nothing)
+  local got; got="$(neg_status "$2")"
+  echo "S1133 premise ($1): the account's own git status in $(basename "$2") prints '$(neg_flat "$got")'"
+  [ "$got" = "$3" ] && return 0
+  fail "S1133 — premise broken ($1): the account's own git status in $(basename "$2") prints '$(neg_flat "$got")', not '$(neg_flat "$3")': the arm proves nothing about the view"
+  return 1
+}
+neg_clone() { # issue name -> a recorded clone in the scan directory of the Neg run, otherwise due, with an untracked scratch.md: $p
+  mkrec "$1" "$2" "$NSC"
+  echo x > "$p/scratch.md"
+}
+neg_clone 3412 ng-info-link; N1A="$p"          # Neg 1 (a): .git/info is a link to a directory whose exclude holds the negation
+mv "$N1A/.git/info" "$NG_DIR/info-dir"; printf '!/scratch.md\n' >> "$NG_DIR/info-dir/exclude"; ln -s "$NG_DIR/info-dir" "$N1A/.git/info"
+neg_clone 3413 ng-exclude-link; N1B="$p"       # Neg 1 (b): .git/info is a real directory and .git/info/exclude is a link to a file that holds the negation
+printf '!/scratch.md\n' > "$NG_DIR/exclude-file"; rm "$N1B/.git/info/exclude"; ln -s "$NG_DIR/exclude-file" "$N1B/.git/info/exclude"
+neg_clone 3414 ng-no-exclude; N2A="$p"         # Neg 2 (a): .git/info is a real directory and holds no exclude entry
+rm "$N2A/.git/info/exclude"
+neg_clone 3415 ng-regular-negation; N2B="$p"   # Neg 2 (b): a regular .git/info/exclude that holds the negation
+printf '!/scratch.md\n' >> "$N2B/.git/info/exclude"
+neg_clone 3416 ng-regular-plain; N2C="$p"      # Neg 2 (c): a regular .git/info/exclude without it
+printf 'out/\n' >> "$N2C/.git/info/exclude"
+neg_clone 3417 ng-no-info; N2D="$p"            # Neg 2 (d), beyond J45: no entry at .git/info at all
+rm -rf "$N2D/.git/info"
+{ [ -L "$N1A/.git/info" ] && [ -f "$N1A/.git/info/exclude" ] && grep -qx '!/scratch.md' "$N1A/.git/info/exclude"; } || fail "S1133 — fixture: the info of ng-info-link is not a link to a directory whose exclude holds !/scratch.md"
+{ [ -d "$N1B/.git/info" ] && [ ! -L "$N1B/.git/info" ] && [ -L "$N1B/.git/info/exclude" ] && grep -qx '!/scratch.md' "$N1B/.git/info/exclude"; } || fail "S1133 — fixture: the exclude of ng-exclude-link is not a link to a file that holds !/scratch.md"
+{ [ -d "$N2A/.git/info" ] && [ ! -L "$N2A/.git/info" ] && [ ! -e "$N2A/.git/info/exclude" ] && [ ! -L "$N2A/.git/info/exclude" ]; } || fail "S1133 — fixture: ng-no-exclude holds an entry at info/exclude, or no real info"
+{ [ -f "$N2B/.git/info/exclude" ] && [ ! -L "$N2B/.git/info/exclude" ] && grep -qx '!/scratch.md' "$N2B/.git/info/exclude"; } || fail "S1133 — fixture: the exclude of ng-regular-negation is not a regular file that holds !/scratch.md"
+{ [ -f "$N2C/.git/info/exclude" ] && [ ! -L "$N2C/.git/info/exclude" ] && ! grep -q '!/scratch.md' "$N2C/.git/info/exclude"; } || fail "S1133 — fixture: the exclude of ng-regular-plain is not a regular file without the negation"
+{ [ ! -e "$N2D/.git/info" ] && [ ! -L "$N2D/.git/info" ]; } || fail "S1133 — fixture: ng-no-info holds an entry at info"
+rr_ctx_reset
+export GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1; RR_HOME="$NG_HOME"   # the reporter's run and the premises share this account
+rr_run --session "$RR_SESSION" --scan "$NSC" 3412 3413 3414 3415 3416 3417
+unset GIT_CONFIG_SYSTEM GIT_ATTR_NOSYSTEM; RR_HOME=''
+expect_rc 0 "S1133 Neg"
+expect_result complete "S1133 Neg"
+[ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1133 — the reporter ran a git write or fetch in the Neg run: $(rr_git_write_calls "$FIX/git-calls.txt" | head -n 2 | tr '\n' '|')"
+expect_no_witness "S1133 Neg"; expect_no_unsupported "S1133 Neg"
+neg_prem "Neg 1 (a)" "$N1A" '?? scratch.md' && expect_keep "$N1A" dirty "S1133 Neg 1 (a, red at c9a3ccf: .git/info is a link to a directory whose exclude holds !/scratch.md, the account's global ignore file holds /scratch.md): its owner's git shows scratch.md as untracked, so the clone is kept for it (a view that names the global file beside an info/exclude that it did not copy hides the file: a false due)"
+neg_prem "Neg 1 (b)" "$N1B" '?? scratch.md' && expect_keep "$N1B" dirty "S1133 Neg 1 (b, red at c9a3ccf: .git/info/exclude is a link to a file that holds !/scratch.md, the account's global ignore file holds /scratch.md): its owner's git shows scratch.md as untracked, so the clone is kept for it (a view that names the global file beside an info/exclude that it did not copy hides the file: a false due)"
+neg_prem "Neg 2 (a) control, green now" "$N2A" '' && expect_due "$N2A" "S1133 Neg 2 (a) control, green now (a real info with no exclude entry): an absent layer is exact and the account's global file still crosses, so the clone reads clean as its owner's git reads it"
+neg_prem "Neg 2 (b) control, green now" "$N2B" '?? scratch.md' && expect_keep "$N2B" dirty "S1133 Neg 2 (b) control, green now (a regular info/exclude that holds !/scratch.md): it is copied, so the view reads the negation above the global file as its owner's git does"
+neg_prem "Neg 2 (c) control, green now" "$N2C" '' && expect_due "$N2C" "S1133 Neg 2 (c) control, green now (a regular info/exclude without the negation): it is copied and the account's global file still crosses, so the clone reads clean as its owner's git reads it"
+neg_prem "Neg 2 (d) control, green now, beyond J45" "$N2D" '' && expect_due "$N2D" "S1133 Neg 2 (d) control, green now (no entry at info at all): an absent info is exact and keeps the account's global file, so the clone reads clean as its owner's git reads it"
+views="$(awk -F'\t' -v leak="$LEAK" 'index($1, leak "/") == 1' "$FIX/git-view.txt")"
+[ -n "$views" ] || fail "S1133 — the shim logged no view of the reporter's box in the Neg run, so the witness cannot judge"
+extra="$(rr_view_info_extra "$LEAK" attributes)"
+[ -z "$extra" ] || fail "S1133 — a view of the Neg run held more than info/exclude and info/attributes under info (the witness lists each: <git dir>:<name>): $(printf '%s\n' "$extra" | head -n 3 | tr '\n' ' ')"
+
 expect_no_witness "S1133"
 leak_dir_empty "$LEAK" "S1133"
+echo "S1133: the case ran for $SECONDS seconds, $_test_failures assertions failed"
 test_done
