@@ -86,18 +86,24 @@ def tagged_record(folder, tag):
 
 def await_descendant(spec):
     """seam.md section 3 `await_descendant` (A116 D2): poll the record directory, every 50 ms at most, for a
-    descendant record tagged `tag`; give up after `seconds`. The session goes on either way, after it wrote its
-    wait record `await-<pid>.json` there (temporary name, then renamed): `matched` is decided once, by the poll
-    that ended the wait."""
+    descendant record tagged `tag`. A match requires a poll begun and completed strictly before the monotonic
+    deadline, `seconds` after the start; expiry takes precedence over a matching candidate. The session goes on
+    either way, after writing its wait record `await-<pid>.json` there (temporary name, then renamed). The outcome
+    is terminal before record publication, even if publication finishes after the deadline."""
     start = time.monotonic()
     end = start + float(spec.get("seconds", 0))
-    matched = True
-    while not tagged_record(spec["record_dir"], spec.get("tag")):
-        left = end - time.monotonic()
-        if left <= 0:
-            matched = False
+    matched = False
+    while True:
+        if time.monotonic() >= end:
             break
-        time.sleep(min(AWAIT_POLL, left))
+        candidate = tagged_record(spec["record_dir"], spec.get("tag"))
+        now = time.monotonic()
+        if now >= end:
+            break
+        if candidate:
+            matched = True
+            break
+        time.sleep(min(AWAIT_POLL, end - now))
     me = os.getpid()
     path = os.path.join(spec["record_dir"], "await-%d.json" % me)
     record = {"pid": me, "home": os.environ.get("HOME"), "tag": spec.get("tag"), "matched": matched,
