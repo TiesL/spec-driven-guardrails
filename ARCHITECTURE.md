@@ -32647,6 +32647,403 @@ whose caller set `GIT_CONFIG_PARAMETERS` with `gc.auto=1`,
 `maintenance.auto=true` and `core.fsmonitor=true`: a git it starts reads 0,
 false and false.
 
+### A107 addendum 5, amendment 11, note 3 — #1098's deferred lows: an operation runs in a group it created, the exit sweep reports instead of masking, which end counts a stray, and lib's own git (#1098; epic #1033; amends amendment 11 B5, note 1 C2 and note 2 D1, D2) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning (finding route, OR17), 2026-12-16.
+Append-only: amendment 11 and notes 1 and 2 stay as written. This note
+changes only the clauses named. Input: #1098 AC1-AC4. [V] means read at
+6af1cc7342fbf2a5dbacdcc6388d2f9100a89147; (recalled) means platform
+knowledge not run here.
+
+**E1 — B5's first bullet: the operation runs in a process group it created
+(#1098 AC1).** Amends B5's first bullet and K8 AC7's constraint.
+- [V] `lead_process_group` (`eval-run-core.py:115-123`) calls `setpgid(0, 0)`
+  only when the runner does not lead its group. A runner that already leads
+  one keeps it. A session leader's group holds only its own descendants: a
+  process can join a group only inside its own session, and every process of
+  the runner's session descends from the runner. But a job-control shell
+  makes the first command of a pipeline the leader of the job's group and
+  puts the other commands in it (`merge-risk-run run … | tee log`). There the
+  group holds the caller's `tee`, and `_members` (`eval-run-adapters.py:141`)
+  ends it as a stray. B5's "a group that holds nothing of its caller's" is
+  false for that start.
+- (recalled) A group leader cannot make a new group for itself: `setpgid(0,
+  0)` is a no-op for it and `setsid` fails with `EPERM`. So no call in the
+  runner's own process can leave the caller's group.
+- Rule, in `lead_process_group` (its Interface unchanged; the four callers do
+  not change):
+  1. Not a group leader: `setpgid(0, 0)`, as today.
+  2. A session leader: nothing to do, as today.
+  3. A group leader that is not a session leader: the runner flushes its
+     output and forks once, before any thread or child starts. The fork calls
+     `setpgid(0, 0)` and runs the operation; it is the operation from here on:
+     it prints `process-group id=<its own pid>`, launches the sessions, and
+     runs the exit sweep. The original process is only a relay. It prints
+     nothing, never sweeps, waits for the fork, and exits with its status (a
+     fork ended by signal N gives 128 + N), by `os._exit`, so no `finally` of
+     the operation runs in it. It forwards SIGINT, SIGQUIT and SIGHUP to the
+     fork's group (its pid as the group id: a group the runner created, MG9),
+     because a terminal sends those to the whole job, as it did to the old
+     group. It forwards SIGTERM to the fork's pid only, because a caller's
+     `kill <pid>` reached the runner alone before, and the operation's own
+     handler turns it into the stop (amendment 8 X2, R3).
+  A `setpgid` that fails in the fork fails the operation before any session
+  starts (`internal-error`, fail closed).
+- So every operation that launches a session leads a group that it, or the
+  session it leads, created. Every process in that group was started by the
+  operation or by one of its descendants, so B5's sentence is true as
+  written, and `_members`, `end_tree` and `end_strays` do not change. The one
+  way in is a process of the same session that calls `setpgid` into the
+  group on purpose; no shell does that for a group it did not create. The
+  existing non-leader path already has this property.
+- What a caller sees, in case 3 only: the pid it started is the relay's, and
+  `process-group id=` names the fork. The status, the output and the stop by
+  group id are unchanged. Named limit: a job-control stop (Ctrl-Z, SIGTSTP)
+  suspends only the relay; the operation runs on in its own group, as a
+  runner that started as a non-leader does today. The fork's group is not
+  the terminal's foreground group, as for that runner too.
+- Deletion test: the fork lives in the one Module that already owns the
+  group lead. Removing it would push the caller test into `_members` and
+  every sweep. No caller gains a step.
+- Rejected: (a) recording the group's members when the runner takes the lead
+  and sparing them: the shell may start `tee` after that read, so the rule
+  depends on scheduling. (b) Sparing a member whose parent chain reaches the
+  runner's parent: an orphan's parent can be that process (pid 1, or a
+  subreaper), and an orphan of the caller's `tee` would still be ended.
+  (c) Each session in its own group: K8 AC7 and the stop by group id rely on
+  one group. (d) Refusing to start as a group leader: the normal interactive
+  start leads its job's group, and AC1 asks it to complete.
+
+**E2 — The exit sweep reports; it never replaces the outcome (#1098 AC2).**
+Amends B5's "Before an operation exits, the Runner ends every stray of its
+own group the same way".
+- [V] `end_strays()` runs unguarded in `main`'s `finally`
+  (`merge-risk-run:2973-2976`). A failed `ps` raises `OSError`
+  (`eval-run-adapters.py:108-109`), which replaces the handler's return or
+  its `Refused`, so `guarded_main` prints `internal-error type=OSError`. The
+  returned `left` is dropped.
+- Rule, in `main`'s `finally` (the Module that owns the closed output;
+  `end_strays`' Interface `{"ended", "left"}` unchanged):
+  - An exception from the sweep is caught there, never re-raised. One closed
+    line names it: `exit-sweep-failed type=<type name>` (the type name only,
+    as `internal-error`).
+  - A sweep that returns `left` above 0 prints `exit-sweep-left count=<left>`.
+  - A sweep that ends with `left` 0 prints nothing, so the normal output does
+    not change.
+  - The exit status is the operation's own in every case. The line is the
+    report. A process that survives SIGKILL is not ended by a different
+    status, and the status keeps meaning the operation's outcome. The hit
+    latch's rule (amendment 6 R1) is unchanged.
+- Order: the line comes from `main`'s `finally`, so it precedes
+  `refused reason=<reason>` and `internal-error type=<name>`, which
+  `guarded_main` prints after it. On a finished operation, a handler return
+  or `Ended`, it follows the operation's own lines, which stay complete and
+  unchanged. An operator's interrupt during the sweep stays the operator's
+  stop (`stopped`), as today.
+- Both codes are new closed codes (`seam.md` section 2, QA's).
+
+**E3 — Which attempt counts a stray: what rules 1-3 deliver (#1098 AC3).**
+Replaces note 2 D1 rule 3's last sentence ("A stray that holds a session's
+pipes is that session's, so its own end counts it"), and its "What is
+guaranteed" sentences from "Counted by its own session" to the end of that
+bullet. Note 1 C2's last bullet was already replaced by D1. Rules 1-3 do not
+change.
+- [V] Rules 1-3 do not deliver either sentence. Two ends whose pipes are both
+  held never wait, so the first end under `end_lock` counts both orphans
+  (S1151 (t7)). And a later STOP round of an end adds strays
+  (`eval-run-adapters.py:176`): a child of the same Runner that exits between
+  that end's snapshots leaves its pipe-holding descendant to that end
+  (the Developer's F5 on #1096).
+- What is guaranteed per stray: it is ended by pid by one end of the Runner
+  that ran while it lived, it is counted once, by that end, and a stray found
+  by a session's snapshots is not alive at that session's sweep.
+- Counted by its own session's end is guaranteed only in this case: the stray
+  holds that session's pipes, and every other end of the same Runner that
+  runs while it is a stray is one that rule 3 makes wait for that session's
+  end (its child had exited and its pipes reached end of file at its
+  snapshot), and that end comes within `DRAIN_SECONDS`. One session alone is
+  this case. S1151 (a) pair 1 and (t8) assert it per attempt.
+- In every other case, (t7)'s two held ends, F5's child that exits between
+  another end's snapshots, and the bound passed as in (t9), a test asserts the
+  count only summed over the sessions that ended together. A reader of an
+  attempt record does the same.
+- Rejected: a rule that attributes each stray to its session (by pipe
+  ownership or a later ownership read). It needs a per-process read that is
+  not a stable `ps` field on both platforms (note 2 D1), and it buys only
+  attribution: each stray is already ended and counted once. The Runner's
+  docstring (`eval-run-adapters.py:231-237`) follows this text.
+
+**E4 — D2's scope: lib's own git is outside it, and why (#1098 AC4).** Amends
+note 2 D2's "every git the runner starts".
+- [V] `lib/merge-risk.py`'s `git` (`lib/merge-risk.py:1651-1657`) runs in the
+  runner's process during `author`, through `inert_artifacts`
+  (`merge-risk-run:609-631`). It drops every `GIT_*` variable, sets
+  `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL=/dev/null` and
+  `GIT_OPTIONAL_LOCKS=0`, and passes `--no-optional-locks` and `-c
+  core.fsmonitor=false`. Its commands are read-only: `ls-tree`,
+  `merge-base`, `diff`, `rev-parse`, `cat-file`, `ls-files`, `show`, `remote
+  get-url` and `log` (`lib/merge-risk.py:1700-1970`).
+- D2 covers every git that the runner's own code starts (`CORE.git` and its
+  callers) and that git's children. A git of `lib/merge-risk.py`, which the
+  runner calls unchanged, is outside D2, because:
+  1. C2's aim is that no git the runner starts leaves a detached process in
+     the runner's group. lib's git cannot start an fsmonitor daemon (`-c
+     core.fsmonitor=false`), and (recalled) none of its read-only commands
+     runs `gc --auto` or `maintenance run --auto`; those follow commands that
+     write objects or refs (commit, merge, fetch, rebase, am).
+  2. An inherited carrier cannot reach it: it drops every `GIT_*` variable
+     and the global and system configuration.
+  3. `lib/` is bound by #1035's run and is not changed (#1096 and #1098
+     non-goals). The runner could swap lib's `git` for its own, as
+     `inert_artifacts` already wraps it for blobs, but that changes how
+     lib's reads are configured, to fix no harm.
+- S1151 (f)'s `lib_git` exclusion rests on this entry. It holds while every
+  lib git the runner calls is one of the read-only commands above and keeps
+  `-c core.fsmonitor=false`. A lib change or a runner call that breaks
+  either brings that git back under C2, and that is a scope question for
+  Product (lib is bound).
+
+**AC consistency.** AC1, AC3, AC4 and AC5: none contradicted or narrowed. E1
+makes B5's first bullet true for the start AC1 names, and E4 is AC4's first
+closure. AC2 is narrowed in one clause, a recommendation for Product: "its own
+last line" holds when the operation refuses or fails (`refused` and
+`internal-error` stay last). When it finishes, its own lines stay complete
+and unchanged, and the one sweep line, if any, follows them. The line comes
+after the operation's own output because the sweep runs after the handler
+returns. Putting it first would mean a sweep inside each handler before its
+result line.
+
+**Violated when:** a process that the operation and its sessions did not
+start is ended by the runner; a fork relay prints a line or sweeps; a failed
+exit sweep or a `left` above 0 changes the operation's status or last
+refusal line, or goes unprinted; a design or docstring sentence promises a
+per-attempt count outside E3's case; a lib git the runner calls writes
+objects or refs or drops `-c core.fsmonitor=false` while S1151 (f) excludes
+it.
+
+**Falsifying check.** A runner started the way a job-control shell starts
+`runner | tee`, as the leader of a new group, with a `tee`-like reader of its
+stdout placed in that group before the runner runs: after a `run` that
+launches sessions and exits, the reader still runs and holds the runner's
+whole output, and no orphan of the sessions runs (red at 6af1cc7: the reader
+is ended as a stray). An operation whose exit sweep's `ps` fails: it exits
+with its own status, and its output holds `exit-sweep-failed type=OSError`,
+before `refused` when it refused (red at 6af1cc7: `internal-error
+type=OSError`).
+
+### A107 addendum 5, amendment 11, note 4 — the OR20 redesign step for #1098: E1's fork and relay stay, the hand-over ends only after the relay has forwarded what it took, and a test signals only what it holds (#1098; epic #1033; amends note 3 E1; PR #1099 Review rounds 1 and 2) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning (OR20 redesign step), 2026-12-16.
+Append-only: note 3 stays as written. This note changes only the clauses
+named. Input: PR #1099 Review round 1 (`relay-duplicates-terminal-sigint`)
+and round 2 (`relay-only-startup-interrupt-can-be-lost`,
+`job-cleanup-trusts-descendant-records`, `relay-stop-holds-startup-hand-over`,
+`job-control-reader-sigint-readiness-race`). [V] means read at
+96f8fe537b5d4b797c7d42ce7a61d55b1f89f9e7; (recalled) means platform
+knowledge not run here.
+
+**Why a redesign step.** Both rounds found a signal race in the window
+between `fork()` and the start of the operation. E1 says what the relay
+forwards, but not when a signal taken before the operation starts must reach
+it. Round 1's fix closed the duplicate. [V] Its order still lets the fork
+restore its mask (`eval-run-core.py:244-248`) before the relay forwards what
+it took (`:177-184`). A fix of that order alone would leave the next reader
+without the rule. F1 is the rule. F2 is the matching rule for the test's
+teardown.
+
+**F1 — E1's hand-over: one rule for every signal sent before the operation
+starts.** Amends note 3 E1 rule 3 (the relay) and its "What a caller sees"
+bullet. Every other line of E1 stands.
+- Terms. *Forwarded signals*: SIGINT, SIGQUIT, SIGHUP and SIGTERM (E1). *The
+  hand-over*: from just before `fork()` until the fork unblocks the
+  forwarded signals.
+- Rule, in `lead_process_group` case 3 (Module and Interface unchanged):
+  1. Mask. The runner blocks the forwarded signals before `fork()`, so both
+     processes start with them blocked. Neither unblocks them before its own
+     step below.
+  2. Fork report. The fork first enters its own group (`setpgid(0, 0)`).
+     Then it reports to the relay which forwarded signals are pending in it.
+  3. Relay forward. Only after it has the fork's report, the relay takes
+     every forwarded signal pending in itself. It forwards each one the fork
+     did not report, to E1's targets. Only then does it send *done*.
+  4. Fork start. The fork unblocks the forwarded signals, and so starts the
+     operation, only after it has read *done*. A hand-over channel that
+     closes without *done* means the relay is gone. The fork then fails the
+     operation before any session starts, on E1's fail-closed path for a
+     failed `setpgid`. A fork whose `setpgid` failed still does steps 2 and
+     4, then fails the same way.
+  5. After the hand-over, as E1: the relay forwards each forwarded signal it
+     takes before it waits again, and only while the fork is unreaped (MG9).
+  96f8fe5's *go* message is not needed by this rule. The Developer may keep
+  or drop it, as long as the relay reads its own pending set after the
+  fork's report.
+- Why it is complete. Each forwarded signal that reaches the relay before
+  step 3 reads its pending set, or the fork before step 4, is pending in the
+  fork when it unblocks:
+  - Sent before `fork()`, to the job or to the runner's pid: pending in the
+    relay only, because a child starts with no pending signals (recalled,
+    POSIX `fork`). Step 3 takes it. The fork did not report it, so it is
+    forwarded before *done*. This is round 2's lost interrupt.
+  - Sent to the job's group after `fork()`, before the fork's group exists:
+    pending in both. The fork reports it, so the relay does not forward it.
+    The fork's own copy is delivered once. This is round 1's duplicate.
+  - Sent to the relay's pid, or to the job after the fork has left it:
+    pending in the relay. Step 3 reads after the fork's report, so after its
+    group change, and takes it. It is forwarded unless the fork already
+    holds that number.
+  - Sent to the fork's pid or to its new group: pending in the fork, and
+    delivered at step 4.
+  - A forward is pending in the fork once `kill` or `killpg` returns, since a
+    blocked signal stays pending in its target (recalled). *Done* is sent
+    after the last forward. So "forward, then *done*, then unblock" holds
+    with no sleep, under any schedule.
+  - Two sends of one number before step 4 merge into one, as for one process
+    that had the signal blocked. The relay never forwards a number the fork
+    reported, so no signal reaches the operation twice.
+- Named limit, the same for every relay: a forwarded signal the relay takes
+  after step 3 was sent while the operation runs. The relay forwards it at
+  once (step 5), so it reaches the operation one forward later than it
+  reached the relay. A signal sent as the operation ends can therefore
+  arrive after the end. The caller then gets the operation's own status and
+  output, as for a signal sent just after the end. What this rule removes is
+  the defect: a relay that keeps a signal it has taken while it lets the
+  operation start.
+- Replaces E1's "Named limit" sentence for the start only. Until *done*, the
+  operation has not started, so a job-control stop (Ctrl-Z) of the relay
+  before *done* holds the start until the job continues. After *done*, E1's
+  named limit stands: Ctrl-Z suspends only the relay, and the operation runs
+  on.
+- Size: one more message on the hand-over channel case 3 already has, and
+  one wait in the fork. About 10 to 20 lines in case 3, plus `_relay`'s
+  docstring. No other Module changes.
+
+**Compared.** Same criteria for each: AC1 held, MG9 kept, deterministic
+test, size.
+
+| Option | AC1 | MG9 | Deterministic test | Size |
+|---|---|---|---|---|
+| Keep E1, add F1 (chosen) | held | relay signals only its unreaped fork's pid and group | every case above has one outcome by order; event seams (F3) | about 10-20 lines |
+| Refuse a group leader that is not a session leader | contradicted: AC1's When ("completes an operation") cannot happen | kept | trivial | small |
+| Sessions in a group led by a holder child; the operation stays in the job's group, so no relay | held | kept | no relay race | large |
+| Hand the terminal's foreground to the fork's group (`tcsetpgrp`) | held from a terminal only | kept | needs a terminal | medium |
+| Start the operation by exec, not fork | held | kept | the same hand-over | same |
+
+- Refusal. A lone `merge-risk-run run` in a job-control shell is also a
+  group leader that is not a session leader. Its group's membership cannot
+  be read without a schedule-dependent read (E1's rejected (a)). So every
+  interactive start would refuse, with or without `tee`. The documented
+  launch would need a new session, and macOS ships no `setsid` command
+  (recalled).
+- Holder group. `process-group id=` would name a group the operation is not
+  in, so the stop by printed group id would no longer reach it. B5's "the
+  operation leads its group", K8 AC7, the launch Seam, `_members`, `end_tree`
+  and `end_strays` would each gain a second path. Deletion test: the
+  complexity spreads over the Runner instead of staying in the one function
+  that owns the group lead.
+- Foreground hand. The caller's `tee` would sit in a background group and,
+  under `stty tostop`, stop when it writes to the terminal (recalled). A
+  start without a terminal still needs the relay.
+
+**F2 — What a test may signal (MG9's reading for S1151's launcher arms and
+any later arm).** For `job-cleanup-trusts-descendant-records`. The files stay
+QA's. This is the rule they meet.
+1. Source. A signal target comes only from a process handle that the
+   signalling process holds. It never comes from bytes a process under test
+   can write: stdout and stderr, the run directory, the observation directory
+   (including `descendant-*.json`), or a pid file. Those are read for
+   assertions only.
+2. Held means one of:
+   - (a) a pid the signalling process started and has not reaped (for
+     `Popen`: `returncode is None`);
+   - (b) a group whose id is a pid held under (a);
+   - (c) a pid that the kernel's process table lists as a child of a process
+     held under (a) which the signaller has seen stopped (`WUNTRACED`), and
+     a group whose id is such a pid.
+   An unreaped pid is not given out again, and no other process can create a
+   group with its id (recalled). (c) holds because a stopped parent reaps
+   nothing. It relies on that parent not discarding its children's exits (no
+   ignored SIGCHLD, no `SA_NOCLDWAIT`). That is a property of reviewed code,
+   not of data written at run time. [V] Under `test/behavior` SIGCHLD only
+   ever gets `_no_op` (`eval-run-core.py:220`), and a test-written R is test
+   code.
+3. Order. The last signal to a held pid, or to its group, comes before that
+   pid is reaped. A process-table read may skip a held target that has
+   ended. It never adds a target outside 2.
+4. Not reached. A process that no held handle reaches is not signalled:
+   for example a fork that outlives a relay the launcher has reaped, or a
+   descendant that a runner regression left alive. The arm reports it (its
+   "no descendant runs" assertion reads the records) and it ends by itself.
+   Every plant that can outlive its session has a bound: `descendant` sleeps
+   at most 120 s (`seam.md` section 3) and `STALL_RUNNER` 30 s. A new plant
+   without a bound breaks this rule.
+5. The test's own group is never a target.
+- Consequences. `end_records`' signal goes. (g)'s assertion that no
+  descendant runs stays. (g1) (2)'s record half becomes: whatever a record
+  names (ended, reused, in another group, live in its recorded group,
+  outside the launcher's session), nothing is signalled. (g1) (1) and (3)
+  already meet 2(c). The other S1151 arms that signal a group after reaping
+  its leader (QA's round-2 low, `matrix.py:6234`, `:6297`, `:7276`) fall
+  under the same rule. That low stays deferred (OR40) and is not fixed here.
+
+**F3 — Falsifying checks (QA; new arms of S1151, no new scenario ID).**
+- Lost startup interrupt. Through (g2)'s launcher and wrapper, send one
+  SIGINT to R's own pid after the mask and before `fork()`. It is then
+  pending in the relay only, and T receives nothing, so the arm does not
+  depend on the deferred readiness low. Hold the relay's forward until the
+  fork has either begun its wait for *done* or emitted `refused` (event
+  seams; a bounded wait only as a setup-problem guard). Expect exactly one
+  `stopped`, status 4 and no `refused`. Red at 96f8fe5: the fork finishes
+  `preflight --run-dir <absent>`, and the caller gets `refused
+  reason=not-fetched` and status 2.
+- Relay gone during the hand-over (F1 step 4). End the relay with
+  `os._exit` in place of sending *done*. Expect that the fork starts no
+  operation: no `refused`, and `internal-error` as its last line. Whether
+  this ships as an arm or as a `seam.md` note is QA's call, with the reason.
+- Teardown (F2). With signal calls stubbed: a record that names a live pid
+  in its recorded group outside the launcher's session, and a genuine
+  record whose pid is ended and given to another process after the probe.
+  No signal is attempted. (g1) (3)'s stalled operation is still ended
+  through 2(c).
+
+**Round-2 findings.**
+- `relay-only-startup-interrupt-can-be-lost` (code, medium): closed by F1
+  steps 3 and 4, once built. Its cause was a design gap (E1 had no hand-over
+  rule). The fix is code to F1. Route: QA (F3's red arm), Developer, fresh
+  Reviewer.
+- `job-cleanup-trusts-descendant-records` (test, medium): closed by F2 1-4,
+  once QA applies them. Route: QA, Developer (no runner change expected),
+  fresh Reviewer.
+- `relay-stop-holds-startup-hand-over` (design, low): moot. F1 replaces
+  E1's sentence for the start and states the hold. Nothing is left to fix.
+- `job-control-reader-sigint-readiness-race` (test, low): left. It stays
+  deferred (OR40). F3's new arm avoids it by signalling R's pid only.
+- Round-1 lows unchanged and deferred. F1 step 4 covers a relay that dies
+  during the hand-over. `hard-stop-can-orphan-operation` concerns a hard
+  stop after the hand-over and stays open as written.
+
+**AC consistency.** None contradicted or narrowed. AC1 holds as note 3 E1
+made it hold. F1 adds an order inside the start, and F2 binds QA's teardown.
+AC2-AC5 are untouched. The named forwarding limit concerns signals, which no
+#1098 AC states.
+
+**Violated when:** the fork unblocks a forwarded signal, or starts the
+operation, before the relay's *done*; the relay sends *done* before it
+forwards each signal it took that the fork did not report; the relay
+forwards a number the fork reported; the fork starts the operation after the
+hand-over channel closed without *done*; a test signals a pid or group taken
+from output, a record or a file, or one it does not hold under F2.
+
+**Falsifying check.** One SIGINT pending in the relay alone before `fork()`,
+with the relay's forward held until the fork either waits for *done* or
+refuses: the caller gets exactly one `stopped` and status 4 (red at 96f8fe5:
+`refused` and status 2). A forged or reused descendant record: the
+teardown signals nothing.
+
+**Effort** (QA and Developer shares). Developer: small, F1 in case 3, about
+10-20 lines plus docstrings. QA: small to medium: F3's arms on the (g2)
+launcher (about 60-90 lines), `end_records` as an assertion-only reader,
+(g1) (2)'s expectations, S1151's text and `seam.md` section 7.1.4.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).

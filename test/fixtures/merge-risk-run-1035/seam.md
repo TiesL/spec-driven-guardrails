@@ -4,7 +4,9 @@ Status: **proposed by QA**, 2026-12-11, for S1085-S1099; amended 2026-12-13
 for A107 addendum 5 amendment 4 P11 (Decision 78); amended 2026-12-16 for
 #1096 (A107 addendum 5 amendment 11 B14's §1 hook lines, §2, §3, the §6 parts
 `stream.jsonl`, `availability` and `link`, and note 1 C3, C4; S1151, S1152 and
-§7.1). A107 names the
+§7.1); amended 2026-12-16 for #1098 (amendment 11 note 3 E1, E2, E4: §2's
+`process-group` under E1 and the two exit-sweep codes, §7.1.2's lib git,
+§7.1.3 and §7.1.4; and note 4 F1, F2: §7.1.4's (g3) and teardown). A107 names the
 runner's Modules and operations (D1) but not their command line, exit codes,
 offline Adapter script or the public field names a test reads. The matrix needs
 them fixed before the first test can turn green, so this file proposes them.
@@ -119,7 +121,18 @@ merge-risk-run check-public --repo CLONE
     (run). `author`, `preflight` and `grade` print the same
     `process-group id=<n>` as their first line too, after making themselves
     lead their own process group before any child starts (#1096 AC1;
-    amendment 11 B5);
+    amendment 11 B5). Started as the leader of a group that is not a session
+    (a job-control shell's `runner | tee`), the started process forks once
+    and only relays: n is then the fork's pid, a group the operation created,
+    and the started process prints nothing and exits with the operation's
+    status (#1098 AC1; amendment 11 note 3 E1);
+  - `exit-sweep-failed type=<name>` and `exit-sweep-left count=<n>` **[QA]**
+    (any operation that leads its own process group; #1098 AC2; amendment 11
+    note 3 E2): the exit sweep raised (`<name>` its exception's type name
+    only), or n of the strays it found still ran after it. Printed from
+    `main` after the operation's own lines and before its `refused` or
+    `internal-error` line; nothing when the sweep ended every stray. Neither
+    changes the exit status, which stays the operation's own;
   - `shown item=<P> runtime=<r>` and `not-shown item=<P> runtime=<r>`
     (preflight), item one of `P1`-`P11`, `P12a`, `P12b`, `P12d`-`P12g` (P12 (h)
     is withdrawn, amendment 4 P9; P12 (c) is withdrawn by Decision 81,
@@ -623,7 +636,190 @@ with no sleep race:
   path ahead of the lab's PATH, so `C2_GIT` does not see it.
 - Every operation of the arm runs with
   `GIT_CONFIG_PARAMETERS="'gc.auto'='1' 'maintenance.auto'='true' 'core.fsmonitor'='true'"`.
-- Calls whose arguments begin `--no-optional-locks --literal-pathspecs -c
-  core.fsmonitor=false` are `lib/merge-risk.py`'s own `git`, run in the
-  runner's process by `inert_artifacts`; it drops every `GIT_*` variable, so
-  no environment carrier reaches it. The arm leaves them out.
+- `C2_GIT` also records, per call, `lib=1` when the environment it was given
+  is the one `lib/merge-risk.py`'s own `git` builds (`GIT_CONFIG_GLOBAL` is
+  `/dev/null`, `GIT_NO_REPLACE_OBJECTS` is `1`, and `GIT_CONFIG_COUNT` is
+  unset; `lib/merge-risk.py:1651-1657`, read, never changed), else `lib=0`,
+  and `sub=<subcommand>`: the first argument that is not an option or the
+  value of `-c`/`-C`, with `remote` followed by its next word.
+- `lib/merge-risk.py`'s own `git`, run in the runner's process by
+  `inert_artifacts`, drops every `GIT_*` variable, so no environment carrier
+  reaches it. The arm leaves a call out only when it has lib's environment
+  (`lib=1`), its arguments begin `--no-optional-locks --literal-pathspecs -c
+  core.fsmonitor=false`, and its subcommand is one of note 3 E4's read-only
+  commands (`ls-tree`, `merge-base`, `diff`, `rev-parse`, `cat-file`,
+  `ls-files`, `show`, `remote get-url`, `log`). A guard checks that every
+  `lib=1` call meets the last two (#1098 AC4, E4's conditions), and checks
+  itself on two in-memory copies of a recorded `lib=1` call, one with the
+  subcommand `gc`, one without `-c core.fsmonitor=false`: the guard must flag
+  both and the arm must not leave either out. Without a `lib=1` call the arm
+  reports a setup problem.
+
+#### 7.1.3 The exit sweep's report, S1151 (t10) and (t11), for note 3 E2 [QA]
+
+#1098 AC2: a process-table read that fails only during the exit sweep, and a
+stray that the sweep leaves alive, placed in-process by `runner_tree_1096.py`
+with two injection seams, each replaced for one `main` call and put back
+after it:
+
+- `R.HANDLERS`, the operation table `main` dispatches from: its `run` entry
+  is replaced by a stub operation, and the harness calls `R.main(["merge-risk-run",
+  "run"])` (no arguments, so `parse_arguments` passes). The stub calls
+  `CORE.lead_process_group()` (prints `process-group id=<the harness's
+  pid>`), prints `harness-step variant=<v>`, reads the process table once
+  through `ADP._snapshot` (the operation's own read, which must succeed),
+  marks its end, and then returns status 6, raises `Ended(6)`, raises
+  `Refused("harness-refusal", 6)` or raises an exception of the harness's
+  own type, `HarnessFault`. Status 6 is no code of section 2, so it is the
+  operation's own.
+- `ADP._snapshot`, as in section 7.1.1: every read before the stub's end is
+  the real one. Every read after it, which is the exit sweep's (`main`'s
+  `finally`), is faulted: (t10) raises `OSError("ps")`, as `_snapshot` does
+  when `ps` fails; (t11) returns the real table with one orphan listed as
+  running (ppid 1, the harness's group, not a zombie) after the sweep's
+  SIGKILL has really ended it.
+- The orphan of (t11): a Python process the harness starts in its own group,
+  which double-forks and exits; the grandchild points its standard streams at
+  `/dev/null`, writes its pid file and sleeps 60 s.
+- Precondition: the harness is a session leader (`matrix.py` starts it with
+  `start_new_session`), so the stub's group lead takes no new group and
+  starts no process (note 3 E1 case 2). Otherwise, or without
+  `R.HANDLERS["run"]`, `R.main` or `ADP._snapshot`, the arm reports a setup
+  problem and calls nothing.
+- Non-vacuity: the arm reports a setup problem, never a pass, when the stub
+  did not reach its end, its own read failed (the fault hit the operation),
+  no sweep read was faulted (the sweep read never failed), or, in (t11), the
+  sweep's first real read did not list the orphan as running.
+- Output lines are what `CORE.emit` writes to standard output during the
+  call. Teardown: section 7.1's, before and after each arm.
+
+#### 7.1.4 A runner started as a group leader with a caller's process in its group, S1151 (g), (g1), (g2) and (g3), for note 3 E1 and note 4 F1, F2 [QA]
+
+#1098 AC1: what a job-control shell does for `merge-risk-run run … | tee
+log`, placed by `JOB_LAUNCHER` in `matrix.py`, a Python process L the test
+starts in a new session (`job_launch`) with L's own limit (600 s for (g)):
+
+- L forks R; R and L both call `setpgid` so R leads a new group in L's
+  session. L forks T, a reader of R's stdout that ignores SIGINT (as
+  `tee -i`); T and L both call `setpgid` so T joins R's group. L records the
+  pids, R's group, R's session and T's group, and only then writes to a gate
+  pipe on which R waits before it execs its argv (the runner with `run`). So
+  R leads a group that is not a session and that holds T before the runner
+  runs.
+- T copies what it reads to a file, writes an end-of-file mark when the pipe
+  reaches end of file, and then sleeps at most 120 s. L waits for R until its
+  own limit, records R's status (exit code, or the signal that ended it),
+  waits at most 20 s for T's mark or T's death, records whether T still runs
+  and its group, and then ends T itself, by its pid, and reaps it.
+- The lab plants pair 1's Codex reviewer with a double-fork `descendant`
+  (section 3) and pair 2's Claude reviewer with a reported model drift, so
+  the run stops early with status 4.
+- Non-vacuity: a setup problem, never a pass, when R does not lead its own
+  group, R is a session leader, T is not in R's group at the release, the run
+  launched no session, or no descendant record was written.
+- Teardown (MG9; Review round 1 on PR #1099,
+  `job-control-cleanup-trusts-output`): every id signalled is owned at that
+  moment, and none comes from the runner's output (n is asserted on, never
+  signalled).
+  - L, past its limit or at the test's SIGTERM (a flag L reads only between
+    its own non-blocking waits, so a pid L has just reaped is never the next
+    one it signals), ends R's tree while R is its own child and not reaped
+    (`JOB_CLEANUP`'s `end_runner`): SIGSTOP to R, then a wait until R is
+    seen stopped, so R reaps none of its children; then, from the process
+    table (`ps -A -o pid=,ppid=`), SIGKILL to the group of each child of R
+    (an unreaped pid's group id is that process's) and to that child; then
+    SIGKILL to R's group (R, T, and a fork that has not left it), and R is
+    reaped. An R that ended before it stopped is reaped by that wait, and
+    nothing is signalled after it. T it kills by its pid before reaping it.
+    L logs every signal it sends in its record (`signals`).
+  - The test signals only L, by its pid, while it has not reaped L
+    (`end_launcher`: SIGTERM past L's limit plus 30 s, then SIGKILL past 30 s
+    more).
+  - Note 4 F2 (Review round 2, `job-cleanup-trusts-descendant-records`): a
+    signal target comes only from a handle the signalling process holds (a
+    pid it started and has not reaped, that pid's group, or a child the
+    process table lists under such a pid it has seen stopped). Nothing read
+    from R's output, the run or observation directory, a descendant record
+    or a pid file is signalled, by any call, signal 0 included. The plant's
+    descendant records, and (g1) (3)'s stall record, are read with `ps` only,
+    for the "no descendant still runs" assertion (`records_running`).
+  - A process no held handle reaches (a fork that outlives a relay L has
+    reaped, a descendant a runner regression left alive) is reported and
+    ends by itself: the plant's descendant within 120 s, `STALL_RUNNER`
+    within 30 s, (g3)'s fork by its own 60 s alarm.
+- (g1), the cleanup's own check: (1) `end_runner` with its kill, killpg,
+  wait and table calls replaced by recorders, for an unreaped R whose table
+  lists one child F beside an unrelated group leader and a pid of another
+  parent, and for an R that ended before it stopped; (2) `end_launcher` with
+  its signal call replaced, for a reaped and an unreaped launcher, and
+  `records_running` with `os.kill` and `os.killpg` replaced by recorders and
+  its `ps` probe replaced, for records that ended, moved to another group,
+  are zombies, run in the test's own group, still run in their recorded
+  group outside L's session, or name a pid that a later probe shows as
+  another process in another group: no signal call is made, and the one
+  still running is reported. The stubbed ids are above every `pid_max`.
+  (3) For real, R is
+  `STALL_RUNNER`: it forks an operation that leads a new group, starts a
+  child in it, records both pids for the assertions (never as a target) and
+  stalls 30 s without output, under L's 8 s limit.
+- (g2), `relay-duplicates-terminal-sigint`: R is `SIGINT_WRAPPER` running
+  `preflight --run-dir <absent>` under L's 60 s limit. It loads
+  `merge-risk-run` as a module in R's own process (no bytecode written), sets
+  SIGINT's handler to Python's default, as for a runner started from a
+  terminal, and wraps module attributes before it calls `main`:
+  - `os.fork`, once: the parent sends SIGINT to its own process group (R; the
+    fork, still in R's group because it waits on a gate pipe; T, which
+    ignores it) and then opens the gate. It records R's pid, the fork's pid
+    and group at the send, and whether R had SIGINT blocked.
+  - In R only: `os.killpg` and `os.kill` for SIGINT wait (at most 10 s) until
+    the fork has entered its stop handling, send, then tell the fork `f`;
+    `signal.sigwait` tells it `i` when R is about to wait with none of the
+    watched signals pending and has told nothing (R will not forward).
+  - In the fork only: `CORE.emit` for `stopped` tells R the fork is in its
+    stop handling and waits (at most 10 s) for R's word before it prints.
+  So the fork takes its own copy of the SIGINT before R can forward R's
+  copy, and a forward lands during the fork's stop handling; no step depends
+  on a sleep. Non-vacuity: a setup problem when R does not lead a group
+  outside a session of its own with T in it, or no SIGINT was sent while the
+  fork was still in R's group. Asserted: stdout (T's copy) holds exactly one
+  `stopped` line, and R exits 4, not by a signal.
+- (g3), `relay-only-startup-interrupt-can-be-lost` (note 4 F1, F3): five
+  launches of `preflight --run-dir <absent>` under L's 60 s limit, R being
+  `STARTUP_WRAPPER`, which loads the runner as (g2)'s wrapper does. L forks
+  T with SIGINT already ignored (reader mode `reader-born-ignoring-sigint`:
+  L ignores SIGINT across T's fork only), so no arm depends on when T's own
+  setup runs (the deferred `job-control-reader-sigint-readiness-race` stays
+  with (g2)'s plain mode). Wrapped module attributes:
+  - `os.fork`, once: records whether R has SIGINT blocked (F1 step 1) and
+    only then sends one SIGINT by mode: `before-fork`, to R's pid just
+    before the real fork (pending in R alone); `group`, to R's group while
+    the fork waits on a gate pipe and so is still in it (R, the fork and T);
+    `relay`, to R's pid once the fork has entered its own group (the fork's
+    `os.setpgid` tells R); `fork`, to the fork's pid, which R started and has
+    not reaped, while the fork still blocks it; `gone`, none. The fork sets
+    a 60 s alarm, so a fork that outlives R ends by itself (F2 rule 4).
+  - In the fork only, `os.read` while the fork blocks SIGINT tells R `r`
+    before the read and `x` after it.
+  - In R only, `os.kill` and `os.killpg` for SIGINT, SIGQUIT, SIGHUP or
+    SIGTERM are recorded, and the first is held until the fork's last word
+    is `r` (the fork waits in a read with the signal blocked: its wait for
+    *done*) or the fork has exited (end of file on its words), at most 10 s.
+    In mode `gone`, R's first `os.write` after the fork ends R by
+    `os._exit(93)` in place of its hand-over message.
+  This assumes, as F1 states it, that the fork's wait for *done* is a
+  blocking `os.read` on the hand-over channel made while the forwarded
+  signals are still blocked, and the relay's hand-over messages are
+  `os.write` calls. A relay that lets the operation start before it
+  forwards what it took therefore forwards to an ended operation, under any
+  schedule; a relay that forwards first is released by the fork's wait. No
+  step depends on a sleep; the 10 s bound marks a setup problem. Asserted
+  per SIGINT mode: one `stopped` line, no `refused`, R exits 4, not by a
+  signal, R had SIGINT blocked at the fork, and the relay forwarded once in
+  `before-fork` and `relay` and never in `group` and `fork`. Mode `gone`
+  (F1 step 4): no `refused` and no `stopped`, and the last line is
+  `internal-error`. Shipped as an arm rather than a note because F1 step 4
+  is one of note 4's "Violated when" clauses and needs only the same
+  wrapper. Non-vacuity: a setup problem when R did not lead a group outside
+  a session of its own with T in it, T was not born ignoring SIGINT, there
+  was no fork, the SIGINT was not placed as its mode says, or the held
+  forward reached its 10 s bound.
