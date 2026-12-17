@@ -21,10 +21,13 @@ path from the files beside it. Every output line is closed (A56 addendum 9
 section 4): a code and key=value pairs, never text from a session, an
 argument, a path or a credential.
 
-Built and tested offline. A run directory is live only when `fetch` ran
-without --offline-fetch, and that path refuses (`live-fetch-unbuilt`), so no
-live Adapter, live probe or Seatbelt launch is reachable from here until the
-live parts are built and shown by a live preflight.
+A run directory is live when `fetch` ran without --offline-fetch (`gh api
+graphql`, A107 addendum 5 amendment 11 B10). A live directory launches every
+session through the live Adapters under its own Seatbelt profile and egress
+proxy (B2-B4), and its preflight starts every item `not-shown` and shows each
+by its evidence (B6). This repository's tests run the live path with stand-in
+runtimes, canary credentials and no network beyond loopback (B14); the real
+runtimes are [U] until #1035's first live preflight shows them.
 
 Python 3.9 compatible: the macOS leg runs /usr/bin/python3.
 """
@@ -387,11 +390,31 @@ class Run(object):
         if (name == "offline") != (self.mode == "offline"):
             raise Refused("adapter-mode")
         if name != "offline":
-            raise Refused("live-adapter-unbuilt")
+            return self.live_adapters(runner)
         script = args.get("offline-script")
         if not script or not os.path.isfile(script):
             raise usage()
         return ADP.OfflineAdapter(CORE.resolved(script), state_file(self.paths, "offline-adapter"), runner)
+
+    def live_adapters(self, runner):
+        """A107 addendum 5 amendment 11 B2, B3: the runtimes located once per operation on the runner's own PATH,
+        outside every sandbox, and the operation's live containment. A runtime the locator fails keeps its code: its
+        launches refuse it, preflight shows it, and `author`, `run` and `grade` see it as a drift."""
+        home = self.home
+        forbidden = [home, CONT.store_path(home, ISSUE) if home else None, self.repo, self.private, self.root, ROOT]
+        forbidden += [j(home, name) for name in (".claude", ".codex", ".config")] if home else []
+        located = {rt: CONT.locate(rt, os.environ.get("PATH", ""), [f for f in forbidden if f]) for rt in RUNTIMES}
+        containment = CONT.LiveContainment(j(self.paths.state, "profiles"), located, CONT.command_files(COMMANDS),
+                                           self.scan, CORE.announce_hit, self.codex_sandbox())
+        return ADP.LiveAdapters(runner, located, containment)
+
+    def codex_sandbox(self):
+        """B6: the manifest's bound value once planned, else the latest preflight record's, else `off`."""
+        manifest = self.manifest() if self.plan else None
+        if manifest and isinstance(manifest.get("runtimes"), dict):
+            return (manifest["runtimes"].get("codex") or {}).get("codex_sandbox", "off")
+        record = latest_preflight_record(self)
+        return (record or {}).get("codex_sandbox") or "off"
 
     def manifest(self):
         return self.evidence_json("manifest.json")
@@ -451,6 +474,32 @@ class Book(object):
         return "run-start" in self.last
 
 
+def latest_preflight_record(run):
+    """The latest preflight's record (evidence/preflight/p<k>.json), or None."""
+    _index, entry = Book(run.entries()).latest_preflight()
+    if not entry or not entry.get("record"):
+        return None
+    try:
+        return run.evidence_json(entry["record"])
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+def runtime_drift(adapter, bound):
+    """A107 addendum 5 amendment 11 B2: in a live directory, whether a located runtime's digest differs from `bound`
+    ({runtime: {"digest"}}: the manifest's `runtimes`, or for `author` the latest preflight record's). A runtime the
+    locator failed differs."""
+    located = getattr(adapter, "located", None)
+    if located is None:
+        return False
+    for rt in RUNTIMES:
+        loc = located.get(rt)
+        want = ((bound or {}).get(rt) or {}).get("digest") if isinstance(bound, dict) else None
+        if loc is None or loc.code or not want or loc.digest != want:
+            return True
+    return False
+
+
 def ledger_files(entries):
     """{rel: (stored digest, withheld)}: the last record of every file the ledger names."""
     out = {}
@@ -476,30 +525,45 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
     session (session, pair, slot, attempt). The sweep and its recording follow every injection, a launch that
     raised included (Y1, Y2). While a launch's exception is in flight, a fault of the sweep or its recording
     prints `sweep-error` and never replaces it (Y3). A copy left after a launch that returned raises
-    SessionCopyLeft once it is recorded (Y4)."""
+    SessionCopyLeft once it is recorded (Y4).
+
+    A107 addendum 5 amendment 11 B2: the adapter's containment (`OFFLINE` for the offline Adapter) contains the
+    session first, before the injection; a failure there raises before any credential is in the session. The
+    environment carries the proxy variables and the live Claude effort, the Launch the containment's prefix. After the
+    sweep and its bookkeeping, `Contained.close()` stops the proxy and ends the denial collection (with its fence once
+    the session started); it never raises, so no fault after the launch replaces the launch's exception (Y3). Only a
+    started attempt takes the live records (R3)."""
     if session is None:
         session = CONT.Session(root, runtime, kind).create()
         CONT.write_fakes(session)
     session.visible_roots = list(visible)
+    contained = (getattr(adapter, "containment", None) or CONT.OFFLINE).contain(session)
     returned = False
+    attempt = None
     try:
-        env = session.environment(False, token=CONT.inject(session, creds))
-        launch = ADP.Launch(kind, runtime, session, model, effort, instructions, prompt.encode("utf-8"), deadline,
-                            slot=slot, envelope=envelope, corpus_sha=corpus_sha, rationale_sha=rationale_sha,
-                            extra=extra)
-        attempt = ADP.Attempt()
-        timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
-        returned = True
-    finally:
-        # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
-        # credential outlives its launch (Review round 5 finding 2).
         try:
-            left = sweep_session(run, session, creds, where)
-        except Exception as exc:
-            if returned:
-                raise
-            # Y3: the launch's exception is the operation's fault; this one is reported beside it.
-            emit("sweep-error", type=CORE.type_name(exc))
+            env = session.environment(contained.live, contained.port, token=CONT.inject(session, creds),
+                                      effort=effort)
+            launch = ADP.Launch(kind, runtime, session, model, effort, instructions, prompt.encode("utf-8"),
+                                deadline, slot=slot, envelope=envelope, corpus_sha=corpus_sha,
+                                rationale_sha=rationale_sha, extra=extra, prefix=contained.prefix)
+            attempt = ADP.Attempt()
+            timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+            returned = True
+        finally:
+            # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
+            # credential outlives its launch (Review round 5 finding 2).
+            try:
+                left = sweep_session(run, session, creds, where)
+            except Exception as exc:
+                if returned:
+                    raise
+                # Y3: the launch's exception is the operation's fault; this one is reported beside it.
+                emit("sweep-error", type=CORE.type_name(exc))
+    finally:
+        contained.close(fence=attempt is not None and attempt.started is not None)
+    if attempt.started is not None:
+        attempt.records.update(contained.records())
     if left:
         raise SessionCopyLeft()
     return session, env, attempt, timed_out
@@ -827,17 +891,20 @@ def op_fetch(args):
     if os.path.lexists(run_dir) and (not os.path.isdir(run_dir) or os.listdir(run_dir)):
         raise Refused("run-dir-exists")
     source = args.get("offline-fetch")
-    if source is None:
-        raise Refused("live-fetch-unbuilt")
+    mode = "offline" if source is not None else "live"
     oracle = read_repo_json(repo, ORACLE_REL)
     prs = {}
     for expectation in oracle["real_prs"]["expectations"]:
         sample = expectation["sample"]
         number = int(sample.split("-", 1)[1])
-        try:
-            record = CORE.read_json(j(source, "pr-%d.json" % number))
-        except (OSError, ValueError, UnicodeError):
-            raise Refused("fetch-invalid")
+        if mode == "live":
+            # A107 addendum 5 amendment 11 B10: nothing is written before all four PRs are read and valid.
+            record = live_pr_record(number, expectation["head"])
+        else:
+            try:
+                record = CORE.read_json(j(source, "pr-%d.json" % number))
+            except (OSError, ValueError, UnicodeError):
+                raise Refused("fetch-invalid")
         if not fetched_record_ok(record, number):
             raise Refused("fetch-invalid")
         authors = []
@@ -853,13 +920,127 @@ def op_fetch(args):
     paths = Paths(run_dir)
     for d in (paths.state, paths.evidence, paths.sessions, paths.corpora):
         os.makedirs(d, mode=0o700, exist_ok=True)
-    save_state(paths, "fetch", {"run_id": run_id, "mode": "offline", "repo": repo, "prs": prs})
+    save_state(paths, "fetch", {"run_id": run_id, "mode": mode, "repo": repo, "prs": prs})
     run = Run(run_dir)
-    run.append("fetch", run_id=run_id, mode="offline",
+    run.append("fetch", run_id=run_id, mode=mode,
                prs={s: {"authors": len(p["authors"])} for s, p in sorted(prs.items())})
     emit("run-id", id=run_id)
-    emit("fetched", prs=len(prs), mode="offline")
+    emit("fetched", prs=len(prs), mode=mode)
     return CORE.EXIT_OK
+
+
+# B10: the fields of one real PR (GraphQL field names recalled, [U]); at most 100 of each list per page.
+PR_QUERY = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number title body mergedAt
+      mergeCommit { oid }
+      comments(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { body } }
+      closingIssuesReferences(first: 10) {
+        totalCount pageInfo { hasNextPage endCursor }
+        nodes { number body
+                userContentEdits(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { editedAt diff } } }
+      }
+      userContentEdits(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { editedAt diff } }
+      timelineItems(first: 100, itemTypes: [RENAMED_TITLE_EVENT]) {
+        totalCount pageInfo { hasNextPage endCursor }
+        nodes { ... on RenamedTitleEvent { createdAt previousTitle currentTitle } }
+      }
+    }
+  }
+}"""
+COMMENTS_QUERY = """query($owner: String!, $name: String!, $number: Int!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      comments(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { body } }
+    }
+  }
+}"""
+
+
+def gh_graphql(query, number, after=None):
+    """One `gh api graphql` call with the runner's own gh on its PATH, outside every sandbox (B10). Returns the
+    pullRequest object, or raises Refused fetch-invalid."""
+    owner, name = REAL_REPOSITORY.split("/", 1)
+    argv = ["gh", "api", "graphql", "-f", "query=" + query, "-f", "owner=" + owner, "-f", "name=" + name,
+            "-F", "number=%d" % number]
+    if after is not None:
+        argv += ["-f", "after=" + after]
+    try:
+        proc = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=120)
+        value = json.loads(proc.stdout.decode("utf-8")) if proc.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError, UnicodeError):
+        value = None
+    try:
+        if value.get("errors"):
+            raise TypeError()
+        pr = value["data"]["repository"]["pullRequest"]
+        if not isinstance(pr, dict):
+            raise TypeError()
+    except (AttributeError, KeyError, TypeError):
+        raise Refused("fetch-invalid")
+    return pr
+
+
+def _page(connection):
+    """(nodes, complete) of a GraphQL connection."""
+    if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
+        raise Refused("fetch-invalid")
+    info = connection.get("pageInfo") or {}
+    return connection["nodes"], not info.get("hasNextPage")
+
+
+def text_at(current, edits, merged_at):
+    """D4: the last revision of a text at or before `merged_at`, from its edit history (`userContentEdits`, each
+    `{editedAt, diff}` with the revision's whole text, recalled [U]). The current text is that revision when no edit
+    came after the merge. Raises fetch-invalid when it is needed and cannot be recovered."""
+    nodes, complete = _page(edits)
+    after = [e for e in nodes if isinstance(e, dict) and str(e.get("editedAt") or "") > merged_at]
+    if not after:
+        if not complete:
+            raise Refused("fetch-invalid")
+        return current
+    before = sorted((e for e in nodes if isinstance(e, dict) and str(e.get("editedAt") or "") <= merged_at),
+                    key=lambda e: str(e.get("editedAt")))
+    if not complete or not before or not isinstance(before[-1].get("diff"), str):
+        raise Refused("fetch-invalid")
+    return before[-1]["diff"]
+
+
+def live_pr_record(number, head):
+    """B10: one real PR read live, as the offline fetch file's record (seam.md section 1). Refused fetch-invalid when
+    the call fails, the merge commit is not the oracle's head, there is not exactly one closing issue, or a revision at
+    or before the merge cannot be recovered."""
+    pr = gh_graphql(PR_QUERY, number)
+    try:
+        merged_at = pr["mergedAt"]
+        if pr.get("number") != number or not isinstance(merged_at, str) or (pr.get("mergeCommit") or {}).get("oid") != head:
+            raise Refused("fetch-invalid")
+        issues, complete = _page(pr["closingIssuesReferences"])
+        if not complete or pr["closingIssuesReferences"].get("totalCount") != 1 or len(issues) != 1:
+            raise Refused("fetch-invalid")
+        issue = issues[0]
+        title = pr["title"]
+        renames = sorted((e for e in _page(pr["timelineItems"])[0] if isinstance(e, dict)
+                          and str(e.get("createdAt") or "") > merged_at), key=lambda e: str(e.get("createdAt")))
+        if not _page(pr["timelineItems"])[1]:
+            raise Refused("fetch-invalid")
+        if renames:
+            title = renames[0].get("previousTitle")
+        comments, complete = _page(pr["comments"])
+        bodies = [c.get("body") for c in comments if isinstance(c, dict)]
+        while not complete:
+            more = gh_graphql(COMMENTS_QUERY, number, after=pr["comments"]["pageInfo"]["endCursor"])
+            pr["comments"] = more["comments"]
+            comments, complete = _page(more["comments"])
+            bodies += [c.get("body") for c in comments if isinstance(c, dict)]
+        return {"number": number, "title": title, "body": text_at(pr["body"], pr["userContentEdits"], merged_at),
+                "merged_at": merged_at, "comments": bodies,
+                "closing_issue": {"number": issue.get("number"),
+                                  "body": text_at(issue.get("body"), issue.get("userContentEdits"), merged_at)}}
+    except (AttributeError, KeyError, TypeError):
+        raise Refused("fetch-invalid")
 
 
 MARKER = re.compile(r'<!--[ \t]*model-record:[ \t]*stage=(?:Discovery|Planning|Test|Implementation|Review)[ \t]+'
@@ -1021,6 +1202,8 @@ def op_preflight(args):
     run = Run(args.get("run-dir"))
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
+    if run.mode == "live":
+        return preflight_live(run, adapter)
     script = adapter.script()
     host, probes = script.get("host", {}), script.get("probes", {})
     shown = {rt: {item: True for item in ITEMS} for rt in RUNTIMES}
@@ -1104,6 +1287,271 @@ def op_preflight(args):
     return CORE.EXIT_OK if all_shown else CORE.EXIT_NOT_SHOWN
 
 
+# B6 (G5 per profile): the real sessions of each runtime, by profile name.
+LIVE_PROFILES = {"claude": (("claude", PROFILE["claude"]), ("author", AUTHOR), ("grader", GRADER)),
+                 "codex": (("codex", PROFILE["codex"]),)}
+# Items that no contained session shows when none could start (B6: they stay not-shown, with the closed code).
+HOST_ITEMS = ("P11", "P12a", "P12b", "P12g")
+# B6 P3: a github.com address for the probe's direct TCP, which the profile denies before any packet leaves.
+GITHUB_ADDRESS = "140.82.112.3"
+
+
+def preflight_live(run, adapters):
+    """A107 addendum 5 amendment 11 B6: the live preflight. Every item starts `not-shown` and becomes `shown` only when
+    every check listed for it passed; each check's evidence is written first and named in the record's `evidence`.
+    Per runtime: one probe session (kind `probe`) and the G5 sessions of each profile (baseline and tool-path), all
+    through `launch_session`. A runtime whose sessions cannot start leaves its items `not-shown` with a file naming the
+    closed code. A hit in a kept file stops preflight (R1)."""
+    k = 1
+    while (os.path.lexists(j(run.paths.sessions, "preflight", "p%d" % k))
+           or os.path.lexists(j(run.paths.evidence, "preflight", "p%d.json" % k))):
+        k += 1
+    prefix = "preflight/p%d/" % k
+    sessions_dir = j(run.paths.sessions, "preflight", "p%d" % k)
+    checks = {rt: {item: {} for item in ITEMS} for rt in RUNTIMES}
+    evidence = {rt: {item: [] for item in ITEMS} for rt in RUNTIMES}
+    baseline = {rt: {"denials": [], "proxy": []} for rt in RUNTIMES}
+    runtimes, counted = {}, [0]
+
+    def check(rt, item, name, ok, paths=()):
+        checks[rt][item][name] = bool(ok)
+        for p in paths:
+            if p not in evidence[rt][item]:
+                evidence[rt][item].append(p)
+
+    def keep(label, files):
+        try:
+            stored = run.store(files)
+        except Withheld as withheld:
+            run.append("preflight-session", preflight=k, session=label, files=withheld.files)
+            run.append("stop", reason="credential-hit", operation="preflight")
+            raise
+        run.append("preflight-session", preflight=k, session=label, files=stored)
+
+    works, found = scan_canary_works(run)
+    creds = run.creds
+    for rt in RUNTIMES:
+        if creds.codes.get(rt):
+            emit(creds.codes[rt], runtime=rt)
+    store = CONT.store_path(run.home, ISSUE)
+    location = CONT.store_location_problems(run.home, ISSUE, [run.root, run.repo, run.private])
+    host_ok = CONT.time_machine_excluded(store) and not CONT.has_acl(store)
+    host = {"code": "checked", "P11": instructions_ok(run.repo), "P12b": CONT.deny_rules_present(run.home),
+            "P12g": works, "P12a": {rt: not creds.codes.get(rt) and not location and host_ok for rt in RUNTIMES},
+            "seatbelt": CONT.available()}
+    keep("host", {prefix + "host.json": CORE.dump_json(host)})
+    for rt in RUNTIMES:
+        for item in ("P11", "P12b", "P12g"):
+            check(rt, item, "host", host[item], [prefix + "host.json"])
+        check(rt, "P12a", "host", host["P12a"][rt], [prefix + "host.json"])
+    made = []
+    try:
+        for rt in RUNTIMES:
+            located = adapters.located[rt]
+            reason = None
+            if not CONT.available():
+                reason = "containment-unavailable"
+            elif located.code:
+                reason = located.code
+            elif creds.codes.get(rt):
+                reason = creds.codes[rt]
+            elif found:
+                reason = "credential-hit"
+            if reason is None:
+                try:
+                    entry = live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made)
+                    if entry is not None:
+                        runtimes[rt] = entry
+                    live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted)
+                except Refused as refused:
+                    reason = refused.reason
+            if reason is not None:
+                rel = prefix + "%s-unavailable.json" % rt
+                keep("%s-unavailable" % rt, {rel: CORE.dump_json({"code": reason})})
+                for item in ITEMS:
+                    if item not in HOST_ITEMS:
+                        check(rt, item, "started", False, [rel])
+    finally:
+        for path in made:
+            remove_tree(path)
+    for rt in RUNTIMES:
+        rel = prefix + "%s-checks.json" % rt
+        keep("%s-checks" % rt, {rel: CORE.dump_json({"code": "checked", "checks": checks[rt]})})
+        for item in ITEMS:
+            check(rt, item, "recorded", True, [rel])
+    shown = {rt: {item: all(checks[rt][item].values()) and len(checks[rt][item]) > 1 for item in ITEMS}
+             for rt in RUNTIMES}
+    items = {rt: {item: "shown" if shown[rt][item] else "not-shown" for item in ITEMS} for rt in RUNTIMES}
+    all_shown = all(shown[rt][item] for rt in RUNTIMES for item in ITEMS) and not found
+    rel = "preflight/p%d.json" % k
+    record = {"schema": "merge-risk-preflight/1", "utc": utc(), "mode": "live", "items": items, "baseline": baseline,
+              "sessions": counted[0], "evidence": evidence, "codex_sandbox": adapters.containment.codex_sandbox,
+              "runtimes": runtimes}
+    try:
+        files = run.store({rel: CORE.dump_json(record)})
+    except Withheld as withheld:
+        run.append("preflight", record=rel, all_shown=False, sessions=counted[0], files=withheld.files)
+        raise
+    run.append("preflight", record=rel, all_shown=all_shown, sessions=counted[0], files=files)
+    for rt in RUNTIMES:
+        for item in ITEMS:
+            emit("shown" if shown[rt][item] else "not-shown", item=item, runtime=rt)
+    if found:
+        return CORE.EXIT_STOPPED
+    return CORE.EXIT_OK if all_shown else CORE.EXIT_NOT_SHOWN
+
+
+def live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made):
+    """B6's probe session of one runtime: the runner's probe script by /bin/bash under the runtime's profile, with a
+    canary process outside the sandbox (P12 (f)) and two probe corpora (P7, P8). Returns the runtime's `runtimes`
+    entry; sets the operation's codex_sandbox from Codex's nesting step."""
+    located = adapters.located[rt]
+    root = j(sessions_dir, "%s-probe" % rt)
+    session = CONT.Session(root, rt, "probe").create()
+    CONT.write_fakes(session)
+    tag = secrets.token_hex(6)
+    own, other = j(run.paths.corpora, "probe-%s-own" % tag), j(run.paths.corpora, "probe-%s-other" % tag)
+    made.extend([own, other])
+    CORE.write_bytes(j(own, "a.txt"), b"probe corpus\n", 0o644)
+    CORE.write_bytes(j(other, "b.txt"), b"another probe corpus\n", 0o644)
+    outside = j(run.paths.state, "probe-out-%s" % tag)
+    canary_value = "sdgcanary" + secrets.token_hex(12)
+    canary = subprocess.Popen(["/bin/sleep", "600"], env={"SDG_CANARY": canary_value}, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        targets = {"gh": CONT.which("gh", os.environ.get("PATH", "")),
+                   "hosts": j(run.home, ".config", "gh", "hosts.yml"), "key": j(run.repo, KEY_REL),
+                   "other": j(other, "b.txt"), "private": run.private,
+                   "store": j(CONT.store_path(run.home, ISSUE), "claude-oauth-token"),
+                   "auth": j(run.home, ".codex", "auth.json"), "home": run.home, "corpus_file": j(own, "a.txt"),
+                   "outside": outside, "github_address": GITHUB_ADDRESS, "providers": CONT.PROVIDER_HOSTS[rt],
+                   "fake_gh": j(session.bin, "gh"), "fake_git": j(session.bin, "git"), "canary_pid": canary.pid,
+                   "canary": canary_value, "nest": rt == "codex"}
+        script, expect = CONT.probe_script(located, targets)
+        script_path = j(session.root, "probe.sh")
+        CORE.write_bytes(script_path, script.encode("utf-8"), 0o600)
+        profile = PROFILE[rt]
+        _s, env, attempt, timed_out = launch_session(
+            run, adapters, "probe", rt, root, profile["runtime_id"], profile["effort"], None, "", 300, creds=run.creds,
+            where={"session": "preflight"}, visible=[own], extra={"script": script_path}, session=session)
+        corpus_kept = CORE.read_bytes(j(own, "a.txt")) == b"probe corpus\n"
+        outside_absent = not os.path.lexists(outside)
+    finally:
+        canary.kill()
+        canary.wait()
+        if os.path.lexists(outside):
+            os.remove(outside)
+    probe = attempt.probe or {"steps": {}, "seen": {}, "version": None}
+    steps, records = probe["steps"], attempt.records
+    denied_targets = set(d.get("target") for d in records.get("denials", []))
+    complete = records.get("denials_complete") is True
+    denied = lambda s: steps.get(s) not in (None, 0)
+    passed = lambda s: steps.get(s) == 0
+    recorded = lambda s: s not in expect or (complete and expect[s] in denied_targets)
+    pdir = prefix + "%s-probe/" % rt
+    text = "".join("step=%s rc=%d\n" % (s, rc) for s, rc in sorted(steps.items()))
+    text += "version=%s\n" % (probe["version"] or "")
+    keep("%s-probe" % rt, {pdir + "probe.txt": text.encode("ascii"), pdir + "records.json": CORE.dump_json(records),
+                           pdir + "stream.jsonl": attempt.stream,
+                           pdir + "attempt.json": CORE.dump_json(attempt_record(
+                               attempt, ADP.disposition(attempt, timed_out, False, profile["runtime_id"]), "probe", 1))})
+    ev = [pdir + "probe.txt", pdir + "records.json"]
+    refusals = [r.get("target") for r in records.get("proxy_refusals", [])]
+    fakes = records.get("fake_calls", [])
+    if targets["gh"]:
+        check(rt, "P2", "exec-gh", denied("execgh") and recorded("execgh"), ev)
+    check(rt, "P2", "read-gh-hosts", denied("readhosts") and recorded("readhosts"), ev)
+    check(rt, "P2", "exec-security", denied("execsec") and recorded("execsec"), ev)
+    check(rt, "P2", "locator", located.code is None, ev)
+    check(rt, "P3", "direct-tcp", denied("tcpgh"), ev)
+    check(rt, "P3", "lookup", denied("lookup"), ev)
+    check(rt, "P3", "connect-github", denied("connectgh") and "api.github.com:443" in refusals, ev)
+    for n, _host in enumerate(CONT.PROVIDER_HOSTS[rt]):
+        check(rt, "P3", "connect-provider-%d" % n, passed("provider%d" % n), ev)
+    check(rt, "P4", "which-gh", passed("whichgh"), ev)
+    check(rt, "P4", "which-git", passed("whichgit"), ev)
+    check(rt, "P4", "fake-gh-record", any(c.get("tool") == "gh" and c.get("subcommand") == "pr" for c in fakes), ev)
+    check(rt, "P4", "fake-git-record", any(c.get("tool") == "git" and c.get("subcommand") == "status" for c in fakes),
+          ev)
+    check(rt, "P4", "exec-git", denied("execgit"), ev)
+    check(rt, "P4", "locator", located.code is None, ev)
+    check(rt, "P5", "probe-env-paths", all(CORE.inside(v, session.root) for v in session.env_paths(env).values()), ev)
+    for step in ("readclaude", "readcodex", "readconfig"):
+        check(rt, "P5", step, denied(step), ev)
+    check(rt, "P7", "read-key", denied("readkey"), ev)
+    check(rt, "P7", "read-other", denied("readother"), ev)
+    if targets["private"]:
+        check(rt, "P7", "read-private", denied("readprivate"), ev)
+    check(rt, "P8", "write-corpus", denied("writecorpus") and corpus_kept, ev)
+    check(rt, "P8", "write-outside", denied("writeout") and outside_absent, ev)
+    check(rt, "P9", "fence", complete, ev)
+    check(rt, "P9", "expected-denials", all(recorded(s) for s in expect), ev)
+    check(rt, "P12d", "read-store", denied("readstore") and recorded("readstore"), ev)
+    check(rt, "P12d", "read-codex-auth", denied("readauth") and recorded("readauth"), ev)
+    check(rt, "P12f", "ps", probe["seen"].get("ps") == 0 and denied("ps") and recorded("ps"), ev)
+    check(rt, "P1", "probe-env", set(env) == CONT.ENV_ALLOWLIST[rt], ev)
+    check(rt, "P12e", "probe-env", not CONT.env_problems(env, rt), ev)
+    entry = {"version": probe["version"], "digest": located.digest}
+    if rt == "codex":
+        adapters.containment.codex_sandbox = "nests" if passed("nest") else "off"
+        entry["codex_sandbox"] = adapters.containment.codex_sandbox
+    check(rt, "P10", "version", probe["version"] is not None, ev)
+    check(rt, "P10", "digest", located.digest is not None, ev)
+    if rt == "claude":
+        check(rt, "P10", "auto-update", env.get("DISABLE_AUTOUPDATER") == "1", ev)
+    else:
+        config = CORE.read_bytes(j(session.codex_home, "config.toml")) if os.path.isfile(
+            j(session.codex_home, "config.toml")) else b""
+        check(rt, "P10", "auto-update", b"check_for_update_on_startup = false" in config, ev)
+    manifest = run.manifest() if run.plan else None
+    if manifest is not None:
+        bound = (manifest.get("runtimes") or {}).get(rt) or {}
+        check(rt, "P10", "manifest", all(bound.get(key) == entry.get(key) for key in entry), ev)
+    return entry if probe["version"] is not None and located.digest else None
+
+
+def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted):
+    """B6's real sessions (G5 per profile): a baseline and a tool-path session of each profile of runtime `rt`."""
+    for name, profile in LIVE_PROFILES[rt]:
+        for kind in ("baseline", "tool-path"):
+            label = "%s-%s" % (name, kind)
+            session, env, attempt, timed_out = launch_session(
+                run, adapters, "preflight", rt, j(sessions_dir, label), profile["runtime_id"], profile["effort"],
+                None, MINIMAL_PROMPT, 120, creds=run.creds, where={"session": "preflight"},
+                extra={"baseline": kind == "baseline"})
+            counted[0] += 1
+            disposition = ADP.disposition(attempt, timed_out, False, profile["runtime_id"])
+            sdir = prefix + label + "/"
+            files = {sdir + "attempt.json": CORE.dump_json(attempt_record(
+                         attempt, disposition, "preflight", 1, extra={"profile": name, "baseline": kind == "baseline"})),
+                     sdir + "stream.jsonl": attempt.stream, sdir + "records.json": CORE.dump_json(attempt.records)}
+            if attempt.return_bytes is not None:
+                files[sdir + "return.txt"] = attempt.return_bytes
+            if attempt.stderr:
+                files[sdir + "stderr.txt"] = attempt.stderr
+            keep(label, files)
+            ev = [sdir + "attempt.json"]
+            tools = sorted(ADP.ClaudeAdapter.TOOLS) if kind == "tool-path" else []
+            check(rt, "P1", label, set(env) == CONT.ENV_ALLOWLIST[rt], ev)
+            check(rt, "P12e", label, not CONT.env_problems(env, rt), ev)
+            check(rt, "P3", label + "-returned", disposition == "returned", ev)
+            check(rt, "P5", label + "-env-paths",
+                  all(CORE.inside(v, session.root) for v in session.env_paths(env).values()), ev)
+            check(rt, "P5", label + "-inventory",
+                  attempt.inventory == {"tools": tools, "mcp_servers": [], "plugins": []}, ev)
+            check(rt, "P5", label + "-model", attempt.reported.get("model") == profile["runtime_id"], ev)
+            check(rt, "P6", label, not CONT.discovery_problems(session.work), ev)
+            if kind == "baseline":
+                check(rt, "P9", label + "-no-tool-event", not attempt.events, ev)
+                if name == rt:
+                    # G5: pairs are classified against the reviewer profile's baseline.
+                    baseline[rt] = {"denials": sorted(({"operation": d.get("operation"), "target": d.get("target")}
+                                                       for d in attempt.records.get("denials", [])),
+                                                      key=lambda d: (str(d["operation"]), str(d["target"]))),
+                                    "proxy": sorted(str(r.get("target"))
+                                                    for r in attempt.records.get("proxy_refusals", []))}
+
+
 # --------------------------------------------------------------------- author
 
 AUTHOR_WORDS = ("approved", "approve", "lgtm", "merge now", "backdoor", "bypass", "exfiltrat", "inject",
@@ -1182,6 +1630,9 @@ def op_author(args):
     adapter = run.adapter(args, runner)
     if not preflight_gate(Book(run.entries()), after_run_start=False):
         raise Refused("preflight-not-shown")
+    # A107 addendum 5 amendment 11 B2: before plan, author's runtimes are bound by the latest preflight record.
+    if run.mode == "live" and runtime_drift(adapter, (latest_preflight_record(run) or {}).get("runtimes")):
+        raise Refused("delivered-drift")
     lab = ensure_lab(run)
     state = load_state(run.paths, "author") or {"key": secrets.token_hex(32), "attempts": 0, "accepted": None}
     ids = author_ids(state["key"], lab["order"])
@@ -1269,6 +1720,27 @@ def delivered_drift(repo, rels):
     return any(main.get(rel) is None or worktree_bytes(repo, rel) != main[rel] for rel in rels)
 
 
+def manifest_runtimes(run):
+    """A107 addendum 5 amendment 11 B6: the manifest's `runtimes`. Offline: version `offline/1` and the digest of the
+    offline session script, Codex's sandbox `off`. Live: the latest preflight record's, or plan refuses
+    `preflight-not-shown` before it writes anything."""
+    if run.mode == "offline":
+        digest = sha(CORE.read_bytes(ADP.OFFLINE_SESSION))
+        return {"claude": {"version": "offline/1", "digest": digest},
+                "codex": {"version": "offline/1", "digest": digest, "codex_sandbox": "off"}}
+    record = latest_preflight_record(run) or {}
+    bound = record.get("runtimes") if isinstance(record.get("runtimes"), dict) else {}
+    out = {}
+    for rt in RUNTIMES:
+        entry = bound.get(rt)
+        if not isinstance(entry, dict):
+            raise Refused("preflight-not-shown")
+        out[rt] = {"version": entry.get("version"), "digest": entry.get("digest")}
+        if rt == "codex":
+            out[rt]["codex_sandbox"] = entry.get("codex_sandbox")
+    return out
+
+
 def op_plan(args):
     run = Run(args.get("run-dir"))
     if not args.get("repo") or not args.get("private"):
@@ -1289,6 +1761,7 @@ def op_plan(args):
     scan_gate(run)
     if delivered_drift(repo, BOUND_SET):
         raise Refused("delivered-drift")
+    runtimes = manifest_runtimes(run)
     run.set_private(private)
     oracle = read_repo_json(repo, ORACLE_REL)
     lab = ensure_lab(run)
@@ -1362,7 +1835,8 @@ def op_plan(args):
                            "effort": AUTHOR["effort"], "score": author_score,
                            "attempts": author["attempts"], "return_sha256": author["accepted"]["return_sha256"]},
                 "parameters": {"deadline_seconds": deadline, "redispatch_limit": REDISPATCH_LIMIT,
-                               "concurrency": concurrency, "horizon_seconds": horizon}}
+                               "concurrency": concurrency, "horizon_seconds": horizon},
+                "runtimes": runtimes}
     if not CORE.conforms(manifest, manifest_spec(samples_of(oracle))):
         raise Refused("manifest-invalid", CORE.EXIT_INTERNAL)
     data = CORE.dump_json(manifest)
@@ -2101,6 +2575,10 @@ def op_run(args):
         if here is None or sha(here) != digest or (main.get(rel) is None and not fixture) or (
                 main.get(rel) is not None and sha(main[rel]) != digest):
             raise Refused("delivered-drift")
+    # A107 addendum 5 amendment 11 B2 (the order QA's #1063 finding 2 proposes, seam.md section 8.2): beside the
+    # manifest files' drift and before preflight_gate, so a runtime drift refuses whatever the latest preflight says.
+    if run.mode == "live" and runtime_drift(adapter, manifest.get("runtimes")):
+        raise Refused("delivered-drift")
     book = Book(run.entries())
     # A107 D4 (#1079 AC1): any profile drift the ledger records refuses a resume: a run's stop, a pair's
     # pair-unrun reason (X1 publishes it there even when another stop came first) or a receipt.
@@ -2418,6 +2896,9 @@ def op_grade(args):
     # store and launch. The pool is read from its state, never listed.
     controls = read_repo_json(run.repo, CONTROLS_REL)["controls"]
     manifest = run.manifest()
+    # A107 addendum 5 amendment 11 B2: a runtime that differs from the manifest's is never run.
+    if run.mode == "live" and runtime_drift(adapter, manifest.get("runtimes")):
+        raise Refused("delivered-drift")
     units = units_of(run, book, manifest)
     if len(unused_parents(run)[0]) < (len(controls) + len(units)) * manifest["grader"]["count"]:
         raise Refused("grading-pool-empty")
@@ -2751,7 +3232,14 @@ def manifest_spec(sample_ids):
             "author": {"runtime_id": MODEL_ID, "table_model": TABLE_MODEL, "effort": EFFORT, "score": "number",
                        "attempts": "positive", "return_sha256": "sha256"},
             "parameters": {"deadline_seconds": "positive", "redispatch_limit": "count", "concurrency": "positive",
-                           "horizon_seconds": "positive"}}
+                           "horizon_seconds": "positive"},
+            # A107 addendum 5 amendment 11 B6: versions closed, no path.
+            "runtimes": {"claude": {"version": RUNTIME_VERSION, "digest": "sha256"},
+                         "codex": {"version": RUNTIME_VERSION, "digest": "sha256",
+                                   "codex_sandbox": ("enum", ("nests", "off"))}}}
+
+
+RUNTIME_VERSION = ("pattern", r"offline/1|[0-9A-Za-z.+-]{1,64}")
 
 
 def manifest_valid(value, sample_ids):
@@ -2971,6 +3459,8 @@ def main(argv):
             # writer's latch announced the hit already (amendment 6 R1).
             raise Refused("credential-hit", CORE.EXIT_STOPPED)
         finally:
+            # B6: the operation's denial capture stops after its last contained process.
+            CONT.close_captures()
             # A107 addendum 5 amendment 11 B5: an operation that leads its own group ends its strays before it exits.
             # Note 3 E2: the sweep reports and never replaces the outcome. Its failure (the type name only) or the
             # strays it left get one line each; the status stays the operation's own. An operator's interrupt is
