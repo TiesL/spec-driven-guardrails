@@ -563,7 +563,13 @@ branch, which `seal` commits.
     blocks) and `stream.jsonl`. A Codex session's `applied.template` is
     `codex-exec/1` when `codex_sandbox` is `nests`, else `codex-exec-outer/1`;
   - every kept file is in a ledger file map of the run directory's ledger, as
-    `stream.jsonl` is above.
+    `stream.jsonl` is above: one entry of kind `preflight-session` per kept
+    store batch, with `preflight` (the k of `p<k>`, a number), `session` (the
+    batch's name: `host`, `<runtime>-probe`, `<profile>-<kind>`,
+    `<runtime>-checks` or `<runtime>-unavailable`) and `files` (its file map).
+    A batch withheld by a hit still gets its entry, before the `stop` entry
+    (`reason` `credential-hit`, `operation` `preflight`). Named here as the
+    Developer built it (#1063 Implementation finding 9).
   The profile's Seatbelt text is `<run>/state/profiles/sdg-<n1>-<n2>.sb`
   (amendment 11 B3), `<n1>` and `<n2>` lowercase hex, passed as `sandbox-exec
   -f <that path>`.
