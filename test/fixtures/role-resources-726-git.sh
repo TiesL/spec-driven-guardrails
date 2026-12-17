@@ -29,6 +29,16 @@
 #             Each call that acted adds one line to $RR726_FIXTURE/capture-calls.txt, tab separated: the action, the key, the file (or -), git's
 #             status and whether the file held bytes before the action. Built-ins and `command -p` only (the reporter's PATH holds the other
 #             fakes), as above. The first lines below are written before any mode is looked at, so every other mode and call is as before.
+#   inventory (#1065, A108 addendum 8 amendment 6 J50) acts on the call that asks git for the names of its repository-local variables, `rev-parse
+#             --local-env-vars` (both words among the arguments, in that order, whatever else precedes them), and on no other call. It is the
+#             one call that J47 point 1 makes before any repository is read; the case counts it in git-ctx.txt like every call. RR_INV_ACTION says what
+#             the call does:
+#               extra=<NAME>  git runs and ends as it does, then one more line is printed after its own: <NAME> (a valid name that this git does not list)
+#               bad=<text>    the same, with <text> as the one more line (a record that is no variable name)
+#               fail          git is not run: it prints nothing on standard output and ends with status 1
+#               failout       git runs, and its own list is printed, then the call ends with status 1 (a list that is not whole)
+#               empty         git is not run: it prints nothing and ends with status 0
+#             A call that names no action runs the real git unchanged, as does every other call in this mode.
 printf '%s\n' "$*" >> "$RR726_FIXTURE/git-calls.txt"
 # #1065, A108 addendum 3 (rule T): the context of every call, for the witness that git runs only in the reporter's own
 # repository: working directory (physical), GIT_DIR and GIT_WORK_TREE of the environment, then the arguments. One line a call.
@@ -81,6 +91,20 @@ case "${RR_GIT_MODE:-}" in
     fi ;;
   scopefail)
     if [ -n "$shim_gd" ]; then case " $* " in *" --show-scope "*) echo "git: fixture failure" >&2; exit 1 ;; esac; fi ;;   # a call on a view only
+  inventory)   # the call that lists git's repository-local variable names: `rev-parse` and `--local-env-vars` among its arguments (two tests: the words may touch)
+    case " $* " in
+      *" rev-parse "*)
+        case " $* " in
+          *" --local-env-vars "*)
+            inv_act="${RR_INV_ACTION:-}"
+            case "$inv_act" in
+              extra=* | bad=*) "$RR_REAL_GIT" "$@" || exit $?; printf '%s\n' "${inv_act#*=}"; exit 0 ;;   # git's own list first, then one more record
+              fail) echo "git: fixture failure" >&2; exit 1 ;;
+              failout) "$RR_REAL_GIT" "$@"; exit 1 ;;
+              empty) exit 0 ;;
+            esac ;;
+        esac ;;
+    esac ;;
   capture)
     if [ -z "$shim_gd" ]; then   # no git directory other than by -C: not a call on a view
       case " $* " in

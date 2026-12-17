@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and so does a place that git resolves against the directory it runs in (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` set to a relative path closes every view by its form alone, at the first view and never at the start; an absolute, an empty and an unset place close none, and a linked worktree is read in place as before), and so does a global attributes file that the reporter cannot name exactly (a `core.attributesFile` that is relative, empty or holds a double quote or a backslash, or an `XDG_CONFIG_HOME` that holds one while the key is unset: a global `-text` switches off a conversion that a tracked `eol=lf` turns on, so a view that names the empty file converts away a change that the account's own git shows; an exact path and a silent account close none), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, and so does its `core.precomposeunicode` (where a git and a file system that precompose read a decomposed name that an ignore file holds as untracked), the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses, and a clone whose own `config` holds an include (`include.path` or `includeIf`) or cannot be read as data is kept (`unread:config`, whatever the included file sets; a role clone gives its holder `role-clone:unread`, an unrecorded clone's evidence lists the word), and the account's `core.attributesFile` of scope command is carried over a clone's own (its global value is not), and an account attributes path that holds an entry that is not a regular file (a named pipe, a directory) closes every view and is never opened (a link is followed as git's open follows it, and a link to nothing is no entry: both close none) (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7, its amendment 1 J9, J10, J14 and its amendment 2 J16, J17, J18, J21; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; round 9 finding `cleanup-relative-global-config-hides-untracked-work`; addendum 8 amendment 3 J23-J30 and round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`; addendum 8 amendment 4 J31-J37 and round 11 findings `cleanup-clone-include-suppresses-account-attributes` and `cleanup-readable-default-attributes-treated-as-absent`; addendum 8 amendment 5 J38-J45 (the Pre arms: the Architect's second member of the class that round 12 found, `core.precomposeunicode`, reported by no round; the first member, finding `cleanup-omitted-info-exclude-negation-hides-untracked-work`, is S1133's Neg arms); the Architect's ruling on QA's design question, check (47))
+# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and so does a place that git resolves against the directory it runs in (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` set to a relative path closes every view by its form alone, at the first view and never at the start; an absolute, an empty and an unset place close none, and a linked worktree is read in place as before), and so does a global attributes file that the reporter cannot name exactly (a `core.attributesFile` that is relative, empty or holds a double quote or a backslash, or an `XDG_CONFIG_HOME` that holds one while the key is unset: a global `-text` switches off a conversion that a tracked `eol=lf` turns on, so a view that names the empty file converts away a change that the account's own git shows; an exact path and a silent account close none), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, and so does its `core.precomposeunicode` (where a git and a file system that precompose read a decomposed name that an ignore file holds as untracked), the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses, and a clone whose own `config` holds an include (`include.path` or `includeIf`) or cannot be read as data is kept (`unread:config`, whatever the included file sets; a role clone gives its holder `role-clone:unread`, an unrecorded clone's evidence lists the word), and the account's `core.attributesFile` of scope command is carried over a clone's own (its global value is not), and an account attributes path that holds an entry that is not a regular file (a named pipe, a directory) closes every view and is never opened (a link is followed as git's open follows it, and a link to nothing is no entry: both close none), and so does an environment that selects what git reads (a repository-local variable that is set, whatever its value, `GIT_INDEX_FILE` first: the whole run closes before any git call, `unverifiable:git`, the report exactly `result=incomplete`, one line of standard error that names the variables; what J48 carries closes none) (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7, its amendment 1 J9, J10, J14 and its amendment 2 J16, J17, J18, J21; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; round 9 finding `cleanup-relative-global-config-hides-untracked-work`; addendum 8 amendment 3 J23-J30 and round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`; addendum 8 amendment 4 J31-J37 and round 11 findings `cleanup-clone-include-suppresses-account-attributes` and `cleanup-readable-default-attributes-treated-as-absent`; addendum 8 amendment 5 J38-J45 (the Pre arms: the Architect's second member of the class that round 12 found, `core.precomposeunicode`, reported by no round; the first member, finding `cleanup-omitted-info-exclude-negation-hides-untracked-work`, is S1133's Neg arms); the Architect's ruling on QA's design question, check (47); addendum 8 amendment 6 J46-J51 (the Env arms: Review round 13 finding `cleanup-alternate-index-hides-staged-work`))
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -165,6 +165,28 @@
 #     Pre 1   RED: a recorded clone of that branch whose own config does not set the key (the line that git clone wrote is removed), the account's global value `true`: premise one `??` line, expected `keep ... dirty` (due at c9a3ccf);
 #     Pre 2   control, GREEN AT THIS HEAD: the same, with the clone's own `core.precomposeunicode=false` against the account's `true`: its own value wins for its owner's git, which compares the name as given and reads the file as ignored: premise
 #             nothing, due; a build that lets the account's global value beat the clone's own reads `keep ... dirty`.
+#   Env arms (A108 addendum 8 amendment 6 J46-J51, rule Z point 7, J47, J48 and J50; Review round 13 finding cleanup-alternate-index-hides-staged-work; class design; no scenario ID is new, J50; red means red at 22452d2, the application code is unchanged since). A view copies the default index of its clone and reads
+#   through the default object and reference stores, so an environment that selects another (GIT_INDEX_FILE first) makes the account's own git read what no view holds: staged work that only an alternate index names shows as `MM`, the view reads the clone clean and the report is a false `due`. J47 closes the whole run before any git call, on the presence of such a
+#   variable, whatever its value (empty, relative and git's own default included): the floor of lib/git-env.sh and the names that J48 assigns are checked first, then git is asked once for its own list of repository-local names (`rev-parse --local-env-vars`: a call that fails, a list that is empty and a record that is no variable name close as well),
+#   and a name of that list that is set closes. A closure is: exit 0, standard output exactly `result=incomplete` (no verdict of a resource: neither clone is `due` or `keep`), one line of standard error with `unverifiable:git` that names each blocking variable and no value, and no call of git at all (the arms about git's own list: exactly the one call of the list,
+#   and no repository call). What J48 carries closes nothing. Every arm runs the reporter once over the same two recorded clones, env-k (the published branch wip/726-s-idx: tracked.txt holds `original`) and env-p (the plain branch), both clean for their owner's git, so that a run that does not close reads both `due` in a `complete` run.
+#   Each arm prints one line: the git version, the selectors, the exit status, the report, the due lines, the inventory calls and the repository calls (every call in the fake git's log that is not the list of names). A failed premise fails the arm and no reporter run follows it. After each arm the case checks that no GIT_ or RR_ variable was left behind
+#   or taken away (the selectors of an arm are exported for its one run only, and GIT_ATTR_NOSYSTEM is back at the case's 1).
+#     Env 1   RED: the alternate index. env-k holds a distinct blob only in .git/info/draft-index, an index that git wrote (HEAD read into it, `staged` added), and its work-tree file is back at `original`; premise: the account's own git status exits 0 and prints nothing with the default index, and exits 0 and prints `MM tracked.txt` with the alternate,
+#             and the blobs of tracked.txt (HEAD and the default index name one, the alternate another) are printed. The reporter gets the same absolute selection and must close. The control, GREEN AT THIS HEAD, leaves the selector alone (the file under info holds nothing back, rule L lists info): both clones `due`, one `result=complete`, no `unverifiable:git`,
+#             at least one repository call; the clone and its alternate index are still there afterwards;
+#     Env 2   RED: one run for each of twenty rows, one variable in each, with a plausible value: GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE (absolute: the reporter's checkout), GIT_IMPLICIT_WORK_TREE, GIT_OBJECT_DIRECTORY (the reporter's own store; another, empty directory), GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_GRAFT_FILE, GIT_REPLACE_REF_BASE (the default prefix),
+#             GIT_NAMESPACE, GIT_REFERENCE_BACKEND, GIT_REF_PARANOIA, GIT_COMMIT_GRAPH_PARANOIA, GIT_NO_LAZY_FETCH, GIT_QUARANTINE_PATH, GIT_ATTR_GLOBAL, GIT_ATTR_SYSTEM, a test-only name that no git knows and one that git knows (GIT_TEST_*), and a GIT_ATTR_NOSYSTEM that is no Boolean (`maybe`).
+#             The arms are policy: they assert nothing of what this git does with the variable;
+#     Env 3   RED: the evasions of falsifier (71): GIT_INDEX_FILE, GIT_DIR and GIT_NAMESPACE set and empty; GIT_DIR=.git, GIT_INDEX_FILE=.git/index and GIT_WORK_TREE=. (relative, and naming what git uses anyway); GIT_INDEX_FILE as the absolute path of the default index of the reporter's checkout;
+#     Env 4   RED: two selectors at once (GIT_INDEX_FILE and GIT_NAMESPACE, each with a marker value): each is named once on standard error and neither value is printed anywhere; GIT_DIR, GIT_COMMON_DIR and GIT_WORK_TREE, which are not set, are not named;
+#     Env 5   RED: GIT_SHALLOW_FILE names a valid shallow file with the one line HEAD of env-k; premise: the account's own git rev-list HEAD exits 0 by default (HEAD and its parent) and with the override (HEAD alone); then the closure;
+#     Env 6   git's own list of names, through the fake git (RR_GIT_MODE=inventory with RR_INV_ACTION: a new mode of the shared fake git, the other modes are unchanged). 6a RED: one valid name that git does not list, GIT_SDG_FRESH_SELECTOR, is listed and set: the closure with exactly one call of the list and no repository call. 6b control, GREEN AT THIS HEAD in its verdict (both clones `due`, `complete`) and
+#             RED in one assertion (git was asked for its list once, as the first call): the same name listed and not set. 6c to 6h RED: the call fails (exit 1, nothing printed), prints git's own list and ends with 1, prints nothing and ends with 0, or adds a record that holds a space, starts with a digit or holds `=`: the closure with exactly one call of the list.
+#             6i control, GREEN AT THIS HEAD in its verdict and RED in the same one assertion: no selector, git's real list;
+#     Env 7   controls, GREEN AT THIS HEAD: what J48 carries closes nothing: GIT_CONFIG_PARAMETERS, GIT_NO_REPLACE_OBJECTS and GIT_PREFIX (names of the floor that J48 carries), GIT_CEILING_DIRECTORIES, GIT_DISCOVERY_ACROSS_FILESYSTEM, the four pathspec switches, GIT_INDEX_VERSION, GIT_DEFAULT_HASH, GIT_DEFAULT_REF_FORMAT, GIT_TEMPLATE_DIR, GIT_REFLOG_ACTION, GIT_OPTIONAL_LOCKS, and each Boolean spelling
+#             of GIT_ATTR_NOSYSTEM that J48 accepts ('' 0 false true no yes off on TRUE Off): both clones `due`, one `result=complete`, no `unverifiable:git`, at least one repository call. S1135's Tree, Place and command-scope arms and S1134 and S1131 carry GIT_ATTR_SOURCE, GIT_ATTR_NOSYSTEM=1, GIT_CONFIG_COUNT with its pairs and the legacy GIT_CONFIG (J50),
+#             and Place 5 keeps the closure that touches a view only.
 # Not asserted: a row of Z3 that is called monotone, the account's command scope above a clone's own core.excludesFile, core.autocrlf or core.eol included
 # (Z12's third row: monotone, R19, R5; the command scope above a clone's own core.attributesFile is asserted since A108 addendum 8 amendment 4 J33 point 4 (a), Own 1); assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the key it names;
 # a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place; Place 5 alone asks for its verdict); a `-c` on a typed call (Z11)
@@ -184,7 +206,11 @@
 # a control character in a path (no arm builds one); a clone's own core.attributesFile where the account's value is not of scope command, the system attributes file and a link-shaped info/attributes (R19: the stand-ins for the two-sided sources of the clone, Decision 99;
 # an include is no longer one of them: the Conf arms assert it, J31), and R19's other direction (R23, Decision 122: R19 is read by its sources in both directions, no code and no arm);
 # for the Conf, Own and Pipe arms: the wording and the order of the advice and of the reasons beyond the word `unread:config` and the name core.attributesFile; `/dev/null`, a socket or a device as the attributes path (Pipe builds a named pipe, a directory and two links);
-# an include of the account's own files (R18); what this git reads from a directory at the attributes path (Pipe 2's premise is information only); whether the condition of an includeIf holds (the reporter takes every include for one).
+# an include of the account's own files (R18); what this git reads from a directory at the attributes path (Pipe 2's premise is information only); whether the condition of an includeIf holds (the reporter takes every include for one);
+# for the Env arms (J50): the wording and the order of the diagnostic beyond the one line with `unverifiable:git` and the names that it carries (and whatever words say that git's list could not be had), the form of the call of git's list beyond `rev-parse` and `--local-env-vars` among its words (an option before them is the Developer's),
+# what this git does with the selector of a policy arm (Env 2, 3, 4 and 6 assert nothing of it, and the arms hold on a git that ignores the selector: only Env 1 and Env 5 print what git does with theirs), the names that J48 carries beyond those that Env 7 lists (the table of J48 is larger: the arms are a sample, with the three names of the floor
+# that no other arm sets), what the owner's git reads from the system attributes file under a spelling of GIT_ATTR_NOSYSTEM that J48 accepts (R19: the arms assert only that the run does not close), and the four lows that stay deferred under OR40
+# (cleanup-account-capture-action-count-unasserted, cleanup-rule-x-probe-execution-unasserted, cleanup-pipe-closure-view-read-unasserted, cleanup-status-premise-exit-unasserted).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -1382,6 +1408,277 @@ case "$PRE_ON" in
     fail "S1135 — premise broken (Pre 1): the account's own git status in $(basename "$PR1") prints '$(flat "$pre_probe")', neither nothing nor one ?? line: the arm proves nothing about the view"
     ;;
 esac
+
+# --- Env 1 to Env 7: the environment that selects what git reads (Review round 13, finding cleanup-alternate-index-hides-staged-work; A108 addendum 8 amendment 6 J46-J51, rule Z point 7, J50; the header has the rule) ---------------
+# Red means red at 22452d2, where no preflight exists (the application code is unchanged since): the reporter runs, reads each clone through a view that names the default index, objects and refs, and prints `due`.
+# Every arm runs the reporter once over the same two recorded clones, env-k (the published branch wip/726-s-idx: tracked.txt) and env-p (the plain branch), both clean for their owner's git, so that a run which closes holds both and a control reads both `due`.
+# A closing arm asserts what J47 points 1 and 2 and J50 name: exit 0, the whole report exactly `result=incomplete`, one standard-error line with `unverifiable:git` that names the blocking variables, no git call at all (the floor and the names of J48 are
+# checked before git is asked for anything), or, where the arm is about git's own inventory of names, exactly one call of `rev-parse --local-env-vars` and no repository call. Each arm prints one line: the git version, the selectors, the reporter's exit status,
+# its report, the due lines, the inventory calls and the repository calls (a repository call is every call of the fake git's log that is not the inventory). A failed premise fails the arm and no reporter run follows it.
+EVFX="$W/envfx"; rm -rf "$EVFX"; mkdir -p "$EVFX/quarantine" "$EVFX/objects" "$EVFX/no-templates" "$EVFX/no-ceiling" || fail "S1135 — the fixture could not make $EVFX"
+: > "$EVFX/graft"; : > "$EVFX/attr-global"; : > "$EVFX/attr-system"
+GITV="$("$G" --version)"; GITV="${GITV#git version }"
+unset RR_GIT_MODE RR_INV_ACTION RR_CAPTURE_KEY RR_CAPTURE_ACTION   # the fake git acts only where an arm names a mode
+if seed_branch b-idx && printf 'original\n' > "$SEED/tracked.txt" \
+    && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "a tracked file for the Env arms" && rr_push_ref "$SEED" wip/726-s-idx; then :
+else fail "S1135 — the fixture could not publish the branch wip/726-s-idx"; fi
+acct env
+begin_run env
+mkrec env-k wip/726-s-idx; EK="$p"
+mkrec env-p wip/726-s-plain; EP="$p"
+{ [ "$(cat "$EK/tracked.txt" 2>/dev/null)" = original ] && [ -d "$EK/.git/info" ]; } || fail "S1135 — fixture: env-k lacks tracked.txt with the content 'original' or an info directory"
+ENV_BASE="$(compgen -e | grep -E '^(GIT_|RR_)' | LC_ALL=C sort | tr '\n' ' ')"   # the exported GIT_ and RR_ variables before the first Env arm: no arm may leave one behind or take one away
+is_inv() { # arguments of a git call as one string -> 0 when it is the call that asks git for its repository-local names: rev-parse and --local-env-vars among the words
+  case " $1 " in *" rev-parse "*) case " $1 " in *" --local-env-vars "*) return 0 ;; esac ;; esac
+  return 1
+}
+word_count() { # word text -> how many times the word stands in the text as a whole word (a name ends at anything that is not a letter, a digit or an underscore)
+  printf '%s\n' "$2" | tr -c 'A-Za-z0-9_\n' ' ' | tr ' ' '\n' | grep -cx -- "$1"
+}
+ids() { printf '%s\n' "$1" | cut -c1-12 | tr '\n' ' '; }   # object names, shortened, on one line
+env_show() { local s='' kv; for kv in "$@"; do s="$s${s:+ }${kv//"$W"/…}"; done; printf '%s' "${s:-<none>}"; }   # the selectors of an arm on one line
+env_first_repo_call() { awk -F'\t' '$4 !~ /(^| )rev-parse( |$)/ || $4 !~ /(^| )--local-env-vars( |$)/ { print substr($4, 1, 70); exit }' "$FIX/git-ctx.txt"; }   # the first call of the last run that is not the inventory
+own_git() { # clone [NAME=value]... -- git-args... -> $own_out (standard output and error together) and $own_rc of the account's own git in the clone, in the reporter's environment (as own_status) plus the variables given
+  local c="$1" kv; local -a e
+  shift
+  e=("HOME=$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0)
+  while IFS= read -r kv; do e+=("$kv"); done < <(acct_vars)
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do e+=("$1"); shift; done
+  [ "$#" -eq 0 ] || shift
+  own_out="$(env "${OWN_U[@]}" "${e[@]}" "$G" -C "$c" "$@" 2>&1)"; own_rc=$?
+}
+env_leak_check() { # arm -> a failure when the arm left a GIT_ or RR_ variable behind or took one away, or the case's two baseline values changed
+  local now; now="$(compgen -e | grep -E '^(GIT_|RR_)' | LC_ALL=C sort | tr '\n' ' ')"
+  [ "$now" = "$ENV_BASE" ] || fail "S1135 Env $1 — fixture: the exported GIT_ and RR_ variables of the case are '$now' after the arm, they were '$ENV_BASE' before the Env arms"
+  { [ "${GIT_ATTR_NOSYSTEM-<unset>}" = 1 ] && [ "${GIT_CONFIG_SYSTEM-<unset>}" = /dev/null ]; } || fail "S1135 Env $1 — fixture: GIT_ATTR_NOSYSTEM or GIT_CONFIG_SYSTEM is not at the baseline of the case after the arm"
+}
+env_run() { # [NAME=value]... -> the reporter runs once over the items of begin_run with those variables exported for this run only (then unset; GIT_ATTR_NOSYSTEM is back at 1): $out $err $rc, and of the fake git's log of the run $n_all calls, $n_inv of them the inventory, $n_repo the others, $n_due due lines
+  local kv
+  for kv in "$@"; do
+    # shellcheck disable=SC2163
+    export "$kv"
+  done
+  run_acct "$SCN" "${ISSA[@]}" </dev/null
+  for kv in "$@"; do unset "${kv%%=*}"; done
+  export GIT_ATTR_NOSYSTEM=1
+  n_all="$(awk 'END { print NR }' "$FIX/git-ctx.txt")"
+  n_inv="$(awk -F'\t' '$4 ~ /(^| )rev-parse( |$)/ && $4 ~ /(^| )--local-env-vars( |$)/ { n++ } END { print n + 0 }' "$FIX/git-ctx.txt")"
+  n_repo=$((n_all - n_inv))
+  n_due="$(printf '%s\n' "$out" | grep -c '^due ')"
+}
+env_closed() { # arm want-inventory-calls blocking-names distinctive-values once|any [NAME=value]... -> the reporter runs once with those variables set and the run closes before any repository is read (J47 points 1 and 2): one failure line for every condition that does not hold
+  local arm="$1" winv="$2" names="$3" novals="$4" times="$5" bad='' n v c shown; shift 5
+  env_run "$@"
+  shown="${out//"$W"/…}"
+  echo "S1135 Env $arm: git $GITV; selectors $(env_show "$@"); reporter exit $rc, report '$(flat "$shown" | cut -c1-90)', due lines $n_due, inventory calls $n_inv, repository calls $n_repo"
+  [ "$rc" = 0 ] || bad="$bad; exit $rc, not 0"
+  [ "$out" = result=incomplete ] || bad="$bad; the report is not exactly result=incomplete"
+  [ "$n_due" = 0 ] || bad="$bad; $n_due due lines"
+  c="$(printf '%s\n' "$err" | grep -c 'unverifiable:git')"
+  [ "$c" = 1 ] || bad="$bad; $c lines of standard error carry unverifiable:git, not one"
+  # shellcheck disable=SC2086
+  for n in $names; do
+    c="$(word_count "$n" "$err")"
+    if [ "$times" = once ]; then [ "$c" = 1 ] || bad="$bad; standard error names $n $c times, not once"
+    else [ "$c" -ge 1 ] || bad="$bad; standard error does not name $n"; fi
+  done
+  # shellcheck disable=SC2086
+  for v in $novals; do
+    case "$out"$'\n'"$err" in *"$v"*) bad="$bad; the value $v is printed" ;; esac
+  done
+  [ "$n_inv" = "$winv" ] || bad="$bad; $n_inv inventory calls, not $winv"
+  [ "$n_repo" = 0 ] || bad="$bad; $n_repo repository calls, not 0 (the first: $(env_first_repo_call))"
+  [ -z "$bad" ] || fail "S1135 Env $arm: ${bad#; }"
+  env_leak_check "$arm"
+}
+env_unnamed() { # arm name... -> a failure for each name that standard error of the last run names: a variable that is not set in the run blocks nothing
+  local arm="$1" n; shift
+  for n in "$@"; do [ "$(word_count "$n" "$err")" = 0 ] || fail "S1135 Env $arm: standard error names $n, which is not set in this run"; done
+}
+env_carried() { # arm inventory(yes|no) [NAME=value]... -> control: the reporter runs once with those variables set and reads both clones as it does without them, due and complete (green now); with yes it also asserts that git's list of names was asked for once, as the first call (red now)
+  local arm="$1" inv="$2" bad='' badinv='' c first rs; shift 2
+  env_run "$@"
+  rs="$(printf '%s\n' "$out" | grep '^result=' | tr '\n' ' ')"; rs="${rs% }"
+  echo "S1135 Env $arm: git $GITV; selectors $(env_show "$@"); reporter exit $rc, due lines $n_due, report line '${rs:-<none>}', inventory calls $n_inv, repository calls $n_repo"
+  [ "$rc" = 0 ] || bad="$bad; exit $rc, not 0"
+  [ "$(printf '%s\n' "$out" | grep -cx 'result=complete')" = 1 ] || bad="$bad; the report does not hold one result=complete line"
+  for c in "$EK" "$EP"; do
+    case "$(rr_verdict "$c" | head -n 1)" in due\ *) ;; *) bad="$bad; $(basename "$c") is not due: '$(rr_verdict "$c" | head -n 1 | cut -c1-90)'" ;; esac
+  done
+  [ "$(printf '%s\n' "$err" | grep -c 'unverifiable:git')" = 0 ] || bad="$bad; standard error carries unverifiable:git: $(printf '%s' "$err" | head -n 1 | cut -c1-120)"
+  [ "$n_repo" -gt 0 ] || bad="$bad; no repository was read"
+  [ -z "$bad" ] || fail "S1135 Env $arm: ${bad#; }"
+  if [ "$inv" = yes ]; then
+    [ "$n_inv" = 1 ] || badinv="$badinv; git was asked for its list of variable names $n_inv times, not once"
+    first="$(awk -F'\t' 'NR == 1 { print $4 }' "$FIX/git-ctx.txt")"
+    is_inv "$first" || badinv="$badinv; the first git call is '${first:0:60}', not the list of names"
+    [ -z "$badinv" ] || fail "S1135 Env $arm (the inventory of names, red at 22452d2): ${badinv#; }"
+  fi
+  quiet "Env $arm"
+  env_leak_check "$arm"
+}
+
+# Env 1: the alternate index (the finding). env-k holds a distinct blob only in .git/info/draft-index, an index that git itself wrote, and its work-tree file is back at the content of HEAD: the account's own git, with the selector, reports `MM tracked.txt`;
+# the default index, which a view of the clone copies, says nothing. The reporter is given the same absolute selection. The paired control leaves the selector alone: the file under info does not hold the clone back (rule L lists info), both clones are due.
+EIDX="$EK/.git/info/draft-index"; EV_PREM=yes
+env GIT_INDEX_FILE="$EIDX" "$G" -C "$EK" read-tree HEAD >/dev/null 2>&1 || { fail "S1135 — the fixture could not read HEAD into the alternate index of env-k"; EV_PREM=no; }
+printf 'staged\n' > "$EK/tracked.txt"
+env GIT_INDEX_FILE="$EIDX" "$G" -C "$EK" add tracked.txt >/dev/null 2>&1 || { fail "S1135 — the fixture could not stage tracked.txt in the alternate index of env-k"; EV_PREM=no; }
+printf 'original\n' > "$EK/tracked.txt"
+b_head="$("$G" -C "$EK" rev-parse HEAD:tracked.txt 2>&1)"
+own_git "$EK" -- ls-files -s -- tracked.txt; b_def="$(awk '{ print $2 }' <<<"$own_out")"; x_ld=$own_rc
+own_git "$EK" "GIT_INDEX_FILE=$EIDX" -- ls-files -s -- tracked.txt; b_alt="$(awk '{ print $2 }' <<<"$own_out")"; x_la=$own_rc
+own_git "$EK" -- status --porcelain --untracked-files=normal --ignore-submodules=all; s_def="$own_out"; x_sd=$own_rc
+own_git "$EK" "GIT_INDEX_FILE=$EIDX" -- status --porcelain --untracked-files=normal --ignore-submodules=all; s_alt="$own_out"; x_sa=$own_rc
+echo "S1135 premise (Env 1): git $GITV; selector GIT_INDEX_FILE=${EIDX//"$W"/…}; the account's own git status in env-k: default index exit $x_sd prints '$(flat "$s_def")', alternate index exit $x_sa prints '$(flat "$s_alt")'; blobs of tracked.txt: HEAD ${b_head:0:12}, default index ${b_def:0:12} (ls-files exit $x_ld), alternate index ${b_alt:0:12} (ls-files exit $x_la)"
+bad=''
+{ [ "$x_sd" = 0 ] && [ "$x_sa" = 0 ]; } || bad="$bad; status exits $x_sd with the default index and $x_sa with the alternate, not 0 and 0"
+[ -z "$s_def" ] || bad="$bad; the default index shows '$(flat "$s_def")', not nothing"
+[ "$s_alt" = 'MM tracked.txt' ] || bad="$bad; the alternate index shows '$(flat "$s_alt")', not 'MM tracked.txt'"
+{ [ "$x_ld" = 0 ] && [ "$x_la" = 0 ]; } || bad="$bad; ls-files exits $x_ld and $x_la, not 0 and 0"
+{ [ -n "$b_head" ] && [ "$b_def" = "$b_head" ]; } || bad="$bad; the default index names blob '${b_def:0:12}', not the committed blob '${b_head:0:12}'"
+{ [ -n "$b_alt" ] && [ "$b_alt" != "$b_head" ]; } || bad="$bad; the alternate index names '${b_alt:0:12}', not a blob other than the committed one"
+if [ -n "$bad" ] || [ "$EV_PREM" = no ]; then
+  fail "S1135 — premise broken (Env 1): ${bad#; }: the arm proves nothing about the reporter"
+else
+  env_closed "1 (alternate index, red at 22452d2: a view copies the default index, the owner's git reads the alternate; the report is a false due)" 0 GIT_INDEX_FILE '' any "GIT_INDEX_FILE=$EIDX"
+  env_carried "1 control, green now (the same clone, the selector unset: the file under info holds nothing back)" no
+  { [ -d "$EK" ] && [ -f "$EIDX" ]; } || fail "S1135 Env 1 control: the clone or its alternate index is gone after the run"
+fi
+
+# Env 2: one selector in each run, each of them a name that the floor or J48 closes, with a value that is a plausible one (an absolute path, the default of the reporter's checkout, a false-looking Boolean). The arms are policy only: a selector that this git
+# ignores still closes (J50), and no arm asserts what git does with it. No git call is made at all: the inventory is asked for only when the floor and the names of J48 pass.
+EV_TABLE=(
+  "GIT_DIR|GIT_DIR=$MAIN/.git"
+  "GIT_COMMON_DIR|GIT_COMMON_DIR=$MAIN/.git"
+  "GIT_WORK_TREE|GIT_WORK_TREE=$MAIN"
+  "GIT_IMPLICIT_WORK_TREE|GIT_IMPLICIT_WORK_TREE=0"
+  "GIT_OBJECT_DIRECTORY (the object directory of the reporter's checkout)|GIT_OBJECT_DIRECTORY=$MAIN/.git/objects"
+  "GIT_OBJECT_DIRECTORY (another, empty directory)|GIT_OBJECT_DIRECTORY=$EVFX/objects"
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES|GIT_ALTERNATE_OBJECT_DIRECTORIES=$ORIGIN/objects"
+  "GIT_GRAFT_FILE|GIT_GRAFT_FILE=$EVFX/graft"
+  "GIT_REPLACE_REF_BASE (the default prefix)|GIT_REPLACE_REF_BASE=refs/replace/"
+  "GIT_NAMESPACE|GIT_NAMESPACE=sdg-env-ns"
+  "GIT_REFERENCE_BACKEND (files)|GIT_REFERENCE_BACKEND=files"
+  "GIT_REF_PARANOIA (1)|GIT_REF_PARANOIA=1"
+  "GIT_COMMIT_GRAPH_PARANOIA (0)|GIT_COMMIT_GRAPH_PARANOIA=0"
+  "GIT_NO_LAZY_FETCH (0)|GIT_NO_LAZY_FETCH=0"
+  "GIT_QUARANTINE_PATH|GIT_QUARANTINE_PATH=$EVFX/quarantine"
+  "GIT_ATTR_GLOBAL|GIT_ATTR_GLOBAL=$EVFX/attr-global"
+  "GIT_ATTR_SYSTEM|GIT_ATTR_SYSTEM=$EVFX/attr-system"
+  "GIT_TEST_SDG_ENV_ARM (a test-only name that no git knows)|GIT_TEST_SDG_ENV_ARM=1"
+  "GIT_TEST_DEFAULT_HASH (a test-only name that git knows)|GIT_TEST_DEFAULT_HASH=sha1"
+  "GIT_ATTR_NOSYSTEM (a spelling that is no Boolean: maybe)|GIT_ATTR_NOSYSTEM=maybe"
+)
+for row in "${EV_TABLE[@]}"; do
+  sel="${row#*|}"
+  env_closed "2 ${row%%|*}" 0 "${sel%%=*}" '' any "$sel"
+done
+
+# Env 3: the evasions. A selector counts as present when it is set and empty, when its value is relative, and when it names what git would use anyway (J47 point 1, falsifier 71). The reporter runs in the checkout $MAIN, whose git directory .git, default index and work tree
+# the relative forms name.
+EV_ODD=(
+  "GIT_INDEX_FILE, set and empty|GIT_INDEX_FILE="
+  "GIT_DIR, set and empty|GIT_DIR="
+  "GIT_NAMESPACE, set and empty|GIT_NAMESPACE="
+  "GIT_DIR, relative: the git directory of the reporter's checkout|GIT_DIR=.git"
+  "GIT_INDEX_FILE, relative: the default index of the reporter's checkout|GIT_INDEX_FILE=.git/index"
+  "GIT_INDEX_FILE, absolute: the default index of the reporter's checkout|GIT_INDEX_FILE=$MAIN/.git/index"
+  "GIT_WORK_TREE, relative: the reporter's checkout|GIT_WORK_TREE=."
+)
+for row in "${EV_ODD[@]}"; do
+  sel="${row#*|}"
+  env_closed "3 ${row%%|*}" 0 "${sel%%=*}" '' any "$sel"
+done
+
+# Env 4: two selectors at once. The one diagnostic names each blocking variable once and prints neither value; a variable that is not set (GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE) is not named.
+env_closed "4 (two selectors at once: GIT_INDEX_FILE and GIT_NAMESPACE; each named once, neither value printed)" 0 "GIT_INDEX_FILE GIT_NAMESPACE" "sdg-env-index-marker sdg-env-namespace-marker" once \
+  "GIT_INDEX_FILE=$EVFX/sdg-env-index-marker" "GIT_NAMESPACE=sdg-env-namespace-marker"
+env_unnamed "4 (two selectors at once)" GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE
+
+# Env 5: a valid shallow file, the second read premise. The file names HEAD of env-k: the account's own git, with the selector, traverses HEAD alone, and by default HEAD and its parent. Both rev-list calls exit 0. The reporter is given the same absolute selection.
+ESH="$EVFX/shallow"; EHEAD="$("$G" -C "$EK" rev-parse HEAD 2>&1)"; EPAR="$("$G" -C "$EK" rev-parse HEAD^ 2>&1)"
+printf '%s\n' "$EHEAD" > "$ESH"
+own_git "$EK" -- rev-list HEAD; t_def="$own_out"; x_td=$own_rc
+own_git "$EK" "GIT_SHALLOW_FILE=$ESH" -- rev-list HEAD; t_sh="$own_out"; x_ts=$own_rc
+echo "S1135 premise (Env 5): git $GITV; selector GIT_SHALLOW_FILE=${ESH//"$W"/…} (the one line ${EHEAD:0:12}); the account's own git rev-list HEAD in env-k: default exit $x_td traverses $(ids "$t_def"), with the override exit $x_ts traverses $(ids "$t_sh"); the parent is ${EPAR:0:12}"
+bad=''
+{ [ "$x_td" = 0 ] && [ "$x_ts" = 0 ]; } || bad="$bad; rev-list exits $x_td by default and $x_ts with the override, not 0 and 0"
+{ [ "$(printf '%s\n' "$t_def" | grep -c .)" = 2 ] && grep -qx -- "$EPAR" <<<"$t_def"; } || bad="$bad; the default traversal is '$(ids "$t_def")', not HEAD and its parent ${EPAR:0:12}"
+[ "$t_sh" = "$EHEAD" ] || bad="$bad; the traversal with the override is '$(ids "$t_sh")', not HEAD alone"
+if [ -n "$bad" ]; then
+  fail "S1135 — premise broken (Env 5): ${bad#; }: the arm proves nothing about the reporter"
+else
+  env_closed "5 (a valid shallow file: the owner's git does not traverse the parent)" 0 GIT_SHALLOW_FILE '' any "GIT_SHALLOW_FILE=$ESH"
+fi
+
+# Env 6: git's own list of the names of its repository-local variables (J47 point 1, falsifier 73). The fake git (RR_GIT_MODE=inventory) adds one valid name that this git does not list, or makes the one call fail or return what is no list. The arms allow exactly that one call
+# before closing; the control with no selector uses the real list and must read both clones, and must have asked for the list once, as the first call.
+# The seam is checked first, at every head: the reporter of 22452d2 never makes the call, so only this check shows that the arms below are red for the reporter and not for the fake git. The calls here go to the fake git directly; the lines they add to its logs
+# are of no consequence (the next run resets the log of contexts, and none of the calls is a write).
+shim_inv() { # action git-args... -> $shim_out (standard output) and $shim_rc of the fake git in mode inventory with that action; standard error is dropped
+  local sact="$1"; shift
+  shim_out="$(env RR_GIT_MODE=inventory RR_INV_ACTION="$sact" "$W/bin/git" "$@" 2>/dev/null)"; shim_rc=$?
+}
+real_list="$("$G" rev-parse --local-env-vars 2>/dev/null)"; real_rc=$?
+bad=''
+{ [ "$real_rc" = 0 ] && [ -n "$real_list" ]; } || bad="$bad; this git's own list: exit $real_rc and ${#real_list} bytes"
+shim_inv '' rev-parse --local-env-vars
+{ [ "$shim_rc" = 0 ] && [ "$shim_out" = "$real_list" ]; } || bad="$bad; no action: exit $shim_rc, and the list is not git's own"
+for sact in extra=GIT_SDG_FRESH_SELECTOR 'bad=GIT_BAD NAME' bad=9GIT_BAD bad=GIT_BAD=1; do
+  shim_inv "$sact" rev-parse --local-env-vars
+  { [ "$shim_rc" = 0 ] && [ "$shim_out" = "$real_list"$'\n'"${sact#*=}" ]; } || bad="$bad; $sact: exit $shim_rc, and the list is not git's own followed by '${sact#*=}'"
+done
+shim_inv fail rev-parse --local-env-vars
+{ [ "$shim_rc" = 1 ] && [ -z "$shim_out" ]; } || bad="$bad; fail: exit $shim_rc and ${#shim_out} bytes, not 1 and none"
+shim_inv failout rev-parse --local-env-vars
+{ [ "$shim_rc" = 1 ] && [ "$shim_out" = "$real_list" ]; } || bad="$bad; failout: exit $shim_rc, and the list is not git's own"
+shim_inv empty rev-parse --local-env-vars
+{ [ "$shim_rc" = 0 ] && [ -z "$shim_out" ]; } || bad="$bad; empty: exit $shim_rc and ${#shim_out} bytes, not 0 and none"
+shim_inv fail -C "$MAIN" rev-parse --show-toplevel
+{ [ "$shim_rc" = 0 ] && [ "$shim_out" = "$MAIN" ]; } || bad="$bad; a call that is not the list, with the action fail: exit $shim_rc, '${shim_out:0:60}'"
+shim_out="$(env RR_INV_ACTION=fail "$W/bin/git" rev-parse --local-env-vars 2>/dev/null)"; shim_rc=$?
+{ [ "$shim_rc" = 0 ] && [ "$shim_out" = "$real_list" ]; } || bad="$bad; no mode, with an action set: exit $shim_rc, and the list is not git's own"
+if [ -n "$bad" ]; then fail "S1135 — fixture: the fake git in mode inventory does not act as the Env 6 arms need: ${bad#; }"
+else echo "S1135 information (Env 6 seam): the fake git in mode inventory acts as documented on the call that lists git's $(printf '%s\n' "$real_list" | grep -c .) names of repository-local variables (no action, extra, three malformed records, fail, failout, empty) and on no other call, and without the mode it acts on none"; fi
+INV_FRESH=GIT_SDG_FRESH_SELECTOR
+env_closed "6a (a valid name that git does not list, listed through the fake git, and set)" 1 "$INV_FRESH" '' any RR_GIT_MODE=inventory "RR_INV_ACTION=extra=$INV_FRESH" "$INV_FRESH=sdg-env-fresh-value"
+env_carried "6b control (the same name listed, not set: its absence is green)" yes RR_GIT_MODE=inventory "RR_INV_ACTION=extra=$INV_FRESH"
+env_closed "6c (the call of the list fails: exit 1, nothing printed)" 1 '' '' any RR_GIT_MODE=inventory RR_INV_ACTION=fail
+env_closed "6d (the call prints git's own list and then ends with status 1)" 1 '' '' any RR_GIT_MODE=inventory RR_INV_ACTION=failout
+env_closed "6e (the call prints nothing and ends with status 0)" 1 '' '' any RR_GIT_MODE=inventory RR_INV_ACTION=empty
+env_closed "6f (a record that holds a space)" 1 '' '' any RR_GIT_MODE=inventory "RR_INV_ACTION=bad=GIT_BAD NAME"
+env_closed "6g (a record that starts with a digit)" 1 '' '' any RR_GIT_MODE=inventory RR_INV_ACTION=bad=9GIT_BAD
+env_closed "6h (a record that holds =)" 1 '' '' any RR_GIT_MODE=inventory RR_INV_ACTION=bad=GIT_BAD=1
+env_carried "6i control (no selector, git's real list)" yes
+
+# Env 7: the inputs that J48 carries (controls, green now: no arm may close). The names of the floor that J48 does not close are the first three, one run each: a preflight that closes on every name of the floor or of git's list fails them. The others are
+# selectors of J48 outside the floor, and the spellings of GIT_ATTR_NOSYSTEM that J48 accepts (the case's own value 1 and the unset state are every other arm's). S1135's Tree, Place and command-scope arms carry GIT_ATTR_SOURCE, GIT_CONFIG_COUNT and its pairs
+# and the legacy GIT_CONFIG; the linked-worktree arm Place 5 keeps the closure that touches a view only.
+EV_CARRIED=(
+  "GIT_CONFIG_PARAMETERS='sdg.envarm'='1'"
+  "GIT_NO_REPLACE_OBJECTS=1"
+  "GIT_PREFIX=sub/"
+  "GIT_CEILING_DIRECTORIES=$EVFX/no-ceiling"
+  "GIT_DISCOVERY_ACROSS_FILESYSTEM=1"
+  "GIT_LITERAL_PATHSPECS=1"
+  "GIT_GLOB_PATHSPECS=1"
+  "GIT_NOGLOB_PATHSPECS=1"
+  "GIT_ICASE_PATHSPECS=1"
+  "GIT_INDEX_VERSION=2"
+  "GIT_DEFAULT_HASH=sha1"
+  "GIT_DEFAULT_REF_FORMAT=files"
+  "GIT_TEMPLATE_DIR=$EVFX/no-templates"
+  "GIT_REFLOG_ACTION=sdg-env-arm"
+  "GIT_OPTIONAL_LOCKS=1"
+)
+for row in "${EV_CARRIED[@]}"; do
+  env_carried "7 ${row%%=*} control, green now (carried by J48)" no "$row"
+done
+for v in '' 0 false true no yes off on TRUE Off; do
+  env_carried "7 GIT_ATTR_NOSYSTEM='$v' control, green now (a spelling that J48 accepts)" no "GIT_ATTR_NOSYSTEM=$v"
+done
+env_leak_check "7 (after the last arm)"
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1135 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1135"
