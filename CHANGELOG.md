@@ -61,10 +61,13 @@ point.
   file-system booleans (`core.filemode`, `core.ignorecase`,
   `core.precomposeunicode`, `core.symlinks`) are read in git's order: the
   account's command scope, then the clone's own value and, for
-  `core.ignorecase`, the account's system or global value. A stand-in (the
-  empty file, no line) is used only for a monotone source, one whose lack makes
+  `core.ignorecase` and `core.precomposeunicode`, the account's system or global
+  value. A stand-in (the empty file, no line) is used only for a monotone source, one whose lack makes
   a view show at least what the account's own git shows: the ignore file keeps
-  its stand-in, and an account whose `core.attributesFile` the reporter cannot
+  its stand-in as the bottom layer. A stand-in is judged with what the view holds
+  below it, so an `info/exclude` that the view does not carry takes the global
+  ignore file with it, and `core.precomposeunicode` crosses as `core.ignorecase`
+  does. An account whose `core.attributesFile` the reporter cannot
   name exactly (relative, empty, a path with a control character, a double
   quote or a backslash, or an unset key whose default path it cannot name)
   closes every view, as `attr.tree` does, with a line of advice that names the

@@ -44,12 +44,14 @@
 #      incomplete. The pass runs over the due lines before rule O, so a held path says why.
 #   U  The view holds a copy of <git dir>/info/exclude (a pattern list) and of <git dir>/info/attributes (attribute assignments), no program in
 #      either, each when info is a real directory and the file a regular file, no link, and nothing else of info.
+#      An info/exclude that is not carried exactly also leaves out the global ignore file (rule Z point 6 (a)).
 # A108 addendum 6 (Design Y), one more rule:
 #   Y  The reference is the account's own `git status --porcelain` in the clone: a view ignores no more than it and converts no more than it.
 #      The account's value of core.excludesFile, core.attributesFile, core.autocrlf and core.eol is the one that wins among the scopes system,
 #      global and command; the checkout's local and worktree scope never counts. Every view names both files, the account's file or an empty
 #      one (/dev/null), and git's default (XDG_CONFIG_HOME/git/<name> when that is not empty, else HOME/.config/git/<name>) is named by the
-#      reporter, never left to the view's git. A key that is set to a value that cannot be written exactly (relative, empty, a control character,
+#      reporter, never left to the view's git. The ignore file is also empty where info/exclude is not carried exactly (rule Z point 6 (a)).
+#      A key that is set to a value that cannot be written exactly (relative, empty, a control character,
 #      a double quote or a backslash; a conversion value outside the fixed sets) gives the empty file, never the default, for the ignore file; for the
 #      attributes file the views close (rule Z point 4), as they do for a path that names an entry that is not a regular file (acct_file tests the kind, never opens it). A clone whose own config
 #      (read as data) names a key or holds an include gets no account value for that key, except that the account's command-scope core.attributesFile beats a clone's own (rule Z point 4 (a)),
@@ -63,7 +65,7 @@
 #        No sparse key is read or carried; the bit is read from the view's copy of the index.
 #      2 An account (scope system, global or command) that sets attr.tree, in any form, closes the views: unverifiable:git, a role clone unverifiable:role-clone,
 #        one line of advice on standard error. The reporter checkout's own scope, and GIT_ATTR_SOURCE, close nothing.
-#      3 A view takes each of the four booleans in git's order: the account's command scope first, the clone's own config second and, for core.ignorecase only,
+#      3 A view takes each of the four booleans in git's order: the account's command scope first, the clone's own config second and, for core.ignorecase and core.precomposeunicode,
 #        the account's system or global value third. The account's values are read in this checkout, once per run, never through GIT_CONFIG (the legacy variable
 #        that `git config` alone reads, and the account's own git ignores).
 #      4 (amendment 3) A stand-in (the empty file, no line, git's default) is a disposition only for a source that is monotone: its lack makes the view show at least what the account's
@@ -81,6 +83,10 @@
 #        follows no include, so neither a value that the view takes from it nor a stand-in that it selects is shown to be its owner's reading, for any key. A plain keep, like
 #        unread:skip-worktree: the view is still built and read, the other reasons are added, the run stays complete, a role clone gives its holder role-clone:unread and an unrecorded
 #        clone's evidence line lists the word. The checkout and its linked worktrees are read in place and are not covered.
+#      6 (amendment 5) A stand-in is judged with what the view holds below it in git's order. (a) The ignore order is a top segment: where info/exclude is not carried exactly,
+#        the view's global ignore file is empty too. It is exact when copied by rule U, when no entry (a link included) is at info, or when info is a real directory with no
+#        entry at info/exclude. Any other shape leaves the layer out; no link is followed. (b) No omission in the attribute order is monotone: every layer is carried exactly,
+#        closes, keeps, or is R19. (c) A configuration stand-in is git's default; core.precomposeunicode is two-sided and crosses in git's order as core.ignorecase does (point 3).
 # A108 addendum 8 (Design J), the OR20 step after Review rounds 5 and 6, one more rule:
 #   J  The account's value of a key is read in one form, for all nine keys that the reporter reads from the account (the four of rule Y, attr.tree and the four booleans):
 #      one `git config -z --show-scope [type] --get-all <key>` in this checkout, through agit. Git labels each value that it read with its scope, and the reporter takes
@@ -509,7 +515,7 @@ same_repo() { # clone work tree -> 0 when the clone's own origin (read as data) 
 # never a clone owner's. The view always names its ignore file and its attributes file (the account's file F, or an empty one), so its git finds no
 # global file that the reporter did not name. A value that cannot be written exactly gives the empty file, never git's default.
 acct_ign=''; acct_attr=''; acct_attr_known=no; acct_attr_scope=''; acct_crlf=''; acct_eol=''; acct_state=new
-acct_tree=0; acct_cmd=''; acct_ic=''   # rule Z: attr.tree is set in a scope of the account; the config lines of the command-scope booleans; the account's system or global core.ignorecase
+acct_tree=0; acct_cmd=''; acct_ic=''; acct_pu=''   # rule Z: attr.tree is set in a scope of the account; the config lines of the command-scope booleans; the account's system or global core.ignorecase and core.precomposeunicode
 acct_fail=''   # rule J point 5: the keys whose read of the account failed (acct_read), space separated; any of them closes the views
 agit() { env -u GIT_CONFIG git -C "$top" "$@"; }   # the account's own reads, in this checkout: the legacy GIT_CONFIG makes `git config` read that one file and no other, and the account's own git ignores it
 exact_path() { # path -> 0 when the reporter can write it into a configuration file exactly: absolute, no control character, no double quote, no backslash
@@ -574,7 +580,7 @@ acct_file() { # key default-name -> $af_path: the account's global file of that 
   elif [ ! -e "$v" ]; then af_known=yes
   fi
 }
-acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_attr_scope, $acct_crlf, $acct_eol: the account's four values that cross to a view as data (rule Y); $acct_tree, $acct_cmd, $acct_ic (rule Z); read once in this checkout
+acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_attr_scope, $acct_crlf, $acct_eol: the account's four values that cross to a view as data (rule Y); $acct_tree, $acct_cmd, $acct_ic, $acct_pu (rule Z); read once in this checkout
   local k v
   [ "$acct_state" = new ] || return 0
   acct_state='done'
@@ -583,14 +589,14 @@ acct_values() { # -> $acct_ign, $acct_attr, $acct_attr_known, $acct_attr_scope, 
   # account that cannot be read exactly (nov) is found, so it closes too. A value of scope local or worktree never closes and never makes nov (rule J). A read that fails
   # (rule J point 5) is not found: acct_read records it in acct_fail, for every key, and view_closed closes the views for it with its own advice.
   acct_read attr.tree; case "$ar_st" in unset|fail) ;; *) acct_tree=1 ;; esac
-  # Rule Z point 3 and Z11: the four booleans in git's order. The command scope of the account beats the clone's own value; for core.ignorecase its system or global
+  # Rule Z points 3 and 6 (c), Z11: the four booleans in git's order. The command scope of the account beats the clone's own value; for core.ignorecase and core.precomposeunicode its system or global
   # value is read where the clone's own gives none. A value that is not a boolean makes the typed read fail (acct_fail), and a failed read closes the views: no line is added.
   for k in filemode ignorecase precomposeunicode symlinks; do
     acct_read "core.$k" --type=bool
     case "$ar_st:$ar_val" in value:true|value:false) ;; *) continue ;; esac
     case "$ar_scope" in
       command) acct_cmd="$acct_cmd"$'\t'"$k = $ar_val"$'\n' ;;
-      system|global) [ "$k" != ignorecase ] || acct_ic="$ar_val" ;;
+      system|global) case "$k" in ignorecase) acct_ic="$ar_val" ;; precomposeunicode) acct_pu="$ar_val" ;; esac ;;
     esac
   done
   acct_file core.excludesFile ignore; acct_ign="$af_path"
@@ -677,15 +683,22 @@ vb() { # work-tree view -> 0 when the view of the repository in work-tree/.git i
   # A clone whose own config names a key (or holds an include, or cannot be read as data) gets no account value for it: the empty file, or no line. Where the clone names the
   # attributes file itself that is the clone's own source (residual R19), except that the account's command scope beats it (rule Z point 4 (a): git reads the command line after every
   # file, so the account's file is what git reads, and the view takes it). A clone that holds an include is kept (rule Z point 5, unread:config). An account value that the reporter
-  # cannot name exactly never reaches a view for the attributes file (view_closed closed first, rule Z point 4), and for the ignore file gives the empty file (monotone: an ignore file
-  # only hides). The command scope is not applied to the ignore file or the conversion values: they are monotone.
+  # cannot name exactly never reaches a view for the attributes file (view_closed closed first, rule Z point 4), and for the ignore file gives the empty file (monotone as the bottom
+  # of git's ignore order). The command scope is not applied to the ignore file or the conversion values: they are monotone. Rule Z point 6 (a) also empties the global ignore
+  # file where info/exclude is not carried exactly: no layer below an omitted one is held. A link, dangling included, is an entry; no link is followed or opened.
   acct_values; clone_says "$g/config"
   ign="$acct_ign"; [ "$sy_ign" = 0 ] || ign=''
+  if [ -L "$g/info" ]; then ign=''
+  elif [ -d "$g/info" ]; then
+    [ ! -L "$g/info/exclude" ] && { [ ! -e "$g/info/exclude" ] || [ -f "$g/info/exclude" ]; } || ign=''
+  elif [ -e "$g/info" ]; then ign=''
+  fi
   attr="$acct_attr"; [ "$sy_attr" = 0 ] || [ "$acct_attr_scope" = command ] || attr=''
   cfg="$cfg"$'\texcludesFile = "'"${ign:-/dev/null}"$'"\n\tattributesFile = "'"${attr:-/dev/null}"$'"\n'   # both files are named in every view
-  # Rule Z point 3 (Z11): git's order for the four booleans, the last line of a key being the one that wins. core.ignorecase takes the account's system or global value where
+  # Rule Z points 3 and 6 (c), Z11: git's order for the four booleans, the last line of a key being the one that wins. core.ignorecase and core.precomposeunicode take the account's system or global value where
   # the clone's own gives none (a clone on a case-sensitive volume is silent); the account's command-scope values come last, so they beat the clone's own lines.
   case "$cfg" in *$'\tignorecase = '*) ;; *) [ -z "$acct_ic" ] || cfg="$cfg"$'\tignorecase = '"$acct_ic"$'\n' ;; esac
+  case "$cfg" in *$'\tprecomposeunicode = '*) ;; *) [ -z "$acct_pu" ] || cfg="$cfg"$'\tprecomposeunicode = '"$acct_pu"$'\n' ;; esac
   cfg="$cfg$acct_cmd"
   # The conversion group: autocrlf and eol cross only beside an attributes file that the reporter knows exactly (an attribute can switch a conversion off). With an account value
   # that the reporter cannot name, the views are closed already (rule Z point 4), so here a missing exact file is only the clone's own say (sy_attr), residual R19.
@@ -700,7 +713,7 @@ vb() { # work-tree view -> 0 when the view of the repository in work-tree/.git i
   [ ! -e "$g/logs" ] || ln -s "$g/logs" "$v/logs" || return 1
   # Rule U: ignore rules and attributes are the read repository's data. info/exclude is a pattern list and info/attributes a list of attribute
   # assignments, as a .gitattributes file is (no program: rule X leaves no driver in a view). Each is copied when info is a real directory and it
-  # a regular file, no link; any other shape is not copied. Nothing else under info is.
+  # a regular file, no link; any other shape is not copied, and an info/exclude not carried exactly leaves the global ignore file empty too (rule Z point 6 (a), above). Nothing else under info is.
   if [ -d "$g/info" ] && [ ! -L "$g/info" ]; then
     for f in exclude attributes; do
       if [ -f "$g/info/$f" ] && [ ! -L "$g/info/$f" ]; then
