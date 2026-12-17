@@ -6168,6 +6168,20 @@ def descendant_records(lab):
     return out
 
 
+def wait_records(lab):
+    """The offline session's wait records, `<observe_dir>/await-<pid>.json` (seam.md section 3 `await_descendant`;
+    #1105, A116 D2 key 4). Read by S1151 (a)-(d)'s setup guard only."""
+    out = []
+    if os.path.isdir(lab.observe):
+        for name in sorted(os.listdir(lab.observe)):
+            if re.match(r"await-[0-9]+\.json\Z", name):
+                try:
+                    out.append(rj(j(lab.observe, name)))
+                except (OSError, ValueError):
+                    pass
+    return out
+
+
 def group_op(lab, limit, *args):
     """Lab.op in a new session, so the runner's process group is the one this test started. Returns (Out, pid), or
     (None, pid) past the limit, after the test killed that group by its id (MG9). The caller ends what is left of
@@ -6256,13 +6270,16 @@ def attempt_json(files, prefix):
 
 # ---------------------------------------------------------------- S1151 (AC1)
 
-def tree_ends_state(lab, bl, by_pos):
+def tree_ends_state(lab, bl, by_pos, waits):
     """A116 D3 (#1105): the run state S1151 (a)-(d)'s setup guard prints, to tell H1a (pair 4's Codex session never
     launched), H1b (launched, stopped before it ignored SIGTERM), H2 (a record not mapped) and H3 (no record from a
     session that ran past its stop) apart. For each pair 1-4 without a record, and for pair 4 always: whether its
     Codex session started (a reviewer observation for `/pairs/<blind>/codex/a1`) and its pid, and its Codex receipt
     (`disposition`, `wall_ms`) or "no receipt"; for pair 4 also its Claude receipt and its record's `term_ignored`
-    and `tag`; then the number of descendant records in the observe directory and the run's stop reason(s)."""
+    and `tag`, and its Claude session's wait (`waits`, the wait records mapped to that session: `matched` or
+    `expired`, each with `waited_ms`, or "no wait record"; the late publication is four records, pair 4's with
+    `term_ignored` and `d4`, and the wait `expired`); then the number of descendant records in the observe directory
+    and the run's stop reason(s)."""
     started = {}
     for o in lab.obs("reviewer"):
         m = re.search(r"/pairs/([0-9a-f]{12})/(claude|codex)/a1$", o.get("session_dir") or "")
@@ -6287,6 +6304,9 @@ def tree_ends_state(lab, bl, by_pos):
             line += "; pair 4 Claude %s; pair 4 record %s" % (
                 receipt(4, "claude"),
                 "term_ignored %s tag %s" % (rec.get("term_ignored"), json.dumps(rec.get("tag"))) if rec else "none")
+            line += "; pair 4 Claude wait %s" % (" and ".join(
+                "%s %s ms tag %s" % ("matched" if w.get("matched") is True else "expired", w.get("waited_ms"),
+                                     json.dumps(w.get("tag"))) for w in waits) or "no wait record")
         parts.append(line)
     files = len([x for x in (os.listdir(lab.observe) if os.path.isdir(lab.observe) else [])
                  if re.match(r"descendant-[0-9]+\.json\Z", x)])
@@ -6353,12 +6373,23 @@ def tree_ends(runner):
         if m and m.group(1) in bl:
             homes[(o.get("env_paths") or {}).get("HOME")] = bl.index(m.group(1)) + 1
     by_pos = {homes[x.get("home")]: x for x in recs if x.get("home") in homes}
-    if sorted(by_pos) != [1, 2, 3, 4] or not by_pos[4].get("term_ignored") or by_pos[4].get("tag") != "d4":
+    # A116 D3 round 2 (#1105): the outcome of pair 4's Claude wait is a fact the guard reads. Its wait record is
+    # mapped by `home`, as the descendant records are. `matched` true is written before that session exits and the
+    # drift stop follows that exit, so a match shows the d4 record came before the stop; no wait record, more than
+    # one, or a wait that expired is a setup problem whatever records appear later.
+    claude4 = set((o.get("env_paths") or {}).get("HOME") for o in t.obs("reviewer")
+                  if (o.get("session_dir") or "").endswith("/pairs/%s/claude/a1" % bl[3]))
+    waits = [w for w in wait_records(t) if isinstance(w, dict) and w.get("home") is not None
+             and w.get("home") in claude4]
+    waited = len(waits) == 1 and waits[0].get("tag") == "d4" and waits[0].get("matched") is True
+    if (sorted(by_pos) != [1, 2, 3, 4] or not by_pos[4].get("term_ignored") or by_pos[4].get("tag") != "d4"
+            or not waited):
         problem("setup %s: the Codex reviewers of pairs 1-4 left descendant records for pairs %s (seam.md section 3 "
                 "`descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`) or lacks the tag d4 "
-                "(`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), so no session "
-                "had a descendant holding its pipes: %s; %s" % (arm, sorted(by_pos) or "none", r.brief(),
-                                                             tree_ends_state(t, bl, by_pos)))
+                "(`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), or pair 4's "
+                "Claude session left no single wait record that matched the tag d4 before its bound (`await-<pid>."
+                "json`), so no session had a descendant holding its pipes when the stop came: %s; %s"
+                % (arm, sorted(by_pos) or "none", r.brief(), tree_ends_state(t, bl, by_pos, waits)))
         return
     expect(not left, "#1096 AC1 %s: after run ended, %d descendant(s) of its sessions still ran (pairs %s)"
            % (arm, len(left), sorted(p for p, x in by_pos.items() if x.get("pid") in left)))

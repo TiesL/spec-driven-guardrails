@@ -334,7 +334,16 @@ rewrite it between operations.
     final file `descendant-<pid>.json`, never its temporary name) whose `tag`
     is T. It waits at most S seconds, then goes on as before, whether or not
     the record appeared. The Adapter forwards it with the observe directory,
-    as for `descendant`.
+    as for `descendant`. When the wait ends, and before the session goes on,
+    it writes the **wait record** `<observe_dir>/await-<pid>.json` (written
+    to a temporary name and renamed) with `pid` (its own), `home` (its
+    `HOME`), `tag` (the T it was given), `matched` (true only when its own
+    poll saw the tagged record before the bound; false when the bound ended
+    the wait) and `waited_ms` (how long it waited, an integer). The session
+    decides `matched` once, from the poll that ended the wait, and never
+    looks again after the bound. A session without `await_descendant` writes
+    no wait record. A wait record is neither an observation record nor a
+    descendant record.
   - `start_delay_seconds` **[QA]** (#1105; A116 D2): N. The session sleeps N
     seconds right after reading its plan, before `ignore_term` takes effect
     and before its model event. A fault injection: it widens the window in
