@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and so does a place that git resolves against the directory it runs in (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` set to a relative path closes every view by its form alone, at the first view and never at the start; an absolute, an empty and an unset place close none, and a linked worktree is read in place as before), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7, its amendment 1 J9, J10, J14 and its amendment 2 J16, J17, J18, J21; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; round 9 finding `cleanup-relative-global-config-hides-untracked-work`; the Architect's ruling on QA's design question, check (47))
+# S1135 — a view never reads a clone clean that the account's own `git status` shows as changed, for a reason that no key of the view can carry: an index entry with the skip-worktree bit keeps the clone (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`; an unrecorded clone's evidence lists the word), an account's `attr.tree` (scope system, global or command, in each form that the account's own git survives) closes every view (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, a line of advice on standard error), and so does a read of any of the nine keys of the account that the reporter cannot show whole (the open of the file that takes the read fails, the file is removed after git ended, a directory, an empty file or a file with no end record stands in its place, the file cannot be read, git ends with a status above 1, or a record carries a label that git does not give), and so does a place that git resolves against the directory it runs in (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` set to a relative path closes every view by its form alone, at the first view and never at the start; an absolute, an empty and an unset place close none, and a linked worktree is read in place as before), and so does a global attributes file that the reporter cannot name exactly (a `core.attributesFile` that is relative, empty or holds a double quote or a backslash, or an `XDG_CONFIG_HOME` that holds one while the key is unset: a global `-text` switches off a conversion that a tracked `eol=lf` turns on, so a view that names the empty file converts away a change that the account's own git shows; an exact path and a silent account close none), and an `attr.tree` that only the reporter checkout's own scopes hold, whatever the value holds, closes none, the account's `core.ignorecase` crosses where the clone's own configuration gives none, the account's command scope is read above a clone's own value of each of `core.ignorecase`, `core.filemode`, `core.symlinks` and `core.precomposeunicode`, and the legacy `GIT_CONFIG` decides no value that crosses (#1065 AC1, AC4, AC6, AC10, AC12; A108 addendum 7 Z2, Z7 and its amendment 1 Z11, Z15; addendum 8 J2, J3, J7, its amendment 1 J9, J10, J14 and its amendment 2 J16, J17, J18, J21; Review round 5 findings `cleanup-view-hides-present-skip-worktree-changes`, `cleanup-view-misses-account-attribute-selection-keys`, `cleanup-account-values-read-through-git-config-env`; round 6 findings `cleanup-scoped-config-splits-multiline-values`, `cleanup-worktree-scope-hidden-by-extension-override`; round 7 finding `cleanup-account-capture-failure-treated-as-unset`; round 8 finding `cleanup-account-capture-reopen-failure-treated-as-unset`; round 9 finding `cleanup-relative-global-config-hides-untracked-work`; addendum 8 amendment 3 J23-J30 and round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`; the Architect's ruling on QA's design question, check (47))
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -91,7 +91,7 @@
 #             true, the attributes of Case 1, the account's own files and command scope silent: its owner's git ignores the variable, reads the clone's own true, matches *.TXT and
 #             converts nothing (premise ` M crlf.txt`), so the clone reads `keep ... dirty`; a reader that takes the file's value as the account's command scope reads false,
 #             converts and says due.
-#   Place arms (A108 addendum 8 amendment 2 J16, J17, J18 and J21, Review round 9 finding `cleanup-relative-global-config-hides-untracked-work`, class design; the last of the case; red means red at 1a1fe27, the application
+#   Place arms (A108 addendum 8 amendment 2 J16, J17, J18 and J21, Review round 9 finding `cleanup-relative-global-config-hides-untracked-work`, class design; the last of the case but the Attr arms; red means red at 1a1fe27, the application
 #   code is unchanged since). A place is a name by which git finds a file of the account's configuration: GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and XDG_CONFIG_HOME. A path that is not absolute is resolved by git against the
 #   directory that it runs in: the reporter's checkout for the reporter (it reads the account there), the clone for its owner. The reporter runs in $MAIN (= $W/main-checkout) and a clone stands in $W/scan-<name>/<clone>, so
 #   ../acct.gitconfig is $W/acct.gitconfig for the first and $W/scan-<name>/acct.gitconfig for the second: the file is made at the first only. J17 closes every view for such a place by its form alone (set, not empty, first
@@ -113,6 +113,20 @@
 #     Place 5  closed at the view, not at the start: a run with a relative GIT_CONFIG_GLOBAL whose only resource is a linked worktree of the checkout (read in place by the account's own git, which resolves the place against
 #              the worktree: its verdict is the one without the variable, keep ... dirty, and the run is complete) is a control, GREEN AT THIS HEAD; the same run with one recorded clone added (the clone alone reads
 #              keep ... unverifiable:git, the worktree keeps its verdict, the run is incomplete) is RED, since the closure does not exist at 1a1fe27.
+#   Attr arms (A108 addendum 8 amendment 3 J23-J30, Review round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`, class design; the last of the case; red means red at db174fe, the application code is unchanged since af7c119). The account's
+#   global attributes file is two-sided: git consults it last, but it still decides `text` where the tracked files leave it open, so an account `crlf.txt -text` switches off a conversion that a tracked `crlf.txt eol=lf` turns on (gitattributes(5)). A view that
+#   names the empty file for an attributes file that the reporter cannot name exactly converts the CRLF-only change clean, a false `due` for a clone that its owner's git shows as ` M crlf.txt`, and no stand-in for the file is safe: rule Z point 4 (J25) closes
+#   every view where the reporter does not know exactly which global attributes file the account's git reads: `unverifiable:git`, a role clone `unverifiable:role-clone`, the run `incomplete`, no due line, a line of advice on standard error that names
+#   core.attributesFile (tree_closed with its third word attr; its wording is not asserted). The fixture (J29), the branch wip/726-s-attr: crlf.txt (LF in the blob), a tracked .gitattributes that holds `crlf.txt eol=lf` and nothing else, and acct-attrs,
+#   committed and clean, that holds `crlf.txt -text`; the recorded clone TR has crlf.txt changed to CRLF in the work tree alone (attr_prep); no account core.autocrlf, so the conversion is the tracked file's. One world per account configuration (TR, TH with its
+#   role clone, TU), one reporter run each; each arm prints the premise, the account's own git status in TR, and fails with `premise broken` when it is not what the arm needs; information first: what git gives for core.attributesFile and for the attributes
+#   of crlf.txt.
+#     Attr 1  RED, the finding: core.attributesFile=acct-attrs (relative: the clone holds the file, committed; the reporter's checkout holds none); premise ` M crlf.txt`;
+#     Attr 2  RED, the other members of the class: an absolute core.attributesFile whose name holds a double quote, one whose name holds a backslash, each a file that holds `crlf.txt -text`; and the key unset beside an XDG_CONFIG_HOME, an absolute
+#             directory whose name holds a double quote and whose git/attributes (git's default attributes file) holds `crlf.txt -text`; premise ` M crlf.txt` each;
+#     Attr 3  controls, GREEN AT THIS HEAD (nothing closes; each name says so): (a) core.attributesFile at an exact absolute path that holds `crlf.txt -text`: premise ` M crlf.txt`, TR `keep ... dirty`, the run complete (carried); (b) the account silent (its
+#             default attributes file is exact and names no file): premise nothing (the tracked eol=lf converts), TR `due`, complete; (c) a run whose only resource is a linked worktree of the checkout (read in place) with a relative core.attributesFile that
+#             names no file there: premise nothing, the worktree `due` (the verdict without the key), the run complete (closed at the view, not at the start, as Place 5).
 # Not asserted: a row of Z3 that is called monotone, the account's command scope above a clone's own core.excludesFile, core.attributesFile, core.autocrlf or core.eol included
 # (Z12's third row: monotone, R19, R5); assume-unchanged (R13); the order of the reasons beyond the tokens; the wording of the advice on standard error beyond the key it names;
 # a clone's own attr.tree (R19) and a clone's own core.ignorecase that is not a boolean; a linked worktree of the reporter's own checkout (read in place; Place 5 alone asks for its verdict); a `-c` on a typed call (Z11)
@@ -127,7 +141,10 @@
 # status 1, which J10 reads as unset with nothing read back: an action on its capture file changes nothing that a build reads), a record after the end record and a label without its value (J10 names them as fail; J14 names no
 # arm), the other box files and here-strings of J11 (Decision 120: the accepted residual R22 and issue #1101), and the arm `mode` for an account that is root (printed as not run);
 # for the Place arms: the wording and the order of the advice (which variable is named first, whether it is one line or several), a relative HOME (A108's own arms close it already), a place that is absolute in form and that
-# the kernel resolves against the process (/proc/self/cwd/..., /dev/fd/N: J18 names it and no arm builds one), and when before the first view the build makes its check (it may come before the account reads, J17 point 2).
+# the kernel resolves against the process (/proc/self/cwd/..., /dev/fd/N: J18 names it and no arm builds one), and when before the first view the build makes its check (it may come before the account reads, J17 point 2);
+# for the Attr arms: the wording and the order of the advice beyond the name core.attributesFile; an empty value (S1134 Red 1 builds it) and an unset or relative HOME (A108's own check rejects every record first, S736; J25 counts both in the closure and J27 rejects telling them apart);
+# a control character in a path (no arm builds one); a clone's own core.attributesFile, an include, the system attributes file and a link-shaped info/attributes (R19: the stand-ins for the two-sided sources of the clone, Decision 99), and R19's other direction (R23, Decision 122: R19 is read
+# by its sources in both directions, no code and no arm).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -349,6 +366,8 @@ ev_has() { # path token desc -> a failure unless the evidence line of the unreco
 # plain: the base (one tracked file, f). skip: docs/x.md, docs/y.md and other/z.md. conv: crlf.txt (LF endings in the blob). tree: crlf.txt and a tracked .gitattributes
 # that holds `*.txt text`, so that a view that reads the work tree's attributes converts a CRLF file and reads it clean, while another tree's attributes do not.
 # link: a tracked symbolic link, lnk, to f (a clone made with core.symlinks=false checks it out as a file).
+# attr (A108 addendum 8 amendment 3 J29, the Attr arms): crlf.txt (LF endings in the blob), a tracked .gitattributes that holds `crlf.txt eol=lf` and nothing else, so that the conversion of a CRLF work-tree file
+# comes from the tracked file alone (no setting names one), and acct-attrs, committed and clean, that holds `crlf.txt -text`: the attributes file that a relative core.attributesFile = acct-attrs names from inside a clone.
 SEED="$(rr_clone_in "$W/seedx" s)"
 BASE_SHA="$(rr_head "$SEED")"
 seed_branch() { "$G" -C "$SEED" checkout -q "$BASE_SHA" 2>/dev/null && "$G" -C "$SEED" checkout -q -B "$1" 2>/dev/null; }   # a new branch off the base commit, checked out
@@ -360,7 +379,9 @@ if rr_push_ref "$SEED" wip/726-s-plain "$BASE_SHA" \
     && seed_branch b-tree && printf 'a\nb\n' > "$SEED/crlf.txt" && printf '*.txt text\n' > "$SEED/.gitattributes" \
     && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "conversion data and a text rule" && rr_push_ref "$SEED" wip/726-s-tree \
     && seed_branch b-link && ln -s f "$SEED/lnk" \
-    && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "a symbolic link" && rr_push_ref "$SEED" wip/726-s-link; then :
+    && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "a symbolic link" && rr_push_ref "$SEED" wip/726-s-link \
+    && seed_branch b-attr && printf 'a\nb\n' > "$SEED/crlf.txt" && printf 'crlf.txt eol=lf\n' > "$SEED/.gitattributes" && printf 'crlf.txt -text\n' > "$SEED/acct-attrs" \
+    && "$G" -C "$SEED" add . >/dev/null 2>&1 && "$G" -C "$SEED" commit -q -m "conversion data, a tracked eol rule and an attributes file" && rr_push_ref "$SEED" wip/726-s-attr; then :
 else fail "S1135 — the fixture could not publish the branches"; fi
 
 # --- Skip arms, run 1: an account that says nothing about sparse checkout --------------------------------------------------------------------------
@@ -415,13 +436,14 @@ tree_world() { # name -> a scan directory with a recorded clone with the CRLF-on
   mkrec "$1-holder" wip/726-s-plain; TH="$p"; mkrole "$TH" "$NI"
   mkunrec "$1-un" wip/726-s-plain; TU="$p"
 }
-tree_closed() { # arm [key] -> every view is closed in this run: nothing is read through a view, and no due line is printed (rule O); standard error names the key (attr.tree unless the arm says another: Trees 4-6 name the key whose read fails, the Place arms the variable that holds a relative place)
+tree_closed() { # arm [key [attr]] -> every view is closed in this run: nothing is read through a view, and no due line is printed (rule O); standard error names the key (attr.tree unless the arm says another: Trees 4-6 name the key whose read fails, the Place arms the variable that holds a relative place, the Attr arms core.attributesFile with the third word attr)
   local key="${2:-attr.tree}" why='an account that sets attr.tree closes the views' ctx='a run whose account sets attr.tree'
   case "$key" in
     attr.tree) ;;
     GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|XDG_CONFIG_HOME) why="a relative $key closes the views (J17)"; ctx="a run whose $key is a relative path" ;;
     *) why="a read of the account's $key that fails closes the views"; ctx="a run in which the read of the account's $key fails" ;;
   esac
+  [ "${3:-}" != attr ] || { why="an account attributes file that the reporter cannot name exactly closes the views (A108 addendum 8 amendment 3 J25)"; ctx="a run whose account's core.attributesFile the reporter cannot name exactly"; }
   run_acct "$SCN" "${ISSA[@]}"
   expect_rc 0 "S1135 $1"
   expect_result incomplete "S1135 $1: $why, so a recorded clone ends the run incomplete"
@@ -929,11 +951,11 @@ plc_closed() { # arm var prem [var2] -> the premise (prem: what the account's ow
   tree_closed "$arm" "$var"
   [ -z "${4:-}" ] || grep -qiF -- "$4" <<< "$err" || fail "S1135 $arm: standard error does not name $4, the second relative place (stderr: $(printf '%s' "$err" | head -n 2))"
 }
-mkwtp() { # name -> a linked worktree of the reporter's own checkout on wip/726-<name>, recorded for a merged item: $p
+mkwtp() { # name [ref] -> a linked worktree of the reporter's own checkout on wip/726-<name>, at origin/main or at the ref given, recorded for a merged item: $p
   NI=$((NI + 1)); ISSA+=("$NI")
   rr_issue "$NI" open; rr_pr "$((NI + 1000))" closed yes "feature/$NI-x" main
   p="$W/wts/$1"
-  "$G" -C "$MAIN" worktree add -q "$p" -b "wip/726-$1" origin/main >/dev/null 2>&1 || { fail "S1135 — the fixture could not add the linked worktree $1 to the reporter's checkout"; return 0; }
+  "$G" -C "$MAIN" worktree add -q "$p" -b "wip/726-$1" "${2:-origin/main}" >/dev/null 2>&1 || { fail "S1135 — the fixture could not add the linked worktree $1 to the reporter's checkout"; return 0; }
   rr_record "$NI" worktree "$p" item
 }
 
@@ -1035,6 +1057,94 @@ place_prem "Place 5 (a linked worktree and one clone: the clone)" "$P5C" '?? scr
     quiet "Place 5 (a linked worktree and one clone, red at 1a1fe27)"
   }
 plc_clear
+
+# --- Attr 1-3: an account attributes file that the reporter cannot name exactly (Review round 10 finding cleanup-relative-account-attributes-hide-tracked-edit; A108 addendum 8 amendment 3 J23-J30) ---------------------
+# The rule (J25, rule Z point 4) and the fixture (J29) are in the header. The account's own git applies the tracked `crlf.txt eol=lf` and converts the CRLF-only change clean, so its status prints nothing (Attr 3 (b): the premise of the
+# silent account). An attributes file of the account that holds `crlf.txt -text` decides `text` where the tracked file leaves it open, and an unset `text` ends every conversion (gitattributes(5): the global file has the lowest precedence, per attribute),
+# so its status prints ` M crlf.txt`. A view that names the empty file for an attributes file that the reporter cannot name exactly converts it clean: a false `due` for a clone that holds a change. Nothing of this world sets core.autocrlf, so no arm of
+# S1134 (Red 3 uses it) reaches the conversion by the tracked file. One world per account configuration (TR, the recorded clone of wip/726-s-attr with the CRLF-only change; TH with its role clone; TU), one reporter run each.
+attr_prep() { # clone -> its crlf.txt has CRLF endings in the work tree and in the size that the index records, and no other file differs: the tracked eol=lf turns the CRLF file into the blob that the branch holds when it is added, and no setting names a conversion
+  printf 'a\r\nb\r\n' > "$1/crlf.txt"
+  "$G" -C "$1" add crlf.txt >/dev/null 2>&1 || fail "S1135 — the fixture could not add the CRLF work-tree file of $(basename "$1")"
+  [ -z "$("$G" -C "$1" diff --cached --name-only)" ] || fail "S1135 — the fixture changed the index of $(basename "$1"): the tracked eol=lf did not turn the CRLF file into the blob that the branch holds"
+  touch -t 200001010000 "$1/crlf.txt"
+}
+attr_world() { # name -> a scan directory with a recorded clone of wip/726-s-attr with the CRLF-only change (TR), a recorded clone with a role clone (TH) and an unrecorded clone (TU), as tree_world builds them
+  begin_run "$1"
+  mkrec "$1-rec" wip/726-s-attr; TR="$p"; attr_prep "$TR"
+  mkrec "$1-holder" wip/726-s-plain; TH="$p"; mkrole "$TH" "$NI"
+  mkunrec "$1-un" wip/726-s-plain; TU="$p"
+}
+attr_info() { # arm clone -> information only, in the environment of the arm: the core.attributesFile that git gives in the reporter's checkout and in the clone, and the attributes that git reads for crlf.txt in the clone
+  local arm="$1" c="$2" gm gc ca kv; local -a e
+  gm="$(own_at "$MAIN" --show-scope --get core.attributesFile)"
+  gc="$(own_at "$c" --show-scope --get core.attributesFile)"
+  e=("HOME=$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0)
+  while IFS= read -r kv; do e+=("$kv"); done < <(acct_vars)
+  ca="$(env "${OWN_U[@]}" "${e[@]}" "$G" -C "$c" check-attr text eol -- crlf.txt 2>&1 | tr '\n' '|')"
+  echo "S1135 information ($arm): git config --show-scope --get core.attributesFile prints '$(vis "${gm:-<nothing>}")' in the reporter's checkout and '$(vis "${gc:-<nothing>}")' in $(basename "$c"); git check-attr text eol -- crlf.txt there prints '${ca:-<nothing>}'"
+}
+attr_closed() { # arm -> the premise first (the account's own git status in TR prints ` M crlf.txt`, else a failure: premise broken), then one run in which every view is closed (tree_closed) and standard error names core.attributesFile
+  place_prem "$1" "$TR" ' M crlf.txt' || return 0
+  tree_closed "$1" core.attributesFile attr
+}
+attr_open() { # arm want prem desc -> one run in which nothing is closed (complete; TH reads due; the evidence of TU lists no reason), and TR reads want (due, or dirty) with the premise prem
+  local arm="$1"
+  run_acct "$SCN" "${ISSA[@]}"
+  expect_rc 0 "S1135 $arm"
+  expect_result complete "S1135 $arm"
+  expect_due "$TH" "S1135 $arm: the holder of a role clone"
+  ev_is "$TU" none "S1135 $arm: the unrecorded clone"
+  quiet "$arm"
+  judge "$arm" "$TR" "$2" "$3" "$4"
+}
+
+# Attr 1, red (the finding): a relative core.attributesFile that names a file of the clone (acct-attrs: committed, clean, holds `crlf.txt -text`) and no file of the reporter's checkout
+acct at1; acfg core.attributesFile acct-attrs
+attr_world at1
+attr_info "Attr 1" "$TR"
+attr_closed "Attr 1 (the finding, red at db174fe: a relative core.attributesFile=acct-attrs, a tracked file of the clone that holds crlf.txt -text, beside a tracked .gitattributes that holds crlf.txt eol=lf)"
+
+# Attr 2, red (the other members of the class): an absolute path whose name holds a double quote and one that holds a backslash, each a file that holds `crlf.txt -text`; and the key unset beside an
+# XDG_CONFIG_HOME, an absolute directory whose name holds a double quote and whose git/attributes (git's default attributes file) holds `crlf.txt -text`
+for at_v in quote backslash; do
+  acct "at2-$at_v"
+  case "$at_v" in
+    quote) at_val="$A_HOME/at\"trs" ;;
+    backslash) at_val="$A_HOME/at\\trs" ;;
+  esac
+  printf 'crlf.txt -text\n' > "$at_val"
+  acfg core.attributesFile "$at_val"
+  attr_world "at2-$at_v"
+  attr_info "Attr 2 ($at_v)" "$TR"
+  attr_closed "Attr 2 (red at db174fe: an absolute core.attributesFile whose name holds a $at_v, a file that holds crlf.txt -text)"
+done
+acct at2x; A_XDG="$A_HOME/xd\"g"; mkdir -p "$A_XDG/git"; printf 'crlf.txt -text\n' > "$A_XDG/git/attributes"
+attr_world at2x
+attr_info "Attr 2 (XDG_CONFIG_HOME)" "$TR"
+attr_closed "Attr 2 (red at db174fe: core.attributesFile unset, XDG_CONFIG_HOME an absolute directory whose name holds a quote, its git/attributes, git's default attributes file, holds crlf.txt -text)"
+
+# Attr 3, controls, green at db174fe and to stay green (nothing closes; each name says so)
+acct at3a; printf 'crlf.txt -text\n' > "$A_HOME/acct-attrs-abs"; acfg core.attributesFile "$A_HOME/acct-attrs-abs"
+attr_world at3a
+attr_info "Attr 3 (a)" "$TR"
+attr_open "Attr 3 (a) control, green now (core.attributesFile at an exact absolute path that holds crlf.txt -text: the view carries it)" dirty ' M crlf.txt' "the account's attributes file is carried as its owner's git reads it: -text switches off the conversion that the tracked eol=lf turns on, so the CRLF-only change keeps the clone"
+acct at3b
+attr_world at3b
+attr_info "Attr 3 (b)" "$TR"
+attr_open "Attr 3 (b) control, green now (the account silent: its default attributes file is exact and names no file)" due '' "no attributes file of the account: the tracked eol=lf converts the CRLF file, as it does for its owner, so the clone reads due"
+"$G" -C "$MAIN" fetch -q origin wip/726-s-attr:refs/remotes/origin/wip/726-s-attr >/dev/null 2>&1 || fail "S1135 — the fixture could not fetch wip/726-s-attr into the reporter's checkout"
+acct at3c; acfg core.attributesFile no-such-attrs
+begin_run at3c; mkwtp at3c-wt origin/wip/726-s-attr; AW="$p"; attr_prep "$AW"
+attr_info "Attr 3 (c)" "$AW"
+if place_prem "Attr 3 (c) control, green now (a linked worktree alone: a relative core.attributesFile that names no file there)" "$AW" ''; then
+  run_acct "$SCN" "${ISSA[@]}"
+  expect_rc 0 "S1135 Attr 3 (c) control, green now (a linked worktree alone)"
+  expect_result complete "S1135 Attr 3 (c) control, green now (a linked worktree alone): a relative core.attributesFile closes at the first view, and no view is asked for, so nothing closes the run"
+  expect_due "$AW" "S1135 Attr 3 (c) control, green now (a linked worktree alone): the worktree's verdict is the one without the key: its own git resolves the relative file in the worktree, finds none and reads the tracked eol=lf alone, so the CRLF-only change is clean"
+  expect_keep_not "$AW" unverifiable:git "S1135 Attr 3 (c) control, green now (a linked worktree alone)"
+  quiet "Attr 3 (c) control, green now (a linked worktree alone)"
+fi
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1135 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1135"

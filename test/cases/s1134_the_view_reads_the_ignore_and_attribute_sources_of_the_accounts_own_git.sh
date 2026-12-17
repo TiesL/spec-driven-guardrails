@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1134 — a view applies the ignore rules and the attributes that the account's own `git status --porcelain` reads in that clone, and no others: an account ignore file or attributes file that cannot be written, a relative XDG_CONFIG_HOME, a value that only the reporter checkout's own configuration sets (in any form: a value that spans lines and reads as a record of another scope, the worktree scope under a command-scope extensions.worktreeConfig=false), and a clone whose own configuration names the key or holds an include never hide a file or a change of line endings that the account's own git shows, and never replace the account's own value; an account value that its global file takes from an included file crosses; the account's attributes file crosses (global, system, command, default) and a clone's own info/attributes is copied (#1065 PR #1071 Review round 4 finding `cleanup-view-ignore-source-differs-from-account`, round 6 findings `cleanup-scoped-config-splits-multiline-values` and `cleanup-worktree-scope-hidden-by-extension-override`, the deferred low `cleanup-account-scope-branch-untested`; a relative XDG_CONFIG_HOME closes every view, as a relative GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM do (S1135's Place arms): round 9 finding `cleanup-relative-global-config-hides-untracked-work`; A108 addendum 6 Y2, Y2a, Y6; addendum 8 J2, J7; addendum 8 amendment 2 J17, J20; Decisions 99 and 100)
+# S1134 — a view applies the ignore rules and the attributes that the account's own `git status --porcelain` reads in that clone, and no others: an account ignore file or attributes file that cannot be written, a relative XDG_CONFIG_HOME, a value that only the reporter checkout's own configuration sets (in any form: a value that spans lines and reads as a record of another scope, the worktree scope under a command-scope extensions.worktreeConfig=false), and a clone whose own configuration names the key or holds an include never hide a file or a change of line endings that the account's own git shows, and never replace the account's own value; an account value that its global file takes from an included file crosses; the account's attributes file crosses (global, system, command, default) and a clone's own info/attributes is copied (#1065 PR #1071 Review round 4 finding `cleanup-view-ignore-source-differs-from-account`, round 6 findings `cleanup-scoped-config-splits-multiline-values` and `cleanup-worktree-scope-hidden-by-extension-override`, the deferred low `cleanup-account-scope-branch-untested`; a relative XDG_CONFIG_HOME closes every view, as a relative GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM do (S1135's Place arms): round 9 finding `cleanup-relative-global-config-hides-untracked-work`; A108 addendum 6 Y2, Y2a, Y6; addendum 8 J2, J7; addendum 8 amendment 2 J17, J20; addendum 8 amendment 3 J25, J29 and round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`: an account attributes file that the reporter cannot name exactly (a relative, empty, quoted or backslashed `core.attributesFile`) closes every view, which re-expects five arms (S1135's Attr arms hold the other members); Decisions 99 and 100)
 # Covers: F89, F90
 #
 # The reference is the account's own git: `git status --porcelain --untracked-files=normal --ignore-submodules=all` run in the clone with the HOME,
@@ -36,11 +36,16 @@
 #        (an absolute clean value), runs C and D (the default under HOME and under an absolute XDG_CONFIG_HOME), run B (nothing: dirty) and S1113 arm 7.
 #   Conversion arms (named as the OR45 reply names them; red means red at 6d58b47):
 #     Red 1  the account's own core.attributesFile names another file that holds no attributes (and, separately: a relative value that names no file, an
-#            empty value, a path that holds a double quote, a path that holds a backslash) while HOME/.config/git/attributes holds `* text eol=lf`;
+#            empty value, a path that holds a double quote, a path that holds a backslash) while HOME/.config/git/attributes holds `* text eol=lf`; the four variants are re-expected
+#            (A108 addendum 8 amendment 3 J25 and J29, Review round 10 finding `cleanup-relative-account-attributes-hide-tracked-edit`): a value that the reporter cannot name exactly closes every
+#            view, as a relative XDG_CONFIG_HOME does (J17): keep ... unverifiable:git, the run incomplete, no due line, standard error names core.attributesFile (it was keep ... dirty in a complete run);
+#            the premise stays (` M crlf.txt`); red at db174fe, where the run is complete. The variant `other` is an exact value and stays keep ... dirty;
 #     Red 2  the clone's own config sets core.attributesFile to an empty file, or includes a file that does (the twin without its own say is green);
 #     Red 3  the coupling: no HOME/.config/git/attributes, account core.autocrlf=true, and the attributes file of the clone's owner holds `* -text`: the
 #            clone's own config names the key, an include sets it, the account's key is a relative path to a tracked file, XDG_CONFIG_HOME is relative and
-#            names a tracked file (a variant whose premise prints nothing is dropped: its git resolves the relative path elsewhere). The last variant (c) was
+#            names a tracked file (a variant whose premise prints nothing is dropped: its git resolves the relative path elsewhere). Variant (b) is re-expected since A108 addendum 8 amendment 3
+#            (J25 and J29): a relative account core.attributesFile closes every view, so the account's core.autocrlf crosses into none: keep ... unverifiable:git, the run incomplete, no due line,
+#            standard error names core.attributesFile; red at db174fe, where the run is complete and the clone keep ... dirty; its premise and its drop-if-empty rule stay. The last variant (c) was
 #            green at 6d58b47, a control: that view names no attributes file, so its git resolves the relative default from the clone, as the owner's git
 #            does. It is re-expected (A108 addendum 8 amendment 2 J20): a relative XDG_CONFIG_HOME closes every view (J17), so the clone is keep ... unverifiable:git,
 #            the run incomplete, no due line, standard error names XDG_CONFIG_HOME; red at 1a1fe27, where the run is complete and the clone keep ... dirty;
@@ -57,8 +62,9 @@
 # Not asserted: a clone whose config holds an include that sets none of the four keys, how the reporter names the empty file, core.eol, a case that
 # R19 names (the system attributes file, a link-shaped info/attributes, attr.tree), the order of the reasons beyond the tokens; the number or the form of the reads of the
 # account's values in the reporter's own checkout (the calls are the Developer's, S1131 counts calls on a view only); a typed read that fails where a value of the checkout's
-# own scope does not fit the type (A108 addendum 8 J5); core.autocrlf and the four booleans with a forged record (the checkout's own git would stop first); for the two re-expected
-# arms: the wording and the number of the lines of advice beyond the variable they name (J17 point 2 says that one line names each relative variable; the arm asks only that XDG_CONFIG_HOME is named).
+# own scope does not fit the type (A108 addendum 8 J5); core.autocrlf and the four booleans with a forged record (the checkout's own git would stop first); for the seven re-expected
+# arms: the wording and the number of the lines of advice beyond the name they carry (J17 point 2 says that one line names each relative variable; the two arms of a relative XDG_CONFIG_HOME ask only that XDG_CONFIG_HOME is named, and
+# the five arms of an account attributes file that the reporter cannot name exactly ask only that core.attributesFile is named: J25).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -145,11 +151,11 @@ run_ok() { # arm -> the reporter runs over the items and the scan directory of b
   expect_result complete "S1134 $arm"
   quiet "$arm"
 }
-run_closed() { # arm var -> the reporter runs over the items and the scan directory of begin_run, in the arm environment, whose variable var holds a relative place (A108 addendum 8 amendment 2 J17): every view is closed, so the run ends incomplete, prints no due line, and standard error names the variable
-  local arm="$1" var="$2"
+run_closed() { # arm name [reason] -> the reporter runs over the items and the scan directory of begin_run, in the arm environment, whose variable or key `name` makes every view closed (A108 addendum 8 amendment 2 J17 for a relative place, amendment 3 J25 for an account attributes file that the reporter cannot name exactly): the run ends incomplete, prints no due line, and standard error names `name`; reason: what closes, default a relative place
+  local arm="$1" var="$2" why="${3:-a relative $2 closes every view (J17)}"
   run_acct "$SCN" "${ISSA[@]}"
   expect_rc 0 "S1134 $arm"
-  expect_result incomplete "S1134 $arm: a relative $var closes every view (J17), so a recorded clone ends the run incomplete"
+  expect_result incomplete "S1134 $arm: $why, so a recorded clone ends the run incomplete"
   expect_no_due "S1134 $arm"
   grep -qiF -- "$var" <<< "$err" || fail "S1134 $arm: standard error does not name $var: a line of advice says why every clone is unverifiable (stderr: $(printf '%s' "$err" | head -n 2))"
   quiet "$arm"
@@ -297,8 +303,15 @@ for v in other relative empty quote backslash; do
   esac
   acfg core.attributesFile "$val"
   begin_run "r1-$v"; mkcrlf "r1-$v"; c="$p"
-  run_ok "Red 1 ($v)"
-  judge "Red 1, $v" "$c" dirty ' M crlf.txt' "the view reads HOME/.config/git/attributes although the account's core.attributesFile is set ($v)"
+  if [ "$v" = other ]; then
+    run_ok "Red 1 ($v)"
+    judge "Red 1, $v" "$c" dirty ' M crlf.txt' "the view reads HOME/.config/git/attributes although the account's core.attributesFile is set ($v)"
+  else
+    # Re-expected (A108 addendum 8 amendment 3 J25 and J29, Review round 10 finding cleanup-relative-account-attributes-hide-tracked-edit): a value that the reporter cannot name exactly (relative, empty, a double quote, a backslash) closes every view,
+    # since a view that names the empty file for it is no safe stand-in for a two-sided source. The premise stays (` M crlf.txt`); it was keep ... dirty in a complete run, and is red at db174fe, where the run is complete. `other` is an exact value: it stays dirty.
+    run_closed "Red 1 ($v)" core.attributesFile "an account core.attributesFile that the reporter cannot name exactly ($v) closes every view (J25)"
+    judge "Red 1, $v" "$c" closed ' M crlf.txt' "an account core.attributesFile that the reporter cannot name exactly ($v) closes the views, so the clone is read through none (it was keep ... dirty: a view that names the empty file for a two-sided source is no safe stand-in)"
+  fi
 done
 
 # --- Red 2: the clone's own say on core.attributesFile ---------------------------------------------------------------------------------------------
@@ -327,10 +340,13 @@ run_ok "Red 3 (a)"
 judge "Red 3, the clone's own core.attributesFile" "$c1" dirty ' M crlf.txt' "the account's core.autocrlf crosses beside a clone's own core.attributesFile (a file that holds * -text)"
 judge "Red 3, the key set through an include" "$c2" dirty ' M crlf.txt' "the account's core.autocrlf crosses beside an include that sets core.attributesFile (* -text)"
 judge "Red 3 control" "$c3" due '' "the account's core.autocrlf=true beside a default attributes file that is known, none (S1131 run A, item 4)"
+# Variant (b) is re-expected since A108 addendum 8 amendment 3 (J25 and J29, Review round 10 finding cleanup-relative-account-attributes-hide-tracked-edit): a relative account core.attributesFile is a value that the reporter cannot name exactly, so it closes every
+# view (the clone is keep ... unverifiable:git in an incomplete run with no due line, standard error names core.attributesFile) and no conversion value crosses into any. The premise and the drop-if-empty rule stay. It was keep ... dirty in a complete run, the account's
+# core.autocrlf withheld beside a file that the reporter cannot name (Y2 point 3a), and is red at db174fe, where the run is complete.
 acct r3b; acfg core.autocrlf true; acfg core.attributesFile acct-attrs
 begin_run r3b; mkcrlf r3b; c="$p"
-run_ok "Red 3 (b)"
-judge "Red 3, a relative account core.attributesFile" "$c" dirty ' M crlf.txt' "the account's core.autocrlf crosses beside a relative core.attributesFile that names a tracked file (* -text)" drop-if-empty
+run_closed "Red 3 (b)" core.attributesFile "a relative account core.attributesFile that names a tracked file closes every view (J25)"
+judge "Red 3, a relative account core.attributesFile" "$c" closed ' M crlf.txt' "a relative core.attributesFile that names a tracked file (* -text) closes the views, so the account's core.autocrlf crosses into none" drop-if-empty
 # Variant (c) was green at 6d58b47 by design, a control: the view of that reporter names no attributes file, so its git computes the relative default itself, from
 # the work tree of the clone, and reads the clone's tracked file as the account's own git does. It is re-expected since A108 addendum 8 amendment 2 (J20, Review round 9): a relative
 # XDG_CONFIG_HOME closes every view (J17), so the account's core.autocrlf crosses into no view at all and the clone is keep ... unverifiable:git in an incomplete run with no due line.
