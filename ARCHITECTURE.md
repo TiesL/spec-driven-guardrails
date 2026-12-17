@@ -29841,6 +29841,296 @@ Early signals: `unread:config` on a clone whose `config` holds no include (a wro
 `/dev/null` while the account's command scope sets the key; every clone `unverifiable:git` with advice that names
 `core.attributesFile` for an account whose path is absent or a regular file; a reporter run that blocks (it opened a pipe).
 
+### A108 addendum 8, amendment 5 — Design J, the OR20 redesign step after Review rounds 11 and 12: a stand-in is judged with what the view holds below it, so an `info/exclude` that the view does not carry exactly takes the global ignore file with it, `core.precomposeunicode` crosses as `core.ignorecase` does, and every layer of git's three orders is placed by its place in the order (#1065; PR #1071 Review round 12 finding `cleanup-omitted-info-exclude-negation-hides-untracked-work`; amends addendum 4 Q5, addendum 6 Y2 point 2, its "Why it holds" and Y2a, addendum 7 Z2 point 3, Z3 and Z4, its amendment 1 Z11 and Z12, amendment 3 J26, amendment 4 J33, the falsifying checks and "Violated when"; adds rule Z point 6 and the falsifying checks (66)-(69)) — Proposed 2026-12-17
+
+Status: **Proposed**, Architect, Planning, 2026-12-17, fresh dispatch for the OR20 step of PR #1071 (head 9f857f5). Review round
+11 (comment 7799982659, at 49ae4c3) and round 12 (comment 7805459903, at 9f857f5; local copies `out/review-r11.md` and
+`out/review-r12.md`) each reported an open finding of severity medium, so OR20 fires. Route (OR17): Architect (here), QA,
+Developer, a fresh Reviewer. Review round 13 is the first round of a new count. Append-only: addendum 8 and amendments 1-4 stay as
+history. Where this amendment and they, or addenda 4, 6 and 7, differ, this amendment rules for the clauses that J44 names, and
+nothing else changes. Decisions 71-83, 92, 94, 99, 100, 112, 118, 120, 122 and 124 stand and none is reopened. Rule text,
+`PRD.md`, `policy/`, the profile and `ORCHESTRATOR.md` do not change.
+Tags: [V] read in this clone at 9f857f5 and not executed; [R12] gitignore(5) as the Reviewer read it from the installed git in
+round 12; [D] a manual line that an earlier step quoted (J24 and J26 for gitattributes(5) and `core.autocrlf`, Z10 for the order
+of scopes); [A] a design choice; [U] unverified until the named arm shows it; (recalled) platform knowledge not run here. I ran no
+test and no probe. My own read of the installed manuals was refused at its first command (`git --man-path`), so I stopped that
+step: the ignore order is [R12] and recalled, and Pre's premise (J45) is what shows the behavior of `core.precomposeunicode`. No
+scenario ID is new (J45).
+
+#### J38 — The OR20 record: why amendments 3 and 4 each called the table complete, and a later round found a row wrong
+
+**Why the step is due.** Round 11 reported two open findings of severity medium (W1.1) and counted, as the first round after
+amendment 3's step. Round 12 reports one (W1.1) and counts.
+
+**What each declaration covered.** A row of J26 has two derived cells: its *set* (what the account's git can read in that slot)
+and its *direction* (whether the stand-in can show less). Amendment 3 closed the rows, and rightly: they are the reporter's own
+code, and no round since has found a row missing. It filled both cells from the code and from the source taken alone. Round 11
+found the set wrong at row 4 and at *known, none*. Amendment 4 derived the set again from git's order, but only for the slots that
+J26 already called two-sided (J33's first table); for the rows that J26 called monotone it wrote "monotone; stays". Its claim, "a
+later member is a layer that J33 lacks, not a column filled by assumption", held for the set and not for the direction, which was
+still J26's. Round 12 found the direction wrong at row 10. Each declaration was true of the rows and was read as true of the cells.
+
+**The common error.** A property of a slot's place in git's order was judged as a property of the source. "An ignore file only
+hides" is true of a whole ignore order against none. It is false of one layer against the layers below it, because a negation in a
+higher layer un-ignores what a lower one ignores. Row 1's reason carried the premise of place ("git consults the global one last,
+and a negation there re-includes only what that file excludes"); row 10 kept the conclusion and dropped the premise. Q5 ("any other
+shape is not copied, which errs toward keep") and Y2a made the same error earlier, when the account's ignore file already crossed
+(Q3 point 3, Y2).
+
+**Monotone is never a property of a source.** It is a property of an omission together with what the view holds below it. In git's
+ignore order an omission is monotone exactly when the view holds nothing below it; in the attribute order never; for a
+configuration key it is a claim about git's default against every value, because below the scopes that a view leaves out it holds
+nothing but git's default (J39). This step derives every cell, both columns, from the ordered lists of the manuals and names for
+each cell what decides it, so that a Reviewer can check a cell without the code (J40).
+
+#### J39 — Rule Z, point 6: a stand-in is judged with what the view holds below it [A]
+
+**Point 6.** A stand-in replaces a layer of one of git's ordered lists: the ignore order of gitignore(5), the attribute order of
+gitattributes(5), or the order of scopes of git-config(1) for one key. Where a view leaves a layer out, its git does not read
+"nothing" there: it reads on, into the layers below that the view holds. A stand-in is monotone only where, for every content that
+the omitted layer can hold, the view's answer from the layers that it holds below shows at least what the account's git shows. A
+source taken alone has no direction. Three consequences:
+- **(a) Ignore.** [R12] (recalled for the mechanism) Git checks the layers from the top: the command line, the `.gitignore` files
+  (the deeper first), `$GIT_DIR/info/exclude`, then `core.excludesFile` or its default. The first layer that holds a matching
+  pattern decides, and a negation `!` is a match. So the view's ignore order is a **top segment** of the account's: once a layer is
+  not carried exactly, no layer below it is held. `info/exclude` is carried exactly where it is copied (rule U), where no entry is
+  at `<git dir>/info`, or where `info` is a real directory with no entry at `info/exclude`, neither a file nor a link: the
+  account's git then reads nothing there, as the view does. Any other shape (a link at `info` or at `info/exclude`, a directory, a
+  named pipe, a device) leaves the layer out, and **the view's `excludesFile` is then the empty file**. The global ignore file is
+  the bottom layer, so leaving it out alone stays monotone (J26 rows 1 and 2).
+- **(b) Attributes.** Each attribute is decided by the highest layer that names it (`info/attributes`; the `.gitattributes` files,
+  or the tree that `GIT_ATTR_SOURCE` or `attr.tree` names; the global file; the system file), and a decided attribute switches a
+  conversion off as well as on (J24 [D]). No omission is monotone at any place in this order, so no layer has a stand-in: each is
+  carried exactly, closes, keeps, or is R19 (J40, unchanged). Rows 8 and 9 stay R19: what a view lacks there is the decision of an
+  R19 source, at whatever place it stands.
+- **(c) Configuration.** For one key git reads the system, global, local, worktree and command scopes in that order and the last
+  value wins; with none, git's default (Z10 [D]). Rule X leaves a view only its own `config` and its command line, so below any
+  scope that a view leaves out there is git's default and nothing else. A stand-in for a key is therefore git's default, and it is
+  monotone only where the default shows at least what every value of the key shows: a claim about the key's meaning (J40, V1-V3).
+  A key whose either value can show what the other hides is taken in git's order, as Z11 takes `core.ignorecase`.
+  **`core.precomposeunicode` is such a key (J40) and crosses as `core.ignorecase` does**: the account's command scope, else the
+  clone's own boolean, else the account's system or global value.
+
+**Why (a) holds.** Let the view hold the top segment H, and the account's git H followed by L. For a path that a layer of H
+matches, both take H's answer; for any other path the view does not ignore it, and the account's git may. So every path that the
+view ignores, a directory included, the account's git ignores too, and the view descends into every directory that the account's
+git descends into. With the untracked mode forced (`--untracked-files=normal`), every untracked path that the account's git shows,
+the view shows.
+
+**Cost, stated.** (a): a clone whose `info/exclude` is not carried exactly reads `dirty` for an untracked file that only the
+account's global ignore file hides: a false keep (W2 item 1). `git clone` writes a regular `info/exclude` from its template
+(recalled), so neither a launcher's role clone nor the AC10 proof clone is touched; S1133's link arms keep `dirty` as now. (c): a
+clone whose own `config` does not set `core.precomposeunicode` is read with the account's value: `keep ... dirty` where the
+account's git shows more, `due` where it reads the clone clean through that value.
+
+**Strongest argument against (a)** (decided [A]). It drops a file that the account's git reads, so it keeps a clone that the
+account's git may read clean. Reply: the other dispositions cost more for the same direction. A keep needs a reason word and keeps
+every such clone whatever the global file holds; following the link reads a file of the untrusted clone by a name that the reporter
+does not check (Y3, J27). None of the three changes a verdict for a clone of git's own shape.
+
+Vocabulary of the `codebase-design` skill: the evidence Module's Interface does not change (no reason word); `vb` gains one test of
+a shape that rule U already makes, and `acct_values` keeps one more boolean. No Seam moves. Deletion test: delete point 6 and a
+stand-in is judged by its source again.
+
+#### J40 — Every layer from git's order, and J33's rows checked again [V at 9f857f5]
+
+**Table I, ignore** (gitignore(5), highest first).
+
+| Layer | The view | Disposition |
+|---|---|---|
+| the command line | `status` takes none | exact |
+| the `.gitignore` files of the work tree, the deeper first (from the index for a skip-worktree file) | the same files | exact; a skip-worktree entry keeps (Z2 point 1) |
+| `$GIT_DIR/info/exclude` | copied when regular in a real `info` (`:704-711`); nothing where no entry is there | exact; any other shape: left out with the layer below it (point 6 (a)) |
+| `core.excludesFile`, or its default | F, or the empty file (Y2, J32 (b)) | exact; else the bottom layer left out: monotone |
+
+**Table A, attributes** (gitattributes(5), highest first). `info/attributes`: copied, else R19. The `.gitattributes` files: read
+in place; `GIT_ATTR_SOURCE` reaches the view (Z3); the account's `attr.tree` closes; a clone's own is R19; an include keeps (point
+5). The global file: J33's first row. The system file: R19. No stand-in; unchanged.
+
+**Table C, configuration.** A stand-in is git's default; each value claim is checked against the key's meaning.
+
+| Key | The view | Disposition |
+|---|---|---|
+| `core.ignorecase`, `core.precomposeunicode` | the account's command scope, the clone's own, the account's system or global | exact (Z11; point 6 (c)) |
+| `core.filemode`, `core.symlinks` | the account's command scope, the clone's own, else git's default `true` | **V1**: `false` ignores a difference of the executable bit, or reads a link checked out as a plain file with no change of type (recalled); `true` shows each and hides nothing that `false` shows: monotone |
+| `core.autocrlf`, `core.eol` | the account's, beside an attributes file known exactly and a clone that names neither; else no line | **V2**: `autocrlf` acts as `text=auto`, which converts no file whose blob holds CRLF [D], so it can only make a changed file equal to its blob; `core.eol` chooses the ending written at checkout (recalled): monotone |
+| `core.trustctime`, `core.checkStat`, `core.untrackedCache`, `core.preloadIndex`, `index.*`; `core.fsmonitor` | git's defaults; `core.fsmonitor=false` on the call | **V3**: the defaults compare the most stat data. A cache (the untracked cache in the copied index) answers only where git's own check of it holds (a directory's stat data, ctime included under the view's defaults; recalled), and there it gives a full scan's answer. Every reading of `status` rests on git's premise that a change to a file or a directory changes its stat data; where a file system breaks it, the account's own `status` is wrong for tracked files too, and check 2 has no answer to compare with (row 7's reasoning). This replaces Z3's "a comparison that the view makes in full" |
+| `status.showUntrackedFiles`, `diff.ignoreSubmodules`, `submodule.*.ignore` | forced by the call | exact |
+| `core.excludesFile`, `core.attributesFile` | tables I and A | — |
+| any other key | git's default | Z2's test, once a key is shown to change what `status` reads (git's set is open) |
+
+**`core.precomposeunicode` is two-sided** (recalled; [U] until Pre 1). With `true`, git reverts the decomposition of the names
+that macOS gives (git-config(1), recalled). The account's git with `true` compares the precomposed form of a name that it reads
+from the work tree with the index and with the ignore patterns; a view with git's default compares the form that the file system
+gives. Which form matches depends on the bytes of the index entry and of the pattern, not on the key. A decomposed pattern ignores
+a decomposed name in the view and not in the account's git, which shows the file untracked; a decomposed index entry is matched by
+the view and reported `??` under its precomposed name by the account's git. Z3's "a decomposed name" names one direction only. The
+path needs macOS and a clone whose own `config` does not set the key (git clone there writes it, recalled), but it is a false `due`
+with content at stake (W3 item 3).
+
+**J33's rows checked again.**
+
+| # | The set | Direction, by place or by value | Verdict |
+|---|---|---|---|
+| 1, 2 | the account's or the clone's global ignore file | the bottom of table I | monotone; stay |
+| 3, 4 | the global attributes file | table A: no stand-in | as J33 |
+| 5 | the conversion values | V2 | monotone; stays |
+| 6 | the account's system or global booleans | V1 for `filemode` and `symlinks`; two-sided for `precomposeunicode` | stays for two; **`precomposeunicode` is carried (point 6 (c))** |
+| 7 | none | — | stays |
+| 8, 9 | the system file; `info/attributes` of another shape | table A | R19; stay |
+| 10 | the clone's `info/exclude` of another shape | above a layer that the view holds | **wrong: left out with the layer below it (point 6 (a))** |
+| 11 | every other key | table C | per key |
+| 12 | the account's fsmonitor | V3 | monotone; stays |
+| 13-15 | format, replace refs, locks | — | as J33 |
+
+#### J41 — The bound, what `due` claims, and convergence
+
+**The bound.** After point 6 a view leaves out exactly: a bottom segment of the ignore order (monotone by gitignore(5)'s order
+alone); git's default for the keys of V1-V3 (monotone by each key's meaning); R19's sources; what R13 and R18 name. Every other
+layer of the three orders is carried exactly, keeps, or closes. A cell of tables I and A is checked against one ordered list of
+one manual, and a value claim against one key's meaning. So a later member of the class can be only (i) a value claim of V1-V3
+shown false, (ii) a key or variable that `status` reads and that no table holds (Z2 places it; git's set is open), or (iii) a build
+that differs from a cell (class `code`). An error of place, the kind that rounds 10, 11 and 12 found, has no cell left to sit in. I
+judge that the class converges in this sense. I do not claim that no member is left.
+
+**What `due` claims** (for the maintainer, not a request). For a clone read through a view: every layer of git's ignore and
+attribute orders is read as the account's git reads it, except a bottom segment of the ignore order and R19's sources; every key
+that `status` reads is the account's value in git's order, or a default that V1-V3 show to show at least as much; and nothing that
+the reporter cannot read whole stands behind a `due` (point 5, rule L, the skip-worktree keep).
+
+**The narrower claim, considered**: keep any clone whose view is not built from exactly the sources that the owner's git reads. It
+cannot be built whole: every key outside table C is a default, so the view would need the account's whole configuration, against
+rule X. Restricted to the reporter's own stand-ins, it turns rows 1, 2, 5 and 10 into keeps, whose safety point 6 shows from the
+order alone, and it leaves V1-V3 where they are. Not chosen (J43). It is no reserved question: it narrows no residual.
+
+#### J42 — The ruling (OR18)
+
+**`cleanup-omitted-info-exclude-negation-hides-untracked-work`: `design`; the Reviewer's class stands.** [V] A literal build of
+Q5 ("Any other shape is not copied, which errs toward keep"), Y2a ("For `info/exclude`, a file that is not copied errs toward
+keep") and J26/J33 row 10 ("only hides", monotone), beside Y2 point 2's global file in every view, ships it: `vb` names the
+account's ignore file (`:683-685`) and copies nothing when `info` is a link (`:704-711`). Strongest argument against `design`: about
+six lines in `vb`. Reply: the Developer cannot choose between dropping the global file, keeping the clone and following the link
+(Z2: that choice is the design), and the class has a second member, found in this step.
+
+**`core.precomposeunicode` under the account's system or global value: `design`**, found here and reported by no round. Z3's row,
+Z12's second row and Z4's bullet "Carry the other three booleans" call it monotone.
+
+Round 12's two lows are class `test` and deferred under OR40; no design is missing for them.
+
+#### J43 — Rejected [A]
+
+- *Correct row 10 alone, with no rule of place.* It would be the third patch of one column.
+- *Keep the clone (`unread:info`) where `info/exclude` is not carried.* A reason word, and every such clone kept; point 6 (a) shows
+  that the drop is safe.
+- *Follow a link at `info` or `info/exclude` and copy what it leads to.* A file of the untrusted clone by a name that the reporter
+  does not check (Y3, J27).
+- *The narrower claim of J41.*
+- *Carry the account's `core.filemode` and `core.symlinks` as well.* Exact, but V1 holds; it turns false keeps into `due`, would
+  re-expect S1135's global controls, and adds no safety. Z4 stands for these two.
+- *Force `core.untrackedCache=false` on the view's call.* Under git's premise it changes no answer; below it, it trades one wrong
+  answer for another. Available without a design step if a round shows, on a fixture, a cache that passes git's own check and is
+  wrong.
+
+#### J44 — Residuals and the corrections
+
+**Residuals.** None is new, widened or narrowed. R5 gains the false keeps of point 6 (a) and (c) (W2 item 1). R13, R18, R19 (as
+Decision 122 reads it) and R22 stand.
+
+**Corrections.** Each replaces only the clause named.
+- **Q5, rule U**: "Any other shape is not copied, which errs toward keep" reads "Any other shape is not copied, and the view's
+  global ignore file is then the empty file (rule Z point 6 (a)), which errs toward keep".
+- **Y2 point 2**: "The value of each is the account's file F of that kind or the empty file" gains "; for the ignore file it is
+  also the empty file wherever the clone's `info/exclude` is not carried exactly (point 6 (a))". **Y2, "Why it holds"**: "and the
+  view reads that same file" gains "where it carries D's `info/exclude` exactly, and the empty file where it does not".
+- **Y2a**, "What an uncopied file leaves": "errs toward keep" gains "because the view then also names the empty global ignore file
+  (point 6 (a))".
+- **Z2 point 3** and **Z11 point 3**: "for `core.ignorecase` only" reads "for `core.ignorecase` and `core.precomposeunicode`".
+  **Z11, "Why it holds"**: "the view reads the account's value for `core.ignorecase` (Z2 point 3) and git's default for the other
+  three" reads "... for `core.ignorecase` and `core.precomposeunicode` (point 6 (c)) and git's default for the other two". **Z11,
+  "Why exact"**: "For the other three one value is the strict one" reads "For `core.filemode` and `core.symlinks` one value is the
+  strict one".
+- **Z3**: the row of the three booleans names `core.filemode` and `core.symlinks` only, with V1's reason; `core.precomposeunicode`
+  joins the row of `core.ignorecase`. The row of the stat and cache settings takes V3's reason. **Z4**: "Carry the other three
+  booleans" reads "two". **Z12**: its second row loses `core.precomposeunicode`, which joins its first.
+- **J26 row 10, J33's tables and J33's last paragraph**: as J40 and J41.
+- **The comments of `role-resources.sh` and the CHANGELOG**: J45.
+
+#### J45 — What QA pins, what the Developer builds, round 13, the checks [A]
+
+**QA.** IDs: none is new; the arms join S1133 and S1135, whose `Covers:` lines, the `**Covers:**` line of issue #1065 and S1109's
+list and count do not change. QA restates the `### S1133` and `### S1135` entries and the case headers. Every arm keeps the
+case-local `TMPDIR` witness and prints the account's own `git status --porcelain` of its clone as the premise, failing with
+`premise broken` when it is not what the arm needs. Red means red at 9f857f5.
+- **S1133, family Neg** (point 6 (a); every platform). An otherwise `due` recorded clone with an untracked `scratch.md`; the
+  account's global ignore file, at an exact absolute path, holds `/scratch.md`.
+  1. **Neg 1, red (the finding).** (a) The clone's `.git/info` is a link to a directory whose `exclude` holds `!/scratch.md`. (b)
+     `info` is real and `info/exclude` is a link to a file that holds `!/scratch.md`. Premise `?? scratch.md`. Expected `keep ...
+     dirty`, the run `complete`. At 9f857f5: `due`.
+  2. **Neg 2, controls, green.** (a) A real `info` with no `exclude` entry: premise nothing; expected `due` (an absent layer is
+     exact, and the global file still crosses). (b) A regular `info/exclude` that holds `!/scratch.md`: premise `?? scratch.md`;
+     expected `keep ... dirty` (copied). (c) A regular `info/exclude` without it: premise nothing; expected `due`.
+  3. U6 and U7 stay `keep ... dirty`.
+- **S1135, family Pre** (point 6 (c); macOS). Where the premise does not show what the arm needs (a git or a file system that does
+  not precompose), the arm prints that it is dropped and counts for nothing, as S1134's `drop-if-empty` does.
+  1. **Pre 1, red.** An otherwise `due` recorded clone whose own `config` does not set `core.precomposeunicode` (QA removes the line
+     that git clone writes); the account's global value `true`; a tracked `.gitignore` that holds a decomposed name (`e` followed
+     by U+0301), and an untracked file of that decomposed name with content. Premise: one `??` line. Expected `keep ... dirty`. At
+     9f857f5: `due`.
+  2. **Pre 2, control, green.** The same with the clone's own `core.precomposeunicode = false`: premise nothing (the clone's own
+     value wins); expected `due`.
+- **Unchanged, stay green:** S1131, S1134, S1113, the other arms of S1133 and the other families of S1135. QA reports any arm that
+  changes. Not asserted: V1-V3 (no arm pins a row that is called monotone, Z3); a pipe, a device or a directory at `info/exclude`
+  (point 6 (a) is pinned by Neg 1's two links and Neg 2 (a)); the advice. About three runs.
+- Counterexamples: a reporter that keeps the global file beside an `info/exclude` that it does not carry (Neg 1); one that drops it
+  where `info/exclude` is absent or regular (Neg 2); one that leaves `core.precomposeunicode` to git's default for a silent clone
+  (Pre 1), or lets the account's global value beat the clone's own (Pre 2).
+
+**Developer.** About ten lines in `role-resources.sh`, one file, one segment.
+- `vb`, before `cfg` takes the two file names (`:683-685`): `info/exclude` is carried exactly when no entry is at `$g/info` (`! -e`
+  and `! -L`), or `$g/info` is a directory and no link and `$g/info/exclude` is either a regular file and no link or no entry at
+  all (`! -e` and `! -L`). Otherwise `ign` is empty. Rule U's copy does not change.
+- `acct_values` (`:588-595`): keep the account's system or global `core.precomposeunicode` beside `acct_ic`. `vb` adds
+  `precomposeunicode = <value>` where the clone's own gives none, before `acct_cmd`, as `:688` does for `core.ignorecase`.
+- Comments: the header's rules U, Y and Z point 3, and a new point 6; `vb`'s comments at `:676-681` ("monotone: an ignore file
+  only hides" reads "monotone as the bottom of git's ignore order") and `:701-703`; `acct_values`'s at `:586-587`. CHANGELOG: the
+  #1065 clause for rule Z gains "a stand-in is judged with what the view holds below it, so an `info/exclude` that the view does not
+  carry takes the global ignore file with it, and `core.precomposeunicode` crosses as `core.ignorecase` does"; the count of rules
+  does not change.
+- Traps: a dangling link is an entry (`-L`); never follow or open `info` or `info/exclude`; an absent `info` keeps the global file;
+  do not touch the attributes file or the conversion group; do not carry `core.filemode` or `core.symlinks` from the account.
+
+**Review round 13** is the first round of a new count. The brief is J37's, with the open slug by link to comment 7805459903 and no
+summary, and the deferred lows as the OR40 bundle's. J38-J41 are read first. A cell of J40 that the build does not follow is
+`code`; a value claim of V1-V3 shown false, or a source that no table holds, is placed by Z2's test; a keep of point 6 is W2 item
+1; R13, R18, R19 (Decision 122) and R22 are known residuals.
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and `out/issue-1065-body.md` (AC1-AC14): none is contradicted or narrowed.
+Point 6 (a) adds keeps only; point 6 (c) moves a verdict only toward the account's own status (W3's reference). AC10 [U]: the proof
+clone's `info/exclude` is regular and its own `config` sets `core.precomposeunicode` (recalled for git clone on macOS; Y8 and Z9 did
+not record the key). The live probe of Q10 shows both before the merge (W3 item 2, then W1 item 6).
+
+**Reserved for the maintainer (OR43): none.** Nothing adds, widens or narrows a residual, and no decision is reopened.
+
+**Effort.** QA: small to medium (two families, about three runs; Pre needs decomposed bytes and a macOS premise). Developer: small.
+Reviewer: medium (J38-J41 and the three tables). Checks (OR48): S1133 and S1135 first, then S1134, S1113 and S1131; `./check
+--no-tests` once on the head to promote; S1109 once, a heavy run that the brief names, in J30's window unless a decision of the
+maintainer allows another (as Decision 124 did); the live probe of Q10 (OR46(a)).
+
+**Falsifying checks** (add to (1)-(65)). The design is wrong if, on fixtures whose premise is the account's own `git status
+--porcelain`: (66) a clone reads `due` while that status prints `??`, where the view held the account's global ignore file and the
+clone's `info/exclude` was not carried exactly (Neg 1); or the view drops the global file where `info` or `info/exclude` has no
+entry or `info/exclude` is copied (Neg 2); (67) a clone whose own `config` does not set `core.precomposeunicode` reads `due` while
+that status prints `??` under the account's global value (Pre 1), or the account's global value beats the clone's own (Pre 2); (68)
+a view leaves out a layer of git's ignore order while it holds a layer below it, or holds a stand-in for a layer of the attribute
+order that no residual names; (69) a value claim of V1-V3 is shown false.
+
+**Violated when** (adds to addenda 1-8 and amendments 1-4). A clone is removed while its view held a layer of git's ignore order
+below one that it did not carry exactly, or while the account's `core.precomposeunicode` decided a name that the view read with
+git's default.
+
+Early signals: a view whose `excludesFile` names the account's file while the clone's `info` or `info/exclude` is a link; a `due`
+for a clone with a decomposed name in its index or its ignore files, on an account that sets `core.precomposeunicode`.
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
