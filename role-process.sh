@@ -446,6 +446,15 @@ start_supervisor() { # <run>: detached, stdin from /dev/null, output to the run
   printf 'supervisor=%s\nstarted=%s\n' "$!" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$1/meta"
 }
 
+# role_tmp_ready <dir>: 0 when <dir> is a real directory of mode 700, made here when absent. A symlink or any other
+# file type at the path is refused, as codex-role-launch.sh refuses it; nothing is written through a symlink.
+role_tmp_ready() {
+  [ ! -L "$1" ] || return 1
+  if [ -e "$1" ]; then [ -d "$1" ] || return 1
+  else mkdir -m 700 "$1" 2>/dev/null || return 1; fi
+  chmod 700 "$1" 2>/dev/null
+}
+
 # dropped_env_keys <file>...: the keys each existing file names under `env`,
 # NUL-terminated on stdout (A69 addendum 6). The files are the settings
 # sources --setting-sources project drops: the user file and
@@ -525,6 +534,14 @@ cmd_supervise() {
   fi
   for ((i = 0; i < n - 1; i++)); do unsets+=(-u "${fields[i]}"); done
   cd -P "$top" || { echo 1 >"$run/exit.tmp"; mv -f "$run/exit.tmp" "$run/exit"; exit 1; }
+  # The Claude child's private temporary directory, inside the run directory under the pipeline clone's git directory
+  # (A108 addendum 1 D6): mode 700, and the caller's own TMPDIR is not handed down. It is never deleted here; it goes
+  # away with the clone, as the Codex role's codex-role-tmp does. A symlink or a non-directory at the path: no child.
+  if ! role_tmp_ready "$run/tmp"; then
+    echo "role-process: the role temporary directory is a symlink, not a directory or cannot be made: $run/tmp" >"$run/stderr.log"
+    echo 1 >"$run/exit.tmp"; mv -f "$run/exit.tmp" "$run/exit"; exit 1
+  fi
+  export TMPDIR="$run/tmp"
   if [ -n "$resumes" ]; then
     set -- claude -p --resume "$session" --model "$model" --effort "$effort" --output-format stream-json --verbose
   else
@@ -533,9 +550,10 @@ cmd_supervise() {
   # A69 addendum 5 (#1069, Decision 86): only the project's settings load, for
   # launch and resume alike; before the profile flags, never a value of them.
   set -- "$@" --setting-sources project
-  # The off switch is applied after the removals: a dropped source that names
-  # SDG_MODEL_ROUTE must not remove the launcher's own --route-off.
-  env ${unsets[@]+"${unsets[@]}"} ${routeoff[@]+"${routeoff[@]}"} "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} \
+  # What the launcher itself sets for the child is applied after the removals and wins over them: a dropped source that
+  # names SDG_MODEL_ROUTE must not remove the launcher's own --route-off, nor one that names TMPDIR the run's private
+  # directory (A108 addendum 4 Q6; AC7), at launch and at resume.
+  env ${unsets[@]+"${unsets[@]}"} ${routeoff[@]+"${routeoff[@]}"} TMPDIR="$run/tmp" "$ROUTE_CHILD" claude -- "$@" ${args[@]+"${args[@]}"} \
     <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
   rc=$?
   tree_state >"$run/tree-after"

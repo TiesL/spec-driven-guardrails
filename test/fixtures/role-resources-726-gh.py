@@ -8,6 +8,9 @@ World: $RR726_FIXTURE/world.json
   failure: "" | "all" | "pulls" | "issues"
   login: what `gh api user` reports as the authenticated account ("" = empty)
   user_failure: true makes `gh api user` exit 1
+  clone_url: what `gh api repos/{owner}/{repo}` answers as .clone_url (#1065, A108 addendum 3 rule R); GH_REPO in the
+    environment answers the clone URL of the repository it names instead
+  repo_failure: true makes `gh api repos/{owner}/{repo}` exit 1
 Every comment carries user.login (A68 Addendum 1, #779): the comment's own
 "login", defaulting to the world's login.
 """
@@ -144,6 +147,20 @@ if cmd == 'api':
         emit({'login': world.get('login', 'orch-maintainer')}, jq)
         sys.exit(0)
     path = path.replace('{owner}/{repo}', repo)
+    if path == 'repos/' + repo:
+        # #1065, A108 addendum 3 (rule R): which repository do the {owner}/{repo} calls resolve to? The answer is the
+        # world's clone_url (the fixture origin unless the case asks for another), or, when GH_REPO is set in the
+        # reporter's environment, the clone URL of the repository that GH_REPO names (a fixture repository is a
+        # local path: $RR_W/<owner>-<name>.git). Only this one read follows GH_REPO: every other read keeps serving
+        # the one registry of the world, so a reporter that reads it anyway finds a registry that would read `due`.
+        if world.get('repo_failure'):
+            print('fake gh: repository read failed', file=sys.stderr)
+            sys.exit(1)
+        url = world.get('clone_url', '')
+        if os.environ.get('GH_REPO'):
+            url = os.path.join(os.environ.get('RR_W', ''), os.environ['GH_REPO'].replace('/', '-') + '.git')
+        emit({'full_name': repo, 'name': repo.split('/')[1], 'clone_url': url}, jq)
+        sys.exit(0)
     prefix = 'repos/' + repo + '/'
     if not path.startswith(prefix):
         unsupported('endpoint ' + path)
