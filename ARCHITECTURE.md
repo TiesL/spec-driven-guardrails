@@ -29512,6 +29512,335 @@ Early signals: a view whose `attributesFile` is `/dev/null` while the account se
 (point 4 not built); every clone `unverifiable:git` with advice that names `core.attributesFile` for an account whose value is an
 exact absolute path (a wrong test); a Review round 11 that counts under OR20 on a finding that J26 places.
 
+### A108 addendum 8, amendment 4 — Design J, the OR17 route for Review round 11's two design findings: a stand-in is judged by every source that git's order can put in its place, so the account's command-scope `core.attributesFile` is carried over a clone's own, *known, none* means that no entry is at the path, and a clone whose own `config` holds an include is kept (#1065; PR #1071 Review round 11 findings `cleanup-clone-include-suppresses-account-attributes` and `cleanup-readable-default-attributes-treated-as-absent`; amends amendment 3 J25, J26 and J28, addendum 6 Y2 points 2-4, "Why it holds", Y4's R19 and Y6's "Not asserted", addendum 7 Z3 and Z5, its amendment 1 Z12, the falsifying checks and "Violated when"; adds rule Z point 5, the reason word `unread:config` and the falsifying checks (62)-(65)) — Proposed 2026-12-17
+
+Status: **Proposed**, Architect, Planning, 2026-12-17, fresh dispatch for the two `design`-class findings of Review round 11
+(PR #1071 comment 7799982659, at 49ae4c3; local copy `out/review-r11.md`). Route (OR17, OR18): Architect (here), QA, Developer, a
+fresh Reviewer. **This is not an OR20 step.** Round 11 is the first counting round since amendment 3; a round 12 that also reports
+an open finding of severity medium or high counts, and then OR20 fires. Append-only: addendum 8 and amendments 1-3 stay as history.
+Where this amendment and they, or addenda 6 and 7, differ, this amendment rules for the clauses that J35 names, and nothing else
+changes. Decisions 71-83, 92, 94, 99, 100, 112, 118, 120, 122 and 124 stand and none is reopened. Rule text, `PRD.md`, `policy/`,
+the profile and `ORCHESTRATOR.md` do not change.
+Tags: [V] read in this clone at 31a8075 (the merge of be5a220 into 49ae4c3 changed no line of `role-resources.sh`, so the
+Reviewer's line numbers hold) and not executed; [Q] shown by the Reviewer's read-only probe in round 11 (Apple Git 2.54.0), or by a
+premise line of QA's; [A] a design choice; [U] unverified until the named arm shows it; (recalled) platform knowledge not run here.
+I ran no test and no probe of git and read no manual in this step: git's order of scopes is Z10's [D]. One read was refused (a
+listing of this clone's own `config`, for AC10), so J37 keeps that point [U]. No scenario ID is new (J36).
+
+#### J31 — The class of both findings, why J26 missed them, and a third member
+
+**Class (OR18): both `design`; the Reviewer's classes stand.** [V] A literal build ships each. The first: Y2 point 3 gives a clone
+that "names" `core.attributesFile`, an include counted, the empty file, because "its owner's git then reads that value, or one that
+the reporter cannot see"; Z12's third row puts the account's command scope above such a clone in R19; J26 row 4 says that the
+stand-in stands for "the clone's own attributes file". `clone_says` sets `sy_attr=1` for any include (`:602`) and `vb` names
+`/dev/null` (`:665-666`). The second: Y2 point 2 says that a default "is F if it names a regular file, and *known, none* if it does
+not", and J26 lists it under "What the view carries exactly"; `acct_file` sets `af_known=yes` and leaves `af_path` empty for any
+default that is not a regular file (`:557`). Neither is a build against a row that holds (J26's test for `code`): the rows are
+wrong. Strongest argument against `design` for the second: one test in `acct_file`. Reply: the Developer cannot choose between
+naming the entry, calling it none and closing (Z2: that choice is the design), and the class has a third member (below).
+
+**Why J26 missed them.** J26 is complete in its rows and wrong in one column. Its rows were read from the code, every place where
+`vb`, `vg` or `acct_values` writes something in place of a source: the closed set that J23 promised, and round 11 found no place
+that the rows lack. Its column "It stands for" was not derived. It was read off the condition that selects each stand-in, which is
+a signal of the reporter, while Z2's test asks what the account's own git reads in that clone. The two agree only where the signal
+decides git's choice.
+- Row 4's signal, `sy_attr`, is a fact of the clone's `config` read as data. Git's order puts the account's command scope above the
+  clone's `config` (Z10 [D]), and an include that sets nothing leaves the account's global or system value, or git's default, in
+  force (recalled; round 11's fixture). So what row 4 can stand for includes the account's own file, which Decision 99 closed and
+  which R19 does not name (Y4). The column says "the clone's own" because the signal comes from the clone.
+- *Known, none* is selected by `[ ! -f ]`, which says what the path is not, not what git reads. Git opens the path and reads what
+  the open gives ([Q] round 11: attributes read from a pipe). So *known, none* stands for whatever git reads from an entry that is
+  not a regular file; the table filed it under "carried exactly" and gave it no row, because the code writes nothing for it.
+
+Both are one error: a test of the reporter taken for git's choice. Amendment 3 closed the list of the reporter's stand-ins and then
+filled in their direction from the same code that it was checking.
+
+**A third member, found in this step.** [V] The four booleans that a view takes from the clone are read by `cfg_get`, `git config
+--file <config> --no-includes` (`:486-488`, `:656-658`; P2 point 3, rule T). An included file is read where its include stands, so
+an include after a value replaces it for the owner's git (recalled). A clone whose `config` holds `core.filemode = false` and then
+an include whose file sets `core.filemode = true` shows a mode-only change to its owner's git; its view reads `false`, calls the
+file clean, and the clone reads `due`. The same holds for `core.symlinks` set back to `true`, `core.precomposeunicode` set back to
+`false` (Z12: the default of each is the stricter reading), and `core.ignorecase` either way (two-sided, Z11). Z5's last bullet
+named the `core.ignorecase` form as accepted behavior; no decision accepted it. No round has reported it, and W3 item 3 would put it
+in W1. S1113 arm 7 pins only the mirror (`fm-inc`: the view stricter than the owner, a false keep).
+
+#### J32 — Rule Z, point 4 restated, and point 5 [A]
+
+**Point 4, restated** (replaces the first paragraph of J25; its application to the account's attributes file stands, with *known
+exactly* as (b) has it). A *stand-in* is what a view holds in place of a source that it does not carry: the empty file, no line,
+git's default. Its *set* is every source that the account's own git can read for that slot in that clone, in the case that selects
+the stand-in, given only what the reporter knows in that case. The set is read off git's order for the slot (J33), never off the
+condition in the code. A stand-in is a disposition only where each member of its set is read as nothing (the stand-in is exact),
+is monotone (Z2), or is a source that R19 names. Otherwise the clone is kept, the views close, or a named residual holds, as Z2
+says. Two consequences are stated, because each was missed:
+- **(a) A clone's say decides a slot only where git's order lets it.** The clone's `config`, read as data, shows that the clone's
+  own value wins only where it names the key itself and no scope of the account above the clone's `config` sets the key; that scope
+  is command (Z10, Z11). So where the account's value of `core.attributesFile` is of scope command, the view takes it as for a clone
+  that says nothing (F, the empty file for *known, none*, or J25's closure where it is not known exactly), whatever the clone's
+  `config` holds. The ignore file and the conversion values keep their stand-ins under a command scope (monotone, J26 rows 2 and 5),
+  and the group of Y2 point 3a keeps its condition (the clone says nothing of the attributes file): a false keep at most.
+- **(b) *Known, none* is no entry.** P is the path that the account's git opens: the account's exact value, or git's exact default
+  (Y2 point 2). Git reads nothing there only where no entry is found: `[ ! -e P ]`, which follows a link as git's open does (a link
+  that leads nowhere is no entry). P names a regular file, a link followed (`[ -f P ]`): F, and the view names P. No entry: *known,
+  none*, and the view names the empty file. Any other entry (a directory, a named pipe, a socket, a device, a link to one of them):
+  *unknown*. The reporter neither opens it nor judges what git reads from it: a pipe or a device gives each open its own bytes, and
+  what git reads from a directory is git's own handling. For the attributes file *unknown* closes the views (J25); for the ignore
+  file it gives the empty file (monotone). The test is the same for the value and the default: one helper, `acct_file`.
+
+**Point 5. A clone whose own `config` the reporter cannot read whole is kept.** A clone whose `config` holds an include
+(`include.path`, `includeIf.*.path`, in any form) or cannot be read as data reads `keep ... reason=unread:config`. The reporter
+reads that file as data and follows no include (rule T, Y3), so for such a clone neither a value that the view takes from the file
+nor a stand-in that the file selects is shown to be its owner's reading, for any key: every set of point 4 is open. It is a plain
+keep reason, like `unread:skip-worktree` (Z2 point 1): the view is still built and read and its other reasons are added, the run
+stays `complete`, a role clone gives its holder `role-clone:unread`, and an unrecorded clone's `evidence` line lists the word. The
+checkout and its linked worktrees are read in place and are not covered.
+
+**Why it holds.** For each two-sided slot J33 walks git's order from the top. The account's command scope is read exactly (rule
+J), so it is carried, or the views close. The clone's `config` comes next: where it holds no include the reporter reads it whole as
+data, so its own value is known, and where it names nothing the slot falls to the account's global or system value or git's
+default, which (b) and J25 carry exactly or close. Where it holds an include, point 5 keeps the clone. No layer is left to a signal
+that does not decide it. A monotone slot needs no set: any stand-in shows at least as much.
+
+**Cost, stated.** Point 5: a clone whose `config` holds an include is never `due`, though its owner's git may read it clean; a
+person removes the include or the clone (W2 item 1). The launcher's role clones hold none (`git clone --no-local`,
+`role-process.sh:625`, read in Z9), and Y8 and Z9 read none in this item's pipeline clone. (b): an account whose attributes path
+names a directory, a named pipe or a device, `/dev/null` or a link to it among them, reads every clone `unverifiable:git`, and the
+advice says so. That is a false hold wherever git reads nothing there; pointing the key at an empty regular file, or removing the
+entry, ends it. (a): a clone that names `core.attributesFile` under an account's command scope still loses the conversion values (a
+false keep, as the group of Y2 point 3a already costs).
+
+**Strongest argument against** (decided [A]). Point 5 keeps every clone with an include, while finding 1 needs a keep only where an
+include meets an account attributes file. Reply: an include can set any key, so a narrower keep is a list of keys, and this step
+already found a member (the booleans) that the narrower keep leaves; the keep needs no knowledge of what the include holds, and
+such clones are rare. Against (b): `/dev/null` as the account's `core.attributesFile` was carried exactly and now holds (J34).
+
+Vocabulary of the `codebase-design` skill: the evidence Module's Interface gains one reason word; `acct_file` keeps one Interface
+(a key and a default name in; a path, *known* and now the winning scope out); no Seam moves. Deletion test: delete point 4's set and
+a stand-in is placed by its signal again; delete point 5 and an include is a hole for every key that it can set.
+
+#### J33 — Every two-sided slot by git's order, J26 row by row, and Y2 point by point [V at 31a8075]
+
+**The two-sided slots.** Git's order runs from the source that wins. The clone's `config.worktree` sits between the clone's
+`config` and the command scope; it is on no list of rule L, so such a clone is kept before any of this matters.
+
+| Slot | Git's order | What the reporter knows | Disposition |
+|---|---|---|---|
+| the global attributes file | the account's command scope; the clone's `config` with its includes; the account's global, then system value; git's default path | the account's winning value and its scope (rule J); whether the clone's `config` names the key itself or holds an include (data); the kind of entry at P | command: carried by (b), or closure (point 4 (a)); the clone names it itself: R19; an include: kept (point 5); else carried by (b), or closure (J25) |
+| `core.ignorecase` | the same layers; default `false` | the account's value and scope; the clone's own boolean, read without includes | command: carried (Z11); an include: kept (point 5); the clone's own: carried; else the account's: carried (Z2 point 3) |
+| `core.filemode`, `core.symlinks`, `core.precomposeunicode` | the same layers; git's default | the same | command: carried (Z11); an include: kept (point 5); the clone's own: carried; else monotone (the default is the stricter reading, Z12) |
+| `attr.tree` | the same layers | the account's value | the account's: closure (Z2 point 2); the clone's own: R19; an include: kept (point 5) |
+| `info/attributes` | the clone's git directory | its shape | regular: copied (Y2a); else R19 |
+| the system attributes file | the account's environment | nothing | R19 |
+| `GIT_ATTR_SOURCE` | the environment | it reaches the view's git | carried (Z3) |
+
+The other rows of Z3, Z12 and J18 keep their dispositions (monotone, forced, kept, closed, R13, R18, or Decision 94 D3 for
+programs); point 5 adds a clone's include to the rows that keep.
+
+**J26, row by row.** Each row is checked against point 4; the set is named where it was wrong.
+
+| # | The set (what the account's git can read) | Verdict |
+|---|---|---|
+| 1 | the account's ignore file at a place that cannot be written, or a default that is unknown; with (b), an entry that is not a regular file | monotone; stays |
+| 2 | the clone's own ignore file; the account's (an include that sets nothing; the command scope above the clone) | monotone; stays |
+| 3 | the account's attributes file not known exactly; with (b), an exact P that names an entry that is not a regular file | closure; widened by (b) |
+| 4 | **4a** the clone names the key itself, the account's value not of scope command: the clone's own file; **4b** the account's value of scope command: the account's file; **4c** an include, or a `config` that cannot be read: the clone's own or the account's | 4a: R19, stays; 4b: no stand-in, carried (point 4 (a)); 4c: kept (point 5) |
+| 5 | the account's conversion values; a clone's own (named, or under an include); the command scope above them | monotone; stays |
+| 6 | the account's system or global value of three booleans | monotone; stays. "The clone's own boolean" is not carried exactly where an include stands: point 5 |
+| 7 | none (the account's git dies on that value) | not a source; stays |
+| 8, 9 | the system attributes file; a clone's own `info/attributes` of another shape | R19; stay |
+| 10, 12 | the clone's `info/exclude` of another shape; the account's fsmonitor | monotone; stay |
+| 11 | every other key of the account | per key (Z3, J18), with Z12's third row corrected (J35) |
+
+Three rows are added, so that the table lists every channel of J23; none changes a verdict.
+
+| # | Where the view holds it | It stands for | Disposition |
+|---|---|---|---|
+| 13 | `core.repositoryformatversion = 0`, `core.bare = false` (`:655`) | the clone's own format, extensions and `core.bare` | a format that the view cannot read fails the read, `unverifiable:git` (recalled); `core.bare`: R13 (Z3) |
+| 14 | `GIT_NO_REPLACE_OBJECTS=1` (`:700`) | the clone's replace refs | R13 (Z3) |
+| 15 | `GIT_OPTIONAL_LOCKS=0`; standard input from `rg_in` | nothing that `status` reads: the first stops a write of the index, the second matters only for a place resolved against the process (J18's named limit) | not a source |
+
+**What the view carries exactly** (replaces J26's last paragraph): the account's F at an exact P that names a regular file, and
+*known, none* where no entry is at P (b), under the account's command scope as well (a); a conversion value beside it; the four
+booleans in Z11's order, and `core.ignorecase` where nothing sets it, for a clone whose `config` holds no include; `info/exclude`
+and `info/attributes` of a regular shape. A Review round that finds a stand-in whose set holds a member that J33 does not place has
+found a defect against point 4: class `code` where the slot is a row of J33's first table, and otherwise a slot to place by Z2's
+test.
+
+**Y2, point by point.**
+- Point 1 stands; the winning scope of `core.attributesFile` is now used (point 4 (a)).
+- Point 2: "Any other default is F if it names a regular file, and *known, none* if it does not" is replaced by (b), for the value
+  and the default alike.
+- Point 3: "Its owner's git then reads that value, or one that the reporter cannot see, so the view takes no value of the account
+  for that key" reads: "Where the clone names the key itself and the account's value is not of scope command, its owner's git reads
+  the clone's value, and the view takes no value of the account for that key. Under the account's command scope the view takes the
+  account's `core.attributesFile` (point 4 (a)). An include, or a `config` that cannot be read as data, keeps the clone (point 5);
+  its view still holds the empty file and no line for the four keys."
+- Point 3a stands, its *known, none* read by (b). Point 4: "The four booleans of P2 point 2 stay the only configuration values that
+  cross from the read repository" gains "and they are carried exactly only where its `config` holds no include (point 5)".
+- "Why it holds": "The attributes file follows the same lines" gains "except that the account's command-scope value is taken over
+  D's own (point 4 (a)) and an include keeps D (point 5)". Y2a stands.
+
+#### J34 — Rejected [A]
+
+- *Keep a clone only where its include meets an account attributes file* (the narrowest fix of finding 1). It leaves the booleans
+  and `core.ignorecase` under an include: a stand-in per key, found one per round.
+- *Carry the account's file into a clone with an include.* Where the include sets the key, the view then reads a file that the
+  account's git does not read, against Y2's "a global file of the view is the account's own git's file, or none". Accepting that
+  reads R19 wider than Decisions 99 and 122 (the account's file is no source of R19): OR43, and I do not recommend it.
+- *Follow the clone's include as data.* Y3: a second untrusted file, by a path that the reporter does not check.
+- *Name P to the view whatever the entry is* (no test of its kind). Exact for a directory and for `/dev/null`, but a pipe or a
+  device gives each open its own bytes: a writer that answers the account's git and the view differently makes a false `due` on a
+  fixture, and a pipe with no writer stops the run. It is J18's named limit, made reachable by an ordinary path.
+- *Treat `/dev/null`, or a link to it, as known, none.* A special case of form (J15's trap, J27) to spare an account a hold that it
+  ends in one line.
+- *Close the views for every clone with an include.* A closure of the run for one clone's data; point 5 keeps the clone, as Z2
+  point 1 does.
+- *Under the account's command scope, also carry the ignore file and the conversion values over the clone's own.* Monotone: it
+  spares false keeps and adds a path to `due`.
+
+#### J35 — Residuals and the corrections
+
+**Residuals.** None is new and none is widened. **R19 narrows**: its member "the own attributes file of a clone whose `config`
+names `core.attributesFile`" reads "... names `core.attributesFile` itself, where the account's value of it is not of scope
+command"; an include no longer reaches a verdict (point 5). Z12's third row put the command scope in R19 in error, and no decision
+accepted it there. Decision 122 reads R19 as narrowed. R5 gains the keeps of point 5, the holds of (b) and the false keeps of (a)
+where the group does not cross (W2 item 1). R13 is unchanged (rows 13 and 14 restate it). R18 and R22 stand. Z5's last bullet is
+withdrawn: point 5 keeps the clone that it named.
+
+**Corrections.** Each replaces only the clause named.
+- **Y2 points 2, 3, 3a and 4, and "Why it holds"**: as J33.
+- **Y4, R19**: as above. **Y6, "Not asserted"**: "a clone whose config holds an include that sets none of the four keys" is
+  withdrawn (Conf 1 asserts it).
+- **Z3**, the row of the global attributes file: "named in every view where the reporter knows it exactly; else the views close
+  (point 4)" gains "known exactly by point 4 (b), and named over a clone's own key under the account's command scope (point 4 (a))".
+- **Z5**: its last bullet is withdrawn.
+- **Z12**, the third row: the attributes file is carried (point 4 (a)); the conversion values are monotone (J26 row 5); the ignore
+  file stands (monotone); a clone's include is point 5. Its last sentence ("its disposition is right all the same") is withdrawn.
+- **J25**, "What stays": "A clone that names `core.attributesFile` or holds an include keeps the empty file: that is the clone's own
+  source, R19 (Decision 99)" reads "A clone that names `core.attributesFile` itself keeps the empty file where the account's value is
+  not of scope command: that is the clone's own source, R19. A clone that holds an include is kept (point 5)."
+- **J26**: rows 3, 4 and 6 and its last paragraph as J33; rows 13-15 added. **J28**, Y2 point 2: its *known, none* is (b)'s.
+- **The comments of `role-resources.sh` and the CHANGELOG**: J37.
+
+#### J36 — What QA pins [A]
+
+IDs: none is new. The arms join S1135 as the families **Conf**, **Own** and **Pipe**; its `Covers: F89, F90`, the `**Covers:**`
+line of issue #1065 and S1109's list and count do not change. QA restates the `### S1135` entry and the case header: the command
+scope above a clone's own `core.attributesFile` and an include leave "Not asserted". Red means red at 31a8075. Every arm keeps the
+case-local `TMPDIR` witness and prints the account's own `git status --porcelain` of the arm's clone as its premise, failing with
+`premise broken` when it is not what the arm needs. The fixture is the Attr fixture (J29, `wip/726-s-attr`, the CRLF-only change in
+TR) unless an arm says otherwise.
+
+**Conf arms (point 5).** The account's `core.attributesFile` is Attr 3 (a)'s exact absolute file that holds `crlf.txt -text`; one
+run may hold every Conf clone.
+1. **Conf 1, red (finding 1).** (a) TR's own `config` gains an `include.path` whose file sets only `user.name`. Premise ` M
+   crlf.txt`. Expected `keep` with `unread:config`, the run `complete`, no `due` line for TR. At 31a8075: `due`. (b) The same
+   through `includeIf "gitdir:<TR's git dir>/".path`. (c) A `config` that `git config --file` cannot read (a line that does not
+   parse): premise as information (the account's own git dies there); expected `unread:config` among the reasons; at 31a8075 the
+   word does not exist.
+2. **Conf 2, red (the third member).** S1113 arm 7's fixture (a tracked file, a mode-only change by `chmod +x`): the clone's own
+   `core.filemode = false`, then an `include.path` whose file sets `core.filemode = true`. Premise ` M <file>`. Expected `keep` with
+   `unread:config`. At 31a8075: `due`. If the premise shows that this git does not let the later include win, QA reports it as an
+   OR19 stop.
+3. **Conf 3, red (the other readers).** A role clone with an include in its `config`, inside a pipeline clone that is otherwise
+   `due`: the holder reads `role-clone:unread`. An unrecorded clone under `--scan` with an include: its `evidence` line lists
+   `unread:config`.
+4. **Conf 4, controls, green.** Attr 3 (a) without the include: `keep ... dirty`, `complete`. No clone without an include reads
+   `unread:config` (QA asserts it on Own 2 and Pipe 3). S1113 arm 7 and S1134's include variants (ignore arm 4 (d), Red 2, Red 3)
+   gain the word and keep `dirty`, which they assert by containment.
+
+**Own arms (point 4 (a)).**
+1. **Own 1, red (finding 1, the command scope).** Attr 3 (a)'s account file comes as a command-scope pair (`A_CNT`, as Cmd 1 builds
+   it), and TR's own `config` sets `core.attributesFile` to an absolute empty regular file (no include). Premise ` M crlf.txt` (the
+   command scope wins). Expected `keep ... dirty`, `complete`. At 31a8075: `due`.
+2. **Own 2, control, green.** The same file in the account's global scope. Premise nothing (the clone's own wins, and the tracked
+   `eol=lf` converts). Expected `due`. A build that lets every account scope beat the clone's own reads `dirty`.
+
+**Pipe arms (point 4 (b)).** The account's `core.attributesFile` is unset and `XDG_CONFIG_HOME` an absolute directory; each arm is
+one run, with `$XDG_CONFIG_HOME/git/attributes` as stated.
+1. **Pipe 1, red (finding 2).** A named pipe whose writer gives `crlf.txt -text` to every open; QA ends the writer before the arm
+   returns, so that no process outlives it. Premise ` M crlf.txt`. Expected the closure as `tree_closed` has it, with standard error
+   naming `core.attributesFile`. At 31a8075: `due`. Separately, the same pipe named by an exact absolute `core.attributesFile`:
+   expected the closure; at 31a8075 `keep ... dirty` in a `complete` run (the view opens the pipe).
+2. **Pipe 2, red (the kind, not the content).** A directory at that path. Premise as information (what this git reads there is
+   printed, not asserted). Expected the closure. At 31a8075: `due`.
+3. **Pipe 3, controls, green.** A link at that path to a regular file that holds `crlf.txt -text`: premise ` M crlf.txt`, expected
+   `keep ... dirty`, `complete`. A link to nothing: premise nothing, expected `due`, `complete`. Both pin that the test follows a
+   link as git's open does. Attr 3 (b) (no entry) and S1134 Red 4 (a regular file) stay green.
+
+**Unchanged, stay green:** S1134, S1131, S1133 and S1113 (arm 7 gains a reason that it does not assert against), and S1135's other
+families. QA reports any arm that changes. Not asserted: the wording and order of the advice and of the reasons; `/dev/null`, a
+socket or a device as P (the rule of (b) is pinned by Pipe 1 and 2); an include of the account's own files (R18; S1134 Inc 1
+stays). About nine runs.
+
+Counterexamples: a reporter that lets an include select a stand-in (Conf 1), or reads a boolean without the include that follows
+it (Conf 2); one that lets a clone's say beat the account's command scope (Own 1), or every account scope beat it (Own 2); one that
+calls an entry that is not a regular file none (Pipe 1, Pipe 2); one that does not follow a link as git does (Pipe 3).
+
+#### J37 — What the Developer builds, round 12, AC consistency, effort, the checks
+
+**Developer.** About 25 lines in `role-resources.sh`, one file, one segment [A].
+- `acct_file`: P is the exact value, or the exact default, as now; `[ -f P ]` gives F (`af_path`, `af_known=yes`), `[ ! -e P ]`
+  gives *known, none* (`af_known=yes`, `af_path` empty), any other entry is *unknown*; it also returns the winning scope (`af_scope`,
+  from `ar_scope`; empty for the default). It never opens P. `acct_values` keeps it as `acct_attr_scope`.
+- `vb`: the account's file is kept where `sy_attr` is set and `acct_attr_scope` is `command`. The group condition (`:673`) does not
+  change.
+- `clone_says`: a fifth output, set for an include line (`:602`) and for a read that fails (`:593`); the four others do not change.
+- The keep: `vb` leaves the flag for the call that built it. `git_evidence` saves it right after its own `vb` (`:854`) and adds
+  `unread:config` after `unread:skip-worktree` (`:925`); `role_clones` sets `rc_unread` from it after each `vb` (`:817`). Trap:
+  `role_clones` (`:837`) and `gd_probe` (`:729`) reset the `un_*` flags, and `role_clones` calls `vb` for each role clone, so the
+  holder's flag is saved before `:906`.
+- The advice of `view_closed` (`:633`) also names a path that names an entry that is not a regular file.
+- The comments: the header's rule Y ("the account's file, or a default that names no file") follows (b); rule Z gains point 4's set
+  with (a) and (b), and point 5; the comments of `acct_file`, `clone_says` and `vb` (`:659-662`, `:671-672`) follow. CHANGELOG: the
+  #1065 clause for rule Z gains "a clone whose own config holds an include is kept (`unread:config`)"; the count of rules does not
+  change.
+- Traps: never open, read or `cat` P (a pipe blocks); test the kind of P for the value as well as for the default; do not close for
+  the ignore file; do not drop the view of a clone that point 5 keeps; do not apply the command scope to the ignore file or the
+  conversion values.
+
+**Review round 12.** The brief is J30's with these changes. The open slugs are `cleanup-clone-include-suppresses-account-attributes`
+and `cleanup-readable-default-attributes-treated-as-absent`, by link to comment 7799982659 and with no summary; the deferred lows
+are the OR40 bundle's. J31-J33 are read first. A stand-in whose set holds a member that J33 does not place is a defect against point
+4 as J33 says; a keep of point 5 and a hold of (b) are W2 item 1; R18, R19 (narrowed, read per Decision 122) and R22 are known
+residuals. If round 12 counts, OR20 fires.
+
+**AC consistency.** Read against `PRD.md` F89 and F90 and `out/issue-1065-body.md` (AC1-AC14). None is contradicted or narrowed:
+point 5 and (b) only add keeps and holds; point 4 (a) turns a `due` into `keep ... dirty` where the account's command-scope file
+shows more, and a `keep ... dirty` into `due` only where the account's git reads the clone clean through that same file. AC10 [U]:
+whether this item's pipeline clone holds an include (my listing of its `config` was refused; Y8 and Z9 read none), and whether the
+maintainer's account names an attributes path whose entry is not a regular file. The live probe of Q10 shows both before the merge
+(W3 item 2, then W1 item 6).
+
+**Reserved for the maintainer (OR43): none.** Nothing adds or widens a residual: R19 narrows, and J34 keeps the widening out. For
+the maintainer, not a request: point 5 narrows the reporter's claim (it says `due` only for a clone whose own `config` it reads
+whole). I judge that the design converges: J33 derives each two-sided slot from git's documented order and not from the code, so a
+later member is a layer that J33 lacks, not a column filled by assumption.
+
+**Effort.** QA: medium (about nine runs; a pipe with a writer, a role clone and an unrecorded clone with an include, the filemode
+include fixture). Developer: small to medium. Reviewer: medium (J31-J33 and the tables). Checks (OR48): S1135, S1134, S1113 and
+S1131 first; `./check --no-tests` once on the head to promote; S1109 once, a heavy run that the brief names, in J30's window unless a
+decision of the maintainer allows another (as Decision 124 did); the live probe of Q10 (OR46(a)).
+
+**Falsifying checks** (add to (1)-(61)). The design is wrong if, on fixtures: (62) a clone whose own `config` holds an include
+(whatever its file sets) or cannot be read as data reads `due`, recorded, unrecorded with no `unread:config` in its evidence, or a
+role clone whose holder lacks `role-clone:unread` (Conf 1-3); or a clone with no include reads `unread:config` (Conf 4); (63) a
+clone reads `due` while the account's own status prints ` M crlf.txt`, where the account's `core.attributesFile` is of scope
+command and the clone's own `config` names the key itself (Own 1); or a view takes the account's global value over the clone's own
+(Own 2); (64) a view is read in a run whose account's attributes path, the exact value or the exact default, names an entry that
+exists and is not a regular file (Pipe 1, Pipe 2); or the views close where it names no entry or a regular file, through a link
+included (Pipe 3, Attr 3 (b), S1134 Red 4); (65) a stand-in or a carried value of the view is shown, on a fixture whose premise is
+the account's own status, to make a view read `due` where that git shows a file as modified or untracked, through a layer of git's
+order that J33 does not place.
+
+**Violated when** (adds to addenda 1-8 and amendments 1-3). A clone is removed while its own `config` held an include that the
+reporter did not follow; or while a two-sided slot of its view held a stand-in for the account's source, chosen by a signal that did
+not decide git's choice; or a view is read in a run whose account's attributes path names an entry that is not a regular file.
+
+Early signals: `unread:config` on a clone whose `config` holds no include (a wrong test); a view whose `attributesFile` is
+`/dev/null` while the account's command scope sets the key; every clone `unverifiable:git` with advice that names
+`core.attributesFile` for an account whose path is absent or a regular file; a reporter run that blocks (it opened a pipe).
+
 ### A107 addendum 5 — The deferred lows of PR #1058: the live segment in its own item, control graders named as unit graders, the prompt observed, the scan set's life ending at revocation, every pushed object scanned, `core.hooksPath` refused, and no Claude token file at `revoke prepare` (#1059; epic #1033; F74; Review rounds 1-3 on PR #1058; amends A107 D1, D3, D7, D9 and "Violated when", addendum 1 E3, E4 and E7, addendum 3 H2, and A56 addendum 9 §2 for this run) — Proposed 2026-12-12
 
 Status: **Proposed**, Architect, Planning, 2026-12-12. Append-only: A107 and
