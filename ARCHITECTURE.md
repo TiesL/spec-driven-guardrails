@@ -27505,7 +27505,7 @@ The `guard.pr-number` refusal body in `check_ci_guard` names the accepted forms;
 
 ### A116 — S1151 (a)-(d): pair 4's stop waits for its Codex session to be ready, by a handshake between the two offline sessions, not by host timing (#1105; F74; amends A107 addendum 5 amendment 11 B5's (a)-(d) test design and `seam.md` §3; no runner behavior changes) — Proposed 2026-12-17
 
-Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at 23122a9 (`main` be5a220 after PR #1099 / #1098 merged, plus this record). Second Planning step by maintainer decision D125: the first step (Opus, 23122a9) delayed one side only, one run per value. This step repeats the diagnosis with delays on both sides and several runs per value, and keeps the design with the refinements marked below.
+Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at 23122a9 (`main` be5a220 after PR #1099 / #1098 merged, plus this record). Second Planning step by maintainer decision D125: the first step (Opus, 23122a9) delayed one side only, one run per value. This step repeats the diagnosis with delays on both sides and several runs per value, and keeps the design with the refinements marked below. Third Planning step (finding route after Review round 1 on PR #1110, head eee6fe3): the wait's outcome becomes observable and the guard requires a match (D2 key 4, D3), and D4/D6 follow the corrected AC4. Passages changed by that step are marked "round 2".
 Tags: [V] read in the code or the logs; [E] a scratch experiment run here (a clone of 23122a9 in a scratch directory, local macOS, Python 3.9, the real `matrix.py` driving only `tree_ends` against the scratch runner, runs one at a time on an otherwise idle machine); [A] a design choice.
 
 #### A116 D1 — Diagnosis: a race between pair 4's two sessions, in the test's setup
@@ -27571,6 +27571,7 @@ H1a and H1b are correct runner behavior (R3; a SIGTERM to a session that does no
 1. **`descendant.tag`** (string, optional): the descendant record also carries `tag`. The Codex plant already forwards its `descendant` dict whole (`eval-run-adapters.py`, `plan["descendant"] = dict(..., record_dir=...)`). So this needs a change in `eval-run-offline-session.py` only.
 2. **`await_descendant`** `{"tag": T, "seconds": S}`: right after its model event is written and flushed, the session polls `<observe_dir>` every 50 ms or less for a descendant record (the renamed final file `descendant-<pid>.json`, never the `.tmp`) whose `tag` is T. It waits at most S seconds, then goes on as before, whether or not the record appeared. The Adapter forwards it with `record_dir` set to the observe directory, as for `descendant`.
 3. **`start_delay_seconds`** N: the session sleeps N seconds right after reading its plan, before `ignore_term` and its model event. This is a fault injection: it widens the window in which a stop would find the session not yet ignoring SIGTERM, and it delays the readiness that the Claude session waits for.
+4. **The wait record** (round 2, part of `await_descendant`, no new plan key): when the wait ends, and before the session goes on, the waiting session writes `<observe_dir>/await-<pid>.json` (to a temporary name, then renamed) with `pid` (its own), `home` (its `HOME`), `tag` (the T it was given), `matched` (true only when its own poll saw the tagged record before the bound; false when the bound ended the wait) and `waited_ms`. The session decides `matched` once, from the poll that ended the wait; it never looks again after the bound. A wait record is neither an observation record nor a descendant record.
 
 The plants in `tree_ends` (`matrix.py`) become:
 - Pair 4 Codex: `{"descendant": {"fork": "single", "seconds": 120, "tag": "d4"}, "ignore_term": True, "sleep_seconds": 60, "start_delay_seconds": 0.5}`.
@@ -27591,6 +27592,7 @@ sequenceDiagram
   X->>D: fork
   D->>D: record descendant-pid.json, tag d4, term_ignored
   C->>C: waits for the d4 record (at most 5 s)
+  C->>C: wait record await-pid.json, matched true or false
   C->>R: exit
   R->>R: profile-drift, stop_all: SIGTERM
   Note over X,D: ignored; after the 10 s grace end_tree kills the tree
@@ -27600,48 +27602,74 @@ sequenceDiagram
 
 **Checked against the two-sided evidence (D125).** [E] The handshake is the stopping-side delay of sets S1 and S2 in D1, made causal: there a fixed 0.5 s on the stopping side removed the line in 25 of 25 runs, and set X shows that a fixed delay fails again as soon as the protected side is later still. A wait for the record has no such crossover below its bound. The record is a sufficient sign of readiness and a late one: P2 shows that readiness is reached at `SIG_IGN`, before the record. Waiting for the record costs a few milliseconds and needs no new signal from the session. The handshake also takes H1c out of this arm, since pair 4's Claude end then starts long after the Codex child is in the process table. The design is kept as the first step wrote it; this step changes its evidence and its test evidence (D6), not its keys.
 
-The only bound left is a wait: at most 5 s in the session, inside the lab's 6 s deadline. The 5 s keeps the Claude session ending by itself, so the drift is decided as before; a deadline end would also give `profile-drift`, since `disposition` checks drift before the deadline. The bound now has to be lost by seconds, not by 25 ms. If it is lost, the guard still reports a setup problem (D3), never an assertion failure or a pass.
+The only bound left is a wait: at most 5 s in the session, inside the lab's 6 s deadline. The 5 s keeps the Claude session ending by itself, so the drift is decided as before; a deadline end would also give `profile-drift`, since `disposition` checks drift before the deadline. The bound now has to be lost by seconds, not by 25 ms.
+
+**An expired wait is always a setup problem (round 2, finding `handshake-timeout-can-pass`, class `design`, confirmed).** The second step claimed here that a lost bound "still reports a setup problem, never an assertion failure or a pass". At eee6fe3 that was false in one case. [V] The session's output is the same after a match and after an expiry, and the guard reads only the final state of the observe directory. If pair 4's Codex session has set `SIG_IGN` but its descendant publishes the record after the Claude wait expired, the stop is taken, the Codex session ignores it, the record appears during the 10 s grace, and the guard finds four records, `term_ignored` and `d4`. [E] One run on a scratch clone of eee6fe3 with the tagged descendant held 6.0 s before its rename (by construction the record is published about 6.6 s after the launch, the wait expires at about 5 s and the grace ends at about 15 s; the run was not instrumented): the arm exited 0 with no problem line. Such a run's assertions are still true of the runner, because a session that survived the stop did ignore it. The defect is that the handshake had failed without a trace: the order was again left to host timing, as in D1's set P2, and the design promised a diagnostic it did not give.
+
+[A] The fix is to make the outcome of the wait a fact the guard reads, not to change the bound (key 4 and D3). `matched` true is written by the Claude session before it exits, and the drift stop follows that exit. So a match shows that the tagged record, and with it the launch and `SIG_IGN`, came before the stop. A false or missing wait record is a setup problem whatever records appear later. The 5 s bound and the 0.5 s start delay stay as they are; a longer bound would only make the unobserved case rarer.
 
 `start_delay_seconds: 0.5` is 20 times the measured margin. It makes the hostile order happen in every run, so a regression of the handshake (an Adapter that drops `await_descendant`, a session that waits for the wrong file) fails S1151 every time, not one run in five. It is no sleep-to-wait: the test passes whatever the delay is, up to the wait bound.
 
-**Where it lives.** It lives in the test double, not in the runner. Changes go to `test/behavior/eval-run-offline-session.py` (keys 1-3) and to `OfflineAdapter.launch` in `test/behavior/eval-run-adapters.py`: forward `start_delay_seconds` and `await_descendant`, the latter with `record_dir`, next to the existing `descendant` forwarding (about lines 698-704). `Runner`, `stop_all`, `end_tree`, `merge-risk-run` and `eval-run-core.py` are unchanged; #1096 AC1's requirements on the runner are unchanged.
+**Where it lives.** It lives in the test double, not in the runner. Changes go to `test/behavior/eval-run-offline-session.py` (keys 1-4; key 4 inside `await_descendant`) and to `OfflineAdapter.launch` in `test/behavior/eval-run-adapters.py`: forward `start_delay_seconds` and `await_descendant`, the latter with `record_dir`, next to the existing `descendant` forwarding (about lines 698-704). `Runner`, `stop_all`, `end_tree`, `merge-risk-run` and `eval-run-core.py` are unchanged; #1096 AC1's requirements on the runner are unchanged.
 
 **Rejected.**
 - A longer sleep in pair 4's Claude plant (`sleep_seconds: 3`). It is fixture-only, but it widens a race and does not remove it: D1's set X failed 3 of 3 with a 0.5 s stopping-side sleep once the protected side was 1.0 s late.
 - A retry of the arm. It hides the setup failure and spends another 30 s.
 - A weaker guard (three records, or no `term_ignored` check). (d) would then pass without proving the stop's grace.
+- (round 2) A longer wait bound as the answer to an expired wait. It leaves the expired case unobserved.
+- (round 2) Accepting the pass after an expiry because the assertions still hold. D2's claim and S1151's "never a pass" would then be untrue, and a failing handshake would go unseen until it produced the `[1, 2, 3]` line again.
+- (round 2) The guard comparing times (the record's modification time against the stop's ledger time). Two clocks and a file system's time resolution would decide; the waiting session already knows the answer.
+- (round 2) Signalling an expiry through the Claude session's stream or exit status. It changes the receipt and the kept stream of the drift attempt, which other assertions and S1095 (b) read.
 - A test-sent SIGTERM after the record appears (an operator stop). It needs the drift plant removed, so it changes (d)'s premise (S1095 (b)'s drift stop) and S1151's text more than the defect warrants.
 - Holding the session through the runner-process `HOLD_HOOK`. It couples the fix to `Popen` internals in the runner's process, and holding the stream risks losing the model event the drift needs.
 
 #### A116 D3 — The guard says which pair and why (AC3)
 
-[A] The guard condition becomes: records for pairs exactly 1-4, and pair 4's record has `term_ignored` true and `tag` `"d4"`. The message keeps its prefix `setup S1151 (a)-(d): ` unchanged, because AC1's watch searches for it. Then, for each pair 1-4 without a record, and for pair 4 always, it prints:
+[A] The guard condition becomes: records for pairs exactly 1-4, pair 4's record has `term_ignored` true and `tag` `"d4"`, and (round 2) pair 4's Claude session left a wait record with `tag` `"d4"` and `matched` true. The wait record is mapped to pair 4's Claude session by its `home`, the `HOME` of the reviewer observation whose `session_dir` ends `/pairs/<blind>/claude/a1`, as the descendant records are mapped by the Codex one. No such record, more than one, or `matched` not true: the guard fires. The message keeps its prefix `setup S1151 (a)-(d): ` unchanged, because AC1's watch searches for it. Then, for each pair 1-4 without a record, and for pair 4 always, it prints:
 - whether that pair's Codex session started (a reviewer observation whose `session_dir` ends `/pairs/<blind>/codex/a1`), with its pid;
 - its Codex receipt from `<run-dir>/evidence/ledger.jsonl` (`run_dir_ledger`), with `disposition` and `wall_ms`, or "no receipt";
 - for pair 4, the Claude receipt's `disposition` and `wall_ms` (whether it waited), and the record's `term_ignored` and `tag`;
+- (round 2) for pair 4, the wait: `matched` with `waited_ms`, `expired` with `waited_ms`, or "no wait record";
 - the number of `descendant-*.json` files in the observe directory, and the run's `stop` ledger reason(s).
 
-These separate H1a (no observation, no receipt), H1b (observation, receipt `stopped` with a short wall), H2 (4 files, 3 mapped) and H3 (`stopped` with a long wall, no record). The guard code is QA's, in `tree_ends` (the `problem("setup %s: ...")` call, about lines 6310-6314).
+These separate H1a (no observation, no receipt), H1b (observation, receipt `stopped` with a short wall), H2 (4 files, 3 mapped) and H3 (`stopped` with a long wall, no record). (round 2) They also name the late publication: four records, pair 4's with `term_ignored` and `d4`, and the wait `expired`. The message's fixed text names the wait as a third possible reason, after the prefix. The guard code is QA's, in `tree_ends` (the `problem("setup %s: ...")` call, about lines 6310-6314).
 
 #### A116 D4 — S1151 still catches every counterexample (AC4)
 
-[A] Every assertion after the guard is unchanged. Only the plants and the guard change. The handshake orders two sessions and does not depend on the runner, so each counterexample runner still reaches the assertions, with all four records:
-- **Waits for pipe EOF** (`communicate`): pair 1's descendant holds its pipes for 120 s, so (a) is `deadline`, not `returned`, and fails its disposition assertion. Pair 4 is still stopped only after its record exists.
-- **Tree end by the child's pid only**: the descendants of (a), (b) and (c) still run after `run` ends, so the `left` assertion fails.
-- **Kill at once with no grace**: pair 4's wall time is under 9,000 ms (R3 assertion). **Never escalates to SIGKILL**: pair 4's session ignores TERM and sleeps 60 s, so its wall time is 50,000 ms or more, or a descendant is left.
-- **Process-group line printed by `run` only** is caught by (e); **cleanup by name or pattern** by the `pgid` and `left` assertions. Neither arm is changed here.
+[A] Every assertion after the guard is unchanged. Only the plants and the guard change. The handshake orders two sessions and does not depend on the runner, so each counterexample runner still reaches the assertions, with all four records and a matched wait. (round 2) AC4 as corrected by Product (issue #1105, comment 7804870977) names the detecting arm per counterexample; this table follows it.
 
-QA checks this by mutating the fixed head's runner, one counterexample at a time, in a scratch copy (D6 item 3). The old red commits 3e9098d and ee51207 cannot carry the new seam keys.
+| # | Counterexample runner | Detecting arm and assertion | Run that shows it |
+|---|---|---|---|
+| 1 | Waits for pipe EOF (`communicate`) | (a)-(d), disposition: pair 1's descendant holds its pipes for 120 s, so pair 1 is `deadline`, expected `returned` | arm (a)-(d) alone |
+| 2 | Tree end by the child's pid only | (a)-(d), `left`: the descendants of (a), (b) and (c) still run after `run` ended | arm (a)-(d) alone |
+| 3 | Kills at once with no grace | (a)-(d), R3: pair 4's wall time is under 9,000 ms | arm (a)-(d) alone |
+| 4 | Never escalates to SIGKILL | (a)-(d), R3: pair 4's wall time is 50,000 ms or more, or `left` | arm (a)-(d) alone |
+| 5 | Process-group line printed by `run` only | (e), the process-group header of `preflight`, `author` or `grade`. (a)-(d) cannot detect it: its operation is `run`, which keeps its header | the whole case |
+| 6 | Cleanup by name or pattern | the `pgid` and `left` assertions, in whichever arm fails | the whole case |
+
+For 1-4 pair 4 is still stopped only after its record exists and the wait matched, so none of them can end in the setup line.
+
+**On 6 (round 2; this narrows the second step's claim that `pgid` and `left` catch it).** [V] In (a)-(d), `pgid` checks the group the descendants ran in, which is a property of the launch, and `left` checks that no recorded descendant still runs. A cleanup that selects processes by name or pattern and happens to end the same recorded descendants satisfies both. Whether some arm of the whole case fails for such a runner is therefore not known from reading; the run decides, and AC4 says what follows from each result. #1105 changes neither assertion and adds no check for 6.
+
+#### A116 D4a — AC4 evidence at the PR head (round 2)
+
+[A] One comment, on #1105 or PR #1110, holds the evidence for all six. It is valid for one head: a later commit on the PR needs the runs again (the Developer's runs 5i-5iv at eee6fe3 do not carry over). Per counterexample it gives the head SHA, the mutation (as a diff of the scratch copy's runner), the command, the exit status, the failing assertion line and the count of `setup S1151 (a)-(d)` lines, which must be 0.
+- **1-4:** one run each of the single-arm driver (`own_arm(tree_ends, <runner>)`) in a scratch copy of the head.
+- **5 and 6:** one run each of `bash test/cases/s1151_mrr_session_process_tree.sh` in a scratch copy of the head with the mutated runner, the whole case. The arm that fails is named from the output.
+- **Rule for 6.** If the whole case on the head fails no S1151 assertion for the by-name runner, the same mutation is run, whole case, on the merge base with `main` (`git merge-base origin/main <head>`). Fails there and passes on the head: #1105 lost the check, AC4 is not met, and the item goes back to analysis. Passes on both: the gap is older than #1105. Both runs go in the same comment, the gap gets its own issue (the orchestrator files it; the maintainer decides its priority), and AC4 is met for 6 by that record. A red on the head needs no merge-base run.
+- **The by-name mutation** replaces how the runner selects the processes its tree end signals, the session child excepted, by a match on the process's command line (the offline session's script path), leaving the group and descent out of the selection. QA writes the six mutations down in its report so that the Developer's runs and a Reviewer's reading use the same ones.
+- The old red commits 3e9098d and ee51207 are no evidence: they cannot carry the new seam keys.
 
 #### A116 D5 — Scope after PR #1099 (AC5)
 
 [V] PR #1099 (#1098) is merged at be5a220 and this item starts from it, so there is no merge order left to manage. What stays out of scope is its arms and its text:
-- `matrix.py`: only the `tree_ends` plants (about lines 6285-6291) and the guard (about lines 6310-6314) change. The `tree_ends` docstring (#1099's E3 wording) is not edited; the handshake is explained in a comment above `plants`. No line of (g), (g1), (g2), (g3), (t10), (t11), (f), (e) or (H)/(t1)-(t9) changes, nor `runner_tree_1096.py`.
-- `seam.md`: only §3, next to the `descendant` and `ignore_term` keys (about lines 317-330).
-- `eval-run-adapters.py`: only `OfflineAdapter.launch`, never `Runner`. `eval-run-offline-session.py`: keys D2 1-3 only. `merge-risk-run` and `eval-run-core.py`: unchanged.
-- `TEST-SCENARIOS.md` S1151: QA changes only the "Given (a)-(d)" bullet and adds at most one bullet directly after it (the handshake, the start delay, the guard's tag condition and this item's red-before-green). The heading and the other bullets, #1099's text included, stay.
+- `matrix.py`: only the `tree_ends` plants (about lines 6285-6291) and the guard (about lines 6310-6314) change. (round 2, scope stated explicitly) The guard includes its state helper `tree_ends_state` and one reader for wait records next to `descendant_records`, called by the guard only; the plants do not change in round 2. The `tree_ends` docstring (#1099's E3 wording) is not edited; the handshake is explained in a comment above `plants`. No line of (g), (g1), (g2), (g3), (t10), (t11), (f), (e) or (H)/(t1)-(t9) changes, nor `runner_tree_1096.py`.
+- `seam.md`: only §3, next to the `descendant` and `ignore_term` keys (about lines 317-330). (round 2) The `await_descendant` entry gains the wait record; no other entry changes.
+- `eval-run-adapters.py`: only `OfflineAdapter.launch`, never `Runner`; round 2 needs no change there (`record_dir` is already forwarded). `eval-run-offline-session.py`: keys D2 1-4 only; round 2 touches `await_descendant` and its call, nothing else. `merge-risk-run` and `eval-run-core.py`: unchanged.
+- `TEST-SCENARIOS.md` S1151: QA changes only the "Given (a)-(d)" bullet and adds at most one bullet directly after it (the handshake, the start delay, the guard's tag condition and this item's red-before-green). The heading and the other bullets, #1099's text included, stay. (round 2) The same two bullets take the wait record and the matched-wait condition; S1151's counterexample list may name the detecting arm per runner as AC4 does, and that is the only other S1151 text QA may touch.
 - `test/cases/s1151_mrr_session_process_tree.sh`: unchanged.
-- No assertion of (a)-(d) changes; every other case keeps its result (the offline session behaves byte-identically for a plan without the new keys).
+- No assertion of (a)-(d) changes; every other case keeps its result (the offline session behaves byte-identically for a plan without the new keys: a session without `await_descendant` writes no wait record).
+- (round 2) The two deferred low findings of Review round 1 (`await-descendant-matches-non-pid-name`, `await-descendant-invalid-plan`) concern `tagged_record` and the wait's input checks. Round 2 keeps that code and does not design for them; they stay deferred (OR40).
 
 #### A116 D6 — Work split and evidence
 
@@ -27669,17 +27697,26 @@ QA checks this by mutating the fixed head's runner, one counterexample at a time
    - **AC4 mutants.** One run each of the counterexample runners of D4, each red with an (a)-(d) assertion (or (e) for the process-group line), never with the setup line.
 
    For the single-arm runs, a driver that runs `own_arm(tree_ends, <runner>)` takes about 30 s, against about 110 s for the whole case.
+
+   (round 2) The **AC4 mutants** line above is replaced by D4a: six runs at the PR head, the whole case for 5 and 6, the merge-base rule for 6, one evidence comment.
+3a. **Round 2 work split (finding route for `handshake-timeout-can-pass`, order QA, Developer, fresh Reviewer).**
+   - **QA.** `seam.md` §3: the wait record in the `await_descendant` entry (D2 key 4). `matrix.py`: the D3 guard condition, its message and state line, and the wait-record reader. S1151 text per D5. The six AC4 mutations written down (D4a). Red at QA's commit, deterministic: the session writes no wait record, so every run ends in the setup line with "no wait record". This red shows the missing record, not the late publication.
+   - **Falsifying check for the finding (QA's, a scratch run set as the other proofs of item 3; OR38, runs one at a time).** The injection, in the scratch copy's `eval-run-offline-session.py` only: the descendant sleeps 6.0 s before it renames its record when its spec carries a `tag`. Pair 4's Codex session then ignores SIGTERM from about 0.5 s, the Claude wait expires at about 5 s, the stop is taken, and the record is published at about 6.6 s, inside the grace that ends at about 15 s. Required results, 2 runs each: at eee6fe3 the arm exits 0 with no problem line (the defect; one such run is recorded in D2); at the round-2 fix head the arm exits nonzero, prints the `setup S1151 (a)-(d): ` line and no (a)-(d) assertion line, and the state shows four descendant files, pair 4's record with `term_ignored` true and tag `d4`, and the wait `expired`.
+   - **Developer.** In `eval-run-offline-session.py`, `await_descendant` writes the wait record as key 4 says; nothing else, and a plan without `await_descendant` stays byte-identical. Checks (OR48(2)) as in item 2: the 17 MRR cases, S1151, S1152 and S1095 first, and `./check --no-tests`.
+   - **Behavior evidence at the round-2 fix head (OR48(1)).** The four regression sets of item 3 again (as committed 0 of 5; `await_descendant` not forwarded 5 of 5, now with "no wait record"; start delay 2.0 s 0 of 5; start delay 6.0 s the setup line in 2 of 2, now with the wait `expired`), the held-publication set above, and the AC4 evidence comment of D4a.
+   - A committed arm for the late publication was weighed and left out: it needs a fourth plan key that holds a record back and a second lab run of about 35 s in a case that already takes about 110 s, for a path that the deterministic red and the scratch set cover. Revisit if the guard's matched-wait condition is ever changed.
 4. **AC2 (heavy, night window MG10, under the orchestrator's lock).** The case command at the PR head, at least 10 times idle and at least 10 times under QA's CPU load, the load started and ended by its own pid or group (MG9).
 
 #### A116 AC consistency
 
 [A] None of AC1-AC6 is contradicted. Two precisions, recommendations for Product rather than amendments:
-- **AC4** lists "a process-group line printed by `run` only" and "a cleanup by name or pattern" among the runners against which "(a)-(d) runs ... each fails with an assertion that names the arm (a)-(d)". S1151 catches those two in (e) and in the `pgid`/`left` assertions, not necessarily as an (a)-(d) failure. Proposed: "each fails with an assertion of the arm that caught it before the change".
+- **AC4** (round 2): consistent as corrected by Product on 2026-12-17 (comment 7804870977). D4 and D4a follow it; the second step's proposed wording is taken up there and is no longer open. D4 narrows nothing in AC4; it withdraws this record's own earlier claim that `pgid` and `left` surely catch a by-name cleanup and leaves that to AC4's run and merge-base rule.
 - **AC3** "if the guard does fire, its output says which of the pairs 1-4 lacked a record": D3 also prints the launch and receipt state, which it needs to tell H1a, H1b, H2 and H3 apart. This is within AC3's "enough of the run state".
+- **AC3 and AC1** (round 2): a run whose wait expired but whose record still appeared passed at eee6fe3 and now ends in the setup line. That is the behavior D2 had promised and S1151's "never a pass" states, and it is a setup problem in AC3's sense (the handshake did not hold). It also means the 5 s bound, lost on a host that stalls pair 4 for more than about 4.5 s, counts as a failure in AC1's watch where before it could pass unseen. No AC text changes.
 
 **Outside this item's scope, for the maintainer (issue #1105, Scope).** [E][V] H1c (D1) is in `Runner._end` (`eval-run-adapters.py`), which this item does not change: a child launched between an end's snapshot and that end's reading of the Runner's children is taken for one that had exited, and the end waits for it, at most `DRAIN_SECONDS`. In a run it delays that end, and here the drift stop, by up to 10 s; it kills nothing and loses no count in the two runs seen. It is not the cause of the hosted failures, whose line is the guard's. Recommended: its own issue, class `code`, with a test that starts a child between the snapshot and the read. Not resolved here.
 
 #### A116 Violated when, Revisit when
 
-- **Violated when:** pair 4's drift stop can happen before its Codex record exists; the guard's prefix changes; any (a)-(d) assertion, (e)-(g3) or (H)/(t*) arm changes; the runner changes for this item; a plan without the new keys behaves differently in the offline session.
+- **Violated when:** pair 4's drift stop can happen before its Codex record exists without the arm ending in the setup line; a run whose wait expired, or left no wait record, passes or fails an (a)-(d) assertion; the guard's prefix changes; any (a)-(d) assertion, (e)-(g3) or (H)/(t*) arm changes; the runner changes for this item; a plan without the new keys behaves differently in the offline session.
 - **Revisit when:** a `setup S1151 (a)-(d)` line appears after the fix (AC1's watch). Read D3's state lines against the H1-H3 table first. A failure whose state shows the Codex session ready before the stop falsifies H1 and reopens D1. Also revisit when (a)-(d) fails with "pair 4's Codex attempt ... is deadline, expected stopped" after the fix: that is H1c's signature, which the handshake should have removed from this arm.
