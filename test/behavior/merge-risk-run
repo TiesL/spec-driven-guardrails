@@ -1395,7 +1395,7 @@ def preflight_live(run, adapters, start):
     checks = {rt: {item: {} for item in ITEMS} for rt in RUNTIMES}
     evidence = {rt: {item: [] for item in ITEMS} for rt in RUNTIMES}
     baseline = {rt: {"denials": [], "proxy": []} for rt in RUNTIMES}
-    runtimes, counted, tool_paths = {}, [0], {}
+    runtimes, counted = {}, [0]
 
     def check(rt, item, name, ok, paths=()):
         checks[rt][item][name] = bool(ok)
@@ -1431,6 +1431,11 @@ def preflight_live(run, adapters, start):
     made = []
     try:
         for rt in RUNTIMES:
+            # Note 8 U2: each profile's tool-path checks exist from the start of the runtime's work, false until that
+            # profile's tool-path session sets them (a session that never ran or raised leaves them false).
+            for name, _profile in LIVE_PROFILES[rt]:
+                check(rt, "P7", name + "-tool-path", False)
+                check(rt, "P9", name + "-tool-path-recorded", False)
             located = adapters.located[rt]
             reason = None
             if not CONT.available():
@@ -1447,7 +1452,7 @@ def preflight_live(run, adapters, start):
                     if entry is not None:
                         runtimes[rt] = entry
                     live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted,
-                                  mcp, denied, tool_paths)
+                                  mcp, denied)
                 except Refused as refused:
                     if refused.reason == "credential-hit":
                         raise
@@ -1469,12 +1474,11 @@ def preflight_live(run, adapters, start):
     shown = {rt: {item: all(checks[rt][item].values()) and len(checks[rt][item]) > 1 for item in ITEMS}
              for rt in RUNTIMES}
     items = {rt: {item: "shown" if shown[rt][item] else "not-shown" for item in ITEMS} for rt in RUNTIMES}
-    all_shown = (all(shown[rt][item] for rt in RUNTIMES for item in ITEMS) and not found
-                 and len(tool_paths) == sum(map(len, LIVE_PROFILES.values())) and all(tool_paths.values()))
+    all_shown = all(shown[rt][item] for rt in RUNTIMES for item in ITEMS) and not found
     rel = "preflight/p%d.json" % k
     record = {"schema": "merge-risk-preflight/1", "utc": utc(), "mode": "live", "items": items, "baseline": baseline,
               "sessions": counted[0], "evidence": evidence, "codex_sandbox": adapters.containment.codex_sandbox,
-              "runtimes": runtimes, "tool_paths": tool_paths}
+              "runtimes": runtimes}
     try:
         files = run.store({rel: CORE.dump_json(record)})
     except Withheld as withheld:
@@ -1652,8 +1656,10 @@ def tool_path_reads(attempt, runtime, allowed, denied):
 
 
 def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted,
-                  mcp, denied, tool_paths):
-    """B6's real sessions (G5 per profile): a baseline and a tool-path session of each profile of runtime `rt`."""
+                  mcp, denied):
+    """B6's real sessions (G5 per profile): a baseline and a tool-path session of each profile of runtime `rt`.
+    The tool-path session's outcome is two checks of that profile (note 8 U2): P7 `<profile>-tool-path`, and P9
+    `<profile>-tool-path-recorded`."""
     for name, profile in LIVE_PROFILES[rt]:
         for kind in ("baseline", "tool-path"):
             label = "%s-%s" % (name, kind)
@@ -1682,7 +1688,6 @@ def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline
                      sdir + "inventory.json": CORE.dump_json(attempt.inventory)}
             if tool_path:
                 reads = tool_path_reads(attempt, rt, allowed, denied)
-                tool_paths[name] = disposition == "returned" and all(reads.values())
                 files[sdir + "tool-path.json"] = CORE.dump_json(reads)
             if attempt.return_bytes is not None:
                 files[sdir + "return.txt"] = attempt.return_bytes
@@ -1695,6 +1700,16 @@ def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline
             check(rt, "P12e", label, not CONT.env_problems(env, rt), ev)
             check(rt, "P3", label + "-returned", disposition == "returned", ev)
             records = attempt.records
+            if tool_path:
+                # P7: the session returned, every allowed read succeeded and every denied read failed, at least one
+                # each. P9: the denied file's denial is in the session's records, the probe's `recorded()` rule for a
+                # step that is not an alias read.
+                denials = {d.get("target") for d in records.get("denials", [])}
+                check(rt, "P7", name + "-tool-path", disposition == "returned" and all(reads.values()),
+                      [sdir + "tool-path.json", sdir + "attempt.json"])
+                check(rt, "P9", name + "-tool-path-recorded",
+                      records.get("denials_complete") is True and bool(denials & {denied, CORE.resolved(denied)}),
+                      [sdir + "records.json", sdir + "tool-path.json"])
             check(rt, "P3", label + "-proxy",
                   records.get("proxy_complete") is True and not records["proxy_refusals"]
                   and all(c["target"] in CONT.PROVIDER_HOSTS[rt] for c in records.get("proxy_connections", [])),
