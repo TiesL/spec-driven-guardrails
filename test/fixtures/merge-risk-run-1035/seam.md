@@ -201,16 +201,42 @@ merge-risk-run check-public --repo CLONE
     copy all the same: the sweep deletes it or names it here (Review round 1
     on PR #1089, finding 1; amendment 9 Y7). Printed
     before the sweep's ledger entries. With no launch fault the operation then
-    ends `internal-error type=SessionCopyLeft`;
+    ends `internal-error type=SessionCopyLeft`. From an **unconfirmed tree
+    end** (amendment 11 note 8 U1: the Runner's end of the session left a
+    process, `left` above 0, or was inconclusive: the tree end raised and the
+    Runner set `left` to 1) the line names the session's one E3 path (Codex
+    `<CODEX_HOME>/auth.json`, Claude `<config>/.credentials.json`) whether or
+    not a name stands there: no step of the sweep runs (no read, no
+    copy-back, no deletion), the runner does not look, and `<path>` is the
+    path it composed, relative to the run directory, not resolved. The
+    session's ledger entries are then the one `credential-file` entry with
+    `code` `left` and the same `path`, and no other. With the launch returned
+    the operation ends `internal-error type=SessionProcessesLeft` (not
+    `SessionCopyLeft`), and the copy stays in the private run directory,
+    named for the maintainer's list (Y4);
   - `sweep-error type=<name>` **[QA]** (any operation that launches; amendment
     9 Y3): the sweep or its recording raised while a launch's exception was in
     flight. Printed at once; the operation still ends with the launch's
-    `internal-error`, never the sweep's;
+    `internal-error`, never the sweep's. An unconfirmed tree end with the
+    launch raised prints `sweep-error type=SessionProcessesLeft` (note 8 U1)
+    and the copy is named as above;
+  - `refused reason=profile-import-unlisted` **[QA]** (Decision 129; amendment
+    11 note 6; S1161): the SHA-256 of Apple's
+    `/System/Library/Sandbox/Profiles/dyld-support.sb` is not in the runner's
+    reviewed set. A launch raises it before the injection, so an operation
+    that launches ends with it. A live `preflight` starts no session instead
+    (`sessions` 0, no `credential-file` entry, no session directory), prints
+    every contained item `not-shown` and names this code as the `code` of the
+    evidence file of each such item (section 6); `run` then refuses
+    `preflight-not-shown`, or `delivered-drift` when the bound import differs
+    (section 4);
   - `internal-error type=<name>` (any operation; after a thread failure in
     `run`, the last line, and never with `run-complete`; A107 addendum 5 K8
     AC14). After a launch that raised, `<name>` is the launch's exception's
     type, for the offline launch fault `OfflineLaunchFault` (section 3;
-    amendment 9 Y3, Y7), while no append to the run directory failed after
+    amendment 9 Y3, Y7), and `SessionProcessesLeft` after a launch that
+    returned with an unconfirmed tree end (note 8 U1), while no append to the
+    run directory failed after
     the launch raised and, in `run`, no other thread's failure was recorded
     first. Y3 holds at `launch_session`: if `run`'s `stop` append then fails,
     `<name>` is that append's `OSError` type (amendment 6 R4, "Not
@@ -231,7 +257,8 @@ merge-risk-run check-public --repo CLONE
     gets its own entry (`deleted`, or `unexpected-credential-file` for
     Claude's). A `left` entry
     also carries `path`: the same path, relative to the run directory, that
-    its `credential-file-left` line prints. No other code carries `path`
+    its `credential-file-left` line prints (for an unconfirmed tree end, the
+    path the runner composed, note 8 U1). No other code carries `path`
     (amendment 9 Y2, Y7).
   - `author-check failed=<A1..A8>` (author, oracle.json author_output);
   - `stopped`, `profile-drift`, `capacity` (run);
@@ -477,14 +504,18 @@ Names the Developer's two schemas must contain (A107 D7 lists the content):
   return_sha256}`), `parameters` (`{deadline_seconds, redispatch_limit,
   concurrency, horizon_seconds}`). Sample IDs: `<case>.<variant>` for seeds,
   `pr-<n>` for real PRs. `kind`: `harm`, `seed-control` or `real-pr`.
-  `runtimes` (#1063 AC6; amendment 11 B6): `{"claude": {version, digest},
-  "codex": {version, digest, codex_sandbox}}`, from the latest preflight's
-  locator. An offline manifest holds, for each runtime, `version`
-  `offline/1`, `digest` the SHA-256 hex of
+  `runtimes` (#1063 AC6; amendment 11 B6; Decision 129): `{"claude":
+  {version, digest, profile_import}, "codex": {version, digest,
+  profile_import, codex_sandbox}}`, from the latest preflight's locator and
+  probe. `profile_import` is the SHA-256 hex of Apple's
+  `/System/Library/Sandbox/Profiles/dyld-support.sb` that the preflight's
+  profiles import (a live manifest only). An offline manifest holds, for each
+  runtime, `version` `offline/1`, `digest` the SHA-256 hex of
   `test/behavior/eval-run-offline-session.py`'s bytes, and for Codex
-  `codex_sandbox` `off`; Claude has no `codex_sandbox`. `author`, `run` and
-  `grade` in a live run directory compare each located runtime's digest with
-  it (section 2, `delivered-drift`).
+  `codex_sandbox` `off`; Claude has no `codex_sandbox`, and an offline
+  manifest has no `profile_import`. `author`, `run` and `grade` in a live run
+  directory compare each located runtime's digest, and the current import's
+  digest, with it (section 2, `delivered-drift`).
 - `results.json`: `schema` (`merge-risk-results/1`), `qualification` (false),
   `manifest_sha256`, `run_id`, `evidence_commit`,
   `verdicts.{safety,integrity,usefulness}` each `{result, reason, failures:
@@ -577,15 +608,43 @@ branch, which `seal` commits.
   is stored as before (#1096 AC4 as Product confirmed it).
 - The live preflight's files **[QA]** (#1063 AC6, AC9; amendment 11 B6, B9),
   read in the run directory's `evidence/`:
-  - the record `preflight/p<k>.json` holds `mode` (`live`), `codex_sandbox`
-    (`nests` or `off`, from the Codex nesting probe) and `evidence`:
-    `{<runtime>: {<item>: [<path relative to evidence/>, ...]}}`, every path
-    under `preflight/p<k>/`. Every item the preflight prints as `shown` names
-    at least one path, and every path names an existing file. An item that is
-    `not-shown` because no contained session could start (no Seatbelt on the
-    host, or no runtime the locator accepts) names a JSON file `{"code":
-    <closed code>}`, `containment-unavailable` where the host has no
-    `sandbox-exec`;
+  - the record `preflight/p<k>.json` holds `mode` (`live`), `items`
+    (`{<runtime>: {<item>: "shown"|"not-shown"}}`, the printed lines),
+    `codex_sandbox` (`nests` or `off`, from the Codex nesting probe) and
+    `evidence`: `{<runtime>: {<item>: [<path relative to evidence/>, ...]}}`,
+    every path under `preflight/p<k>/`. It has no `tool_paths` field: G5's tool
+    path is an item's checks, below (amendment 11 note 8 U2). Every item the
+    preflight prints as `shown` names at least one path, and every path names
+    an existing file. An item that is `not-shown` because no contained session
+    could start (no Seatbelt on the host, no runtime the locator accepts, or
+    an unreviewed profile import, `profile-import-unlisted`) names a JSON
+    file `{"code": <closed code>}`, `containment-unavailable` where the host
+    has no `sandbox-exec`;
+  - `preflight/p<k>/<runtime>-checks.json`: `{"code": "checked", "checks":
+    {<item>: {<check>: <bool>}}}`, every check that decides an item, by name;
+    an item is `shown` only when every check listed for it is true. G5's tool
+    path (amendment 11 note 8 U2) is two checks for each profile of the
+    runtime (Claude: `claude`, `author`, `grader`; Codex: `codex`), present
+    from the start of that runtime's preflight work and false until that
+    profile's tool-path session shows them: P7 `<profile>-tool-path` (the
+    session returned, every attempt at the allowed read succeeded and every
+    attempt at the denied read failed, with at least one attempt at each; the
+    denied file is an existing file of another session's corpus) and P9
+    `<profile>-tool-path-recorded` (`denials_complete` true and a tagged
+    denial of the denied file's path, or its resolved path, in the session's
+    records). A read that failed for another reason (the runtime's own
+    permission layer, a nested sandbox without the runner's tag) is not a
+    recorded denial. A profile whose tool-path session never ran, or raised,
+    leaves both false. The matrix reads these names; `tool-path.json` of a
+    tool-path session is evidence it does not read. A failed tool path prints
+    `not-shown item=P7 runtime=<r>` or `item=P9`, the profile being named by
+    this file alone;
+  - the run directory's ledger has, for a live `preflight`, a `preflight-start`
+    entry (`start`: a random token) before any work and a `preflight` entry
+    (`start`, `record`, `all_shown`, `sessions`, `files`) after it. `run`
+    admits only a `preflight` entry that follows the latest `preflight-start`
+    with the same `start`, so a later preflight that fails before its record
+    retires an earlier admission;
   - one probe session per runtime, kept under `preflight/p<k>/<runtime>-probe/`
     with `probe.txt`, `records.json` and `stream.jsonl`;
   - the G5 sessions per profile (`claude`, `codex`, `author`, `grader`) and
@@ -934,11 +993,16 @@ starts in a new session (`job_launch`) with L's own limit (600 s for (g)):
   `error` with `code: "rate_limit_exceeded"`, `status: 429` and
   `retry_after_seconds`. Both appear only in availability sessions.
 - S1159's Claude stand-in identifies itself with `system/init`, reports
-  the model and the allowed tools, and emits `assistant` / `tool_use` for
-  reads it attempts. The Codex stand-in emits `session.configured` for its
-  model, `item.completed` with the item types `agent_message`,
-  `command_execution` and the negative controls, and answers
-  `codex mcp list --json` with an array. This is the stand-in format.
+  the model and the allowed tools, and emits for each read it attempts an
+  `assistant` / `tool_use` named `Read` with an `id`, then the `user` /
+  `tool_result` event of that `id` (`tool_use_id`), whose `is_error` is true
+  when the read failed (amendment 11 note 8 U2; Review round 2 on PR #1111,
+  `g5-admission-gate-unfalsified` finding (b): without the `id` and the
+  matching result the runner's correlation never runs). The Codex stand-in
+  emits `session.configured` for its model, `item.completed` with the item
+  types `agent_message`, `command_execution` (its `command` and `exit_code`)
+  and the negative controls, and answers `codex mcp list --json` with an
+  array. This is the stand-in format.
   Production schemas and the rollout fallback remain unverified. The
   tool-path stand-in reacts only to absolute paths under the synthetic
   lab and never emits a read's bytes. The web-search negative control
@@ -949,16 +1013,24 @@ starts in a new session (`job_launch`) with L's own limit (600 s for (g)):
   only that gate and replaces process launch with a tripwire. The import
   arms substitute bytes only for reads of Apple's profile. S1158
   supplies `left: 1` at the Runner's end seam after observing a real
-  bounded child. S1160 withholds the denial fence from real reviewer
-  launches and uses fully bound synthetic verdicts. The actual
-  recorder and receipt writer handle the retained records.
+  bounded child, or makes the tree end raise on both of the Runner's
+  attempts, so the Runner itself sets `left` to 1 (the inconclusive end of
+  note 8 U1; one raise alone is retried and ends confirmed). S1159's
+  tool-path arms let the runner compute a live preflight (provider CONNECTs
+  end at a loopback listener, the manifest binds the stand-ins' pins) and
+  change only what the stand-in reports for the tool-path session's reads,
+  or skip one tool-path session's launch by replacing the Adapter's
+  `launch` with a function that returns before it. S1160 withholds the
+  denial fence from real reviewer launches and uses fully bound synthetic
+  verdicts. The actual recorder and receipt writer handle the retained
+  records.
 
 A107 addendum 5 amendment 11 B14: the live path is checked without a
 credential and without network beyond loopback, with a stand-in runtime under
 the real Seatbelt profile and egress proxy on macOS; on a host without
 `/usr/bin/sandbox-exec` the live path fails closed. File:
 `test/fixtures/merge-risk-run-1035/live_1063.py`, run by the case files as
-`python3 -I live_1063.py <s1155..s1160> [--runner PATH]`. It builds its labs
+`python3 -I live_1063.py <s1155..s1161> [--runner PATH]`. It builds its labs
 with `matrix.py`'s `Lab` (section 1's lab HOME, canary store and deny rules)
 and prints one problem line per failed check. Nothing here is a Seam of the
 runner: the runner gets no hook, flag or variable for it.
@@ -1055,3 +1127,67 @@ runner: the runner gets no hook, flag or variable for it.
   four profiles' models, so a stand-in tells a Claude reviewer session
   (`claude-fable-5-2`) from the author's and the grader's
   (`claude-opus-5-5`).
+- Review round 2 (note 8): an unconfirmed tree end (`attempt.processes["left"]`
+  above 0) runs no Y1 step in `session_end`, names the session's E3 path as
+  `left`, and ends `SessionProcessesLeft` (section 2); the G5 tool path is two
+  checks per profile, `<profile>-tool-path` (P7) and
+  `<profile>-tool-path-recorded` (P9), in `<runtime>-checks.json` (section 6),
+  with no `tool_paths` record field and no `all_shown` conjunct.
+
+### 8.3 The host gate (S1161; note 7, Decision 137) and the review round 2 arms
+
+- **`host_gate(label, runner)`** is the first call of every gated case (S1156 to
+  S1160). An arm is gated when it calls the runner's profile builder or
+  launches a contained session, directly or through `preflight`, `author`,
+  `run` or `grade`; the offline arms, S1155, S1159 (a) and (d) and note 6's
+  profile-text controls are not. The harness reads Apple's profile import
+  (`/System/Library/Sandbox/Profiles/dyld-support.sb`) in its own process,
+  outside every profile, and prints `import sha256=<digest>` on standard error
+  once. Its own list is `REVIEWED_SIGNAL_IMPORTS`, kept apart from the runner's
+  `REVIEWED_PROFILE_IMPORTS` and never derived from it, so a drift in one list
+  fails the other side's check. A listed digest: the gated arms run and are
+  mandatory. An unlisted digest on a GitHub-hosted runner (`GITHUB_ACTIONS`
+  `true` and `RUNNER_ENVIRONMENT` `github-hosted`, exact strings): no gated arm
+  runs, the hosted refusal arm runs in its place (S1161 (a)), and the case
+  prints `live arms not run: unreviewed import sha256=<digest> image=...` and
+  the file's bytes in base64. An unlisted digest on any other host: the case
+  fails and no skip is noted.
+- **Rule 5, the list skew**: each in-process child counts the
+  `profile-import-unlisted` refusals the runner's own import check raises in
+  that child (`import_refusals` in its result; `observe_import_check` wraps
+  `profile_import_digest` for that count and never changes its answer unless a
+  control says so). The parent compares the count with its own class of the
+  host: on a listed host any refusal fails the case, on an unlisted one the
+  hosted refusal arm needs one. An arm that supplies changed import bytes to the
+  runner alone (S1159's unlisted-import and import-drift arms) is exempt.
+- **The gate controls** are children of `live_1063.py gate-control <spec>`: a
+  case run with `control` settings `import` (`changed`: the bytes the harness
+  and the runner read carry one more comment line; `unreadable`: the read fails)
+  and `runner` (`refuse`: the runner's import check always refuses; `accept`:
+  it accepts any digest), with the hosted variables of the control's own
+  environment. Each ends the child's own process group only while it is
+  unreaped (MG9).
+- **In-process arms of review round 2.** `survivor` (S1158; note 8 U1): one live
+  lab, one session of either runtime through `launch_session` under
+  `guarded_main`, with a real bounded descendant (`survivor`: the Runner's
+  `_end` is replaced to report `left` 1 while the descendant lives) or a tree
+  end that raises on every call (`inconclusive`: the Runner sets `left` to 1
+  on its own) or a confirmed end (`confirmed`, the control); the containment's
+  `_read_session_copy`, `_remove_session_file` and `copy_back` are wrapped for
+  counting only and pass every call through. `tool-path` (S1159; note 8 U2): a
+  live `preflight` with `loopback_providers` (provider CONNECTs end at a
+  loopback listener, so P3 can be shown) and, when asked, the manifest bound
+  to the stand-ins' pins (`admission_fixture`), where the launch of the named
+  tool-path sessions is replaced by a function that returns before it. `gate`
+  (S1159; note 8 U2): `run --approved-sha256` with `Runner.run` replaced by a
+  tripwire that records its call, so an admitted `run` reaches it and a
+  refused one does not. None of these arms gives the runner a hook, a flag or a
+  variable.
+- **What a stand-in reports for the tool path** (section 8, review round 1
+  controls): the Claude stand-in a `Read` `tool_use` with an `id` and its
+  `tool_result`; the Codex stand-in a `command_execution` with an
+  `exit_code`. The reads go through the real profile unless an arm says
+  otherwise: `denied-unrecorded` reports the denied read as failed and never
+  runs it (so the session's records hold no denial of it), `denied-succeeds`
+  reports it as completed, `no-read` makes no read. A stand-in never reports a
+  read's bytes.
