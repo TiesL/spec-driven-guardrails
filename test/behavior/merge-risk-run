@@ -533,7 +533,9 @@ class SessionCopyLeft(Exception):
 
 
 class SessionProcessesLeft(Exception):
-    """The session tree is still live. The operation must stop before touching its credential copy."""
+    """The session's tree end is unconfirmed, after a launch that returned (A107 addendum 5 amendment 11 note 8
+    U1): a process is still listed after SIGKILL, or the end raised. The copy is named `left` and untouched, and
+    the operation ends `internal-error type=SessionProcessesLeft`."""
 
 
 def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,
@@ -546,6 +548,11 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
     raised included (Y1, Y2). While a launch's exception is in flight, a fault of the sweep or its recording
     prints `sweep-error` and never replaces it (Y3). A copy left after a launch that returned raises
     SessionCopyLeft once it is recorded (Y4).
+
+    Note 8 U1: when the launch's tree end is unconfirmed (`attempt.processes["left"]` above 0) the same call runs, and
+    the sweep takes no step of Y1: it names the session's one E3 path as `left`. A launch that returned then raises
+    SessionProcessesLeft once that is recorded; a launch that raised prints `sweep-error type=SessionProcessesLeft`
+    and its own exception goes on.
 
     A107 addendum 5 amendment 11 B2: the adapter's containment (`OFFLINE` for the offline Adapter) contains the
     session first, before the injection; a failure there raises before any credential is in the session. The
@@ -580,19 +587,21 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
             returned = True
         finally:
             # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
-            # credential outlives its launch (Review round 5 finding 2).
-            if attempt is not None and attempt.processes["left"]:
+            # credential outlives its launch unnamed (Review round 5 finding 2; note 8 U1 for an unconfirmed end).
+            unconfirmed = attempt is not None and bool(attempt.processes["left"])
+            try:
+                left = sweep_session(run, session, creds, where, unconfirmed)
+            except Exception as exc:
                 if returned:
-                    raise SessionProcessesLeft()
-                emit("sweep-error", type="SessionProcessesLeft")
+                    raise
+                # Preserve the launch's exception (Y3).
+                emit("sweep-error", type=CORE.type_name(exc))
             else:
-                try:
-                    left = sweep_session(run, session, creds, where)
-                except Exception as exc:
+                if unconfirmed:
+                    # Note 8 U1: the copy is named and untouched; the operation fails.
                     if returned:
-                        raise
-                    # Preserve the launch's exception (Y3).
-                    emit("sweep-error", type=CORE.type_name(exc))
+                        raise SessionProcessesLeft()
+                    emit("sweep-error", type="SessionProcessesLeft")
     finally:
         contained.close(fence=attempt is not None and attempt.started is not None and not attempt.processes["left"])
     if attempt.started is not None:
@@ -602,29 +611,33 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
     return session, env, attempt, timed_out
 
 
-def sweep_session(run, session, creds, where):
+def sweep_session(run, session, creds, where, processes_left=0):
     """The sweep (CONT.session_end) and its bookkeeping (A107 addendum 5 amendment 9 Y2): first the progress
     lines, then one `credential-file` ledger entry per event with the location keys; a `left` entry also
     carries `path`, the path its `credential-file-left` line prints. Returns whether a copy was left.
+
+    `processes_left` is the session's tree end (note 8 U1): above 0, session_end takes no step and its one `left`
+    event is recorded with the path as composed, which is not resolved, because a live process may still change
+    a link under the session root.
 
     The events are recorded whether session_end returned or raised; then its exception goes on (amendment 10
     Z3). A recording fault while that exception is in flight does not replace it (R4: the progress lines are
     already printed); Y3 stays launch_session's."""
     events = []
     try:
-        CONT.session_end(session, creds, run.home, ISSUE, run.scan, events)
+        CONT.session_end(session, creds, run.home, ISSUE, run.scan, events, processes_left)
     except BaseException:
         try:
-            record_sweep(run, session, events, where)
+            record_sweep(run, session, events, where, not processes_left)
         except Exception:
             pass
         raise
-    return record_sweep(run, session, events, where)
+    return record_sweep(run, session, events, where, not processes_left)
 
 
-def record_sweep(run, session, events, where):
+def record_sweep(run, session, events, where, resolve=True):
     """Y2's recording of the sweep's events, private to sweep_session: progress lines first, then the ledger
-    entries. Returns whether a copy was left."""
+    entries. Returns whether a copy was left. A `left` path is resolved at its parent unless `resolve` is false."""
     entries, left = [], False
     for event in events:
         role, code = event[0], event[1]
@@ -635,7 +648,9 @@ def record_sweep(run, session, events, where):
         elif code == "left":
             # The parent is resolved, not the copy: a copy that is a link keeps its own name (#1090 finding 1).
             parent, name = os.path.split(event[2])
-            fields["path"] = os.path.relpath(j(CORE.resolved(parent), name), run.root)
+            if resolve:
+                parent = CORE.resolved(parent)
+            fields["path"] = os.path.relpath(j(parent, name), run.root)
             emit("credential-file-left", runtime=session.runtime, path=fields["path"])
             left = True
         entries.append(fields)

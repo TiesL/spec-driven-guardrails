@@ -502,14 +502,21 @@ def _session_file_present(path):
     return True
 
 
-def session_end(session, creds, home, issue, scan, events):
+def session_end(session, creds, home, issue, scan, events, processes_left=0):
     """E3 at session end, any disposition, a launch that raised included, before capture (A107 addendum 5
     amendment 9 Y1). Sessions receive the store's values.
 
     Appends to `events`, a list its caller owns, each event as it happens, so the caller can record them when
     this raises too (amendment 10 Z3), and returns it: (file role, code) for the ledger, and (file role, "left",
-    absolute path) for a copy that could not be deleted; never a digest or a size. Three steps, each run
-    whatever an earlier one did, each failure an event and not an exception:
+    absolute path) for a copy that could not be deleted; never a digest or a size.
+
+    `processes_left` is the Runner's tree end (`attempt.processes["left"]`). Above 0 the end is unconfirmed (a
+    process still listed after SIGKILL, or an end that raised) and a process may still write the copy, so no step
+    below runs (amendment 11 note 8 U1): the session's one E3 path, as composed, is the one `left` event, whether
+    or not a name stands there at this moment. The copy is not looked at, read, copied back or deleted.
+
+    With the end confirmed, three steps, each run whatever an earlier one did, each failure an event and not an
+    exception:
     1. the session copy (Codex auth.json, Claude .credentials.json) is read and added to `scan`, the scan set of
        the process that ran it (amendment 4 P2), only if it is a regular file (`_read_session_copy`, Z1); a
        link is not read and is `link` (amendment 11 B13); any other type, or a read that fails, is `unread`;
@@ -525,6 +532,9 @@ def session_end(session, creds, home, issue, scan, events):
         path, role = os.path.join(session.codex_home, "auth.json"), "codex-auth-session-copy"
     else:
         path, role = os.path.join(session.claude_config, ".credentials.json"), "claude-credentials-file"
+    if processes_left:
+        events.append((role, "left", path))
+        return events
     if not _session_file_present(path):
         return events
     try:
