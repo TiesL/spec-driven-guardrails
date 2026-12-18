@@ -552,12 +552,18 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
     environment carries the proxy variables and the live Claude effort, the Launch the containment's prefix. After the
     sweep and its bookkeeping, `Contained.close()` stops the proxy and ends the denial collection (with its fence once
     the session started); it never raises, so no fault after the launch replaces the launch's exception (Y3). Only a
-    started attempt takes the live records (R3)."""
+    started attempt takes the live records (R3).
+
+    A session this function creates is created after the containment's `check`, so a refusal that needs no session
+    (note 7 T2 item 2: `profile-import-unlisted`) leaves no session directory. A caller that passes `session` has
+    created it already and runs the `check` first itself, or is gated by `runtime_drift`."""
+    containment = getattr(adapter, "containment", None) or CONT.OFFLINE
     if session is None:
+        containment.check(runtime)
         session = CONT.Session(root, runtime, kind).create()
         CONT.write_fakes(session)
     session.visible_roots = list(visible)
-    contained = (getattr(adapter, "containment", None) or CONT.OFFLINE).contain(session)
+    contained = containment.contain(session)
     returned = False
     attempt = None
     try:
@@ -1484,6 +1490,7 @@ def live_probe(run, adapters, rt, prefix, sessions_dir, check, keep, made):
     entry; sets the operation's codex_sandbox from Codex's nesting step."""
     located = adapters.located[rt]
     root = j(sessions_dir, "%s-probe" % rt)
+    adapters.containment.check(rt)
     session = CONT.Session(root, rt, "probe").create()
     CONT.write_fakes(session)
     tag = secrets.token_hex(6)
@@ -1635,6 +1642,7 @@ def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline
     for name, profile in LIVE_PROFILES[rt]:
         for kind in ("baseline", "tool-path"):
             label = "%s-%s" % (name, kind)
+            adapters.containment.check(rt)
             session = CONT.Session(j(sessions_dir, label), rt, "preflight").create()
             CONT.write_fakes(session)
             prompt = MINIMAL_PROMPT

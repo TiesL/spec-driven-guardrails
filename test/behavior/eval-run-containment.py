@@ -1253,6 +1253,9 @@ class OfflineContainment(object):
     live = False
     codex_sandbox = "off"
 
+    def check(self, runtime):
+        """No pre-launch refusal offline."""
+
     def contain(self, session):
         return Contained()
 
@@ -1275,11 +1278,13 @@ class LiveContainment(object):
         self.profile_import = None
         self.capture = DenialCapture("sdg-%s-" % self.nonce)
 
-    def contain(self, session):
-        """Raises before any credential is in the session; cleans up its own partial state first (B2 step 1)."""
+    def check(self, runtime):
+        """The refusals that need no session: Seatbelt, the located runtime and the pinned profile import. A caller
+        that is about to create a session directory runs this first, so a refusal leaves none behind (note 7 T2 item
+        2); `contain` runs it again, so a session created without it is refused all the same."""
         if not available():
             raise CORE.Refused("containment-unavailable")
-        located = self.located.get(session.runtime)
+        located = self.located.get(runtime)
         if located is None or located.code:
             raise CORE.Refused(located.code if located is not None else "runtime-not-found")
         try:
@@ -1291,6 +1296,11 @@ class LiveContainment(object):
         if self.profile_import is not None and digest != self.profile_import:
             raise CORE.Refused("delivered-drift")
         self.profile_import = digest
+
+    def contain(self, session):
+        """Raises before any credential is in the session; cleans up its own partial state first (B2 step 1)."""
+        self.check(session.runtime)
+        located = self.located[session.runtime]
         tag = "sdg-%s-%s" % (self.nonce, secrets.token_hex(8))
         extra = []
         if session.runtime == "codex" and session.kind == "probe":
