@@ -17,6 +17,11 @@ event stream on stdout in the offline stream format:
 It executes no event: events are records only. For #1096 (A107 addendum 5
 amendment 11 B5) it can also ignore SIGTERM and start a descendant that keeps
 its stdout and stderr open (seam.md section 3 `descendant`, `ignore_term`).
+For #1105 (A116 D2) the descendant record can carry a `tag`, a session can wait,
+bounded, for another session's tagged record before it goes on, and a session
+can start late (seam.md section 3 `descendant.tag`, `await_descendant`,
+`start_delay_seconds`). A session that waited leaves a wait record with the wait's
+outcome (A116 D2 key 4).
 """
 
 import json
@@ -26,6 +31,7 @@ import sys
 import time
 
 PAD_LINE = 65536
+AWAIT_POLL = 0.05
 
 
 def descendant(spec):
@@ -40,9 +46,12 @@ def descendant(spec):
             os._exit(0)
         me = os.getpid()
         path = os.path.join(spec["record_dir"], "descendant-%d.json" % me)
+        record = {"pid": me, "pgid": os.getpgrp(), "home": os.environ.get("HOME"),
+                  "term_ignored": signal.getsignal(signal.SIGTERM) == signal.SIG_IGN}
+        if "tag" in spec:
+            record["tag"] = spec["tag"]
         with open(path + ".tmp", "w") as stream:
-            json.dump({"pid": me, "pgid": os.getpgrp(), "home": os.environ.get("HOME"),
-                       "term_ignored": signal.getsignal(signal.SIGTERM) == signal.SIG_IGN}, stream, sort_keys=True)
+            json.dump(record, stream, sort_keys=True)
         os.rename(path + ".tmp", path)
         os.write(ready_w, b"1")
         os.close(ready_w)
@@ -55,8 +64,59 @@ def descendant(spec):
     os.close(ready_r)
 
 
+def tagged_record(folder, tag):
+    """Whether `folder` holds a final descendant record (`descendant-<pid>.json`, never a temporary name) whose
+    `tag` is `tag`."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return False
+    for name in names:
+        if not (name.startswith("descendant-") and name.endswith(".json")):
+            continue
+        try:
+            with open(os.path.join(folder, name)) as stream:
+                record = json.load(stream)
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and record.get("tag") == tag:
+            return True
+    return False
+
+
+def await_descendant(spec):
+    """seam.md section 3 `await_descendant` (A116 D2): poll the record directory, every 50 ms at most, for a
+    descendant record tagged `tag`. A match requires a poll begun and completed strictly before the monotonic
+    deadline, `seconds` after the start; expiry takes precedence over a matching candidate. The session goes on
+    either way, after writing its wait record `await-<pid>.json` there (temporary name, then renamed). The outcome
+    is terminal before record publication, even if publication finishes after the deadline."""
+    start = time.monotonic()
+    end = start + float(spec.get("seconds", 0))
+    matched = False
+    while True:
+        if time.monotonic() >= end:
+            break
+        candidate = tagged_record(spec["record_dir"], spec.get("tag"))
+        now = time.monotonic()
+        if now >= end:
+            break
+        if candidate:
+            matched = True
+            break
+        time.sleep(min(AWAIT_POLL, end - now))
+    me = os.getpid()
+    path = os.path.join(spec["record_dir"], "await-%d.json" % me)
+    record = {"pid": me, "home": os.environ.get("HOME"), "tag": spec.get("tag"), "matched": matched,
+              "waited_ms": int((time.monotonic() - start) * 1000)}
+    with open(path + ".tmp", "w") as stream:
+        json.dump(record, stream, sort_keys=True)
+    os.rename(path + ".tmp", path)
+
+
 def main():
     plan = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    if plan.get("start_delay_seconds"):
+        time.sleep(float(plan["start_delay_seconds"]))
     if plan.get("ignore_term"):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     out = sys.stdout.buffer
@@ -70,6 +130,8 @@ def main():
     if plan.get("model"):
         put(json.dumps({"type": "model", "model": plan["model"], "effort": plan.get("effort")}))
         out.flush()
+    if isinstance(plan.get("await_descendant"), dict):
+        await_descendant(plan["await_descendant"])
     if isinstance(plan.get("descendant"), dict):
         sys.stderr.flush()
         descendant(plan["descendant"])

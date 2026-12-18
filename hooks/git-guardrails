@@ -1005,12 +1005,13 @@ $(printf '%s\n' "$findings" | sed 's/^/       /')
 # only": called only after origin has been recognised as SDG. Prints sdg,
 # other or unknown for the repository `gh pr merge $1` acts on, in gh's own
 # order: a PR URL target, else GH_REPO (set by -R or inherited), else origin.
-# Offline, no gh call. Only a PR URL's /pull/<n> tail is stripped here;
+# Offline, no gh call. A PR URL target is http(s) only, in any letter case, as
+# gh reads it (#1095), and only its /pull/<n> tail is stripped here;
 # merge_repository_identity owns schemes, user information, ports, hosts, case
 # folding, .git, GH_HOST and the character rules (A115).
 sdg_merge_repository() {
   local target="$1" named identity
-  local pr_url='^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'
+  local pr_url='^([Hh][Tt][Tt][Pp][Ss]?://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'
 
   case "$target" in
     */pull/*)
@@ -1064,10 +1065,10 @@ check_ci_guard() {
 "in this repository the CI verdict depends on which repository the merge
        acts on, and neither the target '${target:-the current branch}' nor
        GH_REPO='${GH_REPO:-}' names one in an accepted form. Accepted: a PR
-       number or branch, <url>/pull/<number>, and GH_REPO as
-       [HOST/]OWNER/REPO, <url> or git@HOST:OWNER/REPO, where <url> is
-       http(s)://, ssh://, git://, git+ssh:// or git+https:// and
-       [USER@]HOST[:PORT]/OWNER/REPO." ;;
+       number or branch, http(s)://[USER@]HOST[:PORT]/OWNER/REPO/pull/<n>,
+       and GH_REPO as [HOST/]OWNER/REPO, git@HOST:OWNER/REPO or
+       <scheme>://[USER@]HOST[:PORT]/OWNER/REPO, where <scheme> is http,
+       https, ssh, git, git+ssh or git+https." ;;
     esac
   fi
 

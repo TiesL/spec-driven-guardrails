@@ -26634,6 +26634,403 @@ whose caller set `GIT_CONFIG_PARAMETERS` with `gc.auto=1`,
 `maintenance.auto=true` and `core.fsmonitor=true`: a git it starts reads 0,
 false and false.
 
+### A107 addendum 5, amendment 11, note 3 — #1098's deferred lows: an operation runs in a group it created, the exit sweep reports instead of masking, which end counts a stray, and lib's own git (#1098; epic #1033; amends amendment 11 B5, note 1 C2 and note 2 D1, D2) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning (finding route, OR17), 2026-12-16.
+Append-only: amendment 11 and notes 1 and 2 stay as written. This note
+changes only the clauses named. Input: #1098 AC1-AC4. [V] means read at
+6af1cc7342fbf2a5dbacdcc6388d2f9100a89147; (recalled) means platform
+knowledge not run here.
+
+**E1 — B5's first bullet: the operation runs in a process group it created
+(#1098 AC1).** Amends B5's first bullet and K8 AC7's constraint.
+- [V] `lead_process_group` (`eval-run-core.py:115-123`) calls `setpgid(0, 0)`
+  only when the runner does not lead its group. A runner that already leads
+  one keeps it. A session leader's group holds only its own descendants: a
+  process can join a group only inside its own session, and every process of
+  the runner's session descends from the runner. But a job-control shell
+  makes the first command of a pipeline the leader of the job's group and
+  puts the other commands in it (`merge-risk-run run … | tee log`). There the
+  group holds the caller's `tee`, and `_members` (`eval-run-adapters.py:141`)
+  ends it as a stray. B5's "a group that holds nothing of its caller's" is
+  false for that start.
+- (recalled) A group leader cannot make a new group for itself: `setpgid(0,
+  0)` is a no-op for it and `setsid` fails with `EPERM`. So no call in the
+  runner's own process can leave the caller's group.
+- Rule, in `lead_process_group` (its Interface unchanged; the four callers do
+  not change):
+  1. Not a group leader: `setpgid(0, 0)`, as today.
+  2. A session leader: nothing to do, as today.
+  3. A group leader that is not a session leader: the runner flushes its
+     output and forks once, before any thread or child starts. The fork calls
+     `setpgid(0, 0)` and runs the operation; it is the operation from here on:
+     it prints `process-group id=<its own pid>`, launches the sessions, and
+     runs the exit sweep. The original process is only a relay. It prints
+     nothing, never sweeps, waits for the fork, and exits with its status (a
+     fork ended by signal N gives 128 + N), by `os._exit`, so no `finally` of
+     the operation runs in it. It forwards SIGINT, SIGQUIT and SIGHUP to the
+     fork's group (its pid as the group id: a group the runner created, MG9),
+     because a terminal sends those to the whole job, as it did to the old
+     group. It forwards SIGTERM to the fork's pid only, because a caller's
+     `kill <pid>` reached the runner alone before, and the operation's own
+     handler turns it into the stop (amendment 8 X2, R3).
+  A `setpgid` that fails in the fork fails the operation before any session
+  starts (`internal-error`, fail closed).
+- So every operation that launches a session leads a group that it, or the
+  session it leads, created. Every process in that group was started by the
+  operation or by one of its descendants, so B5's sentence is true as
+  written, and `_members`, `end_tree` and `end_strays` do not change. The one
+  way in is a process of the same session that calls `setpgid` into the
+  group on purpose; no shell does that for a group it did not create. The
+  existing non-leader path already has this property.
+- What a caller sees, in case 3 only: the pid it started is the relay's, and
+  `process-group id=` names the fork. The status, the output and the stop by
+  group id are unchanged. Named limit: a job-control stop (Ctrl-Z, SIGTSTP)
+  suspends only the relay; the operation runs on in its own group, as a
+  runner that started as a non-leader does today. The fork's group is not
+  the terminal's foreground group, as for that runner too.
+- Deletion test: the fork lives in the one Module that already owns the
+  group lead. Removing it would push the caller test into `_members` and
+  every sweep. No caller gains a step.
+- Rejected: (a) recording the group's members when the runner takes the lead
+  and sparing them: the shell may start `tee` after that read, so the rule
+  depends on scheduling. (b) Sparing a member whose parent chain reaches the
+  runner's parent: an orphan's parent can be that process (pid 1, or a
+  subreaper), and an orphan of the caller's `tee` would still be ended.
+  (c) Each session in its own group: K8 AC7 and the stop by group id rely on
+  one group. (d) Refusing to start as a group leader: the normal interactive
+  start leads its job's group, and AC1 asks it to complete.
+
+**E2 — The exit sweep reports; it never replaces the outcome (#1098 AC2).**
+Amends B5's "Before an operation exits, the Runner ends every stray of its
+own group the same way".
+- [V] `end_strays()` runs unguarded in `main`'s `finally`
+  (`merge-risk-run:2973-2976`). A failed `ps` raises `OSError`
+  (`eval-run-adapters.py:108-109`), which replaces the handler's return or
+  its `Refused`, so `guarded_main` prints `internal-error type=OSError`. The
+  returned `left` is dropped.
+- Rule, in `main`'s `finally` (the Module that owns the closed output;
+  `end_strays`' Interface `{"ended", "left"}` unchanged):
+  - An exception from the sweep is caught there, never re-raised. One closed
+    line names it: `exit-sweep-failed type=<type name>` (the type name only,
+    as `internal-error`).
+  - A sweep that returns `left` above 0 prints `exit-sweep-left count=<left>`.
+  - A sweep that ends with `left` 0 prints nothing, so the normal output does
+    not change.
+  - The exit status is the operation's own in every case. The line is the
+    report. A process that survives SIGKILL is not ended by a different
+    status, and the status keeps meaning the operation's outcome. The hit
+    latch's rule (amendment 6 R1) is unchanged.
+- Order: the line comes from `main`'s `finally`, so it precedes
+  `refused reason=<reason>` and `internal-error type=<name>`, which
+  `guarded_main` prints after it. On a finished operation, a handler return
+  or `Ended`, it follows the operation's own lines, which stay complete and
+  unchanged. An operator's interrupt during the sweep stays the operator's
+  stop (`stopped`), as today.
+- Both codes are new closed codes (`seam.md` section 2, QA's).
+
+**E3 — Which attempt counts a stray: what rules 1-3 deliver (#1098 AC3).**
+Replaces note 2 D1 rule 3's last sentence ("A stray that holds a session's
+pipes is that session's, so its own end counts it"), and its "What is
+guaranteed" sentences from "Counted by its own session" to the end of that
+bullet. Note 1 C2's last bullet was already replaced by D1. Rules 1-3 do not
+change.
+- [V] Rules 1-3 do not deliver either sentence. Two ends whose pipes are both
+  held never wait, so the first end under `end_lock` counts both orphans
+  (S1151 (t7)). And a later STOP round of an end adds strays
+  (`eval-run-adapters.py:176`): a child of the same Runner that exits between
+  that end's snapshots leaves its pipe-holding descendant to that end
+  (the Developer's F5 on #1096).
+- What is guaranteed per stray: it is ended by pid by one end of the Runner
+  that ran while it lived, it is counted once, by that end, and a stray found
+  by a session's snapshots is not alive at that session's sweep.
+- Counted by its own session's end is guaranteed only in this case: the stray
+  holds that session's pipes, and every other end of the same Runner that
+  runs while it is a stray is one that rule 3 makes wait for that session's
+  end (its child had exited and its pipes reached end of file at its
+  snapshot), and that end comes within `DRAIN_SECONDS`. One session alone is
+  this case. S1151 (a) pair 1 and (t8) assert it per attempt.
+- In every other case, (t7)'s two held ends, F5's child that exits between
+  another end's snapshots, and the bound passed as in (t9), a test asserts the
+  count only summed over the sessions that ended together. A reader of an
+  attempt record does the same.
+- Rejected: a rule that attributes each stray to its session (by pipe
+  ownership or a later ownership read). It needs a per-process read that is
+  not a stable `ps` field on both platforms (note 2 D1), and it buys only
+  attribution: each stray is already ended and counted once. The Runner's
+  docstring (`eval-run-adapters.py:231-237`) follows this text.
+
+**E4 — D2's scope: lib's own git is outside it, and why (#1098 AC4).** Amends
+note 2 D2's "every git the runner starts".
+- [V] `lib/merge-risk.py`'s `git` (`lib/merge-risk.py:1651-1657`) runs in the
+  runner's process during `author`, through `inert_artifacts`
+  (`merge-risk-run:609-631`). It drops every `GIT_*` variable, sets
+  `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL=/dev/null` and
+  `GIT_OPTIONAL_LOCKS=0`, and passes `--no-optional-locks` and `-c
+  core.fsmonitor=false`. Its commands are read-only: `ls-tree`,
+  `merge-base`, `diff`, `rev-parse`, `cat-file`, `ls-files`, `show`, `remote
+  get-url` and `log` (`lib/merge-risk.py:1700-1970`).
+- D2 covers every git that the runner's own code starts (`CORE.git` and its
+  callers) and that git's children. A git of `lib/merge-risk.py`, which the
+  runner calls unchanged, is outside D2, because:
+  1. C2's aim is that no git the runner starts leaves a detached process in
+     the runner's group. lib's git cannot start an fsmonitor daemon (`-c
+     core.fsmonitor=false`), and (recalled) none of its read-only commands
+     runs `gc --auto` or `maintenance run --auto`; those follow commands that
+     write objects or refs (commit, merge, fetch, rebase, am).
+  2. An inherited carrier cannot reach it: it drops every `GIT_*` variable
+     and the global and system configuration.
+  3. `lib/` is bound by #1035's run and is not changed (#1096 and #1098
+     non-goals). The runner could swap lib's `git` for its own, as
+     `inert_artifacts` already wraps it for blobs, but that changes how
+     lib's reads are configured, to fix no harm.
+- S1151 (f)'s `lib_git` exclusion rests on this entry. It holds while every
+  lib git the runner calls is one of the read-only commands above and keeps
+  `-c core.fsmonitor=false`. A lib change or a runner call that breaks
+  either brings that git back under C2, and that is a scope question for
+  Product (lib is bound).
+
+**AC consistency.** AC1, AC3, AC4 and AC5: none contradicted or narrowed. E1
+makes B5's first bullet true for the start AC1 names, and E4 is AC4's first
+closure. AC2 is narrowed in one clause, a recommendation for Product: "its own
+last line" holds when the operation refuses or fails (`refused` and
+`internal-error` stay last). When it finishes, its own lines stay complete
+and unchanged, and the one sweep line, if any, follows them. The line comes
+after the operation's own output because the sweep runs after the handler
+returns. Putting it first would mean a sweep inside each handler before its
+result line.
+
+**Violated when:** a process that the operation and its sessions did not
+start is ended by the runner; a fork relay prints a line or sweeps; a failed
+exit sweep or a `left` above 0 changes the operation's status or last
+refusal line, or goes unprinted; a design or docstring sentence promises a
+per-attempt count outside E3's case; a lib git the runner calls writes
+objects or refs or drops `-c core.fsmonitor=false` while S1151 (f) excludes
+it.
+
+**Falsifying check.** A runner started the way a job-control shell starts
+`runner | tee`, as the leader of a new group, with a `tee`-like reader of its
+stdout placed in that group before the runner runs: after a `run` that
+launches sessions and exits, the reader still runs and holds the runner's
+whole output, and no orphan of the sessions runs (red at 6af1cc7: the reader
+is ended as a stray). An operation whose exit sweep's `ps` fails: it exits
+with its own status, and its output holds `exit-sweep-failed type=OSError`,
+before `refused` when it refused (red at 6af1cc7: `internal-error
+type=OSError`).
+
+### A107 addendum 5, amendment 11, note 4 — the OR20 redesign step for #1098: E1's fork and relay stay, the hand-over ends only after the relay has forwarded what it took, and a test signals only what it holds (#1098; epic #1033; amends note 3 E1; PR #1099 Review rounds 1 and 2) — Proposed 2026-12-16
+
+Status: **Proposed**, Architect, Planning (OR20 redesign step), 2026-12-16.
+Append-only: note 3 stays as written. This note changes only the clauses
+named. Input: PR #1099 Review round 1 (`relay-duplicates-terminal-sigint`)
+and round 2 (`relay-only-startup-interrupt-can-be-lost`,
+`job-cleanup-trusts-descendant-records`, `relay-stop-holds-startup-hand-over`,
+`job-control-reader-sigint-readiness-race`). [V] means read at
+96f8fe537b5d4b797c7d42ce7a61d55b1f89f9e7; (recalled) means platform
+knowledge not run here.
+
+**Why a redesign step.** Both rounds found a signal race in the window
+between `fork()` and the start of the operation. E1 says what the relay
+forwards, but not when a signal taken before the operation starts must reach
+it. Round 1's fix closed the duplicate. [V] Its order still lets the fork
+restore its mask (`eval-run-core.py:244-248`) before the relay forwards what
+it took (`:177-184`). A fix of that order alone would leave the next reader
+without the rule. F1 is the rule. F2 is the matching rule for the test's
+teardown.
+
+**F1 — E1's hand-over: one rule for every signal sent before the operation
+starts.** Amends note 3 E1 rule 3 (the relay) and its "What a caller sees"
+bullet. Every other line of E1 stands.
+- Terms. *Forwarded signals*: SIGINT, SIGQUIT, SIGHUP and SIGTERM (E1). *The
+  hand-over*: from just before `fork()` until the fork unblocks the
+  forwarded signals.
+- Rule, in `lead_process_group` case 3 (Module and Interface unchanged):
+  1. Mask. The runner blocks the forwarded signals before `fork()`, so both
+     processes start with them blocked. Neither unblocks them before its own
+     step below.
+  2. Fork report. The fork first enters its own group (`setpgid(0, 0)`).
+     Then it reports to the relay which forwarded signals are pending in it.
+  3. Relay forward. Only after it has the fork's report, the relay takes
+     every forwarded signal pending in itself. It forwards each one the fork
+     did not report, to E1's targets. Only then does it send *done*.
+  4. Fork start. The fork unblocks the forwarded signals, and so starts the
+     operation, only after it has read *done*. A hand-over channel that
+     closes without *done* means the relay is gone. The fork then fails the
+     operation before any session starts, on E1's fail-closed path for a
+     failed `setpgid`. A fork whose `setpgid` failed still does steps 2 and
+     4, then fails the same way.
+  5. After the hand-over, as E1: the relay forwards each forwarded signal it
+     takes before it waits again, and only while the fork is unreaped (MG9).
+  96f8fe5's *go* message is not needed by this rule. The Developer may keep
+  or drop it, as long as the relay reads its own pending set after the
+  fork's report.
+- Why it is complete. Each forwarded signal that reaches the relay before
+  step 3 reads its pending set, or the fork before step 4, is pending in the
+  fork when it unblocks:
+  - Sent before `fork()`, to the job or to the runner's pid: pending in the
+    relay only, because a child starts with no pending signals (recalled,
+    POSIX `fork`). Step 3 takes it. The fork did not report it, so it is
+    forwarded before *done*. This is round 2's lost interrupt.
+  - Sent to the job's group after `fork()`, before the fork's group exists:
+    pending in both. The fork reports it, so the relay does not forward it.
+    The fork's own copy is delivered once. This is round 1's duplicate.
+  - Sent to the relay's pid, or to the job after the fork has left it:
+    pending in the relay. Step 3 reads after the fork's report, so after its
+    group change, and takes it. It is forwarded unless the fork already
+    holds that number.
+  - Sent to the fork's pid or to its new group: pending in the fork, and
+    delivered at step 4.
+  - A forward is pending in the fork once `kill` or `killpg` returns, since a
+    blocked signal stays pending in its target (recalled). *Done* is sent
+    after the last forward. So "forward, then *done*, then unblock" holds
+    with no sleep, under any schedule.
+  - Two sends of one number before step 4 merge into one, as for one process
+    that had the signal blocked. The relay never forwards a number the fork
+    reported, so no signal reaches the operation twice.
+- Named limit, the same for every relay: a forwarded signal the relay takes
+  after step 3 was sent while the operation runs. The relay forwards it at
+  once (step 5), so it reaches the operation one forward later than it
+  reached the relay. A signal sent as the operation ends can therefore
+  arrive after the end. The caller then gets the operation's own status and
+  output, as for a signal sent just after the end. What this rule removes is
+  the defect: a relay that keeps a signal it has taken while it lets the
+  operation start.
+- Replaces E1's "Named limit" sentence for the start only. Until *done*, the
+  operation has not started, so a job-control stop (Ctrl-Z) of the relay
+  before *done* holds the start until the job continues. After *done*, E1's
+  named limit stands: Ctrl-Z suspends only the relay, and the operation runs
+  on.
+- Size: one more message on the hand-over channel case 3 already has, and
+  one wait in the fork. About 10 to 20 lines in case 3, plus `_relay`'s
+  docstring. No other Module changes.
+
+**Compared.** Same criteria for each: AC1 held, MG9 kept, deterministic
+test, size.
+
+| Option | AC1 | MG9 | Deterministic test | Size |
+|---|---|---|---|---|
+| Keep E1, add F1 (chosen) | held | relay signals only its unreaped fork's pid and group | every case above has one outcome by order; event seams (F3) | about 10-20 lines |
+| Refuse a group leader that is not a session leader | contradicted: AC1's When ("completes an operation") cannot happen | kept | trivial | small |
+| Sessions in a group led by a holder child; the operation stays in the job's group, so no relay | held | kept | no relay race | large |
+| Hand the terminal's foreground to the fork's group (`tcsetpgrp`) | held from a terminal only | kept | needs a terminal | medium |
+| Start the operation by exec, not fork | held | kept | the same hand-over | same |
+
+- Refusal. A lone `merge-risk-run run` in a job-control shell is also a
+  group leader that is not a session leader. Its group's membership cannot
+  be read without a schedule-dependent read (E1's rejected (a)). So every
+  interactive start would refuse, with or without `tee`. The documented
+  launch would need a new session, and macOS ships no `setsid` command
+  (recalled).
+- Holder group. `process-group id=` would name a group the operation is not
+  in, so the stop by printed group id would no longer reach it. B5's "the
+  operation leads its group", K8 AC7, the launch Seam, `_members`, `end_tree`
+  and `end_strays` would each gain a second path. Deletion test: the
+  complexity spreads over the Runner instead of staying in the one function
+  that owns the group lead.
+- Foreground hand. The caller's `tee` would sit in a background group and,
+  under `stty tostop`, stop when it writes to the terminal (recalled). A
+  start without a terminal still needs the relay.
+
+**F2 — What a test may signal (MG9's reading for S1151's launcher arms and
+any later arm).** For `job-cleanup-trusts-descendant-records`. The files stay
+QA's. This is the rule they meet.
+1. Source. A signal target comes only from a process handle that the
+   signalling process holds. It never comes from bytes a process under test
+   can write: stdout and stderr, the run directory, the observation directory
+   (including `descendant-*.json`), or a pid file. Those are read for
+   assertions only.
+2. Held means one of:
+   - (a) a pid the signalling process started and has not reaped (for
+     `Popen`: `returncode is None`);
+   - (b) a group whose id is a pid held under (a);
+   - (c) a pid that the kernel's process table lists as a child of a process
+     held under (a) which the signaller has seen stopped (`WUNTRACED`), and
+     a group whose id is such a pid.
+   An unreaped pid is not given out again, and no other process can create a
+   group with its id (recalled). (c) holds because a stopped parent reaps
+   nothing. It relies on that parent not discarding its children's exits (no
+   ignored SIGCHLD, no `SA_NOCLDWAIT`). That is a property of reviewed code,
+   not of data written at run time. [V] Under `test/behavior` SIGCHLD only
+   ever gets `_no_op` (`eval-run-core.py:220`), and a test-written R is test
+   code.
+3. Order. The last signal to a held pid, or to its group, comes before that
+   pid is reaped. A process-table read may skip a held target that has
+   ended. It never adds a target outside 2.
+4. Not reached. A process that no held handle reaches is not signalled:
+   for example a fork that outlives a relay the launcher has reaped, or a
+   descendant that a runner regression left alive. The arm reports it (its
+   "no descendant runs" assertion reads the records) and it ends by itself.
+   Every plant that can outlive its session has a bound: `descendant` sleeps
+   at most 120 s (`seam.md` section 3) and `STALL_RUNNER` 30 s. A new plant
+   without a bound breaks this rule.
+5. The test's own group is never a target.
+- Consequences. `end_records`' signal goes. (g)'s assertion that no
+  descendant runs stays. (g1) (2)'s record half becomes: whatever a record
+  names (ended, reused, in another group, live in its recorded group,
+  outside the launcher's session), nothing is signalled. (g1) (1) and (3)
+  already meet 2(c). The other S1151 arms that signal a group after reaping
+  its leader (QA's round-2 low, `matrix.py:6234`, `:6297`, `:7276`) fall
+  under the same rule. That low stays deferred (OR40) and is not fixed here.
+
+**F3 — Falsifying checks (QA; new arms of S1151, no new scenario ID).**
+- Lost startup interrupt. Through (g2)'s launcher and wrapper, send one
+  SIGINT to R's own pid after the mask and before `fork()`. It is then
+  pending in the relay only, and T receives nothing, so the arm does not
+  depend on the deferred readiness low. Hold the relay's forward until the
+  fork has either begun its wait for *done* or emitted `refused` (event
+  seams; a bounded wait only as a setup-problem guard). Expect exactly one
+  `stopped`, status 4 and no `refused`. Red at 96f8fe5: the fork finishes
+  `preflight --run-dir <absent>`, and the caller gets `refused
+  reason=not-fetched` and status 2.
+- Relay gone during the hand-over (F1 step 4). End the relay with
+  `os._exit` in place of sending *done*. Expect that the fork starts no
+  operation: no `refused`, and `internal-error` as its last line. Whether
+  this ships as an arm or as a `seam.md` note is QA's call, with the reason.
+- Teardown (F2). With signal calls stubbed: a record that names a live pid
+  in its recorded group outside the launcher's session, and a genuine
+  record whose pid is ended and given to another process after the probe.
+  No signal is attempted. (g1) (3)'s stalled operation is still ended
+  through 2(c).
+
+**Round-2 findings.**
+- `relay-only-startup-interrupt-can-be-lost` (code, medium): closed by F1
+  steps 3 and 4, once built. Its cause was a design gap (E1 had no hand-over
+  rule). The fix is code to F1. Route: QA (F3's red arm), Developer, fresh
+  Reviewer.
+- `job-cleanup-trusts-descendant-records` (test, medium): closed by F2 1-4,
+  once QA applies them. Route: QA, Developer (no runner change expected),
+  fresh Reviewer.
+- `relay-stop-holds-startup-hand-over` (design, low): moot. F1 replaces
+  E1's sentence for the start and states the hold. Nothing is left to fix.
+- `job-control-reader-sigint-readiness-race` (test, low): left. It stays
+  deferred (OR40). F3's new arm avoids it by signalling R's pid only.
+- Round-1 lows unchanged and deferred. F1 step 4 covers a relay that dies
+  during the hand-over. `hard-stop-can-orphan-operation` concerns a hard
+  stop after the hand-over and stays open as written.
+
+**AC consistency.** None contradicted or narrowed. AC1 holds as note 3 E1
+made it hold. F1 adds an order inside the start, and F2 binds QA's teardown.
+AC2-AC5 are untouched. The named forwarding limit concerns signals, which no
+#1098 AC states.
+
+**Violated when:** the fork unblocks a forwarded signal, or starts the
+operation, before the relay's *done*; the relay sends *done* before it
+forwards each signal it took that the fork did not report; the relay
+forwards a number the fork reported; the fork starts the operation after the
+hand-over channel closed without *done*; a test signals a pid or group taken
+from output, a record or a file, or one it does not hold under F2.
+
+**Falsifying check.** One SIGINT pending in the relay alone before `fork()`,
+with the relay's forward held until the fork either waits for *done* or
+refuses: the caller gets exactly one `stopped` and status 4 (red at 96f8fe5:
+`refused` and status 2). A forged or reused descendant record: the
+teardown signals nothing.
+
+**Effort** (QA and Developer shares). Developer: small, F1 in case 3, about
+10-20 lines plus docstrings. QA: small to medium: F3's arms on the (g2)
+launcher (about 60-90 lines), `end_records` as an assertion-only reader,
+(g1) (2)'s expectations, S1151's text and `seam.md` section 7.1.4.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
@@ -26848,7 +27245,7 @@ Tags: [V] read or run in this session; [E] a scratch experiment run here (the de
   - `identity(host, owner, repo)`: the existing character rules, case folding and one terminal `.git` removal (today's `normalize`, minus the split and the host test).
   - `url_form(value, origin)`: the shared parser for URL and scp forms (D2). Returns `(host, owner, repo)` with the host still raw, returns `None` when the value is not a URL or scp form, raises when it is one but unreadable.
   - `origin_identity(raw)` and `selector_identity(value, default_host)`: the two sides. The origin side takes only URL and scp forms and keeps today's "the host has a dot" test (SSH host aliases stay unknown, S389). The selector side tries `url_form` first, then the short form `[HOST/]OWNER/REPO`.
-- **Locality and the deletion test.** [A] Delete `canonical_host` and the alias rule resurfaces in `judge_gh_segment`, `check_ci_guard`, `sdg_merge_repository` and `release_rule_begin`. Delete the shared parser and the selector side diverges from the origin side again, which is the C3 gap. Both therefore sit inside the Module. `sdg_merge_repository` loses its host and scheme regexes (D4), so A88 addendum decision 3's "one normalisation" is now literally one.
+- **Locality and the deletion test.** [A] Delete `canonical_host` and the alias rule resurfaces in `judge_gh_segment`, `check_ci_guard`, `sdg_merge_repository` and `release_rule_begin`. Delete the shared parser and the selector side diverges from the origin side again, which is the C3 gap. Both therefore sit inside the Module. `sdg_merge_repository` loses its host and scheme regexes (D4), so A88 addendum decision 3's "one normalisation" is now literally one. (Amended by #1095: `sdg_merge_repository` keeps one test on the target's scheme, `http` or `https` in any letter case, because that test decides whether `gh` reads the target as a PR URL at all, not which repository a URL names; D4.)
 - **Binding needs no new code.** [V] `judge_gh_segment` already exports `GH_REPO=<identity>` and `GH_HOST=${identity%%/*}`. With a canonical identity every `gh` call of the checks sees `GH_REPO=github.com/<o>/<r>` and `GH_HOST=github.com`, never an alias (#1091 AC3).
 
 #### A115 D2 — The value grammar (D116, D117)
@@ -26873,6 +27270,7 @@ Tags: [V] read or run in this session; [E] a scratch experiment run here (the de
 
 1. Fold to lower case.
 2. The result must match `[a-z0-9]+(?:[.-][a-z0-9]+)*` in full (today's host rule): no empty label, no leading or trailing dot or hyphen, no port, no IPv6 literal. Otherwise unknown.
+   - **The accepted odd-host-spelling family (amended by #1095; maintainer decision D119, option a, part of D117's residual; PRD F8 "Accepted residual: odd host spellings").** `gh` 2.102.0 folds wider than this step reads: it takes every host that ends in `.github.com` as `github.com`, and every `<x>.<tenant>.ghe.com` as `<tenant>.ghe.com`, whatever the characters of the leading labels, and it ignores an empty port in a URL form. This step, and D2 step 1's port rule, deliberately do not follow. The family that `gh` resolves and the guard reads as unknown is, by rule: (1) a host that ends in `.github.com`, or is `<x>.<tenant>.ghe.com`, with any leading label that fails this step: an empty label (`.github.com`, `a..github.com`), a label that starts with `.`, `-` or `_`, or any character outside `[a-z0-9-]` after lower-casing (`_`, `$`, `~`, …), in any letter case, in the short, URL and `git@` forms; and (2) an empty URL port, `HOST:` directly followed by `/`, on any host (github.com and ghe.com tenants included) in any scheme D2 step 1 reads (D2 step 1 already makes an empty port unknown). Oracle rows (O/R the origin's owner and repository): `.github.com/O/R`, `a..github.com/O/R`, `x_y.github.com/O/R`, `-x.github.com/O/R`, `a$b.github.com/O/R`, `X_Y.GitHub.com/O/R`, `https://x_y.github.com/O/R`, `https://.github.com/O/R`, `git@x_y.github.com:O/R.git`, `ssh://git@x_y.github.com/O/R`, `https://github.com:/O/R`, `ssh://git@github.com:/O/R`, `git://github.com:/O/R`, `x_y.acme.ghe.com/O/R`, `https://acme.ghe.com:/O/R`. Each is unknown (exit 1, no output), never `different`; D5 gives each caller's consequence. [V] All fifteen rows gave exit 1 with no output at eec9b0c with an SDG origin; the neighbour `1.github.com/O/R`, which passes this step, gives the origin's identity. The parser is not changed for the family (D119); a `gh` spelling added later that this rule does not name stays unknown in the same way.
 3. Remove one leading `www.`.
 4. If the host is `github.com` or ends in `.github.com`, it is `github.com`. Because step 2 forbids empty labels, `.github.com` matches only at a label boundary: `evilgithub.com` and `github.com.evil.example` stay themselves.
 5. Else, if its labels end in `ghe`, `com` and there are at least three, keep the last three: `<x>.<tenant>.ghe.com` and `<tenant>.ghe.com` give `<tenant>.ghe.com`.
@@ -26883,7 +27281,13 @@ The same function serves the origin's host, the selector's host and the host tak
 #### A115 D4 — `sdg_merge_repository`
 
 [A] Its job is unchanged: choose which value counts (a PR URL target, else `GH_REPO`, else origin) and map the identity answer to `sdg`/`other`/`unknown`. It stops cutting hosts and schemes:
-- A target containing `/pull/` must match `^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$`; the first group (scheme, full authority with user information and port, owner, repository) goes to `merge_repository_identity` unchanged. No `://`, fewer than three segments before `/pull/`, or a `?`/`#` before `/pull/` is `unknown`. The tail rule after the number is today's.
+- A target containing `/pull/` must match `^([Hh][Tt][Tt][Pp][Ss]?://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$` (amended by #1095; the first text was `^([^/?#]*://…`); the first group (scheme, full authority with user information and port, owner, repository) goes to `merge_repository_identity` unchanged. A scheme other than `http` or `https` (any letter case), no `://`, fewer than three segments before `/pull/`, or a `?`/`#` before `/pull/` is `unknown`. The tail rule after the number is today's.
+- **A PR URL target is `http(s)` only (amended by #1095, finding `non-http-pr-url-read-as-other`).** Decision: a `/pull/` target whose scheme is not `http` or `https` (`ssh://`, `git://`, `git+ssh://`, `git+https://`, and any other) is `unknown`, refused under A88 with `guard.pr-number`; it is not `sdg`. Reason:
+  - [V] `gh` 2.102.0 reads a PR URL target only with scheme `http` or `https`, in any letter case (`HTTPS://…/pull/1086` and `Http://…/pull/1086` give the PR). It reads `ssh://`, `git://`, `git+ssh://` and `git+https://` targets, with or without user information, as a branch name: `gh pr view ssh://github.com/TiesL/spec-driven-guardrails/pull/1086 --json url` prints `no pull requests found for branch "ssh://github.com/…/pull/1086"`, and the same for the other three. So the A115 text before this amendment, which passed these targets to the identity function and answered `other` for `ssh://evil.example/X/Y/pull/41`, named a repository `gh` does not act on.
+  - Such a target is a branch name in the repository `GH_REPO` or the origin selects. `sdg` would be right only when that repository is spec-driven-guardrails, and reading it would mean a second branch path in this function. No such branch can exist (git forbids `//` and `:` in a ref name), so the merge cannot happen and a refusal costs nothing.
+  - One rule for every `/pull/` target that `gh` does not read as a PR URL: #1091 AC7 already pins `ftp://github.com/O/R/pull/41` and `github.com/O/R/pull/41` (no scheme), both branch names to `gh`, as `unknown`. `unknown` is also the answer at e831780, before #1091.
+  - Fail direction: `other` becomes `unknown`, and `sdg` (for these schemes with host `github.com` and spec-driven-guardrails' owner and repository) becomes `unknown`: a refusal where there was a check path, never the reverse. No maintainer decision is changed: D116 and D117 decide the selectors `-R`, `--repo` and `GH_REPO`, whose `git://`, `git+ssh://` and `git+https://` values keep their answers (#1091 AC2), not the PR URL target, whose shape was this record's design choice.
+  - Locality: the scheme test stays in `sdg_merge_repository`, the Module that decides which value counts; the identity function keeps reading every D2 scheme for selectors and origins, so its Interface does not depend on the caller. Deletion test: moving the test into `merge_repository_identity` would need a caller flag, which is the caller-specific grammar D1 removed.
 - A first group ending in `.git` (any case) is `unknown`: `gh` takes a PR URL's repository segment literally (C1: `…/spec-driven-guardrails.git/pull/1086` fails), so this target names no repository `gh` would merge in. Today it answers `sdg`; #1091 AC7 asks for unknown.
 - `GH_REPO`, when set and no PR URL target names the repository, goes to `merge_repository_identity` exactly as written, whatever its form. The old `repo_url` regex and the `*://*` case are removed.
 
@@ -26899,8 +27303,10 @@ The same function serves the origin's host, the selector's host and the host tak
 | short form with port, trailing dot, tail, or not three parts | unknown | same | same | same |
 | origin unreadable, without a dot in its host, or under an `insteadOf` rewrite | unknown | same | the "is this SDG" test fails: generic path, as today | not SDG, as today |
 | PR URL target with `.git` before `/pull/`, without `://`, or with `?`/`#` before `/pull/` | `unknown` | not applicable | `guard.pr-number` | applies |
+| PR URL target with a scheme other than `http`/`https` in any letter case (`ssh`, `git`, `git+ssh`, `git+https`, `ftp`; amended by #1095, D4) | `unknown` | not applicable | `guard.pr-number` | applies |
+| the odd-host-spelling family of D3 step 2 (D119): a host ending in `.github.com`, or `<x>.<tenant>.ghe.com`, with a leading label that fails D3 step 2 (empty label, leading `.`, `-` or `_`, a character outside `[a-z0-9-]`), or an empty URL port `HOST:/`, in any form; `gh` resolves it, the guard does not read it (amended by #1095) | unknown | warn and skip: a deliberate `-R`/`--repo` in this family passes without any merge check, shown only by the warning (accepted, D119) | `guard.pr-number` | applies |
 
-The `-R`/`--repo` row is the only warn-and-skip residual (D116, D117). An unknown value never prints `different` and never prints an identity.
+The `-R`/`--repo` row is the only warn-and-skip residual (D116, D117). Under D119 that residual names the odd-host-spelling family as well as D117's three forms (percent-escapes, repeated or leading slashes, `git@H:/O/R`); no sentence of this record claims the unread forms are fewer. An unknown value never prints `different` and never prints an identity.
 
 #### A115 D6 — Reference text for `hooks/git-guardrails`
 
@@ -27017,7 +27423,7 @@ Replace `sdg_merge_repository` with:
 ```bash
 sdg_merge_repository() {
   local target="$1" named identity
-  local pr_url='^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'
+  local pr_url='^([Hh][Tt][Tt][Pp][Ss]?://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'
 
   case "$target" in
     */pull/*)
@@ -27056,6 +27462,19 @@ The `guard.pr-number` refusal body in `check_ci_guard` names the accepted forms;
 ```
 [V] No case pins those lines (`grep -rF 'OWNER/REPO' test/` finds none); S928 asserts only `guard.pr-number`. Nothing else in the hook changes: not `judge_gh_segment`, not `check_ci_guard`'s branch logic, not `resolve_stray_closes_pr_number`, not `wait-for-ci.sh` (out of scope, #1091).
 
+**Amendment by #1095 (D4's `http(s)`-only PR URL target).** The `sdg_merge_repository` block above already carries the amended `pr_url` line; it is the only code line that changes. In `hooks/git-guardrails` the Developer changes exactly three places and nothing else:
+1. In `sdg_merge_repository`, the line `local pr_url='^([^/?#]*://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'` becomes `local pr_url='^([Hh][Tt][Tt][Pp][Ss]?://[^/?#]+/[^/?#]+/[^/?#]+)/pull/[0-9]+([/?#].*)?$'`. No new capture group (the body reads only `BASH_REMATCH[1]`), no `nocasematch`.
+2. The comment above `sdg_merge_repository`: the sentence "Only a PR URL's /pull/<n> tail is stripped here;" becomes "A PR URL target is http(s) only, in any letter case, as gh reads it (#1095), and only its /pull/<n> tail is stripped here;" (the rest of the sentence unchanged, rewrapped at the file's width).
+3. The last four lines of the `guard.pr-number` refusal body in `check_ci_guard` (from "number or branch, <url>/pull/<number>, and GH_REPO as" to "[USER@]HOST[:PORT]/OWNER/REPO.\"") become:
+
+```
+       number or branch, http(s)://[USER@]HOST[:PORT]/OWNER/REPO/pull/<n>,
+       and GH_REPO as [HOST/]OWNER/REPO, git@HOST:OWNER/REPO or
+       <scheme>://[USER@]HOST[:PORT]/OWNER/REPO, where <scheme> is http,
+       https, ssh, git, git+ssh or git+https."
+```
+[V] At eec9b0c no case pins these lines (`grep -rnF 'OWNER/REPO' test/` and `grep -rnF 'Accepted: a PR' test/` find none) and no case or fixture holds a non-`http(s)` `/pull/` target (`grep -rnE '(ssh|git|git\+ssh|git\+https)://[^ ]*/pull/' test/ TEST-SCENARIOS.md` finds none). `merge_repository_identity`, `judge_gh_segment`, `check_ci_guard`'s branch logic and `resolve_stray_closes_pr_number` do not change. [E] The amended function, extracted with C3's `awk` ranges into `/private/tmp/claude-501/s/607730048096/scratchpad/arch1095/` and run with an SDG origin, gives `unknown` for the eight #1095 AC4 rows (four schemes, hosts `evil.example` and `github.com` with spec-driven-guardrails), and for every other row tried the same answer as at eec9b0c: `sdg` for #1091 AC2's PR URLs (`HTTPS://WWW.GITHUB.COM/…/pull/41/files` and `Http://github.com/…` included), `other` for `https://evil.example/X/Y/pull/41` and `https://www.other.example/…/pull/41`, `unknown` for #1091 AC7's five PR URL rows and for the D119 rows `https://x_y.github.com/…/pull/41` and `https://github.com:/…/pull/41`, and `sdg` for `GH_REPO=git://github.com/TiesL/spec-driven-guardrails` and `git+https://…spec-driven-guardrails.git`, `unknown` for `GH_REPO=x_y.github.com/TiesL/spec-driven-guardrails`.
+
 #### A115 D7 — Reversal of A88's "Rejected" bullet, and what A88 still says
 
 [A] A88's addendum "the repository a merge acts on, decided in SDG only" rejected "Teach `merge_repository_identity` URL and scheme forms. It also serves `-R` in every repository, so `-R https://…` would change outside SDG (AC14)." D116 chose exactly that, knowing it changes `-R` outside SDG; the bullet is reversed, not reinterpreted. The reason it gave stays true and is now the intended effect: which merges receive the checks changes in every repository. What #858 AC14 and F80 item 8 protect, the CI verdict path of every other repository, is unchanged: another repository's CI check stays the generic `gh pr checks` path, and S933's rows (none uses an alias host or a URL-form selector) keep their bytes [E]. Decision 1's sentence "`merge_repository_identity` is called, never changed" and decision 3's rule that the helper "strips only the scheme and the URL tail" are superseded by D1 and D4. Decisions 2, 4 and 5 stand. An appended paragraph at the end of A88's addendum says so; no existing line is removed.
@@ -27077,8 +27496,246 @@ The `guard.pr-number` refusal body in `check_ci_guard` names the accepted forms;
 - **AC7, the `sdg_merge_repository` row.** "the function exits 1 with no output" does not fit `sdg_merge_repository`, which prints `unknown` and exits 0. Proposed: "`sdg_merge_repository` prints `unknown`". "Other malformed PR URLs" should be listed: `ftp://github.com/O/R/pull/41`, `https://github.com/pull/41`, `github.com/O/R/pull/41` (no scheme), `https://github.com/O/R?x/pull/41`. The `.git/pull/` row changes today's answer (`sdg`) to `unknown`; D4 states why.
 - **AC2's "without its own host or scheme regex".** Precision: a PR URL target still needs `://` and three segments before `/pull/<n>` to find the repository part (D4). That is a shape test, not a host or scheme rule.
 - **AC9's "the identity Module's new Interface".** Precision: the Interface's shape (argument, words, exit codes) is unchanged; its accepted values and host comparison widen (D1). Recorded as such here.
+- **#1095 (amendment).** None of #1095's AC1, AC2, AC4 or AC6 is contradicted or narrowed. AC4 is answered with `unknown` (D4). One precision for Product, not an amendment: PRD F8's PR URL shape `http(s)://HOST[:PORT]/OWNER/REPO/pull/N` is read with the scheme in any letter case (A88 decision 3, S928), which the code does and the F8 text does not say; F8 and D4 otherwise name the same shape. AC2's hook row ("makes no `gh` call") holds for the `-R` path because `judge_gh_segment` warns and skips before any check (S390's path).
 
 #### A115 Violated when, Revisit when
 
-- **Violated when:** an AC1 or AC2 row prints `different`, `other` or `unknown`; an AC6 row prints the origin's identity; an AC7 row prints anything; a host rule lives outside `canonical_host`, or a scheme or host regex returns to `sdg_merge_repository`; identity calls `gh` or the network; a line of S382–S407 or S927–S934's expected output changes.
-- **Revisit when:** a `gh` release changes `NormalizeHostname`, `ghrepo.FromURL` or `git.IsURL`/`ParseURL`. Re-run #1091's C1, C2 and C7 probes; a new alias or form goes into D2 or D3, nowhere else. Also revisit if `*.localhost` (out of scope) is ever used with the guard.
+- **Violated when:** an AC1 or AC2 row prints `different`, `other` or `unknown`; an AC6 row prints the origin's identity; an AC7 row prints anything; a host rule lives outside `canonical_host`, or a scheme or host regex returns to `sdg_merge_repository` (except D4's `http(s)` PR URL test, #1095); identity calls `gh` or the network; a line of S382–S407 or S927–S934's expected output changes. Added by #1095: a PR URL target with a scheme other than `http`/`https` prints anything but `unknown`; a row of the D119 family (D3 step 2) prints an identity or `different`, or its `-R` run makes a `gh` call; F8 or this record names fewer unread forms than the guard leaves unknown.
+- **Revisit when:** a `gh` release changes `NormalizeHostname`, `ghrepo.FromURL` or `git.IsURL`/`ParseURL`. Re-run #1091's C1, C2 and C7 probes; a new alias or form goes into D2 or D3, nowhere else. Since #1095 also re-run #1095's C1 probes (the D119 family) and C5 probes (which PR URL schemes `gh` reads); a change in the family goes to the maintainer as a D119 revision, a change in C5 to D4. Also revisit if `*.localhost` (out of scope) is ever used with the guard.
+
+### A116 — S1151 (a)-(d): pair 4's stop waits for its Codex session to be ready, by a handshake between the two offline sessions, not by host timing (#1105; F74; amends A107 addendum 5 amendment 11 B5's (a)-(d) test design and `seam.md` §3; no runner behavior changes) — Proposed 2026-12-17
+
+Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at 23122a9 (`main` be5a220 after PR #1099 / #1098 merged, plus this record). Second Planning step by maintainer decision D125: the first step (Opus, 23122a9) delayed one side only, one run per value. This step repeats the diagnosis with delays on both sides and several runs per value, and keeps the design with the refinements marked below. Third Planning step (finding route after Review round 1 on PR #1110, head eee6fe3): the wait's outcome becomes observable and the guard requires a match (D2 key 4, D3), and D4/D6 follow the corrected AC4. Passages changed by that step are marked "round 2". Fourth Planning step (round 3, OR20 after two consecutive counting Review rounds, reviewed head d04f8d5ec9b2a34ff91724f3ff5c353dcb903405): the handshake is retained, but its outcome rule is made explicit for successful polls as well as misses; D2, D3, D5 and D6 below carry the round 3 changes before any Developer fix.
+Tags: [V] read in the code or the logs; [E] a scratch experiment run here (a clone of 23122a9 in a scratch directory, local macOS, Python 3.9, the real `matrix.py` driving only `tree_ends` against the scratch runner, runs one at a time on an otherwise idle machine); [A] a design choice.
+
+#### A116 D1 — Diagnosis: a race between pair 4's two sessions, in the test's setup
+
+**Mechanism.** [V] In `tree_ends`, pair 4 is the only pair whose setup depends on another session. `run_pair` starts both slots at once, in two threads, Claude first (`RUNTIMES = ("claude", "codex")`). The Claude session reports another model (`DRIFT`) and exits at once. Its end (one `ps` snapshot) and `disposition` give `profile-drift`, then `request_stop` and `Runner.stop_all`, which takes the stop time and sends SIGTERM to every child started before it. Nothing orders the Codex session's readiness before that.
+
+**Which actions race.** [V][E] Four actions were candidates: the stop signal, the `SIG_IGN` setup, the descendant registration and the setup check.
+- **The stopping side is one action:** the drift stop. `stop_all` takes the stop time under the Runner's lock and sends SIGTERM. It follows pair 4's Claude exit by about 15-20 ms locally (the Runner's 50 ms poll, the `ps` snapshot of the end, `disposition`).
+- **The protected side is two actions, both of pair 4's Codex slot:** its launch (`Popen` in `Runner.run`, under the same lock) and, in the session, `signal.signal(SIGTERM, SIG_IGN)`. Both must come before the stop.
+- **The descendant registration is not in the race.** Once `SIG_IGN` is set, the session survives the SIGTERM, starts its descendant and the record is written, however late: with the record delayed to about 190 ms after the stop, the arm passed 5 of 5.
+- **The setup check is not in the race.** The guard runs after `run` has ended, at least 10 s later. It only reports what the race left.
+
+Unmodified, the two sides finish 12-15 ms apart on an idle local machine (`SIG_IGN` at 57-70 ms after the Codex slot's launch call, the stop at 71-82 ms; 4 runs).
+
+**Outcomes when the stop wins.**
+- **H1a.** The Codex launch comes after the stop. `Runner.run` refuses it (amendment 6 R3: `attempt.started` stays None). There is no session, no observation and no record. The guard line appears.
+- **H1b.** The Codex session started but had not reached `signal.signal(SIGTERM, SIG_IGN)` (interpreter start, reading its plan from stdin). SIGTERM ends it before it forks the descendant, so there is no record. The guard line appears.
+- **H1c (new in this step, not seen on hosted CI).** [E] 2 of 5 runs with a 0.05 s launch delay. [V] the mechanism is read in `Runner._end`, not tested separately. The Codex launch falls between the `ps` snapshot of the Claude end and that end's reading of the Runner's children. `_end` reads a child that is not in its snapshot as "had exited at its snapshot" (`p.pid not in table`) and waits for that child's end, at most `DRAIN_SECONDS` (10 s). The Codex session set `SIG_IGN` and wrote its record, but the drift is decided only when the Codex session ends at its 6 s deadline. The arm then fails with assertions, not with the guard: "pair 4's Codex attempt ... is deadline, expected stopped" and "its wall time is 6063 ms". This is the Runner's code, outside this item's scope (see AC consistency).
+
+H1a and H1b are correct runner behavior (R3; a SIGTERM to a session that does not yet ignore it). The defect is the test's assumption that 12-15 ms of host time always fall one way. **Class: `test`** (the fixture's setup and the offline Adapter's session plan), not the runner. H1c is a separate observation about the Runner.
+
+**Evidence.**
+- [V] Both hosted failures list exactly `[1, 2, 3]`: only pair 4 is missing, the only pair with a cross-session dependency. The brief `process-group ; run-id ; profile-drift` shows the drift stop happened.
+- [E] The two-sided table. Each run drives `tree_ends` once (18-45 s). The delays are sleeps injected in the scratch clone only. "Setup line" is the guard line, byte for byte as in jobs 153736134581 and 153838881055 after the timestamp. "Other" is any other problem line. Every copy, the control included, also appends timestamps to a log at these points, which costs well under 1 ms per point.
+
+| Set | Protected side (pair 4 Codex) | Stopping side | Runs | Setup line | Other |
+|---|---|---|---|---|---|
+| Control | none | none | 5 | 1 | 0 |
+| P1 | 0.05 s before `SIG_IGN` | none | 5 | 4 | 0 |
+| P1 | 0.2 s before `SIG_IGN` | none | 5 | 5 | 0 |
+| P2 | 0.2 s after `SIG_IGN`, before the descendant and its record | none | 5 | 0 | 0 |
+| P3 | 0.05 s before the launch (Adapter) | none | 5 | 3 | 2 (H1c) |
+| P3 | 0.2 s before the launch | none | 5 | 5 | 0 |
+| S1 | 0.05 s before `SIG_IGN` | Claude session exits 0.5 s later | 5 | 0 | 0 |
+| S1 | 0.2 s before `SIG_IGN` | Claude session exits 0.5 s later | 5 | 0 | 0 |
+| S1 | 0.2 s before the launch | Claude session exits 0.5 s later | 5 | 0 | 0 |
+| S2 | 0.2 s before `SIG_IGN` | 0.5 s before `request_stop("profile-drift")` | 5 | 0 | 0 |
+| S2 | 0.2 s before the launch | 0.5 s before `request_stop("profile-drift")` | 5 | 0 | 0 |
+| X | 1.0 s before `SIG_IGN` | Claude session exits 0.5 s later | 3 | 3 | 0 |
+
+- [E] What the table shows. The protected side late alone: the line in 17 of 20 runs (P1, P3); the three others are one pass, where the stop itself came late in that run, and the two H1c runs. The stopping side late by more than the protected side: 0 of 25 (S1, S2), with every (a)-(d) assertion passing, so a later stop does not disturb the arm. The stopping side late by less than the protected side: 3 of 3 (X). So the order of the two sides decides, not the size of either delay, and no fixed sleep on the stopping side is a fix. The P1 run that passed at 0.05 s and the control run that failed with no delay show that the natural margin itself varies by tens of milliseconds between runs.
+- [E] The control failed once in 5 with no delay injected. The first failure seen locally was also 1 in 5 (issue #1105, fact 4). These are small samples; the rate on an idle local machine is not established beyond "it happens".
+- [E] The first Planning step's runs, kept for the record: a delay before `SIG_IGN` of 0.01 s passed and 0.025, 0.05, 0.15, 0.3 and 1.0 s failed, one run per value, and a launch delay gave the same line. Those runs delayed the protected side only. They showed that the hosted line can be produced; they did not show that the line stays away when the stopping side is late, nor how a single run varies.
+- [V] `test/run.sh` runs cases with min(cores, 4) workers. The hosted `macos-26-arm64` job runs the shard's cases side by side (job 153736134581: S1151 cpu 72.5 s in 218 s wall), so a slip of 15 ms under load is plausible. The one local failure (issue #1105, fact 4) came during a sequential D6 run under load.
+- **Limits.** All runs are local macOS, one machine. No hosted run was instrumented, so which of H1a and H1b the two hosted failures were is not known; D3's guard output will say. H1c's mechanism is read in the code and fits the timestamps of its two runs (the drift decided 6.13 s after the launch call); it was not isolated by its own experiment.
+
+**Other hypotheses, and why they rank lower.**
+
+| # | Hypothesis | Against it | What would revive it |
+|---|---|---|---|
+| H2 | Pair 4's record was written but not mapped (no Codex observation, or another `HOME`) | The observation is written by `on_start` synchronously after `Popen`. The same mapping works for pairs 1-3. | A failure where the observe directory holds 4 `descendant-*.json` files and the guard maps 3 |
+| H3 | The descendant could not write its record (fork, disk, directory) | The session waits for the record before it goes on. Pairs 1-3 wrote theirs in the same directory in the same run. | A failure whose pair-4 Codex receipt is `stopped` with a wall time of 9 s or more and no record |
+| H4 | A runner defect: an early group kill, a stop that misses or hits the wrong process | Pairs 1-3 and (t4) of the same Runner pass in the same run. Both outcomes of H1 are specified behavior. | A failure where pair 4's record exists and the Codex session was killed without a grace |
+| H5 | The hosted image itself | It also failed locally, and the injection reproduces it on a local Mac. The host only changes the timing. | None needed |
+| H6 | Another case killing processes by pattern | MG9 forbids it, and it would hit pairs other than 4 | A failure missing another pair |
+
+**What falsifies H1:** a setup failure in which pair 4's Codex session ran past its stop with `term_ignored` set (receipt `stopped`, wall time 9 s or more) and still left no record, or a failure missing a pair other than 4. D3's guard output tells these cases apart.
+
+#### A116 D2 — The fix: an explicit handshake, plus a start delay that keeps the hostile order present in every run
+
+[A] The stop must causally follow pair 4's Codex readiness. Waiting longer is not enough. Three offline-session keys, in the offline Adapter's reviewer plan (`seam.md` §3, QA's text):
+
+1. **`descendant.tag`** (string, optional): the descendant record also carries `tag`. The Codex plant already forwards its `descendant` dict whole (`eval-run-adapters.py`, `plan["descendant"] = dict(..., record_dir=...)`). So this needs a change in `eval-run-offline-session.py` only.
+2. **`await_descendant`** `{"tag": T, "seconds": S}`: right after its model event is written and flushed, the session polls `<observe_dir>` every 50 ms or less for a descendant record (the renamed final file `descendant-<pid>.json`, never the `.tmp`) whose `tag` is T. It waits at most S seconds, then goes on as before, whether or not the record appeared. The Adapter forwards it with `record_dir` set to the observe directory, as for `descendant`.
+3. **`start_delay_seconds`** N: the session sleeps N seconds right after reading its plan, before `ignore_term` and its model event. This is a fault injection: it widens the window in which a stop would find the session not yet ignoring SIGTERM, and it delays the readiness that the Claude session waits for.
+4. **The wait record** (round 2, part of `await_descendant`, no new plan key; round 3 acceptance rule below): when the wait ends, and before the session goes on, the waiting session writes `<observe_dir>/await-<pid>.json` (to a temporary name, then renamed) with `pid` (its own), `home` (its `HOME`), `tag` (the T it was given), `matched` (true only when a matching poll began and completed strictly before the monotonic deadline; false on expiry, including a successful poll completing at or after it) and `waited_ms`. The session decides `matched` once, never polls after observing expiry, and never revises the outcome during record publication. A wait record is neither an observation record nor a descendant record.
+
+The plants in `tree_ends` (`matrix.py`) become:
+- Pair 4 Codex: `{"descendant": {"fork": "single", "seconds": 120, "tag": "d4"}, "ignore_term": True, "sleep_seconds": 60, "start_delay_seconds": 0.5}`.
+- Pair 4 Claude: `dict(DRIFT, await_descendant={"tag": "d4", "seconds": 5})`.
+
+Pairs 1-3 are unchanged.
+
+```mermaid
+sequenceDiagram
+  participant R as run (Runner)
+  participant C as pair 4 Claude session
+  participant X as pair 4 Codex session
+  participant D as X's descendant
+  R->>C: launch
+  R->>X: launch
+  C->>R: model event (another model)
+  Note over X: start_delay 0.5 s, then SIG_IGN
+  X->>D: fork
+  D->>D: record descendant-pid.json, tag d4, term_ignored
+  C->>C: waits for the d4 record (at most 5 s)
+  C->>C: wait record await-pid.json, matched true or false
+  C->>R: exit
+  R->>R: profile-drift, stop_all: SIGTERM
+  Note over X,D: ignored; after the 10 s grace end_tree kills the tree
+```
+
+**Why the host's timing no longer decides.** [A] The Claude session cannot exit, so the drift stop cannot happen, until the Codex session's record exists. That record is written by the descendant after the session set `SIG_IGN` from its start, so it shows that both the launch (H1a) and the ignore (H1b) came first. The order is now enforced by the sessions, whatever the runner's speed or the host's load.
+
+**Checked against the two-sided evidence (D125).** [E] The handshake is the stopping-side delay of sets S1 and S2 in D1, made causal: there a fixed 0.5 s on the stopping side removed the line in 25 of 25 runs, and set X shows that a fixed delay fails again as soon as the protected side is later still. A wait for the record has no such crossover below its bound. The record is a sufficient sign of readiness and a late one: P2 shows that readiness is reached at `SIG_IGN`, before the record. Waiting for the record costs a few milliseconds and needs no new signal from the session. The handshake also takes H1c out of this arm, since pair 4's Claude end then starts long after the Codex child is in the process table. The design is kept as the first step wrote it; this step changes its evidence and its test evidence (D6), not its keys.
+
+The only bound left is a wait: at most 5 s in the session, inside the lab's 6 s deadline. The 5 s keeps the Claude session ending by itself, so the drift is decided as before; a deadline end would also give `profile-drift`, since `disposition` checks drift before the deadline. The bound now has to be lost by seconds, not by 25 ms.
+
+**An expired wait is always a setup problem (round 2, finding `handshake-timeout-can-pass`, class `design`, confirmed).** The second step claimed here that a lost bound "still reports a setup problem, never an assertion failure or a pass". At eee6fe3 that was false in one case. [V] The session's output is the same after a match and after an expiry, and the guard reads only the final state of the observe directory. If pair 4's Codex session has set `SIG_IGN` but its descendant publishes the record after the Claude wait expired, the stop is taken, the Codex session ignores it, the record appears during the 10 s grace, and the guard finds four records, `term_ignored` and `d4`. [E] One run on a scratch clone of eee6fe3 with the tagged descendant held 6.0 s before its rename (by construction the record is published about 6.6 s after the launch, the wait expires at about 5 s and the grace ends at about 15 s; the run was not instrumented): the arm exited 0 with no problem line. Such a run's assertions are still true of the runner, because a session that survived the stop did ignore it. The defect is that the handshake had failed without a trace: the order was again left to host timing, as in D1's set P2, and the design promised a diagnostic it did not give.
+
+[A] The fix is to make the outcome of the wait a fact the guard reads, not to change the bound (key 4 and D3). `matched` true is written by the Claude session before it exits, and the drift stop follows that exit. So a match shows that the tagged record, and with it the launch and `SIG_IGN`, came before the stop. A false or missing wait record is a setup problem whatever records appear later. The 5 s bound and the 0.5 s start delay stay as they are; a longer bound would only make the unobserved case rarer.
+
+**OR20 redesign decision (round 3): change the outcome contract, retain the handshake and its owner.** [V][A] The two handshake findings share a design cause: the proof of acceptance was incomplete. Round 1 inferred successful waiting from eventual readiness, losing the wait's history. Round 2 recorded that history, but left "the poll that ended the wait" without an explicit ordering of the deadline check and a successful observation. At d04f8d5 the loop tests the clock only after a miss, so an oversleep or a slow successful poll can certify an out-of-budget observation. Atomic publication faithfully preserves that incorrect decision. The separate round-1 AC4 spec/evidence finding is independent and resolved; it does not call for a handshake redesign. The round-2 finding remains class `code` against D2's existing before-bound requirement, while this OR20 step strengthens the design so its implementation and proof cover both exits.
+
+**Acceptance cutoff (round 3).** [A] `await_descendant` is the Module that owns the decision and the record. For the committed finite five-second budget, take one `start = time.monotonic()` and one deadline `end = start + seconds`. Begin pending, with no presumed match. Before each poll, read the same monotonic clock: at or after `end`, expire without polling. Otherwise poll once, retaining its candidate result, and immediately read that clock again. At or after `end`, expire regardless of the candidate result. Only a true candidate whose poll began and completed strictly before `end` becomes matched. A miss completed before `end` stays pending and sleeps for the lesser of 50 ms and the remaining budget; the next iteration checks time again before polling. Both matched and expired are terminal: write the existing record once by temporary file and rename, then continue the session as before. No extra poll, renewed budget, retry or later file can turn expiry into a match.
+
+This is an acceptance cutoff, not a promise of scheduler preemption: a process or file read may resume late, and publication may occur later still. A poll begun before the deadline but completed at exactly 5.000 s or later is conservatively rejected even if the file existed earlier. A poll completed at 4.999 s may match even if writing its wait record is delayed past 5 s. `waited_ms` remains elapsed-time diagnostic data, rounded to integer milliseconds as before; neither it nor file modification times decide acceptance. The 5 s budget, 0.5 s start delay, record fields and stream/exit behavior do not change.
+
+**Ownership and alternatives (round 3).** [A] The existing Interface at the offline-session Seam gains precision, not another plan key, clock field or Adapter. Keeping observation, time comparison and the immutable decision in one Module gives Locality; the guard consumes that decision. Deleting the waiter would spread those responsibilities into its caller and the guard, so it earns its Depth and Leverage. A second timing implementation has no second Adapter to justify a new Seam. A guard-side comparison of truncated `waited_ms` would reject some timely decisions published late and duplicate the clock policy; absolute observation times would add record fields and another validation path without improving this trusted fixture's proof. Keep D3's guard, and test the waiter's terminal decision directly.
+
+`start_delay_seconds: 0.5` is 20 times the measured margin. It makes the hostile order happen in every run, so a regression of the handshake (an Adapter that drops `await_descendant`, a session that waits for the wrong file) fails S1151 every time, not one run in five. It is no sleep-to-wait: the test passes whatever the delay is, up to the wait bound.
+
+**Where it lives.** It lives in the test double, not in the runner. Changes go to `test/behavior/eval-run-offline-session.py` (keys 1-4; key 4 inside `await_descendant`) and to `OfflineAdapter.launch` in `test/behavior/eval-run-adapters.py`: forward `start_delay_seconds` and `await_descendant`, the latter with `record_dir`, next to the existing `descendant` forwarding (about lines 698-704). `Runner`, `stop_all`, `end_tree`, `merge-risk-run` and `eval-run-core.py` are unchanged; #1096 AC1's requirements on the runner are unchanged.
+
+**Rejected.**
+- A longer sleep in pair 4's Claude plant (`sleep_seconds: 3`). It is fixture-only, but it widens a race and does not remove it: D1's set X failed 3 of 3 with a 0.5 s stopping-side sleep once the protected side was 1.0 s late.
+- A retry of the arm. It hides the setup failure and spends another 30 s.
+- A weaker guard (three records, or no `term_ignored` check). (d) would then pass without proving the stop's grace.
+- (round 2) A longer wait bound as the answer to an expired wait. It leaves the expired case unobserved.
+- (round 2) Accepting the pass after an expiry because the assertions still hold. D2's claim and S1151's "never a pass" would then be untrue, and a failing handshake would go unseen until it produced the `[1, 2, 3]` line again.
+- (round 2) The guard comparing times (the record's modification time against the stop's ledger time). Two clocks and a file system's time resolution would decide; the waiting session already knows the answer.
+- (round 2) Signalling an expiry through the Claude session's stream or exit status. It changes the receipt and the kept stream of the drift attempt, which other assertions and S1095 (b) read.
+- A test-sent SIGTERM after the record appears (an operator stop). It needs the drift plant removed, so it changes (d)'s premise (S1095 (b)'s drift stop) and S1151's text more than the defect warrants.
+- Holding the session through the runner-process `HOLD_HOOK`. It couples the fix to `Popen` internals in the runner's process, and holding the stream risks losing the model event the drift needs.
+
+#### A116 D3 — The guard says which pair and why (AC3)
+
+[A] (round 3) The existing guard needs no new time comparison or record field. Its literal `matched` true now certifies D2's complete poll within the bound. A rejected late match therefore takes the existing expired-wait setup path even with all four descendant records present. The prefix `setup S1151 (a)-(d): ` and all (a)-(d) assertions remain byte-identical.
+
+[A] The guard condition becomes: records for pairs exactly 1-4, pair 4's record has `term_ignored` true and `tag` `"d4"`, and (round 2) pair 4's Claude session left a wait record with `tag` `"d4"` and `matched` true. The wait record is mapped to pair 4's Claude session by its `home`, the `HOME` of the reviewer observation whose `session_dir` ends `/pairs/<blind>/claude/a1`, as the descendant records are mapped by the Codex one. No such record, more than one, or `matched` not true: the guard fires. The message keeps its prefix `setup S1151 (a)-(d): ` unchanged, because AC1's watch searches for it. Then, for each pair 1-4 without a record, and for pair 4 always, it prints:
+- whether that pair's Codex session started (a reviewer observation whose `session_dir` ends `/pairs/<blind>/codex/a1`), with its pid;
+- its Codex receipt from `<run-dir>/evidence/ledger.jsonl` (`run_dir_ledger`), with `disposition` and `wall_ms`, or "no receipt";
+- for pair 4, the Claude receipt's `disposition` and `wall_ms` (whether it waited), and the record's `term_ignored` and `tag`;
+- (round 2) for pair 4, the wait: `matched` with `waited_ms`, `expired` with `waited_ms`, or "no wait record";
+- the number of `descendant-*.json` files in the observe directory, and the run's `stop` ledger reason(s).
+
+These separate H1a (no observation, no receipt), H1b (observation, receipt `stopped` with a short wall), H2 (4 files, 3 mapped) and H3 (`stopped` with a long wall, no record). (round 2) They also name the late publication: four records, pair 4's with `term_ignored` and `d4`, and the wait `expired`. The message's fixed text names the wait as a third possible reason, after the prefix. The guard code is QA's, in `tree_ends` (the `problem("setup %s: ...")` call, about lines 6310-6314).
+
+#### A116 D4 — S1151 still catches every counterexample (AC4)
+
+[A] Every assertion after the guard is unchanged. Only the plants and the guard change. The handshake orders two sessions and does not depend on the runner, so each counterexample runner still reaches the assertions, with all four records and a matched wait. (round 2) AC4 as corrected by Product (issue #1105, comment 7804870977) names the detecting arm per counterexample; this table follows it.
+
+| # | Counterexample runner | Detecting arm and assertion | Run that shows it |
+|---|---|---|---|
+| 1 | Waits for pipe EOF (`communicate`) | (a)-(d), disposition: pair 1's descendant holds its pipes for 120 s, so pair 1 is `deadline`, expected `returned` | arm (a)-(d) alone |
+| 2 | Tree end by the child's pid only | (a)-(d), `left`: the descendants of (a), (b) and (c) still run after `run` ended | arm (a)-(d) alone |
+| 3 | Kills at once with no grace | (a)-(d), R3: pair 4's wall time is under 9,000 ms | arm (a)-(d) alone |
+| 4 | Never escalates to SIGKILL | (a)-(d), R3: pair 4's wall time is 50,000 ms or more, or `left` | arm (a)-(d) alone |
+| 5 | Process-group line printed by `run` only | (e), the process-group header of `preflight`, `author` or `grade`. (a)-(d) cannot detect it: its operation is `run`, which keeps its header | the whole case |
+| 6 | Cleanup by name or pattern | the `pgid` and `left` assertions, in whichever arm fails | the whole case |
+
+For 1-4 pair 4 is still stopped only after its record exists and the wait matched, so none of them can end in the setup line.
+
+**On 6 (round 2; this narrows the second step's claim that `pgid` and `left` catch it).** [V] In (a)-(d), `pgid` checks the group the descendants ran in, which is a property of the launch, and `left` checks that no recorded descendant still runs. A cleanup that selects processes by name or pattern and happens to end the same recorded descendants satisfies both. Whether some arm of the whole case fails for such a runner is therefore not known from reading; the run decides, and AC4 says what follows from each result. #1105 changes neither assertion and adds no check for 6.
+
+#### A116 D4a — AC4 evidence at the PR head (round 2)
+
+[A] One comment, on #1105 or PR #1110, holds the evidence for all six. It is valid for one head: a later commit on the PR needs the runs again (the Developer's runs 5i-5iv at eee6fe3 do not carry over). Per counterexample it gives the head SHA, the mutation (as a diff of the scratch copy's runner), the command, the exit status, the failing assertion line and the count of `setup S1151 (a)-(d)` lines, which must be 0.
+- **1-4:** one run each of the single-arm driver (`own_arm(tree_ends, <runner>)`) in a scratch copy of the head.
+- **5 and 6:** one run each of `bash test/cases/s1151_mrr_session_process_tree.sh` in a scratch copy of the head with the mutated runner, the whole case. The arm that fails is named from the output.
+- **Rule for 6.** If the whole case on the head fails no S1151 assertion for the by-name runner, the same mutation is run, whole case, on the merge base with `main` (`git merge-base origin/main <head>`). Fails there and passes on the head: #1105 lost the check, AC4 is not met, and the item goes back to analysis. Passes on both: the gap is older than #1105. Both runs go in the same comment, the gap gets its own issue (the orchestrator files it; the maintainer decides its priority), and AC4 is met for 6 by that record. A red on the head needs no merge-base run.
+- **The by-name mutation** replaces how the runner selects the processes its tree end signals, the session child excepted, by a match on the process's command line (the offline session's script path), leaving the group and descent out of the selection. QA writes the six mutations down in its report so that the Developer's runs and a Reviewer's reading use the same ones.
+- The old red commits 3e9098d and ee51207 are no evidence: they cannot carry the new seam keys.
+
+#### A116 D5 — Scope after PR #1099 (AC5)
+
+[V] PR #1099 (#1098) is merged at be5a220 and this item starts from it, so there is no merge order left to manage. What stays out of scope is its arms and its text:
+- `matrix.py`: only the `tree_ends` plants (about lines 6285-6291) and the guard (about lines 6310-6314) change. (round 2, scope stated explicitly) The guard includes its state helper `tree_ends_state` and one reader for wait records next to `descendant_records`, called by the guard only; the plants do not change in round 2. The `tree_ends` docstring (#1099's E3 wording) is not edited; the handshake is explained in a comment above `plants`. No line of (g), (g1), (g2), (g3), (t10), (t11), (f), (e) or (H)/(t1)-(t9) changes, nor `runner_tree_1096.py`.
+- `seam.md`: only §3, next to the `descendant` and `ignore_term` keys (about lines 317-330). (round 2) The `await_descendant` entry gains the wait record; no other entry changes.
+- `eval-run-adapters.py`: only `OfflineAdapter.launch`, never `Runner`; round 2 needs no change there (`record_dir` is already forwarded). `eval-run-offline-session.py`: keys D2 1-4 only; round 2 touches `await_descendant` and its call, nothing else. `merge-risk-run` and `eval-run-core.py`: unchanged.
+- `TEST-SCENARIOS.md` S1151: QA changes only the "Given (a)-(d)" bullet and adds at most one bullet directly after it (the handshake, the start delay, the guard's tag condition and this item's red-before-green). The heading and the other bullets, #1099's text included, stay. (round 2) The same two bullets take the wait record and the matched-wait condition; S1151's counterexample list may name the detecting arm per runner as AC4 does, and that is the only other S1151 text QA may touch.
+- `test/cases/s1151_mrr_session_process_tree.sh`: unchanged.
+- No assertion of (a)-(d) changes; every other case keeps its result (the offline session behaves byte-identically for a plan without the new keys: a session without `await_descendant` writes no wait record).
+- (round 2) The two deferred low findings of Review round 1 (`await-descendant-matches-non-pid-name`, `await-descendant-invalid-plan`) concern `tagged_record` and the wait's input checks. Round 2 keeps that code and does not design for them; they stay deferred (OR40).
+- (round 3) Developer changes only `await_descendant`'s outcome selection and its explanatory docstring in `eval-run-offline-session.py`. QA clarifies only the `await_descendant` entry in `seam.md` §3 and the existing two S1151 (a)-(d) Given bullets, and retains the deterministic regression driver with its report. No new plan key, permanent test arm or runner edit is needed. The three deferred code lows (`await-descendant-matches-non-pid-name`, `await-descendant-invalid-plan`, `setup-wait-diagnostic-overstates-pipe-state`) remain deferred: their filename predicate, input handling and diagnostic text remain in place; this redesign removes none of their code.
+
+#### A116 D6 — Work split and evidence
+
+1. **QA (Test).**
+   - Write `seam.md` §3 `descendant.tag`, `await_descendant` and `start_delay_seconds`.
+   - In `tree_ends`, write the D2 plants and the D3 guard.
+   - Change the S1151 text per D5.
+   - Red at QA's commit, deterministic: the offline session writes no `tag` and the Adapter does not forward the keys, so the guard reports `setup S1151 (a)-(d)`, naming pair 4's record as without tag `d4`, in every run. This red shows the missing handshake, not the race: the 0.5 s start delay is not applied yet. The race itself is shown red and green by item 3's two-sided run sets, which QA logs before the Developer starts (the reproduction) and after the fix (the regression proof).
+   - QA also records the race reproduction (item 3).
+2. **Developer (Implementation).**
+   - Change `test/behavior/eval-run-offline-session.py` (D2 keys 1-3; a plan without them behaves byte-identically as before) and `OfflineAdapter.launch` in `test/behavior/eval-run-adapters.py` (forward the two keys). Nothing else.
+   - Checks (OR48(2)): these files are the offline Adapter of all 17 MRR cases, so the affected checks are `bash test/cases/s1085_*.sh` through `s1099_*.sh` and `s1151_*.sh`, `s1152_*.sh` (17 cases). S1151, S1152 and S1095 run first, because they plant `descendant`, `ignore_term` or a drift stop. Also `./check --no-tests` (D6).
+   - Not the full suite.
+3. **Behavior evidence (OR48(1)) and reproduction, two-sided.** A delay on one side alone is half a proof (the maintainer's counter-test, D125). Each proof below therefore has a run set in which the protected side is late and the setup line appears, a run set in which the stopping side is later still and the line does not appear, and a control. Every value gets 5 runs, one at a time, in a scratch copy (OR38), with the single-arm driver. No parallel runs and no load generator.
+   - **Race reproduction before the fix** (diagnose-bug step 1; QA repeats D1's table on the WIP head and logs injection point, delay, runs and setup-line count). Four sets on a scratch copy of the head without the fix:
+     - control, no delay: the count is logged, whatever it is (D1 measured 1 in 5);
+     - protected side alone, 0.2 s before `SIG_IGN` in pair 4's Codex session: the setup line in 5 of 5;
+     - the same 0.2 s, plus 0.5 s on the stopping side (pair 4's Claude session sleeps before it exits): the setup line in 0 of 5 and no other problem;
+     - 0.2 s after `SIG_IGN` and before the descendant starts: 0 of 5 (the record is not in the race).
+   - **Regression proof at the fix head** (step 3). The committed test carries the protected-side delay itself (`start_delay_seconds: 0.5`). Four sets:
+     - the fix head as committed (the stopping side waits by the handshake): 0 of 5;
+     - handshake mutant, `await_descendant` not forwarded, start delay kept (the protected side late, the stopping side not waiting): the setup line in 5 of 5;
+     - the fix head with the start delay raised to 2.0 s in the scratch plant: 0 of 5. The stopping side waits as long as the protected side needs, so no fixed margin decides;
+     - the fix head with the start delay raised to 6.0 s, past the 5 s wait bound, 2 runs: the setup line with D3's state lines, never a pass and never an (a)-(d) assertion failure.
+   - **AC4 mutants.** One run each of the counterexample runners of D4, each red with an (a)-(d) assertion (or (e) for the process-group line), never with the setup line.
+
+   For the single-arm runs, a driver that runs `own_arm(tree_ends, <runner>)` takes about 30 s, against about 110 s for the whole case.
+
+   (round 2) The **AC4 mutants** line above is replaced by D4a: six runs at the PR head, the whole case for 5 and 6, the merge-base rule for 6, one evidence comment.
+3a. **Round 2 work split (finding route for `handshake-timeout-can-pass`, order QA, Developer, fresh Reviewer).**
+   - **QA.** `seam.md` §3: the wait record in the `await_descendant` entry (D2 key 4). `matrix.py`: the D3 guard condition, its message and state line, and the wait-record reader. S1151 text per D5. The six AC4 mutations written down (D4a). Red at QA's commit, deterministic: the session writes no wait record, so every run ends in the setup line with "no wait record". This red shows the missing record, not the late publication.
+   - **Falsifying check for the finding (QA's, a scratch run set as the other proofs of item 3; OR38, runs one at a time).** The injection, in the scratch copy's `eval-run-offline-session.py` only: the descendant sleeps 6.0 s before it renames its record when its spec carries a `tag`. Pair 4's Codex session then ignores SIGTERM from about 0.5 s, the Claude wait expires at about 5 s, the stop is taken, and the record is published at about 6.6 s, inside the grace that ends at about 15 s. Required results, 2 runs each: at eee6fe3 the arm exits 0 with no problem line (the defect; one such run is recorded in D2); at the round-2 fix head the arm exits nonzero, prints the `setup S1151 (a)-(d): ` line and no (a)-(d) assertion line, and the state shows four descendant files, pair 4's record with `term_ignored` true and tag `d4`, and the wait `expired`.
+   - **Developer.** In `eval-run-offline-session.py`, `await_descendant` writes the wait record as key 4 says; nothing else, and a plan without `await_descendant` stays byte-identical. Checks (OR48(2)) as in item 2: the 17 MRR cases, S1151, S1152 and S1095 first, and `./check --no-tests`.
+   - **Behavior evidence at the round-2 fix head (OR48(1)).** The four regression sets of item 3 again (as committed 0 of 5; `await_descendant` not forwarded 5 of 5, now with "no wait record"; start delay 2.0 s 0 of 5; start delay 6.0 s the setup line in 2 of 2, now with the wait `expired`), the held-publication set above, and the AC4 evidence comment of D4a.
+   - A committed arm for the late publication was weighed and left out: it needs a fourth plan key that holds a record back and a second lab run of about 35 s in a case that already takes about 110 s, for a path that the deterministic red and the scratch set cover. Revisit if the guard's matched-wait condition is ever changed.
+3b. **Round 3 work split (OR20, then QA, Developer, fresh Reviewer).**
+   - **QA's deterministic red.** Load the actual offline-session Module without calling `main` and replace only its local `time` reference with a controlled monotonic clock and sleep, retaining the actual file reader, wait function and atomic record writer. Use a fresh directory per schedule, a valid PID-named descendant record and tag `d4`, with the plan budget exactly 5. No real sleeps or scheduling probabilities. First poll misses at logical 4.980 s; the capped sleep is requested, the fake sleep publishes by rename at 5.010 s and resumes the waiter at 5.020 s. The tag is absent through 5.000 s and present before the first possible post-deadline poll. Require the actual emitted wait record to have literal `matched=false`; at d04f8d5 it has true and about 5020 ms, so the test is red for this finding rather than for a missing tag or record. Retain the driver, exact command, clock/poll trace and output in QA's report so it is repeatable at the fix head.
+   - **Other deterministic schedules in that driver.** A poll begun at 4.980 s returns a match at 5.020 s: false. A successful poll completes exactly at 5.000 s: false. A successful poll completes at 4.999 s: true, including when record publication is then delayed past 5 s. No match through the cutoff: false. Assert no new poll begins once expiry has been observed, and no wait record is rewritten. These independent controls catch a pre-poll-only fix, a post-poll-only fix that still polls after expiry, an inclusive cutoff and rejection based on record-write time. Use integer ticks in the fake clock to avoid accumulated sleep-rounding error. The test owns expectations, never an alternate waiter.
+   - **QA's arm check for the Reviewer's falsifying condition.** In a scratch copy, drive the unchanged real `own_arm(tree_ends, <runner>)`. Instrument only pair 4's Claude wait with the controlled clock above, and hold the tagged descendant's final rename behind a bounded pipe/file barrier. On the first miss at logical 4.980 s, the fake sleep releases the publisher and waits for its rename acknowledgement before returning at 5.020 s; this orders publication after the cutoff and before any next poll without a wall-time guess. Wait for the publisher to be ready before advancing the logical schedule. Leave other sessions and all runner clocks real. With all four records eventually present and pair 4's `term_ignored` true and tag `d4`, require the actual wait record false, arm nonzero, exactly one `setup S1151 (a)-(d): ` line with `expired`, and zero (a)-(d) assertion lines. At d04f8d5 the same injection must expose true and the accepted setup. Run a corresponding timely-match control with all setup conditions satisfied: matched true and arm exit 0. Barriers have real watchdogs; a watchdog failure is an invalid probe, never the expected red. Retain injections and evidence; no new public plan key or name/pattern signalling.
+   - **Developer.** Implement D2's pending/matched/expired decision in the existing waiter: pre-poll cutoff, candidate read, post-poll cutoff with expiry precedence, then match or capped sleep. Keep the existing record writer and fields, reader predicate, plan handling and call ordering. Do not repair the deferred lows. Re-run QA's unchanged deterministic driver and scratch arm schedules on the exact committed fix head; require every expected result, not just S1151 green.
+   - **Checks and evidence.** The 17 affected MRR cases and `./check --no-tests` remain the OR48(2) checks (item 2), no full suite. OR48(1) retains item 3a's head-specific regression and held-publication sets and adds the deterministic deadline schedules and arm controls above. D4a's AC4 evidence remains required at the new head; D127's one-time by-name mutation permission was already used and grants no repeat. The orchestrator must obtain a fresh maintainer decision before any further by-name mutation run, or leave that evidence blocked. This Architect session runs scratch probes and the static gate only, not these downstream case runs.
+4. **AC2 (heavy, night window MG10, under the orchestrator's lock).** The case command at the PR head, at least 10 times idle and at least 10 times under QA's CPU load, the load started and ended by its own pid or group (MG9).
+
+#### A116 AC consistency
+
+[A] None of AC1-AC6 is contradicted. Two precisions, recommendations for Product rather than amendments:
+- **AC4** (round 2): consistent as corrected by Product on 2026-12-17 (comment 7804870977). D4 and D4a follow it; the second step's proposed wording is taken up there and is no longer open. D4 narrows nothing in AC4; it withdraws this record's own earlier claim that `pgid` and `left` surely catch a by-name cleanup and leaves that to AC4's run and merge-base rule.
+- **AC3** "if the guard does fire, its output says which of the pairs 1-4 lacked a record": D3 also prints the launch and receipt state, which it needs to tell H1a, H1b, H2 and H3 apart. This is within AC3's "enough of the run state".
+- **AC3 and AC1** (round 2): a run whose wait expired but whose record still appeared passed at eee6fe3 and now ends in the setup line. That is the behavior D2 had promised and S1151's "never a pass" states, and it is a setup problem in AC3's sense (the handshake did not hold). It also means the 5 s bound, lost on a host that stalls pair 4 for more than about 4.5 s, counts as a failure in AC1's watch where before it could pass unseen. No AC text changes.
+- **AC1-AC6** (round 3): none is contradicted or narrowed. Successful polls at or after the acceptance cutoff now follow the same setup-failure rule already promised for expiry. No bound, watch rule, assertion or diagnostic prefix is relaxed; real scheduling/poll overruns can still make setup fail and count in AC1. This design does not claim hard real-time completion on every host.
+
+**Outside this item's scope, for the maintainer (issue #1105, Scope).** [E][V] H1c (D1) is in `Runner._end` (`eval-run-adapters.py`), which this item does not change: a child launched between an end's snapshot and that end's reading of the Runner's children is taken for one that had exited, and the end waits for it, at most `DRAIN_SECONDS`. In a run it delays that end, and here the drift stop, by up to 10 s; it kills nothing and loses no count in the two runs seen. It is not the cause of the hosted failures, whose line is the guard's. Recommended: its own issue, class `code`, with a test that starts a child between the snapshot and the read. Not resolved here.
+
+#### A116 Violated when, Revisit when
+
+- **Violated when:** pair 4's drift stop can happen before its Codex record exists without the arm ending in the setup line; a run whose wait expired, or left no wait record, passes or fails an (a)-(d) assertion; the guard's prefix changes; any (a)-(d) assertion, (e)-(g3) or (H)/(t*) arm changes; the runner changes for this item; a plan without the new keys behaves differently in the offline session.
+- **Violated when (round 3):** a matching poll begins or completes at or after the monotonic deadline and still records true; a pre-deadline match is rejected solely because its wait-record publication is late; an expired wait polls again or changes its decision after publication.
+- **Revisit when:** a `setup S1151 (a)-(d)` line appears after the fix (AC1's watch). Read D3's state lines against the H1-H3 table first. A failure whose state shows the Codex session ready before the stop falsifies H1 and reopens D1. Also revisit when (a)-(d) fails with "pair 4's Codex attempt ... is deadline, expected stopped" after the fix: that is H1c's signature, which the handshake should have removed from this arm.

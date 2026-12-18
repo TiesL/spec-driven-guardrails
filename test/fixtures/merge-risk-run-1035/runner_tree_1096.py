@@ -49,6 +49,20 @@ go file and exits; "none" forks nothing.
        BOUND_SLACK s of its release, while Q is still held; no orphan P's snapshots found runs at P's return; the two
        `processes.ended` sum to exactly 1.
 Without a child, an orphan's pid file, or an exited child before the release, these arms report a setup problem.
+
+(t10)-(t11), #1098 AC2 (note 3 E2: the exit sweep reports, it never replaces the outcome): `R.main` runs a stub
+operation put in `R.HANDLERS["run"]`, with `ADP._snapshot` wrapped so that only the exit sweep's reads, after the
+operation's own end, are faulted (seam.md section 7.1.3). The harness is a session leader (matrix.py starts it in a new
+session), so the stub's group lead starts no process; otherwise the arms report a setup problem and do not run.
+  (t10) the sweep's read raises OSError. For an operation that returns its status, raises Ended, refuses, or fails with
+       its own exception: main returns the operation's own status, and the output is its own lines, then
+       `exit-sweep-failed type=OSError`, then its own `refused reason=harness-refusal` or `internal-error
+       type=HarnessFault` if it has one.
+  (t11) a real double-forked orphan in the harness's group is the sweep's stray, and the sweep's reads keep listing it
+       as running after its SIGKILL: main returns the operation's own status, and the output is its own lines, then
+       `exit-sweep-left count=1`. The sweep still ends the orphan.
+Without the stub reaching its end, its own read succeeding, a faulted sweep read, or (t11)'s orphan listed as running
+at the sweep's first read, these arms report a setup problem.
 """
 
 import contextlib
@@ -719,6 +733,190 @@ def ends_ordered(R, base, bound):
                "(processes.ended %s %s, %s %s; expected 1 and 0)" % (arm, q, q, q, got.get(q), p, got.get(p)))
 
 
+# --------------------------------------------- note 3 E2: the exit sweep reports, (t10) and (t11)
+
+SWEEP_STATUS = 6     # the stub operation's own status; no code of the runner's (seam.md section 2) uses it
+ORPHAN = r'''
+import json, os, sys, time
+if os.fork() == 0:
+    null = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(null, fd)
+    os.close(null)
+    tmp = sys.argv[1] + ".tmp"
+    with open(tmp, "w") as stream:
+        stream.write(json.dumps({"pid": os.getpid(), "pgid": os.getpgrp()}))
+    os.rename(tmp, sys.argv[1])
+    time.sleep(60)
+os._exit(0)
+'''
+
+
+class HarnessFault(Exception):
+    """The stub operation's own failure in (t10) `failed`."""
+
+
+class SweepSeam(object):
+    """(t10) and (t11)'s seams (seam.md section 7.1.3): `R.HANDLERS["run"]`, the table `main` dispatches from,
+    replaced by a stub operation for one `R.main(["merge-risk-run", "run"])`, and `ADP._snapshot` wrapped for that
+    call. The stub leads the process group (`CORE.lead_process_group`, which prints `process-group`), prints
+    `harness-step variant=<v>`, reads the process table once through the wrapper (the operation's own read), marks
+    its end (`done`) and then returns SWEEP_STATUS (`return`), raises `Ended(SWEEP_STATUS)` (`ended`),
+    `Refused("harness-refusal", SWEEP_STATUS)` (`refused`) or HarnessFault (`failed`). Every read before `done` is
+    the real one; every read after it, the exit sweep's, is faulted: with `fail` it raises OSError, as `_snapshot`
+    does when `ps` fails; with `left` it returns the real table with `orphan` listed as running (ppid 1, this
+    harness's group, not a zombie), whatever the real table says."""
+
+    def __init__(self, R, variant, mode, orphan=None):
+        self.R, self.variant, self.mode, self.orphan = R, variant, mode, orphan
+        self.real = R.ADP._snapshot
+        self.done = False
+        self.own_read = None
+        self.faulted = 0
+        self.listed = None
+
+    def snapshot(self, *args, **kwargs):
+        if not self.done:
+            return self.real(*args, **kwargs)
+        self.faulted += 1
+        if self.mode == "fail":
+            raise OSError("ps")
+        table = dict(self.real(*args, **kwargs))
+        if self.listed is None:
+            entry = table.get(self.orphan)
+            self.listed = bool(entry) and not entry[2]
+        table[self.orphan] = (1, os.getpgrp(), False)
+        return table
+
+    def handler(self, _args):
+        CORE = self.R.CORE
+        CORE.lead_process_group()
+        CORE.emit("harness-step", variant=self.variant)
+        try:
+            self.own_read = isinstance(self.R.ADP._snapshot(), dict)
+        except Exception:
+            self.own_read = False
+        self.done = True
+        if self.variant == "ended":
+            raise CORE.Ended(SWEEP_STATUS)
+        if self.variant == "refused":
+            raise CORE.Refused("harness-refusal", SWEEP_STATUS)
+        if self.variant == "failed":
+            raise HarnessFault()
+        return SWEEP_STATUS
+
+    def call(self):
+        """R.main for the stub; returns (status, output lines, what main raised or None)."""
+        handlers = self.R.HANDLERS
+        old_handler, old_hook = handlers.get("run"), threading.excepthook
+        handlers["run"] = self.handler
+        self.R.ADP._snapshot = self.snapshot
+        buf = io.StringIO()
+        status = raised = None
+        try:
+            with contextlib.redirect_stdout(buf):
+                try:
+                    status = self.R.main(["merge-risk-run", "run"])
+                except BaseException as exc:  # reported by the arm
+                    raised = exc
+        finally:
+            handlers["run"] = old_handler
+            self.R.ADP._snapshot = self.real
+            threading.excepthook = old_hook
+        return status, buf.getvalue().splitlines(), raised
+
+
+def sweep_seam_ready(R, arm):
+    """The seams and the precondition of (t10) and (t11): the harness is a session leader, so the stub's group lead
+    takes no new group and starts no process (note 3 E1 cases 1 and 2), and the runner has HANDLERS["run"], main
+    and ADP._snapshot."""
+    if not snapshot_seam(R, arm):
+        return False
+    if not (isinstance(getattr(R, "HANDLERS", None), dict) and "run" in R.HANDLERS and callable(getattr(R, "main", None))):
+        problem("setup %s: the runner has no HANDLERS[\"run\"] or no main, the operation table the arm replaces "
+                "(seam.md section 7.1.3)" % arm)
+        return False
+    if os.getsid(0) != os.getpid():
+        problem("setup %s: the harness is not a session leader (session %d, pid %d), so the stub's group lead could "
+                "start a new group; the arm did not run" % (arm, os.getsid(0), os.getpid()))
+        return False
+    return True
+
+
+def sweep_reports(R, base):
+    """(t10) #1098 AC2 (note 3 E2): the exit sweep's table read fails (OSError) only after the operation's own end.
+    For each variant, main returns the operation's own status, and its output is the operation's own lines, then
+    `exit-sweep-failed type=OSError`, then the operation's own `refused` or `internal-error` line if it has one."""
+    if not sweep_seam_ready(R, "(t10)"):
+        return
+    teardown()
+    pg, esf = "process-group id=%d" % os.getpid(), "exit-sweep-failed type=OSError"
+    want = {"return": ([], SWEEP_STATUS), "ended": ([], SWEEP_STATUS),
+            "refused": (["refused reason=harness-refusal"], SWEEP_STATUS),
+            "failed": (["internal-error type=HarnessFault"], R.CORE.EXIT_INTERNAL)}
+    for variant in ("return", "ended", "refused", "failed"):
+        arm = "(t10) %s" % variant
+        seam = SweepSeam(R, variant, "fail")
+        status, lines, raised = seam.call()
+        if raised is not None:
+            problem("#1098 AC2 %s: main raised %s instead of returning a status" % (arm, type(raised).__name__))
+            continue
+        if not (seam.done and seam.own_read and seam.faulted):
+            problem("setup %s: the stub operation did not reach its end (%s), its own table read failed (%s), or the "
+                    "exit sweep never read the process table (faulted reads: %d), so no fault hit the exit sweep alone"
+                    % (arm, seam.done, seam.own_read, seam.faulted))
+            continue
+        tail, own_status = want[variant]
+        expected = [pg, "harness-step variant=%s" % variant, esf] + tail
+        expect(status == own_status and lines == expected,
+               "#1098 AC2 %s (note 3 E2): with the exit sweep's process-table read failing (OSError) after the "
+               "operation's own end, main returned %s and printed [%s]; expected the operation's own status %s and "
+               "[%s]" % (arm, status, " | ".join(lines), own_status, " | ".join(expected)))
+
+
+def sweep_left(R, base):
+    """(t11) #1098 AC2 (note 3 E2): a real double-forked orphan is a stray of the harness's group at the exit sweep,
+    and the sweep's table reads keep listing it as running after the sweep's SIGKILL. main returns the operation's
+    own status, and its output is the operation's own lines, then `exit-sweep-left count=1`."""
+    arm = "(t11)"
+    if not sweep_seam_ready(R, arm):
+        return
+    teardown()
+    pidfile = j(base, "t11", "orphan.json")
+    os.makedirs(os.path.dirname(pidfile))
+    subprocess.run([sys.executable, "-I", "-c", ORPHAN, pidfile], stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    rec = None
+    if wait_for(lambda: os.path.exists(pidfile), 5):
+        with open(pidfile) as stream:
+            rec = json.load(stream)
+        STARTED.append(rec["pid"])
+    if not (isinstance(rec, dict) and rec.get("pgid") == os.getpgrp() and alive(rec["pid"])):
+        problem("setup %s: no orphan of the harness's own group ran before the operation (record: %s)"
+                % (arm, json.dumps(rec, sort_keys=True)))
+        teardown()
+        return
+    seam = SweepSeam(R, "t11", "left", orphan=rec["pid"])
+    status, lines, raised = seam.call()
+    still = still_alive([rec["pid"]])
+    teardown()
+    if raised is not None:
+        problem("#1098 AC2 %s: main raised %s instead of returning a status" % (arm, type(raised).__name__))
+        return
+    if not (seam.done and seam.own_read and seam.listed and seam.faulted):
+        problem("setup %s: the stub operation did not reach its end (%s), its own table read failed (%s), or the exit "
+                "sweep's first table read did not list the orphan %d as running (%s), so no stray was there for it"
+                % (arm, seam.done, seam.own_read, rec["pid"], seam.listed))
+        return
+    expected = ["process-group id=%d" % os.getpid(), "harness-step variant=t11", "exit-sweep-left count=1"]
+    expect(status == SWEEP_STATUS and lines == expected,
+           "#1098 AC2 %s (note 3 E2): with a stray still listed as running after the exit sweep's SIGKILL, main "
+           "returned %s and printed [%s]; expected the operation's own status %s and [%s]"
+           % (arm, status, " | ".join(lines), SWEEP_STATUS, " | ".join(expected)))
+    expect(not still, "#1096 AC1 %s (B5): the exit sweep did not end the orphan %d, a stray of the operation's group"
+           % (arm, rec["pid"]))
+
+
 def s1151(R, base):
     natural_end(R, base, "single")
     natural_end(R, base, "double")
@@ -729,6 +927,8 @@ def s1151(R, base):
     ends_together(R, base, "held")
     ends_ordered(R, base, False)
     ends_ordered(R, base, True)
+    sweep_reports(R, base)
+    sweep_left(R, base)
 
 
 PARTS = {"s1151": s1151}

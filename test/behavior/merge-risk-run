@@ -2972,8 +2972,17 @@ def main(argv):
             raise Refused("credential-hit", CORE.EXIT_STOPPED)
         finally:
             # A107 addendum 5 amendment 11 B5: an operation that leads its own group ends its strays before it exits.
+            # Note 3 E2: the sweep reports and never replaces the outcome. Its failure (the type name only) or the
+            # strays it left get one line each; the status stays the operation's own. An operator's interrupt is
+            # not caught here, so it stays the operator's stop.
             if CORE.leads_process_group():
-                ADP.end_strays()
+                try:
+                    swept = ADP.end_strays()
+                except Exception as exc:
+                    emit("exit-sweep-failed", type=CORE.type_name(exc))
+                else:
+                    if swept["left"] > 0:
+                        emit("exit-sweep-left", count=swept["left"])
     return CORE.guarded_main(handle)
 
 
