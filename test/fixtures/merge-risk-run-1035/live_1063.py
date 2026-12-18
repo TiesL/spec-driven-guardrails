@@ -1210,8 +1210,44 @@ def harness_import():
 
 
 def host_gate(label, runner):
-    """Note 7 T1. At 7ef98ff there is no gate: the live arms run wherever the macOS check holds."""
-    return macos_only(label)
+    """Note 7 T1. Returns True when the caller's gated arms may run (the import is reviewed), False when they must not:
+    the host has no Seatbelt (macos_only's note stays), the hosted refusal arm took their place (rule 3), or the case
+    failed (rule 4)."""
+    if not macos_only(label):
+        return False
+    digest, data = harness_import()
+    host = host_class()
+    listed = digest in REVIEWED_SIGNAL_IMPORTS
+    GATE.update(label=label, digest=digest, listed=listed, host=host)
+    log_line("import sha256=%s" % digest)
+    if listed:
+        return True  # rule 2: the gated arms are mandatory; a profile-import-unlisted refusal in one fails the case
+    if host == "hosted":
+        report_unreviewed_import(label, digest, data)
+        import_refusal_arm(runner, label)
+        return False
+    problem("host gate, rule 4 (%s): import sha256=%s is not reviewed (REVIEWED_SIGNAL_IMPORTS) and the host class is "
+            "`other` (a GitHub-hosted runner needs GITHUB_ACTIONS=true and RUNNER_ENVIRONMENT=github-hosted); a "
+            "reviewed entry is needed (Decision 129); no live arm ran" % (label, digest))
+    return False
+
+
+def report_unreviewed_import(label, digest, data):
+    """Note 7 T3, on rule 3's branch: the `live arms not run` line, then the file's bytes in base64 (76 columns) between
+    two fixed markers. Before printing, the harness decodes its own block and checks it hashes to the digest."""
+    image = " ".join(os.environ.get(name) or "unset" for name in ("ImageOS", "ImageVersion"))
+    log_line("live arms not run: unreviewed import sha256=%s image=%s" % (digest, image))
+    if digest == UNREADABLE:
+        log_line("the import's bytes could not be read, so there is no base64 block")
+        return
+    block = base64.encodebytes(data).decode("ascii")
+    if hashlib.sha256(base64.b64decode(block)).hexdigest() != digest:
+        problem("note 7 T3 (%s): the base64 block does not decode to bytes that hash to the printed digest %s"
+                % (label, digest))
+        return
+    log_line("BEGIN dyld-support.sb base64 sha256=%s" % digest)
+    sys.stderr.write(block)
+    log_line("END dyld-support.sb base64")
 
 
 def check_skew(name, result, mode):
@@ -2239,6 +2275,88 @@ def check_unlisted_import(runner):
                    % (item, rt))
 
 
+CREDENTIAL_FILE_NAMES = ("auth.json", ".credentials.json")
+
+
+def session_roots(run_dir):
+    """Every directory under <run>/sessions that is a session's root: it holds the session's `home` and `tmp`."""
+    found = []
+    for folder, dirs, _names in os.walk(j(run_dir, "sessions")):
+        if "home" in dirs and "tmp" in dirs:
+            found.append(os.path.relpath(folder, run_dir))
+            dirs[:] = []
+    return sorted(found)
+
+
+def import_refusal_arm(runner, label):
+    """The hosted refusal arm, S1161 (a) (note 7 T2): on a GitHub-hosted runner whose import is not reviewed, the
+    runner's real refusal, observed from outside, replaces the gated arms. Each of T2's five observations is recorded in
+    REPORT["t2"] and, when it does not hold, is a problem line of its own. It proves Decision 129's specified behavior
+    (B6, "cannot start") with the host's real bytes; it proves no live behavior."""
+    t2 = REPORT["t2"]
+    arm = "S1161 (a) hosted refusal arm, %s" % label
+    lab = live_lab("s1161-refusal-" + secrets.token_hex(3), runner, planned=True)
+    path = clean_path(lab, [install_standin(lab, rt, []) for rt in RUNTIMES])
+    # 1 and 2: preflight refuses for the import and starts no session. The planned lab's own offline preparation left
+    # sessions, ledger entries and files of its own, so item 2 counts only what this preflight added.
+    _pre0, entries0 = latest_preflight(lab)
+    roots0, files0 = set(session_roots(lab.run_dir)), set(all_files(lab.run_dir))
+    out, res = op_inproc(lab, path, "preflight", "--run-dir", lab.run_dir, skew="refused")
+    pre, entries = latest_preflight(lab)
+    record = M.rj(j(lab.run_dir, "evidence", pre["record"])) if pre and pre.get("record") else {}
+    found = items_of(out)
+    m = re.match(r"preflight/(p[0-9]+)\.json\Z", (pre or {}).get("record") or "")
+    k = m.group(1) if m else None
+    wanting = []
+    for rt in RUNTIMES:
+        for item in CONTAINED_ITEMS:
+            paths = [p for p in ((record.get("evidence") or {}).get(rt) or {}).get(item, [])
+                     if k and p.startswith("preflight/%s/" % k)]
+            if not (found.get((item, rt)) == ["not-shown"]
+                    and any(evidence_code(lab, p) == "profile-import-unlisted" for p in paths)):
+                wanting.append("%s/%s" % (item, rt))
+    t2[1] = bool(out.rc not in (0, None) and record and k and not wanting)
+    expect(t2[1], "%s: T2 item 1: preflight must exit non-zero with every contained item not-shown and an evidence "
+           "file under preflight/p<k>/ naming profile-import-unlisted (exit %s, %d of %d items without it, e.g. %s)"
+           % (arm, out.rc, len(wanting), len(RUNTIMES) * len(CONTAINED_ITEMS), wanting[:3]))
+    credential_files = sorted(rel for rel in set(all_files(lab.run_dir)) - files0
+                              if os.path.basename(rel) in CREDENTIAL_FILE_NAMES)
+    roots = sorted(set(session_roots(lab.run_dir)) - roots0)
+    credential_entries = [e for e in entries[len(entries0):] if e.get("kind") == "credential-file"]
+    t2[2] = bool(record.get("sessions") == 0 and not credential_entries and not credential_files and not roots)
+    expect(t2[2], "%s: T2 item 2: preflight must start no session: record sessions %s, credential-file ledger "
+           "entries %d, credential files %s, session directories %s"
+           % (arm, record.get("sessions"), len(credential_entries), credential_files, roots))
+    # 3: run, with that preflight latest, refuses before any run-start and before sessions/pairs exists.
+    out3, _res3 = op_inproc(lab, path, "run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha)
+    _pre3, entries3 = latest_preflight(lab)
+    t2[3] = bool(out3.rc not in (0, None)
+                 and (out3.has("refused", reason="preflight-not-shown") or out3.has("refused", reason="delivered-drift"))
+                 and not any(e.get("kind") == "run-start" for e in entries3)
+                 and not os.path.isdir(j(lab.run_dir, "sessions", "pairs")))
+    expect(t2[3], "%s: T2 item 3: run after that preflight must refuse preflight-not-shown (or delivered-drift) before "
+           "any run-start and before sessions/pairs exists: %s" % (arm, out3.brief()))
+    # 4: a direct live launch raises Refused(profile-import-unlisted) before the injection.
+    corpus = make_dir(j(lab.run_dir, "corpora", secrets.token_hex(6)), {"a.txt": "corpus file\n"})
+    out4, res4 = inproc(lab, "import-launch", {"corpus": corpus, "pair": secrets.token_hex(6)}, path,
+                        label="import-launch", skew="refused")
+    rec = res4.get("launch") or {}
+    t2[4] = bool(res4.get("adapter_refused") is None and rec.get("raised") == "Refused"
+                 and rec.get("refused") == "profile-import-unlisted" and not rec.get("calls")
+                 and not rec.get("proxies") and not rec.get("copy") and not res4.get("credential_entries"))
+    expect(t2[4], "%s: T2 item 4: a direct live launch_session must raise Refused(profile-import-unlisted) before the "
+           "injection, with no credential file, no sandbox-exec child and no proxy (raised %s, refused %s, Runner "
+           "calls %d, proxies %s, session copy %s, credential-file entries %d)"
+           % (arm, rec.get("raised"), rec.get("refused"), len(rec.get("calls") or []), rec.get("proxies"),
+              rec.get("copy"), len(res4.get("credential_entries") or [])))
+    # 5: rule 5 holds: the runner refused (in both live children) and the harness classed the import as unreviewed.
+    t2[5] = bool(GATE["listed"] is False and int(res.get("import_refusals") or 0) >= 1
+                 and int(res4.get("import_refusals") or 0) >= 1)
+    expect(t2[5], "%s: T2 item 5: the runner must refuse profile-import-unlisted where the harness classes import "
+           "sha256=%s as unreviewed (refusals: preflight %s, launch %s)"
+           % (arm, GATE["digest"], res.get("import_refusals"), res4.get("import_refusals")))
+
+
 def fail_closed(runner):
     """(a), both legs: in a live directory whose sessions cannot start, every contained item is not-shown with an
     evidence file naming a closed code, and run refuses (B6)."""
@@ -2843,7 +2961,7 @@ def control_b(lab, runner):
         r = run_control(lab, runner, "control", env, {"import": "unreadable" if unreadable else "changed"})
         text = "\n".join(r["problems"])
         expect(r["rc"] not in (0, None), "%s: the case passed or only noted a skip" % arm)
-        expect(not r["report"].get("gated_arm_ran"), "%s: a gated arm ran" % arm)
+        expect(not r["report"].get("gated_arm_ran"), "%s: gate: a gated arm ran" % arm)
         expect("live arms not run" not in r["stderr"] and "BEGIN dyld-support.sb" not in r["stderr"],
                "%s: a `live arms not run` line or bytes were printed: a refusal-arm pass on a host of class other" % arm)
         expect(("import sha256=%s" % want) in r["stderr"].splitlines(), "%s: gate: no `import sha256=%s` line" % (arm, want))
