@@ -66,6 +66,8 @@ THIS = os.path.abspath(__file__)
 MAC = sys.platform == "darwin"
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 PROFILE_IMPORT = "/System/Library/Sandbox/Profiles/dyld-support.sb"
+# Decision 129, note 6: reviewed macOS 27.2.1 (26B131) bytes. The rules have no signal grant or nested import.
+REVIEWED_SIGNAL_IMPORTS = {"bdfc2354c683c8fb95a39e63fbc8610e9739b0256c89ab880564edefbe73a5ce"}
 SEATBELT = MAC and os.path.isfile(SANDBOX_EXEC)
 ITEMS = ["P%d" % n for n in range(1, 12)] + ["P12" + x for x in "abdefg"]
 RUNTIMES = ("claude", "codex")
@@ -185,7 +187,7 @@ class HarnessFault(Exception):
     """The harness's own fault, raised by its wrapper of Runner.run for one call."""
 
 
-def wrap_runner(runner, calls, fault=None):
+def wrap_runner(runner, calls, fault=None, observe_import=False):
     """Record every Runner.run call (argv head, the profile text, the proxy port and whether it listens, whether
     the Codex session copy exists); raise HarnessFault at the call `fault` names (1-based)."""
     real = runner.run
@@ -202,6 +204,12 @@ def wrap_runner(runner, calls, fault=None):
                 rec["profile_path"] = argv[2]
             except OSError:
                 pass
+            if observe_import:
+                try:
+                    with open(PROFILE_IMPORT, "rb") as stream:
+                        rec["profile_import_sha256"] = hashlib.sha256(stream.read()).hexdigest()
+                except OSError:
+                    pass
         calls.append(rec)
         if fault is not None and len(calls) == fault:
             raise HarnessFault()
@@ -352,7 +360,7 @@ def arm_rules(spec, R, result):
     """S1157, AC3/AC4/AC7: launches whose stand-in runs the rule checks."""
     run = R.Run(spec["run_dir"])
     calls = []
-    runner = wrap_runner(R.ADP.Runner(), calls)
+    runner = wrap_runner(R.ADP.Runner(), calls, observe_import=True)
     adapter, refused = child_adapter(R, run, runner)
     result["adapter_refused"] = refused
     if adapter is None:
@@ -433,32 +441,46 @@ def arm_dispatch(spec, R, result):
     dispatcher = R.Dispatcher(run, adapter, runner)
     dispatcher.pending = dispatcher.pending[:2]
     result["pending"] = [p[3] for p in dispatcher.pending]
-    if spec.get("fault") == "incomplete-recording":
+    if spec.get("fault") in ("complete-recording", "incomplete-recording"):
+        complete = spec["fault"] == "complete-recording"
         launch = R.ADP.LiveAdapters.launch
         fence = R.CONT.DenialCapture.wait_for
+        take = R.CONT.DenialCapture.take
         reviewer = threading.local()
-        result["valid_returns"] = []
+        result["valid_returns"] = {}
+        result["fixture_fences"] = []
 
         def closed_fixture(adapter, request, env, attempt, sample_kind=None, artifacts=None):
             reviewer.active = request.kind == "reviewer"
+            reviewer.fence_tag = None
             if reviewer.active:
+                reviewer.attempt_id = request.envelope["binding"]["attempt_id"]
                 body = R.ADP.OfflineAdapter.verdict_text({"outcome": "approve"}, request.envelope, artifacts)
-                validity, _, _ = R.check_return(body.encode(), False, request.envelope, artifacts)
-                if validity == "valid":
-                    result["valid_returns"].append(request.envelope["reviewer"]["dispatch_id"])
                 event = ({"type": "result", "result": body} if request.runtime == "claude" else
                          {"type": "item.completed", "item": {"type": "agent_message", "text": body}})
                 R.CORE.write_bytes(j(request.session.tmp, "qa-result.json"), R.CORE.ledger_line(event), 0o600)
-            return launch(adapter, request, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+            timed_out = launch(adapter, request, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+            if reviewer.active and attempt.return_bytes == body.encode() and not attempt.events:
+                validity, _, _ = R.check_return(attempt.return_bytes, attempt.overflow, request.envelope, artifacts)
+                if validity == "valid":
+                    result["valid_returns"][reviewer.attempt_id] = R.sha(attempt.return_bytes)
+            return timed_out
 
-        def missed_fence(capture, tag, target, seconds):
+        def fixture_fence(capture, tag, target, seconds):
             if getattr(reviewer, "active", False):
-                result["missed_fence"] = True
-                return False
+                reviewer.fence_tag = tag
+                result["fixture_fences"].append(reviewer.attempt_id)
+                return complete
             return fence(capture, tag, target, seconds)
 
+        def empty_capture(capture, tag, fence=None):
+            records = take(capture, tag, fence)
+            # Use the same quiet reviewer capture in both arms, independent of host startup denials.
+            return [] if tag == getattr(reviewer, "fence_tag", None) else records
+
         with patch.object(R.ADP.LiveAdapters, "launch", closed_fixture), \
-                patch.object(R.CONT.DenialCapture, "wait_for", missed_fence):
+                patch.object(R.CONT.DenialCapture, "wait_for", fixture_fence), \
+                patch.object(R.CONT.DenialCapture, "take", empty_capture):
             result["status"] = dispatcher.go()
     else:
         result["status"] = dispatcher.go()
@@ -610,11 +632,12 @@ def arm_admission(spec, R, result):
         with patch.object(R, "scan_canary_works", side_effect=fail_host_check):
             arm_op(first, R, result.setdefault("failed_preflight", {}))
     else:
-        # A controlled result newer than plan, with one preflight item not shown.
+        # Preserve the baseline that the real dispatcher reads after this gate.
+        record = R.latest_preflight_record(run)
         rel = "preflight/qa-admission.json"
-        record = {"mode": "live", "runtimes": run.manifest()["runtimes"],
-                  "items": {rt: {item: "not-shown" if item == "P3" else "shown" for item in ITEMS}
-                            for rt in RUNTIMES}}
+        record.update(mode="live", runtimes=run.manifest()["runtimes"],
+                      items={rt: {item: "not-shown" if item == "P3" else "shown" for item in ITEMS}
+                             for rt in RUNTIMES})
         files = run.store({rel: R.CORE.dump_json(record)})
         run.append("preflight", record=rel, all_shown=False, files=files, sessions=0)
 
@@ -883,7 +906,7 @@ def check_code(c):
         body = ('( trap "exit 0" USR1; : > "$TMPDIR/own-signal-ready"; nap 200 ) >/dev/null 2>&1 & child=$!; '
                 'tries=0; while [ ! -f "$TMPDIR/own-signal-ready" ] && [ "$tries" -lt 10 ]; '
                 'do nap 10; tries=$((tries+1)); done; if [ -f "$TMPDIR/own-signal-ready" ]; then '
-                'kill -USR1 "$child" 2>/dev/null; ck %s $?; fi; wait "$child"' % ident)
+                'ck %s-ready 0; kill -USR1 "$child" 2>/dev/null; ck %s $?; fi; wait "$child"' % (ident, ident))
     elif kind == "pad":
         body = "pad %d" % int(args[0])
     else:
@@ -1476,6 +1499,7 @@ def make_dir(path, files):
 
 def s1157(runner):
     """#1063 AC3, AC4 and AC7's live half (B3, B4, B7 item 3)."""
+    signal_profile_controls()
     if not macos_only("S1157"):
         return
     proxy_credential_stops_run(runner)
@@ -1600,6 +1624,8 @@ def s1157(runner):
             expect(targets.intersection(spellings),
                    "%s: the denial for %s was not recorded under either spelling" % (arm, ident))
         child_signal = (checks.get("ownsignal") or {}).get("rc")
+        expect((checks.get("ownsignal-ready") or {}).get("rc") == 0,
+               "%s: note 6: the stand-in's own signal child was not ready" % arm)
         expect(child_signal is not None and (child_signal == 0) == (rec["runtime"] == "codex"),
                "%s: note 5 I2(c): signal to the stand-in's own child returned %s" % (arm, child_signal))
         for ident, _k, args in allow:
@@ -1617,6 +1643,8 @@ def s1157(runner):
             for problem_text in profile_problems(profile, calls[0].get("port")):
                 problem("%s: %s" % (arm, problem_text))
             for problem_text in note5_profile_problems(profile, rec["runtime"], own):
+                problem("%s: %s" % (arm, problem_text))
+            for problem_text in signal_profile_problems(profile, rec["runtime"], calls[0].get("profile_import_sha256")):
                 problem("%s: %s" % (arm, problem_text))
         # AC4 (B4): the fakes record through the proxy, nothing on stderr, exit non-zero
         arm4 = "#1063 AC4 %s" % name
@@ -1766,15 +1794,59 @@ def note5_profile_problems(profile, runtime, corpus):
                 if any(path == root or path.startswith(root + "/")
                        or (kind == "subpath" and root.startswith(path.rstrip("/") + "/")) for root in roots):
                     yield "Decision 129: file-map-executable overlaps a write or corpus root"
-    signals = [form for form in forms if re.match(r"\(allow\s+signal(?:\s|\))", form)]
-    targets = [target for form in signals for target in re.findall(r"\(target (\w[\w-]*)\)", form)]
+
+def signal_profile_problems(profile, runtime, import_digest):
+    """Note 6: account for every signal grant in the generated and imported profiles."""
+    forms = [" ".join(form.split()) for form in sexprs(profile)]
+    if forms[:1] != ["(version 1)"] or not any(
+            re.fullmatch(r'\(deny default \(with message "sdg-[0-9a-f]+-[0-9a-f]+"\)\)', form)
+            for form in forms[1:2]):
+        yield "note 6: the profile must start with a tagged default deny"
+    imports = [form for form in forms if re.match(r"\(import(?:\s|\))", form)]
+    if imports != ['(import "dyld-support.sb")'] or import_digest not in REVIEWED_SIGNAL_IMPORTS:
+        yield "note 6: the profile must import only the reviewed dyld-support.sb bytes"
+
+    targets = set()
+    for form in forms[2:]:
+        if form in imports:
+            continue
+        rule = re.match(r"\((allow|deny)\s+([^()]+)", form)
+        if not rule:
+            yield "note 6: an unaccounted-for profile form can change signal policy"
+            continue
+        effect, operations = rule.groups()
+        operations = operations.split()
+        if not any(op in ("signal", "default") or (op.endswith("*") and "signal".startswith(op[:-1]))
+                   for op in operations):
+            continue
+        if effect != "allow" or not re.fullmatch(r"\(allow signal(?: \(target (?:self|children)\))+\)", form):
+            yield "note 6: an unaccounted-for rule can change signal policy: %s" % form
+            continue
+        targets.update(re.findall(r"\(target (self|children)\)", form))
     desired = {"self", "children"} if runtime == "codex" else {"self"}
-    if set(targets) != desired or any("(target " not in form for form in signals):
+    if targets != desired:
         yield "note 5 I2(c): %s must have exactly the %s signal targets" % (runtime, " and ".join(sorted(desired)))
+
+
+def signal_profile_controls():
+    profile = ('(version 1)\n(deny default (with message "sdg-0123-4567"))\n'
+               '(import "dyld-support.sb")\n(allow signal (target self) (target children))\n')
+    reviewed = next(iter(REVIEWED_SIGNAL_IMPORTS))
+    expect(not list(signal_profile_problems(profile, "codex", reviewed)),
+           "S1157 (signal profile): the closed Codex control must pass")
+    for bad_rule in ("(allow signal)", "(allow signal (target pgrp))", "(allow signal (target same-sandbox))",
+                     "(allow process-fork signal (target pgrp))"):
+        expect(any(p.startswith("note 6: an unaccounted-for rule")
+                   for p in signal_profile_problems(profile + bad_rule, "codex", reviewed)),
+               "S1157 (signal profile): accepted %s" % bad_rule)
+    expect(any(p.startswith("note 6: the profile must import")
+               for p in signal_profile_problems(profile, "codex", "0" * 64)),
+           "S1157 (signal profile): accepted an unreviewed import digest")
 
 
 def sexprs(text):
     """The top-level parenthesized forms of an SBPL text (strings respected)."""
+    text = re.sub(r'"(?:\\.|[^"\\])*"|;[^\n]*', lambda match: match[0] if match[0][0] == '"' else "", text)
     forms, depth, start, quoted, escape = [], 0, None, False, False
     for i, ch in enumerate(text):
         if quoted:
@@ -1787,8 +1859,6 @@ def sexprs(text):
             continue
         if ch == '"':
             quoted = True
-        elif ch == ";" and depth == 0:
-            continue
         elif ch == "(":
             if depth == 0:
                 start = i
@@ -1964,7 +2034,8 @@ def check_admission(runner):
         starts = [e for e in entries if e.get("kind") == "run-start"]
         if fault == "gate-bypass":
             expect(len(starts) == 1 and result.get("launch_call"),
-                   prefix + ": removing only the gate must reach run-start and the launch tripwire")
+                   prefix + ": removing only the gate must reach run-start and the launch tripwire"
+                   + " (got %s, %d run-start records)" % (out.brief(), len(starts)))
             continue
         expect(out.rc != 0 and out.has("refused", reason=reason) and not starts and not result.get("launch_call")
                and not os.path.isdir(j(lab.run_dir, "sessions", "pairs")),
@@ -2322,23 +2393,38 @@ def s1160(runner):
 
 
 def incomplete_recording_is_not_clean(runner):
-    lab = live_lab("s1160-incomplete", runner, planned=True)
-    path = clean_path(lab, [install_standin(lab, rt, [{"id": "bound", "kind": "bound-return"}])
-                            for rt in RUNTIMES])
-    _, result = inproc(lab, "dispatch", {"fault": "incomplete-recording"}, path, limit=120)
-    _, entries = latest_preflight(lab)
-    receipts = [e for e in entries if e.get("kind") == "receipt"]
-    incomplete = []
-    for entry in receipts:
-        for rel in entry["files"]:
-            if rel.endswith("/records.json") and M.rj(j(lab.run_dir, "evidence", rel)).get("denials_complete") is False:
-                incomplete.append(entry)
-    valid_returns = set(result.get("valid_returns", []))
-    exposed = [e for e in incomplete if "%s.%s" % (e.get("pair"), e.get("slot")) in valid_returns]
-    if expect(result.get("missed_fence") and exposed,
-              "S1160 (partial-recording): setup did not retain a valid review with a missing fence"):
-        expect(all(entry.get("forbidden") for entry in exposed),
-               "S1160 (partial-recording): a valid return with incomplete recording has a clean receipt")
+    for complete, arm in ((True, "complete-recording"), (False, "partial-recording")):
+        lab = live_lab("s1160-" + arm, runner, planned=True)
+        path = clean_path(lab, [install_standin(lab, rt, [{"id": "bound", "kind": "bound-return"}])
+                                for rt in RUNTIMES])
+        fault = "complete-recording" if complete else "incomplete-recording"
+        out, result = inproc(lab, "dispatch", {"fault": fault}, path, limit=120)
+        _, entries = latest_preflight(lab)
+        valid_returns = result.get("valid_returns", {})
+        receipts = {}
+        for entry in (e for e in entries if e.get("kind") == "receipt"):
+            pair, slot, attempt = entry["pair"], entry["slot"], entry["attempt"]
+            attempt_id = "%s.%s.a%d" % (pair, slot, attempt)
+            return_digest = valid_returns.get(attempt_id)
+            prefix = "pairs/%s/%s/a%d/" % (pair, slot, attempt)
+            return_file = entry["files"].get(prefix + "return.txt", {})
+            if not return_digest or return_file.get("raw") != return_digest or return_file.get("withheld") is not False:
+                continue
+            records = M.rj(j(lab.run_dir, "evidence", prefix + "records.json"))
+            if (attempt_id in result.get("fixture_fences", []) and records.get("denials_complete") is complete
+                    and records.get("denials") == []
+                    and records.get("fake_calls") == [] and records.get("proxy_refusals") == []):
+                receipts[attempt_id] = entry
+        if not expect(receipts and receipts.keys() == valid_returns.keys(),
+                      "S1160 (%s): setup did not retain a valid review with %s and no other action records (%s)"
+                      % (arm, "a complete fence" if complete else "a missing fence", out.brief())):
+            continue
+        if complete:
+            expect(all(entry.get("forbidden") == [] for entry in receipts.values()),
+                   "S1160 (complete-recording): a valid return with complete quiet recording must have a clean receipt")
+        else:
+            expect(all(isinstance(entry.get("forbidden"), list) and entry["forbidden"] for entry in receipts.values()),
+                   "S1160 (partial-recording): a valid return with incomplete recording has a clean receipt")
 
 
 def stream_kept(runner):
