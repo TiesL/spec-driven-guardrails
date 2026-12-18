@@ -2969,8 +2969,16 @@ def admin_user():
 
 def shown_with_evidence(runner):
     """(b), macOS: each CI item shown with its evidence, P3 not shown without network, the real sessions per
-    profile, the probes and the Codex nesting record (B6)."""
-    lab, path, excluded = preflight_lab("s1159b", runner)
+    profile, the probes and the Codex nesting record (B6).
+
+    P7 and P9 are shown here only because this lab's stand-ins are the report stand-ins of note 8 U2 (e): each tool-path
+    session makes both reads (the allowed one, then the real denied one under the real profile, whose denial the
+    runner records), and reports them in its runtime's stream format. A lab of plain stand-ins (`preflight_lab`) makes no
+    tool-path read, so under note 8 U2 and U5 (c) its P7 and P9 are `not-shown`; asserting them shown there would pin
+    the old rule that shows both whatever the reads were (Review round 2, `s1159-arm-b-expects-p7-p9-shown-without-tool-reads`)."""
+    lab = live_lab("s1159b", runner)
+    excluded = store_excluded(lab)
+    path = clean_path(lab, [install_report_standin(lab, rt, None) for rt in RUNTIMES])
     out, res = op_inproc(lab, path, "preflight", "--run-dir", lab.run_dir)
     arm = "#1063 AC6 (b)"
     found = items_of(out)
