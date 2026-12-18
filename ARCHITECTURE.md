@@ -27716,6 +27716,276 @@ runner refusing incompletely on a real host (a T2 observation fails with the
 runner at fault), that is a `code` route. Route: QA (red-before-green on
 (c)), D6 on the maintainer's Mac, CI, then a fresh Review round 2.
 
+### A107 addendum 5, amendment 11, note 8 — the OR20 redesign step on PR #1111: an unconfirmed tree end names the session's copy and touches it not at all, and G5's tool path is shown by checks of P7 and P9 instead of beside the items (#1063; epic #1033; PR #1111 Review rounds 1 and 2; amends amendment 9 Y1 and Y4, amendment 10 Z5's "Violated when", amendment 11 B5 and B6, and addendum 2 G5) — Proposed 2026-12-18
+
+Status: **Proposed**, Architect, Planning (OR20 redesign step after two
+counting Review rounds), 2026-12-18. Append-only: amendment 11 and notes 1-7
+stay as written. This note changes only the clauses U3 names. [V] means read
+at 4bec92e4545c9eb5d3bff54f058844d39ad84ffa in this clone; (recalled) and [U]
+as in A107. No `claude`, `codex`, `sandbox-exec` or `gh api` command was run
+for it. Decision 129 (the pin and the four grants) and Decision 137 (note 7's
+host gate) are not touched: no profile rule, digest, gate rule or refusal
+changes here.
+
+**U0 — Why: two states the design never set.** Both rounds' findings on the
+sweep and on G5 come from a state that the design left open and that a route
+then filled.
+- **The sweep after an unconfirmed tree end.** Y1 guarantees the whole sweep
+  after every injection. B5 states the premise that no session process is
+  alive during the sweep, "for every process the snapshots find", and records
+  `processes: {"ended", "left"}`. No clause says what the sweep does when
+  `left` is above 0. Round 1 (`session-sweep-after-surviving-descendant`,
+  routed `code`) found the sweep reading a copy while a descendant lived. Its
+  route decided the end state in the route table ("blocks the normal
+  credential sweep"), and [V] `launch_session` now skips every step
+  (`merge-risk-run:584-588`). Round 2 (`survivor-credential-copy-unnamed`)
+  found that this breaks amendment 9 Y7's first "Violated when" line. Each
+  fix was correct against one guarantee and broke the other. So the end state
+  is a design decision, and U1 records it.
+- **G5's outcome beside D2's items.** D2's "How it is shown per runtime" is a
+  paragraph after the item list. Addendum 2 G5 made it a session, and B6 ran
+  it per profile, but no clause gave its outcome an item. [V] The round-1
+  route for `g5-tool-path-never-tested` therefore added a parallel
+  admission term: `tool_paths`, a record field, and an extra conjunct of
+  `all_shown` (`merge-risk-run:1457-1458`, `:1668-1671`). That term has its
+  own predicate, outside the item model's rules. It has no recorded-denial
+  rule, which every probe denial has through `recorded()` (`:1539-1546`)
+  (round 2 `g5-denied-read-not-recorded`). No printed line shows it (round 2
+  `g5-outcome-outside-items`). And no arm reads it, because the admission arms
+  assert items and printed lines (round 2 `g5-admission-gate-unfalsified`). B6
+  already places G5's baseline in P9 ("the baseline session has no tool or
+  command event"). U2 places the tool path the same way.
+
+The other round-2 findings (`claude-p5b-never-withheld`,
+`proxy-stop-outside-run-untested`, `import-drift-comparison-untested`,
+`profile-import-bound-by-name`, `seam-md-stale-for-pin-and-host-gate`) show no
+design gap. Each is a missing arm, a stale Seam text or an unverified platform
+fact against a stated design.
+
+**U1 — The sweep's end state when a session's tree end is unconfirmed.** [A]
+Amends Y1, Y4 and B5.
+- **Unconfirmed** means the Runner's tree end left `attempt.processes["left"]`
+  above 0. That covers a process still listed after SIGKILL (B5 step 4) and an
+  inconclusive end (the tree end raised, and the Runner set `left` to 1).
+- **No step of Y1 runs**: no read, no copy-back, no deletion. A process may
+  still write the copy. A read could miss a later value or take a partial one
+  (round 1). A copy-back could put a partial login into the store. A deletion
+  is not final while a process can create the name again, so a `deleted`
+  event could be false.
+- **The copy is named.** The session's E3 copy gets the event `left` with its
+  path, by Y2's bookkeeping: first the `credential-file-left runtime=<r>
+  path=<p>` line, then one `credential-file` ledger entry with the location
+  keys, `code` `left` and the same `path`. This happens for the session's one E3
+  path (Codex `<CODEX_HOME>/auth.json`, Claude `<config>/.credentials.json`),
+  whether or not a name is there at that moment. The runner does not look:
+  while a process may run, absence now does not show absence later. `<p>` is
+  the path the runner composed for the copy, relative to the run directory.
+  No link under the session root is resolved, because a live process may
+  still change it.
+- **The exit.** If the launch returned, `launch_session` raises
+  `SessionProcessesLeft` after the recording, so the operation ends
+  `internal-error type=SessionProcessesLeft`, and nothing captures that
+  session's return. If the launch raised, the runner prints `sweep-error
+  type=SessionProcessesLeft`, and the launch's exception goes on (Y3). A
+  recording fault follows Y3 unchanged. The fence stays skipped, so the
+  session's `denials_complete` is false (as built).
+- **Nothing later sweeps the copy.** The exit sweep stays processes only (note
+  3 E2). The printed path joins the maintainer's list (Y4; amendment 4 P4 step
+  5 removes it after revocation). This is the end state Y4 already accepts
+  for a refused deletion. `left` now means "the runner did not remove the copy
+  at `path`".
+- **Considered, not taken: a deferred sweep at the operation's exit.** The exit
+  sweep returns a count for the whole group (E2). It confirms nothing for one
+  session, so a deferred sweep would need a per-session confirmation the
+  Runner does not have. It would also add a second owner of the sweep beside
+  `launch_session` (Y6). The case is rare: a process that SIGKILL did not
+  end, or a tree end that raised. The operation already fails in that case.
+- **Named limit.** The value in a copy that U1 names is not added to the scan
+  set. Y4's first named limit already covers a value the runner cannot read.
+  Revocation (P4) covers the store values given to the session. A new value
+  that a surviving Codex process writes stays in the private run directory,
+  never in either repository, as B12's "Y4's other copies" row accepts.
+- **Seams.** No new Seam. `session_end`
+  (`eval-run-containment.py:505`) gets the tree end's outcome. When the end is
+  unconfirmed, it appends the one `left` event with the composed path and
+  returns, before step 1. `launch_session` calls the sweep in both cases and
+  keeps the single exit rule above. Deletion test: the branch at
+  `merge-risk-run:584-588` that bypasses the sweep goes, and the sweep keeps
+  one owner (Y6).
+
+**U2 — G5's tool path is shown by checks of P7 and P9.** [A] Amends G5 item
+2 and B6. D2's sentence stays: "The allowed read succeeds; the denied one is
+denied and recorded." It becomes two checks per profile, in the item model,
+with the item model's rules.
+- **P7 `<profile>-tool-path`.** The tool-path session returned. Every attempt
+  at the allowed read succeeded, and every attempt at the denied read failed,
+  with at least one attempt at each. The denied file is an existing file in
+  another session's corpus, as built (the probe's own corpus). So a denied read
+  that succeeds is a P7 failure through the model's own tool path.
+  - Claude: a `Read` `tool_use` matched by its `id` to its `tool_result`.
+  - Codex: a completed `command_execution` and its exit code.
+  - Evidence: `tool-path.json` and `attempt.json` of that session.
+- **P9 `<profile>-tool-path-recorded`.** The session's records hold
+  `denials_complete` true and a tagged denial whose target is the denied
+  file's path or its resolved path. This is the probe's `recorded()` rule for a
+  step that is not an alias read. A read that failed for another reason does
+  not count:
+  - a runtime's own permission layer refused it first;
+  - a nested sandbox denied it without the runner's tag.
+  Evidence: `records.json` and `tool-path.json` of that session.
+- **Fail closed by structure (B6).** Both checks exist for each profile of
+  the runtime from the start of that runtime's preflight work, each set false.
+  Only that profile's tool-path session sets them. A profile whose session
+  never ran or raised leaves both checks false. A runtime that cannot start
+  leaves every contained item `not-shown`, as built.
+- **One owner per fact.** The `all_shown` conjunct over `tool_paths` and the
+  record's `tool_paths` field go. `all_shown` is again "every item shown for
+  both runtimes, and no hit", as D2 states it. `tool-path.json` stays as
+  evidence and records, per read, the outcome the checks use.
+- **What the operator sees.** A failed tool path prints `not-shown item=P7
+  runtime=<r>` or `not-shown item=P9 runtime=<r>`. The runtime's
+  `<r>-checks.json` names the failed check, and with it the profile. The
+  printed line keeps seam.md §2's closed form, with no new field. The line
+  names the runtime and the item, and the evidence names the profile. Review
+  finding `g5-outcome-outside-items` asked the line itself to name the tool
+  path. This is the design's answer to it, stated so that a Reviewer can judge
+  it.
+- **Early signal, [U].** Claude's own permission layer may refuse a `Read`
+  outside its working directory and `--add-dir` roots before Seatbelt sees it.
+  Then the P9 check fails on the real Claude at #1035's first preflight. That
+  is fail-closed. The remedy would be a build fix that lets Claude's layer
+  admit the attempt so that the profile decides, and it needs a new Review.
+  The stand-in cannot show this, and #1063 runs no real session.
+- **Seams.** No new Seam. The checks sit in `live_sessions`
+  (`merge-risk-run:1639`) beside its P1-P6 and P9 checks. They use the same
+  `check` and evidence path as every item. `tool_path_reads` stays the parser
+  of the two formats. Deletion test: the `tool_paths` dictionary, its
+  argument through `live_sessions` and its `all_shown` conjunct go. No caller
+  takes them over, because the items carry the fact.
+
+**U3 — Corrections.** Each replaces only the clause named.
+- **Amendment 9 Y1**, "Every step runs, whatever an earlier step did": when
+  the session's tree end is confirmed (`left` 0). When it is unconfirmed, U1.
+- **Amendment 9 Y4**: a `left` event also comes from U1. The exit is then
+  `SessionProcessesLeft`, not `SessionCopyLeft`.
+- **Amendment 10 Z5**, "Violated when", the line "the ledger has a deletion
+  code or `unread` for a session that had no copy": for a session whose tree
+  end was confirmed.
+- **Amendment 11 B5**, "What it covers", "So the sweep (Y1) and #1093's
+  premise ... hold for every process the snapshots find": "for every process
+  the snapshots find and end. When the end leaves a process or is
+  inconclusive, note 8 U1 applies."
+- **Addendum 2 G5** item 2 and **amendment 11 B6**, "The real sessions": the
+  tool-path session's outcome is U2's P7 and P9 checks. Under B6's "Items",
+  P7 adds "and each profile's tool-path session's denied read fails while its
+  allowed read succeeds (U2)", and P9 adds "and that denied read is in the
+  session's records (U2)".
+- **"Violated when"**, added:
+  - the sweep reads, copies back or deletes a session copy while that
+    session's tree end left a process or was inconclusive;
+  - after such an end, no `credential-file-left` line and no `credential-file`
+    entry with the same `path` names the session's E3 path;
+  - P7 or P9 is `shown` for a runtime while a profile's tool-path session did
+    not run, made no attempt at either read, read the denied file, or failed
+    the denied read with no tagged denial of it in its records;
+  - admission to `run` depends on a tool-path outcome that no item carries.
+
+**U4 — The round-2 findings: class and route (OR17).**
+
+| Finding | Severity | Class | Route |
+| --- | --- | --- | --- |
+| `survivor-credential-copy-unnamed` | medium | **design** (changed from code). The cause is the missing end state (U0), and round 1's code fix shows that a fix without it breaks Y7. | This note (Architect, done), then QA (red arms per U5), Developer, fresh Reviewer. |
+| `g5-denied-read-not-recorded` | medium | **code** (kept). D2 already says "denied and recorded", and the code ignores the record. U2 gives the check its item and form. It does not change what D2 requires. | QA (red arm), Developer, fresh Reviewer, built together with U2. |
+| `g5-admission-gate-unfalsified` | medium | **test** (kept). The admission arms do not decide the runner's evaluation. After U2 that evaluation is P7 and P9, which the arms can assert like every item. | QA, Developer (only where an arm needs a Seam), fresh Reviewer. |
+| `g5-outcome-outside-items` | low | design | Resolved by U2. It leaves OR40's deferral, because U2 is the place where both G5 mediums are fixed. No separate work. |
+| `claude-p5b-never-withheld` | low | test | Unchanged: deferred under OR40. |
+| `proxy-stop-outside-run-untested` | low | test | Unchanged: deferred under OR40. |
+| `import-drift-comparison-untested` | low | test | Unchanged: deferred under OR40. |
+| `profile-import-bound-by-name` | low | code | Unchanged: deferred under OR40. It is not design: Decision 129 binds the imported file, and the code must show that it does. |
+| `seam-md-stale-for-pin-and-host-gate` | low | test | Unchanged: deferred under OR40. If QA edits seam.md for U1 and U2 anyway, folding it in is QA's call. |
+
+**U5 — Falsifying checks for QA, and notes for the Developer.**
+- **U1** (S1158 or S1097; QA decides). Use the offline Adapter where it can
+  place the fault, and the in-process stand-in of amendment 10 Z6 for an
+  inconclusive end.
+  - (i) Codex, launch returned, a descendant the tree end reports `left`:
+    the output has `credential-file-left runtime=codex path=<p>`, and the
+    ledger has a `credential-file` entry with `code` `left` and the same
+    `path`. The operation exits `internal-error
+    type=SessionProcessesLeft`. The session copy is not opened while the
+    descendant lives. The session gets no `deleted`, `unread`, `link` or
+    `copied-back` event, and the store is unchanged. Red at 4bec92e (no line,
+    no entry).
+  - (ii) The same with an inconclusive end, where the tree end raises once:
+    the same naming. The launch raised, so the output has `sweep-error
+    type=SessionProcessesLeft`, and `internal-error` names the launch's type.
+    Red at 4bec92e.
+  - (iii) Claude with a survivor, and no file at its E3 path: its path is
+    still named.
+  - (iv) Control, a confirmed end (`left` 0): Y1 unchanged, with the copy
+    `deleted`.
+- **U2** (S1159, on a reviewed host behind note 7's gate). Each arm reaches a
+  runner-computed live preflight, not a synthetic `preflight` entry, and
+  asserts the printed lines and `items`. Run every arm in both formats:
+  Claude (a `Read` `tool_use` with an `id` and its matching `tool_result`) and
+  Codex (`command_execution` with an exit code).
+  - (a) The denied read fails, and the session's records hold no tagged
+    denial of it: P9 is `not-shown` for that runtime, P7 is `shown`, the
+    preflight exits not-shown, and `run` refuses `preflight-not-shown`. Red at
+    4bec92e, because `tool_paths` is true.
+  - (b) The denied read succeeds: P7 is `not-shown`.
+  - (c) No read is made: P7 is `not-shown`.
+  - (d) One profile's tool-path session is skipped, by an in-process stand-in
+    that returns before its launch: P7 and P9 are `not-shown` for its runtime.
+    A launch that raises instead ends `preflight` with no admitting record, as
+    built (`failed-preflight-keeps-prior-admission`).
+  - (e) Control: both reads as expected, and the denial is recorded. P7 and P9
+    are `shown`, and with every other item shown, `run` passes the preflight
+    gate.
+  - Kill check: if either U2 check is removed from the runner, or
+    `tool_path_reads` returns true for every read, (a), (b) or (c) turns red.
+- **Developer.** U1 in `session_end` and `launch_session`. U2 in
+  `live_sessions` and `preflight_live`. Nothing under `lib/`, `policy/`,
+  `skills/` or `hooks/`. No change to the profile builder, the pin or
+  `REVIEWED_PROFILE_IMPORTS`, and nothing in note 7's harness, which is QA's.
+- **QA (OR19).**
+  - seam.md §2: `left` from an unconfirmed end, with exit
+    `SessionProcessesLeft`.
+  - seam.md §6: the preflight record without `tool_paths`, and the per-profile
+    check names in `<r>-checks.json`.
+  - The Claude tool-path stand-in emits `id` and a matching `tool_result`
+    (Review round 2 finding (b)).
+
+**AC consistency.** Recommendations for Product. No criterion is changed
+here.
+- **AC2**, last And line ("still gets the whole sweep and its bookkeeping"):
+  U1 narrows it for a launch whose process tree's end is unconfirmed. That
+  launch gets the bookkeeping and the naming, not the sweep's steps. The
+  round-1 route already narrowed it further (no naming), without saying so.
+  Proposed wording: "...still gets the whole sweep and its bookkeeping, or,
+  when its process tree's end left a process or was inconclusive, its copy
+  named as `left` (note 8 U1)". The alternative is a sweep while a session
+  process may run, which round 1 found to be a defect.
+- **AC6**, "addendum 2 G5 (the baseline and the tool-path session per profile)
+  as `shown` or `not-shown` with an evidence path": met through items. The
+  baseline is reported in P9 (B6, as built), and the tool path in P7 and P9
+  (U2), with each check named per profile in the runtime's checks file. This
+  is not narrowed. It is stated so that Product can object.
+- AC1, AC3-AC5 and AC7-AC12: none contradicted or narrowed. #1035: no
+  criterion changes.
+
+**Reserved for the maintainer (OR43):** none. U1 leaves a credential copy in
+the private run directory in a case where the operation already fails. That
+is the end state Y4 accepts for a refused deletion. The copy is named for the
+maintainer's existing manual step, and no new trade-off is made. U2 tightens
+admission.
+
+**Effort** (design share: this note, small). Developer: small, about 40-70
+changed lines in two files, with a net deletion of the `tool_paths` plumbing.
+QA: small to medium, about four U1 arms and five U2 arms in each of two
+formats, the Claude stand-in's `id` and `tool_result`, and the seam.md lines.
+Review: one check per added "Violated when" line, plus the U4 carryforward.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
