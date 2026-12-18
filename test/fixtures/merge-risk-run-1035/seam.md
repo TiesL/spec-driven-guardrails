@@ -351,8 +351,40 @@ rewrite it between operations.
     session's `HOME`) and `term_ignored` (whether SIGTERM is ignored in it),
     then sleeps S seconds and exits. The session process goes on only once
     that record exists. A descendant record is not an observation record.
+  - `descendant.tag` **[QA]** (#1105; A116 D2): a string, optional. The
+    descendant record also carries `tag` with this value; without it the
+    record has no `tag`.
+  - `await_descendant` **[QA]** (#1105; A116 D2): `{"tag": T, "seconds": S}`.
+    Right after its model event is written and flushed, the session polls
+    `<observe_dir>` every 50 ms or less for a descendant record (the renamed
+    final file `descendant-<pid>.json`, never its temporary name) whose `tag`
+    is T. One monotonic start fixes the deadline at start + S. Before each
+    poll and immediately after it, at or after the deadline means expiry;
+    only a matching poll begun and completed strictly before it is accepted.
+    A timely miss sleeps for the lesser of 50 ms and the remaining budget.
+    This is an acceptance cutoff, not preemption of a stalled process or
+    read. The session then goes on as before, whether or not the record
+    appeared. The Adapter forwards it with the observe directory,
+    as for `descendant`. When the wait ends, and before the session goes on,
+    it writes the **wait record** `<observe_dir>/await-<pid>.json` (written
+    to a temporary name and renamed) with `pid` (its own), `home` (its
+    `HOME`), `tag` (the T it was given), `matched` (true only when its own
+    poll began and completed strictly before the deadline; false on expiry,
+    including a matching poll completing exactly at or after it) and
+    `waited_ms` (diagnostic elapsed milliseconds, an integer). The session
+    decides `matched` once, never polls after observing expiry, and writes
+    the record once. Delayed publication cannot revise either outcome: a
+    match completed at 4.999 s in a five-second wait remains true even if
+    its record is published after 5 s. A session without `await_descendant` writes
+    no wait record. A wait record is neither an observation record nor a
+    descendant record.
+  - `start_delay_seconds` **[QA]** (#1105; A116 D2): N. The session sleeps N
+    seconds right after reading its plan, before `ignore_term` takes effect
+    and before its model event. A fault injection: it widens the window in
+    which a stop finds the session not yet ignoring SIGTERM.
   - `ignore_term` **[QA]** (#1096 AC1): true makes the session process ignore
-    SIGTERM from its start, so a descendant it starts ignores it too.
+    SIGTERM from its start, so a descendant it starts ignores it too. With
+    `start_delay_seconds`, from the end of that delay.
   - `stream_bytes` **[QA]** (#1096 AC4; amendment 11 B5): N. After its usage
     event, the session writes lines `{"type": "pad", "text": "<x...>"}`, each
     at most 65,536 bytes, until its stdout holds at least N bytes.
