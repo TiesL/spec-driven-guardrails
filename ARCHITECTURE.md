@@ -27426,6 +27426,296 @@ and AC3 stand. AC6's P12 (f) keeps its separate canary check under B6
 (exec or process-info denial and evidence). S1157 uses its existing
 launch observation Seam and requires no production Interface change.
 
+### A107 addendum 5, amendment 11, note 7 — Decision 137: hosted macOS asserts the real import refusal and logs the import's digest and bytes; the live arms run where the import is reviewed, behind a fail-closed host gate in the harness; the pin and the runner unchanged (#1063; epic #1033; Decision 137, option 2R; amends amendment 11 B11 item 1 and B14 "Which tests run where" with its denial-capture premise) — Proposed 2026-12-18
+
+Status: **Proposed**, Architect, Planning, 2026-12-18. Append-only:
+amendment 11 and notes 1-6 stay as written. This note changes only the
+clauses T6 names. Input: Decision 137, maintainer verbatim: "Decision 137:
+option two." Option 2 is "2R" in the Architect's D137 report
+(https://github.com/TiesL/spec-driven-guardrails/issues/1063#issuecomment-7836554091),
+recorded here as that report states it. [V] means read at
+4f61ccda09b9b3f14e867fce8c7759279f02043f in this clone; (recalled) and [U] as
+in A107. No `claude`, `codex`, `sandbox-exec` or `gh api` command was run for
+it.
+
+**T0 — What holds at this base.** [V]
+- The runner pins Apple's `dyld-support.sb` by digest (Decision 129, note 5
+  I2 (b) option B): `REVIEWED_PROFILE_IMPORTS` holds one entry, macOS 27.2.1
+  build 26B131 (`eval-run-containment.py:574-577`), and
+  `profile_import_digest` refuses `profile-import-unlisted` without recording
+  the observed digest (`:625-632`).
+- QA's oracle keeps its own reviewed set, `REVIEWED_SIGNAL_IMPORTS`
+  (`live_1063.py:69-70`), with the same one entry. `macos_only`
+  (`:1054-1063`) notes "not run" on a host without `sandbox-exec` and fails on
+  a host where a trivial profile cannot apply. `changed_profile_import`
+  (`:539-551`) supplies unreviewed bytes to the runner's read without
+  changing Apple's file.
+- CI run 50229104957 at 672f173 (the D137 report): every hosted macOS FAIL
+  line is in S1156-S1160 and is `profile-import-unlisted`, or follows from no
+  live session starting. The hosted jobs ran on two `macos-26-arm64` image
+  versions in one run. Hosted macOS 26 is a different OS release from the one
+  reviewed entry.
+- S219 pins `.github/workflows/macos.yml` byte for byte (its header,
+  `macos.yml:1-3`). WORKFLOW.md (line 39): "A started failing macOS job cannot
+  be covered", so A83's local fallback cannot carry a hosted job that fails
+  on the pin.
+- `test/run.sh` prints every started case's log, passing or failing
+  (`run.sh:298-302`), and passes the job's environment through to the cases
+  unchanged (no `env -i`, no `GITHUB_*` or `RUNNER_*` handling).
+
+**T1 — The host gate: one function in the harness, five rules.** [A] It sits
+in `live_1063.py` (QA's file, OR19), in one place that every gated case calls
+(Locality). Deletion test: without it each of S1156-S1160 would restate the
+classification, and two cases could disagree on one host. The runner gets no
+part of it: no production caller needs it, and a host test in the runner would
+be the host-conditioned bypass Decision 137 rejected as option 3.
+- **Gated arms.** An arm is gated when it calls the runner's profile builder or
+  launches a contained session, directly or through `preflight`, `author`,
+  `run` or `grade`. Note 6's check of the actual import against reviewed bytes
+  is gated as well. Controls (a)-(c) in T4 are gated as well. Every other arm
+  runs unchanged on every host: the offline arms, S1155, the Linux arms
+  (S1159 (a) included), and the profile-text controls of note 6. QA names the
+  gated arms in TEST-SCENARIOS.md.
+- **Rule 1, the harness's own digest.** On a host where `macos_only` holds,
+  before any gated arm, the harness reads
+  `/System/Library/Sandbox/Profiles/dyld-support.sb` in its own process,
+  outside every profile and before any session. It computes the SHA-256 and
+  compares it with `REVIEWED_SIGNAL_IMPORTS`. This set never derives from the
+  runner's list, by import or by copy at run time. A file that cannot be read
+  counts as unlisted, with digest `unreadable`. The harness prints
+  `import sha256=<digest>` once per gated case, on every such host. On a host
+  where `macos_only` does not hold, the gate is not reached and
+  `macos_only`'s "not run" stays.
+- **Rule 2, listed digest.** The gated arms are mandatory, as at 4f61ccd. A
+  `profile-import-unlisted` refusal in a gated arm fails the case. The one
+  exception is S1159's unlisted-import arm, which supplies changed bytes to the
+  runner alone and expects that refusal.
+- **Rule 3, unlisted digest on a GitHub-hosted runner.** The refusal arm (T2)
+  replaces the gated arms, and the harness prints T3's line and bytes. The
+  case passes only if the refusal arm passes.
+- **Rule 4, unlisted digest on any other host.** The case fails. Its message
+  names the digest and the host class `other`, and says that a reviewed
+  entry is needed (Decision 129). This holds for the maintainer's Mac after an
+  OS update, a self-hosted runner, and a host whose variables are missing or
+  hold other values. No gated arm runs, and the case does not note a skip
+  instead of failing. So no local run can pass with the live arms unrun.
+- **Rule 5, the list-skew control.** In every gated arm except S1159's
+  unlisted-import arm, the harness compares its own class with the runner's
+  behavior. T4's controls are not excepted: they give the harness and the
+  runner the same bytes, so rule 5 applies to them as to any arm. The case
+  fails when the runner does not refuse `profile-import-unlisted` on a host
+  the harness classes as unlisted, or refuses it on a host the harness
+  classes as listed. The message names the digest and both sides.
+- **How a GitHub-hosted runner is recognised.** The host counts as
+  GitHub-hosted only when the harness's own environment holds
+  `GITHUB_ACTIONS` equal to `true` and `RUNNER_ENVIRONMENT` equal to
+  `github-hosted`. Both are exact, case-sensitive string comparisons. Any
+  other state is `other` and fails closed under rule 4: either variable
+  unset or empty, another value or letter case, or `self-hosted`. Nothing else
+  can select hosted: no argument, no file and no extra variable. The variable
+  names and values are (recalled) [U]. The first hosted run shows them
+  through T3's line. If they differ, the hosted job fails under rule 4, and a
+  new note from the Architect corrects this rule. QA does not change it on its
+  own.
+
+**T2 — The refusal arm (rule 3): the observations it requires.** [A] It
+requires every observation below. On a hosted runner it runs with the host's
+real bytes, and no test patch supplies or changes them. T4 (c) runs the same
+observations with changed bytes on the reviewed host.
+1. `preflight` in a live run directory exits non-zero. For each runtime, every
+   item of `CONTAINED_ITEMS` is `not-shown`, and an evidence file under
+   `preflight/p<k>/` names `profile-import-unlisted`. A refusal for another
+   reason (no runtime located, `containment-unavailable`) does not count.
+2. No session starts: the preflight record holds `sessions: 0`, no ledger
+   entry has kind `credential-file`, no credential file exists under the run
+   directory, and no session directory exists.
+3. `run`, with that preflight latest, refuses before any `run-start` entry
+   and before `sessions/pairs` exists, with `preflight-not-shown`, or
+   `delivered-drift` where S1159 (a) accepts it for the same reason.
+4. A direct live `launch_session` through the live Adapters raises
+   `Refused` with code `profile-import-unlisted` before the injection. No
+   credential file is written into the session, no `sandbox-exec` child
+   starts, and no proxy starts. The existing launch observation Seam shows
+   this (note 6).
+5. Rule 5 holds: the runner refused, and the harness classed the host as
+   unlisted.
+
+The arm proves Decision 129's specified behavior (B6, "cannot start") with
+real unreviewed bytes on a clean VM. It proves no live behavior.
+
+**T3 — The digest and bytes in the job log.** [A] On rule 3's branch, once per
+gated case, the harness prints this line:
+
+`live arms not run: unreviewed import sha256=<digest> image=<ImageOS> <ImageVersion>`
+
+Each image variable that is unset prints as `unset`. The image variables are
+printed only and never classify the host. After the line, the harness prints
+the file's bytes in base64, wrapped at 76 columns, between two fixed markers:
+
+- `BEGIN dyld-support.sb base64 sha256=<digest>`
+- `END dyld-support.sb base64`
+
+Before printing, the harness decodes its own base64 and checks that the
+decoded bytes hash to `<digest>`. A mismatch fails the case. The file is
+Apple's public system profile and holds no secret, so printing it grants
+nothing. The lines reach the hosted job log through the case log
+(`run.sh:302`). A later review copies the bytes into its own comment, because
+job logs expire (recalled: 90 days by default). With these bytes, option 1 of
+D137 (a reviewed hosted entry) can be added later as a new maintainer
+decision, without a new recording step.
+
+**T4 — QA's three controls of the gate, each with its falsifying check.**
+[A] The controls set `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` only on the
+child that runs the gate, as S229 sets its platform variables
+(`s229_platform_identity_in_suite.sh:34`, `:79-117`), so they exercise the
+real classification code. Where a control needs an unlisted digest, the
+existing `changed_profile_import` patch supplies the same changed bytes to the
+harness's read and to the runner's read. The control asserts both reads
+happened. The controls are gated arms, so they run on the reviewed host (D6
+on the maintainer's Mac). There the changed bytes are the reviewed bytes plus
+a comment line. So the one control arm that lets a session start ((c)'s
+second arm) runs under the reviewed rules alone, and no control starts a
+session on a host whose real import is unlisted.
+- **(a) Listed host, runner refusal forced.** The real, listed import, with
+  the runner's import check forced to raise
+  `Refused("profile-import-unlisted")` in the control's child. Expected: the
+  case fails under rules 2 and 5, the message names the skew, and no
+  `live arms not run` line is printed. Falsifying check: a gate that
+  accepts a `profile-import-unlisted` refusal as a pass on a listed host, or
+  takes the refusal arm there, turns (a) red. Green at 4f61ccd by design (no
+  gate, so the forced refusal already fails the case): it guards against a
+  permissive gate, and the case header says so.
+- **(b) Unlisted digest, host class `other`.** Changed bytes, with each of
+  these variable states: both variables unset; `GITHUB_ACTIONS=true` alone;
+  `RUNNER_ENVIRONMENT=github-hosted` alone; `GITHUB_ACTIONS=true` with
+  `RUNNER_ENVIRONMENT=self-hosted`; and `GITHUB_ACTIONS=True` with
+  `RUNNER_ENVIRONMENT=GitHub-Hosted`. Expected for each: the case fails, the
+  message names the changed digest and class `other`, no gated arm runs and
+  no refusal-arm pass is reported. Falsifying check: a gate that notes a skip
+  instead of failing, reads a missing or differently spelled variable as
+  hosted, or treats one variable as enough, turns (b) red for that state.
+  Green at 4f61ccd by design, as (a).
+- **(c) Unlisted digest, host class `hosted`.** Changed bytes, with
+  `GITHUB_ACTIONS=true` and `RUNNER_ENVIRONMENT=github-hosted`. Expected: the
+  case passes only through the refusal arm. Every T2 observation holds, the
+  printed digest is the changed bytes' digest, and the base64 block decodes
+  to the changed bytes. Second arm: the same, with the runner's refusal
+  removed in the control's child, so the runner accepts the changed digest.
+  Expected: the case fails on T2 items 1, 2 and 4 and on rule 5. Falsifying
+  check: a refusal arm that passes on the harness's class alone, without the
+  runner's refusal, turns the second arm red. A gate with no refusal arm, or
+  one that omits the line or the bytes, turns the first arm red. The first
+  arm is red at 4f61ccd (no refusal arm exists).
+
+**T5 — Who proves what, and the evidence rule for D6.** [A]
+- Hosted macOS (GitHub-hosted, unlisted import): the refusal arm, T3's line
+  and bytes, and every ungated arm. MG2a's "CI is green" is then met by a
+  hosted job that passes on its own assertion, not by a waiver or by A83.
+- The live arms of S1156-S1160 (AC2-AC6, AC9's live arms, the own-child
+  signal checks, the alias denials, S1158's descendants, S1160's recording
+  and the denial capture with the fence) are proven before the merge only by
+  the orchestrator's D6 (OR46 (e)) on the maintainer's Mac, at the exact
+  promoted head. After the merge, #1035's first preflight on the same host
+  proves them again before any candidate session.
+- A D6 for #1063 counts only when its output holds an `import sha256=` line
+  with a listed digest for each gated case, and no `live arms not run` line.
+  The orchestrator records the printed digest line in the D6 Pipeline log
+  line. The merge card states "live arms proven on the maintainer's Mac only".
+  No A83 record is needed or used for these arms.
+- If the maintainer's Mac changes OS build before the merge or during #1035,
+  every run that includes S1156-S1160 there fails under rule 4 until a reviewed
+  entry lands. That entry needs the Architect's review per Decision 129, the
+  Developer's line in the runner's list and QA's line in the harness's set.
+  That cost exists under every D137 option: the runner refuses on the run host
+  until the review lands either way.
+
+**T6 — Corrections.** Each replaces only the clause named.
+- **Amendment 11 B11 item 1.** "AC2-AC6 with a stand-in runtime under the
+  real Seatbelt profile and proxy on the macOS leg" becomes: "AC2-AC6 with a
+  stand-in runtime under the real Seatbelt profile and proxy, on a macOS host
+  whose `dyld-support.sb` digest is reviewed (the maintainer's Mac: D6 before
+  the merge, #1035's first preflight after it); hosted macOS runs the real
+  import refusal and logs the import (note 7)". "On Linux the live path fails
+  closed (B6)" and the rest of the item stand.
+- **Amendment 11 B14, "Which tests run where", the macOS-leg bullet.** "macOS
+  leg" becomes "a macOS host whose import is reviewed, behind note 7's host
+  gate". The bullet's list of arms stands.
+- **The denial-capture premise in that bullet.** "(the runner user is an
+  administrator on the hosted macOS runner)" becomes "(the maintainer's user
+  may run `log stream`; D6 at 672f173 on the maintainer's Mac ran S1155-S1160
+  to exit 0, per the #1063 Pipeline log)". The denial capture with the fence
+  no longer runs on hosted macOS. B6's requirement and the reserved host fact
+  stay: if `log stream` or the message fails on the run host, P9 is
+  `not-shown`. That host fact is now shown on the run host before #1035, not
+  first at its preflight.
+- **"Which tests run where", added bullet.** "Hosted macOS (a GitHub-hosted
+  runner with an unlisted import): note 7's refusal arm, its digest and bytes
+  line, and every ungated arm."
+- **Readings that follow.** Elsewhere in amendment 11 and notes 1-6, "the
+  macOS leg", "the macOS arm", "macOS real-profile arm" and B6's "(CI)" mark
+  for a contained item read "on a macOS host whose import is reviewed". That
+  covers B6's items and P9's "(CI, administrator user)", B12's rows, and note
+  5 I1's "the macOS arm". Note 5's option B cost sentence, "A CI image update
+  can turn the macOS arm red until then", no longer holds for a GitHub-hosted
+  runner (rule 3). It still holds for any other host (rule 4).
+- **Unchanged, stated.** Decision 129's pin, its digest list
+  (`REVIEWED_PROFILE_IMPORTS`), `profile_import_digest`, `run`'s
+  `delivered-drift` check of `profile_import`, and note 6's oracle stay as
+  written. Note 6's import check is not weakened: on a listed host it runs as
+  written. On a hosted runner with an unlisted import it does not run; the
+  refusal arm replaces it, and it never passes with an unreviewed digest. The
+  runner (`test/behavior/merge-risk-run`, `eval-run-containment.py`,
+  `eval-run-adapters.py`, `eval-run-core.py`) does not change.
+  `.github/workflows/macos.yml` does not change, so S219 is not touched.
+- **"Violated when"**, added:
+  - a case of S1156-S1160 passes on a host whose import is unlisted and that is
+    not classed GitHub-hosted by both variables;
+  - a case passes on a GitHub-hosted runner with an unlisted import without
+    each T2 observation, or without T3's line and a base64 block that decodes
+    to the printed digest;
+  - a gated arm passes on a listed host while the runner refused
+    `profile-import-unlisted`;
+  - the harness's reviewed set derives from the runner's list, or either list
+    gains a digest without an Architect review entry under Decision 129;
+  - the runner or `.github/workflows/macos.yml` changes to carry Decision 137;
+  - a D6 for #1063 is recorded green while its output holds a
+    `live arms not run` line or lacks a listed `import sha256=` line.
+
+**Named limits.**
+- Live proof on one Mac. Every live-boundary claim for #1035 (AC2-AC6, AC9)
+  rests on owner-run evidence from the maintainer's Mac. A83's evidence limit
+  applies: it "does not prove that another Mac or macOS version would pass".
+  Decision 137 accepts this. Hosted macOS 26 could not prove the run host's
+  27.2.1 either.
+- A green hosted badge on a job that ran no live arm. T3's line names this in
+  every hosted run. T5's merge-card wording names it at the merge.
+- Spoofed variables. Anyone who sets both variables on another host makes
+  the gate take the refusal arm there. The runner still refuses, so nothing
+  runs uncontained, and the only effect is a test result without live arms.
+  T5's D6 rule refuses that result as D6 evidence. This is not a security
+  trade-off: no runner behavior depends on the variables.
+
+**AC consistency.** None contradicted or narrowed. AC2-AC6 and AC9 name no
+host, and they are still checked under the real profile with a stand-in
+runtime (on the reviewed host). AC6's "fails closed" gains a real-host
+instance (T2). Design text narrowed: B11 item 1 and B14 (the Architect's own,
+T6). Product's issue text that quotes B11 item 1 becomes stale. The sync is
+Product's (see the report). No criterion changes.
+
+**Reserved for the maintainer (OR43):** none new. Decision 137 is recorded
+here. A reviewed hosted entry (D137 option 1) would be a new decision. It is
+not a security trade-off: the runner, the pin and note 6's oracle are
+unchanged, and no bypass enters production code.
+
+**Effort** (design share: this note, small). QA: small to medium. It covers
+the gate, the refusal arm, T3's print, controls (a)-(c), and in
+TEST-SCENARIOS.md the host-gate clause for S1156-S1160 and an ID for the
+hosted refusal arm (QA chooses a new arm of S1159 or a new scenario):
+about 60-120 lines. Developer: none expected. If the refusal arm finds the
+runner refusing incompletely on a real host (a T2 observation fails with the
+runner at fault), that is a `code` route. Route: QA (red-before-green on
+(c)), D6 on the maintainer's Mac, CI, then a fresh Review round 2.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
