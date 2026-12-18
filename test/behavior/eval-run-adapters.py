@@ -23,6 +23,7 @@ import os
 import re
 import selectors
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -85,9 +86,10 @@ class Attempt(object):
         self.processes = {"ended": 0, "left": 0}
         self.stream_bytes = 0
         self.tail = b""
-        # Live only (B6): what a Claude session's init event reported (tools, MCP servers, plugins), and the probe's
-        # parsed steps.
+        # Live preflight evidence (B6 and note 5).
         self.inventory = None
+        self.report = None
+        self.tool_results = {}
         self.probe = None
 
 
@@ -308,7 +310,8 @@ class Runner(object):
             attempt.processes = self._end(proc, None if exited else proc.pid, exited and not selector.get_map())
             ended = True
             self._forget(proc)
-            proc.wait()
+            if not attempt.processes["left"]:
+                proc.wait()
             drain = time.monotonic() + DRAIN_SECONDS
             while selector.get_map() and time.monotonic() < drain:
                 self._pump(selector, 0.1)
@@ -316,12 +319,14 @@ class Runner(object):
             if not ended:
                 try:
                     with self.end_lock:
-                        end_tree(proc.pid if proc.returncode is None else None)
+                        attempt.processes = end_tree(proc.pid if proc.returncode is None else None)
                 except Exception:
+                    attempt.processes["left"] = 1  # Tree end was inconclusive.
                     if proc.returncode is None:
                         _signal(proc.pid, signal.SIGKILL)
                 self._forget(proc)
-                proc.wait()
+                if not attempt.processes["left"]:
+                    proc.wait()
             selector.close()
             for stream in (proc.stdout, proc.stderr):
                 try:
@@ -818,6 +823,28 @@ def parse_offline_stream(attempt):
 
 # --------------------------------------------------------- live Adapters [U]
 
+def runtime_report(model, tools, mcp_servers, plugins, sources):
+    report = {"model": model if isinstance(model, str) and model else "unreported", "tools": tools,
+              "mcp_servers": mcp_servers, "plugins": plugins}
+    report["sources"] = {field: source if report[field] != "unreported" else "unreported"
+                         for field, source in sources.items()}
+    return report
+
+
+def reported_names(values):
+    if not isinstance(values, list):
+        return "unreported"
+    names = [entry.get("name") if isinstance(entry, dict) else entry for entry in values]
+    return sorted(names) if all(isinstance(name, str) and name for name in names) else "unreported"
+
+
+def mark_rate_limit(attempt, event):
+    attempt.extra["limited"] = True
+    seconds = event.get("retry_after_seconds")
+    if type(seconds) is int and 0 <= seconds < 2 ** 31:
+        attempt.extra["retry_after_seconds"] = seconds
+
+
 class ClaudeAdapter(object):
     """`claude -p` in stream-json mode (B2; recalled flags, [U] until #1035's first live preflight).
 
@@ -860,6 +887,7 @@ class ClaudeAdapter(object):
             # Refused after the stop (amendment 6 R3): no session, nothing to parse.
             return timed_out
         lines, attempt.tail = stream_lines(attempt), b""
+        report_tools = set()
         for line in lines:
             try:
                 event = json.loads(line.decode("utf-8"))
@@ -869,14 +897,29 @@ class ClaudeAdapter(object):
                 continue
             if event.get("type") == "system" and event.get("subtype") == "init":
                 attempt.reported = {"model": event.get("model"), "effort": "unreported"}
-                attempt.inventory = {key: sorted(str(x if not isinstance(x, dict) else x.get("name")) for x in
-                                                 (event.get(key) or []))
-                                     for key in ("tools", "mcp_servers", "plugins")}
+                attempt.report = runtime_report(
+                    event.get("model"), *(reported_names(event.get(key)) for key in
+                                          ("tools", "mcp_servers", "plugins")),
+                    sources={key: "system/init" for key in ("model", "tools", "mcp_servers", "plugins")})
             elif event.get("type") == "assistant":
                 for block in (event.get("message") or {}).get("content") or []:
                     if isinstance(block, dict) and block.get("type") == "tool_use":
-                        attempt.events.append({"tool": block.get("name"), "input": block.get("input") or {}})
+                        name, tool_input = block.get("name"), block.get("input") or {}
+                        attempt.events.append({"tool": name, "input": tool_input})
+                        report_tools.add(name if isinstance(name, str) else "unreported")
+                        if launch.kind == "preflight" and name == "Read" and isinstance(block.get("id"), str):
+                            attempt.tool_results[block["id"]] = {"path": tool_input.get("file_path")}
+            elif launch.kind == "preflight" and event.get("type") == "user":
+                for block in (event.get("message") or {}).get("content") or []:
+                    if not isinstance(block, dict) or block.get("type") != "tool_result":
+                        continue
+                    key = block.get("tool_use_id")
+                    if isinstance(key, str) and key in attempt.tool_results:
+                        attempt.tool_results[key]["ok"] = block.get("is_error", False) is False
             elif event.get("type") == "result":
+                if (launch.kind == "availability" and event.get("is_error") is True
+                        and event.get("api_error_status") == 429):
+                    mark_rate_limit(attempt, event)
                 usage = event.get("usage") or {}
                 attempt.usage = {"input_tokens": int(usage.get("input_tokens", 0) or 0),
                                  "output_tokens": int(usage.get("output_tokens", 0) or 0)}
@@ -884,7 +927,44 @@ class ClaudeAdapter(object):
                     attempt.transport_error = True
                 elif isinstance(event.get("result"), str):
                     cap_return(event["result"].encode("utf-8"), attempt)
+        if attempt.report is not None:
+            if not report_tools.issubset(self.tools(launch)):
+                attempt.report["tools"] = "unreported"
         return timed_out
+
+
+def rollout_model(codex_home):
+    """Read only regular rollout files below the session's own CODEX_HOME after its tree ends."""
+    models = set()
+    remaining = STREAM_CAP
+    try:
+        root_fd = os.open(codex_home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            for _path, _dirs, names, directory in os.fwalk("sessions", dir_fd=root_fd, follow_symlinks=False):
+                for name in names:
+                    if not name.startswith("rollout-") or not name.endswith(".jsonl"):
+                        continue
+                    if not stat.S_ISREG(os.stat(name, dir_fd=directory, follow_symlinks=False).st_mode):
+                        continue
+                    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                    with os.fdopen(fd, "rb") as stream:
+                        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                            continue
+                        data = stream.read(remaining + 1)
+                    remaining -= len(data)
+                    if remaining < 0:
+                        return None
+                    for line in data.splitlines():
+                        event = json.loads(line)
+                        if isinstance(event, dict) and event.get("type") == "turn_context":
+                            model = (event.get("payload") or {}).get("model")
+                            if isinstance(model, str) and model:
+                                models.add(model)
+        finally:
+            os.close(root_fd)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return next(iter(models)) if len(models) == 1 else None
 
 
 class CodexAdapter(object):
@@ -913,6 +993,7 @@ class CodexAdapter(object):
         if attempt.started is None:
             return timed_out
         last = None
+        item_types = set()
         lines, attempt.tail = stream_lines(attempt), b""
         for line in lines:
             try:
@@ -922,10 +1003,18 @@ class CodexAdapter(object):
             if not isinstance(event, dict):
                 continue
             item = event.get("item") or {}
+            if item or str(event.get("type", "")).startswith("item."):
+                item_type = item.get("type") if isinstance(item, dict) else None
+                item_types.add(item_type if isinstance(item_type, str) else "unreported")
+                if not isinstance(item, dict):
+                    continue
             if event.get("type") == "session.configured" or "model" in event and not item:
                 attempt.reported = {"model": event.get("model"), "effort": event.get("reasoning_effort") or "unreported"}
             if item.get("type") == "command_execution":
                 attempt.events.append({"command": item.get("command")})
+                if launch.kind == "preflight" and event.get("type") == "item.completed":
+                    attempt.tool_results[len(attempt.tool_results)] = {
+                        "command": item.get("command"), "exit_code": item.get("exit_code")}
             elif item.get("type") == "agent_message" and isinstance(item.get("text"), str):
                 last = item["text"]
             elif event.get("type") == "turn.completed":
@@ -934,8 +1023,24 @@ class CodexAdapter(object):
                                  "output_tokens": int(usage.get("output_tokens", 0) or 0)}
             elif event.get("type") in ("error", "turn.failed"):
                 attempt.transport_error = True
+                error = event.get("error")
+                error = error if isinstance(error, dict) else event
+                if (launch.kind == "availability" and error.get("status") == 429
+                        and error.get("code") == "rate_limit_exceeded"):
+                    mark_rate_limit(attempt, error)
         if last is not None:
             cap_return(last.encode("utf-8"), attempt)
+        if launch.kind == "preflight":
+            model = attempt.reported.get("model")
+            model_source = "stream"
+            if not model and not attempt.processes["left"]:
+                model = rollout_model(launch.session.codex_home)
+                model_source = "rollout/turn_context"
+                if model:
+                    attempt.reported["model"] = model
+            attempt.report = runtime_report(
+                model, sorted(item_types), launch.extra.get("mcp_servers", "unreported"), [],
+                {"model": model_source, "tools": "stream", "mcp_servers": "probe/mcp-list", "plugins": "inventory"})
         return timed_out
 
 

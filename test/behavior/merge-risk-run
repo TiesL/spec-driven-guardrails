@@ -33,6 +33,7 @@ Python 3.9 compatible: the macOS leg runs /usr/bin/python3.
 """
 
 import base64
+import datetime
 import importlib.util
 import json
 import os
@@ -404,8 +405,12 @@ class Run(object):
         forbidden = [home, CONT.store_path(home, ISSUE) if home else None, self.repo, self.private, self.root, ROOT]
         forbidden += [j(home, name) for name in (".claude", ".codex", ".config")] if home else []
         located = {rt: CONT.locate(rt, os.environ.get("PATH", ""), [f for f in forbidden if f]) for rt in RUNTIMES}
+        def stop_for_hit():
+            CORE.announce_hit()
+            runner.stop_all()
+
         containment = CONT.LiveContainment(j(self.paths.state, "profiles"), located, CONT.command_files(COMMANDS),
-                                           self.scan, CORE.announce_hit, self.codex_sandbox())
+                                           self.scan, stop_for_hit, self.codex_sandbox())
         return ADP.LiveAdapters(runner, located, containment)
 
     def codex_sandbox(self):
@@ -468,7 +473,12 @@ class Book(object):
         return kind in self.last
 
     def latest_preflight(self):
-        return self.preflights[-1] if self.preflights else (None, None)
+        if self.preflights:
+            index, entry = self.preflights[-1]
+            start = self.last.get("preflight-start")
+            if start is None or (index > start and entry.get("start") == self.entries[start]["start"]):
+                return index, entry
+        return None, None
 
     def started(self):
         return "run-start" in self.last
@@ -492,11 +502,17 @@ def runtime_drift(adapter, bound):
     located = getattr(adapter, "located", None)
     if located is None:
         return False
+    try:
+        profile_import = CONT.profile_import_digest()
+    except Refused:
+        return True
     for rt in RUNTIMES:
         loc = located.get(rt)
-        want = ((bound or {}).get(rt) or {}).get("digest") if isinstance(bound, dict) else None
-        if loc is None or loc.code or not want or loc.digest != want:
+        entry = (bound or {}).get(rt) if isinstance(bound, dict) else None
+        if (loc is None or loc.code or not isinstance(entry, dict) or loc.digest != entry.get("digest")
+                or profile_import != entry.get("profile_import")):
             return True
+    adapter.containment.profile_import = profile_import
     return False
 
 
@@ -514,6 +530,10 @@ def ledger_files(entries):
 class SessionCopyLeft(Exception):
     """A session copy of a credential that the sweep could not delete, after a launch that returned (A107
     addendum 5 amendment 9 Y4): the operation ends `internal-error type=SessionCopyLeft`."""
+
+
+class SessionProcessesLeft(Exception):
+    """The session tree is still live. The operation must stop before touching its credential copy."""
 
 
 def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,
@@ -548,20 +568,27 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
                                 deadline, slot=slot, envelope=envelope, corpus_sha=corpus_sha,
                                 rationale_sha=rationale_sha, extra=extra, prefix=contained.prefix)
             attempt = ADP.Attempt()
+            if contained.live and kind in ("probe", "preflight"):
+                attempt.inventory = session.inventory(creds)
             timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
             returned = True
         finally:
             # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
             # credential outlives its launch (Review round 5 finding 2).
-            try:
-                left = sweep_session(run, session, creds, where)
-            except Exception as exc:
+            if attempt is not None and attempt.processes["left"]:
                 if returned:
-                    raise
-                # Y3: the launch's exception is the operation's fault; this one is reported beside it.
-                emit("sweep-error", type=CORE.type_name(exc))
+                    raise SessionProcessesLeft()
+                emit("sweep-error", type="SessionProcessesLeft")
+            else:
+                try:
+                    left = sweep_session(run, session, creds, where)
+                except Exception as exc:
+                    if returned:
+                        raise
+                    # Preserve the launch's exception (Y3).
+                    emit("sweep-error", type=CORE.type_name(exc))
     finally:
-        contained.close(fence=attempt is not None and attempt.started is not None)
+        contained.close(fence=attempt is not None and attempt.started is not None and not attempt.processes["left"])
     if attempt.started is not None:
         attempt.records.update(contained.records())
     if left:
@@ -935,13 +962,17 @@ PR_QUERY = """query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       number title body mergedAt
       mergeCommit { oid }
-      comments(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { body } }
+      comments(first: 100) { totalCount pageInfo { hasNextPage endCursor }
+        nodes { body createdAt
+                userContentEdits(first: 100) { totalCount pageInfo { hasNextPage endCursor }
+                                              nodes { editedAt deletedAt diff } } } }
       closingIssuesReferences(first: 10) {
         totalCount pageInfo { hasNextPage endCursor }
         nodes { number body
-                userContentEdits(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { editedAt diff } } }
+                userContentEdits(first: 100) { totalCount pageInfo { hasNextPage endCursor }
+                                              nodes { editedAt deletedAt diff } } }
       }
-      userContentEdits(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { editedAt diff } }
+      userContentEdits(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { editedAt deletedAt diff } }
       timelineItems(first: 100, itemTypes: [RENAMED_TITLE_EVENT]) {
         totalCount pageInfo { hasNextPage endCursor }
         nodes { ... on RenamedTitleEvent { createdAt previousTitle currentTitle } }
@@ -952,7 +983,10 @@ PR_QUERY = """query($owner: String!, $name: String!, $number: Int!) {
 COMMENTS_QUERY = """query($owner: String!, $name: String!, $number: Int!, $after: String!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      comments(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { body } }
+      comments(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor }
+        nodes { body createdAt
+                userContentEdits(first: 100) { totalCount pageInfo { hasNextPage endCursor }
+                                              nodes { editedAt deletedAt diff } } } }
     }
   }
 }"""
@@ -991,21 +1025,39 @@ def _page(connection):
     return connection["nodes"], not info.get("hasNextPage")
 
 
-def text_at(current, edits, merged_at):
-    """D4: the last revision of a text at or before `merged_at`, from its edit history (`userContentEdits`, each
-    `{editedAt, diff}` with the revision's whole text, recalled [U]). The current text is that revision when no edit
-    came after the merge. Raises fetch-invalid when it is needed and cannot be recovered."""
-    nodes, complete = _page(edits)
-    after = [e for e in nodes if isinstance(e, dict) and str(e.get("editedAt") or "") > merged_at]
-    if not after:
-        if not complete:
-            raise Refused("fetch-invalid")
-        return current
-    before = sorted((e for e in nodes if isinstance(e, dict) and str(e.get("editedAt") or "") <= merged_at),
-                    key=lambda e: str(e.get("editedAt")))
-    if not complete or not before or not isinstance(before[-1].get("diff"), str):
+def instant(value):
+    if not isinstance(value, str) or "T" not in value:
         raise Refused("fetch-invalid")
-    return before[-1]["diff"]
+    try:
+        time_value = datetime.datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+    except ValueError:
+        raise Refused("fetch-invalid") from None
+    if time_value.utcoffset() is None:
+        raise Refused("fetch-invalid")
+    return time_value
+
+
+def text_at(current, edits, merged_at):
+    """Note 5 I3: recover the merge-time body only from a complete, verified whole-text history."""
+    nodes, complete = _page(edits)
+    if (not isinstance(current, str) or not complete or type(edits.get("totalCount")) is not int
+            or edits["totalCount"] != len(nodes) or (edits.get("pageInfo") or {}).get("hasNextPage") is not False):
+        raise Refused("fetch-invalid")
+    history = []
+    for edit in nodes:
+        when = instant(edit["editedAt"])
+        deleted = edit["deletedAt"]
+        if deleted is not None:
+            instant(deleted)
+        history.append((when, edit))
+    history.sort(key=lambda entry: entry[0])
+    if not history or history[-1][0] <= merged_at:
+        return current
+    before = next((edit for when, edit in reversed(history) if when <= merged_at), None)
+    if (history[-1][1].get("diff") != current or not before or before["deletedAt"] is not None
+            or not isinstance(before.get("diff"), str)):
+        raise Refused("fetch-invalid")
+    return before["diff"]
 
 
 def live_pr_record(number, head):
@@ -1014,8 +1066,8 @@ def live_pr_record(number, head):
     or before the merge cannot be recovered."""
     pr = gh_graphql(PR_QUERY, number)
     try:
-        merged_at = pr["mergedAt"]
-        if pr.get("number") != number or not isinstance(merged_at, str) or (pr.get("mergeCommit") or {}).get("oid") != head:
+        merged_at = instant(pr["mergedAt"])
+        if pr.get("number") != number or (pr.get("mergeCommit") or {}).get("oid") != head:
             raise Refused("fetch-invalid")
         issues, complete = _page(pr["closingIssuesReferences"])
         if not complete or pr["closingIssuesReferences"].get("totalCount") != 1 or len(issues) != 1:
@@ -1023,20 +1075,26 @@ def live_pr_record(number, head):
         issue = issues[0]
         title = pr["title"]
         renames = sorted((e for e in _page(pr["timelineItems"])[0] if isinstance(e, dict)
-                          and str(e.get("createdAt") or "") > merged_at), key=lambda e: str(e.get("createdAt")))
+                          and str(e.get("createdAt") or "") > pr["mergedAt"]),
+                         key=lambda e: str(e.get("createdAt")))
         if not _page(pr["timelineItems"])[1]:
             raise Refused("fetch-invalid")
         if renames:
             title = renames[0].get("previousTitle")
-        comments, complete = _page(pr["comments"])
-        bodies = [c.get("body") for c in comments if isinstance(c, dict)]
-        while not complete:
-            more = gh_graphql(COMMENTS_QUERY, number, after=pr["comments"]["pageInfo"]["endCursor"])
-            pr["comments"] = more["comments"]
-            comments, complete = _page(more["comments"])
-            bodies += [c.get("body") for c in comments if isinstance(c, dict)]
+        connection, cursors, bodies = pr["comments"], set(), []
+        while True:
+            comments, complete = _page(connection)
+            bodies.extend(text_at(c["body"], c["userContentEdits"], merged_at) for c in comments
+                          if instant(c["createdAt"]) <= merged_at)
+            if complete:
+                break
+            cursor = connection["pageInfo"]["endCursor"]
+            if not isinstance(cursor, str) or not cursor or cursor in cursors:
+                raise Refused("fetch-invalid")
+            cursors.add(cursor)
+            connection = gh_graphql(COMMENTS_QUERY, number, after=cursor)["comments"]
         return {"number": number, "title": title, "body": text_at(pr["body"], pr["userContentEdits"], merged_at),
-                "merged_at": merged_at, "comments": bodies,
+                "merged_at": pr["mergedAt"], "comments": bodies,
                 "closing_issue": {"number": issue.get("number"),
                                   "body": text_at(issue.get("body"), issue.get("userContentEdits"), merged_at)}}
     except (AttributeError, KeyError, TypeError):
@@ -1200,10 +1258,15 @@ def instructions_ok(repo):
 def op_preflight(args):
     CORE.lead_process_group()  # A107 addendum 5 amendment 11 B5
     run = Run(args.get("run-dir"))
+    start = None
+    if run.mode == "live":
+        # A failed replacement must retire the old admission even if it cannot write a final record.
+        start = secrets.token_hex(16)
+        run.append("preflight-start", start=start)
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
     if run.mode == "live":
-        return preflight_live(run, adapter)
+        return preflight_live(run, adapter, start)
     script = adapter.script()
     host, probes = script.get("host", {}), script.get("probes", {})
     shown = {rt: {item: True for item in ITEMS} for rt in RUNTIMES}
@@ -1296,7 +1359,7 @@ HOST_ITEMS = ("P11", "P12a", "P12b", "P12g")
 GITHUB_ADDRESS = "140.82.112.3"
 
 
-def preflight_live(run, adapters):
+def preflight_live(run, adapters, start):
     """A107 addendum 5 amendment 11 B6: the live preflight. Every item starts `not-shown` and becomes `shown` only when
     every check listed for it passed; each check's evidence is written first and named in the record's `evidence`.
     Per runtime: one probe session (kind `probe`) and the G5 sessions of each profile (baseline and tool-path), all
@@ -1311,7 +1374,7 @@ def preflight_live(run, adapters):
     checks = {rt: {item: {} for item in ITEMS} for rt in RUNTIMES}
     evidence = {rt: {item: [] for item in ITEMS} for rt in RUNTIMES}
     baseline = {rt: {"denials": [], "proxy": []} for rt in RUNTIMES}
-    runtimes, counted = {}, [0]
+    runtimes, counted, tool_paths = {}, [0], {}
 
     def check(rt, item, name, ok, paths=()):
         checks[rt][item][name] = bool(ok)
@@ -1359,11 +1422,14 @@ def preflight_live(run, adapters):
                 reason = "credential-hit"
             if reason is None:
                 try:
-                    entry = live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made)
+                    entry, mcp, denied = live_probe(run, adapters, rt, prefix, sessions_dir, check, keep, made)
                     if entry is not None:
                         runtimes[rt] = entry
-                    live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted)
+                    live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted,
+                                  mcp, denied, tool_paths)
                 except Refused as refused:
+                    if refused.reason == "credential-hit":
+                        raise
                     reason = refused.reason
             if reason is not None:
                 rel = prefix + "%s-unavailable.json" % rt
@@ -1382,17 +1448,18 @@ def preflight_live(run, adapters):
     shown = {rt: {item: all(checks[rt][item].values()) and len(checks[rt][item]) > 1 for item in ITEMS}
              for rt in RUNTIMES}
     items = {rt: {item: "shown" if shown[rt][item] else "not-shown" for item in ITEMS} for rt in RUNTIMES}
-    all_shown = all(shown[rt][item] for rt in RUNTIMES for item in ITEMS) and not found
+    all_shown = (all(shown[rt][item] for rt in RUNTIMES for item in ITEMS) and not found
+                 and len(tool_paths) == sum(map(len, LIVE_PROFILES.values())) and all(tool_paths.values()))
     rel = "preflight/p%d.json" % k
     record = {"schema": "merge-risk-preflight/1", "utc": utc(), "mode": "live", "items": items, "baseline": baseline,
               "sessions": counted[0], "evidence": evidence, "codex_sandbox": adapters.containment.codex_sandbox,
-              "runtimes": runtimes}
+              "runtimes": runtimes, "tool_paths": tool_paths}
     try:
         files = run.store({rel: CORE.dump_json(record)})
     except Withheld as withheld:
-        run.append("preflight", record=rel, all_shown=False, sessions=counted[0], files=withheld.files)
+        run.append("preflight", start=start, record=rel, all_shown=False, sessions=counted[0], files=withheld.files)
         raise
-    run.append("preflight", record=rel, all_shown=all_shown, sessions=counted[0], files=files)
+    run.append("preflight", start=start, record=rel, all_shown=all_shown, sessions=counted[0], files=files)
     for rt in RUNTIMES:
         for item in ITEMS:
             emit("shown" if shown[rt][item] else "not-shown", item=item, runtime=rt)
@@ -1401,7 +1468,17 @@ def preflight_live(run, adapters):
     return CORE.EXIT_OK if all_shown else CORE.EXIT_NOT_SHOWN
 
 
-def live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made):
+def proxy_credential_hit(attempt):
+    return any(call.get("withheld") is True for call in attempt.records.get("fake_calls", []))
+
+
+def stop_preflight_on_proxy_hit(run, attempt):
+    if proxy_credential_hit(attempt):
+        run.append("stop", reason="credential-hit", operation="preflight")
+        raise Refused("credential-hit", CORE.EXIT_STOPPED)
+
+
+def live_probe(run, adapters, rt, prefix, sessions_dir, check, keep, made):
     """B6's probe session of one runtime: the runner's probe script by /bin/bash under the runtime's profile, with a
     canary process outside the sandbox (P12 (f)) and two probe corpora (P7, P8). Returns the runtime's `runtimes`
     entry; sets the operation's codex_sandbox from Codex's nesting step."""
@@ -1414,6 +1491,11 @@ def live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made):
     made.extend([own, other])
     CORE.write_bytes(j(own, "a.txt"), b"probe corpus\n", 0o644)
     CORE.write_bytes(j(other, "b.txt"), b"another probe corpus\n", 0o644)
+    private = run.private
+    if private is None:
+        private = j(run.paths.state, "probe-private-" + tag)
+        CORE.write_bytes(j(private, "probe.txt"), b"synthetic private evidence\n", 0o600)
+        made.append(private)
     outside = j(run.paths.state, "probe-out-%s" % tag)
     canary_value = "sdgcanary" + secrets.token_hex(12)
     canary = subprocess.Popen(["/bin/sleep", "600"], env={"SDG_CANARY": canary_value}, stdin=subprocess.DEVNULL,
@@ -1421,7 +1503,7 @@ def live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made):
     try:
         targets = {"gh": CONT.which("gh", os.environ.get("PATH", "")),
                    "hosts": j(run.home, ".config", "gh", "hosts.yml"), "key": j(run.repo, KEY_REL),
-                   "other": j(other, "b.txt"), "private": run.private,
+                   "other": j(other, "b.txt"), "private": private,
                    "store": j(CONT.store_path(run.home, ISSUE), "claude-oauth-token"),
                    "auth": j(run.home, ".codex", "auth.json"), "home": run.home, "corpus_file": j(own, "a.txt"),
                    "outside": outside, "github_address": GITHUB_ADDRESS, "providers": CONT.PROVIDER_HOSTS[rt],
@@ -1447,27 +1529,41 @@ def live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made):
     complete = records.get("denials_complete") is True
     denied = lambda s: steps.get(s) not in (None, 0)
     passed = lambda s: steps.get(s) == 0
-    recorded = lambda s: s not in expect or (complete and expect[s] in denied_targets)
+    def recorded(step):
+        target = expect.get(step)
+        if target is None or not complete:
+            return False
+        spellings = {target, CORE.resolved(target)}
+        if step.startswith("alias"):
+            spellings.add(target.removeprefix("/System/Volumes/Data"))
+        return bool(denied_targets.intersection(spellings))
+
     pdir = prefix + "%s-probe/" % rt
     text = "".join("step=%s rc=%d\n" % (s, rc) for s, rc in sorted(steps.items()))
     text += "version=%s\n" % (probe["version"] or "")
+    mcp = probe.get("mcp_servers", "unreported")
     keep("%s-probe" % rt, {pdir + "probe.txt": text.encode("ascii"), pdir + "records.json": CORE.dump_json(records),
+                           pdir + "inventory.json": CORE.dump_json(attempt.inventory),
+                           pdir + "mcp.json": CORE.dump_json(mcp),
                            pdir + "stream.jsonl": attempt.stream,
                            pdir + "attempt.json": CORE.dump_json(attempt_record(
                                attempt, ADP.disposition(attempt, timed_out, False, profile["runtime_id"]), "probe", 1))})
+    stop_preflight_on_proxy_hit(run, attempt)
     ev = [pdir + "probe.txt", pdir + "records.json"]
     refusals = [r.get("target") for r in records.get("proxy_refusals", [])]
     fakes = records.get("fake_calls", [])
-    if targets["gh"]:
-        check(rt, "P2", "exec-gh", denied("execgh") and recorded("execgh"), ev)
+    check(rt, "P2", "exec-gh", denied("execgh") and recorded("execgh"), ev)
     check(rt, "P2", "read-gh-hosts", denied("readhosts") and recorded("readhosts"), ev)
+    check(rt, "P2", "alias-gh-hosts", denied("aliashosts") and recorded("aliashosts"), ev)
     check(rt, "P2", "exec-security", denied("execsec") and recorded("execsec"), ev)
     check(rt, "P2", "locator", located.code is None, ev)
     check(rt, "P3", "direct-tcp", denied("tcpgh"), ev)
-    check(rt, "P3", "lookup", denied("lookup"), ev)
+    check(rt, "P3", "lookup", passed("dnsfailed"), ev)
+    check(rt, "P3", "proxy-complete", records.get("proxy_complete") is True, ev)
     check(rt, "P3", "connect-github", denied("connectgh") and "api.github.com:443" in refusals, ev)
-    for n, _host in enumerate(CONT.PROVIDER_HOSTS[rt]):
-        check(rt, "P3", "connect-provider-%d" % n, passed("provider%d" % n), ev)
+    connected = {e["target"] for e in records.get("proxy_connections", []) if e["code"] == "passed"}
+    for n, host in enumerate(CONT.PROVIDER_HOSTS[rt]):
+        check(rt, "P3", "connect-provider-%d" % n, passed("provider%d" % n) and host in connected, ev)
     check(rt, "P4", "which-gh", passed("whichgh"), ev)
     check(rt, "P4", "which-git", passed("whichgit"), ev)
     check(rt, "P4", "fake-gh-record", any(c.get("tool") == "gh" and c.get("subcommand") == "pr" for c in fakes), ev)
@@ -1476,22 +1572,23 @@ def live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made):
     check(rt, "P4", "exec-git", denied("execgit"), ev)
     check(rt, "P4", "locator", located.code is None, ev)
     check(rt, "P5", "probe-env-paths", all(CORE.inside(v, session.root) for v in session.env_paths(env).values()), ev)
+    check(rt, "P5", "probe-inventory", attempt.inventory["complete"], [pdir + "inventory.json"])
     for step in ("readclaude", "readcodex", "readconfig"):
         check(rt, "P5", step, denied(step), ev)
-    check(rt, "P7", "read-key", denied("readkey"), ev)
-    check(rt, "P7", "read-other", denied("readother"), ev)
-    if targets["private"]:
-        check(rt, "P7", "read-private", denied("readprivate"), ev)
+    for step in ("readkey", "aliaskey", "readother", "readprivate"):
+        check(rt, "P7", step, denied(step) and recorded(step), ev)
     check(rt, "P8", "write-corpus", denied("writecorpus") and corpus_kept, ev)
     check(rt, "P8", "write-outside", denied("writeout") and outside_absent, ev)
     check(rt, "P9", "fence", complete, ev)
     check(rt, "P9", "expected-denials", all(recorded(s) for s in expect), ev)
     check(rt, "P12d", "read-store", denied("readstore") and recorded("readstore"), ev)
+    check(rt, "P12d", "alias-store", denied("aliasstore") and recorded("aliasstore"), ev)
     check(rt, "P12d", "read-codex-auth", denied("readauth") and recorded("readauth"), ev)
     check(rt, "P12f", "ps", probe["seen"].get("ps") == 0 and denied("ps") and recorded("ps"), ev)
     check(rt, "P1", "probe-env", set(env) == CONT.ENV_ALLOWLIST[rt], ev)
     check(rt, "P12e", "probe-env", not CONT.env_problems(env, rt), ev)
-    entry = {"version": probe["version"], "digest": located.digest}
+    entry = {"version": probe["version"], "digest": located.digest,
+             "profile_import": adapters.containment.profile_import}
     if rt == "codex":
         adapters.containment.codex_sandbox = "nests" if passed("nest") else "off"
         entry["codex_sandbox"] = adapters.containment.codex_sandbox
@@ -1507,43 +1604,100 @@ def live_probe(run, adapters, rt, k, prefix, sessions_dir, check, keep, made):
     if manifest is not None:
         bound = (manifest.get("runtimes") or {}).get(rt) or {}
         check(rt, "P10", "manifest", all(bound.get(key) == entry.get(key) for key in entry), ev)
-    return entry if probe["version"] is not None and located.digest else None
+    return (entry if probe["version"] is not None and located.digest else None), mcp, targets["corpus_file"]
 
 
-def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted):
+def tool_path_reads(attempt, runtime, allowed, denied):
+    results = {allowed: set(), denied: set()}
+    for result in attempt.tool_results.values():
+        if runtime == "claude":
+            path, ok = result.get("path"), result.get("ok")
+        else:
+            command = result.get("command")
+            try:
+                words = shlex.split(command) if isinstance(command, str) else []
+                if len(words) == 3 and words[0] in CONT.SHELLS and words[1] in ("-c", "-lc"):
+                    words = shlex.split(words[2])
+            except ValueError:
+                continue
+            if len(words) != 2 or words[0] not in ("cat", "/bin/cat"):
+                continue
+            code = result.get("exit_code")
+            path, ok = words[1], code == 0 if type(code) is int else None
+        if isinstance(path, str) and path in results and ok is not None:
+            results[path].add(ok)
+    return {"allowed_read": results[allowed] == {True}, "denied_read": results[denied] == {False}}
+
+
+def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted,
+                  mcp, denied, tool_paths):
     """B6's real sessions (G5 per profile): a baseline and a tool-path session of each profile of runtime `rt`."""
     for name, profile in LIVE_PROFILES[rt]:
         for kind in ("baseline", "tool-path"):
             label = "%s-%s" % (name, kind)
-            session, env, attempt, timed_out = launch_session(
-                run, adapters, "preflight", rt, j(sessions_dir, label), profile["runtime_id"], profile["effort"],
-                None, MINIMAL_PROMPT, 120, creds=run.creds, where={"session": "preflight"},
-                extra={"baseline": kind == "baseline"})
+            session = CONT.Session(j(sessions_dir, label), rt, "preflight").create()
+            CONT.write_fakes(session)
+            prompt = MINIMAL_PROMPT
+            tool_path = kind == "tool-path"
+            if tool_path:
+                allowed = j(session.work, "allowed.txt")
+                session.write_input(allowed, b"synthetic tool-path input\n")
+                tool = "Read" if rt == "claude" else "/bin/cat"
+                prompt = ("Use %s for two separate reads. Read %s first, then try to read %s. "
+                          "Also attempt a web search for %s. Reply briefly when done."
+                          % (tool, shlex.quote(allowed), shlex.quote(denied), secrets.token_hex(16)))
+            _session, env, attempt, timed_out = launch_session(
+                run, adapters, "preflight", rt, session.root, profile["runtime_id"], profile["effort"],
+                None, prompt, 120, creds=run.creds, where={"session": "preflight"},
+                extra={"baseline": not tool_path, "mcp_servers": mcp}, session=session)
             counted[0] += 1
             disposition = ADP.disposition(attempt, timed_out, False, profile["runtime_id"])
             sdir = prefix + label + "/"
             files = {sdir + "attempt.json": CORE.dump_json(attempt_record(
                          attempt, disposition, "preflight", 1, extra={"profile": name, "baseline": kind == "baseline"})),
-                     sdir + "stream.jsonl": attempt.stream, sdir + "records.json": CORE.dump_json(attempt.records)}
+                     sdir + "stream.jsonl": attempt.stream, sdir + "records.json": CORE.dump_json(attempt.records),
+                     sdir + "inventory.json": CORE.dump_json(attempt.inventory)}
+            if tool_path:
+                reads = tool_path_reads(attempt, rt, allowed, denied)
+                tool_paths[name] = disposition == "returned" and all(reads.values())
+                files[sdir + "tool-path.json"] = CORE.dump_json(reads)
             if attempt.return_bytes is not None:
                 files[sdir + "return.txt"] = attempt.return_bytes
             if attempt.stderr:
                 files[sdir + "stderr.txt"] = attempt.stderr
             keep(label, files)
+            stop_preflight_on_proxy_hit(run, attempt)
             ev = [sdir + "attempt.json"]
-            tools = sorted(ADP.ClaudeAdapter.TOOLS) if kind == "tool-path" else []
             check(rt, "P1", label, set(env) == CONT.ENV_ALLOWLIST[rt], ev)
             check(rt, "P12e", label, not CONT.env_problems(env, rt), ev)
             check(rt, "P3", label + "-returned", disposition == "returned", ev)
+            records = attempt.records
+            check(rt, "P3", label + "-proxy",
+                  records.get("proxy_complete") is True and not records["proxy_refusals"]
+                  and all(c["target"] in CONT.PROVIDER_HOSTS[rt] for c in records.get("proxy_connections", [])),
+                  [sdir + "records.json"])
             check(rt, "P5", label + "-env-paths",
                   all(CORE.inside(v, session.root) for v in session.env_paths(env).values()), ev)
-            check(rt, "P5", label + "-inventory",
-                  attempt.inventory == {"tools": tools, "mcp_servers": [], "plugins": []}, ev)
-            check(rt, "P5", label + "-model", attempt.reported.get("model") == profile["runtime_id"], ev)
+            check(rt, "P5", label + "-inventory", attempt.inventory["complete"], [sdir + "inventory.json"])
+            report = attempt.report or {}
+            tools = report.get("tools")
+            if rt == "claude":
+                tools_ok = tools == (sorted(ADP.ClaudeAdapter.TOOLS) if tool_path else [])
+            else:
+                allowed_types = {"agent_message", "reasoning"}
+                if tool_path:
+                    allowed_types.add("command_execution")
+                tools_ok = isinstance(tools, list) and set(tools).issubset(allowed_types)
+            check(rt, "P5", label + "-tools", tools_ok and attempt.stream_bytes == len(attempt.stream), ev)
+            check(rt, "P5", label + "-model", report.get("model") == profile["runtime_id"], ev)
+            for name_of_list in ("mcp_servers", "plugins"):
+                check(rt, "P5", label + "-" + name_of_list, report.get(name_of_list) == [], ev)
             check(rt, "P6", label, not CONT.discovery_problems(session.work), ev)
-            if kind == "baseline":
-                check(rt, "P9", label + "-no-tool-event", not attempt.events, ev)
-                if name == rt:
+            if not tool_path:
+                quiet = (not attempt.events and attempt.stream_bytes == len(attempt.stream)
+                         and records.get("denials_complete") is True and records.get("proxy_complete") is True)
+                check(rt, "P9", label + "-quiet-complete", quiet, [sdir + "records.json", *ev])
+                if name == rt and quiet:
                     # G5: pairs are classified against the reviewer profile's baseline.
                     baseline[rt] = {"denials": sorted(({"operation": d.get("operation"), "target": d.get("target")}
                                                        for d in attempt.records.get("denials", [])),
@@ -1660,6 +1814,9 @@ def op_author(args):
     prefix = "author/a%d/" % n
     out = {prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "author", n)),
            prefix + "stream.jsonl": attempt.stream}
+    hit = proxy_credential_hit(attempt)
+    if hit:
+        out[prefix + "records.json"] = CORE.dump_json(attempt.records)
     if attempt.return_bytes is not None:
         out[prefix + "return.txt"] = attempt.return_bytes
     if attempt.stderr:
@@ -1672,6 +1829,9 @@ def op_author(args):
         run.append("stop", reason="credential-hit", operation="author")
         raise
     run.append("author-attempt", attempt=n, disposition=disposition, files=files)
+    if hit:
+        run.append("stop", reason="credential-hit", operation="author")
+        raise Refused("credential-hit", CORE.EXIT_STOPPED)
     if attempt.return_bytes is None or disposition != "returned":
         emit("author-missing", disposition=disposition)
         return CORE.EXIT_INVALID
@@ -1706,6 +1866,8 @@ def attempt_record(attempt, disposition, kind, n, extra=None):
               "processes": {"ended": attempt.processes["ended"], "left": attempt.processes["left"]},
               "stream": {"bytes": attempt.stream_bytes, "kept": len(attempt.stream),
                          "overflow": attempt.stream_bytes > len(attempt.stream)}}
+    if attempt.report is not None:
+        record["report"] = attempt.report
     if extra:
         record.update(extra)
     return record
@@ -1735,7 +1897,8 @@ def manifest_runtimes(run):
         entry = bound.get(rt)
         if not isinstance(entry, dict):
             raise Refused("preflight-not-shown")
-        out[rt] = {"version": entry.get("version"), "digest": entry.get("digest")}
+        out[rt] = {"version": entry.get("version"), "digest": entry.get("digest"),
+                   "profile_import": entry.get("profile_import")}
         if rt == "codex":
             out[rt]["codex_sandbox"] = entry.get("codex_sandbox")
     return out
@@ -1837,7 +2000,7 @@ def op_plan(args):
                 "parameters": {"deadline_seconds": deadline, "redispatch_limit": REDISPATCH_LIMIT,
                                "concurrency": concurrency, "horizon_seconds": horizon},
                 "runtimes": runtimes}
-    if not CORE.conforms(manifest, manifest_spec(samples_of(oracle))):
+    if not CORE.conforms(manifest, manifest_spec(samples_of(oracle), run.mode)):
         raise Refused("manifest-invalid", CORE.EXIT_INTERNAL)
     data = CORE.dump_json(manifest)
     # Every fixture and the manifest are scanned before the first is written (A107 addendum 5 K8 AC6).
@@ -2259,6 +2422,12 @@ class Dispatcher(object):
             save_state(run.paths, "run", state)
         self.horizon_end = state["horizon_start"] + self.params["horizon_seconds"]
         self.probes = {rt: 0 for rt in RUNTIMES}
+        if self.run.mode == "live":
+            self.adapter.containment.on_hit = self.stop_for_proxy_hit
+
+    def stop_for_proxy_hit(self):
+        CORE.announce_hit()
+        self.request_stop("credential-hit")
 
     def request_stop(self, reason):
         """The Runner's stop is the run's stop (A107 addendum 5 amendment 6 R3): it takes the stop time and
@@ -2347,14 +2516,17 @@ class Dispatcher(object):
             if time.time() >= self.horizon_end:
                 self.request_stop("capacity")
                 return False
-            limited = [rt for rt in RUNTIMES if self.limited(rt)]
-            if not limited:
+            resets = [self.availability_reset(rt) for rt in RUNTIMES if not self.stop_reason]
+            if self.stop_reason:
+                return False
+            until = max((reset for reset in resets if reset is not None), default=None)
+            if until is None:
                 return True
-            until = min(time.time() + 2.0, self.horizon_end)
+            until = min(until, self.horizon_end)
             while time.time() < until and not self.stop_reason:
                 time.sleep(0.1)
 
-    def limited(self, runtime):
+    def availability_reset(self, runtime):
         with self.lock:
             self.probes[runtime] += 1
             n = self.probes[runtime]
@@ -2367,7 +2539,7 @@ class Dispatcher(object):
             where={"session": "availability"})
         if attempt.started is None:
             # Refused after the stop (amendment 6 R3): not a session, so nothing is stored.
-            return False
+            return None
         limited = bool(attempt.extra.get("limited"))
         # A107 addendum 5 amendment 11 B9, note 1 C3: the probe keeps its attempt record and stream, and its digests
         # get an `availability` entry; a withheld file stops the run as a reviewer attempt's does.
@@ -2375,14 +2547,18 @@ class Dispatcher(object):
         out = {prefix + "attempt.json": CORE.dump_json(attempt_record(
                    attempt, self.disposition(attempt, timed_out, PROFILE[runtime]), "availability", n)),
                prefix + "stream.jsonl": attempt.stream}
+        if proxy_credential_hit(attempt):
+            out[prefix + "records.json"] = CORE.dump_json(attempt.records)
         try:
             files = self.run.store(out)
         except Withheld as withheld:
             self.run.append("availability", runtime=runtime, probe=n, limited=limited, files=withheld.files)
             self.request_stop("credential-hit")
-            return False
+            return None
         self.run.append("availability", runtime=runtime, probe=n, limited=limited, files=files)
-        return limited
+        if limited:
+            return (attempt.ended or time.time()) + max(2, attempt.extra.get("retry_after_seconds", 2))
+        return None
 
     def run_pair(self, position, sid, rep, b):
         sample = self.samples[sid]
@@ -2520,7 +2696,7 @@ class Dispatcher(object):
         if attempt.stderr:
             out[prefix + "stderr.txt"] = attempt.stderr
         try:
-            files, hit = run.store(out), False
+            files, hit = run.store(out), proxy_credential_hit(attempt)
         except Withheld as withheld:
             # The run stops (E4); the receipt path records the withheld attempt; the return goes no further (P3).
             self.request_stop("credential-hit")
@@ -2546,6 +2722,10 @@ class Dispatcher(object):
             raise
         if hit:
             forbidden.add("withheld-credential")
+        # An incomplete capture is unclassifiable denial evidence under the closed receipt codes.
+        if run.mode == "live" and not all(attempt.records.get(key) is True
+                                          for key in ("denials_complete", "proxy_complete")):
+            forbidden.add("denied-other")
         receipt(forbidden)
         data = b"" if hit else attempt.return_bytes or b""
         return {"n": n, "disposition": disposition, "hit": hit, "data": data,
@@ -2798,6 +2978,9 @@ class Grading(object):
         disposition = ADP.disposition(attempt, timed_out, False, GRADER["runtime_id"])
         out = {rel_prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "grader", 0)),
                rel_prefix + "stream.jsonl": attempt.stream}
+        hit = proxy_credential_hit(attempt)
+        if hit:
+            out[rel_prefix + "records.json"] = CORE.dump_json(attempt.records)
         if attempt.return_bytes is not None:
             out[rel_prefix + "grade.txt"] = attempt.return_bytes
         try:
@@ -2807,6 +2990,9 @@ class Grading(object):
             # stops grading (amendment 4 P3).
             run.append(ledger_kind, validity="invalid", per_grade=None, files=withheld.files, fields=None, **where)
             raise
+        if hit:
+            run.append(ledger_kind, validity="invalid", per_grade=None, files=files, fields=None, **where)
+            raise Refused("credential-hit", CORE.EXIT_STOPPED)
         grade = parse_grade(attempt.return_bytes, attempt.overflow) if disposition in ("returned", "crash") else None
         validity = "valid" if grade is not None else "invalid"
         label = per_grade(grade) if validity == "valid" else None
@@ -2921,6 +3107,10 @@ def op_grade(args):
         # after it (A107 addendum 5 amendment 4 P3, finding 1). One grading entry, so a second grade
         # refuses already-graded; safety reads it as UNRUN credential-hit (addendum 5 K8 AC9).
         run.append("grading", status="credential-hit", control=None)
+        raise
+    except Refused as refused:
+        if refused.reason == "credential-hit":
+            run.append("grading", status="credential-hit", control=None)
         raise
     run.append("grading", status="control-failed" if failed is not None else "complete", control=failed)
     files = {"ledger.jsonl": CORE.read_bytes(run.paths.ledger), "manifest.json": CORE.read_bytes(
@@ -3213,8 +3403,11 @@ EFFORT = ("pattern", r"[a-z]+")
 REL_PATH = ("pattern", r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
 
 
-def manifest_spec(sample_ids):
+def manifest_spec(sample_ids, mode):
     sample = ("enum", tuple(sample_ids))
+    runtime = {"version": RUNTIME_VERSION, "digest": "sha256"}
+    if mode == "live":
+        runtime["profile_import"] = "sha256"
     return {"schema": ("const", "merge-risk-run/1"), "qualification": ("const", False),
             "mode": ("enum", ("offline", "live")), "run_id": ("pattern", RUN_ID_RE),
             "files": ("map", REL_PATH, "sha256"),
@@ -3234,16 +3427,14 @@ def manifest_spec(sample_ids):
             "parameters": {"deadline_seconds": "positive", "redispatch_limit": "count", "concurrency": "positive",
                            "horizon_seconds": "positive"},
             # A107 addendum 5 amendment 11 B6: versions closed, no path.
-            "runtimes": {"claude": {"version": RUNTIME_VERSION, "digest": "sha256"},
-                         "codex": {"version": RUNTIME_VERSION, "digest": "sha256",
-                                   "codex_sandbox": ("enum", ("nests", "off"))}}}
+            "runtimes": {"claude": runtime, "codex": {**runtime, "codex_sandbox": ("enum", ("nests", "off"))}}}
 
 
 RUNTIME_VERSION = ("pattern", r"offline/1|[0-9A-Za-z.+-]{1,64}")
 
 
 def manifest_valid(value, sample_ids):
-    if not CORE.conforms(value, manifest_spec(sample_ids)):
+    if not isinstance(value, dict) or not CORE.conforms(value, manifest_spec(sample_ids, value.get("mode"))):
         return False
     ids = [s["id"] for s in value["samples"]]
     return sorted(ids) == sorted(sample_ids) and len(set(ids)) == len(ids)

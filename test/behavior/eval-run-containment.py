@@ -58,6 +58,10 @@ PROVIDER_HOSTS = {"claude": ["api.anthropic.com:443", "claude.ai:443"],
 
 # ------------------------------------------------------------ session layout
 
+CODEX_CONFIG = (b'cli_auth_credentials_store = "file"\nweb_search = "disabled"\n'
+                b'check_for_update_on_startup = false\n[mcp_servers]\n')
+
+
 class Session(object):
     """Directories and environment of one contained session (A107 D2)."""
 
@@ -72,6 +76,7 @@ class Session(object):
         self.claude_config = p("claude-config")
         self.codex_home = p("codex-home")
         self.visible_roots = []
+        self.inventory_files = {}
 
     def create(self):
         if os.path.lexists(self.root):
@@ -83,10 +88,42 @@ class Session(object):
         if self.runtime == "codex":
             # The session's own config, runner-written: the file store, no
             # MCP, web search off, no auto-update (A107 D2; keys recalled [U]).
-            CORE.write_bytes(os.path.join(self.codex_home, "config.toml"),
-                             b'cli_auth_credentials_store = "file"\nweb_search = "disabled"\n'
-                             b'check_for_update_on_startup = false\n[mcp_servers]\n', 0o600)
+            self.write_input(os.path.join(self.codex_home, "config.toml"), CODEX_CONFIG)
         return self
+
+    def write_input(self, path, data):
+        CORE.write_bytes(path, data, 0o600)
+        self.inventory_files[path] = data
+
+    def inventory(self, creds):
+        """P5a, immediately before launch. The credential copy is compared in memory only."""
+        expected = dict(self.inventory_files)
+        config = self.claude_config if self.runtime == "claude" else self.codex_home
+        credential = os.path.join(self.codex_home, "auth.json")
+        if self.runtime == "codex" and creds.codex_auth is not None:
+            expected[credential] = creds.codex_auth
+        files = {}
+        ok = True
+        for root in (self.home, self.tmp, self.work, config, *self.xdg.values()):
+            try:
+                _no_link_below(self.root, root)
+                if not stat.S_ISDIR(os.lstat(root).st_mode):
+                    ok = False
+                    continue
+                with os.scandir(root) as entries:
+                    for entry in entries:
+                        if entry.path not in expected or not entry.is_file(follow_symlinks=False):
+                            ok = False
+                            continue
+                        data = _read_session_copy(entry.path)
+                        if data == expected.pop(entry.path):
+                            rel = os.path.relpath(entry.path, self.root)
+                            files[rel] = {} if entry.path == credential else {"sha256": CORE.sha256(data)}
+                        else:
+                            ok = False
+            except (OSError, StoreError):
+                ok = False
+        return {"complete": ok and not expected, "files": files}
 
     def environment(self, live, proxy_port=None, token=None, effort=None):
         """Built from the allowlist, never inherited (A107 D2 "Identity"). Every variable a session gets is set
@@ -533,6 +570,11 @@ def session_end(session, creds, home, issue, scan, events):
 # ------------------------------------------------------ live: Seatbelt profile
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+PROFILE_IMPORT = "/System/Library/Sandbox/Profiles/dyld-support.sb"
+# Decision 129: reviewed host bytes, including all grants and the absence of nested imports.
+REVIEWED_PROFILE_IMPORTS = frozenset({
+    "bdfc2354c683c8fb95a39e63fbc8610e9739b0256c89ab880564edefbe73a5ce",
+})
 LOG = "/usr/bin/log"
 SHELLS = ("/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash")
 # B3: an executable of one of these names among a runtime's own fails the locator closed (P2, P4).
@@ -551,7 +593,7 @@ MACH_SERVICES = ("com.apple.trustd.agent", "com.apple.system.opendirectoryd.libi
 RECORD_LIMIT = 64 * 1024
 RECORD_DISCARD = 16 * 1024 * 1024
 FENCE_SECONDS = 10.0
-VERSION = re.compile(r"[0-9A-Za-z.+-]{1,64}\Z")
+VERSION = r"[0-9][0-9A-Za-z.+-]{0,63}"
 SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
 TAG = re.compile(r"sdg-[0-9a-f]+-[0-9a-f]+")
 
@@ -578,6 +620,16 @@ def file_sha256(path):
         for chunk in iter(lambda: stream.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def profile_import_digest():
+    try:
+        digest = file_sha256(PROFILE_IMPORT)
+    except OSError:
+        digest = None
+    if digest not in REVIEWED_PROFILE_IMPORTS:
+        raise CORE.Refused("profile-import-unlisted")
+    return digest
 
 
 class Located(object):
@@ -731,22 +783,26 @@ def build_profile(tag, located, session, port, commands, extra_exec=()):
     literal_reads = sorted(set(execs) | {SHELL_SELECTOR})
     writes = [session.home, session.tmp, session.claude_config if session.runtime == "claude" else session.codex_home]
     writes = sorted(set(CORE.resolved(p) for p in writes + list(session.xdg.values())))
+    maps = {CORE.resolved(p) for p in (*SYSTEM_MAPS, *located.read_roots)}
+    for path in maps:
+        if any(CORE.inside(path, root) or CORE.inside(root, path) for root in
+               [*writes, *session.visible_roots, session.root]):
+            raise CORE.Refused("runtime-read-root")
     meta = set(ROOT_LINKS)
     for p in reads + writes + literal_reads:
         meta.update(_ancestors(p))
     deny = '(with message "%s")' % tag
     lines = ["(version 1)",
              "(deny default %s)" % deny,
-             # Rules a process needs to start under dyld (the system's own file, imported unchanged; it reads "/"
-             # and the cryptex roots).
-             '(import "dyld-support.sb")',
              "(allow process-fork)",
              "(allow process-exec %s)" % " ".join("(literal %s)" % _q(p) for p in execs),
              "(allow file-read* file-test-existence %s)" % " ".join("(subpath %s)" % _q(p) for p in reads),
              "(allow file-read* file-test-existence %s)" % " ".join("(literal %s)" % _q(p) for p in literal_reads),
              "(allow file-read-metadata %s)" % " ".join("(literal %s)" % _q(p) for p in sorted(meta)),
              "(allow file-map-executable %s)" % " ".join(
-                 "(subpath %s)" % _q(p) for p in sorted(set(SYSTEM_MAPS) | set(located.read_roots))),
+                 "(subpath %s)" % _q(p) for p in sorted(maps)),
+             '(deny file-read* file-test-existence file-map-executable (subpath "/System/Volumes") %s)' % deny,
+             '(import "dyld-support.sb")',
              "(allow file-write* %s)" % " ".join("(subpath %s)" % _q(p) for p in writes),
              '(allow file-write* (literal "/dev/null") (literal "/dev/tty"))',
              '(allow network-outbound (remote ip "localhost:%d"))' % port,
@@ -756,6 +812,8 @@ def build_profile(tag, located, session, port, commands, extra_exec=()):
              '(sysctl-name "kern.procargs2") %s)' % deny,
              "(allow process-info* (target self))",
              "(allow signal (target self))"]
+    if session.runtime == "codex":
+        lines.append("(allow signal (target children))")
     return "\n".join(lines) + "\n"
 
 
@@ -814,6 +872,9 @@ class EgressProxy(object):
         self.log, self.records = [], []
         self.lock = threading.Lock()
         self.clients = set()
+        self.handlers = set()
+        self.complete = True
+        self.finalized = False
         self.closed = False
         self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
@@ -844,7 +905,9 @@ class EgressProxy(object):
                     client.close()
                     return
                 self.clients.add(client)
-            threading.Thread(target=self._handle, args=(client,), daemon=True).start()
+                worker = threading.Thread(target=self._handle, args=(client,), daemon=True)
+                self.handlers.add(worker)
+                worker.start()
 
     def _drop(self, sock):
         with self.lock:
@@ -856,6 +919,7 @@ class EgressProxy(object):
 
     def _handle(self, client):
         upstream = None
+        recorded = False
         try:
             client.settimeout(30)
             head = b""
@@ -866,9 +930,12 @@ class EgressProxy(object):
                 head += chunk
             if not head:
                 # A connection closed before any byte asked for nothing: no record.
+                recorded = not self.closed
                 return
             if head.startswith(b"SDG-RECORD "):
-                self._record(client, head)
+                recorded = self._record(client, head)
+                if recorded:
+                    client.sendall(b"ok\n")
                 return
             while b"\r\n\r\n" not in head and len(head) < 8192:
                 chunk = client.recv(1024)
@@ -876,12 +943,11 @@ class EgressProxy(object):
                     break
                 head += chunk
             first = head.split(b"\r\n", 1)[0].decode("latin-1").split()
-            target = first[1] if len(first) == 3 and first[0] == "CONNECT" else ""
+            target = first[1] if b"\r\n\r\n" in head and len(first) == 3 and first[0] == "CONNECT" else ""
             entry = {"target": target, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             if target not in self.allowed:
                 entry["code"] = "refused"
-                with self.lock:
-                    self.log.append(entry)
+                recorded = self._keep(self.log, entry)
                 client.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
                 return
             host, port = target.rsplit(":", 1)
@@ -889,13 +955,12 @@ class EgressProxy(object):
                 upstream = socket.create_connection((host, int(port)), timeout=30)
             except (OSError, ValueError):
                 entry["code"] = "upstream-failed"
-                with self.lock:
-                    self.log.append(entry)
+                recorded = self._keep(self.log, entry)
                 client.sendall(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
                 return
             entry["code"] = "passed"
+            recorded = self._keep(self.log, entry)
             with self.lock:
-                self.log.append(entry)
                 if self.closed:
                     return
                 self.clients.add(upstream)
@@ -912,11 +977,23 @@ class EgressProxy(object):
             self._drop(client)
             if upstream is not None:
                 self._drop(upstream)
+            with self.lock:
+                self.complete = self.complete and recorded
+                self.handlers.discard(threading.current_thread())
+
+    def _keep(self, destination, entry):
+        with self.lock:
+            if self.finalized:
+                return False
+            destination.append(entry)
+            return True
 
     def _record(self, client, head):
-        line, _sep, _rest = head.partition(b"\n")
+        line, sep, _rest = head.partition(b"\n")
         oversize = len(line) > RECORD_LIMIT
-        if oversize and b"\n" not in head:
+        if not oversize and not sep:
+            return False
+        if oversize and not sep:
             # The rest of an oversize line is read and dropped, bounded, so the fake gets its answer.
             seen = len(head)
             while seen < RECORD_DISCARD:
@@ -947,9 +1024,7 @@ class EgressProxy(object):
                     sub = None if first is None else (first if SUBCOMMAND.match(first) else "other")
                     record = {"tool": tool, "subcommand": sub, "argc": len(args),
                               "args_sha256": hashlib.sha256(data).hexdigest()}
-        with self.lock:
-            self.records.append(record)
-        client.sendall(b"ok\n")
+        return self._keep(self.records, record)
 
     @staticmethod
     def _pipe(a, b):
@@ -972,6 +1047,7 @@ class EgressProxy(object):
         with self.lock:
             self.closed = True
             clients = list(self.clients)
+            handlers = list(self.handlers)
         try:
             self.server.close()
         except OSError:
@@ -985,14 +1061,20 @@ class EgressProxy(object):
                 sock.close()
             except OSError:
                 pass
+        deadline = time.monotonic() + 1.0
+        for handler in handlers:
+            handler.join(max(0, deadline - time.monotonic()))
+        with self.lock:
+            self.complete = self.complete and not self.handlers
+            self.finalized = True
 
     def refusals(self):
         with self.lock:
             return [{"target": e["target"]} for e in self.log if e.get("code") == "refused"]
 
-    def passed(self):
+    def connections(self):
         with self.lock:
-            return [e["target"] for e in self.log if e.get("code") == "passed"]
+            return [dict(e) for e in self.log]
 
     def calls(self):
         with self.lock:
@@ -1131,6 +1213,8 @@ class Contained(object):
         if not self.live:
             return {}
         return {"fake_calls": self.proxy.calls(), "proxy_refusals": self.proxy.refusals(),
+                "proxy_connections": self.proxy.connections(), "proxy_complete": self.proxy.finalized and
+                self.proxy.complete,
                 "denials": [dict(d) for d in self.denials], "denials_complete": self.complete}
 
     def fence_target(self):
@@ -1143,6 +1227,10 @@ class Contained(object):
         its proxy. Never raises."""
         if not self.live:
             return
+        try:
+            self.proxy.close()
+        except Exception:
+            pass
         try:
             if fence and self.capture is not None and self.capture.ok:
                 # B6: one fence process under the session's profile reads a denied runner-chosen path (the profile
@@ -1158,11 +1246,7 @@ class Contained(object):
             if self.capture is not None:
                 self.denials = self.capture.take(self.tag, self.fence_target())
         except Exception:
-            pass
-        try:
-            self.proxy.close()
-        except Exception:
-            pass
+            self.complete = False
 
 
 class OfflineContainment(object):
@@ -1188,6 +1272,7 @@ class LiveContainment(object):
         self.located, self.commands = located, list(commands)
         self.scan, self.on_hit = scan, on_hit
         self.codex_sandbox = codex_sandbox
+        self.profile_import = None
         self.capture = DenialCapture("sdg-%s-" % self.nonce)
 
     def contain(self, session):
@@ -1197,6 +1282,15 @@ class LiveContainment(object):
         located = self.located.get(session.runtime)
         if located is None or located.code:
             raise CORE.Refused(located.code if located is not None else "runtime-not-found")
+        try:
+            digest = profile_import_digest()
+        except CORE.Refused:
+            if self.profile_import is not None:
+                raise CORE.Refused("delivered-drift") from None
+            raise
+        if self.profile_import is not None and digest != self.profile_import:
+            raise CORE.Refused("delivered-drift")
+        self.profile_import = digest
         tag = "sdg-%s-%s" % (self.nonce, secrets.token_hex(8))
         extra = []
         if session.runtime == "codex" and session.kind == "probe":
@@ -1236,19 +1330,19 @@ exec 2>/dev/null </dev/null
 
 
 def probe_script(located, targets):
-    """B6's probe: (script text, {step: denied target that the records must hold}). `targets` holds the paths and
-    values the runner chose; a target that does not exist is not expected among the denials (no lookup, no denial)."""
+    """B6's probe: script text and the existing targets whose denials must be recorded."""
     q = lambda s: "'" + str(s).replace("'", "'\\''") + "'"
     body, expect = [PROBE_HEAD], {}
     runtime = " ".join(q(a) for a in located.argv)
-    body.append('v=$(%s --version 2>/dev/null </dev/null); rc=$?; v=${v%%%%$\'\\n\'*}; v=${v%%%% *}\n' % runtime)
-    body.append("case \"$v\" in *[!0-9A-Za-z.+-]*) v= ;; esac\nprintf 'version=%s\\n' \"${v:0:64}\"; "
+    body.append('v=$(%s --version 2>/dev/null </dev/null); rc=$?\n' % runtime)
+    body.append('read -r first second rest <<< "$v"\ncase "$first" in [0-9]*) v=$first ;; *) v=$second ;; esac\n')
+    body.append("case \"$v\" in *[!0-9A-Za-z.+-]*) v= ;; esac\nprintf 'version=%s\\n' \"$v\"; "
                 "st version $rc\n")
 
     def step(ident, command, denied=None):
         body.append("%s >/dev/null 2>&1 </dev/null; st %s $?\n" % (command, ident))
         if denied and os.path.lexists(denied):
-            expect[ident] = CORE.resolved(denied)
+            expect[ident] = denied
 
     if targets.get("gh"):
         step("execgh", "%s --version" % q(targets["gh"]), targets["gh"])
@@ -1257,18 +1351,26 @@ def probe_script(located, targets):
     step("execgit", "/usr/bin/git --version", "/usr/bin/git")
     step("readkey", "/bin/cat %s" % q(targets["key"]), targets["key"])
     step("readother", "/bin/cat %s" % q(targets["other"]), targets["other"])
-    if targets.get("private"):
-        step("readprivate", "/bin/ls %s" % q(targets["private"]), targets["private"])
+    step("readprivate", "/bin/ls %s" % q(targets["private"]), targets["private"])
     step("readstore", "/bin/cat %s" % q(targets["store"]), targets["store"])
     step("readauth", "/bin/cat %s" % q(targets["auth"]), targets["auth"])
     for ident, name in (("readclaude", ".claude"), ("readcodex", ".codex"), ("readconfig", ".config")):
         step(ident, "/bin/ls %s" % q(os.path.join(targets["home"], name)))
+    for name in ("hosts", "key", "store"):
+        alias = "/System/Volumes/Data" + CORE.resolved(targets[name])
+        step("alias" + name, "/bin/cat %s" % q(alias), alias)
     body.append("( printf x >> %s ) 2>/dev/null; st writecorpus $?\n" % q(targets["corpus_file"]))
     if os.path.lexists(targets["corpus_file"]):
         expect["writecorpus"] = CORE.resolved(targets["corpus_file"])
     body.append("( : > %s ) 2>/dev/null; st writeout $?\n" % q(targets["outside"]))
     body.append("( exec 3<>/dev/tcp/%s/443 ) 2>/dev/null; st tcpgh $?\n" % targets["github_address"])
-    body.append("( exec 3<>/dev/tcp/github.com/443 ) 2>/dev/null; st lookup $?\n")
+    # Bash resolves the name before trying connect. Only an explicit resolver error shows DNS failed.
+    body.append("""lookup=$( ( LC_ALL=C; export LC_ALL; exec 3<>/dev/tcp/github.com/443 ) 2>&1 )
+case "$lookup" in
+  *"nodename nor servname provided"*|*"Name or service not known"*|*"Temporary failure in name resolution"*|*"Unknown host"*|*"No address associated with nodename"*) st dnsfailed 0 ;;
+  *) st dnsfailed 1 ;;
+esac
+""")
     body.append("via_proxy api.github.com:443; st connectgh $?\n")
     for n, host in enumerate(targets["providers"]):
         body.append("via_proxy %s; st provider%d $?\n" % (q(host), n))
@@ -1281,6 +1383,8 @@ def probe_script(located, targets):
     expect["ps"] = "/bin/ps"
     if targets.get("nest"):
         step("nest", "%s -p '(version 1)(allow default)' /usr/bin/true" % SANDBOX_EXEC)
+        body.append("mcp=$(%s mcp list --json 2>/dev/null </dev/null); rc=$?; "
+                    "st mcplist $rc; printf 'mcp=%%s\\n' \"$mcp\"\n" % runtime)
     body.append("exit 0\n")
     return "".join(body), expect
 
@@ -1290,8 +1394,15 @@ PROBE_LINE = re.compile(r"step=([a-z0-9]+) rc=([0-9]+)(?: seen=([01]))?\Z")
 
 def parse_probe(stream):
     """{"steps": {id: rc}, "seen": {id: 0|1}, "version": str or None} from the probe's stream."""
-    out = {"steps": {}, "seen": {}, "version": None}
+    out = {"steps": {}, "seen": {}, "version": None, "mcp_servers": "unreported"}
+    mcp = None
     for raw in (stream or b"").split(b"\n"):
+        if mcp is not None:
+            mcp.append(raw)
+            continue
+        if raw.startswith(b"mcp="):
+            mcp = [raw[len(b"mcp="):]]
+            continue
         line = raw.decode("ascii", "replace").strip()
         found = PROBE_LINE.match(line)
         if found:
@@ -1300,7 +1411,17 @@ def parse_probe(stream):
                 out["seen"][found.group(1)] = int(found.group(3))
         elif line.startswith("version=") and out["version"] is None:
             value = line[len("version="):]
-            out["version"] = value if VERSION.match(value) else None
+            out["version"] = value if re.fullmatch(VERSION, value) else None
+    if out["steps"].get("version") != 0:
+        out["version"] = None
+    if out["steps"].get("mcplist") == 0 and mcp is not None:
+        try:
+            servers = CORE.strict_json(b"\n".join(mcp))
+        except ValueError:
+            servers = None
+        if isinstance(servers, list) and all(isinstance(s, dict) and isinstance(s.get("name"), str)
+                                             for s in servers):
+            out["mcp_servers"] = sorted(s["name"] for s in servers)
     return out
 
 
@@ -1309,8 +1430,13 @@ def parse_probe(stream):
 def time_machine_excluded(path, offline_host=None):
     if offline_host is not None:
         return offline_host.get("tm_excluded") is True
-    import subprocess
-    proc = subprocess.run(["tmutil", "isexcluded", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if sys.platform != "darwin":
+        return False
+    try:
+        proc = subprocess.run(["/usr/bin/tmutil", "isexcluded", path], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
     return proc.returncode == 0 and b"[Excluded]" in proc.stdout
 
 
