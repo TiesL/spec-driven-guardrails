@@ -19,6 +19,25 @@
 # the runner reads and expect its refusal, so the gate's skew control exempts them.
 # Red on de2023f: the offline manifest has no runtimes, and a live preflight
 # refuses live-adapter-unbuilt instead of reporting each item.
+# G5's tool path as P7 and P9 checks (A107 addendum 5 amendment 11 note 8 U2,
+# Review round 2 on PR #1111): five arms after the P5 arms, each a live
+# preflight the runner computes itself for both runtimes (provider CONNECTs end
+# at a loopback listener; no synthetic `preflight` ledger entry), in both stream
+# formats (Claude: a Read tool_use with an id and its tool_result by
+# tool_use_id; Codex: a command_execution with an exit code). U2 (a) the denied
+# read fails with no tagged denial of it in the records: P7 shown, P9 not-shown,
+# and `run` refuses preflight-not-shown before any run-start or launch; (b) the
+# denied read succeeds: P7 not-shown; (c) no read is made: P7 not-shown; (d) the
+# grader-tool-path and codex-tool-path sessions never launch: their P7 and P9
+# are not-shown and their per-profile checks in `<runtime>-checks.json` are
+# false; (e) the control: both reads as expected and the denial recorded, P7 and
+# P9 shown, and `run` passes the gate where the host shows every other item.
+# Red on 9c66599: (a)-(d) print P7 and P9 shown whatever the reads were, no
+# `<profile>-tool-path` check exists in any `<runtime>-checks.json`, and (a)'s
+# preflight exits 0 and its `run` is admitted (a run-start entry); (e)'s printed
+# lines and its gate half are green there, its checks files are not. The stand-in
+# reads each path of the prompt without the full stop that ends the sentence, so
+# the denied read is a read of the real denied file.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR

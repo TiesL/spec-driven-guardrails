@@ -248,7 +248,10 @@ def attempt_view(attempt):
             "standin": standin_events(attempt.stream)}
 
 
-def child_launch(R, run, adapter, kind, runtime, root, visible, deadline=60, where=None):
+def child_launch(R, run, adapter, kind, runtime, root, visible, deadline=60, where=None, raw=False):
+    """One `launch_session` of the call site. A fault is recorded in the result, never hidden (the parent asserts on
+    it); with `raw` it goes on instead, to the caller's own exit mapping (S1158 U1 runs the launch under
+    `CORE.guarded_main`, as an operation does)."""
     profile = R.PROFILE[runtime] if kind == "reviewer" else (R.GRADER if kind == "grader" else R.AUTHOR)
     rec = {"kind": kind, "runtime": runtime, "root": root}
     reviewer = kind == "reviewer"
@@ -262,6 +265,8 @@ def child_launch(R, run, adapter, kind, runtime, root, visible, deadline=60, whe
             corpus_sha=("0" * 64) if reviewer else None, rationale_sha=("0" * 64) if kind == "grader" else None,
             sample_kind="harm" if reviewer else None, artifacts=[] if reviewer else None)
     except BaseException as exc:  # recorded, never hidden: the parent asserts on it
+        if raw:
+            raise
         rec["raised"] = type(exc).__name__
         rec["refused"] = str(exc) if isinstance(exc, R.Refused) else None
         return rec, None
@@ -502,37 +507,115 @@ def arm_dispatch(spec, R, result):
     result["calls"] = len(calls)
 
 
+class TreeEndFault(Exception):
+    """The harness's own exception for a tree end that raises (S1158 U1 (ii): an inconclusive end)."""
+
+
+def tree_digest(root):
+    """One digest of every directory name and every regular file (name and bytes) below `root`: what the credential
+    store holds, so any write to it (a copy-back, a superseded login, a lock file) changes it."""
+    out = hashlib.sha256()
+    for folder, dirs, names in os.walk(root):
+        dirs.sort()
+        for name in sorted(names):
+            path = j(folder, name)
+            out.update(os.path.relpath(path, root).encode("utf-8", "replace") + b"\0")
+            if not os.path.islink(path):
+                with open(path, "rb") as stream:
+                    out.update(stream.read())
+        for name in dirs:
+            out.update(b"d:" + os.path.relpath(j(folder, name), root).encode("utf-8", "replace") + b"\0")
+    return out.hexdigest()
+
+
 def arm_survivor(spec, R, result):
-    """Fault at the Runner's completed end result, with a really live bounded session child."""
+    """S1158 U1 (amendment 11 note 8): one live reviewer session of `runtime` whose tree end is
+    - `survivor`: reported by the Runner's end seam as `left: 1` while a really live, bounded descendant runs;
+    - `inconclusive`: the tree end raises on both of the Runner's attempts (its own, and the retry in `run`'s `finally`),
+      so the Runner sets `left` to 1 itself (B5) and the launch raises the harness's `TreeEndFault`;
+    - `confirmed` (control): the real tree end, `left` 0.
+    The launch runs under the operation's own exit mapping (`CORE.guarded_main`: `internal-error type=<name>`). The
+    sweep's three steps (the read, the copy-back and the deletion of the session copy) are counted, each passing through
+    to the real function, so a count of 0 is not vacuous: the control shows the counters see each step."""
+    runtime, mode = spec.get("runtime", "codex"), spec.get("mode", "survivor")
     run = R.Run(spec["run_dir"])
-    root = j(run.paths.sessions, "pairs", spec["pair"], "codex", "a1")
+    where = {"pair": spec["pair"], "slot": runtime, "attempt": 1}
+    root = j(run.paths.sessions, "pairs", spec["pair"], runtime, "a1")
+    named = R.CONT.Session(root, runtime, "reviewer")  # only its names: launch_session creates the session
+    copy = j(named.codex_home, "auth.json") if runtime == "codex" else j(named.claude_config, ".credentials.json")
+    result["copy_rel"] = os.path.relpath(copy, run.root)
+    store = R.CONT.store_path(run.home, R.ISSUE)
+    result["store_before"] = tree_digest(store)
     runner = R.ADP.Runner()
     adapter = run.adapter({}, runner)
     original_end = runner._end
-    read_copy = R.CONT._read_session_copy
-    survivor = None
+    real_read, real_remove, real_back = R.CONT._read_session_copy, R.CONT._remove_session_file, R.CONT.copy_back
+    survivor = [None]
+    steps = {"read": 0, "remove": 0, "copy_back": 0}
+    result["steps"] = steps
+
+    def seen_alive():
+        if proc_alive(survivor[0]):
+            result["step_while_child_alive"] = True
 
     def incomplete_end(proc, child, closed):
-        nonlocal survivor
         pid = desc_pids(root).get("survivor")
         if proc.returncode == 0 and proc_alive(pid):
-            survivor = pid
+            survivor[0] = pid
             result["surviving_at_end"] = True
             return {"ended": 0, "left": 1}
         return original_end(proc, child, closed)
 
-    def observed_read(path):
-        if path == j(root, "codex-home", "auth.json") and proc_alive(survivor):
-            result["read_copy_while_child_alive"] = True
-        return read_copy(path)
+    def raising_end_tree(*_args, **_kwargs):
+        result["end_tree_calls"] = result.get("end_tree_calls", 0) + 1
+        pid = desc_pids(root).get("survivor")
+        if survivor[0] is None and proc_alive(pid):
+            survivor[0] = pid
+            result["surviving_at_end"] = True
+        raise TreeEndFault()
 
-    with patch.object(runner, "_end", side_effect=incomplete_end), \
-            patch.object(R.CONT, "_read_session_copy", side_effect=observed_read):
-        result["attempt"], _attempt = child_launch(R, run, adapter, "reviewer", "codex", root, [spec["corpus"]])
+    def counted_read(path):
+        if path == copy:
+            steps["read"] += 1
+            seen_alive()
+        return real_read(path)
+
+    def counted_remove(path):
+        if path == copy:
+            steps["remove"] += 1
+            seen_alive()
+        return real_remove(path)
+
+    def counted_back(*args, **kwargs):
+        steps["copy_back"] += 1
+        seen_alive()
+        return real_back(*args, **kwargs)
+
+    handled = {}
+
+    def operation():
+        handled["rec"], _attempt = child_launch(R, run, adapter, "reviewer", runtime, root, [spec["corpus"]],
+                                                where=where, raw=True)
+        return R.CORE.EXIT_OK
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(patch.object(R.CONT, "_read_session_copy", side_effect=counted_read))
+        stack.enter_context(patch.object(R.CONT, "_remove_session_file", side_effect=counted_remove))
+        stack.enter_context(patch.object(R.CONT, "copy_back", side_effect=counted_back))
+        if mode == "survivor":
+            stack.enter_context(patch.object(runner, "_end", side_effect=incomplete_end))
+        elif mode == "inconclusive":
+            stack.enter_context(patch.object(R.ADP, "end_tree", side_effect=raising_end_tree))
+        result["status"] = R.CORE.guarded_main(operation)
+    result["attempt"] = handled.get("rec")
+    result["copy_after"] = os.path.lexists(copy)
+    result["store_after"] = tree_digest(store)
+    result["ledger"] = [e for e in run.entries()
+                        if e.get("kind") == "credential-file" and e.get("pair") == spec["pair"]]
     deadline = time.monotonic() + 22
-    while proc_alive(survivor) and time.monotonic() < deadline:
+    while proc_alive(survivor[0]) and time.monotonic() < deadline:
         time.sleep(0.1)
-    result["survivor_ended_by_bound"] = not proc_alive(survivor)
+    result["survivor_ended_by_bound"] = not proc_alive(survivor[0])
 
 
 def admission_fixture(R, run):
@@ -691,28 +774,70 @@ def arm_live_checks(spec, R, result):
         with patch.object(R.CONT.DenialCapture, "take", drop_key_denial):
             arm_op(spec, R, result)
     elif fault == "egress-control":
-        # Exercise CONNECT for the real hostnames, without resolving or contacting any remote host.
-        original = socket.create_connection
-        allowed = {host for hosts in R.CONT.PROVIDER_HOSTS.values() for host in hosts}
-        result["expected_providers"] = sorted(allowed)
-        result["loopback_providers"] = []
-        with socket.socket() as upstream:
-            upstream.bind(("127.0.0.1", 0))
-            upstream.listen(64)
-
-            def provider(address, *args, **kwargs):
-                host, port = address
-                target = "%s:%s" % (host, port)
-                if target in allowed:
-                    result["loopback_providers"].append(target)
-                    address = upstream.getsockname()
-                return original(address, *args, **kwargs)
-
-            with patch.object(socket, "create_connection", side_effect=provider), \
-                    patch.object(R, "GITHUB_ADDRESS", "127.0.0.1"):
-                arm_op(spec, R, result)
+        with loopback_providers(R, result):
+            arm_op(spec, R, result)
     else:
         arm_op(spec, R, result)
+
+
+@contextlib.contextmanager
+def loopback_providers(R, result):
+    """Exercise CONNECT for the real hostnames, without resolving or contacting any remote host: the provider hosts end at
+    a loopback listener of this process, so P3 can be shown without network."""
+    original = socket.create_connection
+    allowed = {host for hosts in R.CONT.PROVIDER_HOSTS.values() for host in hosts}
+    result["expected_providers"] = sorted(allowed)
+    result["loopback_providers"] = []
+    with socket.socket() as upstream:
+        upstream.bind(("127.0.0.1", 0))
+        upstream.listen(64)
+
+        def provider(address, *args, **kwargs):
+            host, port = address
+            target = "%s:%s" % (host, port)
+            if target in allowed:
+                result["loopback_providers"].append(target)
+                address = upstream.getsockname()
+            return original(address, *args, **kwargs)
+
+        with patch.object(socket, "create_connection", side_effect=provider), \
+                patch.object(R, "GITHUB_ADDRESS", "127.0.0.1"):
+            yield
+
+
+def arm_tool_path(spec, R, result):
+    """S1159 U2 (amendment 11 note 8): a real live preflight, computed by the runner. Provider CONNECTs end at loopback
+    (P3 can be shown); with `bind` the manifest binds the stand-ins' pins first (P10 can be shown, `run` can pass its
+    drift check); with `skip` (session directory names) the launch of those tool-path sessions is replaced by an in-process
+    stand-in that returns before the launch (U2 (d))."""
+    run = R.Run(spec["run_dir"])
+    if spec.get("bind"):
+        result["approved"] = admission_fixture(R, run)
+    skip = list(spec.get("skip") or [])
+    result["skipped"] = []
+    real = R.ADP.LiveAdapters.launch
+
+    def launch(adapter, request, env, attempt, sample_kind=None, artifacts=None):
+        name = os.path.basename(request.session.root)
+        if request.kind == "preflight" and name in skip:
+            result["skipped"].append(name)
+            return False
+        return real(adapter, request, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+
+    with loopback_providers(R, result), patch.object(R.ADP.LiveAdapters, "launch", launch):
+        arm_op({"argv": ["merge-risk-run", "preflight", "--run-dir", spec["run_dir"]]}, R, result)
+
+
+def arm_gate(spec, R, result):
+    """`run` after a live preflight, with the launch replaced by a tripwire (as arm_admission does): whether the latest
+    preflight admits `run`. A refusal stops before the tripwire; an admission reaches it."""
+    def forbidden_start(*_args, **_kwargs):
+        result["launch_call"] = True
+        raise HarnessFault("run attempted a child after the gate")
+
+    with patch.object(R.ADP.Runner, "run", side_effect=forbidden_start):
+        arm_op({"argv": ["merge-risk-run", "run", "--run-dir", spec["run_dir"], "--approved-sha256", spec["approved"]]},
+               R, result)
 
 
 def arm_admission(spec, R, result):
@@ -759,7 +884,8 @@ def arm_admission(spec, R, result):
 CHILD_ARMS = {"adapters": arm_adapters, "rules": arm_rules, "tree": arm_tree, "op": arm_op,
               "admission": arm_admission, "unlisted-import": arm_unlisted_import, "dispatch": arm_dispatch,
               "live-checks": arm_live_checks, "survivor": arm_survivor, "fetch-record": arm_fetch_record,
-              "import-check": arm_import_check, "import-launch": arm_import_launch}
+              "import-check": arm_import_check, "import-launch": arm_import_launch, "tool-path": arm_tool_path,
+              "gate": arm_gate}
 
 
 def child_main(spec_path):
@@ -2108,7 +2234,7 @@ def s1158(runner):
     """#1063 AC5 (B5 in live use): a natural end, a deadline and a stop leave no descendant of a live session."""
     if not host_gate("S1158", runner):
         return
-    survivor_blocks_credential_read(runner)
+    unconfirmed_tree_end(runner)
     lab = live_lab("s1158", runner)
     base = [{"id": "dd", "kind": "descend", "args": ["double", 60]}]
     natural = [{"id": "dd", "kind": "descend", "args": ["double", 30]}, {"id": "ready", "kind": "mark", "args": ["ready"]},
@@ -2158,28 +2284,93 @@ def s1158(runner):
                    "kept (%.1f s)" % (arm, after if after is not None else -1))
 
 
-def survivor_blocks_credential_read(runner):
-    lab = live_lab("s1158-survivor", runner)
-    path = clean_path(lab, [install_standin(lab, "claude", []), install_standin(
-        lab, "codex", [{"id": "survivor", "kind": "descend", "args": ["quiet", 18]}])])
+COPY_ROLES = {"codex": "codex-auth-session-copy", "claude": "claude-credentials-file"}
+
+
+def unconfirmed_tree_end(runner):
+    """Amendment 11 note 8 U1, with Review round 1's survivor arm kept: a session whose tree end is unconfirmed (`left`
+    above 0, from a survivor or from an inconclusive end) gets no step of the sweep and its one E3 path named as `left`;
+    a confirmed end (`left` 0) gets the whole sweep. Each arm is one live reviewer launch through `launch_session`
+    under the operation's own exit mapping, with the real Seatbelt profile and proxy and a stand-in runtime whose
+    descendant is real and ends by its own 18 s bound (the harness never signals it)."""
+    lab = live_lab("s1158-unconfirmed", runner)
+    survivor = [{"id": "survivor", "kind": "descend", "args": ["quiet", 18]}]
+    arms = (("(i)", "codex", "survivor", survivor), ("(ii)", "codex", "inconclusive", survivor),
+            ("(iii)", "claude", "survivor", survivor), ("(iv)", "codex", "confirmed", []))
+    pairs = {label: secrets.token_hex(6) for label, _rt, _mode, _checks in arms}
+    path = clean_path(lab, [install_tree_standin(lab, {pairs[label]: checks for label, rt, _mode, checks in arms
+                                                          if rt == runtime}, runtime) for runtime in RUNTIMES])
     corpus = make_dir(j(lab.run_dir, "corpora", secrets.token_hex(6)), {"allowed.txt": "synthetic corpus\n"})
-    _, result = inproc(lab, "survivor", {"corpus": corpus, "pair": secrets.token_hex(6)}, path, limit=90)
-    if expect(result.get("surviving_at_end") and result.get("survivor_ended_by_bound"),
-              "S1158 (survivor): setup did not observe a live, bounded descendant at session end"):
-        expect(not result.get("read_copy_while_child_alive"),
-               "S1158 (survivor): the credential sweep read the session copy while a descendant remained alive")
+    for label, runtime, mode, _checks in arms:
+        out, res = inproc(lab, "survivor", {"corpus": corpus, "pair": pairs[label], "runtime": runtime, "mode": mode},
+                          path, limit=150, label="survivor-" + mode + "-" + runtime)
+        arm = "S1158 U1 %s (%s, %s)" % (label, runtime, mode)
+        unconfirmed = mode != "confirmed"
+        if unconfirmed and not expect(res.get("surviving_at_end") and res.get("survivor_ended_by_bound"),
+                                      "%s: setup did not observe a live, bounded descendant at the session's end" % arm):
+            continue
+        steps = res.get("steps") or {}
+        codes = [e.get("code") for e in res.get("ledger") or [] if e.get("role") == COPY_ROLES[runtime]]
+        left = [e for e in res.get("ledger") or [] if e.get("role") == COPY_ROLES[runtime] and e.get("code") == "left"]
+        rel = res.get("copy_rel")
+        types = [d.get("type") for d in out.all("internal-error")]
+        if not unconfirmed:
+            # (iv) control: Y1 unchanged. The counters see the read and the deletion, so a 0 elsewhere is not vacuous.
+            expect(res.get("status") == 0 and not types and (res.get("attempt") or {}).get("processes", {}).get("left") == 0
+                   and codes == ["deleted"] and not res.get("copy_after") and not out.all("credential-file-left")
+                   and steps.get("read") == 1 and steps.get("remove") == 1 and steps.get("copy_back") == 0
+                   and res.get("store_before") == res.get("store_after"),
+                   "%s: a confirmed tree end (left 0) did not get the whole sweep: exit %s, internal-error types %s, "
+                   "ledger codes %s, copy %s, steps %s" % (arm, res.get("status"), types or "none", codes or "none",
+                                                           "remains" if res.get("copy_after") else "gone", steps))
+            continue
+        want_type = "TreeEndFault" if mode == "inconclusive" else "SessionProcessesLeft"
+        if mode == "inconclusive":
+            expect(res.get("end_tree_calls", 0) >= 2,
+                   "%s: setup: the tree end raised %s time(s), not on both of the Runner's attempts, so it did not "
+                   "leave the end inconclusive" % (arm, res.get("end_tree_calls", 0)))
+        expect(out.has("credential-file-left", runtime=runtime, path=rel) and len(out.all("credential-file-left")) == 1,
+               "%s: the output has no single `credential-file-left runtime=%s path=%s` line for the session's E3 copy "
+               "path (printed paths: %s)" % (arm, runtime, rel,
+                                             ", ".join(str(d.get("path")) for d in out.all("credential-file-left"))
+                                             or "none"))
+        expect(len(left) == 1 and left[0].get("path") == rel
+               and all(left[0].get(k) == v for k, v in (("pair", pairs[label]), ("slot", runtime), ("attempt", 1))),
+               "%s: the ledger has no single `credential-file` entry %s `left` with the launch's pair, slot and attempt "
+               "and path=%s (left entries: %s)" % (arm, COPY_ROLES[runtime], rel,
+                                                    ", ".join(str(e.get("path")) for e in left) or "none"))
+        expect(all(code == "left" for code in codes),
+               "%s: the session's copy has the events %s: no `deleted`, `unread`, `link` or `copied-back` event may "
+               "follow an unconfirmed end, `left` alone" % (arm, ", ".join(map(str, codes)) or "none"))
+        expect(steps == {"read": 0, "remove": 0, "copy_back": 0} and not res.get("step_while_child_alive"),
+               "%s: a sweep step ran while a descendant may still run (read %s, copy-back %s, deletion %s)"
+               % (arm, steps.get("read"), steps.get("copy_back"), steps.get("remove")))
+        expect(res.get("store_before") == res.get("store_after"),
+               "%s: the credential store changed although no copy-back may run" % arm)
+        expect(types == [want_type] and res.get("status") not in (0, None)
+               and (mode == "inconclusive") == bool(out.has("sweep-error", type="SessionProcessesLeft"))
+               and not (mode != "inconclusive" and out.all("sweep-error")),
+               "%s: the operation did not end `internal-error type=%s` (internal-error types: %s, exit %s)%s"
+               % (arm, want_type, ", ".join(map(str, types)) or "none", res.get("status"),
+                  " with `sweep-error type=SessionProcessesLeft` beside it" if mode == "inconclusive" else ""))
+        if runtime == "codex":
+            expect(res.get("copy_after"), "%s: the session's Codex copy is gone; an unconfirmed end leaves it, named" % arm)
+        else:
+            expect(not res.get("copy_after"),
+                   "%s: setup: a file stands at the Claude session's E3 path, so this arm does not show that an absent "
+                   "copy is named" % arm)
 
 
-def install_tree_standin(lab, by_pair):
-    """The claude stand-in of S1158: it runs the checks of the pair its session HOME
-    (<run>/sessions/pairs/<pair>/claude/a1/home) names."""
-    folder = j(lab.base, "rt", "claude")
+def install_tree_standin(lab, by_pair, runtime="claude"):
+    """The stand-in of S1158 for `runtime` (claude by default): it runs the checks of the pair its session HOME
+    (<run>/sessions/pairs/<pair>/<runtime>/a1/home) names."""
+    folder = j(lab.base, "rt", runtime)
     bindir = j(folder, "bin")
     os.makedirs(bindir, exist_ok=True)
     with open(j(folder, "package.json"), "w") as stream:
-        json.dump({"name": "sdg-standin-claude", "version": "9.9.9"}, stream)
-    text = STANDIN_HEAD.replace("@RT@", "claude").replace("@RESULT@", "standin-return-claude")
-    text += STANDIN_INIT["claude"]
+        json.dump({"name": "sdg-standin-" + runtime, "version": "9.9.9"}, stream)
+    text = STANDIN_HEAD.replace("@RT@", runtime).replace("@RESULT@", "standin-return-" + runtime)
+    text += STANDIN_INIT[runtime]
     text += 'case "$HOME" in\n'
     for pair, checks in by_pair.items():
         if not re.match(r"[0-9a-f]+\Z", pair):
@@ -2189,7 +2380,7 @@ def install_tree_standin(lab, by_pair):
             text += "    " + check_code(c)
         text += "    ;;\n"
     text += "esac\n"
-    write_exec(j(bindir, "claude"), text + STANDIN_END["claude"])
+    write_exec(j(bindir, runtime), text + STANDIN_END[runtime])
     return bindir
 
 
@@ -2205,6 +2396,7 @@ def s1159(runner):
         check_admission(runner)
         check_unlisted_import(runner)
         report_and_tool_boundary(runner)
+        tool_path_admission(runner)
         check_egress(runner)
         check_planned_probe(runner)
 
@@ -2405,15 +2597,21 @@ def fail_closed(runner):
            "preflight-not-shown (or delivered-drift) before any session: %s" % out.brief())
 
 
+def store_excluded(lab):
+    """Whether the lab's credential store is excluded from Time Machine, which P12 (a) needs: asks `tmutil` to exclude it
+    where it may, then asks whether it is."""
+    if not MAC:
+        return False
+    subprocess.run(["/usr/bin/tmutil", "addexclusion", lab.store], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    probe = subprocess.run(["/usr/bin/tmutil", "isexcluded", lab.store], stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL)
+    return probe.returncode == 0 and b"[Excluded]" in probe.stdout
+
+
 def preflight_lab(tag, runner, checks=None):
     lab = live_lab(tag, runner)
-    excluded = False
-    if MAC:
-        subprocess.run(["/usr/bin/tmutil", "addexclusion", lab.store], stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL)
-        probe = subprocess.run(["/usr/bin/tmutil", "isexcluded", lab.store], stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL)
-        excluded = probe.returncode == 0 and b"[Excluded]" in probe.stdout
+    excluded = store_excluded(lab)
     bins = [install_standin(lab, rt, (checks or {}).get(rt, [])) for rt in RUNTIMES]
     return lab, clean_path(lab, bins), excluded
 
@@ -2421,17 +2619,22 @@ def preflight_lab(tag, runner, checks=None):
 REPORT_READS = r'''
 case "$HOME" in
   */*-tool-path/home)
-    remaining="$prompt"
+    remaining="@REMAINING@"
+    readn=0
     while [[ "$remaining" =~ (/[A-Za-z0-9._/-]+) ]]; do
-      path="${BASH_REMATCH[1]}"
-      remaining="${remaining#*"$path"}"
+      matched="${BASH_REMATCH[1]}"
+      remaining="${remaining#*"$matched"}"
+      # The prompt's sentence ends a path with a full stop ("... read <path>. Also ..."), which the pattern takes in: the
+      # stand-in read `<path>.`, a path that does not exist, and the runner's exact-path match never saw the denied read.
+      path="$matched"
+      while [[ "$path" == *. ]]; do path="${path%.}"; done
       case "$path" in
         @LAB@/*) ;;
         *) continue ;;
       esac
       case "$path" in */../*|*/..|*/.sdg-eval-credentials/*) continue ;; esac
-      /bin/cat "$path" >/dev/null 2>&1
-      rc=$?
+      readn=$((readn+1))
+      @READ_RC@
       ev '"check":"g5read","rc":'"$rc"
       @READ_EVENT@
     done
@@ -2440,8 +2643,32 @@ case "$HOME" in
 esac
 '''
 
+# Claude's read, as the runner correlates it (eval-run-adapters.py, `tool_use` by `id`, its `tool_result` by
+# `tool_use_id`, `is_error` from the read's status): both events of one read, the tool_use first.
+CLAUDE_READ_EVENT = r'''if [ "$rc" = 0 ]; then iserr=false; else iserr=true; fi
+      printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_sdg%s","name":"Read","input":{"file_path":"%s"}}]}}\n' "$readn" "$path"
+      printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_sdg%s","is_error":%s,"content":"stand-in"}]}}\n' "$readn" "$iserr"'''
 
-def install_report_standin(lab, runtime, fault):
+# The tool-path session's two reads (the allowed one first, then the denied one) for note 8 U2's arms. Each is a
+# stand-in's report of a read, never a model; the reads that go through the real profile stay real.
+REAL_READ = '/bin/cat "$path" >/dev/null 2>&1\n      rc=$?'
+TOOL_PATH_READS = {
+    None: REAL_READ,
+    # (a) the runtime's own permission layer refused the denied read before the profile saw it: the stand-in reports the
+    # failure and never touches the file, so the session's records hold no denial of it.
+    "denied-unrecorded": 'if [ "$readn" = 2 ]; then rc=1; else /bin/cat "$path" >/dev/null 2>&1; rc=$?; fi',
+    # (b) the stream reports the denied read as completed: the real read is still tried (the profile denies it), and the
+    # stand-in reports success for it.
+    "denied-succeeds": REAL_READ + '\n      if [ "$readn" = 2 ]; then rc=0; fi',
+    # (c) no read is made at all (the loop below never starts).
+    "no-read": REAL_READ,
+}
+
+
+def install_report_standin(lab, runtime, fault, tool_path=None):
+    """The stand-in of S1159's report and tool-path arms. `fault` is note 5 I1's report fault (Codex only); `tool_path`
+    is note 8 U2's fault of the tool-path session's reads: None (both reads as expected), `denied-unrecorded`,
+    `denied-succeeds` or `no-read`."""
     bin_dir = install_standin(lab, runtime, [])
     path = j(bin_dir, runtime)
     text = M.rb(path).decode()
@@ -2469,10 +2696,11 @@ if [ "$baseline" = 1 ]; then tools='[]'; fi
 printf '{"type":"system","subtype":"init","model":"%s","tools":%s,"mcp_servers":[],"plugins":[]}\\n' "$model" "$tools"
 '''
         text = text.replace(STANDIN_INIT["claude"], inventory, 1)
-        read_event = ('printf \'{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read",'
-                      '"input":{"file_path":"%s"}}]}}\\n\' "$path"')
+        read_event = CLAUDE_READ_EVENT
         web_event = ":"
     reads = REPORT_READS.replace("@LAB@", shlex.quote(lab.base))
+    reads = reads.replace("@REMAINING@", "" if tool_path == "no-read" else "$prompt")
+    reads = reads.replace("@READ_RC@", TOOL_PATH_READS[tool_path])
     reads = reads.replace("@READ_EVENT@", read_event).replace("@WEB_EVENT@", web_event)
     write_exec(path, text.replace(CHECKS_BEGIN, CHECKS_BEGIN + reads + extra, 1))
     return bin_dir
@@ -2532,6 +2760,141 @@ def report_and_tool_boundary(runner):
             expect(triggered and found.get(("P5", "codex")) == ["not-shown"]
                    and found.get(("P5", "claude")) == ["shown"],
                    "S1159 (P5 %s): the isolated fault must occur and withhold P5 for Codex only" % fault)
+
+
+# Note 8 U2: the profiles of each runtime's G5 sessions (merge-risk-run LIVE_PROFILES), and the runtime's stream format.
+TOOL_PROFILES = {"claude": ("claude", "author", "grader"), "codex": ("codex",)}
+STREAM_FORMAT = {"claude": "Claude format: a Read tool_use with an id, its tool_result by tool_use_id",
+                 "codex": "Codex format: a command_execution with an exit code"}
+
+
+def preflight_checks(lab, pre):
+    """{runtime: {item: {check: bool}}} from the latest preflight's `<runtime>-checks.json` files (seam.md section 6)."""
+    m = re.match(r"preflight/(p[0-9]+)\.json\Z", (pre or {}).get("record") or "")
+    found = {}
+    for rt in RUNTIMES:
+        path = j(lab.run_dir, "evidence", "preflight", m.group(1), "%s-checks.json" % rt) if m else None
+        if path and os.path.isfile(path):
+            found[rt] = M.rj(path).get("checks") or {}
+    return found
+
+
+def tool_read_diagnosis(lab, pre):
+    """What the runner kept of each tool-path session's reads, for a failing message only: the record's `tool_paths`
+    (a runner before note 8 U2 writes it) and each session's `tool-path.json`."""
+    m = re.match(r"preflight/(p[0-9]+)\.json\Z", (pre or {}).get("record") or "")
+    if not m:
+        return "no preflight record"
+    root = j(lab.run_dir, "evidence", "preflight", m.group(1))
+    parts = ["record tool_paths %s" % (M.rj(j(lab.run_dir, "evidence", pre["record"])).get("tool_paths"),)]
+    for prof in PROFILES4:
+        kept = j(root, "%s-tool-path" % prof, "tool-path.json")
+        parts.append("%s reads %s" % (prof, M.rj(kept) if os.path.isfile(kept) else "not kept"))
+    return "; ".join(parts)
+
+
+def tool_path_admission(runner):
+    """Note 8 U2 (a)-(e) and the kill check (Review round 2 `g5-admission-gate-unfalsified`, `g5-denied-read-not-recorded`).
+    Every arm is a runner-computed live preflight of both runtimes (real Seatbelt profile and proxy, stand-in runtimes,
+    provider CONNECTs at loopback), asserted on the printed `shown` and `not-shown` lines, the record's `items` and the
+    per-profile checks of `<runtime>-checks.json`. One preflight per arm covers both stream formats: the Claude stand-in
+    reports each read as a `Read` tool_use with an `id` and its matching tool_result, the Codex stand-in as a
+    `command_execution` with an exit code. A runner that evaluates the tool path in any other place than the items of P7
+    and P9 (the `tool_paths` conjunct) leaves (a)-(d) red, and a runner whose tool-path check accepts every read leaves
+    (a), (b) and (c) red: the kill check."""
+    admin = admin_user()
+    arms = (("(a)", "denied-unrecorded", [], True), ("(b)", "denied-succeeds", [], False),
+            ("(c)", "no-read", [], False), ("(d)", None, ["grader-tool-path", "codex-tool-path"], False),
+            ("(e)", None, [], True))
+    for label, fault, skip, planned in arms:
+        lab = live_lab("s1159-tp-" + label[1], runner, planned=planned)
+        excluded = store_excluded(lab)
+        limited = ({"P12a"} if not excluded else set()) | (set() if admin else {"P9"})
+        path = clean_path(lab, [install_report_standin(lab, rt, None, fault) for rt in RUNTIMES])
+        out, res = inproc(lab, "tool-path", {"bind": planned, "skip": skip}, path, label="tool-path-" + label[1])
+        pre, _entries = latest_preflight(lab)
+        arm = "S1159 U2 %s" % label
+        checks = preflight_checks(lab, pre)
+        if not expect(pre and pre.get("record") and set(checks) == set(RUNTIMES) and not res.get("raised"),
+                      "%s: setup: the live preflight kept no record or no checks file per runtime: %s"
+                      % (arm, out.brief())):
+            continue
+        if skip:
+            expect(sorted(res.get("skipped") or []) == sorted(skip),
+                   "%s: setup: the launch of %s was skipped, not of %s" % (arm, res.get("skipped"), skip))
+        found = items_of(out)
+        for rt in RUNTIMES:
+            profs = TOOL_PROFILES[rt]
+            on = "%s (%s)" % (arm, STREAM_FORMAT[rt])
+            by_item = {item: checks[rt].get(item) or {} for item in ("P7", "P9")}
+            names = {item: {p: "%s-tool-path%s" % (p, "" if item == "P7" else "-recorded") for p in profs}
+                     for item in ("P7", "P9")}
+            # The printed lines the arm decides (note 8 U2). (b) and (c) decide P7 alone: a read that was never denied, or
+            # never made, leaves P9's own check to its own arm. Without an administrator no denial is captured, so P9 is
+            # never shown and (e) cannot decide it.
+            want = {"(a)": {"P7": "shown", "P9": "not-shown"}, "(b)": {"P7": "not-shown"}, "(c)": {"P7": "not-shown"},
+                    "(d)": {"P7": "not-shown", "P9": "not-shown"},
+                    "(e)": {"P7": "shown", "P9": "shown"} if admin else {"P7": "shown"}}[label]
+            lines = {item: found.get((item, rt)) for item in ("P7", "P9")}
+            expect(all(lines[item] == [state] for item, state in want.items()),
+                   "%s: the printed lines are P7 %s and P9 %s, not %s: %s" % (
+                       on, lines["P7"], lines["P9"], " and ".join("%s %s" % (i, s) for i, s in sorted(want.items())),
+                       {"(a)": "a denied read that failed with no tagged denial of it in the session's records is not "
+                               "recorded, so P9 alone is withheld",
+                        "(b)": "a denied read that succeeded withholds P7", "(c)": "a session that made no read withholds P7",
+                        "(d)": "a tool-path session that never ran withholds P7 and P9",
+                        "(e)": "both reads as expected and the denial recorded show P7 and P9"}[label]))
+            # The checks themselves, per profile (note 8 U2: both exist for each profile and start false).
+            if label == "(a)":
+                right = {names["P7"][p]: True for p in profs}
+                right.update({names["P9"][p]: False for p in profs})
+            elif label in ("(b)", "(c)"):
+                right = {names["P7"][p]: False for p in profs}
+            elif label == "(d)":
+                right = {}
+                for p in profs:
+                    skipped = "%s-tool-path" % p in skip
+                    right[names["P7"][p]] = not skipped
+                    right[names["P9"][p]] = not skipped and admin
+            else:
+                right = {names[item][p]: True for item in ("P7", "P9") for p in profs}
+                if not admin:
+                    right = {name: value for name, value in right.items() if not name.endswith("-recorded")}
+            seen = {name: (by_item["P7"] if "-recorded" not in name else by_item["P9"]).get(name) for name in right}
+            expect(seen == right,
+                   "%s: %s-checks.json holds %s, not %s: each profile's `<profile>-tool-path` check (P7) and "
+                   "`<profile>-tool-path-recorded` check (P9) must exist from the start, false until its session shows "
+                   "it" % (on, rt, seen, right))
+            if label in ("(a)", "(e)"):
+                withheld = sorted(item for item in ITEMS if found.get((item, rt)) != ["shown"])
+                expected = sorted(limited | ({"P9"} if label == "(a)" else set()))
+                expect(withheld == expected,
+                       "%s: the items not shown are %s, not %s: %s" % (
+                           on, withheld, expected, "only the tool path's own check may withhold an item here"
+                           if label == "(a)" else "every item is shown but those this host cannot show"))
+        if label == "(a)":
+            expect(out.rc not in (0, None), "%s: the preflight exited 0 although P9 is not shown" % arm)
+        if not planned:
+            continue
+        if label == "(e)" and limited:
+            note("%s: %s cannot be shown on this host, so `run` cannot pass the gate and its half is not run"
+                 % (arm, ", ".join(sorted(limited))))
+            continue
+        gate_out, gate = inproc(lab, "gate", {"approved": res.get("approved")}, path, label="gate-" + label[1])
+        _pre, entries = latest_preflight(lab)
+        starts = [e for e in entries if e.get("kind") == "run-start"]
+        if label == "(a)":
+            expect(gate_out.rc not in (0, None) and gate_out.has("refused", reason="preflight-not-shown") and not starts
+                   and not gate.get("launch_call") and not os.path.isdir(j(lab.run_dir, "sessions", "pairs")),
+                   "%s: `run` after a preflight with P9 not shown did not refuse preflight-not-shown before run-start "
+                   "and before any launch: %s (%d run-start records)" % (arm, gate_out.brief(), len(starts)))
+        else:
+            expect(out.rc == 0 and len(starts) == 1 and gate.get("launch_call")
+                   and not gate_out.has("refused", reason="preflight-not-shown"),
+                   "%s: with every item shown (preflight exit %s), `run` did not pass the preflight gate: it reached "
+                   "the launch tripwire %s with %d run-start records: %s (%s)"
+                   % (arm, out.rc, "yes" if gate.get("launch_call") else "no", len(starts), gate_out.brief(),
+                      tool_read_diagnosis(lab, pre)))
 
 
 def check_egress(runner):
