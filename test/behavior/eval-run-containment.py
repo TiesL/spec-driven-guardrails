@@ -1335,9 +1335,15 @@ def probe_script(located, targets):
     body, expect = [PROBE_HEAD], {}
     runtime = " ".join(q(a) for a in located.argv)
     body.append('v=$(%s --version 2>/dev/null </dev/null); rc=$?\n' % runtime)
-    body.append('read -r first second rest <<< "$v"\ncase "$first" in [0-9]*) v=$first ;; *) v=$second ;; esac\n')
-    body.append("case \"$v\" in *[!0-9A-Za-z.+-]*) v= ;; esac\nprintf 'version=%s\\n' \"$v\"; "
-                "st version $rc\n")
+    # Bash 3.2 implements a here-string with a temporary file. Use a pipe for the version's first line.
+    body.append(r'''printf '%s\n' "${v%%$'\n'*}" | {
+  read -r first second rest
+  case "$first" in [0-9]*) v=$first ;; *) v=$second ;; esac
+  case "$v" in *[!0-9A-Za-z.+-]*) v= ;; esac
+  printf 'version=%s\n' "$v"
+}
+st version "$rc"
+''')
 
     def step(ident, command, denied=None):
         body.append("%s >/dev/null 2>&1 </dev/null; st %s $?\n" % (command, ident))
