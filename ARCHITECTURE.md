@@ -34452,3 +34452,419 @@ The `guard.pr-number` refusal body in `check_ci_guard` names the accepted forms;
 
 - **Violated when:** an AC1 or AC2 row prints `different`, `other` or `unknown`; an AC6 row prints the origin's identity; an AC7 row prints anything; a host rule lives outside `canonical_host`, or a scheme or host regex returns to `sdg_merge_repository` (except D4's `http(s)` PR URL test, #1095); identity calls `gh` or the network; a line of S382–S407 or S927–S934's expected output changes. Added by #1095: a PR URL target with a scheme other than `http`/`https` prints anything but `unknown`; a row of the D119 family (D3 step 2) prints an identity or `different`, or its `-R` run makes a `gh` call; F8 or this record names fewer unread forms than the guard leaves unknown.
 - **Revisit when:** a `gh` release changes `NormalizeHostname`, `ghrepo.FromURL` or `git.IsURL`/`ParseURL`. Re-run #1091's C1, C2 and C7 probes; a new alias or form goes into D2 or D3, nowhere else. Since #1095 also re-run #1095's C1 probes (the D119 family) and C5 probes (which PR URL schemes `gh` reads); a change in the family goes to the maintainer as a D119 revision, a change in C5 to D4. Also revisit if `*.localhost` (out of scope) is ever used with the guard.
+
+
+### A108 addendum 9 — Judge Git in the resource and move eligible folders intact to Trash (#1065, Decision 131)
+
+**Proposed, Planning, 2026-12-18.** This append-only entry governs #1065 at
+`6c7699a9db5564c976d5162c0c323e1ab9f8e041`. PR #1071 stays open at its published head
+`6f434b6df264ada7eec9df6a3362240acc16470d`. Decision 131 sets the clone standard to
+“rarely a false due, and always recoverable.” A successful Git status in the resource
+supplies the change evidence. Trash supplies recovery even for contents Git ignores.
+[F89/F90 and AC1–AC16](https://github.com/TiesL/spec-driven-guardrails/issues/1065)
+· [Decision 131](https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-7669285545)
+· [Product handoff](https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-7822996042)
+
+#### Supersession
+
+| Prior clause | Disposition under Decision 131 |
+|---|---|
+| A108 D3/D4 and addendum 1 M3–M8 | Retain authentic hosting-service lifecycle, the two owner lifts, release timing, manager's next-item and autonomous holds, a fresh report before each action, one writer per comment, and reports before and after. Replace every registered-resource deletion command, the stash-disposition shortcut and the synthetic success line for a path missing by hand. D3's merged PR head counts only as a still-advertised ref with proved ancestry. F76 retains its own ref authority. M7's affected rule text goes through the reserved wording decision below. |
+| Addendum 2 N3–N5 and addendum 3 P2–P6 | Retain reading launcher-created role clones, their proved layout, lock prunes, counted refs (C), identity (I), one repository (R) and one registry (G), including P7's disposition grammar. Retire rule T's view and read-through-the-holder design. Use the holder's genuine object database only as an additional source of ancestry proof for already identified role-clone objects, as set out below. |
+| Addendum 4 Q2–Q10 | Keep rule L (Q2), including layout, in-progress Git operations, modules and linked-worktree safeguards, with the role handoff entries below. Keep rule H (Q4), including its same-identity unread-record hold, and Q6's launcher TMPDIR and worktree ref scoping. Withdraw X (Q3), U (Q5), view configuration probes and copy rules, and the corresponding Q7–Q10 instructions and examples. Keep R12/R16 for the retained guards. |
+| Addendum 5 W0–W8 | Replace Decision 94's absolute clone guarantee (W1.1 and W3.3) and its no-configured-program guarantee through T/X (W1.3). Eligibility based on failed evidence or a failed required check, loss of recoverability, and a false AC10 hold still count as defects. Rule O, W1.2 and W1.4–6 stand, with the revised AC10 proof and W4's corrections to L and H. W2/W3 still govern ordinary severity for retained clauses. Their view-specific residuals and QA instructions lapse. |
+| Addendum 6 Y1–Y8 and addendum 7 Z1–Z9 plus amendment 1 Z10–Z16 | Retire Y and the view-specific Z clauses 1–3, their account settings and precedence tables, their residuals and view falsifiers. This includes the synthesized skip-worktree and `attr.tree` holds. Keep the independent ref/layout safeguards and the real clone and launcher proof. Historical Decisions 99/100 and 118 apply only to the mechanisms they decided. |
+| Addendum 8 J1–J8 and amendments 1–2 (J9–J22) | Retire the scoped account capture, sentinel framing of account-config records, config path closures, place/precedence tests and replacements. J11's accepted R22 remains only where its independently retained reads and scope still apply. New evidence reads and J55's inventory must show successful capture and read. |
+| Addendum 8 amendments 3–5 (J23–J45) | Retire Z points 4–6, every view stand-in for an ignore, attribute or config source, the include-only hold, all source-copy or omission rules, and their view-only tests and residuals. Decisions 118/122 stop governing differences between a view and Git in the resource. |
+| Addendum 8 amendment 6 (J46–J51) | Keep J47's early context and inventory proof and the storage, work-tree and history selectors in J48. Retire J47.3, the view and role alternate calls, the view-only attribute closures, and J49's equivalence claim. Config location and attribute inputs now go to the actual in-folder status. |
+| Addendum 8 amendment 7 (J52–J57) | J52 is finding history. Decision 131 replaces J53/J54's equivalence or advisory-only eligibility choice and supersedes J57. J55 and falsifier (77) stand. Replace J56's proposed view holds and regress the round 14 discrepancy through in-folder Git. |
+
+#### Reporter and eligibility
+
+Keep `role-resources.sh` as the evidence Module. Its Interface remains the existing
+arguments, advisory output and exit statuses. Its report takes account of every relevant
+issue supplied by the responsible session. `result=incomplete` suppresses every tentative
+`due` before stdout is published. An unrecorded observation is advisory and an evidence read
+failure for that observation alone does not make the run incomplete. A missing or unreadable
+input to a recorded resource check produces a named keep and invokes Rule O. There are five
+necessary facts for each Git resource.
+
+1. The authenticated registry has an accepted record for the exact resource. Retain the
+   accepted-record grammar, path validation, self/protected checkout and ancestor/descendant
+   checks, and Rules G, H and I. Coalesce by device and inode, or by SHA for a stash.
+   The strictest verdict wins across all spellings and records of that identity.
+2. The hosting service verifies the applicable merge or closure. Item closure without
+   merge still needs the path's valid disposition. It lifts only that path's owner clause.
+   Pipeline completion is its main merge. A release item's own orchestrator acts on its
+   item-scope resources after its merge. The pipeline clone and release scope wait for the
+   release PR's main merge on the merged route. An unavailable lifecycle answer produces
+   an `unverifiable:` reason for either scope. Keep open-PR, foreign-owner, next-item
+   and autonomous safeguards.
+3. The actual history of each local branch, detached HEAD and every stash entry is proved
+   reachable on the verified remote. Keep Rule C's extra counted local clone refs and P3's
+   worktree scope, including the private-state protection of Rule L. Enumerate the stash
+   reflog entries with `stash list --format=%H` and account for the current stash ref when
+   present. The newest entry alone is insufficient. A stash in a folder can pass when all
+   its entry commits are preserved. A disposition, local/tracking ref or equivalent squash
+   tree is insufficient. Report `local-commits` or `stash` for the uncovered work, and an
+   `unverifiable:` reason for a failed read.
+4. Git actually enters the physical directory and runs `git status --porcelain=v1 -z` in
+   that directory with its own local, worktree and inherited account configuration. Only
+   exit 0 with successfully captured, empty stdout passes. Capture the NUL-framed output as
+   bytes and use its emptiness. Remove overrides of untracked or submodule policy, attribute
+   and ignore sources, sparse behavior and helpers. Keep `GIT_OPTIONAL_LOCKS=0` for index
+   refresh. Set `GIT_NO_LAZY_FETCH=1` for evidence calls after preflight. If the installed
+   Git cannot suppress lazy fetches, hold repositories whose reads could fetch promisor
+   objects. No fetch, ref update, index refresh or resource action is
+   part of the reporter. The scope of trust for Git helpers is in the reserved decision.
+5. The process listing is successful and usable, and no process cwd matches the directory
+   or a descendant by Rule I. Retain the Git lock checks, including targeted checks inside
+   role clones and the existing scratch prunes. Keep self, a reassigned clone, a conflicting
+   record, and any other standing hold. A failed process or lock probe proves no absence.
+
+For non-Git scratch, apply registry, lifecycle, owner, identity, containment and activity
+checks. Git facts are inapplicable. A standalone stash SHA has no intact folder to move.
+The registered linked worktrees in this design likewise have a private index, HEAD and
+administrative data in the shared repository outside the folder. Keep them with
+`trash:not-movable-intact`, while still reporting their Git and lifecycle evidence. A move
+of the gitfile alone cannot retain that state, and cleanup never moves the shared store
+or prunes worktree metadata. Apply the same keep to another unsupported layout whose Git
+data would be left outside the folder. Rule L keeps the submodule, linked-worktree and
+unlisted/in-progress metadata guards. Keep validated structural holds independently of
+what status says. For example, a stopped autostash can have useful state outside
+`refs/stash`. Ignored and launcher scratch files travel with the holder. A clean status
+does not certify their contents.
+
+**Role handoff artifacts and Rule L.** The Q10 reports at `22452d2` and `6f434b6`
+showed `role-clone:unread` on this work item's run 86. A read of the names in the actual
+holder and its #1065 role Git directories found `implementation-1065-evidence.json`,
+`issue-1065-body.md` and `pr-1065-body-attempt.patch`. Admit these three filename forms
+with a numeric issue or PR number in the indicated position, as regular files without
+symlinks, in the launcher role's Git directory only. They are delivery artifacts, and the
+intact holder move preserves them. Keep Q2/W4's default for other unlisted entries and its
+actual operation, gitlink and linked-worktree checks. Pin the three regular-file controls
+and a still-held unlisted or linked entry in S1130. This clears a known AC10 hold.
+[Q10 observations](https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-7669285545)
+
+**One set of recent remote observations, actual in-folder Git.** Keep `tips_load` at one
+read of the verified reporting checkout's origin per report, including a fresh one on the
+action recheck. Keep `repo_key`, the upfront API match, actual advertised heads (including
+archive heads), advertised merged-PR heads and Rule C's identical remote tag treatment.
+Check the resource's effective fetch origin against that repository before using the list.
+The candidate URL starts no transport. Only advertised OIDs usable as commits locally
+can be negative tips. Ask Git in the resource to prove ancestry from those OIDs to its
+enumerated roots. Parse actual object IDs, and check the exit, completeness and meaning of
+every read. Disable replacement interpretation for ancestry commands only and hold
+when grafts could affect the proof. Leave status's settings alone. Treat a nonstandard
+layout or unavailable traversal as a keep where actual ancestry cannot be proved. Preserve
+`at-stake` and `suggest`, including actual `held-by` evidence.
+
+Validate the real work-tree root and Git/common directories by identity before using
+status or refs. Refuse a gitfile or symlink standing in for a standalone clone's Git
+directory, a mismatching root, or discovery in an ancestor such as the scan directory.
+Keep the data-only scan classification. A matching raw origin is a discovery hint.
+Only the effective repository identity and verified origin let its evidence use the
+shared tips. The check of authorized linked worktrees uses their known Git/common
+directory relationship.
+
+**Role clones.** Keep `role_clones` at the launcher's
+`.git/sdg-runs/<issue>/<run>/clone` positions without following links out. Validate each
+clone and read its own status, local roots and all stash entries there. Its normal local
+origin names the holder. That local origin and the holder's tracking refs never supply
+remote preservation. Use the holder's verified remote advertisement for the child's
+ancestry checks. If a valid role root is in the child but the newer advertised tip is only
+in the holder, the same object ID can be proved against that tip by Git in the holder,
+provided both objects are available there and the holder's graph read is valid. An
+unproved role root still keeps the holder. This retains the real-launcher control where
+an older role object is held by a later remote PR head. Do not combine stores, copy
+objects or add alternates. Keep `role-clone:dirty`, `role-clone:local-commits`,
+`role-clone:stash`, `role-clone:lock`, `role-clone:unread` for retained structural holds,
+and `unverifiable:role-clone` for a failed required read. A process cwd within the child is
+already within its holder.
+
+**Preflight and J55.** Preserve `git_read_context` and its fixed floor from
+`lib/git-env.sh`. A blocking inherited selector counts when present, including an empty
+value. Keep the J48 stops for repository/index/objects/graph/ref selection (including
+`GIT_INDEX_FILE`, `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, alternate objects,
+namespace, graft/shallow/replace prefixes and `GIT_TEST_*`). Continue checking extra
+repository-local names supplied by Git. Keep the inert exceptions and ordinary inherited
+configuration. The view's stops for `GIT_ATTR_GLOBAL`, `GIT_ATTR_SYSTEM` and
+`GIT_ATTR_NOSYSTEM` and config path spelling closures go away. Apply actual Git's answer
+to those status inputs. Keep the ambient history selection checks independent of the
+status policy.
+
+Ask `git rev-parse --local-env-vars` at most once, after fixed checks and before repository
+discovery or registry reads. Capture the raw stream in the reporter's private scratch and
+check the command and capture status. One Bash-3.2-compatible proof is to remove only
+ASCII letters, digits, underscore and LF with `LC_ALL=C tr` into a separate scratch file
+and require a successful filter and zero remaining bytes. Then read back the validated
+bytes with a checked read and preserved record boundaries before checking each nonempty
+name against the existing identifier grammar. An embedded NUL leaves a byte in the rejected
+set. A failed or empty inventory, invalid or blank record, failed capture or read, or
+blocked selector closes with exit 0, stdout exactly `result=incomplete` and one
+`unverifiable:git` stderr line without raw malformed data or selector values. A selector
+diagnostic names each blocking variable once. No discovery, repository or registry calls
+follow. Keep scratch cleanup on this early exit as well.
+
+**Developer change by function.** Delete `agit`, `exact_path`, `acct_read`, `acct_file`,
+`acct_values`, `clone_says`, `view_closed`, `vb` and `vg`. Remove the scope probe, all
+synthetic configuration and per-read view files, `rd_view`/`view_state`, `vg_alt`,
+`view`/`own` reader-selection branches, and the skip-worktree/account-config hold
+machinery. Strip the view path out of `unread_probe`, absorbing its remaining layout
+check into the in-folder evidence. Preserve the populated-gitlink check from its
+`ls-files` read where Rule L applies, using the real index. Keep `gd_listed`, `dir_empty`
+and `gd_probe`. Preserve the data-only origin classification part of `cfg_get` and
+`same_repo` for `scan_kind`; reduce their Interface to the origin check, without the
+configuration-copy getters. Keep `git_dir_of` and simplify `rg` to execute in one validated
+directory. Adapt `counted_refs`, `tips_load`, `tips_here`, `role_clones`, `git_evidence`,
+`check_resource`, `scan_kind` and `report_unrecorded` to that reader and the checks above.
+Keep `norm`, `canon_dir`, `under`, `cwd_under`, `glob_escape`, `path_ok`,
+`validate_record`, `held_by_keep`, `registry_names`, `seen_dir`, the issue/PR helpers,
+`has_disposition`, `agent_returned`, `owner_lifted` and the final Rule O pass. Adapt
+`has_removed` as below. Keep the private scratch exit trap for AC8. Remove only view-specific
+fixture modes and witnesses. Removing the view Module eliminates setting replication from
+all callers. The existing reporter and command seams still exercise the new checks through
+one Interface, with locality in `git_evidence`.
+
+#### Cleanup action and durable result
+
+The M5 cleanup session remains the action owner. Reuse its procedure in the existing
+skill and the fixture Adapter `rr_cleaner`. There is no new manager program. Run from
+outside the resource, with scans of the clone parent and temporary roots and all issues the
+clone served. Before each move, rerun the reporter, require a complete report, the same
+accepted physical instance as in the before report and `due` with no conflicting keep.
+Recheck the manager's assignment and autonomous holds. A covered scratch path travels
+with its holder only if no independent record or hold for that path blocks the move.
+Deduplicate moves by identity. If the candidate changes identity, starts being used, or
+gains any keep in the recheck, keep it and report the reason.
+
+1. Capture the physical absolute source path, its device and inode and, for Git, the full
+   current `HEAD^{commit}` from inside the resource. Bracket the fresh reporter run with
+   those reads and require agreement. A missing or unverifiable HEAD, or a change in HEAD
+   or source identity, keeps the resource. Scratch records use `none`. The registry's
+   creation-time `head=` never supplies the move's last commit.
+2. On macOS invoke exactly `/usr/bin/trash -s -v "$source"` for that one canonical absolute
+   directory, passing one quoted path argument. `-s` asks the tool to return failure on a
+   move error and `-v` reports the location chosen by macOS, including collision renaming.
+   The system path is fixed. Missing or unavailable Trash (including systems without the
+   macOS command) is `trash:unavailable`. If inspection of the applicable Trash is
+   already known to be unavailable to the cleanup account, keep the source before acting.
+   No `rm`, force flag, stash drop, worktree removal, source pre-rename or other fallback
+   is part of registered-resource cleanup.
+3. Count success only on command exit 0, verified absence of the original directory entry,
+   and exactly one unambiguous resulting absolute Trash location for that source. Confirm
+   the destination is a real directory, not a symlink, in the user's native Trash for the
+   volume, with the same device and inode as the original. On the inspected macOS binary
+   the verbose format is `# Moved "<source>" to "<destination>"`. Capture the tool's
+   response and bind the reported source to the exact argument. Treat this format as a
+   platform observation to check in QA, not as a promised protocol. Never infer a
+   destination from a basename or predict a collision suffix. Same-volume
+   identity establishes an intact directory move, including the Git directory and covered
+   scratch. Unknown output, a different identity, a surviving source, or a destination
+   that cannot be inspected is an uncertain outcome. Treat permission/lookup errors
+   separately from confirmed absence. An identity recheck narrows the race at the
+   path-based command. A concurrent change can still make the result uncertain, in which
+   case it is reported for recovery.
+4. Nonzero exit is never success, even if a copy is already in Trash. For a known no-move
+   failure record `trash:failed`. For partial, ambiguous or unknown outcomes record
+   `trash:uncertain`, whether the source is present, missing or unknown, and any evidenced
+   recovery location and identity. Keep all surviving copies. Do not retry an uncertain
+   action automatically, reverse it by overwriting a source, or record a successful move.
+   A later successful move requires resolving the earlier uncertainty and a new complete
+   recheck. A missing directory by itself is missing evidence, including after an
+   interrupted cleanup. A true keep explains any candidate that still appears due afterward.
+
+Use the existing separate comment headed `Pipeline log (cleanup, session <id>)`, naming
+the PR and merge commit observed. Use these line forms.
+
+```text
+resource-removed: path=<original-absolute-record-path> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<encoded-absolute-destination> identity=<device>:<inode>
+resource-kept: path=<original-absolute-record-path> reason=<reason-words>
+```
+
+Within the whitespace-free log fields, percent-encode path bytes outside the registry's
+path alphabet, including percent itself. If the recorded spelling is an alias, add
+`source=<encoded-absolute-physical-source>` so restore uses the actual original directory.
+Where multiple records name a single move or covered directory, attach the same confirmed
+move to the exact affected record spellings with their verified destination paths. The
+cleanup session makes the receipt durable before treating the path as accounted for in
+another report. If the comment write fails after a move, retain the receipt and report
+the logging failure. Retry posting the same receipt, not the move. Match a validated
+receipt to the record's item and exact path. It explains a missing source for that
+registration only. A dangling alias can be covered if its recorded physical source is
+confirmed missing. An extant directory must be judged again, even if a prior receipt
+uses its path. Keep historical missing-path records readable as historical evidence
+and distinguish them from today's verified Trash receipts. A new
+missing, failed or uncertain attempt can only supply a keep and observations. It never
+supplies an absence receipt. Record verified and uncertain destinations so the maintainer
+can locate the right directory even when names collide. Retain Trash for at least seven
+days, or use Finder's 30-day auto-empty. The cleanup session leaves retention to the
+maintainer and never empties Trash.
+
+#### Falsifiers and QA handoff
+
+The two round 14 findings keep their classes until proved on the rebuilt head.
+`cleanup-absolute-process-config-hides-untracked-work` is design. In-folder status removes
+the reporter-to-candidate configuration transfer that caused it.
+`cleanup-git-inventory-nul-accepted` is code. J55 applies, with QA red evidence before the
+Developer fix and fresh Review. [Round 14](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7821383481)
+
+- **(78), S1134.** On Linux, show the round 14 process-relative absolute path resolves to
+  different config data in the reporter and candidate. Prove the intended exit status of
+  both reference reads and that Git in the candidate exits 0 and prints `?? scratch.md`.
+  The candidate must be kept for `dirty`. Insert the same difference after an initial
+  due verdict and require the fresh recheck to stop the move. Pair with an ordinary clean
+  clone that is due and one whose real settings ignore the fixture file. Where the Linux
+  premise cannot be established, report that arm unrun and run the portable in-folder
+  controls. A nonzero empty status must remain unverifiable and suppress every due in
+  the mixed run.
+- **(79), S1103/S737/S1114.** Vary the remote advertisement independently of local
+  tracking refs and squash trees. A preserved branch or stash can pass. A local-only
+  branch, detached commit, older stash entry or nested role root keeps, even with a
+  disposition. Exercise the role clone whose advertised descendant is known only in its
+  holder. Check ancestry from the advertised remote OID. A failed read and an invalid
+  root identity each close the applicable checks.
+- **(80), S1100–S1102/S1104–S1106/S1132/S736–S742.** Vary the other due facts one at a
+  time against a passing world. An unrecorded twin, open or closed-undisposed item,
+  process cwd in a descendant, changed or reassigned instance, keep under another
+  spelling, unread registry line, incomplete report or autonomous hold must yield zero
+  Trash calls for the affected action. Keep the release and main timing controls.
+- **(81), S1105.** With successful Trash, inspect destination identity and original absence,
+  including two equal basenames. Pin exact path, pre-move HEAD (different from the
+  registered SHA), time and recoverable destination in each receipt and `none` for scratch.
+  Restore the fixture and compare the files, Git data, ignored/local data and nested
+  scratch, including the last commit. An apparent receipt for a folder still in place or
+  for a different object falsifies the contract. A linked worktree with external
+  administrative data or a stash SHA has a keep and zero move attempts.
+- **(82), S1105.** Exercise command unavailable, nonzero before any move, failure after
+  moving, exit 0 with no move, and a copy or mismatched destination that leaves the result
+  uncertain. Assert command arguments, attempt count, retained copies, truth of the keep
+  and no success or destructive fallback. Check safe reconciliation of a lost receipt and
+  an extant path matching an old receipt. Account for transient action keeps in the
+  second report without turning them into verified moves.
+- **(83), S1135.** J55 and (77) stand. Prove the exact NUL-containing bytes and exit 0
+  produced by the shim. The NUL arm must fail on the published round 14 code with the
+  would-be name unset. Assert exactly one inventory call, zero discovery/registry
+  calls, exit 0, byte-exact stdout and one whole stderr line without selectors' values
+  or raw input. The well-formed unset control must reach discovery. Preserve the controls
+  for empty, malformed and failed inventories, and the fixed-selector case including
+  set-empty. Assert no capture is left behind.
+
+| Existing scenario | QA disposition |
+|---|---|
+| S1130 | Keep and amend Rule L's structural and in-progress controls. A clean supported clone remains due. Check good private worktree layout independently of its external storage keep. |
+| S1131 | Drop Rule X's scope probe, inherited-config scrubbing and view closure arms. Keep any unrelated no-write or no-transport premise in S740/S1113. |
+| S1132 | Keep Rule H. Use an otherwise movable path for a would-be-due unread-record control where standalone stash keeps make the old control inapplicable. |
+| S1133 | Rewrite to ordinary in-place info/exclude and, where useful, info/attributes controls. Keep the Neg pair with successful owner status proved. Drop copied-file, no-extra-info and synthetic config/program witnesses. |
+| S1134 | Rewrite for direct dirty/clean/failed status, process-dependent absolute config (78), and ordinary Git settings. Retire account capture, precedence-table and view-copy arms. |
+| S1135 | Retain the Env family where it proves a repository/storage/history selector stop. Amend pass-through tests for real Git and add the J55 malformed-byte family. Drop Pre, Pipe, Conf/Own and the other skip-worktree, config capture and view closure families as view-equivalence oracles. |
+
+Also update S1100–S1102 to keep advisory evidence and lifecycle/disposition controls with
+in-folder status and per-entry stash evidence. S1104 keeps login, heading, append-only,
+Rule H and missing-record controls, including recognition of old records without a new
+success. S1105/S1106 use the same action Interface for the before/recheck/after and autonomous
+paths. S1110/S1111 pin and compose the accepted literal rule changes through the existing
+freeze chain. Keep S1112's lock prunes and S1114's real launcher shape, with the role reader
+changed to actual Git. Rewrite S1113's own-repository-only oracle around candidate cwd,
+exact layout and repository identity, including no candidate transport, no parent discovery
+and no fabricated clean result. Preserve S736–S742's record, activity, error, read-only and
+core pins. Update destructive command pins and applicable old stash/worktree due
+expectations. S1107–S1109 still prove scratch, tool-owned disposal and the fixture leak
+witness. **New scenario IDs required: zero.**
+
+The five deferred test lows have these dispositions.
+
+| Finding | After removing the view machinery |
+|---|---|
+| `cleanup-env-diagnostic-contract-underasserted` | Still applicable to J47/J55. Assert the entire stderr stream is one diagnostic with no value leakage in every relevant closure arm. |
+| `cleanup-status-premise-exit-unasserted` | Still applicable to retained status premises, including S1133 Neg and the round 14 reproduction. S1135 Pre's view premise is moot. Check success explicitly and plant an empty nonzero response. |
+| `cleanup-pipe-closure-view-read-unasserted` | Moot. The Pipe arm's view closure and view-call count are gone. |
+| `cleanup-account-capture-action-count-unasserted` | Moot. The account-value capture action is gone. J55's own inventory call count is still pinned. |
+| `cleanup-rule-x-probe-execution-unasserted` | Moot. The Rule X probe is retired. |
+
+Use the real reporter Interface with the existing Git, hosting-service and process
+fixtures. Verify the reference premise and shim call logs independently of the verdict.
+Keep reporter byte snapshots and stale-index control, including for a role clone. The
+cleanup fixture Adapter may substitute a controlled same-volume move and fault responses
+behind the native-command seam. Production uses the fixed absolute command. In an
+isolated macOS fixture, verify the real tool's resulting-location output and perform
+an intact move and restoration, testing a collision with fixture-owned paths. Restore
+only fixture-owned entries and never empty Trash. Before merge run the reporter read-only
+against the run's actual registry from the PR checkout. After merge and pinned-checkout
+refresh, AC10 calls for the manager's separate before/after record and eventual intact
+move of `a-742b` after release and remote preservation. While held, report the observed
+reason and recheck when it clears. A failure to demonstrate the move remains an open
+proof obligation and routes under AC10.
+
+#### Reserved decisions and delivery
+
+**Decision 77(a), exact rule text (OR43).** Ask the maintainer to accept the replacement
+wording below for the affected parts of “Temporary role resources,” or supply revised
+wording before the Developer changes the skill. Recommend accepting it. It makes both
+evidence and recovery auditable. Its strongest cost is that worktrees with external Git
+data and SHA-only stashes will remain as reported keeps. Revising the wording can better
+fit the existing skill's brevity. Its strongest risk is leaving a destructive command,
+an unstated success condition or a misleading missing-path receipt in place.
+
+> Git evidence for a folder comes from Git run in that folder under its own settings.
+> A Git folder is due only when a valid registry record names it, the applicable item
+> has merged or closed on the hosting service, every local branch, detached HEAD and
+> stash entry is preserved by a current remote ref, Git status succeeds and reports no
+> changes, and no running process has the folder or any descendant as its working
+> directory. The disposition, owner, release timing, open PR, identity, registry,
+> containment, reassignment, lock and autonomous-merge safeguards still apply. An
+> incomplete report has no due paths. For non-Git scratch the Git checks are inapplicable.
+> The reporter reads evidence without fetching, updating refs or refreshing an index.
+>
+> Before each move, run the reporter again for all issues that name the resource. Move
+> only a due folder with no keep or assignment using `/usr/bin/trash -s -v "$source"`
+> on its physical absolute path. A successful move requires exit zero, verified absence
+> at the source, and the same directory identity at the reported location in Trash.
+> Keep an unavailable, failed, uncertain or non-intact move with its reason and preserve
+> every surviving copy. A linked worktree whose Git data lies outside its folder, and
+> a standalone stash SHA, stay kept. Cleanup never deletes a registered resource.
+>
+> In the separate `Pipeline log (cleanup, session <id>)` comment name the PR and merge
+> commit. For each confirmed move write
+> `resource-removed: path=<original-absolute-record-path> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<encoded-absolute-destination> identity=<device>:<inode>`
+> and give the physical source if the record uses an alias. For every keep write
+> `resource-kept: path=<original-absolute-record-path> reason=<reason-words>` and any
+> observed recovery locations. Include the before and after reports. A missing path
+> alone is a keep. The maintainer retains the contents for at least seven days or
+> uses Finder's 30-day auto-empty. Cleanup never empties Trash.
+
+**Git helper trust (OR43).** Direct status can invoke a configured clean filter or
+fsmonitor helper, with the cleanup account's access. Trash recovery does not cover a
+helper's side effects. Decision 131 approved the in-folder status oracle and the
+odd-Git false-due risk. Seek an explicit decision about the execution scope.
+
+- **A, recommended for the managed workflow.** Use direct Git within the cleanup
+  account's established trust in the managed clones, their launcher children and
+  operator-trusted inventory roots. Approve only settings and helpers the cleanup
+  account trusts to perform read-only work. Make this a precondition of the in-folder
+  read, never a consequence of a record or matching URL. For an inventory path outside
+  that trust, report its available filesystem/process evidence and that Git evidence is
+  unavailable. A recorded resource without trusted evidence is held. This keeps the
+  normal managed clone path and avoids any view logic or new checkout process. The
+  strongest argument against A is that ordinary Git inherits the operator's privileges.
+  A role or another writer can change configuration, and trust in those writers is real.
+- **B. Require OS-enforced read-only execution for candidate Git.** Use the actual
+  folder/settings inside the confinement and keep Git evidence unavailable where that
+  cannot be established. The strongest argument against B is the extra platform and
+  helper compatibility proof. A filter that can no longer produce its ordinary answer
+  must not be interpreted as clean, and blanket confinement holds would fail AC10.
+  This option needs a further Architect pass for the execution mechanism and its QA.
+  It does not reinstate configuration copying.
+
+AC consistency for the recommended design: AC1–AC16 have no contradiction or narrowing.
+AC2 stays withdrawn. AC6's non-movable-kind rule accounts for external worktree state
+and SHA-only stash records. AC1 receives available advisory evidence. Choosing a
+confinement or trust rule that permanently excludes the ordinary pilot clone would
+require a Product route, rather than counting a permanent hold as AC10 proof. The
+comment heading and Decision 77's meaning-version decision already stand.
+
+**Estimate.** Developer 1.5–2 days for removing the views, direct evidence and J55,
+the approved skill text and receipt compatibility. QA 2–3 days for rewriting existing
+cases, building the failure and recovery arms, and running the macOS and Linux proofs.
+These estimates assume option A and the existing fixtures. AC10's post-merge execution
+and waiting for real release are separate from implementation and pre-merge QA.
