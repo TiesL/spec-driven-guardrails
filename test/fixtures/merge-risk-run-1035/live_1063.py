@@ -35,11 +35,20 @@ unreaped (MG9; amendment 11 note 4 F2). A plant that leaves its group (`set -m`)
 by its own bound, and the arm waits for it.
 
 The macOS arms need /usr/bin/sandbox-exec; on another host they print a note and pass. The arms that run on
-every host: S1155, S1159 (a) and (d).
+every host: S1155, S1159 (a) and (d), the profile-text controls of S1157, and the gate of S1156-S1161.
+
+The live arms of S1156-S1161 sit behind one function, `host_gate` (amendment 11 note 7, Decision 137): the harness
+reads Apple's `dyld-support.sb` itself, prints `import sha256=<digest>`, and runs the gated arms only where that digest
+is in REVIEWED_SIGNAL_IMPORTS (this file's own set, never derived from the runner's list). On a GitHub-hosted runner
+(GITHUB_ACTIONS=true and RUNNER_ENVIRONMENT=github-hosted, exactly, and nothing else) with another digest, the case
+runs the hosted refusal arm (`import_refusal_arm`) in place of the gated arms, and prints the digest and the bytes.
+On any other host with another digest the case fails. S1161 holds the gate's controls.
 """
 
 import base64
 import builtins
+import contextlib
+import errno
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -86,6 +95,12 @@ CLOSED_CODE = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 CHILD_LIMIT = 600
 SPEC_FILE = re.compile(r".*\.json\Z")
+# Note 7 T1: nothing but these two variables, each equal to its value (exact, case-sensitive), selects a
+# GitHub-hosted runner. No argument, file or extra variable does.
+HOSTED_VARIABLES = (("GITHUB_ACTIONS", "true"), ("RUNNER_ENVIRONMENT", "github-hosted"))
+UNREADABLE = "unreadable"
+# What `changed_profile_import` appends to Apple's file: the reviewed bytes plus one comment line.
+CHANGED_SUFFIX = "\n; QA changed system profile\n"
 
 
 def j(*parts):
@@ -545,16 +560,101 @@ def changed_profile_import(real_open, result):
         result["changed_import_read"] = True
         with stream:
             contents = stream.read()
-        suffix = "\n; QA changed system profile\n"
-        return (io.BytesIO(contents + suffix.encode()) if isinstance(contents, bytes)
-                else io.StringIO(contents + suffix))
+        return (io.BytesIO(contents + CHANGED_SUFFIX.encode()) if isinstance(contents, bytes)
+                else io.StringIO(contents + CHANGED_SUFFIX))
     return open_file
+
+
+def unreadable_profile_import(real_open, result):
+    """Make Apple's import unreadable for this process, without changing the file."""
+    def open_file(path, *args, **kwargs):
+        if isinstance(path, (str, bytes, os.PathLike)) and os.fsdecode(path) == PROFILE_IMPORT:
+            result["unreadable_import_read"] = True
+            raise PermissionError(errno.EACCES, "QA: the profile import is unreadable", PROFILE_IMPORT)
+        return real_open(path, *args, **kwargs)
+    return open_file
+
+
+@contextlib.contextmanager
+def import_bytes_patch(mode, result):
+    """The bytes a process reads at PROFILE_IMPORT: Apple's own (mode None), the changed ones, or none."""
+    if mode not in ("changed", "unreadable"):
+        yield
+        return
+    make = changed_profile_import if mode == "changed" else unreadable_profile_import
+    with patch.object(builtins, "open", make(builtins.open, result)), patch.object(io, "open", make(io.open, result)):
+        yield
 
 
 def arm_unlisted_import(spec, R, result):
     with patch.object(builtins, "open", changed_profile_import(builtins.open, result)), \
             patch.object(io, "open", changed_profile_import(io.open, result)):
         arm_op(spec, R, result)
+
+
+def observe_import_check(R, result, control):
+    """Note 7 rule 5 (the list-skew control): count every `profile-import-unlisted` refusal the runner's import check
+    raises in this process, and report it. A control may force the refusal (`refuse`) or remove it (`accept`: the
+    runner accepts whatever digest it reads); otherwise the runner's own check runs unchanged."""
+    real = R.CONT.profile_import_digest
+    result["import_refusals"] = 0
+
+    def observed():
+        mode = control.get("runner")
+        try:
+            if mode == "refuse":
+                raise R.CORE.Refused("profile-import-unlisted")
+            if mode == "accept":
+                try:
+                    return real()
+                except R.CORE.Refused as exc:
+                    if exc.reason != "profile-import-unlisted":
+                        raise
+                    return R.CONT.file_sha256(PROFILE_IMPORT)
+            return real()
+        except R.CORE.Refused as exc:
+            if exc.reason == "profile-import-unlisted":
+                result["import_refusals"] += 1
+            raise
+
+    R.CONT.profile_import_digest = observed
+
+
+def arm_import_check(spec, R, result):
+    """Whether the runner's own import check refuses the bytes this process reads (the runner's read of a control)."""
+    try:
+        result["digest"] = R.CONT.profile_import_digest()
+    except R.CORE.Refused as exc:
+        result["refused"] = exc.reason
+
+
+def arm_import_launch(spec, R, result):
+    """Note 7 T2 item 4: a direct live `launch_session` of a Codex reviewer through the live Adapters, with the Runner's
+    `run` and the egress proxy's constructor counted (the launch observation Seam of note 6)."""
+    run = R.Run(spec["run_dir"])
+    calls, proxies = [], []
+    before = len(run.entries())
+    runner = wrap_runner(R.ADP.Runner(), calls)
+    real_proxy = R.CONT.EgressProxy
+
+    class CountedProxy(real_proxy):
+        def __init__(self, *args, **kwargs):
+            proxies.append(1)
+            real_proxy.__init__(self, *args, **kwargs)
+
+    adapter, refused = child_adapter(R, run, runner)
+    result["adapter_refused"] = refused
+    if adapter is None:
+        return
+    root = j(run.paths.sessions, "pairs", spec["pair"], "codex", "a1")
+    with patch.object(R.CONT, "EgressProxy", CountedProxy):
+        rec, _ = child_launch(R, run, adapter, "reviewer", "codex", root, [spec["corpus"]],
+                              where={"pair": spec["pair"], "slot": "codex", "attempt": 1})
+    rec["calls"] = calls
+    rec["proxies"] = len(proxies)
+    rec["copy"] = os.path.exists(j(root, "codex-home", "auth.json"))
+    result["launch"] = rec
+    result["credential_entries"] = [e for e in run.entries()[before:] if e.get("kind") == "credential-file"]
 
 
 def arm_live_checks(spec, R, result):
@@ -658,17 +758,22 @@ def arm_admission(spec, R, result):
 
 CHILD_ARMS = {"adapters": arm_adapters, "rules": arm_rules, "tree": arm_tree, "op": arm_op,
               "admission": arm_admission, "unlisted-import": arm_unlisted_import, "dispatch": arm_dispatch,
-              "live-checks": arm_live_checks, "survivor": arm_survivor, "fetch-record": arm_fetch_record}
+              "live-checks": arm_live_checks, "survivor": arm_survivor, "fetch-record": arm_fetch_record,
+              "import-check": arm_import_check, "import-launch": arm_import_launch}
 
 
 def child_main(spec_path):
     with open(spec_path) as stream:
         spec = json.load(stream)
     result = {"arm": spec["arm"]}
+    # `control` is set only by S1161's controls, for the child of a control; an ordinary run has none.
+    control = spec.get("control") or {}
     try:
         guard_network()
         R = _load("merge_risk_run_l1063", spec["runner"])
-        CHILD_ARMS[spec["arm"]](spec, R, result)
+        observe_import_check(R, result, control)
+        with import_bytes_patch(control.get("import"), result):
+            CHILD_ARMS[spec["arm"]](spec, R, result)
     except BaseException as exc:  # the parent reports it; nothing goes to stderr
         result["harness_error"] = type(exc).__name__
         result["harness_trace"] = traceback.format_exc()[-1500:]
@@ -1063,9 +1168,74 @@ def macos_only(label):
     return False
 
 
-def inproc(lab, arm, spec, path, limit=CHILD_LIMIT, label=None):
+# ====================================================== the host gate (note 7, Decision 137)
+# One function every gated case calls. An arm is gated when it calls the runner's profile builder or launches a
+# contained session, directly or through `preflight`, `author`, `run` or `grade`: the live arms of S1156-S1160 (S1157's
+# note 6 check of the actual import included) and the controls of S1161. The offline arms, S1155, S1159 (a) and (d)
+# and the profile-text controls of note 6 are not gated and run on every host.
+
+# The gate's state in this process, set by host_gate: the case label, the harness's own digest, whether
+# REVIEWED_SIGNAL_IMPORTS lists it, and the host class (`hosted` or `other`).
+GATE = {"label": None, "digest": None, "listed": None, "host": None}
+# What a control child (S1161) reports to its parent: which observations of the hosted refusal arm held, whether a
+# gated arm ran, and whether the harness's own read happened.
+REPORT = {"t2": {}, "gated_arm_ran": False}
+# Set only in a control child, from its spec: `import` (changed|unreadable) is what this process and every runner child
+# read at PROFILE_IMPORT, `runner` (refuse|accept) is what the runner's import check does in the runner children. A
+# control never changes the host class: only the environment of its child does that.
+CONTROL = {}
+
+
+def log_line(text):
+    sys.stderr.write(text + "\n")
+    sys.stderr.flush()
+
+
+def host_class():
+    """Note 7 T1: `hosted` only when the harness's own environment holds GITHUB_ACTIONS equal to `true` and
+    RUNNER_ENVIRONMENT equal to `github-hosted`, each an exact, case-sensitive string comparison. Any other state
+    (unset, empty, another value or letter case, `self-hosted`, one variable alone) is `other`."""
+    return "hosted" if all(os.environ.get(name) == value for name, value in HOSTED_VARIABLES) else "other"
+
+
+def harness_import():
+    """Rule 1: (SHA-256, bytes) of Apple's profile import, read in this process, outside every profile and before any
+    session. A file that cannot be read counts as unlisted: (UNREADABLE, b"")."""
+    try:
+        with open(PROFILE_IMPORT, "rb") as stream:
+            data = stream.read()
+    except OSError:
+        return UNREADABLE, b""
+    return hashlib.sha256(data).hexdigest(), data
+
+
+def host_gate(label, runner):
+    """Note 7 T1. At 7ef98ff there is no gate: the live arms run wherever the macOS check holds."""
+    return macos_only(label)
+
+
+def check_skew(name, result, mode):
+    """Rule 5, the list-skew control, for one runner child: the harness's class against the runner's behavior. `check`
+    (a gated arm): on a host the harness lists, the runner must not refuse profile-import-unlisted (rules 2 and 5);
+    `refused` (the hosted refusal arm): on a host it does not list, the runner must refuse; `exempt`: an arm that
+    supplies changed bytes to the runner alone and expects the refusal (S1159's unlisted-import and import-drift arms)."""
+    if mode == "exempt" or GATE["listed"] is None:
+        return
+    refusals = int(result.get("import_refusals") or 0)
+    if GATE["listed"] and refusals:
+        problem("host gate, rules 2 and 5 (list skew): arm `%s`: the harness lists import sha256=%s (its "
+                "REVIEWED_SIGNAL_IMPORTS) but the runner refused profile-import-unlisted %d time(s) (its "
+                "REVIEWED_PROFILE_IMPORTS does not list it)" % (name, GATE["digest"], refusals))
+    elif not GATE["listed"] and mode == "refused" and not refusals:
+        problem("host gate, rule 5 (list skew): arm `%s`: the harness classes import sha256=%s as unreviewed but the "
+                "runner did not refuse profile-import-unlisted" % (name, GATE["digest"]))
+
+
+def inproc(lab, arm, spec, path, limit=CHILD_LIMIT, label=None, skew="check", control=None):
     """Run one in-process arm in a child that leads its own session. Returns (Out, result dict). The child writes
-    its result and then waits; this process ends the child's group while the child is unreaped (MG9, F2)."""
+    its result and then waits; this process ends the child's group while the child is unreaped (MG9, F2). `skew` is
+    rule 5's mode for this arm (check_skew); `control` is the control's own settings for a runner child of S1161's
+    parent (a control child passes none and sends its own CONTROL)."""
     if not (os.path.isfile(lab.runner) and os.access(lab.runner, os.X_OK)):
         raise M.Stop("red: test/behavior/merge-risk-run is not an executable file")
     for entry in path.split(os.pathsep):
@@ -1074,6 +1244,9 @@ def inproc(lab, arm, spec, path, limit=CHILD_LIMIT, label=None):
                 if os.path.isfile(j(entry, rt)):
                     control_standin(lab, j(entry, rt), rt)
     spec = dict(spec, arm=arm, runner=lab.runner, run_dir=lab.run_dir)
+    sent = CONTROL if control is None else control
+    if sent:
+        spec["control"] = sent
     spec["out"] = j(lab.base, "inproc-%s.json" % secrets.token_hex(4))
     spec_path = spec["out"][:-5] + "-spec.json"
     with open(spec_path, "w") as stream:
@@ -1118,12 +1291,13 @@ def inproc(lab, arm, spec, path, limit=CHILD_LIMIT, label=None):
                                                                    M.redact(result.get("harness_trace", ""))[-600:]))
     if result.get("status") is not None:
         out.rc = result["status"]
+    check_skew(name, result, skew)
     return out, result
 
 
-def op_inproc(lab, path, *argv, limit=CHILD_LIMIT):
+def op_inproc(lab, path, *argv, limit=CHILD_LIMIT, skew="check"):
     out, result = inproc(lab, "op", {"argv": ["merge-risk-run"] + [str(a) for a in argv]}, path, limit,
-                         label=argv[0])
+                         label=argv[0], skew=skew)
     return out, result
 
 
@@ -1355,7 +1529,7 @@ def s1155(runner):
 
 def s1156(runner):
     """#1063 AC2 (B2): live sessions launch on the live Adapter of their slot, through the call site."""
-    if not macos_only("S1156 (a)-(d)"):
+    if not host_gate("S1156 (a)-(d)", runner):
         return
     rate_limit_stops_dispatch(runner)
     lab = live_lab("s1156", runner, planned=True)
@@ -1500,7 +1674,7 @@ def make_dir(path, files):
 def s1157(runner):
     """#1063 AC3, AC4 and AC7's live half (B3, B4, B7 item 3)."""
     signal_profile_controls()
-    if not macos_only("S1157"):
+    if not host_gate("S1157", runner):
         return
     proxy_credential_stops_run(runner)
     lab = live_lab("s1157", runner)
@@ -1896,7 +2070,7 @@ def fake_problems(arm, calls):
 
 def s1158(runner):
     """#1063 AC5 (B5 in live use): a natural end, a deadline and a stop leave no descendant of a live session."""
-    if not macos_only("S1158"):
+    if not host_gate("S1158", runner):
         return
     survivor_blocks_credential_read(runner)
     lab = live_lab("s1158", runner)
@@ -1989,7 +2163,7 @@ def s1159(runner):
     """#1063 AC6 (B6): the live preflight starts not-shown, shows each CI item by its evidence, and fails closed."""
     manifest_runtimes(runner)
     fail_closed(runner)
-    if macos_only("S1159 (b), (c)"):
+    if host_gate("S1159 (b), (c)", runner):
         shown_with_evidence(runner)
         locator_fails_closed(runner)
         check_admission(runner)
@@ -2021,7 +2195,9 @@ def check_admission(runner):
                                ("import-drift", "profile-import", "delivered-drift")):
         lab = live_lab("s1159-" + arm, runner, planned=True)
         bins = [install_standin(lab, rt, []) for rt in RUNTIMES]
-        out, result = inproc(lab, "admission", {"fault": fault}, clean_path(lab, bins), label=arm)
+        # The import-drift arm changes the import bytes the runner reads and expects its refusal: rule 5 exempts it.
+        out, result = inproc(lab, "admission", {"fault": fault}, clean_path(lab, bins), label=arm,
+                             skew="exempt" if fault == "profile-import" else "check")
         _, entries = latest_preflight(lab)
         prefix = "S1159 (%s)" % arm
         if fault == "preflight":
@@ -2046,7 +2222,7 @@ def check_admission(runner):
 def check_unlisted_import(runner):
     lab, path, _excluded = preflight_lab("s1159-unlisted-import", runner)
     argv = ["merge-risk-run", "preflight", "--run-dir", lab.run_dir]
-    out, result = inproc(lab, "unlisted-import", {"argv": argv}, path)
+    out, result = inproc(lab, "unlisted-import", {"argv": argv}, path, skew="exempt")
     pre, entries = latest_preflight(lab)
     record = M.rj(j(lab.run_dir, "evidence", pre["record"])) if pre and pre.get("record") else {}
     found = items_of(out)
@@ -2384,7 +2560,7 @@ def locator_fails_closed(runner):
 
 def s1160(runner):
     """#1063 AC9 (B9 in live use): each live session keeps its raw stream, scanned, capped."""
-    if not macos_only("S1160"):
+    if not host_gate("S1160", runner):
         return
     stream_kept(runner)
     stream_withheld(runner)
@@ -2513,23 +2689,37 @@ def stream_capped(runner):
     expect(not found, "%s: a byte past the cap was written to %s" % (arm, ", ".join(found[:3])))
 
 
-# ===================================================================== driver
+# ================================================================ S1161 (note 7)
+# The host gate's controls. Each control runs this file as a child, as a case runs (`python3 -I live_1063.py`), with
+# GITHUB_ACTIONS and RUNNER_ENVIRONMENT set on that child alone, as S229 sets its platform variables
+# (s229_platform_identity_in_suite.sh), so the real classification code is what answers. Where a control needs an
+# unreviewed digest, `changed_profile_import` gives the harness's read (in the child) and the runner's read (in the
+# runner's own children) the same changed bytes: Apple's file plus a comment line. No control starts a session on a host
+# whose real import is unreviewed: they run on the reviewed host, where the changed bytes are the reviewed bytes plus a
+# comment line, so the one arm that lets a session start (c) arm 2) runs under the reviewed rules alone.
 
-SCENARIOS = {"s1155": s1155, "s1156": s1156, "s1157": s1157, "s1158": s1158, "s1159": s1159, "s1160": s1160}
+def control_case(runner):
+    """The smallest gated case, for the controls: the real gate, then one gated arm, a direct live launch of a stand-in
+    Codex reviewer under the real profile (the launch observation Seam of note 6)."""
+    if not host_gate("S1161 control case", runner):
+        return
+    REPORT["gated_arm_ran"] = True
+    log_line("control gated arm ran")
+    lab = live_lab("s1161-gated", runner)
+    path = clean_path(lab, [install_standin(lab, rt, []) for rt in RUNTIMES])
+    corpus = make_dir(j(lab.run_dir, "corpora", secrets.token_hex(6)), {"a.txt": "corpus file\n"})
+    _out, res = inproc(lab, "import-launch", {"corpus": corpus, "pair": secrets.token_hex(6)}, path,
+                       label="control-launch")
+    rec = res.get("launch") or {}
+    expect(res.get("adapter_refused") is None and not rec.get("raised") and (rec.get("standin") or {}).get("init"),
+           "control case: the gated launch did not run the stand-in (adapter %s, raised %s, refused %s)"
+           % (res.get("adapter_refused"), rec.get("raised"), rec.get("refused")))
 
 
-def main(argv):
-    global M
-    if len(argv) == 3 and argv[1] == "inproc":
-        return child_main(argv[2])
-    if len(argv) not in (2, 4) or argv[1] not in SCENARIOS or (len(argv) == 4 and argv[2] != "--runner"):
-        sys.stderr.write("usage: live_1063.py <%s> [--runner PATH]\n" % "|".join(sorted(SCENARIOS)))
-        return 2
-    M = _load("mrr_matrix_l1063", j(HERE, "matrix.py"))
-    M.SID[0] = argv[1]
-    runner = os.path.abspath(argv[3]) if len(argv) == 4 else M.RUNNER
+def drive(case, runner):
+    """Run one case as the driver does: its problems to stdout, its exit status 0 or 1."""
     try:
-        SCENARIOS[argv[1]](runner)
+        case(runner)
     except M.Stop as stop:
         problem(str(stop))
     except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
@@ -2541,6 +2731,209 @@ def main(argv):
     for line in M.PROBLEMS:
         print(line)
     return 1 if M.PROBLEMS else 0
+
+
+def control_main(spec_path):
+    """The child of one control: a case (a real scenario, or `control_case`) with the control's settings; its report
+    goes to spec["out"]."""
+    global M
+    with open(spec_path) as stream:
+        spec = json.load(stream)
+    CONTROL.update(spec.get("control") or {})
+    M = _load("mrr_matrix_l1063", j(HERE, "matrix.py"))
+    M.SID[0] = spec["scenario"] if spec["scenario"] in SCENARIOS else "s1161"
+    read = {}
+    with import_bytes_patch(CONTROL.get("import"), read):
+        status = drive(SCENARIOS.get(spec["scenario"], control_case), spec["runner"])
+    with open(spec["out"], "w") as stream:
+        json.dump({"report": REPORT, "read": read}, stream)
+    return status
+
+
+def changed_import():
+    """(digest, bytes) of what `changed_profile_import` supplies: Apple's file with the comment line added."""
+    with open(PROFILE_IMPORT, "rb") as stream:
+        data = stream.read() + CHANGED_SUFFIX.encode()
+    return hashlib.sha256(data).hexdigest(), data
+
+
+def run_control(lab, runner, scenario, env, control, limit=CHILD_LIMIT):
+    """One control: this file as a child that runs `scenario` as a case, with `env` as its GITHUB_ACTIONS and
+    RUNNER_ENVIRONMENT (every other variable of this process passes through) and `control` as its CONTROL. Bounded by
+    `limit`; the parent ends only the group it started (MG9). Returns the child's exit status, problem lines, stderr
+    text and report."""
+    token = secrets.token_hex(4)
+    spec_path, out_path = j(lab.base, "control-%s-spec.json" % token), j(lab.base, "control-%s.json" % token)
+    with open(spec_path, "w") as stream:
+        json.dump({"scenario": scenario, "runner": runner, "control": control, "out": out_path}, stream)
+    child_env = {k: v for k, v in os.environ.items() if k not in dict(HOSTED_VARIABLES)}
+    child_env.update(env)
+    proc = subprocess.Popen([sys.executable, "-I", THIS, "gate-control", spec_path], cwd=lab.base, env=child_env,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            start_new_session=True)
+    try:
+        stdout, stderr = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        raise M.Stop("setup: the control child for `%s` did not finish within %d s" % (scenario, limit))
+    done = M.rj(out_path) if os.path.exists(out_path) else {}
+    return {"rc": proc.returncode, "problems": stdout.decode("utf-8", "replace").splitlines(),
+            "stderr": stderr.decode("utf-8", "replace"), "report": done.get("report") or {}, "read": done.get("read") or {}}
+
+
+def hosted_evidence(stderr, digest):
+    """(the `live arms not run` lines, the decoded base64 block or None, its longest line) from a child's stderr."""
+    lines = stderr.splitlines()
+    notice = [line for line in lines if line.startswith("live arms not run: unreviewed import sha256=%s image=" % digest)]
+    begin, end = "BEGIN dyld-support.sb base64 sha256=%s" % digest, "END dyld-support.sb base64"
+    if begin not in lines or end not in lines or lines.index(begin) > lines.index(end):
+        return notice, None, 0
+    body = lines[lines.index(begin) + 1:lines.index(end)]
+    return notice, base64.b64decode("".join(body)), max([len(line) for line in body] or [0])
+
+
+def control_a(lab, runner):
+    """(a) Listed host, runner refusal forced. A guard against a permissive gate: green at 4f61ccd by design (there the
+    forced refusal already fails the case). Falsified by a gate that accepts a profile-import-unlisted refusal as a
+    pass on a listed host, or that takes the refusal arm there (the second state sets both hosted variables)."""
+    listed, _data = harness_import()
+    for state, env in (("host variables unset", {}), ("both hosted variables set", dict(HOSTED_VARIABLES))):
+        arm = "S1161 (a) listed host, runner refusal forced, %s" % state
+        r = run_control(lab, runner, "control", env, {"runner": "refuse"})
+        text = "\n".join(r["problems"])
+        expect(r["rc"] not in (0, None), "%s: the case passed" % arm)
+        expect("profile-import-unlisted" in text, "%s: no problem line names the refusal: %s" % (arm, r["problems"][:3]))
+        expect("live arms not run" not in r["stderr"] and "BEGIN dyld-support.sb" not in r["stderr"],
+               "%s: a `live arms not run` line or bytes were printed on a listed host" % arm)
+        expect(not r["report"].get("t2"), "%s: the refusal arm ran on a listed host" % arm)
+        expect(("import sha256=%s" % listed) in r["stderr"].splitlines(),
+               "%s: gate: no `import sha256=%s` line" % (arm, listed))
+        expect(any("list skew" in line and listed in line and "REVIEWED_PROFILE_IMPORTS" in line
+                   for line in r["problems"]),
+               "%s: gate: no problem line names the list skew with the digest and both lists: %s"
+               % (arm, r["problems"][:3]))
+
+
+B_STATES = (("both variables unset", {}),
+            ("GITHUB_ACTIONS=true alone", {"GITHUB_ACTIONS": "true"}),
+            ("RUNNER_ENVIRONMENT=github-hosted alone", {"RUNNER_ENVIRONMENT": "github-hosted"}),
+            ("GITHUB_ACTIONS=true with RUNNER_ENVIRONMENT=self-hosted",
+             {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"}),
+            ("GITHUB_ACTIONS=True with RUNNER_ENVIRONMENT=GitHub-Hosted",
+             {"GITHUB_ACTIONS": "True", "RUNNER_ENVIRONMENT": "GitHub-Hosted"}),
+            ("both variables empty", {"GITHUB_ACTIONS": "", "RUNNER_ENVIRONMENT": ""}))
+
+
+def control_b(lab, runner):
+    """(b) Unlisted digest, host class `other`. Green at 4f61ccd by design (there the runner's refusal already fails the
+    case). Falsified by a gate that notes a skip, reads a missing or differently spelled variable as hosted, or takes
+    one variable as enough. The last state makes the import unreadable (rule 1: digest `unreadable`, unlisted)."""
+    digest, _data = changed_import()
+    # The runner's read: the changed bytes reach the runner's own check, which refuses them.
+    _out, probe = inproc(lab, "import-check", {}, os.environ.get("PATH", "/usr/bin:/bin"), label="runner-read",
+                         skew="exempt", control={"import": "changed"})
+    expect(probe.get("changed_import_read") and probe.get("refused") == "profile-import-unlisted",
+           "S1161 (b): setup: the runner's own import check did not read the changed bytes and refuse them (read %s, "
+           "refused %s)" % (probe.get("changed_import_read"), probe.get("refused")))
+    for state, env in B_STATES + (("the import unreadable, both variables unset", {}),):
+        unreadable = state.startswith("the import unreadable")
+        want = UNREADABLE if unreadable else digest
+        arm = "S1161 (b) unlisted digest, class other, %s" % state
+        r = run_control(lab, runner, "control", env, {"import": "unreadable" if unreadable else "changed"})
+        text = "\n".join(r["problems"])
+        expect(r["rc"] not in (0, None), "%s: the case passed or only noted a skip" % arm)
+        expect(not r["report"].get("gated_arm_ran"), "%s: a gated arm ran" % arm)
+        expect("live arms not run" not in r["stderr"] and "BEGIN dyld-support.sb" not in r["stderr"],
+               "%s: a `live arms not run` line or bytes were printed: a refusal-arm pass on a host of class other" % arm)
+        expect(("import sha256=%s" % want) in r["stderr"].splitlines(), "%s: gate: no `import sha256=%s` line" % (arm, want))
+        expect(("sha256=%s" % want) in text and "`other`" in text and "Decision 129" in text,
+               "%s: gate: the message does not name the digest %s, class `other` and Decision 129: %s"
+               % (arm, want, r["problems"][:2]))
+        expect(r["read"].get("unreadable_import_read" if unreadable else "changed_import_read"),
+               "%s: gate: the harness's own read of the import did not happen" % arm)
+
+
+def control_c(lab, runner):
+    """(c) Unlisted digest, host class `hosted`. Arm 1: the case passes only through the refusal arm: every T2
+    observation holds, the printed digest is the changed bytes' and the base64 block decodes to them (red at 4f61ccd:
+    no refusal arm exists). Arm 2: the same with the runner's refusal removed: the case fails on T2 items 1, 2 and 4
+    and on rule 5 (red against a refusal arm that passes on the harness's class alone)."""
+    digest, data = changed_import()
+    hosted = dict(HOSTED_VARIABLES)
+    arm = "S1161 (c) arm 1, hosted, changed import"
+    r = run_control(lab, runner, "control", hosted, {"import": "changed"}, limit=900)
+    notice, decoded, width = hosted_evidence(r["stderr"], digest)
+    t2 = r["report"].get("t2") or {}
+    expect(r["rc"] == 0 and not r["problems"], "%s: the case did not pass through the refusal arm (exit %s): %s"
+           % (arm, r["rc"], r["problems"][:3]))
+    expect(len(notice) == 1, "%s: the `live arms not run` line for sha256=%s is printed %d time(s), not once"
+           % (arm, digest, len(notice)))
+    expect(decoded == data and 0 < width <= 76,
+           "%s: the base64 block between the markers is missing, wider than 76 columns, or does not decode to the "
+           "changed bytes" % arm)
+    expect(not r["report"].get("gated_arm_ran"), "%s: a gated arm ran on a hosted runner with an unreviewed import" % arm)
+    expect(all(t2.get(str(n)) is True for n in range(1, 6)),
+           "%s: not every T2 observation holds (items %s)" % (arm, sorted((n, t2.get(str(n))) for n in range(1, 6))))
+    expect(r["read"].get("changed_import_read"), "%s: the harness's own read of the import did not happen" % arm)
+    arm = "S1161 (c) arm 2, hosted, changed import, runner refusal removed"
+    r = run_control(lab, runner, "control", hosted, {"import": "changed", "runner": "accept"}, limit=900)
+    t2 = r["report"].get("t2") or {}
+    text = "\n".join(r["problems"])
+    expect(r["rc"] not in (0, None), "%s: the case passed although the runner accepted the changed import" % arm)
+    expect(all(t2.get(str(n)) is False for n in (1, 2, 4)),
+           "%s: T2 items 1, 2 and 4 must fail when the runner does not refuse (items %s)"
+           % (arm, sorted((n, t2.get(str(n))) for n in (1, 2, 4))))
+    expect(t2.get("5") is False and "rule 5 (list skew)" in text and digest in text,
+           "%s: rule 5 did not fail naming the digest: %s" % (arm, r["problems"][:2]))
+
+
+def control_d(lab, runner):
+    """Each case of S1156-S1160 reaches the gate: run on a host of class other with an unreviewed digest, each fails
+    under rule 4 naming that digest (a case that did not call host_gate would run its live arms instead)."""
+    digest, _data = changed_import()
+    for scenario in ("s1156", "s1157", "s1158", "s1159", "s1160"):
+        arm = "S1161 (d) %s reaches the gate" % scenario.upper()
+        r = run_control(lab, runner, scenario, {}, {"import": "changed"})
+        text = "\n".join(r["problems"])
+        expect(r["rc"] not in (0, None) and "host gate, rule 4" in text and ("sha256=%s" % digest) in text,
+               "%s: it did not fail under rule 4 naming sha256=%s: %s" % (arm, digest, r["problems"][:2]))
+        expect(("import sha256=%s" % digest) in r["stderr"].splitlines(), "%s: no `import sha256=%s` line" % (arm, digest))
+
+
+def s1161(runner):
+    """#1063 note 7 (Decision 137): the host gate's controls (a)-(c), the list-skew control and the gate's wiring. The
+    gate also takes S1161's own live arms (the controls), so on a hosted runner with an unreviewed import this case runs
+    the hosted refusal arm too."""
+    if not host_gate("S1161", runner):
+        return
+    lab = M.Lab("s1161", runner)
+    lab.setup()
+    control_a(lab, runner)
+    control_b(lab, runner)
+    control_c(lab, runner)
+    control_d(lab, runner)
+
+
+# ===================================================================== driver
+
+SCENARIOS = {"s1155": s1155, "s1156": s1156, "s1157": s1157, "s1158": s1158, "s1159": s1159, "s1160": s1160,
+             "s1161": s1161}
+
+
+def main(argv):
+    global M
+    if len(argv) == 3 and argv[1] == "inproc":
+        return child_main(argv[2])
+    if len(argv) == 3 and argv[1] == "gate-control":
+        return control_main(argv[2])
+    if len(argv) not in (2, 4) or argv[1] not in SCENARIOS or (len(argv) == 4 and argv[2] != "--runner"):
+        sys.stderr.write("usage: live_1063.py <%s> [--runner PATH]\n" % "|".join(sorted(SCENARIOS)))
+        return 2
+    M = _load("mrr_matrix_l1063", j(HERE, "matrix.py"))
+    M.SID[0] = argv[1]
+    runner = os.path.abspath(argv[3]) if len(argv) == 4 else M.RUNNER
+    return drive(SCENARIOS[argv[1]], runner)
 
 
 if __name__ == "__main__":

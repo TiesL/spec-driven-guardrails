@@ -10,6 +10,13 @@
 # driven by test/fixtures/merge-risk-run-1035/live_1063.py s1159.
 # Arms (a) and (d) run on every host; (b) and (c) need macOS with
 # /usr/bin/sandbox-exec, and elsewhere print a note.
+# Host gate (S1161; note 7, Decision 137): the arms (b) and (c) and the
+# admission and import arms after them are gated. The harness prints
+# `import sha256=<digest>`; they run only where that digest is reviewed. On a
+# GitHub-hosted runner with another digest the hosted refusal arm runs instead
+# and logs the digest and the bytes; on any other host with another digest the
+# case fails. The unlisted-import and import-drift arms change the import bytes
+# the runner reads and expect its refusal, so the gate's skew control exempts them.
 # Red on de2023f: the offline manifest has no runtimes, and a live preflight
 # refuses live-adapter-unbuilt instead of reporting each item.
 

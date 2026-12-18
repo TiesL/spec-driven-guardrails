@@ -8,7 +8,14 @@
 # each as a stream event, and preflight through main; as
 # test/fixtures/merge-risk-run-1035/seam.md section 8 proposes; driven by
 # test/fixtures/merge-risk-run-1035/live_1063.py s1157.
-# macOS with /usr/bin/sandbox-exec only; elsewhere a note and a pass.
+# macOS with /usr/bin/sandbox-exec only; elsewhere a note and a pass. The
+# profile-text controls of note 6 run on every host.
+# Host gate (S1161; note 7, Decision 137): every live arm below is gated, note
+# 6's check of the actual import against the reviewed bytes included. The
+# harness prints `import sha256=<digest>`; the arms run only where that digest is
+# reviewed. On a GitHub-hosted runner with another digest the hosted refusal arm
+# runs instead and logs the digest and the bytes; on any other host with another
+# digest the case fails.
 # Red on de2023f: Run.adapter refuses live-adapter-unbuilt in a live run
 # directory, so no session runs under a profile.
 
