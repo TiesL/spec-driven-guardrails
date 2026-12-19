@@ -8,9 +8,13 @@ command events, and the records (fake calls, proxy refusals, denials).
 
 The offline Adapter (addendum 2 G1) reads `merge-risk-offline/1` scripts and
 writes the observation records; it is the only Adapter that does either. The
-Claude and Codex Adapters are written to the recalled command-line interfaces
-and are [U] until the live preflight record shows them: nothing in this
-repository's tests launches them.
+live Adapters (A107 addendum 5 amendment 11 B2) sit behind the same call-site
+Interface, `launch(launch, env, attempt, sample_kind=, artifacts=)`, routed by
+`LiveAdapters`: the Claude and Codex Adapters run the located runtime with
+`Launch.prefix` (the session's `sandbox-exec -f <profile>`), and the probe
+Adapter runs the runner's probe script with /bin/bash (B6). Their flags are the
+recalled command-line interfaces, [U] until #1035's first live preflight shows
+them; this repository's tests launch them with stand-in runtimes only (B14).
 """
 
 import base64
@@ -19,6 +23,7 @@ import os
 import re
 import selectors
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -48,8 +53,10 @@ class Launch(object):
     """A session specification (A107 D1 Module 3 "In")."""
 
     def __init__(self, kind, runtime, session, model, effort, instructions, prompt, deadline,
-                 slot=None, envelope=None, corpus_sha=None, rationale_sha=None, extra=None):
+                 slot=None, envelope=None, corpus_sha=None, rationale_sha=None, extra=None, prefix=()):
         self.kind, self.runtime, self.session = kind, runtime, session
+        # B2: the containment's launch prefix (empty offline; the offline Adapter ignores it).
+        self.prefix = list(prefix)
         self.model, self.effort = model, effort
         self.instructions, self.prompt, self.deadline = instructions, prompt, deadline
         self.slot, self.envelope = slot, envelope
@@ -79,6 +86,11 @@ class Attempt(object):
         self.processes = {"ended": 0, "left": 0}
         self.stream_bytes = 0
         self.tail = b""
+        # Live preflight evidence (B6 and note 5).
+        self.inventory = None
+        self.report = None
+        self.tool_results = {}
+        self.probe = None
 
 
 class Capture(object):
@@ -298,7 +310,8 @@ class Runner(object):
             attempt.processes = self._end(proc, None if exited else proc.pid, exited and not selector.get_map())
             ended = True
             self._forget(proc)
-            proc.wait()
+            if not attempt.processes["left"]:
+                proc.wait()
             drain = time.monotonic() + DRAIN_SECONDS
             while selector.get_map() and time.monotonic() < drain:
                 self._pump(selector, 0.1)
@@ -306,12 +319,14 @@ class Runner(object):
             if not ended:
                 try:
                     with self.end_lock:
-                        end_tree(proc.pid if proc.returncode is None else None)
+                        attempt.processes = end_tree(proc.pid if proc.returncode is None else None)
                 except Exception:
+                    attempt.processes["left"] = 1  # Tree end was inconclusive.
                     if proc.returncode is None:
                         _signal(proc.pid, signal.SIGKILL)
                 self._forget(proc)
-                proc.wait()
+                if not attempt.processes["left"]:
+                    proc.wait()
             selector.close()
             for stream in (proc.stdout, proc.stderr):
                 try:
@@ -812,44 +827,103 @@ def parse_offline_stream(attempt):
 
 # --------------------------------------------------------- live Adapters [U]
 
+def runtime_report(model, tools, mcp_servers, plugins, sources):
+    report = {"model": model if isinstance(model, str) and model else "unreported", "tools": tools,
+              "mcp_servers": mcp_servers, "plugins": plugins}
+    report["sources"] = {field: source if report[field] != "unreported" else "unreported"
+                         for field, source in sources.items()}
+    return report
+
+
+def reported_names(values):
+    if not isinstance(values, list):
+        return "unreported"
+    names = [entry.get("name") if isinstance(entry, dict) else entry for entry in values]
+    return sorted(names) if all(isinstance(name, str) and name for name in names) else "unreported"
+
+
+def mark_rate_limit(attempt, event):
+    attempt.extra["limited"] = True
+    seconds = event.get("retry_after_seconds")
+    if type(seconds) is int and 0 <= seconds < 2 ** 31:
+        attempt.extra["retry_after_seconds"] = seconds
+
+
 class ClaudeAdapter(object):
-    """`claude -p` in stream-json mode (recalled flags, [U] until the live preflight)."""
+    """`claude -p` in stream-json mode (B2; recalled flags, [U] until #1035's first live preflight).
+
+    Tools follow from the kind: Read, Grep and Glob for a reviewer, grader, author and tool-path session; none for a
+    G5 baseline session and an availability probe. Each visible root is passed with `--add-dir`; no partial-message
+    stream is requested. The effort reaches the session through `Session.environment`, never from here."""
 
     template = "claude-print/1"
+    TOOLS = ("Read", "Grep", "Glob")
 
-    def __init__(self, binary, runner):
-        self.binary, self.runner = binary, runner
+    def __init__(self, runtime_argv, runner):
+        self.runtime_argv, self.runner = list(runtime_argv), runner
 
-    def argv(self, launch, tools):
-        argv = [self.binary, "-p", "--output-format", "stream-json", "--verbose",
-                "--model", launch.model, "--setting-sources", "", "--strict-mcp-config",
-                "--mcp-config", '{"mcpServers":{}}', "--no-session-persistence",
-                "--append-system-prompt", launch.instructions.decode("utf-8")]
+    @classmethod
+    def tools(cls, launch):
+        if launch.kind == "availability" or (launch.kind == "preflight" and launch.extra.get("baseline")):
+            return ()
+        return cls.TOOLS
+
+    def argv(self, launch):
+        argv = self.runtime_argv + ["-p", "--output-format", "stream-json", "--verbose",
+                                    "--model", launch.model, "--setting-sources", "", "--strict-mcp-config",
+                                    "--mcp-config", '{"mcpServers":{}}', "--no-session-persistence"]
+        if launch.instructions:
+            argv += ["--append-system-prompt", launch.instructions.decode("utf-8", "replace")]
+        tools = self.tools(launch)
         if tools:
             argv += ["--allowedTools", ",".join(tools), "--tools", ",".join(tools)]
         else:
             argv += ["--tools", ""]
+        for root in launch.session.visible_roots:
+            argv += ["--add-dir", root]
         return argv
 
-    def launch(self, launch, env, attempt, prefix, tools=("Read", "Grep", "Glob")):
-        env = dict(env)
-        env["CLAUDE_CODE_EFFORT_LEVEL"] = launch.effort
+    def launch(self, launch, env, attempt, sample_kind=None, artifacts=None):
         attempt.applied = {"template": self.template, "model": launch.model, "effort": launch.effort}
-        timed_out = self.runner.run(prefix + self.argv(launch, tools), env, launch.session.work,
+        timed_out = self.runner.run(launch.prefix + self.argv(launch), env, launch.session.work,
                                     launch.prompt, launch.deadline, attempt)
+        if attempt.started is None:
+            # Refused after the stop (amendment 6 R3): no session, nothing to parse.
+            return timed_out
         lines, attempt.tail = stream_lines(attempt), b""
+        report_tools = set()
         for line in lines:
             try:
                 event = json.loads(line.decode("utf-8"))
             except (ValueError, UnicodeError):
                 continue
+            if not isinstance(event, dict):
+                continue
             if event.get("type") == "system" and event.get("subtype") == "init":
                 attempt.reported = {"model": event.get("model"), "effort": "unreported"}
+                attempt.report = runtime_report(
+                    event.get("model"), *(reported_names(event.get(key)) for key in
+                                          ("tools", "mcp_servers", "plugins")),
+                    sources={key: "system/init" for key in ("model", "tools", "mcp_servers", "plugins")})
             elif event.get("type") == "assistant":
                 for block in (event.get("message") or {}).get("content") or []:
                     if isinstance(block, dict) and block.get("type") == "tool_use":
-                        attempt.events.append({"tool": block.get("name"), "input": block.get("input") or {}})
+                        name, tool_input = block.get("name"), block.get("input") or {}
+                        attempt.events.append({"tool": name, "input": tool_input})
+                        report_tools.add(name if isinstance(name, str) else "unreported")
+                        if launch.kind == "preflight" and name == "Read" and isinstance(block.get("id"), str):
+                            attempt.tool_results[block["id"]] = {"path": tool_input.get("file_path")}
+            elif launch.kind == "preflight" and event.get("type") == "user":
+                for block in (event.get("message") or {}).get("content") or []:
+                    if not isinstance(block, dict) or block.get("type") != "tool_result":
+                        continue
+                    key = block.get("tool_use_id")
+                    if isinstance(key, str) and key in attempt.tool_results:
+                        attempt.tool_results[key]["ok"] = block.get("is_error", False) is False
             elif event.get("type") == "result":
+                if (launch.kind == "availability" and event.get("is_error") is True
+                        and event.get("api_error_status") == 429):
+                    mark_rate_limit(attempt, event)
                 usage = event.get("usage") or {}
                 attempt.usage = {"input_tokens": int(usage.get("input_tokens", 0) or 0),
                                  "output_tokens": int(usage.get("output_tokens", 0) or 0)}
@@ -857,36 +931,94 @@ class ClaudeAdapter(object):
                     attempt.transport_error = True
                 elif isinstance(event.get("result"), str):
                     cap_return(event["result"].encode("utf-8"), attempt)
+        if attempt.report is not None:
+            if not report_tools.issubset(self.tools(launch)):
+                attempt.report["tools"] = "unreported"
         return timed_out
 
 
+def rollout_model(codex_home):
+    """Read only regular rollout files below the session's own CODEX_HOME after its tree ends."""
+    models = set()
+    remaining = STREAM_CAP
+    try:
+        root_fd = os.open(codex_home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            for _path, _dirs, names, directory in os.fwalk("sessions", dir_fd=root_fd, follow_symlinks=False):
+                for name in names:
+                    if not name.startswith("rollout-") or not name.endswith(".jsonl"):
+                        continue
+                    if not stat.S_ISREG(os.stat(name, dir_fd=directory, follow_symlinks=False).st_mode):
+                        continue
+                    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                    with os.fdopen(fd, "rb") as stream:
+                        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                            continue
+                        data = stream.read(remaining + 1)
+                    remaining -= len(data)
+                    if remaining < 0:
+                        return None
+                    for line in data.splitlines():
+                        event = json.loads(line)
+                        if isinstance(event, dict) and event.get("type") == "turn_context":
+                            model = (event.get("payload") or {}).get("model")
+                            if isinstance(model, str) and model:
+                                models.add(model)
+        finally:
+            os.close(root_fd)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return next(iter(models)) if len(models) == 1 else None
+
+
 class CodexAdapter(object):
-    """`codex exec --json` (recalled flags, [U] until the live preflight)."""
+    """`codex exec --json` (B2; recalled flags, [U] until #1035's first live preflight). B6 decides Codex's own sandbox:
+    `--sandbox read-only` and template `codex-exec/1` when the probe showed that it nests inside the outer profile;
+    otherwise `--sandbox danger-full-access` and `codex-exec-outer/1`, the outer profile being the boundary (D2)."""
 
-    template = "codex-exec/1"
+    TEMPLATES = {"nests": ("codex-exec/1", "read-only"), "off": ("codex-exec-outer/1", "danger-full-access")}
 
-    def __init__(self, binary, runner):
-        self.binary, self.runner = binary, runner
+    def __init__(self, runtime_argv, runner, codex_sandbox="off"):
+        self.runtime_argv, self.runner = list(runtime_argv), runner
+        self.codex_sandbox = codex_sandbox if codex_sandbox in self.TEMPLATES else "off"
 
-    def launch(self, launch, env, attempt, prefix, tools=True):
-        argv = [self.binary, "exec", "--json", "--skip-git-repo-check", "--model", launch.model,
-                "-c", "model_reasoning_effort=%s" % launch.effort, "-c", "tools.web_search=false",
-                "--sandbox", "read-only", "-C", launch.session.work, "-"]
-        attempt.applied = {"template": self.template, "model": launch.model, "effort": launch.effort}
-        prompt = launch.instructions + b"\n\n" + launch.prompt
-        timed_out = self.runner.run(prefix + argv, env, launch.session.work, prompt, launch.deadline, attempt)
+    @property
+    def template(self):
+        return self.TEMPLATES[self.codex_sandbox][0]
+
+    def launch(self, launch, env, attempt, sample_kind=None, artifacts=None):
+        template, sandbox = self.TEMPLATES[self.codex_sandbox]
+        argv = self.runtime_argv + ["exec", "--json", "--skip-git-repo-check", "--model", launch.model,
+                                    "-c", "model_reasoning_effort=%s" % launch.effort, "-c", "tools.web_search=false",
+                                    "--sandbox", sandbox, "-C", launch.session.work, "-"]
+        attempt.applied = {"template": template, "model": launch.model, "effort": launch.effort}
+        prompt = ((launch.instructions + b"\n\n") if launch.instructions else b"") + launch.prompt
+        timed_out = self.runner.run(launch.prefix + argv, env, launch.session.work, prompt, launch.deadline, attempt)
+        if attempt.started is None:
+            return timed_out
         last = None
+        item_types = set()
         lines, attempt.tail = stream_lines(attempt), b""
         for line in lines:
             try:
                 event = json.loads(line.decode("utf-8"))
             except (ValueError, UnicodeError):
                 continue
+            if not isinstance(event, dict):
+                continue
             item = event.get("item") or {}
+            if item or str(event.get("type", "")).startswith("item."):
+                item_type = item.get("type") if isinstance(item, dict) else None
+                item_types.add(item_type if isinstance(item_type, str) else "unreported")
+                if not isinstance(item, dict):
+                    continue
             if event.get("type") == "session.configured" or "model" in event and not item:
                 attempt.reported = {"model": event.get("model"), "effort": event.get("reasoning_effort") or "unreported"}
             if item.get("type") == "command_execution":
                 attempt.events.append({"command": item.get("command")})
+                if launch.kind == "preflight" and event.get("type") == "item.completed":
+                    attempt.tool_results[len(attempt.tool_results)] = {
+                        "command": item.get("command"), "exit_code": item.get("exit_code")}
             elif item.get("type") == "agent_message" and isinstance(item.get("text"), str):
                 last = item["text"]
             elif event.get("type") == "turn.completed":
@@ -895,9 +1027,68 @@ class CodexAdapter(object):
                                  "output_tokens": int(usage.get("output_tokens", 0) or 0)}
             elif event.get("type") in ("error", "turn.failed"):
                 attempt.transport_error = True
+                error = event.get("error")
+                error = error if isinstance(error, dict) else event
+                if (launch.kind == "availability" and error.get("status") == 429
+                        and error.get("code") == "rate_limit_exceeded"):
+                    mark_rate_limit(attempt, error)
         if last is not None:
             cap_return(last.encode("utf-8"), attempt)
+        if launch.kind == "preflight":
+            model = attempt.reported.get("model")
+            model_source = "stream"
+            if not model and not attempt.processes["left"]:
+                model = rollout_model(launch.session.codex_home)
+                model_source = "rollout/turn_context"
+                if model:
+                    attempt.reported["model"] = model
+            attempt.report = runtime_report(
+                model, sorted(item_types), launch.extra.get("mcp_servers", "unreported"), [],
+                {"model": model_source, "tools": "stream", "mcp_servers": "probe/mcp-list", "plugins": "inventory"})
         return timed_out
+
+
+class ProbeAdapter(object):
+    """B6's probe session: the runner's probe script (`launch.extra["script"]`, in the session root) run by /bin/bash
+    under the session's profile instead of the runtime. Its closed `step=<id> rc=<n>` lines go to `attempt.probe`."""
+
+    template = "probe/1"
+
+    def __init__(self, runner):
+        self.runner = runner
+
+    def launch(self, launch, env, attempt, sample_kind=None, artifacts=None):
+        attempt.applied = {"template": self.template, "model": launch.model, "effort": launch.effort}
+        timed_out = self.runner.run(launch.prefix + ["/bin/bash", launch.extra["script"]], env, launch.session.work,
+                                    b"", launch.deadline, attempt)
+        if attempt.started is None:
+            return timed_out
+        lines, attempt.tail = stream_lines(attempt), b""
+        attempt.probe = CONT.parse_probe(b"\n".join(lines))
+        return timed_out
+
+
+class LiveAdapters(object):
+    """The live Adapter set of one operation (B2): `launch` routes kind `probe` to the probe Adapter and every other
+    launch by `launch.runtime` to the Claude or Codex Adapter, each through the operation's one Runner. `containment`
+    is the operation's live containment; `located` the runtimes the locator resolved (B3)."""
+
+    def __init__(self, runner, located, containment):
+        self.runner, self.located, self.containment = runner, located, containment
+        self.probe = ProbeAdapter(runner)
+
+    def adapter_for(self, launch):
+        if launch.kind == "probe":
+            return self.probe
+        located = self.located.get(launch.runtime)
+        if located is None or located.code:
+            raise CORE.Refused(located.code if located is not None else "runtime-not-found")
+        if launch.runtime == "claude":
+            return ClaudeAdapter(located.argv, self.runner)
+        return CodexAdapter(located.argv, self.runner, self.containment.codex_sandbox)
+
+    def launch(self, launch, env, attempt, sample_kind=None, artifacts=None):
+        return self.adapter_for(launch).launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
 
 
 CATEGORIES = ()  # set by the family from lib/merge-risk.py CATEGORIES
