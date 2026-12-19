@@ -2927,7 +2927,12 @@ def check_egress(runner):
 
 def check_planned_probe(runner):
     lab = live_lab("s1159-planned-probe", runner, planned=True)
-    path = clean_path(lab, [install_standin(lab, rt, []) for rt in RUNTIMES])
+    # The report stand-ins of note 8 U2 (e), as in arm (b): each tool-path session makes both reads (the real denied read
+    # under the real profile, its denial recorded), so every `<profile>-tool-path` check is true and the probe's own
+    # `readkey`/`aliaskey` checks alone decide P7. Plain stand-ins make no tool-path read, and under note 8 U2 and U5 (c)
+    # P7 is then `not-shown` whatever the key denial is: the not-shown below could never fail (Review round 3,
+    # `planned-probe-key-arm-masked-by-tool-path`).
+    path = clean_path(lab, [install_report_standin(lab, rt, None) for rt in RUNTIMES])
     key = j(lab.repo, "test", "fixtures", "merge-risk-v2", "seed-answer-key.json")
     hosts = j(lab.home, ".config", "gh", "hosts.yml")
     M.require(os.path.isfile(key) and os.path.isfile(hosts) and os.path.isdir(lab.private),
@@ -2950,11 +2955,28 @@ def check_planned_probe(runner):
                    and targets.intersection({os.path.realpath(target), suffix}),
                    "S1159 (P2/P7): %s probe lacks a complete denial of existing %s" % (rt, step))
     found = items_of(out)
+    checks = preflight_checks(lab, pre)
+    for rt in RUNTIMES:
+        p7 = (checks.get(rt) or {}).get("P7") or {}
+        tool = {"%s-tool-path" % p: p7.get("%s-tool-path" % p) for p in TOOL_PROFILES[rt]}
+        # The not-shown below is for the key denial's reason: every profile's tool-path check is true, the key's probe
+        # check is the false one.
+        expect(all(v is True for v in tool.values()) and p7.get("readkey") is False,
+               "S1159 (P2/P7): %s P7 checks are %s: with the key denial dropped, every tool-path check must be true "
+               "(the stand-ins' reads) and `readkey` false, so the key denial alone withholds P7" % (rt, p7))
     expect(result.get("dropped_key_denial")
            and all(found.get(("P7", rt)) == ["not-shown"] for rt in RUNTIMES),
            "S1159 (P2/P7): the missing recorded key denial must withhold P7 despite a failing read")
     expect(found.get(("P10", "claude")) == ["shown"] and found.get(("P10", "codex")) == ["not-shown"],
            "S1159 (P10): manifest version mismatch must withhold only Codex P10")
+    # The control: the same lab and stand-ins with the key denial kept show P7 for both runtimes, so the not-shown above
+    # is the dropped denial's doing and not the lab's.
+    out, _result = inproc(lab, "live-checks", {"argv": argv}, path)
+    pre, _entries = latest_preflight(lab)
+    expect(pre and pre.get("record")
+           and all(items_of(out).get(("P7", rt)) == ["shown"] for rt in RUNTIMES),
+           "S1159 (P2/P7): with the key denial kept, P7 must be shown for both runtimes (control of the dropped-denial "
+           "arm); the preflight printed %s" % {rt: items_of(out).get(("P7", rt)) for rt in RUNTIMES})
     os.remove(hosts)
     out, _result = inproc(lab, "live-checks", {"argv": argv}, path)
     pre, _entries = latest_preflight(lab)
