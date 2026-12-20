@@ -14,6 +14,11 @@
 # its role-clone reason, the owner clause lifted) and a clean one (due); a stash record; item=#12 against
 # feature/123-x; after-merge: and pipeline-done: lines; scope=pipeline. Not asserted: the order of reasons beyond the
 # tokens, the wording of notes.
+#
+# A108 addendum 9 (falsifier 80/81; the disposition table keeps S1102's lifecycle and disposition controls): the owner clause is still
+# lifted by exactly those two facts and by nothing else, and a lifted resource is still kept by every other check. What changes is the
+# worktree and the stash record: a registered linked worktree and a standalone stash record keep their Git data outside any folder that a
+# Trash move could carry, so each is kept trash:not-movable-intact even when the owner clause is lifted by the merge, and never due.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -115,7 +120,8 @@ expect_no_witness "S1102"
 expect_due "$own" "S1102 control: the running session's own merged resource is due"
 # 1.
 expect_due "$a_c" "S1102 a foreign clone whose item PR merged into main is due (AC4)"
-expect_due "$a_w" "S1102 a foreign worktree whose item PR merged into main is due"
+expect_keep_only "$a_w" trash:not-movable-intact "S1102 (A108 addendum 9) a foreign worktree whose item PR merged into main has its owner clause lifted, and is still never due: its Git data lives outside its folder, so the one reason is trash:not-movable-intact (red now: due)"
+expect_keep_not "$a_w" active:owner-unverified "S1102 the merge lifts the owner clause of the foreign worktree"
 expect_due "$a_s" "S1102 a foreign scratch directory whose item PR merged into main is due"
 # 2. S738's world
 for q in "$b_c" "$b_w" "$b_s"; do

@@ -14,6 +14,12 @@
 # of an issue and a scan directory of their own, and a stash whose decision is `https://x`. Not asserted: the order of the
 # at-stake and suggest lines among themselves, the spelling of the placeholders inside the angle brackets, and the order of
 # held-by entries.
+#
+# A108 addendum 9 (falsifier 80/81; the disposition table keeps S1101's advisory evidence and its lifecycle and disposition controls):
+# a registered linked worktree and a standalone stash record keep their Git data outside any folder that a Trash move could carry, so the
+# reporter never makes either of them due. Pinned here where the resource would otherwise be due: a stash record that a valid decision
+# covers is kept trash:not-movable-intact. Every other expectation of this case (the closed-unmerged, at-stake and suggest lines, the
+# decision grammar, the role-clone checks) is unchanged.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -262,7 +268,8 @@ rr_log 1111 "resource-disposition: path=$sha4 disposition=discard decision=https
 rr_run --session "$RR_SESSION" 1111
 expect_keep "$sha2" closed-unmerged "S1101 a stash record whose decision is the placeholder is no disposition"
 expect_keep "$sha2" stash "S1101 the stash stays unprotected with a placeholder decision"
-expect_due "$sha3" "S1101 control: a stash record with an https decision is covered"
+expect_keep "$sha3" trash:not-movable-intact "S1101 (A108 addendum 9) a stash record whose https decision covers it is covered, and still never due: the standalone stash has no intact folder to move, so it is kept trash:not-movable-intact (red now: due)"
+expect_keep_not "$sha3" closed-unmerged "S1101 control: a stash record with an https decision is covered, so it is no longer closed-unmerged"
 expect_keep "$sha4" closed-unmerged "S1101 a stash record whose decision is https://x (no dot, no path) is no disposition"
 expect_keep "$sha4" stash "S1101 the stash stays unprotected with a decision that breaks the grammar"
 

@@ -11,6 +11,8 @@
 # role clones (dirty, untracked, a commit nothing holds, a stash, a lock, unreadable, all four, two dirty, clean with scratch
 # beside it, and two with stale index metadata). The scan must also leave every file of every clone byte for byte as it
 # was, .git/index included, because git status refreshes and writes a stale index unless optional locks are off.
+# A108 addendum 9: the evidence of an unrecorded clone or role clone is advisory and comes from Git run in that folder (the failing read is the
+# fixture shim's pathfail mode at the role clone, no longer a failing view); every evidence arm, the shapes and the read-only byte checks are kept.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -144,7 +146,7 @@ mkx() { # name -> an unrecorded clone in $SC4 with one launcher-made role clone:
   x="$(rr_clone_in "$SC4" "$1")"; r="$(rr_role_clone "$x")"
   [ -d "$r/.git" ] || fail "S1100 — the fixture could not make a role clone for $1"
 }
-mkx rcd; rcd="$x"; rr_role_edit "$r"
+mkx rcd; rcd="$x"; rcd_r="$r"; rr_role_edit "$r"
 mkx rcu; rcu="$x"; rr_role_untracked "$r"
 mkx rcc; rcc="$x"; rr_role_commit "$r"
 mkx rcs; rcs="$x"; rr_role_stash "$r"
@@ -152,7 +154,7 @@ mkx rcl; rcl="$x"; rr_role_lock "$r" index.lock
 mkx rcb; rcb="$x"; rr_role_gitfile "$r"
 mkx rcm; rcm="$x"; rr_role_commit "$r"; rr_role_stash "$r"; rr_role_edit "$r"; rr_role_lock "$r" index.lock
 mkx rc2; rc2="$x"; rr_role_edit "$r"; r2="$(rr_role_clone "$rc2")"; rr_role_edit "$r2"
-mkx rcn; rcn="$x"; run="$(dirname "$r")"; mkdir -p "$run/tmp" "$r/.git/codex-role-tmp"; : > "$run/tmp/a.lock"; : > "$r/.git/codex-role-tmp/b.lock"
+mkx rcn; rcn="$x"; rcn_r="$r"; run="$(dirname "$r")"; mkdir -p "$run/tmp" "$r/.git/codex-role-tmp"; : > "$run/tmp/a.lock"; : > "$r/.git/codex-role-tmp/b.lock"
 mkx rcy; rcy="$x"; rcy_role="$r"; rr_stale "$r"                  # the role clone's index is stale
 rcx="$(rr_clone_in "$SC4" rcx)"; rr_stale "$rcx"                  # the clone's own index is stale (and it has no role clone)
 sig_x="$(rr_index_sig "$rcx")"; sig_y="$(rr_index_sig "$rcy_role")"
@@ -194,11 +196,13 @@ expect_result complete "S1100 role clones, a failing find: evidence never makes 
 for q in "$rcd" "$rcl" "$rcn"; do
   expect_evidence_has "$q" unverifiable:role-clone "S1100 a failing find: a role clone that cannot be searched is not read as clean"
 done
-RR_GIT_MODE=viewfail rr_run --session "$RR_SESSION" --scan "$SC4" 1100
+# (A108 addendum 9: the role clone is read by Git in its own folder; the read that fails is the one in that folder, nothing else is touched)
+RR_GIT_MODE=pathfail RR_FAIL_PATH="$rcd_r" rr_run --session "$RR_SESSION" --scan "$SC4" 1100
 expect_result complete "S1100 role clones, a failing read of the role clone"
-for q in "$rcd" "$rcn"; do
-  expect_evidence_has "$q" unverifiable:role-clone "S1100 a role clone that cannot be read is not read as clean"
-done
+expect_evidence_has "$rcd" unverifiable:role-clone "S1100 a role clone that cannot be read is not read as clean (its dirty edit is not seen, so its holder must not read clean either)"
+RR_GIT_MODE=pathfail RR_FAIL_PATH="$rcn_r" rr_run --session "$RR_SESSION" --scan "$SC4" 1100
+expect_result complete "S1100 role clones, a failing read of a clean role clone"
+expect_evidence_has "$rcn" unverifiable:role-clone "S1100 a clean role clone that cannot be read is not read as clean"
 [ "$(rr_tree_sum "$SC4")" = "$before_sum" ] || fail "S1100 — a failing run changed a file under $SC4"
 
 leak_dir_empty "$LEAK" "S1100"
