@@ -48,6 +48,34 @@
       [
         "bundle's issues and its scratchpad parent as `--scan`. It is not a hook, check or session-start",
         "bundle's issues and its scratchpad parent as `--scan`, and read its `evidence` and `at-stake` lines.\nIt is not a hook, check or session-start"
+      ],
+      [
+        "5. `stash`: a stash entry whose SHA has no `resource-disposition:` line (a stash may be dropped by\n   its verified SHA after a patch or archive disposition).",
+        "5. `stash`: a stash entry that no current remote ref preserves."
+      ],
+      [
+        "`resource-removed: path=<…> head=<SHA> report=<reporter line>` and",
+        "`resource-removed: path=<…> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<…> identity=<device>:<inode>` and"
+      ],
+      [
+        "(2) removes `due` paths with the commands under \"Removal\", running the\nreporter again for the issues that name a path before each removal, and never removes a path that a\n`keep` line also names;",
+        "(2) moves `due` paths to the Trash as \"Removal\" says, running the\nreporter again for the issues that name a path before each move, and never moves a path that a\n`keep` line also names;"
+      ],
+      [
+        "and writes `resource-removed: path=<p> head=unknown report=missing`\nfor a path removed by hand;",
+        "and writes `resource-kept:` for a path that is\nmissing, never a `resource-removed:` line;"
+      ],
+      [
+        "**Checks.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session",
+        "Git evidence for a folder comes from Git run in that folder under its own settings.\nA Git folder is due only when a valid registry record names it, the applicable item\nhas merged or closed on the hosting service, every local branch, detached HEAD and\nstash entry is preserved by a current remote ref, Git status succeeds and reports no\nchanges, and no running process has the folder or any descendant as its working\ndirectory. The disposition, owner, release timing, open PR, identity, registry,\ncontainment, reassignment, lock and autonomous-merge safeguards still apply. An\nincomplete report has no due paths. For non-Git scratch the Git checks are inapplicable.\nThe reporter reads evidence without fetching, updating refs or refreshing an index.\n\n**Checks.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session"
+      ],
+      [
+        "**Removal.** Only for a `due` line, and only after re-running the reporter for that issue\nimmediately before removing:\n\n- worktree: `git worktree remove <path>`, never `--force`; git refuses a dirty tree;\n- clone or scratch directory: `rm -r <path>`, no `-f`;\n- stash: `git stash drop stash@{k}` only after confirming its SHA equals the recorded one.\n\nThen write `resource-removed:`. For each `keep`, write `resource-kept:` with the reasons.",
+        "**Removal.** Before each move, run the reporter again for all issues that name the resource. Move\nonly a due folder with no keep or assignment using `/usr/bin/trash -s -v \"$source\"`\non its physical absolute path. A successful move requires exit zero, verified absence\nat the source, and the same directory identity at the reported location in Trash.\nKeep an unavailable, failed, uncertain or non-intact move with its reason and preserve\nevery surviving copy. A linked worktree whose Git data lies outside its folder, and\na standalone stash SHA, stay kept. Cleanup never deletes a registered resource."
+      ],
+      [
+        "**Order at a child's merge.** (1) The reporter",
+        "In the separate `Pipeline log (cleanup, session <id>)` comment name the PR and merge\ncommit. For each confirmed move write\n`resource-removed: path=<original-absolute-record-path> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<encoded-absolute-destination> identity=<device>:<inode>`\nand give the physical source if the record uses an alias. For every keep write\n`resource-kept: path=<original-absolute-record-path> reason=<reason-words>` and any\nobserved recovery locations. Include the before and after reports. A missing path\nalone is a keep. The maintainer retains the contents for at least seven days or\nuses Finder's 30-day auto-empty. Cleanup never empties Trash.\n\n**Order at a child's merge.** (1) The reporter"
       ]
     ]
   }

@@ -6,7 +6,7 @@ Usage:
   m7-chain-1065.py variant ROOT NAME       print the problems of a mutated copy of the pair file
   m7-chain-1065.py apply ROOT DEST         copy what `check` reads into DEST and put every pair the copy does not
                                            carry yet into its SKILL.md (exit 1 when an old text is not unique)
-NAME: second-path | missing-pair | extra-pair | old-reworded | new-reworded | new-byte | swapped | forbidden-token
+NAME: second-path | missing-pair | extra-pair | old-reworded | new-reworded | new-byte | swapped | forbidden-token | accepted-reworded
 Problem lines start with the name of the check that raised them. Exit 0, except 2 for a usage error.
 
 The pair file holds the twelve literal old/new pairs of the eight edits of M7, all in
@@ -17,6 +17,15 @@ into this seam. The real SKILL.md must carry every new text exactly once and no 
 Developer writes the accepted text that is the red part. The whole-file freezes of SKILL.md (S725, S626, S659,
 S819 and S849) move with the pair: the chain holds #1065 directly before #981. The whole file is the historical
 base of the chain, the composed table and then #767's Link 2 pair, the same bytes S725 and S849 expect.
+
+A108 addendum 9 (Decision 77(a), the accepted wording of the three paragraphs under "Decision 77(a), exact rule
+text" in ARCHITECTURE.md) adds seven pairs after the twelve, labelled A9a to A9g: three of them carry one accepted
+paragraph each, byte for byte (A9e the evidence paragraph in front of "Checks", A9f the move paragraph as the new
+"Removal", A9g the receipt paragraph in front of "Order at a child's merge"), the others are the small edits that
+those paragraphs make necessary (the stash check, the line form of resource-removed:, steps (2) and (3) of "Cleanup
+after the merge"). The seam compares the three paragraphs with the blockquote of ARCHITECTURE.md, never with a copy.
+A later pair may rewrite text that an earlier pair wrote (A9c and A9d rewrite two clauses of E6): the file then
+carries the earlier new text as the later pairs left it.
 """
 import copy
 import glob
@@ -35,7 +44,10 @@ ARCH = "ARCHITECTURE.md"
 CHAIN = "test/fixtures/wip-706-substitutions.py"
 CHAIN_JSON = "test/fixtures/wip-706-substitutions.json"
 MR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "merge-risk-646.py")  # this seam's own tree, never a copy
-LABELS = ["E1", "E2", "E3a", "E3b", "E4", "E5a", "E5b", "E5c", "E5d", "E6", "E7", "E8"]
+M7_LABELS = ["E1", "E2", "E3a", "E3b", "E4", "E5a", "E5b", "E5c", "E5d", "E6", "E7", "E8"]
+A9_LABELS = ["A9a", "A9b", "A9c", "A9d", "A9e", "A9f", "A9g"]
+LABELS = M7_LABELS + A9_LABELS
+ACCEPTED_PAIRS = {"A9e": 0, "A9f": 1, "A9g": 2}   # the pair that carries paragraph 0, 1 or 2 of Decision 77(a)
 FORBIDDEN = ("after-merge:", "pipeline-done:", "scope=pipeline", "active:pipeline-open")
 FENCE = re.compile(r"^```text\n(.*?)\n```$", re.M | re.S)
 
@@ -56,6 +68,31 @@ def blocks(root):
     return FENCE.findall(text[start:end])
 
 
+def accepted(root):
+    """The three paragraphs of the blockquote under "Decision 77(a), exact rule text" of ARCHITECTURE.md (A108 addendum 9),
+    each as its lines without the quote mark, joined by newlines (None when the blockquote cannot be found)."""
+    with open(os.path.join(root, ARCH), encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    start = next((i for i, line in enumerate(lines) if line.startswith("**Decision 77(a), exact rule text")), None)
+    if start is None:
+        return None
+    paras, cur = [], []
+    for line in lines[start + 1:]:
+        if line.startswith(">"):
+            t = line[2:] if line.startswith("> ") else line[1:]
+            if t.strip() == "":
+                if cur:
+                    paras.append("\n".join(cur))
+                    cur = []
+            else:
+                cur.append(t)
+        elif cur or paras:
+            break
+    if cur:
+        paras.append("\n".join(cur))
+    return paras
+
+
 def structure(doc):
     out = []
     c = doc.get("changes", {})
@@ -70,14 +107,22 @@ def literals(root, doc):
     out = []
     pairs = doc["changes"][SK]
     text = blocks(root)
-    if text is None or len(text) != 2 * len(LABELS):
+    if text is None or len(text) != 2 * len(M7_LABELS):
         return ["pair-source: M7 of %s holds %s literal blocks, expected %d"
-                % (ARCH, "no" if text is None else len(text), 2 * len(LABELS))]
-    for i, label in enumerate(LABELS):
+                % (ARCH, "no" if text is None else len(text), 2 * len(M7_LABELS))]
+    for i, label in enumerate(M7_LABELS):
         if pairs[i][0] != text[2 * i]:
             out.append("pair-literal/%s: old differs from the accepted text of M7" % label)
         if pairs[i][1] != text[2 * i + 1]:
             out.append("pair-literal/%s: new differs from the accepted text of M7" % label)
+    paras = accepted(root)
+    if paras is None or len(paras) != 3:
+        return out + ["pair-source: Decision 77(a) of %s holds %s paragraphs of rule text, expected 3"
+                      % (ARCH, "no" if paras is None else len(paras))]
+    for label, k in sorted(ACCEPTED_PAIRS.items()):
+        if paras[k] not in pairs[LABELS.index(label)][1]:
+            out.append("pair-literal/%s: new does not carry paragraph %d of the accepted rule text of Decision 77(a) byte for byte"
+                       % (label, k + 1))
     return out
 
 
@@ -149,12 +194,24 @@ def freeze(root):
     return []
 
 
+def effective(pairs, i):
+    """The new text of pair i as the later pairs leave it: a later pair may rewrite a clause that this pair wrote (A9c and A9d
+    rewrite two clauses of E6), and a file that carries all the pairs holds the rewritten text, never the first one."""
+    new = pairs[i][1]
+    for later_old, later_new in pairs[i + 1:]:
+        if new.count(later_old) == 1:
+            new = new.replace(later_old, later_new, 1)
+    return new
+
+
 def carries(root, doc):
     """The real file carries the pairs: each new text once, no old text outside it."""
     out = []
     with open(os.path.join(root, SK), encoding="utf-8") as f:
         data = f.read()
-    for i, (old, new) in enumerate(doc["changes"][SK]):
+    pairs = doc["changes"][SK]
+    for i, (old, _) in enumerate(pairs):
+        new = effective(pairs, i)   # the file carries the text as the later pairs left it
         n = data.count(new)
         if n != 1:
             out.append("file-carries/%s: SKILL.md holds the #1065 text %d times, expected 1" % (LABELS[i], n))
@@ -196,6 +253,9 @@ def variant(doc, name):
         p[0], p[1] = p[1], p[0]
     elif name == "forbidden-token":
         p[10][1] = p[10][1] + " See `after-merge:` lines."
+    elif name == "accepted-reworded":
+        k = LABELS.index("A9f")
+        p[k][1] = p[k][1].replace("stay kept", "stay put", 1)
     else:
         print("unknown variant " + name, file=sys.stderr)
         sys.exit(2)
@@ -212,9 +272,10 @@ def apply(root, dest):
     path = os.path.join(dest, SK)
     with open(path, encoding="utf-8") as f:
         data = f.read()
-    for i, (old, new) in enumerate(doc["changes"][SK]):
-        if new in data:
-            continue  # a file that carries the pair already is left as it is
+    pairs = doc["changes"][SK]
+    for i, (old, new) in enumerate(pairs):
+        if new in data or effective(pairs, i) in data:
+            continue  # a file that carries the pair already (as written, or as the later pairs rewrote it) is left as it is
         if data.count(old) != 1:
             print("apply: the old text of %s occurs %d times in %s, expected 1" % (LABELS[i], data.count(old), SK),
                   file=sys.stderr)

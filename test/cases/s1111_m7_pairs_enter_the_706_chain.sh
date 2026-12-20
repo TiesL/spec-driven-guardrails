@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1111 — the twelve literal pairs of the M7 rule text enter the S725 chain as exact count-1 pairs in backlog-1065-substitutions.json, and SKILL.md carries each new text once (#1065 AC6, AC7, AC11, AC12; A108 addendum 1 M7, Decision 83)
+# S1111 — the twelve literal pairs of the M7 rule text and, after them, the seven pairs of the accepted rule text of A108 addendum 9 (Decision 77(a): the evidence, move and receipt paragraphs and the four edits they make necessary) enter the S725 chain as exact count-1 pairs in backlog-1065-substitutions.json, and SKILL.md carries each new text once (#1065 AC6, AC7, AC11, AC12; A108 addendum 1 M7, Decision 83; addendum 9 Decision 77(a))
 # Covers: F89, F90
 #
 # Seam: test/fixtures/backlog-1065-substitutions.json, the AMENDMENT_CHAIN of
@@ -13,6 +13,15 @@
 # outside it: that is the red part until the Developer writes the accepted text. S725, S626, S659, S819 and
 # S849, the whole-file freezes of SKILL.md, move with the pair (S849 holds the #1065 link, added by this item).
 # If the maintainer changes the words, ARCHITECTURE.md M7 and the pair file change together.
+#
+# A108 addendum 9 (Decision 77(a), the accepted rule text; the disposition table has S1110/S1111 pin and compose the accepted literal rule
+# changes through the existing freeze chain): seven pairs follow the twelve, labelled A9a to A9g. A9e, A9f and A9g carry the three
+# paragraphs of the blockquote under "Decision 77(a), exact rule text" in ARCHITECTURE.md byte for byte (the evidence paragraph in front of
+# "Checks", the move paragraph as the new "Removal", the receipt paragraph in front of "Order at a child's merge"), compared with the
+# blockquote itself, never with a copy; A9a to A9d are the four small edits those paragraphs make necessary (the stash check without the
+# disposition clause and the drop, the line form of resource-removed:, steps (2) and (3) of "Cleanup after the merge"). A later pair may
+# rewrite a clause that an earlier pair wrote (A9c and A9d rewrite two clauses of E6), so the real file carries the earlier text as the
+# later pairs left it. Red until the Developer writes the text: the file still holds the old Removal block and the old clauses.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -65,6 +74,7 @@ variant new-reworded pair-literal/E6
 variant new-byte pair-literal/E1
 variant swapped pair-literal/E1
 variant forbidden-token pair-forbidden/E7
+variant accepted-reworded pair-literal/A9f
 
 # File controls: the copy with the pairs applied, then one thing broken at a time.
 mutate() { # NAME WANT FILE PYEXPR on the text t of one file of a copy of the applied tree

@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # S737 — role-resources.sh git checks: dirty, local-commits (no fetch; pushed, archive-ref and deleted-remote-ref cases), unrecorded stash, and a failing lock search; each with a positive and a negative case (#726 AC2, AC3; A68 checks 2, 3, 5; D10; A68 Addendum 2 #787 AC3)
 # Covers: F78
+#
+# A108 addendum 9 (#1065, falsifier 79 and 80; the disposition table has S736-S742 keep their record, activity, error, read-only and core pins and
+# change the old stash and worktree due expectations): a stash entry of a clone is preserved only when its commit is reachable from a remote tip that the
+# repository advertises (every entry, never the newest alone; a disposition for its SHA is insufficient); a detached HEAD is a root like a branch; and a
+# registered linked worktree and a standalone stash record are never due, they are kept trash:not-movable-intact (Git data outside any folder a Trash move
+# could carry). The arms that read green at the current code say so in their names.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -37,12 +43,30 @@ stash_sha="$("$G" -C "$stash_open" rev-parse 'stash@{0}')"
 stash_disp="$(rr_clone stash-disposed)"; echo s >> "$stash_disp/f"; "$G" -C "$stash_disp" stash -q
 stash_disp_sha="$("$G" -C "$stash_disp" rev-parse 'stash@{0}')"
 
-for p in "$clean" "$dirty_edit" "$dirty_new" "$local_only" "$other_branch" "$pushed" "$deleted" "$archived" "$stash_open" "$stash_disp"; do
+# A108 addendum 9, check 3: every stash entry is proved reachable from a tip that the remote advertises (`stash list --format=%H`, the newest alone is
+# insufficient); a disposition for the SHA of an entry is insufficient; a detached HEAD is a root like a branch.
+st_entry() { # clone content [ref] -> prints the commit of a new stash entry of that clone; with ref the commit is also pushed to that branch of the origin
+  echo "$2" >> "$1/f"; "$G" -C "$1" stash -q
+  local s; s="$("$G" -C "$1" rev-parse 'stash@{0}')"
+  [ -z "${3:-}" ] || "$G" -C "$1" push -q origin "$s:refs/heads/$3"
+  printf '%s\n' "$s"
+}
+stash_pub="$(rr_clone stash-pub)";          st_entry "$stash_pub" s1 wip/726-stash-pub >/dev/null
+stash_newest="$(rr_clone stash-newest)";    st_entry "$stash_newest" s1 >/dev/null; st_entry "$stash_newest" s2 wip/726-stash-newest >/dev/null   # the newest entry is on the remote, the older one is not
+stash_older="$(rr_clone stash-older)";      st_entry "$stash_older" s1 wip/726-stash-older >/dev/null; st_entry "$stash_older" s2 >/dev/null      # the older entry is on the remote, the newest is not
+stash_both="$(rr_clone stash-both)";        st_entry "$stash_both" s1 wip/726-stash-both-1 >/dev/null; st_entry "$stash_both" s2 wip/726-stash-both-2 >/dev/null
+stash_disp2="$(rr_clone stash-disposed-old)"; stash_disp2_sha="$(st_entry "$stash_disp2" s1)"; st_entry "$stash_disp2" s2 wip/726-stash-disposed-new >/dev/null   # the older entry has a disposition, the newest is on the remote
+detached="$(rr_clone detached)";            "$G" -C "$detached" checkout -q --detach && rr_commit "$detached" detached-work   # a commit that only the detached HEAD holds
+detached_pub="$(rr_clone detached-pub)";    "$G" -C "$detached_pub" checkout -q --detach && rr_commit "$detached_pub" detached-pushed; "$G" -C "$detached_pub" push -q origin HEAD:refs/heads/archive/726-detached
+
+for p in "$clean" "$dirty_edit" "$dirty_new" "$local_only" "$other_branch" "$pushed" "$deleted" "$archived" "$stash_open" "$stash_disp" \
+  "$stash_pub" "$stash_newest" "$stash_older" "$stash_both" "$stash_disp2" "$detached" "$detached_pub"; do
   rr_record 726 clone "$p" item
 done
 rr_record 726 worktree "$wt_dirty" item
 rr_record 726 worktree "$wt_clean" item
 rr_log 726 "resource-disposition: path=$stash_disp_sha disposition=patch:/tmp/stash-726.patch decision=https://github.com/TiesL/spec-driven-guardrails/issues/726#issuecomment-1"
+rr_log 726 "resource-disposition: path=$stash_disp2_sha disposition=patch:/tmp/stash-726-old.patch decision=https://github.com/TiesL/spec-driven-guardrails/issues/726#issuecomment-1"
 
 before="$(rr_snapshot)"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
@@ -55,7 +79,8 @@ expect_due "$clean" "S737 dirty negative: a clean, fully pushed clone is due"
 expect_keep "$dirty_edit" dirty "S737 dirty positive: modified tracked file (clone)"
 expect_keep "$dirty_new" dirty "S737 dirty positive: untracked file (clone)"
 expect_keep "$wt_dirty" dirty "S737 dirty positive: modified file (worktree)"
-expect_due "$wt_clean" "S737 dirty negative: a clean worktree is due"
+expect_keep_not "$wt_clean" dirty "S737 dirty negative: no dirty reason on a clean worktree"
+expect_keep_only "$wt_clean" trash:not-movable-intact "S737 (A108 addendum 9) a clean, merged linked worktree is never due: its index, HEAD and administrative data are in the shared repository, so its one reason is trash:not-movable-intact (red now: due)"
 expect_keep_not "$clean" dirty "S737 dirty negative: no dirty reason on a clean clone"
 
 # local-commits (check 3)
@@ -64,12 +89,23 @@ expect_keep "$other_branch" local-commits "S737 local-commits positive: unpushed
 expect_due "$pushed" "S737 local-commits negative: a commit present on origin/wip tip"
 expect_due "$archived" "S737 local-commits negative: a commit kept on an archive/ ref"
 expect_keep "$deleted" local-commits "S737 local-commits positive: commit only on a remote ref that was deleted"
+# a detached HEAD is a root of its own (A108 addendum 9, check 3)
+expect_keep "$detached" local-commits "S737 control, green now: a commit that only a detached HEAD holds is on no remote tip, with the branch back at a published commit"
+expect_due "$detached_pub" "S737 control, green now: a detached HEAD whose commit an advertised archive ref holds is preserved"
 
-# unrecorded stash (check 5, D10)
-expect_keep "$stash_open" stash "S737 stash positive: stash entry without a resource-disposition line"
-expect_due "$stash_disp" "S737 stash negative: stash entry whose SHA has a resource-disposition line"
+# a stash of a clone (check 3, A108 addendum 9): each entry is reachable from an advertised tip, or the clone is kept for it
+expect_keep "$stash_open" stash "S737 stash positive: stash entry that no remote tip holds and no disposition covers"
+expect_keep "$stash_disp" stash "S737 (A108 addendum 9) a disposition for the SHA of a stash entry is insufficient: the entry that no remote tip holds keeps the clone (red now: due)"
+expect_due "$stash_pub" "S737 (A108 addendum 9) a stash whose only entry is reachable from an advertised remote tip is preserved: due (red now: kept for stash)"
+expect_due "$stash_both" "S737 (A108 addendum 9) a stash whose two entries are both reachable from advertised tips is preserved: due (red now: kept for stash)"
+expect_keep "$stash_newest" stash "S737 control, green now: the newest entry alone on the remote is insufficient, the older entry keeps the clone"
+expect_keep "$stash_older" stash "S737 control, green now: an older entry on the remote does not preserve the newer one"
+expect_keep "$stash_disp2" stash "S737 control, green now: a disposition for the older entry does not preserve it, even with the newest entry on the remote"
+for p in "$stash_pub" "$stash_newest" "$stash_older" "$stash_both" "$stash_disp2"; do
+  expect_keep_not "$p" local-commits "S737 a clone whose HEAD is a published commit holds no local-commits, whatever its stash holds"
+done
 
-# kind=stash resource: a stash in the main checkout, due only with its own disposition
+# kind=stash resource: a stash in the main checkout, kept for its own disposition (A108 addendum 9: and never due, there is no folder to move)
 echo m >> "$MAIN/f"; "$G" -C "$MAIN" stash -q
 st_no="$("$G" -C "$MAIN" rev-parse 'stash@{0}')"
 rr_record 726 stash "$st_no" item
@@ -79,7 +115,7 @@ rr_record 726 stash "$st_yes" item
 rr_log 726 "resource-disposition: path=$st_yes disposition=archive:archive/726-stash decision=https://github.com/TiesL/spec-driven-guardrails/issues/726#issuecomment-2"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
 expect_keep "$st_no" stash "S737 kind=stash positive: no disposition for the stash SHA"
-expect_due "$st_yes" "S737 kind=stash negative: disposition recorded for the stash SHA"
+expect_keep "$st_yes" trash:not-movable-intact "S737 (A108 addendum 9) a standalone stash record with its disposition is never due: kept trash:not-movable-intact (red now: due)"
 [ "$("$G" -C "$MAIN" stash list | wc -l | tr -d ' ')" = 2 ] || fail "S737 — the reporter dropped a stash"
 
 # A failing lock search keeps the resource (A68 Addendum 2, #787 AC3): the fake find runs the real find and exits 1
@@ -96,7 +132,8 @@ grep -q 'lock' "$FIX/find-calls.txt" || fail "S737 — the lock search did not r
 # green counterpart: the same world with a working find
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726
 expect_due "$clean" "S737 lock search fails negative: with a working find the clean clone is due again"
-expect_due "$st_yes" "S737 lock search fails negative: with a working find the stash resource is due"
+expect_keep "$st_yes" trash:not-movable-intact "S737 lock search fails negative (A108 addendum 9): with a working find the stash resource is kept trash:not-movable-intact, never due (red now: due)"
+expect_keep_not "$st_yes" unverifiable:lock "S737 lock search fails negative: with a working find the stash resource has no unverifiable:lock reason"
 expect_keep_not "$clean" unverifiable:lock "S737 lock search fails negative: no unverifiable:lock reason"
 
 # --- A68 Addendum 2, amendment 1 (#787 C1): a failing `worktree list` leaves the protected set unknown ----------------

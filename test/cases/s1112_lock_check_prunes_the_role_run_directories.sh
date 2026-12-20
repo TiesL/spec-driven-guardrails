@@ -11,6 +11,8 @@
 # holds it. A lock in that role clone's own .git keeps the clone, spelled role-clone:lock and never active:lock; the scratch next
 # to it (<run>/tmp, <run>/inputs, the role's codex-role-tmp, a tool's repository in <run>/tmp, a lock-named file in the role's
 # working tree, a link at <run> or at clone) still does not. The last section is the one that reads the role clone.
+# A108 addendum 9 (the disposition table keeps S1112's lock prunes): the failing read of a role clone is now the fake git failing the calls that
+# read that role clone (RR_GIT_MODE=pathfail), because the view that the retired mode failed no longer exists; every prune and keep stands.
 # Not asserted: the exact find expression.
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -108,7 +110,7 @@ for rel in index.lock HEAD.lock refs/heads/x.lock packed-refs.lock; do
   rrow "rl-${rel//[!A-Za-z0-9]/-}"; rr_role_lock "$rcl" "$rel"; role_locked+=("$p")
 done
 # due: the scratch of a role, next to its role clone
-rrow rs-clean;                                                                                               clean_row="$p"; scratch_ok+=("$p")
+rrow rs-clean;                                                                                               clean_row="$p"; clean_rcl="$rcl"; scratch_ok+=("$p")
 rrow rs-run-tmp;     mkdir -p "$rrun/tmp"; : > "$rrun/tmp/pytest.lock";                                       scratch_ok+=("$p")
 rrow rs-codex-tmp;   mkdir -p "$rcl/.git/codex-role-tmp/a/b"; : > "$rcl/.git/codex-role-tmp/a/b/x.lock";     scratch_ok+=("$p")
 rrow rs-inputs;      : > "$rrun/inputs/x.lock";                                                               scratch_ok+=("$p")
@@ -148,7 +150,8 @@ expect_keep_not "$untracked_row" active:lock "S1112 an untracked Cargo.lock is n
 RR_FIND_MODE=fail rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1802
 expect_result incomplete "S1112 role clones, a failing lock search"
 expect_keep "$clean_row" unverifiable:role-clone "S1112 a failing search is not read as a clean role clone"
-RR_GIT_MODE=viewfail rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1802
+# (A108 addendum 9: there is no view to fail any more; the fake git fails every call that reads this one role clone, as a role clone that git cannot read does)
+RR_GIT_MODE=pathfail RR_FAIL_PATH="$clean_rcl" rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1802
 expect_result incomplete "S1112 role clones, a failing read of the role clone"
 expect_keep "$clean_row" unverifiable:role-clone "S1112 a role clone that cannot be read is not read as clean"
 for q in "${role_locked[@]}" "${scratch_ok[@]}" "$clean_row" "$untracked_row"; do [ -d "$q" ] || fail "S1112 — the reporter removed $q"; done

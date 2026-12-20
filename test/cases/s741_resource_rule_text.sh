@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # S741 — the rule text: role-contracts subsection "Temporary role resources", one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; no per-role branch or force flag in the current text (#726 AC1, AC2, AC3, AC4, AC5, AC7; #809; D7; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC8)
 # Covers: F78
+#
+# A108 addendum 9 (#1065; the disposition table has S736-S742 update the destructive command pins): the subsection no longer tells the orchestrator
+# to run `git worktree remove`, `rm -r` or `git stash drop`, so those strings and `--force` leave the obligations. In their place the subsection
+# must carry the Trash move (`/usr/bin/trash -s -v "$source"`), the two sentences that cleanup never deletes a registered resource and never empties
+# Trash, and the fields of the receipt (`moved=`, `trash=`, `identity=`). S1110 pins the three accepted paragraphs and the absence of the old commands.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -32,10 +37,12 @@ role-resources.sh
 --session
 --scan
 unrecorded
-git worktree remove
-rm -r
-git stash drop
---force
+/usr/bin/trash -s -v "$source"
+Cleanup never deletes a registered resource
+Cleanup never empties Trash
+moved=
+trash=
+identity=
 discard
 no-record
 dirty
