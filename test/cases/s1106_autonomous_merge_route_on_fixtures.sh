@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# S1106 — the autonomous merge route on fixtures: the same reporter verdicts as a human merge, no cleanup before the completion record or while an open stop names the merge, cleanup once both are settled, and only read calls (#1065 AC13; A108 addendum 1 M5, M6 item 2, M8)
+# S1106 — the autonomous merge route on fixtures: the same reporter verdicts as a human merge, no cleanup (no report, no comment, no Trash call) before the completion record or while an open stop names the merge, cleanup to the Trash once both are settled, a linked worktree kept, and only read calls (#1065 AC13; A108 addendum 1 M5, M6 item 2, M8; addendum 9 falsifiers 80 and 81)
 # Covers: F89
 #
 # The autonomous executor merges with a `Merge-risk decision:` trailer and then writes a completion record. The
 # reporter reads neither: it reads the hosting service for the merged PR, so the verdicts must be the same as for a
 # human merge. The manager's two holds are procedural and are proved here through the harness cleaner (rr_cleaner,
 # inputs CLN_ROUTE=autonomous, CLN_COMPLETION=yes|no, CLN_STOP=none|open): while held the manager has not started, so
-# it runs no report, writes no comment and removes nothing. Not asserted: the wording of a stop, incident or global-off
-# record (the hold is an input of the harness; the rule text that makes a real manager apply it is pinned by S1110).
+# it runs no report, writes no comment and makes no Trash call (A108 addendum 9, falsifier 80). Once settled it uses the same action
+# Interface as every other pass (the Trash fake behind /usr/bin/trash -s -v <physical source>, receipts with the path, the last
+# commit, the time and the destination): the foreign clone and the manager's scratch directory move, the linked worktree is a keep
+# (trash:not-movable-intact: its Git data lies outside its folder; red now: the reporter prints it due) and zero move attempts name
+# it. Green now, by construction of the harness: the holds, the per-merge scoping and the receipts. Not asserted: the wording of a
+# stop, incident or global-off record (the hold is an input of the harness; the rule text that makes a real manager apply it is
+# pinned by S1110).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -19,6 +24,7 @@ rr_init
 G="$RR_REAL_GIT"
 LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # the case-local temporary directory (AC8)
 [ -x "$RR_SCRIPT" ] || fail "S1106 — role-resources.sh is missing or not executable at the repository root"
+RR_CASE=S1106
 MGR=S-manager; PIPE=S-pipeline
 DECISION=https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-1106
 
@@ -58,42 +64,59 @@ expect_keep "$a_own" not-due "S1106 control: the PR of item 1602 is open"
 rr_pr_state 192 closed yes
 
 # --- held: no completion record yet, or an open stop, incident or global-off record names the merge ---------------------
-before="$(store_state)"
+before="$(store_state)"; n0="$(rr_trash_n)"
 CLN_ROUTE=autonomous CLN_COMPLETION=no CLN_STOP=none rr_cleaner "$MGR" 1602
 [ "$CLN_HELD" = 1 ] || fail "S1106 — the harness did not hold while the completion record is absent"
-[ -z "$CLN_REMOVED" ] || fail "S1106 — removed before the completion record exists: $CLN_REMOVED"
+[ -z "$CLN_REMOVED" ] || fail "S1106 — moved before the completion record exists: $CLN_REMOVED"
 [ "$(store_state)" = "$before" ] || fail "S1106 — the manager started (a report, a comment) before the completion record exists"
+rr_zero_since "$n0" "no completion record yet (falsifier 80: an autonomous hold yields zero Trash calls)"
 CLN_ROUTE=autonomous CLN_COMPLETION=yes CLN_STOP=open rr_cleaner "$MGR" 1602
 [ "$CLN_HELD" = 1 ] || fail "S1106 — the harness did not hold while an open stop, incident or global-off record names the merge"
-[ -z "$CLN_REMOVED" ] || fail "S1106 — removed while an open stop names the merge: $CLN_REMOVED"
+[ -z "$CLN_REMOVED" ] || fail "S1106 — moved while an open stop names the merge: $CLN_REMOVED"
+rr_zero_since "$n0" "an open stop, incident or global-off record names the merge"
 CLN_ROUTE=autonomous CLN_COMPLETION=no CLN_STOP=open rr_cleaner "$MGR" 1602
-[ "$CLN_HELD" = 1 ] && [ -z "$CLN_REMOVED" ] || fail "S1106 — removed with both holds in force: $CLN_REMOVED"
+[ "$CLN_HELD" = 1 ] && [ -z "$CLN_REMOVED" ] || fail "S1106 — moved with both holds in force: $CLN_REMOVED"
 [ "$(store_state)" = "$before" ] || fail "S1106 — the manager started while held"
+rr_zero_since "$n0" "both holds in force"
 for q in "$a_clone" "$a_wt" "$a_own"; do there "$q" "a held merge's resource"; done
 
 # --- the hold names one merge: the human-merged item is cleaned in its own pass --------------------------------------
+rr_cap bo "$b_own" scratch; rr_cap bc "$b_clone" clone
+n0="$(rr_trash_n)"
 CLN_ROUTE=human CLN_COMPLETION=yes CLN_STOP=none rr_cleaner "$MGR" 1603
 in_removed "$b_own" "the manager's own resource of the item that no hold names"
 gone "$b_own" "the manager's own resource of the item that no hold names"
-for q in "$a_clone" "$a_wt" "$a_own"; do there "$q" "the held merge's resource after a pass for another item"; done
+for q in "$a_clone" "$a_wt" "$a_own"; do there "$q" "the held merge's resource after a pass for another item"; rr_never_called "$q" "the held merge's resource after a pass for another item"; done
+rr_move_ok "$b_own" "$id_bo" none none "the manager's own scratch of the item that no hold names (head=none)"
+rr_move_ok "$b_clone" "$id_bc" "$hd_bc" none "the pipeline's clone of the human-merged item"
 out="$CLN_AFTER"
 expect_unrecorded "$a_clone" "S1106 a clone of an issue that the pass does not name is only reported"
-case " $CLN_REMOVED " in *" $a_clone "*|*" $a_wt "*|*" $a_own "*) fail "S1106 — a pass for item 1603 removed a resource of the held merge" ;; esac
+case " $CLN_REMOVED " in *" $a_clone "*|*" $a_wt "*|*" $a_own "*) fail "S1106 — a pass for item 1603 moved a resource of the held merge" ;; esac
+[ "$(rr_calls_since "$n0" | LC_ALL=C sort)" = "$(printf '%s\n' "-s -v $src_bo" "-s -v $src_bc" | LC_ALL=C sort)" ] || fail "S1106 — the pass for item 1603 made other Trash calls than one -s -v <physical source> for each of its two folders: $(rr_calls_since "$n0" | tr '\n' '|')"
 
 # --- settled: the completion record exists and no stop is open --------------------------------------------------------
+rr_cap ac "$a_clone" clone; rr_cap ao "$a_own" scratch
+n0="$(rr_trash_n)"
 CLN_ROUTE=autonomous CLN_COMPLETION=yes CLN_STOP=none rr_cleaner "$MGR" 1602 1603
 [ -z "$CLN_HELD" ] || fail "S1106 — the harness held with the completion record present and no stop open"
 out="$CLN_BEFORE"
 expect_result complete "S1106 the report after the hold is settled"
 expect_due "$a_clone" "S1106 the orchestrator's clone is due once the completion record exists and no stop is open (lift of the foreign owner)"
-expect_due "$a_wt" "S1106 the orchestrator's worktree is due the same way"
+expect_keep_only "$a_wt" trash:not-movable-intact "S1106 the orchestrator's worktree keeps its Git data outside its folder: kept trash:not-movable-intact, never due (red now: due)"
 in_removed "$a_own" "the manager's own resource once the hold is settled"
 in_removed "$a_clone" "the foreign clone once the hold is settled"
-in_removed "$a_wt" "the foreign worktree once the hold is settled"
-for q in "$a_clone" "$a_wt" "$a_own"; do gone "$q" "after the hold is settled"; done
+for q in "$a_clone" "$a_own"; do gone "$q" "after the hold is settled"; done
+there "$a_wt" "the linked worktree after the hold is settled: kept, never moved"
+rr_never_called "$a_wt" "the linked worktree (zero move attempts)"
+[ "$(rr_calls_since "$n0" | LC_ALL=C sort)" = "$(printf '%s\n' "-s -v $src_ac" "-s -v $src_ao" | LC_ALL=C sort)" ] || fail "S1106 — the settled pass made other Trash calls than one -s -v <physical source> for the clone and the scratch directory: $(rr_calls_since "$n0" | tr '\n' '|')"
+rr_move_ok "$a_clone" "$id_ac" "$hd_ac" none "the foreign clone of the autonomous merge once settled"
+rr_move_ok "$a_own" "$id_ao" none none "the manager's own scratch of the autonomous merge once settled (head=none)"
 out="$CLN_AFTER"
-expect_result complete "S1106 the report after the removals"
-expect_no_due "S1106 after the removals"
+expect_result complete "S1106 the report after the moves"
+out="$(grep -vF -- "due $a_wt " <<<"$CLN_AFTER")"   # the worktree's own due line (red now) is pinned once, by the next assertion
+expect_no_due "S1106 after the moves"
+out="$CLN_AFTER"
+expect_keep_only "$a_wt" trash:not-movable-intact "S1106 the report after the moves still keeps the worktree trash:not-movable-intact (red now: due)"
 all="$(cat "$FIX"/comment.* 2>/dev/null)"
 grep -qF -- "resource-removed: path=$a_clone head=" <<<"$all" || fail "S1106 — no resource-removed line for the clone of the autonomous merge"
 
