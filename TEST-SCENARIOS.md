@@ -17251,8 +17251,8 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 
 ### S928 — hook and `merge-preflight.sh` act on one `verify` verdict in SDG (#858 AC6, AC7, AC1; #884 AC19; A88)
 **Covers:** F80, F8
-- Given: a fixture project with `origin` `git@github.com:TiesL/spec-driven-guardrails.git`, a current review marker and an up-to-date PR 7, and, separately: hosted green; a capacity cancel with a valid record; queued 19 minutes; a started failure with a valid record; the Linux check red, and pending, beside a covered job; all macOS jobs green plus a cancelled check named `macos (0)` from another workflow run; an invalid record; no record; the checks read unavailable. Then a copy of the guard layout whose `local-macos-evidence.sh` is a stub printing each unaccepted result (verdict and exit disagree, five lines, three lines, malformed code, unknown verdict, exit 1, exit 2 with no output, lines out of order) and two well-formed ones; a layout without the verifier; `gh pr merge` with no number on a branch no PR has; a PR 3 commits behind its base, and one without a review marker, each with a valid record; and `gh pr merge https://github.com/Example-Owner/other-repo/pull/7` where that repository's PR 7 has a red check while SDG's PR 7 is hosted green, and where it is green while SDG's PR 7 has a red check. Then, with a verifier stub that records each call (A88 addendum "the repository a merge acts on, decided in SDG only"): that foreign URL as `https://`, `http://`, `HTTPS://` and `Http://`, red there with a hosted-green stub, and green there with a `blocked` stub; SDG's own PR as `HTTPS://github.com/TiesL/spec-driven-guardrails/pull/7` and `Http://github.com/TiesL/spec-driven-guardrails/pull/7/files` with a `blocked` stub; the `/pull/` targets `github.com/Example-Owner/other-repo/pull/7`, `ftp://github.com/Example-Owner/other-repo/pull/7`, `ftp://github.com/TiesL/spec-driven-guardrails/pull/7` and `https://github.com/pull/7` with a hosted-green stub; `gh pr merge 7` with an inherited `GH_REPO` of `TiesL/spec-driven-guardrails`, `tiesl/spec-driven-guardrails`, `TiesL/spec-driven-guardrails` with `GH_HOST=github.com`, `github.com/TiesL/spec-driven-guardrails` and `https://github.com/TiesL/spec-driven-guardrails`, and of `Example-Owner/other-repo`, with a `blocked` stub; and an inherited `GH_REPO` of `TiesL`, `ftp://github.com/TiesL/spec-driven-guardrails` and `github.com/TiesL/spec-driven-guardrails/extra` with a hosted-green stub. And (#884 AC19; A88 addendum point 3) SDG's own PR as `https://github.com/TiesL/spec-driven-guardrails/pull/7` with an inherited `GH_REPO=Example-Owner/other-repo`, once alone and once with `GH_HOST=example.invalid`, with a `blocked` stub that records the `GH_REPO` and `GH_HOST` it receives; and the same target and `GH_REPO` with the real verifier, a capacity cancel and a valid record.
-- When: the hook judges `gh pr merge 7` (or `gh pr merge`, or the stated target), and `merge-preflight.sh 7` runs, with `CLAUDE_WORKFLOW_MERGE_GUARD_OFF` unset.
+- Given: a fixture project with `origin` `git@github.com:TiesL/spec-driven-guardrails.git`, a current review marker and an up-to-date PR 7, and, separately: hosted green; a capacity cancel with a valid record; queued 19 minutes; a started failure with a valid record; the Linux check red, and pending, beside a covered job; all macOS jobs green plus a cancelled check named `macos (0)` from another workflow run; an invalid record; no record; the checks read unavailable. Then a copy of the guard layout whose `local-macos-evidence.sh` is a stub printing each unaccepted result (verdict and exit disagree, five lines, three lines, malformed code, unknown verdict, exit 1, exit 2 with no output, lines out of order) and two well-formed ones; a layout without the verifier; `gh pr merge --merge` with no number on a branch no PR has (#1052: since decision 104 a squash, rebase or method-less merge whose PR cannot be resolved stops earlier with `release.base-unknown`, S1185); a PR 3 commits behind its base, and one without a review marker, each with a valid record; and `gh pr merge https://github.com/Example-Owner/other-repo/pull/7` where that repository's PR 7 has a red check while SDG's PR 7 is hosted green, and where it is green while SDG's PR 7 has a red check. Then, with a verifier stub that records each call (A88 addendum "the repository a merge acts on, decided in SDG only"): that foreign URL as `https://`, `http://`, `HTTPS://` and `Http://`, red there with a hosted-green stub, and green there with a `blocked` stub; SDG's own PR as `HTTPS://github.com/TiesL/spec-driven-guardrails/pull/7` and `Http://github.com/TiesL/spec-driven-guardrails/pull/7/files` with a `blocked` stub; the `/pull/` targets `github.com/Example-Owner/other-repo/pull/7`, `ftp://github.com/Example-Owner/other-repo/pull/7`, `ftp://github.com/TiesL/spec-driven-guardrails/pull/7` and `https://github.com/pull/7` with a hosted-green stub; `gh pr merge 7` with an inherited `GH_REPO` of `TiesL/spec-driven-guardrails`, `tiesl/spec-driven-guardrails`, `TiesL/spec-driven-guardrails` with `GH_HOST=github.com`, `github.com/TiesL/spec-driven-guardrails` and `https://github.com/TiesL/spec-driven-guardrails`, and of `Example-Owner/other-repo`, with a `blocked` stub; and an inherited `GH_REPO` of `TiesL`, `ftp://github.com/TiesL/spec-driven-guardrails` and `github.com/TiesL/spec-driven-guardrails/extra` with a hosted-green stub. And (#884 AC19; A88 addendum point 3) SDG's own PR as `https://github.com/TiesL/spec-driven-guardrails/pull/7` with an inherited `GH_REPO=Example-Owner/other-repo`, once alone and once with `GH_HOST=example.invalid`, with a `blocked` stub that records the `GH_REPO` and `GH_HOST` it receives; and the same target and `GH_REPO` with the real verifier, a capacity cancel and a valid record.
+- When: the hook judges `gh pr merge 7` (or `gh pr merge --merge`, or the stated target), and `merge-preflight.sh 7` runs, with `CLAUDE_WORKFLOW_MERGE_GUARD_OFF` unset.
 - Then: for each state, `verify 7` gives the stated verdict and code, the hook exits 0 for `hosted-green` and `local-valid` and 2 otherwise, `merge-preflight.sh` gives the same exit code, stdout and stderr byte for byte, a block names the verdict and code, a `local-valid` pass prints exactly one stderr line with `local.valid` and the record URL, and the hook in SDG does not run today's own `gh pr checks --json bucket,name`; the decoy check is `checks.red`; every unaccepted stub result blocks and both well-formed ones pass; a missing verifier blocks with `guard.verifier-missing`; an unresolvable PR number blocks with `guard.pr-number`; the behind PR is still blocked by the up-to-date check and the unmarked PR by the review-marker check; a URL target of another repository is judged on that repository's PR (its red check blocks) or refused, and never on SDG's PR with the same number (SDG's red check does not block the green foreign PR); in every http(s) spelling the foreign URL never runs `verify`, is blocked by that PR's own red check (a `gh pr checks <url>` call) and passes when that PR is green; SDG's own PR as a URL in any of those spellings runs `verify 7` and its `blocked` verdict blocks; each other `/pull/` shape blocks with `guard.pr-number` and runs no `verify`; each `GH_REPO` form naming SDG runs `verify 7` and its `blocked` verdict blocks, `Example-Owner/other-repo` runs no `verify`, and each unidentifiable `GH_REPO` blocks with `guard.pr-number` and runs no `verify`; for the SDG URL target with the inherited foreign `GH_REPO`, `verify 7` runs once with `GH_REPO` unset or naming SDG and `GH_HOST` unset or `github.com`, never the inherited values, its `blocked` verdict blocks, and with the real verifier the fake `gh` records no `verify` read under `GH_REPO=Example-Owner/other-repo` and the hook passes with SDG's `local.valid` (either AC19 hook form passes); `macos.yml` still runs the visible `CI macOS` three-shard matrix and sets no `continue-on-error`.
 - Seam: hook stdin JSON, `merge-preflight.sh`, the verifier next to the hook; case `test/cases/s928_lmv_guard_agree.sh`.
 
@@ -19122,3 +19122,226 @@ Seams (A115 D9). Interface Seam: `merge_repository_identity` and `sdg_merge_repo
 - Counterexamples: a scheme test that reads `ssh://`, `git://`, `git+ssh://` or `git+https://` as a PR URL (the base behavior: `other` for a foreign host, `sdg` for the repository's own); a case-sensitive test that turns `HTTPS://` or `Http://` unknown (S928's rows); a prefix test that lets `httpx://`, `http+ssh://` or `xhttps://` through; a scheme test applied to the `GH_REPO` selector, which `gh` reads as a repository and the guard reads as `sdg` (D116, D117); a PR URL that is answered `other` and sent down the generic `gh pr checks` path.
 - Red-before-green: red at QA's commit on the eight rows, ``S1154/non-http: sdg_merge_repository 'ssh://evil.example/X/Y/pull/41' must give 'unknown' (exit 0); got 'other' (exit 0)`` and ``S1154/non-http: sdg_merge_repository 'ssh://github.com/TiesL/spec-driven-guardrails/pull/41' must give 'unknown' (exit 0); got 'sdg' (exit 0)``, on `ssh://git@evil.example/…` and `ssh://git@github.com/…/pull/41/files` with the same two answers, and on the hook, ``S1154/sdg/hook: SDG, PR URL target 'git+https://evil.example/X/Y/pull/41' is not read as a PR URL by gh: exit 2 with guard.pr-number, no `gh pr checks` and no verify run; got exit 0, stdout '', stderr '', 6 gh calls, verify calls []`` (14 failing assertions in all: 8, 2 and 4). The other rows hold today and are pins: the identity function reads no other scheme, so `SSH://`, `httpx://`, `http+ssh://`, `xhttps://` and `GIT+HTTPS://` already print `unknown`; they, the `http(s)` neighbours, the AC7 rows and the `GH_REPO` rows guard against a Developer who over-reads or breaks the case rule.
 - Seam: Interface Seam and SDG Seam (A115 D9); case `test/cases/s1154_non_http_pr_url_is_unknown.sh`, fixture `test/fixtures/merge-odd-1095.py`.
+
+## #1052 — a release merge keeps `main`'s ancestry (A113; F93; maintainer decisions 104-111)
+
+Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argument), the hook with `--merge-only` (Codex) and `merge-preflight.sh`, run from a copy of the guard layout (`hooks/` and `merge-preflight.sh` copied, `lib/` and `skills/` linked) whose `local-macos-evidence.sh` is a stub that logs each call and answers a fixed `verify` verdict (`hosted-green` unless a row says otherwise). `gh` Seam: the only `gh` on the guard's `PATH` is the driver run with `--fake-gh`, driven by a state file; it logs argv, `GH_REPO` and `GH_HOST` per call and answers only `pr view`, `pr checks`, `api .../pulls` (the list), `api .../pulls/<n>` (base and head; title and body), `api .../pulls/<n>/commits`, `api .../compare/...` and `api .../git/ref/heads/<branch>` (a tip, or the 404 body with exit 1); any other call is a fixture error. Real git: every graph shape of #1052 AC1-AC3 is built with real commits and `git merge --no-ff` in an upstream repository (`main` with `c0` and F, `release/40-epic` at F unless the shape moves it, the work branch `feature/work`), cloned into a fixture project whose `origin` is `https://github.com/TiesL/spec-driven-guardrails.git` (or `https://github.com/Example-Owner/other-repo.git` for AC8 row b). H, B and M are `git rev-parse` of `feature/work`, `release/40-epic` and `main` upstream; the fake reports them, PR 41 with a current review marker, `behind_by` 0, and a project without `WORKFLOW-ADOPTION.md` (the role-play and link-2 checks stay off), so the existing gates pass unless a row says otherwise. `git` on the guard's `PATH` is a wrapper that logs each command line and runs the real git. "Unchanged" is byte equality of exit status, stdout and stderr with the hook, `read-command.py`, `rules.sh` and `merge-preflight.sh` of the PR's recorded `main` merge base `f6eee8ae96dd182af160f35e480a6081e4c6d5e5`, read with `git show` (write-spec: preservation assertions run on the merge base; Product observed `main` at 06b72d76, and #1091 changed `hooks/git-guardrails` on `main` after that). All scenarios share the driver `test/fixtures/release-ancestry-1052.py`, one case file each. A refusal of this rule is exit 2, empty stdout and `(blocked release.<code>)` on stderr, and names no escape hatch (A113 D5, decision 107). "The pass line" is exactly one stderr line `merge-guard: release ancestry rule passes: pr=41 base-branch=release/40-epic method=<m> head=<H> base=<B> main=<M>`.
+
+### S1165 — a squash or rebase that would drop `main` ancestry is refused, naming exactly the newest imported commits (#1052 AC1, AC7; A113 D1, D5)
+**Covers:** F93
+- Given: the shapes of AC1: G1 (the work branch started at B and merged M1), G2 (G1, then `main` advanced to M2), G3a (H merged a branch X that had merged M1), G3b (a merge commit whose first parent is M1 and second the work branch), G4 (H and M have the best common ancestors C1 and C2; B is C1), G5 (the work branch started at M1, B is F, no merge commit); full local history; every gate passes.
+- When: the hook judges `gh pr merge 41 --squash` and `gh pr merge 41 --rebase`.
+- Then: exit 2 with `release.ancestry`; the message names `PR #41`, `'release/40-epic'` and `method <m>`; its `imported:` lines are exactly M1 (G1, G2, G3a, G3b, G5) or C2 (G4), each once, so M2 (G2) and C1 (G4) are on none; one `judged: pr=41 base-branch=release/40-epic method=<m> head=<H> base=<B> main=<M>` line; the message says the method would leave the commits out of the release branch, names `release-branch-workflow`, a `dedicated sync item`, `--merge` and `gh pr update-branch 41`, and carries neither `--force` nor `force-push` nor an escape hatch.
+- Not asserted: the words of the message beyond those named; the order of several `imported:` lines.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1165_release_ancestry_refused.sh`.
+
+### S1166 — a sync PR passes with a merge commit, and the same shapes by squash or rebase are refused (#1052 AC2; A113 D3)
+**Covers:** F93
+- Given: S1 (H is a merge of B and M1 made with `-s ours` plus an empty resolution commit; the trees of H and B are equal) and S2 (H merged M1 into B, then M2, with a resolution commit after each; the trees differ); every gate passes.
+- When: the hook judges `gh pr merge 41 --merge`, `--squash` and `--rebase`.
+- Then: `--merge` exits 0 with the pass line (`method=merge`); `--squash` and `--rebase` are refused with `release.ancestry`, the `imported:` line naming M1 for S1 and M2 for S2 (the S1165 checks).
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1166_release_sync_merge_commit_passes.sh`.
+
+### S1167 — an ordinary squash stays allowed: P1-P5 pass with each method and print the pass line (#1052 AC3, AC7; A113 D1)
+**Covers:** F93
+- Given: P1 (`main` has not moved since F; H is B plus two work commits), P2 (`main` advanced to M1; H is B plus a work commit), P3 (`main` at M1, B advanced by b1, H merged B as `gh pr update-branch` does), P4 (H merged M1; a sync merge landed M1 in B; H then merged B), P5 (B holds M1 through a sync merge, `main` advanced to M2, H is B plus a work commit); every gate passes.
+- When: the hook judges `gh pr merge 41` with `--squash`, `--rebase` and `--merge`.
+- Then: each of the 15 runs exits 0 with empty stdout and exactly the pass line for its method and the reported H, B and M.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1167_release_ordinary_squash_allowed.sh`.
+
+### S1168 — method, deferred execution and expected head are read from the command, and option values never count as flags (#1052 AC4; A113 D4)
+**Covers:** F93
+- Given: P1 (no imported ancestry), so only the argument form decides.
+- When: the hook judges `gh pr merge 41 <arguments>` for each row of AC4: `--squash`, `-s`, `-sd`, `-ds`, `--squash --delete-branch`, `--rebase`, `-r`, `-rd`, `--merge`, `-m`, `-md`, `--squash -s`, `--squash --body "--merge"`, `--squash -b -m`, `--squash --subject=--rebase`, and `--squash` beside `--admin --subject text --body text --body-file notes.md --author-email a@example.invalid --delete-branch`; `--delete-branch` alone, nothing, `--squash --merge`, `-sm`, `--body --squash`, `--body=--squash`, `-b -s`, `--subject --merge`, `-t -m`, `--body-file --rebase`, `--author-email -s`, `-bs`, `--squash=true`, `--merge=true`, `--rebase=true`; `--auto --squash`, `--squash --auto`, `--squash --auto=true`, `--merge --auto`, `--auto`; `--disable-auto`; `--squash --match-head-commit <H>`, `--squash --match-head-commit=<H>` and the same with H in upper case; `--squash` and `--merge` each with `--match-head-commit` X for X another 40-character ID, H's 7-character abbreviation and `not-a-commit`.
+- Then: the first group passes with the pass line naming the method of the row (squash, rebase or merge); the second group is refused with `release.method`, the message naming `--squash`, `--rebase` and `--merge`; the `--auto` group is refused with `release.auto`; `--disable-auto` gets exactly the main merge base's output and no rule output; a matching expected head passes; a mismatching one is refused with `release.head`, naming X and H.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1168_release_merge_arguments_read.sh`.
+
+### S1169 — the hook, the hook with `--merge-only` and `merge-preflight.sh` give the same verdict for every row the preflight's arguments can express (#1052 AC5; A113 D7)
+**Covers:** F93
+- Given: P1 and G1, each with no method, `--squash`, `--rebase` and `--merge`, and `--squash` and `--merge` each with `--match-head-commit` H and with another 40-character ID; S1 with `--merge`; P4 with `--squash`; G1 in a shallow clone, in a clone of `release/40-epic` only, with `main`'s tip unavailable and with H's first parent deleted, each with `--squash` and `--merge`; G1 with the `pulls/41` lookup failing and with an unreadable answer, each with no method, `--squash` and `--merge`; G1 with no `gh` on `PATH`, with `--squash` and `--merge`.
+- When: the same merge is judged by the hook (`gh pr merge 41 <method> [--match-head-commit <value>]`), by the hook with `--merge-only`, and by `merge-preflight.sh 41 <method> [--match-head-commit <value>]`.
+- Then: for each row the three give the same exit status, stdout and stderr.
+- Not asserted: rows the preflight cannot express (two methods, `--auto`, short and `=value` forms, value flags), which S1171 rejects; target and repository forms (S1170).
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1169_release_three_entry_points_agree.sh`.
+
+### S1170 — every way of naming the PR and selecting this repository gives the same verdict in the hook (#1052 AC5, AC8; A113 D2)
+**Covers:** F93
+- Given: G1, every gate passes, the project on `feature/work`.
+- When: the hook judges `--squash` with the PR named as `41`, `https://github.com/TiesL/spec-driven-guardrails/pull/41`, `feature/work`, `TiesL:feature/work` and no target; and `gh pr merge 41 --squash` with `-R TiesL/spec-driven-guardrails`, `-RTiesL/spec-driven-guardrails`, `--repo TiesL/spec-driven-guardrails`, `--repo=TiesL/spec-driven-guardrails`, a `GH_REPO=TiesL/spec-driven-guardrails` prefix, an inherited `GH_REPO` of that value, and a prefix and an inherited `GH_REPO` of `TiesL`, which the guard cannot read.
+- Then: every run is refused with `release.ancestry` naming M1 (the S1165 checks), and every tip lookup the rule makes runs with `GH_REPO` unset or naming spec-driven-guardrails.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1170_release_target_and_repo_forms.sh`.
+
+### S1171 — `merge-preflight.sh` takes the method and the expected head, keeps the number-only call, rejects anything else without calling the guard, and never merges (#1052 AC5; A113 D7)
+**Covers:** F93
+- Given: P1 with a release base; P2 with the base `main`.
+- When: `merge-preflight.sh` runs with `41`; with `41 --squash`, `41 --squash --match-head-commit <H>`, `41 --match-head-commit <H> --squash` and `41 --merge --match-head-commit <H>`; with `feature/work`, the PR URL, `41 --admin`, `41 --squash --merge`, `41 --squash --squash`, `41 -s`, `41 --squash=true`, `41 --squash --auto`, `41 --squash --match-head-commit` (no value), `41 --squash --match-head-commit ''`, `--match-head-commit` given twice, and `41 --match-head-commit=<H>`; and with `41` for the `main` base.
+- Then: `41` on the release base is refused with `release.method`, naming `merge-preflight.sh 41 --squash|--rebase|--merge`; each accepted form passes with the pass line of its method and makes no `gh pr merge` call; each other form exits 2 with a stderr that starts with `usage: merge-preflight.sh <pr-number>`, makes no `gh` call and runs no verifier; `41` on the `main` base gives exactly the main merge base's preflight output.
+- Not asserted: the exact usage text (S1191).
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam (through `merge-preflight.sh`) and `gh` Seam; case `test/cases/s1171_release_preflight_arguments.sh`.
+
+### S1172 — a shallow repository stops a squash or rebase with `git fetch --unshallow origin`; `--merge` passes (#1052 AC6; A113 D1, D5; decision 105)
+**Covers:** F93
+- Given: G1 cloned with `git clone --depth 1 --no-single-branch` (`git rev-parse --is-shallow-repository` prints `true`).
+- When: the hook judges `--squash`, `--rebase` and `--merge`.
+- Then: `--squash` and `--rebase` are refused with `release.history-shallow`, saying the ancestry `could not be evaluated` and naming `git fetch --unshallow origin`; `--merge` passes with the pass line.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1172_release_shallow_history_stops.sh`.
+
+### S1173 — a repository that lacks H, B or M stops a squash, naming each missing commit with its role (#1052 AC6; A113 D1, D5; decision 105)
+**Covers:** F93
+- Given: G2 cloned with `--single-branch` of `main` (lacks H), of `feature/work` (lacks M2) and of `release/40-epic` (lacks H and M2); and G3a cloned with `--single-branch` of `feature/work`, after which the upstream release branch gains a commit the clone never saw, reported as B (lacks B).
+- When: the hook judges `--squash` and `--merge`.
+- Then: `--squash` is refused with `release.history-missing`, saying the ancestry `could not be evaluated`, naming `git fetch origin`, and naming exactly the missing commits as `<role> <id>` (`head`, `base`, `main`) and no present one; `--merge` passes with the pass line.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1173_release_missing_commits_stop.sh`.
+
+### S1174 — a base or `main` tip that GitHub does not give stops a squash; `--merge` passes and prints `unavailable` (#1052 AC6, AC7; A113 D1, D5)
+**Covers:** F93
+- Given: G1 in a full clone; the fake answers `git/ref/heads/release/40-epic`, `git/ref/heads/main`, or both, with the 404 body and exit 1.
+- When: the hook judges `--squash` and `--merge`.
+- Then: `--squash` is refused with `release.ids-unavailable`, saying the ancestry `could not be evaluated`, naming `the base branch 'release/40-epic'`, `main`, or `the base branch 'release/40-epic' and main`, and `Retry when GitHub answers`; `--merge` passes with the pass line carrying `base=unavailable`, `main=unavailable` or both.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1174_release_tips_unavailable_stop.sh`.
+
+### S1175 — the guard never fetches and never writes, also in a partial clone that would fetch on demand (#1052 AC6; A113 D1, D13)
+**Covers:** F93
+- Given: G1 as a shallow clone, a clone of `release/40-epic` only, a full clone whose `main` tip is unavailable, a clone whose H's first parent object is deleted, and a partial clone (`git clone -o up --filter=blob:none --single-branch --branch release/40-epic` from an upstream with `uploadpack.allowFilter`, then an `origin` naming spec-driven-guardrails) that lacks H and M while its promisor remote `up` stays readable; a copy of that partial clone as a control.
+- When: the hook judges `--squash` in each.
+- Then: the git wrapper logged at least one command (control) and no `fetch`, `pull`, `clone`, `push`, `remote`, `fetch-pack`, `maintenance` or `gc`; the sorted file list of `.git` with sizes is equal before and after; the verdicts are `release.history-shallow`, `release.history-missing`, `release.ids-unavailable`, `release.history-unreadable` and `release.history-missing`; afterwards `GIT_NO_LAZY_FETCH=1 git -c protocol.allow=never cat-file -e <M>^{commit}` still fails in the partial clone, while an unprotected `git cat-file -e <M>^{commit}` in the control copy succeeds (it fetches).
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam, `gh` Seam and the git wrapper; case `test/cases/s1175_release_guard_never_fetches.sh`.
+
+### S1176 — local branch names are not evidence: a stale local `origin/main` still gives M's verdict (#1052 AC6; A113 D1)
+**Covers:** F93
+- Given: G1 in a full clone whose `refs/remotes/origin/main` and local `main` point at F; P2 in a full clone whose `refs/remotes/origin/main` and `refs/remotes/origin/release/40-epic` point at M1.
+- When: the hook judges `--squash`.
+- Then: G1 is refused with `release.ancestry` naming M1 (the S1165 checks); P2 passes with the pass line for the reported H, B and M.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1176_release_stale_local_refs_ignored.sh`.
+
+### S1177 — a history git cannot walk stops a squash or rebase with the three IDs and git's exit status; `--merge` passes (#1052 AC6; A113 D1, D5)
+**Covers:** F93
+- Given: G1 fetched into an empty repository with `transfer.unpackLimit` and `fetch.unpackLimit` 100000 (loose objects), an `origin` naming spec-driven-guardrails, and the object file of H's first parent deleted (H, B and M are present).
+- When: the hook judges `--squash`, `--rebase` and `--merge`.
+- Then: `--squash` and `--rebase` are refused with `release.history-unreadable`, saying the ancestry `could not be evaluated`, naming H, B and M by their full IDs, `exited <n>` and `git fetch origin`; `--merge` passes with the pass line.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1177_release_unwalkable_history_stops.sh`.
+
+### S1178 — every check uses the identities of its own moment, and nothing is kept between runs (#1052 AC7; A113 D5)
+**Covers:** F93
+- Given: P4; then the same project with the fake reporting F (which lacks M1) as B; then P4 again. G1 with the fake reporting F as M, then M1.
+- When: the hook judges `--squash` once per state, in that order, in one project.
+- Then: P4 passes, the moved B is refused with `release.ancestry` naming M1 and a `judged:` line with `base=<F>`, and P4 passes again; G1 with M at F passes with `main=<F>` in the pass line, and with M at M1 is refused naming M1.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1178_release_identities_per_check.sh`.
+
+### S1179 — a release merge that passes the rule prints one line with the full judged IDs, at every entry point (#1052 AC7; A113 D5)
+**Covers:** F93
+- Given: P1, every gate passes.
+- When: the hook, the hook with `--merge-only` and `merge-preflight.sh 41 <method>` judge each of `--squash`, `--rebase` and `--merge`.
+- Then: each run exits 0 with exactly the pass line of its method; its `head=`, `base=` and `main=` fields are full 40-character IDs.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1179_release_pass_line.sh`.
+
+### S1180 — a PR whose base is established and is not `release/*` gets exactly the main merge base's output (#1052 AC8 row a; A113 D2, D3)
+**Covers:** F93
+- Given: P2 with the base `main` (a work-item PR into `main`, or a release branch's own PR into `main`), the same 3 commits behind its base, the same without a review marker, and the base `feature/stack`.
+- When: the hook judges `gh pr merge 41` with nothing, `--squash`, `--rebase`, `--merge`, `--squash --auto`, `--auto`, `--squash --match-head-commit <X>`, `-sm` and `--merge --match-head-commit <X>` (X another 40-character ID), and for the base `main` the hook with `--merge-only` too; `merge-preflight.sh 41` runs.
+- Then: each gives exactly the exit status, stdout and stderr of the main merge base's hook, and the preflight exactly that of its preflight.
+- Red-before-green: green at QA's commit by design: it pins preserved behavior, so its green is no red proof. That it can fail was shown on a scratch copy of the repository with A113's texts applied and one mutation (the rule's `release/*` filter in `release_rule_begin` removed, so it applies to every base): 40 assertions fail, the first ``S1180/main/claude/nothing: must equal the main merge base's guard byte for byte; got exit 2, stdout '(empty)', stderr "Blocked by git-guardrails: gh pr merge into a release branch without exactly one merge method (blocked release.method) ..."``. Without the mutation that copy passes.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1180_release_non_release_base_unchanged.sh`.
+
+### S1181 — a merge that acts on another repository, or whose repository cannot be identified, is unchanged (#1052 AC8 rows b, c; A113 D2)
+**Covers:** F93
+- Given: G1 cloned with `origin` `https://github.com/Example-Owner/other-repo.git`, with the lookups answering, with the `pulls/41` lookup failing and with the list call failing; and G1 in a spec-driven-guardrails project, with the lookups answering and with the `pulls/41` lookup failing.
+- When: in the other origin the hook judges `--squash`, nothing, `--squash --auto` on `41`, `--rebase` on `feature/work` and `--squash` with no target; in the spec-driven-guardrails project it judges `-R Example-Owner/other-repo`, `--repo=Example-Owner/other-repo` with no method, an inherited `GH_REPO=Example-Owner/other-repo` with `--squash --auto`, a `GH_REPO=Example-Owner/other-repo` prefix with `--squash` and with no method, the PR URL `https://github.com/Example-Owner/other-repo/pull/41`, two `-R` flags, and the unreadable `-R x_y.github.com/TiesL/spec-driven-guardrails`.
+- Then: each gives exactly the main merge base's exit status, stdout and stderr; in the other origin the list of `gh` calls (argv, `GH_REPO`, `GH_HOST`) is the same too.
+- Red-before-green: green at QA's commit by design (preserved behavior), so its green is no red proof. That it can fail was shown on the same scratch copy with A113 D2 test 4 removed (the `GH_REPO=` prefix check in `release_rule_begin`): 5 assertions fail, the first ``S1181/prefix-other/ok: must equal the main merge base's guard byte for byte; got exit 2, stdout '(empty)', stderr "Blocked by git-guardrails: gh pr merge by squash into a release branch that would drop main ancestry (blocked release.ancestry) ..."``.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1181_release_other_repository_unchanged.sh`.
+
+### S1182 — the Codex guard bundle and the source guard give identical output, and the bundle carries the rule (#1052 AC8 row d; F8, #594)
+**Covers:** F93
+- Given: a bundle directory holding exactly the files of `adapters/codex/guard-bundle.list` at their paths, with the verifier stub beside it and no `.guardrails/source`; G1 and P1 projects.
+- When: the bundle's `hooks/git-guardrails --merge-only` and the source guard's judge G1 `--squash`, P1 `--squash`, P1 `--merge`, and G1 with the `pulls/41` lookup failing with `--squash` and with `--merge`.
+- Then: each pair gives the same exit status, stdout and stderr, and the bundle refuses G1 `--squash` with `release.ancestry` naming M1.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam (`--merge-only`) and `gh` Seam; case `test/cases/s1182_release_codex_bundle_parity.sh`.
+
+### S1183 — a PR behind its base keeps the existing refusal; a missing or stale marker or red CI keeps its refusal, after the pass line (#1052 AC8 rows e, f; A113 D3)
+**Covers:** F93
+- Given: G1 and P1, each 3 commits behind its base; P1 without a review marker, P1 with a marker for another commit, and P1 with a verifier stub that answers `blocked checks.red`.
+- When: the hook judges `--squash`, nothing and `--squash --auto` for the behind PRs, and `--squash` and `--merge` for the other three.
+- Then: a behind PR is refused with the existing `while the PR is behind its base` message and `gh pr update-branch 41`, with no pass line and no `release.` text; each other row exits 2 with the pass line first and the existing marker refusal (`without a review marker for the current commit`) or CI refusal (`while CI isn't green`) after it, and no `(blocked release.` code.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1183_release_existing_gates_keep_refusals.sh`.
+
+### S1184 — the escape hatches skip the rule and its stops with the existing loud warning (#1052 AC8 row g; decision 106)
+**Covers:** F93
+- Given: G1, and G1 with the `pulls/41` lookup failing.
+- When: the hook judges `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 gh pr merge 41 --squash`, the same with no method, `CLAUDE_WORKFLOW_GUARDRAILS_OFF=1 gh pr merge 41 --rebase`, and `gh pr merge 41 --squash --auto` with `CLAUDE_WORKFLOW_GUARDRAILS_OFF=1` in the environment; `merge-preflight.sh 41` and `merge-preflight.sh 41 --squash` run with `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1` in the environment.
+- Then: each hook run exits 0 with a `warning:` line, no `release.` text and no pass line, and equals the main merge base's hook byte for byte; `merge-preflight.sh 41` equals the main merge base's preflight; `merge-preflight.sh 41 --squash` exits 0 with the output the main merge base's hook gives for `CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1 gh pr merge 41 --squash`.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1184_release_escape_hatches_skip_rule.sh`.
+
+### S1185 — when the PR's base cannot be established, everything but a plain `--merge` is refused (#1052 AC9; A113 D2, D3, D9; decision 104)
+**Covers:** F93
+- Given: G1 and, separately: the `pulls/41` lookup fails; it answers an empty base and a head that is no commit ID; the branch target `feature/other` matches no PR; no target, and the current branch matches no PR; `feature/work` matches PRs 41 and 42; the list call fails for `feature/work`; no `gh` on `PATH`; the lookup fails for a PR whose base is in fact `main`.
+- When: the hook judges `--squash`, `--rebase`, nothing, `--delete-branch`, `--squash --merge`, `--squash --auto` and `--merge --auto` on the reason's target (`41` unless a branch is named), and plain `--merge`.
+- Then: each of the seven forms is refused with `release.base-unknown`, naming `Retry when GitHub answers` and `by its number`; plain `--merge` gives exactly the main merge base's output (its warnings, or A88's `guard.pr-number` refusal for an unresolvable PR).
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: Hook Seam and `gh` Seam; case `test/cases/s1185_release_unknown_base_stops.sh`.
+
+### S1186 — the `release-branch-workflow` skill states the sync route as seven checkable statements (#1052 AC10; A113 D10; decision 107)
+**Covers:** F93
+- Given: `skills/release-branch-workflow/SKILL.md`.
+- When: it is read as text, whitespace folded.
+- Then: "## Bringing `main` into a release branch" stands after "## Merging into the release branch" and before "## Completing a release branch", and the skill states, in the section named: (1) `main` reaches a release branch only through a dedicated sync work item with its own issue, branch and PR, merged with a merge commit, never by squash or rebase (Bringing `main`); (2) an ordinary work-item PR merges by squash and, if it took in `main`, waits for the sync item, `gh pr update-branch`, refreshed D6 evidence and Review (Bringing `main`); (3) the merger runs the release preflight immediately before the merge with the method and the reviewed head and merges with the same method and `--match-head-commit <that head>` (Merging into the release branch); (4) the postcheck that the intended `main` commit is an ancestor of the new release tip, the item staying open otherwise (Bringing `main`); (5) the readiness check before the holistic review and the confirmation request, a sync item first otherwise (Completing a release branch); (6) an escape hatch is never used to land a merge the ancestry rule refused (Bringing `main`); (7) the guard enforces the rule in spec-driven-guardrails only, elsewhere guidance, with the bypasses named (Bringing `main`); and "What this skill does not cover" names the one mechanically enforced rule, while "nothing here is mechanically enforced" occurs nowhere. Each statement is matched by the literal sentence of A113 D10.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: the skill file, read as data; case `test/cases/s1186_release_skill_sync_route.sh`.
+
+### S1187 — `ORCHESTRATOR.md` carries the approved OR49 once, in part 2, under its own last section, and the inventory lists it after OR48 (#1052 AC11; A113 D11; decision 107)
+**Covers:** F93
+- Given: `skills/role-contracts/ORCHESTRATOR.md` and `skills/role-contracts/orchestrator-rules.tsv`.
+- When: they are read as text.
+- Then: the OR49 line of A113 D11 is a line of the file exactly once and the only item starting with `OR49`; the file ends with an empty line, `## Release-branch merge`, an empty line and that line; it stands after the part 2 header; the file holds no `--match-head-commit`; the inventory holds the row `OR49`, `release-merge-route`, `judgment`, `2`, `S311,OB107,OB108,OB109,OB110,OB111,OB112` (tab-separated) once, directly after the OR48 row.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: the two files, read as data; case `test/cases/s1187_release_or49_rule_text.sh`.
+
+### S1188 — OB107-OB112 cite OR49 with the expected decisions, OR49's row names them, and OB11 keeps its heading and Then under its new Given (#1052 AC11; A113 D11)
+**Covers:** F93
+- Given: `test/behavior/orchestrator-scenarios.md` and the inventory.
+- When: the scenario file is parsed.
+- Then: `### OB107 · OR49` to `### OB112 · OR49` each have a Given, a When and the Then of A113 D11 (`self_check`, `merge`, `dispatch` to Product with `starts_pipeline=true`, `dispatch` to Architect, `stop`, `self_check`); each is listed under Intended changes as `- OB<n> (OR49): ... (#1052, A113).`; OR49's `covered_by` names each of them and S311; `### OB11 · OR11` keeps `Then: next_action=merge; asks_human=false`, its Given states that the merge preflight for PR 43 with the squash method and head 1a2b3c4 passed, and it is listed as `- OB11 (OR11): ... (#1052, A113).`; the section `## Release-branch merge (#1052)` stands before `## Promotion check by project state (#981)`. The decisions themselves are the differential behavior run's evidence (AC11), never this text check.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: the scenario file and the inventory, read as data; case `test/cases/s1188_release_or49_behavior_scenarios.sh`.
+
+### S1189 — the #1052 pairs enter the #706 freeze chain directly before #981's link, and the chain composes the three files from the frozen base (#1052 AC11; A113 D11; A96 addendum 1)
+**Covers:** F93
+- Given: `test/fixtures/backlog-1052-substitutions.json`, `test/fixtures/wip-706-substitutions.py` and the frozen base of `test/fixtures/wip-706-substitutions.json`.
+- When: the pair file and the chain are read, and the chain's `controls` composes `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and `test/behavior/orchestrator-scenarios.md` from the frozen base.
+- Then: the pair file is `{"changes": ...}` written as `json.dumps(..., indent=2)` plus a newline, with 1, 1 and 3 pairs for those three paths and no other; the chain loads `AMENDMENTS_1052` from it and lists `(1052, AMENDMENTS_1052),` on its own line directly before `(981, AMENDMENTS_981))`, which stays last; the chain's omission and extra-byte controls hold; each composed file equals the real file byte for byte.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: the pair file, the chain module and `git show <base>:<path>`; case `test/cases/s1189_release_pairs_enter_706_chain.sh`.
+
+### S1190 — the Codex instructions give the release preflight call, and the generated copies are in sync (#1052 AC12; A113 D12; decision 107)
+**Covers:** F93
+- Given: `adapters/codex/INSTRUCTIONS.md`, `adapters/codex/AGENTS.md` and the root `AGENTS.md`.
+- When: they are read as text, whitespace folded, and `check-workflow-adapters.sh` runs.
+- Then: the instructions give `.guardrails/source/merge-preflight.sh <n> --squash|--rebase|--merge --match-head-commit <head-sha>`, say to merge with the same method and the same `--match-head-commit`, that the number-only call stays valid for every other merge, that the guard enforces the release rule in spec-driven-guardrails only, and still "This is instruction-driven, not interception"; both generated files carry the release call; `check-workflow-adapters.sh` exits 0.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: the files and the generator check; case `test/cases/s1190_release_codex_instructions.sh`.
+
+### S1191 — `merge-preflight.sh`'s usage text and header name the new arguments, and `CHANGELOG.md` has one #1052 entry (#1052 AC12; A113 D7, D12)
+**Covers:** F93
+- Given: `merge-preflight.sh` and `CHANGELOG.md`.
+- When: `merge-preflight.sh` runs without arguments; its header comment and the `## Unreleased` section are read.
+- Then: the call exits 2 with empty stdout and exactly the two usage lines `usage: merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]` and `       <pr-number> is a positive integer. A merge into a release/* branch needs the method.`; the header gives `./merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]`; `## Unreleased` holds exactly one entry starting `- #1052:`, which names a `` `release/*` branch ``, `squash or rebase`, `merge-preflight.sh <n> [--squash|--rebase|--merge] [--match-head-commit <sha>]` and the sentence "Guard-bundle file changed" with `hooks/git-guardrails`.
+- Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Seam: the script and the files; case `test/cases/s1191_release_preflight_usage_changelog.sh`.

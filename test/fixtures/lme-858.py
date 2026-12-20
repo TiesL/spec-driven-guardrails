@@ -1392,7 +1392,7 @@ def s928():
           "no verifier next to the hook: exit %s, expected 2 with guard.verifier-missing: %s" % (h.rc, tail(h.err)))
     w = valid_world("s928-w-nopr")
     w.s["prs"]["7"]["head"]["ref"] = "another-branch"
-    h = hook(w, proj, cmd="gh pr merge")
+    h = hook(w, proj, cmd="gh pr merge --merge")  # #1052 (A113 D17): a plain --merge keeps A88's refusal
     check(h.rc == 2 and "guard.pr-number" in h.err,
           "the PR number cannot be resolved: exit %s, expected 2 with guard.pr-number: %s" % (h.rc, tail(h.err)))
     # a URL target names another repository's PR: its CI is judged there (or the merge is refused), never on

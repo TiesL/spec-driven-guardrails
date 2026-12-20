@@ -3792,8 +3792,6 @@ does not choose the lock design, which is the Architect's.
 
 ### F93 — A release merge keeps `main`'s ancestry: the guard refuses a squash or rebase that would drop it, and `main` reaches a release branch through a dedicated sync item (issue #1052)
 
-**Covered by:** pending (#1052)
-
 **Serves:** #1052 AC1-AC12; maintainer decisions 47 and 48 on #1017 (2026-12-11);
 maintainer decisions 104, 105 and 106 on #1052 (2026-12-15).
 **Status: PROPOSED, not built.** Items 5 and 6 and the escape-hatch clause of
