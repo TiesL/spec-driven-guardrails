@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# S1104 — the registry is every Pipeline log comment of the authenticated login (the orchestrator's and the cleanup session's, never an edit), a foreign author counts for nothing, and a resource the registry lacks is reported unrecorded with evidence and never due (#1065 AC5, AC6; A108 D1, addendum 1 M8)
+# S1104 — the registry is every Pipeline log comment of the authenticated login (the orchestrator's and the cleanup session's, never an edit), a foreign author counts for nothing, and a resource the registry lacks is reported unrecorded with evidence and never due; an old missing-path record is still read as history and the cleaner writes no new one as a success (#1065 AC5, AC6; A108 D1, addendum 1 M8, addendum 9 falsifier 80)
 # Covers: F90
 #
 # Green by design at the base head except the last assertion of the missing-record row (the evidence line is new).
-# The cleaner is the test adapter of the manager's duty (rr_cleaner in the fixture library); it only appends comments.
+# The cleaner is the test adapter of the manager's duty (rr_cleaner in the fixture library); it only appends comments, and (A108
+# addendum 9) it moves a due folder to the Trash with one `-s -v <physical source>` call and writes a receipt for it. Every arm that
+# concerns the login, the headings, the append-only rule, rule H and the missing-record rows is kept as it was. Added, green now by
+# construction of the harness: the two clones that the cleaner takes are moved (one call each, the receipt names the folder), and the
+# old `resource-removed: ... head=unknown report=missing` line is still recognised as history while the cleaner writes no new line of
+# that kind (a missing path is missing evidence, never a success).
 # Last (A108 addendum 3, rule G): a table of Pipeline log headings, held to the one answer of pipeline-log-fields.sh (a heading it reads, the
 # reporter reads; a registry line under a heading it does not read ends the run incomplete with a note), two controls that must not block a
 # run (no registry line; a role report next to the real log), and a follow-on item whose record sits under a `## Pipeline log` heading.
@@ -19,6 +24,7 @@ G="$RR_REAL_GIT"
 R="$TEST_REPO_ROOT"
 LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # the case-local temporary directory (AC8)
 [ -x "$RR_SCRIPT" ] || fail "S1104 — role-resources.sh is missing or not executable at the repository root"
+RR_CASE=S1104
 MGR=S-manager
 
 recline() { # issue path -> a record line, as the orchestrator writes it (owner: the cleaner's session)
@@ -51,16 +57,19 @@ case "$ev" in "evidence $m1 kind=clone group="*" reasons="*) ;; *) fail "S1104 �
 # --- a path removed by hand: the run is incomplete until a cleanup comment says so ---------------------------------------
 rm -r "$h1"
 rr_run --session "$MGR" --scan "$SCRATCH" 1403
-expect_result incomplete "S1104 a recorded path that is gone makes the report incomplete (the premise of the hand-removed line)"
+expect_result incomplete "S1104 a recorded path that is gone makes the report incomplete (a missing path is missing evidence, the premise of the old line)"
+expect_keep "$h1" unverifiable:git "S1104 a recorded clone that is gone and has no receipt is kept as missing evidence, never due"
 rr_cleanup_comment 1403 "$MGR" "resource-removed: path=$h1 head=unknown report=missing"
 rr_run --session "$MGR" --scan "$SCRATCH" 1403
-expect_result complete "S1104 a cleanup comment with head=unknown report=missing keeps the run complete"
+expect_result complete "S1104 an old cleanup comment with head=unknown report=missing is still recognised as history: the run is complete"
 expect_no_line "$h1" "S1104 and the hand-removed path has no verdict line"
 
 # --- the cleaner only appends: the comments it did not create are byte-identical afterwards -----------------------------
 sum_before="$(cksum "$FIX"/lines.* "$FIX"/foreign.* 2>/dev/null)"
 n_before="$(ls "$FIX" | grep -c '^comment\.')"
 : > "$FIX/witness.jsonl"
+rr_cap r1 "$r1" clone; rr_cap r2 "$r2" clone
+n0="$(rr_trash_n)"
 rr_cleaner "$MGR" 1401 1402
 sum_after="$(cksum "$FIX"/lines.* "$FIX"/foreign.* 2>/dev/null)"
 n_after="$(ls "$FIX" | grep -c '^comment\.')"
@@ -72,6 +81,11 @@ for q in "$r1" "$r2"; do
 done
 [ ! -e "$r1" ] && [ ! -e "$r2" ] || fail "S1104 — a registered clone is still there"
 [ -d "$f1" ] && [ -d "$m1" ] || fail "S1104 — the cleaner removed an unrecorded clone"
+[ "$(rr_calls_since "$n0" | LC_ALL=C sort)" = "$(printf '%s\n' "-s -v $src_r1" "-s -v $src_r2" | LC_ALL=C sort)" ] || fail "S1104 — the cleaner made other Trash calls than one -s -v <physical source> for each of the two registered clones: $(rr_calls_since "$n0" | tr '\n' '|')"
+rr_move_ok "$r1" "$id_r1" "$hd_r1" none "the clone of the first Pipeline log comment"
+rr_move_ok "$r2" "$id_r2" "$hd_r2" none "the clone of the second Pipeline log comment of the same login"
+rr_never_called "$f1" "a clone recorded in a comment of another login"; rr_never_called "$m1" "a clone without a record"
+[ "$(grep -h 'head=unknown' "$FIX"/comment.* | grep -c .)" = 1 ] || fail "S1104 — the cleaner wrote a missing-path success line (head=unknown) of its own: the only one allowed is the old record that this case planted"
 grep -q '^due ' <<<"$CLN_AFTER" && fail "S1104 — the report after the cleanup still has a due line: $(grep '^due ' <<<"$CLN_AFTER" | head -n 1)"
 grep -q '^result=complete$' <<<"$CLN_AFTER" || fail "S1104 — the report after the cleanup is not complete"
 # the cleanup comments, with their copied reports and keep lines, are read as nothing but their removed lines
