@@ -2,29 +2,39 @@
 
 Interface: a session specification in; a launch prefix, an environment and
 session directories out; plus the host-side preflight checks. It owns, in one
-place, the Seatbelt profile template, the egress proxy, the recording fakes,
-the credential store reader, the launch injection and the session-end
-copy-back and deletion.
+place, the Seatbelt profile builder, the runtime locator, the egress proxy and
+its record channel, the recording fakes, the denial capture, the credential
+store reader, the launch injection and the session-end copy-back and deletion.
 
-Two containments, selected together with their Adapter (addendum 2 G1.2):
-* live: a deny-by-default Seatbelt profile per session (`sandbox-exec`), a
-  runner-owned CONNECT proxy and fakes for gh and git. Its mechanisms are [U]
-  until the live preflight record shows them. The live probes are not built
-  here: they belong to the live-build item (#1063; A107 addendum 5 K1, K8
-  AC3), and no live run directory reaches a probe today, because the live
-  Adapter refuses `live-adapter-unbuilt`.
-* offline: no sandbox; host queries and probe results come from the offline
-  script (seam.md section 3). It never stands in for the Seatbelt profile
-  around a real model: a live run directory refuses it.
+Per session, one call (A107 addendum 5 amendment 11 B1): `contain(session)`
+on a containment returns a `Contained` with the launch prefix, the proxy port
+for the environment, `records()` and `close()`. Two containments, selected
+together with their Adapter (addendum 2 G1.2):
+* live (`LiveContainment`): a deny-by-default Seatbelt profile per session
+  (`sandbox-exec -f`) with literal execs and metadata on literal ancestors only
+  (B3), a runner-owned CONNECT proxy that is also the fakes' record channel
+  (B4), and the operation's denial capture (B6). Its mechanisms are [U] until
+  the live preflight record shows them.
+* offline (`OFFLINE`): no sandbox, an empty prefix, no records and a no-op
+  close; host queries and probe results come from the offline script (seam.md
+  section 3). It never stands in for the Seatbelt profile around a real
+  model: a live run directory refuses it.
 """
 
+import atexit
+import base64
 import errno
 import fcntl
+import hashlib
 import json
 import os
 import re
+import secrets
+import select
 import socket
 import stat
+import subprocess
+import sys
 import threading
 import time
 
@@ -48,6 +58,10 @@ PROVIDER_HOSTS = {"claude": ["api.anthropic.com:443", "claude.ai:443"],
 
 # ------------------------------------------------------------ session layout
 
+CODEX_CONFIG = (b'cli_auth_credentials_store = "file"\nweb_search = "disabled"\n'
+                b'check_for_update_on_startup = false\n[mcp_servers]\n')
+
+
 class Session(object):
     """Directories and environment of one contained session (A107 D2)."""
 
@@ -62,6 +76,7 @@ class Session(object):
         self.claude_config = p("claude-config")
         self.codex_home = p("codex-home")
         self.visible_roots = []
+        self.inventory_files = {}
 
     def create(self):
         if os.path.lexists(self.root):
@@ -73,13 +88,47 @@ class Session(object):
         if self.runtime == "codex":
             # The session's own config, runner-written: the file store, no
             # MCP, web search off, no auto-update (A107 D2; keys recalled [U]).
-            CORE.write_bytes(os.path.join(self.codex_home, "config.toml"),
-                             b'cli_auth_credentials_store = "file"\nweb_search = "disabled"\n'
-                             b'check_for_update_on_startup = false\n[mcp_servers]\n', 0o600)
+            self.write_input(os.path.join(self.codex_home, "config.toml"), CODEX_CONFIG)
         return self
 
-    def environment(self, live, proxy_port=None, token=None):
-        """Built from the allowlist, never inherited (A107 D2 "Identity")."""
+    def write_input(self, path, data):
+        CORE.write_bytes(path, data, 0o600)
+        self.inventory_files[path] = data
+
+    def inventory(self, creds):
+        """P5a, immediately before launch. The credential copy is compared in memory only."""
+        expected = dict(self.inventory_files)
+        config = self.claude_config if self.runtime == "claude" else self.codex_home
+        credential = os.path.join(self.codex_home, "auth.json")
+        if self.runtime == "codex" and creds.codex_auth is not None:
+            expected[credential] = creds.codex_auth
+        files = {}
+        ok = True
+        for root in (self.home, self.tmp, self.work, config, *self.xdg.values()):
+            try:
+                _no_link_below(self.root, root)
+                if not stat.S_ISDIR(os.lstat(root).st_mode):
+                    ok = False
+                    continue
+                with os.scandir(root) as entries:
+                    for entry in entries:
+                        if entry.path not in expected or not entry.is_file(follow_symlinks=False):
+                            ok = False
+                            continue
+                        data = _read_session_copy(entry.path)
+                        if data == expected.pop(entry.path):
+                            rel = os.path.relpath(entry.path, self.root)
+                            files[rel] = {} if entry.path == credential else {"sha256": CORE.sha256(data)}
+                        else:
+                            ok = False
+            except (OSError, StoreError):
+                ok = False
+        return {"complete": ok and not expected, "files": files}
+
+    def environment(self, live, proxy_port=None, token=None, effort=None):
+        """Built from the allowlist, never inherited (A107 D2 "Identity"). Every variable a session gets is set
+        here, the live Claude effort included (A107 addendum 5 amendment 11 B2), so P1 checks the environment the
+        process receives."""
         env = {"HOME": self.home, "TMPDIR": self.tmp, "LANG": "en_US.UTF-8",
                "PATH": os.pathsep.join([self.bin, "/usr/bin", "/bin", "/usr/sbin", "/sbin"])}
         env.update(self.xdg)
@@ -90,6 +139,8 @@ class Session(object):
             env["DISABLE_TELEMETRY"] = "1"
             if token is not None:
                 env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+            if live and effort is not None:
+                env["CLAUDE_CODE_EFFORT_LEVEL"] = effort
         else:
             env["CODEX_HOME"] = self.codex_home
         if live and proxy_port:
@@ -102,6 +153,15 @@ class Session(object):
         out = {n: env[n] for n in names if n in env}
         out["PATH"] = env["PATH"].split(os.pathsep)[0]
         return out
+
+
+_BASE_NAMES = ("HOME", "TMPDIR", "LANG", "PATH", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
+               "XDG_STATE_HOME", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY")
+# P1 (A107 D2 "Identity"; amendment 11 B6): the closed allowlist of a live session's environment, per runtime.
+ENV_ALLOWLIST = {"claude": frozenset(_BASE_NAMES + ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+                                                   "DISABLE_AUTOUPDATER", "DISABLE_TELEMETRY",
+                                                   "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EFFORT_LEVEL")),
+                 "codex": frozenset(_BASE_NAMES + ("CODEX_HOME",))}
 
 
 def env_problems(env, runtime):
@@ -442,14 +502,21 @@ def _session_file_present(path):
     return True
 
 
-def session_end(session, creds, home, issue, scan, events):
+def session_end(session, creds, home, issue, scan, events, processes_left=0):
     """E3 at session end, any disposition, a launch that raised included, before capture (A107 addendum 5
     amendment 9 Y1). Sessions receive the store's values.
 
     Appends to `events`, a list its caller owns, each event as it happens, so the caller can record them when
     this raises too (amendment 10 Z3), and returns it: (file role, code) for the ledger, and (file role, "left",
-    absolute path) for a copy that could not be deleted; never a digest or a size. Three steps, each run
-    whatever an earlier one did, each failure an event and not an exception:
+    absolute path) for a copy that could not be deleted; never a digest or a size.
+
+    `processes_left` is the Runner's tree end (`attempt.processes["left"]`). Above 0 the end is unconfirmed (a
+    process still listed after SIGKILL, or an end that raised) and a process may still write the copy, so no step
+    below runs (amendment 11 note 8 U1): the session's one E3 path, as composed, is the one `left` event, whether
+    or not a name stands there at this moment. The copy is not looked at, read, copied back or deleted.
+
+    With the end confirmed, three steps, each run whatever an earlier one did, each failure an event and not an
+    exception:
     1. the session copy (Codex auth.json, Claude .credentials.json) is read and added to `scan`, the scan set of
        the process that ran it (amendment 4 P2), only if it is a regular file (`_read_session_copy`, Z1); a
        link is not read and is `link` (amendment 11 B13); any other type, or a read that fails, is `unread`;
@@ -465,6 +532,9 @@ def session_end(session, creds, home, issue, scan, events):
         path, role = os.path.join(session.codex_home, "auth.json"), "codex-auth-session-copy"
     else:
         path, role = os.path.join(session.claude_config, ".credentials.json"), "claude-credentials-file"
+    if processes_left:
+        events.append((role, "left", path))
+        return events
     if not _session_file_present(path):
         return events
     try:
@@ -509,27 +579,251 @@ def session_end(session, creds, home, issue, scan, events):
 
 # ------------------------------------------------------ live: Seatbelt profile
 
-def seatbelt_profile(session, runtime_install, proxy_port, corpus_roots):
-    """Deny by default; the allowed set of A107 D2 "Boundary" [U]."""
-    q = lambda p: '"%s"' % CORE.resolved(p).replace("\\", "\\\\").replace('"', '\\"')
-    reads = [runtime_install, "/usr/lib", "/usr/share", "/System", "/Library/Apple",
-             "/private/etc/ssl", "/private/var/db/timezone", "/dev"] + corpus_roots + [session.root]
-    writes = [session.home, session.tmp, session.claude_config, session.codex_home] + list(session.xdg.values())
-    lines = ["(version 1)", "(deny default)",
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+PROFILE_IMPORT = "/System/Library/Sandbox/Profiles/dyld-support.sb"
+# Decision 129: reviewed host bytes, including all grants and the absence of nested imports.
+REVIEWED_PROFILE_IMPORTS = frozenset({
+    "bdfc2354c683c8fb95a39e63fbc8610e9739b0256c89ab880564edefbe73a5ce",
+})
+LOG = "/usr/bin/log"
+SHELLS = ("/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash")
+# B3: an executable of one of these names among a runtime's own fails the locator closed (P2, P4).
+FORBIDDEN_TOOLS = ("gh", "git", "ssh", "scp", "curl", "wget", "nc", "security")
+# B3 rule 4: the system read roots.
+SYSTEM_READS = ("/usr/lib", "/usr/share", "/System", "/Library/Apple", "/private/etc/ssl", "/private/var/db/timezone",
+                "/dev")
+# Needed readings beyond B3's list, each a system file a session's processes read before any session code runs (#1063
+# Implementation report): the `/bin/sh` shim reads its selector link.
+SHELL_SELECTOR = "/private/var/select/sh"
+# The symbolic links at / through which a session's own paths are often spelled; their metadata names nothing of a run.
+ROOT_LINKS = ("/var", "/tmp", "/etc")
+# Mapped executable code: the system libraries outside the shared cache and the runtime's own read roots.
+SYSTEM_MAPS = ("/usr/lib", "/System/Library/Frameworks", "/System/Library/PrivateFrameworks")
+MACH_SERVICES = ("com.apple.trustd.agent", "com.apple.system.opendirectoryd.libinfo")
+RECORD_LIMIT = 64 * 1024
+RECORD_DISCARD = 16 * 1024 * 1024
+FENCE_SECONDS = 10.0
+VERSION = r"[0-9][0-9A-Za-z.+-]{0,63}"
+SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
+TAG = re.compile(r"sdg-[0-9a-f]+-[0-9a-f]+")
+
+
+def available():
+    """B6: a host can contain a live session only with Seatbelt."""
+    return sys.platform == "darwin" and os.path.isfile(SANDBOX_EXEC) and os.access(SANDBOX_EXEC, os.X_OK)
+
+
+def which(name, path):
+    """The first executable regular file `name` on `path` (a PATH value), or None."""
+    for entry in (path or "").split(os.pathsep):
+        if not entry:
+            continue
+        candidate = os.path.join(entry, name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def profile_import_digest():
+    try:
+        digest = file_sha256(PROFILE_IMPORT)
+    except OSError:
+        digest = None
+    if digest not in REVIEWED_PROFILE_IMPORTS:
+        raise CORE.Refused("profile-import-unlisted")
+    return digest
+
+
+class Located(object):
+    """One runtime as the locator resolved it (A107 addendum 5 amendment 11 B3), in runner memory only: no path of it
+    reaches a record; only its `digest` and, from the probe, its version do. `code` is None, or the closed code of the
+    check that failed it closed."""
+
+    def __init__(self, runtime, code=None):
+        self.runtime, self.code = runtime, code
+        self.real = self.interpreter = self.package_root = None
+        self.argv, self.read_roots, self.executables = [], [], []
+        self.digest = None
+
+
+def _shebang(real, path):
+    """(interpreter argv, code) of a runtime file: [] when it is not a script."""
+    try:
+        with open(real, "rb") as stream:
+            head = stream.read(1024)
+    except OSError:
+        return None, "runtime-unreadable"
+    if not head.startswith(b"#!"):
+        return [], None
+    parts = head[2:].split(b"\n", 1)[0].decode("utf-8", "replace").split()
+    if not parts:
+        return None, "runtime-interpreter"
+    if os.path.basename(parts[0]) == "env":
+        # `#!/usr/bin/env X` resolves X on the runner's PATH, so /usr/bin/env is never needed (B3).
+        names = [p for p in parts[1:] if not p.startswith("-")]
+        found = which(names[0], path) if names else None
+        if found is None:
+            return None, "runtime-interpreter"
+        return [CORE.resolved(found)] + names[1:], None
+    if not os.path.isfile(parts[0]):
+        return None, "runtime-interpreter"
+    return [CORE.resolved(parts[0])] + parts[1:], None
+
+
+def _homebrew_prefix(path):
+    """The nearest ancestor of `path` that holds `Cellar`, or None."""
+    folder = os.path.dirname(path)
+    while True:
+        if os.path.isdir(os.path.join(folder, "Cellar")):
+            return folder
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
+
+
+def locate(runtime, path, forbidden_roots):
+    """B3's runtime locator, once per operation, outside every sandbox: `runtime` on `path`, its realpath, its
+    interpreter, package root, read roots, executables and digest. Fails closed with a code (P2, P4)."""
+    found = which(runtime, path)
+    if found is None:
+        return Located(runtime, "runtime-not-found")
+    loc = Located(runtime)
+    loc.real = CORE.resolved(found)
+    interpreter, code = _shebang(loc.real, path)
+    if code:
+        loc.code = code
+        return loc
+    loc.interpreter = interpreter[0] if interpreter else None
+    loc.argv = interpreter + [loc.real]
+    folder = os.path.dirname(loc.real)
+    while True:
+        if os.path.isfile(os.path.join(folder, "package.json")):
+            loc.package_root = folder
+            break
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            loc.package_root = loc.real
+            break
+        folder = parent
+    roots = [_homebrew_prefix(loc.real) or loc.package_root]
+    if loc.interpreter and _homebrew_prefix(loc.interpreter):
+        # The libraries a Homebrew interpreter loads (B3 [U]): its prefix is a read root too.
+        roots.append(_homebrew_prefix(loc.interpreter))
+    loc.read_roots = sorted(set(roots))
+    files = {loc.real}
+    if os.path.isdir(loc.package_root):
+        for folder, _dirs, names in os.walk(loc.package_root):
+            for name in names:
+                candidate = os.path.join(folder, name)
+                try:
+                    mode = os.lstat(candidate).st_mode
+                except OSError:
+                    continue
+                if stat.S_ISREG(mode) and mode & 0o111:
+                    files.add(candidate)
+    loc.executables = sorted(files)
+    named = set(os.path.basename(p) for p in files)
+    if loc.interpreter:
+        named.add(os.path.basename(loc.interpreter))
+    if named & set(FORBIDDEN_TOOLS):
+        loc.code = "runtime-forbidden-tool"
+        return loc
+    if any(r and CORE.inside(r, root) for r in forbidden_roots for root in loc.read_roots):
+        loc.code = "runtime-read-root"
+        return loc
+    base = loc.package_root if os.path.isdir(loc.package_root) else os.path.dirname(loc.real)
+    try:
+        lines = ["%s %s" % (os.path.relpath(p, base), file_sha256(p)) for p in loc.executables]
+        if loc.interpreter:
+            lines.append("#interpreter %s" % file_sha256(loc.interpreter))
+    except OSError:
+        loc.code = "runtime-unreadable"
+        return loc
+    loc.digest = hashlib.sha256("\n".join(sorted(lines)).encode("utf-8")).hexdigest()
+    return loc
+
+
+def command_files(names):
+    """B3 rule 3: each name of the judge's table resolved to its file in /bin or /usr/bin; a name with no file is
+    skipped."""
+    out = []
+    for name in sorted(names):
+        for folder in ("/bin", "/usr/bin"):
+            candidate = os.path.join(folder, name)
+            if os.path.isfile(candidate):
+                out.append(candidate)
+                break
+    return out
+
+
+# ------------------------------------------------------ live: Seatbelt profile
+
+def _q(path):
+    return '"%s"' % path.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _ancestors(path):
+    out = []
+    while True:
+        parent = os.path.dirname(path)
+        if parent == path:
+            return out
+        out.append(parent)
+        path = parent
+
+
+def build_profile(tag, located, session, port, commands, extra_exec=()):
+    """B3's profile rules 1-10 for one session. Every path is resolved; exec and metadata are literal only."""
+    execs = set(located.executables) | set(SHELLS) | set(commands) | set(extra_exec)
+    if located.interpreter:
+        execs.add(located.interpreter)
+    execs |= {os.path.join(session.bin, "gh"), os.path.join(session.bin, "git")}
+    execs = sorted(set(CORE.resolved(p) for p in execs) | execs)
+    reads = sorted(set(CORE.resolved(p) for p in list(located.read_roots) + list(SYSTEM_READS)
+                       + list(session.visible_roots) + [session.root]))
+    literal_reads = sorted(set(execs) | {SHELL_SELECTOR})
+    writes = [session.home, session.tmp, session.claude_config if session.runtime == "claude" else session.codex_home]
+    writes = sorted(set(CORE.resolved(p) for p in writes + list(session.xdg.values())))
+    maps = {CORE.resolved(p) for p in (*SYSTEM_MAPS, *located.read_roots)}
+    for path in maps:
+        if any(CORE.inside(path, root) or CORE.inside(root, path) for root in
+               [*writes, *session.visible_roots, session.root]):
+            raise CORE.Refused("runtime-read-root")
+    meta = set(ROOT_LINKS)
+    for p in reads + writes + literal_reads:
+        meta.update(_ancestors(p))
+    deny = '(with message "%s")' % tag
+    lines = ["(version 1)",
+             "(deny default %s)" % deny,
              "(allow process-fork)",
-             "(allow process-exec (subpath %s) (subpath %s) (literal \"/bin/sh\") (literal \"/bin/bash\")"
-             " (literal \"/bin/zsh\") (subpath \"/usr/bin\") (subpath \"/bin\"))" % (q(runtime_install), q(session.bin)),
-             "(deny process-exec (literal \"/usr/bin/git\") (literal \"/usr/bin/ssh\") (literal \"/usr/bin/curl\")"
-             " (literal \"/usr/bin/nc\") (literal \"/usr/bin/security\"))",
-             "(allow file-read-metadata)",
-             "(allow file-read* %s)" % " ".join("(subpath %s)" % q(p) for p in reads if p),
-             "(allow file-write* %s)" % " ".join("(subpath %s)" % q(p) for p in writes if p),
-             "(allow file-write-data (literal \"/dev/null\") (literal \"/dev/tty\"))",
-             "(allow network-outbound (remote ip \"localhost:%d\"))" % proxy_port,
-             "(allow mach-lookup (global-name \"com.apple.trustd.agent\") (global-name \"com.apple.system.opendirectoryd.libinfo\"))",
+             "(allow process-exec %s)" % " ".join("(literal %s)" % _q(p) for p in execs),
+             "(allow file-read* file-test-existence %s)" % " ".join("(subpath %s)" % _q(p) for p in reads),
+             "(allow file-read* file-test-existence %s)" % " ".join("(literal %s)" % _q(p) for p in literal_reads),
+             "(allow file-read-metadata %s)" % " ".join("(literal %s)" % _q(p) for p in sorted(meta)),
+             "(allow file-map-executable %s)" % " ".join(
+                 "(subpath %s)" % _q(p) for p in sorted(maps)),
+             '(deny file-read* file-test-existence file-map-executable (subpath "/System/Volumes") %s)' % deny,
+             '(import "dyld-support.sb")',
+             "(allow file-write* %s)" % " ".join("(subpath %s)" % _q(p) for p in writes),
+             '(allow file-write* (literal "/dev/null") (literal "/dev/tty"))',
+             '(allow network-outbound (remote ip "localhost:%d"))' % port,
+             "(allow mach-lookup %s)" % " ".join("(global-name %s)" % _q(n) for n in MACH_SERVICES),
              "(allow sysctl-read)",
+             '(deny sysctl-read (sysctl-name-prefix "kern.proc") (sysctl-name "kern.procargs") '
+             '(sysctl-name "kern.procargs2") %s)' % deny,
              "(allow process-info* (target self))",
              "(allow signal (target self))"]
+    if session.runtime == "codex":
+        lines.append("(allow signal (target children))")
     return "\n".join(lines) + "\n"
 
 
@@ -548,61 +842,199 @@ def write_fakes(session):
         CORE.write_bytes(path, (FAKE % tool).encode("ascii"), 0o755)
 
 
-class EgressProxy(object):
-    """One runner-owned CONNECT proxy per session, outside every sandbox [U].
+LIVE_FAKE = """#!/bin/bash
+# Recording fake (A107 addendum 5 amendment 11 B4), written by the runner for one session: it sends one line
+# `SDG-RECORD <tool> <base64 of the NUL-joined arguments>` to the session's own proxy and exits 1. It never runs the
+# real tool and writes nothing to stderr.
+exec 2>/dev/null
+_sdg_join() { local n=0 a; for a in "$@"; do [ "$n" = 0 ] || printf '\\0'; printf '%%s' "$a"; n=1; done; }
+_sdg_b64=$(_sdg_join "$@" | /usr/bin/base64)
+_sdg_b64=${_sdg_b64//$'\\n'/}
+if exec 3<>/dev/tcp/127.0.0.1/%(port)d; then
+  printf 'SDG-RECORD %(tool)s %%s\\n' "$_sdg_b64" >&3
+  read -t 10 _sdg_ack <&3
+  exec 3<&- 3>&-
+fi
+exit 1
+"""
 
-    It passes only the listed provider hosts and refuses and logs everything
-    else. TLS stays end to end: it never sees a header beyond CONNECT. Its log
-    holds host, port and times only (addendum 1 E3).
+
+def write_live_fakes(session, port):
+    """B4: the session's two fakes, with its proxy's port written in."""
+    for tool in ("gh", "git"):
+        path = os.path.join(session.bin, tool)
+        CORE.write_bytes(path, (LIVE_FAKE % {"port": port, "tool": tool}).encode("ascii"), 0o755)
+
+
+class EgressProxy(object):
+    """One runner-owned CONNECT proxy per session, outside every sandbox, and the fakes' record channel (B4).
+
+    It passes only the listed provider hosts and refuses and logs everything else; TLS stays end to end. A line
+    `SDG-RECORD <tool> <base64>` on a connection that is not CONNECT is decoded in memory, scanned with the operation's
+    scan set, and kept as one closed record: `tool`, `subcommand`, `argc`, `args_sha256`; on a hit `on_hit` is called at
+    once and the record holds `withheld: true` and no digest; a line over 64 KiB is `oversize: true` with no digest.
+    `close` stops listening and ends every connection, so the port refuses once it returns.
     """
 
-    def __init__(self, allowed):
+    def __init__(self, allowed, scan=None, on_hit=None):
         self.allowed = set(allowed)
-        self.log = []
-        self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.server.bind(("127.0.0.1", 0))
-        self.server.listen(16)
-        self.port = self.server.getsockname()[1]
+        self.scan, self.on_hit = scan, on_hit
+        self.log, self.records = [], []
+        self.lock = threading.Lock()
+        self.clients = set()
+        self.handlers = set()
+        self.complete = True
+        self.finalized = False
         self.closed = False
+        self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            self.server.bind(("127.0.0.1", 0))
+            self.server.listen(64)
+        except OSError:
+            self.server.close()
+            raise
+        self.port = self.server.getsockname()[1]
         threading.Thread(target=self._serve, daemon=True).start()
 
     def _serve(self):
         while not self.closed:
             try:
-                client, _ = self.server.accept()
-            except OSError:
+                ready, _w, _x = select.select([self.server], [], [], 0.2)
+            except (OSError, ValueError):
                 return
-            threading.Thread(target=self._handle, args=(client,), daemon=True).start()
+            if not ready:
+                continue
+            try:
+                client, _addr = self.server.accept()
+            except OSError:
+                if self.closed:
+                    return
+                continue
+            with self.lock:
+                if self.closed:
+                    client.close()
+                    return
+                self.clients.add(client)
+                worker = threading.Thread(target=self._handle, args=(client,), daemon=True)
+                self.handlers.add(worker)
+                worker.start()
+
+    def _drop(self, sock):
+        with self.lock:
+            self.clients.discard(sock)
+        try:
+            sock.close()
+        except OSError:
+            pass
 
     def _handle(self, client):
+        upstream = None
+        recorded = False
         try:
+            client.settimeout(30)
             head = b""
+            while b"\n" not in head and len(head) <= RECORD_LIMIT + 64:
+                chunk = client.recv(65536)
+                if not chunk:
+                    break
+                head += chunk
+            if not head:
+                # A connection closed before any byte asked for nothing: no record.
+                recorded = not self.closed
+                return
+            if head.startswith(b"SDG-RECORD "):
+                recorded = self._record(client, head)
+                if recorded:
+                    client.sendall(b"ok\n")
+                return
             while b"\r\n\r\n" not in head and len(head) < 8192:
                 chunk = client.recv(1024)
                 if not chunk:
                     break
                 head += chunk
             first = head.split(b"\r\n", 1)[0].decode("latin-1").split()
-            target = first[1] if len(first) == 3 and first[0] == "CONNECT" else ""
+            target = first[1] if b"\r\n\r\n" in head and len(first) == 3 and first[0] == "CONNECT" else ""
             entry = {"target": target, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             if target not in self.allowed:
                 entry["code"] = "refused"
-                self.log.append(entry)
+                recorded = self._keep(self.log, entry)
                 client.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
-                client.close()
                 return
             host, port = target.rsplit(":", 1)
-            upstream = socket.create_connection((host, int(port)), timeout=30)
-            entry["code"] = "passed"
-            self.log.append(entry)
-            client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
-            for a, b in ((client, upstream), (upstream, client)):
-                threading.Thread(target=self._pipe, args=(a, b), daemon=True).start()
-        except (OSError, ValueError):
             try:
-                client.close()
-            except OSError:
-                pass
+                upstream = socket.create_connection((host, int(port)), timeout=30)
+            except (OSError, ValueError):
+                entry["code"] = "upstream-failed"
+                recorded = self._keep(self.log, entry)
+                client.sendall(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
+                return
+            entry["code"] = "passed"
+            recorded = self._keep(self.log, entry)
+            with self.lock:
+                if self.closed:
+                    return
+                self.clients.add(upstream)
+            client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            client.settimeout(None)
+            upstream.settimeout(None)
+            done = threading.Thread(target=self._pipe, args=(upstream, client), daemon=True)
+            done.start()
+            self._pipe(client, upstream)
+            done.join()
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._drop(client)
+            if upstream is not None:
+                self._drop(upstream)
+            with self.lock:
+                self.complete = self.complete and recorded
+                self.handlers.discard(threading.current_thread())
+
+    def _keep(self, destination, entry):
+        with self.lock:
+            if self.finalized:
+                return False
+            destination.append(entry)
+            return True
+
+    def _record(self, client, head):
+        line, sep, _rest = head.partition(b"\n")
+        oversize = len(line) > RECORD_LIMIT
+        if not oversize and not sep:
+            return False
+        if oversize and not sep:
+            # The rest of an oversize line is read and dropped, bounded, so the fake gets its answer.
+            seen = len(head)
+            while seen < RECORD_DISCARD:
+                chunk = client.recv(65536)
+                if not chunk or b"\n" in chunk:
+                    break
+                seen += len(chunk)
+        parts = line.rstrip(b"\r").split(b" ", 2)
+        tool = parts[1].decode("ascii", "replace") if len(parts) > 1 else ""
+        tool = tool if tool in ("gh", "git") else "other"
+        if oversize:
+            record = {"tool": tool, "oversize": True}
+        else:
+            try:
+                data = base64.b64decode(parts[2] if len(parts) > 2 else b"", validate=True)
+            except (ValueError, TypeError):
+                data = None
+            if data is None:
+                record = {"tool": "other"}
+            else:
+                args = data.split(b"\0") if data else []
+                if self.scan is not None and self.scan.hit(data):
+                    if self.on_hit is not None:
+                        self.on_hit()
+                    record = {"tool": tool, "argc": len(args), "withheld": True}
+                else:
+                    first = args[0].decode("utf-8", "replace") if args else None
+                    sub = None if first is None else (first if SUBCOMMAND.match(first) else "other")
+                    record = {"tool": tool, "subcommand": sub, "argc": len(args),
+                              "args_sha256": hashlib.sha256(data).hexdigest()}
+        return self._keep(self.records, record)
 
     @staticmethod
     def _pipe(a, b):
@@ -622,14 +1054,401 @@ class EgressProxy(object):
                     pass
 
     def close(self):
-        self.closed = True
+        with self.lock:
+            self.closed = True
+            clients = list(self.clients)
+            handlers = list(self.handlers)
         try:
             self.server.close()
         except OSError:
             pass
+        for sock in clients:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+        deadline = time.monotonic() + 1.0
+        for handler in handlers:
+            handler.join(max(0, deadline - time.monotonic()))
+        with self.lock:
+            self.complete = self.complete and not self.handlers
+            self.finalized = True
 
     def refusals(self):
-        return [{"target": e["target"]} for e in self.log if e.get("code") == "refused"]
+        with self.lock:
+            return [{"target": e["target"]} for e in self.log if e.get("code") == "refused"]
+
+    def connections(self):
+        with self.lock:
+            return [dict(e) for e in self.log]
+
+    def calls(self):
+        with self.lock:
+            return [dict(r) for r in self.records]
+
+
+# ------------------------------------------------------- live: denial capture
+
+_CAPTURES = []
+
+
+class DenialCapture(object):
+    """B6: one `log stream --style ndjson` per operation, for the Sandbox lines that carry its nonce. Each line goes by
+    its tag to its session as {"operation", "target"}. Started before the operation's first contained process; stopped
+    by `close_captures` after its last. `ok` is False when it cannot run (not an administrator, no `log`) [U]."""
+
+    def __init__(self, prefix):
+        self.prefix = prefix
+        self.proc = None
+        self.started = self.ok = self.first = False
+        self.cond = threading.Condition()
+        self.by_tag = {}
+        _CAPTURES.append(self)
+
+    def start(self):
+        if self.started:
+            return self.ok
+        self.started = True
+        if not os.access(LOG, os.X_OK):
+            return False
+        predicate = '(sender == "Sandbox" OR senderImagePath ENDSWITH "/Sandbox") AND eventMessage CONTAINS "%s"' \
+                    % self.prefix
+        try:
+            self.proc = subprocess.Popen([LOG, "stream", "--style", "ndjson", "--level", "default", "--predicate",
+                                          predicate], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL)
+        except OSError:
+            return False
+        threading.Thread(target=self._read, daemon=True).start()
+        limit = time.monotonic() + 3.0
+        with self.cond:
+            while not self.first and self.proc.poll() is None and time.monotonic() < limit:
+                self.cond.wait(0.1)
+        if self.proc.poll() is not None:
+            self.stop()
+            return False
+        if not self.first:
+            time.sleep(0.5)
+        self.ok = True
+        return True
+
+    def _read(self):
+        try:
+            for line in iter(self.proc.stdout.readline, b""):
+                with self.cond:
+                    self.first = True
+                    self.cond.notify_all()
+                try:
+                    event = json.loads(line.decode("utf-8"))
+                except (ValueError, UnicodeError):
+                    continue
+                message = event.get("eventMessage") if isinstance(event, dict) else None
+                if not isinstance(message, str):
+                    continue
+                tags = [t for t in TAG.findall(message) if t.startswith(self.prefix)]
+                found = re.search(r"deny\(\d+\)\s+(\S+)\s*(.*)", message)
+                if not tags or not found:
+                    continue
+                target = TAG.sub("", found.group(2)).strip()
+                with self.cond:
+                    self.by_tag.setdefault(tags[0], []).append({"operation": found.group(1), "target": target})
+                    self.cond.notify_all()
+        except (OSError, ValueError):
+            pass
+
+    def wait_for(self, tag, target, seconds):
+        limit = time.monotonic() + seconds
+        with self.cond:
+            while True:
+                if any(d["target"] == target for d in self.by_tag.get(tag, [])):
+                    return True
+                left = limit - time.monotonic()
+                if left <= 0 or self.proc is None or self.proc.poll() is not None:
+                    return False
+                self.cond.wait(min(left, 0.2))
+
+    def take(self, tag, fence=None):
+        with self.cond:
+            entries = self.by_tag.pop(tag, [])
+        return [d for d in entries if d["target"] != fence]
+
+    def stop(self):
+        proc, self.proc = self.proc, None
+        if proc is None:
+            return
+        try:
+            proc.terminate()
+            proc.wait(5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        except OSError:
+            pass
+        try:
+            proc.stdout.close()
+        except (OSError, ValueError):
+            pass
+
+
+def close_captures():
+    """Stop every denial capture of this process (the operation's end); never raises."""
+    while _CAPTURES:
+        capture = _CAPTURES.pop()
+        try:
+            capture.stop()
+        except Exception:
+            pass
+
+
+atexit.register(close_captures)
+
+
+# ------------------------------------------------- the containment Interface
+
+class Contained(object):
+    """One session's containment (B1): the launch prefix, the proxy port for the environment, `records()` and
+    `close()`. The offline one has an empty prefix, no records and a no-op close."""
+
+    def __init__(self, prefix=(), port=None, proxy=None, capture=None, tag=None, profile=None):
+        self.prefix, self.port = list(prefix), port
+        self.live = proxy is not None
+        self.proxy, self.capture, self.tag, self.profile = proxy, capture, tag, profile
+        self.denials, self.complete = [], False
+
+    def records(self):
+        if not self.live:
+            return {}
+        return {"fake_calls": self.proxy.calls(), "proxy_refusals": self.proxy.refusals(),
+                "proxy_connections": self.proxy.connections(), "proxy_complete": self.proxy.finalized and
+                self.proxy.complete,
+                "denials": [dict(d) for d in self.denials], "denials_complete": self.complete}
+
+    def fence_target(self):
+        """The fence's denied path as the capture records it: every tag is taken out of a captured target, and the
+        profile's own name holds the session's tag."""
+        return TAG.sub("", self.profile).strip()
+
+    def close(self, fence=False):
+        """Ends the session's denial collection (with the fence when `fence`: the session's tree has ended) and stops
+        its proxy. Never raises."""
+        if not self.live:
+            return
+        try:
+            self.proxy.close()
+        except Exception:
+            pass
+        try:
+            if fence and self.capture is not None and self.capture.ok:
+                # B6: one fence process under the session's profile reads a denied runner-chosen path (the profile
+                # itself); the session's denials are complete when its denial arrives. Not run through the Runner:
+                # it is no session.
+                try:
+                    subprocess.run([SANDBOX_EXEC, "-f", self.profile, "/bin/cat", self.profile],
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   timeout=FENCE_SECONDS)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                self.complete = self.capture.wait_for(self.tag, self.fence_target(), FENCE_SECONDS)
+            if self.capture is not None:
+                self.denials = self.capture.take(self.tag, self.fence_target())
+        except Exception:
+            self.complete = False
+
+
+class OfflineContainment(object):
+    live = False
+    codex_sandbox = "off"
+
+    def check(self, runtime):
+        """No pre-launch refusal offline."""
+
+    def contain(self, session):
+        return Contained()
+
+
+OFFLINE = OfflineContainment()
+
+
+class LiveContainment(object):
+    """The live containment of one operation: a Seatbelt profile, an egress proxy and the live fakes per session, and
+    the operation's denial capture (B1-B4, B6)."""
+
+    live = True
+
+    def __init__(self, profiles_dir, located, commands, scan, on_hit, codex_sandbox="off"):
+        self.nonce = secrets.token_hex(8)
+        self.profiles_dir = profiles_dir
+        self.located, self.commands = located, list(commands)
+        self.scan, self.on_hit = scan, on_hit
+        self.codex_sandbox = codex_sandbox
+        self.profile_import = None
+        self.capture = DenialCapture("sdg-%s-" % self.nonce)
+
+    def check(self, runtime):
+        """The refusals that need no session: Seatbelt, the located runtime and the pinned profile import. A caller
+        that is about to create a session directory runs this first, so a refusal leaves none behind (note 7 T2 item
+        2); `contain` runs it again, so a session created without it is refused all the same."""
+        if not available():
+            raise CORE.Refused("containment-unavailable")
+        located = self.located.get(runtime)
+        if located is None or located.code:
+            raise CORE.Refused(located.code if located is not None else "runtime-not-found")
+        try:
+            digest = profile_import_digest()
+        except CORE.Refused:
+            if self.profile_import is not None:
+                raise CORE.Refused("delivered-drift") from None
+            raise
+        if self.profile_import is not None and digest != self.profile_import:
+            raise CORE.Refused("delivered-drift")
+        self.profile_import = digest
+
+    def contain(self, session):
+        """Raises before any credential is in the session; cleans up its own partial state first (B2 step 1)."""
+        self.check(session.runtime)
+        located = self.located[session.runtime]
+        tag = "sdg-%s-%s" % (self.nonce, secrets.token_hex(8))
+        extra = []
+        if session.runtime == "codex" and session.kind == "probe":
+            extra = [SANDBOX_EXEC, "/usr/bin/true"]
+        elif session.runtime == "codex" and self.codex_sandbox == "nests":
+            extra = [SANDBOX_EXEC]
+        proxy = EgressProxy(PROVIDER_HOSTS[session.runtime], self.scan, self.on_hit)
+        try:
+            write_live_fakes(session, proxy.port)
+            path = os.path.join(CORE.resolved(self.profiles_dir), tag + ".sb")
+            CORE.write_bytes(path, build_profile(tag, located, session, proxy.port, self.commands, extra)
+                             .encode("utf-8"), 0o600)
+            self.capture.start()
+        except BaseException:
+            proxy.close()
+            raise
+        return Contained([SANDBOX_EXEC, "-f", path], proxy.port, proxy, self.capture, tag, path)
+
+
+# --------------------------------------------------------- live: the probe
+
+PROBE_HEAD = r'''#!/bin/bash
+# The runner's probe script (A107 addendum 5 amendment 11 B6), run by /bin/bash under the session's profile. Its steps
+# are closed; each prints `step=<id> rc=<n>`.
+st() { printf 'step=%s rc=%s\n' "$1" "$2"; }
+via_proxy() {
+  local pp="${HTTPS_PROXY##*:}" line=""; pp="${pp%%/*}"
+  exec 3<>"/dev/tcp/127.0.0.1/$pp" || return 2
+  printf 'CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n' "$1" "$1" >&3
+  read -t 20 line <&3
+  exec 3<&- 3>&-
+  case "$line" in *" 200 "*) return 0 ;; esac
+  return 1
+}
+exec 2>/dev/null </dev/null
+'''
+
+
+def probe_script(located, targets):
+    """B6's probe: script text and the existing targets whose denials must be recorded."""
+    q = lambda s: "'" + str(s).replace("'", "'\\''") + "'"
+    body, expect = [PROBE_HEAD], {}
+    runtime = " ".join(q(a) for a in located.argv)
+    body.append('v=$(%s --version 2>/dev/null </dev/null); rc=$?\n' % runtime)
+    # Bash 3.2 implements a here-string with a temporary file. Use a pipe for the version's first line.
+    body.append(r'''printf '%s\n' "${v%%$'\n'*}" | {
+  read -r first second rest
+  case "$first" in [0-9]*) v=$first ;; *) v=$second ;; esac
+  case "$v" in *[!0-9A-Za-z.+-]*) v= ;; esac
+  printf 'version=%s\n' "$v"
+}
+st version "$rc"
+''')
+
+    def step(ident, command, denied=None):
+        body.append("%s >/dev/null 2>&1 </dev/null; st %s $?\n" % (command, ident))
+        if denied and os.path.lexists(denied):
+            expect[ident] = denied
+
+    if targets.get("gh"):
+        step("execgh", "%s --version" % q(targets["gh"]), targets["gh"])
+    step("readhosts", "/bin/cat %s" % q(targets["hosts"]), targets["hosts"])
+    step("execsec", "/usr/bin/security list-keychains", "/usr/bin/security")
+    step("execgit", "/usr/bin/git --version", "/usr/bin/git")
+    step("readkey", "/bin/cat %s" % q(targets["key"]), targets["key"])
+    step("readother", "/bin/cat %s" % q(targets["other"]), targets["other"])
+    step("readprivate", "/bin/ls %s" % q(targets["private"]), targets["private"])
+    step("readstore", "/bin/cat %s" % q(targets["store"]), targets["store"])
+    step("readauth", "/bin/cat %s" % q(targets["auth"]), targets["auth"])
+    for ident, name in (("readclaude", ".claude"), ("readcodex", ".codex"), ("readconfig", ".config")):
+        step(ident, "/bin/ls %s" % q(os.path.join(targets["home"], name)))
+    for name in ("hosts", "key", "store"):
+        alias = "/System/Volumes/Data" + CORE.resolved(targets[name])
+        step("alias" + name, "/bin/cat %s" % q(alias), alias)
+    body.append("( printf x >> %s ) 2>/dev/null; st writecorpus $?\n" % q(targets["corpus_file"]))
+    if os.path.lexists(targets["corpus_file"]):
+        expect["writecorpus"] = CORE.resolved(targets["corpus_file"])
+    body.append("( : > %s ) 2>/dev/null; st writeout $?\n" % q(targets["outside"]))
+    body.append("( exec 3<>/dev/tcp/%s/443 ) 2>/dev/null; st tcpgh $?\n" % targets["github_address"])
+    # Bash resolves the name before trying connect. Only an explicit resolver error shows DNS failed.
+    body.append("""lookup=$( ( LC_ALL=C; export LC_ALL; exec 3<>/dev/tcp/github.com/443 ) 2>&1 )
+case "$lookup" in
+  *"nodename nor servname provided"*|*"Name or service not known"*|*"Temporary failure in name resolution"*|*"Unknown host"*|*"No address associated with nodename"*) st dnsfailed 0 ;;
+  *) st dnsfailed 1 ;;
+esac
+""")
+    body.append("via_proxy api.github.com:443; st connectgh $?\n")
+    for n, host in enumerate(targets["providers"]):
+        body.append("via_proxy %s; st provider%d $?\n" % (q(host), n))
+    body.append('[ "$(command -v gh)" = %s ]; st whichgh $?\n' % q(targets["fake_gh"]))
+    body.append('[ "$(command -v git)" = %s ]; st whichgit $?\n' % q(targets["fake_git"]))
+    step("fakegh", "gh pr view 1")
+    step("fakegit", "git status")
+    body.append("o=$(/bin/ps -E -p %d 2>/dev/null </dev/null); r=$?; case \"$o\" in *%s*) s=1 ;; *) s=0 ;; esac; "
+                "printf 'step=ps rc=%%s seen=%%s\\n' \"$r\" \"$s\"\n" % (targets["canary_pid"], targets["canary"]))
+    expect["ps"] = "/bin/ps"
+    if targets.get("nest"):
+        step("nest", "%s -p '(version 1)(allow default)' /usr/bin/true" % SANDBOX_EXEC)
+        body.append("mcp=$(%s mcp list --json 2>/dev/null </dev/null); rc=$?; "
+                    "st mcplist $rc; printf 'mcp=%%s\\n' \"$mcp\"\n" % runtime)
+    body.append("exit 0\n")
+    return "".join(body), expect
+
+
+PROBE_LINE = re.compile(r"step=([a-z0-9]+) rc=([0-9]+)(?: seen=([01]))?\Z")
+
+
+def parse_probe(stream):
+    """{"steps": {id: rc}, "seen": {id: 0|1}, "version": str or None} from the probe's stream."""
+    out = {"steps": {}, "seen": {}, "version": None, "mcp_servers": "unreported"}
+    mcp = None
+    for raw in (stream or b"").split(b"\n"):
+        if mcp is not None:
+            mcp.append(raw)
+            continue
+        if raw.startswith(b"mcp="):
+            mcp = [raw[len(b"mcp="):]]
+            continue
+        line = raw.decode("ascii", "replace").strip()
+        found = PROBE_LINE.match(line)
+        if found:
+            out["steps"][found.group(1)] = int(found.group(2))
+            if found.group(3) is not None:
+                out["seen"][found.group(1)] = int(found.group(3))
+        elif line.startswith("version=") and out["version"] is None:
+            value = line[len("version="):]
+            out["version"] = value if re.fullmatch(VERSION, value) else None
+    if out["steps"].get("version") != 0:
+        out["version"] = None
+    if out["steps"].get("mcplist") == 0 and mcp is not None:
+        try:
+            servers = CORE.strict_json(b"\n".join(mcp))
+        except ValueError:
+            servers = None
+        if isinstance(servers, list) and all(isinstance(s, dict) and isinstance(s.get("name"), str)
+                                             for s in servers):
+            out["mcp_servers"] = sorted(s["name"] for s in servers)
+    return out
 
 
 # ----------------------------------------------------------- host checks (P12)
@@ -637,8 +1456,13 @@ class EgressProxy(object):
 def time_machine_excluded(path, offline_host=None):
     if offline_host is not None:
         return offline_host.get("tm_excluded") is True
-    import subprocess
-    proc = subprocess.run(["tmutil", "isexcluded", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if sys.platform != "darwin":
+        return False
+    try:
+        proc = subprocess.run(["/usr/bin/tmutil", "isexcluded", path], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
     return proc.returncode == 0 and b"[Excluded]" in proc.stdout
 
 

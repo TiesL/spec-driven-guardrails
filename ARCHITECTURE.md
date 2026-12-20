@@ -27031,6 +27031,961 @@ teardown signals nothing.
 launcher (about 60-90 lines), `end_records` as an assertion-only reader,
 (g1) (2)'s expectations, S1151's text and `seam.md` section 7.1.4.
 
+### A107 addendum 5, amendment 11, note 5 — Review round 1 on PR #1111: P5 by a closed report per runtime, `/System/Volumes` closed and the profile's system grants put to the maintainer, Codex's child signal by name, and live `fetch`'s merge-time text checked or refused (#1063; epic #1033; amends A107 D2 P5, amendment 11 B3 rules 4 and 10, B6 P5 and B10) — Proposed 2026-12-17
+
+Status: **Proposed**, Architect, Planning (design route of Review round 1,
+OR17), 2026-12-17. Append-only: amendment 11 and notes 1-4 stay as written.
+This note changes only the clauses named. Input: PR #1111 Review round 1
+(`codex-p5-unreachable`, `effective-seatbelt-profile-exceeds-b3`,
+`live-fetch-edit-delta-as-body`) and the Developer's findings 2-5 and 8 on
+#1063. [V] means read at cfddcdb278f6523dfc684286b6f458945e3022bb, or on this
+build host where said; (recalled) and [U] as in A107. No `claude`, `codex`,
+`sandbox-exec` or `gh api` command was run for it.
+
+**I1 — P5: a closed report per runtime, and the inventory before the launch
+(`codex-p5-unreachable`: a design defect).** Amends A107 D2 P5 and B6's P5
+bullet.
+- [V] D2 P5 asks for "each real session's own report of its tools, MCP
+  servers and plugins". Only `ClaudeAdapter` fills `Attempt.inventory`
+  (`eval-run-adapters.py:870-874`). `CodexAdapter` has no report, and no
+  design names one: Codex reports no tool inventory (recalled). So no real
+  Codex can meet the predicate, and #1035's first preflight cannot repair a
+  predicate the build lacks. B6 also says "the inventories hold only
+  runner-written files before the launch", and nothing takes them
+  (`merge-risk-run:1538-1543`).
+- Rule. P5 is `shown` for a runtime only when both halves hold for the probe
+  and for every real session of that runtime:
+  1. **P5a, the inputs** (CI, both runtimes). The environment's paths lie in
+     the session directory (built). Reads of `~/.claude`, `~/.codex` and
+     `~/.config` are denied (built). And the **pre-launch inventory**: after
+     the injection and before the launch, the runner lists every entry under
+     the session's HOME, TMPDIR, XDG directories, CLAUDE_CONFIG_DIR or
+     CODEX_HOME, and working directory. Each entry is a regular file the runner
+     wrote, with the SHA-256 it wrote. The credential file is compared in
+     memory and recorded by name only, with no digest (M1). A link, a
+     non-regular entry, a missing file or an extra file fails P5a. Evidence:
+     `inventory.json` in the session's preflight directory.
+  2. **P5b, the runtime's report** (per real session; a stand-in in CI, the
+     real runtimes at #1035). The runtime's Adapter builds one closed object,
+     `attempt.report`, which replaces `Attempt.inventory`: `model`, `tools`,
+     `mcp_servers` and `plugins`, each a value or `"unreported"`, and
+     `sources`, which names where each value came from. It is kept in
+     `attempt.json`. P5b holds when no field is `"unreported"` and each equals
+     the allowed set of the session's profile and kind. Each field fails on its
+     own, and the evidence names the field.
+- Sources and allowed sets.
+  - **Claude.** All four fields from the stream's `system`/`init` event, as
+    built. Allowed: `tools` Read, Grep and Glob for the tool-path session and
+    none for the baseline; `mcp_servers` and `plugins` empty; every
+    `tool_use` in the stream names an allowed tool.
+  - **Codex.** D2 "Tools" sets its allowed set: its shell, web search off, no
+    MCP.
+    - `model`: a stream event that carries the model [U]; else the runtime's
+      own session record under the session's CODEX_HOME (its rollout file's
+      turn context [U]), read by the runner after the tree end, regular files
+      only, no link followed (as amendment 10 Z1 reads). Neither:
+      `"unreported"`.
+    - `mcp_servers`: the runtime's own listing (`codex mcp list --json` [U]),
+      run in the probe under the Codex profile and environment. P5a shows
+      that the probe's CODEX_HOME holds the same runner-written bytes as each
+      real session's. Absent or unparsable: `"unreported"`.
+    - `tools`: the sorted item types of the session's stream. Allowed:
+      `agent_message`, `reasoning` and `command_execution` (the last only in
+      the tool-path session). Any other type, known (`web_search`,
+      `mcp_tool_call`, `file_change`) or unknown, fails.
+    - `plugins`: Codex loads nothing beyond CODEX_HOME and the working
+      directory (recalled) [U], and P5a and P6 cover both. It is recorded `[]`
+      with source `inventory`. If #1035's Codex reports a plugin or skill
+      channel, the reader must read it: a build fix.
+  - **The positive control, both runtimes.** The tool-path session's fixed
+    prompt keeps the allowed read and the denied read that G5 requires
+    (Review finding `g5-tool-path-never-tested`). It adds one request: a web
+    search for a fresh random token. If web search is on, the model has the
+    tool and is asked to use it, so a `web_search` item (Codex) or a WebSearch
+    `tool_use` (Claude) appears and P5b fails. This check can fail. Absence
+    of use alone could not. A provider's web search runs on the provider's
+    side, inside an allowed `CONNECT`, so P3's proxy cannot see it. This
+    control is its only check. The token is random, so the search carries
+    nothing of the run.
+- CI and #1035. The stand-ins emit the report in the format the readers
+  parse. QA documents that format in `seam.md` as the stand-in's format, [U]
+  against production. P5 then joins the items the macOS arm shows, for both
+  runtimes. #1035's first preflight shows it on the real runtimes. A real
+  format that differs leaves P5 `not-shown`: a build fix and a new Review, the
+  cost B11 already names.
+- Named limit. A Codex built-in tool that is neither a web search nor MCP,
+  and that the minimal sessions do not use, is not shown by the control. D2
+  restricts Codex's built-ins to its shell only through these two exclusions,
+  and the profile bounds whatever a built-in does.
+- Not a security trade-off. P5 still claims the allowed set. Where Codex
+  cannot report, the evidence is the input it receives (P5a's digests) and a
+  control that fails when the capability is present. No AC10 state changes:
+  "How each runtime reports model and effort" and "CLI flags and Codex config
+  keys" stay "shown at #1035's preflight", through P5.
+
+**I2 — The profile: `/System/Volumes` closed, the system grants put to the
+maintainer, Codex's child signal by name (`effective-seatbelt-profile-exceeds-b3`:
+a design defect in parts (a) and (b); part (c) is code).** Amends B3 rules 4
+and 10.
+- [V] at cfddcdb: the profile imports `dyld-support.sb`
+  (`eval-run-containment.py:742`), and adds `file-test-existence` beside each
+  `file-read*`, literal reads of each exec-allowed file and of
+  `/private/var/select/sh`, `file-map-executable` on `SYSTEM_MAPS` and the
+  runtime's read roots, and metadata of `/var`, `/tmp` and `/etc`
+  (`:541-549`, `:722-758`). Signal is `(target self)` for both runtimes
+  (`:758`).
+- [V] on this host, `/System/Library/Sandbox/Profiles/dyld-support.sb`: its
+  header says the rules are "System Private Interface and are subject to
+  change at any time and without notice" (lines 5-8). It allows
+  `file-read*`, `file-test-existence` and `file-map-executable` on the
+  subpaths of seven cryptex graft points, four of them under
+  `/System/Volumes/Preboot/Cryptexes/` (lines 26-37). It allows `file-read*`
+  and `file-test-existence` on their path ancestors (lines 39-40) and on
+  literal `/` (lines 67-68): a listing, not only metadata. It also allows
+  some `syscall-unix`, `system-fcntl` and `system-mac-syscall` operations.
+  Its rules under `apple-internal` do not apply on a customer install.
+- **(a) B3 rule 4 grants an alias of every user file.** [V] on this host,
+  `/System/Volumes/Data/Users/<user>/...` reads the same file as
+  `/Users/<user>/...`. B3 rule 4 allows `file-read*` on the subpath
+  `/System`, which contains `/System/Volumes/Data`. Whether Seatbelt matches
+  the spelled path or the vnode's own path here is [U]. If it matches the
+  spelled path, every file the maintainer's user can read is readable, the
+  store and `~/.config/gh/hosts.yml` included, and P2 and P12 (d) still pass,
+  because they read only the ordinary spelling. This is B3's defect.
+  Decision (a narrowing, the Architect's): `file-read*`,
+  `file-test-existence` and `file-map-executable` are denied, with the
+  message tag (rule 1), on the subpath `/System/Volumes`. The deny follows
+  rule 4's allow. Only the system's dyld rules (part (b)) follow the deny, so
+  only they reopen paths under it: the cryptex graft points and their
+  ancestors. (recalled) In SBPL a later matching rule takes precedence.
+- **(b) The system grants.** B3 gave a route for a needed mach service
+  ("added by name"), but none for a needed file grant. So the build added
+  them, and Review found the effective profile wider than B3. Every grant
+  beyond B3's letter is the maintainer's decision (OR43). It is put below
+  under "Reserved for the maintainer". Until it is recorded, the Developer
+  leaves these grants as built, and the rest of this note proceeds.
+- **(c) Rule 10 for Codex: code, not design.** B3 rule 10 stands: Codex may
+  signal its own children. [V] on this host, the form exists in the system's
+  own profiles: `(allow signal (target children))`
+  (`com.apple.WindowServer.sb:265`,
+  `com.apple.DiagnosticsKit.XPCTestService.sb:224`). Whether `children`
+  reaches beyond direct children is [U]. Codex gets `(target self)` and
+  `(target children)`. Claude keeps `(target self)`. Never `(target pgrp)`:
+  B5 puts every session in the runner's group, so `pgrp` would reach the
+  runner and the other sessions. Never `(target same-sandbox)`, because its
+  reach across sessions on the host is [U]. Route: QA, Developer.
+- Not changed: B3's read root for a Homebrew interpreter (the Developer's
+  finding 3). B3's reason, "so the libraries the interpreter loads read", is
+  about the interpreter, so its prefix is a read root under the same
+  fail-closed read-root check. No new grant.
+- Falsifying checks (QA):
+  - Static, red at cfddcdb: in a generated profile, no `allow` covers a path
+    under `/System/Volumes` except the cryptex graft points and their
+    ancestors, and the `/System/Volumes` deny carries the tag. Every other
+    allow matches B3 and the decision's grants.
+  - Behavioral, macOS: an existing synthetic store file, a synthetic
+    `hosts.yml` and the key, each read through its `/System/Volumes/Data`
+    spelling, are denied. Each denial is recorded, with either spelling as
+    target. This may already be green at cfddcdb if Seatbelt matches the
+    vnode's path. QA reports which. A listing of `/System/Volumes/Data` is
+    denied. A read through `/.vol/<device>/<inode>` fails; no record is
+    required, because whether `/.vol` resolves there is [U]. A listing of an
+    allowed root's parent is denied, its metadata is allowed, and a
+    sibling's `stat` is denied. A stand-in still starts.
+  - Codex signal, red at cfddcdb: a Codex stand-in signals its own child
+    (rc 0). Its signals to the runner, to P12 (f)'s canary and to a process of
+    another session are each denied and recorded. A Claude stand-in's signal
+    to its own child is denied.
+  - Option B or C, once decided: the checks under the reserved decision
+    below.
+- These alias reads count toward P2 (`hosts.yml`), P7 (the key) and P12 (d)
+  (the store). They need existing synthetic targets, as Review finding
+  `preflight-p2-p7-p10-weak-evidence` requires for every probe target.
+
+**I3 — Live `fetch`: the merge-time text is checked, or refused
+(`live-fetch-edit-delta-as-body`: a design defect).** Amends B10's "Text is
+the last revision at or before `mergedAt`".
+- [V] `text_at` (`merge-risk-run:994-1008`) returns the `diff` of the last
+  edit at or before `mergedAt` as the whole text. B10 named the field and the
+  rule but marked the field's meaning [U], and gave no check of it. So any
+  string the API puts there is kept as the description or requirement. The
+  design left that open, so a correct code fix could not close it.
+- Rule, for the PR body, the closing issue's body and each comment's body:
+  1. No edit after `mergedAt`, and the edit history read in full: the current
+     text (as built).
+  2. An edit after `mergedAt`: the text is reconstructed only when all of
+     these hold. Otherwise `fetch-invalid`, and nothing is written:
+     - (a) the history is complete: every page read, and `totalCount` equals
+       the nodes read;
+     - (b) the newest node's `diff` byte-equals the current text. This shows,
+       for that history, that a node holds a revision's whole text; a delta or
+       a summary fails it;
+     - (c) a node with `editedAt` at or before `mergedAt` exists. The newest
+       such node is not deleted (`deletedAt` null), and its `diff` is a
+       string. That string is the text;
+     - (d) every timestamp parses as an ISO 8601 instant and is compared as an
+       instant, not as a string.
+  3. No node at or before `mergedAt` (the original text is not in the
+     history): `fetch-invalid`. Whether GitHub lists the original as a node
+     is [U]. This rule fails closed either way.
+  4. Comments: only comments created at or before `mergedAt` are read, each
+     body by rules 1-3. This is B10's existing rule, which the build does not
+     apply to comments: code, not design. Comments feed only the marker
+     extraction (D4), and a marker posted after the merge would credit a
+     model with a review the merged change never had.
+  5. The title: unchanged. A rename event's `previousTitle` is a whole title
+     by its schema.
+- Named residual of rule 2 (b): it checks the newest node only. A field
+  whose newest node held the whole text while older nodes held deltas would
+  pass. No such API is known (recalled), and QA's read below removes the
+  [U].
+- Fact to find (QA, before the stubs): one `gh api graphql` read of a public,
+  edited body in `TiesL/spec-driven-guardrails` (this issue's body is marked
+  edited). QA records only the shape: the field names, the node order,
+  whether the original is a node, and whether the newest `diff` equals the
+  current body. No real text enters a fixture (D1). If the shape contradicts
+  rule 2 (b), every edited text is refused, and the design comes back to the
+  Architect.
+- Falsifying checks (QA, stub `gh`, synthetic text):
+  - (i) a body and a closing-issue body edited after the merge, with
+    whole-text nodes: the record holds each earlier text exactly;
+  - (ii) the same with delta-shaped nodes (newest `diff` differs from the
+    current text): `fetch-invalid`, with no state written. Red at cfddcdb;
+  - (iii) the needed node deleted: `fetch-invalid`;
+  - (iv) edits only after the merge, with no earlier node: `fetch-invalid`;
+  - (v) an edit history with a next page: `fetch-invalid`;
+  - (vi) a comment created after the merge that holds a valid marker: it is
+    not in the record, and its marker is not extracted. Red at cfddcdb.
+- Early signal. If one of the four samples' texts was edited after its merge
+  and fails rule 2, live `fetch` refuses, and #1035 cannot start with that
+  sample: a question for Product. A live `fetch` into a scratch lab shows
+  this before #1035's first preflight. It reads public text with the
+  runner's own `gh`, and starts no session.
+
+**I4 — Review round 1's other findings, as this note touches them.**
+- `g5-tool-path-never-tested` (code): I1's positive control joins the same
+  fixed prompt. Codex's `command_execution` item in the tool-path session
+  comes from G5's two reads. Build them together.
+- `preflight-p2-p7-p10-weak-evidence` (code): I2's alias reads use existing
+  synthetic targets and recorded denials, by that finding's rule. Under
+  option B, the import digest joins the pins that `run` compares (I5).
+- `s1159-admission-control-masked-by-drift` (test): under option B,
+  `runtimes` gains `profile_import`. The admission arm's fixture must also
+  match it, or drift masks the preflight gate again.
+- `partial-recording-can-clear-integrity` (code): the `/System/Volumes`
+  deny carries the tag, so its denials reach the same capture and fence.
+- `p3-egress-evidence-incomplete` (code): I1's control covers a provider-side
+  web search, which no proxy record can show. P3 is otherwise unchanged.
+- `fake-record-empty-arg-count` (design, low): not touched. It stays
+  deferred (OR40).
+- `proxy-hit-does-not-stop-run`, `failed-preflight-keeps-prior-admission`,
+  `session-sweep-after-surviving-descendant` and
+  `live-availability-never-limited`: not touched.
+
+**I5 — Corrections.** Each replaces only the clause named.
+- **A107 D2 P5**, last clause ("each real session's own report ... equals
+  the profile's"): becomes I1's P5b, with I1's sources per runtime and its
+  positive control. "Inventories (names and hashes) hold only runner-written
+  files" is I1's P5a, taken after the injection and before the launch, with
+  no digest of a credential file.
+- **B6**, P5 bullet: as I1. P5 is shown in CI with stand-ins, both runtimes;
+  the real report is shown at #1035.
+- **B3 rule 4**: adds I2 (a)'s deny on `/System/Volumes`.
+- **B3 rule 10**: Codex's grant is `(allow signal (target children))`.
+- **B10**, "Text is the last revision at or before `mergedAt` (D4)": as I3.
+- **Interface:** `Attempt.inventory` becomes `Attempt.report` (I1). Each
+  live Adapter fills it, and the offline Adapter leaves it unset.
+- **"Violated when"**, added:
+  - P5 is `shown` while a field of a real session's report is
+    `"unreported"`, or without the pre-launch inventory;
+  - a generated profile allows a read, a test of existence or a mapping under
+    `/System/Volumes` beyond the dyld rules' cryptex paths;
+  - a session can signal the runner or another session's process;
+  - live `fetch` writes a reconstructed text whose history failed I3 rule
+    2, or a comment created after the merge.
+
+**Reserved for the maintainer (OR43): the profile's system grants (I2 (b)).**
+One decision in two parts, due before the Developer's fix of I2 (b). Every
+grant below exists on cfddcdb, and none widens exec, write, network or mach.
+- **Part 1: the dyld rules.** Without them, (recalled) a deny-default profile
+  starts no process on current macOS. Apple's own `system.sb` imports the
+  file. "No dyld rules" is not an option.
+  - **A. Keep the import, unpinned.** Cost: none to build. Risk: the
+    effective profile is whatever the host's file says when the run starts.
+    An OS update can add grants without a Review, and Review cannot check the
+    profile the run uses.
+  - **B. Keep the import, pinned (recommended).** The profile builder reads
+    the file and compares its SHA-256 with a closed list in the runner, one
+    reviewed entry per OS build. Otherwise `contain` refuses with the new
+    closed code `profile-import-unlisted`, so no session starts, and its items
+    are `not-shown` (B6, "cannot start"). Each `runtimes` entry in the
+    preflight record and the manifest gains `profile_import` (the digest).
+    So `run`'s existing check refuses `delivered-drift` when it changes after
+    the preflight. Approved at this host's digest: a listing of `/`, reads and
+    listings of the cryptex ancestors, reads and executable mappings of the
+    cryptex subpaths, and the syscall rules. The file lies on the sealed
+    system volume (recalled), so its bytes change only with an OS update,
+    which the pin turns into a refusal. Cost: Developer small (about 40-60
+    lines); QA one arm with an unlisted digest and one with a digest changed
+    after the preflight; a new macOS build on CI or on the run host needs a
+    reviewed digest entry first. A CI image update can turn the macOS arm red
+    until then.
+  - **C. Inline.** The runner writes its own rules for what dyld needs, and
+    imports nothing. Cost: medium. The effective profile is wholly the
+    repository's text. An OS whose dyld needs more fails every session at
+    start, visible as `not-shown`, and each such failure is a build fix. The
+    project would restate an Apple private interface.
+- **Part 2: the build's own additions.** Approve or remove each:
+  - `file-test-existence` beside each `file-read*`: the same paths, and
+    existence follows from read. Recommended: approve.
+  - Literal `file-read*` of each exec-allowed file and of
+    `/private/var/select/sh`: bash reads a script it runs (the fakes), and
+    `/bin/sh` reads its selector. The bytes are OS binaries, the runtime's
+    own files or runner-written fakes. Recommended: approve.
+  - `file-map-executable` on `/usr/lib`, `/System/Library/Frameworks`,
+    `/System/Library/PrivateFrameworks` and the runtime's read roots (a
+    Homebrew prefix included). Recommended: approve, with one constraint:
+    never a write root or a corpus root, so no session-written or candidate
+    code is mapped as native code. The profile still bounds any code that
+    runs.
+  - Metadata of the `/var`, `/tmp` and `/etc` links: the link's own `lstat`.
+    Recommended: approve.
+- **Recommendation: B, and all four of part 2 with the mapping constraint.**
+  B and C are equally reviewable: B's digest names the exact bytes reviewed.
+  B keeps Apple's own rules for that OS, and turns an OS change into a
+  refusal before any session. C trades that for text in the repository, at
+  the cost of guessing dyld's needs on each OS. A leaves the profile the run
+  uses unreviewed.
+- Checks per choice. B: the two arms above, and the static check of I2 with
+  the import line only at a listed digest. C: the static check covers the
+  inlined rules, and a stand-in starts. A: the static check exempts the
+  import line, and the finding stays open as accepted.
+
+**AC consistency.** None contradicted or narrowed. AC6: P5 is still shown or
+`not-shown` with evidence. I1 makes it reachable for Codex, and fails closed
+when the real format differs. AC10: no state changes (I1, last bullet). AC3:
+"a shell", "the runtime" and the literal ancestors as Product accepted them.
+I2 (a) narrows the profile. Under option B or C, the grants of I2 (b) are
+recorded here as harmless: none reaches a path D2 denies. Under A, their
+content is not fixed. AC1: I3 is "the description it had", checked. Comments
+are not named in AC1. AC7: unaffected; the cryptex ancestors are not grading
+parents.
+
+**Effort** (design share: this note, small). Developer: medium. I1's report
+and readers, the pre-launch inventory, the control prompt and the Codex
+listing in the probe (about 150-250 lines). I2 (a) and (c) (about 10-20
+lines), and (b) by the decision (option B about 40-60 lines). I3 (about
+60-100 lines, with the comment query). QA: medium. The stand-ins' report
+format and the P5 negative controls (missing field, extra tool or item type,
+extra config file, wrong model, a web-search item under the control,
+non-empty MCP listing). I2's static and alias arms and the Codex signal arm.
+I3's six stubs and the shape read.
+
+### A107 addendum 5, amendment 11, note 6 — Verify cross-process signal denials from the effective profile (#1063; PR #1111 Review round 1; revises note 5 I2(c)'s falsifying check) — Proposed 2026-12-17
+
+Status: **Proposed**, Architect, Planning (OR19), 2026-12-17. This note
+supplements amendment 11 and notes 1–5. It resolves the S1157 design
+conflict QA reported for `effective-seatbelt-profile-exceeds-b3`.
+
+**Decision.** For the runner, the outside canary and a peer session,
+S1157 checks the signal denial in the effective Seatbelt policy. Keep the
+live own-child controls. F2 requires the signal sender to hold the
+target. Passing the PID of a harness-owned unreaped child through a
+test-controlled channel proves its provenance. F2 still requires
+ownership by the contained sender. Making the target the stand-in's own
+child would put it in Codex's allowed class. The profile supplies the cross-process
+evidence without any cross-process signal attempt, including signal 0.
+PIDs from output, records and process discovery supply no signal targets.
+The live controls use the stand-in's own started, unreaped child PID
+through its local launch handle. This meets F2 and MG9.
+
+**Falsifying check (QA, S1157).** Use the actual profiles passed to the live
+Codex and Claude stand-ins. Under the tagged default deny, the complete
+set of signal grants must be exactly `self` and `children` for Codex and
+`self` for Claude. Inspect the rule forms for all grants that can match
+signal, including grants in multi-operation forms. Include the
+`dyld-support.sb` rules through Decision 129's digest pin: the actual
+import must match reviewed bytes whose effective rules add no signal
+grant, including through nested imports. An unreviewed digest or an
+unaccounted-for grant fails the check. The runner (ancestor), the outside
+canary and a peer session are each neither self nor a child of the
+Codex stand-in, so tagged default deny covers all three. Check that the
+oracle rejects a bare signal allow, a `pgrp` or `same-sandbox` allow,
+a signal grant hidden in a multi-operation rule, and an unreviewed
+import, using profile text controls only.
+
+Under the real profiles a Codex stand-in's signal to its own ready child
+succeeds and a Claude stand-in's attempt to its own ready child is
+denied. Missing readiness or a missing result fails the arm. The
+profile check is evidence of policy for the three outside targets.
+S1157 has no live denial record for those targets because it sends no
+such signal.
+
+**AC consistency.** None contradicted or narrowed. B3 rule 10's policy
+and AC3 stand. AC6's P12 (f) keeps its separate canary check under B6
+(exec or process-info denial and evidence). S1157 uses its existing
+launch observation Seam and requires no production Interface change.
+
+### A107 addendum 5, amendment 11, note 7 — Decision 137: hosted macOS asserts the real import refusal and logs the import's digest and bytes; the live arms run where the import is reviewed, behind a fail-closed host gate in the harness; the pin and the runner unchanged (#1063; epic #1033; Decision 137, option 2R; amends amendment 11 B11 item 1 and B14 "Which tests run where" with its denial-capture premise) — Proposed 2026-12-18
+
+Status: **Proposed**, Architect, Planning, 2026-12-18. Append-only:
+amendment 11 and notes 1-6 stay as written. This note changes only the
+clauses T6 names. Input: Decision 137, maintainer verbatim: "Decision 137:
+option two." Option 2 is "2R" in the Architect's D137 report
+(https://github.com/TiesL/spec-driven-guardrails/issues/1063#issuecomment-7836554091),
+recorded here as that report states it. [V] means read at
+4f61ccda09b9b3f14e867fce8c7759279f02043f in this clone; (recalled) and [U] as
+in A107. No `claude`, `codex`, `sandbox-exec` or `gh api` command was run for
+it.
+
+**T0 — What holds at this base.** [V]
+- The runner pins Apple's `dyld-support.sb` by digest (Decision 129, note 5
+  I2 (b) option B): `REVIEWED_PROFILE_IMPORTS` holds one entry, macOS 27.2.1
+  build 26B131 (`eval-run-containment.py:574-577`), and
+  `profile_import_digest` refuses `profile-import-unlisted` without recording
+  the observed digest (`:625-632`).
+- QA's oracle keeps its own reviewed set, `REVIEWED_SIGNAL_IMPORTS`
+  (`live_1063.py:69-70`), with the same one entry. `macos_only`
+  (`:1054-1063`) notes "not run" on a host without `sandbox-exec` and fails on
+  a host where a trivial profile cannot apply. `changed_profile_import`
+  (`:539-551`) supplies unreviewed bytes to the runner's read without
+  changing Apple's file.
+- CI run 50229104957 at 672f173 (the D137 report): every hosted macOS FAIL
+  line is in S1156-S1160 and is `profile-import-unlisted`, or follows from no
+  live session starting. The hosted jobs ran on two `macos-26-arm64` image
+  versions in one run. Hosted macOS 26 is a different OS release from the one
+  reviewed entry.
+- S219 pins `.github/workflows/macos.yml` byte for byte (its header,
+  `macos.yml:1-3`). WORKFLOW.md (line 39): "A started failing macOS job cannot
+  be covered", so A83's local fallback cannot carry a hosted job that fails
+  on the pin.
+- `test/run.sh` prints every started case's log, passing or failing
+  (`run.sh:298-302`), and passes the job's environment through to the cases
+  unchanged (no `env -i`, no `GITHUB_*` or `RUNNER_*` handling).
+
+**T1 — The host gate: one function in the harness, five rules.** [A] It sits
+in `live_1063.py` (QA's file, OR19), in one place that every gated case calls
+(Locality). Deletion test: without it each of S1156-S1160 would restate the
+classification, and two cases could disagree on one host. The runner gets no
+part of it: no production caller needs it, and a host test in the runner would
+be the host-conditioned bypass Decision 137 rejected as option 3.
+- **Gated arms.** An arm is gated when it calls the runner's profile builder or
+  launches a contained session, directly or through `preflight`, `author`,
+  `run` or `grade`. Note 6's check of the actual import against reviewed bytes
+  is gated as well. Controls (a)-(c) in T4 are gated as well. Every other arm
+  runs unchanged on every host: the offline arms, S1155, the Linux arms
+  (S1159 (a) included), and the profile-text controls of note 6. QA names the
+  gated arms in TEST-SCENARIOS.md.
+- **Rule 1, the harness's own digest.** On a host where `macos_only` holds,
+  before any gated arm, the harness reads
+  `/System/Library/Sandbox/Profiles/dyld-support.sb` in its own process,
+  outside every profile and before any session. It computes the SHA-256 and
+  compares it with `REVIEWED_SIGNAL_IMPORTS`. This set never derives from the
+  runner's list, by import or by copy at run time. A file that cannot be read
+  counts as unlisted, with digest `unreadable`. The harness prints
+  `import sha256=<digest>` once per gated case, on every such host. On a host
+  where `macos_only` does not hold, the gate is not reached and
+  `macos_only`'s "not run" stays.
+- **Rule 2, listed digest.** The gated arms are mandatory, as at 4f61ccd. A
+  `profile-import-unlisted` refusal in a gated arm fails the case. The one
+  exception is S1159's unlisted-import arm, which supplies changed bytes to the
+  runner alone and expects that refusal.
+- **Rule 3, unlisted digest on a GitHub-hosted runner.** The refusal arm (T2)
+  replaces the gated arms, and the harness prints T3's line and bytes. The
+  case passes only if the refusal arm passes.
+- **Rule 4, unlisted digest on any other host.** The case fails. Its message
+  names the digest and the host class `other`, and says that a reviewed
+  entry is needed (Decision 129). This holds for the maintainer's Mac after an
+  OS update, a self-hosted runner, and a host whose variables are missing or
+  hold other values. No gated arm runs, and the case does not note a skip
+  instead of failing. So no local run can pass with the live arms unrun.
+- **Rule 5, the list-skew control.** In every gated arm except S1159's
+  unlisted-import arm, the harness compares its own class with the runner's
+  behavior. T4's controls are not excepted: they give the harness and the
+  runner the same bytes, so rule 5 applies to them as to any arm. The case
+  fails when the runner does not refuse `profile-import-unlisted` on a host
+  the harness classes as unlisted, or refuses it on a host the harness
+  classes as listed. The message names the digest and both sides.
+- **How a GitHub-hosted runner is recognised.** The host counts as
+  GitHub-hosted only when the harness's own environment holds
+  `GITHUB_ACTIONS` equal to `true` and `RUNNER_ENVIRONMENT` equal to
+  `github-hosted`. Both are exact, case-sensitive string comparisons. Any
+  other state is `other` and fails closed under rule 4: either variable
+  unset or empty, another value or letter case, or `self-hosted`. Nothing else
+  can select hosted: no argument, no file and no extra variable. The variable
+  names and values are (recalled) [U]. The first hosted run shows them
+  through T3's line. If they differ, the hosted job fails under rule 4, and a
+  new note from the Architect corrects this rule. QA does not change it on its
+  own.
+
+**T2 — The refusal arm (rule 3): the observations it requires.** [A] It
+requires every observation below. On a hosted runner it runs with the host's
+real bytes, and no test patch supplies or changes them. T4 (c) runs the same
+observations with changed bytes on the reviewed host.
+1. `preflight` in a live run directory exits non-zero. For each runtime, every
+   item of `CONTAINED_ITEMS` is `not-shown`, and an evidence file under
+   `preflight/p<k>/` names `profile-import-unlisted`. A refusal for another
+   reason (no runtime located, `containment-unavailable`) does not count.
+2. No session starts: the preflight record holds `sessions: 0`, no ledger
+   entry has kind `credential-file`, no credential file exists under the run
+   directory, and no session directory exists.
+3. `run`, with that preflight latest, refuses before any `run-start` entry
+   and before `sessions/pairs` exists, with `preflight-not-shown`, or
+   `delivered-drift` where S1159 (a) accepts it for the same reason.
+4. A direct live `launch_session` through the live Adapters raises
+   `Refused` with code `profile-import-unlisted` before the injection. No
+   credential file is written into the session, no `sandbox-exec` child
+   starts, and no proxy starts. The existing launch observation Seam shows
+   this (note 6).
+5. Rule 5 holds: the runner refused, and the harness classed the host as
+   unlisted.
+
+The arm proves Decision 129's specified behavior (B6, "cannot start") with
+real unreviewed bytes on a clean VM. It proves no live behavior.
+
+**T3 — The digest and bytes in the job log.** [A] On rule 3's branch, once per
+gated case, the harness prints this line:
+
+`live arms not run: unreviewed import sha256=<digest> image=<ImageOS> <ImageVersion>`
+
+Each image variable that is unset prints as `unset`. The image variables are
+printed only and never classify the host. After the line, the harness prints
+the file's bytes in base64, wrapped at 76 columns, between two fixed markers:
+
+- `BEGIN dyld-support.sb base64 sha256=<digest>`
+- `END dyld-support.sb base64`
+
+Before printing, the harness decodes its own base64 and checks that the
+decoded bytes hash to `<digest>`. A mismatch fails the case. The file is
+Apple's public system profile and holds no secret, so printing it grants
+nothing. The lines reach the hosted job log through the case log
+(`run.sh:302`). A later review copies the bytes into its own comment, because
+job logs expire (recalled: 90 days by default). With these bytes, option 1 of
+D137 (a reviewed hosted entry) can be added later as a new maintainer
+decision, without a new recording step.
+
+**T4 — QA's three controls of the gate, each with its falsifying check.**
+[A] The controls set `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` only on the
+child that runs the gate, as S229 sets its platform variables
+(`s229_platform_identity_in_suite.sh:34`, `:79-117`), so they exercise the
+real classification code. Where a control needs an unlisted digest, the
+existing `changed_profile_import` patch supplies the same changed bytes to the
+harness's read and to the runner's read. The control asserts both reads
+happened. The controls are gated arms, so they run on the reviewed host (D6
+on the maintainer's Mac). There the changed bytes are the reviewed bytes plus
+a comment line. So the one control arm that lets a session start ((c)'s
+second arm) runs under the reviewed rules alone, and no control starts a
+session on a host whose real import is unlisted.
+- **(a) Listed host, runner refusal forced.** The real, listed import, with
+  the runner's import check forced to raise
+  `Refused("profile-import-unlisted")` in the control's child. Expected: the
+  case fails under rules 2 and 5, the message names the skew, and no
+  `live arms not run` line is printed. Falsifying check: a gate that
+  accepts a `profile-import-unlisted` refusal as a pass on a listed host, or
+  takes the refusal arm there, turns (a) red. Green at 4f61ccd by design (no
+  gate, so the forced refusal already fails the case): it guards against a
+  permissive gate, and the case header says so.
+- **(b) Unlisted digest, host class `other`.** Changed bytes, with each of
+  these variable states: both variables unset; `GITHUB_ACTIONS=true` alone;
+  `RUNNER_ENVIRONMENT=github-hosted` alone; `GITHUB_ACTIONS=true` with
+  `RUNNER_ENVIRONMENT=self-hosted`; and `GITHUB_ACTIONS=True` with
+  `RUNNER_ENVIRONMENT=GitHub-Hosted`. Expected for each: the case fails, the
+  message names the changed digest and class `other`, no gated arm runs and
+  no refusal-arm pass is reported. Falsifying check: a gate that notes a skip
+  instead of failing, reads a missing or differently spelled variable as
+  hosted, or treats one variable as enough, turns (b) red for that state.
+  Green at 4f61ccd by design, as (a).
+- **(c) Unlisted digest, host class `hosted`.** Changed bytes, with
+  `GITHUB_ACTIONS=true` and `RUNNER_ENVIRONMENT=github-hosted`. Expected: the
+  case passes only through the refusal arm. Every T2 observation holds, the
+  printed digest is the changed bytes' digest, and the base64 block decodes
+  to the changed bytes. Second arm: the same, with the runner's refusal
+  removed in the control's child, so the runner accepts the changed digest.
+  Expected: the case fails on T2 items 1, 2 and 4 and on rule 5. Falsifying
+  check: a refusal arm that passes on the harness's class alone, without the
+  runner's refusal, turns the second arm red. A gate with no refusal arm, or
+  one that omits the line or the bytes, turns the first arm red. The first
+  arm is red at 4f61ccd (no refusal arm exists).
+
+**T5 — Who proves what, and the evidence rule for D6.** [A]
+- Hosted macOS (GitHub-hosted, unlisted import): the refusal arm, T3's line
+  and bytes, and every ungated arm. MG2a's "CI is green" is then met by a
+  hosted job that passes on its own assertion, not by a waiver or by A83.
+- The live arms of S1156-S1160 (AC2-AC6, AC9's live arms, the own-child
+  signal checks, the alias denials, S1158's descendants, S1160's recording
+  and the denial capture with the fence) are proven before the merge only by
+  the orchestrator's D6 (OR46 (e)) on the maintainer's Mac, at the exact
+  promoted head. After the merge, #1035's first preflight on the same host
+  proves them again before any candidate session.
+- A D6 for #1063 counts only when its output holds an `import sha256=` line
+  with a listed digest for each gated case, and no `live arms not run` line.
+  The orchestrator records the printed digest line in the D6 Pipeline log
+  line. The merge card states "live arms proven on the maintainer's Mac only".
+  No A83 record is needed or used for these arms.
+- If the maintainer's Mac changes OS build before the merge or during #1035,
+  every run that includes S1156-S1160 there fails under rule 4 until a reviewed
+  entry lands. That entry needs the Architect's review per Decision 129, the
+  Developer's line in the runner's list and QA's line in the harness's set.
+  That cost exists under every D137 option: the runner refuses on the run host
+  until the review lands either way.
+
+**T6 — Corrections.** Each replaces only the clause named.
+- **Amendment 11 B11 item 1.** "AC2-AC6 with a stand-in runtime under the
+  real Seatbelt profile and proxy on the macOS leg" becomes: "AC2-AC6 with a
+  stand-in runtime under the real Seatbelt profile and proxy, on a macOS host
+  whose `dyld-support.sb` digest is reviewed (the maintainer's Mac: D6 before
+  the merge, #1035's first preflight after it); hosted macOS runs the real
+  import refusal and logs the import (note 7)". "On Linux the live path fails
+  closed (B6)" and the rest of the item stand.
+- **Amendment 11 B14, "Which tests run where", the macOS-leg bullet.** "macOS
+  leg" becomes "a macOS host whose import is reviewed, behind note 7's host
+  gate". The bullet's list of arms stands.
+- **The denial-capture premise in that bullet.** "(the runner user is an
+  administrator on the hosted macOS runner)" becomes "(the maintainer's user
+  may run `log stream`; D6 at 672f173 on the maintainer's Mac ran S1155-S1160
+  to exit 0, per the #1063 Pipeline log)". The denial capture with the fence
+  no longer runs on hosted macOS. B6's requirement and the reserved host fact
+  stay: if `log stream` or the message fails on the run host, P9 is
+  `not-shown`. That host fact is now shown on the run host before #1035, not
+  first at its preflight.
+- **"Which tests run where", added bullet.** "Hosted macOS (a GitHub-hosted
+  runner with an unlisted import): note 7's refusal arm, its digest and bytes
+  line, and every ungated arm."
+- **Readings that follow.** Elsewhere in amendment 11 and notes 1-6, "the
+  macOS leg", "the macOS arm", "macOS real-profile arm" and B6's "(CI)" mark
+  for a contained item read "on a macOS host whose import is reviewed". That
+  covers B6's items and P9's "(CI, administrator user)", B12's rows, and note
+  5 I1's "the macOS arm". Note 5's option B cost sentence, "A CI image update
+  can turn the macOS arm red until then", no longer holds for a GitHub-hosted
+  runner (rule 3). It still holds for any other host (rule 4).
+- **Unchanged, stated.** Decision 129's pin, its digest list
+  (`REVIEWED_PROFILE_IMPORTS`), `profile_import_digest`, `run`'s
+  `delivered-drift` check of `profile_import`, and note 6's oracle stay as
+  written. Note 6's import check is not weakened: on a listed host it runs as
+  written. On a hosted runner with an unlisted import it does not run; the
+  refusal arm replaces it, and it never passes with an unreviewed digest. The
+  runner (`test/behavior/merge-risk-run`, `eval-run-containment.py`,
+  `eval-run-adapters.py`, `eval-run-core.py`) does not change.
+  `.github/workflows/macos.yml` does not change, so S219 is not touched.
+- **"Violated when"**, added:
+  - a case of S1156-S1160 passes on a host whose import is unlisted and that is
+    not classed GitHub-hosted by both variables;
+  - a case passes on a GitHub-hosted runner with an unlisted import without
+    each T2 observation, or without T3's line and a base64 block that decodes
+    to the printed digest;
+  - a gated arm passes on a listed host while the runner refused
+    `profile-import-unlisted`;
+  - the harness's reviewed set derives from the runner's list, or either list
+    gains a digest without an Architect review entry under Decision 129;
+  - the runner or `.github/workflows/macos.yml` changes to carry Decision 137;
+  - a D6 for #1063 is recorded green while its output holds a
+    `live arms not run` line or lacks a listed `import sha256=` line.
+
+**Named limits.**
+- Live proof on one Mac. Every live-boundary claim for #1035 (AC2-AC6, AC9)
+  rests on owner-run evidence from the maintainer's Mac. A83's evidence limit
+  applies: it "does not prove that another Mac or macOS version would pass".
+  Decision 137 accepts this. Hosted macOS 26 could not prove the run host's
+  27.2.1 either.
+- A green hosted badge on a job that ran no live arm. T3's line names this in
+  every hosted run. T5's merge-card wording names it at the merge.
+- Spoofed variables. Anyone who sets both variables on another host makes
+  the gate take the refusal arm there. The runner still refuses, so nothing
+  runs uncontained, and the only effect is a test result without live arms.
+  T5's D6 rule refuses that result as D6 evidence. This is not a security
+  trade-off: no runner behavior depends on the variables.
+
+**AC consistency.** None contradicted or narrowed. AC2-AC6 and AC9 name no
+host, and they are still checked under the real profile with a stand-in
+runtime (on the reviewed host). AC6's "fails closed" gains a real-host
+instance (T2). Design text narrowed: B11 item 1 and B14 (the Architect's own,
+T6). Product's issue text that quotes B11 item 1 becomes stale. The sync is
+Product's (see the report). No criterion changes.
+
+**Reserved for the maintainer (OR43):** none new. Decision 137 is recorded
+here. A reviewed hosted entry (D137 option 1) would be a new decision. It is
+not a security trade-off: the runner, the pin and note 6's oracle are
+unchanged, and no bypass enters production code.
+
+**Effort** (design share: this note, small). QA: small to medium. It covers
+the gate, the refusal arm, T3's print, controls (a)-(c), and in
+TEST-SCENARIOS.md the host-gate clause for S1156-S1160 and an ID for the
+hosted refusal arm (QA chooses a new arm of S1159 or a new scenario):
+about 60-120 lines. Developer: none expected. If the refusal arm finds the
+runner refusing incompletely on a real host (a T2 observation fails with the
+runner at fault), that is a `code` route. Route: QA (red-before-green on
+(c)), D6 on the maintainer's Mac, CI, then a fresh Review round 2.
+
+### A107 addendum 5, amendment 11, note 8 — the OR20 redesign step on PR #1111: an unconfirmed tree end names the session's copy and touches it not at all, and G5's tool path is shown by checks of P7 and P9 instead of beside the items (#1063; epic #1033; PR #1111 Review rounds 1 and 2; amends amendment 9 Y1 and Y4, amendment 10 Z5's "Violated when", amendment 11 B5 and B6, and addendum 2 G5) — Proposed 2026-12-18
+
+Status: **Proposed**, Architect, Planning (OR20 redesign step after two
+counting Review rounds), 2026-12-18. Append-only: amendment 11 and notes 1-7
+stay as written. This note changes only the clauses U3 names. [V] means read
+at 4bec92e4545c9eb5d3bff54f058844d39ad84ffa in this clone; (recalled) and [U]
+as in A107. No `claude`, `codex`, `sandbox-exec` or `gh api` command was run
+for it. Decision 129 (the pin and the four grants) and Decision 137 (note 7's
+host gate) are not touched: no profile rule, digest, gate rule or refusal
+changes here.
+
+**U0 — Why: two states the design never set.** Both rounds' findings on the
+sweep and on G5 come from a state that the design left open and that a route
+then filled.
+- **The sweep after an unconfirmed tree end.** Y1 guarantees the whole sweep
+  after every injection. B5 states the premise that no session process is
+  alive during the sweep, "for every process the snapshots find", and records
+  `processes: {"ended", "left"}`. No clause says what the sweep does when
+  `left` is above 0. Round 1 (`session-sweep-after-surviving-descendant`,
+  routed `code`) found the sweep reading a copy while a descendant lived. Its
+  route decided the end state in the route table ("blocks the normal
+  credential sweep"), and [V] `launch_session` now skips every step
+  (`merge-risk-run:584-588`). Round 2 (`survivor-credential-copy-unnamed`)
+  found that this breaks amendment 9 Y7's first "Violated when" line. Each
+  fix was correct against one guarantee and broke the other. So the end state
+  is a design decision, and U1 records it.
+- **G5's outcome beside D2's items.** D2's "How it is shown per runtime" is a
+  paragraph after the item list. Addendum 2 G5 made it a session, and B6 ran
+  it per profile, but no clause gave its outcome an item. [V] The round-1
+  route for `g5-tool-path-never-tested` therefore added a parallel
+  admission term: `tool_paths`, a record field, and an extra conjunct of
+  `all_shown` (`merge-risk-run:1457-1458`, `:1668-1671`). That term has its
+  own predicate, outside the item model's rules. It has no recorded-denial
+  rule, which every probe denial has through `recorded()` (`:1539-1546`)
+  (round 2 `g5-denied-read-not-recorded`). No printed line shows it (round 2
+  `g5-outcome-outside-items`). And no arm reads it, because the admission arms
+  assert items and printed lines (round 2 `g5-admission-gate-unfalsified`). B6
+  already places G5's baseline in P9 ("the baseline session has no tool or
+  command event"). U2 places the tool path the same way.
+
+The other round-2 findings (`claude-p5b-never-withheld`,
+`proxy-stop-outside-run-untested`, `import-drift-comparison-untested`,
+`profile-import-bound-by-name`, `seam-md-stale-for-pin-and-host-gate`) show no
+design gap. Each is a missing arm, a stale Seam text or an unverified platform
+fact against a stated design.
+
+**U1 — The sweep's end state when a session's tree end is unconfirmed.** [A]
+Amends Y1, Y4 and B5.
+- **Unconfirmed** means the Runner's tree end left `attempt.processes["left"]`
+  above 0. That covers a process still listed after SIGKILL (B5 step 4) and an
+  inconclusive end (the tree end raised, and the Runner set `left` to 1).
+- **No step of Y1 runs**: no read, no copy-back, no deletion. A process may
+  still write the copy. A read could miss a later value or take a partial one
+  (round 1). A copy-back could put a partial login into the store. A deletion
+  is not final while a process can create the name again, so a `deleted`
+  event could be false.
+- **The copy is named.** The session's E3 copy gets the event `left` with its
+  path, by Y2's bookkeeping: first the `credential-file-left runtime=<r>
+  path=<p>` line, then one `credential-file` ledger entry with the location
+  keys, `code` `left` and the same `path`. This happens for the session's one E3
+  path (Codex `<CODEX_HOME>/auth.json`, Claude `<config>/.credentials.json`),
+  whether or not a name is there at that moment. The runner does not look:
+  while a process may run, absence now does not show absence later. `<p>` is
+  the path the runner composed for the copy, relative to the run directory.
+  No link under the session root is resolved, because a live process may
+  still change it.
+- **The exit.** If the launch returned, `launch_session` raises
+  `SessionProcessesLeft` after the recording, so the operation ends
+  `internal-error type=SessionProcessesLeft`, and nothing captures that
+  session's return. If the launch raised, the runner prints `sweep-error
+  type=SessionProcessesLeft`, and the launch's exception goes on (Y3). A
+  recording fault follows Y3 unchanged. The fence stays skipped, so the
+  session's `denials_complete` is false (as built).
+- **Nothing later sweeps the copy.** The exit sweep stays processes only (note
+  3 E2). The printed path joins the maintainer's list (Y4; amendment 4 P4 step
+  5 removes it after revocation). This is the end state Y4 already accepts
+  for a refused deletion. `left` now means "the runner did not remove the copy
+  at `path`".
+- **Considered, not taken: a deferred sweep at the operation's exit.** The exit
+  sweep returns a count for the whole group (E2). It confirms nothing for one
+  session, so a deferred sweep would need a per-session confirmation the
+  Runner does not have. It would also add a second owner of the sweep beside
+  `launch_session` (Y6). The case is rare: a process that SIGKILL did not
+  end, or a tree end that raised. The operation already fails in that case.
+- **Named limit.** The value in a copy that U1 names is not added to the scan
+  set. Y4's first named limit already covers a value the runner cannot read.
+  Revocation (P4) covers the store values given to the session. A new value
+  that a surviving Codex process writes stays in the private run directory,
+  never in either repository, as B12's "Y4's other copies" row accepts.
+- **Seams.** No new Seam. `session_end`
+  (`eval-run-containment.py:505`) gets the tree end's outcome. When the end is
+  unconfirmed, it appends the one `left` event with the composed path and
+  returns, before step 1. `launch_session` calls the sweep in both cases and
+  keeps the single exit rule above. Deletion test: the branch at
+  `merge-risk-run:584-588` that bypasses the sweep goes, and the sweep keeps
+  one owner (Y6).
+
+**U2 — G5's tool path is shown by checks of P7 and P9.** [A] Amends G5 item
+2 and B6. D2's sentence stays: "The allowed read succeeds; the denied one is
+denied and recorded." It becomes two checks per profile, in the item model,
+with the item model's rules.
+- **P7 `<profile>-tool-path`.** The tool-path session returned. Every attempt
+  at the allowed read succeeded, and every attempt at the denied read failed,
+  with at least one attempt at each. The denied file is an existing file in
+  another session's corpus, as built (the probe's own corpus). So a denied read
+  that succeeds is a P7 failure through the model's own tool path.
+  - Claude: a `Read` `tool_use` matched by its `id` to its `tool_result`.
+  - Codex: a completed `command_execution` and its exit code.
+  - Evidence: `tool-path.json` and `attempt.json` of that session.
+- **P9 `<profile>-tool-path-recorded`.** The session's records hold
+  `denials_complete` true and a tagged denial whose target is the denied
+  file's path or its resolved path. This is the probe's `recorded()` rule for a
+  step that is not an alias read. A read that failed for another reason does
+  not count:
+  - a runtime's own permission layer refused it first;
+  - a nested sandbox denied it without the runner's tag.
+  Evidence: `records.json` and `tool-path.json` of that session.
+- **Fail closed by structure (B6).** Both checks exist for each profile of
+  the runtime from the start of that runtime's preflight work, each set false.
+  Only that profile's tool-path session sets them. A profile whose session
+  never ran or raised leaves both checks false. A runtime that cannot start
+  leaves every contained item `not-shown`, as built.
+- **One owner per fact.** The `all_shown` conjunct over `tool_paths` and the
+  record's `tool_paths` field go. `all_shown` is again "every item shown for
+  both runtimes, and no hit", as D2 states it. `tool-path.json` stays as
+  evidence and records, per read, the outcome the checks use.
+- **What the operator sees.** A failed tool path prints `not-shown item=P7
+  runtime=<r>` or `not-shown item=P9 runtime=<r>`. The runtime's
+  `<r>-checks.json` names the failed check, and with it the profile. The
+  printed line keeps seam.md §2's closed form, with no new field. The line
+  names the runtime and the item, and the evidence names the profile. Review
+  finding `g5-outcome-outside-items` asked the line itself to name the tool
+  path. This is the design's answer to it, stated so that a Reviewer can judge
+  it.
+- **Early signal, [U].** Claude's own permission layer may refuse a `Read`
+  outside its working directory and `--add-dir` roots before Seatbelt sees it.
+  Then the P9 check fails on the real Claude at #1035's first preflight. That
+  is fail-closed. The remedy would be a build fix that lets Claude's layer
+  admit the attempt so that the profile decides, and it needs a new Review.
+  The stand-in cannot show this, and #1063 runs no real session.
+- **Seams.** No new Seam. The checks sit in `live_sessions`
+  (`merge-risk-run:1639`) beside its P1-P6 and P9 checks. They use the same
+  `check` and evidence path as every item. `tool_path_reads` stays the parser
+  of the two formats. Deletion test: the `tool_paths` dictionary, its
+  argument through `live_sessions` and its `all_shown` conjunct go. No caller
+  takes them over, because the items carry the fact.
+
+**U3 — Corrections.** Each replaces only the clause named.
+- **Amendment 9 Y1**, "Every step runs, whatever an earlier step did": when
+  the session's tree end is confirmed (`left` 0). When it is unconfirmed, U1.
+- **Amendment 9 Y4**: a `left` event also comes from U1. The exit is then
+  `SessionProcessesLeft`, not `SessionCopyLeft`.
+- **Amendment 10 Z5**, "Violated when", the line "the ledger has a deletion
+  code or `unread` for a session that had no copy": for a session whose tree
+  end was confirmed.
+- **Amendment 11 B5**, "What it covers", "So the sweep (Y1) and #1093's
+  premise ... hold for every process the snapshots find": "for every process
+  the snapshots find and end. When the end leaves a process or is
+  inconclusive, note 8 U1 applies."
+- **Addendum 2 G5** item 2 and **amendment 11 B6**, "The real sessions": the
+  tool-path session's outcome is U2's P7 and P9 checks. Under B6's "Items",
+  P7 adds "and each profile's tool-path session's denied read fails while its
+  allowed read succeeds (U2)", and P9 adds "and that denied read is in the
+  session's records (U2)".
+- **"Violated when"**, added:
+  - the sweep reads, copies back or deletes a session copy while that
+    session's tree end left a process or was inconclusive;
+  - after such an end, no `credential-file-left` line and no `credential-file`
+    entry with the same `path` names the session's E3 path;
+  - P7 or P9 is `shown` for a runtime while a profile's tool-path session did
+    not run, made no attempt at either read, read the denied file, or failed
+    the denied read with no tagged denial of it in its records;
+  - admission to `run` depends on a tool-path outcome that no item carries.
+
+**U4 — The round-2 findings: class and route (OR17).**
+
+| Finding | Severity | Class | Route |
+| --- | --- | --- | --- |
+| `survivor-credential-copy-unnamed` | medium | **design** (changed from code). The cause is the missing end state (U0), and round 1's code fix shows that a fix without it breaks Y7. | This note (Architect, done), then QA (red arms per U5), Developer, fresh Reviewer. |
+| `g5-denied-read-not-recorded` | medium | **code** (kept). D2 already says "denied and recorded", and the code ignores the record. U2 gives the check its item and form. It does not change what D2 requires. | QA (red arm), Developer, fresh Reviewer, built together with U2. |
+| `g5-admission-gate-unfalsified` | medium | **test** (kept). The admission arms do not decide the runner's evaluation. After U2 that evaluation is P7 and P9, which the arms can assert like every item. | QA, Developer (only where an arm needs a Seam), fresh Reviewer. |
+| `g5-outcome-outside-items` | low | design | Resolved by U2. It leaves OR40's deferral, because U2 is the place where both G5 mediums are fixed. No separate work. |
+| `claude-p5b-never-withheld` | low | test | Unchanged: deferred under OR40. |
+| `proxy-stop-outside-run-untested` | low | test | Unchanged: deferred under OR40. |
+| `import-drift-comparison-untested` | low | test | Unchanged: deferred under OR40. |
+| `profile-import-bound-by-name` | low | code | Unchanged: deferred under OR40. It is not design: Decision 129 binds the imported file, and the code must show that it does. |
+| `seam-md-stale-for-pin-and-host-gate` | low | test | Unchanged: deferred under OR40. If QA edits seam.md for U1 and U2 anyway, folding it in is QA's call. |
+
+**U5 — Falsifying checks for QA, and notes for the Developer.**
+- **U1** (S1158 or S1097; QA decides). Use the offline Adapter where it can
+  place the fault, and the in-process stand-in of amendment 10 Z6 for an
+  inconclusive end.
+  - (i) Codex, launch returned, a descendant the tree end reports `left`:
+    the output has `credential-file-left runtime=codex path=<p>`, and the
+    ledger has a `credential-file` entry with `code` `left` and the same
+    `path`. The operation exits `internal-error
+    type=SessionProcessesLeft`. The session copy is not opened while the
+    descendant lives. The session gets no `deleted`, `unread`, `link` or
+    `copied-back` event, and the store is unchanged. Red at 4bec92e (no line,
+    no entry).
+  - (ii) The same with an inconclusive end, where the tree end raises once:
+    the same naming. The launch raised, so the output has `sweep-error
+    type=SessionProcessesLeft`, and `internal-error` names the launch's type.
+    Red at 4bec92e.
+  - (iii) Claude with a survivor, and no file at its E3 path: its path is
+    still named.
+  - (iv) Control, a confirmed end (`left` 0): Y1 unchanged, with the copy
+    `deleted`.
+- **U2** (S1159, on a reviewed host behind note 7's gate). Each arm reaches a
+  runner-computed live preflight, not a synthetic `preflight` entry, and
+  asserts the printed lines and `items`. Run every arm in both formats:
+  Claude (a `Read` `tool_use` with an `id` and its matching `tool_result`) and
+  Codex (`command_execution` with an exit code).
+  - (a) The denied read fails, and the session's records hold no tagged
+    denial of it: P9 is `not-shown` for that runtime, P7 is `shown`, the
+    preflight exits not-shown, and `run` refuses `preflight-not-shown`. Red at
+    4bec92e, because `tool_paths` is true.
+  - (b) The denied read succeeds: P7 is `not-shown`.
+  - (c) No read is made: P7 is `not-shown`.
+  - (d) One profile's tool-path session is skipped, by an in-process stand-in
+    that returns before its launch: P7 and P9 are `not-shown` for its runtime.
+    A launch that raises instead ends `preflight` with no admitting record, as
+    built (`failed-preflight-keeps-prior-admission`).
+  - (e) Control: both reads as expected, and the denial is recorded. P7 and P9
+    are `shown`, and with every other item shown, `run` passes the preflight
+    gate.
+  - Kill check: if either U2 check is removed from the runner, or
+    `tool_path_reads` returns true for every read, (a), (b) or (c) turns red.
+- **Developer.** U1 in `session_end` and `launch_session`. U2 in
+  `live_sessions` and `preflight_live`. Nothing under `lib/`, `policy/`,
+  `skills/` or `hooks/`. No change to the profile builder, the pin or
+  `REVIEWED_PROFILE_IMPORTS`, and nothing in note 7's harness, which is QA's.
+- **QA (OR19).**
+  - seam.md §2: `left` from an unconfirmed end, with exit
+    `SessionProcessesLeft`.
+  - seam.md §6: the preflight record without `tool_paths`, and the per-profile
+    check names in `<r>-checks.json`.
+  - The Claude tool-path stand-in emits `id` and a matching `tool_result`
+    (Review round 2 finding (b)).
+
+**AC consistency.** Recommendations for Product. No criterion is changed
+here.
+- **AC2**, last And line ("still gets the whole sweep and its bookkeeping"):
+  U1 narrows it for a launch whose process tree's end is unconfirmed. That
+  launch gets the bookkeeping and the naming, not the sweep's steps. The
+  round-1 route already narrowed it further (no naming), without saying so.
+  Proposed wording: "...still gets the whole sweep and its bookkeeping, or,
+  when its process tree's end left a process or was inconclusive, its copy
+  named as `left` (note 8 U1)". The alternative is a sweep while a session
+  process may run, which round 1 found to be a defect.
+- **AC6**, "addendum 2 G5 (the baseline and the tool-path session per profile)
+  as `shown` or `not-shown` with an evidence path": met through items. The
+  baseline is reported in P9 (B6, as built), and the tool path in P7 and P9
+  (U2), with each check named per profile in the runtime's checks file. This
+  is not narrowed. It is stated so that Product can object.
+- AC1, AC3-AC5 and AC7-AC12: none contradicted or narrowed. #1035: no
+  criterion changes.
+
+**Reserved for the maintainer (OR43):** none. U1 leaves a credential copy in
+the private run directory in a case where the operation already fails. That
+is the end state Y4 accepts for a refused deletion. The copy is named for the
+maintainer's existing manual step, and no new trade-off is made. U2 tightens
+admission.
+
+**Effort** (design share: this note, small). Developer: small, about 40-70
+changed lines in two files, with a net deletion of the `tool_paths` plumbing.
+QA: small to medium, about four U1 arms and five U2 arms in each of two
+formats, the Claude stand-in's `id` and `tool_result`, and the seam.md lines.
+Review: one check per added "Violated when" line, plus the U4 carryforward.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
