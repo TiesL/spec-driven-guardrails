@@ -5,8 +5,10 @@
 # The oracle (witness): every git call that the shim logged in a run ran in the reporter's checkout, a linked worktree of it or the physical folder of a candidate that the arm names; an arm names
 # the candidates that must be read in place (read:), may be (ok:) and must not be touched at all (none:, no call has the folder as its working directory, as -C, as --work-tree or as --git-dir);
 # `ls-remote` runs at most once a run, and in the reporter's checkout; no transport command runs anywhere. Red now: the reporter reads every candidate through a view whose git directory lies in its
-# own scratch box, so a call is foreign and no call runs in the candidate's folder. Everything else below is green now and named so: the verdicts of the retained layout guards and of the
-# structural holds, and the closing of what cannot be read.
+# own scratch box, so a call is foreign and no call runs in the candidate's folder. Red now as well: a registered linked worktree reads `due` today (arms F and I), and under addendum 9 it is
+# kept `trash:not-movable-intact` (its private index and HEAD lie in the shared repository, outside the folder) while its Git evidence is still reported (arm I: no `local-commits` for a commit
+# that only a non-branch ref holds, `local-commits` beside the storage keep for a commit on a branch). Everything else below is green now and named so: the verdicts of the retained layout
+# guards and of the structural holds, and the closing of what cannot be read.
 # Arms (each a world of its own, run once):
 #   A. a clean recorded clone and a clean unrecorded clone whose `remote.origin.uploadpack` names a program: the reporter starts no transport from a candidate (no marker), ls-remote ran once, in the checkout;
 #   B. a repository at the scan root whose `core.worktree` names one child: the children are directories, not clones, and no git call has the scan root or a child as folder, -C, --work-tree or --git-dir;
@@ -226,7 +228,7 @@ expect_keep "$rw" role-clone:unread "S1113 arm F control, green now: a linked wo
 expect_keep "$SC4/rc-sm" role-clone:unread "S1113 arm F control, green now: a populated submodule of a role clone is named on the clone that holds it"
 expect_due "$cc" "S1113 arm F control, green now: a clean clone gives no reason"
 expect_due "$cr" "S1113 arm F control, green now: a clean clone with a clean role clone gives no reason"
-expect_due "$W/wts/ctl-wt" "S1113 arm F control, green now: a clean linked worktree of the reporter's checkout gives no reason"
+expect_keep_only "$W/wts/ctl-wt" trash:not-movable-intact "S1113 arm F (red now: a registered linked worktree reads due): a clean linked worktree of the reporter's checkout is kept trash:not-movable-intact (its private index and HEAD lie outside the folder) and its Git evidence gives no other reason"
 witness "arm F layouts" 1 "ok:$wc" "ok:$rw" "ok:$SC4/rc-sm" "read:$cc" "read:$cr"
 
 # --- G. a .git that is no real directory, and parts of .git that are links: refused, never clean, never read ----------------------------------------
@@ -306,7 +308,7 @@ for cls in refs/tags/only-tag refs/custom/held refs/remotes/codex-role/2095/run;
   expect_rc 0 "S1113 arm I $cls"
   expect_result complete "S1113 arm I $cls"
   quiet "arm I $cls"
-  expect_due "$W/wts/tag-wt" "S1113 arm I control, green now: a commit that only $cls of the shared repository holds is no commit of a linked worktree: removing the worktree loses no ref (its counted set is HEAD and refs/heads/*)"
+  expect_keep_only "$W/wts/tag-wt" trash:not-movable-intact "S1113 arm I (red now: a registered linked worktree reads due): a commit that only $cls of the shared repository holds is no commit of a linked worktree (its counted set is HEAD and refs/heads/*), so the evidence names no local-commits and the one reason is trash:not-movable-intact"
   "$G" -C "$MAIN" update-ref -d "$cls"
 done
 SC9="$W/scan9"; mkdir -p "$SC9"; C9=(); k=0
@@ -333,7 +335,9 @@ expect_rc 0 "S1113 arm I branches"
 expect_result complete "S1113 arm I branches"
 quiet "arm I branches"
 expect_keep "$W/wts/own-wt" local-commits "S1113 arm I control, green now: a commit on the worktree's own branch is counted (HEAD)"
-expect_keep "$W/wts/tag-wt" local-commits "S1113 arm I control, green now: an unpublished commit on another local branch of the shared repository is counted (refs/heads/*), so a clean worktree is kept while that branch exists"
+expect_keep "$W/wts/tag-wt" local-commits "S1113 arm I control, green now: an unpublished commit on another local branch of the shared repository is counted (refs/heads/*), so a clean worktree is kept for it while that branch exists"
+expect_keep "$W/wts/own-wt" trash:not-movable-intact "S1113 arm I (red now: a registered linked worktree reads without the storage keep): the Git evidence is still reported beside the keep for its storage"
+expect_keep "$W/wts/tag-wt" trash:not-movable-intact "S1113 arm I (red now: a registered linked worktree reads without the storage keep): the Git evidence is still reported beside the keep for its storage"
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1113 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1113"

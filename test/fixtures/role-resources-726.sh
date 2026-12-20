@@ -186,6 +186,11 @@ expect_keep_not() { # path token desc: kept, but not for this reason (a keep for
     *) fail "$3 — unexpected verdict: $line" ;;
   esac
 }
+expect_keep_only() { # path token desc: kept for this one reason and no other (A108 addendum 9: a registered linked worktree or stash is kept trash:not-movable-intact, its other evidence clean)
+  rr_one "$1" "$3" || return 0
+  case "$line" in keep\ *) ;; *) fail "$3 — expected keep ... reason=$2 only, got: ${line//"$W"/…}"; return 0 ;; esac
+  [ "$(rr_reasons "$line" | tr '\n' ',')" = "$2," ] || fail "$3 — expected the only reason $2, got: ${line//"$W"/…}"
+}
 expect_unrecorded() { rr_one "$1" "$2" || return 0; case "$line" in unrecorded*) ;; *) fail "$2 — expected unrecorded, got: $line" ;; esac; }
 expect_no_line() { [ -z "$(rr_verdict "$1")" ] || fail "$2 — unexpected verdict line: $(rr_verdict "$1")"; }
 expect_result() { # complete|incomplete desc

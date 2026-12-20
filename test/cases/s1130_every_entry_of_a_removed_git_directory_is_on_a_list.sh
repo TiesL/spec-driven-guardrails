@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1130 — a resource reads due only when every entry of the git directory that its removal deletes is on a list: a deinitialised submodule, a rebase stopped with an autostash, a stopped merge (MERGE_HEAD) beside the names of a finished command, a name that no list holds and a per-worktree ref each give a named keep (unread:submodule, unread:git-dir, role-clone:unread), and a clone with an unused submodule entry, an ended rebase, REBASE_HEAD and AUTO_MERGE beside listed names (in a clone, a role clone and a linked worktree), every listed name and a clean linked worktree (an empty refs) stay due (#1065 review round 3; A108 addendum 4 Q2, rule L; addendum 5 W4 (a) and (b))
+# S1130 — a resource reads due only when every entry of the git directory that its removal deletes is on a list: a deinitialised submodule, a rebase stopped with an autostash, a stopped merge (MERGE_HEAD) beside the names of a finished command, a name that no list holds and a per-worktree ref each give a named keep (unread:submodule, unread:git-dir, role-clone:unread), and a clone with an unused submodule entry, an ended rebase, REBASE_HEAD and AUTO_MERGE beside listed names (in a clone, a role clone and a linked worktree), every listed name and a clean linked worktree (an empty refs) stay due (#1065 review round 3; A108 addendum 4 Q2, rule L; addendum 5 W4 (a) and (b)); A108 addendum 9: a registered linked worktree is never due, it is kept `trash:not-movable-intact` whatever its layout and the good private layout is checked on its own (that is its only reason), and a role clone's git directory may hold the three role handoff artifacts (`implementation-<N>-evidence.json`, `issue-<N>-body.md`, `pr-<N>-body-attempt.patch`, regular files, no link) without a hold, while every other unlisted or linked entry, and the same names anywhere but a launcher role's git directory, still hold
 # Covers: F89, F90
 #
 # Rule L: removing a resource deletes one git directory (a clone's .git, a role clone's .git, a linked worktree's private directory
@@ -30,6 +30,11 @@
 #      one that also holds COMMIT_EDITMSG, ORIG_HEAD and FETCH_HEAD read due (git worktree add leaves an empty refs directory in the
 #      private directory on the git of this machine: A108 addendum 5 W4 (b) puts an empty refs on the worktree list, on an "empty only"
 #      line, and a refs that holds an entry is kept).
+#   5. (A108 addendum 9, Rule L) the role handoff artifacts: three filename forms with a numeric issue or PR number, as regular files, in the git directory of a role clone made the launcher's
+#      way, give the holder no reason (red now: role-clone:unread; its unrecorded twin lists reasons=none); a non-numeric or empty number, an extra suffix, a link, a directory, an unlisted name
+#      beside them, the same name in the holder's own git directory and the same name in a linked worktree's private directory still hold (green now);
+#   6. (A108 addendum 9) every registered linked worktree of worlds 2 and 4 is kept `trash:not-movable-intact`: red now, because the reporter prints `due` for one with a good layout. The good layout
+#      is checked on its own: the only reason of a clean one is that keep and never `unread:git-dir`, while a bad private layout adds `unread:git-dir`; and the cleaner makes zero Trash calls for them.
 # The case prints what it established about git (the lines that start with `S1130 premise:`) and fails with `the fixture could not make`
 # or `premise broken` when a state it needs does not come out, so that a red line is never a fixture fault. Not asserted: the order of the
 # reasons, the wording of the stderr advice beyond the names, a directory that cannot be listed (unverifiable:git), an unrecorded linked
@@ -82,13 +87,20 @@ quiet() { # desc -> the ends every run must meet: no git write, no gh write, no 
   expect_no_witness "S1130 $1"; expect_no_unsupported "S1130 $1"
 }
 listing() { printf '%s' "$(ls -A "$1" 2>&1 | tr '\n' ' ')"; }
-unlisted_of() { # a clone's git directory [role] -> the entries that are on no list of rule L (Q2 with A108 addendum 5 W4 (a): a clone's list; with a second argument a role clone's, which has no sdg-runs), one per line
+artifact_ok() { # path name -> 0 when the name is one of the three role handoff forms (A108 addendum 9, a numeric issue or PR number) and the entry is a regular file, no link
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  [[ $2 =~ ^implementation-[0-9]+-evidence\.json$ ]] || [[ $2 =~ ^issue-[0-9]+-body\.md$ ]] || [[ $2 =~ ^pr-[0-9]+-body-attempt\.patch$ ]]
+}
+unlisted_of() { # a clone's git directory [role] -> the entries that are on no list of rule L (Q2 with A108 addendum 5 W4 (a): a clone's list; with a second argument a role clone's, which has no sdg-runs and holds the role handoff artifacts), one per line
   local n names=" HEAD index packed-refs refs objects logs config info codex-role-tmp modules worktrees description hooks branches COMMIT_EDITMSG FETCH_HEAD ORIG_HEAD REBASE_HEAD AUTO_MERGE gc.log fsmonitor--daemon fsmonitor--daemon.ipc "
   [ -n "${2:-}" ] || names="${names}sdg-runs "
   for n in $(ls -A "$1"); do
     case "$names" in
       *" $n "*) ;;
-      *) case "$n" in *.lock) ;; *) printf '%s\n' "$n" ;; esac ;;
+      *) case "$n" in
+           *.lock) ;;
+           *) if [ -n "${2:-}" ] && artifact_ok "$1/$n" "$n"; then :; else printf '%s\n' "$n"; fi ;;
+         esac ;;
     esac
   done
 }
@@ -232,10 +244,11 @@ done
 [ "$ctl_n" -ge 1 ] || fail "S1130 — world 2: no way of ending a rebase left a git directory with listed names only, so there is no control"
 expect_due "$ppC" "S1130 world 2 control: REBASE_HEAD (a commit id) and AUTO_MERGE (a tree id) planted beside listed names in a clean clone are on the list (A108 addendum 5 W4 (a)), so the clone reads due"
 expect_due "$ppH" "S1130 world 2 control: the same pair planted in the git directory of a role clone made the launcher's way gives its holder no reason"
-expect_due "$ppW" "S1130 world 2 control: the same pair planted in the private directory of a clean linked worktree reads due"
+expect_keep_only "$ppW" trash:not-movable-intact "S1130 world 2 (red now: a registered linked worktree reads due): the same pair planted in the private directory of a clean linked worktree is a good layout, so its only reason is the keep for its storage, outside the folder, and never unread:git-dir"
 expect_keep "$pmC" unread:git-dir "S1130 world 2: the same pair beside a MERGE_HEAD (a stopped merge) keeps the clone: an unfinished operation is on no list, whatever names stand beside it"
 expect_keep "$pmH" role-clone:unread "S1130 world 2: the same pair beside a MERGE_HEAD in a role clone's git directory is named on the clone that holds it"
 expect_keep "$pmW" unread:git-dir "S1130 world 2: the same pair beside a MERGE_HEAD in the private directory of a linked worktree keeps the worktree"
+expect_keep "$pmW" trash:not-movable-intact "S1130 world 2 (red now: no storage keep for a registered linked worktree): its bad layout is reported beside the keep for its storage, not instead of it"
 ev_has "$u2" unread:git-dir "S1130 world 2: the unrecorded clone with a stopped rebase shows the same word on its evidence line"
 
 # --- 3. a name on no list is kept and named; every listed name is read as holding no work ---------------------------------------------
@@ -308,10 +321,64 @@ expect_result complete "S1130 world 4"
 quiet "world 4"
 expect_keep "$wp" unread:git-dir "S1130 world 4: a linked worktree whose private directory holds a ref under refs/worktree/ (at a published commit) is kept: its refs entry holds a ref"
 expect_keep "$ww" unread:git-dir "S1130 world 4: a ref under refs/worktree/ that is the only holder of a commit is lost with the worktree: the private directory's refs entry holds a ref"
-expect_due "$cw" "S1130 world 4 control: a clean linked worktree (what git worktree add writes: see the premise lines above; its empty refs is on the worktree list, A108 addendum 5 W4 (b)) reads due"
-expect_due "$lw" "S1130 world 4 control: a linked worktree whose private directory also holds COMMIT_EDITMSG, ORIG_HEAD and FETCH_HEAD reads due"
+expect_keep "$wp" trash:not-movable-intact "S1130 world 4 (red now: no storage keep for a registered linked worktree): the bad private layout is reported beside it"
+expect_keep "$ww" trash:not-movable-intact "S1130 world 4 (red now: no storage keep for a registered linked worktree): the bad private layout is reported beside it"
+expect_keep_only "$cw" trash:not-movable-intact "S1130 world 4 (red now: a registered linked worktree reads due): a clean linked worktree (what git worktree add writes: see the premise lines above; its empty refs is on the worktree list, A108 addendum 5 W4 (b)) is a good layout, so its only reason is the keep for its storage outside the folder"
+expect_keep_only "$lw" trash:not-movable-intact "S1130 world 4 (red now: a registered linked worktree reads due): a linked worktree whose private directory also holds COMMIT_EDITMSG, ORIG_HEAD and FETCH_HEAD is a good layout, so its only reason is the keep for its storage outside the folder"
+# the action: a worktree is kept and never moved, whatever its layout: the cleaner reads the reports and the Trash fake is never called
+rr_ctx_reset
+rr_cleaner "$RR_SESSION" 3131 3132 3133 3134
+[ "$(rr_trash_n)" = 0 ] || fail "S1130 world 4 — the cleanup called the Trash command $(rr_trash_n) times for registered linked worktrees: a worktree has zero move attempts"
+for q in "$wp" "$ww" "$cw" "$lw"; do [ -d "$q" ] || fail "S1130 world 4 — the cleanup removed the linked worktree $q"; done
+
+# --- 5. the role handoff artifacts (A108 addendum 9, Rule L): three filename forms, regular files, in a launcher role's git directory only --------------------
+SC5="$W/scan5"; mkdir -p "$SC5"
+art() { # git-dir name... -> a regular file of each name in the git directory
+  local g="$1" n; shift
+  for n in "$@"; do printf '{"artifact":"%s"}\n' "$n" > "$g/$n"; done
+}
+a5() { # label issue artifact-names... -> a recorded holder with a launcher-made role clone whose git directory holds the files: $p (holder), $rcl (role clone)
+  local label="$1" issue="$2"; shift 2
+  mkrec "$issue" "$label" "$SC5"; role "$p" "$issue"; art "$rcl/.git" "$@"
+}
+a5 art-ok 3141 implementation-3141-evidence.json issue-3141-body.md pr-3141-body-attempt.patch; hA="$p"; planted role "$rcl/.git" "$rcl" art-ok
+a5 art-ok2 3142 implementation-7-evidence.json issue-12-body.md pr-99-body-attempt.patch; hB="$p"; planted role "$rcl/.git" "$rcl" art-ok2
+a5 art-nonnum 3143 implementation-x-evidence.json; hC="$p"; planted role "$rcl/.git" "$rcl" art-nonnum implementation-x-evidence.json
+a5 art-empty 3144 issue--body.md; hD="$p"; planted role "$rcl/.git" "$rcl" art-empty issue--body.md
+a5 art-suffix 3145 pr-12-body-attempt.patch.bak; hE="$p"; planted role "$rcl/.git" "$rcl" art-suffix pr-12-body-attempt.patch.bak
+a5 art-beside 3146 issue-3146-body.md; hF="$p"; mkdir "$rcl/.git/sdg-unlisted-rolecl"; echo x > "$rcl/.git/sdg-unlisted-rolecl/note"; planted role "$rcl/.git" "$rcl" art-beside sdg-unlisted-rolecl
+mkrec 3147 art-link "$SC5"; hG="$p"; role "$hG" 3147
+printf 'x\n' > "$W/real-body-3147.md"; ln -s "$W/real-body-3147.md" "$rcl/.git/issue-3147-body.md"
+[ -L "$rcl/.git/issue-3147-body.md" ] && echo "S1130 premise: the git directory of art-link holds a link named issue-3147-body.md (names on no list: $(unlisted_of "$rcl/.git" role | tr '\n' ' '))" \
+  || fail "S1130 — the fixture could not make the link named issue-3147-body.md"
+mkrec 3148 art-dir "$SC5"; hH="$p"; role "$hH" 3148; mkdir "$rcl/.git/pr-3148-body-attempt.patch"; echo x > "$rcl/.git/pr-3148-body-attempt.patch/note"
+mkrec 3149 art-own "$SC5"; hI="$p"; art "$hI/.git" issue-3149-body.md   # the holder's own git directory is no launcher role's
+echo "S1130 premise: the holder's own git directory of art-own holds issue-3149-body.md as a regular file: names on no list: $(unlisted_of "$hI/.git" | tr '\n' ' ')"
+[ "$(unlisted_of "$hI/.git")" = issue-3149-body.md ] || fail "S1130 — premise broken: the name on no list in the holder's own git directory is not issue-3149-body.md"
+[ -z "$("$G" -C "$hI" status --porcelain 2>&1)" ] || fail "S1130 — premise broken: the clone art-own does not read clean for its owner"
+u5="$(rr_clone_in "$SC5" u-art)"; role_u="$(rr_role_clone "$u5" 3150 Developer)"; art "$role_u/.git" implementation-3150-evidence.json issue-3150-body.md pr-3150-body-attempt.patch
+mkwt 3151 art-wt; aW="$p"; aWg="$("$G" -C "$aW" rev-parse --absolute-git-dir)"; art "$aWg" issue-3151-body.md; planted worktree "$aWg" "$aW" art-wt issue-3151-body.md
+rr_run --session "$RR_SESSION" --scan "$SC5" 3141 3142 3143 3144 3145 3146 3147 3148 3149 3151
+expect_rc 0 "S1130 world 5"
+expect_result complete "S1130 world 5 (an unlisted name is a plain keep reason: it does not end the run incomplete)"
+quiet "world 5"
+expect_due "$hA" "S1130 world 5 (red now: role-clone:unread): the three role handoff artifacts, regular files with a numeric issue number, in the git directory of a launcher-made role clone give the holder no reason"
+expect_due "$hB" "S1130 world 5 (red now: role-clone:unread): the same three forms with other numbers (7, 12, 99: an issue or PR number) give the holder no reason"
+expect_keep "$hC" role-clone:unread "S1130 world 5 control, green now: a non-numeric number (implementation-x-evidence.json) is an unlisted name and still holds"
+expect_keep "$hD" role-clone:unread "S1130 world 5 control, green now: an empty number (issue--body.md) is an unlisted name and still holds"
+expect_keep "$hE" role-clone:unread "S1130 world 5 control, green now: an extra suffix (pr-12-body-attempt.patch.bak) is an unlisted name and still holds"
+expect_keep "$hF" role-clone:unread "S1130 world 5 control, green now: a listed form beside an unlisted name does not clear the unlisted name"
+expect_keep "$hG" role-clone:unread "S1130 world 5 control, green now: a link named issue-3147-body.md is not a regular file and still holds"
+expect_keep "$hH" role-clone:unread "S1130 world 5 control, green now: a directory named pr-3148-body-attempt.patch is not a regular file and still holds"
+expect_keep "$hI" unread:git-dir "S1130 world 5 control, green now: the name issue-3149-body.md in the holder's own git directory (no launcher role's) is an unlisted name and still holds"
+expect_keep "$aW" unread:git-dir "S1130 world 5 control, green now: the name issue-3151-body.md in a linked worktree's private directory is an unlisted name and still holds (beside the keep for its storage)"
+case "$(printf '%s\n' "$out" | awk -v p="$u5" '$1 == "evidence" && $2 == p')" in
+  *" reasons=none") ;;
+  *) fail "S1130 world 5 (red now: role-clone:unread) — the unrecorded clone whose role clone holds the three artifacts must list reasons=none: $(printf '%s\n' "$out" | awk -v p="$u5" '$1 == "evidence" && $2 == p')" ;;
+esac
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1130 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1130"
 leak_dir_empty "$LEAK" "S1130"
+echo "S1130: the case ran for $SECONDS seconds, $_test_failures assertions failed"
 test_done
