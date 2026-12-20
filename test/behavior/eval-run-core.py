@@ -33,6 +33,7 @@ import json
 import math
 import os
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -107,6 +108,154 @@ def announce_hit():
         _hit_announced[0] = True
         emit("credential-hit")
         emit("revoke-due")
+
+
+_LED = [False]
+
+# Note 3 E1: what the relay forwards. SIGINT, SIGQUIT and SIGHUP go to the operation's group, as a terminal sends them
+# to the whole job; SIGTERM goes to the operation's pid only, as a caller's `kill <pid>` reached the runner alone.
+_TO_GROUP = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP)
+
+
+def _no_op(_signum, _frame):
+    """SIGCHLD's handler while the relay waits: a blocked signal whose action is to ignore it can be dropped when it
+    is sent (BSD), so it gets a handler; sigwait takes it before the handler runs."""
+
+
+def _forward(pid, sig):
+    """The relay's one forward of sig (note 3 E1): to the operation's group, or to its pid for SIGTERM."""
+    try:
+        if sig in _TO_GROUP:
+            os.killpg(pid, sig)
+        else:
+            os.kill(pid, sig)
+    except OSError:
+        pass
+
+
+def _read_all(fd):
+    """Every byte of a pipe up to its end of file; an error ends the read. Closes fd."""
+    data = b""
+    try:
+        while True:
+            chunk = os.read(fd, 64)
+            if not chunk:
+                break
+            data += chunk
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+    return data
+
+
+def _write_once(fd, data):
+    """One write to a pipe whose reader may be gone; closes fd."""
+    try:
+        os.write(fd, data)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _relay(pid, watched, done, held):
+    """Note 3 E1 case 3, the original process: it prints nothing, never sweeps, forwards the signals it is sent, and
+    exits with the operation's status (128 + N for signal N) by os._exit, so no `finally` of the operation runs here.
+    It forwards only while the operation is not reaped, so a signal never reaches a reused pid (MG9).
+
+    Note 4 F1, the hand-over: both processes start with the forwarded signals blocked. The fork enters its own group
+    and then reports what it holds (held). Only after that report does the relay take every forwarded signal pending
+    in itself, forward each one the fork did not report, and then send done; the fork starts the operation only after
+    it has read done. So every signal sent to either process before the operation starts reaches it once, as for one
+    process with the signal blocked."""
+    code = EXIT_INTERNAL
+    try:
+        try:
+            os.setpgid(pid, pid)  # as the fork does, so a signal forwarded at once finds the group
+        except OSError:
+            pass
+        theirs = set(_read_all(held))
+        for sig in sorted(signal.sigpending() & (watched - {signal.SIGCHLD})):
+            signal.sigwait({sig})
+            if int(sig) not in theirs:
+                _forward(pid, sig)
+        _write_once(done, b"d")
+        while True:
+            sig = signal.sigwait(watched)
+            if sig == signal.SIGCHLD:
+                done, status = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    break
+                continue
+            _forward(pid, sig)
+        if os.WIFSIGNALED(status):
+            code = 128 + os.WTERMSIG(status)
+        elif os.WIFEXITED(status):
+            code = os.WEXITSTATUS(status)
+    finally:
+        os._exit(code)
+
+
+def lead_process_group():
+    """A107 D5 "Stop" with addendum 5 K8 AC7, as amendment 11 B5 extends it to every operation that launches a
+    session: before any child starts, the operation leads a process group it created, so a signal to that group
+    reaches only the operation and its children, never the caller (MG9), and its strays are its own. No child starts
+    in a new session or group. Prints `process-group id=<n>` first.
+
+    Note 3 E1: (1) a runner that does not lead its group calls setpgid(0, 0); (2) a session leader already leads a
+    group that holds only its own descendants; (3) a group leader that is not a session leader (a job-control shell's
+    `runner | tee`, whose group holds the caller's `tee`) cannot leave that group, so it flushes and forks once,
+    before any thread or child starts. The fork calls setpgid(0, 0) and is the operation from here on; a failed
+    setpgid, or a hand-over channel that closes without the relay's done (note 4 F1 step 4), fails it before any
+    session starts. The original process only relays (`_relay`) and never returns."""
+    me = os.getpid()
+    if os.getpgrp() != me:
+        os.setpgid(0, 0)
+    elif os.getsid(0) != me:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        watched = set(_TO_GROUP) | {signal.SIGTERM, signal.SIGCHLD}
+        # Blocked before the fork, so no signal and no exit of the fork is missed before the relay waits.
+        previous = signal.signal(signal.SIGCHLD, _no_op)
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, watched)
+        pipes = []
+        try:
+            pipes.append(os.pipe())  # the relay's done to the fork
+            pipes.append(os.pipe())  # what the fork holds, to the relay
+            pid = os.fork()
+        except BaseException:
+            for fd in [fd for pair in pipes for fd in pair]:
+                os.close(fd)
+            signal.signal(signal.SIGCHLD, previous)
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+            raise
+        (done_r, done_w), (held_r, held_w) = pipes
+        if pid != 0:
+            os.close(done_r)
+            os.close(held_w)
+            _relay(pid, watched, done_w, held_r)
+        os.close(done_w)
+        os.close(held_r)
+        try:
+            os.setpgid(0, 0)
+        finally:
+            # The hand-over (_relay, note 4 F1): after the group change, still blocked, tell the relay what this
+            # process holds, then wait for its done; only then unblock, and so start the operation.
+            held = signal.sigpending() & (watched - {signal.SIGCHLD})
+            _write_once(held_w, bytes(sorted(int(sig) for sig in held)))
+            done = _read_all(done_r)
+            signal.signal(signal.SIGCHLD, previous)
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+        if done != b"d":
+            raise BrokenPipeError("the relay is gone")  # F1 step 4: no done, so no operation
+    _LED[0] = True
+    emit("process-group", id=os.getpgrp())
+
+
+def leads_process_group():
+    """Whether this operation made itself lead its process group (lead_process_group)."""
+    return _LED[0] and os.getpgrp() == os.getpid()
 
 
 def type_name(exc):
@@ -581,8 +730,29 @@ def ledger_chain_ok(data):
 
 # ----------------------------------------------------------------------- git
 
+# A107 addendum 5 amendment 11 note 1 C2: the runner's own git starts no detached process (no automatic gc or
+# maintenance, no fsmonitor daemon), so every stray of the runner's process group comes from a session. The three
+# settings are given as `-c` gives them, in git's command scope, through GIT_CONFIG_COUNT (git 2.31), so the argv
+# stays `git <command> ...`.
+GIT_SETTINGS = (("gc.auto", "0"), ("maintenance.auto", "false"), ("core.fsmonitor", "false"))
+
+
+def git_settings(env):
+    """env with C2's settings added after any command-scope settings it already holds."""
+    env = dict(os.environ if env is None else env)
+    try:
+        n = int(env.get("GIT_CONFIG_COUNT") or 0)
+    except ValueError:
+        n = 0
+    for key, value in GIT_SETTINGS:
+        env["GIT_CONFIG_KEY_%d" % n], env["GIT_CONFIG_VALUE_%d" % n] = key, value
+        n += 1
+    env["GIT_CONFIG_COUNT"] = str(n)
+    return env
+
+
 def git(args, cwd, env=None, data=None):
-    proc = subprocess.run(["git"] + list(args), cwd=cwd, env=env, input=data,
+    proc = subprocess.run(["git"] + list(args), cwd=cwd, env=git_settings(env), input=data,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return proc
 

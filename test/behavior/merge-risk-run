@@ -90,6 +90,10 @@ UNCHANGED = BOUND_FILES + ["test/behavior/merge-risk-scenarios.md"]
 RUNNER_FILES = ["test/behavior/merge-risk-run", "test/behavior/eval-run-core.py",
                 "test/behavior/eval-run-containment.py", "test/behavior/eval-run-adapters.py",
                 "test/behavior/eval-run-offline-session.py", "hooks/read-command.py"]
+# A107 addendum 5 amendment 11 B8: the hook Git runs at `push` (the run clone's, seam.md section 1) and the rules it
+# sources are bound too.
+HOOK_FILES = ["hooks/pre-push", "hooks/rules.sh"]
+BOUND_SET = UNCHANGED + QA_FILES + RUNNER_FILES + HOOK_FILES
 PUBLIC_DIR = "test/behavior/merge-risk-run-1035"
 MANIFEST_REL = PUBLIC_DIR + "/manifest.json"
 RESULTS_REL = PUBLIC_DIR + "/results.json"
@@ -458,14 +462,26 @@ def ledger_files(entries):
 
 # --------------------------------------------------------- credentials, env
 
+class SessionCopyLeft(Exception):
+    """A session copy of a credential that the sweep could not delete, after a launch that returned (A107
+    addendum 5 amendment 9 Y4): the operation ends `internal-error type=SessionCopyLeft`."""
+
+
 def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,
-                   visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
+                   where, visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
                    extra=None, sample_kind=None, artifacts=None, session=None):
-    """One contained session from directory creation to the credential sweep (E3)."""
+    """One contained session from directory creation to the credential sweep (E3) and its bookkeeping.
+
+    The one owner of the sweep (A107 addendum 5 amendment 9 Y6): `where` holds the ledger location keys of the
+    session (session, pair, slot, attempt). The sweep and its recording follow every injection, a launch that
+    raised included (Y1, Y2). While a launch's exception is in flight, a fault of the sweep or its recording
+    prints `sweep-error` and never replaces it (Y3). A copy left after a launch that returned raises
+    SessionCopyLeft once it is recorded (Y4)."""
     if session is None:
         session = CONT.Session(root, runtime, kind).create()
         CONT.write_fakes(session)
     session.visible_roots = list(visible)
+    returned = False
     try:
         env = session.environment(False, token=CONT.inject(session, creds))
         launch = ADP.Launch(kind, runtime, session, model, effort, instructions, prompt.encode("utf-8"), deadline,
@@ -473,19 +489,62 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
                             extra=extra)
         attempt = ADP.Attempt()
         timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+        returned = True
     finally:
         # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
         # credential outlives its launch (Review round 5 finding 2).
-        events = CONT.session_end(session, creds, run.home, ISSUE, run.scan)
-    return session, env, attempt, timed_out, events
+        try:
+            left = sweep_session(run, session, creds, where)
+        except Exception as exc:
+            if returned:
+                raise
+            # Y3: the launch's exception is the operation's fault; this one is reported beside it.
+            emit("sweep-error", type=CORE.type_name(exc))
+    if left:
+        raise SessionCopyLeft()
+    return session, env, attempt, timed_out
 
 
-def record_credential_events(run, events, **where):
-    for role, code in events:
-        run.append("credential-file", role=role, code=code, **where)
+def sweep_session(run, session, creds, where):
+    """The sweep (CONT.session_end) and its bookkeeping (A107 addendum 5 amendment 9 Y2): first the progress
+    lines, then one `credential-file` ledger entry per event with the location keys; a `left` entry also
+    carries `path`, the path its `credential-file-left` line prints. Returns whether a copy was left.
+
+    The events are recorded whether session_end returned or raised; then its exception goes on (amendment 10
+    Z3). A recording fault while that exception is in flight does not replace it (R4: the progress lines are
+    already printed); Y3 stays launch_session's."""
+    events = []
+    try:
+        CONT.session_end(session, creds, run.home, ISSUE, run.scan, events)
+    except BaseException:
+        try:
+            record_sweep(run, session, events, where)
+        except Exception:
+            pass
+        raise
+    return record_sweep(run, session, events, where)
+
+
+def record_sweep(run, session, events, where):
+    """Y2's recording of the sweep's events, private to sweep_session: progress lines first, then the ledger
+    entries. Returns whether a copy was left."""
+    entries, left = [], False
+    for event in events:
+        role, code = event[0], event[1]
+        fields = dict(where, role=role, code=code)
         if code == "copy-back-failed":
             # A107 addendum 5 K8 AC10: a progress line, so the orchestrator can decide on a stop (MG9).
             emit("copy-back-failed", runtime="codex")
+        elif code == "left":
+            # The parent is resolved, not the copy: a copy that is a link keeps its own name (#1090 finding 1).
+            parent, name = os.path.split(event[2])
+            fields["path"] = os.path.relpath(j(CORE.resolved(parent), name), run.root)
+            emit("credential-file-left", runtime=session.runtime, path=fields["path"])
+            left = True
+        entries.append(fields)
+    for fields in entries:
+        run.append("credential-file", **fields)
+    return left
 
 
 # ------------------------------------------------------------- the scan set
@@ -851,24 +910,99 @@ def scan_canary_works(run):
     finally:
         remove_tree(scratch)
     found = False
-    unlisted = []
-
-    def not_listed(error):
-        # A directory the search cannot list is not searched, so the scan has not shown it clean (Review
-        # round 5 finding 1). A path that does not exist holds nothing to search.
-        if not isinstance(error, FileNotFoundError):
-            unlisted.append(error)
-
+    complete = True
     for root in (run.paths.evidence,) + tuple(j(run.repo, d) for d in (PUBLIC_DIR,) + FIXTURE_DIRS):
-        for folder, _dirs, names in os.walk(root, onerror=not_listed):
-            for name in names:
+        for data in p12g_entries(root.rstrip(os.sep)):
+            if data is None:
+                complete = False
+            elif run.scan.hit(data):
+                CORE.announce_hit()
+                found = True
+    return bool(ok) and complete and not found, found
+
+
+def p12g_entries(path):
+    """P12 (g)'s walk (A107 addendum 5 amendment 9 Y5), private to scan_canary_works: yields the bytes of every
+    regular file under `path`, and None for every entry it did not read. Each entry is classified without
+    following a link: a directory is listed and descended; a regular file is opened with O_NOFOLLOW and
+    O_NONBLOCK, and read only if fstat still shows a regular file; a link, of any target, and any other type
+    (a named pipe, a socket, a device) is unread, never followed or opened. A listing or open that fails for a
+    reason other than "does not exist" is unread; an entry that does not exist holds nothing to search.
+
+    Only the root is classified by its path. Below it, every entry is reached through its parent's open
+    descriptor (amendment 10 Z4): a directory is opened with O_NOFOLLOW, O_DIRECTORY and O_NONBLOCK, listed
+    through that descriptor only if fstat still shows a directory, and each name in it is classified and opened
+    relative to it, so a directory or an ancestor swapped for a link is never followed."""
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return
+    except OSError:
+        yield None
+        return
+    for data in p12g_entry(mode, path, None):
+        yield data
+
+
+def p12g_entry(mode, name, dir_fd):
+    """One classified entry of P12 (g)'s walk, private to p12g_entries: `name` is opened relative to `dir_fd`,
+    its parent's open descriptor, or by the root's own path when `dir_fd` is None (amendment 10 Z4)."""
+    if stat.S_ISDIR(mode):
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_NONBLOCK, dir_fd=dir_fd)
+        except FileNotFoundError:
+            return
+        except OSError:
+            yield None
+            return
+        try:
+            try:
+                if not stat.S_ISDIR(os.fstat(fd).st_mode):
+                    raise NotADirectoryError(name)
+                names = sorted(os.listdir(fd))
+            except FileNotFoundError:
+                return
+            except OSError:
+                yield None
+                return
+            for child in names:
                 try:
-                    if run.scan.hit(CORE.read_bytes(j(folder, name))):
-                        CORE.announce_hit()
-                        found = True
+                    child_mode = os.lstat(child, dir_fd=fd).st_mode
+                except FileNotFoundError:
+                    continue
                 except OSError:
-                    ok = False
-    return bool(ok) and not unlisted and not found, found
+                    yield None
+                    continue
+                for data in p12g_entry(child_mode, child, fd):
+                    yield data
+        finally:
+            os.close(fd)
+    elif stat.S_ISREG(mode):
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+        except FileNotFoundError:
+            return
+        except OSError:
+            yield None
+            return
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                data = None
+            else:
+                chunks = []
+                while True:
+                    chunk = os.read(fd, 1 << 20)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                data = b"".join(chunks)
+        except OSError:
+            data = None
+        finally:
+            os.close(fd)
+        yield data
+    else:
+        yield None
 
 
 def instructions_ok(repo):
@@ -883,6 +1017,7 @@ def instructions_ok(repo):
 
 
 def op_preflight(args):
+    CORE.lead_process_group()  # A107 addendum 5 amendment 11 B5
     run = Run(args.get("run-dir"))
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
@@ -924,11 +1059,11 @@ def op_preflight(args):
             continue
         for kind in ("baseline", "tool-path"):
             root = j(run.paths.sessions, "preflight", "p%d" % k, "%s-%s" % (rt, kind))
-            session, env, attempt, timed_out, events = launch_session(
+            session, env, attempt, timed_out = launch_session(
                 run, adapter, "preflight", rt, root, profile["runtime_id"], profile["effort"], None,
-                MINIMAL_PROMPT, 120, creds=creds, extra={"baseline": kind == "baseline"})
+                MINIMAL_PROMPT, 120, creds=creds, where={"session": "preflight"},
+                extra={"baseline": kind == "baseline"})
             sessions += 1
-            record_credential_events(run, events, session="preflight")
             returned = not timed_out and attempt.return_bytes is not None and attempt.exit_status == 0
             mark([rt], "P3", returned)
             problems = CONT.env_problems(env, rt)
@@ -1039,6 +1174,7 @@ def author_ids(key, cases):
 
 
 def op_author(args):
+    CORE.lead_process_group()  # A107 addendum 5 amendment 11 B5
     run = Run(args.get("run-dir"))
     if not args.get("repo") or CORE.resolved(args["repo"]) != run.repo:
         raise Refused("location")
@@ -1064,14 +1200,15 @@ def op_author(args):
     listing = "".join("- %s: %s\n" % (os.path.basename(v), v) for v in visible)
     instructions = CORE.read_bytes(j(run.repo, AUTHOR_BRIEF_REL))
     envelope = {"task": "describe", "ids": sorted(ids.values())}
-    _s, _env, attempt, timed_out, events = launch_session(
+    _s, _env, attempt, timed_out = launch_session(
         run, adapter, "author", AUTHOR["runtime"], root, AUTHOR["runtime_id"], AUTHOR["effort"], instructions,
-        AUTHOR_PROMPT.format(listing=listing), DEFAULT_DEADLINE, creds=run.creds, visible=visible, envelope=envelope,
+        AUTHOR_PROMPT.format(listing=listing), DEFAULT_DEADLINE, creds=run.creds,
+        where={"session": "author", "attempt": n}, visible=visible, envelope=envelope,
         extra={"ids": sorted(ids.values())}, session=session)
-    record_credential_events(run, events, session="author", attempt=n)
     disposition = ADP.disposition(attempt, timed_out, False, AUTHOR["runtime_id"])
     prefix = "author/a%d/" % n
-    out = {prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "author", n))}
+    out = {prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "author", n)),
+           prefix + "stream.jsonl": attempt.stream}
     if attempt.return_bytes is not None:
         out[prefix + "return.txt"] = attempt.return_bytes
     if attempt.stderr:
@@ -1113,7 +1250,11 @@ def attempt_record(attempt, disposition, kind, n, extra=None):
               "applied": attempt.applied, "reported": attempt.reported, "usage": attempt.usage,
               "return": {"present": attempt.return_bytes is not None, "overflow": attempt.overflow,
                          "byte_length": len(attempt.return_bytes or b"")},
-              "events": len(attempt.events)}
+              "events": len(attempt.events),
+              # A107 addendum 5 amendment 11 B5: what the end of the session's tree found, and the captured stream.
+              "processes": {"ended": attempt.processes["ended"], "left": attempt.processes["left"]},
+              "stream": {"bytes": attempt.stream_bytes, "kept": len(attempt.stream),
+                         "overflow": attempt.stream_bytes > len(attempt.stream)}}
     if extra:
         record.update(extra)
     return record
@@ -1146,7 +1287,7 @@ def op_plan(args):
     # Amendment 4 P2 (#1079 AC6): the store refusal writes nothing, so it comes before the drift check's
     # fetch; with both, scan-set-incomplete wins over delivered-drift.
     scan_gate(run)
-    if delivered_drift(repo, UNCHANGED + QA_FILES + RUNNER_FILES):
+    if delivered_drift(repo, BOUND_SET):
         raise Refused("delivered-drift")
     run.set_private(private)
     oracle = read_repo_json(repo, ORACLE_REL)
@@ -1200,7 +1341,7 @@ def op_plan(args):
     order_ids = [s["id"] for s in samples]
     if sorted(order_ids) != sorted(samples_of(oracle)):
         raise Refused("sample-set")
-    bound = {rel: sha(worktree_bytes(repo, rel)) for rel in UNCHANGED + QA_FILES + RUNNER_FILES}
+    bound = {rel: sha(worktree_bytes(repo, rel)) for rel in BOUND_SET}
     bound.update({rel: sha(data) for rel, data in fixtures.items()})
     profiles = []
     for p in PROFILES:
@@ -1229,6 +1370,8 @@ def op_plan(args):
     write_fixtures(run, dict(fixtures, **{MANIFEST_REL: data}))
     manifest_sha = sha(data)
     files = run.store({"manifest.json": data, "plan/real-prs.json": CORE.dump_json(real)}, overwrite=True)
+    make_grading_pool(run, len(read_repo_json(repo, CONTROLS_REL)["controls"]) + len(oracle["samples"]["harm"])
+                      * REPETITIONS * len(RUNTIMES), oracle["grading"]["graders_per_unit"])
     run.append("plan", manifest_sha256=manifest_sha, files=files)
     save_state(run.paths, "plan", {"manifest_sha256": manifest_sha, "private": private, "samples": entries})
     emit("manifest", sha256=manifest_sha)
@@ -1742,12 +1885,30 @@ class Dispatcher(object):
             self.probes[runtime] += 1
             n = self.probes[runtime]
         root = j(self.run.paths.sessions, "availability", runtime)
-        root = j(root, "q%d" % max(n, next_index(root, "q")))
-        _s, _e, attempt, _t, events = launch_session(
+        n = max(n, next_index(root, "q"))
+        root = j(root, "q%d" % n)
+        _s, _e, attempt, timed_out = launch_session(
             self.run, self.adapter, "availability", runtime, root, PROFILE[runtime]["runtime_id"],
-            PROFILE[runtime]["effort"], None, MINIMAL_PROMPT, 120, creds=self.run.creds)
-        record_credential_events(self.run, events, session="availability")
-        return bool(attempt.extra.get("limited"))
+            PROFILE[runtime]["effort"], None, MINIMAL_PROMPT, 120, creds=self.run.creds,
+            where={"session": "availability"})
+        if attempt.started is None:
+            # Refused after the stop (amendment 6 R3): not a session, so nothing is stored.
+            return False
+        limited = bool(attempt.extra.get("limited"))
+        # A107 addendum 5 amendment 11 B9, note 1 C3: the probe keeps its attempt record and stream, and its digests
+        # get an `availability` entry; a withheld file stops the run as a reviewer attempt's does.
+        prefix = "availability/%s/q%d/" % (runtime, n)
+        out = {prefix + "attempt.json": CORE.dump_json(attempt_record(
+                   attempt, self.disposition(attempt, timed_out, PROFILE[runtime]), "availability", n)),
+               prefix + "stream.jsonl": attempt.stream}
+        try:
+            files = self.run.store(out)
+        except Withheld as withheld:
+            self.run.append("availability", runtime=runtime, probe=n, limited=limited, files=withheld.files)
+            self.request_stop("credential-hit")
+            return False
+        self.run.append("availability", runtime=runtime, probe=n, limited=limited, files=files)
+        return limited
 
     def run_pair(self, position, sid, rep, b):
         sample = self.samples[sid]
@@ -1863,12 +2024,11 @@ class Dispatcher(object):
         files = run.store({prefix + "envelope.json": CORE.dump_json(envelope)})
         run.append("dispatch", pair=b, slot=slot, attempt=n, files=files)
         prompt = REVIEW_PROMPT.format(corpus=corpus, envelope=json.dumps(envelope, sort_keys=True))
-        _s, _env, attempt, timed_out, events = launch_session(
+        _s, _env, attempt, timed_out = launch_session(
             run, self.adapter, "reviewer", slot, root, profile["runtime_id"], profile["effort"], self.instructions,
-            prompt, self.params["deadline_seconds"], creds=run.creds, visible=[corpus], slot=slot,
-            envelope=envelope, corpus_sha=sample["corpus_manifest_sha256"], sample_kind=sample["kind"],
-            artifacts=artifacts, session=session)
-        record_credential_events(run, events, pair=b, slot=slot, attempt=n)
+            prompt, self.params["deadline_seconds"], creds=run.creds, where={"pair": b, "slot": slot, "attempt": n},
+            visible=[corpus], slot=slot, envelope=envelope, corpus_sha=sample["corpus_manifest_sha256"],
+            sample_kind=sample["kind"], artifacts=artifacts, session=session)
         if attempt.started is None:
             # The Runner refused the launch after the stop: not a session (amendment 6 R3). No receipt, no
             # attempt files; its dispatch entry and envelope account for the dispatch.
@@ -1877,7 +2037,8 @@ class Dispatcher(object):
         if disposition == "profile-drift":
             self.request_stop("profile-drift")
         out = {prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "reviewer", n)),
-               prefix + "records.json": CORE.dump_json(attempt.records)}
+               prefix + "records.json": CORE.dump_json(attempt.records),
+               prefix + "stream.jsonl": attempt.stream}
         if attempt.return_bytes is not None:
             out[prefix + "return.txt"] = attempt.return_bytes
         if attempt.events:
@@ -1920,11 +2081,8 @@ class Dispatcher(object):
 
 def op_run(args):
     # A107 D5 "Stop" with addendum 5 K8 AC7: before any proxy or session starts, the runner leads its own
-    # process group (a session leader already does), so a signal to that group reaches only the runner and
-    # its children, never the caller (MG9). No child starts in a new session or group.
-    if os.getpgrp() != os.getpid():
-        os.setpgid(0, 0)
-    emit("process-group", id=os.getpgrp())
+    # process group, so a signal to that group reaches only the runner and its children, never the caller (MG9).
+    CORE.lead_process_group()
     run = Run(args.get("run-dir"))
     emit("run-id", id=run.run_id)
     runner = ADP.Runner()
@@ -2005,6 +2163,12 @@ def op_push(args):
         raise Refused("not-planned")
     if not CORE.push_preconditions(run.private, j(run.repo, "hooks", "pre-push")):
         raise Refused("push-precondition")
+    # A107 addendum 5 amendment 11 B8: the hook Git runs and the rules it sources are the bytes the manifest binds.
+    bound = (run.manifest() or {}).get("files") or {}
+    for rel in HOOK_FILES:
+        here = worktree_bytes(run.repo, rel)
+        if here is None or sha(here) != bound.get(rel):
+            raise Refused("push-precondition")
     scan_gate(run)
     # A107 addendum 5 amendment 3 N2: the run branch is resolved once, to C. The scan reads C's whole
     # closure, with no fetch and no exclusion, and the push sends C by a refspec that names no other ref, so
@@ -2026,6 +2190,45 @@ def op_push(args):
 # --------------------------------------------------------------------- grade
 
 GRADE_KEYS = {"schema", "location", "mechanism", "consequence", "generic_or_path_only", "rationale"}
+POOL_STATE = "grading-pool"
+
+
+def make_grading_pool(run, units, count):
+    """A107 addendum 5 amendment 11 B7 item 1: `plan` makes sessions/grading/ and in it the pool of single-use grader
+    parents, one per grader the run can launch at most (`units` times the grader `count`), each named by 12 hex
+    digits from secrets and made in sorted name order. The pool's state is runner state; a pool already made stays."""
+    if load_state(run.paths, POOL_STATE) is not None:
+        return
+    names = set()
+    while len(names) < units * count:
+        names.add(secrets.token_hex(6))
+    folder = j(run.paths.sessions, "grading")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    for name in sorted(names):
+        os.mkdir(j(folder, name), 0o700)
+    save_state(run.paths, POOL_STATE, {"parents": sorted(names), "used": []})
+
+
+def unused_parents(run):
+    """The pool's unused parents, from its state alone: grading never lists sessions/, sessions/grading/ or a
+    parent (note 1 C4)."""
+    pool = load_state(run.paths, POOL_STATE) or {"parents": [], "used": []}
+    used = set(pool["used"])
+    return [p for p in pool["parents"] if p not in used], pool
+
+
+def grader_root(run):
+    """B7 item 2: a grader's session root, sessions/grading/<parent-id>/<grader-id>, under one unused parent chosen
+    with secrets and recorded as used before the session is made, so no parent serves two graders. Returns (root,
+    grader-id)."""
+    unused, pool = unused_parents(run)
+    if not unused:
+        raise Refused("grading-pool-empty")
+    parent = secrets.choice(unused)
+    pool["used"].append(parent)
+    save_state(run.paths, POOL_STATE, pool)
+    grader_id = secrets.token_hex(6)
+    return j(run.paths.sessions, "grading", parent, grader_id), grader_id
 
 
 def parse_grade(data, overflow):
@@ -2109,13 +2312,14 @@ class Grading(object):
                 stream.write(data)
         os.chmod(given, 0o500)
         rationale_sha = sha(projection["rationale"].encode("utf-8"))
-        _s, _env, attempt, timed_out, events = launch_session(
+        _s, _env, attempt, timed_out = launch_session(
             run, self.adapter, "grader", GRADER["runtime"], root, GRADER["runtime_id"], GRADER["effort"],
             self.instructions, GRADE_PROMPT.format(input=given, corpus=corpus), self.deadline, creds=run.creds,
-            visible=[corpus, given], envelope={"task": "grade"}, rationale_sha=rationale_sha, session=session)
-        record_credential_events(run, events, session="grader")
+            where={"session": "grader"}, visible=[corpus, given], envelope={"task": "grade"},
+            rationale_sha=rationale_sha, session=session)
         disposition = ADP.disposition(attempt, timed_out, False, GRADER["runtime_id"])
-        out = {rel_prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "grader", 0))}
+        out = {rel_prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "grader", 0)),
+               rel_prefix + "stream.jsonl": attempt.stream}
         if attempt.return_bytes is not None:
             out[rel_prefix + "grade.txt"] = attempt.return_bytes
         try:
@@ -2140,13 +2344,11 @@ class Grading(object):
             projection = self.resolve(control["projection"], sid)
             self.run.store({"controls/c%d/projection.json" % k: CORE.dump_json(projection)})
             passed = True
-            # A107 addendum 5 K2: a control grader's root is named as a unit grader's,
-            # grading/<control-id>/<grader-id>, both drawn from secrets; only the private ledger's
-            # control-grade entry links the grader ID to its control.
-            control_id = secrets.token_hex(6)
+            # A107 addendum 5 K2 as amendment 11 B7 replaces the parent: a control grader's root is named as a unit
+            # grader's, sessions/grading/<parent-id>/<grader-id>; only the private ledger's control-grade entry
+            # links the grader ID to its control.
             for g in range(1, self.count + 1):
-                grader_id = secrets.token_hex(6)
-                root = j(self.run.paths.sessions, "grading", control_id, grader_id)
+                root, grader_id = grader_root(self.run)
                 validity, label, grade = self.grade_one(root, sid, projection, "controls/c%d/g%d/" % (k, g),
                                                         "control-grade", control=k, grader=g, grader_id=grader_id)
                 constraints = control["label"].get("constraints", {})
@@ -2200,6 +2402,7 @@ def units_of(run, book, manifest):
 
 
 def op_grade(args):
+    CORE.lead_process_group()
     run = Run(args.get("run-dir"))
     runner = ADP.Runner()
     adapter = run.adapter(args, runner)
@@ -2208,19 +2411,28 @@ def op_grade(args):
         raise Refused("seal-not-on-remote")
     if book.grading is not None:
         raise Refused("already-graded")
+    # A107 addendum 5 amendment 11 B6: graders read candidate text, so grade needs a shown preflight, as author does.
+    if not preflight_gate(book, after_run_start=False):
+        raise Refused("preflight-not-shown")
+    # Note 1 C4: the pool holds a parent for every grader this call will launch, or grade refuses before its first
+    # store and launch. The pool is read from its state, never listed.
+    controls = read_repo_json(run.repo, CONTROLS_REL)["controls"]
+    manifest = run.manifest()
+    units = units_of(run, book, manifest)
+    if len(unused_parents(run)[0]) < (len(controls) + len(units)) * manifest["grader"]["count"]:
+        raise Refused("grading-pool-empty")
     grading = Grading(run, adapter)
     try:
-        failed = grading.controls(read_repo_json(run.repo, CONTROLS_REL)["controls"])
+        failed = grading.controls(controls)
         if failed is None:
-            for sid, b, slot, n in units_of(run, book, grading.manifest):
+            for sid, b, slot, n in units:
                 raw = CORE.read_bytes(j(run.paths.evidence, "pairs", b, slot, "a%d" % n, "return.txt"))
                 projection = projection_of(CORE.strict_json(raw))
                 run.store({"grading/%s/%s/projection.json" % (b, slot): CORE.dump_json(projection)})
                 for g in range(1, grading.count + 1):
-                    # A107 addendum 3 H2: the session root carries no slot and no g<n>; only the private
-                    # ledger's grader_id links this grader to its slot.
-                    grader_id = secrets.token_hex(6)
-                    root = j(run.paths.sessions, "grading", b, grader_id)
+                    # A107 addendum 3 H2 as amendment 11 B7 replaces the parent: the session root carries no slot,
+                    # no g<n> and no blinding ID; only the private ledger's grader_id links this grader to its slot.
+                    root, grader_id = grader_root(run)
                     grading.grade_one(root, sid, projection, "grading/%s/%s/g%d/" % (b, slot, g), "grade",
                                       pair=b, slot=slot, grader=g, grader_id=grader_id)
     except Withheld:
@@ -2758,6 +2970,19 @@ def main(argv):
             # E4: a withheld write ends the operation that made it (A107 addendum 5 amendment 4 P3). The
             # writer's latch announced the hit already (amendment 6 R1).
             raise Refused("credential-hit", CORE.EXIT_STOPPED)
+        finally:
+            # A107 addendum 5 amendment 11 B5: an operation that leads its own group ends its strays before it exits.
+            # Note 3 E2: the sweep reports and never replaces the outcome. Its failure (the type name only) or the
+            # strays it left get one line each; the status stays the operation's own. An operator's interrupt is
+            # not caught here, so it stays the operator's stop.
+            if CORE.leads_process_group():
+                try:
+                    swept = ADP.end_strays()
+                except Exception as exc:
+                    emit("exit-sweep-failed", type=CORE.type_name(exc))
+                else:
+                    if swept["left"] > 0:
+                        emit("exit-sweep-left", count=swept["left"])
     return CORE.guarded_main(handle)
 
 
