@@ -624,3 +624,64 @@ rr_forge_comment() { # issue heading line... -> a further comment of the foreign
   RR_ISSUES="$RR_ISSUES $issue"
 }
 
+# --- #1065 / A108 addendum 9: arm helpers of the in-folder cases (S1131, S1133, S1113, ...): a scan directory and an account of their own, recorded merged clones, premises ---
+# A case sets A9_CASE (the scenario ID for its messages) and the case-local temporary directory LEAK (RR_TMPDIR). Each arm: a9_begin, a9_mk (clones), a9_premise (asserted), a9_run, a9_verdict.
+A9_NI=3800; A9_ISSA=(); A9_SCN=''; A9_HOME=''
+a9_flat() { printf '%s' "${1:-<nothing>}" | tr '\n' '|'; }
+a9_begin() { # name -> a scan directory and an empty home directory of their own, and no clone yet
+  A9_ISSA=(); A9_SCN="$W/scan-$1"; rm -rf "$A9_SCN"; mkdir -p "$A9_SCN"; A9_HOME="$W/acct/$1"; rm -rf "$A9_HOME"; mkdir -p "$A9_HOME"
+}
+a9_mk() { # name [branch] -> a clone of the fixture origin in the scan directory (of that published branch when given), recorded for a merged item: $p
+  local name="$1" br="${2:-}"
+  A9_NI=$((A9_NI + 1)); A9_ISSA+=("$A9_NI")
+  rr_issue "$A9_NI" open; rr_pr "$((A9_NI + 1000))" closed yes "feature/$A9_NI-x" main
+  if [ -n "$br" ]; then p="$A9_SCN/$name"; "$RR_REAL_GIT" clone -q -b "$br" "$ORIGIN" "$p" 2>/dev/null || fail "${A9_CASE:-case} — the fixture could not clone $br for $name"
+  else p="$(rr_clone_in "$A9_SCN" "$name")"; fi
+  rr_record "$A9_NI" clone "$p" item
+}
+a9_own() { # clone [NAME=value]... -> $own_rc, $own_out (standard output), $own_err: the account's own `git status --porcelain=v1` in the clone, in the reporter's environment plus the variables given
+  local c="$1"; local -a e
+  shift
+  e=("HOME=$A9_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0 ${1+"$@"})
+  own_out="$(env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL "${e[@]}" "$RR_REAL_GIT" -C "$c" status --porcelain=v1 2>"$FIX/own-err")"; own_rc=$?
+  own_err="$(cat "$FIX/own-err")"
+}
+a9_premise() { # arm clone want-output [NAME=value]... -> the owner's git in the clone ends with 0 and prints exactly want-output: printed and asserted; returns 1 when the premise is broken
+  local arm="$1" c="$2" want="$3"; shift 3
+  a9_own "$c" ${1+"$@"}
+  echo "${A9_CASE:-case} premise ($arm): the account's own git status in $(basename "$c") exits $own_rc and prints '$(a9_flat "$own_out")'"
+  if [ "$own_rc" != 0 ] || [ "$own_out" != "$want" ]; then
+    fail "${A9_CASE:-case} — premise broken ($arm): the account's own git status in $(basename "$c") exits $own_rc and prints '$(a9_flat "$own_out")', not 0 and '$(a9_flat "$want")' (standard error: '$(a9_flat "$own_err")'): the arm proves nothing about the reporter"
+    return 1
+  fi
+  return 0
+}
+a9_run() { # [NAME=value]... -> the reporter runs once over the clones of the arm with those variables exported for this run only (and the arm's home): $out $err $rc
+  local kv
+  for kv in "$@"; do
+    # shellcheck disable=SC2163
+    export "$kv"
+  done
+  rr_ctx_reset; : > "$FIX/calls.jsonl"; : > "$FIX/lsof-calls.txt"; : > "$FIX/find-calls.txt"
+  RR_HOME="$A9_HOME"
+  rr_run --session "$RR_SESSION" --scan "$A9_SCN" "${A9_ISSA[@]}" </dev/null
+  RR_HOME=''
+  for kv in "$@"; do unset "${kv%%=*}"; done
+}
+a9_verdict() { # desc clone due|<reason> -> the verdict line of the clone: due, or keep with that reason
+  local desc="$1" c="$2" want="$3"
+  rr_one "$c" "${A9_CASE:-case} $desc" || return 0
+  case "$want" in
+    due) case "$line" in due\ *) ;; *) fail "${A9_CASE:-case} $desc: expected due, got: ${line//"$W"/…}" ;; esac ;;
+    *) case "$line" in
+         keep\ *) rr_has_reason "$line" "$want" || fail "${A9_CASE:-case} $desc: expected keep ... $want, got: ${line//"$W"/…}" ;;
+         *) fail "${A9_CASE:-case} $desc: expected keep ... $want, got: ${line//"$W"/…}" ;;
+       esac ;;
+  esac
+}
+a9_quiet() { # desc -> no git write, no gh write, no read the fake gh does not serve, nothing left in the case-local temporary directory
+  [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "${A9_CASE:-case} — $1: the reporter ran a git write or fetch: $(rr_git_write_calls "$FIX/git-calls.txt" | head -n 2 | tr '\n' '|')"
+  expect_no_witness "${A9_CASE:-case} $1"; expect_no_unsupported "${A9_CASE:-case} $1"
+  [ -z "${LEAK:-}" ] || leak_dir_empty "$LEAK" "${A9_CASE:-case} $1"
+}
+
