@@ -594,23 +594,25 @@ rr_ctx_calls() { # main [dir...] -> one line a git call of the shim's log: own|f
       else w = own($1) ? "own" : "foreign"
       printf "%s\t%s\t%s\n", w, a[i], "cwd=" $1 " GIT_DIR=" $2 " " $4 }' "$FIX/git-ctx.txt"
 }
-rr_calls_in() { # dir [subcommand] -> the lines of the shim's context log (physical cwd TAB GIT_DIR TAB GIT_WORK_TREE TAB arguments) whose physical working directory is exactly dir, optionally for one subcommand
+rr_calls_in() { # dir [subcommand] -> the lines of the shim's context log (physical cwd TAB GIT_DIR TAB GIT_WORK_TREE TAB arguments) of the calls that run in dir: its physical working directory is dir (no -C) or its last -C is dir; optionally for one subcommand
   awk -F'\t' -v d="$1" -v s="${2:-}" '
-    $1 == d { n = split($4, a, " "); i = 1
+    { n = split($4, a, " "); i = 1; c = ""
       while (i <= n) {
-        if ((a[i] == "-C" || a[i] == "-c" || a[i] == "--work-tree") && i < n) i += 2
+        if (a[i] == "-C" && i < n) { c = a[i + 1]; i += 2 }
+        else if ((a[i] == "-c" || a[i] == "--work-tree") && i < n) i += 2
         else if (a[i] ~ /^--git-dir=|^--work-tree=|^--no-optional-locks$|^--no-replace-objects$/) i++
         else break }
-      if (s == "" || a[i] == s) print }' "$FIX/git-ctx.txt"
+      if ((c == "" && $1 == d) || c == d) { if (s == "" || a[i] == s) print } }' "$FIX/git-ctx.txt"
 }
-rr_env_of() { # dir subcommand name -> the value that the shim logged for one environment variable (GIT_CONFIG_GLOBAL, GIT_NO_LAZY_FETCH, ...) on each call of that subcommand whose physical working directory is dir, one line a call (<unset> when it was not set)
+rr_env_of() { # dir subcommand name -> the value that the shim logged for one environment variable (GIT_CONFIG_GLOBAL, GIT_NO_LAZY_FETCH, ...) on each call of that subcommand that runs in dir (as rr_calls_in), one line a call (<unset> when it was not set)
   awk -F'\t' -v d="$1" -v s="$2" -v w="$3" '
-    $1 == d { n = split($2, a, " "); i = 1
+    { n = split($2, a, " "); i = 1; c = ""
       while (i <= n) {
-        if ((a[i] == "-C" || a[i] == "-c" || a[i] == "--work-tree") && i < n) i += 2
+        if (a[i] == "-C" && i < n) { c = a[i + 1]; i += 2 }
+        else if ((a[i] == "-c" || a[i] == "--work-tree") && i < n) i += 2
         else if (a[i] ~ /^--git-dir=|^--work-tree=|^--no-optional-locks$|^--no-replace-objects$/) i++
         else break }
-      if (a[i] == s) for (k = 3; k <= NF; k++) if (index($k, w "=") == 1) print substr($k, length(w) + 2) }' "$FIX/git-env.txt"
+      if (((c == "" && $1 == d) || c == d) && (s == "" || a[i] == s)) for (k = 3; k <= NF; k++) if (index($k, w "=") == 1) print substr($k, length(w) + 2) }' "$FIX/git-env.txt"
 }
 
 # --- #1065 / A108 addendum 4 (rules H and L): a foreign comment under a chosen heading ------------------------------------------------
