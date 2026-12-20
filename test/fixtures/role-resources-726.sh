@@ -322,16 +322,29 @@ print("%d:%d" % (s.st_dev, s.st_ino))' "$1" 2>/dev/null
 rr_phys() { ( cd -P "$1" 2>/dev/null && pwd -P ); }                                             # dir -> its physical absolute path; empty when it is not there
 rr_head_of() { "$RR_REAL_GIT" -C "$1" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null; }     # clone -> its full current commit; empty when it cannot be read
 rr_trash_n() { local n; n="$(wc -l < "$FIX/trash-calls.txt")"; echo "${n// /}"; }              # -> the number of calls that the Trash fake logged
-rr_records_of_ident() { # device:inode -> "<issue> <recorded path>" for every clone or scratch record of the store whose directory has that identity
-  local f l path issue
-  for f in "$FIX"/lines.* "$FIX"/comment.*; do
-    [ -e "$f" ] || continue
-    while IFS= read -r l; do
-      case "$l" in "resource: kind=clone "*|"resource: kind=scratch "*) ;; *) continue ;; esac
-      path="$(sed -n 's/.* path=\([^ ]*\) .*/\1/p' <<<"$l")"; issue="$(sed -n 's/.* item=#\([0-9]*\).*/\1/p' <<<"$l")"
-      [ "$(rr_ident "$path")" = "$1" ] && printf '%s %s\n' "$issue" "$path"
-    done < "$f"
-  done
+rr_records_of_ident() { # device:inode -> "<issue> <recorded path>" for every clone or scratch record of the store whose directory has that identity (one process, whatever the store holds)
+  python3 -I - "$1" "$FIX" <<'PY'
+import glob, os, re, sys
+want, fix = sys.argv[1], sys.argv[2]
+for f in sorted(glob.glob(fix + '/lines.*')) + sorted(glob.glob(fix + '/comment.*')):
+    try:
+        text = open(f, newline='').read()
+    except OSError:
+        continue
+    for line in text.split('\n'):
+        if not (line.startswith('resource: kind=clone ') or line.startswith('resource: kind=scratch ')):
+            continue
+        m = re.search(r' path=(\S+) ', line)
+        i = re.search(r' item=#(\d+)', line)
+        if not m or not i:
+            continue
+        try:
+            s = os.stat(m.group(1))
+        except OSError:
+            continue
+        if '%d:%d' % (s.st_dev, s.st_ino) == want:
+            print('%s %s' % (i.group(1), m.group(1)))
+PY
 }
 rr_receipt() { # path -> the resource-removed: line(s) of the cleanup comments that name exactly this record path
   local f
@@ -354,6 +367,43 @@ rr_cleaner_post() { # -> posts the receipts that rr_cleaner retained after a fai
   CLN_PENDING=""
 }
 
+# Shared reads of the Trash seam (RR_CASE names the case in a failure message; the Trash fake logs one line a call, rr_trash_n counts them).
+RR_CASE="${RR_CASE:-S????}"
+rr_dec() { local s="${1//\\/\\\\}"; printf '%b' "${s//%/\\x}"; }   # a percent-encoded log field -> its bytes
+rr_calls_since() { tail -n "+$(( $1 + 1 ))" "$FIX/trash-calls.txt"; }   # mark -> the Trash calls made after the mark, in order (a mark is the value of rr_trash_n)
+rr_called() { grep -qxF -- "-s -v $1" "$FIX/trash-calls.txt"; }   # a Trash call with exactly these arguments was made
+rr_never_called() { # path desc -> a failure when the Trash was called with the physical path of this one
+  local q; q="$(rr_phys "$1")"; [ -z "$q" ] || ! rr_called "$q" || fail "$RR_CASE — $2: the Trash was called on $1"
+}
+rr_zero_since() { local n=$(( $(rr_trash_n) - $1 )); [ "$n" = 0 ] || fail "$RR_CASE — $2: $n Trash call(s): $(rr_calls_since "$1" | tr '\n' '|')"; }   # mark desc
+rr_one_since() { # mark src desc -> exactly one Trash call after the mark, its arguments exactly -s -v <physical source>
+  local n=$(( $(rr_trash_n) - $1 ))
+  [ "$n" = 1 ] || { fail "$RR_CASE — $3: $n Trash calls, expected one: $(rr_calls_since "$1" | tr '\n' '|')"; return 0; }
+  [ "$(rr_calls_since "$1")" = "-s -v $2" ] || fail "$RR_CASE — $3: the call was not exactly -s -v <physical source>: $(rr_calls_since "$1") (source $2)"
+}
+rr_cap() { # name path kind -> src_<name>, id_<name>, hd_<name>: the physical source, device:inode and last commit (none for scratch) before the cleaner moves it
+  printf -v "src_$1" '%s' "$(rr_phys "$2")"; printf -v "id_$1" '%s' "$(rr_ident "$2")"
+  if [ "$3" = clone ]; then printf -v "hd_$1" '%s' "$(rr_head_of "$2")"; else printf -v "hd_$1" '%s' none; fi
+}
+rr_move_ok() { # path id head registered desc -> a verified move: the original is gone, one receipt names the exact path, the last commit when it moved (and, for a clone, not the registered SHA), a UTC time, and a destination that is the original (device:inode), a real directory in the Trash
+  local q="$1" id0="$2" h0="$3" reg="$4" d="$5" rcp dest idf t
+  [ ! -e "$q" ] && [ ! -L "$q" ] || fail "$RR_CASE — $d: the original is still there: $q"
+  rcp="$(rr_receipt "$q" | head -n 1)"
+  [ -n "$rcp" ] || { fail "$RR_CASE — $d: no resource-removed line names $q"; return 0; }
+  [ "$(rr_field "$rcp" head)" = "$h0" ] || fail "$RR_CASE — $d: head= is $(rr_field "$rcp" head), expected the folder's last commit when it moved: $h0"
+  if [ "$reg" != none ]; then [ "$(rr_field "$rcp" head)" != "$reg" ] || fail "$RR_CASE — $d: head= is the registered SHA, not the commit the folder held when it moved"; fi
+  t="$(rr_field "$rcp" moved)"
+  grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' <<<"$t" || fail "$RR_CASE — $d: moved= is not a UTC RFC 3339 time: $t"
+  dest="$(rr_dec "$(rr_field "$rcp" trash)")"; idf="$(rr_field "$rcp" identity)"
+  [ "$idf" = "$id0" ] || fail "$RR_CASE — $d: identity= is $idf, the original was $id0"
+  if [ -d "$dest" ] && [ ! -L "$dest" ]; then
+    [ "$(rr_ident "$dest")" = "$id0" ] || fail "$RR_CASE — $d: the destination $dest is not the original (device:inode $(rr_ident "$dest"), expected $id0)"
+    [ "$(dirname "$dest")" = "$(rr_phys "$RR_TRASH_DIR")" ] || fail "$RR_CASE — $d: the destination is not in the Trash directory: $dest"
+  else
+    fail "$RR_CASE — $d: the receipt's trash= is no real directory: $dest"
+  fi
+}
+
 rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures (A108 addendum 9, M5, the test adapter)
   # Inputs: CLN_ASSIGNED = paths of the clones the manager assigned a next item; for an autonomous merge CLN_ROUTE=autonomous
   # with CLN_COMPLETION=yes|no (the completion record exists) and CLN_STOP=none|open (an open stop, incident or global-off
@@ -371,7 +421,7 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
   # the moved directory, and every action keep as a resource-kept: line, in new comments (never an edit). Sets CLN_BEFORE, CLN_AFTER (the first
   # and the last report), CLN_REMOVED (verified moves), CLN_KEPT (paths a due line named and the cleaner kept), CLN_FAILED, CLN_UNCERTAIN,
   # CLN_UNAVAIL (the action keeps by reason), CLN_LOGFAIL (moved, receipt not posted) and CLN_HELD (the merge hold).
-  local sess="$1" issues line p i rec kind src id0 id1 h0 h1 src1 tmo tout trc dest rsrc rest ok now e hit recv aff ai ap receipt kept
+  local sess="$1" issues line p i rec kind src id0 id1 h0 h1 src1 tmo tout trc dest rsrc rest ok now e hit hid recv aff ai ap receipt kept
   local mv_pre='# Moved "' mv_mid='" to "'
   shift; issues="$*"
   CLN_BEFORE=""; CLN_AFTER=""; CLN_REMOVED=""; CLN_KEPT=""; CLN_HELD=""; CLN_FAILED=""; CLN_UNCERTAIN=""; CLN_UNAVAIL=""; CLN_LOGFAIL=""
@@ -433,12 +483,15 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
       done <<<"$aff"
       continue
     fi
-    # not a verified move: where does the original stand, and is there a copy in the Trash with its identity?
-    hit="none"
-    for e in "$RR_TRASH_DIR"/* "$RR_TRASH_DIR"/.[!.]* "$W/not-the-trash"/*; do
+    # not a verified move: where does the original stand, and is there a copy in the Trash with its identity? (a recovery location is evidence: the
+    # entry that has the original's identity, else the one destination that the tool named when it exists; its own identity is reported beside it)
+    hit="none"; hid=none
+    for e in "$RR_TRASH_DIR"/* "$RR_TRASH_DIR"/.[!.]* "$RR_TRASH_DIR"/.real/* "$W/not-the-trash"/*; do
       [ -e "$e" ] || continue
       [ "$(rr_ident "$e")" = "$id0" ] && hit="$e"
     done
+    [ "$hit" != none ] || { [ -z "$dest" ] || [ ! -e "$dest" ] || hit="$dest"; }
+    [ "$hit" = none ] || hid="$(rr_ident "$hit")"
     CLN_KEPT="$CLN_KEPT $p"
     if [ "$trc" != 0 ] && [ -d "$src" ] && [ "$(rr_ident "$src")" = "$id0" ] && [ "$hit" = none ] && [ -z "$tout" ]; then
       CLN_FAILED="$CLN_FAILED $p"
@@ -446,7 +499,7 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
     else
       CLN_UNCERTAIN="$CLN_UNCERTAIN $p"; CLN_UNCERTAIN_SRC="${CLN_UNCERTAIN_SRC:-} $src"
       recv="none"; [ "$hit" = none ] || recv="$(rr_enc "$hit")"
-      rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=trash:uncertain source=$([ -e "$src" ] && echo present || echo missing) recovery=$recv"
+      rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=trash:uncertain source=$([ -e "$src" ] && echo present || echo missing) recovery=$recv identity=${hid:-none}"
     fi
   done <<<"$CLN_BEFORE"
   rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues

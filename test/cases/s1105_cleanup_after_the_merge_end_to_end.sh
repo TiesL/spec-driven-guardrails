@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
-# S1105 — the manager's cleanup after the merge, on fixtures: report, removal of exactly what is due and unheld, a second report with no unheld due line, nothing left in the temporary directory, and every hold kept, the work in a role clone inside a clone and a record of the same directory under another spelling included (#1065 AC6, AC9, AC12; A108 addendum 1 M5, M8, addendum 2 N9)
+# S1105 — the manager's cleanup after the merge, on fixtures: report, the move of exactly what is due and unheld to the Trash (one `/usr/bin/trash -s -v <physical source>` call each, absence and identity checked, one receipt per record), every failure and uncertainty kept as it is, a second report with no unheld due line, nothing left in the temporary directory, and every hold kept, the work in a role clone inside a clone and a record of the same directory under another spelling included (#1065 AC6, AC9, AC10, AC12; A108 addendum 1 M5, M8, addendum 2 N9, addendum 9 falsifiers 80, 81, 82)
 # Covers: F89, F90
 #
-# The manager is the harness rr_cleaner (the test adapter of M5): it runs the reporter from the main checkout,
-# removes only `due` paths that no keep line names and that it did not assign a next item, with rm -r and git
-# worktree remove, runs the reporter again before each removal, and writes every removal as a new comment.
-# World: a registered merged pipeline (clone, worktree, scratch, foreign owner), a clone held open by a process, a
-# clone with a next item (held by the manager's input, and a second clone held by the follow-on's keep line), a
-# squash-merged clone, closed-unmerged without and with a valid disposition, a resource of an ended foreign session,
-# a path removed by hand, a release-branch item (the child's own session removes its scope=item scratch at its merge;
-# the pipeline clone, a scope=release record, waits for the release PR), unrecorded paths, an incomplete report, the
-# manager's own clone and a running pipeline. Last (A108 addendum 2 and review round 1): a merged clone with a clean
-# launcher-made role clone (removed whole) and one with an edited role clone (kept, the file still on disk), and one
-# clone recorded under two spellings (a link to the scan directory and its own path) for a merged item and an open
-# follow-on item, in both orders (never removed), and for two merged items (removed once). Last (A108 addendum 3, rule I):
-# one verdict per resource, the strictest, the same spelling included (next-b, and one stash recorded for a merged and an
-# open item), and, on a volume that folds letter case (the case says whether those arms ran), directories compared by
-# identity instead of spelling: a verdict merge, a self record, containment, a process directory and a recorded path against
-# a scanned one, each spelled in two cases. Not asserted: the wording of the cleanup comment beyond its lines.
+# The manager is the harness rr_cleaner (the test adapter of M5): it runs the reporter from the main checkout and takes only `due`
+# clone and scratch paths that no keep line names and that it did not assign a next item. It captures the physical source, its device and
+# inode and its last commit, runs the reporter again (a fresh report) and moves with exactly `<command> -s -v <physical source>`, once. The
+# command is a fixture-owned fake in a fixture-owned Trash directory (RR_TRASH_CMD, RR_TRASH_DIR); the last world of the case runs the real
+# /usr/bin/trash on fixture-owned directories of a macOS volume only. Success is exit 0, the source absent, one `# Moved "<source>" to
+# "<destination>"` line for the argument and a destination that is a real directory of the Trash with the original's device and inode; each
+# record that names the moved directory gets a resource-removed: receipt (path, last commit, time, destination, identity; none for scratch).
+# Every other outcome is a resource-kept: line (trash:unavailable, trash:failed, trash:uncertain with the source and the evidenced recovery
+# location), never a receipt, never a retry, never another removal. Worktrees and stashes are never moved: the reporter keeps them.
+# What is red now (the reporter): a registered linked worktree and a standalone stash are kept trash:not-movable-intact (they print a due
+# line today), a receipt explains a missing folder only for the item whose comment holds it (any receipt of any item hides it today), and a
+# folder that stands in its place again is judged again, whatever receipt names its path (a receipt hides it today). What is green now, by
+# construction (rr_cleaner is the harness of the procedure the skill text will carry): the move, the receipts, the failure keeps, the
+# transient keeps of the second report, the lost receipt, and every zero-call arm; each is named so where it is asserted.
+# World: a registered merged pipeline (clone with ignored and nested local data, worktree, scratch, foreign owner), a clone held open by a
+# process, a clone with a next item (held by the manager's input, and a second clone held by the follow-on's keep line), a squash-merged
+# clone, closed-unmerged without and with a valid disposition, a resource of an ended foreign session, a release-branch item (the child's own
+# session moves its scope=item scratch at its merge; the pipeline clone, a scope=release record, waits for the release PR), unrecorded paths,
+# an incomplete report, the manager's own clone and a running pipeline. Then (falsifier 81): the moved folders restored and compared, two equal
+# basenames, a folder in place again with an old receipt, a different object at the path, a receipt on the other item's comment. Then (82):
+# command unavailable, Trash unavailable, nonzero before a move, failure after a move, exit 0 with no move, a copy that survives next to the
+# source, a copy instead of a move, another destination or source, no or two Moved lines, a link, a destination outside the Trash, and a lost
+# receipt that is posted again without the move. Then (80): every other due fact varied once against a passing world (zero Trash calls).
+# Last (A108 addendum 2 and review round 1): a merged clone with a clean launcher-made role clone (moved whole) and one with an edited role
+# clone (kept, the file still on disk), and one clone recorded under two spellings (a link to the scan directory and its own path) for a
+# merged item and an open follow-on item, in both orders (never moved), and for two merged items (moved once, one receipt per spelling). Last
+# (A108 addendum 3, rule I): one verdict per resource, the strictest, the same spelling included (next-b, and one stash recorded for a
+# merged and an open item), and, on a volume that folds letter case (the case says whether those arms ran), directories compared by identity
+# instead of spelling: a verdict merge, a self record, containment, a process directory and a recorded path against a scanned one, each
+# spelled in two cases. Not asserted: the wording of the cleanup comment beyond its lines.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -29,6 +43,7 @@ rr_init
 G="$RR_REAL_GIT"
 LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # the case-local temporary directory (AC8)
 [ -x "$RR_SCRIPT" ] || fail "S1105 — role-resources.sh is missing or not executable at the repository root"
+RR_CASE=S1105
 MGR=S-manager; PIPE=S-pipeline; ENDED=S-ended; CHILD=S-child
 REL=release/742-process-hygiene
 URL=https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-1105
@@ -42,18 +57,26 @@ mkw() { # issue name owner -> a recorded linked worktree in $p
 mks() { # issue name owner -> a recorded scratch directory under the case-local temporary directory in $p
   p="$LEAK/$2"; mkdir -p "$p"; echo n > "$p/n"; rr_record "$1" scratch "$p" item "$3"
 }
-removed_line() { # path -> 0 when a cleanup comment of the store holds a resource-removed line for the path
-  local all; all="$(cat "$FIX"/comment.* 2>/dev/null)"
-  grep -qF -- "resource-removed: path=$1 head=" <<<"$all"
-}
+removed_line() { grep -qF -- "resource-removed: path=$(rr_enc "$1") head=" "$FIX"/comment.* 2>/dev/null; }
 gone() { [ ! -e "$1" ] || fail "S1105 — $2: still there: $1"; }
 there() { [ -e "$1" ] || fail "S1105 — $2: gone: $1"; }
 in_removed() { case " $CLN_REMOVED " in *" $1 "*) ;; *) fail "S1105 — $2: not in the cleaner's removed set" ;; esac; }
 not_removed() { case " $CLN_REMOVED " in *" $1 "*) fail "S1105 — $2: the cleaner removed it" ;; esac; }
+# the shared reads of the Trash seam are the fixture's (rr_zero_since, rr_one_since, rr_calls_since, rr_never_called, rr_move_ok, rr_cap); the names here only
+# keep the call sites short. move_ok takes the source too (the fixture's does not need it).
+calls_since() { rr_calls_since "$@"; }
+zero_since() { rr_zero_since "$@"; }
+one_since() { rr_one_since "$@"; }
+never_called() { rr_never_called "$@"; }
+cap() { rr_cap "$@"; }
+move_ok() { rr_move_ok "$1" "$3" "$4" "$5" "$6"; }   # path src id head registered desc
+sect() { echo "S1105 [${SECONDS}s] $1"; }               # a progress mark: where the time goes
 
 # --- the world ---------------------------------------------------------------------------------------------------
 rr_issue 1501 open; rr_pr 151 closed yes feature/1501-x main               # registered and merged, a human merged it
 mkc 1501 p1 "$PIPE"; p1="$p"; mkw 1501 p1-wt "$PIPE"; p1w="$p"; mks 1501 p1-scr "$PIPE"; p1s="$p"
+# ignored and local data and a nested scratch directory inside p1: not work (the status is clean), and they must come back byte for byte
+printf 'ignored.log\nscratch-nested/\n' >> "$p1/.git/info/exclude"; echo log > "$p1/ignored.log"; mkdir -p "$p1/scratch-nested/deeper"; echo n > "$p1/scratch-nested/deeper/n.txt"
 rr_issue 1502 open; rr_pr 152 closed yes feature/1502-x main               # merged, its session still open
 mkc 1502 held "$PIPE"; held="$p"
 rr_issue 1503 open; rr_pr 153 closed yes feature/1503-x main               # merged, and the clone has a next item
@@ -62,7 +85,7 @@ mkc 1503 next-b "$PIPE"; next_b="$p"
 rr_issue 1513 open; rr_pr 163 open no feature/1513-x main                  # the follow-on item of next-b, open
 rr_record 1513 clone "$next_b" item "$PIPE"
 rr_issue 1504 open; rr_pr 154 closed yes feature/1504-x main               # squash merged, branches deleted
-mkc 1504 squash "$PIPE"; squash="$p"; rr_commit "$squash" c1; rr_commit "$squash" c2; rr_pr_head "$squash" 154
+mkc 1504 squash "$PIPE"; squash="$p"; reg_sq="$(rr_field "$(rr_record_of "$squash")" head)"; rr_commit "$squash" c1; rr_commit "$squash" c2; rr_pr_head "$squash" 154
 rr_issue 1505 closed; rr_pr 155 closed no feature/1505-x main              # closed without a merge, no disposition
 mkc 1505 cu-bare "$PIPE"; cu_bare="$p"
 rr_issue 1514 closed; rr_pr 164 closed no feature/1514-x main              # closed without a merge, a valid disposition
@@ -70,34 +93,43 @@ mkc 1514 cu-disp "$PIPE"; cu_disp="$p"
 rr_log 1514 "resource-disposition: path=$cu_disp disposition=discard decision=$URL"
 rr_issue 1506 open; rr_pr 156 closed yes fix/1506-x main                   # a foreign session that has ended
 mkc 1506 ended "$ENDED"; ended="$p"
-rr_issue 1510 open; rr_pr 160 closed yes feature/1510-x main               # a person removed the clone by hand
-mkc 1510 hand "$PIPE"; hand="$p"
 rr_issue 742 open; rr_pr 200 open no "$REL" main                           # a release-branch item: the release PR is open
 rr_issue 1511 open; rr_pr 161 closed yes feature/1511-x "$REL"
 mks 1511 child-scr "$CHILD"; child_scr="$p"
 mkc 742 pipe-rel "$PIPE" release; pipe_rel="$p"
 unrec="$(rr_clone unrec)"; mkdir -p "$SCRATCH/orch-diff-zz1"; echo x > "$SCRATCH/orch-diff-zz1/arm.txt"
-ALL="1501 1502 1503 1513 1504 1505 1514 1506 1510 1511 742"
+ALL="1501 1502 1503 1513 1504 1505 1514 1506 1511 742"
+[ "$(rr_head_of "$squash")" != "$reg_sq" ] || fail "S1105 premise — the squash clone has no commit after its record, so its pre-move HEAD cannot differ from the registered SHA"
 
-# --- the child's merge into the release branch: the manager does nothing, the child's own session removes its scratch --
+# --- the child's merge into the release branch: the manager does nothing, the child's own session moves its scratch ----
+sect "the child's merge into the release branch"
+n0="$(rr_trash_n)"
 rr_cleaner "$MGR" 1511 742
 out="$CLN_BEFORE"
 expect_keep "$child_scr" active:owner-unverified "S1105 the manager does not own the child's scratch at its merge into the release branch"
 expect_keep "$pipe_rel" not-due "S1105 the pipeline clone is a scope=release record: not due while the release PR is open"
-[ -z "$CLN_REMOVED" ] || fail "S1105 — the manager removed something at a child's merge into a release branch: $CLN_REMOVED"
+[ -z "$CLN_REMOVED" ] || fail "S1105 — the manager moved something at a child's merge into a release branch: $CLN_REMOVED"
+zero_since "$n0" "S1105 the manager's run at a child's merge into a release branch (zero Trash calls: the scratch is not its to move)"
 there "$child_scr" "the child's scratch after the manager's run"
+cap child "$child_scr" scratch
+n0="$(rr_trash_n)"
 rr_cleaner "$CHILD" 1511
-in_removed "$child_scr" "the child's own session removes its scope=item scratch at its merge"
+in_removed "$child_scr" "the child's own session moves its scope=item scratch at its merge"
 gone "$child_scr" "the child's scratch after its own session's run"
+one_since "$n0" "$src_child" "S1105 the child's own session: one Trash call on its scratch"
+move_ok "$child_scr" "$src_child" "$id_child" none none "the child's scratch (a scratch receipt carries head=none)"
 
 # --- the manager's first pass, the merge into main read from the hosting service ---------------------------------------
-rm -r "$hand"
+sect "the manager's first pass"
+cap p1 "$p1" clone; cap p1s "$p1s" scratch; cap sq "$squash" clone; cap cd "$cu_disp" clone; cap en "$ended" clone
+sum_p1="$(rr_tree_sum "$p1")"
+n0="$(rr_trash_n)"
 CLN_ASSIGNED="$next_a" RR_LSOF_MODE=hit RR_LSOF_HIT="$held" rr_cleaner "$MGR" $ALL
 out="$CLN_BEFORE"
 expect_rc 0 "S1105 first report"
-expect_result complete "S1105 the first report is complete (the hand-removed path has its line)"
+expect_result complete "S1105 the first report is complete"
 expect_due "$p1" "S1105 registered and merged: the clone is due from the manager's session"
-expect_due "$p1w" "S1105 registered and merged: the worktree is due"
+expect_keep_only "$p1w" trash:not-movable-intact "S1105 (81) a registered linked worktree keeps its Git data outside its folder: kept trash:not-movable-intact, never due (red now: due)"
 expect_due "$p1s" "S1105 registered and merged: the scratch directory is due"
 expect_due "$squash" "S1105 a squash-merged clone is due (AC14)"
 expect_due "$cu_disp" "S1105 closed without a merge, with a valid disposition: due for that path"
@@ -111,90 +143,366 @@ case "$l" in *"keep $next_b item=#1513 reason="*not-due*) ;; *) fail "S1105 — 
 if grep -q '^due ' <<<"$l"; then fail "S1105 — next-b has a due line although the open follow-on item keeps it (one verdict per resource, the strictest): $(grep '^due ' <<<"$l" | head -n 1)"; fi
 expect_keep "$cu_bare" closed-unmerged "S1105 closed without a merge and no disposition stays kept"
 expect_keep "$pipe_rel" not-due "S1105 the release PR is still open"
-expect_no_line "$hand" "S1105 a path removed by hand has no verdict line once its removed line exists"
 expect_unrecorded "$unrec" "S1105 an unrecorded clone is only reported"
 expect_unrecorded "$SCRATCH/orch-diff-zz1" "S1105 an unrecorded directory is only reported"
 
-for q in "$p1" "$p1w" "$p1s" "$squash" "$cu_disp" "$ended"; do in_removed "$q" "a due and unheld resource"; gone "$q" "a due and unheld resource"; done
-for q in "$held" "$next_a" "$next_b" "$cu_bare" "$pipe_rel" "$unrec" "$SCRATCH/orch-diff-zz1"; do not_removed "$q" "a held, kept or unrecorded resource"; there "$q" "a held, kept or unrecorded resource"; done
+for q in "$p1" "$p1s" "$squash" "$cu_disp" "$ended"; do in_removed "$q" "a due and unheld resource"; gone "$q" "a due and unheld resource"; done
+for q in "$held" "$next_a" "$next_b" "$cu_bare" "$pipe_rel" "$unrec" "$SCRATCH/orch-diff-zz1" "$p1w"; do not_removed "$q" "a held, kept or unrecorded resource"; there "$q" "a held, kept or unrecorded resource"; never_called "$q" "a held, kept or unrecorded resource"; done
 # only next-a reaches the cleaner as a due line that it holds back itself; next-b has no due line (rule I), see above
 case " $CLN_KEPT " in *" $next_a "*) ;; *) fail "S1105 — a clone with a next item is not in the cleaner's kept set: $next_a" ;; esac
-removed_line "$hand" || fail "S1105 — no resource-removed line for the hand-removed path"
-grep -qF -- "resource-removed: path=$hand head=unknown report=missing" "$FIX"/comment.* || fail "S1105 — the hand-removed line is not head=unknown report=missing"
-for q in "$p1" "$p1w" "$p1s" "$squash" "$cu_disp" "$ended"; do removed_line "$q" || fail "S1105 — no resource-removed line for $q"; done
+# (81) exactly one call a due and unheld resource, each with exactly -s -v <physical source>, and each receipt pins path, last commit, time and destination
+want="$(printf '%s\n' "-s -v $src_p1" "-s -v $src_p1s" "-s -v $src_sq" "-s -v $src_cd" "-s -v $src_en" | LC_ALL=C sort)"
+have="$(calls_since "$n0" | LC_ALL=C sort)"
+[ "$want" = "$have" ] || fail "S1105 (81) — the first pass made other Trash calls than one -s -v <physical source> for each of the five due and unheld paths. wanted: $(tr '\n' '|' <<<"$want") got: $(tr '\n' '|' <<<"$have")"
+move_ok "$p1" "$src_p1" "$id_p1" "$hd_p1" none "a merged clone"
+move_ok "$p1s" "$src_p1s" "$id_p1s" none none "a scratch directory (head=none)"
+move_ok "$squash" "$src_sq" "$id_sq" "$hd_sq" "$reg_sq" "a squash-merged clone: head= is its last commit when it moved, not the registered SHA"
+move_ok "$cu_disp" "$src_cd" "$id_cd" "$hd_cd" none "a closed-unmerged clone with a disposition"
+move_ok "$ended" "$src_en" "$id_en" "$hd_en" none "a resource of an ended foreign session"
 all="$(cat "$FIX"/comment.*)"
 grep -qF -- "resource-kept: path=$held reason=" <<<"$all" || fail "S1105 — the cleanup comment lacks the resource-kept line of the clone that is waiting"
+rr_git_bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
+[ -z "$rr_git_bad" ] || fail "S1105 — the reporter or the cleaner ran a git write or fetch: $(printf '%s' "$rr_git_bad" | head -n 2 | tr '\n' '|')"
+[ -d "$MAIN/.git/worktrees/p1-wt" ] && [ -d "$p1w" ] || fail "S1105 (81) — the linked worktree or its administrative data under the main checkout was changed"
+wt_list="$("$G" -C "$MAIN" worktree list --porcelain)"
+grep -qF -- "worktree $p1w" <<<"$wt_list" || fail "S1105 (81) — the main checkout no longer lists the linked worktree"
 # the second report: no due line besides the one clone the manager holds back itself (next-b is kept by its follow-on item: no due line)
 out="$CLN_AFTER"
 expect_result complete "S1105 the second report is complete"
+expect_keep_only "$p1w" trash:not-movable-intact "S1105 (81) the second report still keeps the worktree trash:not-movable-intact"
 while IFS= read -r l; do
   q="${l#due }"; q="${q%% item=#*}"
-  case "$q" in "$next_a") ;; *) fail "S1105 — a due line is left after the removals: $l" ;; esac
+  case "$q" in "$next_a"|"$p1w") ;; *) fail "S1105 — a due line is left after the moves: $l" ;; esac   # the worktree's own verdict is asserted above
 done < <(grep '^due ' <<<"$out")
-rr_git_bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
-[ -z "$rr_git_bad" ] || fail "S1105 — the reporter ran a git write or fetch: $(printf '%s' "$rr_git_bad" | head -n 2 | tr '\n' '|')"
 expect_no_witness "S1105"
 
-# --- the session closes, the follow-on merges, the release merges into main: the second pass removes the rest --------------
+# --- (81) restore the first moved clone: every file, Git datum, ignored and local datum, the nested scratch and the last commit come back ------
+sect "the restore of the first moved clone"
+dest_p1="$(rr_dec "$(rr_field "$(rr_receipt "$p1" | head -n 1)" trash)")"
+if [ -d "$dest_p1" ] && [ ! -e "$p1" ]; then
+  mv "$dest_p1" "$p1" || fail "S1105 (81) — the fixture could not put the moved clone back"
+  [ "$(rr_tree_sum "$p1")" = "$sum_p1" ] || fail "S1105 (81) — after the restore the files, Git data, ignored and local data or the nested scratch differ from before the move"
+  [ "$(rr_head_of "$p1")" = "$hd_p1" ] || fail "S1105 (81) — after the restore the last commit differs from before the move"
+  [ "$(rr_ident "$p1")" = "$id_p1" ] || fail "S1105 (81) — the restored folder is not the original object (device:inode)"
+  # a folder that stands in its place again is judged again, whatever receipt names its path (an apparent receipt for a folder in place falsifies the contract)
+  rr_run --session "$MGR" --scan "$SCRATCH" 1501
+  expect_due "$p1" "S1105 (81) a restored folder is judged again: the old receipt names its path, and the reporter prints its verdict (red now: the receipt hides it)"
+  rm -rf "$p1"
+  # a different object at the path is a folder in place too
+  p1b="$(rr_clone p1)"; rr_commit "$p1b" other-object; rr_push_ref "$p1b" wip/726-p1
+  rr_run --session "$MGR" --scan "$SCRATCH" 1501
+  expect_due "$p1b" "S1105 (81) a different object at a path that a receipt names is judged again too (red now: the receipt hides it)"
+  rm -rf "$p1b"
+  rr_run --session "$MGR" --scan "$SCRATCH" 1501
+  expect_no_line "$p1" "S1105 (81) control, green now: with the folder gone, the receipt of its own item explains the missing path"
+else
+  fail "S1105 (81) — the destination of the first receipt is not a directory or the original is still there: $dest_p1"
+fi
+
+# --- the session closes, the follow-on merges, the release merges into main: the second pass moves the rest ----------------
+sect "the second pass"
 rr_pr_state 163 closed yes
 rr_pr_state 200 closed yes
+cap held "$held" clone; cap na "$next_a" clone; cap nb "$next_b" clone; cap pr "$pipe_rel" clone
+n0="$(rr_trash_n)"
 CLN_ASSIGNED="" rr_cleaner "$MGR" $ALL
 out="$CLN_BEFORE"
 expect_due "$held" "S1105 once the session is over the waiting clone is due"
 expect_due "$next_a" "S1105 without a next item the clone is due"
 expect_due "$pipe_rel" "S1105 the pipeline clone is due once the release PR merged into main"
 for q in "$held" "$next_a" "$next_b" "$pipe_rel"; do in_removed "$q" "the second pass"; gone "$q" "the second pass"; done
+want="$(printf '%s\n' "-s -v $src_held" "-s -v $src_na" "-s -v $src_nb" "-s -v $src_pr" | LC_ALL=C sort)"
+have="$(calls_since "$n0" | LC_ALL=C sort)"
+[ "$want" = "$have" ] || fail "S1105 (81) — the second pass made other Trash calls than one for each of the four due paths (next-b once, though two records name it). wanted: $(tr '\n' '|' <<<"$want") got: $(tr '\n' '|' <<<"$have")"
+move_ok "$held" "$src_held" "$id_held" "$hd_held" none "the clone whose session ended"
+move_ok "$pipe_rel" "$src_pr" "$id_pr" "$hd_pr" none "the pipeline clone after the release merge"
+[ "$(rr_receipt "$next_b" | grep -c .)" = 2 ] || fail "S1105 (81) — next-b is a record of two items: expected one receipt for each record of the moved folder, got $(rr_receipt "$next_b" | grep -c .)"
+for i in 1503 1513; do grep -qF -- "resource-removed: path=$next_b head=" "$FIX"/comment.$i.* 2>/dev/null || fail "S1105 (81) — the cleanup comment of #$i has no receipt for next-b, which its record names"; done
 out="$CLN_AFTER"
 expect_result complete "S1105 the report after the second pass"
-grep -q '^due ' <<<"$out" && fail "S1105 — a due line is left after the second pass: $(grep '^due ' <<<"$out" | head -n 1)"
+if [ -n "$(grep '^due ' <<<"$out" | grep -vF -- "due $p1w ")" ]; then fail "S1105 — a due line is left after the second pass: $(grep '^due ' <<<"$out" | grep -vF -- "due $p1w " | head -n 1)"; fi   # the worktree's own verdict is asserted above
 expect_keep "$cu_bare" closed-unmerged "S1105 only the closed-unmerged clone is kept"
 left="$(ls "$SCRATCH" | tr '\n' ' ')"
 [ "$left" = "cu-bare orch-diff-zz1 unrec " ] || fail "S1105 — the scan directory holds '$left', expected only the closed-unmerged clone and the two unrecorded paths"
-[ -z "$(ls -A "$W/wts")" ] || fail "S1105 — a worktree is left: $(ls -A "$W/wts" | tr '\n' ' ')"
-leak_dir_empty "$LEAK" "S1105 after the removals"
+[ "$(ls -A "$W/wts" | tr '\n' ' ')" = "p1-wt " ] || fail "S1105 (81) — the worktree directory holds '$(ls -A "$W/wts" | tr '\n' ' ')', expected only the linked worktree, kept"
+leak_dir_empty "$LEAK" "S1105 after the moves"
 
-# --- an incomplete report removes nothing; the same world complete removes it ----------------------------------------------
+# --- (81) two equal basenames: each destination is the folder that moved, whatever the Trash called it ---------------------
+sect "two equal basenames"
+SCRATCH="$W/scan-dup"; mkdir -p "$SCRATCH"   # each section below has a scan directory of its own: a report is as slow as the clones it has to read
+rr_issue 1590 open; rr_pr 290 closed yes feature/1590-x main; rr_issue 1591 open; rr_pr 291 closed yes feature/1591-x main
+da="$(rr_clone_in "$SCRATCH" dup)"; rr_record 1590 clone "$da" item "$PIPE"
+db="$(rr_clone_in "$LEAK" dup)"; rr_record 1591 clone "$db" item "$PIPE"
+printf 'ignored.log\n' >> "$da/.git/info/exclude"; echo log > "$da/ignored.log"; printf 'ignored.log\n' >> "$db/.git/info/exclude"; echo log > "$db/ignored.log"
+cap da "$da" clone; cap db "$db" clone; sum_da="$(rr_tree_sum "$da")"; sum_db="$(rr_tree_sum "$db")"
+n0="$(rr_trash_n)"
+rr_cleaner "$MGR" 1590 1591
+in_removed "$da" "two clones with one basename: the first"; in_removed "$db" "two clones with one basename: the second"
+[ "$(( $(rr_trash_n) - n0 ))" = 2 ] || fail "S1105 (81) — two due clones with the same basename: expected two Trash calls, got $(( $(rr_trash_n) - n0 )): $(calls_since "$n0" | tr '\n' '|')"
+move_ok "$da" "$src_da" "$id_da" "$hd_da" none "the first of two equal basenames"
+move_ok "$db" "$src_db" "$id_db" "$hd_db" none "the second of two equal basenames"
+ta="$(rr_dec "$(rr_field "$(rr_receipt "$da" | head -n 1)" trash)")"; tb="$(rr_dec "$(rr_field "$(rr_receipt "$db" | head -n 1)" trash)")"
+[ -n "$ta" ] && [ "$ta" != "$tb" ] || fail "S1105 (81) — two folders with one basename got one destination in their receipts: $ta"
+[ "$(rr_ident "$ta")" = "$id_da" ] && [ "$(rr_ident "$tb")" = "$id_db" ] || fail "S1105 (81) — a receipt's destination is the other folder's (the destination follows the identity, never the basename)"
+mv "$ta" "$da" && mv "$tb" "$db" || fail "S1105 (81) — the fixture could not put the two folders back"
+[ "$(rr_tree_sum "$da")" = "$sum_da" ] && [ "$(rr_tree_sum "$db")" = "$sum_db" ] || fail "S1105 (81) — after the restore the files, Git data or ignored data of a clone differ from before the move"
+[ "$(rr_head_of "$da")" = "$hd_da" ] && [ "$(rr_head_of "$db")" = "$hd_db" ] || fail "S1105 (81) — after the restore a last commit differs from before the move"
+rr_run --session "$MGR" --scan "$SCRATCH" 1590 1591
+expect_due "$da" "S1105 (81) the first restored folder is judged again (red now: its receipt hides it)"
+expect_due "$db" "S1105 (81) the second restored folder is judged again (red now: its receipt hides it)"
+rm -rf "$da" "$db"
+leak_dir_empty "$LEAK" "S1105 after the two-basenames world"
+
+# --- the stash and the worktree: a keep, never a move (81) -----------------------------------------------------------------
+sect "the stash and the worktree"
+SCRATCH="$W/scan-st"; mkdir -p "$SCRATCH"
+echo s >> "$MAIN/f"; "$G" -C "$MAIN" stash -q
+st3="$("$G" -C "$MAIN" rev-parse 'stash@{0}')"
+rr_issue 1562 open; rr_pr 202 closed yes feature/1562-x main
+rr_record 1562 stash "$st3" item "$PIPE"; rr_log 1562 "resource-disposition: path=$st3 disposition=archive:archive/1562-stash decision=$URL"
+n0="$(rr_trash_n)"
+rr_cleaner "$MGR" 1562
+out="$CLN_BEFORE"
+expect_result complete "S1105 (81) the report of the stash world"
+expect_keep "$st3" trash:not-movable-intact "S1105 (81) a standalone stash SHA, merged and with a disposition, is kept trash:not-movable-intact, never due (red now: due)"
+zero_since "$n0" "S1105 (81) a stash SHA and a linked worktree: zero move attempts"
+[ "$("$G" -C "$MAIN" stash list | wc -l | tr -d ' ')" = 1 ] || fail "S1105 (81) — the stash list of the main checkout changed"
+[ -d "$p1w" ] || fail "S1105 (81) — the worktree is gone"
+"$G" -C "$MAIN" stash drop -q 'stash@{0}'   # the fixture's own stash, not the cleaner's (the later worlds use a clean main checkout)
+
+# --- a path that is gone and has no receipt is missing evidence; a receipt of another item does not explain it (red now) ----
+sect "missing evidence and receipts"
+SCRATCH="$W/scan-rcp"; mkdir -p "$SCRATCH"
+rr_issue 1510 open; rr_pr 160 closed yes feature/1510-x main               # a person removed the clone by hand
+mkc 1510 hand "$PIPE"; hand="$p"; rm -r "$hand"
+n0="$(rr_trash_n)"
+rr_cleaner "$MGR" 1510
+out="$CLN_BEFORE"
+expect_result incomplete "S1105 a recorded clone that is gone and has no receipt makes the report incomplete"
+expect_keep "$hand" unverifiable:git "S1105 control, green now: a missing folder with no receipt is missing evidence, never a due path"
+removed_line "$hand" && fail "S1105 — the cleaner wrote a resource-removed line for a folder it did not move: $(rr_receipt "$hand" | head -n 1)"
+zero_since "$n0" "S1105 a folder that is gone"
+# three folders moved to the Trash by hand, each with a well-formed receipt that sits somewhere else: (a) only in the comment of another item,
+# (b) in the comment of its own item but for another path, (c) in the comment of its own item for the exact path
+rr_issue 1610 open; rr_pr 610 closed yes feature/1610-x main; rr_issue 1611 open; rr_pr 611 closed yes feature/1611-x main
+rr_issue 1612 open; rr_pr 612 closed yes feature/1612-x main; rr_issue 1613 open; rr_pr 613 closed yes feature/1613-x main
+mkc 1610 rs-a "$PIPE"; rsa="$p"; rsa_h="$(rr_head_of "$rsa")"; rsa_id="$(rr_ident "$rsa")"; mv "$rsa" "$RR_TRASH_DIR/rs-a"
+mkc 1612 rs-b "$PIPE"; rsb="$p"; rsb_h="$(rr_head_of "$rsb")"; rsb_id="$(rr_ident "$rsb")"; mv "$rsb" "$RR_TRASH_DIR/rs-b"
+mkc 1613 rs-c "$PIPE"; rsc="$p"; rsc_h="$(rr_head_of "$rsc")"; rsc_id="$(rr_ident "$rsc")"; mv "$rsc" "$RR_TRASH_DIR/rs-c"
+rr_cleanup_comment 1611 "$MGR" "$(rr_receipt_line "$(rr_enc "$rsa")" "$rsa_h" "$(rr_enc "$RR_TRASH_DIR/rs-a")" "$rsa_id")"
+rr_cleanup_comment 1612 "$MGR" "$(rr_receipt_line "$(rr_enc "$rsb-x")" "$rsb_h" "$(rr_enc "$RR_TRASH_DIR/rs-b")" "$rsb_id")"
+rr_cleanup_comment 1613 "$MGR" "$(rr_receipt_line "$(rr_enc "$rsc")" "$rsc_h" "$(rr_enc "$RR_TRASH_DIR/rs-c")" "$rsc_id")"
+rr_run --session "$MGR" --scan "$SCRATCH" 1610 1611
+expect_keep "$rsa" unverifiable:git "S1105 (82) a receipt in the comment of another item does not explain a missing folder: it explains the registration of its own item only (red now: any receipt hides it)"
+expect_result incomplete "S1105 (82) the report with a receipt on the wrong item is incomplete (red now: complete)"
+rr_run --session "$MGR" --scan "$SCRATCH" 1612
+expect_keep "$rsb" unverifiable:git "S1105 (82) control, green now: a receipt of the right item for another path does not explain it"
+expect_result incomplete "S1105 (82) control, green now: and the report is incomplete"
+rr_run --session "$MGR" --scan "$SCRATCH" 1613
+expect_no_line "$rsc" "S1105 (82) control, green now: the receipt of its own item and exact path explains the missing folder"
+expect_result complete "S1105 (82) control, green now: and the report is complete"
+rm -rf "$RR_TRASH_DIR/rs-a" "$RR_TRASH_DIR/rs-b" "$RR_TRASH_DIR/rs-c"   # the fixture's own entries
+
+# --- (82) every outcome of the move that is not a verified move ---------------------------------------------------------------
+sect "the failure worlds"
+SCRATCH="$W/scan-fm"; mkdir -p "$SCRATCH"
+FM_N=0
+fm_arm() { # mode token present|missing none|same|copy desc -> a merged clean clone cleaned with that Trash mode (the caller may set RR_TRASH_CMD or RR_TRASH_DIR for the call)
+  local mode="$1" token="$2" srcstate="$3" recov="$4" d="S1105 (82) $5" fm_i fm_p fm_src fm_id fm_sum fm_h tl0 n0 kl rec rid ncalls expect_calls=1
+  FM_N=$((FM_N + 1)); fm_i=$((1700 + FM_N))
+  rr_issue "$fm_i" open; rr_pr $((900 + FM_N)) closed yes "feature/$fm_i-x" main
+  mkc "$fm_i" "fm$FM_N" "$PIPE"; fm_p="$p"
+  fm_src="$(rr_phys "$fm_p")"; fm_id="$(rr_ident "$fm_p")"; fm_h="$(rr_head_of "$fm_p")"; fm_sum="$(rr_tree_sum "$fm_p")"
+  tl0="$(ls -A "$RR_TRASH_DIR" 2>/dev/null)"; n0="$(rr_trash_n)"
+  RR_TRASH_MODE="$mode" rr_cleaner "$MGR" "$fm_i"
+  case "$token" in trash:unavailable) expect_calls=0 ;; esac
+  ncalls=$(( $(rr_trash_n) - n0 ))
+  [ "$ncalls" = "$expect_calls" ] || fail "$d — $ncalls Trash call(s), expected $expect_calls: $(calls_since "$n0" | tr '\n' '|')"
+  if [ "$expect_calls" = 1 ]; then [ "$(calls_since "$n0")" = "-s -v $fm_src" ] || fail "$d — the call was not exactly -s -v <physical source>: $(calls_since "$n0") (source $fm_src)"; fi
+  case "$token" in trash:unavailable|trash:failed) [ "$(ls -A "$RR_TRASH_DIR" 2>/dev/null)" = "$tl0" ] || fail "$d — the Trash holds an entry that this attempt made, though nothing moved" ;; esac
+  kl="$(cat "$FIX"/comment.$fm_i.* 2>/dev/null | grep -F -- "resource-kept: path=$(rr_enc "$fm_p") reason=$token" | head -n 1)"
+  [ -n "$kl" ] || fail "$d — the cleanup comment has no resource-kept line with reason $token for the folder"
+  [ -z "$(rr_receipt "$fm_p")" ] || fail "$d — a resource-removed line names a folder that was not verifiably moved: $(rr_receipt "$fm_p" | head -n 1)"
+  [ -z "$CLN_REMOVED" ] || fail "$d — the cleaner counted a verified move: $CLN_REMOVED"
+  case "$srcstate" in
+    present)
+      [ -d "$fm_p" ] && [ "$(rr_ident "$fm_p")" = "$fm_id" ] && [ "$(rr_tree_sum "$fm_p")" = "$fm_sum" ] || fail "$d — the source is not in place and unchanged"
+      ;;
+    missing) [ ! -e "$fm_p" ] || fail "$d — the source is still there" ;;
+  esac
+  case "$token" in
+    trash:uncertain)
+      [ "$(rr_field "$kl" source)" = "$srcstate" ] || fail "$d — the keep says source=$(rr_field "$kl" source), the source is $srcstate"
+      rec="$(rr_dec "$(rr_field "$kl" recovery)")"; rid="$(rr_field "$kl" identity)"
+      case "$recov" in
+        none) [ "$(rr_field "$kl" recovery)" = none ] || fail "$d — the keep names a recovery location where none exists: $(rr_field "$kl" recovery)" ;;
+        same|copy)
+          if [ -e "$rec" ]; then
+            [ "$rid" = "$(rr_ident "$rec")" ] || fail "$d — the keep's identity= $rid is not the identity of the recovery location $rec ($(rr_ident "$rec"))"
+            [ "$(rr_tree_sum "$rec")" = "$fm_sum" ] || fail "$d — the surviving copy at the recovery location is not intact"
+            if [ "$recov" = same ]; then [ "$rid" = "$fm_id" ] || fail "$d — the recovery location is not the original object"; else [ "$rid" != "$fm_id" ] || fail "$d — the recovery location should be a copy, it is the original"; fi
+          else fail "$d — the keep names a recovery location that does not exist: $rec"; fi
+          ;;
+      esac
+      ;;
+  esac
+  # the second report: a surviving source is still due (the keep explains it); a missing one is missing evidence; neither is a verified move
+  out="$CLN_AFTER"
+  case "$srcstate" in
+    present) expect_result complete "$d second report"; grep -qxF -- "due $fm_p item=#$fm_i" <<<"$out" || fail "$d — the second report does not list the surviving folder as due (a true keep explains it): $(grep -F "$fm_p" <<<"$out" | head -n 1)" ;;
+    missing) expect_result incomplete "$d second report"; expect_keep "$fm_p" unverifiable:git "$d second report: a missing folder with no receipt is missing evidence" ;;
+  esac
+  rr_git_bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
+  [ -z "$rr_git_bad" ] || fail "$d — a git write or fetch followed: $(printf '%s' "$rr_git_bad" | head -n 2 | tr '\n' '|')"
+  # no automatic retry of what is uncertain: a second pass makes no call on that source (a missing source is an incomplete report, no due line at all)
+  if [ "$token" = trash:uncertain ] && [ "$srcstate" = present ]; then
+    n0="$(rr_trash_n)"; RR_TRASH_MODE="$mode" rr_cleaner "$MGR" "$fm_i"; zero_since "$n0" "$d: a second pass after an uncertain attempt (no automatic retry)"
+  fi
+  rm -rf "$fm_p"   # the fixture's own folder, if it survived: the next report reads only the clones of its own world
+}
+RR_TRASH_CMD="$W/no-such-trash" fm_arm ok trash:unavailable present none "the command is unavailable: kept trash:unavailable before any call"
+RR_TRASH_DIR="$W/no-such-trash-dir" fm_arm ok trash:unavailable present none "the Trash is unavailable: kept trash:unavailable before any call"
+fm_arm fail trash:failed present none "the command fails before any move: a known no-move failure"
+fm_arm failafter trash:uncertain missing same "the command fails after it moved the folder: uncertain, source missing, the Trash entry is the evidenced recovery location"
+fm_arm nomove trash:uncertain present none "exit 0 with a Moved line and no move: uncertain, source present, no recovery location"
+fm_arm copy trash:uncertain missing copy "exit 0 with a copy instead of the move: uncertain, the copy is another object and stays"
+fm_arm copykeep trash:uncertain present copy "exit 0 with a copy next to the surviving source: uncertain, both survive"
+fm_arm other trash:uncertain missing same "the reported destination is not where the folder is: uncertain, the real entry is found by identity"
+fm_arm srcother trash:uncertain missing same "the reported source is not the argument: uncertain"
+fm_arm garbled trash:uncertain missing same "no Moved line, exit 0, the folder gone: uncertain"
+fm_arm two trash:uncertain missing same "two Moved lines: no one unambiguous location, uncertain"
+fm_arm symlink trash:uncertain missing same "the destination is a link, no real directory: uncertain"
+fm_arm outside trash:uncertain missing same "the destination is outside the Trash: uncertain"
+# the Trash of the case ends the arms with every surviving copy still in it: nothing was deleted or emptied
+[ -n "$(ls -A "$RR_TRASH_DIR")" ] || fail "S1105 (82) — the fixture's Trash is empty after the arms that leave copies in it"
+# a lost receipt: the move happened, the comment write failed: the receipt is retained and posted again, never the move
+rr_issue 1750 open; rr_pr 950 closed yes feature/1750-x main
+mkc 1750 lost "$PIPE"; lost="$p"; cap lost "$lost" clone
+n0="$(rr_trash_n)"
+CLN_POST_FAIL=1 rr_cleaner "$MGR" 1750
+one_since "$n0" "$src_lost" "S1105 (82) a lost receipt: the move itself is one call"
+[ ! -e "$lost" ] || fail "S1105 (82) — the folder is still there after a verified move"
+case " $CLN_LOGFAIL " in *" $lost "*) ;; *) fail "S1105 (82) — the logging failure is not reported for the moved folder" ;; esac
+[ -z "$(rr_receipt "$lost")" ] || fail "S1105 (82) — a receipt reached the comments although the write failed"
+[ -n "$CLN_PENDING" ] || fail "S1105 (82) — the receipt was not retained after the failed comment write"
+out="$CLN_AFTER"
+expect_result incomplete "S1105 (82) until the receipt is durable, the second report treats the moved folder as missing evidence"
+expect_keep "$lost" unverifiable:git "S1105 (82) a moved folder whose receipt was not posted is missing evidence, not an absence"
+n0="$(rr_trash_n)"
+rr_cleaner "$MGR" 1750
+zero_since "$n0" "S1105 (82) a pass over the missing folder makes no call"
+rr_cleaner_post
+rr_cleaner "$MGR" 1750
+out="$CLN_AFTER"
+zero_since "$n0" "S1105 (82) posting the same receipt again is not a second move"
+move_ok "$lost" "$src_lost" "$id_lost" "$hd_lost" none "the receipt posted after the failed write"
+expect_result complete "S1105 (82) with the receipt durable the report is complete"
+expect_no_line "$lost" "S1105 (82) and the receipt explains the missing folder"
+leak_dir_empty "$LEAK" "S1105 after the failure worlds"
+
+# --- (80) every other due fact varied once against a passing world: zero Trash calls --------------------------------------
+sect "the (80) worlds"
+SCRATCH="$W/scan-z"; mkdir -p "$SCRATCH"
+Z_N=0
+z_new() { # name -> a recorded clone of a merged item, clean and unheld (the passing world): $zp, $zi, $zid and the call mark $zn0
+  Z_N=$((Z_N + 1)); zi=$((1800 + Z_N)); rr_issue "$zi" open; rr_pr $((1000 + Z_N)) closed yes "feature/$zi-x" main
+  mkc "$zi" "$1" "$PIPE"; zp="$p"; zid="$(rr_ident "$zp")"; zn0="$(rr_trash_n)"
+}
+z_zero() { # desc -> no Trash call since z_new, and the folder is in place with its identity (then the fixture's own folder goes: the next report reads only its own world)
+  zero_since "$zn0" "S1105 (80) $1"
+  [ -d "$zp" ] && [ "$(rr_ident "$zp")" = "$zid" ] || fail "S1105 (80) — $1: the folder is not in place with its identity"
+  rm -rf "$zp"
+}
+z_new z-open; rr_pr_state $((1000 + Z_N)) open no
+rr_cleaner "$MGR" "$zi"; out="$CLN_BEFORE"
+expect_keep "$zp" not-due "S1105 (80) an open item"; z_zero "an open item: not due"
+z_new z-closed; rr_pr_state $((1000 + Z_N)) closed no; rr_issue "$zi" closed
+rr_cleaner "$MGR" "$zi"; out="$CLN_BEFORE"
+expect_keep "$zp" closed-unmerged "S1105 (80) a closed item without a disposition"; z_zero "a closed item without a disposition"
+z_new z-cwd; mkdir -p "$zp/sub/deeper"
+RR_LSOF_MODE=hit RR_LSOF_HIT="$zp/sub/deeper" rr_cleaner "$MGR" "$zi"; out="$CLN_BEFORE"
+expect_keep "$zp" active:lsof "S1105 (80) a process whose working directory is a descendant of the folder"; z_zero "a process working directory in a descendant"
+z_new z-near; mkdir -p "$zp-sibling"; zsrc="$(rr_phys "$zp")"
+RR_LSOF_MODE=hit RR_LSOF_HIT="$zp-sibling" rr_cleaner "$MGR" "$zi"
+one_since "$zn0" "$zsrc" "S1105 (80) control, green now: a process in a directory whose name only begins like the folder's does not hold it, so the folder moves (the control of the descendant arm)"
+rm -rf "$zp-sibling"
+z_new z-swap
+CLN_BETWEEN='mv "$p" "$p.old" && "$G" clone -q "$ORIGIN" "$p" 2>/dev/null && "$G" -C "$p" checkout -q -b wip/726-z-swap' rr_cleaner "$MGR" "$zi"
+zero_since "$zn0" "S1105 (80) a folder replaced by another instance between the reports (changed identity)"
+[ -d "$zp/.git" ] && [ "$(rr_ident "$zp")" != "$zid" ] || fail "S1105 (80) premise — the swap did not put another instance at the path"
+rm -rf "$zp" "$zp.old"
+z_new z-head
+CLN_BETWEEN='rr_commit "$p" late' rr_cleaner "$MGR" "$zi"; z_zero "a last commit that changed between the reports"
+z_new z-keep
+CLN_BETWEEN='echo late > "$p/late.txt"' rr_cleaner "$MGR" "$zi"; z_zero "a keep (unsaved work) that appeared in the fresh report"
+rr_issue 1899 open; rr_pr 1099 open no feature/1899-x main; rr_log 1899 "# no records yet"
+z_new z-reassign
+CLN_BETWEEN='rr_record 1899 clone "$p" item "$PIPE"' rr_cleaner "$MGR" "$zi" 1899; z_zero "a folder reassigned to an open item between the reports"
+z_new z-twin; zsrc="$(rr_phys "$zp")"; cp -R "$zp" "$SCRATCH/z-twin-copy"
+rr_cleaner "$MGR" "$zi"; out="$CLN_BEFORE"
+expect_unrecorded "$SCRATCH/z-twin-copy" "S1105 (80) an unrecorded twin of a due clone is only reported"
+one_since "$zn0" "$zsrc" "S1105 (80) the recorded clone moves, its unrecorded twin does not: one call, on the recorded source"
+never_called "$SCRATCH/z-twin-copy" "an unrecorded twin"; there "$SCRATCH/z-twin-copy" "an unrecorded twin"
+rm -rf "$SCRATCH/z-twin-copy"
+leak_dir_empty "$LEAK" "S1105 after the (80) worlds"
+
+# --- an incomplete report moves nothing; the same world complete moves it ----------------------------------------------------
+sect "the incomplete report, the manager's own clone and the role clones"
+SCRATCH="$W/scan-inc"; mkdir -p "$SCRATCH"
 rr_issue 1520 open; rr_pr 170 closed yes feature/1520-x main
 mkc 1520 inc "$PIPE"; inc="$p"; mks 1520 inc-scr "$PIPE"; inc_s="$p"
+n0="$(rr_trash_n)"
 RR_FIND_MODE=fail rr_cleaner "$MGR" 1520
 out="$CLN_BEFORE"
 expect_result incomplete "S1105 a failing lock probe makes the report incomplete"
 expect_keep "$inc_s" unverifiable:run "S1105 an incomplete run prints no due line, not even for a lifted scratch directory"
-[ -z "$CLN_REMOVED" ] || fail "S1105 — an incomplete report removed something: $CLN_REMOVED"
+[ -z "$CLN_REMOVED" ] || fail "S1105 — an incomplete report moved something: $CLN_REMOVED"
+zero_since "$n0" "S1105 (80) an incomplete report"
 there "$inc" "an incomplete report"; there "$inc_s" "an incomplete report"
 rr_cleaner "$MGR" 1520
 in_removed "$inc" "the same world with a working probe"; in_removed "$inc_s" "the same world with a working probe"
 leak_dir_empty "$LEAK" "S1105 after the incomplete-report world"
 
 # --- the manager's own clone and a running pipeline are untouched -------------------------------------------------------
+SCRATCH="$W/scan-self"; mkdir -p "$SCRATCH"
 rr_issue 1530 open; rr_pr 180 closed yes feature/1530-x main
 rr_issue 1531 open; rr_pr 181 open no feature/1531-x main
 mgr="$(rr_clone mgr)"; rr_record 1530 clone "$mgr" item "$PIPE"
 runp="$(rr_clone runp)"; rr_record 1531 clone "$runp" item "$PIPE"
+n0="$(rr_trash_n)"
 CLN_CWD="$mgr" rr_cleaner "$MGR" 1530 1531
 out="$CLN_BEFORE"
 expect_keep "$mgr" self "S1105 the clone the manager runs in is kept, never due"
 expect_keep "$runp" not-due "S1105 a running pipeline (its PR is open) is kept"
-[ -z "$CLN_REMOVED" ] || fail "S1105 — the manager removed the clone it runs in or a running pipeline: $CLN_REMOVED"
+[ -z "$CLN_REMOVED" ] || fail "S1105 — the manager moved the clone it runs in or a running pipeline: $CLN_REMOVED"
+zero_since "$n0" "S1105 (80) the manager's own clone and a running pipeline"
 there "$mgr" "the manager's own clone"; there "$runp" "a running pipeline's clone"
 
 # --- A108 addendum 2 (N9): a role clone goes with the pipeline clone that holds it, and holds the pipeline clone back when it has work ---
+SCRATCH="$W/scan-role"; mkdir -p "$SCRATCH"
 rr_issue 1540 open; rr_pr 190 closed yes feature/1540-x main
 mkc 1540 rc-clean "$PIPE"; rc_clean="$p"; rcl_clean="$(rr_role_clone "$rc_clean" 1540 Developer)"
 rr_issue 1541 open; rr_pr 191 closed yes feature/1541-x main
 mkc 1541 rc-dirty "$PIPE"; rc_dirty="$p"; rcl_dirty="$(rr_role_clone "$rc_dirty" 1541 Developer)"; rr_role_edit "$rcl_dirty"
 [ -d "$rcl_clean/.git" ] && [ -d "$rcl_dirty/.git" ] || fail "S1105 — the fixture could not make the role clones"
+cap rc "$rc_clean" clone; sum_rc="$(rr_tree_sum "$rc_clean")"
+n0="$(rr_trash_n)"
 rr_cleaner "$MGR" 1540 1541
 out="$CLN_BEFORE"
 expect_due "$rc_clean" "S1105 a merged clone whose role clone is clean is due"
 expect_keep "$rc_dirty" role-clone:dirty "S1105 a merged clone whose role clone holds an edit is kept for it"
 expect_keep_not "$rc_dirty" active:owner-unverified "S1105 the merge lifts the owner clause; only the role clone's work keeps the clone"
-in_removed "$rc_clean" "a due clone is removed whole, its role clone with it"
-gone "$rc_clean" "a due clone is removed whole, its role clone with it"
-gone "$rcl_clean" "the role clone of a removed clone"
+in_removed "$rc_clean" "a due clone moves whole, its role clone with it"
+gone "$rc_clean" "a due clone moves whole, its role clone with it"
+gone "$rcl_clean" "the role clone of a moved clone"
+one_since "$n0" "$src_rc" "S1105 a clean role clone does not make a second Trash call: it travels inside its clone"
+move_ok "$rc_clean" "$src_rc" "$id_rc" "$hd_rc" none "a clone with a clean launcher-made role clone"
+rcd="$(rr_dec "$(rr_field "$(rr_receipt "$rc_clean" | head -n 1)" trash)")"
+[ "$(rr_tree_sum "$rcd")" = "$sum_rc" ] || fail "S1105 (81) — the moved clone's role clone, its run directories and Git data differ from before the move"
 not_removed "$rc_dirty" "a clone whose role clone has unsaved work"
 there "$rc_dirty" "a clone whose role clone has unsaved work"
 there "$rcl_dirty/f" "the role clone's own edited file"
+never_called "$rc_dirty" "a clone whose role clone has unsaved work"
 grep -q 'edit' "$rcl_dirty/f" || fail "S1105 — the edit in the role clone is gone"
 out="$CLN_AFTER"
 expect_result complete "S1105 the report after the role-clone pass"
@@ -206,8 +514,10 @@ expect_no_witness "S1105 role clones"
 # --- review r1 finding 2: two records of one directory under two spellings give one verdict, the strictest ---------------
 # $W/alias-scratch is a link to the scan directory (as /tmp is to /private/tmp): the same clone is recorded by its link spelling
 # for a merged item (due) and by its own spelling for an open follow-on item (keep), and the other way round.
+sect "the alias, stash and letter-case worlds"
+SCRATCH="$W/scan-alias"; mkdir -p "$SCRATCH"
 ln -s "$SCRATCH" "$W/alias-scratch"
-canon_of() { # path -> its physical path; a directory that is gone is read through its parent, so a verdict can be judged after a removal
+canon_of() { # path -> its physical path; a directory that is gone is read through its parent, so a verdict can be judged after a move
   local d b
   if [ -d "$1" ] && ( cd -P "$1" 2>/dev/null && pwd ); then return 0; fi
   d="$(dirname "$1")"; b="$(basename "$1")"
@@ -232,11 +542,12 @@ keep_for_dir() { # dir token desc -> a failure unless some keep line of $out nam
   fail "$3 — no keep line with reason $2 names $1 under any spelling"
 }
 AL="$W/alias-scratch"
-# Each world has its own pass: a removal through one spelling leaves the other record of that directory unreadable, which
-# would end the next report incomplete and hide a removal that the same bug makes in the next world.
+# Each world has its own pass: a move through one spelling leaves the other record of that directory unreadable, which
+# would end the next report incomplete and hide a move that the same bug makes in the next world.
 # (a) due by the link spelling (merged item), kept by the directory's own spelling (open follow-on item)
 rr_issue 1550 open; rr_pr 192 closed yes feature/1550-x main; rr_issue 1551 open; rr_pr 193 open no feature/1551-x main
 pa1="$(rr_clone pa1)"; rr_record 1550 clone "$AL/pa1" item "$PIPE"; rr_record 1551 clone "$pa1" item "$PIPE"
+n0="$(rr_trash_n)"
 rr_cleaner "$MGR" 1550 1551
 out="$CLN_BEFORE"
 expect_result complete "S1105 the report of the alias world (a)"
@@ -244,9 +555,11 @@ keep_for_dir "$pa1" not-due "S1105 (a) the open follow-on item holds the clone (
 due_vs_keep "(a) a record of the merged item by the link and a record of the open follow-on item"
 there "$pa1" "(a) a clone that the open follow-on item holds, recorded under two spellings"
 not_removed "$pa1" "(a) a clone that the open follow-on item holds"; not_removed "$AL/pa1" "(a) a clone that the open follow-on item holds"
+zero_since "$n0" "S1105 (80) (a) a keep under another spelling of the same directory"
 # (b) due by the directory's own spelling, kept by the link spelling
 rr_issue 1552 open; rr_pr 194 closed yes feature/1552-x main; rr_issue 1553 open; rr_pr 195 open no feature/1553-x main
 pa2="$(rr_clone pa2)"; rr_record 1552 clone "$pa2" item "$PIPE"; rr_record 1553 clone "$AL/pa2" item "$PIPE"
+n0="$(rr_trash_n)"
 rr_cleaner "$MGR" 1552 1553
 out="$CLN_BEFORE"
 expect_result complete "S1105 the report of the alias world (b)"
@@ -254,27 +567,38 @@ keep_for_dir "$pa2" not-due "S1105 (b) the open follow-on item holds the clone (
 due_vs_keep "(b) a record of the merged item and a record of the open follow-on item by the link"
 there "$pa2" "(b) a clone that the open follow-on item holds, recorded under two spellings"
 not_removed "$pa2" "(b) a clone that the open follow-on item holds"; not_removed "$AL/pa2" "(b) a clone that the open follow-on item holds"
-# (c) control: both records are due, whatever the spelling; the clone is removed
+zero_since "$n0" "S1105 (80) (b) a keep under another spelling of the same directory"
+# (c) control: both records are due, whatever the spelling; the clone moves once, and each record spelling gets its receipt
 rr_issue 1554 open; rr_pr 196 closed yes feature/1554-x main; rr_issue 1555 open; rr_pr 197 closed yes feature/1555-x main
 pa3="$(rr_clone pa3)"; rr_record 1554 clone "$AL/pa3" item "$PIPE"; rr_record 1555 clone "$pa3" item "$PIPE"
+cap pa3 "$pa3" clone
+n0="$(rr_trash_n)"
 rr_cleaner "$MGR" 1554 1555
-gone "$pa3" "(c) control: two records of one directory that are both due remove it"
+gone "$pa3" "(c) control: two records of one directory that are both due move it"
 case " $CLN_REMOVED " in *" $pa3 "*|*" $AL/pa3 "*) ;; *) fail "S1105 — (c) control: the clone that both records call due is not in the cleaner's removed set" ;; esac
+one_since "$n0" "$src_pa3" "S1105 (c) two records of one directory: one Trash call (deduplicated by identity)"
+rcl="$(rr_receipt "$AL/pa3" | head -n 1)"; rcp="$(rr_receipt "$pa3" | head -n 1)"
+[ -n "$rcl" ] && [ -n "$rcp" ] || fail "S1105 (c) — each record spelling needs its receipt: link spelling '${rcl:+yes}', own spelling '${rcp:+yes}'"
+[ "$(rr_field "$rcl" source)" = "$(rr_enc "$src_pa3")" ] || fail "S1105 (c) — the receipt of the alias spelling lacks source=<encoded physical source>: $rcl"
+[ "$(rr_field "$rcl" trash)" = "$(rr_field "$rcp" trash)" ] || fail "S1105 (c) — the two receipts of one move name two destinations"
 
 # --- A108 addendum 3, rule I (P4): one verdict per resource, the strictest, the same spelling included; a stash is compared by SHA -------
 # (d) one stash recorded twice: the merged item's record has a valid disposition (due on its own), the open follow-on item's record
-# keeps it. The two records spell it the same, so no spelling helps the reader: only the rule does.
+# keeps it. The two records spell it the same, so no spelling helps the reader: only the rule does. (Green now: the strictest verdict
+# of the two records is a keep, and a standalone stash is never due in any case, see the stash and worktree world above.)
 echo s >> "$MAIN/f"; "$G" -C "$MAIN" stash -q
 st="$("$G" -C "$MAIN" rev-parse 'stash@{0}')"
 rr_issue 1560 open; rr_pr 198 closed yes feature/1560-x main; rr_issue 1561 open; rr_pr 199 open no feature/1561-x main
 rr_record 1560 stash "$st" item "$PIPE"; rr_record 1561 stash "$st" item "$PIPE"
 rr_log 1560 "resource-disposition: path=$st disposition=archive:archive/1560-stash decision=$URL"
+n0="$(rr_trash_n)"
 rr_run --session "$MGR" 1560 1561
 expect_result complete "S1105 (d) the report of the stash world"
 l="$(rr_verdict "$st")"
 case "$l" in *"keep $st item=#1561 reason="*not-due*) ;; *) fail "S1105 — (d) the stash has no keep ... not-due line for the open follow-on item: $l" ;; esac
 if grep -q '^due ' <<<"$l"; then fail "S1105 — (d) a stash that the open follow-on item keeps has a due line (one verdict per resource, the strictest): $(grep '^due ' <<<"$l" | head -n 1)"; fi
 [ "$("$G" -C "$MAIN" stash list | wc -l | tr -d ' ')" = 1 ] || fail "S1105 — (d) the reporter changed the stash list"
+zero_since "$n0" "S1105 (d) a report makes no Trash call"
 
 # --- the same rule on a volume that folds letter case (P4: device and inode, never spelling) --------------------------------------
 # `Name` and `name` are one directory there. Every arm below spells one directory in two cases; they own a scan directory and need
@@ -315,9 +639,11 @@ if rr_case_folds "$W"; then
   done < <(dir_lines "$cf1")
   [ "$keep_seen" = 1 ] || fail "S1105 — case arm 1: no keep ... not-due line names the clone that the open follow-on item holds, under either spelling"
   due_vs_keep_ef "case arm 1 (a record of the merged item spelled in the other case and a record of the open follow-on item)"
+  n0="$(rr_trash_n)"
   SCRATCH="$CF" rr_cleaner "$MGR" 1570 1571
   there "$cf1" "case arm 1: a clone that the open follow-on item holds, recorded in two cases"
   not_removed "$CF/CF1" "case arm 1: a clone that the open follow-on item holds"; not_removed "$cf1" "case arm 1: a clone that the open follow-on item holds"
+  zero_since "$n0" "S1105 (80) case arm 1: a keep under another spelling in another letter case"
   # (2) self record: the clone the reporter runs in, recorded in the other case, is kept with reason self and listed once
   rr_issue 1572 open; rr_pr 212 closed yes feature/1572-x main
   cfs="$(rr_clone_in "$CF" cfself)"
@@ -369,5 +695,57 @@ else
   echo "S1105 case arms: skipped (case-sensitive volume)"
 fi
 
+# --- (81) the real /usr/bin/trash on fixture-owned directories of a macOS volume: the output format, an intact move, a collision, the restore ---
+# Nothing outside this case's sandbox is named to the command, the Trash is never emptied, and only the two entries that these two calls
+# report (found again by their identity if the report is unusable) are moved back. A system without the command, a Trash on another volume
+# or a command that fails before it moves anything leaves this arm unrun, and the case says so.
+real_trash() {
+  local RT="$W/real-trash" ra rb ida idb ha hb sa sb o1 o2 rc1 rc2 t tcands="" d1="" d2="" r1 r2 n1 n2 moved1="" moved2="" pd
+  if [ "$(uname -s)" != Darwin ] || [ ! -x /usr/bin/trash ]; then echo "S1105 real Trash arm: not run (no /usr/bin/trash on this system)"; return 0; fi
+  mkdir -p "$HOME/.Trash"   # the sandbox home's own Trash: if the command honours HOME, nothing of the real Trash is involved
+  tcands="$HOME/.Trash"; [ -z "${TEST_REAL_HOME:-}" ] || [ ! -d "$TEST_REAL_HOME/.Trash" ] || tcands="$tcands $TEST_REAL_HOME/.Trash"
+  ra="$(rr_clone_in "$RT/one" dup)"; rb="$(rr_clone_in "$RT/two" dup)"
+  [ "$ra" = "$W/real-trash/one/dup" ] && [ "$rb" = "$W/real-trash/two/dup" ] && [ -d "$ra/.git" ] && [ -d "$rb/.git" ] || { fail "S1105 real Trash arm — the fixture could not make its two directories"; return 0; }
+  for d1 in "$ra" "$rb"; do printf 'ignored.log\nscratch-nested/\n' >> "$d1/.git/info/exclude"; echo log > "$d1/ignored.log"; mkdir -p "$d1/scratch-nested"; echo n > "$d1/scratch-nested/n.txt"; rr_commit "$d1" real; done
+  ida="$(rr_ident "$ra")"; idb="$(rr_ident "$rb")"; ha="$(rr_head_of "$ra")"; hb="$(rr_head_of "$rb")"; sa="$(rr_tree_sum "$ra")"; sb="$(rr_tree_sum "$rb")"
+  t="$(rr_ident "$HOME/.Trash")"
+  if [ "${t%%:*}" != "${ida%%:*}" ]; then echo "S1105 real Trash arm: not run (the sandbox is not on the volume of its home's Trash)"; return 0; fi
+  # the exact command, one quoted path argument, a fixture-owned directory
+  o1="$(/usr/bin/trash -s -v "$ra" 2>"$W/real-trash-err1")"; rc1=$?
+  if [ "$rc1" != 0 ] && [ -d "$ra" ] && [ "$(rr_ident "$ra")" = "$ida" ]; then
+    echo "S1105 real Trash arm: not run (the real command failed before it moved anything, exit $rc1: $(head -n 1 "$W/real-trash-err1" | cut -c1-160))"; return 0
+  fi
+  o2="$(/usr/bin/trash -s -v "$rb" 2>"$W/real-trash-err2")"; rc2=$?
+  r1="$(printf '%s' "$o1" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\1/p')"; d1="$(printf '%s' "$o1" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\2/p')"
+  r2="$(printf '%s' "$o2" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\1/p')"; d2="$(printf '%s' "$o2" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\2/p')"
+  n1="$(printf '%s\n' "$o1" | grep -c .)"; n2="$(printf '%s\n' "$o2" | grep -c .)"
+  [ "$rc1" = 0 ] && [ "$rc2" = 0 ] || fail "S1105 real Trash arm — exit $rc1 and $rc2 (stderr: $(head -n 1 "$W/real-trash-err1" | cut -c1-120) / $(head -n 1 "$W/real-trash-err2" | cut -c1-120))"
+  [ ! -e "$ra" ] && [ ! -e "$rb" ] || fail "S1105 real Trash arm — an original is still there after exit 0"
+  [ "$n1" = 1 ] && [ "$r1" = "$ra" ] && [ -n "$d1" ] || fail "S1105 real Trash arm — the output of the first call is not exactly one '# Moved \"<source>\" to \"<destination>\"' line for the argument: $(printf '%s' "$o1" | cut -c1-240)"
+  [ "$n2" = 1 ] && [ "$r2" = "$rb" ] && [ -n "$d2" ] || fail "S1105 real Trash arm — the output of the second call is not exactly one '# Moved \"<source>\" to \"<destination>\"' line for the argument: $(printf '%s' "$o2" | cut -c1-240)"
+  [ -n "$d1" ] && [ "$d1" != "$d2" ] || fail "S1105 real Trash arm — two folders with one basename got one destination: $d1"
+  [ -d "$d1" ] && [ ! -L "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || fail "S1105 real Trash arm — the first destination is not the original directory (a real directory, device:inode $ida): $d1"
+  [ -d "$d2" ] && [ ! -L "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || fail "S1105 real Trash arm — the second destination is not the original directory (a real directory, device:inode $idb): $d2"
+  # the destinations lie in the user's native Trash for the volume: the sandbox home's (the command honours HOME) or the real home's
+  pd="$(cd -P "$(dirname "$d1")" 2>/dev/null && pwd)"
+  for t in $tcands; do [ "$pd" = "$(cd -P "$t" 2>/dev/null && pwd)" ] && pd=in; done
+  [ "$pd" = in ] || fail "S1105 real Trash arm — the destination is not in a native Trash directory ($tcands): $d1"
+  # the restore: only the two fixture-owned entries that were reported, and only when their identity is the original's; when the report was not
+  # usable they are looked for by identity, one level deep in the Trash directories, and nothing else is touched
+  for t in $tcands; do
+    [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$ida" ] && d1="$e"; done
+    [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$idb" ] && d2="$e"; done
+  done
+  [ -n "$d1" ] && [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] && [ ! -e "$ra" ] && mv "$d1" "$ra" && moved1=1
+  [ -n "$d2" ] && [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] && [ ! -e "$rb" ] && mv "$d2" "$rb" && moved2=1
+  [ -n "$moved1" ] && [ -n "$moved2" ] || { fail "S1105 real Trash arm — a fixture-owned entry could not be restored from the Trash (left there: '$d1' '$d2')"; return 0; }
+  [ "$(rr_tree_sum "$ra")" = "$sa" ] && [ "$(rr_tree_sum "$rb")" = "$sb" ] || fail "S1105 real Trash arm — after the restore the files, Git data, ignored data or nested scratch differ from before the move"
+  [ "$(rr_head_of "$ra")" = "$ha" ] && [ "$(rr_head_of "$rb")" = "$hb" ] || fail "S1105 real Trash arm — after the restore a last commit differs from before the move"
+  echo "S1105 real Trash arm: ran (the real command, the format and a same-basename collision checked, both folders restored)"
+}
+sect "the real command"
+real_trash
+
 leak_dir_empty "$LEAK" "S1105"
+echo "S1105: the case ran for $SECONDS seconds, $_test_failures assertions failed"
 test_done
