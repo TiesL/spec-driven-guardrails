@@ -28,6 +28,9 @@
 #      the path and the item. The run is incomplete and prints no due line (rule O): the arm's own control, which is green before the change.
 # Green by design at the base head: every control, the foreign login, the repair, the premise lines and world 7's incomplete run without a due
 # line; red: the findings of 1, 2, 4 (second run), 5 (first run), 6 (first run) and the reason word of 7.
+# A108 addendum 9 (Rule H stays as written): a standalone stash SHA is kept trash:not-movable-intact whatever its record says, so a stash can no
+# longer be the would-be-due control of this rule. World 6's quotation arm keeps its stash with that one reason and no registry reason (red now: the
+# reporter prints it due), and the would-be-due control of the quotation is a clone of a finished item, an otherwise movable path (green now).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -219,11 +222,15 @@ ST2="$("$G" -C "$MAIN" rev-parse 'stash@{0}')"
 rr_record 3361 stash "$ST2" item
 rr_log 3361 "resource-disposition: path=$ST2 disposition=archive:archive/3361-stash decision=https://github.com/TiesL/spec-driven-guardrails/issues/3361#issuecomment-1"
 rr_comment 3361 'QA report' "$(stashline 3361 "$ST2")"
-rr_run --session "$RR_SESSION" 3361
+SD6="$W/scan-6"; mkdir -p "$SD6"
+mkmerged "$SD6" q-clone 3362; K1="$PC"   # an otherwise movable path: a clone of a finished item whose logged record its own QA report quotes
+rr_comment 3362 'QA report' 'The record of the clone that I checked:' "$(recline 3362 "$K1")"
+rr_run --session "$RR_SESSION" --scan "$SD6" 3361 3362
 expect_rc 0 "S1132 world 6, quotation"
-expect_result complete "S1132 world 6, quotation: a quotation of the logged stash record changes nothing"
+expect_result complete "S1132 world 6, quotation: a quotation of a logged record (a stash's, a clone's) changes nothing"
 quiet "world 6, quotation"
-expect_due "$ST2" "S1132 world 6 control: the stash that its own QA report quotes is due"
+expect_due "$K1" "S1132 world 6 control: the clone that its own QA report quotes is due (the would-be-due control of the quotation, on a movable path)"
+expect_keep_only "$ST2" trash:not-movable-intact "S1132 world 6: the stash that its own QA report quotes has no registry reason, only the keep of a standalone stash SHA (red now: due)"
 [ "$("$G" -C "$MAIN" stash list | wc -l | tr -d ' ')" = 2 ] || fail "S1132 — the reporter dropped a stash"
 
 # --- 7. a copy of a record that the run rejected is held, and its reason is the registry, not the run ----------------------------------------------
