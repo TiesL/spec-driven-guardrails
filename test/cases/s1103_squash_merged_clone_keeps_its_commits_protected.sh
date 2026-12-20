@@ -276,5 +276,53 @@ expect_keep "$mm_head" unverifiable:ls-remote "S1103 a clone of another origin i
 for q in "$mm_pr" "$mm_head"; do [ -e "$q" ] || fail "S1103 — the reporter removed $q"; done
 # (the control, the clone of this repository's origin that a merged PR's head holds, is `a` of order A and `sq-r` above: both due)
 
+# --- A108 addendum 9, falsifier 79: the remote advertisement decides, independently of local tracking refs, squash trees and dispositions -------
+# A commit of a local branch or of a detached HEAD is preserved only when a tip that the remote advertises holds it. A remote-tracking ref that holds
+# it (a stale copy), a squash commit on the published main branch with the same change and a valid disposition for the clone are each insufficient, alone
+# and together. Eight clones vary the advertisement, the tracking ref and the squash commit independently, four more add a valid disposition to the rows
+# that no advertised tip holds, and one more holds its commit on a detached HEAD with a disposition. Every row is a merged item of the running session,
+# so only the commit check decides. Each arm is green at the current code (the reporter's proof already answers from the advertisement alone) and names
+# itself so: the matrix keeps the in-folder proof of the rewrite honest about what counts.
+URL=https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-1103
+SCM="$W/scan-matrix"; mkdir -p "$SCM" "$W/work"
+"$G" clone -q "$ORIGIN" "$W/work/sqmain" 2>/dev/null
+MX_N=0; mx_p=(); mx_adv=()
+mx() { # adv trk sq disp [detached] -> a recorded clone of a merged item with one commit of its own; $p is its path, mx_p[n] and mx_adv[n] the row
+  local n="$MX_N" id sha
+  MX_N=$((MX_N + 1)); id=$((1400 + n))
+  rr_issue "$id" open; rr_pr "$((id - 1200))" closed yes "feature/$id-a" main
+  p="$(rr_clone_in "$SCM" "mx-$n")"; rr_record "$id" clone "$p" item
+  [ "${5:-}" != detached ] || "$G" -C "$p" checkout -q --detach
+  echo "row $n" > "$p/g-$n"; "$G" -C "$p" add "g-$n"; rr_commit "$p" "row-$n"; sha="$(rr_head "$p")"
+  [ "$1" != 1 ] || "$G" -C "$p" push -q origin "$sha:refs/heads/wip/$id-adv"
+  [ "$2" != 1 ] || "$G" -C "$p" update-ref "refs/remotes/origin/wip/$id-trk" "$sha"
+  if [ "$3" = 1 ]; then   # the squash commit of the same change on the published main, another commit that no ref of the clone holds
+    "$G" -C "$W/work/sqmain" pull -q --ff-only 2>/dev/null
+    echo "row $n" > "$W/work/sqmain/g-$n"; "$G" -C "$W/work/sqmain" add "g-$n"; "$G" -C "$W/work/sqmain" commit -q -m "squash of row $n"
+    "$G" -C "$W/work/sqmain" push -q origin HEAD:refs/heads/main
+  fi
+  [ "$4" != 1 ] || rr_log "$id" "resource-disposition: path=$p disposition=discard decision=$URL"
+  mx_p[$n]="$p"; mx_adv[$n]="$1"
+}
+mx 0 0 0 0; mx 0 1 0 0; mx 0 0 1 0; mx 0 1 1 0     # no advertised tip holds the commit
+mx 1 0 0 0; mx 1 1 0 0; mx 1 0 1 0; mx 1 1 1 0     # an advertised branch holds it
+mx 0 0 0 1; mx 0 1 0 1; mx 0 0 1 1; mx 0 1 1 1     # the same four with a valid disposition
+mx 0 0 0 1 detached                                 # a detached HEAD, a disposition
+mx 1 0 0 0 detached                                 # a detached HEAD that an advertised branch holds
+MXIDS=""; for ((i = 0; i < MX_N; i++)); do MXIDS="$MXIDS $((1400 + i))"; done
+# shellcheck disable=SC2086
+rr_run --session "$RR_SESSION" --scan "$SCM" $MXIDS
+expect_rc 0 "S1103 the advertisement matrix"
+expect_result complete "S1103 the advertisement matrix: every read could run"
+expect_no_unsupported "S1103 the advertisement matrix"
+for ((i = 0; i < MX_N; i++)); do
+  if [ "${mx_adv[$i]}" = 1 ]; then
+    expect_due "${mx_p[$i]}" "S1103 control, green now: row $i, a commit that an advertised branch holds is preserved whatever the tracking ref and the squash commit say"
+  else
+    expect_keep "${mx_p[$i]}" local-commits "S1103 control, green now: row $i, a commit that no advertised tip holds keeps the clone, whatever a tracking ref, a squash commit with the same change or a valid disposition say"
+  fi
+  [ -e "${mx_p[$i]}" ] || fail "S1103 — the reporter removed ${mx_p[$i]}"
+done
+
 leak_dir_empty "$LEAK" "S1103"
 test_done
