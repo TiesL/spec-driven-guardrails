@@ -28,11 +28,14 @@ rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-726-find.sh" "$W/bin/find"   # #787: fake find, pass-through unless RR_FIND_MODE=fail
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-787-awk.sh" "$W/bin/awk"   # #787 amendment 1: fake awk, pass-through unless RR_AWK_MODE is set
   cp "$TEST_REPO_ROOT/test/fixtures/role-resources-787-grep.sh" "$W/bin/grep"   # #787 amendment 2: fake grep, pass-through unless RR_GREP_MODE is set
-  chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git" "$W/bin/find" "$W/bin/awk" "$W/bin/grep"
+  cp "$TEST_REPO_ROOT/test/fixtures/role-resources-1065-trash.sh" "$W/bin/trash"   # #1065, A108 addendum 9: the fake of `/usr/bin/trash -s -v <path>`; a call from the reporter would be logged too
+  chmod +x "$W/bin/gh" "$W/bin/lsof" "$W/bin/git" "$W/bin/find" "$W/bin/awk" "$W/bin/grep" "$W/bin/trash"
   RR_PATH="$W/bin:$PATH"
+  mkdir -p "$W/trash"; export RR_TRASH_DIR="$W/trash"; RR_TRASH_CMD="$W/bin/trash"; RR_TRASH_MODE=ok; export RR_TRASH_MODE   # the Trash of the fixture's volume (a fixture-owned directory; the real Trash is never touched)
+  CLN_PENDING=""
   : > "$FIX/calls.jsonl"; : > "$FIX/witness.jsonl"; : > "$FIX/unsupported.jsonl"
   : > "$FIX/git-calls.txt"; : > "$FIX/lsof-calls.txt"; : > "$FIX/find-calls.txt"; : > "$FIX/git-ctx.txt"
-  : > "$FIX/git-env.txt"; : > "$FIX/git-view.txt"   # #1065, A108 addendum 4: the shim's per-call configuration variables and per-view info entries
+  : > "$FIX/git-env.txt"; : > "$FIX/trash-calls.txt"   # #1065, A108 addenda 4 and 9: the shim's per-call configuration variables; every call of the Trash fake
   RR_PRS=""; RR_ISSUES=""; RR_FAILURE=""
   RR_LOGIN="orch-maintainer"; RR_USER_FAIL=""; RR_FOREIGN_LOGIN="mallory"  # gh api user: login, failure (A68 Addendum 1)
   rr_clone_dirs=""
@@ -146,11 +149,14 @@ rr_run() { # [--cwd dir] [--path PATH] args... -> $out (stdout) $err (stderr) $r
     out=""; err="role-resources.sh is missing or not executable"; rc=127
     return 0
   fi
+  # #1065, A108 addendum 9 (falsifier 83): the reporter's standard output and standard error are kept byte for byte in $FIX/stdout and $FIX/stderr
+  # (a command substitution drops a NUL and trailing newlines); $out and $err are their text as before.
   if [ -n "${RR_HOME_UNSET:-}" ]; then   # #787 C2: HOME unset in the reporter's environment
-    out="$(cd "$cwd" && env -u HOME RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" "$RR_SCRIPT" "$@" 2>"$FIX/stderr")"; rc=$?
+    ( cd "$cwd" && env -u HOME RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" "$RR_SCRIPT" "$@" >"$FIX/stdout" 2>"$FIX/stderr" ); rc=$?
   else
-    out="$(cd "$cwd" && RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" HOME="${RR_HOME:-$HOME}" "$RR_SCRIPT" "$@" 2>"$FIX/stderr")"; rc=$?
+    ( cd "$cwd" && RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" HOME="${RR_HOME:-$HOME}" "$RR_SCRIPT" "$@" >"$FIX/stdout" 2>"$FIX/stderr" ); rc=$?
   fi
+  out="$(cat "$FIX/stdout")"
   err="$(cat "$FIX/stderr")"
 }
 
@@ -292,53 +298,151 @@ rr_attached() { # path kind -> the lines of $out that start with <kind> and sit 
     cur && $1 == k { print }'
 }
 
-rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures (A108 addendum 1, M5, the test adapter)
+# --- #1065 / A108 addendum 9: the cleanup moves a resource to the Trash (the Trash seam, identity reads, receipts) -----------------------
+rr_enc() { # text -> the text with every byte outside the registry's path alphabet percent-encoded (a space is %20, a percent sign %25)
+  python3 -I -c '
+import sys
+ok = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/+@-")
+print("".join(chr(c) if c in ok else "%%%02X" % c for c in sys.argv[1].encode("utf-8", "surrogateescape")))' "$1"
+}
+rr_ident() { # path -> <device>:<inode> of what the path names (a link is followed); empty when it cannot be read
+  python3 -I -c '
+import os, sys
+try:
+    s = os.stat(sys.argv[1])
+except OSError:
+    sys.exit(1)
+print("%d:%d" % (s.st_dev, s.st_ino))' "$1" 2>/dev/null
+}
+rr_phys() { ( cd -P "$1" 2>/dev/null && pwd -P ); }                                             # dir -> its physical absolute path; empty when it is not there
+rr_head_of() { "$RR_REAL_GIT" -C "$1" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null; }     # clone -> its full current commit; empty when it cannot be read
+rr_trash_n() { local n; n="$(wc -l < "$FIX/trash-calls.txt")"; echo "${n// /}"; }              # -> the number of calls that the Trash fake logged
+rr_records_of_ident() { # device:inode -> "<issue> <recorded path>" for every clone or scratch record of the store whose directory has that identity
+  local f l path issue
+  for f in "$FIX"/lines.* "$FIX"/comment.*; do
+    [ -e "$f" ] || continue
+    while IFS= read -r l; do
+      case "$l" in "resource: kind=clone "*|"resource: kind=scratch "*) ;; *) continue ;; esac
+      path="$(sed -n 's/.* path=\([^ ]*\) .*/\1/p' <<<"$l")"; issue="$(sed -n 's/.* item=#\([0-9]*\).*/\1/p' <<<"$l")"
+      [ "$(rr_ident "$path")" = "$1" ] && printf '%s %s\n' "$issue" "$path"
+    done < "$f"
+  done
+}
+rr_receipt() { # path -> the resource-removed: line(s) of the cleanup comments that name exactly this record path
+  local f
+  for f in "$FIX"/comment.*; do [ -e "$f" ] && grep -F -- "resource-removed: path=$(rr_enc "$1") " "$f"; done
+  return 0
+}
+rr_field() { # line name -> the value of one name=value field of a log line
+  sed -n "s/.* $2=\\([^ ]*\\).*/\\1/p" <<<" $1"
+}
+rr_receipt_line() { # path head trash-destination device:inode [moved] [source] -> a well-formed resource-removed: line (path, destination and source already encoded by the caller)
+  printf 'resource-removed: path=%s head=%s moved=%s trash=%s identity=%s%s' "$1" "$2" "${5:-2026-12-20T22:00:00Z}" "$3" "$4" "${6:+ source=$6}"
+}
+rr_cleaner_post() { # -> posts the receipts that rr_cleaner retained after a failed comment write (CLN_POST_FAIL); the same receipt, never the move
+  local l i s r
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    i="${l%% *}"; r="${l#* }"; s="${r%% *}"; r="${r#* }"
+    rr_cleanup_comment "$i" "$s" "$r"
+  done <<<"$CLN_PENDING"
+  CLN_PENDING=""
+}
+
+rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures (A108 addendum 9, M5, the test adapter)
   # Inputs: CLN_ASSIGNED = paths of the clones the manager assigned a next item; for an autonomous merge CLN_ROUTE=autonomous
   # with CLN_COMPLETION=yes|no (the completion record exists) and CLN_STOP=none|open (an open stop, incident or global-off
-  # record names the merge). It runs the reporter from the main checkout (outside every recorded clone), removes only
-  # `due` paths that no keep line names, with typed commands (rm -r, git worktree remove; never a force flag), runs the
-  # reporter again before each removal, and writes every removal as a new comment (resource-removed:, or head=unknown
-  # report=missing for a path removed by hand). It never edits a comment. Sets CLN_BEFORE, CLN_AFTER (the first and the last
-  # report), CLN_REMOVED, CLN_KEPT (paths a due line named and the cleaner kept) and CLN_HELD (the merge hold).
-  local sess="$1" issues line p i rec kind head hand kept
+  # record names the merge); CLN_CWD = the checkout the cleaner runs in (default the main checkout); CLN_BETWEEN = a command that is
+  # evaluated once for each candidate between the first report and the fresh recheck (a change the recheck must see; the path is $p);
+  # CLN_POST_FAIL = non-empty: the comment write after a move fails, the receipt is retained in CLN_PENDING (rr_cleaner_post posts it).
+  # The seam of the move is RR_TRASH_CMD (default the fake, a fixture-owned directory) and RR_TRASH_DIR, the Trash of the fixture's volume.
+  # It runs the reporter from the main checkout (outside every recorded clone), takes only `due` paths of the kinds clone and scratch that no
+  # keep line names (a worktree or a stash is never moved: the reporter keeps both, trash:not-movable-intact), captures the physical source,
+  # its device and inode and its HEAD, brackets a fresh reporter run with those reads, and moves with exactly `<command> -s -v <physical source>`,
+  # once. It counts success only on exit 0, an absent source, one `# Moved "<source>" to "<destination>"` line that names the argument, and a
+  # destination that is a real directory (no link) of the Trash with the original's device and inode. A failure that moved nothing is
+  # trash:failed, anything else trash:uncertain (kept for good: no automatic retry); a missing command or Trash is trash:unavailable before any
+  # call. There is no other removal and no fallback. Every verified move is written as a resource-removed: receipt, for each record that names
+  # the moved directory, and every action keep as a resource-kept: line, in new comments (never an edit). Sets CLN_BEFORE, CLN_AFTER (the first
+  # and the last report), CLN_REMOVED (verified moves), CLN_KEPT (paths a due line named and the cleaner kept), CLN_FAILED, CLN_UNCERTAIN,
+  # CLN_UNAVAIL (the action keeps by reason), CLN_LOGFAIL (moved, receipt not posted) and CLN_HELD (the merge hold).
+  local sess="$1" issues line p i rec kind src id0 id1 h0 h1 src1 tmo tout trc dest rsrc rest ok now e hit recv aff ai ap receipt kept
+  local mv_pre='# Moved "' mv_mid='" to "'
   shift; issues="$*"
-  CLN_BEFORE=""; CLN_AFTER=""; CLN_REMOVED=""; CLN_KEPT=""; CLN_HELD=""
+  CLN_BEFORE=""; CLN_AFTER=""; CLN_REMOVED=""; CLN_KEPT=""; CLN_HELD=""; CLN_FAILED=""; CLN_UNCERTAIN=""; CLN_UNAVAIL=""; CLN_LOGFAIL=""
   if [ "${CLN_ROUTE:-human}" = autonomous ] && { [ "${CLN_COMPLETION:-yes}" != yes ] || [ "${CLN_STOP:-none}" != none ]; }; then
-    CLN_HELD=1   # the manager has not started: no report, no removal, no comment (M6 item 2)
+    CLN_HELD=1   # the manager has not started: no report, no move, no comment (M6 item 2)
     return 0
   fi
-  rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues   # CLN_CWD: the checkout the cleaner runs in (default the main checkout)
+  rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues   # the first report
   CLN_BEFORE="$out"; CLN_AFTER="$out"
-  hand=""
-  while IFS= read -r line; do   # a recorded path that a person removed by hand: the report cannot be complete without the line
-    case "$line" in 'keep '*) ;; *) continue ;; esac
-    case "$line" in *unverifiable:git*|*unverifiable:missing*) ;; *) continue ;; esac
-    p="${line#keep }"; p="${p%% *}"; i="${line#* item=#}"; i="${i%% *}"
-    case "$p" in /*) ;; *) continue ;; esac
-    [ -d "$p" ] && continue
-    rr_cleanup_comment "$i" "$sess" "resource-removed: path=$p head=unknown report=missing"
-    hand=1
-  done <<<"$CLN_BEFORE"
-  if [ -n "$hand" ]; then rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues; CLN_BEFORE="$out"; fi
   while IFS= read -r line; do
     case "$line" in 'due '*) ;; *) continue ;; esac
     p="${line#due }"; p="${p%% item=#*}"; i="${line##*item=#}"
-    [ -e "$p" ] || continue   # a second record of a path that this pass removed already
+    [ -e "$p" ] || continue   # a second record of a path that this pass moved already
     if grep -qF -- "keep $p " <<<"$CLN_BEFORE"; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a keep line also names it
     case " ${CLN_ASSIGNED:-} " in *" $p "*) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac     # assigned a next item
     if [ "$p" = "$MAIN" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi                      # the cleaner's own checkout
-    rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues </dev/null   # again, before each removal
-    if ! grep -qxF -- "due $p item=#$i" <<<"$out" || grep -qF -- "keep $p " <<<"$out"; then CLN_KEPT="$CLN_KEPT $p"; continue; fi
     rec="$(rr_record_of "$p")"
     kind="$(sed -n 's/.* kind=\([^ ]*\).*/\1/p' <<<"$rec")"
-    head="$(sed -n 's/.* head=\([^ ]*\).*/\1/p' <<<"$rec")"
-    case "$kind" in
-      clone|scratch) rm -r "$p" </dev/null ;;
-      worktree) "$RR_REAL_GIT" -C "$MAIN" worktree remove "$p" ;;
-      *) CLN_KEPT="$CLN_KEPT $p"; continue ;;
+    case "$kind" in clone|scratch) ;; *) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac            # a worktree or a stash is never moved
+    src="$(rr_phys "$p")"; id0="$(rr_ident "$p")"
+    if [ "$kind" = clone ]; then h0="$(rr_head_of "$p")"; else h0=none; fi
+    if [ -z "$src" ] || [ -z "$id0" ] || [ -z "$h0" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a missing or unverifiable source, identity or HEAD keeps it
+    case " ${CLN_UNCERTAIN_SRC:-} " in *" $src "*) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac  # an uncertain attempt is not retried by itself
+    [ -z "${CLN_BETWEEN:-}" ] || eval "$CLN_BETWEEN"
+    rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues </dev/null   # again, before the move (a fresh report)
+    src1="$(rr_phys "$p")"; id1="$(rr_ident "$p")"
+    if [ "$kind" = clone ]; then h1="$(rr_head_of "$p")"; else h1=none; fi
+    if [ "$rc" != 0 ] || ! grep -qx 'result=complete' <<<"$out" || ! grep -qxF -- "due $p item=#$i" <<<"$out" || grep -qF -- "keep $p " <<<"$out" \
+       || [ "$src1" != "$src" ] || [ "$id1" != "$id0" ] || [ "$h1" != "$h0" ]; then
+      CLN_KEPT="$CLN_KEPT $p"; continue
+    fi
+    if [ ! -x "$RR_TRASH_CMD" ] || [ ! -d "$RR_TRASH_DIR" ] || [ ! -r "$RR_TRASH_DIR" ]; then   # no command or no Trash: known before acting
+      CLN_UNAVAIL="$CLN_UNAVAIL $p"; CLN_KEPT="$CLN_KEPT $p"
+      rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=trash:unavailable"
+      continue
+    fi
+    aff="$(rr_records_of_ident "$id0")"   # every record that names this directory, under any spelling (one move, one receipt each)
+    tmo="$FIX/trash-out"
+    "$RR_TRASH_CMD" -s -v "$src" >"$tmo" 2>"$FIX/trash-err" </dev/null; trc=$?
+    tout="$(cat "$tmo")"
+    dest=""; rsrc=""
+    case "$tout" in
+      "$mv_pre"*"$mv_mid"*'"')   # exactly one line of the form  # Moved "<source>" to "<destination>"
+        case "$tout" in *$'\n'*) ;; *) rest="${tout#"$mv_pre"}"; rsrc="${rest%%"$mv_mid"*}"; dest="${rest#*"$mv_mid"}"; dest="${dest%\"}" ;; esac ;;
     esac
-    CLN_REMOVED="$CLN_REMOVED $p"
-    rr_cleanup_comment "$i" "$sess" "resource-removed: path=$p head=$head report=due"
+    ok=""
+    if [ "$trc" = 0 ] && [ ! -e "$src" ] && [ ! -L "$src" ] && [ -n "$dest" ] && [ "$rsrc" = "$src" ] \
+       && [ -d "$dest" ] && [ ! -L "$dest" ] && [ "$(dirname "$dest")" = "$(rr_phys "$RR_TRASH_DIR")" ] && [ "$(rr_ident "$dest")" = "$id0" ]; then ok=1; fi
+    if [ -n "$ok" ]; then
+      now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      CLN_REMOVED="$CLN_REMOVED $p"
+      while IFS= read -r ai; do   # one receipt for each record of the moved directory: the exact record spelling, the same confirmed move
+        [ -n "$ai" ] || continue
+        ap="${ai#* }"
+        receipt="resource-removed: path=$(rr_enc "$ap") head=$h0 moved=$now trash=$(rr_enc "$dest") identity=$id0"
+        [ "$(rr_enc "$ap")" = "$(rr_enc "$src")" ] || receipt="$receipt source=$(rr_enc "$src")"
+        if [ -n "${CLN_POST_FAIL:-}" ]; then CLN_PENDING="$CLN_PENDING"$'\n'"${ai%% *} $sess $receipt"; CLN_LOGFAIL="$CLN_LOGFAIL $ap"
+        else rr_cleanup_comment "${ai%% *}" "$sess" "$receipt"; fi
+      done <<<"$aff"
+      continue
+    fi
+    # not a verified move: where does the original stand, and is there a copy in the Trash with its identity?
+    hit="none"
+    for e in "$RR_TRASH_DIR"/* "$RR_TRASH_DIR"/.[!.]* "$W/not-the-trash"/*; do
+      [ -e "$e" ] || continue
+      [ "$(rr_ident "$e")" = "$id0" ] && hit="$e"
+    done
+    CLN_KEPT="$CLN_KEPT $p"
+    if [ "$trc" != 0 ] && [ -d "$src" ] && [ "$(rr_ident "$src")" = "$id0" ] && [ "$hit" = none ] && [ -z "$tout" ]; then
+      CLN_FAILED="$CLN_FAILED $p"
+      rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=trash:failed"
+    else
+      CLN_UNCERTAIN="$CLN_UNCERTAIN $p"; CLN_UNCERTAIN_SRC="${CLN_UNCERTAIN_SRC:-} $src"
+      recv="none"; [ "$hit" = none ] || recv="$(rr_enc "$hit")"
+      rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=trash:uncertain source=$([ -e "$src" ] && echo present || echo missing) recovery=$recv"
+    fi
   done <<<"$CLN_BEFORE"
   rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues
   CLN_AFTER="$out"
@@ -466,13 +570,16 @@ rr_case_folds() { # dir -> 0 when the volume of dir treats two spellings that di
   return $r
 }
 
-rr_ctx_reset() { : > "$FIX/git-ctx.txt"; : > "$FIX/git-env.txt"; : > "$FIX/git-view.txt"; }
-rr_ctx_calls() { # main leak [worktree...] -> one line a git call of the shim's log: own|view|foreign TAB subcommand TAB cwd, GIT_DIR and arguments
-  # own: the working directory or -C names the reporter's checkout or a linked worktree of it. view: --git-dir (or GIT_DIR) lies under
-  # the reporter's box (leak = the temporary directory it makes its box in). foreign: any other repository a call could read.
-  local main="$1" leak="$2"; shift 2
-  awk -F'\t' -v main="$main" -v leak="$leak" -v wts=" $* " '
-    function own(d) { return d == main || index(wts, " " d " ") > 0 }
+rr_ctx_reset() { : > "$FIX/git-ctx.txt"; : > "$FIX/git-env.txt"; : > "$FIX/git-calls.txt"; : > "$FIX/trash-calls.txt"; }
+rr_ctx_calls() { # main [dir...] -> one line a git call of the shim's log: own|foreign TAB subcommand TAB cwd, GIT_DIR and arguments
+  # A108 addendum 9: git runs in the physical directory it judges, so a call is own when the physical working directory (or its last -C, or its
+  # --git-dir) is the reporter's checkout, a linked worktree of it, one of the directories named (the candidates, role clones, ...) or lies under
+  # one of them. foreign: any other repository a call could read (a parent, the scan directory, another clone, a path named by --git-dir).
+  local main="$1"; shift
+  awk -F'\t' -v main="$main" -v dirs=" $* " '
+    function own(d,  k, n, l) { if (d == main || index(d, main "/") == 1) return 1
+      n = split(dirs, l, " "); for (k = 1; k <= n; k++) if (l[k] != "" && (d == l[k] || index(d, l[k] "/") == 1)) return 1
+      return 0 }
     { gd = $2; dir = ""; n = split($4, a, " "); i = 1
       while (i <= n) {
         if (a[i] == "-C" && i < n) { dir = a[i + 1]; i += 2 }
@@ -482,15 +589,32 @@ rr_ctx_calls() { # main leak [worktree...] -> one line a git call of the shim's 
         else if (a[i] ~ /^--work-tree=/ || a[i] == "--no-optional-locks" || a[i] == "--no-replace-objects") { i++ }
         else break
       }
-      if (gd != "") w = (index(gd, leak "/") == 1) ? "view" : "foreign"
+      if (gd != "") w = own(gd) ? "own" : "foreign"
       else if (dir != "") w = own(dir) ? "own" : "foreign"
       else w = own($1) ? "own" : "foreign"
       printf "%s\t%s\t%s\n", w, a[i], "cwd=" $1 " GIT_DIR=" $2 " " $4 }' "$FIX/git-ctx.txt"
 }
+rr_calls_in() { # dir [subcommand] -> the lines of the shim's context log (physical cwd TAB GIT_DIR TAB GIT_WORK_TREE TAB arguments) whose physical working directory is exactly dir, optionally for one subcommand
+  awk -F'\t' -v d="$1" -v s="${2:-}" '
+    $1 == d { n = split($4, a, " "); i = 1
+      while (i <= n) {
+        if ((a[i] == "-C" || a[i] == "-c" || a[i] == "--work-tree") && i < n) i += 2
+        else if (a[i] ~ /^--git-dir=|^--work-tree=|^--no-optional-locks$|^--no-replace-objects$/) i++
+        else break }
+      if (s == "" || a[i] == s) print }' "$FIX/git-ctx.txt"
+}
+rr_env_of() { # dir subcommand name -> the value that the shim logged for one environment variable (GIT_CONFIG_GLOBAL, GIT_NO_LAZY_FETCH, ...) on each call of that subcommand whose physical working directory is dir, one line a call (<unset> when it was not set)
+  awk -F'\t' -v d="$1" -v s="$2" -v w="$3" '
+    $1 == d { n = split($2, a, " "); i = 1
+      while (i <= n) {
+        if ((a[i] == "-C" || a[i] == "-c" || a[i] == "--work-tree") && i < n) i += 2
+        else if (a[i] ~ /^--git-dir=|^--work-tree=|^--no-optional-locks$|^--no-replace-objects$/) i++
+        else break }
+      if (a[i] == s) for (k = 3; k <= NF; k++) if (index($k, w "=") == 1) print substr($k, length(w) + 2) }' "$FIX/git-env.txt"
+}
 
-# --- #1065 / A108 addendum 4 (rules X, H, U and L): the shim's environment and info logs, a foreign comment under a chosen heading ----
-# Additive: nothing above changes except rr_init and rr_ctx_reset (they also empty git-env.txt and git-view.txt) and rr_world (it also
-# serves the comments that rr_forge_comment writes). The shim modes scopeglobal and scopefail are described in role-resources-726-git.sh.
+# --- #1065 / A108 addendum 4 (rules H and L): a foreign comment under a chosen heading ------------------------------------------------
+# A108 addendum 9 retires the shim's view modes and the view helpers (rr_view_env, rr_view_env_bad, rr_view_info_extra): git runs in the folder.
 
 rr_forge_comment() { # issue heading line... -> a further comment of the foreign login under the heading the caller chose (a new comment, never an edit)
   local issue="$1" heading="$2" f; shift 2
@@ -500,34 +624,3 @@ rr_forge_comment() { # issue heading line... -> a further comment of the foreign
   RR_ISSUES="$RR_ISSUES $issue"
 }
 
-rr_view_env() { # leak -> the lines of the shim's environment log (git-env.txt) of every call that names a git directory under leak: a view in the reporter's box
-  awk -F'\t' -v leak="$1" '
-    { n = split($1, a, " "); gd = ""
-      for (i = 1; i <= n; i++) {
-        if (a[i] ~ /^--git-dir=/) gd = substr(a[i], 11)
-        else if (a[i] == "--git-dir" && i < n) gd = a[i + 1]
-      }
-      if (gd != "" && index(gd, leak "/") == 1) print }' "$FIX/git-env.txt"
-}
-rr_view_env_bad() { # leak -> the lines of rr_view_env that do not carry the closed configuration of rule X; empty output: every call of a view is closed
-  # It adds GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_SYSTEM=/dev/null, GIT_CONFIG_NOSYSTEM=1 and GIT_ATTR_NOSYSTEM=1, and clears GIT_CONFIG_COUNT
-  # (not set, empty or 0), GIT_CONFIG_PARAMETERS and GIT_CONFIG (not set or empty).
-  rr_view_env "$1" | awk -F'\t' '
-    { ok = 1
-      for (i = 2; i <= NF; i++) v[substr($i, 1, index($i, "=") - 1)] = substr($i, index($i, "=") + 1)
-      if (v["GIT_CONFIG_GLOBAL"] != "/dev/null") ok = 0
-      if (v["GIT_CONFIG_SYSTEM"] != "/dev/null") ok = 0
-      if (v["GIT_CONFIG_NOSYSTEM"] != "1") ok = 0
-      if (v["GIT_ATTR_NOSYSTEM"] != "1") ok = 0
-      if (!(v["GIT_CONFIG_COUNT"] == "<unset>" || v["GIT_CONFIG_COUNT"] == "" || v["GIT_CONFIG_COUNT"] == "0")) ok = 0
-      if (!(v["GIT_CONFIG_PARAMETERS"] == "<unset>" || v["GIT_CONFIG_PARAMETERS"] == "")) ok = 0
-      if (!(v["GIT_CONFIG"] == "<unset>" || v["GIT_CONFIG"] == "")) ok = 0
-      if (!ok) print }'
-}
-rr_view_info_extra() { # leak [allowed-name...] -> what a view of the reporter's box held under its info directory besides exclude and the allowed names (A108 addendum 6 Y2a allows attributes), one <git dir>:<name> a line (a link as info: <git dir>:info-is-a-link); empty output: nothing
-  local leak="$1"; shift
-  awk -F'\t' -v leak="$leak" -v ok=" exclude $* " '
-    index($1, leak "/") == 1 {
-      if ($2 == "link") print $1 ":info-is-a-link"
-      else { n = split($2, a, ":"); for (i = 2; i <= n; i++) if (index(ok, " " a[i] " ") == 0) print $1 ":" a[i] } }' "$FIX/git-view.txt" | sort -u
-}
