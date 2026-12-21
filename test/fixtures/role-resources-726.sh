@@ -490,6 +490,21 @@ rr_covered_of() { # physical-source -> one line per clone or scratch record of a
   return 0
 }
 
+rr_assigned() { # path -> 0 when the manager assigned the directory that the path names a next item: by spelling, or by device and inode whatever the spelling (CLN_ASSIGNED lists the paths the manager named)
+  # A108 addendum 9 amendment 2, "Cleanup assignment": "Apply the manager's assignment hold to the candidate's physical identity during the action recheck. Any spelling of that instance is held."
+  # A record of the assigned directory under another spelling (a link to its scan directory, a different case on a volume that folds letter case) is a due line of its own: a hold by the spelling
+  # that the manager happened to name would move the assigned clone through the other one.
+  local a idp ida
+  [ -n "${CLN_ASSIGNED:-}" ] || return 1
+  idp="$(rr_ident "$1")"
+  for a in ${CLN_ASSIGNED:-}; do
+    [ "$a" != "$1" ] || return 0
+    ida="$(rr_ident "$a")"
+    { [ -n "$idp" ] && [ "$ida" = "$idp" ]; } && return 0
+  done
+  return 1
+}
+
 rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures (A108 addendum 9, M5, the test adapter)
   # Inputs: CLN_ASSIGNED = paths of the clones the manager assigned a next item; for an autonomous merge CLN_ROUTE=autonomous
   # with CLN_COMPLETION=yes|no (the completion record exists) and CLN_STOP=none|open (an open stop, incident or global-off
@@ -513,6 +528,10 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
   # own in the comment of its own item (its exact spelling, its own last commit and pre-move identity, trash= the place the path now has inside the holder's
   # destination, which must be a real directory with that identity); success needs the source's absence from lstat (rr_state), never from [ -e ] and [ -L ]
   # (both are false when the lookup FAILS), and a source whose state is unknown is trash:uncertain with source=unknown.
+  # Review round 16 (amendment 2, "Cleanup assignment"; finding cleanup-fixture-assignment-hold-misses-alias): the assignment hold is the candidate's PHYSICAL identity (rr_assigned: device and inode
+  # of the directory, whatever spelling the record or CLN_ASSIGNED gives it), checked before the recheck and again at the recheck; each due registration of an assigned instance gets its own durable
+  # resource-kept: ... reason=assigned line in the comment of its own item. Until round 16 the adapter held by the spelling that CLN_ASSIGNED names, so a second record of the same directory
+  # under another spelling moved the assigned clone.
   local sess="$1" issues line p i rec kind src id0 id1 h0 h1 src1 tmo tout trc dest rsrc rest ok now e hit hid recv aff ai ap receipt kept
   local cov ci cp cphys cid crel ch st
   local mv_pre='# Moved "' mv_mid='" to "'
@@ -529,9 +548,9 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
     p="${line#due }"; p="${p%% item=#*}"; i="${line##*item=#}"
     [ -e "$p" ] || continue   # a second record of a path that this pass moved already
     if grep -qF -- "keep $p " <<<"$CLN_BEFORE"; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a keep line also names it
-    case " ${CLN_ASSIGNED:-} " in   # assigned a next item: kept, and said so in the item's cleanup comment (the reporter still reads it due: assignment belongs to the manager)
-      *" $p "*) CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=assigned"; continue ;;
-    esac
+    if rr_assigned "$p"; then   # the directory is assigned a next item, under any spelling: kept, and said so in the cleanup comment of the item of THIS registration (the reporter still reads it due: assignment belongs to the manager)
+      CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=assigned"; continue
+    fi
     if [ "$p" = "$MAIN" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi                      # the cleaner's own checkout
     rec="$(rr_record_of "$p")"
     kind="$(sed -n 's/.* kind=\([^ ]*\).*/\1/p' <<<"$rec")"
@@ -547,6 +566,9 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
     rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues </dev/null   # again, before the move (a fresh report)
     src1="$(rr_phys "$p")"; id1="$(rr_ident "$p")"
     if [ "$kind" = clone ]; then h1="$(rr_head_of "$p")"; else h1=none; fi
+    if rr_assigned "$p"; then   # the assignment hold, applied again to the candidate's identity at the recheck (a hook between the reports may have assigned it)
+      CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=assigned"; continue
+    fi
     if [ -n "$(rr_held_below "$src" "$out")" ]; then   # the same, if the hold appeared between the two reports
       CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=covered-path-held"; continue
     fi
