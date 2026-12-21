@@ -78,9 +78,16 @@ def emit(value, jq=None):
         print(json.dumps(value))
 
 
+def merge_commit(p):
+    # #1065, A108 addendum 10: a merged PR answers the commit its merge made (a 40-hex id the fixture derives from the PR number);
+    # a PR that is not merged answers none. The reporter may read it; no fixture arm depends on its value.
+    return '%040x' % (0xfeed0000 + p['number']) if p['merged'] else None
+
+
 def pr_rest(p):
     return {'number': p['number'], 'state': p['state'], 'merged': p['merged'],
             'merged_at': '2026-11-28T10:00:00Z' if p['merged'] else None,
+            'merge_commit_sha': merge_commit(p),
             'html_url': 'https://github.com/%s/pull/%d' % (repo, p['number']),
             'title': 'fixture', 'draft': False,
             'head': {'ref': p['head'], 'label': 'Fixture:' + p['head']},
@@ -91,6 +98,7 @@ def pr_cli(p):
     state = 'MERGED' if p['merged'] else p['state'].upper()
     return {'number': p['number'], 'state': state,
             'mergedAt': '2026-11-28T10:00:00Z' if p['merged'] else None,
+            'mergeCommit': {'oid': merge_commit(p)} if p['merged'] else None,
             'url': 'https://github.com/%s/pull/%d' % (repo, p['number']),
             'title': 'fixture', 'isDraft': False,
             'headRefName': p['head'], 'baseRefName': p['base']}

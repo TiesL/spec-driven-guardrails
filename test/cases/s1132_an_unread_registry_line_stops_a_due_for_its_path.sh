@@ -19,18 +19,20 @@
 #      with the item word), then a placeholder, a path that does not exist, another existing directory and a line without a path word;
 #   4. the same line in a comment of another login: nothing; and with the login's own comment added next to it: held;
 #   5. the record moves into the recognised log: keep ... not-due and complete (the stale copy outside the log is now accounted for);
-#   6. a stash: an unread line with the same stash SHA holds it; a quotation of its logged record does not;
+#   6. (retired with the design, A108 addendum 10: a standalone stash SHA is never movable, so no unread line decides anything about one);
 #   7. a copy of a record that the run rejected (A108 addendum 5 W4 (c)): a finished item's record of a clone is valid and logged; the open
 #      item's logged record of the same clone has scope=bogus, so the run rejects it (a note, the run incomplete), and a comment of the login
 #      outside the log holds a copy of that record. The rejected record accounts for no copy of itself, so the copy is an unread line and the
 #      clone reads keep ... unverifiable:registry, not unverifiable:run (a reader that accounts for a copy by every logged line, the rejected
 #      ones included, reads unverifiable:run). The arm asserts the reason word and not the note: the rejected record's own note already names
 #      the path and the item. The run is incomplete and prints no due line (rule O): the arm's own control, which is green before the change.
-# Green by design at the base head: every control, the foreign login, the repair, the premise lines and world 7's incomplete run without a due
-# line; red: the findings of 1, 2, 4 (second run), 5 (first run), 6 (first run) and the reason word of 7.
-# A108 addendum 9 (Rule H stays as written): a standalone stash SHA is kept trash:not-movable-intact whatever its record says, so a stash can no
-# longer be the would-be-due control of this rule. World 6's quotation arm keeps its stash with that one reason and no registry reason (red now: the
-# reporter prints it due), and the would-be-due control of the quotation is a clone of a finished item, an otherwise movable path (green now).
+# A108 addendum 10 (Decision 143): "Keep S1132's unread registry/identity proof on movable folders." Rule H, rule I's identity by device and inode and the
+# rejected-record handling stay as they are; the proof stays on movable folders (a clone of a finished item), every arm of it unchanged. What retires: the
+# stash arms of the old world 6 (a standalone stash SHA is kept trash:not-movable-intact whatever its record says, S1130 pins that keep, so it can be no
+# would-be-due control of this rule and no verdict of it is pinned here) and the disposition lines that stood beside it (a disposition decides nothing now).
+# Every arm below holds on both designs and is green now and to stay green: the reporter's registry readers are retained; the arms are run with the
+# session list that the outside caller hands over (an empty list read successfully), and an item that nothing holds open has no pull request that is
+# open, so the open items of this case carry an open pull request (an item with no pull request at all is a missing-PR keep, never not-due).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -46,9 +48,6 @@ LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # th
 
 recline() { # issue path [dir whose HEAD the head= word names [scope]] -> a clone record line, as the orchestrator writes it (scope item unless one is given)
   printf 'resource: kind=clone path=%s session=%s item=#%s scope=%s base=main head=%s created=2026-11-28T10:00:00Z' "$2" "$RR_SESSION" "$1" "${4:-item}" "$(rr_head "${3:-$2}")"
-}
-stashline() { # issue sha -> a stash record line
-  printf 'resource: kind=stash path=%s session=%s item=#%s scope=item base=main head=%s created=2026-11-28T10:00:00Z' "$2" "$RR_SESSION" "$1" "$(rr_head "$MAIN")"
 }
 mkopen() { # b -> item b is open (an open pull request), and its Pipeline log is recognised: it holds a dispatch line and no registry line
   rr_issue "$1" open; rr_pr "$(( $1 + 1000 ))" open no "feature/$1-x" main
@@ -212,35 +211,7 @@ quiet "world 5, after the move"
 expect_keep "$M1" not-due "S1132 world 5, after the move: the open item holds the directory, as one keep line (the finished item's due is not printed, rule I)"
 expect_keep_not "$M1" unverifiable:registry "S1132 world 5, after the move: the copy outside the log is accounted for by the logged record"
 
-# --- 6. a stash ----------------------------------------------------------------------------------------------------------------------------------
-mkopen 3350
-rr_issue 3351 open; rr_pr 4351 closed yes feature/3351-x main
-echo s1 >> "$MAIN/f"; "$G" -C "$MAIN" stash -q
-ST1="$("$G" -C "$MAIN" rev-parse 'stash@{0}')"
-rr_record 3351 stash "$ST1" item
-rr_log 3351 "resource-disposition: path=$ST1 disposition=archive:archive/3351-stash decision=https://github.com/TiesL/spec-driven-guardrails/issues/3351#issuecomment-1"
-rr_comment 3350 "$H_A" "$(stashline 3350 "$ST1")"
-rr_run --session "$RR_SESSION" 3350 3351
-expect_rc 0 "S1132 world 6"
-quiet "world 6"
-blocked "$ST1" 3350 "world 6: an unread line names the stash of a finished item that has its disposition: the stash is the same stash by its SHA, so it is held"
-expect_result incomplete "S1132 world 6"
-rr_issue 3361 open; rr_pr 4361 closed yes feature/3361-x main
-echo s2 >> "$MAIN/f"; "$G" -C "$MAIN" stash -q
-ST2="$("$G" -C "$MAIN" rev-parse 'stash@{0}')"
-rr_record 3361 stash "$ST2" item
-rr_log 3361 "resource-disposition: path=$ST2 disposition=archive:archive/3361-stash decision=https://github.com/TiesL/spec-driven-guardrails/issues/3361#issuecomment-1"
-rr_comment 3361 'QA report' "$(stashline 3361 "$ST2")"
-SD6="$W/scan-6"; mkdir -p "$SD6"
-mkmerged "$SD6" q-clone 3362; K1="$PC"   # an otherwise movable path: a clone of a finished item whose logged record its own QA report quotes
-rr_comment 3362 'QA report' 'The record of the clone that I checked:' "$(recline 3362 "$K1")"
-rr_run --session "$RR_SESSION" --scan "$SD6" 3361 3362
-expect_rc 0 "S1132 world 6, quotation"
-expect_result complete "S1132 world 6, quotation: a quotation of a logged record (a stash's, a clone's) changes nothing"
-quiet "world 6, quotation"
-expect_due "$K1" "S1132 world 6 control: the clone that its own QA report quotes is due (the would-be-due control of the quotation, on a movable path)"
-expect_keep_only "$ST2" trash:not-movable-intact "S1132 world 6: the stash that its own QA report quotes has no registry reason, only the keep of a standalone stash SHA (red now: due)"
-[ "$("$G" -C "$MAIN" stash list | wc -l | tr -d ' ')" = 2 ] || fail "S1132 — the reporter dropped a stash"
+# --- 6. (retired with the design: a stash is never movable, so no unread line decides anything about one; S1130 pins its keep) ----------------------------------
 
 # --- 7. a copy of a record that the run rejected is held, and its reason is the registry, not the run ----------------------------------------------
 # A108 addendum 5 W4 (c): a line is accounted for by a record that the run accepted. The finished item's record of the clone is valid and logged.

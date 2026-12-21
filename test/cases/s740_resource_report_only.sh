@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
-# S740 — role-resources.sh is read-only and the leftover report lists merged, closed and unrecorded resources without removing any, the launcher-made role clones inside a clone included (no byte of them changes, no git call takes one as its own directory); write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC7; #1065 AC11, A108 addendum 2 N9)
+# S740 — role-resources.sh is read-only and the leftover report lists merged, closed and unrecorded resources without removing any, the launcher-made role clones inside a clone included (no byte of them changes, no Git runs in them and the clone that holds them is due); write-injection controls prove the witnesses can fail (#726 AC2, AC6; D1, D4; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC7; #1065 AC11, A108 addendum 2 N9, addendum 10)
 # Covers: F78, F89
+#
+# A108 addendum 10 (#1065, Decision 143, the simple bar; the handoff has the older S736-S742 consumers updated where they assert superseded behavior): the
+# read-only witnesses, the byte and index witnesses and the write-injection controls stand unchanged. What the report lists changes with the bar: a clone
+# with an uncommitted edit, a commit on no remote tip, a stash entry or a PR closed without a merge is due like a clean merged one (red where the current
+# build still keeps it for dirty, local-commits, stash or closed-unmerged); no remote tip is read (no ls-remote); no lock search runs through find; and the
+# launcher-made role clones are not read at all (no role-clone:dirty, role-clone:lock or unverifiable:role-clone keep): the clone that holds them is due
+# and not one byte of them, nor the stale index of the holder, changes. The role clone whose .git is a gitfile is left to S1114 and S1130, which pin the
+# storage that an intact move cannot carry.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -72,10 +80,9 @@ expect_no_unsupported "S740"
 # leftover report (AC6): merged/closed work items and unrecorded resources, each with its verdict
 expect_due "$due_clone" "S740 report lists a resource whose work item is merged"
 expect_due "$scr" "S740 report lists a scratch directory whose work item is merged"
-expect_keep "$dirty_clone" dirty "S740 report lists a kept resource with its reason (dirty)"
-rr_has_reason "$line" local-commits || fail "S740 — the dirty clone also has an unpushed commit; both reasons are listed: $line"
-expect_keep "$stash_clone" stash "S740 report lists the unrecorded stash reason"
-expect_keep "$closed_clone" closed-unmerged "S740 report lists a closed-unmerged work item"
+expect_due "$dirty_clone" "S740 (Decision 143) report lists a merged clone with an uncommitted edit and an unpushed commit as due: both travel with the folder (red now: dirty, local-commits)"
+expect_due "$stash_clone" "S740 (Decision 143) report lists a merged clone with a stash entry as due: the stash travels with the folder (red now: stash)"
+expect_due "$closed_clone" "S740 (Decision 143) report lists a work item whose PR closed without a merge as due (red now: closed-unmerged)"
 expect_keep "$open_clone" not-due "S740 report lists a resource whose work item is open (not due)"
 expect_unrecorded "$unrec_clone" "S740 report lists a resource without a record (--scan dir 1)"
 expect_unrecorded "$unrec_second" "S740 report lists a resource without a record (second --scan dir)"
@@ -96,19 +103,21 @@ grep -q '"api", "user"' "$FIX/calls.jsonl" || fail "S740 — the reporter never 
 [ -s "$FIX/git-calls.txt" ] || fail "S740 — the reporter ran no git command"
 bad="$(rr_git_write_calls "$FIX/git-calls.txt")"
 [ -z "$bad" ] || fail "S740 — git write or fetch call: $(printf '%s' "$bad" | head -n 3 | tr '\n' '|')"
-grep -q 'ls-remote' "$FIX/git-calls.txt" || fail "S740 — local-commits compares against git ls-remote origin tips; none was run"
+grep -q 'ls-remote' "$FIX/git-calls.txt" && fail "S740 (Decision 143) — a remote tip was read ($(grep 'ls-remote' "$FIX/git-calls.txt" | head -n 1)): no commit is compared against an advertised tip (red now: ls-remote runs)"
 grep -Eq -- '--force|(^| )-f( |$)' "$FIX/git-calls.txt" && fail "S740 — a force flag reached git"
-# (#1065, A108 addendum 3 rule T) a clone of this world is read through a view, never in place: no git call takes one as its own
-# directory (-C <clone>, --git-dir=<clone> or <clone>/.git), whether it is recorded or only listed. The linked worktree $wt belongs to
-# the reporter's own repository and is read in place; every other call names the checkout or a view in the reporter's box.
+# (#1065, A108 addendum 10) a clone of this world is not read by Git at all: no git call takes one as its own directory (-C <clone>,
+# --git-dir=<clone> or <clone>/.git), whether it is recorded or only listed. The linked worktree $wt belongs to the reporter's own
+# repository (the protected-worktree read); every other call names the checkout the reporter runs from.
 for q in "$due_clone" "$dirty_clone" "$closed_clone" "$open_clone" "$unrec_clone" "$unrec_second" "$stash_clone"; do
   if grep -qF -e "-C $q" -e "--git-dir=$q" -e "--git-dir $q" "$FIX/git-calls.txt"; then
     fail "S740 — a git call took a clone as its own directory (its own configuration would run): $(grep -F -e "-C $q" -e "--git-dir=$q" -e "--git-dir $q" "$FIX/git-calls.txt" | head -n 1)"
   fi
 done
 
-# the lock search runs through the fake find on PATH; with it failing the reporter still changes nothing (#787 AC7)
-[ -s "$FIX/find-calls.txt" ] || fail "S740 — the lock search did not run through the PATH find (the witness cannot see it)"
+# no lock search runs (A108 addendum 10: a lock is no due fact); with find failing the reporter still changes nothing (#787 AC7)
+if [ -s "$FIX/find-calls.txt" ] && grep -qi 'lock' "$FIX/find-calls.txt"; then
+  fail "S740 (Decision 143) — a lock search ran through find ($(grep -i 'lock' "$FIX/find-calls.txt" | head -n 1)) (red now: the lock search runs)"
+fi
 : > "$FIX/witness.jsonl"; : > "$FIX/git-calls.txt"
 before_f="$(rr_snapshot)"
 RR_FIND_MODE=fail rr_run --session "$RR_SESSION" --scan "$SCRATCH" --scan "$W/extra" 901 902 903
@@ -118,30 +127,29 @@ expect_rc 0 "S740 failing find"
 expect_no_witness "S740 failing find"
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S740 failing find — git write or fetch call"
 
-# --- A108 addendum 2 (N9): the role clones inside a recorded clone are read, and nothing in them changes -----------------------
+# --- A108 addendum 2 (N9), reshaped by addendum 10: the role clones inside a recorded clone are not read, and nothing in them changes ---------
 # One more recorded clone of a merged item, in a scan directory of its own (rr_snapshot runs git status in the others, which would
-# refresh a stale index before the reporter does). It holds four launcher-made role clones: clean, edited, with a lock of its own
-# in .git, and one whose .git is a gitfile (unreadable). The cached stat data of the clone and of the clean role clone is stale.
+# refresh a stale index before the reporter does). It holds three launcher-made role clones: clean, edited, and with a lock of its own
+# in .git. The cached stat data of the clone and of the clean role clone is stale: a Git run in either would rewrite its index, so the
+# index and byte witnesses below can fail. (The fourth role clone of the old arm, whose .git is a gitfile, is left to S1114 and S1130.)
 SC5="$W/scan-1065"; mkdir -p "$SC5" "$W/tmp1065"
 rr_issue 904 closed; rr_pr 54 closed yes feature/904-x "$REL"
 hold="$(rr_clone_in "$SC5" holder)"; rr_record 904 clone "$hold" item
 rl1="$(rr_role_clone "$hold" 904 Developer)"
 rl2="$(rr_role_clone "$hold" 904 Reviewer)";  rr_role_edit "$rl2"
 rl3="$(rr_role_clone "$hold" 904 QA)";        rr_role_lock "$rl3" index.lock
-rl4="$(rr_role_clone "$hold" 904 Architect)"; rr_role_gitfile "$rl4"
 [ -d "$rl1/.git" ] && [ -d "$rl2/.git" ] && [ -d "$rl3/.git" ] || fail "S740 — the fixture could not make the role clones"
 rr_stale "$hold"; rr_stale "$rl1"
 rr_index_witness_works "S740"   # control: a plain git status rewrites a stale index, so the index witness below can fail
-roles=("$rl1" "$rl2" "$rl3" "$rl4")
+roles=("$rl1" "$rl2" "$rl3")
 sums_of() { local q; for q in "${roles[@]}"; do printf '== %s\n' "$q"; rr_tree_sum "$q"; done; }
 sums_before="$(sums_of)"; sig_hold="$(rr_index_sig "$hold")"
 : > "$FIX/git-calls.txt"; : > "$FIX/witness.jsonl"
 RR_TMPDIR="$W/tmp1065" rr_run --session "$RR_SESSION" --scan "$SC5" 904
 expect_rc 0 "S740 role clones"
 expect_no_unsupported "S740 role clones"
-expect_keep "$hold" role-clone:dirty "S740 role clones: the report read the edited role clone (the witnesses below are not vacuous)"
-expect_keep "$hold" role-clone:lock "S740 role clones: the report read the lock in a role clone's own git directory"
-expect_keep "$hold" unverifiable:role-clone "S740 role clones: the report read the role clone whose .git is a gitfile as unreadable"
+expect_result complete "S740 role clones, control, green now: the world is readable"
+expect_due "$hold" "S740 role clones (Decision 143): the clone that holds an edited role clone and a role clone with a lock of its own is due; the role clones travel with it (red now: role-clone:dirty, role-clone:lock)"
 [ "$(sums_of)" = "$sums_before" ] || fail "S740 role clones — the reporter changed a file under a role clone: $(diff <(printf '%s\n' "$sums_before") <(sums_of) | head -n 4 | tr '\n' '|')"
 [ "$(rr_index_sig "$hold")" = "$sig_hold" ] || fail "S740 role clones — the reporter rewrote the stale .git/index of the clone that holds them"
 [ ! -e "$hold/.git/index.lock" ] || fail "S740 role clones — the reporter left an index.lock in the clone that holds them"

@@ -4,6 +4,10 @@
 #
 # A108 addendum 9 (#1065; the disposition table keeps S736's record, activity and error pins): a registered linked worktree is never due, so the two
 # green counterparts that read a clean linked worktree now expect the keep trash:not-movable-intact; every other pin stands.
+# A108 addendum 10 (#1065, Decision 143; the handoff has the older S736-S742 consumers updated where they assert superseded behavior): the record, path,
+# item, rejection, exit-code and incomplete-run pins stand. A standalone stash record is kept trash:not-movable-intact and nothing else (C2 HOME control:
+# the home rule does not reject it, and its keep no longer names a stash reason, red now). The lsof settings of the E1 and E2 arms are inert: no
+# process is read, and what each arm pins is the rejection of a record whose canonical path holds a newline.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -305,7 +309,7 @@ expect_rejected "$W/home-scratch" "S736 C2 HOME unset: a valid scratch record is
 grep -qi 'home' <<< "$err" || fail "S736 C2 HOME unset: the stderr note does not name the home directory (stderr: $(printf '%s' "$err" | head -n 2))"
 rr_run --cwd "$sc" --session "$RR_SESSION" 866
 unset RR_HOME_UNSET
-expect_keep "$sha" stash "S736 C2 HOME unset control: a stash record is not rejected for the home rule"
+expect_keep_only "$sha" trash:not-movable-intact "S736 C2 HOME unset control: a stash record is not rejected for the home rule; it is kept trash:not-movable-intact and nothing else (red now: stash)"
 RR_HOME=rel rr_run --session "$RR_SESSION" 865
 expect_rejected "$W/home-scratch" "S736 C2 HOME=rel: a valid scratch record is rejected"
 grep -qi 'home' <<< "$err" || fail "S736 C2 HOME=rel: the stderr note does not name the home directory (stderr: $(printf '%s' "$err" | head -n 2))"

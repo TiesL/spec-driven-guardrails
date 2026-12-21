@@ -137,10 +137,47 @@ rr_path_without() { # tool-to-omit -> PATH dir with the usual tools, fakes, and 
   echo "$bin"
 }
 
+# --- #1065 / A108 addendum 10 (Decision 143): the session list that the outside caller hands the reporter ---------------------------------
+# The caller supplies a fresh list of the live sessions' working directories (`--sessions <file>`, one absolute directory per line; an empty
+# file read successfully is an empty list). The fixture is the session-list Seam: RR_SESSIONS holds the directories (one per line, default
+# none), RR_SESSIONS_MODE how rr_run hands the list over: ok (the default; the file is rewritten from RR_SESSIONS on EVERY run, so a hook
+# between two reports can change what the second one sees), omit (no --sessions argument), missing (a file that is not there), unreadable (a
+# file with no read permission), malformed-relative (a line that is no absolute path), malformed-control (a path with an ESC byte) or
+# malformed-nul (a line that holds a NUL byte, which a shell conversion would drop silently).
+# The build that has no --sessions yet (its usage text does not name it) is run WITHOUT the argument: its old-design arms then fail on their
+# own assertion, not on a usage error, and every arm that holds for both designs stays green on it.
+RR_SESSIONS=""; RR_SESSIONS_MODE=ok; RR_SESS_ARGS=()
+rr_sessions_supported() { # -> 0 when the reporter under test names --sessions in its usage text (the interface of addendum 10)
+  local h; h="$("$RR_SCRIPT" --help 2>/dev/null)"
+  case "$h" in *--sessions*) return 0 ;; esac
+  return 1
+}
+rr_session_add() { local d nl=$'\n'; for d in "$@"; do RR_SESSIONS="${RR_SESSIONS:+$RR_SESSIONS$nl}$d"; done; }   # dir... -> a live session works in each
+rr_session_clear() { RR_SESSIONS=""; }                                                                   # -> no session works anywhere
+rr_sessions_args() { # -> RR_SESS_ARGS: what hands the session list over for this run (nothing for a build without --sessions, or for mode omit)
+  local f="$FIX/sessions.txt"
+  RR_SESS_ARGS=()
+  rr_sessions_supported || return 0
+  rm -f "$f"
+  case "${RR_SESSIONS_MODE:-ok}" in
+    omit) return 0 ;;
+    missing) RR_SESS_ARGS=(--sessions "$FIX/no-such-sessions.txt"); return 0 ;;
+    malformed-relative) { [ -z "$RR_SESSIONS" ] || printf '%s\n' "$RR_SESSIONS"; printf 'relative/not/absolute\n'; } > "$f" ;;
+    malformed-control) { [ -z "$RR_SESSIONS" ] || printf '%s\n' "$RR_SESSIONS"; printf '/tmp/with-escape-\033-byte\n'; } > "$f" ;;
+    malformed-nul) { [ -z "$RR_SESSIONS" ] || printf '%s\n' "$RR_SESSIONS"; printf '/tmp/before-nul\0after-nul\n'; } > "$f" ;;
+    unreadable|ok) { [ -z "$RR_SESSIONS" ] || printf '%s\n' "$RR_SESSIONS"; } > "$f"
+      [ "${RR_SESSIONS_MODE:-ok}" != unreadable ] || chmod 000 "$f" ;;
+    *) printf 'rr_sessions_args: unknown RR_SESSIONS_MODE %s\n' "$RR_SESSIONS_MODE" >&2; return 1 ;;
+  esac
+  RR_SESS_ARGS=(--sessions "$f")
+}
+
 rr_run() { # [--cwd dir] [--path PATH] args... -> $out (stdout) $err (stderr) $rc
   # The reporter runs with TMPDIR=${RR_TMPDIR:-$W} (A68 Addendum 2: clones and scratch directories must lie
   # strictly under the temporary directory or a --scan directory) and HOME=${RR_HOME:-$HOME}.
-  local cwd="$MAIN" path="$RR_PATH"
+  # #1065, A108 addendum 10: --sessions <file> carries the session list of RR_SESSIONS (rr_sessions_args); a case that passes its own
+  # --sessions or --help is run as given.
+  local cwd="$MAIN" path="$RR_PATH" a own=""
   while [ $# -gt 0 ]; do
     case "$1" in --cwd) cwd="$2"; shift 2 ;; --path) path="$2"; shift 2 ;; *) break ;; esac
   done
@@ -149,12 +186,14 @@ rr_run() { # [--cwd dir] [--path PATH] args... -> $out (stdout) $err (stderr) $r
     out=""; err="role-resources.sh is missing or not executable"; rc=127
     return 0
   fi
+  for a in "$@"; do case "$a" in --sessions|--help|-h) own=1 ;; esac; done
+  RR_SESS_ARGS=(); [ -n "$own" ] || rr_sessions_args
   # #1065, A108 addendum 9 (falsifier 83): the reporter's standard output and standard error are kept byte for byte in $FIX/stdout and $FIX/stderr
   # (a command substitution drops a NUL and trailing newlines); $out and $err are their text as before.
   if [ -n "${RR_HOME_UNSET:-}" ]; then   # #787 C2: HOME unset in the reporter's environment
-    ( cd "$cwd" && env -u HOME RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" "$RR_SCRIPT" "$@" >"$FIX/stdout" 2>"$FIX/stderr" ); rc=$?
+    ( cd "$cwd" && env -u HOME RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" "$RR_SCRIPT" ${RR_SESS_ARGS[@]+"${RR_SESS_ARGS[@]}"} "$@" >"$FIX/stdout" 2>"$FIX/stderr" ); rc=$?
   else
-    ( cd "$cwd" && RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" HOME="${RR_HOME:-$HOME}" "$RR_SCRIPT" "$@" >"$FIX/stdout" 2>"$FIX/stderr" ); rc=$?
+    ( cd "$cwd" && RR_W="$W" PATH="$path" TMPDIR="${RR_TMPDIR:-$W}" HOME="${RR_HOME:-$HOME}" "$RR_SCRIPT" ${RR_SESS_ARGS[@]+"${RR_SESS_ARGS[@]}"} "$@" >"$FIX/stdout" 2>"$FIX/stderr" ); rc=$?
   fi
   out="$(cat "$FIX/stdout")"
   err="$(cat "$FIX/stderr")"
@@ -396,8 +435,39 @@ rr_receipt() { # path -> the resource-removed: line(s) of the cleanup comments t
 rr_field() { # line name -> the value of one name=value field of a log line
   sed -n "s/.* $2=\\([^ ]*\\).*/\\1/p" <<<" $1"
 }
-rr_receipt_line() { # path head trash-destination device:inode [moved] [source] -> a well-formed resource-removed: line (path, destination and source already encoded by the caller)
-  printf 'resource-removed: path=%s head=%s moved=%s trash=%s identity=%s%s' "$1" "$2" "${5:-2026-12-20T22:00:00Z}" "$3" "$4" "${6:+ source=$6}"
+rr_receipt_line() { # path head head-source trash-destination device:inode [moved] [source] -> a well-formed resource-removed: line (path, destination and source already encoded by the caller)
+  # A108 addendum 10: head= is the last valid commit the registration recorded (40 hex), unknown when none is available, none for a non-Git scratch directory;
+  # head-source= says where it came from: registry, unknown or none. A head-source of - writes the line of the older grammar (no head-source= word), which stays readable as history.
+  local hsf=" head-source=$3"
+  [ "$3" != - ] || hsf=""
+  printf 'resource-removed: path=%s head=%s%s moved=%s trash=%s identity=%s%s' "$1" "$2" "$hsf" "${6:-2026-12-20T22:00:00Z}" "$4" "$5" "${7:+ source=$7}"
+}
+rr_reg_head() { # recorded-path -> "<head> <head-source>": what a receipt for this registration states (A108 addendum 10): the commit that the registration recorded (a full 40-hex id,
+  # head-source registry), "unknown unknown" when the record holds none that is valid, "none none" for a scratch directory (not Git). The folder's own state when it moves is never read.
+  local rec kind h
+  rec="$(rr_record_of "$1")" || { echo "unknown unknown"; return 0; }
+  kind="$(sed -n 's/.* kind=\([^ ]*\).*/\1/p' <<<"$rec")"
+  if [ "$kind" = scratch ]; then echo "none none"; return 0; fi
+  h="$(rr_field "$rec" head)"
+  case "$h" in *[!0-9a-f]*|'') echo "unknown unknown" ;; *) if [ "${#h}" = 40 ]; then echo "$h registry"; else echo "unknown unknown"; fi ;; esac
+}
+rr_pr_note() { # issue -> one line a PR of the world whose head names the item (feature/<n>-, fix/<n>-, release/<n>-): the state read from the hosting service, the merge commit when merged
+  local num st mg hd bs any=""
+  while IFS='|' read -r num st mg hd bs; do
+    [ -n "$num" ] || continue
+    case "$hd" in "feature/$1-"*|"fix/$1-"*|"release/$1-"*) ;; *) continue ;; esac
+    any=1
+    if [ "$mg" = yes ]; then printf 'PR #%s merged into %s, merge commit %040x\n' "$num" "$bs" $((0xfeed0000 + num))
+    else printf 'PR #%s %s, not merged\n' "$num" "$st"; fi
+  done <<<"$RR_PRS"
+  [ -n "$any" ] || printf 'no PR found for item #%s\n' "$1"
+}
+rr_due_line() { # path issue report -> 0 when the report has a due line for exactly this path and this item (fields after item=#<n> do not matter)
+  local l
+  while IFS= read -r l; do
+    case "$l" in "due $1 item=#$2"|"due $1 item=#$2 "*) return 0 ;; esac
+  done <<<"$3"
+  return 1
 }
 rr_cleaner_post() { # -> posts the receipts that rr_cleaner retained after a failed comment write (CLN_POST_FAIL); the same receipt, never the move
   local l i s r
@@ -423,17 +493,19 @@ rr_one_since() { # mark src desc -> exactly one Trash call after the mark, its a
   [ "$n" = 1 ] || { fail "$RR_CASE — $3: $n Trash calls, expected one: $(rr_calls_since "$1" | tr '\n' '|')"; return 0; }
   [ "$(rr_calls_since "$1")" = "-s -v $2" ] || fail "$RR_CASE — $3: the call was not exactly -s -v <physical source>: $(rr_calls_since "$1") (source $2)"
 }
-rr_cap() { # name path kind -> src_<name>, id_<name>, hd_<name>: the physical source, device:inode and last commit (none for scratch) before the cleaner moves it
+rr_cap() { # name path [kind] -> src_<name>, id_<name>, hd_<name>, hs_<name>: the physical source and device:inode before the cleaner moves it, and the head and head-source that its receipt must
+  # state: what the registry recorded (rr_reg_head), never what the folder holds when it moves (A108 addendum 10). kind is no longer needed (the record says it) and is accepted for the callers.
+  local rh
   printf -v "src_$1" '%s' "$(rr_phys "$2")"; printf -v "id_$1" '%s' "$(rr_ident "$2")"
-  if [ "$3" = clone ]; then printf -v "hd_$1" '%s' "$(rr_head_of "$2")"; else printf -v "hd_$1" '%s' none; fi
+  rh="$(rr_reg_head "$2")"; printf -v "hd_$1" '%s' "${rh%% *}"; printf -v "hs_$1" '%s' "${rh##* }"
 }
-rr_move_ok() { # path id head registered desc -> a verified move: the original is gone, one receipt names the exact path, the last commit when it moved (and, for a clone, not the registered SHA), a UTC time, and a destination that is the original (device:inode), a real directory in the Trash
-  local q="$1" id0="$2" h0="$3" reg="$4" d="$5" rcp dest idf t
+rr_move_ok() { # path id head head-source desc -> a verified move: the original is gone, one receipt names the exact path, the registered head and its source, a UTC time, and a destination that is the original (device:inode), a real directory in the Trash
+  local q="$1" id0="$2" h0="$3" hs0="$4" d="$5" rcp dest idf t
   [ ! -e "$q" ] && [ ! -L "$q" ] || fail "$RR_CASE — $d: the original is still there: $q"
   rcp="$(rr_receipt "$q" | head -n 1)"
   [ -n "$rcp" ] || { fail "$RR_CASE — $d: no resource-removed line names $q"; return 0; }
-  [ "$(rr_field "$rcp" head)" = "$h0" ] || fail "$RR_CASE — $d: head= is $(rr_field "$rcp" head), expected the folder's last commit when it moved: $h0"
-  if [ "$reg" != none ]; then [ "$(rr_field "$rcp" head)" != "$reg" ] || fail "$RR_CASE — $d: head= is the registered SHA, not the commit the folder held when it moved"; fi
+  [ "$(rr_field "$rcp" head)" = "$h0" ] || fail "$RR_CASE — $d: head= is $(rr_field "$rcp" head), expected the commit the registration recorded (or unknown / none): $h0"
+  [ "$(rr_field "$rcp" head-source)" = "$hs0" ] || fail "$RR_CASE — $d: head-source= is '$(rr_field "$rcp" head-source)', expected $hs0 (the receipt names where its head came from)"
   t="$(rr_field "$rcp" moved)"
   grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' <<<"$t" || fail "$RR_CASE — $d: moved= is not a UTC RFC 3339 time: $t"
   dest="$(rr_dec "$(rr_field "$rcp" trash)")"; idf="$(rr_field "$rcp" identity)"
@@ -446,15 +518,16 @@ rr_move_ok() { # path id head registered desc -> a verified move: the original i
   fi
 }
 
-rr_move_covered() { # record-path id head holder-destination path-inside-holder desc -> a verified receipt for a record that lay INSIDE the moved folder (a covered path): it names the exact record path, the
-  # last commit when it moved (none for scratch), a UTC time, the identity that the path had before the move, and, as its destination, the place that the path now has inside the holder's destination
+rr_move_covered() { # record-path id head head-source holder-destination path-inside-holder desc -> a verified receipt for a record that lay INSIDE the moved folder (a covered path): it names the exact record path, the
+  # head that its own registration recorded and that head's source (none and none for scratch), a UTC time, the identity that the path had before the move, and, as its destination, the place that the path now has inside the holder's destination
   # (a real directory there, the object that stood at the record path). The move of the holder is one move, and each registration of what it carried is accounted for (A108 addendum 9, Removal:
   # "attach the same confirmed move to the exact affected record spellings with their verified destination paths").
-  local q="$1" id0="$2" h0="$3" hd="$4" rel="$5" d="$6" rcp dest idf t
+  local q="$1" id0="$2" h0="$3" hs0="$4" hd="$5" rel="$6" d="$7" rcp dest idf t
   [ ! -e "$q" ] && [ ! -L "$q" ] || fail "$RR_CASE — $d: the covered record's path is still there: $q"
   rcp="$(rr_receipt "$q" | head -n 1)"
   [ -n "$rcp" ] || { fail "$RR_CASE — $d: no resource-removed line names the covered path $q (the move of the folder that held it carried it away, and its own registration has no receipt)"; return 0; }
   [ "$(rr_field "$rcp" head)" = "$h0" ] || fail "$RR_CASE — $d: head= is $(rr_field "$rcp" head), expected $h0"
+  [ "$(rr_field "$rcp" head-source)" = "$hs0" ] || fail "$RR_CASE — $d: head-source= is '$(rr_field "$rcp" head-source)', expected $hs0"
   t="$(rr_field "$rcp" moved)"
   grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' <<<"$t" || fail "$RR_CASE — $d: moved= is not a UTC RFC 3339 time: $t"
   dest="$(rr_dec "$(rr_field "$rcp" trash)")"; idf="$(rr_field "$rcp" identity)"
@@ -478,103 +551,81 @@ rr_held_below() { # physical-source report -> the first path of a keep line of t
   done <<<"$2"
   return 0
 }
-rr_covered_of() { # physical-source -> one line per clone or scratch record of a path inside the source: <issue> TAB <recorded path> TAB <physical path> TAB <device:inode> TAB <path inside> TAB <last commit, none for scratch>; fails when the last commit of a covered clone cannot be read
-  # Read before the move: after it the covered paths are not where they were. Each such record is its own registration (its own item, its own receipt).
-  local ci cp cphys cid crel ckind ch
+rr_covered_of() { # physical-source -> one line per clone or scratch record of a path inside the source: <issue> TAB <recorded path> TAB <physical path> TAB <device:inode> TAB <path inside> TAB <head> TAB <head-source>
+  # Read before the move: after it the covered paths are not where they were. Each such record is its own registration (its own item, its own receipt); its head and head-source are the registry's (rr_reg_head).
+  local ci cp cphys cid crel ckind rh
   while IFS=$'\t' read -r ci cp cphys cid crel ckind; do
     [ -n "$ci" ] || continue
-    if [ "$ckind" = clone ]; then ch="$(rr_head_of "$cphys")"; else ch=none; fi
-    [ -n "$ch" ] || return 1
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$ci" "$cp" "$cphys" "$cid" "$crel" "$ch"
+    rh="$(rr_reg_head "$cp")"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$ci" "$cp" "$cphys" "$cid" "$crel" "${rh%% *}" "${rh##* }"
   done <<<"$(rr_records_under "$1")"
   return 0
 }
 
-rr_assigned() { # path -> 0 when the manager assigned the directory that the path names a next item: by spelling, or by device and inode whatever the spelling (CLN_ASSIGNED lists the paths the manager named)
-  # A108 addendum 9 amendment 2, "Cleanup assignment": "Apply the manager's assignment hold to the candidate's physical identity during the action recheck. Any spelling of that instance is held."
-  # A record of the assigned directory under another spelling (a link to its scan directory, a different case on a volume that folds letter case) is a due line of its own: a hold by the spelling
-  # that the manager happened to name would move the assigned clone through the other one.
-  local a idp ida
-  [ -n "${CLN_ASSIGNED:-}" ] || return 1
-  idp="$(rr_ident "$1")"
-  for a in ${CLN_ASSIGNED:-}; do
-    [ "$a" != "$1" ] || return 0
-    ida="$(rr_ident "$a")"
-    { [ -n "$idp" ] && [ "$ida" = "$idp" ]; } && return 0
-  done
-  return 1
-}
-
-rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures (A108 addendum 9, M5, the test adapter)
-  # Inputs: CLN_ASSIGNED = paths of the clones the manager assigned a next item; for an autonomous merge CLN_ROUTE=autonomous
-  # with CLN_COMPLETION=yes|no (the completion record exists) and CLN_STOP=none|open (an open stop, incident or global-off
-  # record names the merge); CLN_CWD = the checkout the cleaner runs in (default the main checkout); CLN_BETWEEN = a command that is
-  # evaluated once for each candidate between the first report and the fresh recheck (a change the recheck must see; the path is $p);
-  # CLN_POST_FAIL = non-empty: the comment write after a move fails, the receipt is retained in CLN_PENDING (rr_cleaner_post posts it).
+rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures (A108 addendum 10, Decision 143, M5, the test adapter)
+  # Inputs: for an autonomous merge CLN_ROUTE=autonomous with CLN_COMPLETION=yes|no (the completion record exists: without it the manager has not
+  # started); CLN_CWD = the checkout the cleaner runs in (default the main checkout); CLN_BETWEEN = a command that is evaluated once for each
+  # candidate between the first report and the fresh recheck (a change the recheck must see: a PR that changes state, a session that starts, an edit
+  # in the folder; the path is $p); CLN_POST_FAIL = non-empty: the comment write after a move fails, the receipt is retained in CLN_PENDING
+  # (rr_cleaner_post posts it). The session list is RR_SESSIONS, read again for every report (rr_run writes the list afresh each time).
   # The seam of the move is RR_TRASH_CMD (default the fake, a fixture-owned directory) and RR_TRASH_DIR, the Trash of the fixture's volume.
   # It runs the reporter from the main checkout (outside every recorded clone), takes only `due` paths of the kinds clone and scratch that no
-  # keep line names (a worktree or a stash is never moved: the reporter keeps both, trash:not-movable-intact), captures the physical source,
-  # its device and inode and its HEAD, brackets a fresh reporter run with those reads, and moves with exactly `<command> -s -v <physical source>`,
-  # once. It counts success only on exit 0, an absent source, one `# Moved "<source>" to "<destination>"` line that names the argument, and a
-  # destination that is a real directory (no link) of the Trash with the original's device and inode. A failure that moved nothing is
-  # trash:failed, anything else trash:uncertain (kept for good: no automatic retry); a missing command or Trash is trash:unavailable before any
-  # call. There is no other removal and no fallback. Every verified move is written as a resource-removed: receipt, for each record that names
-  # the moved directory, and every action keep as a resource-kept: line, in new comments (never an edit). Sets CLN_BEFORE, CLN_AFTER (the first
-  # and the last report), CLN_REMOVED (verified moves), CLN_KEPT (paths a due line named and the cleaner kept), CLN_FAILED, CLN_UNCERTAIN,
-  # CLN_UNAVAIL (the action keeps by reason), CLN_LOGFAIL (moved, receipt not posted) and CLN_HELD (the merge hold).
-  # Review round 15 (the adapter follows addendum 9, "Cleanup action", to the letter): a clone that the manager assigned a next item is kept by a durable
-  # resource-kept: line with reason=assigned, not in memory only; a due folder is moved only when no keep line of the report names a path inside it (a covered
-  # path that something else holds: resource-kept: reason=covered-path-held, no Trash call), and when it moves, each record of a covered path gets a receipt of its
-  # own in the comment of its own item (its exact spelling, its own last commit and pre-move identity, trash= the place the path now has inside the holder's
-  # destination, which must be a real directory with that identity); success needs the source's absence from lstat (rr_state), never from [ -e ] and [ -L ]
-  # (both are false when the lookup FAILS), and a source whose state is unknown is trash:uncertain with source=unknown.
-  # Review round 16 (amendment 2, "Cleanup assignment"; finding cleanup-fixture-assignment-hold-misses-alias): the assignment hold is the candidate's PHYSICAL identity (rr_assigned: device and inode
-  # of the directory, whatever spelling the record or CLN_ASSIGNED gives it), checked before the recheck and again at the recheck; each due registration of an assigned instance gets its own durable
-  # resource-kept: ... reason=assigned line in the comment of its own item. Until round 16 the adapter held by the spelling that CLN_ASSIGNED names, so a second record of the same directory
-  # under another spelling moved the assigned clone.
-  local sess="$1" issues line p i rec kind src id0 id1 h0 h1 src1 tmo tout trc dest rsrc rest ok now e hit hid recv aff ai ap receipt kept
-  local cov ci cp cphys cid crel ch st
+  # keep line names (a worktree or a stash is never moved: the reporter keeps both, trash:not-movable-intact), captures the physical source and its
+  # device and inode, brackets a fresh reporter run (fresh GitHub and session data) with those reads, and moves with exactly `<command> -s -v <physical
+  # source>`, once. It reads NO Git state of any folder: the receipt's head is what the registry recorded (head-source=registry), unknown when it records
+  # none that is valid, none for a scratch directory; a folder whose commits moved on since, or whose registered head is unknown, still moves.
+  # It counts success only on exit 0, an absent source, one `# Moved "<source>" to "<destination>"` line that names the argument, and a destination that
+  # is a real directory (no link) of the Trash with the original's device and inode. A failure that moved nothing is trash:failed, anything else
+  # trash:uncertain (kept for good: no automatic retry); a missing command or Trash is trash:unavailable before any call. There is no other removal and no
+  # fallback. Every verified move is written as a resource-removed: receipt, for each record that names the moved directory, and every action keep as a
+  # resource-kept: line, in new comments (never an edit). Sets CLN_BEFORE, CLN_AFTER (the first and the last report), CLN_REMOVED (verified moves), CLN_KEPT
+  # (paths a due line named and the cleaner kept), CLN_FAILED, CLN_UNCERTAIN, CLN_UNAVAIL (the action keeps by reason), CLN_LOGFAIL (moved, receipt not
+  # posted) and CLN_HELD (the autonomous route's hand-off has not happened).
+  # A due folder is moved only when no keep line of the report names a path inside it (a covered path that something else holds: resource-kept:
+  # reason=covered-path-held, no Trash call), and when it moves, each record of a covered path gets a receipt of its own in the comment of its own item (its
+  # exact spelling, its own registered head and pre-move identity, trash= the place the path now has inside the holder's destination, which must be a real
+  # directory with that identity); success needs the source's absence from lstat (rr_state), never from [ -e ] and [ -L ] (both are false when the lookup
+  # FAILS), and a source whose state is unknown is trash:uncertain with source=unknown. A recheck that no longer shows the candidate due (a PR reopened, a
+  # session that works there now, an unavailable answer, a source that changed) is a durable resource-kept: line whose reason says which fact failed.
+  local sess="$1" issues line p i rec kind src id0 id1 hd hs rh src1 tmo tout trc dest rsrc rest ok now e hit hid recv aff ai ap receipt kept why
+  local cov ci cp cphys cid crel ch chs st
   local mv_pre='# Moved "' mv_mid='" to "'
   shift; issues="$*"
   CLN_BEFORE=""; CLN_AFTER=""; CLN_REMOVED=""; CLN_KEPT=""; CLN_HELD=""; CLN_FAILED=""; CLN_UNCERTAIN=""; CLN_UNAVAIL=""; CLN_LOGFAIL=""
-  if [ "${CLN_ROUTE:-human}" = autonomous ] && { [ "${CLN_COMPLETION:-yes}" != yes ] || [ "${CLN_STOP:-none}" != none ]; }; then
-    CLN_HELD=1   # the manager has not started: no report, no move, no comment (M6 item 2)
+  if [ "${CLN_ROUTE:-human}" = autonomous ] && [ "${CLN_COMPLETION:-yes}" != yes ]; then
+    CLN_HELD=1   # the manager has not started: no report, no move, no comment (the hand-off comes after the completion record)
     return 0
   fi
   rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues   # the first report
   CLN_BEFORE="$out"; CLN_AFTER="$out"
   while IFS= read -r line; do
     case "$line" in 'due '*) ;; *) continue ;; esac
-    p="${line#due }"; p="${p%% item=#*}"; i="${line##*item=#}"
+    p="${line#due }"; p="${p%% item=#*}"; i="${line##*item=#}"; i="${i%% *}"
     [ -e "$p" ] || continue   # a second record of a path that this pass moved already
     if grep -qF -- "keep $p " <<<"$CLN_BEFORE"; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a keep line also names it
-    if rr_assigned "$p"; then   # the directory is assigned a next item, under any spelling: kept, and said so in the cleanup comment of the item of THIS registration (the reporter still reads it due: assignment belongs to the manager)
-      CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=assigned"; continue
-    fi
     if [ "$p" = "$MAIN" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi                      # the cleaner's own checkout
     rec="$(rr_record_of "$p")"
     kind="$(sed -n 's/.* kind=\([^ ]*\).*/\1/p' <<<"$rec")"
     case "$kind" in clone|scratch) ;; *) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac            # a worktree or a stash is never moved
     src="$(rr_phys "$p")"; id0="$(rr_ident "$p")"
-    if [ "$kind" = clone ]; then h0="$(rr_head_of "$p")"; else h0=none; fi
-    if [ -z "$src" ] || [ -z "$id0" ] || [ -z "$h0" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a missing or unverifiable source, identity or HEAD keeps it
+    if [ -z "$src" ] || [ -z "$id0" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a missing or unverifiable source or identity keeps it
     case " ${CLN_UNCERTAIN_SRC:-} " in *" $src "*) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac  # an uncertain attempt is not retried by itself
     if [ -n "$(rr_held_below "$src" "$CLN_BEFORE")" ]; then   # a path inside this folder is registered and kept by a record of its own: the move would carry it away
       CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=covered-path-held"; continue
     fi
     [ -z "${CLN_BETWEEN:-}" ] || eval "$CLN_BETWEEN"
-    rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues </dev/null   # again, before the move (a fresh report)
+    rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues </dev/null   # again, before the move: fresh GitHub and session data
     src1="$(rr_phys "$p")"; id1="$(rr_ident "$p")"
-    if [ "$kind" = clone ]; then h1="$(rr_head_of "$p")"; else h1=none; fi
-    if rr_assigned "$p"; then   # the assignment hold, applied again to the candidate's identity at the recheck (a hook between the reports may have assigned it)
-      CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=assigned"; continue
+    why=""
+    if grep -qF -- "keep $p " <<<"$out"; then   # a keep under any spelling blocks the move, whatever else the run says; the reporter's own reason words are the logged reason
+      why="$(rr_reasons "$(grep -F -- "keep $p " <<<"$out" | head -n 1)" | tr '\n' ',')"; why="${why%,}"
+    elif [ "$rc" != 0 ] || ! grep -qx 'result=complete' <<<"$out"; then why="recheck-incomplete"
+    elif [ -n "$(rr_held_below "$src" "$out")" ]; then why="covered-path-held"   # the hold of a covered path, if it appeared between the two reports
+    elif ! rr_due_line "$p" "$i" "$out"; then why="not-due-at-recheck"
+    elif [ "$src1" != "$src" ] || [ "$id1" != "$id0" ]; then why="source-changed"
     fi
-    if [ -n "$(rr_held_below "$src" "$out")" ]; then   # the same, if the hold appeared between the two reports
-      CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=covered-path-held"; continue
-    fi
-    if [ "$rc" != 0 ] || ! grep -qx 'result=complete' <<<"$out" || ! grep -qxF -- "due $p item=#$i" <<<"$out" || grep -qF -- "keep $p " <<<"$out" \
-       || [ "$src1" != "$src" ] || [ "$id1" != "$id0" ] || [ "$h1" != "$h0" ]; then
-      CLN_KEPT="$CLN_KEPT $p"; continue
+    if [ -n "$why" ]; then
+      CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=$why"; continue
     fi
     if [ ! -x "$RR_TRASH_CMD" ] || [ ! -d "$RR_TRASH_DIR" ] || [ ! -r "$RR_TRASH_DIR" ]; then   # no command or no Trash: known before acting
       CLN_UNAVAIL="$CLN_UNAVAIL $p"; CLN_KEPT="$CLN_KEPT $p"
@@ -582,7 +633,7 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
       continue
     fi
     aff="$(rr_records_of_ident "$id0")"   # every record that names this directory, under any spelling (one move, one receipt each)
-    cov="$(rr_covered_of "$src")" || { CLN_KEPT="$CLN_KEPT $p"; continue; }   # the records of the paths inside it, read before they travel (an unreadable last commit of a covered clone keeps the folder)
+    cov="$(rr_covered_of "$src")"          # the records of the paths inside it, read before they travel (their heads are the registry's: no Git is read)
     tmo="$FIX/trash-out"
     "$RR_TRASH_CMD" -s -v "$src" >"$tmo" 2>"$FIX/trash-err" </dev/null; trc=$?
     tout="$(cat "$tmo")"
@@ -596,7 +647,7 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
     if [ "$trc" = 0 ] && [ "$(rr_state "$src")" = absent ] && [ -n "$dest" ] && [ "$rsrc" = "$src" ] \
        && [ -d "$dest" ] && [ ! -L "$dest" ] && [ "$(dirname "$dest")" = "$(rr_phys "$RR_TRASH_DIR")" ] && [ "$(rr_ident "$dest")" = "$id0" ]; then ok=1; fi
     if [ -n "$ok" ]; then   # and each covered path stands inside the destination as the object it was before the move
-      while IFS=$'\t' read -r ci cp cphys cid crel ch; do
+      while IFS=$'\t' read -r ci cp cphys cid crel ch chs; do
         [ -n "$ci" ] || continue
         { [ -d "$dest/$crel" ] && [ ! -L "$dest/$crel" ] && [ "$(rr_ident "$dest/$crel")" = "$cid" ]; } || ok=""
       done <<<"$cov"
@@ -607,14 +658,15 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
       while IFS= read -r ai; do   # one receipt for each record of the moved directory: the exact record spelling, the same confirmed move
         [ -n "$ai" ] || continue
         ap="${ai#* }"
-        receipt="resource-removed: path=$(rr_enc "$ap") head=$h0 moved=$now trash=$(rr_enc "$dest") identity=$id0"
+        rh="$(rr_reg_head "$ap")"; hd="${rh%% *}"; hs="${rh##* }"   # the head that THIS registration recorded, and where it came from
+        receipt="resource-removed: path=$(rr_enc "$ap") head=$hd head-source=$hs moved=$now trash=$(rr_enc "$dest") identity=$id0"
         [ "$(rr_enc "$ap")" = "$(rr_enc "$src")" ] || receipt="$receipt source=$(rr_enc "$src")"
         if [ -n "${CLN_POST_FAIL:-}" ]; then CLN_PENDING="$CLN_PENDING"$'\n'"${ai%% *} $sess $receipt"; CLN_LOGFAIL="$CLN_LOGFAIL $ap"
         else rr_cleanup_comment "${ai%% *}" "$sess" "$receipt"; fi
       done <<<"$aff"
-      while IFS=$'\t' read -r ci cp cphys cid crel ch; do   # and one for each registration of a covered path, in the comment of its own item: its own last commit and pre-move identity, the place its path now has inside the destination
+      while IFS=$'\t' read -r ci cp cphys cid crel ch chs; do   # and one for each registration of a covered path, in the comment of its own item: its own registered head and pre-move identity, the place its path now has inside the destination
         [ -n "$ci" ] || continue
-        receipt="resource-removed: path=$(rr_enc "$cp") head=$ch moved=$now trash=$(rr_enc "$dest/$crel") identity=$cid"
+        receipt="resource-removed: path=$(rr_enc "$cp") head=$ch head-source=$chs moved=$now trash=$(rr_enc "$dest/$crel") identity=$cid"
         [ "$(rr_enc "$cp")" = "$(rr_enc "$cphys")" ] || receipt="$receipt source=$(rr_enc "$cphys")"
         if [ -n "${CLN_POST_FAIL:-}" ]; then CLN_PENDING="$CLN_PENDING"$'\n'"$ci $sess $receipt"; CLN_LOGFAIL="$CLN_LOGFAIL $cp"
         else rr_cleanup_comment "$ci" "$sess" "$receipt"; fi
@@ -645,7 +697,7 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
   CLN_AFTER="$out"
   for i in $issues; do   # one summary comment per issue: what was kept and why, and both reports (indented: copies are not records)
     kept="$(printf '%s\n' "$CLN_AFTER" | awk -v n="item=#$i" '$1 == "keep" && $3 == n { r = ""; for (k = 4; k <= NF; k++) if ($k ~ /^reason=/) r = substr($k, 8); print "resource-kept: path=" $2 " reason=" r }')"
-    rr_cleanup_comment "$i" "$sess" "merged PR and merge commit: read from the hosting service" "$kept" "report before:" "$(sed 's/^/  /' <<<"$CLN_BEFORE")" "report after:" "$(sed 's/^/  /' <<<"$CLN_AFTER")"
+    rr_cleanup_comment "$i" "$sess" "$(rr_pr_note "$i")" "$kept" "report before:" "$(sed 's/^/  /' <<<"$CLN_BEFORE")" "report after:" "$(sed 's/^/  /' <<<"$CLN_AFTER")"
   done
 }
 
@@ -801,6 +853,26 @@ rr_calls_in() { # dir [subcommand] -> the lines of the shim's context log (physi
         else break }
       if ((c == "" && $1 == d) || c == d) { if (s == "" || a[i] == s) print } }' "$FIX/git-ctx.txt"
 }
+rr_git_into() { # dir... -> the calls of the shim's context log that TARGET one of the directories or anything below one (A108 addendum 10: a candidate folder supplies no Git read)
+  # A call targets a directory when its physical working directory, its GIT_DIR, its GIT_WORK_TREE, or its -C, --git-dir or --work-tree (written before the subcommand) is that directory or lies below it.
+  # `git -C <trusted checkout> config --file <candidate>/.git/config` is no such call: Git runs in the trusted checkout and only reads a file as data.
+  awk -F'\t' -v dirs=" $* " '
+    function inside(p,  k, n, l) {
+      if (p == "") return 0
+      n = split(dirs, l, " ")
+      for (k = 1; k <= n; k++) if (l[k] != "" && (p == l[k] || index(p, l[k] "/") == 1)) return 1
+      return 0 }
+    { hit = inside($1) || inside($2) || inside($3)
+      n = split($4, a, " "); i = 1
+      while (i <= n && a[i] ~ /^-/) {
+        if ((a[i] == "-C" || a[i] == "--git-dir" || a[i] == "--work-tree") && i < n) { if (inside(a[i + 1])) hit = 1; i += 2 }
+        else if (a[i] == "-c" && i < n) i += 2
+        else if (a[i] ~ /^--git-dir=/) { if (inside(substr(a[i], 11))) hit = 1; i++ }
+        else if (a[i] ~ /^--work-tree=/) { if (inside(substr(a[i], 13))) hit = 1; i++ }
+        else i++
+      }
+      if (hit) print }' "$FIX/git-ctx.txt"
+}
 rr_env_of() { # dir subcommand name -> the value that the shim logged for one environment variable (GIT_CONFIG_GLOBAL, GIT_NO_LAZY_FETCH, ...) on each call of that subcommand that runs in dir (as rr_calls_in), one line a call (<unset> when it was not set)
   awk -F'\t' -v d="$1" -v s="$2" -v w="$3" '
     { n = split($2, a, " "); i = 1; c = ""
@@ -823,7 +895,7 @@ rr_forge_comment() { # issue heading line... -> a further comment of the foreign
   RR_ISSUES="$RR_ISSUES $issue"
 }
 
-# --- #1065 / A108 addendum 9: arm helpers of the in-folder cases (S1131, S1133, S1113, ...): a scan directory and an account of their own, recorded merged clones, premises ---
+# --- #1065 / A108 addendum 9: arm helpers of the in-folder cases (S1113, ...; S1131 and S1133 used them until A108 addendum 10 retired them): a scan directory and an account of their own, recorded merged clones, premises ---
 # A case sets A9_CASE (the scenario ID for its messages) and the case-local temporary directory LEAK (RR_TMPDIR). Each arm: a9_begin, a9_mk (clones), a9_premise (asserted), a9_run, a9_verdict.
 A9_NI=3800; A9_ISSA=(); A9_SCN=''; A9_HOME=''
 a9_flat() { printf '%s' "${1:-<nothing>}" | tr '\n' '|'; }

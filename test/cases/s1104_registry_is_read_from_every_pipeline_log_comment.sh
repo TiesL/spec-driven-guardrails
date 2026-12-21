@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# S1104 — the registry is every Pipeline log comment of the authenticated login (the orchestrator's and the cleanup session's, never an edit), a foreign author counts for nothing, and a resource the registry lacks is reported unrecorded with evidence and never due; an old missing-path record is still read as history and the cleaner writes no new one as a success (#1065 AC5, AC6; A108 D1, addendum 1 M8, addendum 9 falsifier 80)
+# S1104 — the registry is every Pipeline log comment of the authenticated login (the orchestrator's and the cleanup session's, never an edit), a foreign author counts for nothing, and a resource the registry lacks is reported unrecorded with evidence and never due; a receipt in the grammar of addendum 10 (head= a commit, unknown or none, head-source= registry, unknown or none) explains a confirmed-missing path for its own registration and nothing else, an old receipt and an old missing-path record are still read as history, and the cleaner writes no new missing-path success; the head that a receipt states is what the registry recorded, never what the folder holds when it moves, and a changed head blocks nothing (#1065 AC4, AC5, AC6; Decision 143; A108 D1, addendum 1 M8, addendum 9 falsifier 80, addendum 10)
 # Covers: F90
 #
-# Green by design at the base head except the last assertion of the missing-record row (the evidence line is new).
+# Green by design at the base head except the last assertion of the missing-record row (the evidence line is new), and, red at the base head, the arms of
+# addendum 10: the follow-up report must read the new receipt grammar (a head-source= word, head=unknown, head=none for scratch), and a clone with a commit
+# made after its registration, a registration without a head and a scratch directory must each move with the head and head-source of the REGISTRY in the receipt.
 # The cleaner is the test adapter of the manager's duty (rr_cleaner in the fixture library); it only appends comments, and (A108
 # addendum 9) it moves a due folder to the Trash with one `-s -v <physical source>` call and writes a receipt for it. Every arm that
 # concerns the login, the headings, the append-only rule, rule H and the missing-record rows is kept as it was. Added, green now by
-# construction of the harness: the two clones that the cleaner takes are moved (one call each, the receipt names the folder), and the
+# construction of the harness: the clones that the cleaner takes are moved (one call each, the receipt names the folder), and the
 # old `resource-removed: ... head=unknown report=missing` line is still recognised as history while the cleaner writes no new line of
 # that kind (a missing path is missing evidence, never a success).
 # Last (A108 addendum 3, rule G): a table of Pipeline log headings, held to the one answer of pipeline-log-fields.sh (a heading it reads, the
@@ -44,6 +46,10 @@ MGR=S-manager
 recline() { # issue path -> a record line, as the orchestrator writes it (owner: the cleaner's session)
   printf 'resource: kind=clone path=%s session=%s item=#%s scope=item base=main head=%s created=2026-11-28T10:00:00Z' "$2" "$MGR" "$1" "$(rr_head "$2")"
 }
+expect_unresolved() { # path desc -> the one verdict of the path is a keep with a reason that begins unverifiable: (a recorded path that no valid receipt explains)
+  rr_one "$1" "$2" || return 0
+  case "$line" in keep\ *reason=*unverifiable:*) ;; *) fail "$2 — expected a keep with an unverifiable: reason, got: ${line//"$W"/…}" ;; esac
+}
 
 # the world: two records in two comments of the same login, a forged record, a clone nobody recorded
 rr_issue 1401 open; rr_pr 141 closed yes feature/1401-x main
@@ -72,7 +78,7 @@ case "$ev" in "evidence $m1 kind=clone group="*" reasons="*) ;; *) fail "S1104 �
 rm -r "$h1"
 rr_run --session "$MGR" --scan "$SCRATCH" 1403
 expect_result incomplete "S1104 a recorded path that is gone makes the report incomplete (a missing path is missing evidence, the premise of the old line)"
-expect_keep "$h1" unverifiable:git "S1104 a recorded clone that is gone and has no receipt is kept as missing evidence, never due"
+expect_unresolved "$h1" "S1104 a recorded clone that is gone and has no receipt is kept as missing evidence (an unverifiable: reason; addendum 10 names none: A missing path alone is a keep), never due"
 rr_cleanup_comment 1403 "$MGR" "resource-removed: path=$h1 head=unknown report=missing"
 rr_run --session "$MGR" --scan "$SCRATCH" 1403
 expect_result complete "S1104 an old cleanup comment with head=unknown report=missing is still recognised as history: the run is complete"
@@ -96,10 +102,10 @@ done
 [ ! -e "$r1" ] && [ ! -e "$r2" ] || fail "S1104 — a registered clone is still there"
 [ -d "$f1" ] && [ -d "$m1" ] || fail "S1104 — the cleaner removed an unrecorded clone"
 [ "$(rr_calls_since "$n0" | LC_ALL=C sort)" = "$(printf '%s\n' "-s -v $src_r1" "-s -v $src_r2" | LC_ALL=C sort)" ] || fail "S1104 — the cleaner made other Trash calls than one -s -v <physical source> for each of the two registered clones: $(rr_calls_since "$n0" | tr '\n' '|')"
-rr_move_ok "$r1" "$id_r1" "$hd_r1" none "the clone of the first Pipeline log comment"
-rr_move_ok "$r2" "$id_r2" "$hd_r2" none "the clone of the second Pipeline log comment of the same login"
+rr_move_ok "$r1" "$id_r1" "$hd_r1" "$hs_r1" "the clone of the first Pipeline log comment"
+rr_move_ok "$r2" "$id_r2" "$hd_r2" "$hs_r2" "the clone of the second Pipeline log comment of the same login"
 rr_never_called "$f1" "a clone recorded in a comment of another login"; rr_never_called "$m1" "a clone without a record"
-[ "$(grep -h 'head=unknown' "$FIX"/comment.* | grep -c .)" = 1 ] || fail "S1104 — the cleaner wrote a missing-path success line (head=unknown) of its own: the only one allowed is the old record that this case planted"
+[ "$(grep -h 'report=missing' "$FIX"/comment.* | grep -c .)" = 1 ] || fail "S1104 — the cleaner wrote a missing-path success line (report=missing) of its own: the only one allowed is the old record that this case planted"
 grep -q '^due ' <<<"$CLN_AFTER" && fail "S1104 — the report after the cleanup still has a due line: $(grep '^due ' <<<"$CLN_AFTER" | head -n 1)"
 grep -q '^result=complete$' <<<"$CLN_AFTER" || fail "S1104 — the report after the cleanup is not complete"
 # the cleanup comments, with their copied reports and keep lines, are read as nothing but their removed lines
@@ -194,14 +200,10 @@ rs_clean() { # arm clone -> 0 when the clone is a clean clone of its own (its ow
   if [ -d "$2/.git" ] && [ -z "$("$G" -C "$2" status --porcelain 2>/dev/null)" ]; then echo "S1104 receipts premise ($1): $(basename "$2") is a clean clone, so a merged item makes it due"; return 0; fi
   fail "S1104 — premise broken ($1): $2 is not a clean clone of its own: the arm proves nothing about the reporter"; return 1
 }
-expect_unresolved() { # path desc -> the one verdict of the path is a keep with a reason that begins unverifiable: (a recorded path that no valid receipt explains)
-  rr_one "$1" "$2" || return 0
-  case "$line" in keep\ *reason=*unverifiable:*) ;; *) fail "$2 — expected a keep with an unverifiable: reason, got: ${line//"$W"/…}" ;; esac
-}
 # arm 1: an old history line of item B (1481) names a path that stands there again; item A (1480) merged and item B (open, no PR) both record that clone
 SCL="$W/scan-legacy"
 rr_issue 1480 open; rr_pr 480 closed yes feature/1480-x main    # item A: its PR merged, so its record alone reads due
-rr_issue 1481 open                                              # item B: an open follow-on item with no PR, so its record alone reads keep ... not-due
+rr_issue 1481 open; rr_pr 481 open no feature/1481-x main       # item B: an open follow-on item whose PR is open, so its record alone reads keep ... not-due (an item with no PR at all is a different keep: Decision 143)
 pa="$(rr_clone_in "$SCL" legacy-a)"
 rr_log 1480 "$(recline 1480 "$pa")"; rr_log 1481 "$(recline 1481 "$pa")"
 if rs_clean "arm 1" "$pa"; then
@@ -244,9 +246,9 @@ rs_bare_h="$(rr_head_of "$rs_bare")"; rs_bare_i="$(rr_ident "$rs_bare")"
 if [ -n "$rs_abs_h" ] && [ -n "$rs_rel_h" ] && [ -n "$rs_bare_h" ] && [ -n "$rs_abs_i" ] && [ -n "$rs_rel_i" ] && [ -n "$rs_bare_i" ]; then
   rm -rf "$rs_abs" "$rs_rel" "$rs_bare"
   [ ! -e "$rs_abs" ] && [ ! -e "$rs_rel" ] && [ ! -e "$rs_bare" ] || fail "S1104 — premise broken (receipts arm 3): a folder that the receipts name is still there"
-  rr_cleanup_comment 1483 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_abs")" "$rs_abs_h" "$(rr_enc "$RR_TRASH_DIR/rs-abs")" "$rs_abs_i")"
-  rr_cleanup_comment 1484 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_rel")" "$rs_rel_h" "relative/rs-rel" "$rs_rel_i")"
-  rr_cleanup_comment 1485 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_bare")" "$rs_bare_h" "rs-bare" "$rs_bare_i")"
+  rr_cleanup_comment 1483 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_abs")" "$rs_abs_h" - "$(rr_enc "$RR_TRASH_DIR/rs-abs")" "$rs_abs_i")"      # the older grammar (no head-source=): history that stays readable
+  rr_cleanup_comment 1484 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_rel")" "$rs_rel_h" - "relative/rs-rel" "$rs_rel_i")"
+  rr_cleanup_comment 1485 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_bare")" "$rs_bare_h" - "rs-bare" "$rs_bare_i")"
   rr_run --session "$MGR" --scan "$SCR" 1483
   expect_rc 0 "S1104 receipts arm 3 control"; expect_result complete "S1104 receipts arm 3 control"
   expect_no_line "$rs_abs" "S1104 receipts arm 3 control, green now: a well-formed receipt (absolute destination) explains the folder that is gone"
@@ -262,6 +264,7 @@ else fail "S1104 — premise broken (receipts arm 3): the fixture could not read
 # check_resource, receipt_for (the source=) and path_ok (a removed worktree) all ask `[ ! -e path ]`, and receipt_for adds `[ ! -L source ]`: both are true when the lookup fails, so a valid receipt
 # makes a record vanish from a COMPLETE report whose clean clones read due. Amendment 2: only a confirmed absence lets a receipt explain a record; an unknown lookup is a named unverifiable: keep.
 lk_n=1485   # the items of this section: 1486 and up, each pair (the record under test, a clean eligible clone) with the merged PR number 486 and up
+LK_HS=-     # the head-source of the receipts that lk_prepare writes (see there)
 lk_loop() { rm -rf "$1" && ln -s "$1-b" "$1" && ln -s "$1" "$1-b"; }   # dir -> the name is a link loop: the lookup of anything inside it fails with ELOOP, on every platform and for every user
 lk_premise() { # path arm -> 0 when the lookup of the path FAILS (the state is neither present nor confirmed absent) although both shell tests say that nothing is there; a failure of the case otherwise
   local st; st="$(rr_state "$1")"
@@ -290,13 +293,15 @@ lk_prepare() { # tag kind(clone|worktree) where(holder|scan) source(yes|no) -> $
   fi
   [ ! -e "$LKP" ] && [ ! -L "$LKP" ] || { fail "S1104 — premise broken (lookup $tag): the folder that the receipt names is still there"; return 1; }
   [ "$want_src" != yes ] || LKSRC="$LKA/moved"
-  rr_cleanup_comment "$LKR" "$MGR" "$(rr_receipt_line "$(rr_enc "$LKP")" "$h" "$(rr_enc "$RR_TRASH_DIR/lk-$tag")" "$i" '' "${LKSRC:+$(rr_enc "$LKSRC")}")"
+  # LK_HS is the head-source of the receipt: - writes the older grammar (the arms of Review round 16, green at the base head), registry the grammar of addendum 10 (a clone's receipt; a worktree's stays old)
+  rr_cleanup_comment "$LKR" "$MGR" "$(rr_receipt_line "$(rr_enc "$LKP")" "$h" "$([ "$kind" = clone ] && echo "$LK_HS" || echo -)" "$(rr_enc "$RR_TRASH_DIR/lk-$tag")" "$i" '' "${LKSRC:+$(rr_enc "$LKSRC")}")"
 }
+LK_NOTE="green now"   # what the control of an arm says about the base head: the older grammar is read there; the arms of addendum 10 set it to red now
 lk_control() { # arm -> the report in which the lookup works and answers "no such file": the receipt explains the record (no verdict line for it), the report is complete and the clean clone is due
   rr_run --session "$MGR" --scan "$LKS" "$LKR" "$LKN"
-  expect_rc 0 "S1104 lookup $1 control"; expect_result complete "S1104 lookup $1 control"
-  expect_no_line "$LKP" "S1104 lookup $1 control, green now: a well-formed receipt explains a folder whose absence is confirmed (the lookup answers no such file)"
-  expect_due "$LKO" "S1104 lookup $1 control, green now: the clean clone of a merged item is due"
+  expect_rc 0 "S1104 lookup $1 control"; expect_result complete "S1104 lookup $1 control ($LK_NOTE)"
+  expect_no_line "$LKP" "S1104 lookup $1 control, $LK_NOTE: a well-formed receipt explains a folder whose absence is confirmed (the lookup answers no such file)"
+  expect_due "$LKO" "S1104 lookup $1 control, $LK_NOTE: the clean clone of a merged item is due"
 }
 lk_expect() { # desc strict(yes|no) -> the report in which the lookup fails: incomplete, no due line, and the record named (a keep with an unverifiable: reason; when strict is no, a note that names path=<path> is enough: a record that cannot validate)
   local n
@@ -342,6 +347,131 @@ if lk_prepare wt-loop worktree holder no; then
   lk_loop "$LKA"
   if lk_premise "$LKP" "arm 6"; then lk_expect "S1104 lookup arm 6" no; fi
 fi
+# arms 4a and 5 again with the receipt that the cleanup writes now (addendum 10: head-source= present). The confirmed-absence rule is the reader's, whatever the grammar of the line: an
+# unreadable lookup explains nothing for the new grammar either. Red now: the control of each arm (the new grammar is not read at all, so nothing explains the folder that is gone). The assertions
+# after each control (a failed lookup, a source that is still there) are green now only because the grammar is not read; they bind the reader that will read it.
+LK_HS=registry; LK_NOTE="red now: the grammar of addendum 10 is not read"
+if lk_prepare rec-loop-g10 clone holder no; then
+  lk_control "arm 4a, grammar of addendum 10"
+  lk_loop "$LKA"
+  if lk_premise "$LKP" "arm 4a, grammar of addendum 10"; then lk_expect "S1104 lookup arm 4a, grammar of addendum 10" yes; fi
+fi
+if lk_prepare src-loop-g10 clone scan yes; then
+  lk_control "arm 5, grammar of addendum 10"
+  mkdir -p "$LKSRC"
+  rr_run --session "$MGR" --scan "$LKS" "$LKR" "$LKN"
+  expect_rc 0 "S1104 lookup arm 5, grammar of addendum 10, source still there"
+  expect_result incomplete "S1104 lookup arm 5, grammar of addendum 10: a source that is still there explains nothing, so the record is unresolved and the report is incomplete"
+  expect_unresolved "$LKP" "S1104 lookup arm 5, grammar of addendum 10: the receipt does not explain a record whose physical source is still there"
+  rmdir "$LKSRC"; lk_loop "$LKA"
+  if lk_premise "$LKSRC" "arm 5 source, grammar of addendum 10"; then
+    if [ "$(rr_state "$LKP")" = absent ]; then lk_expect "S1104 lookup arm 5, grammar of addendum 10" yes
+    else fail "S1104 — premise broken (lookup arm 5, grammar of addendum 10): the registered path is not plainly absent (state '$(rr_state "$LKP")')"; fi
+  fi
+fi
+LK_HS=-; LK_NOTE="green now"
+
+# --- Decision 143, addendum 10, "Cleanup action": the receipt grammar and the head that a receipt states -----------------------------------------------------------------------
+#   resource-removed: path=<p> head=<40-hex|unknown|none> head-source=<registry|unknown|none> moved=<UTC> trash=<encoded absolute destination> identity=<dev>:<ino> [source=<enc>]
+# The head is the last valid commit that the REGISTRATION recorded (head-source=registry), unknown when the registry holds none, none for a scratch directory that is no Git repository; it is never read
+# from the folder when it moves, and neither an unknown nor a changed head blocks a move. The reader keeps Rule M and amendment 2's confirmed-absence checks, and the older formats stay history.
+# Part A is a table of receipts, one clean clone of a merged item each with its folder gone and one receipt of the row's shape in a cleanup comment of its own item. The rows that explain the missing
+# folder are red now where they use the new grammar (today's reader rejects the word head-source= and head=unknown, so the record stays unverifiable and the report incomplete); the older grammar is the
+# green control. The rows that fail their grammar are green now (today's reader rejects the whole new grammar, so they do not yet prove their own malformation), and bind the reader that will accept it.
+SC10="$W/scan-rcpt10"; mkdir -p "$SC10"
+rc10_n=1599   # the items of the table: 1600 and up, each with the merged PR number 600 and up
+rc10_make() { # tag head(reg|text) head-source(-|text) trash(abs|rel|bare) [moved] [identity] [kind] -> RC10_I (the item), RC10_P (the registered path): a merged item's registered folder that is gone, and one receipt of this shape in a cleanup comment of its item
+  local tag="$1" h="$2" hs="$3" tk="$4" mv="${5:-}" idf="${6:-}" kind="${7:-clone}" i d t id
+  rc10_n=$((rc10_n + 1)); i=$rc10_n; RC10_I=$i
+  rr_issue "$i" open; rr_pr "$((i - 1000))" closed yes "feature/$i-x" main
+  if [ "$kind" = scratch ]; then d="$SC10/$tag"; mkdir -p "$d"; echo data > "$d/notes.txt"; rr_record "$i" scratch "$d" item "$MGR"
+  else d="$(rr_clone_in "$SC10" "$tag")"; rr_log "$i" "$(recline "$i" "$d")"; fi
+  RC10_P="$d"; id="$(rr_ident "$d")"
+  if [ "$kind" = clone ] && [ "$h" = reg ]; then h="$(rr_head_of "$d")"; fi
+  if [ -z "$id" ] || [ -z "$h" ]; then fail "S1104 — premise broken (receipt $tag): the fixture could not read the commit and identity of the folder"; return 1; fi
+  case "$tk" in abs) t="$(rr_enc "$RR_TRASH_DIR/$tag")" ;; rel) t="relative/$tag" ;; *) t="$tag" ;; esac
+  rm -rf "$d"
+  if [ -e "$d" ] || [ -L "$d" ]; then fail "S1104 — premise broken (receipt $tag): the folder that the receipt names is still there"; return 1; fi
+  rr_cleanup_comment "$i" "$MGR" "$(rr_receipt_line "$(rr_enc "$d")" "$h" "$hs" "$t" "${idf:-$id}" "$mv")"
+}
+rc10_expl() { # tag head head-source kind desc -> a receipt of this shape explains the folder that is gone: the report is complete and the record has no verdict line
+  rc10_make "$1" "$2" "$3" abs '' '' "$4" || return 0
+  rr_run --session "$MGR" --scan "$SC10" "$RC10_I"
+  expect_rc 0 "S1104 receipt row $1"
+  expect_result complete "S1104 receipt row $1 ($5): the receipt explains the folder that is gone, so the report is complete"
+  expect_no_line "$RC10_P" "S1104 receipt row $1 ($5): the record has no verdict line"
+}
+rc10_expl old-abs reg - clone "control, green now: the older grammar, no head-source=, is history that still explains a missing folder"
+rc10_expl new-registry reg registry clone "red now: head=<commit> head-source=registry, the receipt of a clone that the cleanup writes, is not read"
+rc10_expl new-unknown unknown unknown clone "red now: head=unknown head-source=unknown, the receipt of a registration with no valid head, is not read"
+rc10_expl new-none none none scratch "red now: head=none head-source=none, the receipt of a scratch directory, is not read"
+bad_i=""; bad_p=()
+rc10_bad() { # tag head head-source trash moved identity desc -> one receipt that fails its grammar (the record stays unresolved)
+  rc10_make "$1" "$2" "$3" "$4" "$5" "$6" clone || return 0
+  bad_i="$bad_i $RC10_I"; bad_p+=("$RC10_P|$1: $7")
+}
+rc10_bad bad-rel reg registry rel '' '' "trash=relative/... is no absolute destination (the rule of the older grammar holds for the new one)"
+rc10_bad bad-bare reg registry bare '' '' "a bare trash= name is no absolute destination"
+rc10_bad bad-source reg guess abs '' '' "head-source=guess is none of registry, unknown, none"
+rc10_bad bad-head xyz registry abs '' '' "head=xyz is no commit, unknown or none"
+rc10_bad bad-moved reg registry abs 2026-12-20 '' "moved= is no UTC RFC 3339 time"
+rc10_bad bad-ident reg registry abs '' 12 "identity= is no device:inode"
+rr_run --session "$MGR" --scan "$SC10" $bad_i
+expect_rc 0 "S1104 receipt rows that fail their grammar"
+expect_result incomplete "S1104 receipt rows that fail their grammar (green now, for the reason in the block comment): a line that fails its grammar explains nothing, so the report is incomplete"
+for e in "${bad_p[@]}"; do expect_unresolved "${e%%|*}" "S1104 receipt row ${e#*|}"; done
+expect_no_due "S1104 receipt rows that fail their grammar"
+# a receipt explains a missing path for its OWN registration (item and exact path) and for nothing else: a clone that two items record, one receipt, in the comment of the first item
+SCX="$W/scan-rcpt10x"; mkdir -p "$SCX"
+rr_issue 1610 open; rr_pr 610 closed yes feature/1610-x main
+rr_issue 1611 open; rr_pr 611 closed yes feature/1611-x main
+px="$(rr_clone_in "$SCX" twice)"; rr_log 1610 "$(recline 1610 "$px")"; rr_log 1611 "$(recline 1611 "$px")"
+hx="$(rr_head_of "$px")"; ix="$(rr_ident "$px")"
+if [ -n "$hx" ] && [ -n "$ix" ]; then
+  rm -rf "$px"
+  rr_cleanup_comment 1610 "$MGR" "$(rr_receipt_line "$(rr_enc "$px")" "$hx" registry "$(rr_enc "$RR_TRASH_DIR/twice")" "$ix")"
+  rr_run --session "$MGR" --scan "$SCX" 1610 1611
+  expect_rc 0 "S1104 one receipt for two registrations"
+  expect_result incomplete "S1104 one receipt for two registrations: the registration of item 1611 has no receipt of its own, so the report is incomplete"
+  l="$(rr_verdict "$px")"
+  case "$l" in *"item=#1610"*) fail "S1104 — the receipt of item 1610 (new grammar) does not explain its own registration (red now: the grammar of addendum 10 is not read): $l" ;; esac
+  case "$l" in keep\ *"item=#1611"*reason=*unverifiable:*) ;; *) fail "S1104 — the registration of item 1611 is not a keep with an unverifiable: reason, although only item 1610 has a receipt: ${l:-<no verdict line>}" ;; esac
+  expect_no_due "S1104 one receipt for two registrations"
+else fail "S1104 — premise broken (one receipt for two registrations): the fixture could not read the commit and identity of the clone"; fi
+
+# Part B: the cleaner's receipt states what the REGISTRY recorded. A clone that has a commit, an uncommitted edit and an untracked file made after its registration is due like any other and moves (red now:
+# the reporter keeps it for local-commits and dirty), a registration that holds no head moves with head=unknown head-source=unknown, a scratch directory with head=none head-source=none, and the report after
+# the cleanup reads all three receipts (red now: today's reader does not know the grammar). The case never asks the folder for its HEAD: the registered head differs from the one it holds when it moves.
+SCH10="$W/scan-head10"; mkdir -p "$SCH10"
+rr_issue 1620 open; rr_pr 620 closed yes feature/1620-x main
+rr_issue 1621 open; rr_pr 621 closed yes feature/1621-x main
+rr_issue 1622 open; rr_pr 622 closed yes feature/1622-x main
+cg="$(rr_clone_in "$SCH10" changed)"; rr_log 1620 "$(recline 1620 "$cg")"; h_reg="$(rr_head_of "$cg")"
+rr_commit "$cg" "after registration"; rr_role_edit "$cg"; echo late > "$cg/untracked.txt"; h_now="$(rr_head_of "$cg")"
+cn="$(rr_clone_in "$SCH10" nohead)"; rr_rawrec 1621 "kind=clone path=$cn session=$MGR item=#1621 scope=item base=main created=2026-11-28T10:00:00Z"
+cs="$SCH10/scratch-x"; mkdir -p "$cs"; echo data > "$cs/notes.txt"; rr_record 1622 scratch "$cs" item "$MGR"
+if [ -z "$h_reg" ] || [ -z "$h_now" ] || [ "$h_reg" = "$h_now" ]; then fail "S1104 — premise broken (head arm): the commit made after the registration did not change the HEAD of the clone ($h_reg, $h_now)"; fi
+rr_run --session "$MGR" --scan "$SCH10" 1620 1621 1622
+expect_rc 0 "S1104 head arm"; expect_result complete "S1104 head arm"
+expect_due "$cg" "S1104 head arm (red now: a commit, an edit and an untracked file made after the registration keep the clone, local-commits and dirty; under Decision 143 the changed folder is due and its contents travel)"
+expect_due "$cn" "S1104 head arm: a registration that holds no head is valid, and due for a merged item with no session"
+expect_due "$cs" "S1104 head arm: a scratch directory of a merged item is due"
+rr_cap cg "$cg" clone; rr_cap cn "$cn" clone; rr_cap cs "$cs" scratch
+[ "$hd_cg" = "$h_reg" ] && [ "$hs_cg" = registry ] || fail "S1104 — premise broken (head arm): the registered head of the changed clone is '$hd_cg' ($hs_cg), expected $h_reg (registry)"
+[ "$hd_cn" = unknown ] && [ "$hs_cn" = unknown ] || fail "S1104 — premise broken (head arm): a registration without a head reads '$hd_cn' ($hs_cn), expected unknown (unknown)"
+[ "$hd_cs" = none ] && [ "$hs_cs" = none ] || fail "S1104 — premise broken (head arm): a scratch directory reads '$hd_cs' ($hs_cs), expected none (none)"
+n0="$(rr_trash_n)"
+SCRATCH="$SCH10" rr_cleaner "$MGR" 1620 1621 1622
+for q in "$cg" "$cn" "$cs"; do
+  case " $CLN_REMOVED " in *" $q "*) ;; *) fail "S1104 — the cleaner did not move $q (kept: '$CLN_KEPT')" ;; esac
+done
+[ "$(rr_calls_since "$n0" | LC_ALL=C sort)" = "$(printf '%s\n' "-s -v $src_cg" "-s -v $src_cn" "-s -v $src_cs" | LC_ALL=C sort)" ] || fail "S1104 — the cleaner made other Trash calls than one -s -v <physical source> for each of the three folders: $(rr_calls_since "$n0" | tr '\n' '|')"
+rr_move_ok "$cg" "$id_cg" "$hd_cg" "$hs_cg" "the clone that changed after its registration: the receipt states the REGISTERED head ($h_reg), never the folder's HEAD when it moved ($h_now)"
+rr_move_ok "$cn" "$id_cn" "$hd_cn" "$hs_cn" "the registration that holds no head: head=unknown head-source=unknown, and it still moves"
+rr_move_ok "$cs" "$id_cs" "$hd_cs" "$hs_cs" "the scratch directory: head=none head-source=none"
+grep -q '^due ' <<<"$CLN_AFTER" && fail "S1104 head arm — the report after the cleanup still has a due line: $(grep '^due ' <<<"$CLN_AFTER" | head -n 1)"
+grep -q '^result=complete$' <<<"$CLN_AFTER" || fail "S1104 head arm — the report after the cleanup is not complete (red now: the receipts of addendum 10 are not read, so each moved folder is an unresolved record)"
+for q in "$cg" "$cn" "$cs"; do expect_no_line "$q" "S1104 head arm, after the cleanup: a receipt of addendum 10 explains the folder that moved"; done
 
 leak_dir_empty "$LEAK" "S1104"
 test_done
