@@ -120,16 +120,14 @@ assert list(a762) == [path] and len(a762[path]) == 1, 'S849: A92 allowance is ex
 expected_988 = expected
 expected = apply_exact(expected_988, a762[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 762)), link2) == expected, 'S849: A92 chain differs from composed prefix'
-# #1065 / A108 addendum 1 (M7, Decision 83): the twelve literal pairs of the "Temporary role resources" text,
-# applied after #762 and before #981 (the chain lists #1065 directly before #981). Their wording is pinned
-# where it is written out from the literal blocks of M7 (S1110 and S1111); this freeze follows the chain link
-# by link, so it reads the pair file here and does not copy the twelve blocks a third time.
+# #1065 / A108: twelve M7 pairs and seven addendum 9 pairs (including amendment 1),
+# applied after #762 and before #981. S1110 and S1111 pin and compose the literal text.
 a1065 = json.loads((root / 'test/fixtures/backlog-1065-substitutions.json').read_text())['changes']
-assert list(a1065) == [path] and len(a1065[path]) == 12, 'S849: #1065 allowance is exactly twelve pairs on SKILL.md'
+assert list(a1065) == [path] and len(a1065[path]) == 19, 'S849: #1065 allowance is exactly nineteen pairs on SKILL.md'
 expected_762 = expected
 expected = apply_exact(expected_762, a1065[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 1065)), link2) == expected, 'S849: #1065 chain differs from composed prefix'
-# Reverse control, computed from the allowance alone (it does not read the candidate): taking the twelve new
+# Reverse control, computed from the allowance alone (it does not read the candidate): taking all nineteen new
 # texts out again, last pair first, gives back the state before #1065.
 reversed_1065 = expected
 for old, new in reversed(a1065[path]):

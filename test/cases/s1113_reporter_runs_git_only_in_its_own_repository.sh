@@ -294,7 +294,7 @@ expect_keep "$fc" dirty "S1113 arm H control, green now: the same mode-only chan
 expect_due "$sy" "S1113 arm H control, green now: core.symlinks=false of the clone's own configuration applies, a symlink checked out as a file reads clean"
 expect_due "$pl" "S1113 arm H control, green now: a clean clone gives no reason"
 [ -z "$ic" ] || expect_due "$ic" "S1113 arm H control, green now: core.ignorecase=true applies, a tracked file renamed by letter case reads clean"
-witness "arm H" 1 "read:$fo" "read:$fc" "read:$sy" "read:$pl"
+witness "arm H" 1 "read:$fo" "read:$fc" "read:$sy" "read:$pl" ${ic:+"read:$ic"}
 
 # --- I. a linked worktree counts HEAD and refs/heads/* of the shared repository, never its tags, role refs or other refs (P3); a clone counts every ref -----
 "$G" -C "$MAIN" worktree add -q "$W/wts/tag-wt" -b wip/726-tag-wt origin/main >/dev/null 2>&1 || fail "S1113 — arm I: the fixture could not add a linked worktree to the reporter's checkout"

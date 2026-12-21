@@ -12,7 +12,7 @@
 #   Place (red now): GIT_CONFIG_GLOBAL=place.cfg, a relative place that names a file in the reporter's checkout and none in the candidates: git's own answer in the candidate is `?? scratch.md`
 #        (dirty) and clean for a clean clone (due); the closures of the view era keep both for `unverifiable:git`, which addendum 9 retires. The portable form of the process-dependent path.
 #   Fail (one run, a mixed world): the fake git (RR_GIT_MODE=statusfail) makes the status of one candidate end with 128 and then with 1, nothing on standard output: that candidate is kept
-#        `unverifiable:status`, the run is incomplete, and the clean candidate beside it has no due line either (a green control now).
+#        `unverifiable:git`, the run is incomplete, and the clean candidate beside it has no due line either.
 #   Late (the adapter rr_cleaner, a green control now): a candidate that is due in the first report and gains an untracked file before the fresh recheck is kept, and the Trash is not called; the
 #        same candidate without the late file is moved once.
 #   Proc (falsifier 78; Linux only: it needs /proc/self/cwd, so it is reported unrun elsewhere): GIT_CONFIG_GLOBAL=/proc/self/cwd/ignore.cfg, a file in the reporter's working directory that
@@ -185,7 +185,7 @@ for src in 128 1; do
   run_arm RR_GIT_MODE=statusfail "RR_FAIL_PATH=$f_bad" "RR_STATUS_RC=$src"
   expect_rc 0 "S1134 Fail $src"
   expect_result incomplete "S1134 Fail $src: a status that fails ends the run incomplete (control, green now)"
-  verdict "Fail $src control, green now: the clone whose status ends with $src and prints nothing is kept, not read clean" "$f_bad" unverifiable:status
+  verdict "Fail $src: the clone whose status ends with $src and prints nothing is kept" "$f_bad" unverifiable:git
   expect_no_due "S1134 Fail $src: no clone of an incomplete run is due, the clean one beside the failing one included (control, green now)"
   rr_one "$f_ok" "S1134 Fail $src" || true
   case "$line" in due\ *) fail "S1134 Fail $src: the clean clone beside the failing one is due: ${line//"$W"/…}" ;; esac
