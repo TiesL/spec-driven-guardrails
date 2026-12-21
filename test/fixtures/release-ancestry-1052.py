@@ -1459,7 +1459,11 @@ def s1193():
                 same(label + "/" + mode, r, hook(proj, "gh pr merge " + " ".join(args), st,
                                                 mode=mode, extra=extra), "the equivalent hook invocation")
             if name == "foreign":
-                same(label, r, preflight(proj, args, st, extra=extra, t=reft()))
+                # The old preflight only accepted the number. For the new method
+                # interface compare the old hook's equivalent command (as S1184 does).
+                old = preflight(proj, args, st, extra=extra, t=reft()) if len(args) == 1 else \
+                    hook(proj, "gh pr merge " + " ".join(args), st, extra=extra, t=reft())
+                same(label, r, old)
                 expect(not tip_lookups(r), label, "foreign preflight read release tips")
             elif len(args) == 1:
                 expect_refuse(label, r, "method", "PR #41")
