@@ -16,75 +16,53 @@ point.
 - #1065: Temporary role resources, iteration 2. A finished pipeline's resources
   are cleaned up by a session that works outside the pipeline's clone and moves
   a folder to the macOS Trash, and the evidence report it relies on
-  (`role-resources.sh`, still read-only and advisory, exit 0) reads a folder
-  the way its owner's git does. The owner clause of check 6 no longer waits for
-  the maintainer to say that a foreign session ended: it is lifted for a
-  resource whose item's PR is merged into `main` (`scope=release`: whose
-  release PR is) or whose path has a valid `resource-disposition:` line, and no
-  other check is (a disposition needs an https decision URL, never a
-  placeholder: `https://`, a dotted host, an optional port and a path, and
-  nothing else). The report keeps the clone it runs in as `reason=self`, counts
-  the head of a merged PR as a kept commit, skips `sdg-runs/` and
-  `codex-role-tmp/` in the lock check except that a role clone the launcher
-  made under `sdg-runs/` is read as part of the clone that holds it, and prints
-  `evidence`, `at-stake` and `suggest` lines for what is not recorded or was
-  closed without a merge. Git runs inside each candidate's physical folder,
-  under the clone's own configuration and the cleanup account's own settings
-  (rule E; Decision 131): exactly `git status --porcelain=v1 -z`, no `-c`, no
-  `--git-dir` or `--work-tree`, no untracked-files or submodule override, and
-  only exit 0 with an empty, captured standard output is clean; any other end
-  is `unverifiable:git`. A folder is read only when its layout is what
-  `git clone` makes and git itself finds its work tree and git directory
-  exactly there. The simulated "view" (a configuration copy and links in the
-  reporter's box, the account's keys carried over as data, and the reasons
-  `unread:config` and `unread:skip-worktree`) is gone, and with it the
-  failures it had to guess (a configuration an account's own git reads
-  differently, an absolute `core.excludesFile`, a conversion setting). Nothing
-  is a `due` unless it is preserved entry by entry (rule P): the history of
-  `HEAD` (a detached `HEAD` included), of every counted ref and of every stash
-  entry must be reachable from a tip that the remote advertises, proved by git
-  in the folder; a disposition, a tracking ref or an equivalent squash tree is
-  no proof. A linked worktree, a standalone stash SHA and any other layout
-  whose Git data lies outside the folder (launcher storage behind a link at
-  `sdg-runs`, an issue, a run or a clone included) is kept as
-  `trash:not-movable-intact`, beside every reason that also applies, because a
-  move cannot carry that data. A resource reads `due` only when every entry of
-  the git directory that the move carries is on a list for its kind (an
-  unfinished rebase or merge, a deinitialised submodule, a per-worktree ref or
-  any other name keeps it, as `unread:submodule`, `unread:worktree`,
-  `unread:git-dir` or `role-clone:unread`). The move itself belongs to the
-  cleanup session (`skills/role-contracts/SKILL.md`, "Temporary role
-  resources"): `/usr/bin/trash -s -v` on the folder, success proved by exit 0,
-  the source gone and the same device and inode at the destination, a keep
-  otherwise, and a receipt `resource-removed: path= head= moved= trash=
-  identity=` (`trash=` an encoded absolute destination) that explains a missing
-  path of its own item and exact path only, and only a confirmed absence counts
-  (a lookup that fails explains nothing), for a named physical `source=` too (a
-  folder that stands again is judged again, whichever line names it, an old
-  history line included). The
-  report's other rules stay:
-  a commit that any ref of a clone holds counts as work, except a copy of what
-  origin has (a linked worktree counts `HEAD` and `refs/heads/*`); two paths
-  are one directory when their device and inode agree, and a directory that any
-  record keeps gets no `due` line; a run reads one repository (the hosting
-  service, the checkout's origin and each clone's origin must agree, and
-  `git ls-remote` runs once, in the checkout); a Pipeline log is any comment
-  whose heading `pipeline-log-fields.sh` accepts, and a registry line in no
-  such comment is an unread registry (`unverifiable:registry`), as is a
-  `resource:` line of the login that is no log. Before any repository is read,
-  a startup preflight establishes git's read context: a present repository,
-  index, object, ref or graph selector (or `GIT_NO_LAZY_FETCH`, or any
-  `GIT_TEST_*`), a floor that cannot be loaded, and git's own inventory of its
-  repository-local variables (read once, as bytes, and accepted only when every
-  byte is a letter, a digit, an underscore or a line feed, so that a NUL, a CR
-  or a high byte can neither be dropped nor join two records into one valid
-  name) close the whole run: `result=incomplete` alone and one diagnostic that
-  names each blocker without its value. `role-process.sh` gives a Claude role
-  a private `TMPDIR` inside its run directory, which a dropped settings source
-  cannot remove, `test/behavior/orchestrator_diff.py` removes its work
-  directory on every exit path it can handle, and the "Temporary role
-  resources" text of `skills/role-contracts/SKILL.md` gains the cleanup
-  session's duty (S1100-S1114, S1130-S1135).
+  (`role-resources.sh`, still read-only and advisory, exit 0) now asks two
+  questions of a recorded folder and nothing else (Decision 143, "the simple
+  bar"; Decision 149 accepted the rule text): is the owning pull request merged
+  or closed, and does no session work in the folder? When both hold, the folder
+  is `due`. The owning pull request is the one whose head branch names the item
+  (`feature/<n>-` or `fix/<n>-`; `release/<n>-` for `scope=release`), whatever
+  its base: an open one reads `not-due`, none reads `no-pr`, and one that more
+  than one head branch could own reads `ambiguous-pr`; a pull-request list that
+  cannot be read is `unverifiable:pulls`. A session works in the folder when
+  the new `--sessions <file>` option (one absolute working directory per line,
+  from a successful current read of the live sessions; an empty file is a valid
+  list of no session) names the folder or a place below it, under any spelling
+  of it (device and inode): `active:session`. An omitted, unreadable or
+  malformed file is `unverifiable:sessions`. `--session <id>` stays on the
+  command line and decides no verdict. No Git runs inside a candidate folder:
+  its uncommitted, ignored and local-only contents, its commits, stashes and
+  refs travel with it into the Trash, and the report no longer judges them. The
+  checks and lines of the earlier design that did judge them are gone: the
+  entry-by-entry preservation proof, the `git status` read, the lock and
+  process scan, the owner clause of check 6 and the dispositions that lifted
+  it, the git-directory list, the startup inventory of git's variables, the
+  `at-stake` and `suggest` lines and the reasons they produced. What stays is
+  the record, identity and containment side: an authenticated record (the
+  login's Pipeline log comments), exact and physical paths, two paths that are
+  one directory by device and inode and so get one strictest verdict, a run
+  that reads one repository (the hosting service and the checkout's origin must
+  agree; `git` runs only in the reporting checkout, with the repository-local
+  Git variables cleared first), the unread-registry hold
+  (`unverifiable:registry`) and the rule that an incomplete run prints no
+  `due` line. A linked worktree, a standalone stash SHA and a clone whose Git
+  data lies outside the folder (a gitfile or a link at `.git`, launcher
+  storage behind a link) are kept as `trash:not-movable-intact`, because a move
+  cannot carry that data; a missing path is explained only by a receipt for its
+  own item and exact path, for a confirmed absence, a named physical `source=`
+  included. The move belongs to the cleanup session
+  (`skills/role-contracts/SKILL.md`, "Temporary role resources", rewritten to
+  the accepted text of Decision 149): `/usr/bin/trash -s -v` on the folder,
+  after a fresh report that shows a complete `due` for the same physical
+  directory, success proved by exit 0, the source gone and the same device and
+  inode at the destination, a keep otherwise, and a receipt
+  `resource-removed: path= head=<40-hex|unknown|none> head-source= moved=
+  trash= identity= [source=]` in a new `Pipeline log (cleanup, session <id>)`
+  comment (an unavailable last-known SHA does not block the move; the older
+  receipt forms stay readable). `role-process.sh` gives a Claude role a private
+  `TMPDIR` inside its run directory, which a dropped settings source cannot
+  remove, and `test/behavior/orchestrator_diff.py` removes its work directory
+  on every exit path it can handle (S1100-S1114, S1130-S1134).
 - #1069: Claude role processes that `role-process.sh` launches or resumes now
   start with `--setting-sources project`, so user-level settings and
   `.claude/settings.local.json` no longer reach them; the project's settings
