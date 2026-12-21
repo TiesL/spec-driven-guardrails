@@ -34,6 +34,7 @@ hooks/git-guardrails on main after that, and WIP merged main at f6eee8ae, so
 06b72d76's hook is no longer what main does. A later main merge that changes
 hooks/git-guardrails or merge-preflight.sh moves REF (a QA edit).
 """
+import hashlib
 import json
 import os
 import re
@@ -839,6 +840,89 @@ def no_fetch_no_write(label, proj, st, code):
     expect_refuse(label + "/verdict", r, code)
 
 
+def repository_bytes(proj):
+    """Include object contents and loose/packed refs, not just file names or sizes."""
+    root = Path(proj) / ".git"
+    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in root.rglob("*") if p.is_file()}
+
+
+def trace_children(path):
+    if not path.is_file():
+        raise FixtureError("Git Trace2 produced no event file: " + str(path))
+    events = [json.loads(line) for line in path.read_text().splitlines()]
+    if not any(e.get("event") == "start" for e in events):
+        raise FixtureError("Git Trace2 did not observe a real Git process")
+    children = [e.get("argv", []) for e in events if e.get("event") == "child_start"]
+    transports = [args for args in children if any("upload-pack" in a for a in args)]
+    return children, transports
+
+
+def partial_transport_backstop(g):
+    # #1052 round 4, D150: zero transport is required; a failed fetch child is #1116.
+    # Model legacy Git by stripping only the native switch. All object reads,
+    # children and transport are real Git; never strip the transport backstop.
+    binary = make_bin("legacy-no-lazy-env")
+    wrapper = binary / "git"
+    wrapper.write_text("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"$FX1052_GITLOG\"\n"
+                       "unset GIT_NO_LAZY_FETCH\nexec %s \"$@\"\n" % shlex.quote(REAL_GIT))
+    wrapper.chmod(0o755)
+    seed = project(g, "partial")
+    ids, st = g.ids(), state_for(g)
+
+    def present(proj, sha):
+        env = clean_env()
+        env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
+        return subprocess.run([REAL_GIT, "-C", str(proj), "cat-file", "-e", sha + "^{commit}"],
+                              env=env, capture_output=True).returncode == 0
+
+    if present(seed, ids["H"]) or present(seed, ids["M"]) or not present(seed, ids["B"]):
+        raise FixtureError("the partial-clone seed must lack head/main and contain base")
+    for policy in ("config-file", "inherited-file"):
+        source = SANDBOX / ("backstop-" + policy)
+        shutil.copytree(seed, source, symlinks=True)
+        if policy == "config-file":
+            git("config", "protocol.file.allow", "always", cwd=source)
+        inherited = {"GIT_ALLOW_PROTOCOL": "file"} if policy == "inherited-file" else {}
+        control = SANDBOX / ("backstop-control-" + policy)
+        shutil.copytree(source, control, symlinks=True)
+        trace = SANDBOX / ("control-" + policy + ".trace2")
+        env = clean_env()
+        env.update(inherited, GIT_TRACE2_EVENT=str(trace))
+        before = repository_bytes(control)
+        lazy = subprocess.run([REAL_GIT, "-C", str(control), "cat-file", "-e", ids["M"] + "^{commit}"],
+                              env=env, capture_output=True)
+        children, transports = trace_children(trace)
+        if lazy.returncode != 0 or not transports or not present(control, ids["M"]) or \
+                repository_bytes(control) == before:
+            raise FixtureError("%s: unprotected real Git must transport and gain M: rc=%s, children=%r, stderr=%r"
+                               % (policy, lazy.returncode, children, lazy.stderr))
+        print("CONTROL %s: unprotected cat-file exit=0; upload-pack=%d; missing M gained; object store changed"
+              % (policy, len(transports)))
+        for mode in ("claude", "codex", "preflight"):
+            label = "backstop/" + policy + "/" + mode
+            proj = SANDBOX / ("backstop-run-" + policy + "-" + mode)
+            shutil.copytree(source, proj, symlinks=True)
+            trace = SANDBOX / (policy + "-" + mode + ".trace2")
+            extra = dict(inherited, GIT_TRACE2_EVENT=str(trace))
+            before = repository_bytes(proj)
+            r = preflight(proj, ["41", "--squash"], st, extra=extra, bin_dir=binary) if mode == "preflight" else \
+                hook(proj, merge_cmd("--squash"), st, mode=mode, extra=extra, bin_dir=binary)
+            children, transports = trace_children(trace)
+            after = repository_bytes(proj)
+            changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+            expect(not transports, label, "ancestry read started upload-pack transport: %r" % transports)
+            expect(not changed, label, "ancestry read changed .git bytes (objects and refs included): %r" % changed)
+            if expect_refuse(label, r, "history-missing", "could not be evaluated", "git fetch origin"):
+                for role, key in (("head", "H"), ("base", "B"), ("main", "M")):
+                    named = re.search(r"\b%s %s\b" % (role, ids[key]), norm(r.err)) is not None
+                    expect(named == (role != "base"), label, "incorrect missing-object role %s: %r" % (role, r))
+            remains_missing = not present(proj, ids["H"]) and not present(proj, ids["M"])
+            expect(remains_missing, label, "guard gained a required commit that was missing before the read")
+            print("OBSERVED %s: exit=%d; upload-pack=%d; .git unchanged=%s; head/main still missing=%s; children=%d"
+                  % (label, r.rc, len(transports), not changed, remains_missing, len(children)))
+
+
 def s1175():
     """AC6: the guard never fetches and never writes, also in a partial clone that would fetch on demand."""
     g = graph("G1")
@@ -861,6 +945,7 @@ def s1175():
                           env=clean_env(), capture_output=True)
     expect(lazy.returncode == 0, "partial-control", "an unprotected read in a copy of the partial clone did not "
            "fetch main's commit, so the partial clone does not show the lazy fetch: %r" % lazy.stderr)
+    partial_transport_backstop(g)
 
 
 def s1176():
