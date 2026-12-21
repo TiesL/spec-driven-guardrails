@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S1165-S1192: a release merge keeps main's ancestry (#1052; F93; A113 D13, D15, D19; A115 D8).
+"""S1165-S1195: a release merge keeps main's ancestry (#1052; F93; A113 D13, D15, D19, D20; A115 D8).
 
 Usage: python3 -I release-ancestry-1052.py <repo root> <scenario number>
        python3 -I release-ancestry-1052.py --fake-gh <args...>   (the fake gh itself)
@@ -65,7 +65,15 @@ def fake_gh(args):
         log.write(json.dumps({"argv": args, "GH_REPO": os.environ.get("GH_REPO"),
                               "GH_HOST": os.environ.get("GH_HOST")}) + "\n")
     fail = set(state.get("fail", []))
+    prs = [state["pr"]] + state.get("other_prs", [])
     pr = state["pr"]
+    # Optional independent PRs let a misread option operand resolve successfully.
+    # Existing scenarios still use their original single-PR answers.
+    if state.get("other_prs") and args[:2] in (["pr", "view"], ["pr", "checks"]):
+        target = args[2] if len(args) > 2 and not args[2].startswith("-") else pr["head_ref"]
+        matches = [p for p in prs if target in (str(p["number"]), p["head_ref"])]
+        if len(matches) == 1:
+            pr = matches[0]
     jq = args[args.index("--jq") + 1] if "--jq" in args else ""
 
     def answer(text, rc=0):
@@ -89,11 +97,14 @@ def fake_gh(args):
             if "list" in fail:
                 print("HTTP 502: Bad Gateway", file=sys.stderr)
                 sys.exit(1)
-            answer("\n".join("%s\t%s" % (n, ref) for n, ref in state.get("list", [[pr["number"], pr["head_ref"]]])))
+            answer("\n".join("%s\t%s" % (n, ref) for n, ref in
+                             state.get("list", [[p["number"], p["head_ref"]] for p in prs])))
         m = re.fullmatch(r"pulls/([0-9]+)", rest or "")
         if m:
-            if int(m.group(1)) != pr["number"]:
+            matches = [p for p in prs if p["number"] == int(m.group(1))]
+            if not matches:
                 answer('{"message":"Not Found","status":"404"}', 1)
+            pr = matches[0]
             if jq.startswith(".base.ref"):
                 if "pull" in fail:
                     print("HTTP 502: Bad Gateway", file=sys.stderr)
@@ -104,8 +115,10 @@ def fake_gh(args):
             if "title" in jq and "body" in jq:
                 answer("Fixture PR\x01Fixture body\x03")
         m = re.fullmatch(r"pulls/([0-9]+)/commits", rest or "")
-        if m and int(m.group(1)) == pr["number"]:
-            answer(pr["head"] + "\x01Fixture change\x02")
+        if m:
+            matches = [p for p in prs if p["number"] == int(m.group(1))]
+            if matches:
+                answer(matches[0]["head"] + "\x01Fixture change\x02")
         if rest and rest.startswith("compare/") and jq == ".behind_by":
             answer(str(state.get("behind", 0)))
         if rest and rest.startswith("git/ref/heads/") and jq == ".object.sha":
@@ -1377,6 +1390,221 @@ def s1192():
                    "the gh calls differ from the main merge base's guard: %r vs %r" % (a.calls, b.calls))
             expect(not tip_lookups(a), "%s/%s" % (label, st_label),
                    "the rule looked up a tip for another repository: %r" % tip_lookups(a))
+
+
+def expect_canonical_release_reads(label, r, resolver=False):
+    tips = tip_lookups(r)
+    expect(sorted(tips) == sorted([(REL, CANON_REPO, CANON_HOST), ("main", CANON_REPO, CANON_HOST)]),
+           label, "release tip reads must use the canonical repository; got %r" % tips)
+    pulls = [c for c in r.calls if c["argv"][:2] == ["api", "repos/{owner}/{repo}/pulls/41"]]
+    expect(any((c["GH_REPO"], c["GH_HOST"]) == (CANON_REPO, CANON_HOST) for c in pulls), label,
+           "no canonical release read of PR 41: %r" % pulls)
+    if resolver:
+        lists = [c for c in r.calls if c["argv"][:2] == ["api", "repos/{owner}/{repo}/pulls"]]
+        expect(any((c["GH_REPO"], c["GH_HOST"]) == (CANON_REPO, CANON_HOST) for c in lists), label,
+               "no canonical release PR-list read: %r" % lists)
+
+
+def s1193():
+    """D20(a,b): the effective repository wins once, including empty and last local assignments."""
+    g = graph("G1")
+    proj, ids, st = project(g), g.ids(), state_for(g)
+    sdg, foreign = "TiesL/spec-driven-guardrails", "Example-Owner/other-repo"
+    command = "gh pr merge 41 --squash"
+    scoped = (
+        ("local-sdg-over-inherited-foreign", "GH_REPO=%s %s" % (sdg, command), foreign),
+        ("empty-local-over-inherited-foreign", "GH_REPO='' " + command, foreign),
+        ("last-local-sdg", "GH_REPO=%s GH_REPO=%s %s" % (foreign, sdg, command), foreign),
+        ("last-local-empty", "GH_REPO=%s GH_REPO='' %s" % (foreign, command), foreign),
+        ("unreadable-local", "GH_REPO=TiesL " + command, foreign),
+        ("unreadable-inherited", command, "TiesL"),
+        ("url-sdg-over-foreign", "GH_REPO=%s gh pr merge https://github.com/%s/pull/41 --squash"
+         % (foreign, sdg), foreign),
+        ("local-sdg-branch", "GH_REPO=%s gh pr merge feature/work --squash" % sdg, foreign),
+        ("local-sdg-current", "GH_REPO=%s gh pr merge --squash" % sdg, foreign),
+    )
+    for mode in ("claude", "codex"):
+        for name, cmd, inherited in scoped:
+            label = mode + "/" + name
+            r = hook(proj, cmd, st, mode=mode, extra={"GH_REPO": inherited})
+            expect_ancestry(label, r, "squash", ids, [g.c["M1"]])
+            expect_canonical_release_reads(label, r, resolver=name.endswith(("-branch", "-current")))
+        for option in ("-R " + CANON_REPO, "-R" + CANON_REPO,
+                       "--repo " + CANON_REPO, "--repo=" + CANON_REPO):
+            label = mode + "/explicit/" + option
+            r = hook(proj, "GH_REPO=%s %s %s" % (foreign, command, option), st,
+                     mode=mode, extra={"GH_REPO": foreign})
+            expect_ancestry(label, r, "squash", ids, [g.c["M1"]])
+            expect_canonical_release_reads(label, r)
+        for name, cmd, inherited in (
+                ("local-foreign-over-inherited-sdg", "GH_REPO=%s %s" % (foreign, command), sdg),
+                ("last-local-foreign", "GH_REPO=%s GH_REPO=%s %s" % (sdg, foreign, command), sdg),
+                ("url-foreign-over-sdg", "GH_REPO=%s gh pr merge https://github.com/%s/pull/41 --squash"
+                 % (sdg, foreign), sdg),
+                ("explicit-foreign-over-sdg", "GH_REPO=%s %s -R %s" % (sdg, command, foreign), sdg)):
+            label = mode + "/" + name
+            extra = {"GH_REPO": inherited}
+            r = hook(proj, cmd, st, mode=mode, extra=extra)
+            old = hook(proj, cmd, st, mode=mode, extra=extra, t=reft())
+            same(label, r, old)
+            expect(r.calls == old.calls and not tip_lookups(r) and "release." not in r.err, label,
+                   "foreign target changed the old calls or emitted release output: %r" % r.calls)
+    # Preflight cannot express a shell-local assignment; its invocation environment can.
+    for name, inherited in (("sdg", sdg), ("foreign", foreign), ("explicitly-cleared", "")):
+        for args in (["41", "--squash"], ["41"]):
+            label = "preflight/" + name + "/" + " ".join(args)
+            extra = {"GH_REPO": inherited}
+            r = preflight(proj, args, st, extra=extra)
+            for mode in ("claude", "codex"):
+                same(label + "/" + mode, r, hook(proj, "gh pr merge " + " ".join(args), st,
+                                                mode=mode, extra=extra), "the equivalent hook invocation")
+            if name == "foreign":
+                same(label, r, preflight(proj, args, st, extra=extra, t=reft()))
+                expect(not tip_lookups(r), label, "foreign preflight read release tips")
+            elif len(args) == 1:
+                expect_refuse(label, r, "method", "PR #41")
+            else:
+                expect_ancestry(label, r, "squash", ids, [g.c["M1"]])
+                expect_canonical_release_reads(label, r)
+
+
+def expect_target_41(label, r, ids):
+    targets = []
+    for c in r.calls:
+        args = c["argv"]
+        if args[:2] in (["pr", "view"], ["pr", "checks"]):
+            targets.append(args[2])
+        elif args[:1] == ["api"]:
+            m = re.fullmatch(r"repos/\{owner\}/\{repo\}/pulls/([0-9]+)(?:/commits)?", args[1])
+            if m:
+                targets.append(m[1])
+            if "/compare/" in args[1]:
+                expect(args[1].endswith("..." + ids["H"]), label,
+                       "comparison used another PR's head: %r" % args)
+    expect(targets and set(targets) == {"41"}, label,
+           "all target-bearing gh calls must name PR 41; got %r" % targets)
+    expect(all(v == "verify 41" for v in r.verify), label,
+           "verifier judged another PR: %r" % r.verify)
+
+
+def s1194():
+    """D20(a): a clustered value option owns its operand before PR and repository selection."""
+    body = "body-is-another-pr"
+    for name in ("G1", "P1"):
+        g = graph(name)
+        proj, ids = project(g), g.ids()
+        decoy = {"number": 42, "base": "main", "head": g.c["F"], "head_ref": body}
+        st = state_for(g, other_prs=[decoy])
+        # Positive fixture controls: the body really identifies a distinct, readable non-release PR.
+        binary = str(make_bin("default") / "gh")
+        listing = run(proj, [binary, "api", "repos/{owner}/{repo}/pulls", "--paginate"], st)
+        pull = run(proj, [binary, "api", "repos/{owner}/{repo}/pulls/42", "--jq",
+                          '.base.ref + "\t" + .head.sha'], st)
+        if listing.rc != 0 or "42\t" + body not in listing.out.splitlines() or \
+                pull.rc != 0 or pull.out != "main\t" + decoy["head"] + "\n":
+            raise FixtureError("the cluster-body decoy is not independently resolvable as PR 42 into main")
+        baseline = preflight(proj, ["41", "--squash"], st)
+        if name == "G1":
+            expect_ancestry(name + "/preflight", baseline, "squash", ids, [g.c["M1"]])
+        else:
+            expect_pass(name + "/preflight", baseline, "squash", ids)
+        expect_target_41(name + "/preflight", baseline, ids)
+        for mode in ("claude", "codex"):
+            for label, args in (
+                    ("separate-resolvable-body", "-sb %s 41" % body),
+                    ("separate-unmatched-body", "-sb body-with-no-pr 41"),
+                    ("attached-body", "-sb%s 41" % body),
+                    ("option-looking-body", "-sb --merge 41"),
+                    ("clustered-repo", "-sR %s 41" % CANON_REPO),
+                    ("clustered-repo-and-body", "-sR %s -db %s 41" % (CANON_REPO, body))):
+                label = name + "/" + mode + "/" + label
+                r = hook(proj, "gh pr merge " + args, st, mode=mode)
+                if name == "G1":
+                    expect_ancestry(label, r, "squash", ids, [g.c["M1"]])
+                else:
+                    expect_pass(label, r, "squash", ids)
+                same(label, r, baseline, "numbered squash preflight for PR 41")
+                expect_target_41(label, r, ids)
+                expect_canonical_release_reads(label, r)
+
+
+def history_control(proj, ids, extra=None):
+    """Direct real Git observation, independent of the guard and its wrapper."""
+    env = clean_env()
+    env.update(extra or {})
+    bases = subprocess.run([REAL_GIT, "-C", str(proj), "merge-base", "--all", ids["H"], ids["M"]],
+                           env=env, capture_output=True, text=True, check=True).stdout.split()
+    contains = subprocess.run([REAL_GIT, "-C", str(proj), "merge-base", "--is-ancestor", ids["M"], ids["H"]],
+                              env=env, capture_output=True).returncode
+    return bases, contains
+
+
+def s1195():
+    """D20(c): committed ancestry is independent of replacements, grafts and inherited shallow metadata."""
+    g = graph("G1")
+    ids, st = g.ids(), state_for(g)
+    pristine, replaced, grafted, inherited = [project(g) for _ in range(4)]
+    original = ([ids["M"]], 0)
+    if history_control(pristine, ids) != original:
+        raise FixtureError("pristine G1 does not contain M as its best common ancestor")
+    git("replace", ids["H"], g.c["w1"], cwd=replaced)
+    graft = "%s %s\n" % (ids["H"], g.c["w1"])
+    (grafted / ".git/info/grafts").write_text(graft)
+    graft_file = SANDBOX / "inherited-grafts"
+    graft_file.write_text(graft)
+    rows = (("pristine", pristine, {}), ("replacement", replaced, {}), ("graft", grafted, {}),
+            ("inherited-graft", inherited, {"GIT_GRAFT_FILE": str(graft_file)}))
+    for label, proj, extra in rows[1:]:
+        substituted = history_control(proj, ids, extra)
+        if substituted != ([ids["B"]], 1):
+            raise FixtureError("%s did not change merge-base M to B and containment 0 to 1: %r"
+                               % (label, substituted))
+        committed = history_control(proj, ids, {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_GRAFT_FILE": os.devnull})
+        if committed != original:
+            raise FixtureError("%s changed the underlying committed G1 graph: %r" % (label, committed))
+        print("CONTROL %s: merge-base %s -> %s; M-contained-in-H rc 0 -> 1; original reads restored"
+              % (label, ids["M"], ids["B"]))
+    empty_shallow = SANDBOX / "empty-shallow"
+    empty_shallow.write_text("")
+    false_shallow = SANDBOX / "false-shallow"
+    false_shallow.write_text(ids["H"] + "\n")
+    rows += (("inherited-false-shallow", project(g), {"GIT_SHALLOW_FILE": str(false_shallow)}),)
+    baseline = preflight(pristine, ["41", "--squash"], st)
+    for label, proj, extra in rows:
+        for method in ("squash", "rebase", "merge"):
+            results = [(mode, hook(proj, merge_cmd("--" + method), st, mode=mode, extra=extra))
+                       for mode in ("claude", "codex")]
+            results.append(("preflight", preflight(proj, ["41", "--" + method], st, extra=extra)))
+            for caller, r in results:
+                tag = label + "/" + method + "/" + caller
+                if method == "merge":
+                    expect_pass(tag, r, method, ids)
+                    expect(not any(subcommand(c) in ("cat-file", "merge-base") or
+                                   "--is-shallow-repository" in c for c in r.gitlog), tag,
+                           "plain merge read local ancestry: %r" % r.gitlog)
+                else:
+                    expect_ancestry(tag, r, method, ids, [g.c["M1"]])
+                    if method == "squash":
+                        same(tag, r, baseline, "the pristine G1 refusal with identical H/B/M")
+    # An inherited empty shallow file must not hide a genuinely shallow checkout.
+    shallow = project(g, "shallow")
+    masked = subprocess.run([REAL_GIT, "-C", str(shallow), "rev-parse", "--is-shallow-repository"],
+                            env=dict(clean_env(), GIT_SHALLOW_FILE=str(empty_shallow)),
+                            capture_output=True, text=True, check=True)
+    if masked.stdout.strip() != "false":
+        raise FixtureError("empty inherited shallow file did not mask the real shallow metadata")
+    for mode in ("claude", "codex", "preflight"):
+        extra = {"GIT_SHALLOW_FILE": str(empty_shallow)}
+        r = preflight(shallow, ["41", "--squash"], st, extra=extra) if mode == "preflight" else \
+            hook(shallow, merge_cmd("--squash"), st, mode=mode, extra=extra)
+        expect_refuse("real-shallow/" + mode, r, "history-shallow", "git fetch --unshallow origin")
+    p = graph("P1")
+    ordinary = project(p)
+    for mode in ("claude", "codex", "preflight"):
+        for method in ("squash", "merge"):
+            r = preflight(ordinary, ["41", "--" + method], state_for(p)) if mode == "preflight" else \
+                hook(ordinary, merge_cmd("--" + method), state_for(p), mode=mode)
+            expect_pass("P1/" + mode + "/" + method, r, method, p.ids())
 
 
 def main():
