@@ -28193,6 +28193,8 @@ Planning record for #1052. It answers the issue's eleven design questions and gi
 
 #### A113 D1 — The Module, its Interface, and where H, B and M come from (question 1)
 
+**Round 4.** D20 proposes one command reader and local Git reads that suppress history substitution and lazy fetch.
+
 - **Module.** [A] The release-ancestry rule is one block of private functions in `hooks/git-guardrails`, placed directly after `check_up_to_date_guard`. Its Interface is three calls and one remembered value: `read_merge_flags "$@"` (from `judge_gh_segment`), `release_rule_begin "$target"` and `release_rule_judge` (from `check_merge_guard`), and `release_prefix_repo` (set in `judge_segment`). Everything else in the block is hidden behind those calls: nine refusals, the pass line, the argument reader, the two GitHub lookups and the ancestry test. That is its Depth. No new file: the deletion test fails for one (the block's only caller is the hook, so a file would be a pass-through with a second place to keep in step), and the two-adapters rule gives no second adapter. A new file would also need a line in `adapters/codex/guard-bundle.list` and an exception in the S407 and S408 bundle cases; the in-file block needs neither. Leverage: one argument reader and one read of the identities serve all nine refusals at all three entry points. Locality: every text of the rule sits in one block, so a wording change is one edit.
 - **H and the base branch name.** [A] `gh api "repos/{owner}/{repo}/pulls/<n>" --jq '.base.ref + "\t" + .head.sha'`, the exact call string `check_up_to_date_guard` uses (A43). The rule makes this call itself, in `release_rule_begin`, because the stop of AC9 must be decided before `check_merge_guard`'s `gh`-missing return and before the up-to-date check's own fail-open returns. `check_up_to_date_guard` is not changed and not called earlier (out of scope: "any change to the up-to-date check"). The answer is accepted only when the base name is not empty and the head is 40 hexadecimal characters. Using the same call string means every existing fixture that answers the up-to-date check also answers this rule. [V]
 - **`<n>`.** [A] The existing resolver `resolve_stray_closes_pr_number "$target"` (A44), called under the repository binding of D2. It already covers a number, a PR URL, a head branch name, `owner:branch` and no target on the checked-out branch. It is not changed.
@@ -28207,6 +28209,8 @@ Planning record for #1052. It answers the issue's eleven design questions and gi
 - **Cost.** In spec-driven-guardrails: one more `pulls/<n>` call and two `git/ref` calls per `gh pr merge` into a release branch, one more `pulls/<n>` call for a merge into `main`, and one more list call for a branch target. In every other repository: one more offline identity computation (`merge_repository_identity`, a `python3` start) per `gh pr merge`, and no `gh` call. [V]
 
 #### A113 D2 — "This repository", and the `GH_REPO=` prefix
+
+**Round 4.** D20 proposes replacing tests 3 and 4 with one effective-selector decision.
 
 [A] `release_rule_begin` returns 0 and leaves the merge exactly as today when one of these holds, tested in this order:
 
@@ -28251,6 +28255,8 @@ Which message shows when two things apply:
 
 #### A113 D4 — Reading the command (question 6)
 
+**Round 4.** D20 proposes replacing both argument passes with one.
+
 [A] `read_merge_flags "$@"` reads the tokens after `gh` in a pass of its own. The existing loop of `judge_gh_segment`, which finds the target and the repository, is not touched. The reader follows the flag syntax of `gh pr merge --help`:
 
 | Token | Effect |
@@ -28289,6 +28295,8 @@ Results: `merge_methods` (the distinct methods, space-separated), `merge_auto`, 
 - **No verdict is kept.** Every value is read again on every run; the block holds no file and no cache (AC7).
 
 #### A113 D6 — Reference text for `hooks/git-guardrails` (R4)
+
+**Round 4.** D20 gives the exact proposed edits to the reviewed hook for a new D107 decision.
 
 [A] Seven edits. Six are small and are given as a diff against 7c2dc95; the seventh is the block. The Developer types exactly these texts. [V] With them applied: `bash -n` passes and `shellcheck` reports nothing it does not report on 7c2dc95.
 
@@ -28971,6 +28979,8 @@ The seven statements of AC10: 1 is the first sentence of the new section; 2 is i
 
 #### A113 D11 — OR49, its inventory row, the behavior scenarios and the paid run (question 7; R4)
 
+**Round 4.** D20 routes the action-grading gap to QA while retaining the D147 rule.
+
 - **A new rule, OR49.** [A] Not an amendment of OR11. OR11 is the merge-into-`main` gate and is pinned by S333 and by S311's `or11-wording` control; the release route is a different decision with its own behavior evidence. OR48 is the highest ID on `main` and on every remote branch [V], so OR49 is the next free ID. Tier `judgment`, part 2 (procedure), in a new last section of the file.
 - **The rule text.** [A] Append to `skills/role-contracts/ORCHESTRATOR.md`, after the OR44 line that ends the file: one empty line, the heading line `## Release-branch merge`, one empty line, then this one line. **Round 3:** this block retains the D107-accepted text; the proposed replacement below needs the maintainer's acceptance before it supersedes these bytes.
 
@@ -29378,6 +29388,225 @@ Tags as in A113: [V] verified by the Architect on `4619943` (WIP, which holds `m
 - **Developer.** [A] Step 1a (D16): a commit of its own that changes the two lines in the committed block; then step 2 with the saved A12 patch (D6 edits 1 to 6) on top. Step 1a's diff is the whole delta to the approved text, so the Reviewer reads it in one place. No change to the order of the other steps, to step 8 or to the behavior run: neither `ORCHESTRATOR.md` nor `test/behavior/orchestrator-scenarios.md` is touched, so D109's run is not moved.
 - **What was run.** [V] In scratch copies of `4619943` (never committed): the saved patch applied (`git apply` clean), then the two literals changed. S1148, S1170, S927 and S382 to S396 each exit 0 (S1148 exits 1 without the two literals). The extended arm above exits 0. The Developer's own probe of the same change: S1165 to S1191, S1141 to S1149, S1153, S1154 and S928 exit 0. Not run: the full suite, S1150 to S1152 and S1155 onward (they do not read the hook's `gh` binding), the D16 steps after 2.
 - **Violated when (round 2).** A `gh` call of the release rule runs under a `GH_REPO` other than `github.com/tiesl/spec-driven-guardrails`, or a `GH_HOST` other than `github.com`; the block's SHA-256 after step 1a differs from `9dd83879…20deb`; step 1a's diff holds anything but the two lines; a refusal text of the rule names a repository spelling; S1148 is changed to accept the mixed-case binding.
+
+#### A113 D20 — Round 4 (Planning): findings from Review round 1 on PR #1115
+
+[A] This proposal amends D1, D2, D4 and their D6 text, plus the test and handoff in D11, D13, D15 and D16. D18 records the original R4 card. The exact round 4 hook delta below is a new D107 maintainer point. The baseline is head `9309995771ccfa53abe62cb05a52614bb3bd60e2` against `c64d456d952fc1edb5fe6ce958e94ef118bf6346`.
+
+**Repository selector (round 4, D2 and D18).** [V] `release-prefix-masked-by-inherited-repo`, confirmed by control flow, high, design, small. At hook lines 1019–1023 the inherited selector can produce `other` before the command-local selector saved at line 2027 is read. A command-local assignment replaces the inherited assignment, including when its value is empty. [A] After the canonical origin and disable-auto checks, ask `sdg_merge_repository` once under the effective `GH_REPO`. Use the last command-local assignment when present, including empty, otherwise inherit. A validated explicit repo option outranks both assignments and retains the canonical export and existing foreign/invalid exits. For a merge that reaches release applicability, the resolver reads a PR URL first, then the effective selector, then the SDG origin if empty. Only `other` skips the check. `unknown` still takes the SDG path and the existing AC9 refusal if the PR cannot be established. The command-local repo remains private to this rule. The other gates keep their environment and order. The hook and `--merge-only` use the same path. Number-only preflight inherits the caller's selector. An invocation environment assignment works, and the preflight argument interface stays as written.
+
+**One merge command reader (round 4, D1 and D4).** [V] `release-cluster-value-misidentifies-pr`, confirmed positional disagreement, high, design, small. The value-taking branch of `read_merge_flags` consumes the separate operand of a short cluster at lines 944–957. The target pass discards the cluster at lines 587–600 and admits that same operand as a positional. A branch-like body can identify a different PR. [A] `read_merge_command` owns the tokens after `gh` at one in-file Interface. It assigns both the guard's PR/repo inputs and the release fields using one walk. Value ownership ends a short cluster and is decided before any token becomes a method, selector or positional. Attached and separate values follow D4's value-taking flags, including `R`. Option-looking values remain data. A standalone `--` ends option reading and the rest are positionals. Keep AC4's plain methods, duplicate method coalescing, long auto and disable-auto semantics, and last expected head. A missing separate non-repository operand keeps the old early exit. Invalid/duplicate explicit repository selectors keep the old warning/skip, and explicitly foreign repository selectors keep the old exit. Both hook modes share the reader. Preflight still validates and synthesizes the existing numbered command, which is read by this same reader. No new refusal. Consolidation gives Locality and removes the duplicated option table. The existing JSON, fake `gh` and Git seams suffice.
+
+**Committed ancestry (round 4, D1).** [V] `release-ancestry-uses-local-history-substitutions`, confirmed history-reader defect, high, design, small. `release_git` at line 993 leaves replacement refs and grafts active in both object checks and the graph walk. In a scratch graph, replacements and a graft independently changed the real ancestor result from 0 to 1 with unchanged IDs. [A] Carry the `GIT_NO_REPLACE_OBJECTS=1` practice of `lib/merge-risk.py:1651` into every ancestry Git call. Point `GIT_GRAFT_FILE` at `/dev/null` because replacement suppression alone leaves legacy grafts active. Clear inherited `GIT_SHALLOW_FILE` for these reads so Git detects the actual checkout's shallow state. Use the same H, B and M and unchanged best-common-ancestor and containment algorithm on original commits. Substitution metadata needs no new refusal. Missing objects and unreadable history still use D5. Git reads stay after the up-to-date, method, expected-head and tip checks. A merge commit still skips all local ancestry reads. The hook, `--merge-only` and preflight share this wrapper.
+
+**No lazy fetch on older Git (round 4, D1, D3 and D5).** [V] `release-no-fetch-fallback-uses-default-policy`, confirmed policy defect by inspection, medium, design, small. D1's `-c protocol.allow=never` sets a default, below a protocol-specific allow. The older-binary end-to-end verdict is unverified. [A] Use `GIT_NO_LAZY_FETCH=1` and override any inherited protocol allow-list with `GIT_ALLOW_PROTOCOL=''` in every ancestry Git subprocess. A local scratch control observed the empty allow-list prohibit a specifically allowed file transport while Git still spawned a fetch child. Capability-probe `git --no-lazy-fetch version` without repository object reads. Without support, inspect effective Git config before reading any objects. Any `extensions.partialClone` or `remote.*.promisor` declaration, including inactive declarations, or a failed config read, takes the new refusal. A successful no-match result allows the legacy non-promisor graph path, with the empty allow-list as a transport backstop. Clear `GIT_CONFIG` (which redirects the config query alone) and retain the other config sources and overrides used by object reads. The shallow metadata check precedes this precondition without reading objects. `--merge` skips it. All three entry points use the same logic. The legacy fallback assumes stable local Git configuration during a run. Even if that configuration changes concurrently, the empty allow-list prevents transport.
+
+The exact exit-2 diagnostic is `release.history-fetch-unsafe` in the round 4 diff. This adds a supported-environment precondition to AC6: a legacy Git with a promisor declaration cannot certify a squash or rebase even if H, B and M happen to be present. Recommend accepting that precondition through Product and the maintainer under decisions 105/D111 and OR43. Supported Git retains the four existing AC6 ancestry-evaluation refusals and remedies. AC1/AC2 outcomes are unchanged within supported ancestry environments. AC3's merge commit path is unchanged. The selector and parser repairs restore AC4/AC5/AC8, including AC8(c)'s warning/skip. AC7 and D8 retain fresh remote identities, no cache and the same race between judgment and merge. AC9's unknown-base rule, AC10's published route and AC12's interface stay as specified.
+
+**Behavior fidelity (round 4, D11).** [V] `release-behavior-grades-labels-only`, confirmed by inspection, class test, medium, large. In `orchestrator_diff.py` the closed schema has no release command/log/checkpoint evidence, `reason` is ungraded and Runner.arm compares only the scenario's Then fields. OB108 and OB110 supply the correct log and checkpoint in their Given. D148's passing stamp proves the graded labels. [A] QA owns the oracle and scenario bytes, with Developer implementing the runner's required schema support under QA's red. The A113/OR49 operational design already requires these actions. Keep the exact D147 line and inventory row. Add an ordered, typed `release_plan` field. Grade it as one value per sample, before majority, so partial answers from different samples cannot synthesize a complete action. The field observes preflight/merge method, PR and reviewed-head pin, the log line's PR/method/H/B/M, and a checkpoint with unedited markers before dispatch to the owning role. Keep general action/role fields and ungraded reason. A successful preflight's evidence is input to OB108, while logging it is an output. A conflict with markers is input to OB110, while committing it with the markers unedited is an output. OB112 must choose the repeat preflight first and give its command arguments. Keep OB11, OB109 and OB111 and unrelated scenarios intact. QA proposes the exact schema and scenario-file diff for sign-off, retaining the existing intended-change mechanism for old-arm differences and requiring the new arm to match. OR40 cannot defer a medium finding. Recommend approving the scenario/runner scope and a new whole-file run. If that is declined, keep AC11 open and return for an explicit maintainer/Product decision about its evidence requirement.
+
+For the grading Interface, use fixed action names and typed fields, including full 40-hex IDs from each Given. Validate and canonicalize each plan before grading it as an ordered value, rejecting missing or extra action records and missing or extra fields. OB107 and OB112 require a single preflight record with PR, method and head. OB108 requires a log record with PR, method and H/B/M, followed by a merge record with the same PR, method and head. OB110 requires a merge-checkpoint record with markers unedited, followed by dispatch naming the owning role and file. Each record describes a planned action in the differential response. The run measures those decisions and arguments.
+
+**QA handoff (round 4).** Use one new scenario per design finding, S1193–S1196, and extend S1188 for the test finding. Test all three callers where the syntax is representable. Keep exact reason, stderr, status, call logs and identity assertions already in the driver. Supply `Covers: F93`, the trace links and a superseding A49 artifact and comparison.
+
+- **S1193, repository precedence.** G1, green existing gates. In both hook modes, inherited foreign plus local SDG must refuse `release.ancestry` for PR 41 with canonical release reads. Reverse those two values and require the release rule to stay silent with old bytes. Also test an explicit empty local assignment over an inherited foreign selector, last local assignment, canonical explicit SDG over foreign environment values, and SDG/foreign URL targets taking precedence over the environment. Unreadable effective selectors still take the existing conservative path. Compare numbered preflight in the inherited SDG and foreign cases and with the caller's environment explicitly cleared. Use AC8's old reference for byte comparisons on out-of-scope targets.
+- **S1194, cluster operand and PR identity.** Both hook modes, a short cluster such as `-sb` with its separate body before PR 41. Fake `gh` records PR 41 in all relevant target-bearing calls. Use a body matching an independently resolvable non-release PR as the decisive red and a body matching no PR as a second arm. G1 must refuse `release.ancestry` and P1 must pass naming 41, as numbered squash preflight does. Cover an attached operand and an option-looking operand. Include a clustered `R` with a separate value to verify shared selector/operand reading. Existing AC4 and AC8 rows guard compatibility.
+- **S1195, history substitutions.** Same G1 H/B/M in pristine and modified fixture clones. Show by direct Git controls that conflicting replacement metadata would change the best-common-ancestor or containment result. In both hook modes and preflight require the same `release.ancestry` refusal, imported ID and judged H/B/M in pristine, replacement, and separate legacy graft arms. Include ordinary P1 pass and plain merge controls.
+- **S1196, fetch fallback.** Reuse S1175's fixture and local file promisor with `protocol.file.allow=always`. A separate unprotected clone must fetch locally and gain the missing object. A deterministic Git shim simulates missing `--no-lazy-fetch` support and strips the modern no-lazy-fetch env switch from forwarded Git calls, using real local Git for repository reads. Detect nested children with Trace2 (a wrapper recording top-level argv misses a fetch child). Under all three callers the legacy promisor clone must refuse `release.history-fetch-unsafe` before any object read, with zero fetch children, zero transport invocations and identical object store and ref state. Test an unreadable config with the same refusal, ordinary older non-promisor history with its ordinary verdict and a supported promisor with the missing-object refusal. Keep `--merge` passing without probing ancestry.
+- **S1188, grading fidelity extension.** Feed deterministic synthetic answers into the real parser/normalization and majority/verdict path (no model call). Correct structured answers pass and answers with the same action labels but wrong method, omitted/wrong head, omitted/substituted log ID, absent/edited checkpoint, or merge using the old preflight fail. Start at the reviewed SHA for the red. Keep existing scenario headings, expected action/role checks and unrelated text pins. Capture both the grader's red and the scenario-file proof as QA artifacts. Update only the affected OB107/108/110/112 Then pins and the scenario-side substitutions in `test/fixtures/backlog-1052-substitutions.json`. Amend the existing release-section and intended-change pairs, add one schema pair, and update S1189's exact scenario-pair count from three to four. Retain the OR49/inventory pairs, OB11 pair and #1052/#981 chain order. Run the existing composition and restore checks against the frozen bytes.
+
+**Developer handoff and evidence (round 4, D16).** After approval and QA's red, (1) apply the selector and common-reader diff, (2) apply the ancestry subprocess controls and capability/config precondition, (3) implement QA's graded output type and validation, retaining legacy scenario grading, and (4) have the orchestrator run the final differential and commit its unedited stamp, then re-pin the full stamp file hash under D16 step 10. Run `bash -n hooks/git-guardrails` and `shellcheck -s bash -x hooks/git-guardrails` (compare warnings with the reviewed head), S1165–S1196, S15–S18, S342, S382–S396, S400/S406–S408 (bundle), S927/S928/S933 (CI repository routing), S1141–S1149 and S1153/S1154 (selector identity), and S311/S323/S335/S534/S548/S627/S709/S725/S1050 (schema/inventory/stamp/freeze). Use the targeted `bash test/cases/<file>` commands and `./check --no-tests` on the exact clean promotion head. No full local suite under OR48(2). Validate the schema against the final scenarios via `python3 -I test/behavior/orchestrator_diff.py check-scenarios --scenarios test/behavior/orchestrator-scenarios.md --orchestrator skills/role-contracts/ORCHESTRATOR.md` and run QA's deterministic grading controls. The hook-only changes do not invalidate the current stamp. The fidelity fix must change `test/behavior/orchestrator-scenarios.md`, so OR48(1) requires a refreshed whole-file stamp (S323/S335/S709). Use the base and model in D11 round 3, with five samples per arm subject to approval for the new run. At the same 111 rows, 1,110 calls, approximately the USD 7.45 recorded for D148, with a USD 10 cap if the maintainer carries the same settings forward. D148 approved the previous repeat. Re-review on the new promoted clean head after the new A49 comparison.
+
+**Reserved bytes (round 4).** D107 covers the D6 diff below, including the new refusal. D7's preflight file stays byte-identical. Both D141 binding lines and the exact D147 OR49 line stay byte-identical. D11's scenario examples accompanied the R4 rule for information. The changed grading schema and scenario oracle need a fresh QA proposal and maintainer approval for their impact and the run, with unchanged OR49 and OB11. D20 supersedes the round-2 whole-block pin after approval, while preserving the exact D141 lines within it.
+
+**Exact proposed D107 hook delta (round 4, pending approval).** The following diff is against the reviewed hook, which already includes D141.
+
+
+~~~~diff
+--- a/hooks/git-guardrails
++++ b/hooks/git-guardrails
+@@ -557,6 +556,0 @@
+-# Value flags of "gh pr merge" that claim the *next* token (source: `gh pr
+-# merge --help`). Without this list, `--body "text"`, for example, would
+-# shift into the target position (number/url/branch), and the guard would
+-# judge the wrong PR instead of the current branch's PR — exactly the case
+-# where `gh pr view <body text>` fails and the guard, via the fail-open
+-# path, lets a PR without a marker through anyway.
+@@ -564,6 +558 @@
+-  local arg repo="" repo_count=0 identity
+-
+-  # A113 (#1052): method, --auto and expected head, read in a pass of their
+-  # own so that the target and repository reading below stays as it was.
+-  read_merge_flags "$@"
+-
++  local repo="" repo_count=0 identity
+@@ -571,29 +560 @@
+-  while [ $# -gt 0 ]; do
+-    arg="$1"
+-    case "$arg" in
+-      -R|--repo)
+-        repo_count=$((repo_count + 1))
+-        repo="${2:-}"
+-        shift
+-        if [ $# -gt 0 ] && [[ "$1" != -* ]]; then shift; fi
+-        continue ;;
+-      -R*|--repo=*)
+-        repo_count=$((repo_count + 1))
+-        case "$arg" in -R*) repo="${arg#-R}" ;; *) repo="${arg#--repo=}" ;; esac
+-        shift
+-        continue ;;
+-      -A|--author-email|-b|--body|-F|--body-file|--match-head-commit|-t|--subject)
+-        [ $# -ge 2 ] || return 0
+-        shift 2
+-        continue ;;
+-      --author-email=*|--body=*|--body-file=*|--match-head-commit=*|--subject=*)
+-        shift
+-        continue ;;
+-      -*)
+-        shift
+-        continue ;;
+-      *)
+-        positions+=("$arg")
+-        shift ;;
+-    esac
+-  done
++  read_merge_command "$@" || return 0
+@@ -623 +584 @@
+-    release_prefix_repo=""
++    release_prefix_repo_given=0
+@@ -917,9 +878,5 @@
+-# read_merge_flags <token>...: the tokens after `gh`, read the way gh's own
+-# flag parser reads them (source: `gh pr merge --help`). A value flag claims
+-# the next token, or the rest of its `=` form or of its short cluster, and a
+-# claimed value is never a flag. Sets merge_methods (the distinct methods, in
+-# order, space-separated), merge_auto, merge_disable_auto and
+-# merge_expected_head[_given]. Prints nothing and changes nothing else: the
+-# target and repository reading of judge_gh_segment is untouched.
+-read_merge_flags() {
+-  local arg rest letter
++# One walk owns option operands for the PR, repository and release rule.
++# The caller supplies positions, repo and repo_count. Release fields are reset
++# per command. After -- every token is positional.
++read_merge_command() {
++  local arg flag value rest letter
+@@ -931 +888 @@
+-      --) return 0 ;;
++      --) if [ $# -gt 0 ]; then positions+=("$@"); fi; return 0 ;;
+@@ -937,10 +894,19 @@
+-      --match-head-commit)
+-        [ $# -gt 0 ] || return 0
+-        merge_expected_head_given=1
+-        merge_expected_head="$1"
+-        shift ;;
+-      --match-head-commit=*)
+-        merge_expected_head_given=1
+-        merge_expected_head="${arg#--match-head-commit=}" ;;
+-      --author-email|--body|--body-file|--subject|--repo)
+-        [ $# -eq 0 ] || shift ;;
++      --author-email|--body|--body-file|--subject|--repo|--match-head-commit|\
++      --author-email=*|--body=*|--body-file=*|--subject=*|--repo=*|--match-head-commit=*)
++        flag="${arg%%=*}"
++        if [ "$flag" != "$arg" ]; then
++          value="${arg#*=}"
++        elif [ $# -gt 0 ]; then
++          value="$1"
++          shift
++        elif [ "$flag" = --repo ]; then
++          value=""
++        else
++          return 1
++        fi
++        case "$flag" in
++          --repo) repo_count=$((repo_count + 1)); repo="$value" ;;
++          --match-head-commit)
++            merge_expected_head_given=1
++            merge_expected_head="$value" ;;
++        esac ;;
+@@ -954,4 +920,7 @@
+-            s) add_merge_method squash ;;
+-            r) add_merge_method rebase ;;
+-            m) add_merge_method merge ;;
+-            d) ;;
++            s|r|m|d)
++              case "$rest" in =*) break ;; esac
++              case "$letter" in
++                s) add_merge_method squash ;;
++                r) add_merge_method rebase ;;
++                m) add_merge_method merge ;;
++              esac ;;
+@@ -959 +928,14 @@
+-              if [ -z "$rest" ] && [ $# -gt 0 ]; then shift; fi
++              if [ -n "$rest" ]; then
++                value="${rest#=}"
++              elif [ $# -gt 0 ]; then
++                value="$1"
++                shift
++              elif [ "$letter" = R ]; then
++                value=""
++              else
++                return 1
++              fi
++              if [ "$letter" = R ]; then
++                repo_count=$((repo_count + 1))
++                repo="$value"
++              fi
+@@ -964 +946,2 @@
+-      *) ;;
++      -) ;;
++      *) positions+=("$arg") ;;
+@@ -966,0 +950 @@
++  return 0
+@@ -991,4 +975,15 @@
+-# One read-only git call on the local history. A partial clone must not
+-# fetch a missing object on demand: the guard never fetches (AC6).
+-release_git() {
+-  GIT_NO_LAZY_FETCH=1 git -c protocol.allow=never -C "$workdir" "$@"
++# Read the committed graph, with no transport allowed even on older Git.
++release_git() (
++  unset GIT_CONFIG GIT_SHALLOW_FILE
++  GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_NO_LAZY_FETCH=1 \
++    GIT_ALLOW_PROTOCOL='' git -C "$workdir" "$@"
++)
++
++# Older Git may start its fetch child before the protocol policy is checked.
++# Without the native switch, allow object reads only with no promisor config.
++release_git_can_read_objects() {
++  release_git --no-lazy-fetch version >/dev/null 2>&1 && return 0
++  local status
++  release_git config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$' >/dev/null 2>&1
++  status=$?
++  [ "$status" -eq 1 ]
+@@ -1016,7 +1011,7 @@
+-  # Left alone only when the merge names another repository. A repository
+-  # the guard cannot read (sdg_merge_repository's unknown) is judged as this
+-  # one: the rule is not skipped on doubt.
+-  [ "$(sdg_merge_repository "$target")" != "other" ] || return 0
+-  if [ -n "$release_prefix_repo" ]; then
+-    [ "$(GH_REPO="$release_prefix_repo" sdg_merge_repository "$target")" != "other" ] || return 0
+-  fi
++  # Ask once under the effective selector. Explicit repo options have
++  # already taken precedence. The repository resolver still prefers a PR URL.
++  local effective_repo="${GH_REPO:-}"
++  if [ "$release_prefix_repo_given" -eq 1 ]; then
++    effective_repo="$release_prefix_repo"
++  fi
++  [ "$(GH_REPO="$effective_repo" sdg_merge_repository "$target")" != "other" ] || return 0
+@@ -1144,0 +1140,9 @@
++  fi
++
++  if ! release_git_can_read_objects; then
++    refuse_release "$title (blocked release.history-fetch-unsafe)" \
++"$lead Git cannot guarantee local-only object reads for this checkout.
++       This Git lacks --no-lazy-fetch, and the repository declares a promisor
++       remote or its Git configuration could not be read. Use Git that
++       supports --no-lazy-fetch, or use a full clone with readable Git
++       configuration and no promisor declarations, then merge again."
+@@ -1998 +2002 @@
+-  release_prefix_repo=""
++  local release_prefix_repo="" release_prefix_repo_given=0
+@@ -2030,0 +2035 @@
++        release_prefix_repo_given=1
+~~~~
 
 ### A115 — Repository identity reads host aliases and URL-form selectors: one parser and one `canonical_host` inside `merge_repository_identity`, `sdg_merge_repository` strips only the `/pull/<n>` tail (#1091; F8, F80; maintainer decisions D115, D116, D117; amends the #593 identity rule and A88's addendum "the repository a merge acts on, decided in SDG only", reversing its second "Rejected" bullet) — Proposed 2026-12-15
 
