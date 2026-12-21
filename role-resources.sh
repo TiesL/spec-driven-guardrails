@@ -450,14 +450,14 @@ for s in ${scans[@]+"${scans[@]}"}; do
   else note "--scan directory cannot be canonicalised; dropped as a root: $(printf '%s' "$s" | tr -c ' -~' '?')"; fi
 done
 dec() { local s="${1//\\/\\\\}"; printf '%b' "${s//%/\\x}"; }   # a percent-encoded log field -> its bytes
-rcpt_kind=''
-receipt_for() { # item path -> 0 when a resource-removed: line in a comment of that item names exactly this path (rule M); sets $rcpt_kind: new or old
-  # Today's receipt (new) carries every field of its grammar (head: a full commit or none; moved: UTC RFC 3339; trash; identity: device:inode; an
-  # optional source that must be gone too) and explains a path that is NOT THERE for the record of its own item and exact path, never a folder that
-  # stands there again. An old line (old: `path= head=` and anything after, no moved=, trash= or identity=) is history and keeps its old reading:
-  # the line hides the record. Neither ever makes anything due.
-  local f="$box/removed.$1" l w s h
-  rcpt_kind=''
+receipt_for() { # item path -> 0 when a resource-removed: line in a comment of that item names exactly this path and is a receipt or history (rule M)
+  # Today's receipt carries every field of its grammar (head: a full commit or none; moved: UTC RFC 3339; trash: an encoded ABSOLUTE destination, never
+  # a relative or a bare name; identity: device:inode; an optional source that must be gone too). An old line (old: `path= head=` and anything after, no
+  # moved=, trash= or identity=) is history. Either one only EXPLAINS A PATH THAT IS NOT THERE, for the record of its own item and exact path: the caller
+  # asks whether the path is gone (check_resource, path_ok) and a folder that stands there again is judged again, whichever line names it. Neither
+  # ever makes anything due. A line that fails its grammar explains nothing, so a record whose path is gone stays unresolved (unverifiable:).
+  local f="$box/removed.$1" l w s h t
+  local trash_re='^/([A-Za-z0-9._+@/-]|%[0-9A-Fa-f]{2})+$'   # an encoded absolute destination: the registry's path alphabet and percent escapes
   [ -s "$f" ] || return 1
   while IFS= read -r l; do
     case "$l" in "resource-removed: path=$2 head="*) ;; *) continue ;; esac
@@ -468,15 +468,16 @@ receipt_for() { # item path -> 0 when a resource-removed: line in a comment of t
         h="$(kv "$l" head)"
         [ "$h" = none ] || [[ "$h" =~ ^[0-9a-f]{40}$ ]] || continue
         [[ "$(kv "$l" moved)" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || continue
-        [ -n "$(kv "$l" trash)" ] || continue
+        t="$(kv "$l" trash)"
+        [[ "$t" =~ $trash_re ]] || continue
         [[ "$(kv "$l" identity)" =~ ^[0-9]+:[0-9]+$ ]] || continue
         s="$(kv "$l" source)"
         if [ -n "$s" ]; then s="$(dec "$s")"; { [ ! -e "$s" ] && [ ! -L "$s" ]; } || continue; fi
-        rcpt_kind=new ;;
-      *) rcpt_kind=old; return 0 ;;
+        return 0 ;;
+      *) return 0 ;;
     esac
   done < "$f"
-  [ -n "$rcpt_kind" ]
+  return 1
 }
 rec_item=''
 canon_path=''
@@ -616,6 +617,13 @@ nolazy_ok() { # -> 0 when the installed git honours GIT_NO_LAZY_FETCH (2.44 and 
   if [ "$maj" -gt 2 ] || { [ "$maj" = 2 ] && [ "$min" -ge 44 ]; }; then nolazy_state=yes; fi
   [ "$nolazy_state" = yes ]
 }
+lazy_safe() { # folder -> 0 when a read in the folder cannot fetch lazily: the installed git suppresses lazy fetches (2.44 and later), or no promisor setting stands in the folder's configuration
+  # One guard for the holder (git_evidence) and for each launcher child (role_clones): both are read in place. A failed question is no answer and holds.
+  local r
+  nolazy_ok && return 0
+  gx "$1" config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$' > /dev/null 2>&1; r=$?
+  [ "$r" = 1 ]
+}
 grafts_at() { # folder -> 0 when the repository of the folder has a graft file, or that cannot be told: the proof of ancestry is held (rule P)
   local g
   g="$(gx "$1" rev-parse --git-common-dir 2>/dev/null && printf x)" || return 0
@@ -730,7 +738,8 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
   find "$gd/sdg-runs" -mindepth 3 -maxdepth 3 -name clone -type d -print0 > "$box/rcs" 2>/dev/null || { rc_bad=1; return 0; }
   while IFS= read -r -d '' c; do
     if has_ctl "$c"; then rc_bad=1; continue; fi   # not an exact path (invariant E)
-    if layout_ok "$c" && root_ok "$c" "$c/.git"; then
+    # the older-Git guard of the holder covers each child too (lazy_safe): a promisor-configured child is not read at all, and the failed read holds the holder
+    if layout_ok "$c" && root_ok "$c" "$c/.git" && lazy_safe "$c"; then
       if gx "$c" status --porcelain=v1 -z > "$box/rcstatus" 2>/dev/null; then [ ! -s "$box/rcstatus" ] || rc_dirty=1; else rc_bad=1; fi
       if gx "$c" stash list --format=%H > "$box/rcstash" 2>/dev/null && d="$(gx "$c" for-each-ref --format='%(objectname)' refs/stash 2>/dev/null)"; then
         { [ ! -s "$box/rcstash" ] && [ -z "$d" ]; } || rc_stash=1   # any entry holds the holder: no per-entry proof for a role clone
@@ -775,9 +784,8 @@ git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own
   else
     root_ok "$c" '' || { ok=0; evr unverifiable:git; }
   fi
-  if [ "$ok" = 1 ] && ! nolazy_ok; then   # a git that cannot suppress lazy fetches must not read a repository whose reads could fetch (a promisor remote)
-    rg config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$' > /dev/null 2>&1; r=$?
-    [ "$r" = 1 ] || { ok=0; evr unverifiable:git; }
+  if [ "$ok" = 1 ] && ! lazy_safe "$c"; then   # a git that cannot suppress lazy fetches must not read a repository whose reads could fetch (a promisor remote)
+    ok=0; evr unverifiable:git
   fi
   if [ "$ok" = 1 ]; then
     # check 2: git status in the folder, under its own settings and the account's. Only exit 0 with an empty, captured standard output passes.
@@ -872,10 +880,9 @@ check_resource() { # one resource: line
   fi
   printf '%s\n' "$canon_path" >> "$box/seen"
   printf '#%s\t%s\n' "$item" "$path" >> "$box/acc"   # an accepted record (rule H): its item and its path as the record spells it
-  # rule M: a receipt of this item for this exact path explains a path that is not there; a folder that stands there again is judged again. An old
-  # history line hides the record as it always did.
+  # rule M: a receipt (or an old history line) of this item for this exact path explains a path that is not there, and nothing else. A folder that
+  # stands there again is judged again, whichever kind of line names it: the record is checked, and a keep of another item for it still stands.
   if receipt_for "$item" "$path"; then
-    if [ "$rcpt_kind" = old ]; then return 0; fi
     case "$kind" in
       stash) if git -C "$top" stash list --format=%H > "$box/stashes" 2>/dev/null && ! has_line "$box/stashes" "$path"; then return 0; fi ;;
       *) if [ ! -e "$path" ]; then return 0; fi ;;
@@ -892,8 +899,11 @@ check_resource() { # one resource: line
     add unverifiable:pulls
   elif [ "$scope" = release ]; then
     if ! pr_merged_release "$item"; then
-      if [ "$(issue_state "$item")" = closed ]; then has_disposition "$path" || add closed-unmerged
-      else add not-due; fi
+      case "$(issue_state "$item")" in   # an unavailable lifecycle answer is unverifiable for either scope (addendum 9, point 2), never not-due
+        closed) has_disposition "$path" || add closed-unmerged ;;
+        open) add not-due ;;
+        *) add unverifiable:issue ;;
+      esac
     fi
   elif ! pr_merged_item "$item"; then
     case "$(issue_state "$item")" in
@@ -967,6 +977,16 @@ scan_kind() { # dir -> clone (a plain clone of this checkout's repository), othe
     if same_repo "$1"; then echo clone; else echo other; fi
   else echo gitfile; fi
 }
+in_roots() { # path -> 0 when the path physically lies strictly inside a root of this run (the temporary directory or a --scan root), by device and inode (rule I)
+  # Decision 135, option A: in-folder Git belongs to the cleanup account's trust, which is the managed clones, their launcher children and the operator's own
+  # inventory roots. A link under a --scan root that leads out of every root is no entry of that root: nothing of its target is trusted, so no git runs there.
+  local n r
+  n="$(norm "$1")" || return 1
+  while IFS= read -r r; do
+    [ -n "$r" ] && [ "$r" != / ] && under "$n" "$r" strict && return 0
+  done < "$box/roots"
+  return 1
+}
 report_unrecorded() { # path kind(worktree|clone|directory) [reason of a directory whose .git is no plain clone's]
   has_ctl "$1" && { note "unrecorded path with a control character: $(printf '%s' "$1" | tr -c ' -~' '?')"; return 0; }
   local n reasons=none gd; n="$(norm "$1")" || n="$1"
@@ -1001,7 +1021,10 @@ if [ "$log_failed" = 0 ]; then
         else echo "role-resources.sh: unrecorded directory with a control character: $(printf '%s' "$sub" | tr -c ' -~' '?')" >&2; fi
       else
         case "$k" in
-          clone) report_unrecorded "$sub" clone ;;
+          clone)
+            # a matching clone is read in place only when it lies inside a root of this run; a link that leads out of the roots gets its filesystem and
+            # process evidence and unverifiable:git (the origin read in scan_kind is data only; no git runs in the target)
+            if in_roots "$sub"; then report_unrecorded "$sub" clone; else report_unrecorded "$sub" directory unverifiable:git; fi ;;
           other) ;;   # another project's checkout stays unlisted
           gitfile) report_unrecorded "$sub" directory unverifiable:git ;;
           *) report_unrecorded "$sub" directory ;;

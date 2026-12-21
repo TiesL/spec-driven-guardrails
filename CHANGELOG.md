@@ -56,8 +56,10 @@ point.
   resources"): `/usr/bin/trash -s -v` on the folder, success proved by exit 0,
   the source gone and the same device and inode at the destination, a keep
   otherwise, and a receipt `resource-removed: path= head= moved= trash=
-  identity=` that explains a missing path of its own item and exact path only
-  (a folder that stands again is judged again). The report's other rules stay:
+  identity=` (`trash=` an encoded absolute destination) that explains a missing
+  path of its own item and exact path only (a folder that stands again is
+  judged again, whichever line names it, an old history line included). The
+  report's other rules stay:
   a commit that any ref of a clone holds counts as work, except a copy of what
   origin has (a linked worktree counts `HEAD` and `refs/heads/*`); two paths
   are one directory when their device and inode agree, and a directory that any
