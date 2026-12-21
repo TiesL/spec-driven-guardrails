@@ -445,7 +445,7 @@ check_branch_creation() {
 # different.
 merge_repository_identity() {
   python3 - "$workdir" "$1" "${GH_HOST:-github.com}" <<'PY'
-import re, subprocess, sys
+import os, re, subprocess, sys
 
 # #1091 (A115): one parser for the origin and the selector.
 HOST = r"[a-z0-9]+(?:[.-][a-z0-9]+)*"
@@ -453,8 +453,11 @@ SCHEMES = ("ssh", "git", "git+ssh", "git+https")
 
 
 def config(*args):
+    # GIT_CONFIG redirects config queries alone. Read the effective repository config.
+    env = os.environ.copy()
+    env.pop("GIT_CONFIG", None)
     return subprocess.run(["git", "-C", sys.argv[1], "config", *args],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=env)
 
 
 def canonical_host(host):
@@ -856,7 +859,8 @@ check_up_to_date_guard() {
 release_reset() {
   merge_methods=""
   merge_auto=0
-  merge_disable_auto=0
+  merge_cancel=none
+  merge_method_value=0
   merge_expected_head_given=0
   merge_expected_head=""
   release_state=""
@@ -889,8 +893,11 @@ read_merge_command() {
       --squash) add_merge_method squash ;;
       --rebase) add_merge_method rebase ;;
       --merge) add_merge_method merge ;;
+      --squash=*|--rebase=*|--merge=*) merge_method_value=1 ;;
       --auto|--auto=*) merge_auto=1 ;;
-      --disable-auto) merge_disable_auto=1 ;;
+      --disable-auto)
+        if [ "$merge_cancel" = none ]; then merge_cancel=bare; else merge_cancel=unsupported; fi ;;
+      --disable-auto=*) merge_cancel=unsupported ;;
       --author-email|--body|--body-file|--subject|--repo|--match-head-commit|\
       --author-email=*|--body=*|--body-file=*|--subject=*|--repo=*|--match-head-commit=*)
         flag="${arg%%=*}"
@@ -917,13 +924,15 @@ read_merge_command() {
           letter="${rest:0:1}"
           rest="${rest:1}"
           case "$letter" in
-            s|r|m|d)
-              case "$rest" in =*) break ;; esac
+            s|r|m)
+              case "$rest" in =*) merge_method_value=1; break ;; esac
               case "$letter" in
                 s) add_merge_method squash ;;
                 r) add_merge_method rebase ;;
                 m) add_merge_method merge ;;
               esac ;;
+            d)
+              case "$rest" in =*) break ;; esac ;;
             A|b|F|t|R)
               if [ -n "$rest" ]; then
                 value="${rest#=}"
@@ -995,7 +1004,10 @@ release_tip() {
 release_rule_begin() {
   local target="$1"
 
-  [ "$merge_disable_auto" -eq 0 ] || return 0
+  if [ "$merge_cancel" = bare ] && [ -z "$merge_methods" ] &&
+     [ "$merge_method_value" -eq 0 ] && [ "$merge_auto" -eq 0 ]; then
+    return 0
+  fi
   [ "$(merge_repository_identity github.com/TiesL/spec-driven-guardrails 2>/dev/null)" = \
     "github.com/tiesl/spec-driven-guardrails" ] || return 0
   # Ask once under the effective selector. Explicit repo options have
@@ -1021,7 +1033,8 @@ release_rule_begin() {
   fi
 
   if [ -n "$unknown" ]; then
-    if [ "$merge_methods" = "merge" ] && [ "$merge_auto" -eq 0 ]; then
+    if [ "$merge_methods" = "merge" ] && [ "$merge_auto" -eq 0 ] &&
+       [ "$merge_cancel" = none ]; then
       return 0
     fi
     refuse_release "gh pr merge whose base branch could not be established (blocked release.base-unknown)" \
@@ -1056,6 +1069,13 @@ release_rule_judge() {
 "PR #$n targets '$base'. With --auto the merge runs later, on commits
        this guard has not seen. Wait until the checks are green
        (wait-for-ci.sh $n), then merge without --auto."
+  fi
+
+  if [ "$merge_cancel" != none ]; then
+    refuse_release "gh pr merge into a release branch with unsupported cancellation flags (blocked release.cancel)" \
+"PR #$n targets '$base'. To cancel auto-merge, use one plain
+       --disable-auto without a merge method or --auto. To merge, remove
+       all --disable-auto flags and name one plain merge method."
   fi
 
   local named=""
