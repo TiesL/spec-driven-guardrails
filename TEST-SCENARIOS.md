@@ -2450,6 +2450,11 @@ something new is being added.
   passes after a clear, and fails naming `GIT_INDEX_FILE` when it is set
 - And: no hook, `lib/` file, `test/lib.sh`, `test/run.sh` or `check`
   other than `lib/git-env.sh` holds a second copy of the list
+- And: the sole sentinel exception is the exact D150 `release_git`
+  subshell quoted in A113 D22, occurring once in `hooks/git-guardrails`;
+  only its `unset GIT_CONFIG GIT_SHALLOW_FILE` line is excluded from the
+  duplicate-list scan. The rest of the hook and every other scanned file
+  retain the original sentinel prohibition.
 
 ### S169 — ci-commit-check is pending only for projects with a check, and is never auto-seeded
 **Covers:** F2, F17
@@ -19534,9 +19539,9 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 
 ### S1210 — only one bare cancellation without method or auto intent exempts a known release merge (#1052 AC1, AC4, AC5; A113 D21; D158; finding `release-cancel-flag-can-mask-merge`)
 **Covers:** F93
-- Given: G1, green existing gates and a known release base; the offline parser evidence motivates the ambiguous inputs without executing any merge. No valued-method classification is asserted (card 159 undecided), and D107's exact new message wording is unpinned.
+- Given: G1, green existing gates and a known release base; the offline parser evidence motivates the ambiguous inputs without executing any merge. No valued-method classification is asserted (D159: option B, no valued-method restriction, no S1212/S1213); the `release.cancel` wording is the text D160 confirmed in A113 D21's hook delta.
 - When: both hook modes judge cancellation mixed with squash, rebase or merge (including short methods), explicit true/false cancellation values, repeated bare/valued cancellation settings in both orders, and mixtures with bare/valued auto settings. Separate controls judge one bare cancellation, cancellation text owned by body/subject operands or following `--`, plain merge and a behind-base PR. Preflight receives every unsupported cancellation form.
-- Then: known release ambiguity refuses with exit 2, empty stdout and `release.cancel`; any auto spelling retains `release.auto` priority, while the existing up-to-date refusal remains first for a behind-base PR. Refusals read the canonical PR base once before tip, review or CI-verifier calls. One bare cancellation retains the reference status, separate streams, calls and verifier calls with no release reads. Operand/terminator text does not cancel G1's ancestry refusal; plain merge passes. Preflight rejects cancellation syntax with its existing usage, exit 2 and no guard/Git/gh/verifier calls. Exact new refusal wording is not an oracle.
+- Then: known release ambiguity refuses with exit 2, empty stdout and `release.cancel`; any auto spelling retains `release.auto` priority, while the existing up-to-date refusal remains first for a behind-base PR. Refusals read the canonical PR base once before tip, review or CI-verifier calls. One bare cancellation retains the reference status, separate streams, calls and verifier calls with no release reads. Operand/terminator text does not cancel G1's ancestry refusal; plain merge passes. Preflight rejects cancellation syntax with its existing usage, exit 2 and no guard/Git/gh/verifier calls. Each `release.cancel` refusal carries the D160-confirmed wording: the header `with unsupported cancellation flags`, the PR and base, `To cancel auto-merge, use one plain --disable-auto without a merge method or --auto.` and `To merge, remove all --disable-auto flags and name one plain merge method.`; a `release.auto` refusal does not name `release.cancel`.
 - Red-before-green: red at QA's committed head because a bare cancellation remains sticky and bypasses judgment on a mixed/repeated command; bare cancellation, operand ownership, plain merge, preflight usage and up-to-date priority controls pass. Exact command, exit and first failing line are recorded in the round 5 Test report.
 - Seam: Hook Seam (both modes and numbered preflight usage), recorded `gh` Seam and real Git; case `test/cases/s1210_release_cancellation_known_release.sh`.
 
@@ -19544,6 +19549,6 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 **Covers:** F93
 - Given: G1 and green existing gates, with independent fake REST states for a known `main` base, a failing base lookup and an unreadable base/head answer.
 - When: both hook modes judge the S1210 mixed, valued and repeated cancellation forms, auto mixtures, and explicit plain `--merge` beside bare or valued cancellation. Separate controls judge genuine bare cancellation and ordinary plain merge against each base state.
-- Then: every ambiguous cancellation on an unavailable/unreadable base refuses with exit 2, empty stdout and `release.base-unknown`, including beside a plain merge option, after exactly the one canonical PR lookup and before later gates/verifier calls. On a known non-release base the mixed cancellation forms retain the reference status and separate streams without release output or tip lookups. Bare cancellation retains reference streams/calls without release reads, and ordinary plain merge retains the established unknown-base exception. No valued-method classification or exact new refusal wording is asserted.
+- Then: every ambiguous cancellation on an unavailable/unreadable base refuses with exit 2, empty stdout and `release.base-unknown`, including beside a plain merge option, after exactly the one canonical PR lookup and before later gates/verifier calls. On a known non-release base the mixed cancellation forms retain the reference status and separate streams without release output or tip lookups. Bare cancellation retains reference streams/calls without release reads, and ordinary plain merge retains the established unknown-base exception. No valued-method classification is asserted (D159: option B).
 - Red-before-green: red at QA's committed head because cancellation bypasses the unknown-base refusal, including plain merge combinations; known non-release, genuine cancellation and plain-merge controls pass. Exact command, exit and first failing line are recorded in the round 5 Test report.
 - Seam: Hook Seam (both modes), recorded `gh` Seam and real Git; case `test/cases/s1211_release_cancellation_unknown_base.sh`.
