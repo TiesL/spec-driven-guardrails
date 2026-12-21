@@ -63,6 +63,27 @@ session), so the stub's group lead starts no process; otherwise the arms report 
        `exit-sweep-left count=1`. The sweep still ends the orphan.
 Without the stub reaching its end, its own read succeeding, a faulted sweep read, or (t11)'s orphan listed as running
 at the sweep's first read, these arms report a setup problem.
+
+s1197 (#1109, A117; note 2 D1 rule 3 read as "had exited at its snapshot"): the same frame, for a session B of the
+Runner that A's end meets between its table read and its read of the Runner's children. Session A's child forks
+nothing, exits, and its pipes reach end of file, so A's end is "closed" and may wait. `ADP._snapshot` is wrapped again
+(seam.md section 7.1.5): on A's first read the wrapper acts, in A's own thread, so that no sleep places the race.
+  (l1) AC1: the wrapper takes the real read, so the table is A's own, then starts B (a child that forks nothing and
+       runs until its go file) and returns once B's `on_start` was called. A's `Runner.run` returns within LATE_BOUND
+       s of that, while B's child still runs; B's go file is written only after A returned.
+  (l2) AC2: as (l1), and the wrapper also lets B's child exit and waits until it is a zombie, B's `Runner.run` held in
+       `on_start`. A returns within LATE_BOUND s while B's end is held. Neither child forks anything, so A's end
+       finds nothing of its own to end; A and B then both count 0 processes.
+  (l3) AC3: B (an orphan holds its pipes) starts first, its child exits and the test reaps it itself (`os.waitpid`),
+       so the table does not list it; B's end is held. A's end runs on that table: A does not return before B's end
+       could run (B's end is held ORDER_HOLD s), and B's own end counts the orphan (B 1, A 0). Green on main.
+  (l4) AC6: the wrapper starts B (an orphan holds its pipes), lets B's child exit and waits until it is a zombie, all
+       before the real read, B's end held; the table then lists B's child as a zombie. A does not return before B's
+       end could run, and B's own end counts the orphan. Green on main.
+AC5: each arm reports a setup problem, never a pass, when the race was not placed as its case says: A's end was not
+closed, the wrapper was not reached by A's thread, B was not started or not among the Runner's children when the
+wrapper returned, B's pid was in the table ((l1), (l2), (l3)), B's child did not run (l1) or exit ((l2), (l4)), was
+still listed or not reaped (l3), was not listed as a zombie (l4), or B's orphan was missing ((l3), (l4)).
 """
 
 import contextlib
@@ -733,9 +754,399 @@ def ends_ordered(R, base, bound):
                "(processes.ended %s %s, %s %s; expected 1 and 0)" % (arm, q, q, q, got.get(q), p, got.get(p)))
 
 
+# --------------------------------------------- #1109, A117: a child launched after the snapshot, (l1)-(l4)
+
+LATE_BOUND = 5.0     # (l1), (l2): A's Runner.run returns within this long of B's placement (well under DRAIN_SECONDS)
+PLACE_WAIT = 10.0    # the longest the wrapper waits for one step of B's placement: its start, its orphan, its exit
+PLACE_TOTAL = 4 * PLACE_WAIT   # the longest a test thread waits for the wrapper to finish placing B
+
+# What an arm needs the wrapper (or the test) to have seen before its assertion can decide anything (AC5). A fact the
+# arm needs and did not see is a setup problem, never a pass.
+NEED = {
+    "reached": "A's end never read the process table, so the wrapper was not reached by A's thread",
+    "a_closed": "A's end was not closed: A's child was not in the Runner's end-of-file set at A's first table read",
+    "b_started": "B's Runner.run did not call on_start, so B's child did not start",
+    "b_active": "B was not among the Runner's children (`active`) when the wrapper returned",
+    "b_unlisted": "B's pid was in the table A's end decides from",
+    "b_not_eof": "B was in the Runner's end-of-file set when the wrapper returned",
+    "b_running": "B's child did not run when the wrapper returned",
+    "b_zombie": "B's child did not exit and stay a zombie (its Runner.run held in on_start)",
+    "b_zombie_listed": "the table A's end decides from did not list B's child as a zombie",
+    "b_reaped": "B's child was not reaped by the test, or the real table still listed it",
+    "b_orphan": "B's orphan wrote no pid file, or did not run",
+}
+
+
+def write_go(session):
+    with open(session.gofile, "w") as stream:
+        stream.write("go\n")
+
+
+class LateSession(EndSession):
+    """An EndSession whose thread runs `on_return(session)` when its Runner.run has returned."""
+
+    def __init__(self, base, tag, mode):
+        EndSession.__init__(self, base, tag, mode)
+        self.on_return = None
+        self.after = {}
+
+    def start(self, R, runner, snaps, strays):
+        self.attempt = R.ADP.Attempt()
+
+        def go():
+            try:
+                runner.run(self.argv, self.env, self.dir, b"", 60, self.attempt, on_start=self.on_start)
+            except Exception as exc:  # reported by the arm
+                self.raised = exc
+            self.returned = time.monotonic()
+            if self.on_return is not None:
+                try:
+                    self.on_return(self)
+                except Exception as exc:  # reported by the arm
+                    self.after["raised"] = exc
+
+        self.thread = threading.Thread(target=go, name=self.tag, daemon=True)
+        self.thread.start()
+
+
+class LateSnapshots(Snapshots):
+    """The seam of (l1)-(l4) (A117 D5, seam.md section 7.1.5): `Snapshots`, plus one act on the first read made in
+    session A's thread, which is A's end taking its snapshot (A's child leaves no stray, so its end reads once).
+    `mode` "after": the real read is taken first, so the table is A's own; B is then started, and the read returns
+    once B's `on_start` was called (at most PLACE_WAIT s), so B is among the Runner's children and in no table A has;
+    with `exit_b`, B's child is also let exit and waited for until it is a zombie, B's Runner.run held. `mode`
+    "before": B is started first, its orphan read and its child let exit until it is a zombie, B's Runner.run held;
+    the real read then lists B's child as a zombie. `mode` None: the wrapper only observes. What it saw is in `facts`;
+    `placed_at` is the time it returned."""
+
+    def __init__(self, arm, mode, exit_b):
+        Snapshots.__init__(self, arm.R.ADP, [s.tag for s in arm.sessions], False)
+        self.arm, self.mode, self.exit_b = arm, mode, exit_b
+        self.reads = 0
+        self.facts = {}
+        self.placed_at = None
+
+    def __call__(self, *args, **kwargs):
+        if threading.current_thread().name != self.arm.A.tag:
+            return Snapshots.__call__(self, *args, **kwargs)
+        self.reads += 1
+        if self.reads > 1:
+            return Snapshots.__call__(self, *args, **kwargs)
+        try:
+            return self.first(*args, **kwargs)
+        finally:
+            self.placed_at = time.monotonic()
+
+    def start_b(self):
+        arm = self.arm
+        arm.B.start(arm.R, arm.runner, self, arm.strays)
+        self.facts["b_started"] = wait_for(lambda: arm.B.child is not None, PLACE_WAIT)
+
+    def exit_b_child(self):
+        B = self.arm.B
+        with open(B.gofile, "w") as stream:
+            stream.write("go\n")
+        self.facts["b_zombie"] = wait_for(lambda: zombie(B.child), PLACE_WAIT)
+
+    def first(self, *args, **kwargs):
+        arm, facts, runner, B = self.arm, self.facts, self.arm.runner, self.arm.B
+        facts["reached"] = True
+        with runner.ends:
+            facts["a_closed"] = any(p.pid == arm.A.child for p in runner.eof)
+        if self.mode == "before":
+            self.start_b()
+            if facts["b_started"]:
+                facts["b_orphan"] = B.read_orphan(PLACE_WAIT) and (B.orphan is None or alive(B.orphan))
+                self.exit_b_child()
+        table = Snapshots.__call__(self, *args, **kwargs)
+        if self.mode == "after":
+            self.start_b()
+            if self.exit_b and facts["b_started"]:
+                self.exit_b_child()
+        if self.mode is None:
+            facts["b_started"] = B.child is not None
+        pid = B.child
+        # Read without the start lock: a runner that held it across its own table read (A117 D3, rejected) would
+        # deadlock this thread, and B could not have started either, which the facts below report.
+        facts["b_active"] = pid is not None and any(p.pid == pid for p in list(runner.active))
+        with runner.ends:
+            facts["b_not_eof"] = not any(p.pid == pid for p in runner.eof)
+        entry = table.get(pid) if pid is not None else None
+        facts["b_unlisted"] = pid is not None and entry is None
+        facts["b_zombie_listed"] = bool(entry) and bool(entry[2])
+        facts["b_running"] = pid is not None and alive(pid)
+        return table
+
+
+class LateArm(object):
+    """The frame of one (l1)-(l4) arm: session A (a child that forks nothing, "none") and session B of one Runner,
+    the wrapped table read, the bounded waits and the cleanup. A is started at once; B is started by the wrapper,
+    or at once when `place` is None. `hold_b`: B's Runner.run stays in `on_start` until the test releases it."""
+
+    def __init__(self, R, base, arm, b_mode, hold_b, place, exit_b=False):
+        self.R, self.arm = R, arm
+        tag = arm.strip("()")
+        self.A = LateSession(base, tag + "a", "none")
+        self.B = LateSession(base, tag + "b", b_mode)
+        self.sessions = [self.A, self.B]
+        self.runner = R.ADP.Runner()
+        self.snaps = LateSnapshots(self, place, exit_b)
+        if not hold_b:
+            self.B.release.set()
+
+    def strays(self):
+        return [s.orphan for s in self.sessions if s.orphan]
+
+    def __enter__(self):
+        teardown()
+        self.snaps.__enter__()
+        self.A.start(self.R, self.runner, self.snaps, self.strays)
+        if self.snaps.mode is None:
+            self.B.start(self.R, self.runner, self.snaps, self.strays)
+        return self
+
+    def __exit__(self, *_exc):
+        # Whatever the arm did, no child waits for a go file and no Runner.run stays held.
+        for s in self.sessions:
+            s.release.set()
+            if not os.path.exists(s.gofile):
+                write_go(s)
+        for s in self.sessions:
+            if s.thread is not None:
+                s.thread.join(D1_JOIN)
+        self.snaps.__exit__()
+        teardown()
+        wait_for(lambda: not [p for p in self.strays() if alive(p)], 3)
+        return False
+
+    def release_a(self):
+        """A's child started and exited (a zombie, A's Runner.run held in on_start); then A is released, so its end runs."""
+        A = self.A
+        if not (wait_for(lambda: A.child is not None, 10) and A.exit_child()):
+            problem("setup %s: session A's child did not start, or did not exit within 10 s of its go file" % self.arm)
+            return False
+        A.release.set()
+        return True
+
+    def wait_placed(self):
+        """Waits, bounded, until the wrapper returned or A's Runner.run did."""
+        return wait_for(lambda: self.snaps.placed_at is not None or self.A.returned is not None, PLACE_TOTAL)
+
+    def setup_problem(self, need):
+        """AC5: a setup problem, never a pass, naming each fact the arm needs and did not see. True when there is one."""
+        facts = self.snaps.facts
+        lost = [k for k in need if not facts.get(k)]
+        if "b_started" in lost:  # B never started: the facts about B's child and its place follow from that alone
+            lost = [k for k in lost if k not in ("b_active", "b_unlisted", "b_not_eof", "b_running", "b_zombie",
+                                                 "b_zombie_listed", "b_orphan")]
+        missing = [NEED[k] for k in lost]
+        if missing:
+            problem("setup %s: the race was not placed as the case says, so the arm decides nothing: %s (facts seen: %s)"
+                    % (self.arm, "; ".join(missing), ", ".join("%s=%s" % kv for kv in sorted(facts.items())) or "none"))
+        return bool(missing)
+
+    def join(self, session):
+        session.thread.join(D1_JOIN)
+        if session.thread.is_alive():
+            problem("#1109 %s: Runner.run of session %s had not returned %d s after its release" % (self.arm, session.tag, D1_JOIN))
+            return False
+        if session.raised is not None:
+            problem("#1109 %s: Runner.run of session %s raised %s" % (self.arm, session.tag, type(session.raised).__name__))
+            return False
+        if session.after.get("raised") is not None:
+            problem("setup %s: the test's own hook in session %s raised %s" % (self.arm, session.tag, type(session.after["raised"]).__name__))
+            return False
+        return True
+
+    def counts(self):
+        return dict((s.tag, s.ended()) for s in self.sessions)
+
+
+def late_seam(R, arm):
+    """The seams of (l1)-(l4): `ADP._snapshot`, and a numeric `ADP.DRAIN_SECONDS` well above the bounds the arms use."""
+    if not snapshot_seam(R, arm):
+        return False
+    drain = getattr(R.ADP, "DRAIN_SECONDS", None)
+    if not isinstance(drain, (int, float)) or drain <= LATE_BOUND + 2 or drain <= ORDER_HOLD + 2:
+        problem("setup %s: the runner has no numeric ADP.DRAIN_SECONDS above %.0f s, so a wait for B could not be told "
+                "from a prompt return (DRAIN_SECONDS: %r)" % (arm, max(LATE_BOUND, ORDER_HOLD) + 2, drain))
+        return False
+    return True
+
+
+def late_wait(A, placed_at):
+    """(l1), (l2): waits at most LATE_BOUND s after the placement for A's Runner.run to return. Returns whether it did."""
+    wait_for(lambda: A.returned is not None, max(0.0, LATE_BOUND - (time.monotonic() - placed_at)))
+    return A.returned is not None and A.returned - placed_at <= LATE_BOUND
+
+
+def late_started(e):
+    """A released and the wrapper done (or A returned); a setup problem, never a pass, when A's end placed nothing."""
+    if not e.release_a():
+        return False
+    if not e.wait_placed():
+        problem("setup %s: A's end took no table read within %d s, so no session B was placed" % (e.arm, PLACE_TOTAL))
+        return False
+    return True
+
+
+def late_running(R, base):
+    """(l1) #1109 AC1: B starts after A's end took its table and before it read the Runner's children, and B's child
+    runs until A's Runner.run has returned. A returns within LATE_BOUND s of that. Red on 9cd382b: A waits for B."""
+    arm = "(l1)"
+    if not late_seam(R, arm):
+        return
+    with LateArm(R, base, arm, "none", False, "after") as e:
+        A, B = e.A, e.B
+        A.on_return = lambda s: s.after.update(b_ran=bool(B.child) and alive(B.child))
+        if not late_started(e):
+            return
+        if e.setup_problem(("reached", "a_closed", "b_started", "b_active", "b_unlisted", "b_not_eof", "b_running")):
+            return
+        placed_at = e.snaps.placed_at
+        in_time = late_wait(A, placed_at)
+        if in_time:
+            A.thread.join(5)
+            if not A.after.get("b_ran"):
+                problem("setup %s: B's child no longer ran when A's Runner.run returned, so A's return proves nothing "
+                        "about a wait for it" % arm)
+                return
+        write_go(B)  # only now, after A returned or its bound passed, B's child may exit
+        if not (e.join(A) and e.join(B)):
+            return
+        expect(in_time,
+               "#1109 AC1 %s: Runner.run of session A had not returned %.0f s after session B was started between A's "
+               "end's table read and its read of the Runner's children, while B's child still ran: A's end waited for "
+               "a child that did not exist at its snapshot (it returned %.1f s after the placement, once B's go file "
+               "was written; DRAIN_SECONDS %s)" % (arm, LATE_BOUND, A.returned - placed_at, R.ADP.DRAIN_SECONDS))
+
+
+def late_exited(R, base):
+    """(l2) #1109 AC2: as (l1), and B's child has exited with B's end held. A returns within LATE_BOUND s, while B's
+    end is held, and neither A nor B counts a process (no child forks anything). Red on 9cd382b."""
+    arm = "(l2)"
+    if not late_seam(R, arm):
+        return
+    with LateArm(R, base, arm, "none", True, "after", exit_b=True) as e:
+        A, B = e.A, e.B
+        A.on_return = lambda s: s.after.update(b_held=B.returned is None and not B.release.is_set())
+        if not late_started(e):
+            return
+        if e.setup_problem(("reached", "a_closed", "b_started", "b_active", "b_unlisted", "b_not_eof", "b_zombie")):
+            return
+        placed_at = e.snaps.placed_at
+        in_time = late_wait(A, placed_at)
+        if in_time:
+            A.thread.join(5)
+            if not A.after.get("b_held"):
+                problem("setup %s: B's end was not held when A's Runner.run returned, so A's return proves nothing "
+                        "about a wait for it" % arm)
+                return
+        B.release.set()  # only now B's end runs
+        if not (e.join(A) and e.join(B)):
+            return
+        expect(in_time,
+               "#1109 AC2 %s: Runner.run of session A had not returned %.0f s after session B was started between A's "
+               "end's table read and its read of the Runner's children, with B's child exited and B's end held: A's "
+               "end waited for a child that did not exist at its snapshot (it returned %.1f s after the placement, "
+               "once B's end was released; DRAIN_SECONDS %s)" % (arm, LATE_BOUND, A.returned - placed_at, R.ADP.DRAIN_SECONDS))
+        got = e.counts()
+        expect(got == {A.tag: 0, B.tag: 0},
+               "#1109 AC2 %s: processes.ended is not 0 for both sessions (%s), though neither child forked anything: "
+               "B's end must end B's own tree and count what it ends, as without A"
+               % (arm, ", ".join("%s %s" % kv for kv in sorted(got.items()))))
+
+
+def late_hold(A, B):
+    """(l3), (l4): B's end stays held ORDER_HOLD s after A's end could run, or until A's Runner.run returned. Returns
+    whether A returned in that time (it must not), and releases B."""
+    early = wait_for(lambda: A.returned is not None, ORDER_HOLD)
+    B.release.set()
+    return early
+
+
+def late_known(R, base):
+    """(l3) #1109 AC3, preservation: B's child exited and was reaped before A's end took its table, so the table does
+    not list it, and B's orphan holds B's pipes; B's end is held. A does not return before B's end could run. Green
+    on 9cd382b; red for a fix that reads every unlisted child as not exited."""
+    arm = "(l3)"
+    if not late_seam(R, arm):
+        return
+    with LateArm(R, base, arm, "held", True, None) as e:
+        A, B = e.A, e.B
+        if not (wait_for(lambda: A.child is not None and B.child is not None, 10) and B.read_orphan(10)):
+            problem("setup %s: a child never started or B's orphan wrote no pid file (A %s, B %s, orphan %s)"
+                    % (arm, A.child, B.child, B.orphan))
+            return
+        e.snaps.facts["b_orphan"] = alive(B.orphan)
+        if not (B.exit_child() and A.exit_child()):
+            problem("setup %s: a child did not exit within 10 s of its go file" % arm)
+            return
+        try:
+            reaped = os.waitpid(B.child, 0)[0] == B.child  # the test is B's parent: ps no longer lists it, as after poll()
+        except OSError:
+            reaped = False
+        e.snaps.facts["b_reaped"] = reaped and B.child not in e.snaps.real()
+        released = time.monotonic()
+        A.release.set()
+        if not e.wait_placed():
+            problem("setup %s: A's end took no table read within %d s" % (arm, PLACE_TOTAL))
+            return
+        if e.setup_problem(("reached", "a_closed", "b_started", "b_active", "b_unlisted", "b_not_eof", "b_reaped",
+                            "b_orphan")):
+            return
+        early = late_hold(A, B)
+        if not (e.join(A) and e.join(B)):
+            return
+        expect(not early,
+               "#1109 AC3 %s: Runner.run of session A returned %.1f s after its release, before session B's end could run "
+               "(B's end was held %.0f s): A's end did not wait for B, whose child had exited and been reaped before A's "
+               "snapshot, so `ps` did not list it, while B's orphan held its pipes" % (arm, A.returned - released, ORDER_HOLD))
+        got = e.counts()
+        expect(early or got == {A.tag: 0, B.tag: 1},
+               "#1109 AC3 %s: the orphan that held session B's pipes was not counted by B's own end alone (processes.ended "
+               "%s; expected A 0, B 1)" % (arm, ", ".join("%s %s" % kv for kv in sorted(got.items()))))
+
+
+def late_zombie(R, base):
+    """(l4) #1109 AC6, preservation: B starts after A's end began its decision and before `ps` reads the table, and B's
+    child has exited and is a zombie in that table, with B's orphan holding B's pipes and B's end held. A does not
+    return before B's end could run. Green on 9cd382b; red for a fix that reads the Runner's children only before the
+    snapshot."""
+    arm = "(l4)"
+    if not late_seam(R, arm):
+        return
+    with LateArm(R, base, arm, "held", True, "before") as e:
+        A, B = e.A, e.B
+        if not late_started(e):
+            return
+        if e.setup_problem(("reached", "a_closed", "b_started", "b_active", "b_not_eof", "b_orphan", "b_zombie",
+                            "b_zombie_listed")):
+            return
+        released = e.snaps.placed_at
+        early = late_hold(A, B)
+        if not (e.join(A) and e.join(B)):
+            return
+        expect(not early,
+               "#1109 AC6 %s: Runner.run of session A returned %.1f s after B was placed, before session B's end could run "
+               "(B's end was held %.0f s): A's end did not wait for B, which started before `ps` read the table and whose "
+               "child was a zombie in it, while B's orphan held its pipes" % (arm, A.returned - released, ORDER_HOLD))
+        got = e.counts()
+        expect(early or got == {A.tag: 0, B.tag: 1},
+               "#1109 AC6 %s: the orphan that held session B's pipes was not counted by B's own end alone (processes.ended "
+               "%s; expected A 0, B 1)" % (arm, ", ".join("%s %s" % kv for kv in sorted(got.items()))))
+
+
+def s1197(R, base):
+    late_running(R, base)
+    late_exited(R, base)
+    late_known(R, base)
+    late_zombie(R, base)
+
+
 # --------------------------------------------- note 3 E2: the exit sweep reports, (t10) and (t11)
 
-SWEEP_STATUS = 6     # the stub operation's own status; no code of the runner's (seam.md section 2) uses it
+SWEEP_STATUS = 6    # the stub operation's own status; no code of the runner's (seam.md section 2) uses it
 ORPHAN = r'''
 import json, os, sys, time
 if os.fork() == 0:
@@ -931,7 +1342,7 @@ def s1151(R, base):
     sweep_left(R, base)
 
 
-PARTS = {"s1151": s1151}
+PARTS = {"s1151": s1151, "s1197": s1197}
 
 
 def teardown():
@@ -947,7 +1358,7 @@ def teardown():
 
 def main(argv):
     if len(argv) != 3 or argv[1] not in PARTS:
-        sys.stderr.write("usage: runner_tree_1096.py <s1151> RUNNER\n")
+        sys.stderr.write("usage: runner_tree_1096.py <s1151|s1197> RUNNER\n")
         return 2
     SID[0] = argv[1].upper()
     # B5: lead an own process group before any child starts, so the Runner's strays are only this harness's.
