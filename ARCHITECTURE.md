@@ -35941,6 +35941,171 @@ explicit. It contradicts or narrows none of AC1–AC16. A known missing keep, un
 move that leaves required storage behind falls outside the accepted odd-Git risk. Existing scenario
 IDs cover all six findings.
 
+### A108 addendum 10 — Move recorded folders to Trash when their PR and session use end (#1065, Decision 143)
+
+**Planning, 2026-12-21.** Decision 143 governs this append-only redesign at
+`35239800b4ba3d55d8df3ff93411b0c0a40c8679`. The two due facts for a valid recorded
+folder are its owning PR **merged or closed on GitHub** and **no session working in
+the folder or a descendant**, according to the current session list. A due folder
+can contain uncommitted and local-only work. The intact move and a week's retention
+provide recovery. [Decision 143](https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-7669285545)
+· [Amended ACs and F89/F90 handoff](https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-7912123319)
+
+#### Reporter
+
+- Keep `role-resources.sh` as the read-only evidence Module. Keep its issue arguments,
+  `--session`, `--scan`, verdict lines and exit convention. Continue reading the
+  authenticated account's Pipeline log comments in the reporting checkout's verified
+  GitHub repository (G and the repository part of R). Keep the existing record format,
+  registration before first use, one writer per comment, and a separate append-only
+  cleanup comment. Creator session, agent and recorded head are provenance.
+- Resolve each registration to one owning PR using the repository-qualified GitHub
+  head ref. Reuse the anchored `feature/<item>-` and `fix/<item>-` conventions for
+  item PRs and `release/<epic>-` for resources serving a release as a whole. Read the
+  PR's number, state and, on a merge, its merge commit from GitHub. Open, missing,
+  ambiguous and unavailable PR answers give distinct keeps. Issue closure and a
+  deleted WIP ref supply no PR state. Register resources created for a child under
+  that item, regardless of PR base. For a legacy child clone recorded under the
+  epic, use the child association if the authenticated registration establishes
+  it. Keep an unresolved association for correction. A shared release resource
+  follows its own release PR. Each applicable registration must qualify before
+  the folder can move.
+- The outside caller supplies a fresh session list via `--sessions <file>`, one
+  absolute working directory per line from a successful session-list read covering
+  the folders in scope. Use a readable empty file for a successful empty list.
+  An omitted, failed or malformed list gives `unverifiable:sessions`. Validate the
+  captured paths before shell conversion can drop bytes. Match the folder or any
+  descendant by physical path and identity, including aliases and case folding.
+  That match gives `active:session`, also when the session works there on a next item.
+  Failure to resolve relevant working-directory evidence gives an unavailable
+  answer. The caller obtains the list again for each action recheck. This input is
+  the session-list Seam for the existing reporter and `rr_cleaner` fixture Adapter.
+- Keep exact path and allowed-root validation, the protected checkout/worktrees
+  and self keep, and I/H's identity and conflicting or unread record handling.
+  Keep Rule O's no-`due` result for an incomplete authority or evidence read.
+  A known open PR, active session or unresolved association can be a named keep
+  in a complete report. For unrecorded paths keep kind/group and available registry,
+  GitHub and session evidence. Use the reporting checkout's known worktrees and
+  shallow filesystem classification. Report unknown evidence as such. Unrecorded
+  observations are advisory and confer no move authority.
+- Git reads, if needed to identify the reporting checkout, its origin and its
+  protected worktrees, run only in that trusted checkout. Bind those reads to the
+  reporting checkout, clearing repository/worktree redirection for those calls.
+  Candidate folders, including launcher children, supply no Git reads or transport.
+  Check whole-folder moveability using the recorded kind and physical containment.
+  A linked worktree with external Git data, a SHA-only stash, or a holder with
+  known required storage outside the folder is `trash:not-movable-intact`. Reuse
+  only the specific storage paths from `outside_layout` and `launcher_linked`
+  for containment, including the launcher root, issue, run and clone positions.
+  A link matters when it places required storage outside the folder. There is no
+  Git-directory entry inventory or inspection of the data behind a link.
+
+#### Action and log
+
+The manager runs cleanup after a merge, whoever merged, and includes closed PRs
+when it runs. A managerless project uses an outside session. The autonomous route
+hands off after its completion record, outside the executor and the merge command.
+Pipeline completion still means main merge. F76 governs remote refs independently.
+
+1. Report from outside the candidates over the clone parent and temporary roots.
+   Record each candidate's physical absolute source and device/inode. Immediately
+   before each move, use the same reporter with current GitHub and session data for
+   all issues that name the folder or a separately registered descendant. Require a
+   complete due verdict for the same directory instance. A keep under any spelling
+   or for a separately registered descendant prevents carrying it away. Covered
+   launcher scratch travels with its holder. Check the source identity and
+   containment at action time. Log a keep if either due fact no longer holds or
+   the source identity or containment changes.
+2. Move each qualifying directory once using `/usr/bin/trash -s -v "$source"`.
+   Confirm success only on exit zero, confirmed absence at the physical source and
+   one verified native Trash destination bound to that source and directory identity.
+   Use Trash's actual destination for collisions. Log a missing command or unavailable
+   Trash as `trash:unavailable` and a known failed move as `trash:failed`. For a partial
+   or uncertain move log `trash:uncertain` with observed source and Trash locations
+   and preserve all surviving copies. These are keeps with no success receipt or
+   destructive fallback. A path-based move can still race after the final check.
+   An unconfirmed result stays uncertain.
+3. Use a new `Pipeline log (cleanup, session <id>)` comment for the PR/state, merge
+   commit when applicable, before/after reports, confirmed moves and every keep.
+   Write one receipt per affected registration, including aliases and separately
+   registered covered paths, using each verified destination and identity.
+   Keep the current percent encoding of log paths and include `source=` for an alias.
+
+   ```text
+   resource-removed: path=<original-absolute-path> head=<40-hex|unknown|none> head-source=<registry|unknown|none> moved=<UTC-RFC3339> trash=<encoded-absolute-destination> identity=<device>:<inode> [source=<encoded-physical-source>]
+   resource-kept: path=<original-absolute-path> reason=<reason-words>
+   ```
+
+   Use the last valid commit already recorded for that registration with
+   `head-source=registry`, `unknown` when unavailable and `none` for non-Git scratch.
+   The creation head identifies an observation at registration. The PR merge commit
+   is separate. Neither an unknown nor a changed head blocks a move. Keep Rule M and
+   amendment 2's confirmed-absence checks, including old receipt formats as history.
+   Match by item and exact registered path, check any receipt's named physical
+   source, and judge an extant directory afresh. A missing path alone is a keep.
+   If posting a confirmed receipt fails, retain and retry the receipt. Report the
+   outcomes to the maintainer, who retains the Trash contents for at least seven
+   days or uses Finder's 30-day auto-empty. Cleanup leaves Trash contents in place.
+
+#### Supersession
+
+| Prior decision or design | Disposition under Decision 143 |
+|---|---|
+| Decision 131 and addendum 9 | Replace the five-condition and rare-odd-Git bar. Remove candidate status, all ref/detached HEAD/stash and squash preservation, remote tips, process cwd, lock, owner, disposition and local open-branch checks. View simulation stays retired. Keep registration, read-only inventory, outside cleanup, verified Trash, durable logging and recovery. |
+| Decision 134, addendum 9 rule text and amendment 1 | Supersede the old due/check/removal/cleanup wording and the M7/A9 connective pairs that encode its retired conditions. Keep the intact-move limitation, per-registration keeps, recheck across all naming issues and confirmed-absence receipt semantics. Replace pre-move Git HEAD with sourced log metadata. The exact replacement subsection is a maintainer card under Decision 77(a)/OR43. |
+| Decision 135, addendum 9 and amendment 2 | Retire candidate-Git execution permission, per-call Git trust/root proof, outside-trust evidence holds, the older-Git promisor guard and its `GIT_CONFIG` exception. Keep physical source identity, registry/root containment and confirmed receipt absence for action authority. Keep the launcher containment check only for storage that an intact move must carry. |
+| Addendum 9 amendments 1 and 2, earlier rules | Retire Rule L, its layout allowlist and handoff exceptions, Rule C and J47/J48/J55 with their Git preservation and inventory checks. Replace the assignment-alias action hold with physical session-list matching. The S1134 Proc/configuration recheck gives way to rechecking the two due facts. Replace the extra release/main wait and release-child-only remover rule (76), closed-unmerged disposition (75 and #726 D3/D10) and the autonomous-specific cleanup veto. Main completion and executor stop/incident governance remain as before. |
+
+Both Review lows are moot. `cleanup-role-preservation-ignores-child-proof`
+loses the child/holder ancestry reader. `cleanup-env-diagnostic-contract-underasserted`
+loses the selector diagnostic. `cleanup-git-inventory-nul-accepted` was fixed in J55
+and its affected reader is removed entirely. Retained registry, path, GitHub and
+session-list readers must still reject malformed data without normalizing it into
+usable authority. Alias Git reads, promisor reads, the separate assignment hold
+and Proc-status recheck have no remaining operation to fix. The receipt and
+held-descendant findings still describe behavior to preserve. External launcher
+storage remains relevant only to intact-move containment. Falsifiers (78), (79)
+and (83) lose their Git oracles. The successor to (80) varies the two due facts.
+Keep the move and recovery proof of (81) and (82) with the sourced receipt.
+[Review round 15](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7900923826)
+· [Review round 16](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7903444557)
+
+#### QA and Developer handoff
+
+| Scenarios | Disposition |
+|---|---|
+| S1100–S1103 | S1100 keeps advisory inventory, classification and read-only witnesses. S1101 makes closed-unmerged without disposition a passing control and issue closure without a PR a keep. S1102 varies GitHub state and session use independently, including ambiguous/unavailable evidence, next-item use and release-branch merges. S1103 keeps repository mismatch and self checks and makes squash with deleted WIP/local-only work a passing case. Drop the Git-safety arms. |
+| S1104–S1106 | Keep author, heading, append-only, receipt/recreated-path and lookup-error controls in S1104. S1105 keeps exact paths and aliases, separately held descendants, real macOS Trash/restore, collision and failure/uncertain/lost-receipt controls. Use the new head sources, keep proof of uncommitted/local-only and ignored/covered contents on restore, and replace assignment with live descendant session use under either spelling. S1106 keeps fixture-only outside-executor and after-completion proof with the same due facts for both merge routes. Drop its stop/global-off eligibility arms. |
+| S1107–S1111 | Keep launcher TMPDIR and tool-exit proof, and update S1109's leak-witness input list. Re-pin S1110/S1111 to the maintainer-accepted wording and compose the exact substitutions through the existing freeze chain. Retire pins for the old gates and check the whole subsection for stale clauses. |
+| S1112–S1114 | Retire S1112's lock-prune case. S1113 pins no candidate-targeted Git at report or recheck, including an escaped or rebound alias, while keeping trusted-checkout identity controls. Remove in-folder/nolazy/configured-helper arms. S1114 uses the real launcher to prove the contained role clone and its contents travel with the holder. Keep the external-storage moveability control. Drop the child Git reader, its Git failure/layout arms and both stores' ancestry controls. |
+| S1130–S1135 | Narrow S1130 to the external-gitdir worktree and standalone stash keeps and an intact passing control. Keep S1132's unread registry/identity proof on movable folders. Reshape S1134's late arms into fresh GitHub and session evidence changes with a due control. A late edit can still travel. Retire S1131, S1133 and S1135 and their status/settings/ignore, selector and inventory oracles. Cover ignored data in S1105 and malformed input in the retained reader cases. |
+
+Use the existing scenarios and Seams. Update the older S736–S742 consumers where
+they assert superseded behavior, the active case lists and the issue `Covers:`
+line under QA ownership. No new scenario ID is needed. Retain the read-only run on
+the actual registry before merge. AC10 follows #1071's main merge and the pinned
+checkout refresh. The outside manager must eventually move the actual
+`sdg-parallel/a-742b` clone when the session list clears, inspect its contents and
+post before/after proof on #1065. Active use defers this move. A failed proof
+reopens the item or links the defect.
+
+Keep the reporter and cleaner Seams. Delete `git_read_context` and its inventory,
+`git_evidence`, `gx`/`rg`/`rga`, candidate `git_dir_of`, `counted_refs`,
+`tips_load`/`tips_here`, `role_clones`, lazy-fetch and Rule L probes, process and
+lock scans, `has_disposition`, `agent_returned`, `owner_lifted` and issue-state
+eligibility. Reduce the PR helpers to the typed PR match and state read. Reuse the
+registry, physical-path helpers, protected-worktree read, verdict formatter,
+receipt parser and private scratch disposal. In `rr_cleaner` replace the action-time
+HEAD, assignment and stop probes with the fresh report and sourced receipt data.
+Keep the launcher TMPDIR and differential runner disposal changes. The evidence
+decisions stay in one Module, so the cleaner consumes the same result at recheck.
+The discarded work disappears from both callers. Existing fixture Adapters exercise
+the reporter and Trash Interfaces without a manager program or new production dependency.
+
+**AC consistency.** No contradiction or narrowing of the amended ACs. AC2, AC3,
+AC14 and AC16 remain withdrawn. Estimate QA 1.5–2 days and Developer 1–1.5 days
+using the existing fixtures and freeze chain. AC10 is separate post-merge work.
+
 ### A116 — S1151 (a)-(d): pair 4's stop waits for its Codex session to be ready, by a handshake between the two offline sessions, not by host timing (#1105; F74; amends A107 addendum 5 amendment 11 B5's (a)-(d) test design and `seam.md` §3; no runner behavior changes) — Proposed 2026-12-17
 
 Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at 23122a9 (`main` be5a220 after PR #1099 / #1098 merged, plus this record). Second Planning step by maintainer decision D125: the first step (Opus, 23122a9) delayed one side only, one run per value. This step repeats the diagnosis with delays on both sides and several runs per value, and keeps the design with the refinements marked below. Third Planning step (finding route after Review round 1 on PR #1110, head eee6fe3): the wait's outcome becomes observable and the guard requires a match (D2 key 4, D3), and D4/D6 follow the corrected AC4. Passages changed by that step are marked "round 2". Fourth Planning step (round 3, OR20 after two consecutive counting Review rounds, reviewed head d04f8d5ec9b2a34ff91724f3ff5c353dcb903405): the handshake is retained, but its outcome rule is made explicit for successful polls as well as misses; D2, D3, D5 and D6 below carry the round 3 changes before any Developer fix.
